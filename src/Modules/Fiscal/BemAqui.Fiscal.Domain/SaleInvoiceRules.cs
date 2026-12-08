@@ -36,6 +36,10 @@ public static class SaleInvoiceRules
         _ => fallback,
     };
 
+    /// <summary>MKT-00i2 (revisão B6): frete na nota (vFrete &gt; 0) com a modalidade "sem frete" (9) é recusado; devolve a mensagem, ou nulo quando vale.</summary>
+    public static string? FreightModeConflict(decimal freight, int mode) =>
+        freight > 0 && mode == FreightNoTransport ? "Há frete na nota: escolha a modalidade do frete (\"sem frete\" não vale com valor de frete)." : null;
+
     /// <summary>Modalidades aceitas no <c>modFrete</c> (0 a 4 e 9).</summary>
     public static bool IsFreightMode(int mode) => mode is >= 0 and <= 4 or 9;
 

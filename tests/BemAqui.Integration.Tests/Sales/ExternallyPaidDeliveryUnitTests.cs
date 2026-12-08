@@ -1,3 +1,4 @@
+using BemAqui.Fiscal.Domain;
 using BemAqui.Sales.Application;
 using BemAqui.Sales.Contracts;
 using BemAqui.Sales.Domain;
@@ -73,5 +74,85 @@ public sealed class ExternallyPaidDeliveryUnitTests
         (order.ShipToName, order.ShipToZip, order.ShipToStreet, order.ShipToNumber, order.ShipToComplement, order.ShipToDistrict, order.ShipToIbge, order.ShipToNotes)
             .Should().Be(((string?)null, (string?)null, (string?)null, (string?)null, (string?)null, (string?)null, (string?)null, (string?)null));
         (order.ShipToCity, order.ShipToState).Should().Be(("São Paulo", "SP"));
+    }
+
+    private static SalesOrderShipTo Address(string street = "Rua A") => new("Fulano", "01310100", street, "1", "Ap 2", "Centro", "São Paulo", "3550308", "SP", "Portão");
+
+    [Fact]
+    public void Mudanca_de_entrega_igual_a_gravada_nao_muda_nada_e_devolve_so_o_que_mudou()
+    {
+        // Revisão M2b.
+        var order = Order();
+        var by = DateTimeOffset.UtcNow.AddDays(2);
+        order.SetDelivery(Address(), by, SalesOrderShippingMethod.Mail, DateTimeOffset.UtcNow)
+            .Should().Equal("endereço", "prazo de despacho", "forma de envio");
+        var stamp = order.UpdatedAt;
+        order.SetDelivery(Address(), by, SalesOrderShippingMethod.Mail, stamp.AddMinutes(5)).Should().BeEmpty();
+        order.UpdatedAt.Should().Be(stamp, "nada mudou");
+        order.SetDelivery(Address("Rua B"), by, null, stamp.AddMinutes(6)).Should().Equal("endereço");
+        order.SetDelivery(null, null, SalesOrderShippingMethod.Carrier, stamp.AddMinutes(7)).Should().Equal("forma de envio");
+    }
+
+    [Fact]
+    public void Pedido_enviado_pelo_canal_nao_mostra_prazo_nem_fica_parado()
+    {
+        // Revisão M1: até a MKT-00k trazer o estado do canal, o pedido sem movimento fica em Paid sem "Despachar até", "Atrasado" ou faixa de parado.
+        var channel = Order(SalesOrderStockHandling.NoMovement);
+        channel.SetDelivery(null, DateTimeOffset.UtcNow.AddDays(-3), null, DateTimeOffset.UtcNow.AddDays(-10));
+        SalesOrderService.ShipByShown(channel).Should().BeNull();
+        SalesOrderService.StalledDays(channel, DateTimeOffset.UtcNow.AddDays(10)).Should().BeNull();
+
+        var own = Order();
+        own.SetDelivery(null, DateTimeOffset.UtcNow.AddDays(-3), null, DateTimeOffset.UtcNow.AddDays(-10));
+        SalesOrderService.ShipByShown(own).Should().NotBeNull("o pedido que sai daqui mostra o prazo (vencido = atrasado)");
+        SalesOrderService.StalledDays(own, DateTimeOffset.UtcNow.AddDays(10)).Should().NotBeNull();
+    }
+
+    [Fact]
+    public void Prazo_de_guarda_do_endereco_encerra_o_pedido_parado_enviado_ou_do_canal()
+    {
+        // Revisões M1 e M2 (premissas para o PO): entregue/cancelado; enviado há 90 dias; parado em pago/separado/faturado há 180; do canal, 90 dias do pagamento.
+        var now = DateTimeOffset.UtcNow;
+        var paid = Order();
+        SalesPersonalDataProvider.AddressRetentionEnded(paid, now).Should().BeFalse();
+        SalesPersonalDataProvider.AddressRetentionEnded(paid, now.AddDays(SalesPersonalDataProvider.StalledRetentionDays + 1)).Should().BeTrue();
+
+        var channel = Order(SalesOrderStockHandling.NoMovement);
+        SalesPersonalDataProvider.AddressRetentionEnded(channel, now.AddDays(SalesPersonalDataProvider.ChannelRetentionDays - 1)).Should().BeFalse();
+        SalesPersonalDataProvider.AddressRetentionEnded(channel, now.AddDays(SalesPersonalDataProvider.ChannelRetentionDays + 1)).Should().BeTrue();
+
+        var shipped = Order();
+        shipped.Pick(now);
+        shipped.Ship(SalesOrderShippingMethod.Mail, null, "Sem nota no teste", now);
+        SalesPersonalDataProvider.AddressRetentionEnded(shipped, now.AddDays(SalesPersonalDataProvider.ShippedRetentionDays - 1)).Should().BeFalse();
+        SalesPersonalDataProvider.AddressRetentionEnded(shipped, now.AddDays(SalesPersonalDataProvider.ShippedRetentionDays + 1)).Should().BeTrue();
+
+        shipped.Deliver(false, null, now);
+        SalesPersonalDataProvider.AddressRetentionEnded(shipped, now).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Endereco_nao_aparece_em_texto_e_frete_acima_dos_itens_so_marca()
+    {
+        // Revisão B2: ToString sem o endereço; B4: frete maior que os itens marca para revisão.
+        Address().ToString().Should().NotContain("Rua A").And.NotContain("01310100").And.NotContain("Fulano").And.Contain("São Paulo");
+        new ExternallyPaidShipTo("Fulano", "01310100", "Rua A", "1", null, null, "Campinas", "3509502", "SP").ToString().Should().NotContain("Rua A").And.NotContain("Fulano");
+
+        var order = Order();
+        order.SetShipping(60m);
+        order.ApplyTotals([Line(order.Id, 1m, 50m, 0m)], 0m);
+        order.ShippingAboveItems.Should().BeTrue();
+        order.SetShipping(20m);
+        order.ApplyTotals([Line(order.Id, 1m, 50m, 0m)], 0m);
+        order.ShippingAboveItems.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Frete_na_nota_nao_vale_com_modalidade_sem_frete()
+    {
+        // Revisão B6.
+        SaleInvoiceRules.FreightModeConflict(10m, SaleInvoiceRules.FreightNoTransport).Should().NotBeNull();
+        SaleInvoiceRules.FreightModeConflict(0m, SaleInvoiceRules.FreightNoTransport).Should().BeNull();
+        SaleInvoiceRules.FreightModeConflict(10m, SaleInvoiceRules.FreightIssuer).Should().BeNull();
     }
 }

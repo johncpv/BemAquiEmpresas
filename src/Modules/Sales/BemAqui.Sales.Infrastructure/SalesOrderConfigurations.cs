@@ -50,6 +50,7 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
         b.Property(e => e.StockHandling).HasConversion<string>().HasMaxLength(16);
         b.Ignore(e => e.WithoutStockMovement);
         b.Ignore(e => e.HasShipTo);
+        b.Ignore(e => e.ShippingAboveItems);
         b.HasIndex(e => e.ShipBy).HasFilter("ship_by IS NOT NULL").HasDatabaseName("ix_orders_ship_by");
         foreach (var money in new[] { nameof(SalesOrder.Subtotal), nameof(SalesOrder.DiscountTotal), nameof(SalesOrder.OrderDiscount), nameof(SalesOrder.Total), nameof(SalesOrder.ShippingAmount) })
         {

@@ -98,7 +98,18 @@ public sealed partial class OutgoingInvoiceService
             }
         }
 
+        else if (invoice.IsSale && invoice.SalesOrderId is { } saleOrderId && await orders.FindAsync(saleOrderId, cancellationToken) is { ShippingMethod: { } shipping })
+        {
+            // MKT-00i2 (revisão B6): sem modalidade escolhida na tela, vale a da forma de envio de agora (o rascunho nasce no pagamento, antes do envio).
+            invoice.FreightMode = SaleInvoiceRules.FreightModeFor(shipping.ToString(), invoice.FreightMode);
+        }
+
         invoice.Freight = Math.Round(request.Freight, 2, MidpointRounding.AwayFromZero);
+        if (SaleInvoiceRules.FreightModeConflict(invoice.Freight, invoice.FreightMode) is { } freightConflict)
+        {
+            errors.TryAdd("freightMode", [freightConflict]);
+        }
+
         invoice.OtherExpenses = Math.Round(request.OtherExpenses, 2, MidpointRounding.AwayFromZero);
         invoice.AdditionalInformation = NfeTextRules.Clean(request.AdditionalInformation);
         invoice.SendToCustomer = request.SendToCustomer;

@@ -90,7 +90,8 @@ export function SalesPage() {
     { id: 'total', header: 'Total', meta: { numeric: true, sortField: 'total' }, cell: ({ row: { original: s } }) => <Money value={Number(s.total)} /> },
     ...(seeCost ? [{
       id: 'margin', header: 'Margem', meta: { numeric: true, secondary: true },
-      cell: ({ row: { original: s } }) => (s.margin == null ? '—' : <Money value={Number(s.margin)} highlightNegative />),
+      // MKT-00i2 (revisão B8): venda enviada pelo canal sem custo do item: "Sem custo", nunca margem de 100%.
+      cell: ({ row: { original: s } }) => (s.margin == null ? (s.noCost ? 'Sem custo' : '—') : <Money value={Number(s.margin)} highlightNegative />),
     } as ColumnDef<SaleListItem>] : []),
   ]
 
@@ -164,7 +165,9 @@ export function SalesPage() {
             totals={totals ? {
               number: <span className="tabular-nums">{totals.count} {totals.count === 1 ? 'venda' : 'vendas'}{totals.cancelledCount ? ` (${totals.cancelledCount} cancelada${totals.cancelledCount === 1 ? '' : 's'})` : ''}</span>,
               total: <Money value={Number(totals.total)} />,
-              ...(seeCost && totals.margin != null ? { margin: <Money value={Number(totals.margin)} highlightNegative /> } : {}),
+              ...(seeCost && totals.margin != null ? {
+                margin: <span><Money value={Number(totals.margin)} highlightNegative />{totals.noCostCount ? <span className="block text-xs text-muted-foreground">{totals.noCostCount} {totals.noCostCount === 1 ? 'venda sem custo fora da margem' : 'vendas sem custo fora da margem'}</span> : null}</span>,
+              } : {}),
             } : undefined}
             empty={{
               title: 'Nenhuma venda no período.',

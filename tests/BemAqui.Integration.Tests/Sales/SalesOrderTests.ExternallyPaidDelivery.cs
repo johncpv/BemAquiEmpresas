@@ -1,7 +1,9 @@
 using System.Net;
+using System.Net.Http.Json;
 using BemAqui.BuildingBlocks.Messaging;
 using BemAqui.Host.Persistence;
 using BemAqui.Inventory.Contracts;
+using BemAqui.Inventory.Domain;
 using BemAqui.Sales.Application;
 using BemAqui.Sales.Contracts;
 using BemAqui.Sales.Domain;
@@ -70,7 +72,7 @@ public sealed partial class SalesOrderTests
     }
 
     [Fact]
-    public async Task Pedido_com_falta_entra_vendido_sem_saldo_e_a_venda_estaciona_a_falta_sem_ser_desfeita()
+    public async Task Pedido_com_falta_entra_vendido_sem_saldo_baixa_o_que_ha_abre_a_falta_e_separa_depois_da_entrada()
     {
         var s = await SetupAsync();
         var (product, item) = await ProductAsync(s.Location, 1);
@@ -92,18 +94,47 @@ public sealed partial class SalesOrderTests
         var orderId = imported.Value.OrderId!.Value;
         (await OrderAsync(orderId)).SoldWithoutStock.Should().BeTrue();
 
-        // CA 7: a baixa da venda estaciona como falta (comportamento de hoje) e a venda não é desfeita.
+        // Revisão A1: como no caixa, a baixa da venda tira a unidade reservada e abre a falta das outras 2 no Estoque; nada fica estacionado para sempre.
         await DrainAsync();
         var sale = await fixture.QueryAsync(db => db.Sales.AsNoTracking().SingleAsync(x => x.SourceId == orderId));
         (sale.Status, sale.StockStatus).Should().Be((SaleStatus.Completed, SaleStockStatus.Shortfall));
-        (await OnHandAsync(item, s.Location)).Should().Be(1m);
+        var posting = await fixture.QueryAsync(db => db.SaleStockPostings.AsNoTracking().SingleAsync(p => p.SaleId == sale.Id));
+        (posting.Status, posting.ShortfallQuantity, posting.StockMovementId is not null).Should().Be((SaleStockPostingStatus.Shortfall, 2m, true));
+        (await OnHandAsync(item, s.Location), await ReservedAsync(item, s.Location)).Should().Be((0m, 0m), "a unidade reservada saiu e a reserva foi consumida");
+        var shortfall = await fixture.QueryAsync(db => db.StockShortfalls.AsNoTracking().SingleAsync(x => x.SourceType == StockSources.Sale && x.SourceId == sale.Id));
+        (shortfall.Quantity, shortfall.Status, shortfall.ItemId).Should().Be((2m, StockShortfallStatus.Open, item));
 
-        // CA 17: a lista e o detalhe trazem a marca e a falta por produto; o próximo passo segue "Separar" (bloqueado pela falta).
+        // CA 17: a lista e o detalhe trazem a marca e a falta por produto (2); "Separar" fica bloqueado pela falta.
         var detail = await Ok(await s.Owner.GetAsync($"{Orders}/{orderId}"));
         detail.GetProperty("delivery").GetProperty("soldWithoutStock").GetBoolean().Should().BeTrue();
         detail.GetProperty("problems").EnumerateArray().Select(p => p.GetString()).Should().Contain("PickShortage");
+        detail.GetProperty("lines")[0].GetProperty("shortage").GetDecimal().Should().Be(2m);
         var list = await Ok(await s.Owner.GetAsync(Orders + "?source=" + TestSource));
         list.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetGuid() == orderId).GetProperty("soldWithoutStock").GetBoolean().Should().BeTrue();
+        (await Ok(await s.Owner.SendAsync(Post($"{Orders}/{orderId}/pick", new { version = Version(detail) })), HttpStatusCode.Conflict))
+            .GetProperty("code").GetString().Should().Be(SalesOrderService.PickShortageCode);
+
+        // Entrou estoque: "Aplicar baixa" em Divergências lança a falta, a venda fica baixada e a separação libera.
+        await using (var scope = await fixture.ScopeAsync())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            (await scope.ServiceProvider.GetRequiredService<IStockMovements>()
+                .PostAsync(new StockPosting(StockMovementType.Receipt, item, s.Location, null, 5m, 3m, StockSources.GoodsReceipt, Guid.NewGuid()))).IsSuccess.Should().BeTrue();
+            await transaction.CommitAsync();
+        }
+
+        var apply = new HttpRequestMessage(HttpMethod.Post, "/api/v1/inventory/shortfalls/apply") { Content = JsonContent.Create(new { itemId = item, locationId = s.Location }) };
+        apply.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        var applied = await s.Owner.SendAsync(apply);
+        applied.StatusCode.Should().Be(HttpStatusCode.OK, await applied.Content.ReadAsStringAsync());
+        await DrainAsync();
+        (await fixture.QueryAsync(db => db.Sales.AsNoTracking().SingleAsync(x => x.Id == sale.Id))).StockStatus.Should().Be(SaleStockStatus.Posted);
+        (await OnHandAsync(item, s.Location)).Should().Be(3m);
+        var ready = await Ok(await s.Owner.GetAsync($"{Orders}/{orderId}"));
+        ready.GetProperty("fulfillment").GetProperty("canPick").GetBoolean().Should().BeTrue();
+        await Ok(await s.Owner.SendAsync(Post($"{Orders}/{orderId}/pick", new { version = Version(ready) })));
+        (await OrderAsync(orderId)).Status.Should().Be(SalesOrderStatus.Picked);
     }
 
     [Fact]
@@ -263,7 +294,7 @@ public sealed partial class SalesOrderTests
         await using (var scope = await fixture.ScopeAsync())
         {
             updated = await scope.ServiceProvider.GetRequiredService<IExternallyPaidOrders>().UpdateDeliveryAsync(SalesOrderOrigin.Marketplace, Key(account, "i2-upd"),
-                new ExternallyPaidDeliveryUpdate(ShipTo("Avenida Nova Canario 99"), newBy), "Integração canal-teste (conta loja-a)");
+                new ExternallyPaidDeliveryUpdate(TestSource, account, ShipTo("Avenida Nova Canario 99"), newBy), "Integração canal-teste (conta loja-a)");
         }
 
         updated.IsSuccess.Should().BeTrue(updated.Error?.Message);
@@ -273,15 +304,58 @@ public sealed partial class SalesOrderTests
         (change.ActorLabel, change.ActorId).Should().Be(("Integração canal-teste (conta loja-a)", (Guid?)null));
         change.Reason.Should().Be("Entrega atualizada: endereço, prazo de despacho").And.NotContain("Canario");
 
+        // Revisão M2b: a mesma entrega de novo não grava nada (nem linha do tempo, nem auditoria); só a forma de envio nova registra só ela.
+        // Revisão B10: a mesma chave com outra fonte ou outra conta não acha o pedido.
+        var auditBefore = await fixture.QueryAsync(db => db.AuditEntries.AsNoTracking().CountAsync(a => a.EntityId == orderId.ToString()));
+        await using (var scope = await fixture.ScopeAsync())
+        {
+            var contract = scope.ServiceProvider.GetRequiredService<IExternallyPaidOrders>();
+            var same = await contract.UpdateDeliveryAsync(SalesOrderOrigin.Marketplace, Key(account, "i2-upd"),
+                new ExternallyPaidDeliveryUpdate(TestSource, account, ShipTo("Avenida Nova Canario 99"), newBy), "Integração");
+            same.IsSuccess.Should().BeTrue(same.Error?.Message);
+            (await contract.UpdateDeliveryAsync(SalesOrderOrigin.Marketplace, Key(account, "i2-upd"), new ExternallyPaidDeliveryUpdate("outra-fonte", account, ShipBy: newBy), "Integração"))
+                .Error!.Type.Should().Be(ErrorType.NotFound);
+            (await contract.UpdateDeliveryAsync(SalesOrderOrigin.Marketplace, Key(account, "i2-upd"), new ExternallyPaidDeliveryUpdate(TestSource, Guid.NewGuid(), ShipBy: newBy), "Integração"))
+                .Error!.Type.Should().Be(ErrorType.NotFound);
+        }
+
+        (await fixture.QueryAsync(db => db.SalesOrderTransitions.AsNoTracking().CountAsync(t => t.OrderId == orderId && t.Action == "delivery"))).Should().Be(1);
+        (await fixture.QueryAsync(db => db.AuditEntries.AsNoTracking().CountAsync(a => a.EntityId == orderId.ToString()))).Should().Be(auditBefore);
+        await using (var scope = await fixture.ScopeAsync())
+        {
+            (await scope.ServiceProvider.GetRequiredService<IExternallyPaidOrders>().UpdateDeliveryAsync(SalesOrderOrigin.Marketplace, Key(account, "i2-upd"),
+                new ExternallyPaidDeliveryUpdate(TestSource, account, ShipTo("Avenida Nova Canario 99"), newBy, SalesOrderShippingMethod.Carrier), "Integração")).IsSuccess.Should().BeTrue();
+        }
+
+        (await fixture.QueryAsync(db => db.SalesOrderTransitions.AsNoTracking().Where(t => t.OrderId == orderId && t.Action == "delivery").Select(t => t.Reason).ToListAsync()))
+            .Should().Contain("Entrega atualizada: forma de envio");
+
         // Depois do envio, 409 order_already_shipped; chave desconhecida, NotFound (como a de outra empresa).
         await fixture.QueryAsync(db => db.Database.ExecuteSqlInterpolatedAsync($"UPDATE sales.orders SET status = 'Shipped' WHERE id = {orderId}"));
         await using (var scope = await fixture.ScopeAsync())
         {
             var contract = scope.ServiceProvider.GetRequiredService<IExternallyPaidOrders>();
-            var late = await contract.UpdateDeliveryAsync(SalesOrderOrigin.Marketplace, Key(account, "i2-upd"), new ExternallyPaidDeliveryUpdate(ShipBy: newBy), "Integração");
+            var late = await contract.UpdateDeliveryAsync(SalesOrderOrigin.Marketplace, Key(account, "i2-upd"), new ExternallyPaidDeliveryUpdate(TestSource, account, ShipBy: newBy), "Integração");
             (late.Error!.Type, late.Error.Code).Should().Be((ErrorType.Conflict, SalesOrderService.OrderAlreadyShippedCode));
-            (await contract.UpdateDeliveryAsync(SalesOrderOrigin.Marketplace, Key(account, "nao-existe"), new ExternallyPaidDeliveryUpdate(ShipBy: newBy), "Integração"))
+            (await contract.UpdateDeliveryAsync(SalesOrderOrigin.Marketplace, Key(account, "nao-existe"), new ExternallyPaidDeliveryUpdate(TestSource, account, ShipBy: newBy), "Integração"))
                 .Error!.Type.Should().Be(ErrorType.NotFound);
+        }
+
+        // Revisão M1: o pedido enviado pelo canal fica em Paid; 30 dias depois do pagamento a entrega não muda mais aqui (e não mostra prazo).
+        var channel = await ImportExternalAsync(External(s, account, "i2-upd-cd", [new ExternallyPaidOrderLine(product, 1m, 70m)]) with
+        {
+            StockHandling = ExternallyPaidStockHandling.NoMovement, ShipBy = DateTimeOffset.UtcNow.AddDays(1),
+        });
+        var channelId = channel.Value.OrderId!.Value;
+        var channelDetail = await Ok(await s.Owner.GetAsync($"{Orders}/{channelId}"));
+        (channelDetail.GetProperty("delivery").TryGetProperty("shipBy", out var shown) && shown.ValueKind != System.Text.Json.JsonValueKind.Null).Should().BeFalse();
+        var longAgo = (DateTimeOffset?)DateTimeOffset.UtcNow.AddDays(-(SalesOrderService.ChannelDeliveryUpdateDays + 1));
+        await fixture.QueryAsync(db => db.SalesOrders.Where(o => o.Id == channelId).ExecuteUpdateAsync(u => u.SetProperty(o => o.PaidAt, longAgo)));
+        await using (var scope = await fixture.ScopeAsync())
+        {
+            var closed = await scope.ServiceProvider.GetRequiredService<IExternallyPaidOrders>().UpdateDeliveryAsync(SalesOrderOrigin.Marketplace, Key(account, "i2-upd-cd"),
+                new ExternallyPaidDeliveryUpdate(TestSource, account, ShipBy: newBy), "Integração");
+            (closed.Error!.Type, closed.Error.Code).Should().Be((ErrorType.Conflict, SalesOrderService.DeliveryClosedCode));
         }
     }
 
@@ -294,7 +368,7 @@ public sealed partial class SalesOrderTests
         var count = await fixture.QueryAsync(db => db.SalesOrders.AsNoTracking().CountAsync());
         ExternallyPaidOrderImport Base(string id) => External(s, account, id, [new ExternallyPaidOrderLine(product, 1m, 10m)]);
 
-        // CA 15: frete negativo ou com 3 casas, CEP, UF e IBGE fora do formato, prazo fora da faixa, modo de estoque desconhecido.
+        // CA 15: frete negativo ou com 3 casas, CEP, UF e IBGE fora do formato (ou de outra UF, revisão B5), prazo além de 120 dias, modo de estoque desconhecido.
         var bad = new[]
         {
             Base("m1") with { ShippingAmount = -1m },
@@ -303,7 +377,7 @@ public sealed partial class SalesOrderTests
             Base("m4") with { ShipTo = ShipTo() with { State = "XX" } },
             Base("m5") with { ShipTo = ShipTo() with { IbgeCode = "355030" } },
             Base("m6") with { ShipBy = DateTimeOffset.UtcNow.AddYears(1) },
-            Base("m7") with { ShipBy = DateTimeOffset.UtcNow.AddDays(-60) },
+            Base("m7") with { ShipTo = ShipTo() with { IbgeCode = "3304557" } },
             Base("m8") with { StockHandling = (ExternallyPaidStockHandling)9 },
             Base("m9") with { ShippingMethod = (SalesOrderShippingMethod)9 },
         };
@@ -319,5 +393,18 @@ public sealed partial class SalesOrderTests
         var order = await OrderAsync(clean.Value.OrderId!.Value);
         order.ShipToStreet.Should().NotContain("<").And.HaveLength(SalesOrderService.ShipToTextMax);
         order.ShipToCity.Should().Be("x Campinas");
+
+        // Revisão M3: o pedido que já chega atrasado (prazo vencido há 60 dias) entra e aparece atrasado; na reentrega, a entrega não é validada de novo.
+        var lateBy = DateTimeOffset.UtcNow.AddDays(-60);
+        var late = await ImportExternalAsync(Base("m11") with { ShipBy = lateBy });
+        late.IsSuccess.Should().BeTrue(late.Error?.Message);
+        (await OrderAsync(late.Value.OrderId!.Value)).ShipBy!.Value.Should().BeCloseTo(lateBy, TimeSpan.FromMilliseconds(1));
+        var replay = await ImportExternalAsync(Base("m11") with { ShipBy = DateTimeOffset.UtcNow.AddYears(1), ShipTo = ShipTo() with { State = "XX" } });
+        (replay.IsSuccess, replay.Value.Replayed, replay.Value.Diverged).Should().Be((true, true, false));
+
+        // Revisão B4: frete maior que os itens entra e fica marcado para revisão.
+        var above = await ImportExternalAsync(Base("m12") with { ShippingAmount = 15m });
+        var aboveDetail = await Ok(await s.Owner.GetAsync($"{Orders}/{above.Value.OrderId!.Value}"));
+        aboveDetail.GetProperty("delivery").GetProperty("shippingAboveItems").GetBoolean().Should().BeTrue();
     }
 }

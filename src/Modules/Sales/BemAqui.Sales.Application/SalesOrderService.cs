@@ -490,7 +490,7 @@ public sealed partial class SalesOrderService(
         var now = clock.GetUtcNow();
         var items = rows.Select(o => new SalesOrderListItem(o.Id, o.Number, o.Status, o.Origin, o.SourceAppName, o.CustomerId, names.GetValueOrDefault(o.CustomerId, "Cliente"), o.Total,
             o.CreatedAt, o.UpdatedAt, o.HoldUntil, NextStepOf(o), ListProblems(o), o.HoldUntil is { } hold && hold < now.AddHours(6), StalledDays(o, now), o.ExternalSource, o.ExternalNumber,
-            o.Status is SalesOrderStatus.Open or SalesOrderStatus.Paid or SalesOrderStatus.Picked or SalesOrderStatus.Invoiced ? o.ShipBy : null, o.SoldWithoutStock, o.WithoutStockMovement))
+            ShipByShown(o), o.SoldWithoutStock, o.WithoutStockMovement, o.ShippingAboveItems))
             .ToList();
         // MKT-00i1: as fontes de pedido pago fora da empresa (vazio: a tela não mostra o filtro nem a coluna "Canal").
         var sources = await db.SalesOrders.AsNoTracking().Where(o => o.ExternalSource != null).Select(o => o.ExternalSource!).Distinct().OrderBy(s => s).Take(50)
@@ -853,7 +853,8 @@ public sealed partial class SalesOrderService(
     public static int? StalledDays(SalesOrder order, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(order);
-        if (order.Status is not (SalesOrderStatus.Paid or SalesOrderStatus.Picked or SalesOrderStatus.Invoiced or SalesOrderStatus.Shipped))
+        // MKT-00i2 (revisão M1): o pedido enviado pelo canal fica em Paid até a MKT-00k trazer o estado do canal; não é "parado" aqui.
+        if (order.WithoutStockMovement || order.Status is not (SalesOrderStatus.Paid or SalesOrderStatus.Picked or SalesOrderStatus.Invoiced or SalesOrderStatus.Shipped))
         {
             return null;
         }

@@ -196,12 +196,13 @@ public sealed record SalesOrderExternalView(string Source, string? Number, bool 
 /// </summary>
 public sealed record SalesOrderDeliveryView(
     decimal ShippingAmount, SalesOrderShippingMethod? ShippingMethod, DateTimeOffset? ShipBy, string? City, string? State, bool HasAddress, bool SoldWithoutStock,
-    bool WithoutStockMovement);
+    bool WithoutStockMovement, bool ShippingAboveItems = false);
 
 public sealed record SalesOrderListItem(
     Guid Id, string Number, SalesOrderStatus Status, SalesOrderOrigin Origin, string? SourceAppName, Guid CustomerId, string CustomerName, decimal Total, DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt, DateTimeOffset? HoldUntil, SalesOrderNextStep NextStep, IReadOnlyList<SalesOrderProblem> Problems, bool Late, int? StalledDays = null,
-    string? ExternalSource = null, string? ExternalNumber = null, DateTimeOffset? ShipBy = null, bool SoldWithoutStock = false, bool WithoutStockMovement = false);
+    string? ExternalSource = null, string? ExternalNumber = null, DateTimeOffset? ShipBy = null, bool SoldWithoutStock = false, bool WithoutStockMovement = false,
+    bool ShippingAboveItems = false);
 
 public sealed record SalesOrderStepCount(SalesOrderNextStep Step, int Count);
 

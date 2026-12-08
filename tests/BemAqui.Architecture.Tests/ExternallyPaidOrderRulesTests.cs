@@ -62,7 +62,7 @@ public partial class ExternallyPaidOrderRulesTests
             ["ReserveAvailableForSourceAsync"] = ["Inventory/BemAqui.Inventory.Application/ReservationAllocator.cs", "Inventory/BemAqui.Inventory.Application/SalesReservationsContract.cs"],
             ["MarkWithoutStockMovement"] = ["Sales/BemAqui.Sales.Domain/Sale.cs", "Sales/BemAqui.Sales.Application/SalesOrderService.External.cs"],
             ["SalesOrderStockHandling.NoMovement"] = ["Sales/BemAqui.Sales.Domain/SalesOrder.cs", "Sales/BemAqui.Sales.Application/SalesOrderService.External.cs"],
-            ["SoldWithoutStock = true"] = ["Sales/BemAqui.Sales.Application/SalesOrderService.External.cs"],
+            ["MarkSoldWithoutStock"] = ["Sales/BemAqui.Sales.Domain/SalesOrder.cs", "Sales/BemAqui.Sales.Application/SalesOrderService.External.cs"],
         };
         var root = Path.Combine(Solution.RootDirectory, "src");
         var sources = Sources(root).ToList();

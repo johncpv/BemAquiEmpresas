@@ -40,7 +40,7 @@ function useOrderFilters(): [Filters, (patch: Filters) => void] {
 function stripe(o: SalesOrderListItem) {
   const stalled = stalledTone(o.stalledDays)
   // MKT-00i2: "Despachar até" vencido pinta de vermelho; vence hoje, de âmbar.
-  const due = shipByState(o.shipBy, o.status)?.tone
+  const due = shipByState(o.shipBy, o.status, undefined, o.withoutStockMovement)?.tone
   if (o.problems.some((p) => PROBLEMS[p]?.tone === 'crit') || stalled === 'crit' || due === 'crit') return 'border-l-4 border-l-crit'
   if (o.late || o.problems.length > 0 || stalled === 'warn' || due === 'warn' || o.soldWithoutStock) return 'border-l-4 border-l-warn'
   return ''
@@ -49,7 +49,7 @@ function stripe(o: SalesOrderListItem) {
 function OrderCard({ o }: { o: SalesOrderListItem }) {
   const chip = statusChip(o.status)
   const next = nextStepLabel(o.nextStep)
-  const due = shipByState(o.shipBy, o.status)
+  const due = shipByState(o.shipBy, o.status, undefined, o.withoutStockMovement)
   return (
     <li className={cn('rounded-md border border-border bg-card p-3', stripe(o))}>
       {o.shipBy && due ? (
@@ -67,6 +67,7 @@ function OrderCard({ o }: { o: SalesOrderListItem }) {
         {o.origin !== 'Backoffice' && !o.externalSource ? <StatusChip tone="info">{o.sourceAppName ?? ORIGIN_LABEL[o.origin]}</StatusChip> : null}
         {o.soldWithoutStock ? <StatusChip tone="warn">Vendido sem saldo</StatusChip> : null}
         {o.withoutStockMovement ? <StatusChip tone="info">Enviado pelo canal</StatusChip> : null}
+        {o.shippingAboveItems ? <StatusChip tone="warn">Frete acima do valor dos itens</StatusChip> : null}
         <span className="tabular-nums">{dateTime(o.updatedAt)}</span>
         {o.late ? <span className="text-warn-ink">· prazo de pagamento perto do fim</span> : null}
         {stalledTone(o.stalledDays) ? <span className={stalledTone(o.stalledDays) === 'crit' ? 'text-crit-ink' : 'text-warn-ink'}>· parado há {o.stalledDays} dias</span> : null}

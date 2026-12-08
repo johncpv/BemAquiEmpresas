@@ -25,6 +25,8 @@ describe('pedido de canal: envio, prazo e falta (MKT-00i2)', () => {
     expect(shipByState('2026-12-10T12:00:00Z', 'Paid', now)?.label).toBe('No prazo')
     expect(shipByState('2026-12-01T12:00:00Z', 'Shipped', now)).toBeNull()
     expect(shipByState(null, 'Paid', now)).toBeNull()
+    // Revisão M1: o pedido enviado pelo canal não tem prazo nem "Atrasado" aqui.
+    expect(shipByState('2026-12-08T14:00:00Z', 'Paid', now, true)).toBeNull()
   })
 
   it('faltas por produto: aberto pelo reservado, pago pela falta da baixa; o próximo passo é "Ver o que falta"', () => {
@@ -54,6 +56,13 @@ describe('pedido de canal: envio, prazo e falta (MKT-00i2)', () => {
     expect(screen.getByText('A fonte não informou o endereço de entrega')).toBeTruthy()
     expect(screen.getByText('Enviado pelo canal: não baixa o seu estoque')).toBeTruthy()
     expect(screen.queryByText('Vendido sem saldo')).toBeNull()
+    expect(screen.getByText('Acompanhe no canal')).toBeTruthy()
+    expect(screen.queryByText('Atrasado')).toBeNull()
+  })
+
+  it('frete acima do valor dos itens só marca para conferir', () => {
+    render(<Shipping now={now} order={order({}, { shippingAmount: 60, shippingAboveItems: true })} />)
+    expect(screen.getByText('Frete acima do valor dos itens')).toBeTruthy()
   })
 
   it('pedido que não é de canal não tem o bloco', () => {

@@ -38,17 +38,30 @@ public sealed partial class SalesOrderService
     public const int ShipToTextMax = 200;
     public const int ShipToShortMax = 80;
 
-    /// <summary>MKT-00i2 CA 15: o prazo de despacho fica entre 30 dias atrás (pedido que chegou atrasado) e 120 dias à frente.</summary>
-    public const int ShipByPastDays = 30;
+    /// <summary>
+    /// MKT-00i2 CA 15: o prazo de despacho vai até 120 dias à frente. Revisão M3: o prazo já vencido (pedido que chegou atrasado) é aceito e aparece como
+    /// atrasado; nunca é recusado.
+    /// </summary>
     public const int ShipByFutureDays = 120;
+
+    /// <summary>
+    /// Revisão M1: o pedido enviado pelo canal (sem movimento de estoque) fica em <c>Paid</c> até a MKT-00k trazer o estado do canal; a entrega dele só muda
+    /// até este número de dias depois do pagamento.
+    /// </summary>
+    public const int ChannelDeliveryUpdateDays = 30;
+
+    public const string DeliveryClosedCode = "order_delivery_closed";
+    public const string DeliveryClosedMessage = "Este pedido é enviado pelo canal e foi pago há mais de 30 dias: a entrega não muda mais aqui.";
 
     public const string OrderAlreadyShippedCode = "order_already_shipped";
     public const string OrderAlreadyShippedMessage = "O pedido já foi enviado: a entrega não muda mais aqui.";
 
-    /// <summary>UFs aceitas no endereço de entrega (27).</summary>
-    public static readonly IReadOnlySet<string> States = new HashSet<string>(StringComparer.Ordinal)
+    /// <summary>UFs aceitas no endereço de entrega (27), com o código IBGE da UF (os 2 primeiros dígitos do código do município, revisão B5).</summary>
+    public static readonly IReadOnlyDictionary<string, string> StateCodes = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO",
+        ["RO"] = "11", ["AC"] = "12", ["AM"] = "13", ["RR"] = "14", ["PA"] = "15", ["AP"] = "16", ["TO"] = "17", ["MA"] = "21", ["PI"] = "22", ["CE"] = "23", ["RN"] = "24",
+        ["PB"] = "25", ["PE"] = "26", ["AL"] = "27", ["SE"] = "28", ["BA"] = "29", ["MG"] = "31", ["ES"] = "32", ["RJ"] = "33", ["SP"] = "35", ["PR"] = "41", ["SC"] = "42",
+        ["RS"] = "43", ["MS"] = "50", ["MT"] = "51", ["GO"] = "52", ["DF"] = "53",
     };
 
     public const string ExternalCancelCode = "external_order_cancel_in_channel";
@@ -88,9 +101,16 @@ public sealed partial class SalesOrderService
     /// se a fonte mandou o endereço, "Vendido sem saldo" e "Enviado pelo canal". Nulo nos pedidos que não são pagos fora.
     /// </summary>
     private static SalesOrderDeliveryView? DeliveryView(SalesOrder order) => order.IsExternallyPaid
-        ? new SalesOrderDeliveryView(order.ShippingAmount, order.ShippingMethod, order.ShipBy, order.ShipToCity, order.ShipToState, order.HasShipTo, order.SoldWithoutStock,
-            order.WithoutStockMovement)
+        ? new SalesOrderDeliveryView(order.ShippingAmount, order.ShippingMethod, ShipByShown(order), order.ShipToCity, order.ShipToState, order.HasShipTo, order.SoldWithoutStock,
+            order.WithoutStockMovement, order.ShippingAboveItems)
         : null;
+
+    /// <summary>
+    /// "Despachar até" na tela: só enquanto o pedido ainda sai daqui (pago, separado ou faturado). Revisão M1: o pedido enviado pelo canal não mostra prazo nem
+    /// "Atrasado" (o estado dele vem do canal na MKT-00k).
+    /// </summary>
+    public static DateTimeOffset? ShipByShown(SalesOrder order) =>
+        order is not null && !order.WithoutStockMovement && order.Status is SalesOrderStatus.Open or SalesOrderStatus.Paid or SalesOrderStatus.Picked or SalesOrderStatus.Invoiced ? order.ShipBy : null;
 
     /// <summary>
     /// Importa o pedido pago fora (CA 5 a 17): valida, devolve o existente na reentrega, reserva e, pago, vira venda. Grava na transação de quem chama
@@ -112,13 +132,7 @@ public sealed partial class SalesOrderService
             return linesError;
         }
 
-        // MKT-00i2 CA 15: frete, endereço, prazo, forma de envio e o modo de estoque, todos de fora, validados antes de gravar qualquer coisa.
-        var delivery = ExternalDelivery(input.ShipTo, input.ShipBy, input.ShippingMethod, clock.GetUtcNow());
-        if (delivery.IsFailure)
-        {
-            return delivery.Error!;
-        }
-
+        // MKT-00i2 CA 15: frete e modo de estoque (entram no hash) validados antes de tudo; a entrega, só para o pedido novo (revisão M3).
         if (input.ShippingAmount < 0 || input.ShippingAmount > ExternalMaxUnitPrice || SaleRules.Money(input.ShippingAmount) != input.ShippingAmount)
         {
             return Field("shippingAmount", "O frete não pode ser negativo, tem 2 casas decimais e vai até " + ExternalMaxUnitPrice.ToString("N2", CultureInfo.GetCultureInfo("pt-BR")) + ".");
@@ -142,6 +156,13 @@ public sealed partial class SalesOrderService
             }
 
             return await ExternalReplayOfAsync(existing, hash, cancellationToken);
+        }
+
+        // Revisão M3: a entrega (endereço, prazo, forma) só é validada no pedido novo; na reentrega ela não conta (muda pelo UpdateDeliveryAsync).
+        var delivery = ExternalDelivery(input.ShipTo, input.ShipBy, input.ShippingMethod, clock.GetUtcNow());
+        if (delivery.IsFailure)
+        {
+            return delivery.Error!;
         }
 
         if (await CustomerErrorAsync(input.CustomerId, cancellationToken) is { } customerError)
@@ -231,7 +252,7 @@ public sealed partial class SalesOrderService
         List<ExternallyPaidStockShortage> shortages = order.WithoutStockMovement ? [] : await ExternalReserveAsync(order, lines, cancellationToken);
         if (shortages.Count > 0)
         {
-            order.SoldWithoutStock = true;
+            order.MarkSoldWithoutStock();
         }
 
         if (method is not null && await PayExternallyAsync(order, lines, method, actor, label, now, cancellationToken) is { } paidError)
@@ -413,8 +434,12 @@ public sealed partial class SalesOrderService
             return delivery.Error!;
         }
 
+        // Revisão B10: a chave, a fonte e a conta (as mesmas da importação); outra fonte ou outra conta não acha o pedido.
+        var source = Plain(update.ExternalSource, ExternalSourceMax);
+        var account = update.ExternalAccountRef;
         var found = await db.SalesOrders.AsNoTracking()
-            .Where(o => o.Origin == origin && o.SourceAppId == null && o.ExternalId == key && o.ExternalSource != null).Select(o => o.Id).FirstOrDefaultAsync(cancellationToken);
+            .Where(o => o.Origin == origin && o.SourceAppId == null && o.ExternalId == key && o.ExternalSource != null && o.ExternalSource == source && o.ExternalAccountRef == account)
+            .Select(o => o.Id).FirstOrDefaultAsync(cancellationToken);
         if (found == Guid.Empty)
         {
             return NotFound();
@@ -428,6 +453,8 @@ public sealed partial class SalesOrderService
         {
             SalesOrderStatus.Shipped or SalesOrderStatus.Delivered => Error.Conflict(OrderAlreadyShippedCode, OrderAlreadyShippedMessage),
             SalesOrderStatus.Cancelled => Error.Conflict(TransitionCode, SalesOrderRules.TransitionMessage(order.Status, SalesOrderAction.Edit)),
+            _ when order.WithoutStockMovement && order.PaidAt is { } paidAt && paidAt.AddDays(ChannelDeliveryUpdateDays) < now =>
+                Error.Conflict(DeliveryClosedCode, DeliveryClosedMessage),
             _ => null,
         };
         if (refused is not null)
@@ -437,11 +464,16 @@ public sealed partial class SalesOrderService
             return refused;
         }
 
-        order.SetDelivery(delivery.Value, update.ShipBy, update.ShippingMethod, now);
-        // Sem o endereço no texto (CA 13 e 14): só o que mudou, em palavras.
-        var changed = string.Join(", ", new[] { delivery.Value is null ? null : "endereço", update.ShipBy is null ? null : "prazo de despacho", update.ShippingMethod is null ? null : "forma de envio" }
-            .OfType<string>());
-        Record(order, order.Status, "delivery", new SalesOrderActor(origin, update.ActorUserId), "Entrega atualizada" + (changed.Length == 0 ? string.Empty : ": " + changed), now,
+        // Revisão M2b: igual ao que está gravado, nada muda (nem linha do tempo, nem auditoria); senão, só o que mudou, em palavras, sem o endereço (CA 13 e 14).
+        var changed = order.SetDelivery(delivery.Value, update.ShipBy, update.ShippingMethod, now);
+        if (changed.Count == 0)
+        {
+            await scope.RollbackAsync(cancellationToken);
+            await mark.UndoAsync(cancellationToken);
+            return Imported(order, ExternallyPaidOrderOutcome.Replayed, diverged: false);
+        }
+
+        Record(order, order.Status, "delivery", new SalesOrderActor(origin, update.ActorUserId), "Entrega atualizada: " + string.Join(", ", changed), now,
             update.ActorUserId is null ? label ?? "Integração" : null);
         await db.SaveChangesAsync(cancellationToken);
         await scope.CommitAsync(cancellationToken);
@@ -450,14 +482,14 @@ public sealed partial class SalesOrderService
 
     /// <summary>
     /// MKT-00i2 CA 15: endereço, prazo e forma de envio de fora, como não confiáveis: textos sem HTML e cortados no tamanho da coluna, CEP com 8 dígitos, UF
-    /// válida, município IBGE com 7 dígitos, prazo entre <see cref="ShipByPastDays"/> dias atrás e <see cref="ShipByFutureDays"/> à frente, forma conhecida.
+    /// válida, município IBGE com 7 dígitos e da mesma UF, prazo até <see cref="ShipByFutureDays"/> dias à frente (o vencido é aceito), forma conhecida.
     /// Sem endereço (nulo) devolve nulo.
     /// </summary>
     private static Result<SalesOrderShipTo?> ExternalDelivery(ExternallyPaidShipTo? shipTo, DateTimeOffset? shipBy, SalesOrderShippingMethod? method, DateTimeOffset now)
     {
-        if (shipBy is { } by && (by < now.AddDays(-ShipByPastDays) || by > now.AddDays(ShipByFutureDays)))
+        if (shipBy is { } by && by > now.AddDays(ShipByFutureDays))
         {
-            return Field("shipBy", $"O prazo de despacho precisa estar entre {ShipByPastDays} dias atrás e {ShipByFutureDays} dias à frente.");
+            return Field("shipBy", $"O prazo de despacho vai até {ShipByFutureDays} dias à frente.");
         }
 
         if (method is { } m && !Enum.IsDefined(m))
@@ -481,7 +513,7 @@ public sealed partial class SalesOrderService
         {
             state = null;
         }
-        else if (!States.Contains(state))
+        else if (!StateCodes.ContainsKey(state))
         {
             return Field("shipTo.state", "UF inválida.");
         }
@@ -490,6 +522,11 @@ public sealed partial class SalesOrderService
         if (ibge is not null && ibge.Length != 7)
         {
             return Field("shipTo.ibgeCode", "O código do município (IBGE) tem 7 dígitos.");
+        }
+
+        if (ibge is not null && state is not null && !ibge.StartsWith(StateCodes[state], StringComparison.Ordinal))
+        {
+            return Field("shipTo.ibgeCode", "O código do município (IBGE) não é da UF informada.");
         }
 
         return new SalesOrderShipTo(Plain(shipTo.Name, ShipToNameMax), zip, Plain(shipTo.Street, ShipToTextMax), Plain(shipTo.Number, 20), Plain(shipTo.Complement, ShipToShortMax),
@@ -627,8 +664,9 @@ public sealed partial class SalesOrderService
             // Microssegundos, como o banco grava: o prazo relido do pedido dá o mesmo hash.
             HoldUntil = input.HoldUntil is { } hold ? hold.UtcTicks / 10 : (long?)null,
             Number = Plain(input.ExternalNumber, ExternalNumberMax), Note = Plain(input.Note, 500),
-            // MKT-00i2: frete, forma de envio e modo de estoque; o endereço e o prazo mudam pelo UpdateDeliveryAsync, então ficam fora (não são divergência).
-            ShippingAmount = SaleRules.Money(input.ShippingAmount), input.ShippingMethod, input.StockHandling,
+            // MKT-00i2: frete e modo de estoque; o endereço, o prazo e a forma de envio mudam pelo UpdateDeliveryAsync, então ficam fora (não são divergência,
+            // revisão B1).
+            ShippingAmount = SaleRules.Money(input.ShippingAmount), input.StockHandling,
             Lines = input.Lines.Select(l => new { l.ProductId, Quantity = SaleRules.Quantity(l.Quantity), UnitPrice = SaleRules.Money(l.UnitPrice), Discount = SaleRules.Money(l.Discount) }),
         };
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(normalized))));

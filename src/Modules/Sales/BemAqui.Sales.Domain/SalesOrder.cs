@@ -108,7 +108,10 @@ public sealed class SalesOrder : Entity, IAuditable, IConcurrencyVersioned, ITer
     public DateTimeOffset? ShipBy { get; private set; }
 
     /// <summary>MKT-00i2 (D-07): o pedido pago fora entrou com alguma falta de saldo na reserva ("Vendido sem saldo").</summary>
-    public bool SoldWithoutStock { get; set; }
+    public bool SoldWithoutStock { get; private set; }
+
+    /// <summary>MKT-00i2 (revisão B9): marca "Vendido sem saldo" (a reserva do disponível não cobriu tudo). Só a importação do pedido pago fora chama.</summary>
+    public void MarkSoldWithoutStock() => SoldWithoutStock = true;
 
     /// <summary>
     /// MKT-00i2 (A-6): como o pedido mexe no estoque da empresa; nulo é o comportamento de sempre (reserva e baixa). <see cref="SalesOrderStockHandling.NoMovement"/>:
@@ -120,6 +123,9 @@ public sealed class SalesOrder : Entity, IAuditable, IConcurrencyVersioned, ITer
     public bool WithoutStockMovement => StockHandling == SalesOrderStockHandling.NoMovement;
 
     /// <summary>Tem algum dado de endereço de entrega.</summary>
+    /// <summary>MKT-00i2 (revisão B4): frete maior que o valor dos itens (já com desconto): marca para revisão, nunca recusa.</summary>
+    public bool ShippingAboveItems => ShippingAmount > 0 && ShippingAmount > Subtotal - DiscountTotal;
+
     public bool HasShipTo => ShipToZip is not null || ShipToStreet is not null || ShipToCity is not null || ShipToState is not null || ShipToName is not null;
 
     /// <summary>Quem criou: a pessoa da sessão ou quem autorizou o aplicativo.</summary>
@@ -288,19 +294,43 @@ public sealed class SalesOrder : Entity, IAuditable, IConcurrencyVersioned, ITer
         ShippingAmount = SaleRules.Money(amount);
     }
 
-    /// <summary>MKT-00i2 CA 12 e 13: a entrega (endereço inteiro, prazo e forma). Endereço nulo fica como está; vazio (todos os campos nulos) apaga.</summary>
-    public void SetDelivery(SalesOrderShipTo? shipTo, DateTimeOffset? shipBy, SalesOrderShippingMethod? method, DateTimeOffset now)
+    /// <summary>
+    /// MKT-00i2 CA 12 e 13: a entrega (endereço inteiro, prazo e forma). Endereço nulo fica como está; vazio (todos os campos nulos) apaga. Devolve o que mudou
+    /// ("endereço", "prazo de despacho", "forma de envio"), sem valor; nada mudou, nada é tocado (revisão M2b).
+    /// </summary>
+    public IReadOnlyList<string> SetDelivery(SalesOrderShipTo? shipTo, DateTimeOffset? shipBy, SalesOrderShippingMethod? method, DateTimeOffset now)
     {
-        if (shipTo is not null)
+        var changed = new List<string>();
+        if (shipTo is not null && shipTo != CurrentShipTo())
         {
             (ShipToName, ShipToZip, ShipToStreet, ShipToNumber, ShipToComplement, ShipToDistrict, ShipToCity, ShipToIbge, ShipToState, ShipToNotes) =
                 (shipTo.Name, shipTo.Zip, shipTo.Street, shipTo.Number, shipTo.Complement, shipTo.District, shipTo.City, shipTo.IbgeCode, shipTo.State, shipTo.Notes);
+            changed.Add("endereço");
         }
 
-        ShipBy = shipBy ?? ShipBy;
-        ShippingMethod = method ?? ShippingMethod;
-        UpdatedAt = now;
+        // Microssegundos, como o banco grava: o mesmo prazo relido não conta como mudança.
+        if (shipBy is { } by && (ShipBy is not { } current || current.UtcTicks / 10 != by.UtcTicks / 10))
+        {
+            ShipBy = by;
+            changed.Add("prazo de despacho");
+        }
+
+        if (method is { } m && ShippingMethod != m)
+        {
+            ShippingMethod = m;
+            changed.Add("forma de envio");
+        }
+
+        if (changed.Count > 0)
+        {
+            UpdatedAt = now;
+        }
+
+        return changed;
     }
+
+    private SalesOrderShipTo CurrentShipTo() =>
+        new(ShipToName, ShipToZip, ShipToStreet, ShipToNumber, ShipToComplement, ShipToDistrict, ShipToCity, ShipToIbge, ShipToState, ShipToNotes);
 
     public void Confirm(Guid saleId, DateTimeOffset holdUntil, DateTimeOffset now)
     {
@@ -403,7 +433,13 @@ public enum SalesOrderStockHandling
 
 /// <summary>MKT-00i2: endereço de entrega já validado (textos limpos e cortados), para gravar no pedido.</summary>
 public sealed record SalesOrderShipTo(
-    string? Name, string? Zip, string? Street, string? Number, string? Complement, string? District, string? City, string? IbgeCode, string? State, string? Notes);
+    [property: PersonalData] string? Name, [property: PersonalData] string? Zip, [property: PersonalData] string? Street, [property: PersonalData] string? Number,
+    [property: PersonalData] string? Complement, [property: PersonalData] string? District, string? City, [property: PersonalData] string? IbgeCode, string? State,
+    [property: PersonalData] string? Notes)
+{
+    /// <summary>Revisão B2: nunca o endereço em texto (log, exceção, depuração); só cidade e UF.</summary>
+    public override string ToString() => "SalesOrderShipTo { City = " + City + ", State = " + State + " }";
+}
 
 /// <summary>
 /// Linha do pedido (<c>sales.order_lines</c>): produto vendável, item de estoque, quantidade (<c>numeric(18,4)</c>), preço da tabela padrão lido na criação

@@ -71,7 +71,7 @@ function Items({ order }: { order: SalesOrderDetail }) {
 export function Shipping({ order, now }: { order: SalesOrderDetail; now?: Date }) {
   const d = order.delivery
   if (!d) return null
-  const due = shipByState(d.shipBy, order.status, now)
+  const due = shipByState(d.shipBy, order.status, now, d.withoutStockMovement)
   const shortages = d.soldWithoutStock ? orderShortages(order.status, order.lines) : []
   const band = due?.tone === 'crit' ? 'border-l-4 border-l-crit' : due?.tone === 'warn' ? 'border-l-4 border-l-warn' : ''
   const place = [d.city, d.state].filter(Boolean).join(' / ')
@@ -80,11 +80,12 @@ export function Shipping({ order, now }: { order: SalesOrderDetail; now?: Date }
       <h2 className="mb-2 font-semibold">Envio</h2>
       {d.withoutStockMovement ? <p className="mb-2"><StatusChip tone="info">Enviado pelo canal: não baixa o seu estoque</StatusChip><Dica nome="Enviado pelo canal" texto={ORDER_DICAS.enviadoPeloCanal} /></p> : null}
       <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        <div><dt className="text-muted-foreground">Frete<Dica nome="Frete" texto={ORDER_DICAS.frete} /></dt><dd>{Number(d.shippingAmount) ? <Money value={Number(d.shippingAmount)} /> : 'Sem frete'}</dd></div>
+        <div><dt className="text-muted-foreground">Frete<Dica nome="Frete" texto={ORDER_DICAS.frete} /></dt><dd>{Number(d.shippingAmount) ? <Money value={Number(d.shippingAmount)} /> : 'Sem frete'}
+          {d.shippingAboveItems ? <span className="block"><StatusChip tone="warn">Frete acima do valor dos itens</StatusChip><Dica nome="Frete acima do valor dos itens" texto={ORDER_DICAS.freteAcima} /></span> : null}</dd></div>
         <div><dt className="text-muted-foreground">Forma de envio</dt><dd>{d.shippingMethod ? SHIPPING_METHOD[d.shippingMethod] ?? d.shippingMethod : 'Não informada'}</dd></div>
         <div>
           <dt className="text-muted-foreground">Despachar até<Dica nome="Despachar até" texto={ORDER_DICAS.despacharAte} /></dt>
-          <dd>{d.shipBy ? <><span className="tabular-nums">{dateTime(d.shipBy)}</span>{due && due.tone !== 'neutral' ? <> <StatusChip tone={due.tone}>{due.label}</StatusChip></> : null}</> : 'Não informado'}</dd>
+          <dd>{d.shipBy ? <><span className="tabular-nums">{dateTime(d.shipBy)}</span>{due && due.tone !== 'neutral' ? <> <StatusChip tone={due.tone}>{due.label}</StatusChip></> : null}</> : d.withoutStockMovement ? 'Acompanhe no canal' : 'Não informado'}</dd>
         </div>
         <div><dt className="text-muted-foreground">Entrega</dt><dd>{place || (d.hasAddress ? 'Endereço guardado no pedido' : 'A fonte não informou o endereço de entrega')}</dd></div>
       </dl>

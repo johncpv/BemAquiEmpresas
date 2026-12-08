@@ -25,7 +25,13 @@ public enum ExternallyPaidStockHandling
 /// (CEP com 8 dígitos, UF válida, município IBGE com 7 dígitos, textos sem HTML e cortados no tamanho da coluna).
 /// </summary>
 public sealed record ExternallyPaidShipTo(
-    string? Name, string? Zip, string? Street, string? Number, string? Complement, string? District, string? City, string? IbgeCode, string? State, string? Notes = null);
+    [property: PersonalData] string? Name, [property: PersonalData] string? Zip, [property: PersonalData] string? Street, [property: PersonalData] string? Number,
+    [property: PersonalData] string? Complement, [property: PersonalData] string? District, string? City, [property: PersonalData] string? IbgeCode, string? State,
+    [property: PersonalData] string? Notes = null)
+{
+    /// <summary>Revisão B2: nunca o endereço em texto (log, exceção, depuração); só cidade e UF.</summary>
+    public override string ToString() => "ExternallyPaidShipTo { City = " + City + ", State = " + State + " }";
+}
 
 /// <summary>
 /// Pedido pago fora a importar (MKT-00i1, A-5): tudo veio de fora e é validado como não confiável. <see cref="ExternalKey"/> é a chave opaca (até 80 caracteres;
@@ -60,9 +66,10 @@ public sealed record ExternallyPaidOrderImport(
 /// <summary>
 /// Mudança da entrega do pedido pago fora (MKT-00i2 CA 13): a fonte mudou o endereço ou o prazo, ou uma pessoa corrigiu o endereço (MKT-00o). Campo nulo fica
 /// como está; <see cref="ShipTo"/> informado troca o endereço inteiro. <see cref="ActorUserId"/> é a pessoa (nulo = sistema, pelo <c>actorLabel</c>).
+/// <see cref="ExternalSource"/> e <see cref="ExternalAccountRef"/> são os mesmos da importação: o pedido só é achado com a chave, a fonte e a conta (revisão B10).
 /// </summary>
-public sealed record ExternallyPaidDeliveryUpdate(ExternallyPaidShipTo? ShipTo = null, DateTimeOffset? ShipBy = null, SalesOrderShippingMethod? ShippingMethod = null,
-    Guid? ActorUserId = null);
+public sealed record ExternallyPaidDeliveryUpdate(string ExternalSource, Guid? ExternalAccountRef, ExternallyPaidShipTo? ShipTo = null, DateTimeOffset? ShipBy = null,
+    SalesOrderShippingMethod? ShippingMethod = null, Guid? ActorUserId = null);
 
 /// <summary>
 /// Resultado da importação: gravado ou já existente (reentrega). <see cref="StockShortage"/> ficou só por compatibilidade: desde a MKT-00i2 (D-07) o pedido

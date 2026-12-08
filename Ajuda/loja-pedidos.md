@@ -15,9 +15,10 @@ Acompanhar os pedidos do rascunho à entrega: os feitos por telefone ou no balc�
 - Pedido com o prazo de pagamento perto de acabar ganha a faixa lateral âmbar; o que tem problema mostra o chip ("Desconto para aprovar", "Pago depois de cancelado").
 - Pedido pago, separado ou enviado parado há 2 dias ou mais ganha a faixa âmbar ("parado há N dias"); a partir de 4 dias, vermelha.
 - **Pedido pago fora:** o pedido que chegou pago (ou aguardando o pagamento) de um canal de venda mostra o selo do canal com o número de lá. Quando a empresa tem pedido desse tipo, aparecem o filtro **Canal** e o selo no topo do cartão; sem nenhum, o filtro não aparece.
-- **Despachar até:** o pedido de canal traz o prazo de despacho de lá, no topo do cartão. Passou do prazo, faixa vermelha com **Atrasado**; vence hoje, âmbar com **Vence hoje**.
+- **Despachar até:** o pedido de canal traz o prazo de despacho de lá, no topo do cartão. Passou do prazo, faixa vermelha com **Atrasado**; vence hoje, âmbar com **Vence hoje**. O pedido enviado pelo canal não mostra prazo aqui: o andamento dele é acompanhado no canal.
 - **Vendido sem saldo:** o pedido de canal entra sempre, mesmo quando falta peça (ele já foi vendido lá). O que havia ficou reservado e o selo **Vendido sem saldo** mostra que falta algo.
 - **Enviado pelo canal:** pedido despachado pelo centro de distribuição do canal mostra **Enviado pelo canal: não baixa o seu estoque**. Ele vira venda, mas não reserva nem baixa nada do seu estoque e não passa pela separação.
+- **Frete acima do valor dos itens:** o frete veio maior que os itens; o pedido entra normalmente e o selo pede para conferir o valor no canal.
 - Toque em **Novo pedido** para registrar um pedido. Toque no número para abrir o pedido e fazer o próximo passo.
 - No celular, cada pedido aparece como cartão, com o número, o cliente, o total e o próximo passo; no pedido de canal, **Despachar até** fica no topo.
 

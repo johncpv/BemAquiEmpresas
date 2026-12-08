@@ -248,7 +248,8 @@ public sealed partial class SalesOrderService
 
         var missing = (await db.SaleStockPostings.AsNoTracking()
                 .Where(p => p.SaleId == saleId && (p.Status == SaleStockPostingStatus.Shortfall || (p.Status == SaleStockPostingStatus.Posted && p.ShortfallQuantity > 0)))
-                .Select(p => new { p.ItemId, Missing = p.Status == SaleStockPostingStatus.Shortfall ? p.Quantity : p.ShortfallQuantity })
+                // A falta estacionada inteira (canal sem caixa) não tem quantidade de falta: falta tudo; a parcial (caixa, pedido pago fora) diz quanto.
+                .Select(p => new { p.ItemId, Missing = p.Status == SaleStockPostingStatus.Shortfall && p.ShortfallQuantity == 0 ? p.Quantity : p.ShortfallQuantity })
                 .ToListAsync(ct))
             .GroupBy(p => p.ItemId).ToDictionary(g => g.Key, g => g.Sum(p => p.Missing));
         if (missing.Count == 0)

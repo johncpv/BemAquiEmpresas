@@ -146,6 +146,7 @@ export const ORDER_DICAS = {
   despacharAte: 'Prazo que o canal de venda deu para a empresa despachar o pedido. Passou dele, o pedido fica com a faixa vermelha "Atrasado"; vence hoje, âmbar.',
   enviadoPeloCanal: 'O canal despacha do centro de distribuição dele: o pedido vira venda e título, mas não reserva nem baixa o seu estoque e não passa pela separação.',
   frete: 'Frete pago pelo comprador no canal. Soma no total do pedido e da venda, à parte dos itens, e não entra na base do desconto.',
+  freteAcima: 'O frete veio maior que o valor dos itens. O pedido entrou normalmente; confira no canal se o valor está certo.',
   prazo: 'Sem cobrança, a reserva vale pelo prazo de Configurações → Parâmetros → Pedidos de venda (48 h para pessoa, 2 h para aplicativo). Com boleto, até o dia útil seguinte ao vencimento.',
 } as const
 
@@ -241,10 +242,12 @@ const spDay = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'America/Sa
 
 /**
  * MKT-00i2: "Despachar até" com texto (nunca só cor): passou do prazo, "Atrasado" (vermelho); vence hoje em São Paulo, "Vence hoje" (âmbar); senão, no prazo.
- * Pedido já enviado, entregue ou cancelado não tem prazo a cumprir.
+ * Pedido já enviado, entregue ou cancelado não tem prazo a cumprir. O pedido enviado pelo canal também não (o estado dele vem do canal, MKT-00k).
  */
-export function shipByState(shipBy: string | null | undefined, status: string, now: Date = new Date()): { tone: 'crit' | 'warn' | 'neutral'; label: string } | null {
-  if (!shipBy || ['Shipped', 'Delivered', 'Cancelled'].includes(status)) return null
+export function shipByState(
+  shipBy: string | null | undefined, status: string, now: Date = new Date(), withoutStockMovement = false,
+): { tone: 'crit' | 'warn' | 'neutral'; label: string } | null {
+  if (!shipBy || withoutStockMovement || ['Shipped', 'Delivered', 'Cancelled'].includes(status)) return null
   const due = new Date(shipBy)
   if (due.getTime() < now.getTime()) return { tone: 'crit', label: 'Atrasado' }
   return spDay(due) === spDay(now) ? { tone: 'warn', label: 'Vence hoje' } : { tone: 'neutral', label: 'No prazo' }
