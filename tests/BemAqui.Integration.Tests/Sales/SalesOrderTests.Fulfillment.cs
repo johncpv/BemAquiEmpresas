@@ -65,7 +65,7 @@ public sealed partial class SalesOrderTests
         // CA 1: separar não grava movimento de estoque.
         var picked = await PickAsync(s.Owner, paid);
         picked.GetProperty("status").GetString().Should().Be("Picked");
-        picked.GetProperty("nextStep").GetString().Should().Be("Ship");
+        picked.GetProperty("nextStep").GetString().Should().Be("IssueInvoice", "VND-02b-2: separado vai para Para emitir nota");
         picked.GetProperty("fulfillment").GetProperty("pickedAt").ValueKind.Should().NotBe(JsonValueKind.Null);
         await DrainAsync();
         (await MovementsAsync(item)).Should().Be(movements, "a baixa foi na venda");
@@ -138,7 +138,7 @@ public sealed partial class SalesOrderTests
 
         // CA 7: entregar no balcão leva do separado direto ao entregue.
         var picked = await Ok(await s.Owner.GetAsync($"{Orders}/{Id(paid)}"));
-        var delivered = await Ok(await s.Owner.PostAsJsonAsync($"{Orders}/{Id(picked)}/deliver", new { version = Version(picked), atCounter = true }));
+        var delivered = await Ok(await s.Owner.PostAsJsonAsync($"{Orders}/{Id(picked)}/deliver", new { version = Version(picked), atCounter = true, withoutInvoiceReason = "Cliente retirou sem nota" }));
         delivered.GetProperty("status").GetString().Should().Be("Delivered");
         delivered.GetProperty("fulfillment").GetProperty("shippingMethod").GetString().Should().Be("CounterPickup");
         await DrainAsync();
@@ -327,7 +327,7 @@ public sealed partial class SalesOrderTests
 
         // Ship x Cancel.
         var a = await PickedAsync();
-        var ship = s.Owner.PostAsJsonAsync($"{Orders}/{Id(a)}/ship", new { version = Version(a), shippingMethod = "Carrier" });
+        var ship = s.Owner.PostAsJsonAsync($"{Orders}/{Id(a)}/ship", new { version = Version(a), shippingMethod = "Carrier", withoutInvoiceReason = "Sem nota no teste" });
         var cancelA = CancelAsync(a);
         var resultsA = await Task.WhenAll(ship, cancelA);
         resultsA.Count(r => r.StatusCode == HttpStatusCode.OK).Should().Be(1, "um vence");
@@ -336,7 +336,7 @@ public sealed partial class SalesOrderTests
 
         // Deliver (balcão) x Cancel.
         var b = await PickedAsync();
-        var deliver = s.Owner.PostAsJsonAsync($"{Orders}/{Id(b)}/deliver", new { version = Version(b), atCounter = true });
+        var deliver = s.Owner.PostAsJsonAsync($"{Orders}/{Id(b)}/deliver", new { version = Version(b), atCounter = true, withoutInvoiceReason = "Sem nota no teste" });
         var cancelB = CancelAsync(b);
         var resultsB = await Task.WhenAll(deliver, cancelB);
         resultsB.Count(r => r.StatusCode == HttpStatusCode.OK).Should().Be(1, "um vence");
@@ -363,8 +363,11 @@ public sealed partial class SalesOrderTests
         }
 
         await DrainAsync();
-        var picked = await PickAsync(s.Owner, await Ok(await s.Owner.GetAsync($"{Orders}/{orderId}")));
-        await Ok(await s.Owner.PostAsJsonAsync($"{Orders}/{orderId}/ship", new { version = Version(picked), shippingMethod = "Carrier" }));
+        await PickAsync(s.Owner, await Ok(await s.Owner.GetAsync($"{Orders}/{orderId}")));
+        // VND-02b-2 CA 20: pedido de canal não envia sem nota; a nota do canal entra como "informada por fora" e o pedido vira faturado.
+        await InvoicedOutsideAsync(s, orderId);
+        var invoiced = await Ok(await s.Owner.GetAsync($"{Orders}/{orderId}"));
+        await Ok(await s.Owner.PostAsJsonAsync($"{Orders}/{orderId}/ship", new { version = Version(invoiced), shippingMethod = "Carrier" }));
 
         await using var fresh = await fixture.ScopeAsync();
         var result = await fresh.ServiceProvider.GetRequiredService<ISalesOrderChannelCancellation>().CancelFromChannelAsync(orderId, channelApp, "Comprador cancelou no canal", "Canal de teste (sistema)");

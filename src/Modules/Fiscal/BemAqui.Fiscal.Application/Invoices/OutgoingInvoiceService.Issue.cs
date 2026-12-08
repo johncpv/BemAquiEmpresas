@@ -300,6 +300,19 @@ public sealed partial class OutgoingInvoiceService
         }
 
         var (invoice, items) = loaded.Value;
+        if (await SaleOrderBlockAsync(invoice, cancellationToken) is { } blocked)
+        {
+            Clear();
+            return blocked;
+        }
+
+        if (invoice.IsSale && (await SalePreconditionsAsync(invoice, items, cancellationToken)).FirstOrDefault(p => p.Key == "sale" && !p.Ok) is { } diverges)
+        {
+            // M1 (CA 5): divergência de centavo com a venda é 422, com a linha no texto.
+            Clear();
+            return Error.Validation(FiscalErrorCodes.Validation, diverges.Text, new Dictionary<string, string[]> { ["items"] = [diverges.Text] });
+        }
+
         var confirmedTotal = invoice.TotalAmount;
         var payload = await payloads.BuildAsync(invoice, items, cancellationToken);
         if (OutgoingInvoiceRules.TextErrors(invoice, items, payload.AdditionalInformation) is { Count: > 0 } textErrors)

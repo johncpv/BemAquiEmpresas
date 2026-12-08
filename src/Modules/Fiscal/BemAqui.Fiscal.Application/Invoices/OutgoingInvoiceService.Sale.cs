@@ -271,6 +271,26 @@ public sealed partial class OutgoingInvoiceService
         return list;
     }
 
+    /// <summary>
+    /// M2 (CA 3): a nota da venda só é emitida com o pedido separado (409 "Separe o pedido antes de emitir a nota."); cancelado, 409 sem emitir. A corrida com
+    /// o cancelamento (A3) fecha pela versão da nota: o cancelamento descarta o rascunho na mesma transação e o envio grava sobre a versão aberta.
+    /// </summary>
+    private async Task<Error?> SaleOrderBlockAsync(OutgoingInvoice invoice, CancellationToken ct)
+    {
+        if (!invoice.IsSale || invoice.SalesOrderId is not { } orderId)
+        {
+            return null;
+        }
+
+        var order = await orders.FindAsync(orderId, ct);
+        return order?.Status switch
+        {
+            SalesOrderStatus.Picked => null,
+            SalesOrderStatus.Cancelled or null => Error.Conflict(FiscalErrorCodes.SalesOrderCancelled, SaleInvoiceRules.OrderCancelledMessage),
+            _ => Error.Conflict(FiscalErrorCodes.SalesOrderNotPicked, SaleInvoiceRules.NotPickedMessage),
+        };
+    }
+
     private Task<OutgoingInvoice?> ActiveForSaleAsync(Guid saleId, CancellationToken ct) =>
         db.OutgoingInvoices.AsNoTracking().FirstOrDefaultAsync(i => i.SaleId == saleId && i.DiscardedAt == null && !OutgoingInvoice.InactiveStatuses.Contains(i.Status), ct);
 

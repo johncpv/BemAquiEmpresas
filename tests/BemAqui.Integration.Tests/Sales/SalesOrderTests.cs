@@ -67,7 +67,7 @@ public sealed partial class SalesOrderTests(BillingSlipFixture fixture) : IClass
         var saved = await owner.PutAsJsonAsync(Orders + "/parameters", new
         {
             discountLimitPct = 10m, appDiscountLimitPct = 0m, holdHours = 48, appHoldHours = 2, chargeDays = 1, appChargeDays = 3, appMaxLineQty = 50m, appMaxOrderQty = 200m,
-            appUnpaidAlertCount = 10, bankSlipPaymentMethodId = slip,
+            appUnpaidAlertCount = 10, bankSlipPaymentMethodId = slip, shipWithoutInvoice = true, // VND-02b-2: os testes da VND-02b-1 seguem sem nota
         });
         saved.StatusCode.Should().Be(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync());
         _setup = new Setup(owner, ownerId, customer, location, cash, slip);
