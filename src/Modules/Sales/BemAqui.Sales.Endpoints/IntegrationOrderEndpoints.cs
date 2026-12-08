@@ -43,10 +43,10 @@ public sealed record IntegrationOrderCharge(Guid Id, string Status, string? Slip
 
 /// <summary>
 /// Nota do pedido (CA 18): tipo, situação, série, número, chave, data e o link do DANFE; INT-04 CA 2 soma o destinatário e o pedido (aditivo). VND-02b-2 M5:
-/// sem o escopo <c>fiscal.view</c>, só o id, o tipo e a situação (série, número, chave, data, DANFE e destinatário saem nulos).
+/// sem o escopo <c>fiscal.view</c>, só o id, o tipo e a situação (série, número, chave, data e destinatário saem nulos; o link do DANFE fica, mas o download exige fiscal.view).
 /// </summary>
 public sealed record IntegrationOrderInvoice(
-    Guid Id, InvoiceType Type, string Status, int? Series, long? Number, string? AccessKey, DateOnly? IssuedOn, string? DanfeUrl, Guid? PartyId = null, Guid? SalesOrderId = null);
+    Guid Id, InvoiceType Type, string Status, int? Series, long? Number, string? AccessKey, DateOnly? IssuedOn, string DanfeUrl, Guid? PartyId = null, Guid? SalesOrderId = null);
 
 /// <summary>Data de cada estado (a última passagem por ele); null se ainda não passou. VND-02b-2: <c>InvoicedAt</c> (aditivo).</summary>
 public sealed record IntegrationOrderDates(DateTimeOffset CreatedAt, DateTimeOffset? ConfirmedAt, DateTimeOffset? ChargedAt, DateTimeOffset? PaidAt, DateTimeOffset? CancelledAt,
@@ -233,5 +233,5 @@ internal static class IntegrationOrderEndpoints
     /// <summary>M5: os dados da nota (número, chave, DANFE, destinatário) só com o escopo <c>fiscal.view</c>; sem ele, o id e a situação.</summary>
     internal static IntegrationOrderInvoice Invoice(OutgoingInvoiceSummary i, Guid orderId, bool seesFiscal) => seesFiscal
         ? new(i.Id, i.Type, i.Status, i.Series, i.Number, i.AccessKey, i.IssuedOn, $"/api/v1/integration/invoices/{i.Id}/danfe", i.PartyId, orderId)
-        : new(i.Id, i.Type, i.Status, null, null, null, null, null, null, orderId);
+        : new(i.Id, i.Type, i.Status, null, null, null, null, $"/api/v1/integration/invoices/{i.Id}/danfe", null, orderId);
 }
