@@ -67,6 +67,25 @@ public static class WhatsAppEndpoints
                 (await service.OptOutAsync(input, ct)).ToHttpResult())
             .RequireConnectedAppSelf(AppContracts.IntegrationV1).RequireFirstPartyApp().RequireIdempotencyKey().WithName("IntegrationReportWhatsAppOptOut").Produces<IntegrationWhatsAppOptOutResult>();
 
+        // CA 11: o Conecta lê a mudança avisada por whatsapp_opt_out.changed e, ao reconectar, reconcilia os vigentes. Mesmo escopo e módulo do CA 9.
+        self.MapGet("/whatsapp-opt-outs/{id:guid}", async (Guid id, WhatsAppOptOutService service, CancellationToken ct) =>
+                await service.ReadAsync(id, ct) is { } change ? Results.Ok(change) : IntegrationApi.NotFound())
+            .RequireConnectedAppSelf(AppContracts.IntegrationV1).RequireFirstPartyApp().WithName("IntegrationGetWhatsAppOptOut").Produces<IntegrationWhatsAppOptOutChange>();
+        // Reconciliação por cursor (revisão E3), já com o telefone (C2): o Conecta não lê item por item. Quem não é o Conecta recebe 404 (E5).
+        self.MapGet("/whatsapp-opt-outs", async (string? after, int? limit, WhatsAppOptOutService service, CancellationToken ct) =>
+                (await service.ReconcileAsync(after, limit, ct)).ToHttpResult())
+            .RequireConnectedAppSelf(AppContracts.IntegrationV1).RequireFirstPartyApp().WithName("IntegrationListWhatsAppOptOuts")
+            .Produces<IntegrationWhatsAppOptOutPage>();
+
+        // CA 11: "Pediu para sair" ou "Pediu para voltar" marcado no ERP (a WPP-01 leva a marcação para o contato e o portal).
+        var optOuts = api.MapGroup("/whatsapp-opt-outs").RequireModule(Modules.ModuleCatalog.ConectaCode).WithTags("WhatsApp");
+        // Revisão E2: o "Pediu para voltar" exige o 2FA recente (o mesmo 403 two_factor_required do RequireRecentTwoFactor; o front pede o código e repete).
+        optOuts.MapPost(string.Empty, async (WhatsAppOptOutInput input, HttpContext http, TimeProvider clock, WhatsAppOptOutService service, CancellationToken ct) =>
+                WhatsAppOptOutService.NormalizedAction(input?.Action) == WhatsAppOptOutService.Resume && !RecentTwoFactorEndpoints.HasRecentProof(http.User, clock.GetUtcNow())
+                    ? RecentTwoFactorEndpoints.Refused(http.User)
+                    : (await service.MarkAsync(input!, ct)).ToHttpResult())
+            .RequirePermission("settings.edit").WithName("MarkWhatsAppOptOut").Produces<WhatsAppOptOutView>();
+
         var settings = api.MapGroup("/whatsapp-settings").RequireModule(Modules.ModuleCatalog.ConectaCode).WithTags("WhatsApp");
         settings.MapGet(string.Empty, async (WhatsAppSettingsService service, CancellationToken ct) => Results.Ok(await service.GetAsync(ct)))
             .RequirePermission("settings.view").WithName("GetWhatsAppSettings").Produces<WhatsAppSettingsView>();
@@ -88,6 +107,8 @@ public static class WhatsAppServiceCollectionExtensions
         services.AddScoped<WhatsAppDispatcher>();
         services.AddScoped<IWhatsAppSender, ConectaWhatsAppSender>();
         services.AddScoped<WhatsAppIntegrationService>();
+        services.TryAddSingleton<PhoneAuditHash>();
+        services.AddScoped<WhatsAppOptOutService>();
         services.AddScoped<WhatsAppSettingsService>();
         services.AddAuditableEntity<WhatsAppSettings>("settings");
         services.TryAddEnumerable(ServiceDescriptor.Scoped<Privacy.IPersonalDataProvider, WhatsAppPersonalDataProvider>());

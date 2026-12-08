@@ -2011,6 +2011,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("phone");
 
+                    b.Property<string>("ResumeSource")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("resume_source");
+
                     b.Property<DateTimeOffset?>("ResumedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("resumed_at");

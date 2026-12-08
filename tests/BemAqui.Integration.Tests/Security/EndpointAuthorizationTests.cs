@@ -311,7 +311,8 @@ public class EndpointAuthorizationTests(TenancyFixture tenancy) : IClassFixture<
         var firstParty = Endpoints().Where(e => e.Metadata.GetMetadata<FirstPartyOnlyMetadata>() is not null).Select(Key).Order(StringComparer.Ordinal).ToList();
         firstParty.Should().Equal(
             "/api/v1/integration/customers", "/api/v1/integration/customers/{id:guid}/identity-challenges",
-            "/api/v1/integration/customers/{id:guid}/identity-challenges/{challengeId:guid}/verify", "/api/v1/integration/whatsapp-opt-outs");
+            "/api/v1/integration/customers/{id:guid}/identity-challenges/{challengeId:guid}/verify", "/api/v1/integration/whatsapp-opt-outs",
+            "/api/v1/integration/whatsapp-opt-outs", "/api/v1/integration/whatsapp-opt-outs/{id:guid}");
         Endpoints().Where(e => e.Metadata.GetMetadata<FirstPartyOnlyMetadata>() is not null).Should().OnlyContain(e => e.Metadata.GetMetadata<ConnectedAppEndpointAttribute>() != null);
     }
 

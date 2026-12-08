@@ -25,10 +25,14 @@ public static class OutboundWebhookCatalog
     private static readonly string[] OrderFields = ["id", "number", "status", "total", "party_id"];
     public const string WhatsAppMessageRequested = "whatsapp_message.requested";
 
+    /// <summary>ATD-06a CA 11: o opt-out de WhatsApp mudou no ERP; o Conecta lê o telefone na rota da própria conexão.</summary>
+    public const string WhatsAppOptOutChanged = "whatsapp_opt_out.changed";
+
     // INT-04 CA 1: todo resource é uma rota do integration-v1 (o teste confere contra docs/integracoes/openapi-integration-v1.json).
     private const string OrderResource = "/api/v1/integration/orders/{0}";
     private const string ChargeResource = "/api/v1/integration/charges/{0}";
     private const string WhatsAppResource = "/api/v1/integration/whatsapp-messages/{0}";
+    private const string WhatsAppOptOutResource = "/api/v1/integration/whatsapp-opt-outs/{0}";
     private const string InvoiceResource = "/api/v1/integration/invoices/{0}";
     private const string ConnectionResource = "/api/v1/integration/connection";
     private const string PeriodClosingResource = "/api/v1/integration/period-closings/{0}";
@@ -74,6 +78,9 @@ public static class OutboundWebhookCatalog
         // INT-04 CA 7 (ADR 0053 §5): o ERP avisa "há mensagem"; o Conecta lê o destino na rota protegida pelo mesmo escopo (ATD-06a). Sem telefone,
         // nome ou variáveis no aviso.
         new(WhatsAppMessageRequested, "conecta.send_whatsapp", Modules.ModuleCatalog.ConectaCode, WhatsAppResource, ["id", "template", "not_after"], "Mensagem de WhatsApp pedida"),
+        // ATD-06a CA 11 (adendo da INT-04, aditivo): "Pediu para sair" ou "Pediu para voltar" marcado no ERP. Sem escopo, como a rota do SAIR (CA 9): só o
+        // token da conexão e o módulo conecta; vai só para o aplicativo do Conecta da empresa (dono no aviso). Sem telefone: só o id e a ação.
+        new(WhatsAppOptOutChanged, null, Modules.ModuleCatalog.ConectaCode, WhatsAppOptOutResource, ["id", "action"], "Opt-out de WhatsApp alterado"),
         new(AppDisconnected, null, null, ConnectionResource, ["connection_id"], "Aplicativo desconectado"),
         new(Ping, null, null, ConnectionResource, ["connection_id"], "Teste"),
     ];

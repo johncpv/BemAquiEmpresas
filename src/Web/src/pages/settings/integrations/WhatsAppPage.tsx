@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import { getGetWhatsAppSettingsQueryKey, updateWhatsAppSettings, useGetWhatsAppSettings } from '@/api/generated/bemaqui'
+import { getGetWhatsAppSettingsQueryKey, markWhatsAppOptOut, updateWhatsAppSettings, useGetWhatsAppSettings } from '@/api/generated/bemaqui'
 import { ApiError } from '@/api/http'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ErrorState, InlineError, Skeleton } from '@/components/ui/states'
@@ -14,7 +14,7 @@ import { ModuleNotReleased } from '@/pages/ModulePage'
 import { PageHeading } from '@/shell/PageHeading'
 import { CONECTA_MODULE } from './conecta'
 import { IntegrationsNav } from './IntegrationsNav'
-import { channelState, costText, messageStatus, templateName } from './whatsapp'
+import { channelState, costText, messageStatus, optOutResultText, templateName } from './whatsapp'
 
 const primary = 'min-h-11 rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60'
 const secondary = 'min-h-11 rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold'
@@ -113,6 +113,10 @@ export function WhatsAppPage() {
             </p>
           </section>
 
+          <Can perm="settings.edit">
+            <OptOutSection />
+          </Can>
+
           <section aria-labelledby="wa-recentes" className="rounded-md border border-border bg-card p-4">
             <h2 id="wa-recentes" className="text-base font-semibold">Mensagens recentes</h2>
             {view.recent.length === 0 ? (
@@ -139,5 +143,89 @@ export function WhatsAppPage() {
         </div>
       )}
     </>
+  )
+}
+
+/**
+ * "Quem pediu para sair" (ATD-06a CA 11): o pedido feito fora do WhatsApp é marcado aqui (settings.edit). O ERP para os avisos ao telefone e, com o
+ * Conecta conectado, avisa o Conecta; o "Pediu para voltar" limpa a marca sem recriar o aceite do portal.
+ */
+function OptOutSection() {
+  const client = useQueryClient()
+  const [phone, setPhone] = useState('')
+  const [reason, setReason] = useState('')
+  const [error, setError] = useState<string>()
+  const [result, setResult] = useState<string>()
+  const valid = /^\+\d{10,15}$/.test(phone.replace(/[\s()-]/g, ''))
+
+  const mark = async (action: 'stop' | 'resume') => {
+    setError(undefined)
+    setResult(undefined)
+    try {
+      const view = await markWhatsAppOptOut({ phone: phone.replace(/[\s()-]/g, ''), action, reason: action === 'resume' ? reason.trim() : null })
+      setResult(optOutResultText(view))
+      if (action === 'resume') setReason('')
+      await client.invalidateQueries({ queryKey: getGetWhatsAppSettingsQueryKey() })
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Não foi possível marcar agora. Tente de novo.')
+      throw e
+    }
+  }
+
+  return (
+    <section aria-labelledby="wa-sair" className="rounded-md border border-border bg-card p-4">
+      <div className="flex items-center gap-2">
+        <h2 id="wa-sair" className="text-base font-semibold">Quem pediu para sair</h2>
+        <Dica texto="Use quando o cliente pedir fora do WhatsApp (telefone, e-mail, balcão). Quem responde SAIR no WhatsApp já é marcado sozinho pelo Conecta." />
+      </div>
+      <label htmlFor="wa-sair-telefone" className="mt-3 block text-sm font-medium">Telefone com DDI e DDD</label>
+      <input
+        id="wa-sair-telefone"
+        type="tel"
+        inputMode="tel"
+        autoComplete="off"
+        placeholder="+5511999998888"
+        value={phone}
+        onChange={(e) => setPhone(e.target.value)}
+        aria-describedby="wa-sair-erro"
+        className="mt-1 min-h-11 w-full max-w-xs rounded-md border border-border bg-background px-3 py-2 text-sm tabular-nums"
+      />
+      <div className="mt-3 flex flex-wrap gap-2">
+        <ConfirmDialog
+          verb="Marcar"
+          done="Marcado"
+          title="Marcar que pediu para sair?"
+          description="O ERP para de mandar avisos pelo WhatsApp para esse telefone e cancela os que ainda não saíram. Com o Conecta conectado, ele também fica sabendo."
+          preconditions={[{ ok: valid, text: 'Informe o telefone com DDI e DDD, como +5511999998888.' }]}
+          onConfirm={() => mark('stop')}
+          trigger={<button type="button" className={primary}>Marcar que pediu para sair</button>}
+        />
+        <ConfirmDialog
+          verb="Marcar"
+          done="Marcado"
+          title="Marcar que pediu para voltar?"
+          description="A marca de saída é limpa, mas os avisos só voltam quando o cliente aceitar de novo no portal. Quem pediu para sair pelo WhatsApp volta mandando VOLTAR no WhatsApp. Pede o código da verificação em duas etapas."
+          preconditions={[
+            { ok: valid, text: 'Informe o telefone com DDI e DDD, como +5511999998888.' },
+            { ok: reason.trim().length >= 5, text: 'Informe o motivo da volta.' },
+          ]}
+          onConfirm={() => mark('resume')}
+          trigger={<button type="button" className={secondary}>Marcar que pediu para voltar</button>}
+        >
+          <label htmlFor="wa-voltar-motivo" className="block text-sm font-medium">Motivo da volta</label>
+          <textarea
+            id="wa-voltar-motivo"
+            rows={2}
+            maxLength={120}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Ex.: pediu por e-mail em 08/12"
+            className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+          />
+        </ConfirmDialog>
+      </div>
+      {result ? <p className="mt-2 text-sm" role="status">{result}</p> : null}
+      <InlineError id="wa-sair-erro" message={error} />
+    </section>
   )
 }

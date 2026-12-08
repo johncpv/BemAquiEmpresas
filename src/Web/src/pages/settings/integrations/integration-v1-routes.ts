@@ -46,6 +46,18 @@ export const INTEGRATION_V1_ROUTES: readonly IntegrationRoute[] = [
   },
   {
     "method": "GET",
+    "path": "/api/v1/integration/whatsapp-opt-outs",
+    "scope": null,
+    "operationId": "IntegrationListWhatsAppOptOuts"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integration/whatsapp-opt-outs/{id}",
+    "scope": null,
+    "operationId": "IntegrationGetWhatsAppOptOut"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/integration/connection",
     "scope": null,
     "operationId": "GetIntegrationConnection"
