@@ -12,11 +12,12 @@ using Microsoft.AspNetCore.Routing;
 
 namespace BemAqui.Sales.Endpoints;
 
-/// <summary>Filtros da lista de pedidos na URL.</summary>
+/// <summary>Filtros da lista de pedidos na URL. MKT-00i1: <c>source</c> (a fonte do pedido pago fora, o filtro "Canal") e <c>account</c> (a conta de fora).</summary>
 public sealed record SalesOrderListParams(
-    SalesOrderNextStep? Step, SalesOrderOrigin? Origin, Guid? App, Guid? CustomerId, DateOnly? From, DateOnly? To, int? StaleDays, bool? IncludeCancelled, string? Q)
+    SalesOrderNextStep? Step, SalesOrderOrigin? Origin, Guid? App, Guid? CustomerId, DateOnly? From, DateOnly? To, int? StaleDays, bool? IncludeCancelled, string? Q,
+    string? Source = null, Guid? Account = null)
 {
-    public SalesOrderListQuery ToQuery() => new(Step, Origin, App, CustomerId, From, To, StaleDays, IncludeCancelled ?? false, Q);
+    public SalesOrderListQuery ToQuery() => new(Step, Origin, App, CustomerId, From, To, StaleDays, IncludeCancelled ?? false, Q, Source, Account);
 }
 
 /// <summary>

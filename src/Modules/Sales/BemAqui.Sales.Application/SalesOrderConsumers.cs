@@ -44,7 +44,8 @@ public sealed class SalesOrderLookup(ISalesDb db) : ISalesOrderLookup
             .Select(Summary).ToListAsync(cancellationToken);
 
     private static readonly System.Linq.Expressions.Expression<Func<SalesOrder, SalesOrderSummary>> Summary = o =>
-        new SalesOrderSummary(o.Id, o.Number, o.Status, o.Origin, o.SourceAppId, o.ExternalId, o.CustomerId, o.Total, o.SaleId, o.ReceivableId, o.CreatedAt, o.UpdatedAt);
+        new SalesOrderSummary(o.Id, o.Number, o.Status, o.Origin, o.SourceAppId, o.ExternalId, o.CustomerId, o.Total, o.SaleId, o.ReceivableId, o.CreatedAt, o.UpdatedAt,
+            o.ExternalSource, o.ExternalAccountRef, o.ExternalNumber);
 }
 
 public sealed record SalesOrderExpiryArgs;

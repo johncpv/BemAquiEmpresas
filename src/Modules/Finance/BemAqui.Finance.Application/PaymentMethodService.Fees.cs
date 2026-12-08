@@ -77,7 +77,7 @@ public sealed partial class PaymentMethodService
     /// <summary>A tabela inteira da forma, vigentes e encerradas, com quem cadastrou e quando (histórico do CA 3).</summary>
     public async Task<Result<IReadOnlyList<AcquirerFeeView>>> FeesAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        if (!await db.PaymentMethods.AnyAsync(m => m.Id == id, cancellationToken))
+        if (!await db.PaymentMethods.AnyAsync(m => m.Id == id && m.Type != PaymentMethodType.PaidExternally, cancellationToken))
         {
             return NotFound();
         }
@@ -96,7 +96,7 @@ public sealed partial class PaymentMethodService
     public async Task<Result<AcquirerFeeView>> AddFeeAsync(Guid id, AcquirerFeeInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
-        var method = await db.PaymentMethods.AsNoTracking().FirstOrDefaultAsync(m => m.Id == id, cancellationToken);
+        var method = await db.PaymentMethods.AsNoTracking().FirstOrDefaultAsync(m => m.Id == id && m.Type != PaymentMethodType.PaidExternally, cancellationToken);
         if (method is null)
         {
             return NotFound();

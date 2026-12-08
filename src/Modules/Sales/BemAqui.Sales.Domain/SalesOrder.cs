@@ -8,6 +8,9 @@ public enum SalesOrderPaymentKind
 {
     BankSlip,
     Manual,
+
+    /// <summary>MKT-00i1: pago fora do sistema (canal de venda, loja virtual); a venda leva a forma de sistema "Pago fora".</summary>
+    PaidExternally,
 }
 
 /// <summary>
@@ -41,6 +44,30 @@ public sealed class SalesOrder : Entity, IAuditable, IConcurrencyVersioned, ITer
 
     /// <summary>Hash do corpo do pedido externo: o mesmo id com outro corpo é 409 <c>external_id_conflict</c>.</summary>
     public string? ExternalHash { get; init; }
+
+    /// <summary>
+    /// MKT-00i1: canal da venda que o pedido vira; nulo = <see cref="Contracts.SaleChannel.Online"/> (o pedido de pessoa e de aplicativo, como antes). Só o pedido pago
+    /// fora grava.
+    /// </summary>
+    public SaleChannel? SaleChannel { get; init; }
+
+    /// <summary>MKT-00i1: de onde veio o pedido pago fora (texto curto escolhido por quem chamou o contrato; o Vendas não interpreta). Preenchido = pedido pago fora.</summary>
+    public string? ExternalSource { get; init; }
+
+    /// <summary>MKT-00i1: a conta de fora (id opaco de quem chamou).</summary>
+    public Guid? ExternalAccountRef { get; init; }
+
+    /// <summary>MKT-00i1: o número do pedido lá fora, para mostrar.</summary>
+    public string? ExternalNumber { get; init; }
+
+    /// <summary>MKT-00i1: pago num sistema de fora: sem cobrança do ERP, sem edição de linhas, cliente ou preço.</summary>
+    public bool PaidExternally { get; init; }
+
+    /// <summary>MKT-00i1 (D-08): o preço praticado lá ficou abaixo do mínimo. Só a marca: não abre aprovação (PRC-04) e não bloqueia.</summary>
+    public bool BelowMinimumExternal { get; init; }
+
+    /// <summary>É pedido pago fora (criado pelo contrato <c>IExternallyPaidOrders</c>).</summary>
+    public bool IsExternallyPaid => ExternalSource is not null;
 
     /// <summary>Quem criou: a pessoa da sessão ou quem autorizou o aplicativo.</summary>
     public Guid? CreatedBy { get; init; }
@@ -159,6 +186,21 @@ public sealed class SalesOrder : Entity, IAuditable, IConcurrencyVersioned, ITer
         {
             Id = id, Number = number, Origin = origin, SourceAppId = sourceAppId, SourceConnectionId = sourceConnectionId, SourceAppName = sourceAppName, ExternalId = externalId, ExternalHash = externalHash, CreatedBy = createdBy,
             CustomerId = customerId, StoreId = storeId, StockLocationId = stockLocationId, Note = note, CreatedAt = now, UpdatedAt = now,
+        };
+
+    /// <summary>
+    /// MKT-00i1: pedido pago fora, criado pelo contrato. Nasce <c>Open</c> (reserva até <paramref name="holdUntil"/>) ou já <c>Paid</c>, sem passar por <c>Draft</c>
+    /// nem <c>AwaitingPayment</c>; o id da venda é reservado aqui.
+    /// </summary>
+    public static SalesOrder ImportExternal(
+        Guid id, string number, SalesOrderOrigin origin, string externalKey, string externalHash, string externalSource, Guid? externalAccountRef, string? externalNumber,
+        SaleChannel saleChannel, bool belowMinimum, Guid customerId, Guid? storeId, Guid stockLocationId, string? note, bool paid, DateTimeOffset? holdUntil, DateTimeOffset now) =>
+        new()
+        {
+            Id = id, Number = number, Origin = origin, ExternalId = externalKey, ExternalHash = externalHash, ExternalSource = externalSource, ExternalAccountRef = externalAccountRef,
+            ExternalNumber = externalNumber, SaleChannel = saleChannel, PaidExternally = true, BelowMinimumExternal = belowMinimum, CustomerId = customerId, StoreId = storeId,
+            StockLocationId = stockLocationId, Note = note, CreatedAt = now, UpdatedAt = now, Status = SalesOrderStatus.Open, SaleId = Guid.CreateVersion7(), ConfirmedAt = now,
+            HoldUntil = paid ? null : holdUntil,
         };
 
     /// <summary>Totais a partir das linhas e do desconto do pedido (dinheiro em 2 casas).</summary>
@@ -288,6 +330,9 @@ public sealed class SalesOrderLine : Entity, IAuditable
 
     /// <summary>Nome da tabela no momento (snapshot); nulo na padrão.</summary>
     public string? PriceListName { get; set; }
+
+    /// <summary>MKT-00i1: no pedido pago fora, o preço que o resolvedor daria (o de tabela) ao lado do praticado em <see cref="UnitPrice"/>; nulo sem preço e nos outros pedidos.</summary>
+    public decimal? ListPrice { get; set; }
 
     public decimal Gross => SaleRules.Money(Quantity * UnitPrice);
 

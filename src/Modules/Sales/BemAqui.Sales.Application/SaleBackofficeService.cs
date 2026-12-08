@@ -25,6 +25,7 @@ public sealed class SaleBackofficeService(
     IPosRegisters registers,
     IPosBackoffice pos,
     IPaymentMethods methods,
+    IPaidExternallyMethod paidExternally,
     IUserDirectory users,
     IPermissionChecker permissions,
     IAuditWriter audit,
@@ -409,7 +410,8 @@ public sealed class SaleBackofficeService(
     private async Task<bool> CanSeeCostAsync(CancellationToken cancellationToken) => await permissions.HasPermissionAsync(SaleService.Module, "view_cost", cancellationToken);
 
     private async Task<Dictionary<Guid, string>> MethodNamesAsync(CancellationToken cancellationToken) =>
-        (await methods.ActiveAsync(BusinessTime.Today(clock), cancellationToken)).GroupBy(m => m.Id).ToDictionary(g => g.Key, g => g.First().Name);
+        (await methods.ActiveAsync(BusinessTime.Today(clock), cancellationToken)).Append(await paidExternally.FindAsync(cancellationToken)).OfType<PaymentMethodInfo>()
+            .GroupBy(m => m.Id).ToDictionary(g => g.Key, g => g.First().Name); // MKT-00i1: com a forma de sistema "Pago fora"
 
     private async Task<Dictionary<Guid, string>> NamesAsync(IEnumerable<Guid?> ids, CancellationToken cancellationToken)
     {

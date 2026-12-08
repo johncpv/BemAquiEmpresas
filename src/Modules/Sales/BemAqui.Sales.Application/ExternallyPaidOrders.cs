@@ -1,0 +1,14 @@
+using BemAqui.Sales.Contracts;
+using BemAqui.SharedKernel;
+
+namespace BemAqui.Sales.Application;
+
+/// <summary>Contrato neutro do pedido pago fora (MKT-00i1) sobre o <see cref="SalesOrderService"/>. Sem rota HTTP: só os módulos da lista permitida o usam.</summary>
+public sealed class ExternallyPaidOrders(SalesOrderService orders) : IExternallyPaidOrders
+{
+    public Task<Result<ExternallyPaidOrderImported>> ImportAsync(ExternallyPaidOrderImport order, CancellationToken cancellationToken = default) =>
+        orders.ImportExternalAsync(order, cancellationToken);
+
+    public Task<Result<ExternallyPaidOrderImported>> MarkPaidAsync(SalesOrderOrigin origin, string externalKey, string actorLabel, CancellationToken cancellationToken = default) =>
+        orders.MarkPaidExternalAsync(origin, externalKey, actorLabel, cancellationToken);
+}

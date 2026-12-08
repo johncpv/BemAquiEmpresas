@@ -15,6 +15,9 @@ public enum SaleChannel
     Delivery,
     Table,
     ServiceOrder,
+
+    /// <summary>MKT-00i1: venda de pedido pago num canal de venda de fora (sem caixa). A receita entra pela data da venda, como nos outros canais.</summary>
+    Marketplace,
 }
 
 /// <summary>

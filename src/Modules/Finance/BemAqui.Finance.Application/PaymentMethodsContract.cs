@@ -9,7 +9,8 @@ public sealed class PaymentMethodsContract(IFinanceDb db) : IPaymentMethods
 {
     public async Task<IReadOnlyList<PaymentMethodInfo>> ActiveAsync(DateOnly on, CancellationToken cancellationToken = default)
     {
-        var methods = await db.PaymentMethods.AsNoTracking().Where(m => m.IsActive).OrderBy(m => m.Name).ToListAsync(cancellationToken);
+        // MKT-00i1: a forma de sistema "Pago fora" fica de fora (caixa, "Registrar pagamento" e primeiros passos não a veem).
+        var methods = await db.PaymentMethods.AsNoTracking().Where(m => m.IsActive && m.Type != PaymentMethodType.PaidExternally).OrderBy(m => m.Name).ToListAsync(cancellationToken);
         var ids = methods.Select(m => m.Id).ToList();
         var fees = await db.AcquirerFees.AsNoTracking()
             .Where(f => ids.Contains(f.PaymentMethodId) && f.ValidFrom <= on && (f.ValidTo == null || f.ValidTo > on)).ToListAsync(cancellationToken);
