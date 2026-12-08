@@ -95,6 +95,7 @@ describe('regras da lista e da página de aplicativos (INT-06b CA 4 e 14)', () =
     expect(partnerGainText('Exemplo', [{ text: 'A' }, { text: 'B' }])).toBe('O Exemplo pode ganhar: A · B')
     expect(partnerGainText('Exemplo', [])).toBeNull()
     expect(returnedFromApp('?conectado=1')).toBe(true)
+    expect(returnedFromApp('?conectado=%221%22')).toBe(true)
     expect(returnedFromApp('')).toBe(false)
     expect(initialsOf('Aplicativo Exemplo')).toBe('AE')
     expect(lastUseText(null)).toBeNull()
