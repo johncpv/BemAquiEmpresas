@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using BemAqui.Integration.Tests.Marketplaces;
 using BemAqui.Marketplaces.Application.Connectors;
 using BemAqui.Platform.Application.Marketplaces;
@@ -128,8 +129,8 @@ public partial class PlatformAuthTests
         audit[0].Action.Should().Be("MarketplaceNoticeSourcesCreated");
         audit[0].Changes.Should().Contain("203.0.113.7").And.Contain("pasted");
         audit[1].Changes.Should().Contain("removed");
-        audit[2].Changes.Should().Contain("\"method\":\"pasted\"", "selo de outra lista não vale");
-        audit[3].Changes.Should().Contain("\"method\":\"synced\"");
+        JsonDocument.Parse(audit[2].Changes).RootElement.GetProperty("method").GetString().Should().Be("pasted", "selo de outra lista não vale");
+        JsonDocument.Parse(audit[3].Changes).RootElement.GetProperty("method").GetString().Should().Be("synced");
         audit.Should().OnlyContain(e => e.Origin == "Plataforma");
     }
 
