@@ -145371,6 +145371,10 @@
               "number"
             ],
             "format": "double"
+          },
+          "noCost": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -145748,6 +145752,10 @@
               "number"
             ],
             "format": "double"
+          },
+          "noCost": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -145833,6 +145841,11 @@
               "number"
             ],
             "format": "double"
+          },
+          "noCostCount": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -146571,6 +146584,10 @@
           },
           "withoutStockMovement": {
             "type": "boolean"
+          },
+          "shippingAboveItems": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -147419,6 +147436,10 @@
             "default": false
           },
           "withoutStockMovement": {
+            "type": "boolean",
+            "default": false
+          },
+          "shippingAboveItems": {
             "type": "boolean",
             "default": false
           }

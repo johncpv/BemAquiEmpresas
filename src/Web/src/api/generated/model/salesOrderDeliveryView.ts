@@ -18,4 +18,5 @@ export interface SalesOrderDeliveryView {
   hasAddress: boolean;
   soldWithoutStock: boolean;
   withoutStockMovement: boolean;
+  shippingAboveItems?: boolean;
 }

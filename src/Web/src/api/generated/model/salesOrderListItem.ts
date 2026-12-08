@@ -36,4 +36,5 @@ export interface SalesOrderListItem {
   shipBy?: string | null;
   soldWithoutStock?: boolean;
   withoutStockMovement?: boolean;
+  shippingAboveItems?: boolean;
 }
