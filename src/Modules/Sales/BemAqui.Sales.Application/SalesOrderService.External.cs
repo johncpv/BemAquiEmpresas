@@ -11,6 +11,8 @@ using BemAqui.Sales.Contracts;
 using BemAqui.Sales.Domain;
 using BemAqui.SharedKernel;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace BemAqui.Sales.Application;
 
@@ -27,6 +29,12 @@ public sealed partial class SalesOrderService
     public const int ExternalNumberMax = 40;
     public const int ExternalKeyMax = 80;
     public const decimal ExternalMaxQuantity = 999_999m;
+
+    /// <summary>Teto do preço unitário de fora (o mesmo valor máximo do caixa).</summary>
+    public const decimal ExternalMaxUnitPrice = 9_999_999.99m;
+
+    public const string ExternalCancelCode = "external_order_cancel_in_channel";
+    public const string ExternalCancelMessage = "Este pedido veio de um canal de venda: o cancelamento vem do canal.";
 
     /// <summary>Origens que o contrato aceita: hoje só a do módulo de canais (A-4). Pedido de pessoa e de aplicativo nunca entra por aqui.</summary>
     public static readonly IReadOnlySet<SalesOrderOrigin> ExternalOrigins = new HashSet<SalesOrderOrigin> { SalesOrderOrigin.Marketplace };
@@ -49,10 +57,14 @@ public sealed partial class SalesOrderService
         return order.IsExternallyPaid && order.Status == SalesOrderStatus.Open ? SalesOrderNextStep.AwaitPayment : NextStep(order.Status);
     }
 
-    /// <summary>Importa o pedido pago fora (CA 5 a 17): valida, devolve o existente na reentrega, reserva e, pago, vira venda; tudo numa transação do Vendas.</summary>
+    /// <summary>
+    /// Importa o pedido pago fora (CA 5 a 17): valida, devolve o existente na reentrega, reserva e, pago, vira venda. Grava na transação de quem chama
+    /// (num savepoint) ou numa própria; quem chama não pode ter alteração pendente no contexto. No caminho de erro, nada do comando fica rastreado.
+    /// </summary>
     public async Task<Result<ExternallyPaidOrderImported>> ImportExternalAsync(ExternallyPaidOrderImport input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
+        var mark = TrackerMark.Take(db.ChangeTracker);
         var header = ExternalHeader(input);
         if (header.IsFailure)
         {
@@ -66,14 +78,28 @@ public sealed partial class SalesOrderService
         }
 
         var hash = ExternalHash(input);
-        if (await ExternalReplayAsync(input.Origin, key, hash, cancellationToken) is { } replay)
+        var existing = await ExternalExistingAsync(input.Origin, key, cancellationToken);
+        if (existing is not null)
         {
-            return replay;
+            // Revisão de segurança (item 4): o pedido aberto chega de novo já pago: segue pelo MarkPaid (a divergência compara com o pedido como ele foi gravado).
+            if (existing.ExternalSource is not null && existing.Status == SalesOrderStatus.Open && input.Paid)
+            {
+                var diverged = existing.ExternalHash != ExternalHash(input with { Paid = false, HoldUntil = existing.HoldUntil });
+                var marked = await MarkPaidExternalAsync(input.Origin, key, label, cancellationToken);
+                return marked.IsFailure ? marked.Error! : marked.Value with { Diverged = diverged };
+            }
+
+            return await ExternalReplayOfAsync(existing, hash, cancellationToken);
         }
 
         if (await CustomerErrorAsync(input.CustomerId, cancellationToken) is { } customerError)
         {
             return customerError;
+        }
+
+        if (input.StoreId is { } storeId && !(await stores.ListStoresAsync(cancellationToken)).Any(s => s.Id == storeId && s.IsActive))
+        {
+            return Field("storeId", "Loja não encontrada ou inativa.");
         }
 
         var location = await LocationAsync(input.StockLocationId, cancellationToken);
@@ -96,21 +122,33 @@ public sealed partial class SalesOrderService
         }
 
         var lines = built.Value;
+        var actor = new SalesOrderActor(input.Origin, null);
+        await using var scope = await ExternalScope.BeginAsync(db.Database, cancellationToken);
+        async Task<Result<ExternallyPaidOrderImported>> UndoAsync(Result<ExternallyPaidOrderImported> result)
+        {
+            await RollbackAsync();
+            return result;
+        }
+
+        async Task RollbackAsync()
+        {
+            await scope.RollbackAsync(cancellationToken);
+            await mark.UndoAsync(cancellationToken);
+        }
+
         PaymentMethodInfo? method = null;
         if (input.Paid)
         {
-            // Fora da transação do pedido: a primeira vez cria a forma de sistema (corrida entre duas primeiras vendas é resolvida lá).
+            // Dentro da transação do pedido (revisão, item 3): a primeira vez cria a forma de sistema; a corrida entre duas primeiras vendas é resolvida lá.
             var ensured = await paidExternallyMethod.EnsureAsync(cancellationToken);
             if (ensured.IsFailure)
             {
-                return ensured.Error!;
+                return await UndoAsync(ensured.Error!);
             }
 
             method = ensured.Value;
         }
 
-        var actor = new SalesOrderActor(input.Origin, null);
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var order = SalesOrder.ImportExternal(id, await numbers.NextAsync(SalesOrderRules.DocType, cancellationToken), input.Origin, key, hash, source, input.ExternalAccountRef, number,
             input.SaleChannel, BelowLines(lines, SaleRules.Money(input.OrderDiscount)).Count > 0, input.CustomerId, input.StoreId, location.Value, note, input.Paid, input.HoldUntil, now);
         order.ApplyTotals(lines, input.OrderDiscount);
@@ -125,11 +163,10 @@ public sealed partial class SalesOrderService
         }
         catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, ExternalIndex))
         {
-            // CA 12: dois envios ao mesmo tempo; o outro gravou primeiro (o índice único de hoje decide).
-            await transaction.RollbackAsync(cancellationToken);
-            Forget(order, lines);
-            return await ExternalReplayAsync(input.Origin, key, hash, cancellationToken) is { } again
-                ? again
+            // CA 12: dois envios ao mesmo tempo; o outro gravou primeiro (o índice único de hoje decide). Pedido, linhas, eventos e auditoria saem do contexto.
+            await RollbackAsync();
+            return await ExternalExistingAsync(input.Origin, key, cancellationToken) is { } other
+                ? await ExternalReplayOfAsync(other, hash, cancellationToken)
                 : Error.Conflict("external_id_conflict", "Esta chave externa já é de outro pedido.");
         }
 
@@ -137,30 +174,26 @@ public sealed partial class SalesOrderService
         var shortages = await ExternalReserveAsync(order, lines, cancellationToken);
         if (shortages.Count > 0)
         {
-            await transaction.RollbackAsync(cancellationToken);
-            Forget(order, lines);
-            return new ExternallyPaidOrderImported(ExternallyPaidOrderOutcome.StockShortage, null, null, null, null, false, false, shortages);
+            return await UndoAsync(new ExternallyPaidOrderImported(ExternallyPaidOrderOutcome.StockShortage, null, null, null, null, false, false, shortages));
         }
 
-        if (method is not null)
+        if (method is not null && await PayExternallyAsync(order, lines, method, actor, label, now, cancellationToken) is { } paidError)
         {
-            var paid = await PayExternallyAsync(order, lines, method, actor, label, now, cancellationToken);
-            if (paid is not null)
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                Forget(order, lines);
-                return paid;
-            }
+            return await UndoAsync(paidError);
         }
 
         await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        await scope.CommitAsync(cancellationToken);
         return Imported(order, ExternallyPaidOrderOutcome.Imported, diverged: false);
     }
 
-    /// <summary>CA 6: o pedido aberto foi pago lá: vira venda uma vez só (a trava do pedido põe em fila a segunda chamada, que devolve o mesmo).</summary>
+    /// <summary>
+    /// CA 6: o pedido aberto foi pago lá: vira venda uma vez só (a trava do pedido põe em fila a segunda chamada, que devolve o mesmo). Falhou a venda (ex.:
+    /// produto inativado depois da importação), o pedido continua aberto e nada do comando fica no contexto.
+    /// </summary>
     public async Task<Result<ExternallyPaidOrderImported>> MarkPaidExternalAsync(SalesOrderOrigin origin, string externalKey, string actorLabel, CancellationToken cancellationToken = default)
     {
+        var mark = TrackerMark.Take(db.ChangeTracker);
         var key = externalKey?.Trim();
         if (string.IsNullOrEmpty(key) || key.Length > ExternalKeyMax)
         {
@@ -184,34 +217,44 @@ public sealed partial class SalesOrderService
             return await ExternalViewAsync(found.Id, ExternallyPaidOrderOutcome.Replayed, false, cancellationToken);
         }
 
-        var ensured = await paidExternallyMethod.EnsureAsync(cancellationToken);
-        if (ensured.IsFailure)
+        var label = Plain(actorLabel, 120);
+        await using var scope = await ExternalScope.BeginAsync(db.Database, cancellationToken);
+        async Task<Result<ExternallyPaidOrderImported>> UndoAsync(Result<ExternallyPaidOrderImported> result)
         {
-            return ensured.Error!;
+            await RollbackAsync();
+            return result;
         }
 
-        var label = Plain(actorLabel, 120);
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        async Task RollbackAsync()
+        {
+            await scope.RollbackAsync(cancellationToken);
+            await mark.UndoAsync(cancellationToken);
+        }
+
         await LockOrderAsync(found.Id, cancellationToken);
         var order = await db.SalesOrders.FirstAsync(o => o.Id == found.Id, cancellationToken);
         if (order.Status != SalesOrderStatus.Open)
         {
-            await transaction.RollbackAsync(cancellationToken);
-            return order.Status == SalesOrderStatus.Cancelled
+            return await UndoAsync(order.Status == SalesOrderStatus.Cancelled
                 ? Error.Conflict(TransitionCode, SalesOrderRules.TransitionMessage(order.Status, SalesOrderAction.Pay))
-                : await ExternalViewAsync(order.Id, ExternallyPaidOrderOutcome.Replayed, false, cancellationToken);
+                : Imported(order, ExternallyPaidOrderOutcome.Replayed, false));
+        }
+
+        var ensured = await paidExternallyMethod.EnsureAsync(cancellationToken);
+        if (ensured.IsFailure)
+        {
+            return await UndoAsync(ensured.Error!);
         }
 
         var now = clock.GetUtcNow();
         var lines = await db.SalesOrderLines.Where(l => l.OrderId == order.Id).OrderBy(l => l.LineNumber).ToListAsync(cancellationToken);
         if (await PayExternallyAsync(order, lines, ensured.Value, new SalesOrderActor(origin, null), label, now, cancellationToken) is { } error)
         {
-            await transaction.RollbackAsync(cancellationToken);
-            return error;
+            return await UndoAsync(error);
         }
 
         await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        await scope.CommitAsync(cancellationToken);
         return Imported(order, ExternallyPaidOrderOutcome.Imported, diverged: false);
     }
 
@@ -256,8 +299,8 @@ public sealed partial class SalesOrderService
     private async Task<Error?> PayExternallyAsync(SalesOrder order, IReadOnlyList<SalesOrderLine> lines, PaymentMethodInfo method, SalesOrderActor actor, string? label,
         DateTimeOffset now, CancellationToken ct)
     {
+        // Revisão de segurança (item 1): a venda primeiro; só com ela feita o pedido muda (falhou, o pedido segue como estava).
         var from = order.Status;
-        order.Pay(SalesOrderPaymentKind.PaidExternally, now);
         var ingested = await sales.IngestAsync(new SaleIngestionRequest(order.SaleId!.Value, order.SaleChannel ?? SaleChannel.Online, order.Number, SalesOrderRules.SourceType, order.Id, now,
             SaleLines(order, lines), [new SalePaymentInput(Guid.CreateVersion7(), method.Id, order.Total, SalePaymentStatus.Captured, PaymentIntegration.Manual)],
             StoreId: order.StoreId, StockLocationId: order.StockLocationId, CustomerId: order.CustomerId, SellerUserId: null), ct);
@@ -266,6 +309,7 @@ public sealed partial class SalesOrderService
             return ingested.Error!;
         }
 
+        order.Pay(SalesOrderPaymentKind.PaidExternally, now);
         await reservations.SetExpiryAsync(SalesOrderRules.SourceType, order.Id, null, ct);
         Record(order, from, "pay", actor, "Pago no canal", now, label);
         events.Publish(new OrderPaid(order.Id, order.Number, order.Origin, null, null, order.Status, order.Total, now, order.SaleId!.Value));
@@ -296,9 +340,9 @@ public sealed partial class SalesOrderService
         }
 
         var key = input.ExternalKey?.Trim();
-        if (string.IsNullOrEmpty(key) || key.Length > ExternalKeyMax)
+        if (string.IsNullOrEmpty(key) || key.Length > ExternalKeyMax || key.Any(char.IsControl))
         {
-            return Field("externalKey", $"A chave externa é obrigatória e tem até {ExternalKeyMax} caracteres.");
+            return Field("externalKey", $"A chave externa é obrigatória, tem até {ExternalKeyMax} caracteres e nenhum caractere de controle.");
         }
 
         var source = Plain(input.ExternalSource, ExternalSourceMax);
@@ -325,9 +369,9 @@ public sealed partial class SalesOrderService
                 return Field("lines", "Cada linha precisa de quantidade maior que zero, até " + ExternalMaxQuantity.ToString("N0", CultureInfo.GetCultureInfo("pt-BR")) + ".");
             }
 
-            if (line.UnitPrice < 0 || SaleRules.Money(line.UnitPrice) != line.UnitPrice || line.Discount < 0 || SaleRules.Money(line.Discount) != line.Discount)
+            if (line.UnitPrice < 0 || line.UnitPrice > ExternalMaxUnitPrice || SaleRules.Money(line.UnitPrice) != line.UnitPrice || line.Discount < 0 || SaleRules.Money(line.Discount) != line.Discount)
             {
-                return Field("lines", "Preço e desconto de cada linha não podem ser negativos e têm 2 casas decimais.");
+                return Field("lines", "Preço e desconto de cada linha não podem ser negativos, têm 2 casas decimais e o preço vai até " + ExternalMaxUnitPrice.ToString("N2", CultureInfo.GetCultureInfo("pt-BR")) + ".");
             }
 
             if (line.Discount > SaleRules.Money(line.Quantity * line.UnitPrice))
@@ -337,9 +381,12 @@ public sealed partial class SalesOrderService
         }
 
         var net = input.Lines.Sum(l => SaleRules.Money(l.Quantity * l.UnitPrice) - l.Discount);
-        return input.OrderDiscount < 0 || SaleRules.Money(input.OrderDiscount) != input.OrderDiscount || input.OrderDiscount > net
-            ? Field("orderDiscount", "O desconto do pedido não pode ser negativo, tem 2 casas e não passa do total das linhas.")
-            : null;
+        if (input.OrderDiscount < 0 || SaleRules.Money(input.OrderDiscount) != input.OrderDiscount || input.OrderDiscount > net)
+        {
+            return Field("orderDiscount", "O desconto do pedido não pode ser negativo, tem 2 casas e não passa do total das linhas.");
+        }
+
+        return net - input.OrderDiscount <= 0 ? Field("lines", "O total do pedido pago fora precisa ser maior que zero.") : null;
     }
 
     /// <summary>CA 7: o preço praticado na linha; o de tabela (o que o resolvedor daria, sem sobrescrever) e o mínimo do momento ao lado.</summary>
@@ -366,20 +413,18 @@ public sealed partial class SalesOrderService
         return lines;
     }
 
-    /// <summary>CA 12 e 14: a reentrega devolve o existente (<c>Replayed</c>); com linhas ou valores diferentes, também, com a marca de divergência e sem editar.</summary>
-    private async Task<Result<ExternallyPaidOrderImported>?> ExternalReplayAsync(SalesOrderOrigin origin, string key, string hash, CancellationToken ct)
-    {
-        var existing = await db.SalesOrders.AsNoTracking().Where(o => o.Origin == origin && o.SourceAppId == null && o.ExternalId == key)
-            .Select(o => new { o.Id, o.ExternalHash, o.ExternalSource }).FirstOrDefaultAsync(ct);
-        if (existing is null)
-        {
-            return null;
-        }
+    private sealed record ExternalExisting(Guid Id, string? ExternalHash, string? ExternalSource, SalesOrderStatus Status, DateTimeOffset? HoldUntil);
 
-        return existing.ExternalSource is null
+    /// <summary>O pedido que já tem esta chave (de qualquer forma de entrada), ou nulo.</summary>
+    private Task<ExternalExisting?> ExternalExistingAsync(SalesOrderOrigin origin, string key, CancellationToken ct) =>
+        db.SalesOrders.AsNoTracking().Where(o => o.Origin == origin && o.SourceAppId == null && o.ExternalId == key)
+            .Select(o => new ExternalExisting(o.Id, o.ExternalHash, o.ExternalSource, o.Status, o.HoldUntil)).FirstOrDefaultAsync(ct);
+
+    /// <summary>CA 12 e 14: a reentrega devolve o existente (<c>Replayed</c>); com linhas ou valores diferentes, também, com a marca de divergência e sem editar.</summary>
+    private async Task<Result<ExternallyPaidOrderImported>> ExternalReplayOfAsync(ExternalExisting existing, string hash, CancellationToken ct) =>
+        existing.ExternalSource is null
             ? Error.Conflict("external_id_conflict", "Esta chave externa já é de outro pedido.")
             : await ExternalViewAsync(existing.Id, ExternallyPaidOrderOutcome.Replayed, existing.ExternalHash != hash, ct);
-    }
 
     private async Task<Result<ExternallyPaidOrderImported>> ExternalViewAsync(Guid id, ExternallyPaidOrderOutcome outcome, bool diverged, CancellationToken ct)
     {
@@ -391,12 +436,15 @@ public sealed partial class SalesOrderService
         new(outcome, order.Id, order.Number, order.Status, order.Status is SalesOrderStatus.Open or SalesOrderStatus.Cancelled ? null : order.SaleId,
             outcome == ExternallyPaidOrderOutcome.Replayed, diverged, []);
 
-    /// <summary>Hash do pedido de fora (cliente, local, linhas com preço praticado e descontos): a reentrega diferente vira divergência, nunca edição.</summary>
+    /// <summary>Hash do pedido de fora (cliente, loja, local, canal, pago, prazo, número, observação, linhas com preço praticado e descontos): a reentrega diferente vira divergência, nunca edição.</summary>
     private static string ExternalHash(ExternallyPaidOrderImport input)
     {
         var normalized = new
         {
-            input.CustomerId, input.StockLocationId, input.SaleChannel, OrderDiscount = SaleRules.Money(input.OrderDiscount),
+            input.CustomerId, input.StockLocationId, input.StoreId, input.SaleChannel, OrderDiscount = SaleRules.Money(input.OrderDiscount), input.Paid,
+            // Microssegundos, como o banco grava: o prazo relido do pedido dá o mesmo hash.
+            HoldUntil = input.HoldUntil is { } hold ? hold.UtcTicks / 10 : (long?)null,
+            Number = Plain(input.ExternalNumber, ExternalNumberMax), Note = Plain(input.Note, 500),
             Lines = input.Lines.Select(l => new { l.ProductId, Quantity = SaleRules.Quantity(l.Quantity), UnitPrice = SaleRules.Money(l.UnitPrice), Discount = SaleRules.Money(l.Discount) }),
         };
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(normalized))));
@@ -412,6 +460,39 @@ public sealed partial class SalesOrderService
 
         var plain = new string(MarkupPattern().Replace(text, " ").Where(c => !char.IsControl(c) && c is not ('<' or '>')).ToArray()).Trim();
         return plain.Length == 0 ? null : Cut(plain, max);
+    }
+
+    /// <summary>
+    /// Revisão de segurança (item 3): grava na transação de quem chama, num savepoint (desfaz só o comando), ou numa transação própria quando não há uma.
+    /// </summary>
+    private sealed class ExternalScope : IAsyncDisposable
+    {
+        private const string Savepoint = "mkt_external_order";
+        private readonly IDbContextTransaction? _owned;
+        private readonly IDbContextTransaction? _outer;
+
+        private ExternalScope(IDbContextTransaction? owned, IDbContextTransaction? outer)
+        {
+            _owned = owned;
+            _outer = outer;
+        }
+
+        public static async Task<ExternalScope> BeginAsync(DatabaseFacade database, CancellationToken ct)
+        {
+            if (database.CurrentTransaction is { } current)
+            {
+                await current.CreateSavepointAsync(Savepoint, ct);
+                return new ExternalScope(null, current);
+            }
+
+            return new ExternalScope(await database.BeginTransactionAsync(ct), null);
+        }
+
+        public Task CommitAsync(CancellationToken ct) => _owned is not null ? _owned.CommitAsync(ct) : _outer!.ReleaseSavepointAsync(Savepoint, ct);
+
+        public Task RollbackAsync(CancellationToken ct) => _owned is not null ? _owned.RollbackAsync(ct) : _outer!.RollbackToSavepointAsync(Savepoint, ct);
+
+        public ValueTask DisposeAsync() => _owned?.DisposeAsync() ?? ValueTask.CompletedTask;
     }
 
     [GeneratedRegex("<[^>]*>", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]

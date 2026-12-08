@@ -48,7 +48,8 @@ public sealed partial class SalesOrderService(
     ICurrentUser currentUser,
     SalesOrderTermsHandler orderTerms,
     IKits kits,
-    IPaidExternallyMethod paidExternallyMethod)
+    IPaidExternallyMethod paidExternallyMethod,
+    BemAqui.Pos.Contracts.IPosRegisters stores)
 {
     public const string NumberIndex = "ux_orders_number";
     public const string ExternalIndex = "ux_orders_origin_app_external";

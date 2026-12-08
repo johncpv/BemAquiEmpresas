@@ -60,12 +60,22 @@ public sealed record ExternallyPaidOrderImported(
 /// Contrato neutro de escrita do <b>pedido pago fora</b> (MKT-00i1, A-5): serve ao módulo de canais agora e à loja virtual depois, sem nome de canal. Não tem rota HTTP;
 /// só os módulos da lista permitida (teste de arquitetura) o referenciam. O pedido nasce aberto (com a reserva) ou pago (direto em <c>Paid</c>, virando venda
 /// com a forma de sistema "Pago fora"), com o preço praticado, sem título do ERP, sem boleto e sem passar por <c>Draft</c> nem <c>AwaitingPayment</c>.
+/// <para>
+/// <b>Chamar sem alterações pendentes</b> no contexto do escopo (senão, <see cref="InvalidOperationException"/>): o comando grava na transação de quem chama,
+/// num savepoint, ou numa transação própria quando não há uma; no caminho de erro, desfaz o savepoint e nada do comando fica rastreado.
+/// </para>
 /// </summary>
 public interface IExternallyPaidOrders
 {
-    /// <summary>Importa (idempotente pela origem e pela chave externa; dois envios ao mesmo tempo gravam um só).</summary>
+    /// <summary>
+    /// Importa (idempotente pela origem e pela chave externa; dois envios ao mesmo tempo gravam um só). A reentrega já paga de um pedido que ficou aberto
+    /// segue pelo <see cref="MarkPaidAsync"/>.
+    /// </summary>
     Task<Result<ExternallyPaidOrderImported>> ImportAsync(ExternallyPaidOrderImport order, CancellationToken cancellationToken = default);
 
-    /// <summary>O pedido aberto foi pago lá: vai a <c>Paid</c> e vira venda uma vez só (chamado de novo, ou em paralelo, devolve o mesmo).</summary>
+    /// <summary>
+    /// O pedido aberto foi pago lá: vai a <c>Paid</c> e vira venda uma vez só (chamado de novo, ou em paralelo, devolve o mesmo). <c>NotFound</c> quer dizer
+    /// que a importação ainda não chegou (ou se perdeu): quem chama tenta de novo mais tarde, ou reenvia o pedido pago pelo <see cref="ImportAsync"/>.
+    /// </summary>
     Task<Result<ExternallyPaidOrderImported>> MarkPaidAsync(SalesOrderOrigin origin, string externalKey, string actorLabel, CancellationToken cancellationToken = default);
 }

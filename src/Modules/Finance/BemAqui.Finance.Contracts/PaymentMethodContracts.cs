@@ -35,7 +35,10 @@ public enum PaymentMethodType
 /// </summary>
 public interface IPaidExternallyMethod
 {
-    /// <summary>A forma, criando-a na primeira vez (conta de destino: a conta bancária padrão; sem conta ativa, erro de validação).</summary>
+    /// <summary>
+    /// A forma, criando-a na primeira vez (conta de destino: a conta bancária padrão; sem conta ativa, erro de validação). Grava no contexto e na transação de
+    /// quem chama: <b>chamar sem alterações pendentes</b> e dentro da transação do comando. Na corrida da criação, só a forma, o evento e a auditoria dela saem do contexto.
+    /// </summary>
     Task<Result<PaymentMethodInfo>> EnsureAsync(CancellationToken cancellationToken = default);
 
     /// <summary>A forma, se já existe (sem criar).</summary>

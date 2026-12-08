@@ -200,7 +200,8 @@ export function OrderPage() {
     : o.status === 'Open' && canEdit ? { verb: 'Gerar cobrança', dialog: 'charge' }
       : (o.status === 'Open' || o.status === 'AwaitingPayment') && canApprove ? { verb: 'Registrar pagamento', dialog: 'pay' } : fulfillment
   const refund = cancelsWithRefund(o.status)
-  const canCancel = (refund ? canApprove : canEdit) && !['Cancelled', 'Shipped', 'Delivered'].includes(o.status)
+  // O pedido de canal é cancelado pelo canal (MKT-00k1); a API recusa com 409 external_order_cancel_in_channel.
+  const canCancel = !external && (refund ? canApprove : canEdit) && !['Cancelled', 'Shipped', 'Delivered'].includes(o.status)
   const props = { order: o, onDone: done, onOpenChange: (open: boolean) => { if (!open) setDialog(null) } }
 
   return (

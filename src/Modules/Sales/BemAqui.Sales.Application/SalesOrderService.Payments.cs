@@ -206,6 +206,12 @@ public sealed partial class SalesOrderService
         }
 
         var order = loaded.Value;
+        if (order.IsExternallyPaid)
+        {
+            // MKT-00i1 (revisão de segurança, item 6): o pedido de canal só é cancelado pelo canal (MKT-00k1); a tela recusa.
+            return Error.Conflict(ExternalCancelCode, ExternalCancelMessage);
+        }
+
         if (SalesOrderRules.AlreadyShipped(order.Status))
         {
             return Error.Conflict(TransitionCode, SalesOrderRules.AlreadyShippedMessage);
@@ -456,7 +462,8 @@ public sealed partial class SalesOrderService
     {
         var now = clock.GetUtcNow();
         var due = await db.SalesOrders.AsNoTracking()
-            .Where(o => (o.Status == SalesOrderStatus.Open || o.Status == SalesOrderStatus.AwaitingPayment) && o.HoldUntil != null && o.HoldUntil < now)
+            .Where(o => (o.Status == SalesOrderStatus.Open || o.Status == SalesOrderStatus.AwaitingPayment) && o.HoldUntil != null && o.HoldUntil < now
+                && o.ExternalSource == null) // MKT-00i1: o prazo do pedido pago fora é regra da MKT-00i2
             .OrderBy(o => o.HoldUntil).Select(o => o.Id).Take(200).ToListAsync(cancellationToken);
         var done = 0;
         foreach (var id in due)

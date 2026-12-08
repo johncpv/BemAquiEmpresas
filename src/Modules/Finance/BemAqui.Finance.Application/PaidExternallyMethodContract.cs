@@ -45,6 +45,8 @@ public sealed class PaidExternallyMethodContract(IFinanceDb db, IEventPublisher 
             SeedKey = SeedKey, Name = Name, Type = PaymentMethodType.PaidExternally, DestinationAccountId = account.Value,
             NfePaymentCode = PaymentMethod.DefaultNfeCode(PaymentMethodType.PaidExternally), AllowsChange = false, CreatedAt = clock.GetUtcNow(), ConfirmedAt = clock.GetUtcNow(),
         };
+        // Sem alteração pendente de quem chama: o SaveChanges abaixo gravaria tudo (revisão de segurança, item 3).
+        var mark = TrackerMark.Take(db.ChangeTracker);
         db.PaymentMethods.Add(method);
         events.Publish(new PaymentMethodChanged(method.Id));
         try
@@ -54,12 +56,8 @@ public sealed class PaidExternallyMethodContract(IFinanceDb db, IEventPublisher 
         catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, SeedIndex))
         {
             // Duas primeiras vendas ao mesmo tempo: a outra criou a forma.
-            db.PaymentMethods.Entry(method).State = EntityState.Detached;
-            foreach (var entry in db.ChangeTracker.Entries().Where(e => e.State == EntityState.Added).ToList())
-            {
-                entry.State = EntityState.Detached;
-            }
-
+            // Sai do contexto só o que este comando pôs: a forma, o evento PaymentMethodChanged e a auditoria dela.
+            mark.DetachAdded();
             return await FindAsync(cancellationToken) is { } again ? again : Error.Conflict("paid_externally_method", "Tente de novo.");
         }
 
