@@ -68,7 +68,7 @@ Como **financeiro**, quero **emitir uma nota de serviço por cliente e por mês,
 28. **Lote com resultado por nota.** **Dado** "Emitir notas selecionadas", **quando** o lote termina, **então** a tela mostra o **resultado por nota** (enviada, recusada, 409, falha), e uma falha não derruba as outras.
 29. **Confirmação forte.** O `ConfirmDialog` do lote pede **aceite automático marcado** (caixa "Conferi clientes, bases e impostos") antes de habilitar "Emitir".
 30. **Excluir cliente do mês.** Exige `fiscal.create` + **motivo** (auditado) e aparece como aviso na pauta "Notas do mês a emitir" enquanto a exclusão valer.
-31. **Aviso de prazo.** A tela mostra o prazo do município para emitir a nota da competência (a confirmar na pré-condição P3); passado o prazo, o alerta fica crítico.
+31. **Aviso de prazo.** A tela mostra o prazo para emitir a nota da competência, **informado pela empresa nas configurações fiscais** (opcional; sem prazo, sem alerta); passado o prazo, o alerta fica crítico.
 
 ## Regras de negócio e técnicas
 - **Tabelas (`fiscal`, só aditivas, migration não destrutiva):**
@@ -117,7 +117,7 @@ Marca "entra na base" alterada (antes e depois), sugestão confirmada (clientes,
 ## Perguntas ao PO (confirmadas em 08/12/2026)
 - **P1 — Vigência por competência:** sim (D3).
 - **P2 — Base negativa:** bloquear a nota; correção é cancelar e emitir de novo (CA 9).
-- **P3 — Contadora:** tomador, prazos de São José dos Campos e competência da DPS. **Continua pré-condição de produção, mas não bloqueia o desenvolvimento.**
+- **P3 — Contadora:** tomador, prazos do município, competência de mês anterior e prazo de cancelamento. **Decisão do PO (08/12/2026): fica com a empresa cliente, na área dela** (com a contadora dela). Não é pré-condição nossa: o sistema deixa configurável o que varia (prazo) e mostra a recusa da prefeitura ou da Sefin com o motivo e o próximo passo.
 - **P4 — Produção travada até mapa e código do serviço conferidos:** sim (CA 26).
 - **P5 — Só o operador da plataforma registra a produção restrita:** sim (CA 19).
 
