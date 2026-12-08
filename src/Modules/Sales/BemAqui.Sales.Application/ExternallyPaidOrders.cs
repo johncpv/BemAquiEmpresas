@@ -11,4 +11,8 @@ public sealed class ExternallyPaidOrders(SalesOrderService orders) : IExternally
 
     public Task<Result<ExternallyPaidOrderImported>> MarkPaidAsync(SalesOrderOrigin origin, string externalKey, string actorLabel, CancellationToken cancellationToken = default) =>
         orders.MarkPaidExternalAsync(origin, externalKey, actorLabel, cancellationToken);
+
+    public Task<Result<ExternallyPaidOrderImported>> UpdateDeliveryAsync(SalesOrderOrigin origin, string externalKey, ExternallyPaidDeliveryUpdate update, string actorLabel,
+        CancellationToken cancellationToken = default) =>
+        orders.UpdateDeliveryExternalAsync(origin, externalKey, update, actorLabel, cancellationToken);
 }

@@ -2385,6 +2385,7 @@ export * from './salesOrderChargeInput';
 export * from './salesOrderConfirmInput';
 export * from './salesOrderCustomerOption';
 export * from './salesOrderDeliverInput';
+export * from './salesOrderDeliveryView';
 export * from './salesOrderDetail';
 export * from './salesOrderEditInput';
 export * from './salesOrderExternalView';

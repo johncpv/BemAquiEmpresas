@@ -156,7 +156,9 @@ public sealed record SalesOrderDetail(
     SalesOrderFulfillment? Fulfillment = null,
     [property: System.Text.Json.Serialization.JsonIgnore] Guid? SourceAppId = null, // INT-06a-2 CA 20: só para a leitura pela API de integração, fora da tela
     SalesOrderInvoiceView? Invoice = null,
-    SalesOrderExternalView? External = null);
+    SalesOrderExternalView? External = null,
+    SalesOrderDeliveryView? Delivery = null,
+    decimal ShippingAmount = 0);
 
 /// <summary>Faixa da aba Nota (VND-02b-2): em processamento, rejeitada (M6), denegada, cancelada depois do envio (M5) ou autorizada de pedido cancelado (CA 14).</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<SalesOrderInvoiceBand>))]
@@ -188,10 +190,19 @@ public sealed record SalesOrderInvoiceView(
 /// </summary>
 public sealed record SalesOrderExternalView(string Source, string? Number, bool Paid, DateTimeOffset? PaidAt, SaleChannel SaleChannel, bool BelowMinimum);
 
+/// <summary>
+/// MKT-00i2: bloco Envio do pedido pago fora: o frete, a forma de envio, "Despachar até", a cidade e a UF (o endereço completo é dado pessoal e só sai mascarado),
+/// se a fonte mandou o endereço, "Vendido sem saldo" e "Enviado pelo canal: não baixa o seu estoque". Nulo nos outros pedidos.
+/// </summary>
+public sealed record SalesOrderDeliveryView(
+    decimal ShippingAmount, SalesOrderShippingMethod? ShippingMethod, DateTimeOffset? ShipBy, string? City, string? State, bool HasAddress, bool SoldWithoutStock,
+    bool WithoutStockMovement, bool ShippingAboveItems = false);
+
 public sealed record SalesOrderListItem(
     Guid Id, string Number, SalesOrderStatus Status, SalesOrderOrigin Origin, string? SourceAppName, Guid CustomerId, string CustomerName, decimal Total, DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt, DateTimeOffset? HoldUntil, SalesOrderNextStep NextStep, IReadOnlyList<SalesOrderProblem> Problems, bool Late, int? StalledDays = null,
-    string? ExternalSource = null, string? ExternalNumber = null);
+    string? ExternalSource = null, string? ExternalNumber = null, DateTimeOffset? ShipBy = null, bool SoldWithoutStock = false, bool WithoutStockMovement = false,
+    bool ShippingAboveItems = false);
 
 public sealed record SalesOrderStepCount(SalesOrderNextStep Step, int Count);
 

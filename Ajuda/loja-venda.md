@@ -20,6 +20,6 @@ Ver uma venda inteira: quem vendeu, em qual loja e caixa, os itens com o preço 
 ## Perguntas frequentes
 **O preço praticado está diferente do preço da tabela.** O operador trocou o preço no caixa, com o motivo e, quando pede, a aprovação do supervisor. Veja a aba Trilha.
 
-**Por que a margem não aparece?** Ela aparece só para quem tem "Ver custo e margem" em Vendas, e só quando o custo de todos os itens já saiu da baixa de estoque.
+**Por que a margem não aparece?** Ela aparece só para quem tem "Ver custo e margem" em Vendas, e só quando o custo de todos os itens já saiu da baixa de estoque. A venda de pedido enviado pelo canal com item sem custo médio mostra **Sem custo**, em vez de margem de 100%.
 
 **Posso cancelar a venda por aqui?** Ainda não: o cancelamento é feito no caixa, com a aprovação do supervisor.

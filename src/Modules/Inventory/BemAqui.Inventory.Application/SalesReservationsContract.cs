@@ -12,6 +12,27 @@ public sealed class SalesReservationsContract(IInventoryDb db, ReservationAlloca
 {
     public async Task<SourceReservationOutcome> ReserveAsync(SourceReservationRequest request, CancellationToken cancellationToken = default)
     {
+        await CheckAsync(request, cancellationToken);
+        var outcome = await allocator.ReserveForSourceAsync(request, cancellationToken);
+        if (outcome.Reserved)
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        return outcome;
+    }
+
+    /// <summary>MKT-00i2 CA 3: reserva o que houver e devolve as faltas; grava sempre (a parte reservada fica, mesmo com falta).</summary>
+    public async Task<IReadOnlyList<SourceReservationGap>> ReserveAvailableAsync(SourceReservationRequest request, CancellationToken cancellationToken = default)
+    {
+        await CheckAsync(request, cancellationToken);
+        var gaps = await allocator.ReserveAvailableForSourceAsync(request, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        return gaps;
+    }
+
+    private async Task CheckAsync(SourceReservationRequest request, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(request);
         RequireTransaction();
         if (string.IsNullOrWhiteSpace(request.SourceType) || request.SourceId == Guid.Empty || request.Lines.Any(l => l.Quantity < 0))
@@ -25,14 +46,6 @@ public sealed class SalesReservationsContract(IInventoryDb db, ReservationAlloca
         {
             throw new ArgumentException(StockLedger.KitHasNoStockMessage, nameof(request));
         }
-
-        var outcome = await allocator.ReserveForSourceAsync(request, cancellationToken);
-        if (outcome.Reserved)
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-
-        return outcome;
     }
 
     public async Task ReleaseAsync(string sourceType, Guid sourceId, string origin, CancellationToken cancellationToken = default)

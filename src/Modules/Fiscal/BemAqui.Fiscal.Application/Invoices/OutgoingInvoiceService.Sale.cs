@@ -57,6 +57,12 @@ public sealed partial class OutgoingInvoiceService
             return Error.NotFound(FiscalErrorCodes.NotFound, "Venda do pedido não encontrada.");
         }
 
+        // VND-02b-2 CA 2 e MKT-00i2: o pedido despachado pelo centro de quem vendeu (venda sem movimento de estoque) não ganha rascunho sozinho.
+        if (notify && sale.WithoutStockMovement)
+        {
+            return Error.Conflict(FiscalErrorCodes.NothingToInvoice, "Pedido despachado pelo centro de distribuição de quem vendeu: a nota não nasce sozinha.");
+        }
+
         var lines = InvoiceLines(sale);
         if (lines.Count == 0)
         {
@@ -71,8 +77,13 @@ public sealed partial class OutgoingInvoiceService
         invoice.Environment = current.Environment;
         invoice.FreightMode = SaleInvoiceRules.FreightModeFor(order.ShippingMethod?.ToString(), current.FreightMode);
         invoice.VolumeSpecies = current.VolumeSpecies;
-        // CA 27 (vFrete): o pedido ainda não guarda o frete cobrado (MKT-00i2); a nota nasce com frete zero e a soma igual ao total da venda.
-        invoice.Freight = 0m;
+        // CA 27 (vFrete): o frete cobrado do comprador (MKT-00i2) vai como frete da nota; a soma continua igual ao total da venda. Revisão B6: com frete
+        // cobrado, "sem frete" (9) não vale: fica por conta do emitente até a pessoa escolher.
+        invoice.Freight = sale.ShippingAmount;
+        if (SaleInvoiceRules.FreightModeConflict(invoice.Freight, invoice.FreightMode) is not null)
+        {
+            invoice.FreightMode = SaleInvoiceRules.FreightIssuer;
+        }
         // B6: a taxa de serviço da venda vai em "outras despesas", para a soma da nota fechar com o total da venda.
         invoice.OtherExpenses = sale.ServiceFee;
         var summaries = (await catalog.FindAsync(lines.Select(l => l.ItemId!.Value).Distinct().ToList(), cancellationToken)).ToDictionary(i => i.Id);
@@ -396,6 +407,10 @@ public sealed partial class OutgoingInvoiceService
         (string Field, string Message)? divergence = outside is not null ? ("items", outside) : SaleInvoiceRules.Divergence(items.Select(i => (i.Sequence, i.SaleLineId, i.Quantity, i.UnitPrice, i.Discount)).ToList(),
             invoice.Freight, invoice.OtherExpenses, lines, sale?.Total ?? 0m);
         list.Add(new IssuePrecondition("sale", divergence is null, divergence?.Message ?? "Os itens e a soma são os da venda.", orderLink));
+        if (SaleInvoiceRules.FreightModeConflict(invoice.Freight, invoice.FreightMode) is { } freightConflict)
+        {
+            list.Add(new IssuePrecondition("freight", false, freightConflict, null));
+        }
         if (divergence is null && invoice.CalculationError is null)
         {
             // M1 (vNF): com o cálculo pronto, o total da nota (com os tributos que somam no total, como IPI e ICMS-ST) é o total da venda.

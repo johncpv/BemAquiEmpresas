@@ -69,6 +69,65 @@ public sealed class SalesOrder : Entity, IAuditable, IConcurrencyVersioned, ITer
     /// <summary>É pedido pago fora (criado pelo contrato <c>IExternallyPaidOrders</c>).</summary>
     public bool IsExternallyPaid => ExternalSource is not null;
 
+    /// <summary>MKT-00i2: frete pago pelo comprador (<c>numeric(18,2)</c>, padrão 0). Soma no total, fica fora da base de desconto e da conta do mínimo.</summary>
+    public decimal ShippingAmount { get; private set; }
+
+    /// <summary>MKT-00i2: endereço de entrega, cópia no documento (não altera o cadastro do cliente). Dado pessoal: só cidade e UF saem na API e na tela.</summary>
+    [PersonalData]
+    public string? ShipToName { get; private set; }
+
+    [PersonalData]
+    public string? ShipToZip { get; private set; }
+
+    [PersonalData]
+    public string? ShipToStreet { get; private set; }
+
+    [PersonalData]
+    public string? ShipToNumber { get; private set; }
+
+    [PersonalData]
+    public string? ShipToComplement { get; private set; }
+
+    [PersonalData]
+    public string? ShipToDistrict { get; private set; }
+
+    [PersonalData]
+    public string? ShipToCity { get; private set; }
+
+    /// <summary>Código do município no IBGE (7 dígitos).</summary>
+    [PersonalData]
+    public string? ShipToIbge { get; private set; }
+
+    [PersonalData]
+    public string? ShipToState { get; private set; }
+
+    [PersonalData]
+    public string? ShipToNotes { get; private set; }
+
+    /// <summary>MKT-00i2: "Despachar até", o prazo de despacho informado pela fonte.</summary>
+    public DateTimeOffset? ShipBy { get; private set; }
+
+    /// <summary>MKT-00i2 (D-07): o pedido pago fora entrou com alguma falta de saldo na reserva ("Vendido sem saldo").</summary>
+    public bool SoldWithoutStock { get; private set; }
+
+    /// <summary>MKT-00i2 (revisão B9): marca "Vendido sem saldo" (a reserva do disponível não cobriu tudo). Só a importação do pedido pago fora chama.</summary>
+    public void MarkSoldWithoutStock() => SoldWithoutStock = true;
+
+    /// <summary>
+    /// MKT-00i2 (A-6): como o pedido mexe no estoque da empresa; nulo é o comportamento de sempre (reserva e baixa). <see cref="SalesOrderStockHandling.NoMovement"/>:
+    /// despachado do centro de quem vendeu, sem reserva e sem baixa.
+    /// </summary>
+    public SalesOrderStockHandling? StockHandling { get; init; }
+
+    /// <summary>Sem movimento de estoque: a mercadoria não sai do estoque da empresa (não é separada aqui).</summary>
+    public bool WithoutStockMovement => StockHandling == SalesOrderStockHandling.NoMovement;
+
+    /// <summary>Tem algum dado de endereço de entrega.</summary>
+    /// <summary>MKT-00i2 (revisão B4): frete maior que o valor dos itens (já com desconto): marca para revisão, nunca recusa.</summary>
+    public bool ShippingAboveItems => ShippingAmount > 0 && ShippingAmount > Subtotal - DiscountTotal;
+
+    public bool HasShipTo => ShipToZip is not null || ShipToStreet is not null || ShipToCity is not null || ShipToState is not null || ShipToName is not null;
+
     /// <summary>Quem criou: a pessoa da sessão ou quem autorizou o aplicativo.</summary>
     public Guid? CreatedBy { get; init; }
 
@@ -197,24 +256,81 @@ public sealed class SalesOrder : Entity, IAuditable, IConcurrencyVersioned, ITer
     /// </summary>
     public static SalesOrder ImportExternal(
         Guid id, string number, SalesOrderOrigin origin, string externalKey, string externalHash, string externalSource, Guid? externalAccountRef, string? externalNumber,
-        SaleChannel saleChannel, bool belowMinimum, Guid customerId, Guid? storeId, Guid stockLocationId, string? note, bool paid, DateTimeOffset? holdUntil, DateTimeOffset now) =>
+        SaleChannel saleChannel, bool belowMinimum, Guid customerId, Guid? storeId, Guid stockLocationId, string? note, bool paid, DateTimeOffset? holdUntil, DateTimeOffset now,
+        SalesOrderStockHandling? stockHandling = null) =>
         new()
         {
+            StockHandling = stockHandling,
             Id = id, Number = number, Origin = origin, ExternalId = externalKey, ExternalHash = externalHash, ExternalSource = externalSource, ExternalAccountRef = externalAccountRef,
             ExternalNumber = externalNumber, SaleChannel = saleChannel, PaidExternally = true, BelowMinimumExternal = belowMinimum, CustomerId = customerId, StoreId = storeId,
             StockLocationId = stockLocationId, Note = note, CreatedAt = now, UpdatedAt = now, Status = SalesOrderStatus.Open, SaleId = Guid.CreateVersion7(), ConfirmedAt = now,
             HoldUntil = paid ? null : holdUntil,
         };
 
-    /// <summary>Totais a partir das linhas e do desconto do pedido (dinheiro em 2 casas).</summary>
+    /// <summary>Totais a partir das linhas e do desconto do pedido (dinheiro em 2 casas). MKT-00i2: total = subtotal − descontos + frete (o frete não entra na base do desconto).</summary>
     public void ApplyTotals(IReadOnlyCollection<SalesOrderLine> lines, decimal orderDiscount)
     {
         ArgumentNullException.ThrowIfNull(lines);
         Subtotal = SaleRules.Money(lines.Sum(l => l.Gross));
         OrderDiscount = SaleRules.Money(orderDiscount);
         DiscountTotal = SaleRules.Money(lines.Sum(l => l.Discount) + OrderDiscount);
-        Total = SaleRules.Money(Subtotal - DiscountTotal);
+        Total = SaleRules.Money(Subtotal - DiscountTotal + ShippingAmount);
     }
+
+    /// <summary>LGPD (MKT-00i2): apaga o endereço de entrega do pedido encerrado; ficam só cidade e UF (receita por região).</summary>
+    public void ClearShipToAddress()
+    {
+        (ShipToName, ShipToZip, ShipToStreet, ShipToNumber, ShipToComplement, ShipToDistrict, ShipToIbge, ShipToNotes) = (null, null, null, null, null, null, null, null);
+    }
+
+    /// <summary>MKT-00i2: o frete (antes do <see cref="ApplyTotals"/>). Nunca negativo.</summary>
+    public void SetShipping(decimal amount)
+    {
+        if (amount < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(amount), "Frete não pode ser negativo.");
+        }
+
+        ShippingAmount = SaleRules.Money(amount);
+    }
+
+    /// <summary>
+    /// MKT-00i2 CA 12 e 13: a entrega (endereço inteiro, prazo e forma). Endereço nulo fica como está; vazio (todos os campos nulos) apaga. Devolve o que mudou
+    /// ("endereço", "prazo de despacho", "forma de envio"), sem valor; nada mudou, nada é tocado (revisão M2b).
+    /// </summary>
+    public IReadOnlyList<string> SetDelivery(SalesOrderShipTo? shipTo, DateTimeOffset? shipBy, SalesOrderShippingMethod? method, DateTimeOffset now)
+    {
+        var changed = new List<string>();
+        if (shipTo is not null && shipTo != CurrentShipTo())
+        {
+            (ShipToName, ShipToZip, ShipToStreet, ShipToNumber, ShipToComplement, ShipToDistrict, ShipToCity, ShipToIbge, ShipToState, ShipToNotes) =
+                (shipTo.Name, shipTo.Zip, shipTo.Street, shipTo.Number, shipTo.Complement, shipTo.District, shipTo.City, shipTo.IbgeCode, shipTo.State, shipTo.Notes);
+            changed.Add("endereço");
+        }
+
+        // Microssegundos, como o banco grava: o mesmo prazo relido não conta como mudança.
+        if (shipBy is { } by && (ShipBy is not { } current || current.UtcTicks / 10 != by.UtcTicks / 10))
+        {
+            ShipBy = by;
+            changed.Add("prazo de despacho");
+        }
+
+        if (method is { } m && ShippingMethod != m)
+        {
+            ShippingMethod = m;
+            changed.Add("forma de envio");
+        }
+
+        if (changed.Count > 0)
+        {
+            UpdatedAt = now;
+        }
+
+        return changed;
+    }
+
+    private SalesOrderShipTo CurrentShipTo() =>
+        new(ShipToName, ShipToZip, ShipToStreet, ShipToNumber, ShipToComplement, ShipToDistrict, ShipToCity, ShipToIbge, ShipToState, ShipToNotes);
 
     public void Confirm(Guid saleId, DateTimeOffset holdUntil, DateTimeOffset now)
     {
@@ -306,6 +422,23 @@ public sealed class SalesOrder : Entity, IAuditable, IConcurrencyVersioned, ITer
         Status = to;
         UpdatedAt = now;
     }
+}
+
+/// <summary>MKT-00i2: como o pedido mexe no estoque da empresa (coluna <c>stock_handling</c>; nulo é o de sempre).</summary>
+public enum SalesOrderStockHandling
+{
+    /// <summary>Sem reserva e sem baixa: a mercadoria sai do centro de distribuição de quem vendeu.</summary>
+    NoMovement,
+}
+
+/// <summary>MKT-00i2: endereço de entrega já validado (textos limpos e cortados), para gravar no pedido.</summary>
+public sealed record SalesOrderShipTo(
+    [property: PersonalData] string? Name, [property: PersonalData] string? Zip, [property: PersonalData] string? Street, [property: PersonalData] string? Number,
+    [property: PersonalData] string? Complement, [property: PersonalData] string? District, string? City, [property: PersonalData] string? IbgeCode, string? State,
+    [property: PersonalData] string? Notes)
+{
+    /// <summary>Revisão B2: nunca o endereço em texto (log, exceção, depuração); só cidade e UF.</summary>
+    public override string ToString() => "SalesOrderShipTo { City = " + City + ", State = " + State + " }";
 }
 
 /// <summary>

@@ -5,6 +5,7 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { OrderChargeView } from './orderChargeView';
+import type { SalesOrderDeliveryView } from './salesOrderDeliveryView';
 import type { SalesOrderExternalView } from './salesOrderExternalView';
 import type { SalesOrderFulfillment } from './salesOrderFulfillment';
 import type { SalesOrderInvoiceView } from './salesOrderInvoiceView';
@@ -59,4 +60,6 @@ export interface SalesOrderDetail {
   fulfillment?: null | SalesOrderFulfillment;
   invoice?: null | SalesOrderInvoiceView;
   external?: null | SalesOrderExternalView;
+  delivery?: null | SalesOrderDeliveryView;
+  shippingAmount?: number;
 }

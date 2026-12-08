@@ -145840,6 +145840,10 @@
               "number"
             ],
             "format": "double"
+          },
+          "noCost": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -146217,6 +146221,10 @@
               "number"
             ],
             "format": "double"
+          },
+          "noCost": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -146302,6 +146310,11 @@
               "number"
             ],
             "format": "double"
+          },
+          "noCostCount": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -146986,6 +146999,67 @@
         },
         "additionalProperties": false
       },
+      "SalesOrderDeliveryView": {
+        "required": [
+          "shippingAmount",
+          "shippingMethod",
+          "shipBy",
+          "city",
+          "state",
+          "hasAddress",
+          "soldWithoutStock",
+          "withoutStockMovement"
+        ],
+        "type": "object",
+        "properties": {
+          "shippingAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "shippingMethod": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SalesOrderShippingMethod"
+              }
+            ]
+          },
+          "shipBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "city": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "state": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasAddress": {
+            "type": "boolean"
+          },
+          "soldWithoutStock": {
+            "type": "boolean"
+          },
+          "withoutStockMovement": {
+            "type": "boolean"
+          },
+          "shippingAboveItems": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
       "SalesOrderDetail": {
         "required": [
           "id",
@@ -147202,6 +147276,21 @@
                 "$ref": "#/components/schemas/SalesOrderExternalView"
               }
             ]
+          },
+          "delivery": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SalesOrderDeliveryView"
+              }
+            ]
+          },
+          "shippingAmount": {
+            "type": "number",
+            "format": "double",
+            "default": 0
           }
         }
       },
@@ -147803,6 +147892,25 @@
               "null",
               "string"
             ]
+          },
+          "shipBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "soldWithoutStock": {
+            "type": "boolean",
+            "default": false
+          },
+          "withoutStockMovement": {
+            "type": "boolean",
+            "default": false
+          },
+          "shippingAboveItems": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -148552,6 +148660,15 @@
               "null",
               "string"
             ]
+          },
+          "shippingAmount": {
+            "type": "number",
+            "format": "double",
+            "default": 0
+          },
+          "withoutStockMovement": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

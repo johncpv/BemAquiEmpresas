@@ -50,6 +50,18 @@ public sealed class SaleStockConsumer(
         }
 
         var demand = Demand(lines);
+        if (sale.WithoutStockMovement)
+        {
+            // MKT-00i2 (A-6): a mercadoria saiu do centro de quem vendeu: nada sai do estoque da empresa e nenhuma falta é estacionada. O custo da linha é o
+            // médio do item no momento (para a margem). Revisão B8: custo médio zero (item sem entrada) não vira custo: a linha fica sem custo e a venda aparece
+            // "Sem custo", nunca com margem de 100%.
+            var averages = await costs.AverageCostsAsync(demand.Select(d => d.ItemId).Distinct().ToList(), cancellationToken);
+            SetLineCosts(lines, averages.Where(a => a.Value > 0).ToDictionary(a => a.Key, a => a.Value));
+            sale.StockStatus = SaleStockStatus.NotRequired;
+            await db.SaveChangesAsync(cancellationToken);
+            return;
+        }
+
         // Serviço (item do tipo Serviço) não tem estoque: sai da baixa e fica sem custo.
         var info = (await items.FindAsync(demand.Select(d => d.ItemId).Distinct().ToList(), cancellationToken)).ToDictionary(i => i.Id);
         demand = demand.Where(d => info.GetValueOrDefault(d.ItemId)?.Type != ItemType.Service).ToList();
@@ -70,7 +82,16 @@ public sealed class SaleStockConsumer(
 
         if (sale.CashSessionId is not null)
         {
-            await PostFromRegisterAsync(sale, lines, perItem, postings, info, now, cancellationToken);
+            await PostFromRegisterAsync(sale, lines, perItem, postings, info, now, null, cancellationToken);
+            return;
+        }
+
+        // MKT-00i2 (revisão A1): o pedido pago fora já foi vendido no canal; como no caixa, a venda nunca fica estacionada inteira. Sai o reservado e o
+        // disponível, e o resto vira falta aberta no Estoque; quando a falta é aplicada (StockShortfallApplied), a baixa fecha e a separação libera.
+        if (sale.SourceType == SalesOrderRules.SourceType && sale.SourceId is { } externalOrder
+            && await db.SalesOrders.AsNoTracking().AnyAsync(o => o.Id == externalOrder && o.PaidExternally, cancellationToken))
+        {
+            await PostFromRegisterAsync(sale, lines, perItem, postings, info, now, await HeldAsync(sale, externalOrder, cancellationToken), cancellationToken);
             return;
         }
 
@@ -86,10 +107,9 @@ public sealed class SaleStockConsumer(
         // VND-02a CA 22: a venda do pedido de venda consome a própria reserva; o reservado para ela conta como disponível.
         if (sale.SourceType == SalesOrderRules.SourceType && sale.SourceId is { } orderId)
         {
-            foreach (var held in (await reservations.ForSourceAsync(SalesOrderRules.SourceType, orderId, cancellationToken))
-                .Where(r => r.Status == ReservationState.Active && r.LocationId == sale.StockLocationId))
+            foreach (var (itemId, quantity) in await HeldAsync(sale, orderId, cancellationToken))
             {
-                available[held.ItemId] = available.GetValueOrDefault(held.ItemId) + held.Quantity;
+                available[itemId] = available.GetValueOrDefault(itemId) + quantity;
             }
         }
 
@@ -215,13 +235,19 @@ public sealed class SaleStockConsumer(
         }
     }
 
+    /// <summary>O que está reservado para o pedido de origem da venda, no local da venda, por item.</summary>
+    private async Task<Dictionary<Guid, decimal>> HeldAsync(Sale sale, Guid orderId, CancellationToken cancellationToken) =>
+        (await reservations.ForSourceAsync(SalesOrderRules.SourceType, orderId, cancellationToken))
+            .Where(r => r.Status == ReservationState.Active && r.LocationId == sale.StockLocationId)
+            .GroupBy(r => r.ItemId).ToDictionary(g => g.Key, g => g.Sum(r => r.Quantity));
+
     /// <summary>
     /// Baixa da venda do caixa (PDV-05 CA 1, 5 e 6B): por item, sai o que o local tem disponível e o restante vira falta aberta no Estoque; nenhuma
     /// exceção de saldo sobe (a venda continua válida). Item com lote ou série, ou venda sem local, fica bloqueado com a venda em falta.
     /// </summary>
     private async Task PostFromRegisterAsync(
         Sale sale, List<SaleLine> lines, List<(Guid ItemId, int Leg, decimal Quantity)> perItem, List<SaleStockPosting> postings, Dictionary<Guid, ItemSummary> info,
-        DateTimeOffset now, CancellationToken cancellationToken)
+        DateTimeOffset now, IReadOnlyDictionary<Guid, decimal>? held, CancellationToken cancellationToken)
     {
         var tracked = perItem.Where(p => sale.StockLocationId is null || info.GetValueOrDefault(p.ItemId) is { TracksLot: true } or { TracksSerial: true })
             .Select(p => p.ItemId).ToHashSet();
@@ -229,6 +255,12 @@ public sealed class SaleStockConsumer(
         var available = moving.Count == 0
             ? []
             : (await balances.GetAsync(moving.Select(p => p.ItemId).ToList(), sale.StockLocationId, cancellationToken)).ToDictionary(a => a.ItemId, a => a.Available);
+        // Pedido pago fora (MKT-00i2): a reserva do próprio pedido conta como disponível e é consumida pela baixa.
+        foreach (var (itemId, quantity) in held ?? new Dictionary<Guid, decimal>())
+        {
+            available[itemId] = available.GetValueOrDefault(itemId) + quantity;
+        }
+
         var split = moving.Select(p =>
             {
                 var issued = SaleRules.Quantity(Math.Clamp(available.GetValueOrDefault(p.ItemId), 0, p.Quantity));

@@ -21,6 +21,8 @@ Ver todas as vendas das lojas num lugar só: número, data e hora, loja, caixa, 
 ## Perguntas frequentes
 **Por que não vejo a margem?** Custo e margem aparecem só para quem tem a permissão "Ver custo e margem" em Vendas. Sem ela, as colunas não aparecem nem na lista nem na planilha.
 
+**O que é "Sem custo"?** É a venda de um pedido enviado pelo canal em que o item ainda não tem custo médio (nunca teve entrada). Em vez de mostrar margem de 100%, a venda fica **Sem custo** e sai da margem do rodapé, que avisa quantas ficaram de fora.
+
 **Por que o CPF aparece com asteriscos?** Para proteger o dado do cliente, a lista e a planilha mostram o documento mascarado. O documento inteiro fica no detalhe da venda, com um toque em **Mostrar**, e quem viu fica registrado.
 
 **Vejo vendas de outras lojas. Está certo?** Sim: por enquanto, quem tem acesso a Vendas vê as vendas de todas as lojas da empresa. A restrição por loja está em estudo.

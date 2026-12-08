@@ -101,6 +101,15 @@ public sealed record SourceReservationOutcome(IReadOnlyList<SourceReservationSho
     public bool Reserved => Shortages.Count == 0;
 }
 
+/// <summary>
+/// Reserva do disponível de um item (MKT-00i2 CA 3): o alvo pedido e o que ficou reservado no local depois da chamada. <see cref="Missing"/> é a falta
+/// (pedido − reservado), nunca negativa.
+/// </summary>
+public sealed record SourceReservationGap(Guid ItemId, decimal Requested, decimal Reserved)
+{
+    public decimal Missing => Math.Max(0m, Requested - Reserved);
+}
+
 /// <summary>Reserva de um documento num item e local: reservado, já baixado pela venda, situação e validade.</summary>
 public sealed record SourceReservationInfo(Guid ItemId, Guid LocationId, decimal Quantity, decimal Issued, ReservationState Status, DateTimeOffset? ExpiresAt);
 
@@ -114,6 +123,14 @@ public interface ISalesReservations
 {
     /// <summary>Leva as reservas do documento até o alvo de cada item (sobe tudo ou nada; desce liberando).</summary>
     Task<SourceReservationOutcome> ReserveAsync(SourceReservationRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// MKT-00i2 CA 3 (reserva do disponível): leva as reservas do documento até o alvo de cada item, mas, sem saldo, reserva o que houver (o mínimo entre o
+    /// alvo e o disponível) e devolve a falta de cada item em vez de recusar. Mesmas travas por item em ordem crescente e mesma transação de
+    /// <see cref="ReserveAsync"/>; idempotente pelo documento (o mesmo alvo de novo não reserva em dobro); recusa item de kit como ele. Só o pedido pago fora
+    /// chama (o <see cref="ReserveAsync"/> continua tudo ou nada para todos os outros).
+    /// </summary>
+    Task<IReadOnlyList<SourceReservationGap>> ReserveAvailableAsync(SourceReservationRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>Libera tudo o que o documento ainda tem reservado (cancelamento, expiração). Idempotente.</summary>
     Task ReleaseAsync(string sourceType, Guid sourceId, string origin, CancellationToken cancellationToken = default);

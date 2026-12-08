@@ -32,4 +32,9 @@ export interface SalesOrderListItem {
   externalSource?: string | null;
   /** @nullable */
   externalNumber?: string | null;
+  /** @nullable */
+  shipBy?: string | null;
+  soldWithoutStock?: boolean;
+  withoutStockMovement?: boolean;
+  shippingAboveItems?: boolean;
 }

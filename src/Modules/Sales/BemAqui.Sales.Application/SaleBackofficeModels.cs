@@ -43,7 +43,8 @@ public sealed record SaleListItem(
     bool Offline,
     string? CustomerDocument,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Cost = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Margin = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Margin = null,
+    bool NoCost = false);
 
 /// <summary>
 /// Totais do filtro inteiro, não da página (PDV-07 regra): quantidade de vendas, o total das feitas (concluídas e devolvidas), as canceladas à parte e,
@@ -55,7 +56,8 @@ public sealed record SaleListTotals(
     int CancelledCount,
     decimal CancelledTotal,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Cost = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Margin = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Margin = null,
+    int NoCostCount = 0);
 
 /// <summary>Página da lista de vendas no formato do <c>PagedList</c> (items, page, pageSize, total), com os totais do filtro.</summary>
 public sealed record SaleListPage(IReadOnlyList<SaleListItem> Items, int Page, int PageSize, int Total, SaleListTotals Totals);
@@ -130,7 +132,8 @@ public sealed record SaleDetail(
     IReadOnlyList<SaleDetailPayment> Payments,
     IReadOnlyList<SaleTrailEntry> Trail,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Cost = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Margin = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Margin = null,
+    bool NoCost = false);
 
 /// <summary>O documento inteiro do consumidor da venda (CA 6), lido com auditoria.</summary>
 public sealed record SaleCustomerDocumentView(string Document);

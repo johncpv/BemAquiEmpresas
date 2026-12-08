@@ -9,10 +9,37 @@ namespace BemAqui.Sales.Contracts;
 public sealed record ExternallyPaidOrderLine(Guid ProductId, decimal Quantity, decimal UnitPrice, decimal Discount = 0);
 
 /// <summary>
+/// Como o pedido pago fora mexe no estoque da empresa (MKT-00i2, A-6). <see cref="Reserve"/> é o de sempre: reserva o que houver no local e a venda baixa.
+/// <see cref="NoMovement"/>: a mercadoria não sai do estoque da empresa (despachada do centro de distribuição de quem vendeu, D-15): sem reserva e sem baixa.
+/// Decisão de quem chama o contrato, por pedido; nunca de tela nem de corpo de requisição.
+/// </summary>
+public enum ExternallyPaidStockHandling
+{
+    Reserve,
+    NoMovement,
+}
+
+/// <summary>
+/// Endereço de entrega do pedido pago fora (MKT-00i2 CA 12): <b>cópia no documento</b>, nunca altera o cadastro do cliente. Dado pessoal: mascarado na
+/// auditoria, fora de evento, de webhook, de notificação e de log; na API e na tela, só cidade e UF. Tudo veio de fora e é validado como não confiável
+/// (CEP com 8 dígitos, UF válida, município IBGE com 7 dígitos, textos sem HTML e cortados no tamanho da coluna).
+/// </summary>
+public sealed record ExternallyPaidShipTo(
+    [property: PersonalData] string? Name, [property: PersonalData] string? Zip, [property: PersonalData] string? Street, [property: PersonalData] string? Number,
+    [property: PersonalData] string? Complement, [property: PersonalData] string? District, string? City, [property: PersonalData] string? IbgeCode, string? State,
+    [property: PersonalData] string? Notes = null)
+{
+    /// <summary>Revisão B2: nunca o endereço em texto (log, exceção, depuração); só cidade e UF.</summary>
+    public override string ToString() => "ExternallyPaidShipTo { City = " + City + ", State = " + State + " }";
+}
+
+/// <summary>
 /// Pedido pago fora a importar (MKT-00i1, A-5): tudo veio de fora e é validado como não confiável. <see cref="ExternalKey"/> é a chave opaca (até 80 caracteres;
 /// quem chama monta, por exemplo <c>&lt;fonte&gt;:&lt;conta&gt;:&lt;id&gt;</c>); <see cref="ExternalSource"/> diz de onde veio (texto curto escolhido por quem chama);
 /// <see cref="ExternalAccountRef"/> e <see cref="ExternalNumber"/> são a conta e o número de fora. <see cref="Paid"/> falso nasce aberto até <see cref="HoldUntil"/>.
-/// <see cref="ActorLabel"/> é o autor na linha do tempo, sem dado pessoal.
+/// <see cref="ActorLabel"/> é o autor na linha do tempo, sem dado pessoal. MKT-00i2: <see cref="ShippingAmount"/> é o frete pago pelo comprador (soma no total,
+/// fora da base de desconto e do mínimo); <see cref="ShipTo"/>, <see cref="ShipBy"/> e <see cref="ShippingMethod"/> são a entrega; <see cref="StockHandling"/>
+/// diz se o pedido reserva e baixa do estoque da empresa.
 /// </summary>
 public sealed record ExternallyPaidOrderImport(
     SalesOrderOrigin Origin,
@@ -29,9 +56,25 @@ public sealed record ExternallyPaidOrderImport(
     DateTimeOffset? HoldUntil,
     string ActorLabel,
     string? Note = null,
-    Guid? StoreId = null);
+    Guid? StoreId = null,
+    decimal ShippingAmount = 0,
+    ExternallyPaidShipTo? ShipTo = null,
+    DateTimeOffset? ShipBy = null,
+    SalesOrderShippingMethod? ShippingMethod = null,
+    ExternallyPaidStockHandling StockHandling = ExternallyPaidStockHandling.Reserve);
 
-/// <summary>Resultado da importação: gravado, já existente (reentrega) ou sem saldo para reservar (nada gravado).</summary>
+/// <summary>
+/// Mudança da entrega do pedido pago fora (MKT-00i2 CA 13): a fonte mudou o endereço ou o prazo, ou uma pessoa corrigiu o endereço (MKT-00o). Campo nulo fica
+/// como está; <see cref="ShipTo"/> informado troca o endereço inteiro. <see cref="ActorUserId"/> é a pessoa (nulo = sistema, pelo <c>actorLabel</c>).
+/// <see cref="ExternalSource"/> e <see cref="ExternalAccountRef"/> são os mesmos da importação: o pedido só é achado com a chave, a fonte e a conta (revisão B10).
+/// </summary>
+public sealed record ExternallyPaidDeliveryUpdate(string ExternalSource, Guid? ExternalAccountRef, ExternallyPaidShipTo? ShipTo = null, DateTimeOffset? ShipBy = null,
+    SalesOrderShippingMethod? ShippingMethod = null, Guid? ActorUserId = null);
+
+/// <summary>
+/// Resultado da importação: gravado ou já existente (reentrega). <see cref="StockShortage"/> ficou só por compatibilidade: desde a MKT-00i2 (D-07) o pedido
+/// entra sempre, com a falta marcada, e o contrato <b>nunca</b> devolve este valor.
+/// </summary>
 public enum ExternallyPaidOrderOutcome
 {
     Imported,
@@ -39,12 +82,19 @@ public enum ExternallyPaidOrderOutcome
     StockShortage,
 }
 
-/// <summary>Falta de saldo de um item na reserva (o kit falta pelos componentes): pedido, disponível no local.</summary>
-public sealed record ExternallyPaidStockShortage(Guid ItemId, decimal Requested, decimal Available);
+/// <summary>
+/// Falta de saldo de um item na reserva do disponível (MKT-00i2 CA 5; o kit falta pelos componentes): o pedido (na unidade de estoque) e o que ficou
+/// reservado no local. <see cref="Missing"/> é a falta.
+/// </summary>
+public sealed record ExternallyPaidStockShortage(Guid ItemId, decimal Requested, decimal Reserved)
+{
+    public decimal Missing => Math.Max(0m, Requested - Reserved);
+}
 
 /// <summary>
 /// O que a importação devolveu. <see cref="Replayed"/> verdadeiro: o pedido já existia (nada novo); <see cref="Diverged"/>: a reentrega tinha linhas ou valores
-/// diferentes, e o pedido <b>não</b> foi editado (quem chama trata). Na falta de saldo, <see cref="OrderId"/> é nulo e <see cref="Shortages"/> lista as faltas.
+/// diferentes, e o pedido <b>não</b> foi editado (quem chama trata). MKT-00i2: com falta de saldo o pedido é gravado mesmo assim,
+/// <see cref="SoldWithoutStock"/> fica verdadeiro e <see cref="Shortages"/> lista as faltas por item (na importação que gravou).
 /// </summary>
 public sealed record ExternallyPaidOrderImported(
     ExternallyPaidOrderOutcome Outcome,
@@ -54,7 +104,8 @@ public sealed record ExternallyPaidOrderImported(
     Guid? SaleId,
     bool Replayed,
     bool Diverged,
-    IReadOnlyList<ExternallyPaidStockShortage> Shortages);
+    IReadOnlyList<ExternallyPaidStockShortage> Shortages,
+    bool SoldWithoutStock = false);
 
 /// <summary>
 /// Contrato neutro de escrita do <b>pedido pago fora</b> (MKT-00i1, A-5): serve ao módulo de canais agora e à loja virtual depois, sem nome de canal. Não tem rota HTTP;
@@ -78,4 +129,11 @@ public interface IExternallyPaidOrders
     /// que a importação ainda não chegou (ou se perdeu): quem chama tenta de novo mais tarde, ou reenvia o pedido pago pelo <see cref="ImportAsync"/>.
     /// </summary>
     Task<Result<ExternallyPaidOrderImported>> MarkPaidAsync(SalesOrderOrigin origin, string externalKey, string actorLabel, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// MKT-00i2 CA 13: muda só a entrega (endereço, prazo de despacho, forma de envio) antes de <c>Shipped</c>; registra na linha do tempo quem mudou, sem o
+    /// endereço no texto. Enviado ou entregue: 409 <c>order_already_shipped</c>. Pedido de outra fonte ou inexistente: <c>NotFound</c>.
+    /// </summary>
+    Task<Result<ExternallyPaidOrderImported>> UpdateDeliveryAsync(SalesOrderOrigin origin, string externalKey, ExternallyPaidDeliveryUpdate update, string actorLabel,
+        CancellationToken cancellationToken = default);
 }
