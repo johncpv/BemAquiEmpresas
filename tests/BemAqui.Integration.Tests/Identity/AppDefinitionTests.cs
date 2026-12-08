@@ -233,7 +233,7 @@ public class AppDefinitionTests(TenancyFixture tenancy) : IClassFixture<TenancyF
             (HttpMethod.Post, "/api/v1/integration/customers/" + Guid.NewGuid() + "/identity-challenges", HttpStatusCode.NotFound),
             (HttpMethod.Post, "/api/v1/integration/whatsapp-opt-outs", HttpStatusCode.UnprocessableEntity),
             (HttpMethod.Get, "/api/v1/integration/whatsapp-opt-outs/" + Guid.NewGuid(), HttpStatusCode.NotFound),
-            (HttpMethod.Get, "/api/v1/integration/whatsapp-opt-outs", HttpStatusCode.OK),
+            (HttpMethod.Get, "/api/v1/integration/whatsapp-opt-outs", HttpStatusCode.NotFound), // só o Conecta da empresa lê (revisão E5)
         })
         {
             var refused = await BodyAsync(await alfa.Client.SendAsync(Request(method, url)), HttpStatusCode.Forbidden);
