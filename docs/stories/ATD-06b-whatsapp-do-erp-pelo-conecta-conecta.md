@@ -5,7 +5,7 @@
 | ID | ATD-06b |
 | Título | O Conecta recebe `whatsapp_message.requested`, lê a mensagem no BemAqui Empresas, **valida** link, variáveis e destino, consulta a porta única de opt-out da ATD-07 (categoria `transactional`, "avisos do pedido"), manda pelo número oficial escolhido com a mensagem pronta aprovada, devolve a situação (inclusive entregue e lido) e repassa os SAIR; o administrador do Conecta também liga e desliga; nada de criar contato ou conversa sem interação |
 | Tamanho | M |
-| Status | Draft (27/11/2026) |
+| Status | Done (verificada em 08/12/2026): código e testes no Conecta (80469224). Observação: o ERP ainda não emite `whatsapp_opt_out.changed` (ATD-06a CA 11) |
 | Requisitos | [ATD-06a](ATD-06a-whatsapp-do-erp-pelo-conecta-erp.md) · [ADR 0052](../adr/0052-integracoes-conecta-e-marketplaces.md) §2 · WPP-01 (D17) · decisões do PO de 27/11/2026 (4) |
 | Dependências | ATD-01, **ATD-07** (supressão, porta e detector de SAIR), ATD-06a; canal oficial da Meta (Embedded Signup) e mensagens prontas aprovadas na conta do Conecta |
 | Bloqueia | — |
@@ -57,3 +57,4 @@ Nada pendente. Decidido pelo PO em 28/11/2026 (2ª rodada): o código de verific
 | 27/11/2026 | 0.1 | Separada da ATD-06 nas revisões de 27/11/2026 (arquitetura, segurança, UX; decisões do PO): validação de link e variáveis, supressão própria, tetos, liga/desliga no Conecta, sem criar contato ou conversa sem interação, lista paginada, SAIR global. | Claude (planejamento) |
 | 28/11/2026 | 0.2 | Decisão do PO de 28/11/2026: SAIR por categoria; VOLTAR geral; unificar com o opt-out existente do Conecta. O mantenedor (Thiago) revisa. Mensagens do ERP pelo Conecta são categoria (a); supressão pela porta única; opt-out ao ERP com a categoria; repasse do VOLTAR. | Claude (planejamento) |
 | 28/11/2026 | 0.3 | Decisões do PO de 28/11/2026 (2ª rodada): janela configurável por tela; registro único de supressão com IsBlocked espelhado; telas de opt-out no Conecta; Conecta funciona sem o ERP. Supressão, porta e detector passam a ser da ATD-07; o opt-out ao ERP só com conexão ativa. | Claude (planejamento) |
+| 08/12/2026 | — | Status conferido contra o código dos dois repositórios: Done. | Claude (auditoria) |

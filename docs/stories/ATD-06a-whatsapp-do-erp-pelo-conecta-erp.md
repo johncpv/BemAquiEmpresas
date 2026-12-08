@@ -5,7 +5,7 @@
 | ID | ATD-06a |
 | Título | O ERP ganha o `IWhatsAppSender` com o adaptador **"via Conecta"**: a mensagem nasce no ERP (fila, idempotência, opt-in e janela da WPP-01), sai o aviso assinado `whatsapp_message.requested` sem dado pessoal, o Conecta lê a mensagem numa rota com o escopo `conecta.send_whatsapp` (paginada e auditada), devolve a situação e informa os "SAIR" e "VOLTAR" com a categoria; tetos diários por conexão e por destinatário; tela Configurações → Integrações → WhatsApp "Pelo Conecta" no lugar do parceiro BSP |
 | Tamanho | M |
-| Status | Done (29/11/2026) |
+| Status | Parcial (verificada em 08/12/2026): quase toda no ERP; faltam o CA 11 e a parte "Testar envio" do CA 6 |
 | Requisitos | [ADR 0052](../adr/0052-integracoes-conecta-e-marketplaces.md) §2 e Decisões do PO item 4 · [ADR 0053](../adr/0053-aplicativos-conectados.md) · [INT-02](INT-02-webhooks-de-saida.md) · [INT-04](INT-04-ajustes-avisos-e-conexao.md) (CA 7, 8, 12) · [WPP-01](WPP-01-notificacoes-whatsapp.md) · ADR 0041 · P-29 · decisões do PO de 27/11/2026 (4) |
 | Dependências | INT-04 (escopo `conecta.send_whatsapp` e aviso `whatsapp_message.requested`); para mandar a **clientes**, a WPP-01 (opt-in no portal, POR-01a; régua, FIN-09; etapas, POR-01b) |
 | Bloqueia | ATD-06b; WPP-01 (passa a usar este transporte) |
@@ -59,6 +59,15 @@ Como **Proprietário**, quero **que os avisos de cobrança e de etapa do projeto
 ## Pontos em aberto
 Decididos (PO, 27/11/2026): escopo próprio (`conecta.send_whatsapp`, INT-04) em vez de rota da conexão; 2FA para ligar; opt-in da WPP-01 continua no portal. Nada pendente além do nome do escopo (INT-04). Decidido pelo PO em 28/11/2026 (2ª rodada): o ERP funciona sem o Conecta e o opt-out só trafega com conexão ativa.
 
+## Situação em 08/12/2026
+
+Conferida no código dos dois repositórios (ERP f798ee20; Conecta 47d10ca2). O que falta:
+
+- **CA 11, ERP:** emitir o aviso assinado `whatsapp_opt_out.changed` (`data = {id, action}`) quando o cliente tira o opt-in no portal ou é marcado "Pediu para sair", e responder à reconciliação dos opt-outs vigentes. O evento não está no `OutboundWebhookCatalog`.
+- **CA 11, Conecta:** ler o aviso e gravar `ContactSuppression` com origem `erp` e categoria `transactional` (é o CA 17 da ATD-07, sentido ERP para Conecta).
+- **CA 6, ERP:** "números de teste" e "Testar envio" da tela de WhatsApp ficaram para a WPP-01 (não implementada).
+- Sem teste dedicado: o teto por conexão (500/dia) do CA 7; só o teto por destinatário é testado.
+
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
@@ -67,3 +76,4 @@ Decididos (PO, 27/11/2026): escopo próprio (`conecta.send_whatsapp`, INT-04) em
 | 28/11/2026 | 0.3 | Decisão do PO de 28/11/2026: SAIR por categoria; VOLTAR geral; unificar com o opt-out existente do Conecta. O mantenedor (Thiago) revisa. A rota de opt-out recebe `category` e `action`; `marketing` não derruba o opt-in do ERP; VOLTAR não recria o opt-in. | Claude (planejamento) |
 | 28/11/2026 | 0.4 | Decisões do PO de 28/11/2026 (2ª rodada): janela configurável por tela; registro único de supressão com IsBlocked espelhado; telas de opt-out no Conecta; Conecta funciona sem o ERP. O opt-out só trafega com conexão ativa, nada fica pendente sem ela; novo aviso `whatsapp_opt_out.changed` (opt-out do ERP chega ao Conecta como origem `erp`). | Claude (planejamento) |
 | 29/11/2026 | 1.0 | Implementada (lado do ERP). CA 1 a 10 atendidos; **CA 11 bloqueado** pela WPP-01 (o opt-out no portal e o "Pediu para sair" marcado no ERP ainda não existem; sem eles não há o que avisar, e o `whatsapp_opt_out.changed` e a reconciliação entram com ela). Também ficam para a WPP-01: os modelos de aviso (cobrança e etapa), os números de teste e o "Testar envio" (CA 6), a janela de dias úteis (o transporte já respeita `scheduled_for`) e o host do portal no link. Decisões tomadas sem o PO, pela opção mais segura: (1) a marca de saída fica por telefone em `shared.whatsapp_opt_outs`, valendo para todos os contatos com ele; a WPP-01 a liga aos contatos; (2) opt-in só vale se for mais novo que o último SAIR, então o VOLTAR nunca o recria; (3) o SAIR `transactional`/`all` cancela tudo o que não saiu para o telefone, inclusive um código de verificação pendente; (4) ligar o envio exige o Conecta pronto (422 `whatsapp_not_ready`) e ligar ou desligar pede 2FA de novo; (5) envio desligado falha com "Envio de avisos pelo WhatsApp do Conecta desligado", sem alerta aos super admins (é escolha do Proprietário); (6) o link é só um caminho do host primário do tenant, sem query, fragmento nem credencial; (7) o código de verificação conta nos tetos; no teto, desligado ou sem conexão, a rota do código responde 422 `channel_unavailable` e nada é gravado; (8) `failed` vale de `Pending` ou `Sent`, com espera de 5 e 30 min, e o motivo do Conecta é gravado sem dígitos (nunca um telefone); (9) situação repetida ou atrasada responde 200 com a situação atual; (10) `occurred_at` no futuro vira agora, e SAIR/VOLTAR mais velho que o último registrado não muda nada; (11) só o aplicativo que recebeu o aviso lê a mensagem (`app_id`, não a conexão: reconectar não perde as pendentes); (12) "Ative o WhatsApp oficial no Conecta" aparece como passo informativo, porque o ERP não tem como saber; (13) a tela usa `GET/PUT /api/v1/whatsapp-settings` no módulo `conecta`; (14) LGPD: `WhatsAppPersonalDataProvider` exporta e anonimiza as mensagens do cliente (telefone e variáveis), e a marca de saída fica (apagá-la voltaria a mandar). | Claude (dev) |
+| 08/12/2026 | — | Status conferido contra o código dos dois repositórios: Parcial. | Claude (auditoria) |
