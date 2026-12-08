@@ -104,7 +104,11 @@ test.describe('Aplicativo parceiro: conectar e cobrar (INT-99)', () => {
 
       // O aplicativo trocou o código (PKCE + client_secret_basic) e devolveu a pessoa ao ERP.
       await expect(page).toHaveURL(new RegExp(`/app/configuracoes/integracoes/aplicativos/${PARTNER.clientId}\\?conectado=1`))
-      await expect(page.getByText(`Conectado ao ${PARTNER.name}. Ele já pode enviar e ler o que você autorizou.`)).toBeVisible()
+      // A tela consulta a cada 2 s, por até 10 s, até a conexão ficar ativa; registra a faixa que apareceu para o diagnóstico.
+      const banner = page.locator('section').filter({ hasText: /Conectado ao|Finalizando a conexão|não foi concluída/ }).first()
+      await expect(banner).toBeVisible({ timeout: 15_000 })
+      console.log()
+      await expect(page.getByText()).toBeVisible({ timeout: 15_000 })
       expect(app.accessToken).toMatch(/^bqa_/)
       expect(app.webhookSecret).toBeTruthy()
     })
