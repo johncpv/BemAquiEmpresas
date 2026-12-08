@@ -496,4 +496,153 @@ public class WhatsAppConectaTests(TenancyFixture tenancy) : IClassFixture<Tenanc
         log.To.Should().Be(phone);
         log.NotAfter.Should().BeBefore(DateTimeOffset.UtcNow.AddMinutes(11));
     }
+
+    private Task<List<OutboundEvent>> OptOutEventsAsync(Guid rowId, string host = HostA) =>
+        DbAsync(db => db.OutboundEvents.AsNoTracking().Where(e => e.Type == OutboundWebhookCatalog.WhatsAppOptOutChanged && e.ResourceId == rowId)
+            .OrderBy(e => e.CreatedAt).ToListAsync(), host);
+
+    private Task<WhatsAppOptOut> OptOutRowAsync(string phone, string host = HostA) =>
+        DbAsync(db => db.WhatsAppOptOuts.AsNoTracking().SingleAsync(o => o.Phone == phone), host);
+
+    /// <summary>
+    /// ATD-06a CA 11: "Pediu para sair" marcado no ERP cancela o que não saiu e grava o aviso <c>whatsapp_opt_out.changed</c> sem telefone, entregue só à
+    /// inscrição do Conecta da empresa (filtro por dono, PR #416); o Conecta lê o telefone na rota da própria conexão e reconcilia os vigentes. Repetido não
+    /// avisa de novo; o VOLTAR avisa <c>resume</c>; o SAIR que veio do Conecta nunca gera o aviso nem é lido de volta (sem laço).
+    /// </summary>
+    [Fact]
+    public async Task Pediu_para_sair_no_ERP_avisa_so_o_Conecta_sem_telefone_e_o_Conecta_le_e_reconcilia()
+    {
+        var owner = await OwnerAsync();
+        await ConnectAsync(owner, [Scope]);
+        await EnableAsync();
+        var phone = NewPhone();
+        var pending = await EnqueueAsync(phone);
+        pending.Status.Should().Be(WhatsAppStatus.Pending, pending.Error);
+
+        // Outro aplicativo com inscrição que assina o mesmo tipo (entrou por fora): não recebe, porque o aviso tem dono.
+        var otherSubscription = await DbAsync(async db =>
+        {
+            var conecta = await db.OutboundSubscriptions.AsNoTracking().FirstAsync(s => s.ClientId == "conecta" && s.Status == OutboundSubscriptionStatus.Active);
+            conecta.Events.Should().Contain(OutboundWebhookCatalog.WhatsAppOptOutChanged, "a conexão nova do Conecta assina o aviso novo");
+            var other = OutboundSubscription.Create(Guid.NewGuid(), "outro-" + Guid.NewGuid().ToString("N")[..6], Url, [OutboundWebhookCatalog.WhatsAppOptOutChanged],
+                "cifra", DateTimeOffset.UtcNow);
+            db.OutboundSubscriptions.Add(other);
+            await db.SaveChangesAsync();
+            return other.Id;
+        });
+
+        var marked = await Json(await owner.Client.PostAsJsonAsync("/api/v1/whatsapp-opt-outs", new { phone, action = "stop" }), HttpStatusCode.OK);
+        marked.GetProperty("optedOut").GetBoolean().Should().BeTrue();
+        marked.GetProperty("changed").GetBoolean().Should().BeTrue();
+        marked.GetProperty("conectaNotified").GetBoolean().Should().BeTrue();
+        marked.GetProperty("phone").GetString().Should().NotContain(phone[5..]);
+        (await LogAsync(pending.Id)).Status.Should().Be(WhatsAppStatus.Cancelled);
+
+        var row = await OptOutRowAsync(phone);
+        row.Source.Should().Be(WhatsAppOptOutSources.Erp);
+        var evt = (await OptOutEventsAsync(row.Id)).Should().ContainSingle().Subject;
+        evt.Resource.Should().Be($"/api/v1/integration/whatsapp-opt-outs/{row.Id}");
+        evt.Data.Should().NotContain(phone[3..]).And.Contain("\"stop\"");
+        var deliveries = await DbAsync(db => db.OutboundDeliveries.AsNoTracking().Where(d => d.EventId == evt.Id).Select(d => d.SubscriptionId).ToListAsync());
+        deliveries.Should().ContainSingle().And.NotContain(otherSubscription);
+
+        // O Conecta lê o telefone (rota da própria conexão, sem o escopo do WhatsApp) e reconcilia (só id e data).
+        var noScope = await ConnectAsync(owner, ["parties.view"]);
+        var change = await Json(await noScope.GetAsync($"{Api}/whatsapp-opt-outs/{row.Id}"), HttpStatusCode.OK);
+        change.GetProperty("to").GetString().Should().Be(phone);
+        change.GetProperty("action").GetString().Should().Be("stop");
+        var page = await Json(await noScope.GetAsync($"{Api}/whatsapp-opt-outs?page=1&pageSize=100"), HttpStatusCode.OK);
+        var item = page.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetGuid() == row.Id);
+        item.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("id", "occurred_at");
+
+        // Repetido: não muda nem avisa de novo.
+        (await Json(await owner.Client.PostAsJsonAsync("/api/v1/whatsapp-opt-outs", new { phone, action = "stop" }), HttpStatusCode.OK))
+            .GetProperty("changed").GetBoolean().Should().BeFalse();
+        (await OptOutEventsAsync(row.Id)).Should().HaveCount(1);
+
+        // VOLTAR marcado no ERP: avisa resume, sai da reconciliação e o opt-in não volta.
+        var app = await ConnectAsync(owner, [Scope]);
+        (await Json(await owner.Client.PostAsJsonAsync("/api/v1/whatsapp-opt-outs", new { phone, action = "resume" }), HttpStatusCode.OK))
+            .GetProperty("optedOut").GetBoolean().Should().BeFalse();
+        (await OptOutEventsAsync(row.Id)).Select(e => e.Data!.Contains("\"resume\"", StringComparison.Ordinal)).Should().Equal(false, true);
+        (await Json(await app.GetAsync($"{Api}/whatsapp-opt-outs/{row.Id}"), HttpStatusCode.OK)).GetProperty("action").GetString().Should().Be("resume");
+        (await Json(await app.GetAsync($"{Api}/whatsapp-opt-outs"), HttpStatusCode.OK)).GetProperty("items").EnumerateArray()
+            .Should().NotContain(i => i.GetProperty("id").GetGuid() == row.Id);
+        await using (var scope = await ScopeAsync())
+        {
+            (await scope.ServiceProvider.GetRequiredService<WhatsAppDispatcher>().OptedOutAtAsync(phone)).Should().Be(row.OptedOutAt, "VOLTAR não recria o opt-in");
+        }
+
+        // SAIR que veio do Conecta: muda a marca, mas não avisa o Conecta nem é lido de volta (sem laço); marcar por cima no ERP não muda nada.
+        var fromConecta = NewPhone();
+        (await Json(await app.SendAsync(Post($"{Api}/whatsapp-opt-outs",
+            new { to = fromConecta, keyword = "SAIR", category = "transactional", action = "stop", occurred_at = DateTimeOffset.UtcNow })), HttpStatusCode.OK))
+            .GetProperty("applied").GetBoolean().Should().BeTrue();
+        var conectaRow = await OptOutRowAsync(fromConecta);
+        Code(await Json(await app.GetAsync($"{Api}/whatsapp-opt-outs/{conectaRow.Id}"), HttpStatusCode.NotFound)).Should().Be("not_found");
+        (await Json(await owner.Client.PostAsJsonAsync("/api/v1/whatsapp-opt-outs", new { phone = fromConecta, action = "stop" }), HttpStatusCode.OK))
+            .GetProperty("changed").GetBoolean().Should().BeFalse();
+        (await OptOutEventsAsync(conectaRow.Id)).Should().BeEmpty();
+
+        // Auditoria e log sem o telefone.
+        var digits = phone[3..];
+        (await DbAsync(db => db.AuditEntries.AsNoTracking().Where(a => a.Entity == WhatsAppIntegrationService.OptOutEntity).Select(a => a.Changes).ToListAsync()))
+            .Should().Contain(c => c.Contains(WhatsAppOptOutService.MarkedOutText)).And.OnlyContain(c => !c.Contains(digits));
+        string text;
+        lock (Logs.Events)
+        {
+            text = string.Join("\n", Logs.Events.Select(e => e.RenderMessage(System.Globalization.CultureInfo.InvariantCulture) + " " + string.Join(" ", e.Properties.Values)));
+        }
+
+        text.Should().NotContain(digits);
+        Code(await Json(await owner.Client.PostAsJsonAsync("/api/v1/whatsapp-opt-outs", new { phone = "abc", action = "stop" }), HttpStatusCode.UnprocessableEntity))
+            .Should().Be("validation");
+    }
+
+    /// <summary>
+    /// ATD-06a CA 11: sem conexão ativa do Conecta, a marca vale no ERP e nada fica em fila (nenhum aviso). IDOR: a marca de uma empresa não é lida nem
+    /// listada pela conexão de outra, e aplicativo que não é o Conecta não lê.
+    /// </summary>
+    [Fact]
+    public async Task Sem_conexao_nao_avisa_e_outra_empresa_ou_outro_aplicativo_nao_le()
+    {
+        var ownerB = await OwnerAsync(HostB);
+        await using (var scope = await ScopeAsync(HostB))
+        {
+            var identity = scope.ServiceProvider.GetRequiredService<IIdentityDb>();
+            foreach (var connection in await identity.AppConnections.Where(c => c.Status != AppConnectionStatus.Revoked).ToListAsync())
+            {
+                connection.Revoke(AppConnectionReason.Replaced, "teste", null, DateTimeOffset.UtcNow);
+            }
+
+            await scope.ServiceProvider.GetRequiredService<TenantDbContext>().SaveChangesAsync();
+        }
+
+        var phoneB = NewPhone();
+        var marked = await Json(await ownerB.Client.PostAsJsonAsync("/api/v1/whatsapp-opt-outs", new { phone = phoneB, action = "stop" }), HttpStatusCode.OK);
+        marked.GetProperty("changed").GetBoolean().Should().BeTrue();
+        marked.GetProperty("conectaNotified").GetBoolean().Should().BeFalse();
+        var rowB = await OptOutRowAsync(phoneB, HostB);
+        (await OptOutEventsAsync(rowB.Id, HostB)).Should().BeEmpty("sem conexão não há inscrição: nada fica em fila");
+
+        // A conexão da empresa A não enxerga a marca da B: 404 e fora da reconciliação.
+        var ownerA = await OwnerAsync();
+        var appA = await ConnectAsync(ownerA, [Scope]);
+        Code(await Json(await appA.GetAsync($"{Api}/whatsapp-opt-outs/{rowB.Id}"), HttpStatusCode.NotFound)).Should().Be("not_found");
+        var phoneA = NewPhone();
+        await Json(await ownerA.Client.PostAsJsonAsync("/api/v1/whatsapp-opt-outs", new { phone = phoneA, action = "stop" }), HttpStatusCode.OK);
+        var rowA = await OptOutRowAsync(phoneA);
+        var listA = (await Json(await appA.GetAsync($"{Api}/whatsapp-opt-outs"), HttpStatusCode.OK)).GetProperty("items").EnumerateArray()
+            .Select(i => i.GetProperty("id").GetGuid()).ToList();
+        listA.Should().Contain(rowA.Id).And.NotContain(rowB.Id);
+
+        // A conexão nova da B não lê a marca da A.
+        var appB = await ConnectAsync(ownerB, [Scope], HostB);
+        Code(await Json(await appB.GetAsync($"{Api}/whatsapp-opt-outs/{rowA.Id}"), HttpStatusCode.NotFound)).Should().Be("not_found");
+
+        // Aplicativo que não é o Conecta: as rotas são só da primeira parte.
+        var other = await ConnectAsync(ownerA, [Scope], clientId: "outro-" + Guid.NewGuid().ToString("N")[..6]);
+        (await other.GetAsync($"{Api}/whatsapp-opt-outs/{rowA.Id}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await other.GetAsync($"{Api}/whatsapp-opt-outs")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
 }

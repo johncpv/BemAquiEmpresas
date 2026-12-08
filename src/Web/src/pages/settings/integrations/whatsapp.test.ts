@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { channelState, costText, messageStatus, templateName } from './whatsapp'
+import { channelState, costText, messageStatus, optOutResultText, templateName } from './whatsapp'
 
 describe('WhatsApp pelo Conecta (ATD-06a CA 6)', () => {
   it('mostra o custo com o nome da empresa', () => {
@@ -19,5 +19,17 @@ describe('WhatsApp pelo Conecta (ATD-06a CA 6)', () => {
     expect(messageStatus('Failed').tone).toBe('crit')
     expect(messageStatus('Outro').text).toBe('Outro')
     expect(templateName('identity_code')).toBe('Código de verificação')
+  })
+})
+
+describe('Quem pediu para sair (ATD-06a CA 11)', () => {
+  it('diz o que mudou e se o Conecta ficou sabendo', () => {
+    expect(optOutResultText({ optedOut: true, changed: true, conectaNotified: true })).toBe(
+      'Marcado: pediu para sair. Os avisos que ainda não saíram foram cancelados. O Conecta foi avisado.',
+    )
+    expect(optOutResultText({ optedOut: true, changed: true, conectaNotified: false })).toContain('a marca vale só no ERP')
+    expect(optOutResultText({ optedOut: false, changed: true, conectaNotified: true })).toContain('aceitar de novo no portal')
+    expect(optOutResultText({ optedOut: true, changed: false, conectaNotified: false })).toBe('Esse telefone já estava marcado como fora dos avisos.')
+    expect(optOutResultText({ optedOut: false, changed: false, conectaNotified: false })).toBe('Esse telefone não estava marcado como fora dos avisos.')
   })
 })

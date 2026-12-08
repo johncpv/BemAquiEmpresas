@@ -147,6 +147,11 @@ public class PartnerAppRulesTests
         PartnerAppRules.IsEventAllowed(partner, whatsapp).Should().BeFalse();
         PartnerAppRules.IsEventAllowed(partner with { IsFirstParty = true }, whatsapp).Should().BeTrue();
         PartnerAppRules.IsEventAllowed(partner, OutboundWebhookCatalog.Find(OutboundWebhookCatalog.Ping)!).Should().BeFalse();
+
+        // ATD-06a CA 11: o opt-out que nasce no ERP também é só do Conecta (módulo conecta), mesmo sem escopo.
+        var optOut = OutboundWebhookCatalog.Find(OutboundWebhookCatalog.WhatsAppOptOutChanged)!;
+        PartnerAppRules.IsEventAllowed(partner, optOut).Should().BeFalse();
+        PartnerAppRules.IsEventAllowed(partner with { IsFirstParty = true }, optOut).Should().BeTrue();
     }
 
     [Theory]

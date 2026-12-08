@@ -272,18 +272,13 @@ public sealed class WhatsAppIntegrationService(
             else if (at > row.OptedOutAt)
             {
                 row.OptedOutAt = at;
-                row.Source = "conecta";
+                row.Source = WhatsAppOptOutSources.Conecta;
                 row.UpdatedAt = now;
                 applied = true;
             }
 
             // As que ainda não saíram para esse telefone, inclusive o código de verificação pedido antes.
-            foreach (var log in await db.WhatsAppLogs.Where(l => l.To == phone
-                         && (l.Status == WhatsAppStatus.Queued || l.Status == WhatsAppStatus.Held || l.Status == WhatsAppStatus.Pending)).ToListAsync(cancellationToken))
-            {
-                log.Cancel(WhatsAppRules.OptedOutReason);
-                cancelled++;
-            }
+            cancelled = await WhatsAppOptOutService.CancelPendingAsync(db, phone, cancellationToken);
         }
         else
         {
@@ -291,6 +286,7 @@ public sealed class WhatsAppIntegrationService(
             if (row is not null && at > row.OptedOutAt && (row.ResumedAt is null || at > row.ResumedAt))
             {
                 row.ResumedAt = at;
+                row.ResumeSource = WhatsAppOptOutSources.Conecta;
                 row.UpdatedAt = now;
                 applied = true;
             }

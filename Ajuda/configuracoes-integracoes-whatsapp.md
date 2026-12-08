@@ -17,6 +17,11 @@ Mandar os avisos do ERP pelo **WhatsApp oficial que a empresa já usa no Conecta
 
 A lista **Mensagens recentes** mostra as últimas mensagens, com o telefone mascarado e a situação: aguardando, enviada, entregue, lida, parada no limite do dia, falhou ou cancelada.
 
+## Quem pediu para sair
+Quando o cliente pede por telefone, e-mail ou no balcão para não receber mais avisos pelo WhatsApp, informe o telefone dele (com DDI e DDD, como +5511999998888) e clique em **Marcar que pediu para sair**. O ERP para de mandar avisos para esse telefone e cancela os que ainda não saíram. Se o Conecta estiver conectado, ele fica sabendo na hora e também para de mandar os avisos dele para esse número; sem o Conecta, a marca vale só no ERP e nada fica esperando.
+
+Se o cliente mudar de ideia, use **Marcar que pediu para voltar**. A marca de saída é limpa, mas os avisos só voltam quando ele aceitar de novo no portal. Só quem pode editar as configurações faz essas marcações, e cada uma fica na auditoria (sem o número inteiro).
+
 ## Limites
 - No máximo **500 mensagens por dia** pela conexão e **3 por dia** para o mesmo telefone. Passou disso, a mensagem fica para o dia seguinte e os Proprietários recebem um aviso. Volume fora do normal pode ser abuso.
 - A mensagem que o Conecta não confirma em 15 minutos é avisada de novo uma vez. Passado o prazo dela, fica como "O Conecta não confirmou o envio".
@@ -24,7 +29,7 @@ A lista **Mensagens recentes** mostra as últimas mensagens, com o telefone masc
 ## Perguntas frequentes
 **Quanto custa?** As mensagens são cobradas pela Meta na conta do WhatsApp que a empresa usa no Conecta.
 
-**O cliente pode parar de receber?** Sim. Se ele responder SAIR no WhatsApp, o Conecta avisa o ERP, que para de mandar avisos para aquele telefone e cancela os que ainda não saíram. Se depois ele mandar VOLTAR, a marca de saída é limpa, mas os avisos só voltam quando ele aceitar de novo no portal.
+**O cliente pode parar de receber?** Sim. Se ele responder SAIR no WhatsApp, o Conecta avisa o ERP, que para de mandar avisos para aquele telefone e cancela os que ainda não saíram. Se depois ele mandar VOLTAR, a marca de saída é limpa, mas os avisos só voltam quando ele aceitar de novo no portal. O pedido feito fora do WhatsApp é marcado aqui mesmo, em **Quem pediu para sair**, e o Conecta também fica sabendo.
 
 **O ERP funciona sem o Conecta?** Sim. Sem o Conecta, simplesmente não sai mensagem pelo WhatsApp.
 

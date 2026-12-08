@@ -34,3 +34,18 @@ const TEMPLATES: Record<string, string> = { identity_code: 'Código de verifica�
 export function templateName(template: string): string {
   return TEMPLATES[template] ?? template
 }
+
+/** Resultado da marcação "Pediu para sair" ou "Pediu para voltar" (ATD-06a CA 11). */
+export type OptOutResult = { optedOut: boolean; changed: boolean; conectaNotified: boolean }
+
+/** Frase do resultado: o que mudou e se o Conecta ficou sabendo (sem o Conecta, a marca vale só no ERP). */
+export function optOutResultText(result: OptOutResult): string {
+  if (!result.changed) {
+    return result.optedOut ? 'Esse telefone já estava marcado como fora dos avisos.' : 'Esse telefone não estava marcado como fora dos avisos.'
+  }
+
+  const conecta = result.conectaNotified ? ' O Conecta foi avisado.' : ' O Conecta não está conectado: a marca vale só no ERP.'
+  return result.optedOut
+    ? 'Marcado: pediu para sair. Os avisos que ainda não saíram foram cancelados.' + conecta
+    : 'Marcado: pediu para voltar. Os avisos voltam quando ele aceitar de novo no portal.' + conecta
+}
