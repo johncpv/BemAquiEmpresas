@@ -324,7 +324,7 @@ const integrationEventsRoute = createRoute({ getParentRoute: () => appRoute, pat
 const conectaRoute = createRoute({ getParentRoute: () => appRoute, path: 'configuracoes/integracoes/conecta', component: gated('settings', ConectaPage) })
 const connectedAppsRoute = createRoute({ getParentRoute: () => appRoute, path: 'configuracoes/integracoes/aplicativos', component: gated('settings', ConnectedAppsPage) })
 // ATD-06a: WhatsApp pelo Conecta (módulo conecta, como o Conecta).
-const partnerAppRoute = createRoute({ getParentRoute: () => appRoute, path: 'configuracoes/integracoes/aplicativos/$clientId', component: gated('settings', PartnerAppPage), validateSearch: (s: Record<string, unknown>): { aba?: string; conectado?: string } => ({ aba: text(s.aba), conectado: text(s.conectado) }) })
+const partnerAppRoute = createRoute({ getParentRoute: () => appRoute, path: 'configuracoes/integracoes/aplicativos/$clientId', component: gated('settings', PartnerAppPage), validateSearch: (s: Record<string, unknown>): { aba?: string; conectado?: string } => ({ aba: text(s.aba), conectado: s.conectado === 1 || s.conectado === '1' ? '1' : undefined }) })
 const whatsAppRoute = createRoute({ getParentRoute: () => appRoute, path: 'configuracoes/integracoes/whatsapp', component: gated('settings', WhatsAppPage) })
 const interAccountsRoute = createRoute({ getParentRoute: () => appRoute, path: 'configuracoes/integracoes/inter', component: gated('settings', InterAccountsPage) })
 const interAccountRoute = createRoute({ getParentRoute: () => appRoute, path: 'configuracoes/integracoes/inter/$contaId', component: gated('settings', InterAccountPage), validateSearch: (s: Record<string, unknown>): { acao?: string } => ({ acao: text(s.acao) }) })
