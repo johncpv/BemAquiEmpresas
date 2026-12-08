@@ -1,4 +1,4 @@
-import { Link, useParams } from '@tanstack/react-router'
+import { Link, useParams, useSearch } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { disconnectPartnerApp, getGetPartnerAppQueryKey, getListConnectedAppsQueryKey, startConectaConnection, useGetPartnerApp } from '@/api/generated/bemaqui'
@@ -45,7 +45,9 @@ const secondary = 'min-h-11 rounded-md border border-border bg-card px-3 py-2 te
  */
 export function PartnerAppPage() {
   const { clientId } = useParams({ strict: false }) as { clientId: string }
-  const [returned] = useState(() => returnedFromApp(browser.search()))
+  // O router regrava ?conectado=1 como ?conectado="1"; vale o valor já validado pela rota, com a URL crua como reserva.
+  const routeSearch = useSearch({ strict: false }) as { conectado?: string }
+  const [returned] = useState(() => routeSearch.conectado === '1' || returnedFromApp(browser.search()))
   const [gaveUp, setGaveUp] = useState(false)
   const validId = PARTNER_CLIENT_ID_PATTERN.test(clientId ?? '')
   const query = useGetPartnerApp(clientId, {
