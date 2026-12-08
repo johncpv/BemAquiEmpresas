@@ -45,7 +45,8 @@ public sealed partial class SalesOrderTests
         }
 
         var order = await OrderAsync(orderId);
-        (order.Status, order.PaidExternally, order.PaidAt).Should().Be((SalesOrderStatus.Open, false, (DateTimeOffset?)null));
+        (order.Status, order.PaidAt).Should().Be((SalesOrderStatus.Open, (DateTimeOffset?)null));
+        order.PaymentKind.Should().NotBe(SalesOrderPaymentKind.PaidExternally);
         (await fixture.QueryAsync(db => db.Sales.AsNoTracking().CountAsync(x => x.SourceId == orderId))).Should().Be(0);
         (await ReservedAsync(item, s.Location)).Should().Be(1m, "a reserva continua com o pedido aberto");
 
