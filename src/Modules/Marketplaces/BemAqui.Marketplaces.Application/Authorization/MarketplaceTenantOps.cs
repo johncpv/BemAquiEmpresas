@@ -62,4 +62,8 @@ public sealed class ConnectorChannelInfo(ConnectorRegistry registry) : IMarketpl
     public bool SupportsPkce(string channel) => registry.Find(channel)?.Capabilities.HasFlag(ConnectorCapabilities.Pkce) == true;
 
     public string NameOf(string channel) => registry.Find(channel)?.DisplayName ?? channel;
+
+    public IReadOnlyList<string> Channels => registry.Connectors.Select(c => c.Channel).Order(StringComparer.Ordinal).ToList();
+
+    public Uri? NoticeSourcesUrl(string channel) => registry.Find(channel)?.Limits?.NoticeSourcesUrl;
 }

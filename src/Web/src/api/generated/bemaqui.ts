@@ -893,6 +893,8 @@ import type {
   NonFiscalModeRequest,
   NonFiscalSalesReport,
   NonFiscalTermsView,
+  NoticeSourcePreview,
+  NoticeSourceRow,
   NotificationPage,
   NumberFormatInput,
   NumberFormatRow,
@@ -1170,6 +1172,7 @@ import type {
   PositionSummary,
   PreferencesDto,
   PreviewChannelLinkSheetBody,
+  PreviewNoticeSourcesRequest,
   PreviewPayrollImportBody,
   PreviewPriceListCostPricesParams,
   PreviewProductImportBody,
@@ -1479,6 +1482,7 @@ import type {
   SaveGroupRequest,
   SaveMarketplaceAppRequest,
   SaveModuleReleaseRequest,
+  SaveNoticeSourcesRequest,
   SaveRetentionRuleInput,
   SaveRevisionInput,
   ScheduleDayProposal,
@@ -11340,6 +11344,335 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getReleaseMarketplaceSellerMutationOptions(options), queryClient);
+    }
+
+export const getListMarketplaceNoticeSourcesUrl = () => {
+
+
+
+
+  return `/api/v1/platform/marketplaces/notice-sources`
+}
+
+export const listMarketplaceNoticeSources = async ( options?: Parameters<typeof apiFetch>[1]): Promise<NoticeSourceRow[]> => {
+
+  return apiFetch<NoticeSourceRow[]>(getListMarketplaceNoticeSourcesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListMarketplaceNoticeSourcesQueryKey = () => {
+    return [
+    `/api/v1/platform/marketplaces/notice-sources`
+    ] as const;
+    }
+
+
+export const getListMarketplaceNoticeSourcesQueryOptions = <TData = Awaited<ReturnType<typeof listMarketplaceNoticeSources>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMarketplaceNoticeSources>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListMarketplaceNoticeSourcesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMarketplaceNoticeSources>>> = ({ signal }) => listMarketplaceNoticeSources({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMarketplaceNoticeSources>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListMarketplaceNoticeSourcesQueryResult = NonNullable<Awaited<ReturnType<typeof listMarketplaceNoticeSources>>>
+export type ListMarketplaceNoticeSourcesQueryError = unknown
+
+
+export function useListMarketplaceNoticeSources<TData = Awaited<ReturnType<typeof listMarketplaceNoticeSources>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMarketplaceNoticeSources>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMarketplaceNoticeSources>>,
+          TError,
+          Awaited<ReturnType<typeof listMarketplaceNoticeSources>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListMarketplaceNoticeSources<TData = Awaited<ReturnType<typeof listMarketplaceNoticeSources>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMarketplaceNoticeSources>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMarketplaceNoticeSources>>,
+          TError,
+          Awaited<ReturnType<typeof listMarketplaceNoticeSources>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListMarketplaceNoticeSources<TData = Awaited<ReturnType<typeof listMarketplaceNoticeSources>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMarketplaceNoticeSources>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListMarketplaceNoticeSources<TData = Awaited<ReturnType<typeof listMarketplaceNoticeSources>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMarketplaceNoticeSources>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListMarketplaceNoticeSourcesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPreviewMarketplaceNoticeSourcesUrl = (channel: string,) => {
+
+
+
+
+  return `/api/v1/platform/marketplaces/notice-sources/${channel}/preview`
+}
+
+export const previewMarketplaceNoticeSources = async (channel: string,
+    previewNoticeSourcesRequest: PreviewNoticeSourcesRequest, options?: Parameters<typeof apiFetch>[1]): Promise<NoticeSourcePreview> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<NoticeSourcePreview>(getPreviewMarketplaceNoticeSourcesUrl(channel),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(previewNoticeSourcesRequest)
+  }
+);}
+
+
+
+
+
+export const getPreviewMarketplaceNoticeSourcesMutationKey = () => ['previewMarketplaceNoticeSources'] as const;
+
+export const getPreviewMarketplaceNoticeSourcesMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewMarketplaceNoticeSources>>, TError,PreviewMarketplaceNoticeSourcesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof previewMarketplaceNoticeSources>>, TError,PreviewMarketplaceNoticeSourcesMutationVariables, TContext> => {
+
+const mutationKey = getPreviewMarketplaceNoticeSourcesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof previewMarketplaceNoticeSources>>, PreviewMarketplaceNoticeSourcesMutationVariables> = (props) => {
+          const {channel,data} = props ?? {};
+
+          return  previewMarketplaceNoticeSources(channel,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PreviewMarketplaceNoticeSourcesMutationResult = NonNullable<Awaited<ReturnType<typeof previewMarketplaceNoticeSources>>>
+    export type PreviewMarketplaceNoticeSourcesMutationBody = PreviewNoticeSourcesRequest
+    export type PreviewMarketplaceNoticeSourcesMutationError = unknown
+    export type PreviewMarketplaceNoticeSourcesMutationVariables = {channel: string;data: PreviewNoticeSourcesRequest}
+
+    export const usePreviewMarketplaceNoticeSources = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewMarketplaceNoticeSources>>, TError,PreviewMarketplaceNoticeSourcesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof previewMarketplaceNoticeSources>>,
+        TError,
+        PreviewMarketplaceNoticeSourcesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPreviewMarketplaceNoticeSourcesMutationOptions(options), queryClient);
+    }
+
+export const getSyncMarketplaceNoticeSourcesUrl = (channel: string,) => {
+
+
+
+
+  return `/api/v1/platform/marketplaces/notice-sources/${channel}/sync`
+}
+
+export const syncMarketplaceNoticeSources = async (channel: string, options?: Parameters<typeof apiFetch>[1]): Promise<NoticeSourcePreview> => {
+
+  return apiFetch<NoticeSourcePreview>(getSyncMarketplaceNoticeSourcesUrl(channel),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getSyncMarketplaceNoticeSourcesMutationKey = () => ['syncMarketplaceNoticeSources'] as const;
+
+export const getSyncMarketplaceNoticeSourcesMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncMarketplaceNoticeSources>>, TError,SyncMarketplaceNoticeSourcesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof syncMarketplaceNoticeSources>>, TError,SyncMarketplaceNoticeSourcesMutationVariables, TContext> => {
+
+const mutationKey = getSyncMarketplaceNoticeSourcesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof syncMarketplaceNoticeSources>>, SyncMarketplaceNoticeSourcesMutationVariables> = (props) => {
+          const {channel} = props ?? {};
+
+          return  syncMarketplaceNoticeSources(channel,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SyncMarketplaceNoticeSourcesMutationResult = NonNullable<Awaited<ReturnType<typeof syncMarketplaceNoticeSources>>>
+
+    export type SyncMarketplaceNoticeSourcesMutationError = unknown
+    export type SyncMarketplaceNoticeSourcesMutationVariables = {channel: string}
+
+    export const useSyncMarketplaceNoticeSources = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncMarketplaceNoticeSources>>, TError,SyncMarketplaceNoticeSourcesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof syncMarketplaceNoticeSources>>,
+        TError,
+        SyncMarketplaceNoticeSourcesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSyncMarketplaceNoticeSourcesMutationOptions(options), queryClient);
+    }
+
+export const getSaveMarketplaceNoticeSourcesUrl = (channel: string,) => {
+
+
+
+
+  return `/api/v1/platform/marketplaces/notice-sources/${channel}`
+}
+
+export const saveMarketplaceNoticeSources = async (channel: string,
+    saveNoticeSourcesRequest: SaveNoticeSourcesRequest, options?: Parameters<typeof apiFetch>[1]): Promise<NoticeSourceRow> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<NoticeSourceRow>(getSaveMarketplaceNoticeSourcesUrl(channel),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(saveNoticeSourcesRequest)
+  }
+);}
+
+
+
+
+
+export const getSaveMarketplaceNoticeSourcesMutationKey = () => ['saveMarketplaceNoticeSources'] as const;
+
+export const getSaveMarketplaceNoticeSourcesMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveMarketplaceNoticeSources>>, TError,SaveMarketplaceNoticeSourcesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveMarketplaceNoticeSources>>, TError,SaveMarketplaceNoticeSourcesMutationVariables, TContext> => {
+
+const mutationKey = getSaveMarketplaceNoticeSourcesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveMarketplaceNoticeSources>>, SaveMarketplaceNoticeSourcesMutationVariables> = (props) => {
+          const {channel,data} = props ?? {};
+
+          return  saveMarketplaceNoticeSources(channel,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveMarketplaceNoticeSourcesMutationResult = NonNullable<Awaited<ReturnType<typeof saveMarketplaceNoticeSources>>>
+    export type SaveMarketplaceNoticeSourcesMutationBody = SaveNoticeSourcesRequest
+    export type SaveMarketplaceNoticeSourcesMutationError = unknown
+    export type SaveMarketplaceNoticeSourcesMutationVariables = {channel: string;data: SaveNoticeSourcesRequest}
+
+    export const useSaveMarketplaceNoticeSources = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveMarketplaceNoticeSources>>, TError,SaveMarketplaceNoticeSourcesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof saveMarketplaceNoticeSources>>,
+        TError,
+        SaveMarketplaceNoticeSourcesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveMarketplaceNoticeSourcesMutationOptions(options), queryClient);
     }
 
 export const getLoginUrl = () => {

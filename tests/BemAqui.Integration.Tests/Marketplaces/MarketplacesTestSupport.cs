@@ -140,7 +140,10 @@ internal sealed class TestConnector(string channel, string requiredModule, strin
         MissedNoticeWindow: TimeSpan.FromDays(2),
         BatchSize: 50,
         Source: "teste: valores montados, sem canal real")
-    { MaxAccessLifetime = TimeSpan.FromHours(12), MaxRefreshLifetime = TimeSpan.FromDays(200) };
+    { MaxAccessLifetime = TimeSpan.FromHours(12), MaxRefreshLifetime = TimeSpan.FromDays(200), NoticeSourcesUrl = OfficialSourcesUrl };
+
+    /// <summary>Página "oficial" de origens do canal de teste (MKT-00c3): o "Sincronizar" nunca a lê de verdade; o teste troca o leitor.</summary>
+    public static readonly Uri OfficialSourcesUrl = new("https://canal-teste.example/origens-dos-avisos");
 
     public IReadOnlyCollection<string> AuthorizationHosts { get; } = [AuthorizationHost];
 

@@ -161,7 +161,10 @@ public static partial class ChannelNoticeRoute
         {
             LogReceived(logger, known ?? "-", result, elapsed);
         }
-        http.Response.StatusCode = StatusCodes.Status200OK;
+        // MKT-00c3 (revisão de segurança M1): canal sem a lista obrigatória responde 503, para o canal reenviar (ou guardar nos perdidos) em vez de dar o
+        // aviso por entregue; é um estado do canal inteiro, igual para todo aviso dele, e não revela nada do vendedor. Origem fora da lista segue com o 200 de
+        // sempre: quem forja não aprende nada, e o canal legítimo não chega por endereço fora da lista oficial.
+        http.Response.StatusCode = result == NoticeDiscardReasons.SourcesMissing ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status200OK;
         http.Response.ContentLength = 0;
     }
 
@@ -174,10 +177,14 @@ public static partial class ChannelNoticeRoute
             return NoticeDiscardReasons.UnknownChannel;
         }
 
-        // CA 10: lista de endereços de origem do canal, só em configuração; o endereço real vem do proxy configurado (ForwardedHeaders com KnownProxies).
-        if (!services.GetRequiredService<NoticeSourceFilter>().IsAllowed(channel, http.Connection.RemoteIpAddress))
+        // MKT-00c3: origens confiáveis do canal, no catálogo (tela da plataforma), lidas em memória; o endereço real vem do proxy configurado (ForwardedHeaders
+        // com KnownProxies). Canal sem lista com a lista obrigatória (produção): a recepção dele está desligada. Nunca o endereço no log.
+        switch (await services.GetRequiredService<MarketplaceNoticeSourcePolicy>().CheckAsync(channel, http.Connection.RemoteIpAddress, http.RequestAborted))
         {
-            return NoticeDiscardReasons.SourceNotAllowed;
+            case NoticeSourceCheck.NotAllowed:
+                return NoticeDiscardReasons.SourceNotAllowed;
+            case NoticeSourceCheck.ReceptionOff:
+                return NoticeDiscardReasons.SourcesMissing;
         }
 
         var read = reader.Read(channel, body);
@@ -377,70 +384,6 @@ public sealed class NoticeSellerLimiter(IOptions<MarketplacePlatformOptions> opt
 }
 
 /// <summary>
-/// Lista de endereços de origem por canal (MKT-00c2 CA 10), lida da configuração na subida (<c>Marketplaces:Notices:AllowedSources:{canal}</c>): IP ou faixa.
-/// Canal sem lista, ou com a lista vazia, não tem filtro. Endereço inválido na configuração derruba a subida (validador da recepção).
-/// </summary>
-public sealed class NoticeSourceFilter
-{
-    private readonly Dictionary<string, IReadOnlyList<IPNetwork>> _networks = new(StringComparer.Ordinal);
-
-    public NoticeSourceFilter(IOptions<MarketplacePlatformOptions> options)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        foreach (var (channel, entries) in options.Value.Notices.AllowedSources)
-        {
-            var networks = (entries ?? []).Where(e => !string.IsNullOrWhiteSpace(e)).Select(e => TryParse(e, out var n) ? n : (IPNetwork?)null)
-                .Where(n => n is not null).Select(n => n!.Value).ToList();
-            if (networks.Count > 0)
-            {
-                _networks[channel] = networks;
-            }
-        }
-    }
-
-    /// <summary>IP (<c>203.0.113.7</c>) ou faixa (<c>203.0.113.0/24</c>), IPv4 ou IPv6.</summary>
-    public static bool TryParse(string? value, out IPNetwork network)
-    {
-        network = default;
-        var text = value?.Trim();
-        if (string.IsNullOrEmpty(text))
-        {
-            return false;
-        }
-
-        if (text.Contains('/', StringComparison.Ordinal))
-        {
-            return IPNetwork.TryParse(text, out network);
-        }
-
-        if (!IPAddress.TryParse(text, out var address))
-        {
-            return false;
-        }
-
-        address = address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
-        network = new IPNetwork(address, address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128);
-        return true;
-    }
-
-    public bool IsAllowed(string channel, IPAddress? address)
-    {
-        if (!_networks.TryGetValue(channel, out var networks))
-        {
-            return true;
-        }
-
-        if (address is null)
-        {
-            return false;
-        }
-
-        var ip = address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
-        return networks.Any(n => n.Contains(ip));
-    }
-}
-
-/// <summary>
 /// Acorda o job de entrega quando chega aviso (no máximo um pedido a cada 2 segundos por processo): o aviso não espera o próximo minuto. O job pega as linhas
 /// com <c>SKIP LOCKED</c>, então execuções juntas não entregam duas vezes. Falhar ao enfileirar não muda a resposta: o recorrente de cada minuto cobre.
 /// </summary>
@@ -477,15 +420,23 @@ public sealed class NoticeDeliveryKicker(IServiceProvider services, TimeProvider
 
 /// <summary>
 /// Confere na subida (<c>ValidateOnStart</c>) a recepção dos avisos quando ligada (MKT-00c2): host de integrações com forma de host e diferente do da
-/// plataforma, limites positivos, tempo mínimo entre 0 e 10 s, lote e retenção válidos e lista de endereços legível. Desligada (padrão), nada é exigido.
+/// plataforma, limites positivos, tempo mínimo entre 0 e 10 s, lote, retenção e prazo da leitura das origens válidos. Desligada (padrão), nada é exigido. A lista
+/// de origens confiáveis de cada canal não é mais configuração (MKT-00c3): fica no catálogo e, sem ela, só a recepção daquele canal fica desligada.
 /// </summary>
-public sealed class NoticeOptionsValidator(IOptions<Tenancy.PlatformHostOptions> platform, IHostEnvironment environment, ChannelNoticeReader reader)
+public sealed class NoticeOptionsValidator(IOptions<Tenancy.PlatformHostOptions> platform, IHostEnvironment environment)
     : IValidateOptions<MarketplacePlatformOptions>
 {
     public ValidateOptionsResult Validate(string? name, MarketplacePlatformOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         var notices = options.Notices;
+
+        // MKT-00c3 (revisão de segurança M2): em produção a lista de origens é sempre obrigatória; "false" desligaria o filtro de todos os canais.
+        if (notices.RequireAllowedSources == false && environment.IsProduction())
+        {
+            return ValidateOptionsResult.Fail("Marketplaces:Notices:RequireAllowedSources=false não é aceito em produção: a lista de origens confiáveis é obrigatória.");
+        }
+
         if (!notices.Enabled)
         {
             return ValidateOptionsResult.Success;
@@ -523,24 +474,9 @@ public sealed class NoticeOptionsValidator(IOptions<Tenancy.PlatformHostOptions>
             problems.Add("Marketplaces:Notices:MaxPendingInbox e MaxDeliveryAttempts precisam ser maiores que zero.");
         }
 
-        // M1: em produção o id do vendedor é público e a origem é a única barreira contra aviso forjado; sem a lista, a recepção não liga.
-        if (environment.IsProduction())
+        if (notices.SourcesCacheSeconds is < 1 or > 3600)
         {
-            foreach (var channel in reader.Channels)
-            {
-                if (!notices.AllowedSources.TryGetValue(channel, out var allowed) || !(allowed ?? []).Any(e => !string.IsNullOrWhiteSpace(e)))
-                {
-                    problems.Add($"Marketplaces:Notices:AllowedSources:{channel} é obrigatório em produção (IP ou faixa de origem do canal) para ligar a recepção dos avisos.");
-                }
-            }
-        }
-
-        foreach (var (channel, entries) in notices.AllowedSources)
-        {
-            if ((entries ?? []).Any(e => !string.IsNullOrWhiteSpace(e) && !NoticeSourceFilter.TryParse(e, out _)))
-            {
-                problems.Add($"Marketplaces:Notices:AllowedSources:{channel} tem endereço que não é IP nem faixa.");
-            }
+            problems.Add("Marketplaces:Notices:SourcesCacheSeconds precisa estar entre 1 e 3600.");
         }
 
         return problems.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(problems);

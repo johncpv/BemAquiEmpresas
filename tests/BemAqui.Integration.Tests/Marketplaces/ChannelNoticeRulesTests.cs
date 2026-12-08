@@ -209,57 +209,6 @@ public class ChannelNoticeRulesTests
         ChannelNoticeRoute.SourceKey(null).Should().Be("-");
     }
 
-    private sealed class FakeEnvironment(string name) : Microsoft.Extensions.Hosting.IHostEnvironment
-    {
-        public string EnvironmentName { get; set; } = name;
-
-        public string ApplicationName { get; set; } = "teste";
-
-        public string ContentRootPath { get; set; } = ".";
-
-        public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } = new Microsoft.Extensions.FileProviders.NullFileProvider();
-    }
-
-    [Theory]
-    [InlineData("Production", false, false)]
-    [InlineData("Production", true, true)]
-    [InlineData("Development", false, true)]
-    [InlineData("Testing", false, true)]
-    public void Em_producao_a_recepcao_so_liga_com_origem_permitida_em_todo_canal_com_conector(string environment, bool withSources, bool valid)
-    {
-        var platform = Microsoft.Extensions.Options.Options.Create(new BemAqui.Host.Tenancy.PlatformHostOptions { Host = "plataforma.example.com.br" });
-        var validator = new NoticeOptionsValidator(platform, new FakeEnvironment(environment), new ChannelNoticeReader(new ConnectorRegistry([new TestConnector("test", Module)])));
-        var options = new MarketplacePlatformOptions { IntegrationsHost = "integracoes.example.com.br" };
-        options.Notices.Enabled = true;
-        if (withSources)
-        {
-            options.Notices.AllowedSources["test"] = ["203.0.113.0/24"];
-        }
-
-        validator.Validate(null, options).Succeeded.Should().Be(valid);
-
-        options.Notices.Enabled = false;
-        validator.Validate(null, options).Succeeded.Should().BeTrue("desligada, nada é exigido");
-    }
-
-    // ---- CA 10: lista de origem por canal.
-
-    [Fact]
-    public void Lista_de_origem_filtra_so_o_canal_configurado()
-    {
-        var filter = new NoticeSourceFilter(Options(o => o.AllowedSources["test"] = ["203.0.113.0/24", "2001:db8::1"]));
-
-        filter.IsAllowed("test", IPAddress.Parse("203.0.113.9")).Should().BeTrue();
-        filter.IsAllowed("test", IPAddress.Parse("203.0.113.9").MapToIPv6()).Should().BeTrue("IPv4 mapeado em IPv6 é o mesmo endereço");
-        filter.IsAllowed("test", IPAddress.Parse("198.51.100.1")).Should().BeFalse();
-        filter.IsAllowed("test", IPAddress.Parse("2001:db8::1")).Should().BeTrue();
-        filter.IsAllowed("test", null).Should().BeFalse();
-        filter.IsAllowed("other", IPAddress.Parse("198.51.100.1")).Should().BeTrue("canal sem lista não tem filtro");
-
-        NoticeSourceFilter.TryParse("não é ip", out _).Should().BeFalse();
-        NoticeSourceFilter.TryParse("203.0.113.0/99", out _).Should().BeFalse();
-    }
-
     // ---- CA 13: alerta de descarte, uma vez por janela, sem vendedor nem corpo.
 
     [Fact]

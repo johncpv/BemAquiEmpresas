@@ -48,6 +48,7 @@ public static class SandboxEffects
     public const string LegacyImport = "migracao-mariadb";
     public const string Antivirus = "antivirus-local";
     public const string SalesChannels = "canais-de-venda";
+    public const string NoticeSources = "origens-dos-avisos";
 
     public static IReadOnlyList<SandboxEgress> All { get; } =
     [
@@ -65,6 +66,7 @@ public static class SandboxEffects
         new(PartnerWebhooks, SandboxEgressKind.Allowed, "OutboundWebhookDelivery", "Avisos ao aplicativo parceiro, com as guardas de hoje e o cabeçalho BemAqui-Environment."),
         new(CentralBankIndexes, SandboxEgressKind.Platform, "BcbIndexProvider (job de plataforma, sem tenant)", "Índice público, não é por tenant."),
         new(ConectaRegistration, SandboxEgressKind.Platform, "HttpConectaRegistrationClient (registro do ambiente, só no painel da plataforma)", "Não é por tenant."),
+        new(NoticeSources, SandboxEgressKind.Platform, "HttpNoticeSourceFetcher (\"Sincronizar\" das origens confiáveis, só no painel da plataforma; endereço fixo no conector)", "MKT-00c3: página pública do canal, não é por tenant."),
         new(PlatformAlerts, SandboxEgressKind.Platform, "CatalogAlertSink pelo IPlatformEmailTransport", "Alerta aos super admins, com transporte próprio; o transporte dos tenants continua exigindo tenant."),
         new(LegacyImport, SandboxEgressKind.Exempt, "MariaDbSnapshotSource (CLI de migração)", "Roda só pela CLI, no servidor, fora da API."),
         new(Antivirus, SandboxEgressKind.Exempt, "ClamAvScanner", "Antivírus da própria stack (rede interna do compose): o arquivo não sai do servidor."),
@@ -85,6 +87,7 @@ public static class SandboxEffects
         ["OpenAiProvider"] = Ai,
         ["conecta-registration"] = ConectaRegistration,
         ["marketplaces-channels"] = SalesChannels,
+        ["marketplace-notice-sources"] = NoticeSources,
     };
 
     /// <summary>Saídas que não são HTTP e que a varredura não acha: listadas à mão, com o motivo.</summary>

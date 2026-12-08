@@ -26,5 +26,18 @@ internal static class MarketplaceCatalogSetup
         services.TryAddScoped<MarketplaceNoticeDelivery>();
         services.TryAddTransient<MarketplaceNoticeDeliveryJob>();
         services.TryAddTransient<MarketplaceNoticePurgeJob>();
+        // MKT-00c3: origens confiáveis dos avisos por canal (lista no catálogo, leitura em memória, tela da plataforma e o "Sincronizar").
+        services.TryAddSingleton<MarketplaceNoticeSourceCache>();
+        services.TryAddSingleton<MarketplaceNoticeSourcePolicy>();
+        services.TryAddSingleton<NoticeSourceSyncGuard>();
+        services.TryAddScoped<NoticeSourceAdminService>();
+        services.TryAddScoped<INoticeSourceFetcher, HttpNoticeSourceFetcher>();
+        services.AddHttpClient(HttpNoticeSourceFetcher.HttpClientName, c =>
+            {
+                c.Timeout = TimeSpan.FromSeconds(10);
+                c.DefaultRequestHeaders.UserAgent.ParseAdd("BemAqui-Empresas/1");
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => BemAqui.BuildingBlocks.Webhooks.OutboundUrlGuard.CreateHandler(allowPrivate: false))
+            .RedactLoggedHeaders(_ => true);
     }
 }

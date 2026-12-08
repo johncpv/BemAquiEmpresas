@@ -12,7 +12,11 @@ vi.mock('@/api/generated/bemaqui', async (original) => ({
   completeMarketplaceAppSecretRotation: vi.fn(),
   resumeMarketplaceApp: vi.fn(),
 }))
-vi.mock('@/shell/PageHeading', () => ({ PageHeading: ({ title, actions }: { title: string; actions?: React.ReactNode }) => <header><h1>{title}</h1>{actions}</header> }))
+vi.mock('@tanstack/react-router', async (original) => ({
+  ...(await original<typeof import('@tanstack/react-router')>()),
+  Link: ({ to, children, className }: { to: string; children: React.ReactNode; className?: string }) => <a href={to} className={className}>{children}</a>,
+}))
+vi.mock('@/shell/PageHeading',() => ({ PageHeading: ({ title, actions }: { title: string; actions?: React.ReactNode }) => <header><h1>{title}</h1>{actions}</header> }))
 
 const row = (over: Partial<MarketplaceAppRow> = {}): MarketplaceAppRow => ({
   channel: 'test', channelName: 'Canal Teste', clientId: 'cliente-test', redirectUri: 'https://integracoes.bemaquiapp.com.br/oauth/test/callback', status: 'Active',
