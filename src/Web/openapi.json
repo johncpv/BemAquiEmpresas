@@ -146517,6 +146517,63 @@
         },
         "additionalProperties": false
       },
+      "SalesOrderDeliveryView": {
+        "required": [
+          "shippingAmount",
+          "shippingMethod",
+          "shipBy",
+          "city",
+          "state",
+          "hasAddress",
+          "soldWithoutStock",
+          "withoutStockMovement"
+        ],
+        "type": "object",
+        "properties": {
+          "shippingAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "shippingMethod": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SalesOrderShippingMethod"
+              }
+            ]
+          },
+          "shipBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "city": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "state": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasAddress": {
+            "type": "boolean"
+          },
+          "soldWithoutStock": {
+            "type": "boolean"
+          },
+          "withoutStockMovement": {
+            "type": "boolean"
+          }
+        }
+      },
       "SalesOrderDetail": {
         "required": [
           "id",
@@ -146733,6 +146790,21 @@
                 "$ref": "#/components/schemas/SalesOrderExternalView"
               }
             ]
+          },
+          "delivery": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SalesOrderDeliveryView"
+              }
+            ]
+          },
+          "shippingAmount": {
+            "type": "number",
+            "format": "double",
+            "default": 0
           }
         }
       },
@@ -147334,6 +147406,21 @@
               "null",
               "string"
             ]
+          },
+          "shipBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "soldWithoutStock": {
+            "type": "boolean",
+            "default": false
+          },
+          "withoutStockMovement": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -148083,6 +148170,15 @@
               "null",
               "string"
             ]
+          },
+          "shippingAmount": {
+            "type": "number",
+            "format": "double",
+            "default": 0
+          },
+          "withoutStockMovement": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

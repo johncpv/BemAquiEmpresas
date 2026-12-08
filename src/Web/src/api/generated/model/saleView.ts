@@ -45,4 +45,6 @@ export interface SaleView {
   cancelledAt?: string | null;
   /** @nullable */
   cancelReason?: string | null;
+  shippingAmount?: number;
+  withoutStockMovement?: boolean;
 }
