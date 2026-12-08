@@ -9,6 +9,19 @@ namespace BemAqui.Platform.Application.Marketplaces;
 /// </summary>
 public sealed partial class MarketplaceDirectory
 {
+    /// <summary>MKT-00c3: recepção ligada na plataforma e o canal sem a lista de origens obrigatória. Nulo quando o catálogo não respondeu (sem informação).</summary>
+    public async Task<bool?> NoticeReceptionOffAsync(string channel, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await sources.StateAsync(channel, cancellationToken) == NoticeReceptionStates.NoList;
+        }
+        catch (Exception ex) when (ex is System.Data.Common.DbException or TimeoutException or InvalidOperationException && !cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
     public async Task<bool> NoticeInboxFullAsync(int cap, CancellationToken cancellationToken = default)
     {
         var limit = Math.Max(1, cap);

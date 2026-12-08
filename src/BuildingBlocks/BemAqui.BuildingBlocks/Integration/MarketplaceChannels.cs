@@ -14,6 +14,15 @@ public interface IMarketplaceChannelInfo
 
     /// <summary>Nome do canal para a tela; sem conector, o próprio código.</summary>
     string NameOf(string channel);
+
+    /// <summary>Canais com conector registrado (MKT-00c3: a tela de origens confiáveis lista um por canal).</summary>
+    IReadOnlyList<string> Channels { get; }
+
+    /// <summary>
+    /// Página oficial do canal com a lista de IPs de origem dos avisos (MKT-00c3, "Sincronizar"), declarada pelo conector; nula quando o canal não publica.
+    /// O endereço é fixo no conector: nunca vem da requisição.
+    /// </summary>
+    Uri? NoticeSourcesUrl(string channel);
 }
 
 /// <summary>

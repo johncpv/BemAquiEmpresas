@@ -60,6 +60,12 @@ public static class FailureCauses
 
     /// <summary>A conferência recuperou avisos que o canal não entregou (MKT-01b CA 13): o próximo passo é "Ver o que foi recuperado" (aba Avisos da conta).</summary>
     public const string WebhookGap = "webhook_gap";
+
+    /// <summary>
+    /// A plataforma ainda não cadastrou as origens confiáveis do canal (MKT-00c3): os avisos dele estão desligados para todas as empresas. Informativo, fora do
+    /// chip: as novidades seguem chegando pela conferência periódica.
+    /// </summary>
+    public const string NoticesOff = "notices_off";
     public const string Other = "other";
 
     public static string OfEvent(string kind) => kind switch
@@ -142,11 +148,27 @@ public sealed class ChannelHealthReader(
 
         var paused = await AppPausesAsync(rows, now, cancellationToken);
         var throttles = await ThrottlesAsync(ids, cancellationToken);
+        // MKT-00c3: canal com a recepção de avisos desligada por falta das origens confiáveis (uma consulta por canal, lida em memória na plataforma).
+        var noticesOff = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var channel in rows.Where(r => r.Released && r.Account.Status == ChannelAccountStatus.Connected).Select(r => r.Account.Channel).Distinct(StringComparer.Ordinal))
+        {
+            // Sem resposta do catálogo (nulo): sem informação, a Saúde não mostra o aviso nem falha.
+            if (await directory.NoticeReceptionOffAsync(channel, cancellationToken) == true)
+            {
+                noticesOff.Add(channel);
+            }
+        }
+
         foreach (var (account, released) in rows.Select(r => (r.Account, r.Released)))
         {
             if (!released)
             {
                 continue;
+            }
+
+            if (account.Status == ChannelAccountStatus.Connected && noticesOff.Contains(account.Channel))
+            {
+                result.Add(Item(account, FailureCauses.NoticesOff, 1, null));
             }
 
             if (account.Status == ChannelAccountStatus.AccessExpired)

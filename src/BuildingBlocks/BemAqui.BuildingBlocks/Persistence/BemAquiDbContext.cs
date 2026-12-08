@@ -289,6 +289,7 @@ public abstract class BemAquiDbContext(DbContextOptions options) : DbContext(opt
             b.HasKey(e => e.Id);
             b.Property(e => e.Phone).HasMaxLength(20);
             b.Property(e => e.Source).HasMaxLength(16);
+            b.Property(e => e.ResumeSource).HasMaxLength(16);
             b.HasIndex(e => e.Phone).IsUnique();
         });
 

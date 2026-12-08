@@ -1364,6 +1364,102 @@
             }
           }
         }
+      },
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationListWhatsAppOptOuts",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationWhatsAppOptOutPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integration/whatsapp-opt-outs/{id}": {
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationGetWhatsAppOptOut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationWhatsAppOptOutChange"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/whatsapp-opt-outs": {
+      "post": {
+        "tags": [
+          "WhatsApp"
+        ],
+        "operationId": "MarkWhatsAppOptOut",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WhatsAppOptOutInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatsAppOptOutView"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/whatsapp-settings": {
@@ -3563,6 +3659,139 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MarketplaceSellerReleaseResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/marketplaces/notice-sources": {
+      "get": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "ListMarketplaceNoticeSources",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NoticeSourceRow"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/marketplaces/notice-sources/{channel}/preview": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "PreviewMarketplaceNoticeSources",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewNoticeSourcesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticeSourcePreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/marketplaces/notice-sources/{channel}/sync": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "SyncMarketplaceNoticeSources",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticeSourcePreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/marketplaces/notice-sources/{channel}": {
+      "put": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "SaveMarketplaceNoticeSources",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveNoticeSourcesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticeSourceRow"
                 }
               }
             }
@@ -94190,6 +94419,31 @@
           }
         }
       },
+      "IntegrationWhatsAppOptOutChange": {
+        "required": [
+          "id",
+          "to",
+          "action",
+          "occurred_at"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "to": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "IntegrationWhatsAppOptOutInput": {
         "required": [
           "to",
@@ -94230,6 +94484,52 @@
               "string"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "IntegrationWhatsAppOptOutItem": {
+        "required": [
+          "id",
+          "to",
+          "occurred_at"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "to": {
+            "type": "string"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "IntegrationWhatsAppOptOutPage": {
+        "required": [
+          "items",
+          "nextCursor",
+          "hasMore"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntegrationWhatsAppOptOutItem"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasMore": {
+            "type": "boolean"
           }
         }
       },
@@ -105596,6 +105896,160 @@
           },
           "text": {
             "type": "string"
+          }
+        }
+      },
+      "NoticeSourcePreview": {
+        "required": [
+          "channel",
+          "method",
+          "entries",
+          "added",
+          "removed",
+          "kept",
+          "problems",
+          "tooMany",
+          "maxEntries",
+          "syncToken"
+        ],
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "added": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "kept": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NoticeSourceProblem"
+            }
+          },
+          "tooMany": {
+            "type": "boolean"
+          },
+          "maxEntries": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "syncToken": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "NoticeSourceProblem": {
+        "required": [
+          "value",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "NoticeSourceRow": {
+        "required": [
+          "channel",
+          "channelName",
+          "entries",
+          "method",
+          "updatedAt",
+          "version",
+          "reception",
+          "refusedToday",
+          "lastRefusedAt",
+          "blockedToday",
+          "canSync",
+          "officialUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "channelName": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "method": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "reception": {
+            "type": "string"
+          },
+          "refusedToday": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastRefusedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "blockedToday": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "canSync": {
+            "type": "boolean"
+          },
+          "officialUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -124552,6 +125006,21 @@
             "type": "string"
           }
         }
+      },
+      "PreviewNoticeSourcesRequest": {
+        "required": [
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "PriceChangeView": {
         "required": [
@@ -148639,6 +149108,40 @@
           }
         }
       },
+      "SaveNoticeSourcesRequest": {
+        "required": [
+          "text",
+          "syncToken",
+          "totpCode",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "syncToken": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "totpCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
+      },
       "SaveRetentionRuleInput": {
         "required": [
           "rule",
@@ -166058,6 +166561,52 @@
           "Friday",
           "Saturday"
         ]
+      },
+      "WhatsAppOptOutInput": {
+        "required": [
+          "phone",
+          "action"
+        ],
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "action": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "WhatsAppOptOutView": {
+        "required": [
+          "phone",
+          "optedOut",
+          "conecta"
+        ],
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string"
+          },
+          "optedOut": {
+            "type": "boolean"
+          },
+          "conecta": {
+            "type": "string"
+          }
+        }
       },
       "WhatsAppRecentMessage": {
         "required": [

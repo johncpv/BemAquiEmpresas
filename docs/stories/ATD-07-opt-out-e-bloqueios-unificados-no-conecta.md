@@ -5,7 +5,7 @@
 | ID | ATD-07 |
 | Título | O Conecta ganha **um só registro** de "este telefone não quer mensagem automática" (`ContactSuppression`, com origem, categoria, data, quem gravou e prova), **uma só porta** de envio automático (`IAutomatedSendGuard`), o detector de **SAIR/PARAR/CANCELAR/STOP** por categoria e o **VOLTAR**, o opt-out da Meta (botão e erro de envio), a **janela do SAIR configurável por tela**, o `Contact.IsBlocked` espelhado na supressão, e as telas **"Opt-out e bloqueios"**, o "Não recebe" no contato e a contagem de opt-out na campanha; tudo **funciona sem o ERP** |
 | Tamanho | G (se passar do tamanho, dividir em ATD-07a, motor e porta, e ATD-07b, telas) |
-| Status | Parcial (verificada em 08/12/2026): CAs 1 a 16 no Conecta; falta o sentido ERP para Conecta do CA 17 e a parte web do plano de testes |
+| Status | Parcial (verificada em 08/12/2026): CAs 1 a 16 no Conecta; o sentido ERP para Conecta do CA 17 em PR (#424 e Conecta #6); parte web do plano de testes (Vitest) feita em 08/12/2026 no Conecta (PR #7, sem merge) |
 | Requisitos | [ADR 0052](../adr/0052-integracoes-conecta-e-marketplaces.md) (adendos de 28/11/2026) · [Plano](../integracoes/00-plano-integracoes.md) §3.3 · decisões do PO de 27/11/2026 (4) e de 28/11/2026 (1ª e 2ª rodadas) |
 | Dependências | Nenhuma do ERP. A propagação ao BemAqui Empresas (CA 17) só age com conexão ativa (ATD-01, ATD-06a) |
 | Bloqueia | ATD-05a, ATD-05b, ATD-06b |
@@ -93,6 +93,7 @@ O BemAqui Empresas aplica o mesmo padrão ao seu `whatsapp_opt_out_at` (ATD-06a)
 ## Tarefas
 - [ ] Conecta API: registro, migration, porta, detector, configuração, erro e botão da Meta, rotas.
 - [ ] Conecta web e app: telas, contagem na campanha, ajuda.
+- [x] Conecta web: testes Vitest do plano de testes (lista com origem e prova, janela por tela, contagem da campanha, bloqueio e reativação com motivo) — Conecta #7.
 - [x] Confirmar com a documentação da Meta o código de erro e o evento de opt-out (CA 15 e 16) e registrar na ADR.
 - [ ] Manual do administrador e inventário de dados.
 - [ ] Fluxo do repositório do Conecta (o mantenedor revisa a porta única, a migration do `IsBlocked` e o detector).
@@ -110,9 +111,8 @@ Decididos (PO, 28/11/2026, 2ª rodada): janela e ambiguidade por tela; reengajam
 
 Conferida no código dos dois repositórios (ERP f798ee20; Conecta 47d10ca2). O que falta:
 
-- **CA 17 (sentido ERP para Conecta), ERP:** emitir `whatsapp_opt_out.changed` (é o CA 11 da ATD-06a).
-- **CA 17 (sentido ERP para Conecta), Conecta:** ler o aviso e gravar a linha `erp` + `transactional` em `ContactSuppression`. O sentido Conecta para ERP (fila, queda de conexão, reconciliação) está pronto, na ATD-06b.
-- **Plano de testes, Conecta web:** `bemaqui-atende-web` não tem Vitest nem testes de frontend (o app tem testes em jest, `optout.test.ts`).
+- **CA 17 (sentido ERP para Conecta), feito em 08/12/2026 (PRs #424 e Conecta #6, sem merge):** o ERP emite `whatsapp_opt_out.changed` (ATD-06a CA 11) e responde à reconciliação; o Conecta lê o aviso (`ErpOptOutsFromErp`, reação `ErpOptOutFromErpReaction`), grava a linha `erp` + `transactional` com a prova "Aviso do BemAqui Empresas {id}", encerra só as linhas `erp` no VOLTAR do ERP e reconcilia ao reconectar (traz os vigentes e encerra os que o ERP não tem mais). Nada volta ao ERP: `SuppressionEndRequest.EndedByOrigin = erp` não entra na fila. O sentido Conecta para ERP (fila, queda de conexão, reconciliação) está pronto, na ATD-06b.
+- **Plano de testes, Conecta web, feito em 08/12/2026 (Conecta #7, sem merge):** `bemaqui-atende-web` (Vue 3) ganhou Vitest + @vue/test-utils + jsdom (`npm test`), com 49 testes: lista com origem, quem gravou, data e prova (e o link da conversa); filtros e estados vazio e de erro; janela e ambiguidade por tela (limites 1, 30, 0 e 60 e fora deles, prévia, histórico de auditoria, acesso só do administrador); contagem "X contatos não receberão (opt-out)" na campanha (singular, zero, divisão por origem, "Ver quem" só fora do atendente, falha da contagem); "Não recebe" no contato; bloqueio e reativação com motivo (mínimo de 10 caracteres, aviso da Meta e da LGPD, opt-out da Meta sem botão). O app (`bemaqui-conecta`) segue com os testes em jest.
 - **Tarefas de documento:** conferir se o manual do administrador e o inventário de dados cobrem o registro de opt-out (o manual cita o registro; o inventário não foi conferido).
 - **Meta confirmada (CA 15 e 16):** em 08/12/2026 (PR #5 do Conecta, commits 06b489d4 e ca1698a4) o código de erro **131050** ("o usuário parou de receber marketing") e o campo de webhook **`user_preferences`** foram **confirmados na documentação da Meta**. O código fica na constante única `MetaOptOutErrorCodes`; o tratamento está em `MetaUserPreferences.cs` e no `WebhookController`, só com a assinatura da Meta validada; `FailureCode` guarda o código em `Message` e `CampaignDelivery`.
 
@@ -121,3 +121,7 @@ Conferida no código dos dois repositórios (ERP f798ee20; Conecta 47d10ca2). O 
 |---|---|---|---|
 | 28/11/2026 | 0.1 | Criada a partir da ATD-05a. Decisões do PO de 28/11/2026 (2ª rodada): janela configurável por tela; registro único de supressão com IsBlocked espelhado; telas de opt-out no Conecta; Conecta funciona sem o ERP. Investigação do Conecta sobre o opt-out da Meta (código não confirmado). | Claude (planejamento) |
 | 08/12/2026 | — | Status conferido contra o código dos dois repositórios: Parcial. | Claude (auditoria) |
+| 08/12/2026 | 1.1 | CA 17 no sentido ERP para Conecta (Conecta Conecta #6; ERP #424): reação ao `whatsapp_opt_out.changed`, linha `erp` + `transactional`, VOLTAR do ERP encerra só as linhas `erp`, reconciliação na mesma rodada da do outro sentido (com o ERP fora do ar, nada é marcado e a próxima rodada tenta de novo; lista cortada no teto de 50 páginas não encerra nada), sem laço (`EndedByOrigin`). Testes `ErpOptOutsFromErpTests` (4) e as classes do WhatsApp e do opt-out do Conecta passando (163). | Claude (dev) |
+| 08/12/2026 | 1.2 | Revisão de segurança do sentido ERP → Conecta (Conecta #6, ERP #424): a reconciliação só encerra linhas `erp` com a lista completa e válida, lida por cursor (já com o telefone, sem leitura item a item), e só as gravadas antes do início da rodada; aviso e reconciliação da mesma conta não correm juntos (trava por conta); `Retry-After` respeitado; os dois sentidos da reconciliação são separados; reconcilia ao conectar, reativar, mudar os escopos e uma vez por dia; aviso com erro transitório volta para a fila; 23505 no índice único das linhas ativas é "já existe". | Claude (dev) |
+| 08/12/2026 | 1.3 | Plano de testes, parte web: Vitest no `bemaqui-atende-web` (Conecta #7), 49 testes (lista com origem e prova, janela por tela, contagem do opt-out na campanha, "Não recebe" no contato, bloqueio e reativação com motivo). Só testes. | Claude (dev) |
+

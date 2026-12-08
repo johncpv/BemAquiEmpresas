@@ -98,6 +98,7 @@ public sealed class SandboxSampleEventService(
                 "expired" or "automatic" => false,
                 "type" => "nfe",
                 "not_after" => OutboundWebhookBody.Utc(now.AddDays(1)),
+                "action" => "stop",
                 _ => "exemplo",
             };
         }
