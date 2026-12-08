@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SalesOrderDetail, SalesOrderInvoiceView } from '@/api/generated/model'
 import { DeliverDialog, ShipDialog } from './OrderDialogs'
 import { OrderInvoiceTab } from './OrderInvoiceTab'
-import { fulfillmentAction, isAccessKey, nextStepLabel, statusChip, timelineLabel } from './orders'
+import { fulfillmentAction, INVOICE_BANDS, isAccessKey, nextStepLabel, statusChip, timelineLabel } from './orders'
 
 const api = vi.hoisted(() => ({
   shipSalesOrder: vi.fn(async () => ({ status: 'Shipped' })),
@@ -52,6 +52,9 @@ describe('pedido: nota da venda (VND-02b-2)', () => {
     expect(statusChip('Invoiced').label).toBe('Faturado')
     expect(timelineLabel('uninvoice')).toBe('Nota cancelada: pedido voltou a separado')
     expect([isAccessKey(KEY), isAccessKey(KEY.slice(1)), isAccessKey(`${KEY.slice(0, 20)} ${KEY.slice(20)}`)]).toEqual([true, false, true])
+    // CNPJ alfanumérico (posições 7 a 20) vale; letra fora do CNPJ não.
+    expect([isAccessKey(`${KEY.slice(0, 6)}12abc34d000199${KEY.slice(20)}`), isAccessKey(`A${KEY.slice(1)}`)]).toEqual([true, false])
+    expect(INVOICE_BANDS.TestInvoice.tone).toBe('warn')
   })
 
   it('aba Nota do rascunho leva a "Emitir nota" no Fiscal; DANFE e XML só com a nota autorizada', () => {

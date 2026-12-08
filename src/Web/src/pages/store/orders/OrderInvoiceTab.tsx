@@ -11,7 +11,7 @@ import { Money } from '@/components/ui/money'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
 import { formatDate } from '@/lib/format'
-import { INVOICE_BANDS, INVOICE_STATUS, isAccessKey, ORDER_DICAS } from './orders'
+import { cleanAccessKey, INVOICE_BANDS, INVOICE_STATUS, isAccessKey, ORDER_DICAS } from './orders'
 
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' })
 const button = 'min-h-11 rounded-md border border-border px-3 text-sm font-semibold'
@@ -95,7 +95,7 @@ export function OutsideInvoiceDialog({ order, open, onOpenChange, onDone }: { or
   const [number, setNumber] = useState('')
   const [key, setKey] = useState('')
   const [issuedOn, setIssuedOn] = useState(today())
-  const cleanKey = key.replace(/\s/g, '')
+  const cleanKey = cleanAccessKey(key)
   const seriesOk = /^\d{1,3}$/.test(series)
   const numberOk = /^\d{1,9}$/.test(number) && Number(number) > 0
   return (
@@ -104,17 +104,17 @@ export function OutsideInvoiceDialog({ order, open, onOpenChange, onDone }: { or
       preconditions={[
         { ok: seriesOk, text: 'Informe a série (até 3 números).' },
         { ok: numberOk, text: 'Informe o número da nota.' },
-        { ok: isAccessKey(cleanKey), text: 'A chave de acesso tem 44 números.' },
+        { ok: isAccessKey(cleanKey), text: 'A chave de acesso tem 44 caracteres.' },
         { ok: !!issuedOn && issuedOn <= today(), text: 'A data da nota não pode ser futura.' },
       ]}
-      impact={<p>O pedido fica Faturado e a nota fica registrada sem passar pelo Emissor. O rascunho da nota, se houver, é descartado.</p>}
+      impact={<p>O pedido fica Faturado e a nota fica registrada sem passar pelo Emissor. O rascunho da nota, se houver, é descartado. O sistema confere a chave e avisa os Proprietários.</p>}
       onConfirm={async () => {
         await registerOutsideSalesOrderInvoice(order.id, { series: Number(series), number: Number(number), accessKey: cleanKey, issuedOn })
         onDone()
       }}>
       <Field label="Série" required>{(p) => <input {...p} autoFocus inputMode="numeric" maxLength={3} value={series} onChange={(e) => setSeries(e.target.value)} className={inputClass} />}</Field>
       <Field label="Número" required>{(p) => <input {...p} inputMode="numeric" maxLength={9} value={number} onChange={(e) => setNumber(e.target.value)} className={inputClass} />}</Field>
-      <Field label="Chave de acesso" required dica={ORDER_DICAS.chave}>{(p) => <input {...p} inputMode="numeric" maxLength={54} value={key} onChange={(e) => setKey(e.target.value)} className={inputClass} />}</Field>
+      <Field label="Chave de acesso" required dica={ORDER_DICAS.chave}>{(p) => <input {...p} maxLength={54} value={key} onChange={(e) => setKey(e.target.value)} className={inputClass} />}</Field>
       <Field label="Data da nota" required>{(p) => <DateInput {...p} value={issuedOn} onChange={setIssuedOn} />}</Field>
     </ConfirmDialog>
   )

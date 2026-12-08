@@ -102,6 +102,7 @@ export const INVOICE_BANDS: Record<string, { text: string; tone: StatusTone }> =
   Denied: { text: 'Nota denegada: a SEFAZ recusou o destinatário. O pedido pode ser cancelado com o estorno da venda.', tone: 'crit' },
   CancelledAfterShipment: { text: 'Nota cancelada depois do envio. Quem cuida do Fiscal decide: nova nota ou devolução.', tone: 'warn' },
   AuthorizedAfterCancel: { text: 'Nota autorizada de pedido cancelado. Cancele a NF-e no Fiscal.', tone: 'crit' },
+  TestInvoice: { text: 'Nota de teste (homologação): não vale como nota fiscal. O pedido continua separado; emita a nota em produção.', tone: 'warn' },
 }
 
 /** Situação da NF-e da venda em linguagem simples. */
@@ -115,9 +116,14 @@ export const INVOICE_STATUS: Record<string, string> = {
   Cancelled: 'Cancelada',
 }
 
-/** Chave de acesso da NF-e: 44 dígitos (espaços ignorados). */
+/** Chave de acesso sem espaços e em maiúsculas (o CNPJ da chave pode ter letras). */
+export function cleanAccessKey(value: string): string {
+  return value.replace(/\s/g, '').toUpperCase()
+}
+
+/** Chave de acesso da NF-e: 44 caracteres, números exceto o CNPJ (posições 7 a 20), que pode ter letras. O servidor confere o resto. */
 export function isAccessKey(value: string): boolean {
-  return /^\d{44}$/.test(value.replace(/\s/g, ''))
+  return /^\d{6}[0-9A-Z]{14}\d{24}$/.test(cleanAccessKey(value))
 }
 
 /** Pago em diante e ainda cancelável (pago ou separado): cancelar estorna a venda e exige quem aprova em Vendas. */
@@ -131,7 +137,7 @@ export const ORDER_DICAS = {
   rastreio: 'Código que a transportadora ou o correio dá para acompanhar a entrega. Fica só no pedido: não vai nos avisos aos aplicativos conectados.',
   semNota: 'Só com "Enviar sem nota" ligado em Configurações → Parâmetros. O motivo é obrigatório: fica na aba Entrega, na trilha e no relatório de vendas sem nota fiscal. O rascunho da nota é descartado.',
   notaPorFora: 'Use quando a NF-e já foi emitida em outro sistema ou pelo marketplace. O pedido fica faturado e a nota fica registrada, sem passar pelo Emissor.',
-  chave: 'Os 44 números da chave de acesso, impressos no DANFE abaixo do código de barras.',
+  chave: 'Os 44 caracteres da chave de acesso (o CNPJ pode ter letras), impressos no DANFE abaixo do código de barras.',
   conecta: 'O pedido chegou por um aplicativo conectado. Ele não reserva estoque nem gera cobrança sozinho: confira os itens com o cliente e confirme aqui.',
   pagoDepois: 'O banco avisou o pagamento de um pedido que já estava cancelado. Nada é estornado sozinho: escolha reabrir o pedido (o estoque é reservado de novo) ou registrar que o valor foi devolvido.',
   prazo: 'Sem cobrança, a reserva vale pelo prazo de Configurações → Parâmetros → Pedidos de venda (48 h para pessoa, 2 h para aplicativo). Com boleto, até o dia útil seguinte ao vencimento.',

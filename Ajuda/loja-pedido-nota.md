@@ -16,9 +16,15 @@ Acompanhar a NF-e da venda do pedido: o rascunho que nasce quando o pedido é pa
 - A **modalidade do frete** vem da forma de envio do pedido: entrega própria = transporte próprio do emitente; correio e transportadora = por conta do emitente; retirada no balcão = sem frete. Confira antes de emitir.
 - Enquanto a SEFAZ responde, a faixa mostra **Nota em processamento**. Autorizada, o pedido passa a **Faturado** e aparecem o número, a chave, **Baixar DANFE** e **Baixar XML** (o DANFE traz CPF e endereço: só quem vê o Fiscal baixa).
 - **Nota rejeitada**: a faixa mostra o motivo da SEFAZ. Toque em **Corrigir nota**, ajuste o que a SEFAZ apontou (em geral o cadastro do cliente) e emita de novo.
-- **Nota denegada**: a SEFAZ recusou o destinatário. O pedido pode ser cancelado e a venda estornada.
+- **Nota denegada**: a SEFAZ recusou o destinatário. O pedido pode ser cancelado e a venda estornada. A nota denegada não impede "Enviar sem nota", se ele estiver ligado.
+- **Nota de teste**: nota autorizada em **homologação** não vale como nota fiscal. A faixa "Nota de teste" aparece e o pedido continua **Separado**; emita a nota em produção para faturar.
+- **Variação da grade** (tamanho, cor) entra na nota como qualquer item. Linha da venda sem item cadastrado impede a nota: a mensagem diz qual linha.
+- A nota **não emite** se o total dela ficar diferente do total da venda: a mensagem diz o imposto que soma por fora (por exemplo, IPI). Ajuste a regra fiscal do item e confira de novo.
 - **Nota cancelada** antes do envio: o pedido volta a **Separado** e aparece **Nova nota**, que cria a tentativa seguinte. Cancelada **depois do envio**: o pedido não volta; a faixa "Nota cancelada depois do envio" avisa quem cuida do Fiscal para decidir (nova nota ou devolução).
-- **Nota informada por fora**: a nota já foi emitida em outro sistema (ou pelo marketplace). Informe a série, o número, a chave de acesso (44 dígitos) e a data. O pedido fica **Faturado** e a nota fica registrada, sem passar pelo Emissor.
+- **Nota informada por fora**: a nota já foi emitida em outro sistema (ou pelo marketplace). Só quem **aprova no Fiscal** informa. Informe a série, o número, a chave de acesso (44 caracteres) e a data. O sistema confere a chave por inteiro: dígito verificador, modelo 55, CNPJ da empresa, série, número e mês da data. O pedido fica **Faturado**, a nota fica registrada sem passar pelo Emissor e os Proprietários recebem um aviso.
+- **Pedido de marketplace** ainda não emite a nota por aqui (falta informar o intermediador): use **Nota informada por fora** com a nota que o marketplace emitiu.
+- Nota informada por fora **não se cancela nem se corrige aqui**: faça isso no sistema que a emitiu. Se o registro aqui está errado, quem aprova no Fiscal usa **Desfazer registro** na tela da nota, com o motivo. O pedido volta a **Separado**.
+- O número, a chave e os arquivos da nota só aparecem para quem vê o Fiscal.
 
 ## Exemplo
 O pedido PV-2026-0012 (2 peças de R$ 80,00) foi pago no Pix às 9h. Às 9h01 o rascunho da nota já existe, com as 2 peças e R$ 160,00. Às 10h a equipe separa o pedido. Às 10h05 a Ana, do Fiscal, toca em **Emitir nota**, confere e emite. Às 10h06 a SEFAZ autoriza a NF-e 1/42 e o pedido fica **Faturado**. Às 14h a transportadora busca: **Informar envio**.

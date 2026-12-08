@@ -55,6 +55,8 @@ export const EVENT_TEXTS = {
   noGaps: 'Nenhum número pendente.',
   correctionLimits: 'A carta de correção não pode mudar valores, impostos, quantidades, destinatário nem a data de emissão.',
   irreversible: 'Esta ação não pode ser desfeita.',
+  outside: 'Esta nota foi informada por fora: cancele ou corrija no sistema que a emitiu. Se o registro aqui está errado, use "Desfazer registro".',
+  undone: 'Registro desfeito',
 } as const
 
 export const EVENT_DICAS = {
