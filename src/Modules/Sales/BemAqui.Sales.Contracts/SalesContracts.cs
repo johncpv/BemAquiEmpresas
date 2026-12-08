@@ -141,7 +141,8 @@ public sealed record SaleIngestionRequest(
     decimal ServiceFee = 0,
     bool FromDevice = false,
     DateTimeOffset? CompletedAtDevice = null,
-    long? PriceListVersion = null);
+    long? PriceListVersion = null,
+    decimal ShippingAmount = 0);
 
 /// <summary>Como a venda entrou: aceita, aceita com divergência de pagamento (só do aparelho do PDV).</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<SaleIngestionOutcome>))]
@@ -254,7 +255,9 @@ public sealed record SaleView(
     IReadOnlyList<SalePartView> Parts,
     IReadOnlyList<SalePaymentView> Payments,
     DateTimeOffset? CancelledAt = null,
-    string? CancelReason = null);
+    string? CancelReason = null,
+    decimal ShippingAmount = 0,
+    bool WithoutStockMovement = false);
 
 /// <summary>
 /// Pagamento capturado de venda concluída, líquido do troco (<c>Amount − ChangeAmount</c>), para o Financeiro montar o recebível por dia e canal
@@ -287,10 +290,11 @@ public sealed record SessionPaymentFact(DateOnly BusinessDate, SalePaymentFact P
 /// <summary>
 /// Receita de vendas concluídas de um dia, por loja e canal (CA 12): bruto (preço × quantidade), descontos, taxa de serviço, devoluções e líquido.
 /// PDV-06 (revisão de segurança, achado 6): <c>Returns</c> são as devoluções concluídas no dia (data de negócio da devolução, valor dos itens devolvidos,
-/// qualquer forma de reembolso); o líquido já vem sem elas (bruto − descontos + taxa − devoluções).
+/// qualquer forma de reembolso); o líquido já vem sem elas (bruto − descontos + taxa − devoluções). MKT-00i2: <c>Shipping</c> é o frete cobrado do comprador, à
+/// parte da mercadoria; o líquido o inclui (bruto − descontos + taxa + frete − devoluções).
 /// </summary>
 public sealed record SalesRevenueLine(DateOnly Date, Guid? StoreId, SaleChannel Channel, int Sales, decimal Gross, decimal Discounts, decimal ServiceFees, decimal Net,
-    decimal Returns = 0m);
+    decimal Returns = 0m, decimal Shipping = 0m);
 
 /// <summary>Receita das vendas para o DRE por competência (CA 12): pela data de negócio da venda, sem as canceladas.</summary>
 public interface ISalesRevenue

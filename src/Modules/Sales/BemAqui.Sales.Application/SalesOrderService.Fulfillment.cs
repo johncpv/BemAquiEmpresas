@@ -221,8 +221,8 @@ public sealed partial class SalesOrderService
     private static Error? Guard(SalesOrder order, uint version, SalesOrderAction action) =>
         !SalesOrderRules.Can(order.Status, action) ? InvalidTransition(order, action) : order.Version != version ? Stale() : null;
 
-    /// <summary>Gancho do CA 5: a MKT-00i2 diz quando o pedido é entregue pelo centro do canal (venda sem baixa). Até lá, nenhum é.</summary>
-    private static bool FulfilledByChannel(SalesOrder order) => false;
+    /// <summary>Gancho do CA 5: o pedido sem movimento de estoque (MKT-00i2, despachado pelo centro de quem vendeu) não é separado aqui.</summary>
+    private static bool FulfilledByChannel(SalesOrder order) => order.WithoutStockMovement;
 
     private static Error? ReasonError(string? reason) =>
         Clean(reason) is { } text && (text.Length is < 3 or > 200 || SaleRules.LooksLikeCardNumber(text))

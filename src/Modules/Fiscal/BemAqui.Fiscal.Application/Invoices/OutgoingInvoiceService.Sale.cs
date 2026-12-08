@@ -57,6 +57,12 @@ public sealed partial class OutgoingInvoiceService
             return Error.NotFound(FiscalErrorCodes.NotFound, "Venda do pedido não encontrada.");
         }
 
+        // VND-02b-2 CA 2 e MKT-00i2: o pedido despachado pelo centro de quem vendeu (venda sem movimento de estoque) não ganha rascunho sozinho.
+        if (notify && sale.WithoutStockMovement)
+        {
+            return Error.Conflict(FiscalErrorCodes.NothingToInvoice, "Pedido despachado pelo centro de distribuição de quem vendeu: a nota não nasce sozinha.");
+        }
+
         var lines = InvoiceLines(sale);
         if (lines.Count == 0)
         {
@@ -71,8 +77,8 @@ public sealed partial class OutgoingInvoiceService
         invoice.Environment = current.Environment;
         invoice.FreightMode = SaleInvoiceRules.FreightModeFor(order.ShippingMethod?.ToString(), current.FreightMode);
         invoice.VolumeSpecies = current.VolumeSpecies;
-        // CA 27 (vFrete): o pedido ainda não guarda o frete cobrado (MKT-00i2); a nota nasce com frete zero e a soma igual ao total da venda.
-        invoice.Freight = 0m;
+        // CA 27 (vFrete): o frete cobrado do comprador (MKT-00i2) vai como frete da nota; a soma continua igual ao total da venda.
+        invoice.Freight = sale.ShippingAmount;
         // B6: a taxa de serviço da venda vai em "outras despesas", para a soma da nota fechar com o total da venda.
         invoice.OtherExpenses = sale.ServiceFee;
         var summaries = (await catalog.FindAsync(lines.Select(l => l.ItemId!.Value).Distinct().ToList(), cancellationToken)).ToDictionary(i => i.Id);

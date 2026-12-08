@@ -12,7 +12,7 @@ import { Dica } from '@/help/Dica'
 import { cn } from '@/lib/utils'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
-import { externalBadge, isNextStep, NEXT_STEPS, nextStepLabel, ORDER_DICAS, ORIGIN_LABEL, PROBLEMS, stalledTone, statusChip } from './orders'
+import { externalBadge, isNextStep, NEXT_STEPS, nextStepLabel, ORDER_DICAS, ORIGIN_LABEL, PROBLEMS, shipByState, stalledTone, statusChip } from './orders'
 
 type Filters = { passo?: string; origem?: string; de?: string; ate?: string; parados?: string; q?: string; app?: string; canal?: string }
 
@@ -39,16 +39,22 @@ function useOrderFilters(): [Filters, (patch: Filters) => void] {
 /** Faixa lateral do cartão: vermelho com problema crítico ou parado há muito depois de pago; âmbar com o prazo perto de acabar ou parado (VND-02b-1). */
 function stripe(o: SalesOrderListItem) {
   const stalled = stalledTone(o.stalledDays)
-  if (o.problems.some((p) => PROBLEMS[p]?.tone === 'crit') || stalled === 'crit') return 'border-l-4 border-l-crit'
-  if (o.late || o.problems.length > 0 || stalled === 'warn') return 'border-l-4 border-l-warn'
+  // MKT-00i2: "Despachar até" vencido pinta de vermelho; vence hoje, de âmbar.
+  const due = shipByState(o.shipBy, o.status)?.tone
+  if (o.problems.some((p) => PROBLEMS[p]?.tone === 'crit') || stalled === 'crit' || due === 'crit') return 'border-l-4 border-l-crit'
+  if (o.late || o.problems.length > 0 || stalled === 'warn' || due === 'warn' || o.soldWithoutStock) return 'border-l-4 border-l-warn'
   return ''
 }
 
 function OrderCard({ o }: { o: SalesOrderListItem }) {
   const chip = statusChip(o.status)
   const next = nextStepLabel(o.nextStep)
+  const due = shipByState(o.shipBy, o.status)
   return (
     <li className={cn('rounded-md border border-border bg-card p-3', stripe(o))}>
+      {o.shipBy && due ? (
+        <p className="mb-1 text-sm">Despachar até <span className="tabular-nums font-semibold">{dateTime(o.shipBy)}</span>{due.tone !== 'neutral' ? <> <StatusChip tone={due.tone}>{due.label}</StatusChip></> : null}</p>
+      ) : null}
       {o.externalSource ? <p className="mb-1"><StatusChip tone="info">{externalBadge(o.externalSource, o.externalNumber)}</StatusChip></p> : null}
       <div className="flex flex-wrap items-start justify-between gap-2">
         <Link to={'/app/loja/pedidos/$id' as never} params={{ id: o.id } as never} className="font-semibold text-primary hover:underline tabular-nums">{o.number}</Link>
@@ -59,6 +65,8 @@ function OrderCard({ o }: { o: SalesOrderListItem }) {
         <StatusChip tone={chip.tone}>{chip.label}</StatusChip>
         {o.problems.map((p) => <StatusChip key={p} tone={PROBLEMS[p]?.tone ?? 'warn'}>{PROBLEMS[p]?.label ?? p}</StatusChip>)}
         {o.origin !== 'Backoffice' && !o.externalSource ? <StatusChip tone="info">{o.sourceAppName ?? ORIGIN_LABEL[o.origin]}</StatusChip> : null}
+        {o.soldWithoutStock ? <StatusChip tone="warn">Vendido sem saldo</StatusChip> : null}
+        {o.withoutStockMovement ? <StatusChip tone="info">Enviado pelo canal</StatusChip> : null}
         <span className="tabular-nums">{dateTime(o.updatedAt)}</span>
         {o.late ? <span className="text-warn-ink">· prazo de pagamento perto do fim</span> : null}
         {stalledTone(o.stalledDays) ? <span className={stalledTone(o.stalledDays) === 'crit' ? 'text-crit-ink' : 'text-warn-ink'}>· parado há {o.stalledDays} dias</span> : null}

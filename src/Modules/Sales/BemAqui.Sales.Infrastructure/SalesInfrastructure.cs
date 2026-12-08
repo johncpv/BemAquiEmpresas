@@ -40,6 +40,7 @@ public static class SalesInfrastructure
         services.AddAuditableEntity<StoreCredit>(SaleService.Module); // emissão e cada uso do vale (saldo antes e depois)
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IPaymentProvider, ManualPaymentProvider>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPaymentMethodUsageProvider, SalePaymentMethodUsage>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Privacy.IPersonalDataProvider, SalesPersonalDataProvider>()); // MKT-00i2: endereço de entrega
         services.AddAuditableEntity<Sale>(SaleService.Module);
         // VND-02a: pedido de venda (núcleo), parâmetros, cobrança por boleto e reações à baixa do título.
         services.TryAddScoped<SalesOrderParametersService>();

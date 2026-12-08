@@ -198,21 +198,20 @@ public sealed partial class SalesOrderTests
     }
 
     [Fact]
-    public async Task Falta_de_saldo_volta_como_resultado_sem_gravar_e_entradas_malformadas_sao_recusadas()
+    public async Task Falta_de_saldo_grava_o_pedido_com_a_marca_e_entradas_malformadas_sao_recusadas()
     {
         var s = await SetupAsync();
         var (product, item) = await ProductAsync(s.Location, 1);
         var account = Guid.NewGuid();
-        var count = await fixture.QueryAsync(db => db.SalesOrders.AsNoTracking().CountAsync());
 
-        // CA 11: falta de saldo volta como resultado (StockShortage), sem pedido e sem exceção.
-        var shortage = await ImportExternalAsync(External(s, account, "4001", [new ExternallyPaidOrderLine(product, 3m, 10m)]));
+        // MKT-00i2 CA 5 (D-07, substitui o CA 11 da MKT-00i1): com falta, o pedido entra assim mesmo, reserva o que há e devolve a falta.
+        var shortage = await ImportExternalAsync(External(s, account, "4001", [new ExternallyPaidOrderLine(product, 3m, 10m)], paid: false));
         shortage.IsSuccess.Should().BeTrue();
-        shortage.Value.Outcome.Should().Be(ExternallyPaidOrderOutcome.StockShortage);
-        shortage.Value.OrderId.Should().BeNull();
-        shortage.Value.Shortages.Should().ContainSingle(x => x.ItemId == item && x.Available == 1m);
-        (await fixture.QueryAsync(db => db.SalesOrders.AsNoTracking().CountAsync())).Should().Be(count);
-        (await ReservedAsync(item, s.Location)).Should().Be(0m);
+        shortage.Value.Outcome.Should().Be(ExternallyPaidOrderOutcome.Imported);
+        shortage.Value.SoldWithoutStock.Should().BeTrue();
+        shortage.Value.Shortages.Should().ContainSingle(x => x.ItemId == item && x.Requested == 3m && x.Reserved == 1m && x.Missing == 2m);
+        (await ReservedAsync(item, s.Location)).Should().Be(1m);
+        var count = await fixture.QueryAsync(db => db.SalesOrders.AsNoTracking().CountAsync());
 
         // CA 16: entradas de fora são validadas como não confiáveis; nada é gravado.
         var bad = new[]

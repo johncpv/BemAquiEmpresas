@@ -142,6 +142,10 @@ export const ORDER_DICAS = {
   conecta: 'O pedido chegou por um aplicativo conectado. Ele não reserva estoque nem gera cobrança sozinho: confira os itens com o cliente e confirme aqui.',
   pagoFora: 'O pedido foi pago fora do sistema (no canal de venda). O preço é o que o comprador pagou lá; o ERP não gera cobrança e não deixa mudar itens, cliente ou preço. A observação e os termos continuam editáveis.',
   pagoDepois: 'O banco avisou o pagamento de um pedido que já estava cancelado. Nada é estornado sozinho: escolha reabrir o pedido (o estoque é reservado de novo) ou registrar que o valor foi devolvido.',
+  semSaldo: 'O pedido chegou pago no canal, mas o estoque não cobria tudo. Ele entra assim mesmo (já foi vendido lá), segura o que havia e mostra o que falta para você repor.',
+  despacharAte: 'Prazo que o canal de venda deu para a empresa despachar o pedido. Passou dele, o pedido fica com a faixa vermelha "Atrasado"; vence hoje, âmbar.',
+  enviadoPeloCanal: 'O canal despacha do centro de distribuição dele: o pedido vira venda e título, mas não reserva nem baixa o seu estoque e não passa pela separação.',
+  frete: 'Frete pago pelo comprador no canal. Soma no total do pedido e da venda, à parte dos itens, e não entra na base do desconto.',
   prazo: 'Sem cobrança, a reserva vale pelo prazo de Configurações → Parâmetros → Pedidos de venda (48 h para pessoa, 2 h para aplicativo). Com boleto, até o dia útil seguinte ao vencimento.',
 } as const
 
@@ -169,6 +173,7 @@ export const TIMELINE_ACTION: Record<string, string> = {
   price_floor_request: 'Aprovação do preço abaixo do mínimo pedida',
   price_floor_approve: 'Preço abaixo do mínimo aprovado',
   import: 'Pedido recebido de fora (pago no canal ou aguardando o pagamento lá)',
+  delivery: 'Entrega atualizada',
 }
 
 export function timelineLabel(action: string): string {
@@ -230,4 +235,41 @@ export function externalBadge(source: string, number?: string | null): string {
  */
 export function externalPrimary<T>(status: string, fulfillment: T | null): T | null {
   return status === 'Open' || status === 'AwaitingPayment' ? null : fulfillment
+}
+
+const spDay = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
+
+/**
+ * MKT-00i2: "Despachar até" com texto (nunca só cor): passou do prazo, "Atrasado" (vermelho); vence hoje em São Paulo, "Vence hoje" (âmbar); senão, no prazo.
+ * Pedido já enviado, entregue ou cancelado não tem prazo a cumprir.
+ */
+export function shipByState(shipBy: string | null | undefined, status: string, now: Date = new Date()): { tone: 'crit' | 'warn' | 'neutral'; label: string } | null {
+  if (!shipBy || ['Shipped', 'Delivered', 'Cancelled'].includes(status)) return null
+  const due = new Date(shipBy)
+  if (due.getTime() < now.getTime()) return { tone: 'crit', label: 'Atrasado' }
+  return spDay(due) === spDay(now) ? { tone: 'warn', label: 'Vence hoje' } : { tone: 'neutral', label: 'No prazo' }
+}
+
+/** Linha do pedido com o que interessa para a falta (aberto: o que não foi reservado; pago em diante: a falta da baixa da venda). */
+export interface ShortageSource {
+  description: string
+  unitCode: string
+  quantity: number | string
+  reserved: number | string
+  shortage?: number | string | null
+}
+
+/** MKT-00i2: as faltas por produto do pedido "Vendido sem saldo". */
+export function orderShortages(status: string, lines: readonly ShortageSource[]): { description: string; unitCode: string; missing: number }[] {
+  const open = status === 'Open' || status === 'AwaitingPayment'
+  const active = open || ['Paid', 'Picked', 'Invoiced'].includes(status)
+  if (!active) return []
+  return lines
+    .map((l) => ({ description: l.description, unitCode: l.unitCode, missing: open ? Number(l.quantity) - Number(l.reserved) : Number(l.shortage ?? 0) }))
+    .filter((l) => l.missing > 0)
+}
+
+/** MKT-00i2: próximo passo do pedido de canal com falta: "Ver o que falta"; sem falta, o de sempre (ex.: "Separar"). */
+export function shortageFirst<T>(shortages: readonly unknown[], fallback: T | null): { verb: string; shortage: true } | T | null {
+  return shortages.length > 0 ? { verb: 'Ver o que falta', shortage: true } : fallback
 }

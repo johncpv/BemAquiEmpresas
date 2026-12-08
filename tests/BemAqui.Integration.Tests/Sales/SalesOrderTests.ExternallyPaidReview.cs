@@ -77,23 +77,20 @@ public sealed partial class SalesOrderTests
         var account = Guid.NewGuid();
         var created = IntegrationEventRegistry.NameOf(typeof(OrderCreated));
 
-        // Falta de saldo depois do primeiro SaveChanges (pedido, OrderCreated e auditoria já foram ao banco e voltaram): nada disso fica no contexto.
+        // MKT-00i2 (D-07): a falta de saldo não desfaz mais a importação; o pedido entra marcado, gravado uma vez só, e o contexto fica limpo.
         await using (var scope = await fixture.ScopeAsync())
         {
             var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
             var shortage = await scope.ServiceProvider.GetRequiredService<IExternallyPaidOrders>()
                 .ImportAsync(External(s, account, "7001", [new ExternallyPaidOrderLine(product, 3m, 12345.67m)]));
-            shortage.Value.Outcome.Should().Be(ExternallyPaidOrderOutcome.StockShortage);
+            (shortage.Value.Outcome, shortage.Value.SoldWithoutStock).Should().Be((ExternallyPaidOrderOutcome.Imported, true));
             db.ChangeTracker.HasChanges().Should().BeFalse();
-            db.ChangeTracker.Entries<OutboxMessage>().Should().BeEmpty();
-            db.ChangeTracker.Entries<AuditEntry>().Should().BeEmpty();
-            db.ChangeTracker.Entries<SalesOrder>().Should().BeEmpty();
             await db.SaveChangesAsync();
         }
 
         // Tipo filtrado no SQL; o conteúdo do jsonb, em memória.
         (await fixture.QueryAsync(db => db.OutboxMessages.AsNoTracking().Where(m => m.Type == created).Select(m => m.Payload).ToListAsync()))
-            .Should().NotContain(p => p.Contains("12345.67", StringComparison.Ordinal), "o OrderCreated do pedido desfeito não é gravado depois");
+            .Count(p => p.Contains("12345.67", StringComparison.Ordinal)).Should().Be(1, "o OrderCreated do pedido com falta é gravado uma vez");
 
         // Contexto com alteração pendente: o contrato recusa (gravaria o que é de quem chama).
         await using (var scope = await fixture.ScopeAsync())
@@ -152,7 +149,7 @@ public sealed partial class SalesOrderTests
         var open = await ImportExternalAsync(External(s, account, "9001", [new ExternallyPaidOrderLine(product, 1m, 30m)], paid: false));
         var orderId = open.Value.OrderId!.Value;
 
-        // Baixa 5: prazo vencido não cancela o pedido de canal (a regra do prazo é da MKT-00i2).
+        // Baixa 5 e MKT-00i2 CA 8 (A-6): prazo vencido não cancela o pedido de canal; quem cancela é a fonte.
         await fixture.QueryAsync(db => db.SalesOrders.Where(o => o.Id == orderId).ExecuteUpdateAsync(u => u.SetProperty(o => o.HoldUntil, (DateTimeOffset?)DateTimeOffset.UtcNow.AddMinutes(-5))));
         await using (var scope = await fixture.ScopeAsync())
         {

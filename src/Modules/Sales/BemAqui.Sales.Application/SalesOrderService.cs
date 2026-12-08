@@ -411,7 +411,7 @@ public sealed partial class SalesOrderService(
             transitions.Select(t => new SalesOrderTimelineEntry(t.At, t.FromStatus, t.ToStatus, t.Action, ActorName(t, names), t.Reason)).ToList(), order.Version,
             PriceFloor: PriceFloorView(order, lineViews, names, Involved(transitions.Select(t => (t.Action, t.ActorId, t.At)), order.PriceFloorRequestedBy)),
             Fulfillment: Fulfillment(order, shortages, pickHold), SourceAppId: order.SourceAppId, Invoice: await InvoiceViewAsync(order, cancellationToken),
-            External: ExternalView(order));
+            External: ExternalView(order), Delivery: DeliveryView(order), ShippingAmount: order.ShippingAmount);
     }
 
     /// <summary>Lista agrupada pelo próximo passo (com a contagem de cada grupo no filtro), mais recente primeiro; até 200 pedidos.</summary>
@@ -489,7 +489,8 @@ public sealed partial class SalesOrderService(
         var names = (await parties.FindManyAsync(rows.Select(r => r.CustomerId).Distinct().ToList(), cancellationToken)).ToDictionary(p => p.Id, PartyName);
         var now = clock.GetUtcNow();
         var items = rows.Select(o => new SalesOrderListItem(o.Id, o.Number, o.Status, o.Origin, o.SourceAppName, o.CustomerId, names.GetValueOrDefault(o.CustomerId, "Cliente"), o.Total,
-            o.CreatedAt, o.UpdatedAt, o.HoldUntil, NextStepOf(o), ListProblems(o), o.HoldUntil is { } hold && hold < now.AddHours(6), StalledDays(o, now), o.ExternalSource, o.ExternalNumber))
+            o.CreatedAt, o.UpdatedAt, o.HoldUntil, NextStepOf(o), ListProblems(o), o.HoldUntil is { } hold && hold < now.AddHours(6), StalledDays(o, now), o.ExternalSource, o.ExternalNumber,
+            o.Status is SalesOrderStatus.Open or SalesOrderStatus.Paid or SalesOrderStatus.Picked or SalesOrderStatus.Invoiced ? o.ShipBy : null, o.SoldWithoutStock, o.WithoutStockMovement))
             .ToList();
         // MKT-00i1: as fontes de pedido pago fora da empresa (vazio: a tela não mostra o filtro nem a coluna "Canal").
         var sources = await db.SalesOrders.AsNoTracking().Where(o => o.ExternalSource != null).Select(o => o.ExternalSource!).Distinct().OrderBy(s => s).Take(50)
@@ -797,7 +798,7 @@ public sealed partial class SalesOrderService(
     private static List<SalesOrderProblem> Problems(SalesOrder order, List<SalesOrderLineView> lines, OrderChargeView? charge)
     {
         var problems = ListProblems(order).ToList();
-        if (order.Status is SalesOrderStatus.Open or SalesOrderStatus.AwaitingPayment && lines.Any(l => l.Reserved < l.Quantity))
+        if (order.Status is SalesOrderStatus.Open or SalesOrderStatus.AwaitingPayment && !order.WithoutStockMovement && lines.Any(l => l.Reserved < l.Quantity))
         {
             problems.Add(SalesOrderProblem.ReservationShort);
         }

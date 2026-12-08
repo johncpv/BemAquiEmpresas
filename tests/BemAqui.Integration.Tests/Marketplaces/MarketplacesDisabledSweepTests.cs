@@ -56,6 +56,8 @@ public partial class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IC
         ["estoque_sem_interessado"] = (s, factory, retail) => s.StockWithoutInterestAsync(factory, retail),
         // MKT-00i1 CA 1: o pedido pago fora ausente (ninguém chama o contrato): nenhum pedido externo, nenhuma forma "Pago fora", caixa e pagamento como antes.
         ["pedido_pago_fora_ausente"] = (s, factory, retail) => s.ExternallyPaidAbsentAsync(factory, retail),
+        // MKT-00i2 CA 1: reserva tudo ou nada, expiração de hoje, nenhum frete, entrega ou venda sem baixa sem quem chame o contrato.
+        ["reserva_e_expiracao_de_hoje"] = (s, factory, retail) => s.ReservationAndExpiryAsTodayAsync(factory, retail),
     };
 
     /// <summary>

@@ -15,7 +15,8 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
     public void Configure(EntityTypeBuilder<SalesOrder> b)
     {
         b.HasTermsColumns(); // COM-10b: termos e condições
-        b.ToTable("orders", SalesSchema.Name, t => t.HasCheckConstraint("ck_orders_totals", "subtotal >= 0 AND discount_total >= 0 AND order_discount >= 0 AND total >= 0"));
+        b.ToTable("orders", SalesSchema.Name, t => t.HasCheckConstraint("ck_orders_totals",
+            "subtotal >= 0 AND discount_total >= 0 AND order_discount >= 0 AND total >= 0 AND shipping_amount >= 0"));
         b.Property(e => e.Id).ValueGeneratedNever();
         b.Property(e => e.Number).HasMaxLength(40);
         b.Property(e => e.Status).HasConversion<string>().HasMaxLength(20);
@@ -35,7 +36,22 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
         b.Property(e => e.ExternalSource).HasMaxLength(40);
         b.Property(e => e.ExternalNumber).HasMaxLength(40);
         b.Ignore(e => e.IsExternallyPaid);
-        foreach (var money in new[] { nameof(SalesOrder.Subtotal), nameof(SalesOrder.DiscountTotal), nameof(SalesOrder.OrderDiscount), nameof(SalesOrder.Total) })
+        // MKT-00i2: frete, entrega (cópia no documento, [PersonalData]), prazo de despacho, vendido sem saldo e sem movimento de estoque (aditivas).
+        b.Property(e => e.ShipToName).HasMaxLength(SalesOrderService.ShipToNameMax);
+        b.Property(e => e.ShipToZip).HasMaxLength(8);
+        b.Property(e => e.ShipToStreet).HasMaxLength(SalesOrderService.ShipToTextMax);
+        b.Property(e => e.ShipToNumber).HasMaxLength(20);
+        b.Property(e => e.ShipToComplement).HasMaxLength(SalesOrderService.ShipToShortMax);
+        b.Property(e => e.ShipToDistrict).HasMaxLength(SalesOrderService.ShipToShortMax);
+        b.Property(e => e.ShipToCity).HasMaxLength(SalesOrderService.ShipToShortMax);
+        b.Property(e => e.ShipToIbge).HasMaxLength(7);
+        b.Property(e => e.ShipToState).HasMaxLength(2);
+        b.Property(e => e.ShipToNotes).HasMaxLength(SalesOrderService.ShipToTextMax);
+        b.Property(e => e.StockHandling).HasConversion<string>().HasMaxLength(16);
+        b.Ignore(e => e.WithoutStockMovement);
+        b.Ignore(e => e.HasShipTo);
+        b.HasIndex(e => e.ShipBy).HasFilter("ship_by IS NOT NULL").HasDatabaseName("ix_orders_ship_by");
+        foreach (var money in new[] { nameof(SalesOrder.Subtotal), nameof(SalesOrder.DiscountTotal), nameof(SalesOrder.OrderDiscount), nameof(SalesOrder.Total), nameof(SalesOrder.ShippingAmount) })
         {
             b.Property(money).HasPrecision(18, 2);
         }

@@ -17,7 +17,7 @@ import { formatDate } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { CancelOrderDialog, ChargeDialog, ConfirmOrderDialog, DeliverDialog, PaymentDialog, PickDialog, PickingList, RefundDialog, ReopenDialog, SaleLink, ShipDialog } from './OrderDialogs'
-import { cancelsWithRefund, externalBadge, externalPriceNotes, externalPrimary, fulfillmentAction, ORDER_DICAS, ORIGIN_LABEL, PROBLEMS, SHIPPING_METHOD, statusChip, timelineLabel } from './orders'
+import { cancelsWithRefund, externalBadge, externalPriceNotes, externalPrimary, fulfillmentAction, ORDER_DICAS, ORIGIN_LABEL, orderShortages, PROBLEMS, SHIPPING_METHOD, shipByState, statusChip, timelineLabel } from './orders'
 import { OrderInvoiceTab } from './OrderInvoiceTab'
 import { SalesOrderTermsTab } from '@/components/terms/DocumentTermsTabs'
 
@@ -56,10 +56,49 @@ function Items({ order }: { order: SalesOrderDetail }) {
         </tbody>
         <tfoot className="border-t-2 border-border">
           {Number(order.orderDiscount) ? <tr><td className="p-2" colSpan={5}>Desconto do pedido</td><td className="p-2 text-right"><Money value={-Number(order.orderDiscount)} /></td></tr> : null}
+          {Number(order.shippingAmount ?? 0) ? <tr><td className="p-2" colSpan={5}>Frete<Dica nome="Frete" texto={ORDER_DICAS.frete} /></td><td className="p-2 text-right"><Money value={Number(order.shippingAmount)} /></td></tr> : null}
           <tr className="font-semibold"><td className="p-2" colSpan={5}>Total</td><td className="p-2 text-right"><Money value={Number(order.total)} /></td></tr>
         </tfoot>
       </table>
     </div>
+  )
+}
+
+/**
+ * MKT-00i2: bloco Envio do pedido de canal: frete, forma de envio, "Despachar até" (faixa vermelha "Atrasado", âmbar "Vence hoje", sempre com texto), cidade e UF
+ * (o endereço completo é dado pessoal e não sai na tela), "Vendido sem saldo" com as faltas por produto e "Enviado pelo canal". Vazio com o texto de cada caso.
+ */
+export function Shipping({ order, now }: { order: SalesOrderDetail; now?: Date }) {
+  const d = order.delivery
+  if (!d) return null
+  const due = shipByState(d.shipBy, order.status, now)
+  const shortages = d.soldWithoutStock ? orderShortages(order.status, order.lines) : []
+  const band = due?.tone === 'crit' ? 'border-l-4 border-l-crit' : due?.tone === 'warn' ? 'border-l-4 border-l-warn' : ''
+  const place = [d.city, d.state].filter(Boolean).join(' / ')
+  return (
+    <section aria-label="Envio" className={'mb-4 rounded-md border border-border bg-card p-4 text-sm ' + band}>
+      <h2 className="mb-2 font-semibold">Envio</h2>
+      {d.withoutStockMovement ? <p className="mb-2"><StatusChip tone="info">Enviado pelo canal: não baixa o seu estoque</StatusChip><Dica nome="Enviado pelo canal" texto={ORDER_DICAS.enviadoPeloCanal} /></p> : null}
+      <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <div><dt className="text-muted-foreground">Frete<Dica nome="Frete" texto={ORDER_DICAS.frete} /></dt><dd>{Number(d.shippingAmount) ? <Money value={Number(d.shippingAmount)} /> : 'Sem frete'}</dd></div>
+        <div><dt className="text-muted-foreground">Forma de envio</dt><dd>{d.shippingMethod ? SHIPPING_METHOD[d.shippingMethod] ?? d.shippingMethod : 'Não informada'}</dd></div>
+        <div>
+          <dt className="text-muted-foreground">Despachar até<Dica nome="Despachar até" texto={ORDER_DICAS.despacharAte} /></dt>
+          <dd>{d.shipBy ? <><span className="tabular-nums">{dateTime(d.shipBy)}</span>{due && due.tone !== 'neutral' ? <> <StatusChip tone={due.tone}>{due.label}</StatusChip></> : null}</> : 'Não informado'}</dd>
+        </div>
+        <div><dt className="text-muted-foreground">Entrega</dt><dd>{place || (d.hasAddress ? 'Endereço guardado no pedido' : 'A fonte não informou o endereço de entrega')}</dd></div>
+      </dl>
+      {d.soldWithoutStock ? (
+        <div id="faltas" tabIndex={-1} className="mt-3">
+          <StatusChip tone="warn">Vendido sem saldo</StatusChip><Dica nome="Vendido sem saldo" texto={ORDER_DICAS.semSaldo} />
+          {shortages.length > 0 ? (
+            <ul className="mt-1 list-disc pl-5" aria-label="O que falta">
+              {shortages.map((s) => <li key={s.description}>Falta <span className="tabular-nums">{qty(s.missing)}</span> {s.unitCode} de {s.description}</li>)}
+            </ul>
+          ) : <p className="mt-1 text-muted-foreground">Nada falta agora: o estoque já cobre o pedido.</p>}
+        </div>
+      ) : null}
+    </section>
   )
 }
 
@@ -200,6 +239,9 @@ export function OrderPage() {
   const fulfillment = action && (action.dialog === 'invoice' || canEdit) ? action : null
   // MKT-00i1: pago fora não tem cobrança nem "Registrar pagamento" (o pagamento foi lá); pago, segue a entrega e a nota como os outros.
   const external = o.external ?? null
+  // MKT-00i2: no pedido de canal com falta, o próximo passo é "Ver o que falta" (as faltas no bloco Envio); sem falta, "Separar" como sempre.
+  const shortages = o.delivery?.soldWithoutStock ? orderShortages(o.status, o.lines) : []
+  const seeShortage = external != null && shortages.length > 0 && ['Open', 'Paid'].includes(o.status)
   const primary: { verb: string; dialog: Exclude<DialogName, null> } | null = external ? externalPrimary(o.status, fulfillment) : o.status === 'Draft' && canCreate ? { verb: 'Confirmar pedido', dialog: 'confirm' }
     : o.status === 'Open' && canEdit ? { verb: 'Gerar cobrança', dialog: 'charge' }
       : (o.status === 'Open' || o.status === 'AwaitingPayment') && canApprove ? { verb: 'Registrar pagamento', dialog: 'pay' } : fulfillment
@@ -231,6 +273,7 @@ export function OrderPage() {
         {o.saleId ? <div><SaleLink saleId={o.saleId} /></div> : null}
         {o.cancelReason ? <div className="sm:col-span-4"><StatusChip tone="neutral">Cancelado</StatusChip> {o.cancelReason}</div> : null}
       </section>
+      <Shipping order={o} />
       {o.problems.filter((p) => p !== 'BelowMinimum').map((p) => (
         <div key={p} role="status" className={PROBLEMS[p]?.tone === 'crit' ? 'mb-3 rounded-md border border-crit-soft bg-crit-soft px-3 py-2 text-sm text-crit-ink' : 'mb-3 rounded-md border border-warn-soft bg-warn-soft px-3 py-2 text-sm text-warn-ink'}>
           <b>{PROBLEMS[p]?.label ?? p}.</b> {PROBLEMS[p]?.text}
@@ -250,7 +293,10 @@ export function OrderPage() {
           onApprove={async () => done(await approveSalesOrderPriceFloor(o.id, { version: o.version }))} />
       ) : null}
       <div className="mb-4 flex flex-wrap gap-2">
-        {primary ? (
+        {seeShortage ? (
+          <button type="button" onClick={() => document.getElementById('faltas')?.focus()}
+            className="fixed inset-x-4 bottom-20 z-20 min-h-12 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground shadow sm:static sm:min-h-11">Ver o que falta</button>
+        ) : primary ? (
           <button type="button" onClick={() => (primary.dialog === 'invoice' ? openInvoice() : setDialog(primary.dialog))}
             className="fixed inset-x-4 bottom-20 z-20 min-h-12 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground shadow sm:static sm:min-h-11">{primary.verb}</button>
         ) : null}

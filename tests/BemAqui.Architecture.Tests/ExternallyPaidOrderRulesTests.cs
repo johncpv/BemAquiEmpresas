@@ -48,11 +48,41 @@ public partial class ExternallyPaidOrderRulesTests
         endpoints.Should().BeEmpty("origem, canal, fonte, \"pago fora\" e conta nunca vêm de corpo de requisição");
     }
 
+    /// <summary>
+    /// MKT-00i2 CA 16: a reserva do disponível, a venda sem movimento de estoque e o pedido "sem movimento" só são alcançáveis pelo contrato do pedido pago fora
+    /// (o caixa, o backoffice e a API de integração não criam venda sem baixa nem pedido com falta). Fora dos donos, nenhum código usa os ganchos.
+    /// </summary>
+    [Fact]
+    public void Reserva_do_disponivel_e_venda_sem_baixa_so_pelo_contrato_do_pedido_pago_fora()
+    {
+        var allowed = new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["ReserveAvailableAsync"] = ["Inventory/BemAqui.Inventory.Contracts/Reservations.cs", "Inventory/BemAqui.Inventory.Application/SalesReservationsContract.cs",
+                "Sales/BemAqui.Sales.Application/SalesOrderService.External.cs"],
+            ["ReserveAvailableForSourceAsync"] = ["Inventory/BemAqui.Inventory.Application/ReservationAllocator.cs", "Inventory/BemAqui.Inventory.Application/SalesReservationsContract.cs"],
+            ["MarkWithoutStockMovement"] = ["Sales/BemAqui.Sales.Domain/Sale.cs", "Sales/BemAqui.Sales.Application/SalesOrderService.External.cs"],
+            ["SalesOrderStockHandling.NoMovement"] = ["Sales/BemAqui.Sales.Domain/SalesOrder.cs", "Sales/BemAqui.Sales.Application/SalesOrderService.External.cs"],
+            ["SoldWithoutStock = true"] = ["Sales/BemAqui.Sales.Application/SalesOrderService.External.cs"],
+        };
+        var root = Path.Combine(Solution.RootDirectory, "src");
+        var sources = Sources(root).ToList();
+        foreach (var (token, files) in allowed)
+        {
+            sources.Where(s => s.Source.Contains(token, StringComparison.Ordinal)).Select(s => s.File.Replace("Modules/", string.Empty, StringComparison.Ordinal))
+                .Should().BeSubsetOf(files, token + " só nos donos (MKT-00i2 CA 16)");
+        }
+
+        Directory.EnumerateDirectories(Path.Combine(root, "Modules"), "*.Endpoints", SearchOption.AllDirectories)
+            .SelectMany(d => Sources(d).Where(s => s.Source.Contains("StockHandling", StringComparison.Ordinal) || s.Source.Contains("WithoutStockMovement", StringComparison.Ordinal)))
+            .Should().BeEmpty("nenhum corpo de requisição liga o modo sem movimento de estoque");
+    }
+
     [Fact]
     public void Contrato_neutro_nao_leva_nome_de_canal()
     {
         var types = new[] { typeof(IExternallyPaidOrders), typeof(ExternallyPaidOrderImport), typeof(ExternallyPaidOrderLine), typeof(ExternallyPaidOrderImported),
-            typeof(ExternallyPaidStockShortage), typeof(ExternallyPaidOrderOutcome) };
+            typeof(ExternallyPaidStockShortage), typeof(ExternallyPaidOrderOutcome), typeof(ExternallyPaidShipTo), typeof(ExternallyPaidDeliveryUpdate),
+            typeof(ExternallyPaidStockHandling) };
         var names = types.SelectMany(t => new[] { t.Name }.Concat(t.GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Select(m => t.Name + "." + m.Name)));
         names.Where(n => n.Contains("marketplace", StringComparison.OrdinalIgnoreCase) || n.Replace("SaleChannel", string.Empty, StringComparison.Ordinal).Contains("channel", StringComparison.OrdinalIgnoreCase))
             .Should().BeEmpty();
@@ -96,6 +126,6 @@ public partial class ExternallyPaidOrderRulesTests
     [GeneratedRegex(@"\b(SalesOrderOrigin|SaleChannel|SalesChannel)\.Marketplace\b|^Marketplace,$")]
     private static partial Regex AllowedEnumUse();
 
-    [GeneratedRegex(@"\b(IExternallyPaidOrders|ImportExternalAsync|MarkPaidExternalAsync|ExternallyPaidOrderImport)\b")]
+    [GeneratedRegex(@"\b(IExternallyPaidOrders|ImportExternalAsync|MarkPaidExternalAsync|UpdateDeliveryExternalAsync|ExternallyPaidOrderImport|ExternallyPaidDeliveryUpdate)\b")]
     private static partial Regex ExternalWriter();
 }

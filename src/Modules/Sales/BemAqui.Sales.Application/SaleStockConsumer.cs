@@ -50,6 +50,16 @@ public sealed class SaleStockConsumer(
         }
 
         var demand = Demand(lines);
+        if (sale.WithoutStockMovement)
+        {
+            // MKT-00i2 (A-6): a mercadoria saiu do centro de quem vendeu: nada sai do estoque da empresa e nenhuma falta é estacionada. O custo da linha é o
+            // médio do item no momento (para a margem).
+            SetLineCosts(lines, await costs.AverageCostsAsync(demand.Select(d => d.ItemId).Distinct().ToList(), cancellationToken));
+            sale.StockStatus = SaleStockStatus.NotRequired;
+            await db.SaveChangesAsync(cancellationToken);
+            return;
+        }
+
         // Serviço (item do tipo Serviço) não tem estoque: sai da baixa e fica sem custo.
         var info = (await items.FindAsync(demand.Select(d => d.ItemId).Distinct().ToList(), cancellationToken)).ToDictionary(i => i.Id);
         demand = demand.Where(d => info.GetValueOrDefault(d.ItemId)?.Type != ItemType.Service).ToList();

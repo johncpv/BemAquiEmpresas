@@ -27612,6 +27612,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("service_fee");
 
+                    b.Property<decimal>("ShippingAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("shipping_amount");
+
                     b.Property<Guid?>("SourceId")
                         .HasColumnType("uuid")
                         .HasColumnName("source_id");
@@ -27658,6 +27663,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
 
+                    b.Property<bool>("WithoutStockMovement")
+                        .HasColumnType("boolean")
+                        .HasColumnName("without_stock_movement");
+
                     b.HasKey("Id")
                         .HasName("pk_sales");
 
@@ -27685,7 +27694,7 @@ namespace BemAqui.Host.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_sales_pos_register", "channel <> 'Pos' OR (register_id IS NOT NULL AND cash_session_id IS NOT NULL)");
 
-                            t.HasCheckConstraint("ck_sales_totals", "subtotal >= 0 AND discount_total >= 0 AND service_fee >= 0 AND total >= 0");
+                            t.HasCheckConstraint("ck_sales_totals", "subtotal >= 0 AND discount_total >= 0 AND service_fee >= 0 AND total >= 0 AND shipping_amount >= 0");
                         });
                 });
 
@@ -28464,6 +28473,60 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("sale_id");
 
+                    b.Property<DateTimeOffset?>("ShipBy")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ship_by");
+
+                    b.Property<string>("ShipToCity")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("ship_to_city");
+
+                    b.Property<string>("ShipToComplement")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("ship_to_complement");
+
+                    b.Property<string>("ShipToDistrict")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("ship_to_district");
+
+                    b.Property<string>("ShipToIbge")
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)")
+                        .HasColumnName("ship_to_ibge");
+
+                    b.Property<string>("ShipToName")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("ship_to_name");
+
+                    b.Property<string>("ShipToNotes")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("ship_to_notes");
+
+                    b.Property<string>("ShipToNumber")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("ship_to_number");
+
+                    b.Property<string>("ShipToState")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("ship_to_state");
+
+                    b.Property<string>("ShipToStreet")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("ship_to_street");
+
+                    b.Property<string>("ShipToZip")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("ship_to_zip");
+
                     b.Property<DateTimeOffset?>("ShippedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("shipped_at");
@@ -28473,10 +28536,19 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("shipped_without_invoice_reason");
 
+                    b.Property<decimal>("ShippingAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("shipping_amount");
+
                     b.Property<string>("ShippingMethod")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("shipping_method");
+
+                    b.Property<bool>("SoldWithoutStock")
+                        .HasColumnType("boolean")
+                        .HasColumnName("sold_without_stock");
 
                     b.Property<Guid?>("SourceAppId")
                         .HasColumnType("uuid")
@@ -28496,6 +28568,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("status");
+
+                    b.Property<string>("StockHandling")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("stock_handling");
 
                     b.Property<Guid>("StockLocationId")
                         .HasColumnType("uuid")
@@ -28566,6 +28643,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasDatabaseName("ix_orders_receivable_id")
                         .HasFilter("receivable_id IS NOT NULL");
 
+                    b.HasIndex("ShipBy")
+                        .HasDatabaseName("ix_orders_ship_by")
+                        .HasFilter("ship_by IS NOT NULL");
+
                     b.HasIndex("SourceConnectionId")
                         .HasDatabaseName("ix_orders_source_connection_id")
                         .HasFilter("source_connection_id IS NOT NULL");
@@ -28585,7 +28666,7 @@ namespace BemAqui.Host.Persistence.Migrations
 
                     b.ToTable("orders", "sales", t =>
                         {
-                            t.HasCheckConstraint("ck_orders_totals", "subtotal >= 0 AND discount_total >= 0 AND order_discount >= 0 AND total >= 0");
+                            t.HasCheckConstraint("ck_orders_totals", "subtotal >= 0 AND discount_total >= 0 AND order_discount >= 0 AND total >= 0 AND shipping_amount >= 0");
                         });
                 });
 

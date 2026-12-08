@@ -221,6 +221,6 @@ public sealed partial class SaleService
             parts.Select(p => new SalePartView(p.Id, p.Label, p.Kind, p.Amount, p.Paid)).ToList(),
             payments.Select(p => new SalePaymentView(p.Id, p.SalePartId, p.PaymentMethodId, p.Amount, p.ChangeAmount, p.Status, p.Integration, p.Installments, p.Provider,
                 p.AcquirerPartyId, p.CardBrand, p.Nsu, p.AuthorizationCode, p.Txid, p.EndToEndId, p.ConfirmedBy, p.ConfirmedAt)).ToList(),
-            sale.CancelledAt, sale.CancelReason);
+            sale.CancelledAt, sale.CancelReason, sale.ShippingAmount, sale.WithoutStockMovement);
     }
 }

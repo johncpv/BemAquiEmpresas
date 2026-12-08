@@ -19,7 +19,7 @@ internal sealed class SaleConfiguration : IEntityTypeConfiguration<Sale>
         {
             t.HasCheckConstraint("ck_sales_pos_register", "channel <> 'Pos' OR (register_id IS NOT NULL AND cash_session_id IS NOT NULL)");
             t.HasCheckConstraint("ck_sales_no_register_channels", "channel NOT IN ('Online', 'ServiceOrder') OR (register_id IS NULL AND cash_session_id IS NULL)");
-            t.HasCheckConstraint("ck_sales_totals", "subtotal >= 0 AND discount_total >= 0 AND service_fee >= 0 AND total >= 0");
+            t.HasCheckConstraint("ck_sales_totals", "subtotal >= 0 AND discount_total >= 0 AND service_fee >= 0 AND total >= 0 AND shipping_amount >= 0");
         });
         b.Property(e => e.Id).ValueGeneratedNever();
         b.Property(e => e.Number).HasMaxLength(40);
@@ -29,7 +29,7 @@ internal sealed class SaleConfiguration : IEntityTypeConfiguration<Sale>
         b.Property(e => e.FiscalStatus).HasMaxLength(32);
         b.Property(e => e.SourceType).HasMaxLength(40);
         b.Property(e => e.CancelReason).HasMaxLength(200);
-        foreach (var money in new[] { nameof(Sale.Subtotal), nameof(Sale.DiscountTotal), nameof(Sale.ServiceFee), nameof(Sale.Total), nameof(Sale.PaymentDifference) })
+        foreach (var money in new[] { nameof(Sale.Subtotal), nameof(Sale.DiscountTotal), nameof(Sale.ServiceFee), nameof(Sale.Total), nameof(Sale.PaymentDifference), nameof(Sale.ShippingAmount) })
         {
             b.Property(money).HasPrecision(18, 2);
         }

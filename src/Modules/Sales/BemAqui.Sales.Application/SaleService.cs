@@ -46,6 +46,11 @@ public sealed partial class SaleService(
             return header;
         }
 
+        if (request.ShippingAmount < 0 || SaleRules.Money(request.ShippingAmount) != request.ShippingAmount)
+        {
+            return Field("shippingAmount", "O frete não pode ser negativo e tem 2 casas decimais.");
+        }
+
         var channelErrors = SaleRules.ChannelErrors(request.Channel, request.RegisterId, request.CashSessionId);
         if (channelErrors.Count > 0)
         {
@@ -78,7 +83,7 @@ public sealed partial class SaleService(
         }
 
         var built = await BuildSaleAsync(request.SaleId, request.Channel, request.Number, request.SourceType, request.SourceId, request.StoreId, request.RegisterId, request.CashSessionId,
-            request.StockLocationId, request.CustomerId, request.SellerUserId, request.FromDevice, request.PriceListVersion, request.CompletedAtDevice, request.Lines, request.ServiceFee, cancellationToken);
+            request.StockLocationId, request.CustomerId, request.SellerUserId, request.FromDevice, request.PriceListVersion, request.CompletedAtDevice, request.Lines, request.ServiceFee, cancellationToken, request.ShippingAmount);
         if (built.IsFailure)
         {
             return built.Error!;
@@ -173,7 +178,7 @@ public sealed partial class SaleService(
     /// <summary>Venda com as linhas resolvidas no catálogo (<see cref="ISellableProducts"/> do Catálogo) e os totais.</summary>
     private async Task<Result<(Sale Sale, List<SaleLine> Lines)>> BuildSaleAsync(Guid saleId, SaleChannel channel, string number, string sourceType, Guid? sourceId, Guid? storeId,
         Guid? registerId, Guid? cashSessionId, Guid? stockLocationId, Guid? customerId, Guid? sellerUserId, bool fromDevice, long? priceListVersion, DateTimeOffset? completedAtDevice,
-        IReadOnlyList<SaleLineInput> inputs, decimal serviceFee, CancellationToken ct)
+        IReadOnlyList<SaleLineInput> inputs, decimal serviceFee, CancellationToken ct, decimal shippingAmount = 0)
     {
         var byKey = (await products.FindManyAsync(inputs.Select(l => l.ProductId).Distinct().ToList(), ct)).ToDictionary(p => p.ProductId);
         if (inputs.FirstOrDefault(l => !byKey.ContainsKey(l.ProductId)) is { } unknown)
@@ -216,7 +221,7 @@ public sealed partial class SaleService(
             line.KitComponents = kitOf[line.ItemId!.Value].Components.Where(c => c.Stock).Select(c => new SaleLineKitComponent(c.ItemId, c.Quantity)).ToList();
         }
 
-        sale.ApplyTotals(lines, serviceFee);
+        sale.ApplyTotals(lines, serviceFee, shippingAmount);
         sale.BusinessDate = BusinessDateOf(clock.GetUtcNow());
         sale.StockStatus = needsStock ? SaleStockStatus.Pending : SaleStockStatus.NotRequired;
         return (sale, lines);
