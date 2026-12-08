@@ -231,7 +231,7 @@ internal sealed class ChannelOrderHarness(TenancyFixture tenancy)
         await using var scope = await ScopeAsync(tenant);
         var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
         var unit = await db.Units.Where(u => u.Code == "UN").Select(u => u.Id).SingleAsync();
-        var item = new Item { Type = ItemType.Finished, Code = "CNI-" + Guid.NewGuid().ToString("N")[..10], Name = "Peça " + Guid.NewGuid().ToString("N")[..4], UnitId = unit, Ncm = "84313110", CreatedAt = DateTimeOffset.UtcNow };
+        var item = new Item { Type = ItemType.Merchandise, Code = "CNI-" + Guid.NewGuid().ToString("N")[..10], Name = "Peça " + Guid.NewGuid().ToString("N")[..4], UnitId = unit, Ncm = "84313110", CreatedAt = DateTimeOffset.UtcNow };
         db.Items.Add(item);
         await db.SaveChangesAsync();
         var defaults = scope.ServiceProvider.GetRequiredService<BemAqui.Catalog.Application.CatalogDefaults>();
