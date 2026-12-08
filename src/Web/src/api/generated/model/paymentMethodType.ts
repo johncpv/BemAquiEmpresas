@@ -18,4 +18,5 @@ export const PaymentMethodType = {
   StoreCredit: 'StoreCredit',
   OnAccount: 'OnAccount',
   BankSlip: 'BankSlip',
+  PaidExternally: 'PaidExternally',
 } as const;

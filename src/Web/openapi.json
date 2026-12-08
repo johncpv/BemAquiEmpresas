@@ -47635,6 +47635,21 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "Source",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Account",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -116791,7 +116806,8 @@
           "Voucher",
           "StoreCredit",
           "OnAccount",
-          "BankSlip"
+          "BankSlip",
+          "PaidExternally"
         ]
       },
       "PaymentNoticeActivation": {
@@ -144941,7 +144957,8 @@
           "Online",
           "Delivery",
           "Table",
-          "ServiceOrder"
+          "ServiceOrder",
+          "Marketplace"
         ]
       },
       "SaleCustomerDocumentView": {
@@ -146498,6 +146515,16 @@
                 "$ref": "#/components/schemas/SalesOrderFulfillment"
               }
             ]
+          },
+          "external": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SalesOrderExternalView"
+              }
+            ]
           }
         }
       },
@@ -146545,6 +146572,44 @@
           }
         },
         "additionalProperties": false
+      },
+      "SalesOrderExternalView": {
+        "required": [
+          "source",
+          "number",
+          "paid",
+          "paidAt",
+          "saleChannel",
+          "belowMinimum"
+        ],
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "number": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "paid": {
+            "type": "boolean"
+          },
+          "paidAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "saleChannel": {
+            "$ref": "#/components/schemas/SaleChannel"
+          },
+          "belowMinimum": {
+            "type": "boolean"
+          }
+        }
       },
       "SalesOrderFulfillment": {
         "required": [
@@ -146777,6 +146842,13 @@
             "type": "number",
             "format": "double",
             "default": 0
+          },
+          "listPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
@@ -146862,6 +146934,18 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "externalSource": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "externalNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -146887,6 +146971,15 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SalesOrderStepCount"
+            }
+          },
+          "externalSources": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
             }
           }
         }

@@ -11,4 +11,6 @@ export interface SalesOrderListPage {
   items: SalesOrderListItem[];
   total: number;
   counts: SalesOrderStepCount[];
+  /** @nullable */
+  externalSources?: string[] | null;
 }

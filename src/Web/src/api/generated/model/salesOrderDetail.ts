@@ -5,6 +5,7 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { OrderChargeView } from './orderChargeView';
+import type { SalesOrderExternalView } from './salesOrderExternalView';
 import type { SalesOrderFulfillment } from './salesOrderFulfillment';
 import type { SalesOrderLineView } from './salesOrderLineView';
 import type { SalesOrderNextStep } from './salesOrderNextStep';
@@ -55,4 +56,5 @@ export interface SalesOrderDetail {
   replayed?: boolean;
   priceFloor?: null | SalesOrderPriceFloor;
   fulfillment?: null | SalesOrderFulfillment;
+  external?: null | SalesOrderExternalView;
 }
