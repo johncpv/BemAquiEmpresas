@@ -5,7 +5,7 @@
 | ID | ATD-07 |
 | Título | O Conecta ganha **um só registro** de "este telefone não quer mensagem automática" (`ContactSuppression`, com origem, categoria, data, quem gravou e prova), **uma só porta** de envio automático (`IAutomatedSendGuard`), o detector de **SAIR/PARAR/CANCELAR/STOP** por categoria e o **VOLTAR**, o opt-out da Meta (botão e erro de envio), a **janela do SAIR configurável por tela**, o `Contact.IsBlocked` espelhado na supressão, e as telas **"Opt-out e bloqueios"**, o "Não recebe" no contato e a contagem de opt-out na campanha; tudo **funciona sem o ERP** |
 | Tamanho | G (se passar do tamanho, dividir em ATD-07a, motor e porta, e ATD-07b, telas) |
-| Status | Draft (28/11/2026) |
+| Status | Parcial (verificada em 08/12/2026): CAs 1 a 16 no Conecta; falta o sentido ERP para Conecta do CA 17 e a parte web do plano de testes |
 | Requisitos | [ADR 0052](../adr/0052-integracoes-conecta-e-marketplaces.md) (adendos de 28/11/2026) · [Plano](../integracoes/00-plano-integracoes.md) §3.3 · decisões do PO de 27/11/2026 (4) e de 28/11/2026 (1ª e 2ª rodadas) |
 | Dependências | Nenhuma do ERP. A propagação ao BemAqui Empresas (CA 17) só age com conexão ativa (ATD-01, ATD-06a) |
 | Bloqueia | ATD-05a, ATD-05b, ATD-06b |
@@ -93,7 +93,7 @@ O BemAqui Empresas aplica o mesmo padrão ao seu `whatsapp_opt_out_at` (ATD-06a)
 ## Tarefas
 - [ ] Conecta API: registro, migration, porta, detector, configuração, erro e botão da Meta, rotas.
 - [ ] Conecta web e app: telas, contagem na campanha, ajuda.
-- [ ] Confirmar com a documentação da Meta o código de erro e o evento de opt-out (CA 15 e 16) e registrar na ADR.
+- [x] Confirmar com a documentação da Meta o código de erro e o evento de opt-out (CA 15 e 16) e registrar na ADR.
 - [ ] Manual do administrador e inventário de dados.
 - [ ] Fluxo do repositório do Conecta (o mantenedor revisa a porta única, a migration do `IsBlocked` e o detector).
 
@@ -106,7 +106,18 @@ O BemAqui Empresas aplica o mesmo padrão ao seu `whatsapp_opt_out_at` (ATD-06a)
 ## Pontos em aberto
 Decididos (PO, 28/11/2026, 2ª rodada): janela e ambiguidade por tela; reengajamento e retomada são marketing; palavra-chave e IA dentro das 24 h fora do SAIR (a mensagem SAIR nunca as dispara); código de verificação fora do SAIR; registro único com `IsBlocked` espelhado; telas no Conecta; Conecta funciona sem o ERP. **Em aberto só no desenvolvimento:** o código de erro e o evento de opt-out da Meta (CA 15 e 16).
 
+## Situação em 08/12/2026
+
+Conferida no código dos dois repositórios (ERP f798ee20; Conecta 47d10ca2). O que falta:
+
+- **CA 17 (sentido ERP para Conecta), ERP:** emitir `whatsapp_opt_out.changed` (é o CA 11 da ATD-06a).
+- **CA 17 (sentido ERP para Conecta), Conecta:** ler o aviso e gravar a linha `erp` + `transactional` em `ContactSuppression`. O sentido Conecta para ERP (fila, queda de conexão, reconciliação) está pronto, na ATD-06b.
+- **Plano de testes, Conecta web:** `bemaqui-atende-web` não tem Vitest nem testes de frontend (o app tem testes em jest, `optout.test.ts`).
+- **Tarefas de documento:** conferir se o manual do administrador e o inventário de dados cobrem o registro de opt-out (o manual cita o registro; o inventário não foi conferido).
+- **Meta confirmada (CA 15 e 16):** em 08/12/2026 (PR #5 do Conecta, commits 06b489d4 e ca1698a4) o código de erro **131050** ("o usuário parou de receber marketing") e o campo de webhook **`user_preferences`** foram **confirmados na documentação da Meta**. O código fica na constante única `MetaOptOutErrorCodes`; o tratamento está em `MetaUserPreferences.cs` e no `WebhookController`, só com a assinatura da Meta validada; `FailureCode` guarda o código em `Message` e `CampaignDelivery`.
+
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 28/11/2026 | 0.1 | Criada a partir da ATD-05a. Decisões do PO de 28/11/2026 (2ª rodada): janela configurável por tela; registro único de supressão com IsBlocked espelhado; telas de opt-out no Conecta; Conecta funciona sem o ERP. Investigação do Conecta sobre o opt-out da Meta (código não confirmado). | Claude (planejamento) |
+| 08/12/2026 | — | Status conferido contra o código dos dois repositórios: Parcial. | Claude (auditoria) |

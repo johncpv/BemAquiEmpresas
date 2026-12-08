@@ -102,7 +102,7 @@ public sealed class Receivable : Entity, IAuditable, IConcurrencyVersioned
     public string? SaleGroupKey { get; set; }
 
     /// <summary>Título de venda (VND-01): nasce e muda pelas vendas, nunca à mão; fica fora da régua de cobrança e do DRE pelo título.</summary>
-    public bool IsFromSales => Origin is DocumentOrigin.Sale or DocumentOrigin.CardSettlement;
+    public bool IsFromSales => ReceivableOriginTraits.For(Origin).SalesWriter;
 
     public uint Version { get; set; }
 

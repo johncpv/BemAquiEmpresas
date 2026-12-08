@@ -20,7 +20,7 @@ internal sealed class ReceivableConfiguration : IEntityTypeConfiguration<Receiva
         }
 
         b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
-        b.Property(e => e.Origin).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Origin).HasConversion<string>().HasMaxLength(ReceivableOriginTraits.OriginColumnLength);
         b.Property(e => e.CancelReason).HasMaxLength(200);
         b.Property(e => e.OpeningReference).HasMaxLength(40);
         b.Ignore(e => e.Balance);

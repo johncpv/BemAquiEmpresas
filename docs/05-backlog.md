@@ -788,18 +788,18 @@ Decisões do PO de 26/11/2026 ([ADR 0052](adr/0052-integracoes-conecta-e-marketp
 
 **F2 — Conecta** (repositório do Conecta e ERP). Revisada em 27/11/2026 (arquitetura, segurança, UX) com as decisões do PO: prova de identidade por código, pareamento, pedido do aplicativo + empresa, SAIR por categoria e VOLTAR geral (revisto em 28/11/2026). Ordem: INT-04 → ATD-01 → ATD-02 → ATD-03a → ATD-07 → ATD-05a (a ATD-07 não depende do ERP e pode começar já, em paralelo com a ATD-01); em paralelo, o ERP da ATD-03b e a ATD-06a; ATD-04 depois da ATD-03a; depois ATD-05b, ATD-06b e o fechamento ATD-99.
 - **INT-04 [x] Ajustes da base para o Conecta: avisos, segredo, dono do pedido, escopos novos, pareamento e prova de identidade (M)** — ordem 0, ERP ([story](stories/INT-04-ajustes-avisos-e-conexao.md))
-- **ATD-01 [ ] Conectar com um clique (começa no ERP), credencial cifrada e recebimento de eventos (M)** — ordem 1 ([story](stories/ATD-01-conectar-conecta-ao-erp.md))
-- **ATD-02 [ ] Painel do cliente na conversa: pedidos, cobranças, notas e 2ª via (M)** — ordem 2 ([story](stories/ATD-02-painel-do-cliente-na-conversa.md); nota do pedido com a VND-02b-2)
-- **ATD-03a [ ] Criar pedido e mandar a cobrança pelo atendente (M)** — ordem 3 ([story](stories/ATD-03a-pedido-e-cobranca-pelo-atendente.md))
-- **ATD-07 [ ] Opt-out e bloqueios unificados no Conecta: registro único, porta única, SAIR por categoria, janela por tela e telas (G)** — ordem 3b, antes da ATD-05a; funciona sem o ERP ([story](stories/ATD-07-opt-out-e-bloqueios-unificados-no-conecta.md))
-- **ATD-05a [ ] Avisos automáticos ao cliente e consentimento (M)** — ordem 5, depois da ATD-07 ([story](stories/ATD-05a-avisos-ao-cliente-consentimento-e-sair.md); separado, enviado e entregue com a VND-02b-1; nota com a VND-02b-2)
-- **ATD-03b [ ] Pedido de orçamento para fábrica pelo Conecta (M)** — ERP em paralelo depois da INT-04; Conecta depois da ATD-03a ([story](stories/ATD-03b-pedido-de-orcamento-fabrica.md))
-- **ATD-06a [ ] WhatsApp do ERP pelo Conecta: lado do BemAqui Empresas, fecha o P-29 (M)** — em paralelo depois da INT-04 ([story](stories/ATD-06a-whatsapp-do-erp-pelo-conecta-erp.md))
-- **ATD-04 [ ] Ferramentas do agente de IA no lugar do bloco `[PEDIDO]` (M)** — depois da ATD-03a ([story](stories/ATD-04-ferramentas-do-agente-de-ia.md))
-- **ATD-05b [ ] Funil por evento e gatilho "Evento do BemAqui Empresas" (P)** — depois da ATD-05a ([story](stories/ATD-05b-funil-e-gatilho-por-evento.md))
-- **ATD-06b [ ] WhatsApp do ERP pelo Conecta: lado do Conecta (M)** — depois da ATD-06a e da ATD-07 ([story](stories/ATD-06b-whatsapp-do-erp-pelo-conecta-conecta.md))
+- **ATD-01 [x] Conectar com um clique (começa no ERP), credencial cifrada e recebimento de eventos (M)** — ordem 1 ([story](stories/ATD-01-conectar-conecta-ao-erp.md))
+- **ATD-02 [x] Painel do cliente na conversa: pedidos, cobranças, notas e 2ª via (M)** — ordem 2 ([story](stories/ATD-02-painel-do-cliente-na-conversa.md); nota do pedido com a VND-02b-2)
+- **ATD-03a [x] Criar pedido e mandar a cobrança pelo atendente (M)** — ordem 3 ([story](stories/ATD-03a-pedido-e-cobranca-pelo-atendente.md))
+- **ATD-07 [ ] Opt-out e bloqueios unificados no Conecta: registro único, porta única, SAIR por categoria, janela por tela e telas (G)** — ordem 3b, antes da ATD-05a; funciona sem o ERP ([story](stories/ATD-07-opt-out-e-bloqueios-unificados-no-conecta.md)) — *situação em 08/12/2026: parcial: falta o CA 17 no sentido ERP para Conecta*
+- **ATD-05a [x] Avisos automáticos ao cliente e consentimento (M)** — ordem 5, depois da ATD-07 ([story](stories/ATD-05a-avisos-ao-cliente-consentimento-e-sair.md); separado, enviado e entregue com a VND-02b-1; nota com a VND-02b-2)
+- **ATD-03b [x] Pedido de orçamento para fábrica pelo Conecta (M)** — ERP em paralelo depois da INT-04; Conecta depois da ATD-03a ([story](stories/ATD-03b-pedido-de-orcamento-fabrica.md))
+- **ATD-06a [ ] WhatsApp do ERP pelo Conecta: lado do BemAqui Empresas, fecha o P-29 (M)** — em paralelo depois da INT-04 ([story](stories/ATD-06a-whatsapp-do-erp-pelo-conecta-erp.md)) — *situação em 08/12/2026: parcial: faltam o CA 11 (`whatsapp_opt_out.changed`) e o "Testar envio" do CA 6*
+- **ATD-04 [ ] Ferramentas do agente de IA no lugar do bloco `[PEDIDO]` (M)** — depois da ATD-03a ([story](stories/ATD-04-ferramentas-do-agente-de-ia.md)) — *situação em 08/12/2026: parcial: falta o CA 2 (suboperadores de IA em documento)*
+- **ATD-05b [x] Funil por evento e gatilho "Evento do BemAqui Empresas" (P)** — depois da ATD-05a ([story](stories/ATD-05b-funil-e-gatilho-por-evento.md))
+- **ATD-06b [x] WhatsApp do ERP pelo Conecta: lado do Conecta (M)** — depois da ATD-06a e da ATD-07 ([story](stories/ATD-06b-whatsapp-do-erp-pelo-conecta-conecta.md))
 - **INT-05 [x] Registro de ambiente ERP pelo sistema: código de uso único, 2FA, prova de domínio, segredo só no Conecta, rotacionar e revogar (M)** — ERP e Conecta ([story](stories/INT-05-registro-de-ambiente-erp.md))
-- **ATD-99 [ ] Fechamento da F2: E2E ponta a ponta e roteiro do piloto (P)** — última ([story](stories/ATD-99-fechamento-f2-e2e-e-piloto.md))
+- **ATD-99 [ ] Fechamento da F2: E2E ponta a ponta e roteiro do piloto (P)** — última ([story](stories/ATD-99-fechamento-f2-e2e-e-piloto.md)) — *situação em 08/12/2026: não iniciada*
 
 **F3 — Marketplaces**
 - **MKT-00 [ ] Base de canais: domínio central de integrações, anúncio ↔ SKU, estoque por canal, pedido importado, tarifas e repasse (G)**
@@ -808,7 +808,7 @@ Decisões do PO de 26/11/2026 ([ADR 0052](adr/0052-integracoes-conecta-e-marketp
   - **M0 — Preparação:** MKT-000a (leitura pública) [x] → MKT-000b (depois do cadastro, D-01)
   - **M1 — Conectar e vincular:** MKT-00a → 00b1 → 00b2 → 00c1 → 00d1 → 00c2 → 00d2 → 00e1 → 00e2 · MKT-01a → 01b [x] → 01c [x] → 01b2 [ ]
     - **MKT-01b2 [ ] Conferência dos avisos perdidos por aplicativo (P)** — acompanhamento da revisão de segurança da MKT-01b (M1): **uma** conferência de `/missed_feeds` por aplicativo (job de plataforma com o token do dono do aplicativo), roteando cada aviso pelo índice de vendedores para a caixa de entrada, no lugar da conferência por conta (hoje desligada por padrão, `Marketplaces:Queue:MissedNoticesEnabled=false`). Só liga depois de a MKT-000b confirmar, com usuário de teste, quem pode ler `/missed_feeds` ([story da MKT-01b](stories/MKT-01b-avisos-do-mercado-livre-e-reconsulta.md), decisão 9)
-  - **M2 — Pedidos e resultado previsto:** MKT-00i1 [x] → 00i2 → 00j1 → 00j2 → 00k1 → 00o → 00l0 → 00l → 00n · MKT-01e → 01i (depende da VND-02b-1)
+  - **M2 — Pedidos e resultado previsto:** MKT-00i1 [x] → 00i2 → 00j1 → 00j2 → 00k1 → 00o → 00l0 [x] → 00l → 00n · MKT-01e → 01i (depende da VND-02b-1)
   - **M3 — Estoque e preço:** MKT-00f [x] → 00g1 → 00g2 → 00h · MKT-01d
     - **Requisitos da MKT-00g2 vindos da revisão da MKT-00f:** chamar `IStockAvailabilityInterestCache.Invalidate()` depois do commit (`IAfterCommit`) que muda o vínculo; o cache é por processo, então a varredura de conferência cobre o atraso de até a validade (60 s) nos outros processos; consulta de interesse indexada pelo item; responder vazio sem consultar quando o módulo não está liberado; importação por linha não gera o evento de volume.
   - **M4 — Nota e envio:** MKT-00p → 00k2 · MKT-01f → 01g (depende da VND-02b-2 (frete absorvido) e do DIFAL)

@@ -2,6 +2,7 @@ using BemAqui.BuildingBlocks.Identity;
 using BemAqui.BuildingBlocks.Notifications;
 using BemAqui.BuildingBlocks.Time;
 using BemAqui.Finance.Contracts;
+using BemAqui.Finance.Domain;
 using BemAqui.Parties.Contracts;
 using BemAqui.SharedKernel;
 using Microsoft.EntityFrameworkCore;
@@ -22,6 +23,9 @@ public sealed partial class AgingService(
 
     private static readonly ReceivableStatus[] Open = [ReceivableStatus.Open, ReceivableStatus.PartiallyPaid];
 
+    /// <summary>Origens que contam como atraso (MKT-00l0): da tabela de características; a consulta vira <c>IN</c>.</summary>
+    private static readonly DocumentOrigin[] Overdue = ReceivableOriginTraits.OriginsWhere(t => t.CountsAsOverdue);
+
     /// <summary>Faixa pelos dias de atraso (hoje − vencimento): 1–30, 31–60, 61–90 e 91 ou mais.</summary>
     public static int BucketOf(int daysLate) => daysLate switch
     {
@@ -40,7 +44,7 @@ public sealed partial class AgingService(
         }
 
         var today = BusinessTime.Today(clock);
-        var groups = await db.Receivables.AsNoTracking().Where(r => Open.Contains(r.Status) && r.Origin != DocumentOrigin.CardSettlement && r.DueDate != null && r.DueDate < today)
+        var groups = await db.Receivables.AsNoTracking().Where(r => Open.Contains(r.Status) && Overdue.Contains(r.Origin) && r.DueDate != null && r.DueDate < today)
             .GroupBy(r => new { r.PartyId, Due = r.DueDate!.Value })
             .Select(g => new { g.Key.PartyId, g.Key.Due, Balance = g.Sum(r => r.Amount - r.PaidAmount), Count = g.Count() })
             .ToListAsync(cancellationToken);

@@ -77,6 +77,13 @@ public sealed partial class ReceivableService(
         return (total, await DetailsAsync(items, cancellationToken), totals);
     }
 
+    /// <summary>Filtro "Origem" (MKT-00l0): "vendas", "cartoes" e a visão padrão vêm da tabela de características; a consulta vira <c>IN</c>.</summary>
+    private static readonly DocumentOrigin[] SalesFilter = ReceivableOriginTraits.OriginsWhere(t => t.ListFilters.Sales);
+
+    private static readonly DocumentOrigin[] CardsFilter = ReceivableOriginTraits.OriginsWhere(t => t.ListFilters.Cards);
+
+    private static readonly DocumentOrigin[] DefaultView = ReceivableOriginTraits.OriginsWhere(t => !t.ListFilters.OutOfDefaultView);
+
     private IQueryable<Receivable> Filter(ReceivableListQuery query, DateOnly today)
     {
         var receivables = db.Receivables.AsNoTracking();
@@ -92,16 +99,16 @@ public sealed partial class ReceivableService(
 
         if (string.Equals(query.Origin, "vendas", StringComparison.Ordinal))
         {
-            receivables = receivables.Where(r => r.Origin == DocumentOrigin.Sale || r.Origin == DocumentOrigin.CardSettlement || r.Origin == DocumentOrigin.SalesOrder);
+            receivables = receivables.Where(r => SalesFilter.Contains(r.Origin));
         }
         else if (string.Equals(query.Origin, "cartoes", StringComparison.Ordinal))
         {
-            receivables = receivables.Where(r => r.Origin == DocumentOrigin.CardSettlement);
+            receivables = receivables.Where(r => CardsFilter.Contains(r.Origin));
         }
         else if (query.PartyId is null && query.ContractId is null)
         {
             // CX-03: o título contra a adquirente fica fora da visão padrão de clientes (filtro "Origem: Cartões" ou "Vendas").
-            receivables = receivables.Where(r => r.Origin != DocumentOrigin.CardSettlement);
+            receivables = receivables.Where(r => DefaultView.Contains(r.Origin));
         }
 
         if (query.WithBillingSlip)

@@ -5,7 +5,7 @@
 | ID | ATD-02 |
 | Título | No painel da conversa (web e app), o atendente vê o cliente do BemAqui Empresas **identificado pelo telefone** da conversa (ou por **código de 6 dígitos** mandado ao contato já cadastrado no ERP), com cartão-resumo, pedidos, cobranças em aberto, notas e projeto, e manda a 2ª via com um clique; o destino é reconferido na hora do envio; mensagens com linha digitável, Pix ou DANFE ficam fora da IA; nada do ERP é guardado além da identificação e do registro de quem viu |
 | Tamanho | M |
-| Status | Draft (27/11/2026) |
+| Status | Done (verificada em 08/12/2026): código e testes no Conecta (main 47d10ca2); o CA 12 (DANFE) só mostra a nota quando a VND-02b-2 entregar a nota por pedido no ERP |
 | Requisitos | [ADR 0052](../adr/0052-integracoes-conecta-e-marketplaces.md) §2 · [ADR 0053](../adr/0053-aplicativos-conectados.md) · [Plano](../integracoes/00-plano-integracoes.md) §3.3 e §9 · [INT-03](INT-03-api-integracao-v1.md) (CA 7 a 9, 15, 17 a 20 e a nota "Contrato com a ATD-01") · [INT-04](INT-04-ajustes-avisos-e-conexao.md) (CA 11 a 14) · ADR 0037 · decisões do PO de 27/11/2026 (1) |
 | Dependências | ATD-01, INT-04; INT-03 (Done); **VND-02b** para a nota do pedido (até lá, `GET /orders/{id}/invoice` responde 404) |
 | Bloqueia | ATD-03a, ATD-03b, ATD-04, ATD-05a |
@@ -93,3 +93,4 @@ Para o PO: **validade da identidade por código** — **recomendação:** enquan
 |---|---|---|---|
 | 27/11/2026 | 0.1 | Story escrita a partir da INT-03 e da leitura do painel do Conecta. | Claude (planejamento) |
 | 27/11/2026 | 0.2 | Revisões de 27/11/2026: arquitetura, segurança, UX; decisões do PO. Código de identidade, conversa inbound, vários candidatos, conteúdo só da conversa para cadastro feito no Conecta; HMAC com chave, reconferência em segundo plano e no envio; mensagens sensíveis fora da IA; limites e log de busca por documento; log só de inclusão com relatório; trava do telefone e `contact_sync`; SignalR só invalida; PDF com link curto; cartão-resumo, abas condicionais, textos, barra no app. | Claude (planejamento) |
+| 08/12/2026 | — | Status conferido contra o código dos dois repositórios: Done. | Claude (auditoria) |

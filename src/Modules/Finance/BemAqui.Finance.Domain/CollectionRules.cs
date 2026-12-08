@@ -41,7 +41,7 @@ public static partial class CollectionRules
     ];
 
     /// <summary>Títulos que a régua cobra (CA 3): os lançados à mão, as parcelas de contrato e as mensalidades das assinaturas (REC-01b CA 10); implantação (FIN-00) fica fora.</summary>
-    public static bool OriginCovered(DocumentOrigin origin) => origin is DocumentOrigin.Manual or DocumentOrigin.Contract or DocumentOrigin.Subscription or DocumentOrigin.PartnerApp;
+    public static bool OriginCovered(DocumentOrigin origin) => ReceivableOriginTraits.For(origin).Collects;
 
     public static string PlaceholderList => string.Join(", ", Placeholders);
 

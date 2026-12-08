@@ -5,7 +5,7 @@
 | ID | ATD-03a |
 | Título | Na conversa, o atendente busca produto com preço e disponível, cadastra o cliente com o mínimo, monta o pedido (rascunho no BemAqui Empresas com `Idempotency-Key` e `externalId`), manda o resumo, marca "Cliente confirmou" (sugerido, nunca automático), confirma (reserva), gera a cobrança e manda linha digitável, Pix e PDF com prévia; rascunho parado é cancelado sozinho; um job reconcilia os pedidos em aberto; o pedido é do Conecta da empresa e sobrevive a uma reconexão |
 | Tamanho | M |
-| Status | Draft (27/11/2026) |
+| Status | Done (verificada em 08/12/2026): código e testes no Conecta (main 47d10ca2); ERP sem mudança |
 | Requisitos | [ADR 0052](../adr/0052-integracoes-conecta-e-marketplaces.md) §1, §3 e §4 · [ADR 0053](../adr/0053-aplicativos-conectados.md) §13 · [VND-02a](VND-02a-pedido-de-venda-nucleo.md) (CA 2 a 5, 9, 12, 13, 15, 25) · [INT-03](INT-03-api-integracao-v1.md) (CA 4 a 6, 10 a 16) · [INT-04](INT-04-ajustes-avisos-e-conexao.md) (CA 1, 6, 11) · decisões do PO de 27/11/2026 (3) |
 | Dependências | ATD-01, ATD-02, INT-04; VND-02a e INT-03 (Done); Inter ativo e `sales.order_bank_slip_payment_method_id` no tenant; módulo `sales` liberado (na fábrica, por exceção manual) |
 | Bloqueia | ATD-03b, ATD-04, ATD-05a |
@@ -91,3 +91,4 @@ Decididos (PO, 27/11/2026): sem desconto no Conecta na v1; "Mandar sozinho" desl
 |---|---|---|---|
 | 27/11/2026 | 0.1 | Story escrita a partir da VND-02a e da INT-03; ATD-03 dividida em 03a e 03b. | Claude (planejamento) |
 | 27/11/2026 | 0.2 | Revisões de 27/11/2026: arquitetura, segurança, UX; decisões do PO. Rascunho parado cancelado em 24 h; "Cancelar pedidos parados"; reconciliação a cada 10 min e na reconexão; "Mandar sozinho" desligado e destino reconferido no job; botão por etapa com prévia; "Cliente confirmou" nunca automático; erros traduzidos; cadastro mínimo e "Pedir o endereço ao cliente"; opções de exigir supervisor; folhas no app; pedido do aplicativo + empresa (INT-04). | Claude (planejamento) |
+| 08/12/2026 | — | Status conferido contra o código dos dois repositórios: Done. | Claude (auditoria) |

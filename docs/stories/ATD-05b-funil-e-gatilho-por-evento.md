@@ -5,7 +5,7 @@
 | ID | ATD-05b |
 | Título | O negócio (`Deal`) ligado ao pedido anda sozinho no funil conforme os avisos (criado, pago, entregue, cancelado), sem nunca voltar de etapa por aviso atrasado, com valor e ganho/perda; e o editor de automações ganha o gatilho `erp_event`, cujos envios respeitam o canal da conversa, o "cliente falou nas últimas 24 h", o consentimento da ATD-05a e a porta única de opt-out da [ATD-07](ATD-07-opt-out-e-bloqueios-unificados-no-conecta.md) |
 | Tamanho | P |
-| Status | Draft (27/11/2026) |
+| Status | Done (verificada em 08/12/2026): código e testes no Conecta (620742c3). A etapa "Entregue" segue bloqueada até o Conecta liberar os eventos da VND-02b (mesmo seguimento da ATD-05a) |
 | Requisitos | [ADR 0052](../adr/0052-integracoes-conecta-e-marketplaces.md) · [INT-02](INT-02-webhooks-de-saida.md) · [Plano](../integracoes/00-plano-integracoes.md) §3.3 ("Atualizar a etapa do negócio") |
 | Dependências | ATD-01, ATD-03a (`ErpOrderLink.DealId`, reconciliação), ATD-05a (consentimento), **ATD-07** (porta única e supressão); **VND-02b** para `picked|invoiced|shipped|delivered` |
 | Bloqueia | — |
@@ -54,3 +54,4 @@ Nada pendente. O PO decidiu em 28/11/2026 (2ª rodada) a pergunta ao Thiago sobr
 | 27/11/2026 | 0.1 | Separada da ATD-05 nas revisões de 27/11/2026 (arquitetura, segurança, UX; decisões do PO): funil e gatilho sem voltar etapa, idempotentes por (pedido, situação), envios com as regras da ATD-05a. | Claude (planejamento) |
 | 28/11/2026 | 0.2 | Decisão do PO de 28/11/2026: SAIR por categoria; VOLTAR geral; unificar com o opt-out existente do Conecta. O mantenedor (Thiago) revisa. Automação `erp_event` é categoria (a); os envios passam pela porta única da ATD-05a. | Claude (planejamento) |
 | 28/11/2026 | 0.3 | Decisões do PO de 28/11/2026 (2ª rodada): janela configurável por tela; registro único de supressão com IsBlocked espelhado; telas de opt-out no Conecta; Conecta funciona sem o ERP. Envios da automação `erp_event` passam pela porta única da ATD-07. | Claude (planejamento) |
+| 08/12/2026 | — | Status conferido contra o código dos dois repositórios: Done. | Claude (auditoria) |

@@ -62,23 +62,8 @@ public static class TitlePdf
         return p.DueDate is { } due ? "Previsto: vencimento estimado em " + PdfTheme.Date(due) : "Previsto: aguarda a data do documento de origem";
     }
 
-    public static string OriginLabel(DocumentOrigin origin) => origin switch
-    {
-        DocumentOrigin.Manual => "Manual",
-        DocumentOrigin.Opening => "Implantação",
-        DocumentOrigin.Contract => "Contrato",
-        DocumentOrigin.Recurring => "Recorrente",
-        DocumentOrigin.Installer => "Instalação",
-        DocumentOrigin.Purchase => "Pedido de compra",
-        DocumentOrigin.Payroll => "Folha",
-        DocumentOrigin.Maintenance => "Manutenção",
-        DocumentOrigin.GoodsReceipt => "Recebimento de compra",
-        DocumentOrigin.PayrollForecast => "Folha prevista",
-        DocumentOrigin.IncomingInvoice => "Nota de entrada",
-        DocumentOrigin.Subscription => "Assinatura",
-        DocumentOrigin.PartnerApp => "Aplicativo",
-        var other => other.ToString(),
-    };
+    /// <summary>Rótulo da origem no PDF do título (a receber e a pagar): o da tabela de características (MKT-00l0), letra por letra o de antes.</summary>
+    public static string OriginLabel(DocumentOrigin origin) => ReceivableOriginTraits.For(origin).Label;
 
     public static string PayableMethod(PaymentMethodKind? kind) => kind is { } k ? PayableExport.MethodLabel(k) : "Não informada";
 }
