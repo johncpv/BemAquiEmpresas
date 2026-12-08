@@ -1,5 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import {
   completeMarketplaceAppSecretRotation, getListMarketplaceAppsQueryKey, lookupMarketplaceSeller, releaseMarketplaceSeller, resumeMarketplaceApp,
@@ -282,7 +283,8 @@ export function PlatformMarketplacesPage() {
   const refresh = async () => { await client.invalidateQueries({ queryKey: getListMarketplaceAppsQueryKey() }) }
   return (
     <>
-      <PageHeading title="Canais de venda" description="O aplicativo do BemAqui em cada canal de venda e a liberação de vendedor." actions={<AppDialog onDone={refresh} />} />
+      <PageHeading title="Canais de venda" description="O aplicativo do BemAqui em cada canal de venda e a liberação de vendedor."
+        actions={<><Link to="/plataforma/canais-de-venda/origens" className={secondary}>Origens confiáveis</Link><AppDialog onDone={refresh} /></>} />
       <div className="space-y-6">
         {page.isPending ? <Skeleton className="h-40" /> : null}
         {page.isError ? <ErrorState title="Não foi possível carregar os aplicativos dos canais." onRetry={() => void page.refetch()} /> : null}

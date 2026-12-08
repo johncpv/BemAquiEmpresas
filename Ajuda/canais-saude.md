@@ -66,6 +66,8 @@ Dois avisos não podem esperar você abrir o sistema: **Vendido sem saldo** e **
 
 **O canal está "temporariamente indisponível no BemAqui". O que eu faço?** Nada. Não é um problema da sua conta: ela continua conectada e nada se perde. Quando o canal voltar a aceitar o BemAqui, tudo segue sozinho.
 
+**Apareceu "Os avisos deste canal ainda não estão ligados no BemAqui". E agora?** Nada a fazer do seu lado. A equipe do BemAqui ainda não cadastrou os endereços de onde o canal manda os avisos, e o sistema só aceita aviso que vem desses endereços (é uma proteção contra aviso falso). Enquanto isso, o que muda na sua conta chega pela conferência automática de cada assunto (anúncios, pedidos), só que com um pouco mais de demora. A frase some sozinha quando os avisos forem ligados. Ela é só informação: não muda o chip da conta.
+
 **O que é "Ver o que foi recuperado"?** Aparece em Falhas quando a conferência (se estiver ligada) trouxe avisos que o canal não tinha conseguido entregar. Não é um erro seu: o sistema já pediu de novo o que mudou. O botão abre a aba **Avisos** da conta, onde os avisos recuperados aparecem com o assunto e o número. Qualquer pessoa que vê os canais de venda pode abrir.
 
 **Por que não vejo o botão "Tentar agora"?** Só quem tem a permissão de editar os canais de venda pode usá-lo.

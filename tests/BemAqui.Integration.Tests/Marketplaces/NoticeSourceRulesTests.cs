@@ -21,14 +21,14 @@ public class NoticeSourceRulesTests
     [Fact]
     public void Lista_colada_aceita_ipv4_ipv6_e_cidr_normaliza_ordena_e_junta_repetidos()
     {
-        var parsed = NoticeSourceRules.ParsePasted("203.0.113.7\n198.51.100.0/24, 2001:db8::1 ; 203.0.113.7\r\n2001:DB8:AB::/48 | ::ffff:203.0.113.9");
+        var parsed = NoticeSourceRules.ParsePasted("Endereço IP\n203.0.113.7\n198.51.100.0/24, 2001:db8::1 ; 203.0.113.7\r\n2001:DB8:AB::/48 | ::ffff:203.0.113.9");
 
         parsed.IsValid.Should().BeTrue();
         parsed.Entries.Should().Equal("198.51.100.0/24", "203.0.113.7", "203.0.113.9", "2001:db8::1", "2001:db8:ab::/48");
     }
 
     [Theory]
-    [InlineData("não-é-ip", "Não é um IP")]
+    [InlineData("ip-9", "Não é um IP")]
     [InlineData("203.0.113.300", "Não é um IP")]
     [InlineData("010.0.0.1", "Não é um IP")]
     [InlineData("203.0.113", "Não é um IP")]

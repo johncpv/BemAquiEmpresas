@@ -61,7 +61,8 @@ public static partial class NoticeSourceRules
             return new NoticeSourceParse([], [new NoticeSourceProblem(string.Empty, "O texto colado passou de 64 KB. Cole só a lista de endereços.")], false);
         }
 
-        var tokens = Separators().Split(value).Where(t => t.Length > 0);
+        // Palavra sem algarismo nem dois-pontos (o cabeçalho "IP" de uma tabela copiada da página do canal) não é tentativa de endereço: fica de fora.
+        var tokens = Separators().Split(value).Where(t => t.Length > 0 && t.Any(c => char.IsAsciiDigit(c) || c == ':'));
         return Build(tokens, ignoreInvalid: false);
     }
 

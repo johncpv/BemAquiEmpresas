@@ -77,7 +77,7 @@ public partial class PlatformAuthTests
         row.GetProperty("canSync").GetBoolean().Should().BeTrue();
 
         // Prévia: normaliza, recusa o inválido e não grava.
-        var preview = await OkAsync(await client.PostAsJsonAsync(NoticeSources + "/test/preview", new { text = "203.0.113.7\n198.51.100.0/24\n10.0.0.1\nnão-é-ip" }));
+        var preview = await OkAsync(await client.PostAsJsonAsync(NoticeSources + "/test/preview", new { text = "203.0.113.7\n198.51.100.0/24\n10.0.0.1\nip-9\nEndereços IP" }));
         preview.GetProperty("added").EnumerateArray().Select(e => e.GetString()).Should().Equal("198.51.100.0/24", "203.0.113.7");
         preview.GetProperty("problems").GetArrayLength().Should().Be(2);
 

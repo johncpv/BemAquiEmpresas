@@ -56,6 +56,7 @@ const FAILURES: Record<string, FailureLook> = {
   request_stopped: { text: 'Uma chamada ao canal parou depois de várias tentativas.', action: 'resend' },
   request_rejected: { text: 'O canal recusou uma chamada. Confira e reenvie.', action: 'resend' },
   webhook_gap: { text: 'A conferência com o canal recuperou avisos que não tinham chegado. Eles já foram pedidos de novo; nada se perde.', action: 'view-recovered' },
+  notices_off: { text: 'Os avisos deste canal ainda não estão ligados no BemAqui. As novidades da sua conta chegam pela conferência automática, com um pouco mais de demora; nada se perde.', action: 'none' },
   other: { text: 'Houve um problema na ligação com o canal.', action: 'none' },
 }
 

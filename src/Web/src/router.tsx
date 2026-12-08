@@ -62,6 +62,7 @@ import { getPlatformCurrentAdmin } from '@/api/generated/bemaqui'
 import { PlatformLayout } from '@/platform/PlatformLayout'
 import { PlatformConectaPage } from '@/platform/PlatformConectaPage'
 import { PlatformMarketplacesPage } from '@/platform/PlatformMarketplacesPage'
+import { PlatformNoticeSourcesPage } from '@/platform/PlatformNoticeSourcesPage'
 import { NewPartnerAppPage } from '@/platform/partner-apps/NewPartnerAppPage'
 import { PartnerAppDetailPage } from '@/platform/partner-apps/PartnerAppDetailPage'
 import { PartnerAppsPage } from '@/platform/partner-apps/PartnerAppsPage'
@@ -657,6 +658,7 @@ const platformIndexRoute = createRoute({ getParentRoute: () => platformRoute, pa
 const tenantsRoute = createRoute({ getParentRoute: () => platformRoute, path: 'tenants', component: TenantsPage })
 const platformConectaRoute = createRoute({ getParentRoute: () => platformRoute, path: 'conecta', component: PlatformConectaPage })
 const platformMarketplacesRoute = createRoute({ getParentRoute: () => platformRoute, path: 'canais-de-venda', component: PlatformMarketplacesPage })
+const platformNoticeSourcesRoute = createRoute({ getParentRoute: () => platformRoute, path: 'canais-de-venda/origens', component: PlatformNoticeSourcesPage })
 const tenantRoute = createRoute({ getParentRoute: () => platformRoute, path: 'tenants/$key', component: TenantDetailPage, validateSearch: (s: Record<string, unknown>): { aba?: string } => ({ aba: text(s.aba) }) })
 const platformPartnerAppsRoute = createRoute({ getParentRoute: () => platformRoute, path: 'aplicativos-parceiros', component: PartnerAppsPage })
 const platformNewPartnerAppRoute = createRoute({ getParentRoute: () => platformRoute, path: 'aplicativos-parceiros/novo', component: NewPartnerAppPage })
@@ -720,7 +722,7 @@ export const routeTree = rootRoute.addChildren([
     recurringRevenueRoute, ...devRoutes, moduleRoute, moduleTabRoute]),
   platformLoginRoute,
   platformPasswordRoute,
-  platformRoute.addChildren([platformIndexRoute, tenantsRoute, tenantRoute, platformPartnerAppsRoute, platformNewPartnerAppRoute, platformPartnerAppRoute, platformConectaRoute, platformMarketplacesRoute]),
+  platformRoute.addChildren([platformIndexRoute, tenantsRoute, tenantRoute, platformPartnerAppsRoute, platformNewPartnerAppRoute, platformPartnerAppRoute, platformConectaRoute, platformMarketplacesRoute, platformNoticeSourcesRoute]),
   fabEntryRoute,
   fabRoute.addChildren([fabQueueRoute, fabStepRoute, fabQualityRoute, fabQualityStepRoute, fabTimeClockRoute, fabAssetRoute, fabMaintenanceRoute]),
   countingRoute.addChildren([countingIndexRoute]),
