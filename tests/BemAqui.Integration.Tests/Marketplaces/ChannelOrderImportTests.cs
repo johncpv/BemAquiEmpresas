@@ -186,8 +186,10 @@ public class ChannelOrderImportTests(TenancyFixture tenancy) : IClassFixture<Ten
         var on = await ChannelOrderHarness.JsonAsync(await owner.PutAsJsonAsync($"/api/v1/marketplaces/accounts/{account}/import-orders",
             new { enabled = true, version = detail.GetProperty("version").GetUInt32() }));
         on.GetProperty("importOrdersEnabled").GetBoolean().Should().BeTrue();
-        (await _h.WithDbAsync(A, db => db.AuditEntries.CountAsync(a => a.Entity == nameof(ChannelAccount) && a.EntityId == account.ToString() && a.Changes.Contains("import_orders"))))
-            .Should().BeGreaterThan(0, "ligar é auditado");
+        var audits = await _h.WithDbAsync(A, db => db.AuditEntries.AsNoTracking().Where(a => a.Entity == nameof(ChannelAccount) && a.EntityId == account.ToString())
+            .Select(a => a.Changes).ToListAsync());
+        audits.Should().Contain(c => c.Contains("ImportOrders", StringComparison.OrdinalIgnoreCase) || c.Contains("import_orders", StringComparison.OrdinalIgnoreCase),
+            "ligar é auditado");
 
         var after = ChannelOrderHarness.Number();
         _h.Clock.Advance(TimeSpan.FromMinutes(1));

@@ -122,18 +122,28 @@ public sealed class ChannelOrderImporter(
 
         var saleLines = new List<ExternallyPaidOrderLine>(lines.Count);
         var floorLines = new List<PriceFloorLine>(lines.Count);
+        var copies = new List<(ChannelOrderLine Line, decimal? ListPrice, decimal? Minimum)>(lines.Count);
         foreach (var line in lines)
         {
             var (quantity, unit, discount) = ChannelOrderLineMath.Resolve(line.Quantity, line.UnitsPerSale!.Value, line.LineTotal);
             var product = sellable.GetValueOrDefault(line.ProductId!.Value);
             decimal? minimum = product is not null && floor.TryGetValue(product.ItemId, out var min) ? min : null;
-            line.Resolve(line.ProductId.Value, line.UnitsPerSale.Value, listPrices.TryGetValue(line.ProductId.Value, out var listed) ? listed.Price : null, minimum);
+            var listedPrice = listPrices.TryGetValue(line.ProductId.Value, out var listed) ? listed.Price : (decimal?)null;
+            copies.Add((line, listedPrice, minimum));
             saleLines.Add(new ExternallyPaidOrderLine(line.ProductId.Value, quantity, unit, discount));
             floorLines.Add(new PriceFloorLine(quantity, unit, discount, minimum));
         }
 
         // As cópias do preço de tabela e do mínimo são gravadas antes do pedido de venda (o contrato do Vendas exige o contexto sem alteração pendente).
-        await StepAsync(() => Task.CompletedTask, cancellationToken);
+        await StepAsync(() =>
+        {
+            foreach (var (line, listPrice, minimum) in copies)
+            {
+                line.Resolve(line.ProductId!.Value, line.UnitsPerSale!.Value, listPrice, minimum);
+            }
+
+            return Task.CompletedTask;
+        }, cancellationToken);
         await checkpoint.ReachedAsync(ChannelOrderImportSteps.SalesOrder, cancellationToken);
 
         var now = clock.GetUtcNow();
