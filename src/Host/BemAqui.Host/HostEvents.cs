@@ -13,7 +13,8 @@ public static class HostEvents
         ArgumentNullException.ThrowIfNull(events);
         events.AddEmailEvents().AddWebhookEvents().AddEvent<UserActivated>()
             // INT-01: vida da conexão do aplicativo (os consumidores da INT-02 só encerram ou suspendem a inscrição).
-            .AddEvent<AppConnected>()
+            // INT-18 CA 6: o teto de baixas do aplicativo parceiro nasce na primeira conexão (reconectar mantém).
+            .AddHandler<AppConnected, BemAqui.Finance.Application.PartnerLimits.PartnerLimitConnectionConsumer>()
             // PRC-05: o custo mudou (custo médio, custo-hora do cargo, estrutura padrão liberada) → fila e job do recálculo da Precificação.
             .AddHandler<BemAqui.Engineering.Contracts.StandardBomReleased, BemAqui.Pricing.Application.PriceRecalcConsumers>()
             .AddHandler<BemAqui.Inventory.Contracts.ItemAverageCostChanged, BemAqui.Pricing.Application.PriceRecalcConsumers>()
@@ -29,6 +30,10 @@ public static class HostEvents
             .AddHandler<BemAqui.Sales.Contracts.OrderConfirmed, BemAqui.Sales.Application.SalesOrderWebhooks>()
             .AddHandler<BemAqui.Sales.Contracts.OrderPaid, BemAqui.Sales.Application.SalesOrderWebhooks>()
             .AddHandler<BemAqui.Sales.Contracts.OrderCancelled, BemAqui.Sales.Application.SalesOrderWebhooks>()
+            // VND-02b-1 CA 14: separado, enviado e entregue (sem dado pessoal e sem rastreio).
+            .AddHandler<BemAqui.Sales.Contracts.OrderPicked, BemAqui.Sales.Application.SalesOrderWebhooks>()
+            .AddHandler<BemAqui.Sales.Contracts.OrderShipped, BemAqui.Sales.Application.SalesOrderWebhooks>()
+            .AddHandler<BemAqui.Sales.Contracts.OrderDelivered, BemAqui.Sales.Application.SalesOrderWebhooks>()
             .AddHandler<BemAqui.Finance.Contracts.BillingSlipIssued, BemAqui.Finance.Application.BillingSlipWebhooks>()
             .AddHandler<BemAqui.Finance.Contracts.BillingSlipCancelled, BemAqui.Finance.Application.BillingSlipWebhooks>()
             .AddHandler<BemAqui.Finance.Contracts.BillingSlipPaid, BemAqui.Finance.Application.BillingSlipWebhooks>()
@@ -41,6 +46,8 @@ public static class HostEvents
             .AddHandler<BemAqui.Finance.Contracts.PartnerPeriodClosingRejected, BemAqui.Finance.Application.PartnerClosingWebhooks>()
             // INT-10: título de aplicativo emitido, quitado, vencido ou cancelado vira o aviso receivable.* só para o aplicativo dono.
             .AddHandler<BemAqui.Finance.Contracts.PartnerReceivableNoticeRaised, BemAqui.Finance.Application.PartnerReceivables.PartnerReceivableWebhooks>()
+            // INT-18 CA 9 (D12): operação do aplicativo recusada ou não executada vira o aviso receivable.operation_* só para o aplicativo dono.
+            .AddHandler<BemAqui.Finance.Contracts.PartnerOperationDecided, BemAqui.Finance.Application.PartnerLimits.PartnerOperationWebhooks>()
             .AddHandler<BemAqui.Fiscal.Contracts.InvoiceAuthorized, BemAqui.Fiscal.Application.Invoices.InvoiceWebhooks>()
             .AddHandler<BemAqui.Fiscal.Contracts.InvoiceCancelled, BemAqui.Fiscal.Application.Invoices.InvoiceWebhooks>()
             .AddHandler<BemAqui.Fiscal.Contracts.InvoiceRejected, BemAqui.Fiscal.Application.Invoices.InvoiceWebhooks>()
@@ -212,6 +219,9 @@ public static class HostEvents
             .AddEvent<BemAqui.Sales.Contracts.OrderConfirmed>()
             .AddEvent<BemAqui.Sales.Contracts.OrderPaid>()
             .AddEvent<BemAqui.Sales.Contracts.OrderCancelled>()
+            .AddEvent<BemAqui.Sales.Contracts.OrderPicked>()
+            .AddEvent<BemAqui.Sales.Contracts.OrderShipped>()
+            .AddEvent<BemAqui.Sales.Contracts.OrderDelivered>()
             // RH-02c (ADR 0036 §4): o fechamento cria os títulos na própria transação; os eventos da folha são só aviso e projeção, e a folha
             // fica paga (ou volta a fechada no estorno) pela fonte, no consumidor da OP.
             .AddEvent<BemAqui.HR.Contracts.PayrollClosed>()

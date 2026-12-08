@@ -30,6 +30,8 @@ public sealed class PartnerFinanceEvidence(IFinanceDb db) : IPartnerEvidenceSour
         Add(PartnerEvidenceCodes.ReceivableSent, await titles.Where(p => p.CreatedAt >= since).MaxAsync(p => (DateTimeOffset?)p.CreatedAt, cancellationToken), ReceivablesRoute);
         Add(PartnerEvidenceCodes.ReceivableAltered, await titles.Where(p => p.Revision > 1 && p.UpdatedAt >= since).MaxAsync(p => (DateTimeOffset?)p.UpdatedAt, cancellationToken),
             ReceivablesRoute + " (versão 2 ou mais)");
+        Add(PartnerEvidenceCodes.ReceivablePendingApproval, await db.PartnerPendingOperations.AsNoTracking().Where(o => o.ClientId == clientId && o.RequestedAt >= since)
+            .MaxAsync(o => (DateTimeOffset?)o.RequestedAt, cancellationToken), ReceivablesRoute + " (acima do teto, aguardando aprovação)");
         // O cancelamento (item 4) não sai daqui: título cancelado por pessoa no Financeiro não prova a chamada do aplicativo (B2 da revisão). A evidência é o
         // registro de idempotência da rota de cancelamento do aplicativo (SharedPartnerEvidenceSource).
 

@@ -47,6 +47,8 @@ public static class SalesInfrastructure
         services.TryAddScoped<SalesOrderTermsHandler>(); // COM-10b
         services.TryAddScoped<SalesOrderConsumers>();
         services.TryAddScoped<ISalesOrderLookup, SalesOrderLookup>();
+        services.TryAddScoped<ISalesOrderChannelCancellation, SalesOrderChannelCancellation>(); // VND-02b-1 CA 12: caminho de sistema do canal
+        services.TryAddScoped<SalesOrderPickingListService>(); // VND-02b-1 CA 3: lista de separação (PDF, sem dado pessoal)
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IKitOpenOrders, KitOpenOrdersContract>()); // CAT-09 (revisão M3): kit com pedido aberto
         services.AddAuditableEntity<SalesOrder>(SaleService.Module);
         services.AddAuditableEntity<SalesOrderLine>(SaleService.Module);

@@ -46,6 +46,12 @@ internal sealed class ContractSubscriptionConfiguration : IEntityTypeConfigurati
         b.Property(e => e.ExternalId).HasMaxLength(ContractExternalRef.MaxExternalIdLength);
         b.Property(e => e.ExternalUnitPrice).HasPrecision(18, 2);
         b.HasIndex(e => new { e.ContractId, e.ExternalId, e.ItemId }).IsUnique().HasFilter("external_id IS NOT NULL").HasDatabaseName("ix_contract_subscriptions_contract_external_item");
+        // REC-01g: uma assinatura por código no contrato (as linhas antigas da INT-07b juntadas ficam fora pelo merged_into_id).
+        b.HasIndex(e => new { e.ContractId, e.ExternalId }).IsUnique().HasFilter("external_id IS NOT NULL AND merged_into_id IS NULL").HasDatabaseName("ux_contract_subscriptions_contract_external");
+        b.HasOne<ContractSubscription>().WithMany().HasForeignKey(e => e.MergedIntoId).OnDelete(DeleteBehavior.Restrict);
+        b.Ignore(e => e.ByUsage);
+        // Revisão da REC-01g (A1): opt-in da cobrança pelo ERP na assinatura do aplicativo; as já gravadas nascem falsas.
+        b.Property(e => e.BillingByErp).HasColumnName("billing_by_erp");
         b.Property(e => e.MonthlyAmount).HasPrecision(18, 2);
         b.Property(e => e.StartMode).HasConversion<string>().HasMaxLength(10);
         b.Property(e => e.TriggerEvent).HasConversion<string>().HasMaxLength(24);
@@ -157,5 +163,59 @@ internal sealed class MrrSnapshotConfiguration : IEntityTypeConfiguration<MrrSna
         b.Property(e => e.PausedMrr).HasPrecision(18, 2);
         b.Property(e => e.ReactivationMrr).HasPrecision(18, 2);
         b.HasIndex(e => e.SnapshotDate).IsUnique().HasDatabaseName(BemAqui.Commercial.Application.MrrSnapshotService.UniqueIndex);
+    }
+}
+
+/// <summary>REC-01g: itens da assinatura (quantidade × preço), únicos por (assinatura, posição).</summary>
+internal sealed class SubscriptionItemConfiguration : IEntityTypeConfiguration<SubscriptionItem>
+{
+    public void Configure(EntityTypeBuilder<SubscriptionItem> b)
+    {
+        b.ToTable("subscription_items", CommercialSchema.Name, t =>
+        {
+            t.HasCheckConstraint("ck_subscription_items_quantity", "quantity >= 0");
+            t.HasCheckConstraint("ck_subscription_items_unit_price", "unit_price >= 0");
+        });
+        b.Property(e => e.Description).HasMaxLength(SubscriptionItem.MaxDescriptionLength);
+        b.Property(e => e.UnitPrice).HasPrecision(18, 2);
+        b.Property(e => e.Quantity).HasPrecision(18, 4);
+        b.Ignore(e => e.Amount);
+        b.HasOne<ContractSubscription>().WithMany().HasForeignKey(e => e.SubscriptionId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.SubscriptionId, e.Position }).IsUnique();
+    }
+}
+
+/// <summary>REC-01g: uso da competência, único por (assinatura, competência); versão otimista pelo xmin.</summary>
+internal sealed class SubscriptionUsageConfiguration : IEntityTypeConfiguration<SubscriptionUsage>
+{
+    public const string UniqueIndex = BemAqui.Commercial.Application.SubscriptionUsageService.UniqueIndex;
+
+    public void Configure(EntityTypeBuilder<SubscriptionUsage> b)
+    {
+        b.ToTable("subscription_usages", CommercialSchema.Name, t => t.HasCheckConstraint("ck_subscription_usages_competence", "EXTRACT(DAY FROM competence) = 1"));
+        b.Property(e => e.Status).HasConversion<string>().HasMaxLength(20);
+        b.Property(e => e.Source).HasConversion<string>().HasMaxLength(10);
+        b.Property(e => e.PreviousAmount).HasPrecision(18, 2);
+        b.Property(e => e.Amount).HasPrecision(18, 2);
+        b.Property(e => e.VariationPct).HasPrecision(9, 2);
+        b.HasOne<ContractSubscription>().WithMany().HasForeignKey(e => e.SubscriptionId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Contract>().WithMany().HasForeignKey(e => e.ContractId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.SubscriptionId, e.Competence }).IsUnique().HasDatabaseName(UniqueIndex);
+        b.HasIndex(e => e.Status).HasFilter("status = 'PendingConfirmation'").HasDatabaseName("ix_subscription_usages_pending");
+        b.HasIndex(e => e.ContractId);
+    }
+}
+
+/// <summary>REC-01g: quantidade de cada item no uso da competência, única por (uso, item).</summary>
+internal sealed class SubscriptionUsageLineConfiguration : IEntityTypeConfiguration<SubscriptionUsageLine>
+{
+    public void Configure(EntityTypeBuilder<SubscriptionUsageLine> b)
+    {
+        b.ToTable("subscription_usage_lines", CommercialSchema.Name, t => t.HasCheckConstraint("ck_subscription_usage_lines_quantity", "quantity >= 0"));
+        b.Property(e => e.Quantity).HasPrecision(18, 4);
+        b.HasOne<SubscriptionUsage>().WithMany().HasForeignKey(e => e.UsageId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne<SubscriptionItem>().WithMany().HasForeignKey(e => e.SubscriptionItemId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.UsageId, e.SubscriptionItemId }).IsUnique();
+        b.HasIndex(e => e.SubscriptionItemId);
     }
 }

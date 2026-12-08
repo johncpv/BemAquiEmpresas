@@ -18,6 +18,8 @@ import { browser, normalizePairing } from './conecta'
 import { IntegrationsNav } from './IntegrationsNav'
 import { PartnerAccountMapTab } from './PartnerAccountMapTab'
 import { PartnerHealthTab } from './PartnerHealthTab'
+import { PartnerLimitsTab } from './PartnerLimitsTab'
+import { LIMITS_TAB } from './partner-limits'
 import { useMapAccess } from './partner-account-map'
 import { SentEventsTab } from './OutboundWebhooks'
 import {
@@ -275,6 +277,8 @@ function PartnerAppBody({ page, returned, gaveUp }: { page: PartnerAppView; retu
         },
         // INT-15: saúde da integração (partner_apps.view; os valores só com finance.view, decididos no servidor).
         { id: 'saude', label: 'Saúde', icon: null, content: <PartnerHealthTab page={page} /> },
+        // INT-18: teto de baixas automáticas (partner_apps.view; os valores só com finance.view, decididos no servidor).
+        { id: LIMITS_TAB, label: 'Limites de baixa', icon: null, content: <PartnerLimitsTab clientId={page.clientId} /> },
         // INT-13: o mapa de contas precisa das duas visões, aplicativos parceiros e Financeiro.
         ...(mapAccess.canView ? [{ id: 'mapa-de-contas', label: 'Mapa de contas', icon: null, content: <PartnerAccountMapTab clientId={page.clientId} name={page.name} /> }] : []),
       ]}

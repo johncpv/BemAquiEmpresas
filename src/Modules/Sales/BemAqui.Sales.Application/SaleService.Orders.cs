@@ -7,6 +7,9 @@ namespace BemAqui.Sales.Application;
 
 public sealed partial class SaleService
 {
+    /// <summary>VND-02b-1 CA 13: a venda do pedido só é cancelada pelo pedido.</summary>
+    public const string CancelViaOrderCode = "cancel_via_order";
+
     /// <summary>
     /// Pagamento de pedido (CA 7): a venda nasce no primeiro pedido (ou é a já criada pelo mesmo <c>SaleId</c>); cada pagamento novo passa pelo
     /// provedor da integração e pela máquina de estados. O pagamento repetido (mesmo id) não é gravado de novo. Quando o capturado fecha o
@@ -140,20 +143,33 @@ public sealed partial class SaleService
     /// <summary>
     /// Cancelamento (rascunho C §7, auditado): pagamento capturado só sai estornado; no manual, quem cancela confirma que estornou na maquininha.
     /// Os demais pagamentos (pendente, desconhecido) são cancelados. Publica <see cref="SaleCancelled"/>. Cancelar de novo devolve a venda.
+    /// VND-02b-1 CA 13 (A2): a venda nascida de pedido de venda recusa com 409 <c>cancel_via_order</c> ("Cancele pelo pedido {PV}.") e nada muda: o
+    /// cancelamento dela é o do pedido (estorno, título e linha do tempo juntos), pelo <see cref="CancelFromOrderAsync"/>.
     /// </summary>
-    public async Task<Result<SaleView>> CancelAsync(SaleCancellationRequest request, CancellationToken cancellationToken = default)
+    public Task<Result<SaleView>> CancelAsync(SaleCancellationRequest request, CancellationToken cancellationToken = default) => CancelCoreAsync(request, fromOrder: false, cancellationToken);
+
+    /// <summary>Estorno da venda do pedido, só pelo <see cref="SalesOrderService"/> (mesmo assembly), já autorizado e travado pelo pedido.</summary>
+    internal Task<Result<SaleView>> CancelFromOrderAsync(SaleCancellationRequest request, CancellationToken cancellationToken = default) =>
+        CancelCoreAsync(request, fromOrder: true, cancellationToken);
+
+    private async Task<Result<SaleView>> CancelCoreAsync(SaleCancellationRequest request, bool fromOrder, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var reason = request.Reason?.Trim() ?? string.Empty;
-        if (reason.Length is < 3 or > 200 || SaleRules.LooksLikeCardNumber(reason))
-        {
-            return Field("reason", "Informe o motivo do cancelamento (de 3 a 200 caracteres).");
-        }
-
         var sale = await db.Sales.FirstOrDefaultAsync(s => s.Id == request.SaleId, cancellationToken);
         if (sale is null)
         {
             return Error.NotFound(Error.Codes.NotFound, "Venda não encontrada.");
+        }
+
+        if (!fromOrder && sale.SourceType == SalesOrderRules.SourceType)
+        {
+            return Error.Conflict(CancelViaOrderCode, $"Cancele pelo pedido {sale.Number}.");
+        }
+
+        var reason = request.Reason?.Trim() ?? string.Empty;
+        if (reason.Length is < 3 or > 200 || SaleRules.LooksLikeCardNumber(reason))
+        {
+            return Field("reason", "Informe o motivo do cancelamento (de 3 a 200 caracteres).");
         }
 
         // PDV-06: venda com devolução não é cancelada (o reembolso já saiu); o que falta volta por outra devolução.

@@ -103,6 +103,12 @@ public sealed class PartnerClosingDecisionService(
             return PartnerClosingAcceptanceRules.Invalid("result", "O resultado confirmado não é o do fechamento. Recarregue a tela e confira os totais.");
         }
 
+        // INT-18 CA 28: operações do aplicativo aguardando aprovação na competência são resolvidas antes do aceite (o resultado ainda pode mudar).
+        if (await PendingOperationsAsync(db, owner, closing.Competence, cancellationToken) is var waiting and > 0)
+        {
+            return Error.Conflict(OperationsPendingCode, PendingOperationsMessage(waiting));
+        }
+
         var rows = await db.PartnerPeriodClosingContracts.Where(c => c.ClosingId == id).ToListAsync(cancellationToken);
         var links = await LockContractsAsync(owner, rows, cancellationToken);
         var inactive = PartnerClosingAcceptanceRules.InactiveContracts(rows, links, closing.Competence);
@@ -176,6 +182,11 @@ public sealed class PartnerClosingDecisionService(
             return false;
         }
 
+        if (await PendingOperationsAsync(db, closing.AppId, closing.Competence, ct) > 0)
+        {
+            return false; // INT-18 CA 28: com operação aguardando aprovação, o aceite é de pessoa.
+        }
+
         var rows = await db.PartnerPeriodClosingContracts.Where(c => c.ClosingId == closing.Id).ToListAsync(ct);
         var hasAdjustments = await db.PartnerPeriodClosingLines.AnyAsync(l => l.ClosingId == closing.Id && l.LineType == PartnerClosingRules.Adjustment, ct);
         if (!PartnerClosingAcceptanceRules.CanAutoAccept(true, closing, PartnerClosingAcceptanceRules.InactiveContracts(rows, links, closing.Competence).Count, hasAdjustments))
@@ -186,6 +197,19 @@ public sealed class PartnerClosingDecisionService(
         await AcceptCoreAsync(closing, rows, by: null, automatically: true, inactiveConfirmed: false, ct);
         await db.SaveChangesAsync(ct);
         return true;
+    }
+
+    /// <summary>INT-18 CA 28: operações do aplicativo aguardando aprovação na competência.</summary>
+    public const string OperationsPendingCode = "operations_pending";
+
+    public static string PendingOperationsMessage(int count) =>
+        (count == 1 ? "1 operação do aplicativo aguardando aprovação" : $"{count} operações do aplicativo aguardando aprovação")
+        + " nesta competência. Aprove ou recuse na fila (Financeiro > Aprovações > Baixas de aplicativos) antes de fechar.";
+
+    public static Task<int> PendingOperationsAsync(IFinanceDb db, Guid appId, DateOnly competence, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        return db.PartnerPendingOperations.AsNoTracking().CountAsync(o => o.AppId == appId && o.Competence == competence && o.Status == PartnerOperationStatuses.Pending, ct);
     }
 
     /// <summary>Avisa quem pode aceitar que há fechamento aguardando (próximo passo, R-PRP-5): uma notificação por pessoa com <c>finance.approve</c>.</summary>

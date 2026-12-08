@@ -53,7 +53,22 @@ public sealed record SalesOrderCancelInput(string Reason, uint Version, bool Ref
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesOrderVersionInput(uint Version, string? Reason = null);
 
-/// <summary>Próximo passo do pedido (a lista agrupa por ele): confirmar, cobrar, aguardar pagamento, separar (VND-02b) ou nenhum.</summary>
+/// <summary>"Separar" (VND-02b-1 CA 1): só a versão lida (<c>xmin</c>); nada de estoque.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SalesOrderPickInput(uint Version);
+
+/// <summary>"Informar envio" (CA 6 e 8): a forma (entrega própria, transportadora, correio), o rastreio opcional e o motivo opcional de seguir sem nota.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SalesOrderShipInput(uint Version, SalesOrderShippingMethod ShippingMethod, string? TrackingCode = null, string? WithoutInvoiceReason = null);
+
+/// <summary>"Confirmar entrega" (enviado) ou "Entregar no balcão" (<c>AtCounter</c>, do separado), com o motivo opcional de seguir sem nota (CA 7 e 8).</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SalesOrderDeliverInput(uint Version, bool AtCounter = false, string? WithoutInvoiceReason = null);
+
+/// <summary>
+/// Próximo passo do pedido (a lista agrupa por ele): confirmar, cobrar, aguardar pagamento, separar, enviar e confirmar a entrega (VND-02b-1) ou nenhum.
+/// Valor novo só no fim.
+/// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<SalesOrderNextStep>))]
 public enum SalesOrderNextStep
 {
@@ -62,6 +77,8 @@ public enum SalesOrderNextStep
     AwaitPayment,
     Pick,
     None,
+    Ship,
+    ConfirmDelivery,
 }
 
 /// <summary>Faixa de problema do pedido (com a ação na tela).</summary>
@@ -75,11 +92,22 @@ public enum SalesOrderProblem
 
     /// <summary>PRC-04: linha abaixo do mínimo sem aprovação (rascunho).</summary>
     BelowMinimum,
+
+    /// <summary>VND-02b-1 CA 2: pedido pago com falta de saldo na baixa da venda; "Separado" fica bloqueado até haver saldo.</summary>
+    PickShortage,
 }
 
 public sealed record SalesOrderLineView(
     Guid Id, int LineNumber, Guid ProductId, Guid ItemId, string Description, string UnitCode, decimal Quantity, decimal UnitPrice, decimal Discount, decimal Total, decimal Reserved,
-    long PriceListVersion, string? PriceListName = null, decimal? MinimumPrice = null, bool BelowMinimum = false);
+    long PriceListVersion, string? PriceListName = null, decimal? MinimumPrice = null, bool BelowMinimum = false, decimal Shortage = 0);
+
+/// <summary>
+/// Entrega do pedido (aba Entrega, VND-02b-1): forma, rastreio, motivo opcional de seguir sem nota e as datas; se dá para separar agora e, se não, o
+/// motivo (falta de saldo ou pedido entregue pelo canal).
+/// </summary>
+public sealed record SalesOrderFulfillment(
+    SalesOrderShippingMethod? ShippingMethod, string? TrackingCode, string? WithoutInvoiceReason, DateTimeOffset? PickedAt, DateTimeOffset? ShippedAt, DateTimeOffset? DeliveredAt,
+    bool CanPick, string? PickBlockedReason);
 
 /// <summary>
 /// PRC-04: situação do preço abaixo do mínimo no pedido: quantas linhas, quem pediu (se foi o próprio usuário, para a tela não oferecer "Aprovar preço", e o nome) e quando
@@ -122,11 +150,12 @@ public sealed record SalesOrderDetail(
     uint Version,
     bool Replayed = false,
     SalesOrderPriceFloor? PriceFloor = null,
+    SalesOrderFulfillment? Fulfillment = null,
     [property: System.Text.Json.Serialization.JsonIgnore] Guid? SourceAppId = null); // INT-06a-2 CA 20: só para a leitura pela API de integração, fora da tela
 
 public sealed record SalesOrderListItem(
     Guid Id, string Number, SalesOrderStatus Status, SalesOrderOrigin Origin, string? SourceAppName, Guid CustomerId, string CustomerName, decimal Total, DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt, DateTimeOffset? HoldUntil, SalesOrderNextStep NextStep, IReadOnlyList<SalesOrderProblem> Problems, bool Late);
+    DateTimeOffset UpdatedAt, DateTimeOffset? HoldUntil, SalesOrderNextStep NextStep, IReadOnlyList<SalesOrderProblem> Problems, bool Late, int? StalledDays = null);
 
 public sealed record SalesOrderStepCount(SalesOrderNextStep Step, int Count);
 

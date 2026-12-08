@@ -780,7 +780,7 @@ Decisões do PO de 26/11/2026 ([ADR 0052](adr/0052-integracoes-conecta-e-marketp
 
 **F1 — Base no ERP**
 - **VND-02a [x] Pedido de venda (núcleo): rascunho, reserva, cobrança Pix/boleto do Inter, pagamento e conversão em venda (G−)** — ordem 1 ([story](stories/VND-02a-pedido-de-venda-nucleo.md))
-- **VND-02b-1 [ ] Pedido de venda: separação, envio e entrega, sem fiscal (M)** — ordem 1b-1 ([story](stories/VND-02b-1-pedido-separacao-envio-entrega.md); pré-requisito do M2 de marketplaces)
+- **VND-02b-1 [x] Pedido de venda: separação, envio e entrega, sem fiscal (M)** — ordem 1b-1 ([story](stories/VND-02b-1-pedido-separacao-envio-entrega.md); pré-requisito do M2 de marketplaces)
 - **VND-02b-2 [ ] Pedido de venda: nota da venda (NF-e), "Emitir nota", nota informada por fora, "Enviar sem nota" e frete (M)** — ordem 1b-2, depois da VND-02b-1 ([story](stories/VND-02b-2-pedido-nota-fiscal.md); absorve a antiga VND-02b-3, frete; índice em [VND-02b](stories/VND-02b-pedido-separacao-nota-envio.md))
 - **INT-01 [x] Aplicativos conectados: OAuth 2.0 com PKCE, escopos `modulo.acao`, consentimento com 2FA, revogação e auditoria (M)** — ordem 2 ([story](stories/INT-01-aplicativos-conectados.md), [ADR 0053](adr/0053-aplicativos-conectados.md))
 - **INT-02 [x] Avisos de saída (webhooks): inscrição na conexão, assinatura HMAC, nova tentativa e registro de entregas (M)** — ordem 3
@@ -971,7 +971,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Não faz:** portal com login, SDK, console de teste.
   - **Feito (07/12/2026):** `/developers` e `/developers/{arquivo}` no host da plataforma (adendo à ADR 0009, rotas anônimas no `EndpointAuthorizationTests`); OpenAPI derivado do `integration-v1` pelas rotas que declaram `partner-finance-v1` mais `partner-finance-v1.exemplos.json` (`OpenApiDocumentTests` e `PartnerFinanceDocumentationTests`); guia, changelog com impressão do contrato e benchmark conferido em `docs/integracoes/api-financeira`.
 
-- **INT-18 [ ] Teto de baixas automáticas por aplicativo: aguardando aprovação acima do limite (G)** — ordem 20b — depende de INT-08b, INT-10 e INT-15 — `Ready (revisada 07/12/2026)` — [story](stories/INT-18-teto-de-baixas-automaticas.md)
+- **INT-18 [x] Teto de baixas automáticas por aplicativo: aguardando aprovação acima do limite (G)** — ordem 20b — depende de INT-08b, INT-10 e INT-15 — `Done (PR aberto em 07/12/2026)` — [story](stories/INT-18-teto-de-baixas-automaticas.md)
   - **Como** Proprietário, **quero** limitar quanto cada aplicativo parceiro baixa sozinho por dia, **para** um aplicativo comprometido ou com defeito não esvaziar a cobrança nem criar caixa fictício.
   - **CA (resumo; os 21 CA estão na story):** seção "Limites de baixa automática" por aplicativo (3 limites: baixas por dia, valor por dia, valor máximo de uma baixa), vale para baixa de título e título já liquidado (INT-08b) e cancelamento acima da alçada do tenant (INT-08a); estatística de 3 meses (média, maior dia, p95) e sugestão de 2 x p95; acima do teto nada é recusado: 202 `pending_approval`, aprovação individual ou em lote com `finance.approve`, aviso ao parceiro; aviso propositivo com 80% do teto em 5 dias do mês; app novo nasce ligado; dia de São Paulo; contador transacional que impede furar o teto em corrida [Segurança].
   - **Escopos e permissões:** ação nova `partner_apps.set_limits` (2FA, auditoria antes/depois, aviso aos Proprietários); aprovar: `finance.approve`.
@@ -1087,7 +1087,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
 
 **Feature B4 — Liquidação e conciliação**
 
-- **BNK-04 [ ] Conta de gateway: tipo de conta, saldo, extrato por arquivo e transferência para o banco (P)** — ordem 11 — sem dependência
+- **BNK-04 [x] Conta de gateway: tipo de conta, saldo, extrato por arquivo e transferência para o banco (P)** — ordem 11 — sem dependência — `Done` — [story](stories/BNK-04-conta-de-gateway.md)
   - **Como** financeiro, **quero** cadastrar a conta do gateway de pagamento como conta financeira, **para** ver o saldo parado lá e conciliar o que ele repassa.
   - **CA:**
     1. Dado o cadastro de contas, quando escolho o tipo "Conta de pagamento (gateway)", então a conta entra no saldo, no fluxo de caixa e na conciliação.
@@ -1096,7 +1096,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
     4. Dado a conta de gateway, então não há integração de cobrança nem de pagamento nela.
   - **Escopos e permissões:** as do cadastro de contas (`finance.edit`).
   - **Auditoria:** a do cadastro.
-  - **Ajuda:** `Ajuda/financeiro-contas-bancarias.md` atualizada.
+  - **Ajuda:** `Ajuda/financeiro-contas.md` e `Ajuda/financeiro-contas-extrato-banco.md` atualizadas (a tela das contas bancárias fica em `/app/financeiro/contas`).
   - **Não faz:** API de gateway nenhum; split.
 
 - **INT-14a [x] Lote de liquidação diário (entrada): linhas tipadas viram lançamentos resumidos (M)** — ordem 12 — depende de INT-13 e BNK-04 — `Done (implementada em 05/12/2026; aguarda revisão)` — [story](stories/INT-14a-lote-de-liquidacao-diario.md)
@@ -1174,7 +1174,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
 
 **Feature B6 — Assinatura por quantidade**
 
-- **REC-01g [ ] Assinatura com vários itens e quantidade variável, por mês calendário, com uso informado por aplicativo (M)** — ordem 16 — depende de REC-01b, INT-07b e da ADR 0058 (revisa a ADR 0056 §2)
+- **REC-01g [x] Assinatura com vários itens e quantidade variável, por mês calendário, com uso informado por aplicativo (M)** — ordem 16 — depende de REC-01b, INT-07b e da ADR 0058 (revisa a ADR 0056 §2)
   - **Como** financeiro, **quero** cobrar a assinatura por quantidade (usuários, unidades), informada todo mês pelo sistema que mede o uso, **para** a fatura sair certa sem digitação.
   - **CA:**
     1. Dado uma assinatura, quando edito, então há um ou mais itens, cada um com quantidade e preço unitário (ex.: usuário administrativo e usuário operacional); a mensalidade é a soma; assinatura antiga fica com um item, quantidade 1 e o mesmo valor (regressão).
@@ -1189,6 +1189,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Auditoria:** uso informado, confirmado e alterado à mão.
   - **Ajuda:** ajuda de assinatura no contrato e no orçamento atualizada.
   - **Não faz:** cobrança por faixa; aniversário por cliente; pró-rata no meio do mês; cartão.
+  - **Feito (07/12/2026):** story detalhada em [`docs/stories/REC-01g-assinatura-por-itens-e-uso.md`](stories/REC-01g-assinatura-por-itens-e-uso.md). Itens em `commercial.subscription_items`, uso em `subscription_usages`/`subscription_usage_lines`, linhas do título em `finance.subscription_invoice_lines`; limite em Parâmetros (`subscriptions.usage_variation_pct`, padrão 30%); pauta `subscriptions.usage_pending`. Sem ação nova no catálogo. Migration aditiva `SubscriptionItemsUsageRec01g` (tenant). **Decisões tomadas sem o PO (opção conservadora), pendentes de confirmação:** uso só na assinatura criada por aplicativo; variação sobre o valor total do mês (anterior zero conta como acima); competência até 3 meses à frente; a assinatura de aplicativo passa a ser cobrada pela rotina a partir do mês seguinte à migration (sem cobrança retroativa); linhas legadas da INT-07b unidas numa assinatura por `externalId` (as outras ficam Encerradas com `merged_into_id`); mês com valor zero vira cortesia; confirmar exige 2FA e não há "recusar" (o aplicativo reenvia).
 
 ### Épico C — Gestão
 

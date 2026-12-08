@@ -16,7 +16,8 @@ public sealed class RecurringRevenueLoader(ICommercialDb db)
     /// <summary>As assinaturas (todas, ou as do contrato), com os degraus de preço e as suspensões do histórico.</summary>
     public async Task<IReadOnlyList<RevenueSource>> LoadAsync(Guid? contractId, CancellationToken ct)
     {
-        var query = db.ContractSubscriptions.AsNoTracking();
+        // REC-01g: a linha antiga da INT-07b juntada na assinatura do mesmo código fica fora (a receita dela está na assinatura).
+        var query = db.ContractSubscriptions.AsNoTracking().Where(s => s.MergedIntoId == null);
         if (contractId is { } c)
         {
             query = query.Where(s => s.ContractId == c);
@@ -50,6 +51,8 @@ public sealed class RecurringRevenueLoader(ICommercialDb db)
                 .Select(x => new { x.SubscriptionId, x.Kind, x.EffectiveCompetence, x.ToAmount, x.ToPlanName, x.FromPlanName, x.On, x.CreatedAt })
                 .ToListAsync(ct))
             .ToLookup(x => x.SubscriptionId);
+        // REC-01g CA 6: a assinatura por uso vira degraus na competência de cada uso (expansão e contração pela quantidade).
+        var usage = await SubscriptionUsagePricing.PricingAsync(db, contractId is null ? null : rows.Select(r => r.Id).ToList(), ct);
 
         return rows.Select(s =>
         {
@@ -88,7 +91,14 @@ public sealed class RecurringRevenueLoader(ICommercialDb db)
                 }
             }
 
-            var revenue = new RevenueSubscription(s.Id, s.ContractId, s.PartyId, basePlan, s.MonthlyAmount, s.Status, started, s.FreeMonths, last, steps, pauses);
+            var contracted = s.MonthlyAmount;
+            if (usage.TryGetValue(s.Id, out var byUsage))
+            {
+                contracted = byUsage.BaseAmount;
+                steps = byUsage.Steps;
+            }
+
+            var revenue = new RevenueSubscription(s.Id, s.ContractId, s.PartyId, basePlan, contracted, s.Status, started, s.FreeMonths, last, steps, pauses);
             return new RevenueSource(revenue, s.DueDay, s.FidelityMonths, s.FidelityFrom ?? s.StartedOn, s.EndsOn, s.AutoRenew, s.CancelRequestedOn);
         }).ToList();
     }

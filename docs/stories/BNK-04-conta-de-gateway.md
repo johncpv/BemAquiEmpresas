@@ -5,7 +5,7 @@
 | ID | BNK-04 |
 | Título | Tipo de conta "Conta de pagamento (gateway)" no cadastro de contas: entra no saldo, no fluxo de caixa e na conciliação; extrato por OFX ou CSV no modelo; repasse para o banco como transferência (par de lançamentos fora da DRE); sem banco, agência, Banco Inter, boleto nem pagamento |
 | Tamanho | P |
-| Status | Done (implementada em 05/12/2026; aguarda revisão) |
+| Status | Done |
 | Requisitos | R-FIN-2 · R-FIN-8 · R-PRP-3 · API financeira de parceiro (ADR 0058, M3 "Caixa") |
 | Dependências | Nenhuma (reaproveita CAD-05b, FIN-04, BNK-03a e BNK-03b) |
 | Bloqueia | INT-14a (lote de liquidação diário conciliado com o extrato), SQD-00a |
@@ -36,3 +36,4 @@ API de gateway nenhum; split.
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 05/12/2026 | 1.0 | Implementada | Claude Code |
+| 07/12/2026 | 1.1 | Teste de integração do repasse de ponta a ponta (saldo, extrato por arquivo dos dois lados, conciliação, caixa e DRE sem dupla contagem); backlog marcado | Claude Code |

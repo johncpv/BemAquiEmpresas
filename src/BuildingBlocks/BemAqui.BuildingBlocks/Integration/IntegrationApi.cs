@@ -91,6 +91,10 @@ public static class IntegrationErrorCodes
         "settlement_amount_mismatch",
         // INT-12b (aditivo): pagamento simulado de título já baixado (código previsto no plano da API financeira).
         "receivable_already_settled",
+        // REC-01g (aditivo): uso da assinatura depois do título da competência e assinatura encerrada.
+        "usage_period_billed", "subscription_not_active",
+        // Revisão da REC-01g (aditivo): o aplicativo tentou mudar a quantidade que uma pessoa informou ou confirmou no ERP.
+        "usage_period_locked",
     ];
 }
 

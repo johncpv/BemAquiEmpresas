@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace BemAqui.Commercial.Application;
 
 /// <summary>
-/// Plano de assinatura no orçamento (REC-01a CA 1 a 5): a linha ligada a um item recorrente vira "Assinatura" (quantidade 1, preço = mensalidade) com as
+/// Plano de assinatura no orçamento (REC-01a CA 1 a 5): a linha ligada a um item recorrente vira "Assinatura" (REC-01g: quantidade × preço = mensalidade) com as
 /// condições em <c>quote_subscriptions</c>. A mensalidade não entra no total à vista/marcos nem nos marcos.
 /// </summary>
 public sealed partial class QuoteService
@@ -55,10 +55,12 @@ public sealed partial class QuoteService
             return Invalid(violation.Field, violation.Message);
         }
 
-        subscription.Apply(terms);
-        item.UnitPrice = terms.MonthlyAmount;
+        // REC-01g CA 7: quantidade × preço unitário = mensalidade. Com quantidade 1 (o padrão), como antes; com outra, o preço unitário sai da mensalidade
+        // informada e a mensalidade é recalculada (2 casas).
+        var quantity = item.Quantity > 0 ? item.Quantity : 1m;
+        item.UnitPrice = quantity == 1m ? terms.MonthlyAmount : QuotePricing.Money(terms.MonthlyAmount / quantity);
+        subscription.Apply(terms with { MonthlyAmount = QuotePricing.Money(item.UnitPrice * quantity) });
         item.PriceOverridden = true;
-        item.Quantity = 1m;
         await RecalculateAsync(quote, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return await SubscriptionViewAsync(quote, subscription, cancellationToken);
@@ -86,7 +88,7 @@ public sealed partial class QuoteService
             return Invalid("itemId", "Plano de assinatura: funcionalidade não liberada nessa versão do sistema.");
         }
 
-        item.Quantity = 1m;
+        // REC-01g CA 7: a linha do plano aceita quantidade (usuários, unidades): a mensalidade é quantidade × preço unitário.
         if (current is null)
         {
             if (!item.PriceOverridden && item.ItemId is { } plan && await plans.CatalogPriceAsync(plan, ct) is { } price)
@@ -95,12 +97,12 @@ public sealed partial class QuoteService
             }
 
             current = new QuoteSubscription { QuoteId = quote.Id, QuoteItemId = item.Id };
-            current.Apply(SubscriptionTerms.Defaults(item.UnitPrice, await plans.DefaultDueDayAsync(ct)));
+            current.Apply(SubscriptionTerms.Defaults(QuotePricing.Money(item.UnitPrice * item.Quantity), await plans.DefaultDueDayAsync(ct)));
             db.QuoteSubscriptions.Add(current);
         }
 
         item.PriceOverridden = true;
-        current.MonthlyAmount = item.UnitPrice;
+        current.MonthlyAmount = QuotePricing.Money(item.UnitPrice * item.Quantity);
         return null;
     }
 

@@ -33,6 +33,10 @@ public static class OutboundWebhookCatalog
     private const string ConnectionResource = "/api/v1/integration/connection";
     private const string PeriodClosingResource = "/api/v1/integration/period-closings/{0}";
     private const string ReceivableResource = "/api/v1/integration/receivables/{0}";
+    private const string PendingOperationResource = "/api/v1/integration/pending-operations/{0}";
+
+    /// <summary>INT-18 CA 9: o <c>data</c> da recusa e da "não executada": a operação, o título do aplicativo, o resultado e um código (nunca o motivo livre).</summary>
+    private static readonly string[] PendingOperationFields = ["pending_operation_id", "external_id", "result", "reason"];
 
     /// <summary>INT-10 CA 3: o <c>data</c> dos avisos de título; o <c>id</c> é o do título no ERP (o <c>receivable_id</c> dos <c>billing_slip.*</c>).</summary>
     private static readonly string[] ReceivableFields = ["id", "external_id", "number", "status", "amount", "due_date", "paid_on", "party_id"];
@@ -63,6 +67,10 @@ public static class OutboundWebhookCatalog
         Receivable("receivable.settled", "Título pago"),
         Receivable("receivable.overdue", "Título vencido"),
         Receivable("receivable.cancelled", "Título cancelado"),
+        // INT-18 (D12, pendente de confirmação do PO): a operação acima do teto recusada por pessoa ou não executada na aprovação; a aprovada usa os de sempre.
+        new("receivable.operation_rejected", "finance.view", "finance", PendingOperationResource, PendingOperationFields, "Operação do aplicativo recusada", "pending_operation_id"),
+        new("receivable.operation_not_executed", "finance.view", "finance", PendingOperationResource, PendingOperationFields, "Operação do aplicativo não executada",
+            "pending_operation_id"),
         // INT-04 CA 7 (ADR 0053 §5): o ERP avisa "há mensagem"; o Conecta lê o destino na rota protegida pelo mesmo escopo (ATD-06a). Sem telefone,
         // nome ou variáveis no aviso.
         new(WhatsAppMessageRequested, "conecta.send_whatsapp", Modules.ModuleCatalog.ConectaCode, WhatsAppResource, ["id", "template", "not_after"], "Mensagem de WhatsApp pedida"),

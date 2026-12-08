@@ -62,6 +62,7 @@ public static class CommercialInfrastructure
         services.TryAddScoped<QuoteApprovalService>();
         services.TryAddScoped<ContractService>();
         services.TryAddScoped<PartnerContractService>(); // INT-07b
+        services.TryAddScoped<SubscriptionUsageService>(); // REC-01g
         services.TryAddScoped<ContractResultService>();
         services.TryAddScoped<ProjectService>();
         // COM-09: edição direta do custo orçado, com motivo e trilha.

@@ -11,8 +11,16 @@ Definir o que precisa ser informado em cada obra para o configurador calcular os
 
 ## Como usar
 - Só o **rascunho** pode ser editado. Numa revisão liberada, use **Revisar** para abrir um novo rascunho com o mesmo conteúdo.
-- **Nova pergunta**: informe o rótulo, o tipo (número inteiro, número decimal, opção ou sim/não), a unidade, se é obrigatória e o limite mínimo e máximo.
-- No tipo **opção**, cada opção tem um valor e um rótulo. O valor não aceita aspas nem quebra de linha.
+- **Nova pergunta**: preencha os campos na ordem da tela.
+  - **Rótulo**: o nome da pergunta, como quem responde vai ler (ex.: Altura do curso).
+  - **Tipo**: número inteiro, número decimal, opção ou sim/não. Depois de liberada a revisão, o tipo não muda.
+  - **Unidade**: mm, m, kg... aparece ao lado da resposta. **Mínimo** e **Máximo** (só em número) limitam o que pode ser digitado.
+  - **Valor inicial**: já vem preenchido na obra; quem responde só muda se precisar. No tipo opção, adicione as opções primeiro e depois escolha aqui a que já vem marcada.
+  - **Grupo**: agrupa perguntas parecidas na lista (ex.: Poço, Cabine).
+  - **Quem responde**: Comercial ou Engenharia.
+  - **Texto de ajuda**: aparece para quem responde, embaixo da pergunta. Diga o que medir ou escolher e de onde vem o dado. Ex.: "Distância entre o piso da primeira e o da última parada, em metros."
+  - **Opções** (tipo opção): cada linha tem o **Valor**, um código curto usado nas regras (minúsculas, sem espaço, sem aspas), e o **Texto que aparece**, o que o vendedor vê. Exemplo, pergunta **Potência**: valor `7_5` com texto "7,5 HP", valor `10` com texto "10 HP", valor `15` com texto "15 HP". As regras usam `7_5`; o vendedor vê "7,5 HP".
+  - **Avançado > Chave**: o nome da pergunta dentro das fórmulas. É gerada sozinha a partir do rótulo; só mude se precisar.
 - **Quem responde** diz se a resposta vem do Comercial ou da Engenharia.
 - **Conferir na Qualidade** faz da pergunta um item do checklist da etapa de qualidade das obras ("Rótulo: valor unidade"), sob **Conforme contrato**. Só entra se **Aparece na especificação** também estiver marcado; vale para as obras criadas depois que o memorial for validado.
 - **Muda o que foi vendido** marca a pergunta cuja resposta faz parte do que o cliente comprou (medida, acabamento, opção). Depois do contrato, se essa resposta mudar numa revisão do memorial, o sistema avisa o Comercial para pedir aditivo; o contrato não muda sozinho.

@@ -42,7 +42,7 @@ public partial class QuoteTests
     private static async Task<JsonElement> AddPlanAsync(HttpClient owner, Guid quoteId, Guid planItem, JsonElement quote, decimal price = 450m)
     {
         var added = await owner.PostAsJsonAsync($"{Base}/{quoteId}/items",
-            new { kind = "Service", itemId = planItem, description = "Manutenção mensal", quantity = 3m, unitPrice = (decimal?)price, resetPrice = false, version = Version(quote) });
+            new { kind = "Service", itemId = planItem, description = "Manutenção mensal", quantity = 1m, unitPrice = (decimal?)price, resetPrice = false, version = Version(quote) });
         added.StatusCode.Should().Be(HttpStatusCode.OK, await added.Content.ReadAsStringAsync());
         return await JsonAsync(added);
     }

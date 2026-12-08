@@ -59,6 +59,32 @@ public sealed class PartnerAccountSettings : Entity, IAuditable
     /// </summary>
     public int? MissingBatchBusinessDays { get; set; }
 
+    /// <summary>
+    /// Teto de baixas automáticas do aplicativo (INT-18 CA 1 e 6): ligado por padrão (falha fechada). Desligado, as baixas passam direto como antes; o cancelamento
+    /// acima da alçada continua aguardando aprovação (CA 3).
+    /// </summary>
+    public bool LimitEnabled { get; set; } = true;
+
+    /// <summary>Baixas por dia (dia de São Paulo); null = o teto ainda não nasceu (vale o padrão do tenant, D8).</summary>
+    public int? LimitDailyCount { get; set; }
+
+    /// <summary>Valor total por dia; null = o padrão do tenant.</summary>
+    public decimal? LimitDailyAmount { get; set; }
+
+    /// <summary>Valor máximo de uma baixa; null = o padrão do tenant.</summary>
+    public decimal? LimitSingleAmount { get; set; }
+
+    /// <summary>
+    /// Aplicativo já conectado antes da INT-18 (CA 31): o teto só vale a partir deste dia (15 dias depois do aviso no CHANGELOG); null = vale já. Ao nascer, o teto
+    /// desses aplicativos é o maior entre o padrão do tenant e 2 × p95 do histórico.
+    /// </summary>
+    public DateOnly? LimitStartsOn { get; set; }
+
+    /// <summary>Última alteração do teto por pessoa.</summary>
+    public DateTimeOffset? LimitChangedAt { get; set; }
+
+    public Guid? LimitChangedBy { get; set; }
+
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
