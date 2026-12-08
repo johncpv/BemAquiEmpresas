@@ -13,4 +13,5 @@ export interface PartnerSubscriptionView {
   startsOn: string | null;
   status: string;
   items: PartnerSubscriptionItemView[];
+  billingByErp: boolean;
 }

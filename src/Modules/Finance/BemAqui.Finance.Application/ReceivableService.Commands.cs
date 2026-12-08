@@ -87,7 +87,8 @@ public sealed partial class ReceivableService
         }
 
         // INT-08a CA 5: o título do aplicativo muda valor, conta, centro e projeto só pelo aplicativo (e o DRE lê as partes do mapa); aqui, só a descrição.
-        if (receivable.Origin == DocumentOrigin.PartnerApp)
+        var traits = ReceivableOriginTraits.For(receivable.Origin);
+        if (traits.ManualEdit == ManualEditRule.ByPartnerApp)
         {
             if (input.Amount != receivable.Amount || input.AccountId != receivable.AccountId || input.CostCenterId != receivable.CostCenterId || input.ProjectId != receivable.ProjectId)
             {
@@ -118,7 +119,7 @@ public sealed partial class ReceivableService
 
         if (input.Amount != receivable.Amount)
         {
-            if (receivable.Origin == DocumentOrigin.Contract)
+            if (traits.ManualEdit == ManualEditRule.AmountByContract)
             {
                 return ContractProtected(receivable);
             }
@@ -165,7 +166,7 @@ public sealed partial class ReceivableService
             return Error.Conflict("receivable_not_open", "Só o vencimento de título em aberto, sem baixa, muda.");
         }
 
-        if (receivable.Origin == DocumentOrigin.PartnerApp)
+        if (!ReceivableOriginTraits.For(receivable.Origin).ManualDueDateChange)
         {
             return PartnerAppProtected();
         }
@@ -208,16 +209,12 @@ public sealed partial class ReceivableService
             return stale;
         }
 
-        // VND-01: o recebível de venda nasce e muda pelas vendas; cancelá-lo à mão deixaria o dia diferente das vendas.
-        if (receivable.IsFromSales)
+        // VND-01: o recebível de venda nasce e muda pelas vendas; cancelá-lo à mão deixaria o dia diferente das vendas. VND-02a: o título do pedido de venda é
+        // cancelado pelo pedido (o boleto e a reserva vão juntos). Código e mensagem vêm da tabela de características (MKT-00l0).
+        var traits = ReceivableOriginTraits.For(receivable.Origin);
+        if (traits.ManualCancel is { Rule: ManualCancelRule.Refused } refused)
         {
-            return Error.Conflict("receivable_from_sales", "Este recebível vem das vendas: para tirá-lo, cancele a venda.");
-        }
-
-        // VND-02a: o título do pedido de venda é cancelado pelo pedido (o boleto e a reserva vão juntos).
-        if (receivable.Origin == DocumentOrigin.SalesOrder)
-        {
-            return Error.Conflict("receivable_from_sales_order", "Este título é a cobrança de um pedido de venda: cancele pelo pedido.");
+            return Error.Conflict(refused.Code!, refused.Message!);
         }
 
         if (receivable.Status == ReceivableStatus.Cancelled)
@@ -231,7 +228,7 @@ public sealed partial class ReceivableService
         }
 
         var originCancelled = false;
-        if (receivable.Origin == DocumentOrigin.Contract)
+        if (traits.ManualCancel.Rule == ManualCancelRule.WhenSourceCancelled)
         {
             originCancelled = receivable.OriginId is { } contractId && await IsContractCancelledAsync(contractId, cancellationToken);
             if (!originCancelled)
@@ -247,7 +244,7 @@ public sealed partial class ReceivableService
 
         var limits = await parameters.LimitsAsync(cancellationToken);
         // Título de implantação, com a implantação aberta, cancela sem o limite (FIN-00 CA 8).
-        var openingFree = receivable.Origin == DocumentOrigin.Opening && !await db.OpeningSetups.AnyAsync(s => s.CompletedAt != null, cancellationToken);
+        var openingFree = traits.OpeningBalance && !await db.OpeningSetups.AnyAsync(s => s.CompletedAt != null, cancellationToken);
         if (!openingFree && receivable.Balance > limits.CancelApprovalAmount && !await permissions.HasPermissionAsync("finance", "approve", cancellationToken))
         {
             return Error.Forbidden("cancel_requires_approval", $"Saldo acima de {Money(limits.CancelApprovalAmount)}: só quem aprova em Caixa e pagamentos pode cancelar.");

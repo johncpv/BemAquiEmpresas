@@ -106,6 +106,7 @@ public static class PartnerAppChecklist
             new(PartnerEvidenceCodes.ReceivableSent, "Enviar um título (PUT /receivables)", FinanceWrite),
             new(PartnerEvidenceCodes.ReceivableAltered, "Alterar um título já enviado", FinanceWrite),
             new(PartnerEvidenceCodes.ReceivableCancelled, "Cancelar um título (POST /receivables/{externalId}/cancel)", FinanceEdit),
+            new(PartnerEvidenceCodes.ReceivablePendingApproval, "Tratar uma baixa acima do teto (202 pending_approval; reler em GET /pending-operations/{id})", FinanceEdit),
         ]),
         new("5", "Enviou lote de liquidação, reenviou um corrigido e usou ajuste", "Sistema", PartnerChecklistKind.Automatic,
         [

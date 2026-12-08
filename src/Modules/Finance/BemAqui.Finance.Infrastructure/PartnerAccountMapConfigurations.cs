@@ -38,6 +38,8 @@ internal sealed class PartnerAccountSettingsConfiguration : IEntityTypeConfigura
         b.ToTable("partner_account_settings", FinanceSchema.Name);
         b.Property(e => e.ClientId).HasMaxLength(40);
         b.HasIndex(e => e.ClientId).IsUnique().HasDatabaseName("ix_partner_account_settings_client");
+        b.Property(e => e.LimitDailyAmount).HasPrecision(18, 2); // INT-18
+        b.Property(e => e.LimitSingleAmount).HasPrecision(18, 2);
     }
 }
 

@@ -175,9 +175,9 @@ public sealed partial class SalesOrderService
     }
 
     /// <summary>
-    /// "Cancelar pedido" (CA 25, <c>sales.edit</c>) no rascunho, aberto ou aguardando pagamento: libera a reserva e cancela título e boleto. No pago (CA 26,
-    /// <c>sales.approve</c> e "Já devolvi o valor ao cliente"): estorna a venda (<c>SaleCancelled</c> devolve o estoque) e, pago por boleto, registra a
-    /// devolução contra o título.
+    /// "Cancelar pedido" (CA 25, <c>sales.edit</c>) no rascunho, aberto ou aguardando pagamento: libera a reserva e cancela título e boleto. Pago em diante
+    /// (pago ou separado, VND-02a CA 26 e VND-02b-1 CA 10 e 11: <c>sales.approve</c> e "Já devolvi o valor ao cliente"; aplicativo nunca): estorna a venda
+    /// (<c>SaleCancelled</c> devolve o estoque) e, pago por boleto, registra a devolução contra o título. Enviado ou entregue: 409, é devolução.
     /// </summary>
     public async Task<Result<SalesOrderDetail>> CancelAsync(Guid id, SalesOrderCancelInput input, SalesOrderActor actor, CancellationToken cancellationToken = default)
     {
@@ -196,7 +196,12 @@ public sealed partial class SalesOrderService
         }
 
         var order = loaded.Value;
-        var paid = order.Status == SalesOrderStatus.Paid;
+        if (SalesOrderRules.AlreadyShipped(order.Status))
+        {
+            return Error.Conflict(TransitionCode, SalesOrderRules.AlreadyShippedMessage);
+        }
+
+        var paid = SalesOrderRules.CancelsWithRefund(order.Status);
         var action = paid ? SalesOrderAction.CancelPaid : SalesOrderAction.Cancel;
         if (!SalesOrderRules.Can(order.Status, action))
         {
@@ -216,20 +221,39 @@ public sealed partial class SalesOrderService
             }
         }
 
-        return await InTransactionAsync(order.Id, async () =>
+        return await CancelCoreAsync(order, reason, input.Version, actor, null, cancellationToken);
+    }
+
+    /// <summary>
+    /// O cancelamento em si (pessoa, aplicativo ou o caminho de sistema do canal, <see cref="CancelFromChannelAsync"/>), já autorizado por quem chama:
+    /// trava, relê e confere a versão; pago em diante, estorna a venda (pelo caminho interno: a rota da venda recusa venda de pedido, CA 13).
+    /// </summary>
+    private async Task<Result<SalesOrderDetail>> CancelCoreAsync(SalesOrder order, string reason, uint version, SalesOrderActor actor, string? label, CancellationToken cancellationToken) =>
+        await InTransactionAsync(order.Id, async () =>
         {
             // A trava do pedido já foi tomada por InTransactionAsync. Se a baixa ganhou a corrida, relê o pedido e recusa com 409 antes de mexer em reserva e título.
             await db.Entry(order).ReloadAsync(cancellationToken);
-            if (order.Version != input.Version)
+            if (order.Version != version)
             {
                 return Stale();
+            }
+
+            if (SalesOrderRules.AlreadyShipped(order.Status))
+            {
+                return Error.Conflict(TransitionCode, SalesOrderRules.AlreadyShippedMessage);
+            }
+
+            var paid = SalesOrderRules.CancelsWithRefund(order.Status);
+            if (!SalesOrderRules.Can(order.Status, paid ? SalesOrderAction.CancelPaid : SalesOrderAction.Cancel))
+            {
+                return InvalidTransition(order, SalesOrderAction.Cancel);
             }
 
             var now = clock.GetUtcNow();
             var from = order.Status;
             if (paid)
             {
-                var cancelled = await sales.CancelAsync(new SaleCancellationRequest(order.SaleId!.Value, reason, CapturedRefundedOutside: true), cancellationToken);
+                var cancelled = await sales.CancelFromOrderAsync(new SaleCancellationRequest(order.SaleId!.Value, reason, CapturedRefundedOutside: true), cancellationToken);
                 if (cancelled.IsFailure)
                 {
                     return cancelled.Error!;
@@ -251,12 +275,11 @@ public sealed partial class SalesOrderService
 
             await reservations.ReleaseAsync(SalesOrderRules.SourceType, order.Id, "Pedido " + order.Number + " cancelado", cancellationToken);
             order.Cancel(reason, now);
-            Record(order, from, paid ? "cancel_paid" : "cancel", actor, reason, now);
+            Record(order, from, paid ? "cancel_paid" : "cancel", actor, reason, now, label);
             events.Publish(new OrderCancelled(order.Id, order.Number, order.Origin, order.SourceAppId, order.ExternalId, order.Status, order.Total, now));
             await db.SaveChangesAsync(cancellationToken);
             return Result.Success(order.Id);
         }, cancellationToken);
-    }
 
     /// <summary>"Reabrir pedido" do pago depois de cancelado (CA 19, <c>sales.approve</c>): reserva de novo (sem saldo, recusa) e vira venda pelo boleto pago.</summary>
     public async Task<Result<SalesOrderDetail>> ReopenAsync(Guid id, SalesOrderVersionInput input, SalesOrderActor actor, CancellationToken cancellationToken = default)

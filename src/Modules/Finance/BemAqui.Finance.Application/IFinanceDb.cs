@@ -91,6 +91,15 @@ public interface IFinanceDb
 
     DbSet<PartnerReceivableOverdueNotice> PartnerReceivableOverdueNotices { get; }
 
+    /// <summary>INT-18: consumo do teto de baixas automáticas por aplicativo e dia de São Paulo.</summary>
+    DbSet<PartnerLimitUsage> PartnerLimitUsage { get; }
+
+    /// <summary>INT-18: operações do aplicativo aguardando aprovação.</summary>
+    DbSet<PartnerPendingOperation> PartnerPendingOperations { get; }
+
+    /// <summary>INT-18: alterações do teto por pessoa (segregação D13).</summary>
+    DbSet<PartnerLimitChange> PartnerLimitChanges { get; }
+
     DbSet<BankIntegration> BankIntegrations { get; }
 
     /// <summary>Banco simulado da empresa de teste (INT-12b CA 2): vazia em empresa real.</summary>
@@ -126,6 +135,9 @@ public interface IFinanceDb
 
     /// <summary>Cobranças das competências das assinaturas (REC-01b).</summary>
     DbSet<SubscriptionInvoice> SubscriptionInvoices { get; }
+
+    /// <summary>REC-01g: linhas do título da assinatura por uso (uma por item).</summary>
+    DbSet<SubscriptionInvoiceLine> SubscriptionInvoiceLines { get; }
 
     /// <summary>Para trocar a conta padrão em dois passos numa transação (o índice único parcial é checado a cada comando).</summary>
     DatabaseFacade Database { get; }

@@ -16,6 +16,9 @@ public sealed record SettledParcel(Guid PartyId, decimal Amount, DateOnly DueDat
 /// </summary>
 public sealed class PaymentStatsService(IFinanceDb db, TimeProvider clock) : ICustomerPaymentStats
 {
+    /// <summary>Origens que entram na pontualidade e no faturado (MKT-00l0): fora só a implantação.</summary>
+    private static readonly DocumentOrigin[] Punctual = ReceivableOriginTraits.OriginsWhere(t => t.InPunctuality);
+
     public static (decimal AvgDelay, decimal PctLate) Compute(IEnumerable<SettledParcel> parcels)
     {
         var list = parcels.ToList();
@@ -37,7 +40,7 @@ public sealed class PaymentStatsService(IFinanceDb db, TimeProvider clock) : ICu
         var (avg, late) = Compute(mine);
         var (tenantAvg, _) = Compute(await SettledAsync(null, cancellationToken));
         var since = today.AddMonths(-12);
-        var invoiced = await db.Receivables.AsNoTracking().Where(r => r.PartyId == partyId && r.Status != ReceivableStatus.Cancelled && r.Origin != DocumentOrigin.Opening && r.IssueDate >= since)
+        var invoiced = await db.Receivables.AsNoTracking().Where(r => r.PartyId == partyId && r.Status != ReceivableStatus.Cancelled && Punctual.Contains(r.Origin) && r.IssueDate >= since)
             .SumAsync(r => r.Amount, cancellationToken);
         var open = await db.Receivables.AsNoTracking().Where(r => r.PartyId == partyId && (r.Status == ReceivableStatus.Open || r.Status == ReceivableStatus.PartiallyPaid))
             .Select(r => new { Balance = r.Amount - r.PaidAmount, r.DueDate }).ToListAsync(cancellationToken);
@@ -71,7 +74,7 @@ public sealed class PaymentStatsService(IFinanceDb db, TimeProvider clock) : ICu
                 .Select(g => new
                 {
                     g.Key,
-                    Invoiced = g.Sum(r => r.Origin != DocumentOrigin.Opening && r.IssueDate >= since ? r.Amount : 0),
+                    Invoiced = g.Sum(r => Punctual.Contains(r.Origin) && r.IssueDate >= since ? r.Amount : 0),
                     Overdue = g.Sum(r => (r.Status == ReceivableStatus.Open || r.Status == ReceivableStatus.PartiallyPaid) && r.DueDate < limit ? r.Amount - r.PaidAmount : 0),
                 })
                 .ToListAsync(cancellationToken))
@@ -89,7 +92,7 @@ public sealed class PaymentStatsService(IFinanceDb db, TimeProvider clock) : ICu
     private async Task<List<SettledParcel>> SettledAsync(IReadOnlyCollection<Guid>? partyIds, CancellationToken ct)
     {
         var since = BusinessTime.Today(clock).AddMonths(-12);
-        var paid = db.Receivables.AsNoTracking().Where(r => r.Status == ReceivableStatus.Paid && r.Origin != DocumentOrigin.Opening && r.DueDate != null);
+        var paid = db.Receivables.AsNoTracking().Where(r => r.Status == ReceivableStatus.Paid && Punctual.Contains(r.Origin) && r.DueDate != null);
         if (partyIds is not null)
         {
             paid = paid.Where(r => partyIds.Contains(r.PartyId));

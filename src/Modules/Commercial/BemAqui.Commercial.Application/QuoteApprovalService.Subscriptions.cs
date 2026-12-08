@@ -60,9 +60,26 @@ public sealed partial class QuoteApprovalService
     {
         var today = BusinessTime.Today(clock);
         var created = new List<ContractSubscription>();
-        foreach (var (subscription, name, _, itemId) in await PlansAsync(contract.QuoteId!.Value, ct))
+        var plans = await PlansAsync(contract.QuoteId!.Value, ct);
+        var lineIds = plans.Select(p => p.Subscription.QuoteItemId).ToList();
+        var lines = await db.QuoteItems.AsNoTracking().Where(i => lineIds.Contains(i.Id)).Select(i => new { i.Id, i.Quantity, i.UnitPrice }).ToDictionaryAsync(i => i.Id, ct);
+        foreach (var (subscription, name, _, itemId) in plans)
         {
             var row = ContractSubscription.From(contract.Id, contract.PartyId, itemId, subscription.QuoteItemId, name, subscription.Terms, now);
+            // REC-01g CA 1: a assinatura nasce com um item na quantidade e no preço da linha; sem quantidade (linha antiga), 1 × a mensalidade.
+            var line = lines.GetValueOrDefault(subscription.QuoteItemId);
+            var quantity = line is { Quantity: > 0 } ? line.Quantity : 1m;
+            var unitPrice = line is not null && QuotePricing.Money(line.UnitPrice * quantity) == subscription.MonthlyAmount ? line.UnitPrice : subscription.MonthlyAmount;
+            if (unitPrice == subscription.MonthlyAmount)
+            {
+                quantity = 1m;
+            }
+
+            db.SubscriptionItems.Add(new SubscriptionItem
+            {
+                SubscriptionId = row.Id, ItemId = itemId, Description = name.Length > SubscriptionItem.MaxDescriptionLength ? name[..SubscriptionItem.MaxDescriptionLength] : name,
+                UnitPrice = unitPrice, Quantity = quantity, Position = 1, CreatedAt = now,
+            });
             var startsOn = row.StartMode switch
             {
                 SubscriptionStartMode.Approval => today,

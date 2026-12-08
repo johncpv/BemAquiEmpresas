@@ -27,11 +27,11 @@ public class PartnerChecklistUnitTests
         var four = Item(partial, "4");
         four.State.Should().Be("Pending");
         four.Evidence.Should().HaveCount(2);
-        four.Missing.Should().HaveCount(3, "contrato, alteração e cancelamento");
+        four.Missing.Should().HaveCount(4, "contrato, alteração, cancelamento e baixa acima do teto");
 
         var full = PartnerAppChecklist.Evaluate(PartnerAppStatus.Certifying, scopes, hasWebhook: true,
             [Fact(PartnerEvidenceCodes.PartySent), Fact(PartnerEvidenceCodes.ContractSent), Fact(PartnerEvidenceCodes.ReceivableSent),
-                Fact(PartnerEvidenceCodes.ReceivableAltered), Fact(PartnerEvidenceCodes.ReceivableCancelled, 2)], NoMarks, Now);
+                Fact(PartnerEvidenceCodes.ReceivableAltered), Fact(PartnerEvidenceCodes.ReceivableCancelled, 2), Fact(PartnerEvidenceCodes.ReceivablePendingApproval)], NoMarks, Now);
         Item(full, "4").State.Should().Be("Fulfilled");
         Item(full, "4").Evidence[0].At.Should().Be(Now.AddHours(-1), "a mais recente primeiro");
     }

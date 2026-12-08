@@ -16,16 +16,16 @@ import { Dica } from '@/help/Dica'
 import { formatDate } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
-import { CancelOrderDialog, ChargeDialog, ConfirmOrderDialog, PaymentDialog, RefundDialog, ReopenDialog, SaleLink } from './OrderDialogs'
-import { nextStepLabel, ORDER_DICAS, ORIGIN_LABEL, PROBLEMS, statusChip, timelineLabel } from './orders'
+import { CancelOrderDialog, ChargeDialog, ConfirmOrderDialog, DeliverDialog, PaymentDialog, PickDialog, PickingList, RefundDialog, ReopenDialog, SaleLink, ShipDialog } from './OrderDialogs'
+import { cancelsWithRefund, fulfillmentAction, ORDER_DICAS, ORIGIN_LABEL, PROBLEMS, SHIPPING_METHOD, statusChip, timelineLabel } from './orders'
 import { SalesOrderTermsTab } from '@/components/terms/DocumentTermsTabs'
 
-const STAGES = ['Rascunho', 'Aberto', 'Aguardando pagamento', 'Pago']
-const STAGE_INDEX: Record<string, number> = { Draft: 0, Open: 1, AwaitingPayment: 2, Paid: 3, Cancelled: 0 }
+const STAGES = ['Rascunho', 'Aberto', 'Aguardando pagamento', 'Pago', 'Separado', 'Enviado', 'Entregue']
+const STAGE_INDEX: Record<string, number> = { Draft: 0, Open: 1, AwaitingPayment: 2, Paid: 3, Picked: 4, Shipped: 5, Delivered: 6, Cancelled: 0 }
 const qty = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 4 })
 const dateTime = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 
-type DialogName = 'confirm' | 'charge' | 'pay' | 'cancel' | 'reopen' | 'refund' | null
+type DialogName = 'confirm' | 'charge' | 'pay' | 'cancel' | 'reopen' | 'refund' | 'pick' | 'ship' | 'deliver' | 'counter' | null
 
 function Items({ order }: { order: SalesOrderDetail }) {
   return (
@@ -107,6 +107,38 @@ function Charge({ order }: { order: SalesOrderDetail }) {
   )
 }
 
+/**
+ * Aba Entrega (VND-02b-1): forma, rastreio, datas e o motivo de seguir sem nota. Vazio (pago e não separado): "Nada separado ainda." com "Separar";
+ * bloqueado por falta, o motivo e o que fazer.
+ */
+export function Delivery({ order, canEdit, onPick }: { order: SalesOrderDetail; canEdit: boolean; onPick: () => void }) {
+  const f = order.fulfillment
+  if (!f?.pickedAt) {
+    if (order.status !== 'Paid') return <p className="text-sm text-muted-foreground">A entrega começa depois do pagamento: o pedido pago é separado, enviado e entregue.</p>
+    return (
+      <div className="space-y-3 rounded-md border border-border bg-card p-4 text-sm">
+        <p className="font-semibold">Nada separado ainda. Separe o pedido para começar.</p>
+        {f?.pickBlockedReason ? <p role="alert" className="text-crit-ink">{f.pickBlockedReason}</p> : null}
+        {canEdit ? <button type="button" onClick={onPick} className="min-h-11 rounded-md bg-primary px-3 font-semibold text-primary-foreground">Separar</button> : null}
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-3 text-sm">
+      <dl className="grid gap-2 rounded-md border border-border bg-card p-3 sm:grid-cols-2">
+        <div><dt className="text-muted-foreground">Forma</dt><dd>{f.shippingMethod ? SHIPPING_METHOD[f.shippingMethod] ?? f.shippingMethod : 'Ainda não informada'}</dd></div>
+        <div><dt className="text-muted-foreground">Código de rastreio<Dica nome="Código de rastreio" texto={ORDER_DICAS.rastreio} /></dt><dd className="break-all font-mono">{f.trackingCode ?? '—'}</dd></div>
+        <div><dt className="text-muted-foreground">Separado em</dt><dd className="tabular-nums">{dateTime(f.pickedAt)}</dd></div>
+        <div><dt className="text-muted-foreground">Enviado em</dt><dd className="tabular-nums">{f.shippedAt ? dateTime(f.shippedAt) : '—'}</dd></div>
+        <div><dt className="text-muted-foreground">Entregue em</dt><dd className="tabular-nums">{f.deliveredAt ? dateTime(f.deliveredAt) : '—'}</dd></div>
+        {f.withoutInvoiceReason ? <div><dt className="text-muted-foreground">Motivo de seguir sem nota</dt><dd>{f.withoutInvoiceReason}</dd></div> : null}
+      </dl>
+      <PickingList order={order} />
+    </div>
+  )
+}
+
 function Timeline({ order }: { order: SalesOrderDetail }) {
   return (
     <ol className="space-y-2" aria-label="Linha do tempo do pedido">
@@ -125,8 +157,8 @@ function Timeline({ order }: { order: SalesOrderDetail }) {
 }
 
 /**
- * Pedido de venda (VND-02a): cabeçalho com o indicador de etapa e o próximo passo em destaque (a 400 px, fixo no rodapé), faixa de problema com a ação,
- * abas Itens, Cobrança, Linha do tempo e Trilha; link para a venda depois de pago. 404 "Pedido não encontrado." e conflito com "Recarregar".
+ * Pedido de venda (VND-02a e VND-02b-1): cabeçalho com o indicador de etapa e o próximo passo em destaque (a 400 px, fixo no rodapé: Confirmar, Cobrar,
+ * Registrar pagamento, Separar, Informar envio, Confirmar entrega), faixa de problema com a ação, abas Itens, Cobrança, Entrega, Linha do tempo e Trilha; link para a venda depois de pago. 404 "Pedido não encontrado." e conflito com "Recarregar".
  */
 export function OrderPage() {
   const { id } = useParams({ strict: false }) as { id: string }
@@ -158,10 +190,12 @@ export function OrderPage() {
   }
 
   const chip = statusChip(o.status)
-  const primary = o.status === 'Draft' && canCreate ? { verb: 'Confirmar pedido', dialog: 'confirm' as const }
-    : o.status === 'Open' && canEdit ? { verb: 'Gerar cobrança', dialog: 'charge' as const }
-      : (o.status === 'Open' || o.status === 'AwaitingPayment') && canApprove ? { verb: 'Registrar pagamento', dialog: 'pay' as const } : null
-  const canCancel = (o.status === 'Paid' ? canApprove : canEdit) && o.status !== 'Cancelled'
+  const fulfillment = canEdit ? fulfillmentAction(o.status) : null
+  const primary: { verb: string; dialog: Exclude<DialogName, null> } | null = o.status === 'Draft' && canCreate ? { verb: 'Confirmar pedido', dialog: 'confirm' }
+    : o.status === 'Open' && canEdit ? { verb: 'Gerar cobrança', dialog: 'charge' }
+      : (o.status === 'Open' || o.status === 'AwaitingPayment') && canApprove ? { verb: 'Registrar pagamento', dialog: 'pay' } : fulfillment
+  const refund = cancelsWithRefund(o.status)
+  const canCancel = (refund ? canApprove : canEdit) && !['Cancelled', 'Shipped', 'Delivered'].includes(o.status)
   const props = { order: o, onDone: done, onOpenChange: (open: boolean) => { if (!open) setDialog(null) } }
 
   return (
@@ -178,7 +212,7 @@ export function OrderPage() {
         {o.cancelReason ? <div className="sm:col-span-4"><StatusChip tone="neutral">Cancelado</StatusChip> {o.cancelReason}</div> : null}
       </section>
       {o.problems.filter((p) => p !== 'BelowMinimum').map((p) => (
-        <div key={p} role="status" className={p === 'PaidAfterCancel' || p === 'ReservationShort' ? 'mb-3 rounded-md border border-crit-soft bg-crit-soft px-3 py-2 text-sm text-crit-ink' : 'mb-3 rounded-md border border-warn-soft bg-warn-soft px-3 py-2 text-sm text-warn-ink'}>
+        <div key={p} role="status" className={PROBLEMS[p]?.tone === 'crit' ? 'mb-3 rounded-md border border-crit-soft bg-crit-soft px-3 py-2 text-sm text-crit-ink' : 'mb-3 rounded-md border border-warn-soft bg-warn-soft px-3 py-2 text-sm text-warn-ink'}>
           <b>{PROBLEMS[p]?.label ?? p}.</b> {PROBLEMS[p]?.text}
           {p === 'PaidAfterCancel' ? <Dica nome="Pago depois de cancelado" texto={ORDER_DICAS.pagoDepois} /> : null}
           {p === 'PaidAfterCancel' && canApprove ? (
@@ -199,13 +233,15 @@ export function OrderPage() {
         {primary ? (
           <button type="button" onClick={() => setDialog(primary.dialog)}
             className="fixed inset-x-4 bottom-20 z-20 min-h-12 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground shadow sm:static sm:min-h-11">{primary.verb}</button>
-        ) : o.status !== 'Cancelled' && nextStepLabel(o.nextStep) && o.nextStep === 'Pick' ? <p className="text-sm text-muted-foreground">Pago. A separação chega com a próxima versão dos pedidos.</p> : null}
+        ) : null}
+        {o.status === 'Picked' && canEdit ? <button type="button" onClick={() => setDialog('counter')} className="min-h-11 rounded-md border border-border px-3 text-sm font-semibold">Entregar no balcão</button> : null}
         {o.status === 'Open' && canApprove && primary?.dialog !== 'pay' ? <button type="button" onClick={() => setDialog('pay')} className="min-h-11 rounded-md border border-border px-3 text-sm font-semibold">Registrar pagamento</button> : null}
-        {canCancel ? <button type="button" onClick={() => setDialog('cancel')} className="min-h-11 rounded-md border border-border px-3 text-sm font-semibold text-crit-ink">{o.status === 'Paid' ? 'Cancelar pedido e estornar venda' : 'Cancelar pedido'}</button> : null}
+        {canCancel ? <button type="button" onClick={() => setDialog('cancel')} className="min-h-11 rounded-md border border-border px-3 text-sm font-semibold text-crit-ink">{refund ? 'Cancelar pedido e estornar venda' : 'Cancelar pedido'}</button> : null}
       </div>
       <UrlTabs label="Seções do pedido" fallback="itens" tabs={[
         { id: 'itens', label: 'Itens', content: <Items order={o} /> },
         { id: 'cobranca', label: 'Cobrança', content: <Charge order={o} /> },
+        { id: 'entrega', label: 'Entrega', content: <Delivery order={o} canEdit={canEdit} onPick={() => setDialog('pick')} /> },
         // COM-10b: termos do pedido (editáveis no rascunho; congelados na confirmação).
         { id: 'termos', label: 'Termos', content: <SalesOrderTermsTab orderId={o.id} onSaved={() => client.invalidateQueries({ queryKey: getGetSalesOrderQueryKey(o.id) })} /> },
         { id: 'linha-do-tempo', label: 'Linha do tempo', content: <Timeline order={o} /> },
@@ -217,6 +253,10 @@ export function OrderPage() {
       <CancelOrderDialog {...props} open={dialog === 'cancel'} />
       <ReopenDialog {...props} open={dialog === 'reopen'} />
       <RefundDialog {...props} open={dialog === 'refund'} />
+      <PickDialog {...props} open={dialog === 'pick'} />
+      <ShipDialog {...props} open={dialog === 'ship'} />
+      <DeliverDialog {...props} open={dialog === 'deliver'} atCounter={false} />
+      <DeliverDialog {...props} open={dialog === 'counter'} atCounter />
     </div>
   )
 }

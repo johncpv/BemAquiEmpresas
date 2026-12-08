@@ -223,6 +223,36 @@ public partial class PosTests
         (await NotificationsAsync("Venda " + number)).Should().NotBeEmpty("CA 9: o Proprietário é avisado");
     }
 
+    [Fact]
+    public async Task Cancelamento_do_PDV_de_venda_nascida_de_pedido_vai_para_a_quarentena_e_a_venda_fica()
+    {
+        var (owner, till) = await TillAsync(true, "pos.cancel_sale");
+        using var device = till.Device;
+        var supervisor = await CreateOperationUserAsync(owner, await CashierGroupAsync("pos.cancel_sale"), till.Store, "Gina Gerente");
+        await OkAsync(await PinLoginAsync(device, supervisor, InitialPin, OwnPin));
+        var op = Operator(await PinTokenAsync(device, till.OperatorId, OwnPin), device);
+        var now = DateTimeOffset.UtcNow;
+        var session = Guid.CreateVersion7();
+        var (saleId, sale) = SaleOf(till, session, now);
+        await OkAsync(await PostEventsAsync(device, new
+        {
+            events = new[] { Seal(till, PosEventIngestion.CashKind, OpenCash(till, session, now.AddMinutes(-1)), now.AddMinutes(-1)), Seal(till, PosEventIngestion.SaleKind, sale, now) },
+        }));
+
+        // VND-02b-1 CA 13: a venda nascida de um pedido só se cancela pelo pedido, também no replay do caixa.
+        await WithDbAsync(db => db.Sales.Where(x => x.Id == saleId).ExecuteUpdateAsync(u => u.SetProperty(x => x.SourceType, "SalesOrder")));
+        var total = 2 * till.PriceCents / 100m;
+        var number = (await WithDbAsync(db => db.Sales.AsNoTracking().SingleAsync(x => x.Id == saleId))).Number;
+        var approvalId = (await OkAsync(await op.PostAsJsonAsync(ApprovalsPath, ApprovalBody("CancelSale", supervisor, OwnPin, saleId, total, 0m)))).GetProperty("approvalId").GetGuid();
+        var cancel = Seal(till, PosEventIngestion.CancelKind, new
+        {
+            saleId, number, cashSessionId = session, at = now.AddSeconds(5), operatorId = till.OperatorId, authorizedBy = supervisor, approvalId,
+            reason = "Cliente desistiu", refundConfirmed = false, refundNsu = (string?)null,
+        }, now.AddSeconds(5));
+        Outcomes(await OkAsync(await PostEventsAsync(device, new { events = new[] { cancel } })))[IdOf(cancel)].Should().Be("Quarantined");
+        (await WithDbAsync(db => db.Sales.AsNoTracking().SingleAsync(x => x.Id == saleId))).Status.Should().NotBe(SaleStatus.Cancelled);
+    }
+
     /// <summary>Uma linha nova e a remoção da primeira com a autorização do supervisor (com a aprovação, ou sem ela quando <paramref name="approvalId"/> é nulo).</summary>
     private static List<object> Removal(Till till, Guid sale, Guid firstLine, DateTimeOffset now, Guid supervisor, Guid? approvalId) =>
     [

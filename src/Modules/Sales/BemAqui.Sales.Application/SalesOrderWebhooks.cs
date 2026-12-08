@@ -8,11 +8,12 @@ namespace BemAqui.Sales.Application;
 
 /// <summary>
 /// Tradutor dos eventos do pedido para os avisos públicos <c>sales_order.*</c> (INT-02 CA 7, catálogo v1): só id, número, situação, total e o id do
-/// cliente; nunca nome, documento ou contato. Roda na transação do consumidor (outbox + inbox): reentrega da mesma mensagem não duplica. Os tipos
-/// <c>picked</c>, <c>invoiced</c>, <c>shipped</c> e <c>delivered</c> entram com os eventos da VND-02b.
+/// cliente; nunca nome, documento ou contato. Roda na transação do consumidor (outbox + inbox): reentrega da mesma mensagem não duplica. VND-02b-1:
+/// <c>picked</c>, <c>shipped</c> e <c>delivered</c> (sem rastreio, CA 9 e 14); <c>invoiced</c> entra com a VND-02b-2.
 /// </summary>
 public sealed class SalesOrderWebhooks(ISalesDb db, IOutboundWebhookPublisher publisher)
-    : IIntegrationEventConsumer<OrderCreated>, IIntegrationEventConsumer<OrderConfirmed>, IIntegrationEventConsumer<OrderPaid>, IIntegrationEventConsumer<OrderCancelled>
+    : IIntegrationEventConsumer<OrderCreated>, IIntegrationEventConsumer<OrderConfirmed>, IIntegrationEventConsumer<OrderPaid>, IIntegrationEventConsumer<OrderCancelled>,
+        IIntegrationEventConsumer<OrderPicked>, IIntegrationEventConsumer<OrderShipped>, IIntegrationEventConsumer<OrderDelivered>
 {
     public Task HandleAsync(OrderCreated integrationEvent, CancellationToken cancellationToken)
     {
@@ -36,6 +37,24 @@ public sealed class SalesOrderWebhooks(ISalesDb db, IOutboundWebhookPublisher pu
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         return PublishAsync("sales_order.cancelled", integrationEvent.OrderId, integrationEvent.Number, integrationEvent.Status, integrationEvent.Total, integrationEvent.At, cancellationToken);
+    }
+
+    public Task HandleAsync(OrderPicked integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        return PublishAsync("sales_order.picked", integrationEvent.OrderId, integrationEvent.Number, integrationEvent.Status, integrationEvent.Total, integrationEvent.At, cancellationToken);
+    }
+
+    public Task HandleAsync(OrderShipped integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        return PublishAsync("sales_order.shipped", integrationEvent.OrderId, integrationEvent.Number, integrationEvent.Status, integrationEvent.Total, integrationEvent.At, cancellationToken);
+    }
+
+    public Task HandleAsync(OrderDelivered integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        return PublishAsync("sales_order.delivered", integrationEvent.OrderId, integrationEvent.Number, integrationEvent.Status, integrationEvent.Total, integrationEvent.At, cancellationToken);
     }
 
     private async Task PublishAsync(string type, Guid id, string number, SalesOrderStatus status, decimal total, DateTimeOffset at, CancellationToken cancellationToken)

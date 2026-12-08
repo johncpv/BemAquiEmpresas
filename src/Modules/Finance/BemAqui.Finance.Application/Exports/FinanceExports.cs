@@ -376,7 +376,7 @@ public static class FinanceExports
     {
         ArgumentNullException.ThrowIfNull(r);
         return new ReceivableExportRow(r.Number, r.PartyName, r.ProjectNumber, r.Description, r.IssueDate, (object?)r.DueDate ?? Awaits(r), r.Amount, r.PaidAmount, r.Balance,
-            ReceivableSituation(r), SlipLabel(r.BillingSlipStatus), YesNo(r.Origin == BemAqui.SharedKernel.DocumentOrigin.Opening), false);
+            ReceivableSituation(r), SlipLabel(r.BillingSlipStatus), YesNo(ReceivableOriginTraits.For(r.Origin).OpeningBalance), false);
     }
 
     /// <summary>Os títulos do filtro e as linhas "Em aberto" e "Vencido", iguais ao rodapé da tela.</summary>

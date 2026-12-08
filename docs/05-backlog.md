@@ -780,7 +780,7 @@ Decisões do PO de 26/11/2026 ([ADR 0052](adr/0052-integracoes-conecta-e-marketp
 
 **F1 — Base no ERP**
 - **VND-02a [x] Pedido de venda (núcleo): rascunho, reserva, cobrança Pix/boleto do Inter, pagamento e conversão em venda (G−)** — ordem 1 ([story](stories/VND-02a-pedido-de-venda-nucleo.md))
-- **VND-02b-1 [ ] Pedido de venda: separação, envio e entrega, sem fiscal (M)** — ordem 1b-1 ([story](stories/VND-02b-1-pedido-separacao-envio-entrega.md); pré-requisito do M2 de marketplaces)
+- **VND-02b-1 [x] Pedido de venda: separação, envio e entrega, sem fiscal (M)** — ordem 1b-1 ([story](stories/VND-02b-1-pedido-separacao-envio-entrega.md); pré-requisito do M2 de marketplaces)
 - **VND-02b-2 [ ] Pedido de venda: nota da venda (NF-e), "Emitir nota", nota informada por fora, "Enviar sem nota" e frete (M)** — ordem 1b-2, depois da VND-02b-1 ([story](stories/VND-02b-2-pedido-nota-fiscal.md); absorve a antiga VND-02b-3, frete; índice em [VND-02b](stories/VND-02b-pedido-separacao-nota-envio.md))
 - **INT-01 [x] Aplicativos conectados: OAuth 2.0 com PKCE, escopos `modulo.acao`, consentimento com 2FA, revogação e auditoria (M)** — ordem 2 ([story](stories/INT-01-aplicativos-conectados.md), [ADR 0053](adr/0053-aplicativos-conectados.md))
 - **INT-02 [x] Avisos de saída (webhooks): inscrição na conexão, assinatura HMAC, nova tentativa e registro de entregas (M)** — ordem 3
@@ -788,18 +788,18 @@ Decisões do PO de 26/11/2026 ([ADR 0052](adr/0052-integracoes-conecta-e-marketp
 
 **F2 — Conecta** (repositório do Conecta e ERP). Revisada em 27/11/2026 (arquitetura, segurança, UX) com as decisões do PO: prova de identidade por código, pareamento, pedido do aplicativo + empresa, SAIR por categoria e VOLTAR geral (revisto em 28/11/2026). Ordem: INT-04 → ATD-01 → ATD-02 → ATD-03a → ATD-07 → ATD-05a (a ATD-07 não depende do ERP e pode começar já, em paralelo com a ATD-01); em paralelo, o ERP da ATD-03b e a ATD-06a; ATD-04 depois da ATD-03a; depois ATD-05b, ATD-06b e o fechamento ATD-99.
 - **INT-04 [x] Ajustes da base para o Conecta: avisos, segredo, dono do pedido, escopos novos, pareamento e prova de identidade (M)** — ordem 0, ERP ([story](stories/INT-04-ajustes-avisos-e-conexao.md))
-- **ATD-01 [ ] Conectar com um clique (começa no ERP), credencial cifrada e recebimento de eventos (M)** — ordem 1 ([story](stories/ATD-01-conectar-conecta-ao-erp.md))
-- **ATD-02 [ ] Painel do cliente na conversa: pedidos, cobranças, notas e 2ª via (M)** — ordem 2 ([story](stories/ATD-02-painel-do-cliente-na-conversa.md); nota do pedido com a VND-02b-2)
-- **ATD-03a [ ] Criar pedido e mandar a cobrança pelo atendente (M)** — ordem 3 ([story](stories/ATD-03a-pedido-e-cobranca-pelo-atendente.md))
-- **ATD-07 [ ] Opt-out e bloqueios unificados no Conecta: registro único, porta única, SAIR por categoria, janela por tela e telas (G)** — ordem 3b, antes da ATD-05a; funciona sem o ERP ([story](stories/ATD-07-opt-out-e-bloqueios-unificados-no-conecta.md))
-- **ATD-05a [ ] Avisos automáticos ao cliente e consentimento (M)** — ordem 5, depois da ATD-07 ([story](stories/ATD-05a-avisos-ao-cliente-consentimento-e-sair.md); separado, enviado e entregue com a VND-02b-1; nota com a VND-02b-2)
-- **ATD-03b [ ] Pedido de orçamento para fábrica pelo Conecta (M)** — ERP em paralelo depois da INT-04; Conecta depois da ATD-03a ([story](stories/ATD-03b-pedido-de-orcamento-fabrica.md))
-- **ATD-06a [ ] WhatsApp do ERP pelo Conecta: lado do BemAqui Empresas, fecha o P-29 (M)** — em paralelo depois da INT-04 ([story](stories/ATD-06a-whatsapp-do-erp-pelo-conecta-erp.md))
-- **ATD-04 [ ] Ferramentas do agente de IA no lugar do bloco `[PEDIDO]` (M)** — depois da ATD-03a ([story](stories/ATD-04-ferramentas-do-agente-de-ia.md))
-- **ATD-05b [ ] Funil por evento e gatilho "Evento do BemAqui Empresas" (P)** — depois da ATD-05a ([story](stories/ATD-05b-funil-e-gatilho-por-evento.md))
-- **ATD-06b [ ] WhatsApp do ERP pelo Conecta: lado do Conecta (M)** — depois da ATD-06a e da ATD-07 ([story](stories/ATD-06b-whatsapp-do-erp-pelo-conecta-conecta.md))
+- **ATD-01 [x] Conectar com um clique (começa no ERP), credencial cifrada e recebimento de eventos (M)** — ordem 1 ([story](stories/ATD-01-conectar-conecta-ao-erp.md))
+- **ATD-02 [x] Painel do cliente na conversa: pedidos, cobranças, notas e 2ª via (M)** — ordem 2 ([story](stories/ATD-02-painel-do-cliente-na-conversa.md); nota do pedido com a VND-02b-2)
+- **ATD-03a [x] Criar pedido e mandar a cobrança pelo atendente (M)** — ordem 3 ([story](stories/ATD-03a-pedido-e-cobranca-pelo-atendente.md))
+- **ATD-07 [ ] Opt-out e bloqueios unificados no Conecta: registro único, porta única, SAIR por categoria, janela por tela e telas (G)** — ordem 3b, antes da ATD-05a; funciona sem o ERP ([story](stories/ATD-07-opt-out-e-bloqueios-unificados-no-conecta.md)) — *situação em 08/12/2026: parcial: falta o CA 17 no sentido ERP para Conecta*
+- **ATD-05a [x] Avisos automáticos ao cliente e consentimento (M)** — ordem 5, depois da ATD-07 ([story](stories/ATD-05a-avisos-ao-cliente-consentimento-e-sair.md); separado, enviado e entregue com a VND-02b-1; nota com a VND-02b-2)
+- **ATD-03b [x] Pedido de orçamento para fábrica pelo Conecta (M)** — ERP em paralelo depois da INT-04; Conecta depois da ATD-03a ([story](stories/ATD-03b-pedido-de-orcamento-fabrica.md))
+- **ATD-06a [ ] WhatsApp do ERP pelo Conecta: lado do BemAqui Empresas, fecha o P-29 (M)** — em paralelo depois da INT-04 ([story](stories/ATD-06a-whatsapp-do-erp-pelo-conecta-erp.md)) — *situação em 08/12/2026: parcial: faltam o CA 11 (`whatsapp_opt_out.changed`) e o "Testar envio" do CA 6*
+- **ATD-04 [ ] Ferramentas do agente de IA no lugar do bloco `[PEDIDO]` (M)** — depois da ATD-03a ([story](stories/ATD-04-ferramentas-do-agente-de-ia.md)) — *situação em 08/12/2026: parcial: falta o CA 2 (suboperadores de IA em documento)*
+- **ATD-05b [x] Funil por evento e gatilho "Evento do BemAqui Empresas" (P)** — depois da ATD-05a ([story](stories/ATD-05b-funil-e-gatilho-por-evento.md))
+- **ATD-06b [x] WhatsApp do ERP pelo Conecta: lado do Conecta (M)** — depois da ATD-06a e da ATD-07 ([story](stories/ATD-06b-whatsapp-do-erp-pelo-conecta-conecta.md))
 - **INT-05 [x] Registro de ambiente ERP pelo sistema: código de uso único, 2FA, prova de domínio, segredo só no Conecta, rotacionar e revogar (M)** — ERP e Conecta ([story](stories/INT-05-registro-de-ambiente-erp.md))
-- **ATD-99 [ ] Fechamento da F2: E2E ponta a ponta e roteiro do piloto (P)** — última ([story](stories/ATD-99-fechamento-f2-e2e-e-piloto.md))
+- **ATD-99 [ ] Fechamento da F2: E2E ponta a ponta e roteiro do piloto (P)** — última ([story](stories/ATD-99-fechamento-f2-e2e-e-piloto.md)) — *situação em 08/12/2026: não iniciada*
 
 **F3 — Marketplaces**
 - **MKT-00 [ ] Base de canais: domínio central de integrações, anúncio ↔ SKU, estoque por canal, pedido importado, tarifas e repasse (G)**
@@ -808,7 +808,7 @@ Decisões do PO de 26/11/2026 ([ADR 0052](adr/0052-integracoes-conecta-e-marketp
   - **M0 — Preparação:** MKT-000a (leitura pública) [x] → MKT-000b (depois do cadastro, D-01)
   - **M1 — Conectar e vincular:** MKT-00a → 00b1 → 00b2 → 00c1 → 00d1 → 00c2 → 00d2 → 00e1 → 00e2 · MKT-01a → 01b [x] → 01c [x] → 01b2 [ ]
     - **MKT-01b2 [ ] Conferência dos avisos perdidos por aplicativo (P)** — acompanhamento da revisão de segurança da MKT-01b (M1): **uma** conferência de `/missed_feeds` por aplicativo (job de plataforma com o token do dono do aplicativo), roteando cada aviso pelo índice de vendedores para a caixa de entrada, no lugar da conferência por conta (hoje desligada por padrão, `Marketplaces:Queue:MissedNoticesEnabled=false`). Só liga depois de a MKT-000b confirmar, com usuário de teste, quem pode ler `/missed_feeds` ([story da MKT-01b](stories/MKT-01b-avisos-do-mercado-livre-e-reconsulta.md), decisão 9)
-  - **M2 — Pedidos e resultado previsto:** MKT-00i1 → 00i2 → 00j1 → 00j2 → 00k1 → 00o → 00l0 → 00l → 00n · MKT-01e → 01i (depende da VND-02b-1)
+  - **M2 — Pedidos e resultado previsto:** MKT-00i1 → 00i2 → 00j1 → 00j2 → 00k1 → 00o → 00l0 [x] → 00l → 00n · MKT-01e → 01i (depende da VND-02b-1)
   - **M3 — Estoque e preço:** MKT-00f [x] → 00g1 → 00g2 → 00h · MKT-01d
     - **Requisitos da MKT-00g2 vindos da revisão da MKT-00f:** chamar `IStockAvailabilityInterestCache.Invalidate()` depois do commit (`IAfterCommit`) que muda o vínculo; o cache é por processo, então a varredura de conferência cobre o atraso de até a validade (60 s) nos outros processos; consulta de interesse indexada pelo item; responder vazio sem consultar quando o módulo não está liberado; importação por linha não gera o evento de volume.
   - **M4 — Nota e envio:** MKT-00p → 00k2 · MKT-01f → 01g (depende da VND-02b-2 (frete absorvido) e do DIFAL)
@@ -843,7 +843,7 @@ Decisões do PO de 30/11 e 01/12/2026 ([plano](integracoes/api-financeira/00-pla
 | M4 — Competência | INT-09a → INT-09b → REC-01g → FIN-11 | Fechamento com trava, assinatura por quantidade, DRE por centro de custo |
 | M5 — Abertura | INT-15 → INT-16 → INT-17 → INT-18 → INT-99 | Saúde, documentação pública, homologação e E2E |
 | Primeiro integrador | SQD-00a (em paralelo desde o M2) → SQD-00b (depois do M5) | Tenant configurado e virada |
-| Bloqueada | FIS-07 | Espera a contadora (P-31 e P-32) |
+| Fora do marco | FIS-07 | NFS-e consolidada; Ready (revisada 08/12/2026; base configurável no mapa de contas) |
 
 Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo SHA).
 
@@ -971,7 +971,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Não faz:** portal com login, SDK, console de teste.
   - **Feito (07/12/2026):** `/developers` e `/developers/{arquivo}` no host da plataforma (adendo à ADR 0009, rotas anônimas no `EndpointAuthorizationTests`); OpenAPI derivado do `integration-v1` pelas rotas que declaram `partner-finance-v1` mais `partner-finance-v1.exemplos.json` (`OpenApiDocumentTests` e `PartnerFinanceDocumentationTests`); guia, changelog com impressão do contrato e benchmark conferido em `docs/integracoes/api-financeira`.
 
-- **INT-18 [ ] Teto de baixas automáticas por aplicativo: aguardando aprovação acima do limite (G)** — ordem 20b — depende de INT-08b, INT-10 e INT-15 — `Ready (revisada 07/12/2026)` — [story](stories/INT-18-teto-de-baixas-automaticas.md)
+- **INT-18 [x] Teto de baixas automáticas por aplicativo: aguardando aprovação acima do limite (G)** — ordem 20b — depende de INT-08b, INT-10 e INT-15 — `Done (PR aberto em 07/12/2026)` — [story](stories/INT-18-teto-de-baixas-automaticas.md)
   - **Como** Proprietário, **quero** limitar quanto cada aplicativo parceiro baixa sozinho por dia, **para** um aplicativo comprometido ou com defeito não esvaziar a cobrança nem criar caixa fictício.
   - **CA (resumo; os 21 CA estão na story):** seção "Limites de baixa automática" por aplicativo (3 limites: baixas por dia, valor por dia, valor máximo de uma baixa), vale para baixa de título e título já liquidado (INT-08b) e cancelamento acima da alçada do tenant (INT-08a); estatística de 3 meses (média, maior dia, p95) e sugestão de 2 x p95; acima do teto nada é recusado: 202 `pending_approval`, aprovação individual ou em lote com `finance.approve`, aviso ao parceiro; aviso propositivo com 80% do teto em 5 dias do mês; app novo nasce ligado; dia de São Paulo; contador transacional que impede furar o teto em corrida [Segurança].
   - **Escopos e permissões:** ação nova `partner_apps.set_limits` (2FA, auditoria antes/depois, aviso aos Proprietários); aprovar: `finance.approve`.
@@ -1174,7 +1174,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
 
 **Feature B6 — Assinatura por quantidade**
 
-- **REC-01g [ ] Assinatura com vários itens e quantidade variável, por mês calendário, com uso informado por aplicativo (M)** — ordem 16 — depende de REC-01b, INT-07b e da ADR 0058 (revisa a ADR 0056 §2)
+- **REC-01g [x] Assinatura com vários itens e quantidade variável, por mês calendário, com uso informado por aplicativo (M)** — ordem 16 — depende de REC-01b, INT-07b e da ADR 0058 (revisa a ADR 0056 §2)
   - **Como** financeiro, **quero** cobrar a assinatura por quantidade (usuários, unidades), informada todo mês pelo sistema que mede o uso, **para** a fatura sair certa sem digitação.
   - **CA:**
     1. Dado uma assinatura, quando edito, então há um ou mais itens, cada um com quantidade e preço unitário (ex.: usuário administrativo e usuário operacional); a mensalidade é a soma; assinatura antiga fica com um item, quantidade 1 e o mesmo valor (regressão).
@@ -1189,6 +1189,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Auditoria:** uso informado, confirmado e alterado à mão.
   - **Ajuda:** ajuda de assinatura no contrato e no orçamento atualizada.
   - **Não faz:** cobrança por faixa; aniversário por cliente; pró-rata no meio do mês; cartão.
+  - **Feito (07/12/2026):** story detalhada em [`docs/stories/REC-01g-assinatura-por-itens-e-uso.md`](stories/REC-01g-assinatura-por-itens-e-uso.md). Itens em `commercial.subscription_items`, uso em `subscription_usages`/`subscription_usage_lines`, linhas do título em `finance.subscription_invoice_lines`; limite em Parâmetros (`subscriptions.usage_variation_pct`, padrão 30%); pauta `subscriptions.usage_pending`. Sem ação nova no catálogo. Migration aditiva `SubscriptionItemsUsageRec01g` (tenant). **Decisões tomadas sem o PO (opção conservadora), pendentes de confirmação:** uso só na assinatura criada por aplicativo; variação sobre o valor total do mês (anterior zero conta como acima); competência até 3 meses à frente; a assinatura de aplicativo passa a ser cobrada pela rotina a partir do mês seguinte à migration (sem cobrança retroativa); linhas legadas da INT-07b unidas numa assinatura por `externalId` (as outras ficam Encerradas com `merged_into_id`); mês com valor zero vira cortesia; confirmar exige 2FA e não há "recusar" (o aplicativo reenvia).
 
 ### Épico C — Gestão
 
@@ -1206,10 +1207,10 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Ajuda:** `Ajuda/financeiro-dre.md` e a do fluxo de caixa atualizadas.
   - **Não faz:** rateio; orçamento por centro de custo.
 
-- **FIS-07 [ ] NFS-e mensal consolidada por cliente, a partir do fechamento (G)** — **BLOQUEADA** até a contadora responder (P-31 e P-32) e até conferir o município no EmissorFiscal — depende de INT-09b e FIS-06
+- **FIS-07 [ ] NFS-e mensal consolidada por cliente, a partir do fechamento (G)** — **Ready (revisada 08/12/2026)**; desbloqueada em 07/12/2026 (PO): a base da nota é configurável (marca "entra na base da NFS-e" por categoria no mapa de contas, INT-13); a resposta da contadora a P-31 e P-32 vira configuração, não código. Município do primeiro integrador: São José dos Campos/SP (IBGE 3549904), Emissor Nacional (padrão NACIONAL) via EmissorFiscal; antes da primeira nota real, emissão em produção restrita conferida e registrada no roteiro de operação — depende de INT-09b, FIS-06 e das lacunas do EmissorFiscal (competência `dCompet` no `NfseIssueRequest`; evento de cancelamento e substituição `chSubstda` do padrão Nacional), em andamento no EmissorFiscal (autorizado em 08/12/2026). P1 a P5 confirmadas pelo PO em 08/12/2026; a P3 (contadora) segue como pré-condição de produção. Story completa: [FIS-07](stories/FIS-07-nfse-consolidada-do-fechamento.md) (revisão de segurança aplicada: 31 critérios)
   - **Como** financeiro, **quero** emitir uma nota de serviço por cliente e por mês com a receita do fechamento, **para** faturar a operação sem nota por transação.
-  - **Premissa fiscal (a confirmar com a contadora):** receita de marketplace = intermediação; NFS-e mensal, consolidada por cliente, **só sobre a `receita_propria`** (a parte `repasse_terceiros` dos títulos fica fora da base); título é cobrança.
-  - **CA (rascunho; reescrever com a resposta):**
+  - **Premissa fiscal (padrão da marca no mapa; ajustável, a confirmar com a contadora):** receita de marketplace = intermediação; NFS-e mensal, consolidada por cliente, **só sobre a `receita_propria`** (a parte `repasse_terceiros` dos títulos fica fora da base); título é cobrança.
+  - **CA (resumo; valem os 31 da [story](stories/FIS-07-nfse-consolidada-do-fechamento.md)):**
     1. Dado fechamento aceito, quando abro "Notas do mês", então o sistema **sugere** uma nota por cliente com a base (a `receita_propria` do mês: do fechamento e da composição dos títulos, nas categorias marcadas como faturáveis no mapa), mostrando ao lado o `repasse_terceiros` que ficou de fora.
     2. Dado a sugestão, quando alguém com `fiscal.create` confirma, então as notas vão ao emissor; nada é emitido sozinho.
     3. Dado nota autorizada, então sai `invoice.authorized` e a nota fica ligada ao fechamento e ao cliente.

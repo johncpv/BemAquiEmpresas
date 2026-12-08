@@ -46,7 +46,8 @@ public sealed record IntegrationOrderInvoice(
     Guid Id, InvoiceType Type, string Status, int? Series, long? Number, string? AccessKey, DateOnly? IssuedOn, string DanfeUrl, Guid? PartyId = null, Guid? SalesOrderId = null);
 
 /// <summary>Data de cada estado (a última passagem por ele); null se ainda não passou.</summary>
-public sealed record IntegrationOrderDates(DateTimeOffset CreatedAt, DateTimeOffset? ConfirmedAt, DateTimeOffset? ChargedAt, DateTimeOffset? PaidAt, DateTimeOffset? CancelledAt);
+public sealed record IntegrationOrderDates(DateTimeOffset CreatedAt, DateTimeOffset? ConfirmedAt, DateTimeOffset? ChargedAt, DateTimeOffset? PaidAt, DateTimeOffset? CancelledAt,
+    DateTimeOffset? PickedAt, DateTimeOffset? ShippedAt, DateTimeOffset? DeliveredAt);
 
 /// <summary>
 /// Pedido visto pelo aplicativo (CA 15): número, estado, origem, linhas, total, cobrança (id e estado), nota (id e estado) e as datas de cada estado.
@@ -175,9 +176,10 @@ internal static class IntegrationOrderEndpoints
         }
 
         var cancelled = await service.CancelAsync(id, new SalesOrderCancelInput(input.Reason ?? string.Empty, input.Version ?? detail.Version), Actor(app), ct);
-        if (cancelled.IsFailure && cancelled.Error!.Type == ErrorType.Forbidden && detail.Status == SalesOrderStatus.Paid)
+        if (cancelled.IsFailure && cancelled.Error!.Type == ErrorType.Forbidden && BemAqui.Sales.Domain.SalesOrderRules.CancelsWithRefund(detail.Status))
         {
-            // CA 16: pago em diante, o cancelamento (com estorno da venda) é só no ERP.
+            // CA 16 e VND-02b-1 CA 11: pago em diante (pago ou separado), o cancelamento (com estorno da venda) é só no ERP; enviado ou entregue, o
+            // serviço já respondeu 409 "faça a devolução".
             return Error.Conflict(CancelBackofficeCode, "Este pedido já foi pago. O cancelamento é feito no ERP.").ToProblem();
         }
 
@@ -218,7 +220,8 @@ internal static class IntegrationOrderEndpoints
                 : null,
             d.Charge is { } c ? new IntegrationOrderCharge(c.ReceivableId, c.Status.ToString(), c.Slip?.Status.ToString()) : null,
             invoice is null ? null : Invoice(invoice, d.Id),
-            new IntegrationOrderDates(d.CreatedAt, Last(SalesOrderStatus.Open), Last(SalesOrderStatus.AwaitingPayment), Last(SalesOrderStatus.Paid), Last(SalesOrderStatus.Cancelled)),
+            new IntegrationOrderDates(d.CreatedAt, Last(SalesOrderStatus.Open), Last(SalesOrderStatus.AwaitingPayment), Last(SalesOrderStatus.Paid), Last(SalesOrderStatus.Cancelled),
+                Last(SalesOrderStatus.Picked), Last(SalesOrderStatus.Shipped), Last(SalesOrderStatus.Delivered)),
             d.Version, SalesOrderService.AppSeesPriceFloor(d.Problems));
     }
 

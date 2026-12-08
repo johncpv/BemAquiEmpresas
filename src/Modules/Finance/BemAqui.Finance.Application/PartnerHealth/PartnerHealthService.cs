@@ -82,10 +82,13 @@ public sealed class PartnerHealthService(
         var openTitles = changesToday == 0 ? 0 : await appTitles.Join(db.Receivables.AsNoTracking(), p => p.ReceivableId, r => r.Id, (p, r) => r)
             .CountAsync(r => r.Status == BemAqui.Finance.Contracts.ReceivableStatus.Open || r.Status == BemAqui.Finance.Contracts.ReceivableStatus.PartiallyPaid, cancellationToken);
 
+        // INT-18 CA 21: operações do aplicativo aguardando aprovação há mais de 2 dias úteis.
+        var agedPending = await AgedPendingAsync(app.ClientId, today, cancellationToken);
+
         var hasActivity = anyBatch || closings.Count > 0 || lastRefusal is not null || recent.Count > 0 || summary.LastSuccessAt is not null || pendingKeys > 0;
         var items = Items(app.ClientId, accounts, open, late, closings.FirstOrDefault(c => c.Status == PartnerClosingStatus.AwaitingAcceptance)?.Id,
             refusedClosings, lastRefusal is not null && (last is null || lastRefusal.ReceivedAt > last.ReceivedAt) ? RefusalCodes(lastRefusal.Reasons) : null, pendingKeys, summary,
-            refusedReceivables, canValues, PartnerHealthRules.TooManyChanges(changesToday, openTitles) ? changesToday : 0);
+            refusedReceivables, canValues, PartnerHealthRules.TooManyChanges(changesToday, openTitles) ? changesToday : 0, agedPending);
         var checks = Checks(accounts, anyBatch, refusedBatchTotals, last, canValues);
         var closing = new PartnerHealthClosing(
             open is { } o ? PartnerClosingRules.FormatCompetence(o) : null, late, last?.Id, last is null ? null : PartnerClosingRules.FormatCompetence(last.Competence),
@@ -230,7 +233,7 @@ public sealed class PartnerHealthService(
 
     private static List<PartnerHealthItem> Items(
         string clientId, List<AccountScan> accounts, DateOnly? open, bool late, Guid? awaitingId, int refusedClosings, IReadOnlyList<string>? lastRefusedCodes, int pendingKeys,
-        OutboundWebhookSummary summary, int refusedReceivables, bool canFinance, int changesToday)
+        OutboundWebhookSummary summary, int refusedReceivables, bool canFinance, int changesToday, int agedPending)
     {
         var appPath = PartnerAppRules.SettingsPathOf(clientId);
         string? Finance(string link) => canFinance ? link : null;
@@ -295,7 +298,34 @@ public sealed class PartnerHealthService(
                 Finance("/app/financeiro/receber"), "Ver títulos"));
         }
 
+        if (agedPending > 0)
+        {
+            items.Add(new("operations_pending", PartnerHealthSeverity.Warning,
+                agedPending == 1 ? "1 baixa aguardando aprovação há mais de 2 dias úteis." : $"{agedPending.ToString(CultureInfo.InvariantCulture)} baixas aguardando aprovação há mais de 2 dias úteis.",
+                Finance(PartnerReceivables.PartnerReceivableService.QueueLink + "?aplicativo=" + Uri.EscapeDataString(clientId)), "Abrir a fila"));
+        }
+
         return items;
+    }
+
+    /// <summary>INT-18 CA 21: quantas operações do aplicativo aguardam aprovação há mais de 2 dias úteis (o pedido antes do 3º dia útil anterior a hoje, inclusive).</summary>
+    private async Task<int> AgedPendingAsync(string clientId, DateOnly today, CancellationToken ct)
+    {
+        var requested = await db.PartnerPendingOperations.AsNoTracking()
+            .Where(o => o.ClientId == clientId && o.Status == BemAqui.Finance.Domain.PartnerOperationStatuses.Pending).Select(o => o.RequestedAt).ToListAsync(ct);
+        if (requested.Count == 0)
+        {
+            return 0;
+        }
+
+        var working = (await calendar.WorkingDatesAsync(today.AddDays(-30), today, ct)).OrderByDescending(d => d).ToList();
+        if (working.Count < 3)
+        {
+            return 0;
+        }
+
+        var cutoff = working[2];
+        return requested.Count(at => DateOnly.FromDateTime(BusinessTime.ToBusiness(at).DateTime) < cutoff);
     }
 
     /// <summary>Conferências do plano §5.3 (CA 5): as do lote, aqui, e as do último fechamento, como ficaram na chegada (INT-09a).</summary>

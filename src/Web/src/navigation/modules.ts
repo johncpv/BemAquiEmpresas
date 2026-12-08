@@ -146,6 +146,8 @@ export const MODULE_UI: Readonly<Record<string, ModuleUi>> = {
     { slug: 'liquidacoes', label: 'Liquidações do aplicativo', icon: ArrowLeftRight, group: CASH, requiresConfigured: 'partner_apps' },
     // INT-09a: só com o módulo de aplicativos parceiros liberado (quem não usa parceiro não vê).
     { slug: 'fechamentos', label: 'Fechamentos do aplicativo', icon: CalendarCheck, group: CASH, requiresConfigured: 'partner_apps' },
+    // INT-18: operações dos aplicativos que passaram do teto de baixas do dia; só para quem aprova e com o módulo de aplicativos parceiros liberado.
+    { slug: 'baixas-de-aplicativos', label: 'Baixas de aplicativos', icon: ShieldCheck, group: CASH, action: 'approve', requiresConfigured: 'partner_apps' },
     { slug: 'plano-de-contas', label: 'Plano de contas', icon: ListTree, group: SETUP },
     { slug: 'centros-de-custo', label: 'Centros de custo', icon: ChartPie, group: SETUP },
     { slug: 'condicoes-de-pagamento', label: 'Condições de pagamento', icon: CreditCard, group: SETUP },

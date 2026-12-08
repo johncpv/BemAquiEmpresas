@@ -252,13 +252,44 @@ public sealed class ContractSubscription : Entity, IAuditable, IConcurrencyVersi
 
     public Guid? QuoteItemId { get; init; }
 
-    /// <summary>Código da assinatura no aplicativo parceiro (INT-07b), por contrato; nulo na assinatura do orçamento. Uma linha por item recorrente do bloco <c>subscriptions[].items[]</c>.</summary>
+    /// <summary>
+    /// Código da assinatura no aplicativo parceiro (INT-07b), por contrato; nulo na assinatura do orçamento. REC-01g: uma assinatura por código, com os itens em
+    /// <c>subscription_items</c>; é a assinatura cobrada pelo uso.
+    /// </summary>
     public string? ExternalId { get; init; }
 
-    /// <summary>Preço unitário e quantidade informados pelo aplicativo (INT-07b); a mensalidade é o produto. A REC-01g passa a variar a quantidade por mês.</summary>
+    /// <summary>Legado da INT-07b (uma linha por item): preço unitário e quantidade. A REC-01g guarda os itens em <c>subscription_items</c>; nulo nas novas.</summary>
     public decimal? ExternalUnitPrice { get; init; }
 
     public int? ExternalQuantity { get; init; }
+
+    /// <summary>
+    /// REC-01g: a linha antiga da INT-07b (um item por linha) que a migration juntou na assinatura do mesmo código; fica <c>Ended</c>, fora da cobrança, do
+    /// painel e da API. Nula em todas as outras.
+    /// </summary>
+    public Guid? MergedIntoId { get; init; }
+
+    /// <summary>REC-01g: cobrada pelo uso (a assinatura do aplicativo parceiro).</summary>
+    public bool ByUsage => ExternalId is not null;
+
+    /// <summary>
+    /// Revisão da REC-01g (A1): a assinatura do aplicativo só é cobrada pela rotina do ERP com opt-in explícito: o aplicativo informa <c>billingByErp</c> no
+    /// <c>PUT /contracts</c> ou o financeiro liga na aba Assinatura (<c>subscriptions.edit</c>, auditado). Falsa por padrão, inclusive nas já gravadas, para o
+    /// aplicativo que já emite título pelo <c>PUT /receivables</c> não cobrar em dobro. Sem efeito na assinatura do orçamento e na migrada.
+    /// </summary>
+    public bool BillingByErp { get; private set; }
+
+    /// <summary>Liga ou desliga a cobrança pelo ERP da assinatura do aplicativo (A1); falso se não mudou ou se não é assinatura do aplicativo.</summary>
+    public bool SetBillingByErp(bool enabled)
+    {
+        if (!ByUsage || BillingByErp == enabled)
+        {
+            return false;
+        }
+
+        BillingByErp = enabled;
+        return true;
+    }
 
     public string PlanName { get; private set; } = string.Empty;
 
@@ -475,6 +506,9 @@ public sealed class ContractSubscription : Entity, IAuditable, IConcurrencyVersi
         SuspendOnOverdue = enabled;
         SuspendAfterDays = days;
     }
+
+    /// <summary>REC-01g: piso da cobrança da assinatura do aplicativo criada com início no passado (sem retroativo).</summary>
+    public void RaiseBillingFloor(DateOnly floor) => RaiseFloor(floor);
 
     private void RaiseFloor(DateOnly floor)
     {

@@ -30,7 +30,8 @@
     "receivable_not_found", "receivable_not_editable", "receivable_not_cancellable", "receivable_already_settled", "settlement_amount_mismatch",
     "account_mapping_missing", "unknown_account_key", "totals_mismatch", "date_out_of_window", "period_closed",
     "settlement_batch_exists", "settlement_reconciliation_mixed",
-    "closing_rejected", "previous_period_open", "closing_pending", "advances_mismatch", "advances_opening_missing"
+    "closing_rejected", "previous_period_open", "closing_pending", "advances_mismatch", "advances_opening_missing",
+    "usage_period_billed", "subscription_not_active", "usage_period_locked"
   ],
   "operations": {
     "IntegrationPutParty": {
@@ -74,7 +75,7 @@
         "agreement": { "reference": "acordo-2026-11", "startsOn": "2026-11-01", "endsOn": null },
         "status": "active",
         "subscriptions": [
-          { "externalId": "ass_000123", "billingDay": 10, "startsOn": "2026-12-01", "items": [ { "itemCode": "USR-ADM", "unitPrice": 49.90, "quantity": 2 } ] }
+          { "externalId": "ass_000123", "billingDay": 10, "startsOn": "2026-12-01", "items": [ { "itemCode": "USR-ADM", "unitPrice": 49.90, "quantity": 2 } ], "billingByErp": true }
         ]
       },
       "status": "201",
@@ -90,7 +91,7 @@
         "agreement": { "reference": "acordo-2026-11", "startsOn": "2026-11-01", "endsOn": null, "recordedAt": "2026-12-07T13:00:00Z", "supersededAt": null },
         "agreementHistory": [],
         "subscriptions": [
-          { "externalId": "ass_000123", "billingDay": 10, "startsOn": "2026-12-01", "status": "active", "items": [ { "itemCode": "USR-ADM", "unitPrice": 49.90, "quantity": 2 } ] }
+          { "externalId": "ass_000123", "billingDay": 10, "startsOn": "2026-12-01", "status": "active", "items": [ { "itemCode": "USR-ADM", "unitPrice": 49.90, "quantity": 2 } ], "billingByErp": true }
         ],
         "outcome": "created"
       }
@@ -108,6 +109,39 @@
         "agreement": { "reference": "acordo-2026-11", "startsOn": "2026-11-01", "endsOn": null, "recordedAt": "2026-12-07T13:00:00Z", "supersededAt": null },
         "agreementHistory": [],
         "subscriptions": []
+      }
+    },
+    "IntegrationPostSubscriptionUsage": {
+      "request": { "competence": "2027-01", "items": [{ "itemCode": "USR-ADM", "quantity": 3 }, { "itemCode": "USR-OPE", "quantity": 5 }] },
+      "status": "200",
+      "response": {
+        "competence": "2027-01",
+        "status": "reported",
+        "amount": 249.2,
+        "billed": false,
+        "items": [{ "itemCode": "USR-ADM", "quantity": 3, "unitPrice": 49.9, "amount": 149.7 }, { "itemCode": "USR-OPE", "quantity": 5, "unitPrice": 19.9, "amount": 99.5 }]
+      }
+    },
+    "IntegrationGetSubscription": {
+      "response": {
+        "externalId": "ass_cli_000123",
+        "contractExternalId": "ctr_cli_000123",
+        "billingDay": 10,
+        "startsOn": "2026-12-01",
+        "status": "active",
+        "monthlyAmount": 199.3,
+        "items": [{ "itemCode": "USR-ADM", "unitPrice": 49.9, "quantity": 2 }, { "itemCode": "USR-OPE", "unitPrice": 19.9, "quantity": 5 }],
+        "usage": [
+          {
+            "competence": "2026-12", "status": "reported", "amount": 199.3, "billed": true,
+            "items": [{ "itemCode": "USR-ADM", "quantity": 2, "unitPrice": 49.9, "amount": 99.8 }, { "itemCode": "USR-OPE", "quantity": 5, "unitPrice": 19.9, "amount": 99.5 }]
+          },
+          {
+            "competence": "2027-01", "status": "pending_confirmation", "amount": 448.5, "billed": false,
+            "items": [{ "itemCode": "USR-ADM", "quantity": 7, "unitPrice": 49.9, "amount": 349.3 }, { "itemCode": "USR-OPE", "quantity": 5, "unitPrice": 19.9, "amount": 99.5 }]
+          }
+        ],
+        "billingByErp": true
       }
     },
     "IntegrationPutReceivable": {
@@ -214,6 +248,20 @@
     },
     "IntegrationDownloadReceivablePdf": {
       "note": "Devolve o PDF do boleto com Pix do título (application/pdf). Sem boleto emitido, 404 not_found."
+    },
+    "IntegrationGetPendingOperation": {
+      "response": {
+        "id": "01938a6e-2f00-7c3a-9b1e-0000000000d1",
+        "externalId": "fat_2026_12_000125",
+        "kind": "settle",
+        "status": "pending_approval",
+        "reason": "daily_amount",
+        "amount": 6000.00,
+        "requestedAt": "2026-12-07T14:03:22Z",
+        "decidedAt": null,
+        "rejectCode": null,
+        "notExecutedCode": null
+      }
     },
     "IntegrationPostSettlementBatch": {
       "request": {
@@ -440,6 +488,24 @@
         "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
         "data": { "id": "01938a6e-2f00-7c3a-9b1e-0000000000a1", "external_id": "fat_2026_12_000123", "number": "CR-2026-00042", "status": "cancelled", "amount": 1250.00, "due_date": "2026-12-10", "party_id": "01938a6e-2f00-7c3a-9b1e-0000000000b1" },
         "resource": "/api/v1/integration/receivables/fat_2026_12_000123"
+      }
+    },
+    "receivable.operation_rejected": {
+      "summary": "A operação que passou do teto de baixas automáticas foi recusada no ERP. O título não mudou; reason traz o código do motivo (not_recognized, duplicate, wrong_amount ou other).",
+      "example": {
+        "id": "01938a6e-2f00-7c3a-9b1e-000000000015", "type": "receivable.operation_rejected", "contract": 1, "occurred_at": "2026-12-07T16:20:00.000Z", "tenant": "empresa-exemplo",
+        "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
+        "data": { "pending_operation_id": "01938a6e-2f00-7c3a-9b1e-0000000000d1", "external_id": "fat_2026_12_000125", "result": "rejected", "reason": "duplicate" },
+        "resource": "/api/v1/integration/pending-operations/01938a6e-2f00-7c3a-9b1e-0000000000d1"
+      }
+    },
+    "receivable.operation_not_executed": {
+      "summary": "A operação foi aprovada, mas uma regra não valia mais (ex.: título cancelado, competência fechada, aplicativo sem o escopo) e nada foi executado. reason traz o código do erro.",
+      "example": {
+        "id": "01938a6e-2f00-7c3a-9b1e-000000000016", "type": "receivable.operation_not_executed", "contract": 1, "occurred_at": "2026-12-07T16:25:00.000Z", "tenant": "empresa-exemplo",
+        "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
+        "data": { "pending_operation_id": "01938a6e-2f00-7c3a-9b1e-0000000000d2", "external_id": "fat_2026_12_000126", "result": "not_executed", "reason": "receivable_not_editable" },
+        "resource": "/api/v1/integration/pending-operations/01938a6e-2f00-7c3a-9b1e-0000000000d2"
       }
     },
     "invoice.authorized": {

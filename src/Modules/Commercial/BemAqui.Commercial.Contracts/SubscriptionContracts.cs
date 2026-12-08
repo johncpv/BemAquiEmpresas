@@ -16,8 +16,46 @@ public sealed record SubscriptionActivated(Guid SubscriptionId, Guid ContractId,
 /// </summary>
 public sealed record BillableSubscription(
     Guid Id, Guid ContractId, Guid PartyId, string PlanName, decimal MonthlyAmount, int DueDay, DateOnly StartedOn, int FreeMonths, bool ProratedFirstMonth,
-    DateOnly? BillFrom = null, IReadOnlyList<SubscriptionPriceStep>? PriceSteps = null, DateOnly? BillUntil = null)
+    DateOnly? BillFrom = null, IReadOnlyList<SubscriptionPriceStep>? PriceSteps = null, DateOnly? BillUntil = null,
+    IReadOnlyList<SubscriptionChargeLine>? BaseLines = null, IReadOnlyList<DateOnly>? HeldCompetences = null)
 {
+    /// <summary>REC-01g: assinatura cobrada pelo uso (a do aplicativo parceiro): o título leva uma linha por item.</summary>
+    public bool ByUsage => BaseLines is not null;
+
+    /// <summary>
+    /// REC-01g CA 5: a competência espera a confirmação de uma pessoa (variação acima do limite) — ela e as seguintes, para nunca cobrar um mês depois de
+    /// outro que ainda não foi confirmado.
+    /// </summary>
+    public bool IsHeld(DateOnly competence)
+    {
+        var month = new DateOnly(competence.Year, competence.Month, 1);
+        return (HeldCompetences ?? []).Any(h => new DateOnly(h.Year, h.Month, 1) <= month);
+    }
+
+    /// <summary>
+    /// REC-01g CA 2b e 4: as linhas do título da competência (uma por item): as do uso mais recente com competência até ela; sem uso, as contratadas. Nula
+    /// na assinatura que não é por uso (o título continua sem linhas).
+    /// </summary>
+    public IReadOnlyList<SubscriptionChargeLine>? LinesFor(DateOnly competence)
+    {
+        if (BaseLines is null)
+        {
+            return null;
+        }
+
+        var month = new DateOnly(competence.Year, competence.Month, 1);
+        var lines = BaseLines;
+        foreach (var step in (PriceSteps ?? []).Where(s => s.Lines is not null).OrderBy(s => s.EffectiveCompetence))
+        {
+            if (step.EffectiveCompetence <= month)
+            {
+                lines = step.Lines!;
+            }
+        }
+
+        return lines;
+    }
+
     /// <summary>
     /// REC-01e: a competência (dia 1) está dentro da janela que a assinatura cobra hoje: a partir do mês do início e do piso (<c>BillFrom</c>) e até o fim
     /// (<c>BillUntil</c>: cancelada no aviso prévio ou com prazo final).
@@ -69,7 +107,13 @@ public sealed record BillableSubscription(
 /// Novo valor da mensalidade a partir de uma competência (dia 1): o reajuste anual confirmado (REC-01d) ou a troca de plano aprovada (REC-01e, com o nome
 /// do plano novo). Os degraus valem em ordem de vigência: a troca substitui os reajustes anteriores e o reajuste seguinte incide sobre o valor da troca.
 /// </summary>
-public sealed record SubscriptionPriceStep(DateOnly EffectiveCompetence, decimal MonthlyAmount, string? PlanName = null);
+public sealed record SubscriptionPriceStep(DateOnly EffectiveCompetence, decimal MonthlyAmount, string? PlanName = null, IReadOnlyList<SubscriptionChargeLine>? Lines = null);
+
+/// <summary>
+/// Linha do título da assinatura por uso (REC-01g CA 2b): o item (id do Estoque, sem nome do cliente), a descrição, a quantidade, o preço unitário e o valor
+/// (quantidade × preço, 2 casas). A soma das linhas é o valor do título.
+/// </summary>
+public sealed record SubscriptionChargeLine(Guid? ItemId, string Description, decimal Quantity, decimal UnitPrice, decimal Amount);
 
 /// <summary>
 /// Reajuste anual confirmado (REC-01d CA 7): o novo valor vale a partir de <c>EffectiveCompetence</c>. Sem dado pessoal (só ids e valores); o aviso ao
