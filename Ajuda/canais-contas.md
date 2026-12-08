@@ -15,6 +15,7 @@ Lista as contas que a empresa tem nos canais de venda. A conta do canal é a con
 - Clique no nome da conta para abrir o detalhe.
 - **Conectar conta** (para quem tem a permissão) abre o painel: escolha o canal, leia o "Antes de ir" e autorize no próprio canal.
 - No celular, as contas viram cartões, com a situação no topo.
+- Conectada a conta, o próximo passo oferecido é **Ligar a importação de pedidos**: a partir daí, cada pedido pago no canal entra em **Pedidos do canal** e segura o estoque.
 
 ## Perguntas frequentes
 **Por que minha conta aparece como "Canal não liberado" e não "Pausada"?** "Pausada" é sempre uma decisão de pessoa. Quando o canal não está liberado para a empresa, a situação gravada da conta não muda; ela só fica em leitura até a liberação.

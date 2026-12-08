@@ -20,6 +20,7 @@ import { CancelOrderDialog, ChargeDialog, ConfirmOrderDialog, DeliverDialog, Pay
 import { cancelsWithRefund, externalBadge, externalPriceNotes, externalPrimary, fulfillmentAction, ORDER_DICAS, ORIGIN_LABEL, orderShortages, PROBLEMS, SHIPPING_METHOD, shipByState, statusChip, timelineLabel } from './orders'
 import { OrderInvoiceTab } from './OrderInvoiceTab'
 import { SalesOrderTermsTab } from '@/components/terms/DocumentTermsTabs'
+import { ChannelOrderSummary } from '@/pages/marketplaces/ChannelOrderSummary'
 
 const STAGES = ['Rascunho', 'Aberto', 'Aguardando pagamento', 'Pago', 'Separado', 'Faturado', 'Enviado', 'Entregue']
 const STAGE_INDEX: Record<string, number> = { Draft: 0, Open: 1, AwaitingPayment: 2, Paid: 3, Picked: 4, Invoiced: 5, Shipped: 6, Delivered: 7, Cancelled: 0 }
@@ -211,6 +212,7 @@ export function OrderPage() {
   const canCreate = useCan('sales.create')
   const canEdit = useCan('sales.edit')
   const canApprove = useCan('sales.approve')
+  const canSeeChannel = useCan('marketplaces.view')
   const [dialog, setDialog] = useState<DialogName>(null)
   const navigate = useNavigate()
   const back = <Link to={'/app/loja/pedidos' as never} className="inline-flex items-center gap-1 text-sm font-semibold text-primary"><ArrowLeft aria-hidden="true" className="size-4" />Pedidos</Link>
@@ -311,6 +313,8 @@ export function OrderPage() {
         { id: 'cobranca', label: 'Cobrança', content: <Charge order={o} /> },
         { id: 'nota', label: 'Nota', content: <OrderInvoiceTab order={o} onChanged={refresh} /> },
         { id: 'entrega', label: 'Entrega', content: <Delivery order={o} canEdit={canEdit} onPick={() => setDialog('pick')} /> },
+        // MKT-00j1: o Resumo do que veio do canal, só no pedido importado de um canal de venda.
+        ...(o.origin === 'Marketplace' && canSeeChannel ? [{ id: 'canal', label: 'Canal', content: <ChannelOrderSummary salesOrderId={o.id} /> }] : []),
         // COM-10b: termos do pedido (editáveis no rascunho; congelados na confirmação).
         { id: 'termos', label: 'Termos', content: <SalesOrderTermsTab orderId={o.id} onSaved={() => client.invalidateQueries({ queryKey: getGetSalesOrderQueryKey(o.id) })} /> },
         { id: 'linha-do-tempo', label: 'Linha do tempo', content: <Timeline order={o} /> },
