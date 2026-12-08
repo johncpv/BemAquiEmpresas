@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace BemAqui.Sales.Application;
 
 /// <summary>
-/// VND-02b-1: depois do pagamento, sem nota fiscal. <c>Paid ──Separar──&gt; Picked ──Informar envio──&gt; Shipped ──Confirmar entrega──&gt; Delivered</c> e
+/// VND-02b-1: depois do pagamento. VND-02b-2: do separado, só pela nota (faturado) ou, com o parâmetro, "Enviar sem nota" (<see cref="WithoutInvoiceGuardAsync"/>). <c>Paid ──Separar──&gt; Picked ──Informar envio──&gt; Shipped ──Confirmar entrega──&gt; Delivered</c> e
 /// <c>Picked ──Entregar no balcão──&gt; Delivered</c>. Separar <b>não mexe em estoque</b> (a baixa foi na venda). Toda transição trava o pedido, relê e
 /// confere a máquina e o <c>xmin</c>: dois "Separar" ao mesmo tempo, só um passa e o outro recebe 409 <c>invalid_order_transition</c> (CA 4).
 /// </summary>
@@ -106,10 +106,16 @@ public sealed partial class SalesOrderService
                 return error;
             }
 
+            var from = order.Status;
+            var reason = from == SalesOrderStatus.Picked ? Clean(input.WithoutInvoiceReason) : null;
+            if (await WithoutInvoiceGuardAsync(order, actor, reason, cancellationToken) is { } refused)
+            {
+                return refused;
+            }
+
             var now = clock.GetUtcNow();
-            var reason = Clean(input.WithoutInvoiceReason);
             order.Ship(input.ShippingMethod, tracking, reason, now);
-            Record(order, SalesOrderStatus.Picked, "ship", actor, WithoutInvoice(reason), now);
+            Record(order, from, "ship", actor, WithoutInvoice(reason), now);
             events.Publish(new OrderShipped(order.Id, order.Number, order.Origin, order.SourceAppId, order.ExternalId, order.Status, order.Total, now, input.ShippingMethod));
             await db.SaveChangesAsync(cancellationToken);
             return Result.Success(order.Id);
@@ -145,9 +151,14 @@ public sealed partial class SalesOrderService
                 return error;
             }
 
-            var now = clock.GetUtcNow();
             var from = order.Status;
-            var reason = Clean(input.WithoutInvoiceReason);
+            var reason = from == SalesOrderStatus.Picked ? Clean(input.WithoutInvoiceReason) : null;
+            if (await WithoutInvoiceGuardAsync(order, actor, reason, cancellationToken) is { } refused)
+            {
+                return refused;
+            }
+
+            var now = clock.GetUtcNow();
             order.Deliver(input.AtCounter, reason, now);
             Record(order, from, input.AtCounter ? "deliver_counter" : "deliver", actor, WithoutInvoice(reason), now);
             events.Publish(new OrderDelivered(order.Id, order.Number, order.Origin, order.SourceAppId, order.ExternalId, order.Status, order.Total, now,

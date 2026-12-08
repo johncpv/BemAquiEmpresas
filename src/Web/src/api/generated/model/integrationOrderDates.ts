@@ -21,4 +21,6 @@ export interface IntegrationOrderDates {
   shippedAt: string | null;
   /** @nullable */
   deliveredAt: string | null;
+  /** @nullable */
+  invoicedAt?: string | null;
 }

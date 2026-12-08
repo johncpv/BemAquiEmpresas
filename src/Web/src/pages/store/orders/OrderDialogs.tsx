@@ -241,16 +241,18 @@ export function PickDialog({ order, open, onOpenChange, onDone }: DialogProps) {
 
 /** "Informar envio" (CA 6, 8 e 9): forma (entrega própria, transportadora, correio), rastreio opcional e o motivo opcional de seguir sem nota. */
 export function ShipDialog({ order, open, onOpenChange, onDone }: DialogProps) {
+  // VND-02b-2: do separado, o envio é "sem nota" e o motivo é obrigatório; do faturado, a nota já saiu.
+  const withoutInvoice = order.status === 'Picked'
   const [method, setMethod] = useState<NonNullable<SalesOrderShippingMethod>>('OwnDelivery')
   const [tracking, setTracking] = useState('')
   const [reason, setReason] = useState('')
   const trimmed = reason.trim()
   return (
-    <ConfirmDialog open={open} onOpenChange={onOpenChange} verb="Informar envio" done="Envio informado" title={`Informar o envio do pedido ${order.number}`}
+    <ConfirmDialog open={open} onOpenChange={onOpenChange} verb={withoutInvoice ? 'Enviar sem nota' : 'Informar envio'} done="Envio informado" title={withoutInvoice ? `Enviar sem nota o pedido ${order.number}` : `Informar o envio do pedido ${order.number}`}
       onOpen={() => { setMethod('OwnDelivery'); setTracking(''); setReason('') }}
-      preconditions={[{ ok: trimmed.length === 0 || trimmed.length >= 3, text: 'O motivo, se informado, precisa de ao menos 3 letras.' }]}
-      impact={<p>O pedido passa a Enviado. Depois, confirme a entrega quando o cliente receber.</p>}
-      onConfirm={async () => onDone(await shipSalesOrder(order.id, { version: order.version, shippingMethod: method, trackingCode: tracking.trim() || null, withoutInvoiceReason: trimmed || null }))}>
+      preconditions={withoutInvoice ? [{ ok: trimmed.length >= 3, text: 'Informe o motivo de enviar sem nota (ao menos 3 letras).' }] : []}
+      impact={<p>{withoutInvoice ? 'O rascunho da nota é descartado e o envio entra no relatório de vendas sem nota fiscal. ' : null}O pedido passa a Enviado. Depois, confirme a entrega quando o cliente receber.</p>}
+      onConfirm={async () => onDone(await shipSalesOrder(order.id, { version: order.version, shippingMethod: method, trackingCode: tracking.trim() || null, withoutInvoiceReason: withoutInvoice ? trimmed : null }))}>
       <Field label="Forma de envio" required>
         {(p) => (
           <select {...p} autoFocus value={method} onChange={(e) => setMethod(e.target.value as NonNullable<SalesOrderShippingMethod>)} className={inputClass}>
@@ -259,7 +261,7 @@ export function ShipDialog({ order, open, onOpenChange, onDone }: DialogProps) {
         )}
       </Field>
       <Field label="Código de rastreio" dica={ORDER_DICAS.rastreio}>{(p) => <input {...p} maxLength={60} value={tracking} onChange={(e) => setTracking(e.target.value)} className={inputClass} />}</Field>
-      <Field label="Motivo de enviar sem nota (opcional)" dica={ORDER_DICAS.semNota}>{(p) => <input {...p} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} className={inputClass} />}</Field>
+      {withoutInvoice ? <Field label="Motivo de enviar sem nota" required dica={ORDER_DICAS.semNota}>{(p) => <input {...p} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} className={inputClass} />}</Field> : null}
     </ConfirmDialog>
   )
 }
@@ -268,14 +270,16 @@ export function ShipDialog({ order, open, onOpenChange, onDone }: DialogProps) {
 export function DeliverDialog({ order, open, onOpenChange, onDone, atCounter }: DialogProps & { atCounter: boolean }) {
   const [reason, setReason] = useState('')
   const trimmed = reason.trim()
-  const verb = atCounter ? 'Entregar no balcão' : 'Confirmar entrega'
+  // VND-02b-2: entregar no balcão do separado é "sem nota" (motivo obrigatório); do faturado, a nota já saiu.
+  const withoutInvoice = atCounter && order.status === 'Picked'
+  const verb = withoutInvoice ? 'Entregar sem nota' : atCounter ? 'Entregar no balcão' : 'Confirmar entrega'
   return (
     <ConfirmDialog open={open} onOpenChange={onOpenChange} verb={verb} done="Entrega confirmada" title={`${verb}: pedido ${order.number}`}
       onOpen={() => setReason('')}
-      preconditions={[{ ok: trimmed.length === 0 || trimmed.length >= 3, text: 'O motivo, se informado, precisa de ao menos 3 letras.' }]}
+      preconditions={withoutInvoice ? [{ ok: trimmed.length >= 3, text: 'Informe o motivo de entregar sem nota (ao menos 3 letras).' }] : []}
       impact={<p>{atCounter ? 'O cliente retirou o pedido no balcão: ele passa direto a Entregue.' : 'O pedido passa a Entregue.'} Depois da entrega, desistência vira devolução.</p>}
-      onConfirm={async () => onDone(await deliverSalesOrder(order.id, { version: order.version, atCounter, withoutInvoiceReason: trimmed || null }))}>
-      {atCounter ? <Field label="Motivo de entregar sem nota (opcional)" dica={ORDER_DICAS.semNota}>{(p) => <input {...p} autoFocus maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} className={inputClass} />}</Field> : null}
+      onConfirm={async () => onDone(await deliverSalesOrder(order.id, { version: order.version, atCounter, withoutInvoiceReason: withoutInvoice ? trimmed : null }))}>
+      {withoutInvoice ? <Field label="Motivo de entregar sem nota" required dica={ORDER_DICAS.semNota}>{(p) => <input {...p} autoFocus maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} className={inputClass} />}</Field> : null}
     </ConfirmDialog>
   )
 }

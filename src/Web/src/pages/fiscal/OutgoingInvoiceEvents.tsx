@@ -3,7 +3,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useId, useState } from 'react'
 import {
   cancelOutgoingInvoice, correctOutgoingInvoice, createOutgoingInvoice, declineOutgoingInvoiceCancellation, getDownloadOutgoingInvoiceEventXmlUrl, getListOutgoingInvoiceEventsQueryKey,
-  requestOutgoingInvoiceCancellation, useListOutgoingInvoiceEvents,
+  requestOutgoingInvoiceCancellation, undoOutsideOutgoingInvoice, useListOutgoingInvoiceEvents,
 } from '@/api/generated/bemaqui'
 import type { CancellationRequestView, FiscalEventResultView, OutgoingInvoiceView } from '@/api/generated/model'
 import { ApiError, apiDownload } from '@/api/http'
@@ -56,6 +56,7 @@ export function InvoiceEventActions({ invoice: v, onDone, now }: { invoice: Outg
 
   if (v.status === 'Cancelled') return <CancelledBanner invoice={v} />
   if (v.status !== 'Authorized') return null
+  if (v.issuedOutside) return <OutsideActions invoice={v} onDone={onDone} />
   const sentFor = c.cancellationSentAt ? now - new Date(c.cancellationSentAt).getTime() : 0
   const left = c.deadline ? new Date(c.deadline).getTime() - now : 0
   return (
@@ -96,6 +97,32 @@ export function InvoiceEventActions({ invoice: v, onDone, now }: { invoice: Outg
           <span className="inline-flex items-center text-sm tabular-nums text-muted-foreground">Prazo de cancelamento até {formatDateTime(c.deadline)}<Dica nome="Prazo de cancelamento" texto={EVENT_DICAS.prazo} /></span>
         ) : null}
       </div>
+    </div>
+  )
+}
+
+/**
+ * Nota informada por fora (VND-02b-2, M3): não se cancela nem se corrige aqui. Quem aprova no Fiscal pode desfazer o registro errado, com o
+ * motivo: a nota fica cancelada aqui, sem ir à SEFAZ, e o pedido volta a separado.
+ */
+export function OutsideActions({ invoice: v, onDone }: { invoice: OutgoingInvoiceView; onDone: Done }) {
+  const [reason, setReason] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const length = cleanLength(reason)
+  return (
+    <div className="mb-4 space-y-3">
+      <p role="note" className="rounded-md border border-border bg-muted px-3 py-2 text-sm">{EVENT_TEXTS.outside}</p>
+      {v.actions.canUndoOutside ? (
+        <ConfirmDialog destructive size="lg" verb="Desfazer registro" done={EVENT_TEXTS.undone} title={`Desfazer o registro da ${invoiceLabel(v.series, v.number)}?`}
+          description="A nota fica cancelada aqui, sem ir à SEFAZ, e o pedido volta a separado. A mesma chave não pode ser registrada de novo. Os Proprietários são avisados."
+          trigger={<button type="button" className={danger}>Desfazer registro</button>}
+          onOpen={() => { setReason(''); setError(null) }}
+          preconditions={[{ ok: length >= 15 && length <= 255, text: 'Escreva o motivo com 15 a 255 caracteres.' }]}
+          onFieldErrors={(e) => { const m = e.fields.reason?.[0]; setError(m ?? null); return !!m }}
+          onConfirm={async () => onDone(await undoOutsideOutgoingInvoice(v.id, { reason, version: v.version }))}>
+          <ReasonField label="Motivo" value={reason} onChange={setReason} max={255} error={error} />
+        </ConfirmDialog>
+      ) : null}
     </div>
   )
 }

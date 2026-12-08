@@ -100,4 +100,9 @@ export interface OutgoingInvoiceView {
   discardedAt: string | null;
   version: number;
   cancellation: InvoiceCancellationView;
+  /** @nullable */
+  salesOrderId?: string | null;
+  /** @nullable */
+  salesOrderNumber?: string | null;
+  issuedOutside?: boolean;
 }

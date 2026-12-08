@@ -29,11 +29,19 @@ public static class HostEvents
             .AddHandler<BemAqui.Sales.Contracts.OrderCreated, BemAqui.Sales.Application.SalesOrderWebhooks>()
             .AddHandler<BemAqui.Sales.Contracts.OrderConfirmed, BemAqui.Sales.Application.SalesOrderWebhooks>()
             .AddHandler<BemAqui.Sales.Contracts.OrderPaid, BemAqui.Sales.Application.SalesOrderWebhooks>()
+            // VND-02b-2 CA 1: pedido pago com o Fiscal liberado ganha o rascunho da NF-e (nunca emitido sozinho).
+            .AddHandler<BemAqui.Sales.Contracts.OrderPaid, BemAqui.Fiscal.Application.Invoices.SaleInvoiceDraftConsumer>()
+            .AddHandler<BemAqui.Sales.Contracts.OrderCancelled, BemAqui.Fiscal.Application.Invoices.SaleInvoiceDraftConsumer>()
             .AddHandler<BemAqui.Sales.Contracts.OrderCancelled, BemAqui.Sales.Application.SalesOrderWebhooks>()
             // VND-02b-1 CA 14: separado, enviado e entregue (sem dado pessoal e sem rastreio).
             .AddHandler<BemAqui.Sales.Contracts.OrderPicked, BemAqui.Sales.Application.SalesOrderWebhooks>()
             .AddHandler<BemAqui.Sales.Contracts.OrderShipped, BemAqui.Sales.Application.SalesOrderWebhooks>()
             .AddHandler<BemAqui.Sales.Contracts.OrderDelivered, BemAqui.Sales.Application.SalesOrderWebhooks>()
+            // VND-02b-2 CA 23: pedido faturado (NF-e autorizada ou informada por fora).
+            .AddHandler<BemAqui.Sales.Contracts.OrderInvoiced, BemAqui.Sales.Application.SalesOrderWebhooks>()
+            // VND-02b-2 CA 6, 10, 11 e 14: a nota da venda fatura o pedido ou o devolve a separado (relendo a situação atual da nota, A4).
+            .AddHandler<BemAqui.Fiscal.Contracts.InvoiceAuthorized, BemAqui.Sales.Application.SalesOrderInvoiceConsumers>()
+            .AddHandler<BemAqui.Fiscal.Contracts.InvoiceCancelled, BemAqui.Sales.Application.SalesOrderInvoiceConsumers>()
             .AddHandler<BemAqui.Finance.Contracts.BillingSlipIssued, BemAqui.Finance.Application.BillingSlipWebhooks>()
             .AddHandler<BemAqui.Finance.Contracts.BillingSlipCancelled, BemAqui.Finance.Application.BillingSlipWebhooks>()
             .AddHandler<BemAqui.Finance.Contracts.BillingSlipPaid, BemAqui.Finance.Application.BillingSlipWebhooks>()

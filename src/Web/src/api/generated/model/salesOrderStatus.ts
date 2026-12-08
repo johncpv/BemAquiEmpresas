@@ -17,4 +17,5 @@ export const SalesOrderStatus = {
   Picked: 'Picked',
   Shipped: 'Shipped',
   Delivered: 'Delivered',
+  Invoiced: 'Invoiced',
 } as const;

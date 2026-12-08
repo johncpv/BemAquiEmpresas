@@ -17,4 +17,6 @@ export interface SalesOrderParametersInput {
   appUnpaidAlertCount: number;
   /** @nullable */
   bankSlipPaymentMethodId: string | null;
+  /** @nullable */
+  shipWithoutInvoice?: boolean | null;
 }

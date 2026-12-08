@@ -1371,6 +1371,7 @@ import type {
   RegisterDeviceInput,
   RegisterNfseCancellationRequest,
   RegisterNfseForm,
+  RegisterOutsideInvoiceRequest,
   RegisterPosDeviceInput,
   RegisterRequest,
   RejectIncomingInvoiceRequest,
@@ -1672,6 +1673,7 @@ import type {
   TwoFactorStatus,
   UncheckWithoutStatementInput,
   UndoCancelInput,
+  UndoOutsideInvoiceRequest,
   UndoReconciliationInput,
   UndoStatementBatchInput,
   UnionDetail,
@@ -128430,6 +128432,240 @@ export function useGetProjectBilling<TData = Awaited<ReturnType<typeof getProjec
 
 
 
+
+export const getCreateSalesOrderInvoiceUrl = (orderId: string,) => {
+
+
+
+
+  return `/api/v1/fiscal/outgoing-invoices/sales-orders/${orderId}`
+}
+
+export const createSalesOrderInvoice = async (orderId: string, options?: Parameters<typeof apiFetch>[1]): Promise<OutgoingInvoiceView> => {
+
+  return apiFetch<OutgoingInvoiceView>(getCreateSalesOrderInvoiceUrl(orderId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCreateSalesOrderInvoiceMutationKey = () => ['createSalesOrderInvoice'] as const;
+
+export const getCreateSalesOrderInvoiceMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSalesOrderInvoice>>, TError,CreateSalesOrderInvoiceMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createSalesOrderInvoice>>, TError,CreateSalesOrderInvoiceMutationVariables, TContext> => {
+
+const mutationKey = getCreateSalesOrderInvoiceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createSalesOrderInvoice>>, CreateSalesOrderInvoiceMutationVariables> = (props) => {
+          const {orderId} = props ?? {};
+
+          return  createSalesOrderInvoice(orderId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateSalesOrderInvoiceMutationResult = NonNullable<Awaited<ReturnType<typeof createSalesOrderInvoice>>>
+
+    export type CreateSalesOrderInvoiceMutationError = unknown
+    export type CreateSalesOrderInvoiceMutationVariables = {orderId: string}
+
+    export const useCreateSalesOrderInvoice = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSalesOrderInvoice>>, TError,CreateSalesOrderInvoiceMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createSalesOrderInvoice>>,
+        TError,
+        CreateSalesOrderInvoiceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateSalesOrderInvoiceMutationOptions(options), queryClient);
+    }
+
+export const getRegisterOutsideSalesOrderInvoiceUrl = (orderId: string,) => {
+
+
+
+
+  return `/api/v1/fiscal/outgoing-invoices/sales-orders/${orderId}/outside`
+}
+
+export const registerOutsideSalesOrderInvoice = async (orderId: string,
+    registerOutsideInvoiceRequest: RegisterOutsideInvoiceRequest, options?: Parameters<typeof apiFetch>[1]): Promise<OutgoingInvoiceView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<OutgoingInvoiceView>(getRegisterOutsideSalesOrderInvoiceUrl(orderId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(registerOutsideInvoiceRequest)
+  }
+);}
+
+
+
+
+
+export const getRegisterOutsideSalesOrderInvoiceMutationKey = () => ['registerOutsideSalesOrderInvoice'] as const;
+
+export const getRegisterOutsideSalesOrderInvoiceMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerOutsideSalesOrderInvoice>>, TError,RegisterOutsideSalesOrderInvoiceMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof registerOutsideSalesOrderInvoice>>, TError,RegisterOutsideSalesOrderInvoiceMutationVariables, TContext> => {
+
+const mutationKey = getRegisterOutsideSalesOrderInvoiceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof registerOutsideSalesOrderInvoice>>, RegisterOutsideSalesOrderInvoiceMutationVariables> = (props) => {
+          const {orderId,data} = props ?? {};
+
+          return  registerOutsideSalesOrderInvoice(orderId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RegisterOutsideSalesOrderInvoiceMutationResult = NonNullable<Awaited<ReturnType<typeof registerOutsideSalesOrderInvoice>>>
+    export type RegisterOutsideSalesOrderInvoiceMutationBody = RegisterOutsideInvoiceRequest
+    export type RegisterOutsideSalesOrderInvoiceMutationError = unknown
+    export type RegisterOutsideSalesOrderInvoiceMutationVariables = {orderId: string;data: RegisterOutsideInvoiceRequest}
+
+    export const useRegisterOutsideSalesOrderInvoice = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerOutsideSalesOrderInvoice>>, TError,RegisterOutsideSalesOrderInvoiceMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof registerOutsideSalesOrderInvoice>>,
+        TError,
+        RegisterOutsideSalesOrderInvoiceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRegisterOutsideSalesOrderInvoiceMutationOptions(options), queryClient);
+    }
+
+export const getUndoOutsideOutgoingInvoiceUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/fiscal/outgoing-invoices/${id}/undo-outside`
+}
+
+export const undoOutsideOutgoingInvoice = async (id: string,
+    undoOutsideInvoiceRequest: UndoOutsideInvoiceRequest, options?: Parameters<typeof apiFetch>[1]): Promise<OutgoingInvoiceView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<OutgoingInvoiceView>(getUndoOutsideOutgoingInvoiceUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(undoOutsideInvoiceRequest)
+  }
+);}
+
+
+
+
+
+export const getUndoOutsideOutgoingInvoiceMutationKey = () => ['undoOutsideOutgoingInvoice'] as const;
+
+export const getUndoOutsideOutgoingInvoiceMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof undoOutsideOutgoingInvoice>>, TError,UndoOutsideOutgoingInvoiceMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof undoOutsideOutgoingInvoice>>, TError,UndoOutsideOutgoingInvoiceMutationVariables, TContext> => {
+
+const mutationKey = getUndoOutsideOutgoingInvoiceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof undoOutsideOutgoingInvoice>>, UndoOutsideOutgoingInvoiceMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  undoOutsideOutgoingInvoice(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UndoOutsideOutgoingInvoiceMutationResult = NonNullable<Awaited<ReturnType<typeof undoOutsideOutgoingInvoice>>>
+    export type UndoOutsideOutgoingInvoiceMutationBody = UndoOutsideInvoiceRequest
+    export type UndoOutsideOutgoingInvoiceMutationError = unknown
+    export type UndoOutsideOutgoingInvoiceMutationVariables = {id: string;data: UndoOutsideInvoiceRequest}
+
+    export const useUndoOutsideOutgoingInvoice = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof undoOutsideOutgoingInvoice>>, TError,UndoOutsideOutgoingInvoiceMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof undoOutsideOutgoingInvoice>>,
+        TError,
+        UndoOutsideOutgoingInvoiceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUndoOutsideOutgoingInvoiceMutationOptions(options), queryClient);
+    }
 
 export const getGetOutgoingInvoiceUrl = (id: string,) => {
 

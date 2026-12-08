@@ -5,7 +5,7 @@
 | ID | VND-02b-2 |
 | Título | Nota da venda: rascunho da NF-e no pagamento, "Emitir nota" humano, `Invoiced`, DANFE e XML, nota informada por fora, "Enviar sem nota" endurecido e frete (vFrete e modalidade) |
 | Tamanho | M |
-| Status | Draft (revisada 07/12/2026) |
+| Status | Done (08/12/2026) |
 | Requisitos | [VND-02a](VND-02a-pedido-de-venda-nucleo.md) · [VND-02b-1](VND-02b-1-pedido-separacao-envio-entrega.md) · [ADR 0052](../adr/0052-integracoes-conecta-e-marketplaces.md) §1 · [FIS-03a](FIS-03a-nfe-saida-emissao.md) · [FIS-03b](FIS-03b-nfe-cancelamento-cce-inutilizacao.md) · ADR 0023 |
 | Dependências | **VND-02b-1** (estados e eventos da separação), FIS-03a e FIS-03b (Done) |
 | Bloqueia | MKT-00p, MKT-00k2, MKT-00n (imposto por pedido), MKT-01f, MKT-01g; DIFAL é pré-requisito à parte do marco de nota e envio dos marketplaces |
@@ -96,12 +96,12 @@ Como **dono ou vendedor**, quero **emitir a nota fiscal do pedido pago, guardar 
 - **Front:** Vitest da aba Nota; E2E no fechamento da feature.
 
 ## Tarefas
-- [ ] Fiscal: rascunho pelo `OrderPaid` (relendo e filtrando por origem), `sale_id`, `SaleId` nos quatro eventos, `ForSalesOrderAsync`, travas de M1 e M2, corte de tributos e receita (A1), DANFE de venda (M7), descarte síncrono, alerta da nota de pedido cancelado, nota informada por fora, `modFrete` e `vFrete`.
-- [ ] Sales: `Invoiced`, consumidores relendo a situação, faixas e tarefas (M5, M6), "Nova nota" (M4), parâmetro com auditoria e aviso, "Enviar sem nota" endurecido, relatório `/sales/reports/non-fiscal`, frete na venda.
-- [ ] Endpoints, OpenAPI e Orval.
-- [ ] Front: aba Nota, diálogos, parâmetro; Vitest.
-- [ ] Docs: `docs/04-fluxos-estados.md` e ajudas.
-- [ ] Integração conforme o plano de testes.
+- [x] Fiscal: rascunho pelo `OrderPaid` (relendo e filtrando por origem), `sale_id`, `SaleId` nos quatro eventos, `ForSalesOrderAsync`, travas de M1 e M2, corte de tributos e receita (A1), DANFE de venda (M7), descarte síncrono, alerta da nota de pedido cancelado, nota informada por fora, `modFrete` e `vFrete`.
+- [x] Sales: `Invoiced`, consumidores relendo a situação, faixas e tarefas (M5, M6), "Nova nota" (M4), parâmetro com auditoria e aviso, "Enviar sem nota" endurecido, relatório `/sales/reports/non-fiscal`, frete na venda.
+- [x] Endpoints, OpenAPI e Orval.
+- [x] Front: aba Nota, diálogos, parâmetro; Vitest.
+- [x] Docs: `docs/04-fluxos-estados.md` e ajudas.
+- [x] Integração conforme o plano de testes.
 
 ## Dev Notes
 - **Fiscal:** `src/Modules/Fiscal/BemAqui.Fiscal.Contracts/OutgoingInvoiceContracts.cs` e `OutgoingInvoicesContract.cs` (stub de `ForSalesOrderAsync`, perto da linha 74); `OutgoingInvoiceEffects.PublishAuthorizedAsync`; o rascunho hoje nasce do romaneio em `OutgoingInvoiceService.cs`; a rota do arquivo em `OutgoingInvoiceService.Issue.cs` só serve romaneio ou NFS-e.
@@ -123,4 +123,5 @@ Como **dono ou vendedor**, quero **emitir a nota fiscal do pedido pago, guardar 
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 26/11/2026 | 0.1 | Story original VND-02b (separação, nota, envio e entrega). | Claude (planejamento) |
+| 08/12/2026 | 1.0 | Implementada. Decisões conservadoras: a chave do envio ao Emissor segue `nfe-{nota}-{tentativa}` (a idempotência do rascunho vem do índice único por venda e da inbox); a corrida emitir × cancelar fecha pela versão (`xmin`) da nota; o frete do pedido (`shipping_amount`, CA 27 e 29) espera a MKT-00i2 (a nota nasce com frete zero e o `vFrete` já entra na soma); o XML da nota informada por fora fica para depois (arquivo do usuário pede antivírus); a "tarefa" de `fiscal.approve` é o aviso no sino e a faixa no pedido; `indPres` da nota da venda = internet (balcão: presencial); "Enviar sem nota" recusa também a nota rejeitada ou denegada. | Claude |
 | 07/12/2026 | 0.2 | Dividida da VND-02b: nota da venda. Revisões de segurança e arquitetura (A1, A3, A4, M1 a M7), `ForSalesOrderAsync` em vez de `BySaleAsync`, DANFE com `fiscal.view`, "Enviar sem nota" endurecido, frete (VND-02b-3) absorvido. | Claude (planejamento) |
