@@ -13,8 +13,15 @@ namespace BemAqui.Fiscal.Application.Invoices;
 /// Pedido pago (VND-02b-2 CA 1): com o Fiscal liberado, a venda ganha o rascunho da NF-e e quem tem <c>fiscal.approve</c> é avisado. Nunca emite sozinho.
 /// Idempotente pela inbox, pela conferência da nota ativa e pelo índice único parcial da venda. Pendência do cadastro fica no rascunho, não derruba o aviso.
 /// </summary>
-public sealed class SaleInvoiceDraftConsumer(OutgoingInvoiceService invoices, TenantContextHolder tenant) : IIntegrationEventConsumer<OrderPaid>
+public sealed class SaleInvoiceDraftConsumer(OutgoingInvoiceService invoices, TenantContextHolder tenant) : IIntegrationEventConsumer<OrderPaid>, IIntegrationEventConsumer<OrderCancelled>
 {
+    /// <summary>B2: pedido cancelado não fica com rascunho (o rascunho que nasceu junto com o cancelamento sai aqui).</summary>
+    public Task HandleAsync(OrderCancelled integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        return invoices.DiscardForCancelledOrderAsync(integrationEvent.OrderId, cancellationToken);
+    }
+
     public async Task HandleAsync(OrderPaid integrationEvent, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
@@ -38,6 +45,7 @@ public sealed class SalesOrderInvoices(IFiscalDb db, ICurrentUser currentUser, T
     public async Task<Result> ReleaseAsync(Guid orderId, SalesOrderInvoiceRelease reason, CancellationToken cancellationToken = default)
     {
         var invoices = await db.OutgoingInvoices.Where(i => i.SalesOrderId == orderId && i.DiscardedAt == null).OrderByDescending(i => i.CreatedAt).ToListAsync(cancellationToken);
+        var current = invoices.FirstOrDefault(i => !(i.IsEditableDraft && i.Number is null));
         foreach (var invoice in invoices)
         {
             if (invoice.IsEditableDraft && invoice.Number is null)
@@ -53,9 +61,10 @@ public sealed class SalesOrderInvoices(IFiscalDb db, ICurrentUser currentUser, T
                     return Result.Failure(Error.Conflict(FiscalErrorCodes.SaleInvoiceActive, $"Cancele a {OutgoingInvoiceEffects.Label(invoice)} antes."));
                 }
             }
-            else if (invoice.Status != OutgoingInvoiceStatus.Cancelled)
+            else if (invoice == current && invoice.Status is not (OutgoingInvoiceStatus.Cancelled or OutgoingInvoiceStatus.Denied))
             {
-                // CA 20: "Enviar sem nota" só com rascunho ou nota cancelada (rejeitada, denegada, em processamento ou autorizada recusam).
+                // CA 20 e B3: "Enviar sem nota" olha a nota atual: rascunho, cancelada ou denegada (encerrada) deixam; rejeitada, em processamento ou
+                // autorizada recusam. Nota antiga encerrada não trava o pedido para sempre.
                 return Result.Failure(Error.Conflict(FiscalErrorCodes.SaleInvoiceActive, OutgoingInvoiceService.SaleInvoiceExistsMessage));
             }
         }

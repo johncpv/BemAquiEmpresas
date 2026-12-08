@@ -81,7 +81,7 @@ public sealed partial class SalesOrderTests(BillingSlipFixture fixture) : IClass
     }
 
     /// <summary>Produto do Catálogo com preço de <paramref name="price"/> na tabela padrão e <paramref name="stock"/> no local; devolve (produto, item).</summary>
-    private async Task<(Guid Product, Guid Item)> ProductAsync(Guid location, decimal stock, decimal price = 100m)
+    private async Task<(Guid Product, Guid Item)> ProductAsync(Guid location, decimal stock, decimal price = 100m, Guid? variantOf = null)
     {
         await using var scope = await fixture.ScopeAsync();
         var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
@@ -90,7 +90,7 @@ public sealed partial class SalesOrderTests(BillingSlipFixture fixture) : IClass
         db.Items.Add(item);
         await db.SaveChangesAsync();
         var defaults = scope.ServiceProvider.GetRequiredService<BemAqui.Catalog.Application.CatalogDefaults>();
-        var product = new BemAqui.Catalog.Domain.Product { ItemId = item.Id, CategoryId = (await defaults.GeneralCategoryAsync()).Id, SaleName = item.Name, CreatedAt = DateTimeOffset.UtcNow };
+        var product = new BemAqui.Catalog.Domain.Product { ItemId = item.Id, CategoryId = (await defaults.GeneralCategoryAsync()).Id, SaleName = item.Name, CreatedAt = DateTimeOffset.UtcNow, VariantOfProductId = variantOf };
         db.Products.Add(product);
         db.PriceListItems.Add(new BemAqui.Catalog.Domain.PriceListItem { PriceListId = (await defaults.DefaultPriceListAsync()).Id, ProductId = product.Id, Price = price, UpdatedAt = DateTimeOffset.UtcNow });
         await db.SaveChangesAsync();

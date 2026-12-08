@@ -31,6 +31,7 @@ public static class HostEvents
             .AddHandler<BemAqui.Sales.Contracts.OrderPaid, BemAqui.Sales.Application.SalesOrderWebhooks>()
             // VND-02b-2 CA 1: pedido pago com o Fiscal liberado ganha o rascunho da NF-e (nunca emitido sozinho).
             .AddHandler<BemAqui.Sales.Contracts.OrderPaid, BemAqui.Fiscal.Application.Invoices.SaleInvoiceDraftConsumer>()
+            .AddHandler<BemAqui.Sales.Contracts.OrderCancelled, BemAqui.Fiscal.Application.Invoices.SaleInvoiceDraftConsumer>()
             .AddHandler<BemAqui.Sales.Contracts.OrderCancelled, BemAqui.Sales.Application.SalesOrderWebhooks>()
             // VND-02b-1 CA 14: separado, enviado e entregue (sem dado pessoal e sem rastreio).
             .AddHandler<BemAqui.Sales.Contracts.OrderPicked, BemAqui.Sales.Application.SalesOrderWebhooks>()

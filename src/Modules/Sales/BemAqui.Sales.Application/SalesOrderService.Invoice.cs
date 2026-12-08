@@ -37,7 +37,8 @@ public sealed partial class SalesOrderService
         {
             await db.Entry(order).ReloadAsync(cancellationToken);
             var current = await outgoingInvoices.ForSalesOrderAsync(order.Id, includeHomologation: true, cancellationToken);
-            var authorized = current?.Status == "Authorized";
+            // M4: só a nota de produção fatura; a autorizada em homologação é nota de teste (faixa "Nota de teste") e o pedido fica separado.
+            var authorized = current?.Status == "Authorized" && current.Environment == ProductionEnvironment;
             var now = clock.GetUtcNow();
             if (authorized && order.Status == SalesOrderStatus.Picked)
             {
@@ -112,11 +113,16 @@ public sealed partial class SalesOrderService
     /// <summary>CA 13: faturado não cancela; a nota ativa vem primeiro ("Cancele a NF-e {número} antes.").</summary>
     private async Task<Error> InvoicedCancelRefusalAsync(SalesOrder order, CancellationToken ct)
     {
-        var current = await outgoingInvoices.ForSalesOrderAsync(order.Id, includeHomologation: true, ct);
-        return Error.Conflict(InvoiceActiveCode, current is null ? "Cancele a nota do pedido antes." : $"Cancele a {current.Label} antes.");
+        // M5: o número da nota só para quem vê o Fiscal.
+        var current = FiscalReleased && await permissions.HasPermissionAsync(FiscalModule, "view", ct)
+            ? await outgoingInvoices.ForSalesOrderAsync(order.Id, includeHomologation: true, ct)
+            : null;
+        return Error.Conflict(InvoiceActiveCode, current is null ? "Cancele a nota do pedido antes (no Fiscal)." : $"Cancele a {current.Label} antes.");
     }
 
     private bool FiscalReleased => tenant.Resolved?.IsReleased(FiscalModule) == true;
+
+    public const string ProductionEnvironment = "Production";
 
     /// <summary>Aba Nota (CA 6, 9 a 11, 16, 17 e 21): a nota atual, a faixa e as ações (cada uma com a permissão do Fiscal; o DANFE só com <c>fiscal.view</c>).</summary>
     private async Task<SalesOrderInvoiceView?> InvoiceViewAsync(SalesOrder order, CancellationToken ct)
@@ -143,16 +149,20 @@ public sealed partial class SalesOrderService
             "Denied" => SalesOrderInvoiceBand.Denied,
             "Cancelled" when SalesOrderRules.AlreadyShipped(order.Status) && order.InvoicedAt is not null => SalesOrderInvoiceBand.CancelledAfterShipment,
             "Authorized" when order.Status == SalesOrderStatus.Cancelled => SalesOrderInvoiceBand.AuthorizedAfterCancel,
+            "Authorized" when invoice?.Environment != ProductionEnvironment => SalesOrderInvoiceBand.TestInvoice,
             _ => null,
         };
         var picked = order.Status == SalesOrderStatus.Picked;
         var refusal = picked ? SalesOrderRules.WithoutInvoiceRefusal(order.Origin, settings.ShipWithoutInvoice, released) : null;
         var closedInvoice = invoice is null || status is "Cancelled" or "Denied";
-        var draftOrClosed = invoice is null || status is "Draft" or "Cancelled";
+        var draftOrClosed = invoice is null || status is "Draft" or "Cancelled" or "Denied";
+        var fiscalApprove = released && await permissions.HasPermissionAsync(FiscalModule, "approve", ct);
+        // M5: sem fiscal.view, a nota aparece só com o id e a situação (sem número, chave, data, valor nem motivo).
+        var full = view ? invoice : null;
         return new SalesOrderInvoiceView(
-            released, settings.ShipWithoutInvoice, invoice?.Id, status, invoice?.Label, invoice?.Series, invoice?.Number, invoice?.AccessKey, invoice?.IssuedOn, invoice?.TotalAmount,
-            invoice?.Environment, invoice?.SaleAttempt ?? 0, invoice?.CancellationDeadline, invoice?.IssuedOutside ?? false, invoice?.RejectionReason, invoice?.CalculationError,
-            invoice?.HasXml ?? false, invoice?.HasDanfe ?? false, band, view, create && picked && status == "Draft", edit && status == "Rejected", create && picked && closedInvoice,
-            create && picked && draftOrClosed, picked && refusal is null && approve && draftOrClosed, refusal, invoice?.Version ?? 0);
+            released, settings.ShipWithoutInvoice, invoice?.Id, status, full?.Label, full?.Series, full?.Number, full?.AccessKey, full?.IssuedOn, full?.TotalAmount,
+            full?.Environment, invoice?.SaleAttempt ?? 0, full?.CancellationDeadline, invoice?.IssuedOutside ?? false, full?.RejectionReason, full?.CalculationError,
+            full?.HasXml ?? false, full?.HasDanfe ?? false, band, view, create && picked && status == "Draft", edit && status == "Rejected", create && picked && closedInvoice,
+            fiscalApprove && picked && draftOrClosed, picked && refusal is null && approve && draftOrClosed, refusal, invoice?.Version ?? 0);
     }
 }

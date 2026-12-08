@@ -431,6 +431,34 @@ public sealed partial class OutgoingInvoice : Entity, IAuditable, IConcurrencyVe
     /// <summary>Nota da venda (pedido de venda), não do romaneio nem da instalação.</summary>
     public bool IsSale => SaleId is not null;
 
+    /// <summary>Texto da recusa de cancelar ou corrigir pelo Emissor a nota informada por fora (M3): ela não passou pelo Emissor.</summary>
+    public const string OutsideEventMessage = "Esta nota foi informada por fora: cancele ou corrija no sistema que a emitiu. Se o registro aqui está errado, use \"Desfazer registro\".";
+
+    /// <summary>
+    /// VND-02b-2 M3: "Desfazer registro" da nota informada por fora: a nota passa a cancelada sem ir à SEFAZ (o motivo fica no cancelamento), para o pedido
+    /// voltar a separado. Só a informada por fora e autorizada.
+    /// </summary>
+    public string? UndoOutside(string reason, Guid? by, DateTimeOffset at)
+    {
+        if (!IssuedOutside)
+        {
+            return "Só a nota informada por fora tem o registro desfeito. A nota emitida aqui é cancelada na SEFAZ.";
+        }
+
+        if (Status != OutgoingInvoiceStatus.Authorized)
+        {
+            return "O registro desta nota já foi desfeito.";
+        }
+
+        Status = OutgoingInvoiceStatus.Cancelled;
+        CancellationReason = reason;
+        CancelledBy = by;
+        CancelledAt = at;
+        UpdatedAt = at;
+        UpdatedBy = by;
+        return null;
+    }
+
     /// <summary>Totais do cálculo (CA 3): o total da nota e o custo do projeto vêm da soma dos itens, nunca digitados.</summary>
     public void ApplyTotals(InvoiceTotals totals, string? calculationError)
     {
@@ -692,4 +720,8 @@ public static class FiscalErrorCodes
     public const string SalesOrderCancelled = "fiscal_sales_order_cancelled";
     public const string AccessKeyExists = "fiscal_access_key_exists";
     public const string SaleInvoiceActive = "fiscal_sale_invoice_active";
+    public const string IssuedOutsideEvent = "fiscal_issued_outside_event";
+    public const string NotIssuedOutside = "fiscal_not_issued_outside";
+    public const string InvalidAccessKey = "fiscal_invalid_access_key";
+    public const string MarketplaceIntermediary = "fiscal_marketplace_intermediary";
 }

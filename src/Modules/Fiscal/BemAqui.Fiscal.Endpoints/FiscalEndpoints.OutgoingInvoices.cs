@@ -55,7 +55,11 @@ internal static class FiscalOutgoingInvoiceEndpoints
             .RequirePermission("fiscal.create").WithName("CreateSalesOrderInvoice").Produces<OutgoingInvoiceView>(StatusCodes.Status201Created);
         invoices.MapPost("/sales-orders/{orderId:guid}/outside", async (Guid orderId, RegisterOutsideInvoiceRequest request, OutgoingInvoiceService service, CancellationToken ct) =>
                 (await service.RegisterOutsideAsync(orderId, request, ct)).ToHttpResult(view => Results.Created("/api/v1/fiscal/outgoing-invoices/" + view.Id, view)))
-            .RequirePermission("fiscal.create").WithName("RegisterOutsideSalesOrderInvoice").Produces<OutgoingInvoiceView>(StatusCodes.Status201Created);
+            .RequirePermission("fiscal.approve").WithName("RegisterOutsideSalesOrderInvoice").Produces<OutgoingInvoiceView>(StatusCodes.Status201Created);
+        // VND-02b-2 M3: "Desfazer registro" da nota informada por fora (sem SEFAZ): o pedido volta a separado.
+        invoices.MapPost("/{id:guid}/undo-outside", async (Guid id, UndoOutsideInvoiceRequest request, OutgoingInvoiceService service, CancellationToken ct) =>
+                (await service.UndoOutsideAsync(id, request, ct)).ToHttpResult())
+            .RequirePermission("fiscal.approve").WithName("UndoOutsideOutgoingInvoice").Produces<OutgoingInvoiceView>();
         invoices.MapGet("/{id:guid}", async (Guid id, OutgoingInvoiceService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())
             .RequirePermission("fiscal.view").WithName("GetOutgoingInvoice").Produces<OutgoingInvoiceView>();
         invoices.MapPut("/{id:guid}", async (Guid id, UpdateOutgoingInvoiceRequest request, OutgoingInvoiceService service, CancellationToken ct) =>

@@ -18,6 +18,10 @@ public static class SaleInvoiceRules
     public const string NotPickedMessage = "Separe o pedido antes de emitir a nota.";
     public const string OrderCancelledMessage = "O pedido foi cancelado: a nota não é emitida.";
 
+    /// <summary>B5: a NF-e de venda em marketplace leva o intermediador (NT 2020.006, MKT-00p); até lá, a nota do pedido de marketplace é informada por fora.</summary>
+    public const string MarketplaceIntermediaryMessage =
+        "Pedido de marketplace: a NF-e com os dados do intermediador (NT 2020.006) ainda não sai por aqui. Use \"Nota informada por fora\" com a nota emitida pelo marketplace ou por outro emissor.";
+
     /// <summary>
     /// CA 28: <c>modFrete</c> pela forma de envio do pedido (nome do <c>SalesOrderShippingMethod</c>): entrega própria = transporte próprio por conta do
     /// emitente (3); correio = contratação por conta do emitente (0); transportadora = por conta do emitente (0) até a pessoa informar outro contratante;
@@ -86,6 +90,115 @@ public static class SaleInvoiceRules
         return null;
     }
 
-    /// <summary>Chave de acesso da NF-e: 44 dígitos.</summary>
-    public static bool IsAccessKey(string? key) => key is { Length: 44 } && key.All(char.IsAsciiDigit);
+    /// <summary>
+    /// A2: linha da venda sem item de estoque (serviço, taxa) não vai para a NF-e de mercadoria; a nota da venda tem de cobrir a venda inteira, então a
+    /// emissão é recusada com a linha no texto. Null quando todas as linhas vão para a nota.
+    /// </summary>
+    public static string? OutsideLinesMessage(IReadOnlyList<int> lineNumbers)
+    {
+        ArgumentNullException.ThrowIfNull(lineNumbers);
+        if (lineNumbers.Count == 0)
+        {
+            return null;
+        }
+
+        var list = string.Join(", ", lineNumbers.Order().Select(n => n.ToString(CultureInfo.InvariantCulture)));
+        return lineNumbers.Count == 1
+            ? $"A linha {list} da venda não é mercadoria de estoque e não cabe na NF-e. Informe a nota por fora ou cancele o pedido e refaça a venda sem essa linha."
+            : $"As linhas {list} da venda não são mercadoria de estoque e não cabem na NF-e. Informe a nota por fora ou cancele o pedido e refaça a venda sem essas linhas.";
+    }
+
+    /// <summary>
+    /// M1 (vNF): o total da NF-e (itens + frete + outras despesas + tributos que somam no total, como IPI e ICMS-ST) tem de ser igual ao total da venda.
+    /// A diferença aponta o tributo que a causa. Null quando fecha.
+    /// </summary>
+    public static string? TotalDivergence(decimal invoiceTotal, decimal saleTotal, IReadOnlyList<(string Code, decimal Amount)> addedTaxes)
+    {
+        ArgumentNullException.ThrowIfNull(addedTaxes);
+        if (invoiceTotal == saleTotal)
+        {
+            return null;
+        }
+
+        var pt = CultureInfo.GetCultureInfo("pt-BR");
+        var taxes = addedTaxes.Where(t => t.Amount != 0m).GroupBy(t => t.Code, StringComparer.Ordinal)
+            .Select(g => $"{TaxLabel(g.Key)} ({g.Sum(t => t.Amount).ToString("C", pt)})").ToList();
+        var cause = taxes.Count == 0 ? $"diferença de {(invoiceTotal - saleTotal).ToString("C", pt)}" : string.Join(" e ", taxes);
+        return $"O total da NF-e ({invoiceTotal.ToString("C", pt)}) fica diferente do total da venda ({saleTotal.ToString("C", pt)}) por causa de: {cause}. "
+            + "Na nota da venda, o tributo que soma no total tem de estar no preço: revise a regra fiscal do item.";
+    }
+
+    /// <summary>Nome do tributo na mensagem (o código do cálculo com hífen: ICMS_ST = ICMS-ST).</summary>
+    public static string TaxLabel(string code) => (code ?? string.Empty).Replace('_', '-');
+
+    /// <summary>
+    /// Chave de acesso da NF-e: 44 posições, todas números, menos o CNPJ do emitente (posições 7 a 20), que pode ser alfanumérico (CNPJ com letras, a
+    /// partir de julho de 2026).
+    /// </summary>
+    public static bool IsAccessKey(string? key) =>
+        key is { Length: 44 } && key.Select((c, i) => i is >= 6 and < 20 ? char.IsAsciiDigit(c) || char.IsAsciiLetterUpper(c) : char.IsAsciiDigit(c)).All(ok => ok);
+
+    /// <summary>Dígito verificador da chave (módulo 11, pesos de 2 a 9 da direita para a esquerda; letra do CNPJ vale o código ASCII menos 48).</summary>
+    public static int CheckDigit(string body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        var sum = 0;
+        var weight = 2;
+        for (var i = body.Length - 1; i >= 0; i--)
+        {
+            sum += (body[i] - '0') * weight;
+            weight = weight == 9 ? 2 : weight + 1;
+        }
+
+        var rest = sum % 11;
+        return rest < 2 ? 0 : 11 - rest;
+    }
+
+    /// <summary>
+    /// M2 ("Nota informada por fora"): a chave conferida por inteiro: formato, dígito verificador, modelo 55, CNPJ do emitente igual ao da empresa, série e
+    /// número iguais aos informados e o ano e mês (AAMM) iguais aos da data da nota. Devolve o campo e a mensagem do primeiro desvio, ou null.
+    /// </summary>
+    public static (string Field, string Message)? AccessKeyError(string key, string? companyDocument, int series, long number, DateOnly issuedOn)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        if (!IsAccessKey(key))
+        {
+            return ("accessKey", "A chave de acesso tem 44 dígitos.");
+        }
+
+        if (CheckDigit(key[..43]) != key[43] - '0')
+        {
+            return ("accessKey", "A chave de acesso não confere (dígito verificador). Copie a chave de novo do DANFE.");
+        }
+
+        if (key.Substring(20, 2) != "55")
+        {
+            return ("accessKey", "A chave não é de NF-e (modelo 55).");
+        }
+
+        var cnpj = new string((companyDocument ?? string.Empty).Where(char.IsAsciiLetterOrDigit).Select(char.ToUpperInvariant).ToArray());
+        if (cnpj.Length != 14)
+        {
+            return ("accessKey", "Informe o CNPJ da empresa em Dados da empresa antes de informar a nota.");
+        }
+
+        if (key.Substring(6, 14) != cnpj)
+        {
+            return ("accessKey", "A chave é de outro emitente: o CNPJ dela não é o da empresa.");
+        }
+
+        if (int.Parse(key.AsSpan(22, 3), CultureInfo.InvariantCulture) != series)
+        {
+            return ("series", "A série informada não é a da chave de acesso.");
+        }
+
+        if (long.Parse(key.AsSpan(25, 9), CultureInfo.InvariantCulture) != number)
+        {
+            return ("number", "O número informado não é o da chave de acesso.");
+        }
+
+        return key.Substring(2, 4) != issuedOn.ToString("yyMM", CultureInfo.InvariantCulture)
+            ? ("issuedOn", "O mês da data da nota não é o da chave de acesso.")
+            : null;
+    }
 }

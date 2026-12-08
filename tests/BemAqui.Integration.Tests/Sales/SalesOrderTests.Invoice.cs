@@ -6,6 +6,8 @@ using BemAqui.Fiscal.Contracts;
 using BemAqui.Fiscal.Domain;
 using BemAqui.Sales.Application;
 using BemAqui.Sales.Contracts;
+using BemAqui.BuildingBlocks.Tenancy;
+using BemAqui.Platform.Infrastructure.Catalog;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,14 +26,48 @@ public sealed partial class SalesOrderTests
 
     private static string AccessKey() => string.Concat(Enumerable.Range(0, 44).Select(_ => (char)('0' + Random.Shared.Next(10))));
 
+    private const string TestCnpj = "11222333000181";
+
+    /// <summary>M2: o CNPJ da empresa (do catálogo); sem ele, o tenant de teste ganha um válido.</summary>
+    private async Task<string> CnpjAsync()
+    {
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<CatalogDbContext>().Tenants.Where(t => t.Id == fixture.TenantA.Id && (t.Document == null || t.Document == ""))
+                .ExecuteUpdateAsync(u => u.SetProperty(t => t.Document, TestCnpj));
+        }
+
+        fixture.Factory.Services.GetRequiredService<ITenantResolver>().Invalidate();
+        await using var tenantScope = await fixture.ScopeAsync();
+        var document = (await tenantScope.ServiceProvider.GetRequiredService<BemAqui.Identity.Contracts.ICompanyFiscalProfile>().GetFiscalProfileAsync()).Document;
+        return new string((document ?? TestCnpj).Where(char.IsAsciiLetterOrDigit).ToArray());
+    }
+
+    /// <summary>Chave de acesso válida (M2): UF, AAMM da data, CNPJ, modelo 55, série, número, emissão, código e o dígito verificador.</summary>
+    private static string ValidKey(string cnpj, int series, long number, DateOnly issuedOn, string model = "55")
+    {
+        var body = "35" + issuedOn.ToString("yyMM", System.Globalization.CultureInfo.InvariantCulture) + cnpj + model + series.ToString("D3", System.Globalization.CultureInfo.InvariantCulture)
+            + number.ToString("D9", System.Globalization.CultureInfo.InvariantCulture) + "1" + Random.Shared.Next(10_000_000, 99_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return body + SaleInvoiceRules.CheckDigit(body).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static DateOnly Today3 => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-3));
+
+    /// <summary>Corpo da "Nota informada por fora" com a chave que confere com a série, o número e a data.</summary>
+    private async Task<(object Body, string Key, long Number)> OutsideBodyAsync(long? number = null)
+    {
+        var n = number ?? Random.Shared.NextInt64(1, 999_999_999);
+        var key = ValidKey(await CnpjAsync(), 1, n, Today3);
+        return (new { series = 1, number = n, accessKey = key, issuedOn = Today3 }, key, n);
+    }
+
     private Task<OutgoingInvoice?> SaleInvoiceAsync(Guid orderId) =>
         fixture.QueryAsync(db => db.OutgoingInvoices.AsNoTracking().Where(i => i.SalesOrderId == orderId).OrderByDescending(i => i.CreatedAt).FirstOrDefaultAsync());
 
     /// <summary>"Nota informada por fora" (CA 17) do pedido separado e o consumidor do Sales (o pedido vira faturado).</summary>
-    private async Task<JsonElement> InvoicedOutsideAsync(Setup s, Guid orderId, string? key = null)
+    private async Task<JsonElement> InvoicedOutsideAsync(Setup s, Guid orderId, object? body = null)
     {
-        var registered = await s.Owner.PostAsJsonAsync($"{Invoices}/sales-orders/{orderId}/outside",
-            new { series = 1, number = Random.Shared.NextInt64(1, 999_999_999), accessKey = key ?? AccessKey(), issuedOn = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-3)) });
+        var registered = await s.Owner.PostAsJsonAsync($"{Invoices}/sales-orders/{orderId}/outside", body ?? (await OutsideBodyAsync()).Body);
         var invoice = await Ok(registered, HttpStatusCode.Created);
         await DrainAsync();
         return invoice;
@@ -82,8 +118,8 @@ public sealed partial class SalesOrderTests
         picked.GetProperty("invoice").GetProperty("canRegisterOutside").GetBoolean().Should().BeTrue();
         var badKey = await s.Owner.PostAsJsonAsync($"{Invoices}/sales-orders/{Id(paid)}/outside", new { series = 1, number = 10L, accessKey = "123", issuedOn = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1)) });
         (await Ok(badKey, HttpStatusCode.UnprocessableEntity)).GetProperty("detail").GetString().Should().Be("A chave de acesso tem 44 dígitos.");
-        var key = AccessKey();
-        var outside = await InvoicedOutsideAsync(s, Id(paid), key);
+        var (body, key, _) = await OutsideBodyAsync();
+        var outside = await InvoicedOutsideAsync(s, Id(paid), body);
         outside.GetProperty("issuedOutside").GetBoolean().Should().BeTrue();
         (await fixture.QueryAsync(db => db.OutgoingInvoices.AsNoTracking().SingleAsync(i => i.Id == draft.Id))).DiscardedAt.Should().NotBeNull();
         var invoiced = await Ok(await s.Owner.GetAsync($"{Orders}/{Id(paid)}"));
@@ -104,8 +140,7 @@ public sealed partial class SalesOrderTests
 
         // P5: a mesma chave em outra venda é 409.
         var other = await PickAsync(s.Owner, await PaidAsync(s, product, 1));
-        var repeated = await s.Owner.PostAsJsonAsync($"{Invoices}/sales-orders/{Id(other)}/outside",
-            new { series = 1, number = 77L, accessKey = key, issuedOn = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1)) });
+        var repeated = await s.Owner.PostAsJsonAsync($"{Invoices}/sales-orders/{Id(other)}/outside", body);
         (await Ok(repeated, HttpStatusCode.Conflict)).GetProperty("code").GetString().Should().Be(FiscalErrorCodes.AccessKeyExists);
 
         // CA 13: faturado não cancela; a nota vem antes.
@@ -274,6 +309,161 @@ public sealed partial class SalesOrderTests
         var refused = await s.Owner.PostAsJsonAsync($"{Orders}/{orderId}/ship", new { version = Version(picked), shippingMethod = "Carrier", withoutInvoiceReason = "Sem nota" });
         (await Ok(refused, HttpStatusCode.Conflict)).GetProperty("detail").GetString().Should().Be("Pedido de canal não envia sem nota.");
         (await OrderAsync(orderId)).Status.Should().Be(SalesOrderStatus.Picked);
+    }
+
+    /// <summary>
+    /// Correções da revisão (A2 e M1): a venda da variação da grade (com produto pai) ganha o rascunho com a linha dela, sem herdar o IPI de outra nota com o mesmo
+    /// NCM, a conferência fecha com a venda e o pedido chega a faturado.
+    /// </summary>
+    [Fact]
+    public async Task Pedido_com_variacao_da_grade_ganha_a_nota_sem_ipi_herdado_e_fatura()
+    {
+        var s = await SetupAsync();
+        await fixture.QueryAsync(async db =>
+        {
+            // M1: uma nota antiga com o mesmo NCM e IPI de 5% não pode dar a alíquota ao rascunho da venda.
+            var old = OutgoingInvoice.Create(10m, DateTimeOffset.UtcNow);
+            db.OutgoingInvoices.Add(old);
+            db.OutgoingInvoiceItems.Add(new OutgoingInvoiceItem { InvoiceId = old.Id, Sequence = 1, Code = "X", Description = "Antiga", Unit = "UN", Ncm = "84313110", IpiRate = 5m, QuoteItemKind = "Product" });
+            return await db.SaveChangesAsync();
+        });
+        var (parent, _) = await ProductAsync(s.Location, 0);
+        var (variant, item) = await ProductAsync(s.Location, 3, price: 50m, variantOf: parent);
+        var paid = await PaidAsync(s, variant, 2);
+
+        var draft = await SaleInvoiceAsync(Id(paid));
+        draft.Should().NotBeNull("A2: a variação da grade vai para a NF-e");
+        var items = await fixture.QueryAsync(db => db.OutgoingInvoiceItems.AsNoTracking().Where(i => i.InvoiceId == draft!.Id).ToListAsync());
+        items.Should().ContainSingle().Which.ItemId.Should().Be(item);
+        items[0].IpiRate.Should().BeNull("M1: o IPI vem da regra fiscal do item, não de outra nota");
+
+        await PickAsync(s.Owner, await Ok(await s.Owner.GetAsync($"{Orders}/{Id(paid)}")));
+        var check = await Ok(await s.Owner.GetAsync($"{Invoices}/{draft!.Id}/issue-check"));
+        check.GetProperty("preconditions").EnumerateArray().Single(p => p.GetProperty("key").GetString() == "sale").GetProperty("ok").GetBoolean()
+            .Should().BeTrue("a nota tem a linha da variação, igual à venda");
+        await InvoicedOutsideAsync(s, Id(paid));
+        (await OrderAsync(Id(paid))).Status.Should().Be(SalesOrderStatus.Invoiced);
+    }
+
+    /// <summary>
+    /// M2: a chave da nota informada por fora é conferida por inteiro (dígito, modelo, CNPJ da empresa, série, número e mês); só quem tem
+    /// <c>fiscal.approve</c> registra, e cada registro avisa os Proprietários.
+    /// </summary>
+    [Fact]
+    public async Task Nota_por_fora_confere_a_chave_exige_aprovar_e_avisa_os_proprietarios()
+    {
+        var s = await SetupAsync();
+        var (product, _) = await ProductAsync(s.Location, 4);
+        var picked = await PickAsync(s.Owner, await PaidAsync(s, product, 1));
+        var url = $"{Invoices}/sales-orders/{Id(picked)}/outside";
+        var cnpj = await CnpjAsync();
+        async Task<string?> RefusedAsync(object body) => (await Ok(await s.Owner.PostAsJsonAsync(url, body), HttpStatusCode.UnprocessableEntity)).GetProperty("detail").GetString();
+
+        var good = ValidKey(cnpj, 1, 4321, Today3);
+        var badDigit = good[..43] + ((good[43] - '0' + 1) % 10).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        (await RefusedAsync(new { series = 1, number = 4321L, accessKey = badDigit, issuedOn = Today3 })).Should().Contain("dígito verificador");
+        (await RefusedAsync(new { series = 1, number = 4321L, accessKey = ValidKey("99888777000166", 1, 4321, Today3), issuedOn = Today3 })).Should().Contain("outro emitente");
+        (await RefusedAsync(new { series = 1, number = 4321L, accessKey = ValidKey(cnpj, 1, 4321, Today3, model: "65"), issuedOn = Today3 })).Should().Contain("modelo 55");
+        (await RefusedAsync(new { series = 1, number = 4322L, accessKey = good, issuedOn = Today3 })).Should().Be("O número informado não é o da chave de acesso.");
+        (await RefusedAsync(new { series = 2, number = 4321L, accessKey = good, issuedOn = Today3 })).Should().Be("A série informada não é a da chave de acesso.");
+        (await RefusedAsync(new { series = 1, number = 4321L, accessKey = good, issuedOn = Today3.AddMonths(-2) })).Should().Be("O mês da data da nota não é o da chave de acesso.");
+
+        var (_, issuer) = await fixture.ActorAsync(owner: false, "sales.view", "fiscal.view", "fiscal.create", "fiscal.edit");
+        (await issuer.PostAsJsonAsync(url, new { series = 1, number = 4321L, accessKey = good, issuedOn = Today3 })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        await InvoicedOutsideAsync(s, Id(picked), new { series = 1, number = 4321L, accessKey = good, issuedOn = Today3 });
+        (await OrderAsync(Id(picked))).Status.Should().Be(SalesOrderStatus.Invoiced);
+        (await fixture.QueryAsync(db => db.Notifications.AsNoTracking().CountAsync(n => n.UserId == s.OwnerId && n.Type == OutgoingInvoiceService.OutsideRegisteredType
+            && n.Title.Contains(picked.GetProperty("number").GetString()!)))).Should().Be(1);
+    }
+
+    /// <summary>
+    /// M3: a nota informada por fora não é cancelada nem corrigida pelo Emissor (409); "Desfazer registro" (com motivo, <c>fiscal.approve</c>) cancela sem SEFAZ,
+    /// devolve o pedido a separado e avisa os Proprietários.
+    /// </summary>
+    [Fact]
+    public async Task Nota_por_fora_errada_tem_o_registro_desfeito_e_o_pedido_volta_a_separado()
+    {
+        var s = await SetupAsync();
+        var (product, _) = await ProductAsync(s.Location, 4);
+        var picked = await PickAsync(s.Owner, await PaidAsync(s, product, 1));
+        var registered = await InvoicedOutsideAsync(s, Id(picked));
+        var outside = await Ok(await s.Owner.GetAsync($"{Invoices}/{Id(registered)}"));
+        var version = outside.GetProperty("version").GetUInt32();
+        outside.GetProperty("actions").GetProperty("canUndoOutside").GetBoolean().Should().BeTrue();
+        outside.GetProperty("cancellation").GetProperty("canCorrect").GetBoolean().Should().BeFalse();
+
+        var correction = await s.Owner.PostAsJsonAsync($"{Invoices}/{Id(outside)}/corrections", new { text = "Correção do endereço de entrega do cliente", notifyCustomer = false, version });
+        (await Ok(correction, HttpStatusCode.Conflict)).GetProperty("code").GetString().Should().Be(FiscalErrorCodes.IssuedOutsideEvent);
+        var request = await s.Owner.PostAsJsonAsync($"{Invoices}/{Id(outside)}/cancellation-requests", new { reason = "Cliente desistiu da compra toda" });
+        (await Ok(request, HttpStatusCode.Conflict)).GetProperty("code").GetString().Should().Be(FiscalErrorCodes.IssuedOutsideEvent);
+
+        var (_, editor) = await fixture.ActorAsync(owner: false, "sales.view", "fiscal.view", "fiscal.create", "fiscal.edit");
+        (await editor.PostAsJsonAsync($"{Invoices}/{Id(outside)}/undo-outside", new { reason = "Número digitado errado na nota", version })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var shortReason = await s.Owner.PostAsJsonAsync($"{Invoices}/{Id(outside)}/undo-outside", new { reason = "Errado", version });
+        shortReason.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        var undone = await Ok(await s.Owner.PostAsJsonAsync($"{Invoices}/{Id(outside)}/undo-outside", new { reason = "Número digitado errado na nota", version }));
+        undone.GetProperty("status").GetString().Should().Be("Cancelled");
+        await DrainAsync();
+
+        var back = await OrderAsync(Id(picked));
+        back.Status.Should().Be(SalesOrderStatus.Picked);
+        back.InvoicedAt.Should().BeNull();
+        (await fixture.QueryAsync(db => db.Notifications.AsNoTracking().CountAsync(n => n.UserId == s.OwnerId && n.Type == OutgoingInvoiceService.OutsideUndoneType))).Should().BeGreaterThan(0);
+        var again = await s.Owner.PostAsJsonAsync($"{Invoices}/{Id(outside)}/undo-outside", new { reason = "Número digitado errado na nota", version = undone.GetProperty("version").GetUInt32() });
+        again.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await Ok(await s.Owner.GetAsync($"{Orders}/{Id(picked)}"))).GetProperty("invoice").GetProperty("canRegisterOutside").GetBoolean().Should().BeTrue("o pedido volta a aceitar a nota");
+    }
+
+    /// <summary>M4 e M5: a nota de homologação não fatura (faixa "Nota de teste"); sem <c>fiscal.view</c>, a aba Nota mostra só o id e a situação.</summary>
+    [Fact]
+    public async Task Nota_de_homologacao_nao_fatura_e_dados_da_nota_so_com_fiscal_view()
+    {
+        var s = await SetupAsync();
+        var (product, _) = await ProductAsync(s.Location, 4);
+        var picked = await PickAsync(s.Owner, await PaidAsync(s, product, 1));
+        var saleId = picked.GetProperty("saleId").GetGuid();
+        var draft = (await SaleInvoiceAsync(Id(picked)))!;
+        var test = await fixture.QueryAsync(async db =>
+        {
+            await db.OutgoingInvoices.Where(i => i.Id == draft.Id).ExecuteUpdateAsync(u => u.SetProperty(i => i.DiscardedAt, DateTimeOffset.UtcNow));
+            var invoice = OutgoingInvoice.RegisteredOutside(saleId, Id(picked), picked.GetProperty("number").GetString()!, s.Customer, 5, 1, 5555, AccessKey(),
+                DateOnly.FromDateTime(DateTime.UtcNow), 100m, null, DateTimeOffset.UtcNow);
+            db.OutgoingInvoices.Add(invoice);
+            db.Entry(invoice).Property(i => i.Environment).CurrentValue = FiscalEnvironment.Homologation;
+            await db.SaveChangesAsync();
+            return invoice.Id;
+        });
+        await using (var scope = await fixture.ScopeAsync())
+        {
+            await new SalesOrderInvoiceConsumers(scope.ServiceProvider.GetRequiredService<SalesOrderService>()).HandleAsync(
+                new InvoiceAuthorized(test, InvoiceType.NFe, null, null, null, DateOnly.FromDateTime(DateTime.UtcNow), 100m, [], 0m, false, saleId), CancellationToken.None);
+        }
+
+        (await OrderAsync(Id(picked))).Status.Should().Be(SalesOrderStatus.Picked, "M4: nota de homologação não fatura o pedido real");
+        var owner = await Ok(await s.Owner.GetAsync($"{Orders}/{Id(picked)}"));
+        owner.GetProperty("invoice").GetProperty("band").GetString().Should().Be("TestInvoice");
+        owner.GetProperty("invoice").GetProperty("number").GetInt64().Should().Be(5555);
+
+        var (_, seller) = await fixture.ActorAsync(owner: false, "sales.view", "sales.create", "sales.edit");
+        var hidden = (await Ok(await seller.GetAsync($"{Orders}/{Id(picked)}"))).GetProperty("invoice");
+        hidden.GetProperty("invoiceId").GetGuid().Should().Be(test);
+        hidden.GetProperty("status").GetString().Should().Be("Authorized");
+        foreach (var field in new[] { "number", "series", "accessKey", "label", "issuedOn", "totalAmount" })
+        {
+            hidden.GetProperty(field).ValueKind.Should().Be(JsonValueKind.Null, $"M5: {field} só com fiscal.view");
+        }
+    }
+
+    /// <summary>B4: o romaneio de separação também sai do pedido faturado.</summary>
+    [Fact]
+    public async Task Lista_de_separacao_do_pedido_faturado()
+    {
+        var s = await SetupAsync();
+        var (product, _) = await ProductAsync(s.Location, 2);
+        var picked = await PickAsync(s.Owner, await PaidAsync(s, product, 1));
+        await InvoicedOutsideAsync(s, Id(picked));
+        (await s.Owner.GetAsync($"{Orders}/{Id(picked)}/picking-list.pdf")).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     private static async Task SetShipWithoutInvoiceAsync(Setup s, bool on)

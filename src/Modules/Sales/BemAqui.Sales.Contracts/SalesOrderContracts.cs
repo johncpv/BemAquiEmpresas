@@ -58,6 +58,12 @@ public interface ISalesOrderLookup
 {
     Task<SalesOrderSummary?> FindAsync(Guid orderId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Trava a linha do pedido (FOR UPDATE) na transação de quem chama e devolve a situação de agora (VND-02b-2 B1: a nota informada por fora e o
+    /// cancelamento do pedido não gravam ao mesmo tempo). Sem transação aberta, só lê.
+    /// </summary>
+    Task<SalesOrderSummary?> LockAsync(Guid orderId, CancellationToken cancellationToken = default) => FindAsync(orderId, cancellationToken);
+
     /// <summary>O pedido de um aplicativo pelo id externo (CA 2: único por origem, aplicativo e id externo).</summary>
     Task<SalesOrderSummary?> FindByExternalAsync(SalesOrderOrigin origin, Guid? sourceAppId, string externalId, CancellationToken cancellationToken = default);
 

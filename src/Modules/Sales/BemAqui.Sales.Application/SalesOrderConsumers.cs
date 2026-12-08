@@ -57,6 +57,12 @@ public sealed class SalesOrderLookup(ISalesDb db) : ISalesOrderLookup
     public Task<SalesOrderSummary?> FindAsync(Guid orderId, CancellationToken cancellationToken = default) =>
         db.SalesOrders.AsNoTracking().Where(o => o.Id == orderId).Select(Summary).FirstOrDefaultAsync(cancellationToken);
 
+    public async Task<SalesOrderSummary?> LockAsync(Guid orderId, CancellationToken cancellationToken = default)
+    {
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM sales.orders WHERE id = {orderId} FOR UPDATE", cancellationToken);
+        return await FindAsync(orderId, cancellationToken);
+    }
+
     public Task<SalesOrderSummary?> FindByExternalAsync(SalesOrderOrigin origin, Guid? sourceAppId, string externalId, CancellationToken cancellationToken = default) =>
         db.SalesOrders.AsNoTracking().Where(o => o.Origin == origin && o.SourceAppId == sourceAppId && o.ExternalId == externalId).Select(Summary).FirstOrDefaultAsync(cancellationToken);
 

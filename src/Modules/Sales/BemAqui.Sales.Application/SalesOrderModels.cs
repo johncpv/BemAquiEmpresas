@@ -166,6 +166,9 @@ public enum SalesOrderInvoiceBand
     Denied,
     CancelledAfterShipment,
     AuthorizedAfterCancel,
+
+    /// <summary>M4: nota autorizada em homologação: nota de teste, não fatura o pedido.</summary>
+    TestInvoice,
 }
 
 /// <summary>

@@ -41,9 +41,12 @@ public sealed record IntegrationOrderLine(Guid ProductId, string Description, st
 /// <summary>Cobrança do pedido: o id do título (o mesmo de <c>GET /charges/{id}</c>), a situação dele e a do boleto.</summary>
 public sealed record IntegrationOrderCharge(Guid Id, string Status, string? SlipStatus);
 
-/// <summary>Nota do pedido (CA 18): tipo, situação, série, número, chave, data e o link do DANFE; INT-04 CA 2 soma o destinatário e o pedido (aditivo).</summary>
+/// <summary>
+/// Nota do pedido (CA 18): tipo, situação, série, número, chave, data e o link do DANFE; INT-04 CA 2 soma o destinatário e o pedido (aditivo). VND-02b-2 M5:
+/// sem o escopo <c>fiscal.view</c>, só o id, o tipo e a situação (série, número, chave, data, DANFE e destinatário saem nulos).
+/// </summary>
 public sealed record IntegrationOrderInvoice(
-    Guid Id, InvoiceType Type, string Status, int? Series, long? Number, string? AccessKey, DateOnly? IssuedOn, string DanfeUrl, Guid? PartyId = null, Guid? SalesOrderId = null);
+    Guid Id, InvoiceType Type, string Status, int? Series, long? Number, string? AccessKey, DateOnly? IssuedOn, string? DanfeUrl, Guid? PartyId = null, Guid? SalesOrderId = null);
 
 /// <summary>Data de cada estado (a última passagem por ele); null se ainda não passou. VND-02b-2: <c>InvoicedAt</c> (aditivo).</summary>
 public sealed record IntegrationOrderDates(DateTimeOffset CreatedAt, DateTimeOffset? ConfirmedAt, DateTimeOffset? ChargedAt, DateTimeOffset? PaidAt, DateTimeOffset? CancelledAt,
@@ -90,7 +93,7 @@ internal static class IntegrationOrderEndpoints
                 }
 
                 await audit.RecordReadAsync("OutgoingInvoice", invoice.Id.ToString(), "order-invoice", ct);
-                return Results.Ok(Invoice(invoice, id));
+                return Results.Ok(Invoice(invoice, id, seesFiscal: true)); // a rota exige fiscal.view
             })
             .RequirePermission("fiscal.view").WithName("IntegrationGetOrderInvoice").Produces<IntegrationOrderInvoice>();
         root.MapGet("/customers/{id:guid}/orders", async (Guid id, IParties parties, ISalesOrderLookup lookup, SalesOrderService service, ConnectedAppContext app, IOutgoingInvoices invoices,
@@ -219,12 +222,16 @@ internal static class IntegrationOrderEndpoints
                 : d.Origin == SalesOrderOrigin.Conecta ? DraftMessage : "Pedido do aplicativo: confirme com o cliente."
                 : null,
             d.Charge is { } c ? new IntegrationOrderCharge(c.ReceivableId, c.Status.ToString(), c.Slip?.Status.ToString()) : null,
-            invoice is null ? null : Invoice(invoice, d.Id),
+            invoice is null ? null : Invoice(invoice, d.Id, app.Current?.Scopes.Contains(FiscalViewScope) == true),
             new IntegrationOrderDates(d.CreatedAt, Last(SalesOrderStatus.Open), Last(SalesOrderStatus.AwaitingPayment), Last(SalesOrderStatus.Paid), Last(SalesOrderStatus.Cancelled),
                 Last(SalesOrderStatus.Picked), Last(SalesOrderStatus.Shipped), Last(SalesOrderStatus.Delivered), Last(SalesOrderStatus.Invoiced)),
             d.Version, SalesOrderService.AppSeesPriceFloor(d.Problems));
     }
 
-    private static IntegrationOrderInvoice Invoice(OutgoingInvoiceSummary i, Guid orderId) =>
-        new(i.Id, i.Type, i.Status, i.Series, i.Number, i.AccessKey, i.IssuedOn, $"/api/v1/integration/invoices/{i.Id}/danfe", i.PartyId, orderId);
+    public const string FiscalViewScope = "fiscal.view";
+
+    /// <summary>M5: os dados da nota (número, chave, DANFE, destinatário) só com o escopo <c>fiscal.view</c>; sem ele, o id e a situação.</summary>
+    internal static IntegrationOrderInvoice Invoice(OutgoingInvoiceSummary i, Guid orderId, bool seesFiscal) => seesFiscal
+        ? new(i.Id, i.Type, i.Status, i.Series, i.Number, i.AccessKey, i.IssuedOn, $"/api/v1/integration/invoices/{i.Id}/danfe", i.PartyId, orderId)
+        : new(i.Id, i.Type, i.Status, null, null, null, null, null, null, orderId);
 }

@@ -227,7 +227,8 @@ public sealed partial class OutgoingInvoiceService(
         var actions = new OutgoingInvoiceActions(
             canEdit && editable, canCreate && editable, canCreate && editable, canEdit && invoice.Status == OutgoingInvoiceStatus.Rejected, canEdit && editable && invoice.Number is null,
             canCreate && invoice.Status == OutgoingInvoiceStatus.Authorized && invoice.XmlAttachmentId is not null && invoice.DanfeAttachmentId is not null,
-            invoice.XmlAttachmentId is not null || invoice.DanfeAttachmentId is not null);
+            invoice.XmlAttachmentId is not null || invoice.DanfeAttachmentId is not null,
+            invoice.IssuedOutside && invoice.Status == OutgoingInvoiceStatus.Authorized && await permissions.HasPermissionAsync(FiscalModuleInfo.Code, "approve", ct));
         var createdBy = invoice.CreatedBy is { } u ? await users.DisplayNameAsync(u, ct) : null;
         var cancellation = await CancellationViewAsync(invoice, canEdit, ct);
         return new OutgoingInvoiceView(

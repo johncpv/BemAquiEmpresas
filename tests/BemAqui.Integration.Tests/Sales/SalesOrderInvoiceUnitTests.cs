@@ -105,4 +105,71 @@ public sealed class SalesOrderInvoiceUnitTests
         var shipment = OutgoingInvoice.NewDraft(Guid.NewGuid(), "ROM-1", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), null, at);
         OutgoingNfePayloads.Presence(shipment).Should().Be(BemAqui.Fiscal.Application.Emitter.NfePresence.InPersonOutside);
     }
+
+    private static string Key(string cnpj, int series, long number, DateOnly on, string model = "55")
+    {
+        var body = "35" + on.ToString("yyMM", System.Globalization.CultureInfo.InvariantCulture) + cnpj + model + series.ToString("D3", System.Globalization.CultureInfo.InvariantCulture)
+            + number.ToString("D9", System.Globalization.CultureInfo.InvariantCulture) + "112345678";
+        return body + SaleInvoiceRules.CheckDigit(body).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    [Fact]
+    public void M2_chave_conferida_por_inteiro()
+    {
+        var on = new DateOnly(2026, 12, 8);
+        const string cnpj = "11222333000181";
+        var key = Key(cnpj, 1, 42, on);
+        SaleInvoiceRules.AccessKeyError(key, "11.222.333/0001-81", 1, 42, on).Should().BeNull();
+        SaleInvoiceRules.AccessKeyError(key[..43] + ((key[43] - '0' + 1) % 10).ToString(System.Globalization.CultureInfo.InvariantCulture), cnpj, 1, 42, on)!.Value.Message
+            .Should().Contain("dígito verificador");
+        SaleInvoiceRules.AccessKeyError(Key(cnpj, 1, 42, on, "65"), cnpj, 1, 42, on)!.Value.Message.Should().Contain("modelo 55");
+        SaleInvoiceRules.AccessKeyError(key, "99888777000166", 1, 42, on)!.Value.Message.Should().Contain("outro emitente");
+        SaleInvoiceRules.AccessKeyError(key, null, 1, 42, on)!.Value.Message.Should().Contain("CNPJ da empresa");
+        SaleInvoiceRules.AccessKeyError(key, cnpj, 2, 42, on)!.Value.Field.Should().Be("series");
+        SaleInvoiceRules.AccessKeyError(key, cnpj, 1, 43, on)!.Value.Field.Should().Be("number");
+        SaleInvoiceRules.AccessKeyError(key, cnpj, 1, 42, on.AddMonths(-1))!.Value.Field.Should().Be("issuedOn");
+
+        // CNPJ alfanumérico (a partir de julho de 2026): a letra vale o código ASCII menos 48 no dígito.
+        var alpha = Key("12ABC34501DE35", 1, 42, on);
+        SaleInvoiceRules.IsAccessKey(alpha).Should().BeTrue();
+        SaleInvoiceRules.AccessKeyError(alpha, "12.ABC.345/01DE-35", 1, 42, on).Should().BeNull();
+    }
+
+    [Fact]
+    public void A2_linha_fora_da_nota_e_M1_total_da_nota()
+    {
+        SaleInvoiceRules.OutsideLinesMessage([]).Should().BeNull();
+        SaleInvoiceRules.OutsideLinesMessage([3]).Should().StartWith("A linha 3 da venda");
+        SaleInvoiceRules.OutsideLinesMessage([4, 2]).Should().StartWith("As linhas 2, 4 da venda");
+
+        SaleInvoiceRules.TotalDivergence(100m, 100m, []).Should().BeNull();
+        var ipi = SaleInvoiceRules.TotalDivergence(105m, 100m, [("IPI", 5m), ("ICMS_ST", 0m)]);
+        ipi.Should().Contain("IPI").And.Contain("R$ 105,00").And.Contain("R$ 100,00").And.NotContain("ICMS-ST");
+        SaleInvoiceRules.TotalDivergence(103m, 100m, [("IPI", 2m), ("ICMS_ST", 1m)]).Should().Contain("IPI").And.Contain("ICMS-ST");
+    }
+
+    [Fact]
+    public void B5_tpag_da_forma_de_pagamento()
+    {
+        OutgoingNfePayloads.PaymentMethodFor("17").Should().Be(BemAqui.Fiscal.Application.Emitter.NfePaymentMethod.PixDynamic);
+        OutgoingNfePayloads.PaymentMethodFor("01").Should().Be(BemAqui.Fiscal.Application.Emitter.NfePaymentMethod.Cash);
+        OutgoingNfePayloads.PaymentMethodFor("90").Should().Be(BemAqui.Fiscal.Application.Emitter.NfePaymentMethod.Other, "venda paga nunca vai como sem pagamento");
+        OutgoingNfePayloads.PaymentMethodFor(null).Should().Be(BemAqui.Fiscal.Application.Emitter.NfePaymentMethod.Other);
+        var sale = OutgoingInvoice.NewSaleDraft(Guid.NewGuid(), Guid.NewGuid(), "PV-2026-0005", Guid.NewGuid(), 1, null, DateTimeOffset.UtcNow);
+        var request = OutgoingNfePayloads.Build(sale, [], "11222333000181", 1, null, [new(BemAqui.Fiscal.Application.Emitter.NfePaymentMethod.PixDynamic, 80m)]);
+        request.Payments.Should().ContainSingle().Which.Amount.Should().Be(80m);
+    }
+
+    [Fact]
+    public void M3_desfazer_registro_so_da_nota_por_fora()
+    {
+        var at = DateTimeOffset.UtcNow;
+        var outside = OutgoingInvoice.RegisteredOutside(Guid.NewGuid(), Guid.NewGuid(), "PV-2026-0006", Guid.NewGuid(), 1, 1, 42, "x", new DateOnly(2026, 12, 8), 10m, null, at);
+        outside.UndoOutside("Número digitado errado", null, at).Should().BeNull();
+        outside.Status.Should().Be(OutgoingInvoiceStatus.Cancelled);
+        outside.CancellationReason.Should().Be("Número digitado errado");
+        outside.UndoOutside("De novo, por engano", null, at).Should().Contain("já foi desfeito");
+        var draft = OutgoingInvoice.NewSaleDraft(Guid.NewGuid(), Guid.NewGuid(), "PV-2026-0007", Guid.NewGuid(), 1, null, at);
+        draft.UndoOutside("Não é nota por fora", null, at).Should().StartWith("Só a nota informada por fora");
+    }
 }

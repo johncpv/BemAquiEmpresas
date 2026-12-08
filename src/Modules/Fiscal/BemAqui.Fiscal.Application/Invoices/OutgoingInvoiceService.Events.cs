@@ -29,7 +29,7 @@ public sealed partial class OutgoingInvoiceService
     {
         var current = await settings.CurrentAsync(ct);
         var deadline = invoice.Status is OutgoingInvoiceStatus.Authorized ? FiscalEventRules.Deadline(invoice.AuthorizedAt, current.CancellationWindowHours) : null;
-        var within = invoice.Status == OutgoingInvoiceStatus.Authorized && FiscalEventRules.WithinWindow(deadline, clock.GetUtcNow());
+        var within = invoice.Status == OutgoingInvoiceStatus.Authorized && !invoice.IssuedOutside && FiscalEventRules.WithinWindow(deadline, clock.GetUtcNow());
         var canApprove = await permissions.HasPermissionAsync(FiscalModuleInfo.Code, "approve", ct);
         var canView = await permissions.HasPermissionAsync(FiscalModuleInfo.Code, "view", ct);
         var pending = await db.CancellationRequests.AsNoTracking().FirstOrDefaultAsync(r => r.InvoiceId == invoice.Id && r.Status == CancellationRequestStatus.Pending, ct);
@@ -39,7 +39,7 @@ public sealed partial class OutgoingInvoiceService
         var corrections = counts?.Corrections ?? 0;
         return new InvoiceCancellationView(
             deadline, within, canApprove && within, !canApprove && canView && within && pending is null, canApprove && pending is not null,
-            canEdit && invoice.Status == OutgoingInvoiceStatus.Authorized && corrections < FiscalEventRules.MaxCorrections, corrections,
+            canEdit && invoice.Status == OutgoingInvoiceStatus.Authorized && !invoice.IssuedOutside && corrections < FiscalEventRules.MaxCorrections, corrections,
             Math.Max(0, FiscalEventRules.MaxCorrections - corrections), invoice.CancellationSentAt, pending is null ? null : await RequestViewAsync(pending, ct), invoice.CancelledAt,
             invoice.CancelledBy is { } by ? await users.DisplayNameAsync(by, ct) : null, invoice.CancellationReason, invoice.CancellationProtocol, invoice.CancelledDanfeAttachmentId is not null,
             counts?.All ?? 0);
@@ -64,6 +64,12 @@ public sealed partial class OutgoingInvoiceService
         if (invoice is null)
         {
             return NotFound();
+        }
+
+        if (invoice.IssuedOutside)
+        {
+            // VND-02b-2 M3: a nota informada por fora não passou pelo Emissor; cancelar ou corrigir é no sistema que a emitiu.
+            return Error.Conflict(FiscalErrorCodes.IssuedOutsideEvent, OutgoingInvoice.OutsideEventMessage);
         }
 
         if (invoice.Version != request.Version)
@@ -161,6 +167,12 @@ public sealed partial class OutgoingInvoiceService
             return NotFound();
         }
 
+        if (invoice.IssuedOutside)
+        {
+            // VND-02b-2 M3: a nota informada por fora não passou pelo Emissor; cancelar ou corrigir é no sistema que a emitiu.
+            return Error.Conflict(FiscalErrorCodes.IssuedOutsideEvent, OutgoingInvoice.OutsideEventMessage);
+        }
+
         if (invoice.Status != OutgoingInvoiceStatus.Authorized)
         {
             return Error.Conflict(FiscalErrorCodes.NotAuthorized, "Só a nota autorizada pode ter o cancelamento pedido.");
@@ -256,6 +268,12 @@ public sealed partial class OutgoingInvoiceService
         if (invoice is null)
         {
             return NotFound();
+        }
+
+        if (invoice.IssuedOutside)
+        {
+            // VND-02b-2 M3: a nota informada por fora não passou pelo Emissor; cancelar ou corrigir é no sistema que a emitiu.
+            return Error.Conflict(FiscalErrorCodes.IssuedOutsideEvent, OutgoingInvoice.OutsideEventMessage);
         }
 
         if (invoice.Version != request.Version)

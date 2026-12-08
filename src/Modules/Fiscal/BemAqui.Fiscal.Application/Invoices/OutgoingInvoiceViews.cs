@@ -35,7 +35,8 @@ public sealed record OutgoingInvoiceItemView(
 public sealed record ContractInstallmentView(Guid Id, string Number, string? Description, DateOnly? DueDate, decimal Amount, string Status);
 
 /// <summary>O que a tela pode fazer agora (o servidor confere de novo).</summary>
-public sealed record OutgoingInvoiceActions(bool CanEdit, bool CanIssue, bool CanPreview, bool CanReopen, bool CanDiscard, bool CanResend, bool CanDownload);
+/// <summary>O que a nota libera. <c>CanUndoOutside</c> (VND-02b-2 M3): "Desfazer registro" da nota informada por fora, com <c>fiscal.approve</c>.</summary>
+public sealed record OutgoingInvoiceActions(bool CanEdit, bool CanIssue, bool CanPreview, bool CanReopen, bool CanDiscard, bool CanResend, bool CanDownload, bool CanUndoOutside = false);
 
 public sealed record OutgoingInvoiceView(
     Guid Id, InvoiceType Type, OutgoingInvoiceStatus Status, FiscalEnvironment Environment, TaxOperation Operation, string? NatureOfOperation, int? Series, long? Number,

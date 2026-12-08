@@ -306,9 +306,9 @@ public sealed partial class OutgoingInvoiceService
             return blocked;
         }
 
-        if (invoice.IsSale && (await SalePreconditionsAsync(invoice, items, cancellationToken)).FirstOrDefault(p => p.Key == "sale" && !p.Ok) is { } diverges)
+        if (invoice.IsSale && (await SalePreconditionsAsync(invoice, items, cancellationToken)).FirstOrDefault(p => p.Key is "sale" or SaleTotalKey && !p.Ok) is { } diverges)
         {
-            // M1 (CA 5): divergência de centavo com a venda é 422, com a linha no texto.
+            // M1 (CA 5): divergência de centavo com a venda é 422, com a linha no texto; o total da NF-e (vNF) diferente do da venda também, com o tributo.
             Clear();
             return Error.Validation(FiscalErrorCodes.Validation, diverges.Text, new Dictionary<string, string[]> { ["items"] = [diverges.Text] });
         }

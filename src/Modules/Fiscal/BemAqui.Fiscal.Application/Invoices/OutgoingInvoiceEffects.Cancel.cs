@@ -78,6 +78,24 @@ public sealed partial class OutgoingInvoiceEffects
         await SendEventEmailAsync(invoice, cancel, ct);
     }
 
+    /// <summary>
+    /// VND-02b-2 M3: o registro da nota informada por fora foi desfeito (sem SEFAZ, sem Emissor, sem DANFE com a marca): o <see cref="InvoiceCancelled"/> vai
+    /// uma vez só ao outbox, com a venda, para o pedido voltar a separado. A nota da venda nunca entra no custo do projeto (sem reverso).
+    /// </summary>
+    public Task PublishOutsideUndoneAsync(OutgoingInvoice invoice, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(invoice);
+        var now = clock.GetUtcNow();
+        var cancelledOn = DateOnly.FromDateTime(BusinessTime.ToBusiness(invoice.CancelledAt ?? now).DateTime);
+        if (invoice.MarkCancellationPublished(cancelledOn, now))
+        {
+            events.Publish(new InvoiceCancelled(invoice.Id, invoice.Type, invoice.ProjectId, invoice.ShipmentId, cancelledOn, invoice.CostTaxAmount, invoice.TotalAmount, false,
+                invoice.SaleId));
+        }
+
+        return Task.CompletedTask;
+    }
+
     /// <summary>O evento homologado no Emissor (protocolo e id), para o registro feito pelo webhook ou pela conferência.</summary>
     private static async Task<(string? Protocol, Guid? Id)> RegisteredEventAsync(OutgoingInvoice invoice, NfeEventType type, IFiscalEmitter emitter, CancellationToken ct)
     {

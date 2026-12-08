@@ -95,10 +95,16 @@ public sealed partial class SalesOrderTests
         await DrainAsync();
 
         // CA 14 e 15: a tradução vai ao catálogo (sales.view), só com os campos permitidos e sem rastreio.
+        // A1 (LGPD): pedido do balcão não tem aplicativo dono e não gera aviso; com dono, o aviso leva o OwnerAppId do aplicativo que criou o pedido.
         var captured = new CapturingPublisher();
+        var appId = Guid.CreateVersion7();
         await using (var scope = await fixture.ScopeAsync())
         {
             var webhooks = new SalesOrderWebhooks(scope.ServiceProvider.GetRequiredService<ISalesDb>(), captured);
+            var backoffice = await OrderAsync(Id(paid));
+            await webhooks.HandleAsync(new OrderPicked(backoffice.Id, backoffice.Number, backoffice.Origin, null, null, SalesOrderStatus.Picked, backoffice.Total, DateTimeOffset.UtcNow), CancellationToken.None);
+            captured.Messages.Should().BeEmpty("sem aplicativo dono, falha fechada");
+            await scope.ServiceProvider.GetRequiredService<ISalesDb>().SalesOrders.Where(o => o.Id == backoffice.Id).ExecuteUpdateAsync(u => u.SetProperty(o => o.SourceAppId, appId));
             var order = await OrderAsync(Id(paid));
             var at = DateTimeOffset.UtcNow;
             await webhooks.HandleAsync(new OrderPicked(order.Id, order.Number, order.Origin, null, null, SalesOrderStatus.Picked, order.Total, at), CancellationToken.None);
@@ -118,6 +124,7 @@ public sealed partial class SalesOrderTests
         }
 
         captured.Messages[1].Data["status"].Should().Be("shipped");
+        captured.Messages.Should().OnlyContain(m => m.OwnerAppId == appId);
     }
 
     [Fact]
