@@ -13,6 +13,9 @@ namespace BemAqui.Finance.Application;
 /// </summary>
 public sealed class TitleRevenueRecognition(IFinanceDb db, DreParametersService parameters, IProjectShipments shipments) : IRevenueRecognition
 {
+    /// <summary>Origens cuja receita entra pelo próprio título (MKT-00l0).</summary>
+    private static readonly DocumentOrigin[] ByTitle = ReceivableOriginTraits.OriginsWhere(t => t.RevenueByTitle);
+
     public RevenueBasis Basis => RevenueBasis.Title;
 
     public async Task<RevenueRecognitionResult> RecognizeAsync(DateOnly from, DateOnly to, IReadOnlyCollection<Guid>? projectIds, CancellationToken cancellationToken = default)
@@ -65,10 +68,9 @@ public sealed class TitleRevenueRecognition(IFinanceDb db, DreParametersService 
     private IQueryable<Receivable> Included(bool advance, IReadOnlyCollection<Guid>? projectIds)
     {
         // VND-01: o recebível de venda vale o líquido da adquirente; a receita das vendas entra pelo ISalesRevenue (SalesRevenueSource), sem contar duas vezes.
-        var query = db.Receivables.AsNoTracking().Where(r => !DreRules.ExcludedReceivableStatuses.Contains(r.Status) && r.Origin != DocumentOrigin.Opening
-            && r.Origin != DocumentOrigin.Sale && r.Origin != DocumentOrigin.CardSettlement && r.Origin != DocumentOrigin.SalesOrder // VND-02a CA 23: o pedido entra pela venda
-            && r.Origin != DocumentOrigin.Subscription // REC-01b CA 12: a mensalidade entra no mês da competência (SubscriptionTitlesAsync)
-            && r.Origin != DocumentOrigin.PartnerApp); // INT-08a CA 8: o título do aplicativo entra pelas partes do mapa (PartnerTitlesAsync)
+        // VND-02a CA 23: o pedido entra pela venda. REC-01b CA 12: a mensalidade entra no mês da competência (SubscriptionTitlesAsync). INT-08a CA 8: o título do
+        // aplicativo entra pelas partes do mapa (PartnerTitlesAsync). A implantação fica fora (FIN-00). Quem entra pelo título: a tabela de características (MKT-00l0).
+        var query = db.Receivables.AsNoTracking().Where(r => !DreRules.ExcludedReceivableStatuses.Contains(r.Status) && ByTitle.Contains(r.Origin));
         if (projectIds is not null)
         {
             var projects = projectIds.ToList();

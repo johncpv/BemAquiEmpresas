@@ -24,7 +24,7 @@ public sealed class SaleReceivableWriter(IFinanceDb db, INumberSequence numbers,
     public async Task<Result<SaleReceivableWrite>> PostAsync(SaleReceivableSummary summary, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(summary);
-        if (summary.Origin is not (DocumentOrigin.Sale or DocumentOrigin.CardSettlement))
+        if (!ReceivableOriginTraits.For(summary.Origin).SalesWriter)
         {
             return Error.Validation("sale_receivable_origin", "Recebível de venda tem origem Venda ou Cartão.");
         }

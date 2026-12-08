@@ -15,6 +15,9 @@ public sealed partial class DreService
 {
     public const int MaxChanges = 200;
 
+    /// <summary>Origens de título a receber que entram no DRE (MKT-00l0): fora só a implantação.</summary>
+    private static readonly DocumentOrigin[] InDreOrigins = ReceivableOriginTraits.OriginsWhere(t => t.InDre);
+
     internal sealed record ChangeList(int Count, IReadOnlyList<DateOnly> Months, IReadOnlyList<DreChange> Items);
 
     public async Task<Result<DreChanges>> ChangesAsync(DateOnly? from, DateOnly? to, CancellationToken cancellationToken = default)
@@ -66,7 +69,7 @@ public sealed partial class DreService
 
         var changes = new List<DreChange>();
         var receivables = await db.Receivables.AsNoTracking()
-            .Where(r => r.Origin != DocumentOrigin.Opening && r.IssueDate >= from && r.IssueDate <= limit
+            .Where(r => InDreOrigins.Contains(r.Origin) && r.IssueDate >= from && r.IssueDate <= limit
                 && ((r.CreatedAt > since && r.Status != ReceivableStatus.Planned && r.Status != ReceivableStatus.Cancelled)
                     || (r.Status == ReceivableStatus.Cancelled && r.CancelledAt > since && r.CreatedAt <= since && r.DueDate != null)))
             .Select(r => new { r.Id, r.Number, r.IssueDate, r.Amount, r.Status, r.CreatedAt, r.CancelledAt }).ToListAsync(ct);

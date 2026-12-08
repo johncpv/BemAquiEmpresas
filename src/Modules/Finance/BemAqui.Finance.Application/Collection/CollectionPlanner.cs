@@ -15,6 +15,9 @@ public sealed record CollectionDue(Receivable Receivable, int Step);
 /// </summary>
 public sealed class CollectionPlanner(IFinanceDb db, IBusinessCalendar calendar, TimeProvider clock)
 {
+    /// <summary>Origens que a régua cobra (MKT-00l0): da tabela de características, a mesma do <see cref="CollectionRules.OriginCovered"/>.</summary>
+    private static readonly SharedKernel.DocumentOrigin[] Collected = ReceivableOriginTraits.OriginsWhere(t => t.Collects);
+
     /// <summary>Próximo dia de envio: hoje, se for útil e o horário ainda não passou; senão o próximo dia útil (até 31 dias).</summary>
     public async Task<DateOnly> NextRunDateAsync(TimeOnly sendTime, CancellationToken cancellationToken = default)
     {
@@ -38,8 +41,7 @@ public sealed class CollectionPlanner(IFinanceDb db, IBusinessCalendar calendar,
         var days = steps.Select(s => s.Days).ToList();
         var (from, to) = CollectionRules.DueWindow(days, day, previous);
         var query = db.Receivables.Where(r => (r.Status == ReceivableStatus.Open || r.Status == ReceivableStatus.PartiallyPaid)
-            && (r.Origin == SharedKernel.DocumentOrigin.Manual || r.Origin == SharedKernel.DocumentOrigin.Contract || r.Origin == SharedKernel.DocumentOrigin.Subscription
-                || r.Origin == SharedKernel.DocumentOrigin.PartnerApp)
+            && Collected.Contains(r.Origin)
             && r.DueDate != null && r.DueDate >= from && r.DueDate <= to && r.Amount > r.PaidAmount);
         var receivables = await (tracking ? query : query.AsNoTracking()).OrderBy(r => r.DueDate).ThenBy(r => r.Number).ToListAsync(cancellationToken);
         var due = receivables.Select(r => (r, Step: CollectionRules.StepOn(r.DueDate!.Value, days, day, previous))).Where(x => x.Step is not null).ToList();
