@@ -10,4 +10,6 @@ export interface WhatsAppOptOutInput {
   phone: string | null;
   /** @nullable */
   action: string | null;
+  /** @nullable */
+  reason?: string | null;
 }

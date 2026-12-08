@@ -8,7 +8,5 @@
 export interface WhatsAppOptOutView {
   phone: string;
   optedOut: boolean;
-  at: string;
-  changed: boolean;
-  conectaNotified: boolean;
+  conecta: string;
 }

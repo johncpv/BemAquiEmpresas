@@ -6,6 +6,6 @@
  */
 
 export type IntegrationListWhatsAppOptOutsParams = {
-page?: number;
-pageSize?: number;
+after?: string;
+limit?: number;
 };

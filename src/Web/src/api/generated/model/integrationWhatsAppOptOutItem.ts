@@ -5,7 +5,8 @@
  * OpenAPI spec version: 1.0.0
  */
 
-export interface IntegrationWhatsAppOptOutRef {
+export interface IntegrationWhatsAppOptOutItem {
   id: string;
+  to: string;
   occurred_at: string;
 }

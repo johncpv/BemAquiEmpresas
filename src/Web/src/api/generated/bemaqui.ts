@@ -619,6 +619,7 @@ import type {
   IntegrationWhatsAppMessage,
   IntegrationWhatsAppOptOutChange,
   IntegrationWhatsAppOptOutInput,
+  IntegrationWhatsAppOptOutPage,
   IntegrationWhatsAppOptOutResult,
   IntegrationWhatsAppStatusInput,
   IntegrationWhatsAppStatusResult,
@@ -949,7 +950,6 @@ import type {
   PagedListOfImportPendingItem,
   PagedListOfImportRunRow,
   PagedListOfIntegrationWhatsAppMessageRef,
-  PagedListOfIntegrationWhatsAppOptOutRef,
   PagedListOfInventoryCountSummary,
   PagedListOfItemListItem,
   PagedListOfItemSerialRow,
@@ -5291,9 +5291,9 @@ export const getIntegrationListWhatsAppOptOutsUrl = (params?: IntegrationListWha
   return stringifiedParams.length > 0 ? `/api/v1/integration/whatsapp-opt-outs?${stringifiedParams}` : `/api/v1/integration/whatsapp-opt-outs`
 }
 
-export const integrationListWhatsAppOptOuts = async (params?: IntegrationListWhatsAppOptOutsParams, options?: Parameters<typeof apiFetch>[1]): Promise<PagedListOfIntegrationWhatsAppOptOutRef> => {
+export const integrationListWhatsAppOptOuts = async (params?: IntegrationListWhatsAppOptOutsParams, options?: Parameters<typeof apiFetch>[1]): Promise<IntegrationWhatsAppOptOutPage> => {
 
-  return apiFetch<PagedListOfIntegrationWhatsAppOptOutRef>(getIntegrationListWhatsAppOptOutsUrl(params),
+  return apiFetch<IntegrationWhatsAppOptOutPage>(getIntegrationListWhatsAppOptOutsUrl(params),
   {
     ...options,
     method: 'GET'
