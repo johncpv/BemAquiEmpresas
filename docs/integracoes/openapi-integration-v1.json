@@ -241,6 +241,73 @@
             }
           }
         }
+      },
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationListWhatsAppOptOuts",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedListOfIntegrationWhatsAppOptOutRef"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integration/whatsapp-opt-outs/{id}": {
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationGetWhatsAppOptOut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationWhatsAppOptOutChange"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/integration/connection": {
@@ -3077,6 +3144,31 @@
           }
         }
       },
+      "IntegrationWhatsAppOptOutChange": {
+        "required": [
+          "id",
+          "to",
+          "action",
+          "occurred_at"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "to": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "IntegrationWhatsAppOptOutInput": {
         "required": [
           "to",
@@ -3116,6 +3208,23 @@
               "null",
               "string"
             ],
+            "format": "date-time"
+          }
+        }
+      },
+      "IntegrationWhatsAppOptOutRef": {
+        "required": [
+          "id",
+          "occurred_at"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurred_at": {
+            "type": "string",
             "format": "date-time"
           }
         }
@@ -3228,6 +3337,35 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/IntegrationWhatsAppMessageRef"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PagedListOfIntegrationWhatsAppOptOutRef": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntegrationWhatsAppOptOutRef"
             }
           },
           "page": {
