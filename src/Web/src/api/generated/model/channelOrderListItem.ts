@@ -35,4 +35,10 @@ export interface ChannelOrderListItem {
   buyerState: string | null;
   hasGenericLine: boolean;
   critical: boolean;
+  /** @nullable */
+  stage?: string | null;
+  /** @nullable */
+  invoiceSendStatus?: string | null;
+  /** @nullable */
+  invoiceSentAt?: string | null;
 }

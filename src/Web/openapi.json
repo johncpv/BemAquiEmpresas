@@ -62700,6 +62700,251 @@
         }
       }
     },
+    "/api/v1/marketplaces/orders/stages": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelOrderStages",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelOrderStageCounts"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/orders/by-stage": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ListChannelOrdersByStage",
+        "parameters": [
+          {
+            "name": "stage",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ChannelOrderStage"
+            }
+          },
+          {
+            "name": "accountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelOrdersPageDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/orders/invoices/preview": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "PreviewChannelOrderInvoices",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelInvoicePreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelInvoicePreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/orders/invoices/issue": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "IssueChannelOrderInvoices",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelInvoiceIssueRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelInvoiceIssueResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/orders/{id}/invoice/resend": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ResendChannelOrderInvoice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelOrderDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/invoice-parameters": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelInvoiceParameters",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelInvoiceParameters"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "SaveChannelInvoiceParameters",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelInvoiceParametersRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelInvoiceParameters"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/marketplaces/accounts/{id}/stock-preview": {
       "get": {
         "tags": [
@@ -77912,6 +78157,280 @@
         },
         "additionalProperties": false
       },
+      "ChannelInvoiceIssueItemRequest": {
+        "required": [
+          "orderId",
+          "invoiceId",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
+      "ChannelInvoiceIssueOutcome": {
+        "required": [
+          "channelOrderId",
+          "externalId",
+          "outcome",
+          "label",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "channelOrderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "externalId": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "label": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ChannelInvoiceIssueRequest": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelInvoiceIssueItemRequest"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChannelInvoiceIssueResult": {
+        "required": [
+          "items",
+          "authorized",
+          "processing",
+          "failed",
+          "stopped",
+          "stopReason"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelInvoiceIssueOutcome"
+            }
+          },
+          "authorized": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "processing": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "stopped": {
+            "type": "boolean"
+          },
+          "stopReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ChannelInvoiceParameters": {
+        "required": [
+          "invoiceFrom",
+          "intermediaryCnpj",
+          "sellerId",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "invoiceFrom": {
+            "type": "string"
+          },
+          "intermediaryCnpj": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sellerId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
+      "ChannelInvoiceParametersRequest": {
+        "required": [
+          "invoiceFrom",
+          "intermediaryCnpj",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "invoiceFrom": {
+            "type": "string"
+          },
+          "intermediaryCnpj": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChannelInvoicePreview": {
+        "required": [
+          "items",
+          "readyCount",
+          "readyTotal",
+          "stopped",
+          "stopReason",
+          "max"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelInvoicePreviewLine"
+            }
+          },
+          "readyCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "readyTotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "stopped": {
+            "type": "boolean"
+          },
+          "stopReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "max": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ChannelInvoicePreviewLine": {
+        "required": [
+          "channelOrderId",
+          "externalId",
+          "invoiceId",
+          "version",
+          "total",
+          "ok",
+          "reason",
+          "action",
+          "link"
+        ],
+        "type": "object",
+        "properties": {
+          "channelOrderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "externalId": {
+            "type": "string"
+          },
+          "invoiceId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "total": {
+            "type": "number",
+            "format": "double"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "action": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "link": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ChannelInvoicePreviewRequest": {
+        "required": [
+          "orderIds"
+        ],
+        "type": "object",
+        "properties": {
+          "orderIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "ChannelNoticeItem": {
         "required": [
           "id",
@@ -78216,6 +78735,16 @@
               "string"
             ],
             "format": "date"
+          },
+          "invoice": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChannelOrderInvoiceView"
+              }
+            ]
           }
         }
       },
@@ -78396,6 +78925,62 @@
             "type": "string"
           },
           "queued": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ChannelOrderInvoiceView": {
+        "required": [
+          "invoiceId",
+          "accessKey",
+          "sendStatus",
+          "sentAt",
+          "acceptedAt",
+          "sendError",
+          "receivesInvoice"
+        ],
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "accessKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sendStatus": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sentAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "acceptedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "sendError": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "receivesInvoice": {
             "type": "boolean"
           }
         }
@@ -78624,6 +79209,25 @@
           },
           "critical": {
             "type": "boolean"
+          },
+          "stage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "invoiceSendStatus": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "invoiceSentAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -78906,6 +79510,46 @@
             "format": "int32"
           },
           "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ChannelOrderStage": {
+        "type": "integer"
+      },
+      "ChannelOrderStageCounts": {
+        "required": [
+          "toPick",
+          "toInvoice",
+          "awaitingChannel",
+          "toLabel",
+          "blocked",
+          "max"
+        ],
+        "type": "object",
+        "properties": {
+          "toPick": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "toInvoice": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "awaitingChannel": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "toLabel": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "blocked": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "max": {
             "type": "integer",
             "format": "int32"
           }
