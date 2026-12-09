@@ -70,9 +70,11 @@ O que aconteceu ao longo do dia, na linha do tempo:
 - **N anúncios sem preço mínimo:** o produto não tem mínimo cadastrado e o preço não é publicado. Ação: **Definir o mínimo** (Precificação).
 - **Sem preço na tabela:** o produto não tem preço na tabela da conta nem na padrão.
 - **N preços retidos: confira antes de publicar:** quedas maiores que o limite esperam quem aprova em **Retidos**.
-- **A tabela de preço desta conta foi desativada: escolha outra.** O envio de preço da conta foi desligado sozinho.
+- **A tabela de preço desta conta foi desativada ou saiu da vigência: escolha outra.** O envio de preço da conta foi desligado sozinho.
 - **Preço fora da forma:** o canal devolveu um preço negativo, com mais de duas casas ou absurdo. O valor é descartado e vale o que o sistema enviou.
-- **Recusado pelo canal** não aparece aqui: é estado do anúncio, não falha da integração.
+- **N anúncios com o preço no canal abaixo do mínimo:** o preço que está no canal (o publicado ou o lido) ficou abaixo do mínimo, por exemplo porque o mínimo subiu de R$ 25,00 para R$ 30,00 e o anúncio está a R$ 28,00. Aparece mesmo com **Enviar preço** desligada. Ação: ajuste a tabela da conta ou o anúncio.
+- **N anúncios com o preço recusado pelo canal** (informativo): o canal não aceitou o preço. O sistema tenta de novo depois de 24 h, ou na hora com **Reenviar preço** no anúncio.
+- Conflito do canal (outra mudança no anúncio ao mesmo tempo) não vira alerta: o envio tenta de novo sozinho.
 
 ## Por que chega e-mail
 Dois avisos não podem esperar você abrir o sistema: **Vendido sem saldo** e **Prazo de despacho vencendo**. Além do sino, eles saem por e-mail para quem edita os canais de venda, agrupados ("3 pedidos vendidos sem saldo"), no máximo um e-mail por conta e por tipo a cada 15 minutos. O e-mail traz o número do pedido no canal, o que fazer e o link para esta tela, e nunca traz dados do comprador. Para desligar um deles, abra a conta e use **Avisos por e-mail**, nos parâmetros.

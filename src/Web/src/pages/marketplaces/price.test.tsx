@@ -177,7 +177,7 @@ describe('preços retidos (CA 17)', () => {
     await renderPage(() => <HeldPricesSection />, ['view', 'approve'])
     expect(screen.getByText((_, el) => el?.tagName === 'P' && plain(el.textContent) === 'De R$ 89,90 para R$ 61,00 (−32%)')).not.toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Aprovar' }))
-    await waitFor(() => expect(api.approveChannelHeldPrices).toHaveBeenCalledWith('acc-1', { linkIds: ['k-1'], all: false }))
+    await waitFor(() => expect(api.approveChannelHeldPrices).toHaveBeenCalledWith('acc-1', { items: [{ linkId: 'k-1', target: 61 }], all: false }))
   })
 
   it('vazio e erro', async () => {
@@ -188,5 +188,50 @@ describe('preços retidos (CA 17)', () => {
     vi.mocked(api.useListChannelHeldPrices).mockReturnValue(query(undefined, { isError: true }))
     await renderPage(() => <HeldPricesSection />)
     expect(screen.getByText(PRICE.heldError)).not.toBeNull()
+  })
+})
+
+describe('revisão de segurança (MKT-00h)', () => {
+  const heldPage = (over: Partial<HeldPricePageDto['items'][number]> = {}): HeldPricePageDto => ({
+    total: 1, canApprove: true, latestHeldAt: '2026-12-09T12:00:00Z',
+    items: [{ accountId: 'acc-1', accountName: 'Loja Teste', linkId: 'k-1', listingId: 'l-1', variationId: null, externalId: 'X1', title: 'Parafuso M6', published: 100, target: 90,
+      changePercent: -10, minimum: 50, cause: 'PriceSweep', causeLabel: 'Conferência de preço', heldAt: '2026-12-09T12:00:00Z', kind: 'Batch', fromPromotion: true, ...over }],
+  })
+
+  it('retido mostra o motivo e o selo Promoção; valor mudado (409 held_changed) mostra a mensagem do servidor', async () => {
+    vi.mocked(api.useListChannelHeldPrices).mockReturnValue(query(heldPage()))
+    vi.mocked(api.approveChannelHeldPrices).mockRejectedValueOnce(new ApiError(409, { code: 'held_changed', detail: 'O valor de um preço retido mudou desde que você abriu a lista. Recarregue e confira antes de decidir.' }))
+    await renderPage(() => <HeldPricesSection />, ['view', 'approve'])
+    expect(screen.getByText(/Lote acima do limite da conta/)).not.toBeNull()
+    expect(screen.getByText(PRICE.promotion)).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Aprovar' }))
+    await waitFor(() => expect(api.approveChannelHeldPrices).toHaveBeenCalledWith('acc-1', { items: [{ linkId: 'k-1', target: 90 }], all: false }))
+    expect((await screen.findByRole('alert')).textContent).toContain('mudou desde que você abriu a lista')
+  })
+
+  it('descartado não oferece "Reenviar preço"', async () => {
+    vi.mocked(api.useGetChannelListingPublishedPrice).mockReturnValue(query([line({ state: 'Discarded', message: 'Descartado em Retidos.' })]))
+    await renderPage(() => <PublishedPriceBlock accountId="acc-1" listingId="l-1" />)
+    expect(screen.queryByRole('button', { name: PRICE.resend })).toBeNull()
+  })
+
+  it('com a chave ligada, trocar a tabela mostra a prévia da tabela nova e confirma com "Trocar tabela" levando a prévia', async () => {
+    vi.mocked(api.useGetChannelAccountPrice).mockReturnValue(query(price({ publishPriceEnabled: true })))
+    vi.mocked(api.useGetChannelPricePreview).mockReturnValue(query(preview({ items: [{ ...preview().items[0]!, fromPromotion: true }] })))
+    vi.mocked(api.setChannelAccountPriceList).mockResolvedValue(price({ publishPriceEnabled: true, priceListId: 'pl-0', version: 4 }) as never)
+    await renderPage(() => <dl><PublishPriceSwitch account={detail({ publishPriceEnabled: true })} editable /></dl>)
+    fireEvent.change(screen.getByLabelText(PRICE.priceList), { target: { value: 'pl-0' } })
+    fireEvent.click(screen.getByRole('button', { name: PRICE.saveList }))
+    expect(screen.getByText(PRICE.changeListText)).not.toBeNull()
+    expect(api.useGetChannelPricePreview).toHaveBeenCalledWith('acc-1', expect.objectContaining({ priceListId: 'pl-0' }))
+    expect(screen.getByText(PRICE.promotion)).not.toBeNull()
+    expect(api.setChannelAccountPriceList).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: PRICE.changeList }))
+    await waitFor(() => expect(api.setChannelAccountPriceList).toHaveBeenCalledWith('acc-1', { priceListId: 'pl-0', version: 3, previewId: 'pp-1' }))
+  })
+
+  it('o limite de queda nunca passa de 90%', () => {
+    expect(typeof parseDropLimit('95', 99)).toBe('string')
+    expect(parseDropLimit('90', 99)).toBe(90)
   })
 })

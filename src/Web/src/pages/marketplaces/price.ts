@@ -28,6 +28,11 @@ export const PRICE = {
   error: 'Não foi possível carregar o preço publicado',
   retry: 'Tentar de novo',
   resend: 'Reenviar preço',
+  promotion: 'Promoção',
+  changeList: 'Trocar tabela',
+  listChanged: 'Tabela trocada',
+  changeListTitle: 'Trocar a tabela de preço da conta',
+  changeListText: 'Com "Enviar preço" ligada, a troca publica os preços da tabela nova. Confira a prévia antes. Sem a permissão de aprovar, as quedas desta troca ficam retidas até alguém aprovar.',
   resent: 'Reenviado: o preço volta para a fila',
   seeList: 'Ver tabela de preço',
   setMinimum: 'Definir o mínimo',
@@ -98,7 +103,18 @@ export function priceActions(state: string): { seeList: boolean; minimum: 'set' 
 }
 
 /** Limite de queda digitado: inteiro de 1 ao teto. */
-export function parseDropLimit(text: string, ceiling: number): number | string {
+/** Teto do limite de queda: nunca acima de 90%, qualquer que seja o que o servidor mandar (revisão B4). */
+export const DROP_LIMIT_MAX = 90
+
+/** O motivo do retido de preço (revisão A2): queda acima do limite ou lote acima do limite da conta. */
+export function heldKindLabel(kind: string | null | undefined): string | null {
+  if (kind === 'Drop') return 'Queda acima do limite'
+  if (kind === 'Batch') return 'Lote acima do limite da conta'
+  return null
+}
+
+export function parseDropLimit(text: string, ceilingFromServer: number): number | string {
+  const ceiling = Math.min(ceilingFromServer, DROP_LIMIT_MAX)
   const t = text.trim().replace('%', '')
   if (!/^\d{1,3}$/.test(t)) return `Use um número inteiro de 1 a ${ceiling}.`
   const v = Number(t)

@@ -263,6 +263,7 @@ Tamanhos: P (até 2 dias) e M (3 a 5). Nenhuma história é G. São 27 da base.
 | MKT-00g1 | Estoque publicado: cálculo, chaves e prévia | M | M3 | 00e2, 00j1 |
 | MKT-00g2 | Estoque publicado: envio por evento, varredura e disjuntor | M | M3 | 00f, 00g1, 00d1 |
 | MKT-00h | Preço publicado: tabela da conta, mínimo, chave e disjuntor | M | M3 | 00e2, 00g1, 00g2 |
+| MKT-00h2 | Preço publicado: memória do disjuntor e lote no caminho do evento | P | M3 | 00h |
 | MKT-00p | Nota do pedido do canal: emissão em lote, consentimento permanente, XML do lojista e entrega ao canal | M | M4 | 00j2, VND-02b-2 |
 | MKT-00k2 | Devolução de venda fora do caixa | M | M4 | 00k1, VND-02b-2 |
 | MKT-00m1 | Repasse: importar as liberações e conferir | M | M5 | 00l |

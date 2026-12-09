@@ -57,6 +57,10 @@ A aprovação vale **até o número que você viu**. Se, entre a aprovação e o
 - **Aprovar** recalcula o preço e confere o mínimo de novo antes de enviar: se o mínimo subiu enquanto o preço esperava, o anúncio fica **Abaixo do mínimo** e nada vai ao canal.
 - **Descartar** deixa o canal com o preço publicado até o preço da tabela mudar de novo.
 - Exemplo: o anúncio está a R$ 100,00 e a tabela passa a R$ 70,00. Com limite de 20%, a queda de 30% fica retida; ao aprovar, sai R$ 70,00.
+- **Aprovar vale para o valor que você viu.** Se o preço da tabela mudar enquanto a lista está aberta (por exemplo, de R$ 70,00 para R$ 61,00), o sistema não aprova o valor novo no escuro: avisa que o retido mudou, recarrega a lista e você confere de novo. O mesmo vale para **Aprovar todos** e para os envios de estoque.
+- Cada preço retido mostra o motivo: **Queda acima do limite** ou **Lote acima do limite da conta**. Um preço retido só sai com **Aprovar** (ou fica com o publicado com **Descartar**), mesmo que depois a queda fique pequena. Exemplo: retido por lote a R$ 90,00; a tabela muda para R$ 95,00; continua retido até alguém aprovar.
+- O selo **Promoção** indica que o preço veio de uma promoção. A promoção passa pelo mesmo limite de queda e de lote.
+- O preço descartado não volta com **Reenviar preço**: ele volta ao envio quando o preço da tabela mudar.
 
 ## Perguntas frequentes
 **O retido some sozinho?** Some quando o saldo volta ao número que já está no canal (não há mais nada a enviar) ou cai abaixo dele (a queda é enviada na hora, porque baixar é o lado seguro). Fora isso, só sai por **Aprovar** ou **Descartar**.

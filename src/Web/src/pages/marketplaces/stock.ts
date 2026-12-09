@@ -1,5 +1,6 @@
 import { CircleAlert, CircleCheck, CircleOff, CircleX, Clock, Eye, Hourglass, PauseCircle, type LucideIcon } from 'lucide-react'
 import type { StatusTone } from '@/components/ui/status-chip'
+import type { HeldDecisionItem } from '@/api/generated/model'
 
 /**
  * Textos do estoque publicado (MKT-00g1). Diz-se **Estoque publicado**, **Reserva de segurança**, **Conta do canal**, **Anúncio** e **Vínculo**; as chaves são
@@ -263,3 +264,6 @@ export function parseLimit(text: string, ceiling: number, unit: string): number 
   if (v < 1 || v > ceiling) return `Use de 1 a ${ceiling} ${unit}. O limite não pode ser desligado.`
   return v
 }
+
+/** O retido como a pessoa o viu: o vínculo e o alvo mostrado (MKT-00h, revisão A1). Se o alvo mudou desde a lista, o servidor responde 409 `held_changed`. */
+export const heldItem = (row: { linkId: string; target: number | null }): HeldDecisionItem => ({ linkId: row.linkId, target: row.target })

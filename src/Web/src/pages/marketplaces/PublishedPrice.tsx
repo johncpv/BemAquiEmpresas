@@ -6,7 +6,7 @@ import {
   setChannelAccountPriceList, setChannelPriceBreaker, setChannelPublishPrice, useGetChannelAccountPrice, useGetChannelListingPublishedPrice, useGetChannelPricePreview,
   useListChannelHeldPrices,
 } from '@/api/generated/bemaqui'
-import type { AccountPriceDto, ChannelAccountDetail, HeldPriceDto, PricePreviewDto, PublishedPriceChipDto, PublishedPriceLineDto } from '@/api/generated/model'
+import type { AccountPriceDto, ChannelAccountDetail, HeldDecisionItem, HeldPriceDto, PricePreviewDto, PublishedPriceChipDto, PublishedPriceLineDto } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { Field, FormError } from '@/components/form/form'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -16,8 +16,8 @@ import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
 import { useCan } from '@/pages/use-can'
-import { heldPhrase, money, parseDropLimit, PRICE, PRICE_DICAS, priceActions, priceLook, signedPercent } from './price'
-import { SEND, STOCK, SWITCH_LINES } from './stock'
+import { DROP_LIMIT_MAX, heldKindLabel, heldPhrase, money, parseDropLimit, PRICE, PRICE_DICAS, priceActions, priceLook, signedPercent } from './price'
+import { heldItem, SEND, STOCK, SWITCH_LINES } from './stock'
 
 const input = 'w-full rounded-md border border-input bg-card px-3 py-2 text-sm disabled:opacity-70 aria-[invalid=true]:border-crit'
 const secondary = 'inline-flex min-h-11 items-center justify-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-60'
@@ -29,6 +29,11 @@ const problemText = (e: unknown, fallback: string) => (e instanceof ApiError && 
   : e instanceof ApiError ? e.message : fallback)
 
 /** Chip da situação do preço publicado: texto e ícone, nunca só cor. */
+/** Selo "Promoção": o alvo veio de uma promoção (revisão B2). */
+function PromotionSeal() {
+  return <span className="ml-2 inline-flex rounded-sm border border-border bg-muted px-1.5 py-0.5 text-xs font-semibold text-foreground">{PRICE.promotion}</span>
+}
+
 export function PriceChip({ state }: { state: string }) {
   const { tone, label, Icon } = priceLook(state)
   return <StatusChip tone={tone}><Icon aria-hidden="true" className="size-3.5" />{label}</StatusChip>
@@ -128,7 +133,7 @@ function PriceLine({ line, accountId, onChanged }: { line: PublishedPriceLineDto
       {line.state === 'Pending' && !line.exercised ? <p className="text-xs text-muted-foreground">A conta está pausada ou sem acesso: nada é enviado até ela voltar.</p> : null}
       {error ? <p role="alert" className="text-xs text-crit-ink">{error}</p> : null}
       <div className="flex flex-wrap gap-2">
-        {canEdit && line.linkId && (line.state === 'Failed' || line.state === 'Rejected' || line.state === 'Discarded') ? (
+        {canEdit && line.linkId && (line.state === 'Failed' || line.state === 'Rejected') ? (
           <button type="button" className={secondary} disabled={busy} onClick={() => void resend()}>{PRICE.resend}</button>
         ) : null}
         {actions.seeList ? <Link to="/app/catalogo/tabelas-de-preco" className={secondary}>{PRICE.seeList}</Link> : null}
@@ -157,12 +162,15 @@ function PriceSwitchBody({ account, price, head, editable }: { account: ChannelA
   const [error, setError] = useState<string>()
   const [panel, setPanel] = useState(false)
   const [chosen, setChosen] = useState(false)
+  const [changing, setChanging] = useState(false)
   const on = price.publishPriceEnabled
   const store = async (saved: AccountPriceDto) => {
     client.setQueryData(getGetChannelAccountPriceQueryKey(account.id), saved)
     await client.invalidateQueries({ queryKey: getGetChannelAccountQueryKey(account.id) })
   }
   const saveList = async () => {
+    // Revisão M1: com a chave ligada, a troca publica na hora: só com a prévia da tabela nova vista.
+    if (on && listId) { setError(undefined); setChanging(true); return }
     setBusy(true)
     setError(undefined)
     try {
@@ -208,7 +216,44 @@ function PriceSwitchBody({ account, price, head, editable }: { account: ChannelA
       {!price.priceListId && editable ? <p className="text-xs text-muted-foreground">Escolha a tabela de preço desta conta para poder ligar.</p> : null}
       {chosen && !on && price.priceListId ? <button type="button" className="text-xs font-semibold text-primary" onClick={() => setPanel(true)}>{PRICE.nextAfterList}</button> : null}
       {panel ? <PublishPricePanel account={account} price={price} onClose={(saved) => { setPanel(false); if (saved) void store(saved) }} /> : null}
+      {changing ? <ChangeListPanel account={account} price={price} listId={listId} onClose={(saved) => { setChanging(false); if (saved) void store(saved) }} /> : null}
     </div>
+  )
+}
+
+/**
+ * Troca da tabela com "Enviar preço" ligada (revisão M1): a prévia da tabela nova e a confirmação "Trocar tabela", que leva o id da prévia vista. Prévia vencida
+ * (409 preview_stale) recarrega. Sem `marketplaces.approve`, as quedas desta troca ficam retidas.
+ */
+function ChangeListPanel({ account, price, listId, onClose }: { account: ChannelAccountDetail; price: AccountPriceDto; listId: string; onClose: (saved?: AccountPriceDto) => void }) {
+  const [preview, setPreview] = useState<PricePreviewDto>()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  const [key, setKey] = useState(0)
+  const confirm = async () => {
+    if (!preview) return
+    setBusy(true)
+    setError(undefined)
+    try {
+      const saved = await setChannelAccountPriceList(account.id, { priceListId: listId, version: price.version, previewId: preview.previewId })
+      notifySuccess(PRICE.listChanged)
+      onClose(saved)
+    } catch (e) {
+      if (e instanceof ApiError && (e.code === 'preview_stale' || e.code === 'preview_required')) { setPreview(undefined); setKey(key + 1) }
+      setError(problemText(e, 'Não foi possível trocar a tabela. Tente de novo.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <SidePanel open onOpenChange={(o) => { if (!o) onClose() }} title={PRICE.changeListTitle}
+      footer={<button type="button" className={primary} disabled={!preview || busy} onClick={() => void confirm()}>{PRICE.changeList}</button>}>
+      <div className="space-y-3">
+        <p className="text-sm text-muted-foreground">{PRICE.changeListText}</p>
+        <FormError message={error} />
+        <PricePreview key={key} accountId={account.id} priceListId={listId} onPreview={setPreview} />
+      </div>
+    </SidePanel>
   )
 }
 
@@ -248,10 +293,10 @@ function PublishPricePanel({ account, price, onClose }: { account: ChannelAccoun
  * Prévia agrupada do preço (CA 7): os grupos com a contagem ("12 caem · 30 sobem · 5 abaixo do mínimo…") e, por grupo, "No canal", "Seria publicado", o mínimo e a
  * variação. Quedas acima do limite e lote acima do limite avisam que ficam retidas. A 400 px, cartões.
  */
-export function PricePreview({ accountId, onPreview }: { accountId: string; onPreview: (preview: PricePreviewDto | undefined) => void }) {
+export function PricePreview({ accountId, priceListId, onPreview }: { accountId: string; priceListId?: string; onPreview: (preview: PricePreviewDto | undefined) => void }) {
   const [group, setGroup] = useState<string | undefined>()
   const [page, setPage] = useState(1)
-  const query = useGetChannelPricePreview(accountId, { group, page, pageSize: PAGE_SIZE })
+  const query = useGetChannelPricePreview(accountId, { group, page, pageSize: PAGE_SIZE, ...(priceListId ? { priceListId } : {}) })
   const data = query.data
   useEffect(() => { onPreview(query.isFetching ? undefined : data) }, [data, query.isFetching, onPreview])
   if (query.isPending) return <div aria-busy="true" className="space-y-2"><Skeleton className="h-6 w-3/4" /><Skeleton className="h-40" /></div>
@@ -282,6 +327,7 @@ export function PricePreview({ accountId, onPreview }: { accountId: string; onPr
             <li key={`${l.listingId}-${l.variationId ?? ''}`} className="grid gap-1 rounded-md border border-border bg-card p-3 text-sm md:grid-cols-[1fr_auto_auto_auto] md:items-center md:gap-4">
               <span className="min-w-0">
                 <span className="font-semibold">{l.title}</span>{l.variation ? <span className="text-muted-foreground"> · {l.variation}</span> : null}
+                {l.fromPromotion ? <PromotionSeal /> : null}
                 <span className="block text-xs text-muted-foreground">{l.productName ? `${l.productCode ?? ''} ${l.productName}`.trim() : l.externalId}</span>
               </span>
               <span className="text-xs md:text-sm"><span className="text-muted-foreground">No canal </span><span className="tabular-nums">{l.channelPrice === null ? 'Não lido' : money(l.channelPrice)}</span></span>
@@ -337,7 +383,7 @@ function PriceBreakerForm({ accountId, data, title }: { accountId: string; data:
       {title}
       <p className="text-sm text-muted-foreground">{PRICE.breakerHint}</p>
       <FormError message={error} />
-      <Field label={PRICE.breakerField} hint={`De 1 a ${data.priceDropLimitCeiling}. Nunca desliga.`} error={data.canApprove && invalid ? parsed : undefined}>
+      <Field label={PRICE.breakerField} hint={`De 1 a ${Math.min(data.priceDropLimitCeiling, DROP_LIMIT_MAX)}. Nunca desliga.`} error={data.canApprove && invalid ? parsed : undefined}>
         {(p) => <input {...p} inputMode="numeric" value={text} disabled={!data.canApprove} onChange={(e) => setText(e.target.value)} className={`${input} tabular-nums`} />}
       </Field>
       {data.canApprove
@@ -361,11 +407,12 @@ export function HeldPricesSection() {
   if (query.isError || !query.data) return <section className="space-y-2">{title}<ErrorState title={PRICE.heldError} message="Confira a conexão e tente de novo." onRetry={() => void query.refetch()} /></section>
   const { items, canApprove, latestHeldAt } = query.data
   const refresh = () => client.invalidateQueries({ queryKey: getListChannelHeldPricesQueryKey() })
-  const approve = async (accountId: string, linkIds: string[] | null) => {
+  const approve = async (accountId: string, chosen: HeldDecisionItem[] | null) => {
     setBusy(true)
     setError(undefined)
     try {
-      const done = await approveChannelHeldPrices(accountId, linkIds ? { linkIds, all: false } : { linkIds: null, all: true, heldUntil: latestHeldAt ?? null })
+      // Revisão A1: a decisão leva o alvo que a pessoa viu; se mudou, 409 held_changed e a lista recarrega.
+      const done = await approveChannelHeldPrices(accountId, chosen ? { items: chosen, all: false } : { items: null, all: true, heldUntil: latestHeldAt ?? null })
       notifySuccess(done.count === 1 ? 'Aprovado: o preço sai depois de conferir o mínimo' : `Aprovados ${done.count}: os preços saem depois de conferir o mínimo`)
       await refresh()
     } catch (e) {
@@ -395,16 +442,24 @@ export function HeldPricesSection() {
                   <li key={row.linkId} className="grid gap-2 rounded-md border border-border border-l-4 border-l-warn bg-card p-3 text-sm md:grid-cols-[1fr_auto_auto_auto] md:items-center md:gap-4">
                     <div className="min-w-0">
                       <Link to="/app/canais/anuncios/$id" params={{ id: row.listingId }} search={{ conta: row.accountId } as never} className="font-semibold text-primary hover:underline">{row.title}</Link>
-                      <p className="text-xs text-muted-foreground"><span className="tabular-nums">{row.externalId}</span> · {row.causeLabel}</p>
+                      <p className="text-xs text-muted-foreground"><span className="tabular-nums">{row.externalId}</span> · {row.causeLabel}{heldKindLabel(row.kind) ? ` · ${heldKindLabel(row.kind)}` : ''}{row.fromPromotion ? <PromotionSeal /> : null}</p>
                     </div>
                     <p className="font-semibold tabular-nums">{heldPhrase(row.published, row.target, row.changePercent)}</p>
                     <p className="text-xs"><span className="text-muted-foreground">{PRICE.minimum} </span><span className="tabular-nums">{money(row.minimum)}</span></p>
                     {canApprove ? (
                       <div className="flex flex-wrap gap-2">
-                        <button type="button" className={primary} disabled={busy} onClick={() => void approve(row.accountId, [row.linkId])}>{SEND.approve}</button>
+                        <button type="button" className={primary} disabled={busy} onClick={() => void approve(row.accountId, [heldItem(row)])}>{SEND.approve}</button>
                         <ConfirmDialog verb={SEND.discard} done={PRICE.discarded} title="Descartar o preço retido" description={PRICE.discardConfirm}
                           trigger={<button type="button" className={secondary} disabled={busy}>{SEND.discard}</button>}
-                          onConfirm={async () => { await discardChannelHeldPrices(row.accountId, { linkIds: [row.linkId], all: false }); await refresh() }} />
+                          onConfirm={async () => {
+                            try {
+                              await discardChannelHeldPrices(row.accountId, { items: [heldItem(row)], all: false })
+                            } catch (e) {
+                              if (!(e instanceof ApiError && e.status === 409)) throw e
+                              setError(e.message)
+                            }
+                            await refresh()
+                          }} />
                       </div>
                     ) : <p className="text-xs text-muted-foreground">{SEND.heldWaiting}</p>}
                   </li>

@@ -36,6 +36,8 @@ Use **Qual preço o cliente paga?**, no fim da tela, para conferir antes de vend
 - No marketplace, só vale a tabela escolhida na conta (ou a padrão); a tabela de cliente não entra. A promoção do canal Marketplace vale para todas as contas.
 - Ao abrir uma tabela do canal Marketplace (ou a Balcão), a linha **Usada por** lista as contas que publicam o preço dela. Criada a tabela, o próximo passo é **Escolher esta tabela na conta**.
 - Desativar a tabela de uma conta desliga o envio de preço dessa conta; os preços no canal ficam como estão.
+- Várias tabelas do canal Marketplace podem ficar ativas ao mesmo tempo, uma para cada conta. Exemplo: "Loja A + 12%" para uma conta e "Loja B + 8%" para outra.
+- A vigência da tabela vale para o canal: fora dela (antes do início ou depois do fim), a conta não publica preço, desliga o envio e avisa. Nunca usa a Balcão no lugar.
 
 ## Perguntas frequentes
 **Mudei a tabela. O orçamento já enviado muda?** Não. O orçamento e o pedido guardam o preço, a tabela e a versão de quando foram feitos. O pedido ainda em rascunho relê o preço ao confirmar e avisa se mudou.
