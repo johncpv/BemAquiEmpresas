@@ -62204,6 +62204,443 @@
         }
       }
     },
+    "/api/v1/marketplaces/accounts/{id}/stock-preview": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelStockPreview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "stockLocationId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "safetyStockUnits",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "productId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "productUnits",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "removeOverride",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockPreviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/publish-stock": {
+      "put": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "SetChannelAccountPublishStock",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishStockRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelAccountDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/publish-stock/approve": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ApproveChannelAccountPublishStock",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovePublishStockRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelAccountDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/stock-parameters": {
+      "put": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "UpdateChannelAccountStockParameters",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockParametersRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelAccountDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/safety-stock-overrides": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ListChannelSafetyStockOverrides",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SafetyOverrideDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/safety-stock-overrides/{productId}": {
+      "put": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "SetChannelSafetyStockOverride",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SafetyOverrideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SafetyOverrideDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "RemoveChannelSafetyStockOverride",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "previewId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SafetyOverrideDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/listings/{listingId}/published-stock": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelListingPublishedStock",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "listingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PublishedStockLineDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/links/{linkId}/publish-stock": {
+      "put": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "SetChannelLinkPublishStock",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "linkId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkPublishStockRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/settings/import-runs": {
       "get": {
         "tags": [
@@ -66257,6 +66694,26 @@
             "format": "date"
           }
         }
+      },
+      "ApprovePublishStockRequest": {
+        "required": [
+          "previewId",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "previewId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
       },
       "ApproverOption": {
         "required": [
@@ -75223,6 +75680,28 @@
           "pausedByEnvironment": {
             "type": "boolean",
             "default": false
+          },
+          "safetyStockUnits": {
+            "type": "number",
+            "format": "double",
+            "default": 0
+          },
+          "publishStockAwaitingApproval": {
+            "type": "boolean",
+            "default": false
+          },
+          "otherSystemUpdatesStock": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "publishStockEnabledAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -99944,6 +100423,23 @@
           }
         }
       },
+      "LinkPublishStockRequest": {
+        "required": [
+          "enabled",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
+      },
       "LinkSummaryDto": {
         "required": [
           "counts",
@@ -100160,6 +100656,16 @@
           "stockByOrigin": {
             "type": "boolean",
             "default": false
+          },
+          "stock": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PublishedStockLineDto"
+              }
+            ]
           }
         }
       },
@@ -100429,6 +100935,16 @@
               },
               {
                 "$ref": "#/components/schemas/ListingLinkDto"
+              }
+            ]
+          },
+          "stock": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PublishedStockLineDto"
               }
             ]
           }
@@ -132827,6 +133343,212 @@
           }
         }
       },
+      "PublishedStockLineDto": {
+        "required": [
+          "listingId",
+          "variationId",
+          "variation",
+          "linkId",
+          "linkVersion",
+          "productId",
+          "productCode",
+          "productName",
+          "isKit",
+          "onHand",
+          "reserved",
+          "available",
+          "safety",
+          "unitsPerSale",
+          "target",
+          "channelQuantity",
+          "channelQuantityRead",
+          "state",
+          "reason",
+          "limitingCode",
+          "limitingName",
+          "limitingAvailable",
+          "publishStock",
+          "exercised"
+        ],
+        "type": "object",
+        "properties": {
+          "listingId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "variationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "variation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "linkId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "linkVersion": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "uint32"
+          },
+          "productId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "productCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "productName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isKit": {
+            "type": "boolean"
+          },
+          "onHand": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "reserved": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "available": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "safety": {
+            "type": "number",
+            "format": "double"
+          },
+          "unitsPerSale": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "target": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "channelQuantity": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "channelQuantityRead": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "limitingCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "limitingName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "limitingAvailable": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "publishStock": {
+            "type": "boolean"
+          },
+          "exercised": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PublishStockRequest": {
+        "required": [
+          "enabled",
+          "previewId",
+          "zeroDecision",
+          "otherSystem",
+          "understood",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "previewId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "zeroDecision": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "otherSystem": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "understood": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
+      },
       "PurchaseDecision": {
         "enum": [
           "Submitted",
@@ -146223,6 +146945,51 @@
           }
         }
       },
+      "SafetyOverrideDto": {
+        "required": [
+          "productId",
+          "productCode",
+          "productName",
+          "units"
+        ],
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productCode": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "units": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "SafetyOverrideRequest": {
+        "required": [
+          "units",
+          "previewId"
+        ],
+        "type": "object",
+        "properties": {
+          "units": {
+            "type": "number",
+            "format": "double"
+          },
+          "previewId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "SalaryChangeInput": {
         "required": [
           "newSalary",
@@ -156439,6 +157206,218 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          }
+        }
+      },
+      "StockParametersRequest": {
+        "required": [
+          "stockLocationId",
+          "safetyStockUnits",
+          "previewId",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "stockLocationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "safetyStockUnits": {
+            "type": "number",
+            "format": "double"
+          },
+          "previewId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StockPreviewDto": {
+        "required": [
+          "previewId",
+          "readAt",
+          "groups",
+          "group",
+          "items",
+          "page",
+          "pageSize",
+          "total",
+          "toSend",
+          "batchLimit",
+          "needsApproval",
+          "changed"
+        ],
+        "type": "object",
+        "properties": {
+          "previewId": {
+            "type": "string"
+          },
+          "readAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockPreviewGroupDto"
+            }
+          },
+          "group": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockPreviewLineDto"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "toSend": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "batchLimit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "needsApproval": {
+            "type": "boolean"
+          },
+          "changed": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "StockPreviewGroupDto": {
+        "required": [
+          "key",
+          "label",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "StockPreviewLineDto": {
+        "required": [
+          "listingId",
+          "variationId",
+          "linkId",
+          "externalId",
+          "title",
+          "variation",
+          "productCode",
+          "productName",
+          "isKit",
+          "channelQuantity",
+          "channelQuantityRead",
+          "target",
+          "excludedReason"
+        ],
+        "type": "object",
+        "properties": {
+          "listingId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "variationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "linkId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "externalId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "variation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "productCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "productName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isKit": {
+            "type": "boolean"
+          },
+          "channelQuantity": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "channelQuantityRead": {
+            "type": "boolean"
+          },
+          "target": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "excludedReason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

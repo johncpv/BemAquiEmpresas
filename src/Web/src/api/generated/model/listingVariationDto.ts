@@ -6,6 +6,7 @@
  */
 import type { ListingAttributeDto } from './listingAttributeDto';
 import type { ListingLinkDto } from './listingLinkDto';
+import type { PublishedStockLineDto } from './publishedStockLineDto';
 
 export interface ListingVariationDto {
   id: string;
@@ -21,4 +22,5 @@ export interface ListingVariationDto {
   channelQuantity: number | null;
   removed: boolean;
   link: null | ListingLinkDto;
+  stock?: null | PublishedStockLineDto;
 }
