@@ -175,7 +175,7 @@ public class ChannelResultTests(TenancyFixture tenancy) : IClassFixture<TenancyF
         var (account, orderId, _, _, _) = await SoldAsync(A);
         var (_, owner) = await _h.OwnerAsync(A);
         var param = await ChannelOrderHarness.JsonAsync(await owner.GetAsync($"/api/v1/marketplaces/accounts/{account}/estimated-tax"));
-        param.TryGetProperty("percent", out _).Should().BeFalse();
+        param.GetProperty("percent").ValueKind.Should().Be(JsonValueKind.Null);
 
         // Só marketplaces.view: não salva o parâmetro.
         var viewer = await _h.UserAsync(A, "marketplaces.view,sales.view_cost");
@@ -250,7 +250,10 @@ public class ChannelResultTests(TenancyFixture tenancy) : IClassFixture<TenancyF
     {
         var (account, seller, script) = await _h.AccountAsync(A);
         var (_, withCost, _, _, _) = await SoldAsync(A, account: account, script: script, seller: seller);
-        var (_, noCost, _, _, _) = await SoldAsync(A, stock: 0m, account: account, script: script, seller: seller); // sem saldo: a baixa fica com falta e sem custo
+        var (_, noCost, noCostOrder, _, _) = await SoldAsync(A, account: account, script: script, seller: seller);
+        // Linha de estoque sem custo (como o Vendas a deixa quando o custo não chega): o contrato devolve a venda sem custo e sem margem.
+        await _h.WithDbAsync(A, db => db.SaleLines.Where(l => db.Sales.Any(x => x.Id == l.SaleId && x.SourceId == noCostOrder))
+            .ExecuteUpdateAsync(u => u.SetProperty(l => l.UnitCost, (decimal?)null)));
         var (_, owner) = await _h.OwnerAsync(A);
 
         var row = (await OrderResultAsync(owner, noCost)).GetProperty("row");

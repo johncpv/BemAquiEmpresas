@@ -44,7 +44,7 @@ public partial class MarketplacesDisabledSweepTests
         }
 
         // Nenhuma fonte nova no DRE nem no Painel: as fontes de receita do DRE são só as de antes.
-        await using var check = _harness.Factory.Services.CreateAsyncScope();
+        await using var check = await _harness.ScopeAsync(retail);
         check.ServiceProvider.GetServices<BemAqui.Sales.Contracts.ISalesRevenue>().Should().ContainSingle("o resultado do canal não é fonte de receita do DRE");
     }
 }
