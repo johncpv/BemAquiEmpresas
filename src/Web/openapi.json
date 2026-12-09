@@ -62355,6 +62355,13 @@
             }
           },
           {
+            "name": "channel",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "schema": {
@@ -77677,7 +77684,8 @@
           "items",
           "page",
           "pageSize",
-          "total"
+          "total",
+          "more"
         ],
         "type": "object",
         "properties": {
@@ -77696,6 +77704,10 @@
             "format": "int32"
           },
           "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "more": {
             "type": "integer",
             "format": "int32"
           }

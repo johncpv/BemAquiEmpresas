@@ -11,4 +11,5 @@ export interface ChannelPendingsPageDto {
   page: number;
   pageSize: number;
   total: number;
+  more: number;
 }

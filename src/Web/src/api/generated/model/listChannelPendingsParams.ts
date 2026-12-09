@@ -9,6 +9,7 @@ export type ListChannelPendingsParams = {
 accountId?: string;
 kind?: string;
 channelOrderId?: string;
+channel?: string;
 page?: number;
 pageSize?: number;
 };
