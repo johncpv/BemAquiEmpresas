@@ -77,7 +77,7 @@ internal static class MarketplacesOrderEndpoints
             .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesRetryPolicy.Name).WithName("LinkChannelOrderLine").Produces<ChannelOrderActionResult>();
         group.MapPost("/{id:guid}/use-generic", async (Guid id, ChannelOrderPendingService pendings, CancellationToken ct) =>
                 (await pendings.UseGenericAsync(id, ct)).ToHttpResult())
-            .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesRetryPolicy.Name).WithName("UseGenericProductOnChannelOrder").Produces<ChannelOrderActionResult>();
+            .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesRetryPolicy.Name).WithName("ApplyGenericProductToChannelOrder").Produces<ChannelOrderActionResult>();
         group.MapPost("/{id:guid}/buyer", async (Guid id, ChannelBuyerCompleteRequest request, ChannelOrderPendingService pendings, CancellationToken ct) =>
                 (await pendings.CompleteBuyerAsync(id, new ChannelBuyerCompleteInput(request.Name, request.Document, request.Zip, request.Street, request.Number,
                     request.Complement, request.District, request.City, request.State, request.IbgeCode), ct)).ToHttpResult())

@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { useListChannelAccounts } from '@/api/generated/bemaqui'
+import { useGetChannelPendingsSummary, useListChannelAccounts } from '@/api/generated/bemaqui'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { PageHeading } from '@/shell/PageHeading'
 import { AccountStatusChip } from './AccountStatusChip'
@@ -30,10 +30,7 @@ export function ChannelsOverviewPage() {
       ) : null}
       {query.data && query.data.length > 0 ? (
         <section aria-label="Pendências e ocorrências" className="mb-4 grid gap-3 sm:grid-cols-2">
-          <div className="rounded-md border border-border bg-card p-3">
-            <h2 className="font-semibold">Pendências</h2>
-            <p className="text-sm text-muted-foreground">Pedidos que esperam uma decisão sua aparecem aqui quando a importação de pedidos estiver ligada.</p>
-          </div>
+          <PendingsCard />
           <div className="rounded-md border border-border bg-card p-3">
             <h2 className="font-semibold">Ocorrências</h2>
             <p className="text-sm text-muted-foreground">Reclamações, devoluções e notas a cancelar aparecem aqui quando os pedidos chegarem.</p>
@@ -57,5 +54,25 @@ export function ChannelsOverviewPage() {
         </section>
       ) : null}
     </>
+  )
+}
+
+/** Contador das pendências (MKT-00j2 CA 20): quantas, quantas críticas e o caminho direto para a fila. */
+function PendingsCard() {
+  const summary = useGetChannelPendingsSummary()
+  return (
+    <div className="space-y-1 rounded-md border border-border bg-card p-3">
+      <h2 className="font-semibold">Pendências</h2>
+      {summary.isPending ? <Skeleton className="h-6" /> : null}
+      {summary.isError ? <p className="text-sm text-muted-foreground">Não foi possível carregar as pendências.</p> : null}
+      {summary.data && summary.data.total === 0 ? <p className="text-sm text-muted-foreground">Nenhuma pendência. Tudo certo com os pedidos do canal.</p> : null}
+      {summary.data && summary.data.total > 0 ? (
+        <p className="text-sm">
+          <span className="font-semibold tabular-nums">{summary.data.total}</span> {summary.data.total === 1 ? 'pedido espera' : 'pedidos esperam'} uma decisão sua
+          {summary.data.critical > 0 ? <>, <span className="font-semibold text-crit-ink tabular-nums">{summary.data.critical}</span> {summary.data.critical === 1 ? 'crítico' : 'críticos'}</> : null}.
+        </p>
+      ) : null}
+      <Link to="/app/canais/pendencias" className="inline-block text-sm font-semibold text-primary">Ver as pendências</Link>
+    </div>
   )
 }
