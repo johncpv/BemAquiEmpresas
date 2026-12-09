@@ -24,13 +24,13 @@ public class PublishedPriceRulesTests
 
     [Theory]
     [InlineData(null, false)]
-    [InlineData(-1, false)]
-    [InlineData(10.123, false)]
-    [InlineData(20_000_000, false)]
-    [InlineData(0, true)]
-    [InlineData(89.90, true)]
-    public void Preco_lido_do_canal_so_vale_na_forma(double? price, bool readable) =>
-        PublishedPriceMath.IsReadable(price is null ? null : (decimal)price).Should().Be(readable);
+    [InlineData("-1", false)]
+    [InlineData("10.123", false)]
+    [InlineData("20000000", false)]
+    [InlineData("0", true)]
+    [InlineData("89.90", true)]
+    public void Preco_lido_do_canal_so_vale_na_forma(string? price, bool readable) =>
+        PublishedPriceMath.IsReadable(price is null ? null : decimal.Parse(price, System.Globalization.CultureInfo.InvariantCulture)).Should().Be(readable);
 
     [Theory]
     [InlineData(100, 80, 20, false)]
