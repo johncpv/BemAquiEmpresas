@@ -88,7 +88,7 @@ public class ChannelOrderPendingTests(TenancyFixture tenancy) : IClassFixture<Te
         (await _h.MirrorAsync(A, account, rival))!.OpenPendingKinds().Should().Contain(ChannelOrderPendingKinds.SoldWithoutStock);
 
         var linkedNow = await ChannelOrderHarness.JsonAsync(await owner.PostAsJsonAsync($"/api/v1/marketplaces/orders/{mirror.Id}/link",
-            new { listingExternalId = unlinked, productId = other }));
+            new { listingExternalId = unlinked, productId = other, unitsPerSale = "1" }));
         linkedNow.GetProperty("queued").GetBoolean().Should().BeTrue();
         await _h.RunAsync(A, account);
 
