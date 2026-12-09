@@ -12,7 +12,7 @@ namespace BemAqui.Marketplaces.Application.Links;
 /// (<c>listing_link_issues</c>) e deixa de valer até ser trocado; reativado, a pendência fecha. A sugestão para o produto inativo some (é só proposta). Sem o módulo
 /// <c>marketplaces</c> liberado, nada é lido nem gravado (CA 1). O Catálogo não sabe que este consumidor existe (mão única).
 /// </summary>
-public sealed class ProductLinkConsumer(IMarketplacesDb db, ISellableProducts sellable, TenantContextHolder tenant, TimeProvider clock, Stock.PublishedStockService stock) : IIntegrationEventConsumer<ProductChanged>
+public sealed class ProductLinkConsumer(IMarketplacesDb db, ISellableProducts sellable, TenantContextHolder tenant, TimeProvider clock, Stock.PublishedStockService stock, Stock.StockSignals signals) : IIntegrationEventConsumer<ProductChanged>
 {
     public async Task HandleAsync(ProductChanged integrationEvent, CancellationToken cancellationToken)
     {
@@ -33,6 +33,8 @@ public sealed class ProductLinkConsumer(IMarketplacesDb db, ISellableProducts se
         var now = clock.GetUtcNow();
         var confirmed = links.Where(k => k.IsConfirmed).Select(k => k.Id).ToList();
         var open = await db.ListingLinkIssues.Where(i => confirmed.Contains(i.LinkId) && i.Kind == ListingLinkIssueKinds.ProductInactive && i.ResolvedAt == null).ToListAsync(cancellationToken);
+        // Revisão B2: a situação do vínculo só muda quando a pendência abre (desativado) ou fecha (reativado); fora isso, só a troca de item recompõe.
+        var statusChanged = inactive ? open.Count < confirmed.Count : open.Count > 0;
         if (inactive)
         {
             var already = open.Select(i => i.LinkId).ToHashSet();
@@ -73,6 +75,19 @@ public sealed class ProductLinkConsumer(IMarketplacesDb db, ISellableProducts se
         {
             // Revisão, achado 5: produto reativado volta a ter alvo calculado (não fica em zero até a próxima mudança).
             await stock.RecalculateForLinksAsync(links.Where(k => k.IsConfirmed).ToList(), cancellationToken);
+        }
+
+        // MKT-00g2: o produto desativado ou reativado, ou a troca de item (ou da composição do kit), recompõe o índice e a conferência leva o alvo novo ao canal.
+        // Mudança que não mexe no item nem na situação (nome, descrição, preço) não pede nada (revisão B2).
+        var confirmedLinks = links.Where(k => k.IsConfirmed).ToList();
+        if (!statusChanged && !await signals.ItemsChangedAsync(confirmedLinks.Select(k => (k.Id, k.ProductId)).ToList(), cancellationToken))
+        {
+            return;
+        }
+
+        foreach (var accountId in confirmedLinks.Select(k => k.AccountId).Distinct().ToList())
+        {
+            await signals.AccountChangedAsync(accountId, Domain.StockCauses.Links, cancellationToken: cancellationToken);
         }
     }
 }

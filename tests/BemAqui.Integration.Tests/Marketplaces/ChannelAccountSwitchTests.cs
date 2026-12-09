@@ -143,7 +143,9 @@ public class ChannelAccountSwitchTests(TenancyFixture tenancy) : IClassFixture<T
         var stale = await JsonAsync(await TurnOnAsync(owner, account, previewId: previewId), HttpStatusCode.Conflict);
         (stale.GetProperty("code").GetString(), stale.GetProperty("detail").GetString()).Should().Be(("preview_stale", "O estoque mudou desde a prévia. Confira de novo."));
         (await _h.AccountRowAsync(A, account)).PublishStockEnabled.Should().BeFalse();
-        (await _h.StatesAsync(A, account)).Should().BeEmpty();
+        // O aviso do produto criado (entregue pelo outbox em segundo plano) pode gravar o alvo com "chave desligada"; o que importa é nada entrar no envio.
+        // Pode não haver linha nenhuma (o aviso ainda não chegou); se houver, é "fora do envio" por chave desligada.
+        (await _h.StatesAsync(A, account)).Should().NotContain(s => s.StockStatus != PublishedStockStatus.Skipped || s.StockSkipReason != PublishedStockSkipReason.KeyOff);
     }
 
     // ---- CA 15: a pergunta do outro sistema

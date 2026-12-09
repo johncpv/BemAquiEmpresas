@@ -94,6 +94,52 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
 
     public const int ZeroKeyMax = 64;
 
+    /// <summary>Disjuntor (MKT-00g2 CA 15): alta do estoque publicado acima destas unidades fica retida até alguém com <c>marketplaces.approve</c> aprovar.</summary>
+    public int StockRiseLimitUnits { get; private set; } = PublishBreaker.DefaultRiseUnits;
+
+    /// <summary>Disjuntor (CA 15): alta acima desta proporção do publicado (2 = mais que o dobro) fica retida.</summary>
+    public decimal StockRiseLimitFactor { get; private set; } = PublishBreaker.DefaultRiseFactor;
+
+    /// <summary>Disjuntor (CA 16): uma mesma causa que mudaria mais que este número de anúncios retém o lote inteiro. Também conta a janela de 24 h da MKT-00g1.</summary>
+    public int PublishBatchLimit { get; private set; } = PublishBreaker.DefaultBatchLimit;
+
+    /// <summary>
+    /// Ajusta os limites do disjuntor (CA 19): nunca desligam. Unidades e lote de 1 até o teto; proporção de 1,1 até o teto. Fora disso, 422 com o campo.
+    /// </summary>
+    public Result SetBreakerLimits(int riseUnits, decimal riseFactor, int batchLimit, int riseUnitsCeiling, decimal riseFactorCeiling, int batchCeiling)
+    {
+        if (Status == ChannelAccountStatus.Disconnected)
+        {
+            return Refuse("Conta desconectada não tem limites para editar.");
+        }
+
+        var fields = new Dictionary<string, string[]>();
+        if (riseUnits < 1 || riseUnits > riseUnitsCeiling)
+        {
+            fields["stockRiseLimitUnits"] = [$"Use de 1 a {riseUnitsCeiling} unidades. O limite não pode ser desligado."];
+        }
+
+        if (riseFactor < 1.1m || riseFactor > riseFactorCeiling || decimal.Round(riseFactor, 2) != riseFactor)
+        {
+            fields["stockRiseLimitFactor"] = [$"Use de 1,1 a {riseFactorCeiling.ToString(System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))} vezes, com até duas casas. O limite não pode ser desligado."];
+        }
+
+        if (batchLimit < 1 || batchLimit > batchCeiling)
+        {
+            fields["publishBatchLimit"] = [$"Use de 1 a {batchCeiling} anúncios. O limite não pode ser desligado."];
+        }
+
+        if (fields.Count > 0)
+        {
+            return Error.Validation(Error.Codes.Validation, "Confira os limites do envio de estoque.", fields);
+        }
+
+        StockRiseLimitUnits = riseUnits;
+        StockRiseLimitFactor = riseFactor;
+        PublishBatchLimit = batchLimit;
+        return Result.Success();
+    }
+
     /// <summary>MKT-00l CA 9: "Dias para o repasse depois da entrega" (sem ele e sem a data do canal, vale a data do pagamento com o selo). Nunca constante do código.</summary>
     public int? PayoutDaysAfterDelivery { get; private set; }
 

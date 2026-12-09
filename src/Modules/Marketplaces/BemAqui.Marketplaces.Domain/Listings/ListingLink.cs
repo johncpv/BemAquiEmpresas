@@ -89,6 +89,9 @@ public sealed class ListingLink : Entity, IAuditable, IConcurrencyVersioned, ISo
     /// <summary>Motivo gravado quando o anúncio fica fora na prévia por ir a zero.</summary>
     public const string HeldAtZeroReason = "Deixado fora ao ligar \"Enviar estoque\": iria a zero no canal.";
 
+    /// <summary>Motivo gravado quando quem administra descarta um envio retido pelo disjuntor (MKT-00g2 CA 17).</summary>
+    public const string DiscardedReason = "Envio retido descartado: o canal ficou com o publicado.";
+
     public bool IsConfirmed => Status == ListingLinkStatus.Confirmed;
 
     /// <summary>Liga ou desliga o envio de estoque deste vínculo. Devolve <c>true</c> quando mudou.</summary>

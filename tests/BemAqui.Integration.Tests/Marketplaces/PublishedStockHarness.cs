@@ -25,7 +25,7 @@ namespace BemAqui.Integration.Tests.Marketplaces;
 
 /// <summary>
 /// Apoio dos testes do estoque publicado (MKT-00g1): o host dos anúncios (conector de teste que conta as chamadas, relógio controlado, fila sem servidor de jobs) com o
-/// limite de lote da prévia baixo (3) para o caso "acima do limite". Conta, anúncios e vínculos nascem direto no banco (nenhuma chamada ao canal); produtos pela API
+/// limite de lote da conta baixo (3, MKT-00g2: o limite é da conta) para o caso "acima do limite". Conta, anúncios e vínculos nascem direto no banco (nenhuma chamada ao canal); produtos pela API
 /// do Catálogo; saldo e reserva pelos contratos do Estoque.
 /// </summary>
 internal sealed class PublishedStockHarness(TenancyFixture tenancy, int batchLimit = PublishedStockHarness.BatchLimit)
@@ -34,13 +34,12 @@ internal sealed class PublishedStockHarness(TenancyFixture tenancy, int batchLim
 
     public QueueClock Clock { get; } = tenancy.State<QueueHarness.QueueClockHolder>().Clock;
 
-    public WebApplicationFactory<Program> Factory => tenancy.Shared(nameof(PublishedStockHarness) + batchLimit, b => b.ConfigureTestServices(s =>
+    public WebApplicationFactory<Program> Factory => tenancy.Shared(nameof(PublishedStockHarness), b => b.ConfigureTestServices(s =>
     {
         s.AddSingleton<IMarketplaceConnector>(new ListingTestConnector(ListingHarness.Channel));
         s.AddSingleton<TimeProvider>(Clock);
         s.AddScoped<IChannelTokens, QueueTokens>();
         s.AddSingleton<IChannelQueueDispatcher>(tenancy.State<QueueHarness.QueueDispatcherHolder>().Dispatcher);
-        s.Configure<PublishedStockOptions>(o => o.BatchLimit = batchLimit);
     }));
 
     private sealed class ReadyState
@@ -177,6 +176,7 @@ internal sealed class PublishedStockHarness(TenancyFixture tenancy, int batchLim
             }
 
             account.SetStockParameters(locationId, safety).IsSuccess.Should().BeTrue();
+            account.SetBreakerLimits(PublishBreaker.DefaultRiseUnits, PublishBreaker.DefaultRiseFactor, batchLimit, 1000, 10m, 500).IsSuccess.Should().BeTrue();
             change?.Invoke(account);
             db.ChannelAccounts.Add(account);
             await db.SaveChangesAsync();
@@ -218,9 +218,21 @@ internal sealed class PublishedStockHarness(TenancyFixture tenancy, int batchLim
 
     public Task<ChannelAccount> AccountRowAsync(Tenant tenant, Guid accountId) => WithDbAsync(tenant, db => db.ChannelAccounts.AsNoTracking().SingleAsync(a => a.Id == accountId));
 
-    /// <summary>Nenhuma chamada ao canal e nenhum pedido de chamada na fila desta conta.</summary>
+    /// <summary>
+    /// Nenhuma chamada ao canal e nenhum pedido de chamada na fila desta conta, fora os do envio de estoque (MKT-00g2: ligar a chave ou mudar os parâmetros pede a
+    /// conferência, que só roda pela fila; estes testes não rodam a fila).
+    /// </summary>
+    /// <summary>
+    /// Nenhum pedido ao canal nasceu (revisão B1 da MKT-00g2): só a conferência da conta (<c>stock.sweep</c>, que não chama o canal ela mesma) é tolerada, e só com a
+    /// chave ligada (ou em "Aguardando aprovação", quando a conferência pedida com a chave ligada ficou na fila). Um <c>stock.publish</c> enfileirado é pego.
+    /// </summary>
     public async Task NoChannelCallAsync(Tenant tenant, Guid accountId) =>
-        (await WithDbAsync(tenant, db => db.SyncRequests.AsNoTracking().CountAsync(r => r.AccountId == accountId))).Should().Be(0, "esta história não chama o canal");
+        (await WithDbAsync(tenant, async db =>
+        {
+            var account = await db.ChannelAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId);
+            var on = account is not null && (account.PublishStockEnabled || account.IsStockApprovalPending);
+            return await db.SyncRequests.AsNoTracking().CountAsync(r => r.AccountId == accountId && !(on && r.Kind == "stock.sweep"));
+        })).Should().Be(0, "esta história não chama o canal");
 
     public static async Task<JsonElement> JsonAsync(HttpResponseMessage response, HttpStatusCode expected = HttpStatusCode.OK)
     {

@@ -55,9 +55,20 @@ public sealed record SafetyOverrideDto(Guid ProductId, string ProductCode, strin
 /// O estoque publicado de um anúncio ou variação, como o bloco "O que o canal enxerga" mostra (CA 20): a conta feita (físico − reservado = disponível − reserva de
 /// segurança = no canal, dividido pela quantidade por unidade), o componente que limita o kit e a situação. <c>State</c>: <c>Unlinked</c> (sem vínculo), <c>Off</c>
 /// (fora do envio, com <c>Reason</c>), <c>WouldPublish</c> ("Seria publicado": a chave está desligada), <c>AwaitingApproval</c> ou <c>Pending</c> ("Aguardando
-/// envio"). <c>Exercised</c> falso = a chave está ligada, mas a conta está pausada, com acesso vencido ou com o canal não liberado: a decisão fica guardada (CA 11).
+/// envio"); com a chave ligada, o envio (MKT-00g2) leva a <c>InSync</c> ("Em dia"), <c>Held</c> ("Retido: aguarda aprovação", com <c>HeldCause</c>), <c>Failed</c> e
+/// <c>Rejected</c> ("Erro: motivo curto", com <c>Reason</c>). <c>Published</c> é o último aceito pelo canal; <c>FixedAt</c>, <c>FixedFrom</c> e <c>FixedTo</c>, a
+/// última correção da conferência. <c>Exercised</c> falso = a chave está ligada, mas a conta está pausada, com acesso vencido ou com o canal não liberado: a decisão fica guardada (CA 11).
 /// </summary>
 public sealed record PublishedStockLineDto(
     Guid ListingId, Guid? VariationId, string? Variation, Guid? LinkId, uint? LinkVersion, Guid? ProductId, string? ProductCode, string? ProductName, bool IsKit,
     decimal? OnHand, decimal? Reserved, decimal? Available, decimal Safety, int UnitsPerSale, decimal? Target, decimal? ChannelQuantity, bool ChannelQuantityRead,
-    string State, string? Reason, string? LimitingCode, string? LimitingName, decimal? LimitingAvailable, bool PublishStock, bool Exercised);
+    string State, string? Reason, string? LimitingCode, string? LimitingName, decimal? LimitingAvailable, bool PublishStock, bool Exercised,
+    decimal? Published = null, DateTimeOffset? PublishedAt = null, DateTimeOffset? FixedAt = null, decimal? FixedFrom = null, decimal? FixedTo = null, string? HeldCause = null);
+
+/// <summary>
+/// O alvo de um vínculo calculado agora (MKT-00g2), para o envio e a conferência: o anúncio e a variação no canal, o alvo (nulo sem local), o motivo de ficar fora
+/// (nulo = entra no envio), a última leitura do canal e a impressão do anúncio (a recusa do canal vale até ele mudar).
+/// </summary>
+public sealed record StockTargetLine(
+    Guid LinkId, Guid ListingId, Guid? VariationId, string ListingExternalId, string? VariationExternalId, decimal? Target, string? ExcludedReason,
+    decimal? ChannelQuantity, string ListingHash, Guid ProductId, string Title, string? Variation);

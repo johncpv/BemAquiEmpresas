@@ -59,6 +59,15 @@ public partial class MarketplacesDisabledSweepTests
                 await transaction.CommitAsync();
             }
 
+            // MKT-00g2 CA 1: o interesse responde vazio e o aviso de disponível não vira pedido de envio nem conferência.
+            await using (var notice = await _harness.ScopeAsync(tenant))
+            {
+                (await ActivatorUtilities.CreateInstance<BemAqui.Marketplaces.Application.Stock.MarketplacesStockInterest>(notice.ServiceProvider).WantsAsync([item])).Should().BeEmpty();
+                var consumer = ActivatorUtilities.CreateInstance<BemAqui.Marketplaces.Application.Stock.StockAvailabilityConsumer>(notice.ServiceProvider);
+                await consumer.HandleAsync(new StockAvailabilityChanged(item, location), CancellationToken.None);
+                await consumer.HandleAsync(new StockAvailabilityBulkChanged(location), CancellationToken.None);
+            }
+
             await _harness.WithDbAsync(tenant, async db =>
             {
                 var links = db.ListingLinks.Where(k => k.AccountId == accountId).Select(k => k.Id);

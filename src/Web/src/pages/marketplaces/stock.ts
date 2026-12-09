@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, CircleOff, Clock, Eye, Hourglass, type LucideIcon } from 'lucide-react'
+import { CircleAlert, CircleCheck, CircleOff, CircleX, Clock, Eye, Hourglass, PauseCircle, type LucideIcon } from 'lucide-react'
 import type { StatusTone } from '@/components/ui/status-chip'
 
 /**
@@ -141,12 +141,15 @@ export function stockColumn(line: StockLine | null | undefined): string {
 interface Look { tone: StatusTone; label: string; Icon: LucideIcon }
 
 /** Situação do estoque publicado, sempre com ícone e texto (nunca só cor). */
-export function stockLook(state: string): Look {
+export function stockLook(state: string, reason?: string | null): Look {
   switch (state) {
     case 'Pending': return { tone: 'info', label: 'Aguardando envio', Icon: Clock }
     case 'AwaitingApproval': return { tone: 'warn', label: STOCK.awaitingApproval, Icon: Hourglass }
     case 'Off': return { tone: 'neutral', label: 'Fora do envio de estoque', Icon: CircleOff }
     case 'InSync': return { tone: 'ok', label: 'Em dia', Icon: CircleCheck }
+    case 'Held': return { tone: 'warn', label: SEND.heldChip, Icon: PauseCircle }
+    case 'Failed':
+    case 'Rejected': return { tone: 'crit', label: reason ? `Erro: ${shortReason(reason)}` : 'Erro no envio', Icon: CircleX }
     case 'Unlinked': return { tone: 'neutral', label: 'Sem vínculo', Icon: CircleAlert }
     default: return { tone: 'info', label: 'Seria publicado', Icon: Eye }
   }
@@ -158,4 +161,106 @@ export function safetyError(text: string): string | null {
   if (t === '') return 'Informe a reserva em unidades, 0 ou mais.'
   if (!/^\d{1,7}$/.test(t)) return 'Use um número inteiro de unidades, 0 ou mais.'
   return null
+}
+
+/** O motivo curto do chip de erro (CA 18): a primeira frase, até 60 caracteres. */
+export function shortReason(reason: string): string {
+  const first = reason.split(/[.;]/)[0]?.trim() ?? ''
+  const text = first || reason.trim()
+  return text.length > 60 ? `${text.slice(0, 57)}...` : text
+}
+
+/**
+ * Textos do envio de estoque (MKT-00g2). Diz-se **Retido**, **Aprovar**, **Descartar**, **Reenviar estoque** e **Corrigido pela conferência**; a conferência é a
+ * releitura periódica do canal. Nunca "sincronização".
+ */
+export const SEND = {
+  heldChip: 'Retido: aguarda aprovação',
+  heldTitle: 'Retidos',
+  heldEmpty: 'Nenhum envio retido. O estoque do canal está em dia.',
+  heldError: 'Não foi possível carregar os envios',
+  heldWaiting: 'Aguarda aprovação de quem administra',
+  check: 'Conferir',
+  approve: 'Aprovar',
+  approveAll: (count: number) => `Aprovar todos (${count})`,
+  approved: (count: number) => (count === 1 ? 'Aprovado: o envio sai com o saldo do momento' : `Aprovados ${count}: os envios saem com o saldo do momento`),
+  discard: 'Descartar',
+  discarded: 'Descartado: o canal fica com o publicado',
+  discardConfirm: 'O anúncio fica com o número que já está no canal e sai do envio de estoque até alguém religar.',
+  nextAfterApprove: 'Ver o estoque publicado',
+  resend: 'Reenviar estoque',
+  resent: 'Reenviado: o estoque volta para a fila',
+  history: 'Histórico de envios',
+  historyEmpty: 'Nenhum envio deste anúncio ainda.',
+  historyError: 'Não foi possível carregar o histórico',
+  breaker: 'Limites do envio de estoque',
+  breakerHint: 'Acima disto, o envio espera alguém conferir',
+  riseUnits: 'Alta máxima em unidades',
+  riseFactor: 'Alta máxima em proporção (vezes)',
+  batchLimit: 'Anúncios por conferência',
+  saveBreaker: 'Salvar limites',
+  breakerSaved: 'Limites salvos',
+  late: 'Envio de estoque atrasado',
+} as const
+
+export const SEND_DICAS = {
+  retido: 'Um envio que o sistema calculou e segurou antes de mandar ao canal: uma alta grande, muitos anúncios mudando de uma vez ou uma rajada de movimentos. Só sai quando alguém com a permissão de aprovar confere. Nada foi mudado no canal.',
+  corrigido: 'Na conferência, o sistema relê o número que o canal mostra. Se alguém mudou lá (ou uma chamada se perdeu), ele volta ao estoque publicado e registra aqui o que o canal tinha.',
+  limites: 'Com alta máxima de 50 unidades, um anúncio que iria de 10 para 80 fica retido. Com 2 vezes, de 15 para 40 também (a proporção só vale para altas de 10 unidades ou mais). Baixar nunca é retido.',
+} as const
+
+/** "Corrigido pela conferência em 09/12/2026: o canal tinha 12, foi para 8" (CA 13 e 21). */
+export function fixedPhrase(at: string | null | undefined, from: number | null | undefined, to: number | null | undefined): string | null {
+  if (!at || from === null || from === undefined || to === null || to === undefined) return null
+  const day = new Date(at).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })
+  return `Corrigido pela conferência em ${day}: o canal tinha ${n(from)}, foi para ${n(to)}`
+}
+
+const OUTCOMES: Record<string, string> = {
+  Sent: 'Enviado',
+  Fixed: 'Corrigido pela conferência',
+  Held: 'Retido',
+  Approved: 'Aprovado',
+  Discarded: 'Descartado',
+  Failed: 'Erro no envio',
+  Rejected: 'Recusado pelo canal',
+  Resent: 'Reenviado',
+}
+
+/** Uma linha do histórico (CA 21): "Enviado · movimento de estoque · 10 → 7". */
+export function historyLine(outcome: string, causeLabel: string, from: number | null | undefined, to: number | null | undefined): string {
+  const has = (v: number | null | undefined): v is number => v !== null && v !== undefined
+  const numbers = has(from) && has(to) ? ` · ${n(from)} → ${n(to)}` : has(to) ? ` · ${n(to)}` : ''
+  return `${OUTCOMES[outcome] ?? outcome} · ${causeLabel.toLowerCase()}${numbers}`
+}
+
+/** A diferença do retido com sinal: "+10" ou "−4". */
+export function signedDifference(value: number | null | undefined): string {
+  if (value === null || value === undefined) return '—'
+  if (value > 0) return `+${n(value)}`
+  return value < 0 ? `−${n(-value)}` : '0'
+}
+
+/** "Estoque chega ao canal em cerca de 20 s" (CA 8). */
+export function latencyPhrase(seconds: number | null | undefined): string | null {
+  if (seconds === null || seconds === undefined) return null
+  return `Estoque chega ao canal em cerca de ${n(seconds)} s`
+}
+
+/** Proporção digitada (1,1 até o teto, no máximo duas casas, vírgula ou ponto): o número, ou a mensagem do campo. */
+export function parseFactor(text: string, ceiling = 10): number | string {
+  const t = text.trim().replace(',', '.')
+  if (!/^\d{1,2}(\.\d{1,2})?$/.test(t)) return 'Use um número com até duas casas, como 2 ou 1,5.'
+  const v = Number(t)
+  if (v < 1.1 || v > ceiling) return `Use de 1,1 a ${n(ceiling)} vezes. O limite não pode ser desligado.`
+  return v
+}
+
+/** Inteiro de 1 até o teto: o número, ou a mensagem do campo. */
+export function parseLimit(text: string, ceiling: number, unit: string): number | string {
+  const t = text.trim()
+  if (!/^\d{1,6}$/.test(t)) return `Use um número inteiro de 1 a ${ceiling} ${unit}.`
+  const v = Number(t)
+  if (v < 1 || v > ceiling) return `Use de 1 a ${ceiling} ${unit}. O limite não pode ser desligado.`
+  return v
 }

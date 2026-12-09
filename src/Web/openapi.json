@@ -63152,6 +63152,300 @@
         }
       }
     },
+    "/api/v1/marketplaces/stock-send/summary": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelStockSendSummary",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockSendSummaryDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/stock-held": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ListChannelHeldStock",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldStockPageDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/stock-held/approve": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ApproveChannelHeldStock",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeldStockDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldStockDecisionDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/stock-held/discard": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "DiscardChannelHeldStock",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeldStockDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldStockDecisionDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/links/{linkId}/resend-stock": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ResendChannelLinkStock",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "linkId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/stock-breaker": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelStockBreaker",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockBreakerDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "SetChannelStockBreaker",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockBreakerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockBreakerDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/listings/{listingId}/stock-history": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelListingStockHistory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "listingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StockHistoryDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/marketplaces/orders/{id}/fees": {
       "get": {
         "tags": [
@@ -93995,6 +94289,168 @@
           },
           "publishPriceEnabled": {
             "type": "boolean"
+          }
+        }
+      },
+      "HeldStockDecisionDto": {
+        "required": [
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "HeldStockDecisionRequest": {
+        "required": [
+          "linkIds"
+        ],
+        "type": "object",
+        "properties": {
+          "linkIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "all": {
+            "type": "boolean",
+            "default": false
+          },
+          "heldUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "HeldStockDto": {
+        "required": [
+          "accountId",
+          "accountName",
+          "linkId",
+          "listingId",
+          "variationId",
+          "externalId",
+          "title",
+          "variation",
+          "channelQuantity",
+          "target",
+          "difference",
+          "cause",
+          "causeLabel",
+          "heldAt"
+        ],
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "linkId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "listingId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "variationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "externalId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "variation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "channelQuantity": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "target": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "difference": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "cause": {
+            "type": "string"
+          },
+          "causeLabel": {
+            "type": "string"
+          },
+          "heldAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "HeldStockPageDto": {
+        "required": [
+          "items",
+          "total",
+          "canApprove",
+          "latestHeldAt"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeldStockDto"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "canApprove": {
+            "type": "boolean"
+          },
+          "latestHeldAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -136775,6 +137231,47 @@
           },
           "exercised": {
             "type": "boolean"
+          },
+          "published": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "publishedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "fixedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "fixedFrom": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "fixedTo": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "heldCause": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -160261,6 +160758,130 @@
           }
         }
       },
+      "StockBreakerDto": {
+        "required": [
+          "stockRiseLimitUnits",
+          "stockRiseLimitFactor",
+          "publishBatchLimit",
+          "riseUnitsCeiling",
+          "riseFactorCeiling",
+          "batchLimitCeiling",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "stockRiseLimitUnits": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "stockRiseLimitFactor": {
+            "type": "number",
+            "format": "double"
+          },
+          "publishBatchLimit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "riseUnitsCeiling": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "riseFactorCeiling": {
+            "type": "number",
+            "format": "double"
+          },
+          "batchLimitCeiling": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
+      "StockBreakerRequest": {
+        "required": [
+          "stockRiseLimitUnits",
+          "stockRiseLimitFactor",
+          "publishBatchLimit",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "stockRiseLimitUnits": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "stockRiseLimitFactor": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "publishBatchLimit": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StockHistoryDto": {
+        "required": [
+          "linkId",
+          "at",
+          "outcome",
+          "cause",
+          "causeLabel",
+          "from",
+          "to"
+        ],
+        "type": "object",
+        "properties": {
+          "linkId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "cause": {
+            "type": "string"
+          },
+          "causeLabel": {
+            "type": "string"
+          },
+          "from": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "to": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "StockItemContext": {
         "required": [
           "itemId",
@@ -160737,6 +161358,67 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "StockSendAccountDto": {
+        "required": [
+          "accountId",
+          "name",
+          "held",
+          "latencySeconds",
+          "late"
+        ],
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "held": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "latencySeconds": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "late": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StockSendSummaryDto": {
+        "required": [
+          "held",
+          "canApprove",
+          "targetSeconds",
+          "accounts"
+        ],
+        "type": "object",
+        "properties": {
+          "held": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "canApprove": {
+            "type": "boolean"
+          },
+          "targetSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockSendAccountDto"
+            }
           }
         }
       },

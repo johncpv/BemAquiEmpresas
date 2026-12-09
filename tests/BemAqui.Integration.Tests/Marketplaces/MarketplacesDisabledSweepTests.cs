@@ -346,6 +346,7 @@ public partial class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IC
         (await new BemAqui.Marketplaces.Application.Queue.ChannelQueueWakeRecurringJob(directory, jobs, resolver).ExecuteAsync(CancellationToken.None)).Should().Be(0);
         (await new BemAqui.Marketplaces.Application.Queue.ChannelQueuePurgeRecurringJob(directory, jobs, resolver).ExecuteAsync(CancellationToken.None)).Should().Be(0);
         (await new BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewalRecurringJob(directory, jobs, resolver).ExecuteAsync(CancellationToken.None)).Should().Be(0, "MKT-00b2: a renovação não é enfileirada sem o módulo");
+        (await new BemAqui.Marketplaces.Application.Stock.StockSweepRecurringJob(directory, jobs, resolver).ExecuteAsync(CancellationToken.None)).Should().Be(0, "MKT-00g2: a conferência do estoque não é enfileirada sem o módulo");
         jobs.Created.Should().BeEmpty();
 
         foreach (var tenant in new[] { factory, retail })
