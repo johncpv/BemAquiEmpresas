@@ -166,6 +166,7 @@ public static class MarketplacesInfrastructure
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.Inventory.Contracts.IStockAvailabilityInterest, BemAqui.Marketplaces.Application.Stock.MarketplacesStockInterest>());
         services.AddAuditableEntity<SafetyStockOverride>("marketplaces");
         // MKT-00h: preço publicado. Mesma fila, mesmo estado (published_states) e mesmos retidos do estoque; só os executores chamam o conector.
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Stock.PublishedStateStore>();
         services.TryAddScoped<BemAqui.Marketplaces.Application.Price.PublishedPriceCalculator>();
         services.TryAddScoped<BemAqui.Marketplaces.Application.Price.PriceSendSupport>();
         services.TryAddScoped<BemAqui.Marketplaces.Application.Price.PriceSignals>();

@@ -144,7 +144,13 @@ public sealed record PriceListRepriced(Guid PriceListId, long Version) : IIntegr
 /// de loja (PDV, Delivery, Loja virtual); tabela de cliente, promoção, venda direta e aplicativo não servem de tabela da loja. <c>IsMarketplace</c> (MKT-00h):
 /// tabela de canal Marketplace, que pode ser a tabela da conta do canal; <c>IsPromotion</c>: promoção (vale para todas as contas do canal).
 /// </summary>
-public sealed record PriceListOption(Guid Id, string Name, bool IsActive, bool IsDefault, bool ForStores = true, bool IsMarketplace = false, bool IsPromotion = false);
+public sealed record PriceListOption(
+    Guid Id, string Name, bool IsActive, bool IsDefault, bool ForStores = true, bool IsMarketplace = false, bool IsPromotion = false, DateOnly? ValidFrom = null,
+    DateOnly? ValidTo = null)
+{
+    /// <summary>Ativa e dentro da vigência no dia dado (MKT-00h, revisão A3).</summary>
+    public bool IsCurrentOn(DateOnly day) => IsActive && (ValidFrom is null || ValidFrom <= day) && (ValidTo is null || ValidTo >= day);
+}
 
 /// <summary>
 /// Tabelas de preço para os outros módulos (PDV-01 CA 2): a loja guarda só o id. A padrão ("Balcão") nasce no primeiro uso, como na CAT-01.

@@ -53,13 +53,15 @@ public class PublishedPriceRulesTests
     [Fact]
     public void Recusa_vale_ate_o_alvo_ou_o_anuncio_mudar_e_aprovacao_cobre_so_ate_o_alvo_aprovado()
     {
+        var now = DateTimeOffset.UtcNow;
         var state = PublishedState.For(Guid.NewGuid());
-        state.PriceCalculated(50m, 10m, 1, DateTimeOffset.UtcNow);
-        state.PriceReject("price_rule", "Regra do canal.", "h1");
+        state.PriceCalculated(50m, 10m, 1, now);
+        state.PriceReject("price_rule", "Regra do canal.", "h1", now);
         state.PriceStatus.Should().Be(PublishedPriceStatus.RejectedByChannel);
-        state.PriceRejectionHolds(50m, "h1").Should().BeTrue();
-        state.PriceRejectionHolds(51m, "h1").Should().BeFalse();
-        state.PriceRejectionHolds(50m, "h2").Should().BeFalse();
+        state.PriceRejectionHolds(50m, "h1", now.AddHours(1)).Should().BeTrue();
+        state.PriceRejectionHolds(50m, "h1", now.AddHours(25)).Should().BeFalse("a recusa vale 24 h e depois tenta de novo");
+        state.PriceRejectionHolds(51m, "h1", now).Should().BeFalse();
+        state.PriceRejectionHolds(50m, "h2", now).Should().BeFalse();
 
         state.PriceApprove(Guid.NewGuid(), DateTimeOffset.UtcNow, 60m);
         state.PriceApprovalCovers(60m).Should().BeTrue();
@@ -77,6 +79,7 @@ public class PublishedPriceRulesTests
         account.SetPriceList(null).IsFailure.Should().BeTrue("com a chave ligada, a tabela não fica vazia");
         account.SetPriceDropLimit(0, 90).IsFailure.Should().BeTrue("o limite nunca desliga");
         account.SetPriceDropLimit(91, 90).IsFailure.Should().BeTrue();
+        account.SetPriceDropLimit(95, 99).IsFailure.Should().BeTrue("o teto nunca passa de 90%, qualquer que seja a configuração");
         account.SetPriceDropLimit(35, 90).IsSuccess.Should().BeTrue();
     }
 }

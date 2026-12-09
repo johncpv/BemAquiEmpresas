@@ -50,6 +50,14 @@ namespace BemAqui.Host.Persistence.Migrations
                 type: "timestamp with time zone",
                 nullable: true);
 
+            migrationBuilder.AddColumn<bool>(
+                name: "price_from_promotion",
+                schema: "marketplaces",
+                table: "published_states",
+                type: "boolean",
+                nullable: false,
+                defaultValue: false);
+
             migrationBuilder.AddColumn<DateTimeOffset>(
                 name: "price_held_at",
                 schema: "marketplaces",
@@ -63,6 +71,14 @@ namespace BemAqui.Host.Persistence.Migrations
                 table: "published_states",
                 type: "character varying(16)",
                 maxLength: 16,
+                nullable: true);
+
+            migrationBuilder.AddColumn<string>(
+                name: "price_held_kind",
+                schema: "marketplaces",
+                table: "published_states",
+                type: "character varying(8)",
+                maxLength: 8,
                 nullable: true);
 
             migrationBuilder.AddColumn<long>(
@@ -111,6 +127,13 @@ namespace BemAqui.Host.Persistence.Migrations
                 table: "published_states",
                 type: "character varying(40)",
                 maxLength: 40,
+                nullable: true);
+
+            migrationBuilder.AddColumn<DateTimeOffset>(
+                name: "price_rejected_at",
+                schema: "marketplaces",
+                table: "published_states",
+                type: "timestamp with time zone",
                 nullable: true);
 
             migrationBuilder.AddColumn<string>(
@@ -203,12 +226,22 @@ namespace BemAqui.Host.Persistence.Migrations
                 table: "published_states");
 
             migrationBuilder.DropColumn(
+                name: "price_from_promotion",
+                schema: "marketplaces",
+                table: "published_states");
+
+            migrationBuilder.DropColumn(
                 name: "price_held_at",
                 schema: "marketplaces",
                 table: "published_states");
 
             migrationBuilder.DropColumn(
                 name: "price_held_cause",
+                schema: "marketplaces",
+                table: "published_states");
+
+            migrationBuilder.DropColumn(
+                name: "price_held_kind",
                 schema: "marketplaces",
                 table: "published_states");
 
@@ -239,6 +272,11 @@ namespace BemAqui.Host.Persistence.Migrations
 
             migrationBuilder.DropColumn(
                 name: "price_reject_code",
+                schema: "marketplaces",
+                table: "published_states");
+
+            migrationBuilder.DropColumn(
+                name: "price_rejected_at",
                 schema: "marketplaces",
                 table: "published_states");
 

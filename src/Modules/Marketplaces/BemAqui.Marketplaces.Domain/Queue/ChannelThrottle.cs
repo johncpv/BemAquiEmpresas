@@ -119,6 +119,12 @@ public static class HealthKinds
     /// <summary>O canal devolveu um preço fora da forma (MKT-00h CA 20): descartado com registro. Referência: o vínculo.</summary>
     public const string PriceUnreadable = "price_unreadable";
 
+    /// <summary>MKT-00h, revisão M4: o preço que está no canal (publicado ou lido) ficou abaixo do mínimo, mesmo com "Enviar preço" desligada.</summary>
+    public const string PricePublishedBelowMinimum = "price_published_below_minimum";
+
+    /// <summary>MKT-00h, revisão M5: anúncios com o preço recusado pelo canal (informativo, agrupado); a recusa vale 24 h e depois tenta de novo.</summary>
+    public const string PriceRejected = "price_rejected";
+
     /// <summary>
     /// A conferência dos avisos perdidos recuperou avisos que o canal não conseguiu entregar (MKT-01b CA 10). A mensagem traz a contagem; a linha fecha na
     /// conferência seguinte que não recuperar nada. Informativo: não é falha da integração (o que faltava já foi pedido de novo), não muda o chip da conta.

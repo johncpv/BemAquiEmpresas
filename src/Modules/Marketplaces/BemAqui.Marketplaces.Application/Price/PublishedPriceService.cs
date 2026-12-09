@@ -23,7 +23,7 @@ public sealed record AccountPriceDto(
     Guid? PriceListId, string? PriceListName, bool PriceListMissing, IReadOnlyList<AccountPriceListOptionDto> Options, bool PublishPriceEnabled, int PriceDropLimitPercent,
     int PriceDropLimitCeiling, int PublishBatchLimit, bool CanApprove, uint Version);
 
-public sealed record AccountPriceListInput(Guid? PriceListId, uint Version);
+public sealed record AccountPriceListInput(Guid? PriceListId, uint Version, string? PreviewId = null);
 
 public sealed record PublishPriceInput(bool Enabled, string? PreviewId, uint Version);
 
@@ -35,7 +35,7 @@ public sealed record PricePreviewGroupDto(string Key, string Label, int Count);
 /// <summary>Uma linha da prévia de preço: "No canal" (o publicado, ou a última leitura do canal), "Seria publicado" (o alvo), o mínimo e a variação em %.</summary>
 public sealed record PricePreviewLineDto(
     Guid ListingId, Guid? VariationId, Guid LinkId, string ExternalId, string Title, string? Variation, string? ProductCode, string? ProductName, decimal? ChannelPrice,
-    decimal? Target, decimal? Minimum, string Group, decimal? ChangePercent);
+    decimal? Target, decimal? Minimum, string Group, decimal? ChangePercent, bool FromPromotion = false);
 
 /// <summary>
 /// A prévia completa e agrupada de "Enviar preço" (CA 7). <c>PreviewId</c> é o identificador que a confirmação leva (409 <c>preview_stale</c> se mudou).
@@ -62,7 +62,7 @@ public sealed record PublishedPriceChipDto(string State, decimal? Published, dec
 /// <summary>Um preço retido (CA 17): "De R$ 89,90 para R$ 61,00 (−32%)", o mínimo e a causa.</summary>
 public sealed record HeldPriceDto(
     Guid AccountId, string AccountName, Guid LinkId, Guid ListingId, Guid? VariationId, string ExternalId, string Title, decimal? Published, decimal? Target,
-    decimal? ChangePercent, decimal? Minimum, string Cause, string CauseLabel, DateTimeOffset? HeldAt);
+    decimal? ChangePercent, decimal? Minimum, string Cause, string CauseLabel, DateTimeOffset? HeldAt, string? Kind = null, bool FromPromotion = false);
 
 public sealed record HeldPricePageDto(IReadOnlyList<HeldPriceDto> Items, int Total, bool CanApprove, DateTimeOffset? LatestHeldAt);
 
@@ -77,7 +77,7 @@ public sealed record PriceListAccountDto(Guid AccountId, string Name, bool Publi
 public sealed class PublishedPriceService(
     IMarketplacesDb db, ConnectorResolver connectors, PublishedPriceCalculator calculator, PriceSendSupport support, PriceSignals signals, IPriceLists priceLists,
     ISyncQueue queue, IChannelHealth health, ICurrentUser currentUser, IPermissionChecker permissions, IAuditWriter audit, IOptions<PublishedStockOptions> options,
-    TimeProvider clock)
+    TimeProvider clock, PublishedStateStore store)
 {
     public const string AuditEntity = "PublishedPrice";
     public const string PreviewStaleMessage = "Os preços mudaram desde a prévia. Confira de novo.";
@@ -137,9 +137,26 @@ public sealed class PublishedPriceService(
             // CA 19: não confia no id enviado. Inexistente, inativa, de outra empresa (não existe neste banco) ou de outro canal: 422.
             var found = await priceLists.FindAsync([listId], cancellationToken);
             var list = found.Count > 0 ? found[0] : null;
-            if (list is null || !list.IsActive || !(list.IsDefault || list.IsMarketplace))
+            if (list is null || !(list.IsDefault || list.IsMarketplace) || !await calculator.IsListAvailableAsync(listId, cancellationToken))
             {
+                // Revisão A3: só tabela ativa e vigente hoje.
                 return Error.Validation(Error.Codes.Validation, PriceListInvalidMessage, new Dictionary<string, string[]> { ["priceListId"] = [PriceListInvalidMessage] });
+            }
+        }
+
+        Built? seen = null;
+        if (account.PublishPriceEnabled && input.PriceListId is { } next && next != account.PriceListId)
+        {
+            // Revisão M1: com a chave ligada, trocar a tabela publica na hora: só com a prévia simulada dessa tabela vista e ainda atual.
+            if (string.IsNullOrEmpty(input.PreviewId))
+            {
+                return Error.Conflict(PublishedStockService.PreviewRequiredCode, "Confira os preços da tabela nova antes de trocar.");
+            }
+
+            seen = await BuildAsync(account, next, cancellationToken);
+            if (!string.Equals(input.PreviewId, seen.Token, StringComparison.Ordinal))
+            {
+                return Error.Conflict(PublishedStockService.PreviewStaleCode, PreviewStaleMessage);
             }
         }
 
@@ -161,7 +178,13 @@ public sealed class PublishedPriceService(
 
             if (account.PublishPriceEnabled)
             {
-                // A troca da tabela é uma causa só: acima do lote da conta, as quedas ficam retidas (CA 17).
+                // A troca da tabela é uma causa só: acima do lote da conta, as quedas ficam retidas (CA 17). Quem tem marketplaces.approve aprova o que viu na
+                // prévia; sem a ação, toda queda por esta causa fica retida (revisão M1).
+                if (seen is not null && currentUser.UserId is { } me && await CanApproveAsync(cancellationToken))
+                {
+                    await PreApproveAsync(seen, me, clock.GetUtcNow(), cancellationToken);
+                }
+
                 await signals.EnqueueSweepAsync(account.Id, PriceCauses.Parameters, cancellationToken);
             }
         }
@@ -195,6 +218,8 @@ public sealed class PublishedPriceService(
             {
                 db.Entry(account).Property(a => a.Version).OriginalValue = input.Version;
                 await db.SaveChangesAsync(cancellationToken);
+                // Revisão B3: desligar apaga as aprovações; ligar de novo pede nova conferência.
+                await support.ForgetApprovalsAsync(account.Id, cancellationToken);
             }
 
             return await ToDtoAsync(account, cancellationToken);
@@ -228,33 +253,8 @@ public sealed class PublishedPriceService(
         }
 
         db.Entry(account).Property(a => a.Version).OriginalValue = input.Version;
-        var approved = 0;
-        if (await CanApproveAsync(cancellationToken))
-        {
-            // A confirmação da prévia por quem tem marketplaces.approve conta como aprovação das mudanças vistas (como a MKT-00g2, revisão A1): só as que mudam.
-            var changes = built.Entries.Where(e => e.Group is Groups.Drop or Groups.Rise or Groups.Unread).ToList();
-            var ids = changes.Select(e => e.Line.LinkId).ToList();
-            var states = await db.PublishedStates.Where(s => ids.Contains(s.LinkId)).ToDictionaryAsync(s => s.LinkId, cancellationToken);
-            foreach (var entry in changes)
-            {
-                if (!states.TryGetValue(entry.Line.LinkId, out var state))
-                {
-                    state = PublishedState.For(entry.Line.LinkId);
-                    db.PublishedStates.Add(state);
-                }
-
-                if (state.PriceStatus is PublishedPriceStatus.Held or PublishedPriceStatus.Failed or PublishedPriceStatus.RejectedByChannel)
-                {
-                    continue;
-                }
-
-                state.PriceCalculated(entry.Line.Target, entry.Line.Minimum, entry.Line.PriceListVersion, now);
-                state.PriceApprove(me, now, entry.Line.Target);
-                approved++;
-            }
-        }
-
         await db.SaveChangesAsync(cancellationToken);
+        var approved = await CanApproveAsync(cancellationToken) ? await PreApproveAsync(built, me, now, cancellationToken) : 0;
         await audit.RecordEventAsync(AuditEntity, account.Id.ToString(), "PublishPriceOn",
             new Dictionary<string, object?> { ["accountId"] = account.Id, ["priceListId"] = account.PriceListId, ["changed"] = built.Changed, ["approved"] = approved }, cancellationToken);
         await signals.EnqueueSweepAsync(account.Id, PriceCauses.Parameters, cancellationToken);
@@ -324,7 +324,7 @@ public sealed class PublishedPriceService(
         var inGroup = built.Entries.Where(e => e.Group == open).ToList();
         var items = inGroup.Skip((Math.Max(1, page) - 1) * size).Take(size).Select(e => new PricePreviewLineDto(e.Line.ListingId, e.Line.VariationId, e.Line.LinkId,
             e.Line.ListingExternalId, e.Line.Title, e.Line.Variation, e.Line.ProductCode, e.Line.ProductName, e.From, e.Line.Target,
-            e.Line.Minimum is { } m ? PublishedPriceMath.MinimumShown(m) : null, e.Group, PublishedPriceMath.ChangePercent(e.From, e.Line.Target))).ToList();
+            e.Line.Minimum is { } m ? PublishedPriceMath.MinimumShown(m) : null, e.Group, PublishedPriceMath.ChangePercent(e.From, e.Line.Target), e.Line.FromPromotion)).ToList();
         var drops = built.Entries.Count(e => e.Group == Groups.Drop && PriceBreaker.IsDropHeld(e.From!.Value, e.Line.Target!.Value, account.PriceDropLimitPercent));
         return new PricePreviewDto(built.Token, groups, open, items, Math.Max(1, page), size, inGroup.Count, built.Changed, account.PublishBatchLimit, drops,
             await CanApproveAsync(cancellationToken));
@@ -332,7 +332,7 @@ public sealed class PublishedPriceService(
 
     private sealed record Entry(PriceTargetLine Line, decimal? From, string Group);
 
-    private sealed record Built(IReadOnlyList<Entry> Entries, string Token, int Changed);
+    private sealed record Built(Guid AccountId, IReadOnlyList<Entry> Entries, string Token, int Changed);
 
     private async Task<Built> BuildAsync(ChannelAccount account, Guid? priceListId, CancellationToken cancellationToken)
     {
@@ -342,7 +342,9 @@ public sealed class PublishedPriceService(
             .ToDictionaryAsync(s => s.LinkId, s => s.PricePublished, cancellationToken);
         var entries = lines.Select(l =>
         {
-            var from = published.GetValueOrDefault(l.LinkId) ?? l.ChannelPriceRead;
+            // Revisão M3: a variação é medida contra o maior entre o publicado e o lido.
+            var mine = published.GetValueOrDefault(l.LinkId);
+            decimal? from = mine is { } p && l.ChannelPriceRead is { } r ? Math.Max(p, r) : mine ?? l.ChannelPriceRead;
             var group = l.Outcome switch
             {
                 PriceLineOutcome.BelowMinimum => Groups.BelowMinimum,
@@ -358,7 +360,7 @@ public sealed class PublishedPriceService(
         }).ToList();
         var token = StockPreviewGroups.Token(account.Id, "price|" + (priceListId ?? account.PriceListId)?.ToString("N"),
             entries.Select(e => (e.Line.LinkId.ToString("N"), e.Group, e.Line.Target, e.From)));
-        return new Built(entries, token, entries.Count(e => e.Group is Groups.Drop or Groups.Rise or Groups.Unread));
+        return new Built(account.Id, entries, token, entries.Count(e => e.Group is Groups.Drop or Groups.Rise or Groups.Unread));
     }
 
     // ---------- preço do anúncio ----------
@@ -503,6 +505,12 @@ public sealed class PublishedPriceService(
             return Error.Conflict("price_held", "Este preço está retido: ele sai quando alguém com a permissão de aprovar conferir em \"Retidos\".");
         }
 
+        if (state?.PriceStatus == PublishedPriceStatus.Skipped && state.PriceSkipReason == PriceSkipReasons.Discarded)
+        {
+            // Revisão A2: o descartado só volta ao envio quando o alvo mudar; reenviar passaria por cima da decisão de quem descartou.
+            return Error.Conflict("price_discarded", "Este preço foi descartado em \"Retidos\": ele volta ao envio quando o preço da tabela mudar.");
+        }
+
         if (state is not null)
         {
             state.PriceResend();
@@ -538,7 +546,7 @@ public sealed class PublishedPriceService(
         var rows = await query.OrderBy(x => x.s.PriceHeldAt).ThenBy(x => x.s.LinkId).Skip((Math.Max(1, page) - 1) * size).Take(size).ToListAsync(cancellationToken);
         var items = rows.Select(x => new HeldPriceDto(x.a.Id, x.a.DisplayName, x.k.Id, x.l.Id, x.k.VariationId, x.l.ExternalId, x.l.Title, x.s.PricePublished, x.s.PriceTarget,
             PublishedPriceMath.ChangePercent(x.s.PricePublished, x.s.PriceTarget), x.s.PriceMinimum, x.s.PriceHeldCause ?? PriceCauses.Event,
-            PriceCauses.Label(x.s.PriceHeldCause), x.s.PriceHeldAt)).ToList();
+            PriceCauses.Label(x.s.PriceHeldCause), x.s.PriceHeldAt, x.s.PriceHeldKind, x.s.PriceFromPromotion)).ToList();
         return new HeldPricePageDto(items, total, await CanApproveAsync(cancellationToken), latest);
     }
 
@@ -569,10 +577,11 @@ public sealed class PublishedPriceService(
             return Error.Forbidden(Error.Codes.ModuleNotReleased, BemAqui.BuildingBlocks.Web.ModuleEndpoints.NotReleasedMessage);
         }
 
-        var requested = input.LinkIds?.Distinct().ToList() ?? [];
+        var items = input.Items?.GroupBy(i => i.LinkId).Select(g => g.First()).ToList() ?? [];
+        var requested = items.Select(i => i.LinkId).ToList();
         if (!input.All && (requested.Count == 0 || requested.Count > Options.MaxPageSize * 10))
         {
-            return Error.Validation(Error.Codes.Validation, "Escolha os preços retidos.", new Dictionary<string, string[]> { ["linkIds"] = ["Escolha ao menos um preço retido."] });
+            return Error.Validation(Error.Codes.Validation, "Escolha os preços retidos.", new Dictionary<string, string[]> { ["items"] = ["Escolha ao menos um preço retido."] });
         }
 
         if (input.All && input.HeldUntil is null)
@@ -601,6 +610,12 @@ public sealed class PublishedPriceService(
         {
             // Vínculo de outra conta, de outra empresa, inexistente ou que não está retido: 404 igual (IDOR).
             return Error.NotFound(Error.Codes.NotFound, "Preço retido não encontrado. Recarregue a lista.");
+        }
+
+        if (!input.All && items.Any(i => states.First(s => s.LinkId == i.LinkId).PriceTarget != i.Target))
+        {
+            // Revisão A1: a aprovação fica presa ao valor que a pessoa viu; o alvo mudou desde a lista: ela confere de novo.
+            return Error.Conflict(StockSendService.HeldChangedCode, "O valor de um preço retido mudou desde que você abriu a lista. Recarregue e confira antes de decidir.");
         }
 
         var now = clock.GetUtcNow();
@@ -640,6 +655,38 @@ public sealed class PublishedPriceService(
     }
 
     // ---------- apoio ----------
+
+    /// <summary>
+    /// A prévia confirmada por quem tem <c>marketplaces.approve</c> conta como aprovação das mudanças que ela mostrou (queda, alta e sem leitura), até o alvo que
+    /// a pessoa viu (revisão A1). Retido, erro e recusa nunca são aprovados por aqui. Cada aprovação fica no histórico e na auditoria.
+    /// </summary>
+    private async Task<int> PreApproveAsync(Built built, Guid me, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var changes = built.Entries.Where(e => e.Group is Groups.Drop or Groups.Rise or Groups.Unread && e.Line.Target is not null).ToList();
+        var states = await store.EnsureAsync(changes.Select(e => e.Line.LinkId).ToList(), cancellationToken);
+        var approved = 0;
+        foreach (var entry in changes)
+        {
+            var state = states[entry.Line.LinkId];
+            if (state.PriceStatus is PublishedPriceStatus.Held or PublishedPriceStatus.Failed or PublishedPriceStatus.RejectedByChannel)
+            {
+                continue;
+            }
+
+            state.PriceApprove(me, now, entry.Line.Target);
+            db.StockSendLogs.Add(StockSendLog.OfPrice(built.AccountId, entry.Line.LinkId, now, StockSendOutcomes.Approved, PriceCauses.Parameters, entry.From,
+                entry.Line.Target, me));
+            await audit.RecordEventAsync(AuditEntity, entry.Line.LinkId.ToString(), "PricePreviewApproved", new Dictionary<string, object?>
+            {
+                ["accountId"] = built.AccountId, ["linkId"] = entry.Line.LinkId, ["from"] = entry.From, ["target"] = entry.Line.Target,
+            }, cancellationToken);
+            approved++;
+        }
+
+        await store.SaveAsync(cancellationToken);
+        return approved;
+    }
+
 
     private async Task<AccountPriceDto> ToDtoAsync(ChannelAccount account, CancellationToken cancellationToken)
     {

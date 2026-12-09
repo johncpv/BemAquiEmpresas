@@ -145,6 +145,12 @@ public sealed partial class PublishedState : Entity, IConcurrencyVersioned
             throw new ArgumentOutOfRangeException(nameof(target), "O estoque publicado nunca é negativo.");
         }
 
+        if (StockStatus == PublishedStockStatus.Held && StockTarget != target)
+        {
+            // Revisão A1 da MKT-00h: o retido mudou de valor; "Aprovar todos" de uma lista anterior não o cobre.
+            StockHeldAt = at;
+        }
+
         StockTarget = target;
         StockCalculatedAt = at;
     }

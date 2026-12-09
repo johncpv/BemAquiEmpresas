@@ -31,6 +31,9 @@ public static class PriceSkipReasons
     /// <summary>O envio retido foi descartado por quem aprova: o anúncio fica com o publicado até o alvo mudar.</summary>
     public const string Discarded = "Discarded";
 
+    /// <summary>A tabela da conta está inativa ou fora da vigência hoje (revisão A3): nada sai e nunca vale a tabela padrão no lugar.</summary>
+    public const string PriceListUnavailable = "PriceListUnavailable";
+
     public const int Max = 24;
 }
 
@@ -65,6 +68,12 @@ public static class PriceBreaker
 {
     public const int DefaultDropPercent = 20;
 
+    /// <summary>Teto do limite de queda (revisão B4): nunca acima de 90%, qualquer que seja a configuração.</summary>
+    public const int MaxDropPercent = 90;
+
+    /// <summary>Por quanto tempo a recusa do canal vale antes de tentar de novo (revisão M5).</summary>
+    public static readonly TimeSpan RejectionHolds = TimeSpan.FromHours(24);
+
     /// <summary>A queda de <paramref name="from"/> para <paramref name="to"/> passa do limite (em %)?</summary>
     public static bool IsDropHeld(decimal from, decimal to, int limitPercent) => from > 0m && to < from && (from - to) * 100m > from * limitPercent;
 }
@@ -73,6 +82,14 @@ public static class PriceBreaker
 /// As contas do preço publicado (MKT-00h): alvo = preço resolvido × quantidade por unidade vendida, em 2 casas (metade para cima, depois de multiplicar); mínimo =
 /// mínimo do item × quantidade por unidade; abaixo quando o alvo é menor (<c>PriceFloor.IsBelow</c>: igual passa).
 /// </summary>
+/// <summary>Por que o preço ficou retido (revisão A2): queda acima do limite ou da prévia (<c>Drop</c>) ou lote acima do limite da conta (<c>Batch</c>). Só a aprovação libera.</summary>
+public static class PriceHeldKinds
+{
+    public const string Drop = "Drop";
+    public const string Batch = "Batch";
+    public const int Max = 8;
+}
+
 public static class PublishedPriceMath
 {
     /// <summary>Teto do preço que o canal devolve para ser lido como número válido (CA 20).</summary>
@@ -129,6 +146,15 @@ public sealed partial class PublishedState
 
     public DateTimeOffset? PriceHeldAt { get; private set; }
 
+    /// <summary>Retido por queda ou por lote (<see cref="PriceHeldKinds"/>).</summary>
+    public string? PriceHeldKind { get; private set; }
+
+    /// <summary>O alvo veio de uma promoção (revisão B2): a prévia e "Retidos" mostram a origem.</summary>
+    public bool PriceFromPromotion { get; private set; }
+
+    /// <summary>Quando o canal recusou (revisão M5): a recusa vale 24 h.</summary>
+    public DateTimeOffset? PriceRejectedAt { get; private set; }
+
     public Guid? PriceApprovedBy { get; private set; }
 
     public DateTimeOffset? PriceApprovedAt { get; private set; }
@@ -148,13 +174,20 @@ public sealed partial class PublishedState
     public bool IsPriceApproved => PriceApprovedAt is not null;
 
     /// <summary>Grava o que foi calculado agora: alvo, mínimo e versão da tabela.</summary>
-    public void PriceCalculated(decimal? target, decimal? minimum, long? listVersion, DateTimeOffset at)
+    public void PriceCalculated(decimal? target, decimal? minimum, long? listVersion, DateTimeOffset at, bool fromPromotion = false)
     {
         if (target is < 0m)
         {
             throw new ArgumentOutOfRangeException(nameof(target), "O preço publicado nunca é negativo.");
         }
 
+        if (PriceStatus == PublishedPriceStatus.Held && PriceTarget != target)
+        {
+            // Revisão A1: o retido mudou de valor; "Aprovar todos" de uma lista anterior não o cobre.
+            PriceHeldAt = at;
+        }
+
+        PriceFromPromotion = fromPromotion;
         PriceTarget = target;
         PriceMinimum = minimum is { } m ? PublishedPriceMath.MinimumShown(m) : null;
         PriceListVersion = listVersion;
@@ -201,15 +234,18 @@ public sealed partial class PublishedState
         PriceMessage = null;
         PriceRejectCode = null;
         PriceRejectedHash = null;
+        PriceRejectedAt = null;
         ClearPriceHold();
     }
 
     /// <summary>Retido pelo disjuntor (CA 16 e 17): nada sai até alguém com <c>marketplaces.approve</c> aprovar. A hora da primeira retenção fica.</summary>
-    public void PriceHold(string cause, DateTimeOffset at)
+    public void PriceHold(string cause, string kind, DateTimeOffset at)
     {
+        var wasHeld = PriceStatus == PublishedPriceStatus.Held;
         PriceStatus = PublishedPriceStatus.Held;
         PriceSkipReason = null;
-        PriceHeldCause = PriceCauses.IsKnown(cause) ? cause : PriceCauses.Event;
+        PriceHeldCause = wasHeld && PriceHeldCause is not null ? PriceHeldCause : PriceCauses.IsKnown(cause) ? cause : PriceCauses.Event;
+        PriceHeldKind = wasHeld && PriceHeldKind == PriceHeldKinds.Drop ? PriceHeldKind : kind is PriceHeldKinds.Drop or PriceHeldKinds.Batch ? kind : PriceHeldKinds.Drop;
         PriceHeldAt ??= at;
         PriceMessage = null;
         ClearPriceApproval();
@@ -221,6 +257,7 @@ public sealed partial class PublishedState
         PriceStatus = PublishedPriceStatus.Pending;
         PriceHeldCause = null;
         PriceHeldAt = null;
+        PriceHeldKind = null;
         PriceApprovedBy = by;
         PriceApprovedAt = at;
         PriceApprovedTarget = target;
@@ -242,8 +279,9 @@ public sealed partial class PublishedState
     }
 
     /// <summary>"Recusado pelo canal" (CA 18): estado, não falha. Só volta a tentar quando o alvo ou o anúncio mudar, ou com "Reenviar preço".</summary>
-    public void PriceReject(string code, string message, string listingHash)
+    public void PriceReject(string code, string message, string listingHash, DateTimeOffset at)
     {
+        PriceRejectedAt = at;
         ArgumentNullException.ThrowIfNull(listingHash);
         PriceStatus = PublishedPriceStatus.RejectedByChannel;
         PriceRejectCode = code is { Length: > 0 and <= ChannelValues.ErrorCodeMax } && ChannelValues.IsExternalId(code) ? code : "rejected";
@@ -253,8 +291,15 @@ public sealed partial class PublishedState
     }
 
     /// <summary>A recusa ainda vale para este alvo e este anúncio? (CA 18)</summary>
-    public bool PriceRejectionHolds(decimal target, string listingHash) =>
-        PriceStatus == PublishedPriceStatus.RejectedByChannel && PriceTarget == target && PriceRejectedHash == listingHash;
+    public bool PriceRejectionHolds(decimal target, string listingHash, DateTimeOffset now) =>
+        PriceStatus == PublishedPriceStatus.RejectedByChannel && PriceTarget == target && PriceRejectedHash == listingHash
+        && PriceRejectedAt is { } at && now - at < PriceBreaker.RejectionHolds;
+
+    /// <summary>Retido sem aprovação continua retido, qualquer que seja a causa nova (revisão A2): só "Aprovar" ou "Descartar" o tiram de lá.</summary>
+    public bool IsPriceHeldUnapproved => PriceStatus == PublishedPriceStatus.Held;
+
+    /// <summary>Desligar "Enviar preço" apaga as aprovações (revisão B3): ligar de novo pede nova conferência.</summary>
+    public void PriceForgetApproval() => ClearPriceApproval();
 
     /// <summary>"Reenviar preço": sai da falha ou da recusa e volta a "Aguardando envio".</summary>
     public void PriceResend()
@@ -264,6 +309,7 @@ public sealed partial class PublishedState
         PriceMessage = null;
         PriceRejectCode = null;
         PriceRejectedHash = null;
+        PriceRejectedAt = null;
         ClearPriceApproval();
     }
 
@@ -271,6 +317,7 @@ public sealed partial class PublishedState
     {
         PriceHeldCause = null;
         PriceHeldAt = null;
+        PriceHeldKind = null;
         ClearPriceApproval();
     }
 

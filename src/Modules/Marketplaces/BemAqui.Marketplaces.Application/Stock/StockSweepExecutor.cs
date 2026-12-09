@@ -16,7 +16,7 @@ namespace BemAqui.Marketplaces.Application.Stock;
 /// "caem mais da metade", revisão M4; as quedas pequenas seguem, porque baixar é a direção segura). No fim, tira a marca de conferência completa (CA 14). Andamento em <c>sync_cursors</c>, fora da linha auditada da conta (A-10).
 /// </summary>
 public sealed class StockSweepExecutor(
-    IMarketplacesDb db, PublishedStockService stock, StockSignals signals, StockSendSupport support, IChannelHealth health, IServiceProvider services, IOptions<PublishedStockOptions> options,
+    IMarketplacesDb db, PublishedStateStore store, PublishedStockService stock, StockSignals signals, StockSendSupport support, IChannelHealth health, IServiceProvider services, IOptions<PublishedStockOptions> options,
     TimeProvider clock) : ISyncExecutor
 {
     private const string VerifyCursor = "stock.verify";
@@ -61,7 +61,7 @@ public sealed class StockSweepExecutor(
             }
 
             phase.Advance(now.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture), phase.LastRunAt ?? now);
-            await db.SaveChangesAsync(cancellationToken);
+            await store.SaveAsync(cancellationToken);
             await AgainAsync(queue, accountId, cause, now.AddSeconds(Options.OrdersWaitStepSeconds), cancellationToken);
             return SyncExecution.NoCall;
         }
@@ -79,7 +79,7 @@ public sealed class StockSweepExecutor(
         await CompareAsync(account, cause, queue, now, cancellationToken);
         phase.Advance(null, now);
         await db.SyncCursors.Where(x => x.AccountId == accountId && x.Kind == StockSyncKinds.GateCursor).ExecuteDeleteAsync(cancellationToken);
-        await db.SaveChangesAsync(cancellationToken);
+        await store.SaveAsync(cancellationToken);
         return SyncExecution.NoCall;
     }
 
@@ -132,7 +132,7 @@ public sealed class StockSweepExecutor(
                     continue;
                 }
 
-                var row = state ?? AddState(line, now);
+                var row = state ?? await AddStateAsync(line, now, cancellationToken);
                 if (row.StockStatus != PublishedStockStatus.Held)
                 {
                     row.Hold(cause, now);
@@ -167,7 +167,7 @@ public sealed class StockSweepExecutor(
             db.SyncCursors.Add(cursor);
         }
 
-        await db.SaveChangesAsync(cancellationToken);
+        await store.SaveAsync(cancellationToken);
         if (heldNow > 0 || released > 0)
         {
             await support.HeldChangedAsync(account, cancellationToken);
@@ -203,7 +203,7 @@ public sealed class StockSweepExecutor(
             cursor.Advance(null, now);
         }
 
-        await db.SaveChangesAsync(cancellationToken);
+        await store.SaveAsync(cancellationToken);
         if (refused)
         {
             await health.RecordAsync(account.Id, HealthKinds.StockSweepQueueFull, "sweep", HealthSeverity.Warning,
@@ -222,11 +222,10 @@ public sealed class StockSweepExecutor(
     private bool IsBatchHeld(decimal from, decimal target) =>
         target > from || target == 0m || (from - target) * 100m > from * Options.DropPercent;
 
-    private PublishedState AddState(StockTargetLine line, DateTimeOffset now)
+    private async Task<PublishedState> AddStateAsync(StockTargetLine line, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var state = PublishedState.For(line.LinkId);
+        var state = await store.EnsureAsync(line.LinkId, cancellationToken);
         state.SetStock(line.Target, PublishedStockStatus.Pending, null, now);
-        db.PublishedStates.Add(state);
         return state;
     }
 

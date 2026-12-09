@@ -22666,6 +22666,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("price_calculated_at");
 
+                    b.Property<bool>("PriceFromPromotion")
+                        .HasColumnType("boolean")
+                        .HasColumnName("price_from_promotion");
+
                     b.Property<DateTimeOffset?>("PriceHeldAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("price_held_at");
@@ -22674,6 +22678,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("price_held_cause");
+
+                    b.Property<string>("PriceHeldKind")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("price_held_kind");
 
                     b.Property<long?>("PriceListVersion")
                         .HasColumnType("bigint")
@@ -22702,6 +22711,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
                         .HasColumnName("price_reject_code");
+
+                    b.Property<DateTimeOffset?>("PriceRejectedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("price_rejected_at");
 
                     b.Property<string>("PriceRejectedHash")
                         .HasMaxLength(128)

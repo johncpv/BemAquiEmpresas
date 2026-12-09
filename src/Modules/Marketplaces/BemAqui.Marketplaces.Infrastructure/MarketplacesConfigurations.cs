@@ -249,6 +249,7 @@ internal sealed class PublishedStateConfiguration : IEntityTypeConfiguration<Pub
         b.Property(e => e.PriceRejectCode).HasMaxLength(ChannelValues.ErrorCodeMax);
         b.Property(e => e.PriceMessage).HasMaxLength(PublishedState.MessageMax);
         b.Property(e => e.PriceRejectedHash).HasMaxLength(128);
+        b.Property(e => e.PriceHeldKind).HasMaxLength(PriceHeldKinds.Max);
         b.HasIndex(e => e.PriceStatus).HasFilter("price_status = 'Held'").HasDatabaseName("ix_published_states_price_held");
         b.HasIndex(e => e.StockStatus).HasFilter("stock_status = 'Held'").HasDatabaseName("ix_published_states_held");
         b.HasOne<ListingLink>().WithMany().HasForeignKey(e => e.LinkId).OnDelete(DeleteBehavior.Restrict);

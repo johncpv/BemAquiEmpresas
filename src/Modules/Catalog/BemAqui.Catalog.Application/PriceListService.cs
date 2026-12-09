@@ -725,10 +725,13 @@ public sealed class PriceListService(
             : null;
     }
 
-    /// <summary>Uma tabela de canal ativa por canal + aplicativo (CA 2).</summary>
+    /// <summary>
+    /// Uma tabela de canal ativa por canal + aplicativo (CA 2). O canal Marketplace fica de fora (MKT-00h, revisão B1): cada conta de canal aponta a sua tabela, então
+    /// várias tabelas Marketplace ativas convivem.
+    /// </summary>
     private async Task<Error?> ChannelErrorAsync(PriceList list, CancellationToken ct)
     {
-        if (list.Kind != PriceListKind.Channel)
+        if (list.Kind != PriceListKind.Channel || list.Channel == PriceChannel.Marketplace)
         {
             return null;
         }

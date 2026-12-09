@@ -362,6 +362,14 @@ internal sealed class StockSendHarness(TenancyFixture tenancy)
     public Task<List<HealthEvent>> HealthAsync(Tenant tenant, Guid accountId) =>
         WithDbAsync(tenant, db => db.HealthEvents.AsNoTracking().Where(h => h.AccountId == accountId).ToListAsync());
 
+    /// <summary>O corpo de "Aprovar"/"Descartar" com o alvo de estoque gravado de cada vínculo (revisão A1 da MKT-00h: a decisão leva o valor visto).</summary>
+    public async Task<object> StockHeldAsync(Tenant tenant, params Guid[] links) =>
+        new { items = await WithDbAsync(tenant, db => db.PublishedStates.AsNoTracking().Where(s => links.Contains(s.LinkId)).Select(s => new { linkId = s.LinkId, target = s.StockTarget }).ToListAsync()) };
+
+    /// <summary>O corpo de "Aprovar"/"Descartar" preço com o alvo de preço gravado de cada vínculo.</summary>
+    public async Task<object> PriceHeldAsync(Tenant tenant, params Guid[] links) =>
+        new { items = await WithDbAsync(tenant, db => db.PublishedStates.AsNoTracking().Where(s => links.Contains(s.LinkId)).Select(s => new { linkId = s.LinkId, target = s.PriceTarget }).ToListAsync()) };
+
     public Task<HttpClient> OwnerAsync(Tenant tenant) => ClientAsync(tenant, null);
 
     /// <summary>Usuário num grupo só com as ações dadas (<c>modulo.acao</c>); sem ações, do grupo Proprietário.</summary>

@@ -13,7 +13,7 @@ namespace BemAqui.Marketplaces.Application.Price;
 /// é retida. Recusa do canal é estado ("Recusado pelo canal"), não falha: não repete até o alvo ou o anúncio mudar, ou "Reenviar preço". Falha passageira volta à
 /// fila; esgotada, "Erro".
 /// </summary>
-public sealed class PublishPriceExecutor(IMarketplacesDb db, PublishedPriceCalculator calculator, PriceSendSupport support, IChannelHealth health, TimeProvider clock)
+public sealed class PublishPriceExecutor(IMarketplacesDb db, PublishedStateStore store, PublishedPriceCalculator calculator, PriceSendSupport support, IChannelHealth health, TimeProvider clock)
     : ISyncExecutor
 {
     public string Kind => PriceSyncKinds.Publish;
@@ -47,31 +47,34 @@ public sealed class PublishPriceExecutor(IMarketplacesDb db, PublishedPriceCalcu
         }
 
         var now = clock.GetUtcNow();
-        var state = await db.PublishedStates.FirstOrDefaultAsync(x => x.LinkId == linkId, cancellationToken);
-        if (state is null)
-        {
-            state = PublishedState.For(linkId);
-            db.PublishedStates.Add(state);
-        }
-
+        var state = await store.EnsureAsync(linkId, cancellationToken);
         var before = (state.PriceStatus, state.PriceSkipReason);
         var previousTarget = state.PriceTarget;
         var wasHeld = state.PriceStatus == PublishedPriceStatus.Held;
-        var rejectionHolds = line.Target is { } t0 && state.PriceRejectionHolds(t0, line.ListingHash);
-        state.PriceCalculated(line.Target, line.Minimum, line.PriceListVersion, now);
+        var rejectionHolds = line.Target is { } t0 && state.PriceRejectionHolds(t0, line.ListingHash, now);
+        state.PriceCalculated(line.Target, line.Minimum, line.PriceListVersion, now, line.FromPromotion);
         if (line.Outcome != PriceLineOutcome.Send)
         {
-            // CA 10 a 12: abaixo do mínimo, sem mínimo ou sem preço: o canal não é chamado; o anúncio fica com o preço que tinha.
-            if (line.Outcome == PriceLineOutcome.BelowMinimum)
+            // CA 10 a 12: abaixo do mínimo, sem mínimo, sem preço ou tabela fora da vigência: o canal não é chamado; o anúncio fica com o preço que tinha.
+            // Retido continua retido (revisão A2): só "Aprovar" ou "Descartar" o tiram de lá.
+            if (!wasHeld)
             {
-                state.PriceBelowMinimum();
-            }
-            else
-            {
-                state.PriceSkip(line.SkipReason!);
+                if (line.Outcome == PriceLineOutcome.BelowMinimum)
+                {
+                    state.PriceBelowMinimum();
+                }
+                else
+                {
+                    state.PriceSkip(line.SkipReason!);
+                }
             }
 
             await SaveAsync(account, state, before, wasHeld, cancellationToken);
+            if (line.SkipReason == PriceSkipReasons.PriceListUnavailable)
+            {
+                await support.ListUnavailableAsync(accountId, cancellationToken);
+            }
+
             return SyncExecution.NoCall;
         }
 
@@ -80,41 +83,42 @@ public sealed class PublishPriceExecutor(IMarketplacesDb db, PublishedPriceCalcu
         {
             // Descartado em "Retidos": o anúncio fica com o publicado até o alvo mudar.
             state.PriceSkip(PriceSkipReasons.Discarded);
-            await db.SaveChangesAsync(cancellationToken);
+            await store.SaveAsync(cancellationToken);
             return SyncExecution.NoCall;
         }
 
         if (rejectionHolds && cause != PriceCauses.Manual)
         {
-            // CA 18: o canal recusou este alvo neste anúncio e nada mudou: não repete.
-            await db.SaveChangesAsync(cancellationToken);
+            // CA 18 e revisão M5: o canal recusou este alvo neste anúncio há menos de 24 h e nada mudou: não repete.
+            await store.SaveAsync(cancellationToken);
             return SyncExecution.NoCall;
         }
 
-        var baseline = state.PricePublished ?? line.ChannelPriceRead;
+        var published = state.PricePublished;
+        var read = line.ChannelPriceRead;
+        var baseline = published ?? read;
         if (baseline == target)
         {
-            // CA 13: igual ao que o canal tem: "Em dia", sem chamada.
+            // CA 13: igual ao que o canal tem: "Em dia", sem chamada (o retido que voltou ao publicado sai sozinho: nada muda no canal).
             state.PricePublishedAs(target, now);
             await SaveAsync(account, state, before, wasHeld, cancellationToken);
             return SyncExecution.NoCall;
         }
 
-        // CA 16: cair é a direção perigosa. Queda acima do limite (ou abaixo do alvo aprovado) fica retida; alta nunca. Retido cuja queda voltou ao limite sai.
-        if (baseline is { } from && target < from)
+        // Revisão M3: a queda é medida contra o maior entre o publicado e o lido; sem base nenhuma (nunca publicado e leitura fora da forma), retém.
+        decimal? reference = published is { } p && read is { } r ? Math.Max(p, r) : published ?? read;
+        if (wasHeld || ShouldHold(state, account, cause, reference, target))
         {
-            var covered = state.PriceApprovalCovers(target);
-            if (!covered && (PriceBreaker.IsDropHeld(from, target, account.PriceDropLimitPercent) || (state.IsPriceApproved && !covered)))
+            // CA 16 e revisões A2 e M1: queda acima do limite, abaixo do alvo aprovado, sem base, ou causada por parâmetro sem aprovação fica retida; o que já
+            // estava retido continua retido, qualquer que seja a causa nova. Alta nunca é retida por aqui.
+            state.PriceHold(cause, PriceHeldKinds.Drop, now);
+            if (!wasHeld)
             {
-                state.PriceHold(wasHeld ? state.PriceHeldCause ?? cause : cause, now);
-                if (!wasHeld)
-                {
-                    db.StockSendLogs.Add(StockSendLog.OfPrice(accountId, linkId, now, StockSendOutcomes.Held, cause, from, target));
-                }
-
-                await SaveAsync(account, state, before, wasHeld, cancellationToken, heldNow: true);
-                return SyncExecution.NoCall;
+                db.StockSendLogs.Add(StockSendLog.OfPrice(accountId, linkId, now, StockSendOutcomes.Held, cause, reference, target));
             }
+
+            await SaveAsync(account, state, before, wasHeld, cancellationToken, heldNow: true);
+            return SyncExecution.NoCall;
         }
 
         var approvedBy = state.PriceApprovedBy;
@@ -127,15 +131,16 @@ public sealed class PublishPriceExecutor(IMarketplacesDb db, PublishedPriceCalcu
                 case ConnectorError.RejectedError rejected:
                     Reject(accountId, state, line, rejected.Code, rejected.SafeMessage, cause, baseline, target);
                     break;
-                case ConnectorError.ConflictError conflict:
-                    Reject(accountId, state, line, conflict.Code, "O canal não aceitou a mudança de preço por uma regra dele.", cause, baseline, target);
-                    break;
                 case ConnectorError.NotFoundError:
                     Reject(accountId, state, line, "not_found", "O anúncio não existe mais no canal.", cause, baseline, target);
                     break;
+                case ConnectorError.ConflictError:
+                    // Revisão M5: conflito do canal é passageiro (outra escrita no anúncio ao mesmo tempo): a fila tenta de novo.
+                    await store.SaveAsync(cancellationToken);
+                    return SyncExecution.Fail(ConnectorError.Transient());
                 default:
                     // Passageira, limite, acesso: a fila decide a espera e a nova tentativa; esgotada, OnDeadLetteredAsync marca "Erro".
-                    await db.SaveChangesAsync(cancellationToken);
+                    await store.SaveAsync(cancellationToken);
                     return SyncExecution.Fail(error);
             }
 
@@ -156,16 +161,36 @@ public sealed class PublishPriceExecutor(IMarketplacesDb db, PublishedPriceCalcu
         return SyncExecution.Ok;
     }
 
+    /// <summary>
+    /// A regra do disjuntor de preço, comum ao envio e à conferência (CA 16, revisões M1 e M3): a aprovação até este alvo libera; sem base, retém; queda acima do
+    /// limite, abaixo do alvo aprovado ou causada por parâmetro (quem mudou sem <c>marketplaces.approve</c>) retém. Alta passa.
+    /// </summary>
+    public static bool ShouldHold(PublishedState? state, ChannelAccount account, string cause, decimal? reference, decimal target)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        if (state?.PriceApprovalCovers(target) == true)
+        {
+            return false;
+        }
+
+        if (reference is not { } from)
+        {
+            return true;
+        }
+
+        return target < from && (PriceBreaker.IsDropHeld(from, target, account.PriceDropLimitPercent) || cause == PriceCauses.Parameters || state?.IsPriceApproved == true);
+    }
+
     private void Reject(Guid accountId, PublishedState state, PriceTargetLine line, string code, string message, string cause, decimal? from, decimal to)
     {
-        state.PriceReject(code, StockSendSupport.SafeText(message), line.ListingHash);
+        state.PriceReject(code, StockSendSupport.SafeText(message), line.ListingHash, clock.GetUtcNow());
         db.StockSendLogs.Add(StockSendLog.OfPrice(accountId, line.LinkId, clock.GetUtcNow(), StockSendOutcomes.Rejected, cause, from, to));
     }
 
     private async Task SaveAsync(
         ChannelAccount account, PublishedState state, (PublishedPriceStatus? Status, string? Reason) before, bool wasHeld, CancellationToken cancellationToken, bool heldNow = false)
     {
-        await db.SaveChangesAsync(cancellationToken);
+        await store.SaveAsync(cancellationToken);
         if (wasHeld || heldNow)
         {
             await support.HeldChangedAsync(account, cancellationToken);
@@ -194,6 +219,6 @@ public sealed class PublishPriceExecutor(IMarketplacesDb db, PublishedPriceCalcu
 
         state.PriceFail("O canal não respondeu depois de várias tentativas.");
         db.StockSendLogs.Add(StockSendLog.OfPrice(accountId, linkId, clock.GetUtcNow(), StockSendOutcomes.Failed, PriceCauses.Event, state.PricePublished, state.PriceTarget));
-        await db.SaveChangesAsync(cancellationToken);
+        await store.SaveAsync(cancellationToken);
     }
 }

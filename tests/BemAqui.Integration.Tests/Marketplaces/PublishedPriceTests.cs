@@ -127,10 +127,10 @@ public class PublishedPriceTests(TenancyFixture tenancy) : IClassFixture<Tenancy
         held.GetProperty("items")[0].GetProperty("target").GetDecimal().Should().Be(70m);
 
         var editor = await _h.Stock.ClientAsync(A, ["marketplaces.view", "marketplaces.edit"]);
-        (await editor.PostAsJsonAsync($"{Account(account)}/price-held/approve", new { linkIds = new[] { dropLink } })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await editor.PostAsJsonAsync($"{Account(account)}/price-held/approve", await _h.Stock.PriceHeldAsync(A, dropLink))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
         var approver = await _h.Stock.ClientAsync(A, ["marketplaces.view", "marketplaces.approve"]);
-        (await JsonAsync(await approver.PostAsJsonAsync($"{Account(account)}/price-held/approve", new { linkIds = new[] { dropLink } }))).GetProperty("count").GetInt32().Should().Be(1);
+        (await JsonAsync(await approver.PostAsJsonAsync($"{Account(account)}/price-held/approve", await _h.Stock.PriceHeldAsync(A, dropLink)))).GetProperty("count").GetInt32().Should().Be(1);
         await _h.Stock.RunAsync(A, account);
         script.PriceWrites.Should().Contain((dropExternal, 70m));
         (await _h.Stock.StateAsync(A, dropLink))!.PriceStatus.Should().Be(PublishedPriceStatus.InSync);
@@ -150,7 +150,7 @@ public class PublishedPriceTests(TenancyFixture tenancy) : IClassFixture<Tenancy
 
         TestMinimumPrices.Minimums[item] = 65m;
         var owner = await _h.Stock.OwnerAsync(A);
-        (await owner.PostAsJsonAsync($"{Account(account)}/price-held/approve", new { linkIds = new[] { link } })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await owner.PostAsJsonAsync($"{Account(account)}/price-held/approve", await _h.Stock.PriceHeldAsync(A, link))).StatusCode.Should().Be(HttpStatusCode.OK);
         await _h.Stock.RunAsync(A, account);
         script.PriceCalls.Should().Be(0, "a aprovação não passa por cima do mínimo: o executor confere de novo");
         (await _h.Stock.StateAsync(A, link))!.PriceStatus.Should().Be(PublishedPriceStatus.BelowMinimum);
@@ -202,7 +202,8 @@ public class PublishedPriceTests(TenancyFixture tenancy) : IClassFixture<Tenancy
         script.PriceCalls.Should().Be(1, "a recusa vale até o alvo ou o anúncio mudar");
         var state = (await _h.Stock.StateAsync(A, link))!;
         (state.PriceStatus, state.PriceRejectCode).Should().Be((PublishedPriceStatus.RejectedByChannel, "price_rule"));
-        (await _h.Stock.HealthAsync(A, account)).Should().BeEmpty("recusa é estado do anúncio, não falha da conta");
+        (await _h.Stock.HealthAsync(A, account)).Should().OnlyContain(h => h.Kind == HealthKinds.PriceRejected && h.Severity == HealthSeverity.Info,
+            "recusa é estado do anúncio, não falha da conta: só o aviso informativo agrupado");
 
         script.PriceFail = null;
         (await (await _h.Stock.OwnerAsync(A)).PostAsync($"{Account(account)}/links/{link}/resend-price", null)).IsSuccessStatusCode.Should().BeTrue();
@@ -236,7 +237,7 @@ public class PublishedPriceTests(TenancyFixture tenancy) : IClassFixture<Tenancy
 
         var account = await _h.Stock.WithDbAsync(A, db => db.ChannelAccounts.AsNoTracking().SingleAsync(a => a.Id == on));
         (account.PublishPriceEnabled, account.PriceListId).Should().Be((false, (Guid?)list), "a chave desliga e a escolha fica para a pessoa trocar");
-        (await _h.Stock.HealthAsync(A, on)).Should().ContainSingle(h => h.Kind == HealthKinds.PriceListDeactivated && h.Message == PriceCatalogConsumer.DeactivatedMessage);
+        (await _h.Stock.HealthAsync(A, on)).Should().ContainSingle(h => h.Kind == HealthKinds.PriceListDeactivated && h.Message == PriceSendSupport.DeactivatedMessage);
     }
 
     [Fact]

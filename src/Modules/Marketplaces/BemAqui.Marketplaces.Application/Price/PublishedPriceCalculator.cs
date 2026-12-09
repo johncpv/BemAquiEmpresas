@@ -43,7 +43,7 @@ public enum PriceLineOutcome
 public sealed record PriceTargetLine(
     Guid LinkId, Guid ListingId, Guid? VariationId, string ListingExternalId, string? VariationExternalId, string Title, string? Variation, Guid ProductId,
     string? ProductCode, string? ProductName, int UnitsPerSale, decimal? ChannelPrice, string ListingHash, decimal? Target, decimal? Minimum, Guid? PriceListId,
-    string? PriceListName, long? PriceListVersion, PriceLineOutcome Outcome, string? SkipReason)
+    string? PriceListName, long? PriceListVersion, PriceLineOutcome Outcome, string? SkipReason, bool FromPromotion = false)
 {
     /// <summary>O preço que o canal mostra hoje, só se for número válido (CA 20); fora da forma é tratado como não lido.</summary>
     public decimal? ChannelPriceRead => PublishedPriceMath.IsReadable(ChannelPrice) ? ChannelPrice : null;
@@ -53,8 +53,23 @@ public sealed record PriceTargetLine(
 /// Calcula o preço publicado (MKT-00h) pelos contratos do Catálogo (<see cref="IPriceResolver"/> com <c>Channel = Marketplace</c> e a tabela da conta) e da
 /// Precificação (<see cref="IMinimumPrices"/>): nunca abaixo do mínimo, nunca sem mínimo (S-4). Só leitura; quem grava e decide o envio é o executor da fila.
 /// </summary>
-public sealed class PublishedPriceCalculator(IMarketplacesDb db, LinkCatalog catalog, IPriceResolver resolver, IMinimumPrices minimums)
+public sealed class PublishedPriceCalculator(
+    IMarketplacesDb db, LinkCatalog catalog, IPriceResolver resolver, IMinimumPrices minimums, IPriceLists priceLists, TimeProvider clock)
 {
+    /// <summary>
+    /// A tabela está ativa e vigente hoje? (revisão A3) Conferida pelo contrato do Catálogo; inexistente, inativa ou fora da vigência = não. Sem tabela, não.
+    /// </summary>
+    public async Task<bool> IsListAvailableAsync(Guid? priceListId, CancellationToken cancellationToken = default)
+    {
+        if (priceListId is not { } id)
+        {
+            return false;
+        }
+
+        var found = await priceLists.FindAsync([id], cancellationToken);
+        return found.Count > 0 && found[0].IsCurrentOn(BemAqui.BuildingBlocks.Time.BusinessTime.Today(clock)) && (found[0].IsDefault || found[0].IsMarketplace);
+    }
+
     /// <summary>
     /// O preço de cada vínculo confirmado da conta (ou só dos <paramref name="linkIds"/>), com a tabela <paramref name="priceListId"/> (nula = a da conta). Anúncio
     /// removido fica fora.
@@ -85,7 +100,11 @@ public sealed class PublishedPriceCalculator(IMarketplacesDb db, LinkCatalog cat
         var productIds = links.Select(k => k.ProductId).Distinct().ToList();
         var products = await catalog.FindAsync(productIds, cancellationToken);
         var listId = priceListId ?? account.PriceListId;
-        var prices = await resolver.ResolveAsync(productIds, new PriceContext(SalesChannel.Marketplace, StoreId: account.StoreId, ChannelPriceListId: listId), cancellationToken);
+        // Revisão A3: tabela da conta inativa, fora da vigência ou ausente: nenhum preço (nunca a padrão no lugar). Sem tabela (chave desligada), só o mínimo vale (M4).
+        var available = await IsListAvailableAsync(listId, cancellationToken);
+        var prices = available
+            ? await resolver.ResolveAsync(productIds, new PriceContext(SalesChannel.Marketplace, StoreId: account.StoreId, ChannelPriceListId: listId), cancellationToken)
+            : new Dictionary<Guid, ResolvedPrice>() as IReadOnlyDictionary<Guid, ResolvedPrice>;
         var itemIds = products.Values.Select(p => p.ItemId).Distinct().ToList();
         var floor = itemIds.Count == 0 ? new Dictionary<Guid, decimal>() : await minimums.ForItemsAsync(itemIds, cancellationToken);
 
@@ -107,11 +126,13 @@ public sealed class PublishedPriceCalculator(IMarketplacesDb db, LinkCatalog cat
             var resolved = prices.GetValueOrDefault(link.ProductId);
             decimal? target = resolved is null ? null : PublishedPriceMath.Target(resolved.Price, link.UnitsPerSale);
             decimal? minimum = product is not null && floor.TryGetValue(product.ItemId, out var min) ? PublishedPriceMath.Minimum(min, link.UnitsPerSale) : null;
-            var (outcome, reason) = Classify(product is null || !product.IsActive || issues.Contains(link.Id), target, minimum);
+            var (outcome, reason) = listId is not null && !available
+                ? (PriceLineOutcome.Skipped, PriceSkipReasons.PriceListUnavailable)
+                : Classify(product is null || !product.IsActive || issues.Contains(link.Id), target, minimum);
             lines.Add(new PriceTargetLine(link.Id, listing.Id, variation?.Id, listing.ExternalId, variation?.ExternalId, listing.Title,
                 variation is null ? null : PublishedStockService.VariationLabel(variation.Attributes, variation.ExternalId), link.ProductId, product?.Code, product?.Name,
                 link.UnitsPerSale, variation is null ? listing.ChannelPrice : variation.ChannelPrice, listing.RawHash, target, minimum, resolved?.PriceListId,
-                resolved?.PriceListName, resolved?.PriceListVersion, outcome, reason));
+                resolved?.PriceListName, resolved?.PriceListVersion, outcome, reason, resolved?.Origin == PriceOrigin.Promotion));
         }
 
         return lines;

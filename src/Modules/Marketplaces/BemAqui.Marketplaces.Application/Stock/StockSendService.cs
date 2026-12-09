@@ -24,7 +24,10 @@ public sealed record HeldStockPageDto(IReadOnlyList<HeldStockDto> Items, int Tot
 /// "Aprovar" ou "Descartar" retidos (CA 17): os vínculos escolhidos, ou <c>All</c> para todos os da conta. Com <c>All</c>, <c>HeldUntil</c> é obrigatório: a
 /// retenção mais recente que a pessoa viu; se apareceu retenção depois dela, 409 <c>held_changed</c> (revisão B6).
 /// </summary>
-public sealed record HeldStockDecisionInput(IReadOnlyList<Guid>? LinkIds, bool All, DateTimeOffset? HeldUntil = null);
+/// <summary>Um retido como a pessoa o viu na lista (revisão A1 da MKT-00h): o vínculo e o alvo mostrado. Se o alvo mudou, a decisão responde 409 <c>held_changed</c>.</summary>
+public sealed record HeldDecisionItem(Guid LinkId, decimal? Target);
+
+public sealed record HeldStockDecisionInput(IReadOnlyList<HeldDecisionItem>? Items, bool All, DateTimeOffset? HeldUntil = null);
 
 /// <summary>Resultado da decisão: quantos foram aprovados ou descartados.</summary>
 public sealed record HeldStockDecisionDto(int Count);
@@ -115,10 +118,11 @@ public sealed class StockSendService(
             return Error.Forbidden(Error.Codes.ModuleNotReleased, BemAqui.BuildingBlocks.Web.ModuleEndpoints.NotReleasedMessage);
         }
 
-        var requested = input.LinkIds?.Distinct().ToList() ?? [];
+        var items = input.Items?.GroupBy(i => i.LinkId).Select(g => g.First()).ToList() ?? [];
+        var requested = items.Select(i => i.LinkId).ToList();
         if (!input.All && (requested.Count == 0 || requested.Count > Options.MaxPageSize * 10))
         {
-            return Error.Validation(Error.Codes.Validation, "Escolha os anúncios retidos.", new Dictionary<string, string[]> { ["linkIds"] = ["Escolha ao menos um anúncio retido."] });
+            return Error.Validation(Error.Codes.Validation, "Escolha os anúncios retidos.", new Dictionary<string, string[]> { ["items"] = ["Escolha ao menos um anúncio retido."] });
         }
 
         if (input.All && input.HeldUntil is null)
@@ -148,6 +152,12 @@ public sealed class StockSendService(
         {
             // Vínculo de outra conta, de outra empresa, inexistente ou que não está retido: 404 igual (IDOR).
             return Error.NotFound(Error.Codes.NotFound, "Envio retido não encontrado. Recarregue a lista.");
+        }
+
+        if (!input.All && items.Any(i => states.First(s => s.LinkId == i.LinkId).StockTarget != i.Target))
+        {
+            // Revisão A1 da MKT-00h: a aprovação fica presa ao valor que a pessoa viu; o alvo mudou desde a lista: ela confere de novo.
+            return Error.Conflict(HeldChangedCode, "O valor de um envio retido mudou desde que você abriu a lista. Recarregue e confira antes de decidir.");
         }
 
         var now = clock.GetUtcNow();

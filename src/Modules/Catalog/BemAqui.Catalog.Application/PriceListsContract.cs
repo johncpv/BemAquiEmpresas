@@ -28,7 +28,7 @@ public sealed class PriceListsContract(ICatalogDb db, CatalogDefaults defaults) 
                 .Select(l => new PriceListOption(l.Id, l.Name, l.IsActive, l.IsDefault,
                     l.IsDefault || (l.Kind == PriceListKind.Channel && (l.Channel == PriceChannel.Pos || l.Channel == PriceChannel.Delivery || l.Channel == PriceChannel.Online)),
                     l.Kind == PriceListKind.Channel && l.Channel == PriceChannel.Marketplace,
-                    l.Kind == PriceListKind.Promotion))
+                    l.Kind == PriceListKind.Promotion, l.ValidFrom, l.ValidTo))
                 .ToListAsync(cancellationToken);
     }
 
@@ -44,6 +44,6 @@ public sealed class PriceListsContract(ICatalogDb db, CatalogDefaults defaults) 
         return await db.PriceLists.AsNoTracking()
             .Where(l => l.IsActive && (l.IsDefault || (l.Kind == PriceListKind.Channel && l.Channel == PriceChannel.Marketplace)))
             .OrderByDescending(l => l.IsDefault).ThenBy(l => l.Name)
-            .Select(l => new PriceListOption(l.Id, l.Name, l.IsActive, l.IsDefault, l.IsDefault, !l.IsDefault, false)).ToListAsync(cancellationToken);
+            .Select(l => new PriceListOption(l.Id, l.Name, l.IsActive, l.IsDefault, l.IsDefault, !l.IsDefault, false, l.ValidFrom, l.ValidTo)).ToListAsync(cancellationToken);
     }
 }

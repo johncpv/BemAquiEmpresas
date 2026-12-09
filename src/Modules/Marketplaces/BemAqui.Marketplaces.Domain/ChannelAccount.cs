@@ -667,6 +667,7 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
     /// <summary>Ajusta o limite de queda do disjuntor de preço (CA 19, <c>marketplaces.approve</c>): de 1% ao teto; nunca desliga.</summary>
     public Result SetPriceDropLimit(int percent, int ceiling)
     {
+        ceiling = Math.Min(ceiling, PriceBreaker.MaxDropPercent);
         if (Status == ChannelAccountStatus.Disconnected)
         {
             return Refuse("Conta desconectada não tem limites para editar.");

@@ -10,7 +10,7 @@ namespace BemAqui.Marketplaces.Endpoints;
 
 /// <summary>"Tabela de preço" da conta (MKT-00h CA 4): tabela ativa do canal Marketplace ou a padrão; nula tira a tabela (só com "Enviar preço" desligada).</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record AccountPriceListRequest(Guid? PriceListId, uint Version);
+public sealed record AccountPriceListRequest(Guid? PriceListId, uint Version, string? PreviewId = null);
 
 /// <summary>Ligar ou desligar "Enviar preço" (CA 7): ligar leva o identificador da prévia vista (409 <c>preview_stale</c> se mudou).</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -42,7 +42,7 @@ internal static class MarketplacesPriceEndpoints
         accounts.MapGet("/price", async (Guid id, PublishedPriceService service, CancellationToken ct) => (await service.AccountAsync(id, ct)).ToHttpResult())
             .RequirePermission("marketplaces.view").WithName("GetChannelAccountPrice").Produces<AccountPriceDto>();
         accounts.MapPut("/price-list", async (Guid id, AccountPriceListRequest request, PublishedPriceService service, CancellationToken ct) =>
-                (await service.SetPriceListAsync(id, new AccountPriceListInput(request.PriceListId, request.Version), ct)).ToHttpResult())
+                (await service.SetPriceListAsync(id, new AccountPriceListInput(request.PriceListId, request.Version, request.PreviewId), ct)).ToHttpResult())
             .RequirePermission("marketplaces.edit").WithName("SetChannelAccountPriceList").Produces<AccountPriceDto>();
         accounts.MapGet("/price-preview", async (Guid id, string? group, int? page, int? pageSize, Guid? priceListId, PublishedPriceService service, CancellationToken ct) =>
                 (await service.PreviewAsync(id, group, page ?? 1, pageSize ?? 50, priceListId, ct)).ToHttpResult())
@@ -63,10 +63,10 @@ internal static class MarketplacesPriceEndpoints
             })
             .RequirePermission("marketplaces.edit").WithName("ResendChannelLinkPrice");
         accounts.MapPost("/price-held/approve", async (Guid id, HeldStockDecisionRequest request, PublishedPriceService service, CancellationToken ct) =>
-                (await service.ApproveAsync(id, new HeldStockDecisionInput(request.LinkIds, request.All, request.HeldUntil), ct)).ToHttpResult())
+                (await service.ApproveAsync(id, new HeldStockDecisionInput(request.Items, request.All, request.HeldUntil), ct)).ToHttpResult())
             .RequirePermission("marketplaces.approve").WithName("ApproveChannelHeldPrices").Produces<HeldStockDecisionDto>();
         accounts.MapPost("/price-held/discard", async (Guid id, HeldStockDecisionRequest request, PublishedPriceService service, CancellationToken ct) =>
-                (await service.DiscardAsync(id, new HeldStockDecisionInput(request.LinkIds, request.All, request.HeldUntil), ct)).ToHttpResult())
+                (await service.DiscardAsync(id, new HeldStockDecisionInput(request.Items, request.All, request.HeldUntil), ct)).ToHttpResult())
             .RequirePermission("marketplaces.approve").WithName("DiscardChannelHeldPrices").Produces<HeldStockDecisionDto>();
         return api;
     }
