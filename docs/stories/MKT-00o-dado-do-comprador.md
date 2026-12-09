@@ -8,7 +8,7 @@
 | Entrega | M2 — Pedidos e resultado previsto |
 | Status | Ready (revisada em 03/12/2026; aguarda as decisões [PO] de duvidas.md) |
 | Requisitos | [Revisão](../integracoes/marketplaces/05-revisao.md) §2.1, S-7, S-8, U-3 e §7 · [Plano](../integracoes/marketplaces/00-plano.md) §2.2 (princípio 7), §4, §5 e §10 · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §2.1, §2.4, §5.2, §5.7, §7, §9 e §10 (pontos 13 e 14) · [fluxos](../integracoes/marketplaces/03-fluxos.md) §14 e §15 · [telas](../integracoes/marketplaces/04-telas.md) §1, §8, §14, §16 e §17 (item 9) · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §1 e §11 · [duvidas](../integracoes/marketplaces/duvidas.md) D-10, D-11, D-12 · ADR 0003, 0008, 0018, 0037 · LGPD-01a e LGPD-01b |
-| Dependências | MKT-000, MKT-00a (ações no `ModuleCatalog`), MKT-00i2 (endereço de entrega no pedido e `UpdateDeliveryAsync`), MKT-00j1 e MKT-00j2 (espelho, dado do canal no pedido, terceiro criado pelo módulo), adendo de ADR da marcação de dado pessoal (S-7) |
+| Dependências | MKT-000, MKT-00a (ações no `ModuleCatalog`), MKT-00i2 (endereço de entrega no pedido e `UpdateDeliveryAsync`), MKT-00j1 e MKT-00j2 (espelho, dado do canal no pedido, terceiro criado pelo módulo), adendo de ADR da marcação de dado pessoal (S-7): **aceito em 08/12/2026** ([ADR 0037](../adr/0037-execucao-lgpd.md), adendo de 08/12/2026) |
 | Bloqueia | MKT-00p, MKT-01g (etiqueta), MKT-01z |
 | Repositórios | ERP |
 | Ordem | 6 do M2 |

@@ -8,7 +8,7 @@
 | Entrega | M2 — Pedidos e resultado previsto |
 | Status | Ready (revisada em 03/12/2026; aguarda as decisões [PO] de duvidas.md) |
 | Requisitos | [Revisão](../integracoes/marketplaces/05-revisao.md) §2.1, §2.2, S-7, S-8, A-4, A-6, A-10, U-10, U-13 e §7 · [Plano](../integracoes/marketplaces/00-plano.md) §2.2 (princípios 1, 3, 4 e 7), §2.3, §5 e §10 · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §2.4, §5.2, §5.3, §5.7, §9 e §10 (pontos 6 e 13) · [fluxos](../integracoes/marketplaces/03-fluxos.md) §8 · [telas](../integracoes/marketplaces/04-telas.md) §7.3, §8 e §13 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §8 e §11 · [duvidas](../integracoes/marketplaces/duvidas.md) D-07, D-08, D-10, D-11, D-15 |
-| Dependências | MKT-000, MKT-00j1 (importação e espelho), MKT-00i2 (reserva do disponível e venda sem movimento de estoque), MKT-00e2 (vincular), **adendo de ADR sobre a marcação de nome e endereço do terceiro como dado pessoal (S-7), aceito antes de esta história começar** |
+| Dependências | MKT-000, MKT-00j1 (importação e espelho), MKT-00i2 (reserva do disponível e venda sem movimento de estoque), MKT-00e2 (vincular), **adendo de ADR sobre a marcação de nome e endereço do terceiro como dado pessoal (S-7): aceito em 08/12/2026 ([ADR 0037](../adr/0037-execucao-lgpd.md), adendo de 08/12/2026)** |
 | Bloqueia | MKT-00k1, MKT-00l, MKT-00o, MKT-00p, MKT-01e |
 | Repositórios | ERP |
 | Ordem | 4 do M2 |
