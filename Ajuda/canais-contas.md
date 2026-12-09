@@ -16,6 +16,7 @@ Lista as contas que a empresa tem nos canais de venda. A conta do canal é a con
 - **Conectar conta** (para quem tem a permissão) abre o painel: escolha o canal, leia o "Antes de ir" e autorize no próprio canal.
 - No celular, as contas viram cartões, com a situação no topo.
 - Conectada a conta, o próximo passo oferecido é **Ligar a importação de pedidos**: a partir daí, cada pedido pago no canal entra em **Pedidos do canal** e segura o estoque.
+- Cada conta tem três chaves, na aba **Parâmetros**: **Importar pedidos**, **Enviar estoque** e **Enviar preço**. Contas novas nascem com as três desligadas. **Enviar estoque** só liga com **Importar pedidos** ligada e mostra antes a prévia do **Estoque publicado** de cada anúncio: o disponível do local menos a **Reserva de segurança**.
 
 ## Perguntas frequentes
 **Por que minha conta aparece como "Canal não liberado" e não "Pausada"?** "Pausada" é sempre uma decisão de pessoa. Quando o canal não está liberado para a empresa, a situação gravada da conta não muda; ela só fica em leitura até a liberação.
@@ -23,3 +24,5 @@ Lista as contas que a empresa tem nos canais de venda. A conta do canal é a con
 **Não vejo nenhuma conta.** Ainda não há conta conectada. Conecte a conta que você já tem no marketplace para receber os pedidos e manter o estoque certo.
 
 **Apareceu um erro ao carregar.** Tente de novo; se continuar, veja a Saúde da integração.
+
+**O que o canal vê de estoque?** O **Estoque publicado**: o disponível do local da conta menos a reserva de segurança. Todas as contas partem do mesmo disponível; cada uma aplica a sua reserva. Veja a conta feita em cada anúncio, no bloco "O que o canal enxerga".
