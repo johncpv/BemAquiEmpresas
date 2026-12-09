@@ -39,4 +39,10 @@ export interface ChannelAccountDetail {
   accessEndsInDays?: number | null;
   channelUnavailable?: boolean;
   pausedByEnvironment?: boolean;
+  safetyStockUnits?: number;
+  publishStockAwaitingApproval?: boolean;
+  /** @nullable */
+  otherSystemUpdatesStock?: string | null;
+  /** @nullable */
+  publishStockEnabledAt?: string | null;
 }

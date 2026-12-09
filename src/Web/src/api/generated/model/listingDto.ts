@@ -6,6 +6,7 @@
  */
 import type { ListingLinkDto } from './listingLinkDto';
 import type { ListingVariationDto } from './listingVariationDto';
+import type { PublishedStockLineDto } from './publishedStockLineDto';
 
 export interface ListingDto {
   id: string;
@@ -36,4 +37,5 @@ export interface ListingDto {
   /** @nullable */
   soldAmount30d: number | null;
   stockByOrigin?: boolean;
+  stock?: null | PublishedStockLineDto;
 }

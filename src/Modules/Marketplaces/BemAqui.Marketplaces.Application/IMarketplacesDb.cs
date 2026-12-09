@@ -45,6 +45,12 @@ public interface IMarketplacesDb
 
     DbSet<ChannelShipment> ChannelShipments { get; }
 
+    /// <summary>O que o ERP calculou e o que o canal aceitou, por vínculo (MKT-00g1): alvo e situação, nunca saldo.</summary>
+    DbSet<PublishedState> PublishedStates { get; }
+
+    /// <summary>Reserva de segurança por produto (MKT-00g1, U-12): só unidades; vence a da conta.</summary>
+    DbSet<SafetyStockOverride> SafetyStockOverrides { get; }
+
     /// <summary>Tarifas do pedido do canal (MKT-00l): as esperadas são regravadas a cada reconsulta; as finais vêm do repasse.</summary>
     DbSet<ChannelOrderFee> ChannelOrderFees { get; }
 

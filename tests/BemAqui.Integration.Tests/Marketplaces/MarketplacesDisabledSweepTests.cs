@@ -60,6 +60,8 @@ public partial class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IC
         ["reserva_e_expiracao_de_hoje"] = (s, factory, retail) => s.ReservationAndExpiryAsTodayAsync(factory, retail),
         // MKT-00j1 CA 1: aviso de pedido sem o módulo fica "Módulo não liberado"; nenhum job, espelho nem comprador provisório.
         ["aviso_de_pedido_sem_modulo"] = (s, factory, retail) => s.OrderNoticeIgnoredWithoutModuleAsync(factory, retail),
+        // MKT-00g1 CA 1: produto desativado e movimento de estoque não gravam alvo de estoque publicado nem enfileiram nada.
+        ["estoque_publicado_sem_alvo"] = (s, factory, retail) => s.PublishedStockDoesNothingAsync(factory, retail),
         // MKT-00l CA 1: sem o módulo, nenhuma tarifa lida, nenhum título contra o canal e o Financeiro como hoje.
         ["titulo_contra_o_canal_ausente"] = (s, factory, retail) => s.ChannelReceivableAbsentAsync(factory, retail),
     };
