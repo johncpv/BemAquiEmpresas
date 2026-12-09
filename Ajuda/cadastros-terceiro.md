@@ -14,6 +14,7 @@ Mostra e altera os dados do terceiro: documento, nomes, papéis, dados fiscais, 
 - Para tirar o terceiro dos seletores sem perder o histórico, use **Inativar terceiro**. **Reativar** desfaz.
 - **Excluir terceiro** só funciona quando ele não está em uso. Se estiver, o sistema oferece **Inativar**.
 - Sem a permissão de editar, os campos ficam só para leitura.
+- **Comprador do canal:** o cliente criado por um pedido de canal de venda aparece com a marca **Comprador do canal**. Para quem não tem **Ver dados do comprador**, o nome, o documento e o endereço aparecem como **Dado protegido** (cidade e UF ficam), também na lista, na busca e na exportação, e o cadastro fica só para leitura. O cliente que você cadastrou não muda.
 
 ## Logo
 - Opcional. Clique em **Enviar logo** e escolha um arquivo PNG, JPG, WebP ou SVG, de qualquer tamanho (o SVG é convertido em imagem na própria tela). O sistema corta a margem vazia, reduz e comprime, e mostra a **Prévia do logo** no tema claro e no escuro antes de salvar.

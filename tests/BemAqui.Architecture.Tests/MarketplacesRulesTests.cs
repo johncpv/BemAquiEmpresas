@@ -165,6 +165,18 @@ public class MarketplacesRulesTests
         withoutCheck.Should().Equal([nameof(BemAqui.Marketplaces.Application.Orders.BuyerDataPurgeRecurringJob)], "a eliminação é a única exceção à regra módulo desligado, nenhum job roda");
     }
 
+    /// <summary>MKT-00o CA 2: a tela de grupos usa o espelho dos grupos sugeridos pelo seed; chave, nome e permissões iguais aos do <c>ModuleCatalog</c>.</summary>
+    [Fact]
+    public void Grupos_sugeridos_da_tela_sao_os_do_catalogo()
+    {
+        var text = File.ReadAllText(Path.Combine(Solution.RootDirectory, "src", "Web", "src", "pages", "access", "suggestedGroups.ts"));
+        foreach (var group in BemAqui.BuildingBlocks.Modules.ModuleCatalog.SuggestedGroups)
+        {
+            text.Should().Contain($"key: '{group.Key}'").And.Contain($"name: '{group.Name}'").And.Contain(group.Description);
+            text.Should().Contain("permissions: [" + string.Join(", ", group.Permissions.Select(p => $"'{p}'")) + "]");
+        }
+    }
+
     /// <summary>Contrato ruim para provar que a regra acusa: token em texto e chamada sem autenticador.</summary>
     private interface IBadConnector
     {

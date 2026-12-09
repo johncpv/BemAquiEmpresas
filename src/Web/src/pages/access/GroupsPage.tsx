@@ -8,16 +8,18 @@ import { Can } from '@/pages/ModuleGate'
 import { PageHeading } from '@/shell/PageHeading'
 import { GroupEditor } from './GroupEditor'
 import { NewGroupDialog } from './NewGroupDialog'
+import { findSuggestedGroup } from './suggestedGroups'
 
 /** Usuários e acessos → Grupos (FND-06b, protótipo): lista à esquerda, matriz à direita; grupo escolhido fica na URL. */
 export function GroupsPage() {
-  const search = useSearch({ strict: false }) as { grupo?: string }
+  const search = useSearch({ strict: false }) as { grupo?: string; sugerido?: string }
   const navigate = useNavigate()
   const client = useQueryClient()
   const groups = useListGroups()
   const selectedId = search.grupo ?? groups.data?.[0]?.id
   const detail = useGetGroup(selectedId ?? '', { query: { enabled: !!selectedId } })
   const select = (id: string) => void navigate({ to: '.', search: { grupo: id }, replace: true } as never)
+  const suggested = findSuggestedGroup(search.sugerido)
 
   return (
     <>
@@ -42,7 +44,7 @@ export function GroupsPage() {
             </ul>
           )}
           <Can perm="identity.create">
-            <NewGroupDialog groups={groups.data ?? []} onCreated={async (id) => { await client.invalidateQueries({ queryKey: getListGroupsQueryKey() }); select(id) }} />
+            <NewGroupDialog groups={groups.data ?? []} suggested={suggested} onCreated={async (id) => { await client.invalidateQueries({ queryKey: getListGroupsQueryKey() }); select(id) }} />
           </Can>
           <div className="space-y-1 rounded-md border border-border bg-card p-3 text-xs text-muted-foreground">
             <b className="block text-sm text-foreground">Como a permissão é calculada</b>

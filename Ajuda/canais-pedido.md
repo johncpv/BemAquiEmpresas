@@ -26,8 +26,10 @@ Mostra os pedidos que chegaram do canal de venda e o que aconteceu com cada um a
 - No celular, as linhas viram cartões, com a situação no topo.
 - **Carrinho:** vários pedidos do mesmo comprador pagos juntos no canal viram um pedido só, com as linhas de todos e o frete uma vez ("Carrinho com N pedidos").
 - **Enviado pelo canal:** o pedido despachado pelo centro do canal vira venda, mas não baixa o seu estoque.
-- **Comprador:** aparece só o apelido mascarado, a cidade e a UF; o resto é **Dado protegido**. Com CPF ou CNPJ válido, o sistema usa o cliente que já existe com esse documento, sem mudar nada no cadastro dele, ou cria um cliente só com nome, documento e endereço. Telefone e e-mail do canal nunca são guardados. Quando o canal informa um endereço diferente do cadastro, o do pedido é o que vale para a nota.
+- **Comprador:** na lista e no resumo aparece só o apelido mascarado, a cidade e a UF; o resto é **Dado protegido. Peça acesso a quem administra o grupo Proprietário**, mesmo para quem pode ver o dado inteiro. O dado completo fica nos blocos **Comprador** e **Entrega** da aba Canal do pedido de venda, por permissão, e cada visualização fica registrada. Com CPF ou CNPJ válido, o sistema usa o cliente que já existe com esse documento, sem mudar nada no cadastro dele, ou cria um cliente só com nome, documento e endereço. Telefone e e-mail do canal nunca são guardados. Quando o canal informa um endereço diferente do cadastro, o do pedido é o que vale para a nota.
 - Sem documento válido, o pedido entra com um cadastro provisório e a pendência **Comprador sem documento**, com a saída **Completar o cadastro do comprador**.
+
+- **Prazo de eliminação:** depois do cancelamento, da entrega ou da devolução, o sistema elimina o dado do comprador no prazo que a empresa escolheu (Configurações → Integrações → Canais de venda; padrão 90 dias). Pedido com ocorrência aberta (cancelado no canal depois do pedido de venda, estorno ou tarifa mudada depois da baixa, nota bloqueada pelo produto genérico) espera a ocorrência fechar. O pedido fica com **Dados do comprador eliminados em {data}**.
 
 ## Perguntas frequentes
 **O pedido do canal pode ser recusado?** Não. Ele já foi vendido no canal. Quando algo impede o pedido de venda (por exemplo, anúncio sem vínculo), ele fica **Aguardando vínculo** ou **Só no espelho** com o motivo, e nada some.
@@ -35,6 +37,8 @@ Mostra os pedidos que chegaram do canal de venda e o que aconteceu com cada um a
 **O pedido veio com cupom do canal. O valor bate?** Sim. O desconto do cupom (itens + frete − total) entra como desconto do pedido de venda, e o total fica igual ao do canal.
 
 **Vendeu sem saldo ou abaixo do mínimo. E agora?** O pedido de venda é criado mesmo assim, com a pendência em Canais de venda → Pendências. Entrando saldo, a reserva se completa sozinha; no abaixo do mínimo, revise o preço do anúncio e use **Marcar como visto**.
+
+**O comprador vira cliente em Cadastros?** Vira um cliente com origem no canal. Em Cadastros, ele aparece com o nome e o documento mascarados para quem não tem **Ver dados do comprador**, e não pode ser editado por essa pessoa. O cliente que já existia antes continua como sempre.
 
 **Nenhum pedido do canal ainda.** Ligue **Importar pedidos** na conta para começar. Os pedidos novos chegam sozinhos a partir daí.
 

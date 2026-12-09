@@ -10,11 +10,12 @@ import { ChannelOrderFees } from './ChannelOrderFees'
 import { ChannelOrderResult } from './ChannelOrderResult'
 import { channelStatusLabel, importLook, PAID_IN_CHANNEL } from './orders'
 import { PendingActions } from './ChannelPendingsPage'
-import { BUYER_DIFFERS, CHANNEL_FULFILLMENT_EFFECT, GENERIC_LINE, PENDING_DICAS, PROTECTED } from './pendings'
+import { BUYER_DIFFERS, CHANNEL_FULFILLMENT_EFFECT, GENERIC_LINE, PENDING_DICAS } from './pendings'
+import { BuyerDataBlocks, ProtectedData } from './BuyerDataBlocks'
 
 /**
- * Aba "Canal" do pedido de venda (MKT-00j1, telas): o Resumo do que veio do canal. O comprador aparece mascarado (apelido, cidade e UF; o resto é "Dado
- * protegido" até a MKT-00o). MKT-00j2: "Carrinho com N pedidos", "Enviado pelo canal", linha com produto genérico e as pendências abertas com as saídas.
+ * Aba "Canal" do pedido de venda (MKT-00j1, telas): o Resumo do que veio do canal. O comprador aparece mascarado no resumo (apelido, cidade e UF); o
+ * dado completo fica nos blocos Comprador e Entrega (MKT-00o), por permissão. MKT-00j2: "Carrinho com N pedidos", "Enviado pelo canal", linha com produto genérico e as pendências abertas com as saídas.
  * Só é montada em pedido de origem "Marketplace" e para quem tem `marketplaces.view`.
  */
 export function ChannelOrderSummary({ salesOrderId }: { salesOrderId: string }) {
@@ -39,10 +40,12 @@ export function ChannelOrderSummary({ salesOrderId }: { salesOrderId: string }) 
         <Item label="Total"><span className="tabular-nums">{formatMoney(o.total)}</span></Item>
         <Item label="Comprador">
           {[o.buyer, [o.buyerCity, o.buyerState].filter(Boolean).join('/')].filter(Boolean).join(' · ') || '—'}
-          <span className="block text-xs font-normal text-muted-foreground">{PROTECTED}</span>
+          <span className="block text-xs font-normal"><ProtectedData /></span>
         </Item>
         {o.cartSize > 1 ? <Item label="Carrinho">Carrinho com <span className="tabular-nums">{o.cartSize}</span> pedidos</Item> : null}
       </dl>
+      {/* MKT-00o: Comprador e Entrega por permissão, cada um com a sua rota e a leitura registrada. */}
+      <BuyerDataBlocks channelOrderId={o.id} purgedAt={o.buyerDataPurgedAt} />
       {o.fulfillment === 'Channel' ? <p className="text-sm"><StatusChip tone="info">{CHANNEL_FULFILLMENT_EFFECT}</StatusChip></p> : null}
       {o.buyerDiffersFromRegistry ? <p className="text-sm text-warn-ink">{BUYER_DIFFERS}</p> : null}
       {o.lines.some((l) => l.isGeneric || !l.productId) ? (

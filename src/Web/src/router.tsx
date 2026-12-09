@@ -303,7 +303,7 @@ const myTimeClockRoute = createRoute({ getParentRoute: () => appRoute, staticDat
 const gated = (code: string, Page: () => React.ReactNode, part?: string) => () => <ModuleGate code={code} part={part}><Page /></ModuleGate>
 const accessRoute = createRoute({ getParentRoute: () => appRoute, path: 'acessos', beforeLoad: () => { throw redirect({ to: '/app/acessos/usuarios' }) } })
 const usersRoute = createRoute({ getParentRoute: () => appRoute, path: 'acessos/usuarios', component: gated('identity', UsersPage) })
-const groupsRoute = createRoute({ getParentRoute: () => appRoute, path: 'acessos/grupos', component: gated('identity', GroupsPage), validateSearch: (s: Record<string, unknown>): { grupo?: string } => ({ grupo: text(s.grupo) }) })
+const groupsRoute = createRoute({ getParentRoute: () => appRoute, path: 'acessos/grupos', component: gated('identity', GroupsPage), validateSearch: (s: Record<string, unknown>): { grupo?: string; sugerido?: string } => ({ grupo: text(s.grupo), sugerido: text(s.sugerido) }) })
 const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: 'configuracoes', beforeLoad: () => { throw redirect({ to: '/app/configuracoes/empresa' }) } })
 // Configurações da empresa (CAD-06): Empresa, Numeração e Parâmetros vêm antes de Segurança.
 const companyRoute = createRoute({ getParentRoute: () => appRoute, staticData: FORM, path: 'configuracoes/empresa', component: gated('settings', CompanyPage) })
