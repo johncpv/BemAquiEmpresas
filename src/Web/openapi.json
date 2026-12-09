@@ -75710,7 +75710,10 @@
           "importState",
           "reasons",
           "salesOrderId",
-          "buyer"
+          "buyer",
+          "pendingKinds",
+          "salesOrderPaid",
+          "canRetry"
         ],
         "type": "object",
         "properties": {
@@ -75769,6 +75772,18 @@
               "null",
               "string"
             ]
+          },
+          "pendingKinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "salesOrderPaid": {
+            "type": "boolean"
+          },
+          "canRetry": {
+            "type": "boolean"
           }
         }
       },

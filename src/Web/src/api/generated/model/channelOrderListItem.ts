@@ -22,4 +22,7 @@ export interface ChannelOrderListItem {
   salesOrderId: string | null;
   /** @nullable */
   buyer: string | null;
+  pendingKinds: string[];
+  salesOrderPaid: boolean;
+  canRetry: boolean;
 }
