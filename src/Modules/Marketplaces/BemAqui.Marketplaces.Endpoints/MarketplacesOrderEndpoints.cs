@@ -46,10 +46,22 @@ internal static class MarketplacesOrderEndpoints
     {
         var accounts = api.MapGroup("/marketplaces/accounts").WithTags("Canais de venda").RequireModule("marketplaces");
         accounts.MapPut("/{id:guid}/import-orders", async (
-                Guid id, ChannelAccountImportOrdersRequest request, ChannelOrderService orders, ChannelAccountService service, CancellationToken ct) =>
+                Guid id, ChannelAccountImportOrdersRequest request, ChannelOrderService orders, ChannelAccountService service,
+                BemAqui.Marketplaces.Application.Stock.PublishedStockService stock, CancellationToken ct) =>
             {
                 var changed = await orders.SetImportOrdersAsync(id, new ChannelAccountImportOrdersInput(request.Enabled, request.Version), ct);
-                return changed.IsFailure ? changed.ToHttpResult() : (await service.GetAsync(id, ct)).ToHttpResult();
+                if (changed.IsFailure)
+                {
+                    return changed.ToHttpResult();
+                }
+
+                if (changed.Value && !request.Enabled)
+                {
+                    // MKT-00g1 CA 10: "Importar pedidos" desligada leva junto "Enviar estoque"; o alvo deixa de ser exercido.
+                    await stock.RecordAccountAsync(id, ct);
+                }
+
+                return (await service.GetAsync(id, ct)).ToHttpResult();
             })
             .RequirePermission("marketplaces.edit").WithName("SetChannelAccountImportOrders").Produces<ChannelAccountDetail>();
         accounts.MapPost("/{id:guid}/orders/fetch", async (Guid id, ChannelOrderFetchRequest request, ChannelOrderService orders, CancellationToken ct) =>

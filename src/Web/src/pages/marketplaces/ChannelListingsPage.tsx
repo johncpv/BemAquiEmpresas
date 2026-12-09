@@ -17,6 +17,8 @@ import { accountTitle } from './channels'
 import { LinkBatchPanel } from './LinkBatchPanel'
 import { LinkPanel, type LinkTarget } from './LinkPanel'
 import { LinkSheetPanel } from './LinkSheetPanel'
+import { StockCell } from './PublishedStock'
+import { STOCK, STOCK_DICAS } from './stock'
 import {
   CATALOG_LABEL, CHANNEL_FULFILLMENT, CHECK_LINK, DESKTOP_ONLY, initialTab, LINK_DICAS, LINK_TABS, LINKS_ERROR_TITLE, LISTING_CHANGED_KIND, NEAR_LABEL, nextPendingTab, STOCK_BY_ORIGIN,
   weightPhrase, type LinkTab,
@@ -208,7 +210,7 @@ export function ListingsView({ accountId, filters, onFilters }: { accountId: str
           createLink={createUrl ? <CreateLink url={createUrl} channelName={header.channelName} /> : null} />
       ) : (
         <>
-          <ListingTable items={items} header={header} canLink={canLink} onLink={(target) => setPanel({ kind: 'link', target })} />
+          <ListingTable items={items} header={header} accountId={accountId} canLink={canLink} onLink={(target) => setPanel({ kind: 'link', target })} />
           <Pager data={query.data} onPage={(page) => onFilters({ ...filters, page })} />
         </>
       )}
@@ -289,9 +291,9 @@ function Filters({ filters, onFilters, newCount }: { filters: ListingFilters; on
 const money = (v: number | null | undefined) => (v === null || v === undefined ? '—' : formatMoney(v))
 const quantity = (v: number | null | undefined) => (v === null || v === undefined ? '—' : new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 4 }).format(v))
 
-interface RowProps { canLink: boolean; onLink: (target: LinkTarget) => void }
+interface RowProps { canLink: boolean; onLink: (target: LinkTarget) => void; accountId: string }
 
-function ListingTable({ items, header, canLink, onLink }: { items: ListingDto[]; header: ListingsHeader } & RowProps) {
+function ListingTable({ items, header, canLink, onLink, accountId }: { items: ListingDto[]; header: ListingsHeader } & RowProps) {
   const sales = items.some((l) => l.soldUnits30d !== null && l.soldUnits30d !== undefined)
   return (
     <>
@@ -305,12 +307,13 @@ function ListingTable({ items, header, canLink, onLink }: { items: ListingDto[];
             <th scope="col" className="py-2 pr-3 font-semibold">Vínculo</th>
             {sales ? <th scope="col" className="py-2 pr-3 text-right font-semibold">Vendidos em 30 dias</th> : null}
             <th scope="col" className="py-2 pr-3 text-right font-semibold">Quantidade no canal</th>
+            <th scope="col" className="py-2 pr-3 text-right font-semibold"><span className="inline-flex items-center">Estoque publicado<Dica nome={STOCK.published} texto={STOCK_DICAS.publicado} /></span></th>
             <th scope="col" className="py-2 text-right font-semibold">Preço no canal</th>
           </tr>
         </thead>
-        <tbody>{items.map((l) => <ListingRows key={l.id} listing={l} channelName={header.channelName} sales={sales} canLink={canLink} onLink={onLink} />)}</tbody>
+        <tbody>{items.map((l) => <ListingRows key={l.id} listing={l} channelName={header.channelName} sales={sales} canLink={canLink} onLink={onLink} accountId={accountId} />)}</tbody>
       </table>
-      <ul className="space-y-3 md:hidden">{items.map((l) => <ListingCard key={l.id} listing={l} channelName={header.channelName} canLink={canLink} onLink={onLink} />)}</ul>
+      <ul className="space-y-3 md:hidden">{items.map((l) => <ListingCard key={l.id} listing={l} channelName={header.channelName} canLink={canLink} onLink={onLink} accountId={accountId} />)}</ul>
     </>
   )
 }
@@ -385,7 +388,7 @@ const shownVariations = (listing: ListingDto) => listing.variations.filter((v) =
  * Anúncio com variações: linha-mãe recolhível e uma linha por variação, cada uma com o seu vínculo (CA 12; MKT-01c CA 19). O título é sempre texto: React nunca o
  * interpreta como HTML. O vínculo do anúncio inteiro que sobrou de antes das variações aparece na linha-mãe, com a pendência (MKT-01c CA 11).
  */
-function ListingRows({ listing, channelName, sales, canLink, onLink }: { listing: ListingDto; channelName: string; sales: boolean } & RowProps) {
+function ListingRows({ listing, channelName, sales, canLink, onLink, accountId }: { listing: ListingDto; channelName: string; sales: boolean } & RowProps) {
   const [open, setOpen] = useState(false)
   const variations = shownVariations(listing)
   const active = variations.filter((v) => !v.removed).length
@@ -412,6 +415,7 @@ function ListingRows({ listing, channelName, sales, canLink, onLink }: { listing
         </td>
         {sales ? <td className="py-2 pr-3 text-right tabular-nums">{quantity(listing.soldUnits30d)}</td> : null}
         <td className="py-2 pr-3 text-right tabular-nums">{listing.hasVariations ? '' : quantity(listing.channelQuantity)}</td>
+        <td className="py-2 pr-3 text-right">{listing.hasVariations ? '' : <StockCell line={listing.stock} accountId={accountId} listingId={listing.id} />}</td>
         <td className="py-2 text-right tabular-nums">{listing.hasVariations ? '' : money(listing.channelPrice)}</td>
       </tr>
       {open || (!listing.hasVariations && variations.length > 0) ? variations.map((v) => (
@@ -422,6 +426,7 @@ function ListingRows({ listing, channelName, sales, canLink, onLink }: { listing
           <td className="py-2 pr-3"><LinkCell link={v.link} title={`${listing.title} (${variationLabel(v)})`} canLink={canLink} onLink={() => onLink({ listing, variation: v })} /></td>
           {sales ? <td className="py-2 pr-3" /> : null}
           <td className="py-2 pr-3 text-right tabular-nums">{v.removed ? '' : quantity(v.channelQuantity)}</td>
+          <td className="py-2 pr-3 text-right">{v.removed ? '' : <StockCell line={v.stock} accountId={accountId} listingId={listing.id} />}</td>
           <td className="py-2 text-right tabular-nums">{v.removed ? '' : money(v.channelPrice)}</td>
         </tr>
       )) : null}
@@ -439,7 +444,7 @@ function VariationName({ variation }: { variation: ListingVariationDto }) {
   )
 }
 
-function ListingCard({ listing, channelName, canLink, onLink }: { listing: ListingDto; channelName: string } & RowProps) {
+function ListingCard({ listing, channelName, canLink, onLink, accountId }: { listing: ListingDto; channelName: string } & RowProps) {
   const [open, setOpen] = useState(false)
   const variations = shownVariations(listing)
   const active = variations.filter((v) => !v.removed).length
@@ -453,6 +458,7 @@ function ListingCard({ listing, channelName, canLink, onLink }: { listing: Listi
         <div><dt className="text-xs text-muted-foreground">Quantidade</dt><dd className="tabular-nums">{listing.hasVariations ? '' : quantity(listing.channelQuantity)}</dd></div>
         <div><dt className="text-xs text-muted-foreground">Preço</dt><dd className="tabular-nums">{listing.hasVariations ? '' : money(listing.channelPrice)}</dd></div>
       </dl>
+      {listing.hasVariations ? null : <div className="text-sm"><span className="block text-xs text-muted-foreground">{STOCK.published}</span><StockCell line={listing.stock} accountId={accountId} listingId={listing.id} /></div>}
       {listing.soldUnits30d !== null && listing.soldUnits30d !== undefined ? <p className="text-xs text-muted-foreground">Vendidos em 30 dias: <span className="tabular-nums">{quantity(listing.soldUnits30d)}</span></p> : null}
       {listing.hasVariations && !listing.link ? null : <div className="text-sm"><LinkCell link={listing.link} title={listing.title} canLink={canLink} onLink={() => onLink({ listing })} /></div>}
       {listing.hasVariations ? (
@@ -466,6 +472,7 @@ function ListingCard({ listing, channelName, canLink, onLink }: { listing: Listi
             <li key={v.id} className="space-y-1 rounded-md border border-border bg-muted/40 p-2 text-sm">
               <VariationName variation={v} />
               <span className="block text-xs text-muted-foreground">SKU {v.sellerSku ?? '—'}{v.removed ? null : <> · <span className="tabular-nums">{quantity(v.channelQuantity)}</span> · <span className="tabular-nums">{money(v.channelPrice)}</span></>}</span>
+              {v.removed ? null : <StockCell line={v.stock} accountId={accountId} listingId={listing.id} />}
               <LinkCell link={v.link} title={`${listing.title} (${variationLabel(v)})`} canLink={canLink} onLink={() => onLink({ listing, variation: v })} />
             </li>
           ))}

@@ -138,6 +138,20 @@ public static class MarketplacesInfrastructure
         services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelOrderFollowUp>();
         services.AddAuditableEntity<ChannelOrderSettings>("marketplaces");
 
+        // MKT-00g1: estoque publicado (cálculo, chaves e prévia). Nada aqui chama o canal: o envio é da MKT-00g2.
+        if (configuration is not null)
+        {
+            services.Configure<BemAqui.Marketplaces.Application.Stock.PublishedStockOptions>(configuration.GetSection(BemAqui.Marketplaces.Application.Stock.PublishedStockOptions.Section));
+        }
+        else
+        {
+            services.AddOptions<BemAqui.Marketplaces.Application.Stock.PublishedStockOptions>();
+        }
+
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Stock.PublishedStockCalculator>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Stock.PublishedStockService>();
+        services.AddAuditableEntity<SafetyStockOverride>("marketplaces");
+
         services.AddAuditableEntity<ChannelFeeAccount>("marketplaces");
         return services;
     }
