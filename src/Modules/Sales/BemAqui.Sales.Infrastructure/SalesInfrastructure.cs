@@ -30,6 +30,7 @@ public static class SalesInfrastructure
         services.TryAddScoped<SalesLookupContract>();
         services.TryAddScoped<ISaleLookup>(sp => sp.GetRequiredService<SalesLookupContract>());
         services.TryAddScoped<ISalesRevenue>(sp => sp.GetRequiredService<SalesLookupContract>());
+        services.TryAddScoped<ISaleMargins, SaleMarginsContract>(); // MKT-00n CA 3: a margem da venda em lote, pelo mesmo código da retaguarda
         services.TryAddScoped<ICashSessionSales, CashSessionSalesContract>(); // CX-02: resumo das vendas da sessão para o fechamento do caixa
         services.TryAddScoped<SaleReturnService>(); // PDV-06: devolução, troca e vale-troca no caixa
         services.TryAddScoped<SaleReturnReportService>(); // PDV-06 CA 12: Loja → Devoluções

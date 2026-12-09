@@ -155,6 +155,18 @@ public static class MarketplacesInfrastructure
         services.AddAuditableEntity<SafetyStockOverride>("marketplaces");
 
         services.AddAuditableEntity<ChannelFeeAccount>("marketplaces");
+        // MKT-00n: Resultado do canal (só leitura) e o imposto estimado da conta; o consumidor do imposto da nota é registrado no Host.
+        if (configuration is not null)
+        {
+            services.Configure<BemAqui.Marketplaces.Application.Results.ChannelResultOptions>(configuration.GetSection(BemAqui.Marketplaces.Application.Results.ChannelResultOptions.Section));
+        }
+        else
+        {
+            services.AddOptions<BemAqui.Marketplaces.Application.Results.ChannelResultOptions>();
+        }
+
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Results.ChannelResultService>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Results.ChannelEstimatedTaxService>();
         return services;
     }
 }

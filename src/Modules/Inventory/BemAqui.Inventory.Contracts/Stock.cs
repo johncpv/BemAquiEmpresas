@@ -173,4 +173,11 @@ public sealed record ItemAverageCostChanged(Guid ItemId) : IIntegrationEvent;
 public interface IItemCosts
 {
     Task<IReadOnlyDictionary<Guid, decimal>> AverageCostsAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// O custo médio só dos itens com custo conhecido (MKT-00n A2): fica fora o item sem nenhuma entrada com custo (custo médio zero sem histórico), para quem grava o
+    /// custo de uma saída não tomar zero por custo ("Sem custo" até a entrada chegar). O padrão deixa fora o custo médio zero.
+    /// </summary>
+    async Task<IReadOnlyDictionary<Guid, decimal>> KnownAverageCostsAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default) =>
+        (await AverageCostsAsync(itemIds, cancellationToken)).Where(c => c.Value > 0m).ToDictionary(c => c.Key, c => c.Value);
 }

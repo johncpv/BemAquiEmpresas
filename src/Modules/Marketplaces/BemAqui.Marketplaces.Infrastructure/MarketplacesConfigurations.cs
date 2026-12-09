@@ -37,6 +37,7 @@ internal sealed class ChannelAccountConfiguration : IEntityTypeConfiguration<Cha
         b.Property(e => e.OriginEnvironment).HasMaxLength(ChannelAccount.OriginEnvironmentMax);
         b.Property(e => e.EmailSoldWithoutStock).HasDefaultValue(true).HasSentinel(true);
         b.Property(e => e.EmailShippingDeadline).HasDefaultValue(true).HasSentinel(true);
+        b.Property(e => e.EstimatedTaxPercent).HasPrecision(5, 2); // MKT-00n CA 11
         b.HasIndex(e => new { e.Channel, e.SellerId }).IsUnique().HasFilter("status <> 'Disconnected'").HasDatabaseName(ChannelAccount.SellerIndex);
     }
 }
@@ -306,6 +307,10 @@ internal sealed class ChannelOrderConfiguration : IEntityTypeConfiguration<Chann
         b.Property(e => e.FeesExpected).HasPrecision(18, 2);
         b.Property(e => e.GrossExpected).HasPrecision(18, 2);
         b.Ignore(e => e.NetExpected);
+        // MKT-00n CA 13: o imposto da nota copiado do evento do Fiscal (colunas anuláveis).
+        b.Property(e => e.TaxAmount).HasPrecision(18, 2);
+        b.Property(e => e.TaxSource).HasConversion<string>().HasMaxLength(16);
+        b.HasIndex(e => e.SaleId).HasFilter("sale_id IS NOT NULL").HasDatabaseName("ix_channel_orders_sale");
         b.HasIndex(e => new { e.AccountId, e.ExternalId }).IsUnique().HasDatabaseName(ChannelOrder.ExternalIndex);
         b.HasIndex(e => new { e.AccountId, e.ImportState, e.OrderedAt }).HasDatabaseName("ix_channel_orders_account_state");
         b.HasIndex(e => e.SalesOrderId).HasFilter("sales_order_id IS NOT NULL").HasDatabaseName("ix_channel_orders_sales_order");

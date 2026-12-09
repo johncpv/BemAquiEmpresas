@@ -1,0 +1,10 @@
+import { lazy } from 'react'
+
+// MKT-00n: telas de Canais de venda carregadas sob demanda (o bundle principal está no limite do precache do PWA, 4 MiB).
+export const ChannelAccountPage = lazy(() => import('./ChannelAccountPage').then((m) => ({ default: m.ChannelAccountPage })))
+export const ChannelHealthPage = lazy(() => import('./ChannelHealthPage').then((m) => ({ default: m.ChannelHealthPage })))
+export const ChannelListingPage = lazy(() => import('./ChannelListingPage').then((m) => ({ default: m.ChannelListingPage })))
+export const ChannelListingsPage = lazy(() => import('./ChannelListingsPage').then((m) => ({ default: m.ChannelListingsPage })))
+export const ChannelOrdersPage = lazy(() => import('./ChannelOrdersPage').then((m) => ({ default: m.ChannelOrdersPage })))
+export const ChannelPendingsPage = lazy(() => import('./ChannelPendingsPage').then((m) => ({ default: m.ChannelPendingsPage })))
+export const ChannelResultPage = lazy(() => import('./ChannelResultPage').then((m) => ({ default: m.ChannelResultPage })))

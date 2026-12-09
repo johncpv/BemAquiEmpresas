@@ -69,7 +69,7 @@ public sealed class SaleBackofficeService(
         var noCostCount = 0;
         if (cost)
         {
-            // MKT-00i2 (revisão B8): a venda sem baixa e sem custo (item sem custo médio) fica fora do custo e da margem do filtro e é contada à parte.
+            // MKT-00i2 (revisão B8) e MKT-00n (A2): a venda com linha de estoque sem custo fica fora do custo e da margem do filtro e é contada à parte.
             var noCost = NoCostSales(done);
             noCostCount = await noCost.CountAsync(cancellationToken);
             var costed = done.Where(s => !noCost.Any(n => n.Id == s.Id));
@@ -169,8 +169,10 @@ public sealed class SaleBackofficeService(
         var register = sale.RegisterId is { } r ? await registers.FindAsync(r, cancellationToken) : null;
         var storeName = sale.StoreId is { } st ? (await registers.ListStoresAsync(cancellationToken)).FirstOrDefault(s => s.Id == st)?.Name ?? "Loja removida" : null;
         var operatorId = sale.SellerUserId ?? sale.CreatedBy;
-        decimal? saleCost = cost && lines.All(l => l.ItemId is null || l.UnitCost is not null) ? SaleRules.Money(lines.Sum(l => (l.UnitCost ?? 0m) * l.Quantity)) : null;
-        var noCost = cost && saleCost is null && sale.WithoutStockMovement && sale.StockStatus == SaleStockStatus.NotRequired;
+        // MKT-00n CA 3 (A-8): a margem do detalhe sai do mesmo código que o contrato ISaleMargins usa.
+        var margin = cost
+            ? SaleMarginRules.Compute(sale.Total, lines.Select(l => new SaleMarginLineInput(l.ProductId, l.ItemId, l.Quantity, l.Total, l.UnitCost)).ToList())
+            : null;
         var detailLines = lines.Select(l => new SaleDetailLine(l.Id, l.LineNumber, l.Description, l.UnitCode, l.Quantity, l.ListUnitPrice ?? l.UnitPrice, l.UnitPrice, l.Discount, l.Total,
             l.DiscountReason, l.PriceReason, cost ? l.UnitCost : null)).ToList();
         var detailPayments = payments.Select(p => new SaleDetailPayment(p.Id, methodNames.GetValueOrDefault(p.PaymentMethodId, "Forma inativa"), p.Amount, p.ChangeAmount, p.Status,
@@ -179,7 +181,7 @@ public sealed class SaleBackofficeService(
             sale.Id, sale.Number, sale.Channel, sale.Status, sale.StockStatus, sale.PaymentDifference is not null, IsOffline(sale), sale.PaymentDifference, sale.StoreId, storeName,
             sale.RegisterId, register?.Label, sale.CashSessionId, operatorId, Name(names, operatorId), sale.BusinessDate, sale.CompletedAt ?? sale.ReceivedAt, sale.CompletedAtDevice,
             sale.ReceivedAt, sale.Subtotal, sale.DiscountTotal, sale.ServiceFee, sale.Total, masked.GetValueOrDefault(id), sale.CancelledAt, sale.CancelReason,
-            Name(names, sale.CancelledBy), detailLines, detailPayments, Trail(sale, lines, postings, trail, names), saleCost, saleCost is { } sc ? sale.Total - sc : null, noCost);
+            Name(names, sale.CancelledBy), detailLines, detailPayments, Trail(sale, lines, postings, trail, names), margin?.Cost, margin?.Margin, margin?.NoCost == true);
     }
 
     /// <summary>CA 6: o documento inteiro, só para quem tem <c>sales.view_customer_document</c> (a rota exige, com limite por usuário), com a leitura gravada na auditoria (quem, quando, IP).</summary>
@@ -248,10 +250,9 @@ public sealed class SaleBackofficeService(
         _ => query.OrderByDescending(s => s.CompletedAt ?? s.ReceivedAt).ThenByDescending(s => s.Id),
     };
 
-    /// <summary>Venda sem baixa (pedido enviado pelo canal) com alguma linha de item sem custo: "Sem custo" (revisão B8).</summary>
+    /// <summary>Venda com alguma linha de item sem custo: "Sem custo" (revisão B8 da MKT-00i2; A2 da MKT-00n: também a baixa com falta de item sem entrada).</summary>
     private IQueryable<Sale> NoCostSales(IQueryable<Sale> sales) =>
-        sales.Where(s => s.WithoutStockMovement && s.StockStatus == SaleStockStatus.NotRequired
-            && db.SaleLines.Any(l => l.SaleId == s.Id && l.ItemId != null && l.UnitCost == null));
+        sales.Where(s => db.SaleLines.Any(l => l.SaleId == s.Id && l.ItemId != null && l.UnitCost == null));
 
     private async Task<List<SaleListItem>> BuildAsync(IQueryable<Sale> query, bool cost, CancellationToken cancellationToken)
     {
@@ -269,13 +270,14 @@ public sealed class SaleBackofficeService(
 
         var ids = rows.Select(r => r.Id).ToList();
         var paid = await db.SalePayments.AsNoTracking().Where(p => ids.Contains(p.SaleId)).Select(p => new { p.SaleId, p.PaymentMethodId }).Distinct().ToListAsync(cancellationToken);
-        var costBySale = new Dictionary<Guid, decimal>();
+        var margins = new Dictionary<Guid, SaleMarginFigures>();
         if (cost)
         {
-            var costs = await db.SaleLines.AsNoTracking().Where(l => ids.Contains(l.SaleId)).GroupBy(l => l.SaleId)
-                .Select(g => new { SaleId = g.Key, Cost = g.Sum(l => (l.UnitCost ?? 0m) * l.Quantity), Missing = g.Any(l => l.ItemId != null && l.UnitCost == null) })
-                .ToListAsync(cancellationToken);
-            costBySale = costs.Where(c => !c.Missing).ToDictionary(c => c.SaleId, c => SaleRules.Money(c.Cost));
+            // MKT-00n CA 3 (A-8): a margem da lista sai do mesmo código que o contrato ISaleMargins usa.
+            var lines = (await db.SaleLines.AsNoTracking().Where(l => ids.Contains(l.SaleId))
+                    .Select(l => new { l.SaleId, Line = new SaleMarginLineInput(l.ProductId, l.ItemId, l.Quantity, l.Total, l.UnitCost) }).ToListAsync(cancellationToken))
+                .ToLookup(l => l.SaleId, l => l.Line);
+            margins = rows.ToDictionary(r => r.Id, r => SaleMarginRules.Compute(r.Total, lines[r.Id].ToList()));
         }
         var masked = await documents.MaskedAsync(ids, cancellationToken);
         var methodNames = await MethodNamesAsync(cancellationToken);
@@ -285,13 +287,12 @@ public sealed class SaleBackofficeService(
         var names = await NamesAsync(rows.Select(r => r.OperatorId), cancellationToken);
         return rows.Select(r =>
         {
-            decimal? c = cost && costBySale.TryGetValue(r.Id, out var value) ? value : null;
+            var m = cost ? margins[r.Id] : null;
             return new SaleListItem(
                 r.Id, r.Number, r.At, r.BusinessDate, r.Channel, r.StoreId, r.StoreId is { } s ? stores.GetValueOrDefault(s, "Loja removida") : null, r.RegisterId,
                 r.RegisterId is { } reg && registerRefs.TryGetValue(reg, out var rr) ? $"Caixa {rr.RegisterNumber:00}" : null, r.OperatorId, Name(names, r.OperatorId), r.Total,
                 paid.Where(p => p.SaleId == r.Id).Select(p => methodNames.GetValueOrDefault(p.PaymentMethodId, "Forma inativa")).Distinct().Order(StringComparer.CurrentCulture).ToList(),
-                r.Status, r.StockStatus, r.Divergence, r.Offline, masked.GetValueOrDefault(r.Id), c, c is { } cc ? r.Total - cc : null,
-                cost && c is null && r.WithoutStockMovement && r.StockStatus == SaleStockStatus.NotRequired);
+                r.Status, r.StockStatus, r.Divergence, r.Offline, masked.GetValueOrDefault(r.Id), m?.Cost, m?.Margin, m?.NoCost == true);
         }).ToList();
     }
 
