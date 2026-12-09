@@ -11,6 +11,7 @@ Canais de venda conecta a sua conta de marketplace, traz os pedidos para o siste
 
 ## Como usar
 - No topo, **Saúde da integração** mostra, para cada conta, um chip (**Tudo certo**, **Atenção**, **Parado** ou **Canal não liberado**) e a frase do motivo. **Ver a saúde da integração** abre os detalhes: fila, falhas e acesso à conta.
+- Com **Enviar estoque** ligada em alguma conta, o cartão **Retidos (N)** conta os envios de estoque que o sistema segurou porque mudariam demais de uma vez (por exemplo, de 12 para 412). Quem aprova vê **Conferir**, que abre a tela Retidos; os demais leem "Aguarda aprovação de quem administra". Abaixo, por conta, o tempo do movimento de estoque até o canal ("Estoque chega ao canal em cerca de 20 s") ou **Envio de estoque atrasado**.
 - **Pendências** e **Ocorrências** ganham aqui o lugar delas e se preenchem quando a importação de pedidos estiver ligada.
 - Cada cartão mostra a conta (o canal e o apelido) e a situação: **Conectada**, **Acesso vencido**, **Pausada**, **Desconectada** ou **Canal não liberado**.
 - Clique no nome da conta para abrir o detalhe, onde ficam os parâmetros e o histórico.

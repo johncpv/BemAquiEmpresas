@@ -3,8 +3,8 @@ import { Link } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import {
   approveChannelAccountPublishStock, getGetChannelAccountQueryKey, getListChannelAccountsQueryKey, getListChannelSafetyStockOverridesQueryKey,
-  removeChannelSafetyStockOverride, setChannelAccountPublishStock, setChannelLinkPublishStock, setChannelSafetyStockOverride, updateChannelAccountStockParameters,
-  useChannelAccountOptions, useGetChannelListingPublishedStock, useGetChannelStockPreview, useListChannelSafetyStockOverrides, useSearchChannelLinkProducts,
+  removeChannelSafetyStockOverride, resendChannelLinkStock, setChannelAccountPublishStock, setChannelLinkPublishStock, setChannelSafetyStockOverride, updateChannelAccountStockParameters,
+  useChannelAccountOptions, useGetChannelListingPublishedStock, useGetChannelListingStockHistory, useGetChannelStockPreview, useListChannelSafetyStockOverrides, useSearchChannelLinkProducts,
 } from '@/api/generated/bemaqui'
 import type { ChannelAccountDetail, PublishedStockLineDto, StockPreviewDto, StockPreviewLineDto } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
@@ -18,7 +18,7 @@ import { Dica } from '@/help/Dica'
 import { useCan } from '@/pages/use-can'
 import {
   GROUP_TITLES, GROUPS, type GroupKey, limitingPhrase, OTHER_SYSTEM_OPTIONS, previewTotals, readAtPhrase, safetyError, STOCK, STOCK_DICAS, stockColumn, stockFormula,
-  stockLook, SWITCH_LINES,
+  fixedPhrase, historyLine, SEND, SEND_DICAS, stockLook, SWITCH_LINES,
 } from './stock'
 
 const input = 'w-full rounded-md border border-input bg-card px-3 py-2 text-sm disabled:opacity-70 aria-[invalid=true]:border-crit'
@@ -32,8 +32,8 @@ const problemText = (e: unknown, fallback: string) => (e instanceof ApiError && 
   : e instanceof ApiError ? e.message : fallback)
 
 /** Chip da situação do estoque publicado: texto e ícone, nunca só cor. */
-export function StockChip({ state }: { state: string }) {
-  const { tone, label, Icon } = stockLook(state)
+export function StockChip({ state, reason }: { state: string; reason?: string | null }) {
+  const { tone, label, Icon } = stockLook(state, reason)
   return <StatusChip tone={tone}><Icon aria-hidden="true" className="size-3.5" />{label}</StatusChip>
 }
 
@@ -43,7 +43,7 @@ export function StockCell({ line, accountId, listingId }: { line: PublishedStock
   return (
     <span className="inline-flex flex-col gap-1 md:items-end">
       <Link to="/app/canais/anuncios/$id" params={{ id: listingId }} search={{ conta: accountId } as never} className="font-semibold text-primary tabular-nums hover:underline">{stockColumn(line)}</Link>
-      <StockChip state={line.state} />
+      <StockChip state={line.state} reason={line.reason} />
     </span>
   )
 }
@@ -97,17 +97,39 @@ function PublishedLine({ line, accountId, onChanged }: { line: PublishedStockLin
     }
   }
   const limiting = limitingPhrase(line)
+  const fixed = fixedPhrase(line.fixedAt, line.fixedFrom, line.fixedTo)
+  const [resending, setResending] = useState(false)
+  // "Reenviar estoque" (MKT-00g2 CA 18): sai do erro ou da recusa e volta para a fila, que manda o número do momento.
+  const resend = async () => {
+    if (!line.linkId) return
+    setResending(true)
+    setError(undefined)
+    try {
+      await resendChannelLinkStock(accountId, line.linkId)
+      notifySuccess(SEND.resent)
+      onChanged()
+    } catch (e) {
+      setError(problemText(e, 'Não foi possível reenviar. Tente de novo.'))
+    } finally {
+      setResending(false)
+    }
+  }
   return (
     <li className="space-y-1 rounded-md border border-border bg-card p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-semibold">{line.variation ?? (line.productName ? `${line.productCode ?? ''} ${line.productName}`.trim() : 'Anúncio')}</span>
-        <StockChip state={line.state} />
+        <StockChip state={line.state} reason={line.reason} />
       </div>
       {line.state === 'Unlinked' ? <p className="text-muted-foreground">{STOCK.empty}</p> : (
         <>
           <p className="tabular-nums">{stockFormula(line)}</p>
           {limiting ? <p className="text-xs text-muted-foreground">{limiting}</p> : null}
           {line.reason ? <p className="text-xs text-muted-foreground">{line.reason}</p> : null}
+          {line.state === 'Held' ? <p className="inline-flex items-center text-xs font-semibold">{SEND.heldChip}{line.heldCause ? ` · ${line.heldCause}` : ''}<Dica nome="Retido" texto={SEND_DICAS.retido} /></p> : null}
+          {fixed ? <p className="inline-flex items-center text-xs">{fixed}<Dica nome="Corrigido pela conferência" texto={SEND_DICAS.corrigido} /></p> : null}
+          {canEdit && line.linkId && (line.state === 'Failed' || line.state === 'Rejected') ? (
+            <button type="button" className={secondary} disabled={resending} onClick={() => void resend()}>{SEND.resend}</button>
+          ) : null}
           {canEdit && !line.publishStock && line.linkId ? <button type="button" className="min-h-11 text-sm font-semibold text-primary" onClick={() => { setZero(false); setReviewing(true) }}>Enviar estoque deste anúncio</button> : null}
           {error && !reviewing ? <p role="alert" className="text-xs text-crit-ink">{error}</p> : null}
           {reviewing && line.linkId ? (
@@ -505,5 +527,28 @@ function ZeroChoice({ count, value, onChange }: { count: number; value: ZeroDeci
       <label className="flex min-h-11 items-center gap-2 text-sm"><input type="radio" name="zero-apply" className="size-5" checked={value === 'Zero'} onChange={() => onChange('Zero')} />Zerar estes {count} anúncios</label>
       <label className="flex min-h-11 items-center gap-2 text-sm"><input type="radio" name="zero-apply" className="size-5" checked={value === 'Hold'} onChange={() => onChange('Hold')} />Deixar estes {count} fora por enquanto</label>
     </fieldset>
+  )
+}
+
+/** Histórico de envios do anúncio (MKT-00g2 CA 21): o que houve, a causa e os números, os mais novos primeiro. */
+export function StockHistory({ accountId, listingId }: { accountId: string; listingId: string }) {
+  const query = useGetChannelListingStockHistory(accountId, listingId)
+  const title = <h2 className="font-semibold">{SEND.history}</h2>
+  if (query.isPending) return <section aria-busy="true" className="space-y-2">{title}<Skeleton className="h-6" /><Skeleton className="h-6" /></section>
+  if (query.isError || !query.data) return <section className="space-y-2">{title}<ErrorState title={SEND.historyError} message="Tente de novo em instantes." onRetry={() => void query.refetch()} /></section>
+  return (
+    <section className="space-y-2">
+      {title}
+      {query.data.length === 0 ? <p className="text-sm text-muted-foreground">{SEND.historyEmpty}</p> : (
+        <ul className="space-y-1 text-sm">
+          {query.data.map((h) => (
+            <li key={`${h.linkId}-${h.at}-${h.outcome}`} className="flex flex-wrap gap-x-3">
+              <time dateTime={h.at} className="tabular-nums text-muted-foreground">{new Date(h.at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })}</time>
+              <span className="tabular-nums">{historyLine(h.outcome, h.causeLabel, h.from, h.to)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }

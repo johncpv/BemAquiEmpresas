@@ -137,6 +137,11 @@ public static class MarketplacesInfrastructure
         if (configuration is not null)
         {
             services.Configure<BemAqui.Marketplaces.Application.Stock.PublishedStockOptions>(configuration.GetSection(BemAqui.Marketplaces.Application.Stock.PublishedStockOptions.Section));
+            // MKT-00g2 CA 8: o alvo do movimento à chamada também aceita a chave da história (Marketplaces:StockPublishTargetSeconds).
+            if (int.TryParse(configuration["Marketplaces:StockPublishTargetSeconds"], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var targetSeconds) && targetSeconds > 0)
+            {
+                services.PostConfigure<BemAqui.Marketplaces.Application.Stock.PublishedStockOptions>(o => o.TargetSeconds = targetSeconds);
+            }
         }
         else
         {

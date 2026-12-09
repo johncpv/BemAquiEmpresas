@@ -3,6 +3,7 @@ import { useListChannelAccounts } from '@/api/generated/bemaqui'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { PageHeading } from '@/shell/PageHeading'
 import { AccountStatusChip } from './AccountStatusChip'
+import { StockSendCard } from './ChannelHeldPage'
 import { HealthSummary } from './HealthSummary'
 import { ConnectAccountButton } from './ChannelsStartPage'
 import { accountLook, accountTitle, ACCOUNTS_ERROR } from './channels'
@@ -28,6 +29,7 @@ export function ChannelsOverviewPage() {
           <HealthSummary link />
         </section>
       ) : null}
+      {query.data && query.data.length > 0 ? <StockSendCard /> : null}
       {query.data && query.data.length > 0 ? (
         <section aria-label="Pendências e ocorrências" className="mb-4 grid gap-3 sm:grid-cols-2">
           <div className="rounded-md border border-border bg-card p-3">

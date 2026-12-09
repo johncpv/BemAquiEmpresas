@@ -30,6 +30,7 @@ import { navigation, returnProblem } from './connect'
 import { EMAIL_NOTICES } from './health'
 import { IMPORT_ORDERS, NEXT_STEP, ORDER_DICAS, TURN_ON_EFFECT } from './orders'
 import { PublishPriceSwitch, PublishStockSwitch, StockParameters } from './PublishedStock'
+import { StockBreaker } from './StockBreaker'
 import { STOCK, SWITCH_LINES } from './stock'
 
 const input = 'w-full rounded-md border border-input bg-card px-3 py-2 text-sm disabled:opacity-70 aria-[invalid=true]:border-crit'
@@ -81,7 +82,7 @@ export function ChannelAccountPage() {
         </div>
       ) : null}
       <UrlTabs label="Seções da conta" fallback="parametros" tabs={[
-        { id: 'parametros', label: 'Parâmetros', keepMounted: true, content: <><Parameters key={`p${account.version}`} account={account} editable={editable} /><StockParameters key={`s${account.version}`} account={account} editable={editable} /><EmailNotices key={`e${account.version}`} account={account} editable={editable} /><ChannelFeeAccounts accountId={account.id} editable={editable} /></> },
+        { id: 'parametros', label: 'Parâmetros', keepMounted: true, content: <><Parameters key={`p${account.version}`} account={account} editable={editable} /><StockParameters key={`s${account.version}`} account={account} editable={editable} /><StockBreaker accountId={account.id} /><EmailNotices key={`e${account.version}`} account={account} editable={editable} /><ChannelFeeAccounts accountId={account.id} editable={editable} /></> },
         { id: 'anuncios', label: 'Anúncios', content: <AccountListings accountId={account.id} /> },
         { id: 'avisos', label: 'Avisos', content: <ChannelAccountNotices accountId={account.id} /> },
         { id: 'historico', label: 'Histórico', content: <RecordHistory entity="ChannelAccount" id={account.id} /> },
