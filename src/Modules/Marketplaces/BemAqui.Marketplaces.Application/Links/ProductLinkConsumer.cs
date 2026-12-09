@@ -12,7 +12,7 @@ namespace BemAqui.Marketplaces.Application.Links;
 /// (<c>listing_link_issues</c>) e deixa de valer até ser trocado; reativado, a pendência fecha. A sugestão para o produto inativo some (é só proposta). Sem o módulo
 /// <c>marketplaces</c> liberado, nada é lido nem gravado (CA 1). O Catálogo não sabe que este consumidor existe (mão única).
 /// </summary>
-public sealed class ProductLinkConsumer(IMarketplacesDb db, ISellableProducts sellable, TenantContextHolder tenant, TimeProvider clock, Stock.PublishedStockService stock) : IIntegrationEventConsumer<ProductChanged>
+public sealed class ProductLinkConsumer(IMarketplacesDb db, ISellableProducts sellable, TenantContextHolder tenant, TimeProvider clock, Stock.PublishedStockService stock, Stock.StockSignals signals) : IIntegrationEventConsumer<ProductChanged>
 {
     public async Task HandleAsync(ProductChanged integrationEvent, CancellationToken cancellationToken)
     {
@@ -73,6 +73,12 @@ public sealed class ProductLinkConsumer(IMarketplacesDb db, ISellableProducts se
         {
             // Revisão, achado 5: produto reativado volta a ter alvo calculado (não fica em zero até a próxima mudança).
             await stock.RecalculateForLinksAsync(links.Where(k => k.IsConfirmed).ToList(), cancellationToken);
+        }
+
+        // MKT-00g2: o produto (ou a composição do kit) pode ter mudado de item; o índice de item para vínculo é recomposto e a conferência leva o alvo novo ao canal.
+        foreach (var accountId in links.Where(k => k.IsConfirmed).Select(k => k.AccountId).Distinct().ToList())
+        {
+            await signals.AccountChangedAsync(accountId, Domain.StockCauses.Links, cancellationToken: cancellationToken);
         }
     }
 }

@@ -63,9 +63,38 @@ public sealed class PublishedState : Entity
     /// <summary>Desde quando o vínculo recebe estoque (passou a <c>Pending</c> com a chave ligada). Conta o lote da janela de 24 h do disjuntor (S-4); fica gravado ao sair do envio.</summary>
     public DateTimeOffset? SendingSince { get; private set; }
 
+    /// <summary>Causa da retenção pelo disjuntor (MKT-00g2 CA 15 e 16): um dos códigos de <see cref="StockCauses"/>.</summary>
+    public string? StockHeldCause { get; private set; }
+
+    public DateTimeOffset? StockHeldAt { get; private set; }
+
+    /// <summary>Motivo curto da situação (MKT-00g2): "Aguardando importar os pedidos", a mensagem segura da recusa do canal ou da falha. Sem HTML, até 300 caracteres.</summary>
+    public string? StockMessage { get; private set; }
+
+    /// <summary>Impressão do anúncio quando o canal recusou o envio (CA 18): enquanto o anúncio não mudar, não se tenta de novo.</summary>
+    public string? StockRejectedHash { get; private set; }
+
+    /// <summary>Quem aprovou o envio retido (CA 17): vale para a próxima execução, que recalcula o alvo na hora e passa pelo disjuntor uma vez.</summary>
+    public Guid? StockApprovedBy { get; private set; }
+
+    public DateTimeOffset? StockApprovedAt { get; private set; }
+
+    /// <summary>A última correção da conferência (CA 13): "Corrigido pela conferência em {data}: o canal tinha 12, foi para 8".</summary>
+    public DateTimeOffset? StockFixedAt { get; private set; }
+
+    public decimal? StockFixedFrom { get; private set; }
+
+    public decimal? StockFixedTo { get; private set; }
+
+    public const int MessageMax = 300;
+
     public static PublishedState For(Guid linkId) => new() { LinkId = linkId };
 
-    /// <summary>Grava o alvo e a situação calculados agora. Devolve <c>true</c> quando algo mudou.</summary>
+    /// <summary>
+    /// Grava o alvo e a situação calculados agora. Devolve <c>true</c> quando algo mudou. O <c>Pending</c> do cálculo (MKT-00g1) não apaga o que o envio decidiu
+    /// (MKT-00g2): retido, falha e recusa ficam até o envio reavaliar, e "Em dia" fica enquanto o alvo for o publicado. <c>SendingSince</c> só anda quando o vínculo
+    /// <b>passa a</b> receber estoque (vinha de fora do envio), nunca a cada recálculo.
+    /// </summary>
     public bool SetStock(decimal? target, PublishedStockStatus status, PublishedStockSkipReason? reason, DateTimeOffset at)
     {
         if (target is < 0m)
@@ -73,10 +102,23 @@ public sealed class PublishedState : Entity
             throw new ArgumentOutOfRangeException(nameof(target), "O estoque publicado nunca é negativo.");
         }
 
+        if (status == PublishedStockStatus.Pending
+            && (StockStatus is PublishedStockStatus.Held or PublishedStockStatus.Failed or PublishedStockStatus.RejectedByChannel
+                || (StockStatus == PublishedStockStatus.InSync && target == StockPublished)))
+        {
+            status = StockStatus;
+        }
+
         var changed = StockTarget != target || StockStatus != status || StockSkipReason != reason;
-        if (status == PublishedStockStatus.Pending && (StockStatus != PublishedStockStatus.Pending || SendingSince is null))
+        if (status != PublishedStockStatus.Skipped && (StockStatus == PublishedStockStatus.Skipped || SendingSince is null))
         {
             SendingSince = at;
+        }
+
+        if (status == PublishedStockStatus.Skipped)
+        {
+            ClearHold();
+            StockMessage = null;
         }
 
         StockTarget = target;
@@ -85,6 +127,220 @@ public sealed class PublishedState : Entity
         StockCalculatedAt = at;
         return changed;
     }
+
+    /// <summary>O alvo recalculado na hora do envio (MKT-00g2: nunca se confia no alvo gravado).</summary>
+    public void Recalculated(decimal target, DateTimeOffset at)
+    {
+        if (target < 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(target), "O estoque publicado nunca é negativo.");
+        }
+
+        StockTarget = target;
+        StockCalculatedAt = at;
+    }
+
+    /// <summary>O canal aceitou o valor absoluto (CA 6), ou já mostrava o alvo: "Em dia".</summary>
+    public void Published(decimal value, DateTimeOffset at)
+    {
+        StockPublished = value;
+        StockPublishedAt = at;
+        StockStatus = PublishedStockStatus.InSync;
+        StockSkipReason = null;
+        StockMessage = null;
+        StockRejectedHash = null;
+        ClearHold();
+    }
+
+    /// <summary>Retido pelo disjuntor (CA 15 e 16): nada sai até alguém com <c>marketplaces.approve</c> aprovar. A hora da primeira retenção fica.</summary>
+    public void Hold(string cause, DateTimeOffset at)
+    {
+        StockStatus = PublishedStockStatus.Held;
+        StockHeldCause = StockCauses.IsKnown(cause) ? cause : StockCauses.Event;
+        StockHeldAt ??= at;
+        StockMessage = null;
+        StockApprovedBy = null;
+        StockApprovedAt = null;
+    }
+
+    /// <summary>Aprovado (CA 17): volta a "Aguardando envio" e a próxima execução passa pelo disjuntor uma vez, com o valor do momento.</summary>
+    public void Approve(Guid by, DateTimeOffset at)
+    {
+        StockStatus = PublishedStockStatus.Pending;
+        StockApprovedBy = by;
+        StockApprovedAt = at;
+        StockMessage = null;
+    }
+
+    /// <summary>Espera sem chamar o canal (CA 12: "Aguardando importar os pedidos").</summary>
+    public void Wait(string message)
+    {
+        StockStatus = PublishedStockStatus.Pending;
+        StockMessage = Clip(message);
+    }
+
+    /// <summary>Esgotou as tentativas (CA 18): "Erro: motivo curto", com "Reenviar estoque".</summary>
+    public void Fail(string message)
+    {
+        StockStatus = PublishedStockStatus.Failed;
+        StockMessage = Clip(message);
+    }
+
+    /// <summary>O canal recusou o anúncio (pausado, encerrado, em revisão): não repete enquanto o anúncio não mudar (CA 18).</summary>
+    public void Reject(string message, string listingHash)
+    {
+        ArgumentNullException.ThrowIfNull(listingHash);
+        StockStatus = PublishedStockStatus.RejectedByChannel;
+        StockMessage = Clip(message);
+        StockRejectedHash = listingHash.Length <= 128 ? listingHash : listingHash[..128];
+    }
+
+    /// <summary>"Reenviar estoque" (CA 18): sai da falha ou da recusa e volta a "Aguardando envio".</summary>
+    public void Resend()
+    {
+        StockStatus = PublishedStockStatus.Pending;
+        StockMessage = null;
+        StockRejectedHash = null;
+    }
+
+    /// <summary>A conferência achou o canal diferente do publicado e corrigiu (CA 13).</summary>
+    public void Fixed(decimal from, decimal to, DateTimeOffset at)
+    {
+        StockFixedAt = at;
+        StockFixedFrom = from;
+        StockFixedTo = to;
+    }
+
+    public bool IsApproved => StockApprovedAt is not null;
+
+    private void ClearHold()
+    {
+        StockHeldCause = null;
+        StockHeldAt = null;
+        StockApprovedBy = null;
+        StockApprovedAt = null;
+    }
+
+    private static string? Clip(string? text) => string.IsNullOrEmpty(text) ? null : text.Length <= MessageMax ? text : text[..MessageMax];
+}
+
+/// <summary>A causa de um conjunto de envios (MKT-00g2, glossário): movimento de estoque, conferência, mudança de parâmetro, vínculos em lote ou o local inteiro.</summary>
+public static class StockCauses
+{
+    public const string Event = "Event";
+    public const string Sweep = "Sweep";
+    public const string Parameters = "Parameters";
+    public const string Links = "Links";
+    public const string Bulk = "Bulk";
+    public const string Burst = "Burst";
+    public const string Manual = "Manual";
+    public const int Max = 16;
+
+    public static IReadOnlyList<string> All { get; } = [Event, Sweep, Parameters, Links, Bulk, Burst, Manual];
+
+    public static bool IsKnown(string? cause) => cause is not null && All.Contains(cause);
+
+    /// <summary>O texto da causa na tela ("Retidos").</summary>
+    public static string Label(string? cause) => cause switch
+    {
+        Sweep => "Conferência",
+        Parameters => "Mudança de parâmetro",
+        Links => "Vínculos em lote",
+        Bulk => "Muitos saldos do local mudaram juntos",
+        Burst => "Muitos envios em pouco tempo",
+        Manual => "Reenvio pedido por pessoa",
+        _ => "Movimento de estoque",
+    };
+}
+
+/// <summary>
+/// Disjuntor de publicação (S-4, MKT-00g2 CA 15 e 16): <b>subir é a direção perigosa</b>. Uma alta acima do limite da conta (em unidades ou em proporção) é
+/// retida; queda nunca é retida pela regra da alta. A proporção só vale a partir de um piso de unidades (de 1 para 3 não é "estoque estranho").
+/// </summary>
+public static class PublishBreaker
+{
+    public const int DefaultRiseUnits = 50;
+    public const decimal DefaultRiseFactor = 2m;
+    public const int DefaultBatchLimit = 50;
+
+    /// <summary>A alta de <paramref name="from"/> para <paramref name="to"/> passa do limite da conta?</summary>
+    public static bool IsRiseHeld(decimal from, decimal to, int riseUnits, decimal riseFactor, int factorFloorUnits)
+    {
+        if (to <= from)
+        {
+            return false;
+        }
+
+        var rise = to - from;
+        if (rise > riseUnits)
+        {
+            return true;
+        }
+
+        return rise >= factorFloorUnits && to > from * riseFactor;
+    }
+}
+
+/// <summary>
+/// Índice de item de estoque para vínculo (<c>marketplaces.link_stock_items</c>, MKT-00g2): o item do produto vinculado, ou cada componente de estoque do kit.
+/// Responde ao interesse do Estoque e acha os vínculos pelo item do aviso. Tabela de apoio, recomposta pelo módulo; o item é só um id (ADR 0006).
+/// </summary>
+public sealed class LinkStockItem
+{
+    public Guid LinkId { get; private set; }
+
+    public Guid ItemId { get; private set; }
+
+    public Guid AccountId { get; private set; }
+
+    public static LinkStockItem Of(Guid linkId, Guid itemId, Guid accountId) => new() { LinkId = linkId, ItemId = itemId, AccountId = accountId };
+}
+
+/// <summary>O que aconteceu num envio de estoque (histórico do anúncio).</summary>
+public static class StockSendOutcomes
+{
+    public const string Sent = "Sent";
+    public const string Fixed = "Fixed";
+    public const string Held = "Held";
+    public const string Approved = "Approved";
+    public const string Discarded = "Discarded";
+    public const string Failed = "Failed";
+    public const string Rejected = "Rejected";
+    public const string Resent = "Resent";
+    public const int Max = 16;
+}
+
+/// <summary>
+/// Histórico de envios de estoque do anúncio (<c>marketplaces.stock_send_logs</c>, MKT-00g2 CA 21): enviado, corrigido pela conferência, retido, aprovado,
+/// descartado, falha e recusa, com o que o canal tinha e o valor. Só ids e números, sem dado do comprador (CA 20). Expurgado com a fila.
+/// </summary>
+public sealed class StockSendLog : Entity
+{
+    public Guid AccountId { get; private set; }
+
+    public Guid LinkId { get; private set; }
+
+    public DateTimeOffset At { get; private set; }
+
+    public string Outcome { get; private set; } = string.Empty;
+
+    public string Cause { get; private set; } = StockCauses.Event;
+
+    public decimal? FromQuantity { get; private set; }
+
+    public decimal? ToQuantity { get; private set; }
+
+    public Guid? UserId { get; private set; }
+
+    /// <summary>Do aviso do movimento à chamada, em milissegundos (CA 8). Só nos envios nascidos de movimento.</summary>
+    public int? LatencyMs { get; private set; }
+
+    public static StockSendLog Of(
+        Guid accountId, Guid linkId, DateTimeOffset at, string outcome, string cause, decimal? from, decimal? to, Guid? userId = null, int? latencyMs = null) => new()
+        {
+            AccountId = accountId, LinkId = linkId, At = at, Outcome = outcome, Cause = StockCauses.IsKnown(cause) ? cause : StockCauses.Event, FromQuantity = from,
+            ToQuantity = to, UserId = userId, LatencyMs = latencyMs,
+        };
 }
 
 /// <summary>

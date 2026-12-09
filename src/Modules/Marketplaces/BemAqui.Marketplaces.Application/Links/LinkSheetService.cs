@@ -297,6 +297,7 @@ public sealed class LinkSheetService(
             return ListingLinkService.AlreadyLinked();
         }
 
+        await links.LinksChangedAsync(accountId, cancellationToken);
         var count = applied.Value.Links.Count;
         await audit.RecordImportAsync(AuditEntity, accountId.ToString("D"), "xlsx", items.Count, count, cancellationToken);
         var now = applied.Value.Links.FirstOrDefault()?.BatchAt;

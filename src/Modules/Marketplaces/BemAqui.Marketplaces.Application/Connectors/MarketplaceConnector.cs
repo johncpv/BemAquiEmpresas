@@ -252,6 +252,9 @@ public static class ListingConnectorDataKeys
 /// </summary>
 public sealed record ListingPage(IReadOnlyList<ListingData> Items, string? NextCursor, bool Unstable = false);
 
+/// <summary>O que o canal aceitou na gravação do estoque (MKT-00g2): a quantidade que ele diz ter gravado, se informar (entrada não confiável, conferida no núcleo).</summary>
+public sealed record ChannelStockWrite(decimal? Quantity);
+
 /// <summary>Códigos neutros da importação de anúncios que a base trata de forma própria.</summary>
 public static class ListingErrorCodes
 {
@@ -352,6 +355,16 @@ public interface IMarketplaceConnector
     /// </summary>
     Task<ConnectorResult<ChannelFeesData>> GetOrderFeesAsync(ChannelCall call, string orderId, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<ChannelFeesData>.Fail(ConnectorError.Rejected("fees_not_supported", "Este canal ainda não informa as tarifas do pedido.")));
+
+    // -- estoque publicado (MKT-00g2)
+
+    /// <summary>
+    /// Grava no canal o estoque do anúncio (ou da variação) com o <b>valor absoluto</b> (MKT-00g2 CA 6): repetir não soma. A única escrita no canal desta etapa; só o
+    /// executor da fila chama. <c>Rejected</c> com a mensagem segura quando o canal recusa o anúncio (pausado, encerrado, em revisão); <c>NotFound</c> quando o
+    /// anúncio não existe mais. Canal que ainda não recebe estoque devolve a recusa abaixo (o anúncio fica "Erro" com o motivo, sem nova tentativa).
+    /// </summary>
+    Task<ConnectorResult<ChannelStockWrite>> SetStockAsync(ChannelCall call, string listingId, string? variationId, int quantity, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<ChannelStockWrite>.Fail(ConnectorError.Rejected("stock_not_supported", "Este canal ainda não recebe estoque.")));
 
     // -- autorização, parte 2 (MKT-00b2)
 

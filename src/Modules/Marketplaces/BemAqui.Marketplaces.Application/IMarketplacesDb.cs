@@ -51,6 +51,12 @@ public interface IMarketplacesDb
     /// <summary>Reserva de segurança por produto (MKT-00g1, U-12): só unidades; vence a da conta.</summary>
     DbSet<SafetyStockOverride> SafetyStockOverrides { get; }
 
+    /// <summary>Índice de item de estoque para vínculo (MKT-00g2): o item do produto ou os componentes do kit.</summary>
+    DbSet<LinkStockItem> LinkStockItems { get; }
+
+    /// <summary>Histórico de envios de estoque por vínculo (MKT-00g2 CA 21).</summary>
+    DbSet<StockSendLog> StockSendLogs { get; }
+
     /// <summary>Tarifas do pedido do canal (MKT-00l): as esperadas são regravadas a cada reconsulta; as finais vêm do repasse.</summary>
     DbSet<ChannelOrderFee> ChannelOrderFees { get; }
 

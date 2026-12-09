@@ -132,6 +132,10 @@ public static class HostEvents
             .AddEvent<BemAqui.Configurator.Contracts.ConfiguratorRevisionReleased>()
             // MKT-00j1 CA 4: conta de volta a "Conectada" com a importação ligada pede a varredura de pedidos.
             .AddHandler<BemAqui.Marketplaces.Contracts.ChannelAccountStatusChanged, BemAqui.Marketplaces.Application.Orders.OrdersSweepOnStatusConsumer>()
+            // MKT-00g2 CA 1, 5 e 10: o disponível mudou enfileira o envio; a conta de volta a "Conectada" pede a conferência completa antes de enviar.
+            .AddHandler<BemAqui.Marketplaces.Contracts.ChannelAccountStatusChanged, BemAqui.Marketplaces.Application.Stock.StockOnStatusConsumer>()
+            .AddHandler<BemAqui.Inventory.Contracts.StockAvailabilityChanged, BemAqui.Marketplaces.Application.Stock.StockAvailabilityConsumer>()
+            .AddHandler<BemAqui.Inventory.Contracts.StockAvailabilityBulkChanged, BemAqui.Marketplaces.Application.Stock.StockAvailabilityConsumer>()
             .AddEvent<BemAqui.Marketplaces.Contracts.ChannelOrderImported>()
             // MKT-00e1 CA 3: a conta conectada pede a primeira importação de anúncios (só enfileira; a fila chama o canal).
             .AddHandler<BemAqui.Marketplaces.Contracts.ChannelAccountConnected, BemAqui.Marketplaces.Application.Listings.ListingImportConsumer>()

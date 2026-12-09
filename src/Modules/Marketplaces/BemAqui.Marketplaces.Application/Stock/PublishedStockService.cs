@@ -14,14 +14,14 @@ namespace BemAqui.Marketplaces.Application.Stock;
 
 /// <summary>
 /// Estoque publicado (MKT-00g1): calcula o alvo de cada anúncio vinculado, monta a prévia agrupada, liga e desliga "Enviar estoque", grava a reserva de segurança e
-/// as exceções por produto. <b>Nenhuma chamada sai para o canal</b>: o alvo fica gravado em <c>published_states</c> como <c>Pending</c> até a MKT-00g2 enviar.
+/// as exceções por produto. <b>Nenhuma chamada sai para o canal daqui</b>: o alvo fica gravado em <c>published_states</c> e a mudança vira conferência na fila (MKT-00g2).
 /// O disponível é lido na hora pelos contratos do Estoque e do Catálogo (<see cref="PublishedStockCalculator"/>); o mesmo disponível vale para todas as contas do
 /// mesmo local (não há quota por canal). A conta vem do id da URL, no banco do tenant: de outra empresa ou inexistente, 404; o anúncio, o vínculo e o produto só valem
 /// na conta da rota (IDOR).
 /// </summary>
 public sealed class PublishedStockService(
     IMarketplacesDb db, ConnectorResolver connectors, PublishedStockCalculator calculator, LinkCatalog catalog, ILocations locations, ICurrentUser currentUser,
-    IPermissionChecker permissions, TimeProvider clock, IOptions<PublishedStockOptions> options)
+    IPermissionChecker permissions, TimeProvider clock, IOptions<PublishedStockOptions> options, StockSignals signals)
 {
     public const string PreviewStaleCode = "preview_stale";
     public const string PreviewStaleMessage = "O estoque mudou desde a prévia. Confira de novo.";
@@ -82,7 +82,7 @@ public sealed class PublishedStockService(
         var requested = account.IsStockApprovalPending && account.StockApprovalZeroKey == ZeroKey(account, built) ? account.StockApprovalZeroDecision : null;
         return new StockPreviewDto(
             built.Token, built.ReadAt, StockPreviewGroups.All.Select(k => new StockPreviewGroupDto(k, GroupLabel(k), built.Entries.Count(e => e.Group == k))).ToList(),
-            group, items, page, size, inGroup.Count, toSend, Options.BatchLimit, needsApproval, changed, requested);
+            group, items, page, size, inGroup.Count, toSend, account.PublishBatchLimit, needsApproval, changed, requested);
     }
 
     /// <summary>O bloco "O que o canal enxerga" de um anúncio (CA 20): uma linha para o anúncio, ou uma por variação.</summary>
@@ -110,19 +110,53 @@ public sealed class PublishedStockService(
         var exercised = IsExercised(account);
         // Sem inventory.view, só o alvo: o físico, o reservado, o disponível e o componente que limita o kit ficam de fora (achado 7).
         var seesStock = await permissions.HasPermissionAsync("inventory", "view", cancellationToken);
+        // MKT-00g2: com a chave ligada, a situação vem do envio (Em dia, Retido, Erro, recusa do canal) e o publicado é o último aceito pelo canal.
+        var linkIds = built.Entries.Where(e => e.Link is not null).Select(e => e.Link!.Id).ToList();
+        var sent = await db.PublishedStates.AsNoTracking().Where(x => linkIds.Contains(x.LinkId)).ToDictionaryAsync(x => x.LinkId, cancellationToken);
         return built.Entries.ToDictionary(e => (e.ListingId, e.VariationId), e =>
         {
+            var row = e.Link is null ? null : sent.GetValueOrDefault(e.Link.Id);
             var state = e.Link is null || e.ExcludedReason == Reasons.LinkIssue ? "Unlinked"
                 : e.ExcludedReason is not null ? "Off"
                 : account.IsStockApprovalPending ? "AwaitingApproval"
-                : account.PublishStockEnabled ? "Pending" : "WouldPublish";
+                : !account.PublishStockEnabled ? "WouldPublish"
+                : row?.StockStatus switch
+                {
+                    PublishedStockStatus.InSync => "InSync",
+                    PublishedStockStatus.Held => "Held",
+                    PublishedStockStatus.Failed => "Failed",
+                    PublishedStockStatus.RejectedByChannel => "Rejected",
+                    _ => "Pending",
+                };
+            var message = state is "Pending" or "Failed" or "Rejected" ? row?.StockMessage : null;
             var f = seesStock || e.Figures is null ? e.Figures : e.Figures with { OnHand = null, Reserved = null, LimitingCode = null, LimitingName = null, LimitingAvailable = null };
             return new PublishedStockLineDto(
                 e.ListingId, e.VariationId, e.Variation, e.Link?.Id, e.Link?.Version, e.Link?.ProductId, f?.ProductCode, f?.ProductName, f?.IsKit == true,
                 f?.OnHand, f?.Reserved, seesStock ? f?.Available : null, e.Safety, e.Link?.UnitsPerSale ?? 1, e.Target, e.ChannelQuantity, StockPreviewGroups.IsReadable(e.ChannelQuantity),
-                state, e.Link?.PublishStock == false && e.Link.PublishStockOffReason is { } off ? off : e.ExcludedReason, f?.LimitingCode, f?.LimitingName, f?.LimitingAvailable,
-                e.Link?.PublishStock ?? true, exercised);
+                state, message ?? (e.Link?.PublishStock == false && e.Link.PublishStockOffReason is { } off ? off : e.ExcludedReason), f?.LimitingCode, f?.LimitingName, f?.LimitingAvailable,
+                e.Link?.PublishStock ?? true, exercised, row?.StockPublished, row?.StockPublishedAt, row?.StockFixedAt, row?.StockFixedFrom, row?.StockFixedTo,
+                state == "Held" ? StockCauses.Label(row?.StockHeldCause) : null);
         });
+    }
+
+    /// <summary>
+    /// O alvo de cada vínculo confirmado, calculado <b>agora</b> pelos contratos do Estoque e do Catálogo (MKT-00g2: o envio nunca confia no alvo gravado). Com
+    /// <paramref name="only"/>, só os anúncios dados (carregados com as variações); sem, todos os anúncios ativos da conta.
+    /// </summary>
+    public async Task<IReadOnlyList<StockTargetLine>> TargetsAsync(ChannelAccount account, IReadOnlyCollection<Listing>? only, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        var listings = only?.ToList() ?? await db.Listings.AsNoTracking().Where(l => l.AccountId == account.Id && l.RemovedAt == null).Include(l => l.Variations).AsSplitQuery()
+            .ToListAsync(cancellationToken);
+        var built = await BuildAsync(account, (await ScenarioAsync(account, null, cancellationToken)).Value, cancellationToken, listings);
+        var byId = listings.ToDictionary(l => l.Id);
+        return built.Entries.Where(e => e.Link is not null).Select(e =>
+        {
+            var listing = byId[e.ListingId];
+            var variation = e.VariationId is { } v ? listing.Variations.FirstOrDefault(x => x.Id == v)?.ExternalId : null;
+            return new StockTargetLine(e.Link!.Id, e.ListingId, e.VariationId, e.ExternalId, variation, e.Target, e.ExcludedReason, e.ChannelQuantity, listing.RawHash,
+                e.Link.ProductId, e.Title, e.Variation);
+        }).ToList();
     }
 
     /// <summary>As exceções de reserva por produto da conta.</summary>
@@ -174,6 +208,7 @@ public sealed class PublishedStockService(
             db.Entry(account).Property(a => a.Version).OriginalValue = input.Version;
             await RecordAsync(account, await BuildAsync(account, (await ScenarioAsync(account, null, cancellationToken)).Value, cancellationToken), now, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
+            await signals.AccountChangedAsync(account.Id, StockCauses.Sweep, cancellationToken: cancellationToken);
             return Result.Success();
         }
 
@@ -249,6 +284,7 @@ public sealed class PublishedStockService(
         await db.SaveChangesAsync(cancellationToken);
         await RecordAsync(account, await BuildAsync(account, (await ScenarioAsync(account, null, cancellationToken)).Value, cancellationToken), now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        await AfterTurnOnAsync(account, cancellationToken);
         return Result.Success();
     }
 
@@ -309,7 +345,52 @@ public sealed class PublishedStockService(
         await db.SaveChangesAsync(cancellationToken);
         await RecordAsync(account, await BuildAsync(account, (await ScenarioAsync(account, null, cancellationToken)).Value, cancellationToken), now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        await AfterTurnOnAsync(account, cancellationToken);
         return Result.Success();
+    }
+
+    /// <summary>
+    /// Chave ligada (MKT-00g2 CA 14 e 16): a conferência completa vem antes de qualquer envio por evento; a prévia confirmada por quem tem <c>marketplaces.approve</c>
+    /// conta como aprovação do lote. Com a conta em "Aguardando aprovação", nada é enfileirado.
+    /// </summary>
+    private async Task AfterTurnOnAsync(ChannelAccount account, CancellationToken cancellationToken)
+    {
+        if (account.PublishStockEnabled && await CanApproveAsync(cancellationToken))
+        {
+            await PreApproveAsync(account, cancellationToken);
+        }
+
+        await signals.AccountChangedAsync(account.Id, StockCauses.Sweep, fullSweep: account.PublishStockEnabled, cancellationToken);
+    }
+
+    /// <summary>Mudança confirmada na prévia (parâmetro, exceção, vínculo): com a chave ligada, a conferência leva a mudança ao canal, pelo disjuntor de lote.</summary>
+    private async Task AfterChangeAsync(ChannelAccount account, string cause, CancellationToken cancellationToken)
+    {
+        if (account.PublishStockEnabled && await CanApproveAsync(cancellationToken))
+        {
+            await PreApproveAsync(account, cancellationToken);
+        }
+
+        await signals.AccountChangedAsync(account.Id, cause, cancellationToken: cancellationToken);
+    }
+
+    /// <summary>A prévia confirmada por quem tem <c>marketplaces.approve</c> conta como aprovação (CA 16): os vínculos que mudam passam pelo disjuntor uma vez.</summary>
+    private async Task PreApproveAsync(ChannelAccount account, CancellationToken cancellationToken)
+    {
+        if (currentUser.UserId is not { } me)
+        {
+            return;
+        }
+
+        var now = clock.GetUtcNow();
+        var links = db.ListingLinks.Where(k => k.AccountId == account.Id).Select(k => k.Id);
+        foreach (var state in await db.PublishedStates.Where(x => links.Contains(x.LinkId) && x.StockStatus != PublishedStockStatus.Skipped && x.StockTarget != null
+                     && (x.StockPublished == null || x.StockTarget != x.StockPublished)).ToListAsync(cancellationToken))
+        {
+            state.Approve(me, now);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     // ---------------------------------------------------------------- parâmetros
@@ -364,6 +445,11 @@ public sealed class PublishedStockService(
         await db.SaveChangesAsync(cancellationToken);
         await RecordAsync(account, await BuildAsync(account, (await ScenarioAsync(account, null, cancellationToken)).Value, cancellationToken), clock.GetUtcNow(), cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        if (affects)
+        {
+            await AfterChangeAsync(account, StockCauses.Parameters, cancellationToken);
+        }
+
         return Result.Success();
     }
 
@@ -455,6 +541,7 @@ public sealed class PublishedStockService(
         await db.SaveChangesAsync(cancellationToken);
         await RecordAsync(account, await BuildAsync(account, (await ScenarioAsync(account, null, cancellationToken)).Value, cancellationToken), now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        await AfterChangeAsync(account, StockCauses.Links, cancellationToken);
         return Result.Success();
     }
 
@@ -647,6 +734,7 @@ public sealed class PublishedStockService(
 
         await RecordAsync(account, await BuildAsync(account, (await ScenarioAsync(account, null, cancellationToken)).Value, cancellationToken), clock.GetUtcNow(), cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        await AfterChangeAsync(account, StockCauses.Parameters, cancellationToken);
         return Result.Success();
     }
 
@@ -760,7 +848,7 @@ public sealed class PublishedStockService(
     /// </summary>
     private async Task<bool> OverBatchAsync(ChannelAccount account, IReadOnlyCollection<Guid> sending, int changed, CancellationToken cancellationToken)
     {
-        if (changed > Options.BatchLimit)
+        if (changed > account.PublishBatchLimit)
         {
             return true;
         }
@@ -768,10 +856,10 @@ public sealed class PublishedStockService(
         var since = clock.GetUtcNow().AddHours(-24);
         var accountLinks = db.ListingLinks.Where(k => k.AccountId == account.Id).Select(k => k.Id);
         var rows = await db.PublishedStates.AsNoTracking()
-            .Where(s => accountLinks.Contains(s.LinkId) && ((s.SendingSince != null && s.SendingSince >= since) || s.StockStatus == PublishedStockStatus.Pending))
+            .Where(s => accountLinks.Contains(s.LinkId) && ((s.SendingSince != null && s.SendingSince >= since) || s.StockStatus != PublishedStockStatus.Skipped))
             .Select(s => new { s.LinkId, s.SendingSince, s.StockStatus }).ToListAsync(cancellationToken);
         var sendingNow = account.PublishStockEnabled
-            ? rows.Where(r => r.StockStatus == PublishedStockStatus.Pending).Select(r => r.LinkId).ToHashSet()
+            ? rows.Where(r => r.StockStatus != PublishedStockStatus.Skipped).Select(r => r.LinkId).ToHashSet()
             : [];
         var newly = sending.Where(id => !sendingNow.Contains(id)).ToList();
         if (newly.Count == 0)
@@ -781,7 +869,7 @@ public sealed class PublishedStockService(
 
         var window = rows.Where(r => r.SendingSince >= since).Select(r => r.LinkId).ToHashSet();
         window.UnionWith(newly);
-        return window.Count > Options.BatchLimit;
+        return window.Count > account.PublishBatchLimit;
     }
 
     /// <summary>A configuração gravada, ou com a mudança simulada aplicada. O local simulado precisa existir e estar ativo na empresa (422).</summary>

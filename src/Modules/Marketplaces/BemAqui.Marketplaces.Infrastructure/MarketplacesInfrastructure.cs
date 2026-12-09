@@ -145,6 +145,13 @@ public static class MarketplacesInfrastructure
 
         services.TryAddScoped<BemAqui.Marketplaces.Application.Stock.PublishedStockCalculator>();
         services.TryAddScoped<BemAqui.Marketplaces.Application.Stock.PublishedStockService>();
+        // MKT-00g2: envio por evento, conferência e disjuntor. Os executores são os únicos que chamam o conector; o interesse responde ao Inventory pelo contrato.
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Stock.StockSignals>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Stock.StockSendSupport>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Stock.StockSendService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Stock.PublishStockExecutor>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Stock.StockSweepExecutor>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.Inventory.Contracts.IStockAvailabilityInterest, BemAqui.Marketplaces.Application.Stock.MarketplacesStockInterest>());
         services.AddAuditableEntity<SafetyStockOverride>("marketplaces");
 
         services.AddAuditableEntity<ChannelFeeAccount>("marketplaces");
