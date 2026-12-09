@@ -44,6 +44,7 @@
   --color-info-soft: var(--info-soft);
   --color-info-ink: var(--info-ink);
   --color-glow: var(--glow);
+  --color-brand: var(--brand);
   --color-signal: var(--signal);
   --color-signal-foreground: var(--signal-foreground);
   --radius-sm: var(--radius-s);
