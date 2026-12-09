@@ -18,7 +18,8 @@ public enum ChannelAccountStatus
 /// Conta do canal (<c>marketplaces.channel_accounts</c>, modelo §2.1): a conta de vendedor que a empresa já tem num marketplace. Só as transições dos
 /// fluxos §1.1 são possíveis: <c>Connected</c> ↔ <c>Paused</c>, <c>Connected</c> → <c>AccessExpired</c> (a única automática), <c>AccessExpired</c> →
 /// <c>Connected</c> e qualquer uma → <c>Disconnected</c>, que é final. A conta <c>Disconnected</c> nunca é apagada (tem pedido e título).
-/// As três chaves nascem desligadas e nenhuma rota desta história as liga (MKT-00g1 e MKT-00h).
+/// As três chaves nascem desligadas; "Importar pedidos" liga pela MKT-00j1 e "Enviar estoque" pela MKT-00g1 (sempre depois de "Importar pedidos" e com local de
+/// estoque). "Enviar preço" chega com a MKT-00h.
 /// </summary>
 [DocumentName("Conta do canal")]
 public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
@@ -68,6 +69,30 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
     public Guid? StoreId { get; private set; }
 
     public Guid? StockLocationId { get; private set; }
+
+    /// <summary>Reserva de segurança da conta (MKT-00g1, U-12): <b>só unidades</b>, inteiro maior ou igual a zero (padrão 0); a exceção por produto vence.</summary>
+    public decimal SafetyStockUnits { get; private set; }
+
+    /// <summary>Resposta a "Outro sistema atualiza o estoque desta conta?" (CA 15): <see cref="OtherSystemAnswers"/>; nula até ligar "Enviar estoque".</summary>
+    public string? OtherSystemUpdatesStock { get; private set; }
+
+    /// <summary>
+    /// "Aguardando aprovação" (CA 16, S-4): a prévia de ligar "Enviar estoque" passou do limite de lote e quem confirmou não tem <c>marketplaces.approve</c>. A chave
+    /// continua desligada (nada é enviado) até alguém com a ação aprovar.
+    /// </summary>
+    public DateTimeOffset? StockApprovalRequestedAt { get; private set; }
+
+    public Guid? StockApprovalRequestedBy { get; private set; }
+
+    public bool IsStockApprovalPending => StockApprovalRequestedAt is not null;
+
+    /// <summary>A escolha de quem pediu a aprovação para os que vão a zero (<c>Zero</c> ou <c>Hold</c>), mostrada ao aprovador; só é aplicada quando a chave liga de fato.</summary>
+    public string? StockApprovalZeroDecision { get; private set; }
+
+    /// <summary>Impressão do grupo "vão a zero" visto por quem pediu: mudou, o aprovador escolhe de novo.</summary>
+    public string? StockApprovalZeroKey { get; private set; }
+
+    public const int ZeroKeyMax = 64;
 
     /// <summary>MKT-00l CA 9: "Dias para o repasse depois da entrega" (sem ele e sem a data do canal, vale a data do pagamento com o selo). Nunca constante do código.</summary>
     public int? PayoutDaysAfterDelivery { get; private set; }
@@ -298,6 +323,8 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
         StatusReason = null;
         DisconnectedAt = at;
         DisconnectedBy = by;
+        // MKT-00g1 (revisão): conta desconectada não fica com "Enviar estoque" nem com o pedido de aprovação.
+        TurnOffPublishStock();
         return Result.Success();
     }
 
@@ -373,7 +400,8 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
 
     /// <summary>
     /// "Importar pedidos" (MKT-00j1 CA 2 e 3, U-1): nasce desligada. Ao ligar, guarda o momento: só os pedidos criados no canal a partir dele viram pedido de venda.
-    /// Desligar com "Enviar estoque" ligado é recusado (o envio de estoque depende da importação). Devolve <c>true</c> quando a chave mudou.
+    /// Desligar com "Enviar estoque" ligada desliga as duas na mesma gravação (MKT-00g1 CA 10): nunca fica "Enviar estoque" ligada sem "Importar pedidos".
+    /// Devolve <c>true</c> quando a chave mudou.
     /// </summary>
     public Result<bool> SetImportOrders(bool enabled, Guid by, DateTimeOffset at)
     {
@@ -387,9 +415,9 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
             return false;
         }
 
-        if (!enabled && PublishStockEnabled)
+        if (!enabled)
         {
-            return Error.Conflict("import_orders_needed_by_stock", "Desligue \"Enviar estoque\" antes: o envio de estoque depende da importação de pedidos.");
+            TurnOffPublishStock();
         }
 
         ImportOrdersEnabled = enabled;
@@ -397,6 +425,129 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
         ImportOrdersEnabledBy = enabled ? by : null;
         return true;
     }
+
+    public const string OrdersImportRequiredCode = "orders_import_required";
+
+    public const string OrdersImportRequiredMessage =
+        "Ligue 'Importar pedidos' antes: sem os pedidos, o sistema devolveria ao canal a unidade que já foi vendida lá.";
+
+    /// <summary>
+    /// Pode ligar "Enviar estoque"? (MKT-00g1 CA 9): conta não desconectada, "Importar pedidos" ligada e local de estoque escolhido. Nulo = pode. A conta pausada,
+    /// com acesso vencido ou com o canal não liberado guarda a decisão, mas não a exerce (CA 11).
+    /// </summary>
+    public Error? CanTurnOnPublishStock()
+    {
+        if (Status == ChannelAccountStatus.Disconnected)
+        {
+            return Error.Conflict("invalid_status_transition", "Conta desconectada não envia estoque. Situação atual: " + Status + ".");
+        }
+
+        if (!ImportOrdersEnabled)
+        {
+            return Error.Conflict(OrdersImportRequiredCode, OrdersImportRequiredMessage);
+        }
+
+        return StockLocationId is null
+            ? Error.Validation(Error.Codes.Validation, "Escolha o local de estoque da conta antes de ligar \"Enviar estoque\".",
+                new Dictionary<string, string[]> { ["stockLocationId"] = ["Escolha um local de estoque ativo."] })
+            : null;
+    }
+
+    /// <summary>Liga "Enviar estoque" (depois da prévia, CA 12 a 15): guarda quem, quando e a resposta sobre o outro sistema. Sai de "Aguardando aprovação".</summary>
+    public Result TurnOnPublishStock(Guid by, DateTimeOffset at, string? otherSystemAnswer)
+    {
+        if (CanTurnOnPublishStock() is { } refused)
+        {
+            return refused;
+        }
+
+        if (!OtherSystemAnswers.IsKnown(otherSystemAnswer))
+        {
+            return OtherSystemRequired();
+        }
+
+        PublishStockEnabled = true;
+        PublishStockEnabledAt = at;
+        PublishStockEnabledBy = by;
+        OtherSystemUpdatesStock = otherSystemAnswer;
+        ClearApproval();
+        return Result.Success();
+    }
+
+    /// <summary>"Aguardando aprovação" (CA 16): a decisão fica guardada, a chave continua desligada e nada é enviado até alguém com <c>marketplaces.approve</c> aprovar.</summary>
+    public Result RequestPublishStockApproval(Guid by, DateTimeOffset at, string? otherSystemAnswer, string? zeroDecision = null, string? zeroKey = null)
+    {
+        if (CanTurnOnPublishStock() is { } refused)
+        {
+            return refused;
+        }
+
+        if (!OtherSystemAnswers.IsKnown(otherSystemAnswer))
+        {
+            return OtherSystemRequired();
+        }
+
+        // Com a chave já ligada (mudança acima do lote, revisão de segurança), a conta cai em aprovação: nada mais é enviado até alguém aprovar.
+        PublishStockEnabled = false;
+        PublishStockEnabledAt = null;
+        PublishStockEnabledBy = null;
+        OtherSystemUpdatesStock = otherSystemAnswer;
+        StockApprovalRequestedAt = at;
+        StockApprovalRequestedBy = by;
+        StockApprovalZeroDecision = zeroDecision;
+        StockApprovalZeroKey = zeroKey;
+        return Result.Success();
+    }
+
+    /// <summary>Desliga "Enviar estoque" e desfaz o "Aguardando aprovação". Devolve <c>true</c> quando algo mudou.</summary>
+    public bool TurnOffPublishStock()
+    {
+        var changed = PublishStockEnabled || IsStockApprovalPending;
+        PublishStockEnabled = false;
+        PublishStockEnabledAt = null;
+        PublishStockEnabledBy = null;
+        ClearApproval();
+        return changed;
+    }
+
+    private void ClearApproval()
+    {
+        StockApprovalRequestedAt = null;
+        StockApprovalRequestedBy = null;
+        StockApprovalZeroDecision = null;
+        StockApprovalZeroKey = null;
+    }
+
+    /// <summary>
+    /// Parâmetros do estoque publicado (MKT-00g1 CA 3 e 17): local de estoque e reserva de segurança <b>em unidades</b> (inteiro, 0 ou mais). Com "Enviar estoque"
+    /// ligada (ou aguardando aprovação), o local não pode ficar vazio. Conta desconectada não muda.
+    /// </summary>
+    public Result SetStockParameters(Guid? stockLocationId, decimal safetyStockUnits)
+    {
+        if (Status == ChannelAccountStatus.Disconnected)
+        {
+            return Refuse("Conta desconectada não tem parâmetros para editar.");
+        }
+
+        if (!PublishedStockMath.IsValidSafety(safetyStockUnits))
+        {
+            return Error.Validation(Error.Codes.Validation, PublishedStockMath.SafetyMessage,
+                new Dictionary<string, string[]> { ["safetyStockUnits"] = [PublishedStockMath.SafetyMessage] });
+        }
+
+        if (stockLocationId is null && (PublishStockEnabled || IsStockApprovalPending))
+        {
+            return Error.Validation(Error.Codes.Validation, "Com \"Enviar estoque\" ligada, a conta precisa de um local de estoque.",
+                new Dictionary<string, string[]> { ["stockLocationId"] = ["Escolha um local de estoque ativo."] });
+        }
+
+        StockLocationId = stockLocationId;
+        SafetyStockUnits = safetyStockUnits;
+        return Result.Success();
+    }
+
+    private static Error OtherSystemRequired() => Error.Validation(Error.Codes.Validation, "Responda se outro sistema atualiza o estoque desta conta.",
+        new Dictionary<string, string[]> { ["otherSystem"] = ["Responda se outro sistema atualiza o estoque desta conta."] });
 
     /// <summary>"Avisos por e-mail" (MKT-00d2): liga ou desliga cada tipo de evento urgente. Conta desconectada não muda.</summary>
     public Result SetEmailNotices(bool soldWithoutStock, bool shippingDeadline)

@@ -1,4 +1,5 @@
 using BemAqui.Marketplaces.Application.Links;
+using BemAqui.Marketplaces.Application.Stock;
 
 namespace BemAqui.Marketplaces.Application.Listings;
 
@@ -7,18 +8,18 @@ public sealed record ListingAttributeDto(string Name, string Value);
 /// <summary>Variação de um anúncio, como o canal informou. Nenhum campo de imagem: o sistema não mostra foto de anúncio (revisão §7).</summary>
 public sealed record ListingVariationDto(
     Guid Id, string ExternalId, string? SellerSku, string? Barcode, IReadOnlyList<ListingAttributeDto> Attributes, decimal? ChannelPrice, decimal? ChannelQuantity, bool Removed,
-    ListingLinkDto? Link);
+    ListingLinkDto? Link, PublishedStockLineDto? Stock = null);
 
 /// <summary>
 /// Anúncio da lista (MKT-00e1 CA 15). <c>Url</c> é o "Ver no canal": já conferido (só <c>https</c> e no endereço do canal) e nulo quando não há link válido.
 /// Preço e quantidade são os que o canal informou. O texto é sempre mostrado como texto, nunca como HTML. <c>Link</c> é o vínculo do anúncio inteiro: no anúncio com
 /// variações ele só aparece quando sobrou de antes (o anúncio ganhou variações) e está "Com erro" (MKT-01c CA 11). <c>StockByOrigin</c>: o estoque é controlado por
-/// origem no canal (MKT-01c CA 14), só para mostrar.
+/// origem no canal (MKT-01c CA 14), só para mostrar. <c>Stock</c>: o estoque publicado do anúncio sem variações (MKT-00g1 CA 20); na variação, o dela.
 /// </summary>
 public sealed record ListingDto(
     Guid Id, string ExternalId, string Title, string? SellerSku, string? Barcode, string Status, string Fulfillment, bool IsCatalog, bool HasVariations, decimal? ChannelPrice,
     decimal? ChannelQuantity, string? Url, bool IsNew, bool Removed, DateTimeOffset? RemovedAt, IReadOnlyList<ListingVariationDto> Variations, ListingLinkDto? Link,
-    decimal? SoldUnits30d, decimal? SoldAmount30d, bool StockByOrigin = false);
+    decimal? SoldUnits30d, decimal? SoldAmount30d, bool StockByOrigin = false, PublishedStockLineDto? Stock = null);
 
 /// <summary>
 /// Cabeçalho da tela de anúncios de uma conta. <c>ImportBlockedReason</c> preenchido = "Importar anúncios de novo" fica indisponível com este motivo (CA 13).

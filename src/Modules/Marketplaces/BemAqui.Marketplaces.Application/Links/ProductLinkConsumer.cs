@@ -12,7 +12,7 @@ namespace BemAqui.Marketplaces.Application.Links;
 /// (<c>listing_link_issues</c>) e deixa de valer até ser trocado; reativado, a pendência fecha. A sugestão para o produto inativo some (é só proposta). Sem o módulo
 /// <c>marketplaces</c> liberado, nada é lido nem gravado (CA 1). O Catálogo não sabe que este consumidor existe (mão única).
 /// </summary>
-public sealed class ProductLinkConsumer(IMarketplacesDb db, ISellableProducts sellable, TenantContextHolder tenant, TimeProvider clock) : IIntegrationEventConsumer<ProductChanged>
+public sealed class ProductLinkConsumer(IMarketplacesDb db, ISellableProducts sellable, TenantContextHolder tenant, TimeProvider clock, Stock.PublishedStockService stock) : IIntegrationEventConsumer<ProductChanged>
 {
     public async Task HandleAsync(ProductChanged integrationEvent, CancellationToken cancellationToken)
     {
@@ -60,7 +60,19 @@ public sealed class ProductLinkConsumer(IMarketplacesDb db, ISellableProducts se
         }
         catch (DbUpdateException ex) when (BemAqui.BuildingBlocks.Persistence.DbErrors.IsUniqueViolation(ex, ListingLinkIssue.OpenIndex))
         {
-            // Dois avisos do mesmo produto ao mesmo tempo (o reenvio do outbox ou outra mudança): o outro já abriu a pendência; nada a refazer aqui.
+            // Dois avisos do mesmo produto ao mesmo tempo (o reenvio do outbox ou outra mudança): o outro já abriu a pendência e zerou o alvo; nada a refazer aqui.
+            return;
+        }
+
+        if (inactive)
+        {
+            // MKT-00g1 CA 7: produto desativado ou excluído leva o alvo do estoque publicado a zero (nada sai para o canal nesta história).
+            await stock.ZeroForInactiveProductAsync(links.Where(k => k.IsConfirmed).ToList(), cancellationToken);
+        }
+        else
+        {
+            // Revisão, achado 5: produto reativado volta a ter alvo calculado (não fica em zero até a próxima mudança).
+            await stock.RecalculateForLinksAsync(links.Where(k => k.IsConfirmed).ToList(), cancellationToken);
         }
     }
 }

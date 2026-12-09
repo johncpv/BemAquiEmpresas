@@ -53,6 +53,12 @@ public sealed class ChannelAccountService(
         }
 
         var account = loaded.Value;
+        if (input.StockLocationId != account.StockLocationId && (account.PublishStockEnabled || account.IsStockApprovalPending))
+        {
+            // MKT-00g1 CA 17: com "Enviar estoque" ligada, o local muda só pela prévia ("Aplicar e reenviar"), na rota do estoque publicado.
+            return Error.Conflict(Stock.PublishedStockService.PreviewRequiredCode, "Com \"Enviar estoque\" ligada, mude o local de estoque pela prévia e use \"Aplicar e reenviar\".");
+        }
+
         var fields = new Dictionary<string, string[]>();
         if (input.StockLocationId is { } locationId && (await locations.FindAsync([locationId], cancellationToken)).FirstOrDefault(l => l.IsActive) is null)
         {
@@ -189,7 +195,7 @@ public sealed class ChannelAccountService(
         return new ChannelAccountDetail(
             a.Id, a.Channel, connectors.NameOf(a.Channel), a.DisplayName, a.SellerId, a.Nickname, a.Label, a.Status.ToString(), a.StatusReason, connectors.IsChannelReleased(a.Channel),
             a.ConnectedAt, a.PausedAt, a.ImportOrdersEnabled, a.PublishStockEnabled, a.PublishPriceEnabled, a.StoreId, storeName, a.StockLocationId, locationName, a.EmailSoldWithoutStock, a.EmailShippingDeadline, a.Version,
-            endsInDays, unavailable, a.IsPausedByEnvironment);
+            endsInDays, unavailable, a.IsPausedByEnvironment, a.SafetyStockUnits, a.IsStockApprovalPending, a.OtherSystemUpdatesStock, a.PublishStockEnabledAt);
     }
 
     private static Error NotFound() => Error.NotFound(Error.Codes.NotFound, "Conta do canal não encontrada.");

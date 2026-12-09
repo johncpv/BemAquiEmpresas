@@ -30,6 +30,8 @@ import {
 import { navigation, returnProblem } from './connect'
 import { EMAIL_NOTICES } from './health'
 import { IMPORT_ORDERS, NEXT_STEP, ORDER_DICAS, TURN_ON_EFFECT } from './orders'
+import { PublishPriceSwitch, PublishStockSwitch, StockParameters } from './PublishedStock'
+import { STOCK, SWITCH_LINES } from './stock'
 
 const input = 'w-full rounded-md border border-input bg-card px-3 py-2 text-sm disabled:opacity-70 aria-[invalid=true]:border-crit'
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold'
@@ -80,7 +82,7 @@ export function ChannelAccountPage() {
         </div>
       ) : null}
       <UrlTabs label="Seções da conta" fallback="parametros" tabs={[
-        { id: 'parametros', label: 'Parâmetros', keepMounted: true, content: <><Parameters key={`p${account.version}`} account={account} editable={editable} /><EmailNotices key={`e${account.version}`} account={account} editable={editable} /><ChannelFeeAccounts accountId={account.id} editable={editable} /><ChannelEstimatedTax accountId={account.id} /></> },
+        { id: 'parametros', label: 'Parâmetros', keepMounted: true, content: <><Parameters key={`p${account.version}`} account={account} editable={editable} /><StockParameters key={`s${account.version}`} account={account} editable={editable} /><EmailNotices key={`e${account.version}`} account={account} editable={editable} /><ChannelFeeAccounts accountId={account.id} editable={editable} /><ChannelEstimatedTax accountId={account.id} /></> },
         { id: 'anuncios', label: 'Anúncios', content: <AccountListings accountId={account.id} /> },
         { id: 'avisos', label: 'Avisos', content: <ChannelAccountNotices accountId={account.id} /> },
         { id: 'historico', label: 'Histórico', content: <RecordHistory entity="ChannelAccount" id={account.id} /> },
@@ -172,7 +174,7 @@ function PauseResume({ account }: { account: ChannelAccountDetail }) {
   )
 }
 
-/** Aba Parâmetros (CA 15): apelido no ERP, loja e local de estoque; o local principal já vem sugerido. As três chaves ficam só em leitura. */
+/** Aba Parâmetros (CA 15): apelido no ERP, loja e local de estoque; o local principal já vem sugerido. As três chaves, nesta ordem: "Importar pedidos", "Enviar estoque" e "Enviar preço" (MKT-00g1 CA 8). */
 function Parameters({ account, editable }: { account: ChannelAccountDetail; editable: boolean }) {
   const client = useQueryClient()
   const options = useChannelAccountOptions({ query: { enabled: editable } })
@@ -228,6 +230,7 @@ function Parameters({ account, editable }: { account: ChannelAccountDetail; edit
           </select>
         )}
       </Field>
+      {account.publishStockEnabled || account.publishStockAwaitingApproval ? <p className="text-sm text-muted-foreground">{STOCK.location}: <b>{account.stockLocationName ?? "Sem local"}</b>. Com "Enviar estoque" ligada, mude o local no bloco {STOCK.published}, com a prévia.</p> : (
       <Field label="Local de estoque" error={problem.stocklocationid}>
         {(p) => (
           <select {...p} value={locationId} disabled={!editable} onChange={(e) => setLocationChoice(e.target.value)} className={input}>
@@ -235,11 +238,11 @@ function Parameters({ account, editable }: { account: ChannelAccountDetail; edit
             {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
         )}
-      </Field>
+      </Field>)}
       <dl className="grid gap-2 rounded-md border border-border bg-card p-3 text-sm sm:grid-cols-3">
         <ImportOrdersSwitch account={account} editable={editable} />
-        <Switch name="Atualizar estoque" on={account.publishStockEnabled} />
-        <Switch name="Atualizar preço" on={account.publishPriceEnabled} />
+        <PublishStockSwitch account={account} editable={editable} />
+        <PublishPriceSwitch account={account} />
       </dl>
       {editable ? (
         <FormActions dirty={dirty}>
@@ -252,13 +255,14 @@ function Parameters({ account, editable }: { account: ChannelAccountDetail; edit
 
 /**
  * "Importar pedidos" (MKT-00j1 CA 2 e 20): nasce desligada; ligar e desligar exige `marketplaces.edit` e é auditado no servidor. Ligada, o próximo passo é
- * "Ver os pedidos do canal". Desligar com "Atualizar estoque" ligada é recusado pelo servidor e a mensagem aparece aqui.
+ * "Ver os pedidos do canal". Desligar com "Enviar estoque" ligada confirma antes: as duas desligam na mesma gravação (MKT-00g1 CA 10).
  */
 export function ImportOrdersSwitch({ account, editable }: { account: ChannelAccountDetail; editable: boolean }) {
   const client = useQueryClient()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const on = account.importOrdersEnabled
+  const stockOn = account.publishStockEnabled || !!account.publishStockAwaitingApproval
   const toggle = async () => {
     setBusy(true)
     setError(undefined)
@@ -279,13 +283,18 @@ export function ImportOrdersSwitch({ account, editable }: { account: ChannelAcco
     <div className="space-y-1">
       <dt className="inline-flex items-center text-xs text-muted-foreground">{IMPORT_ORDERS}<Dica nome={IMPORT_ORDERS} texto={ORDER_DICAS.importar} /></dt>
       <dd className="flex flex-wrap items-center gap-2">
-        {editable && account.status !== 'Disconnected' ? (
+        {editable && account.status !== 'Disconnected' && on && stockOn ? (
+          <ConfirmDialog verb="Desligar" done="Importação de pedidos desligada" title="Desligar a importação de pedidos" description={STOCK.alsoTurnsOffStock}
+            trigger={<button type="button" role="switch" aria-checked={on} aria-label={IMPORT_ORDERS} className={secondary}>Ligado</button>}
+            onConfirm={toggle} />
+        ) : editable && account.status !== 'Disconnected' ? (
           <button type="button" role="switch" aria-checked={on} aria-label={IMPORT_ORDERS} disabled={busy} onClick={() => void toggle()}
             className="inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-60">
             {on ? 'Ligado' : 'Desligado'}
           </button>
         ) : <span className="font-semibold">{on ? 'Ligado' : 'Desligado'}</span>}
       </dd>
+      <p className="text-xs text-muted-foreground">{SWITCH_LINES.importOrders}</p>
       {on ? (
         <p className="text-xs">
           <span className="block text-muted-foreground">{TURN_ON_EFFECT}</span>
@@ -297,14 +306,6 @@ export function ImportOrdersSwitch({ account, editable }: { account: ChannelAcco
   )
 }
 
-function Switch({ name, on }: { name: string; on: boolean }) {
-  return (
-    <div>
-      <dt className="text-xs text-muted-foreground">{name}</dt>
-      <dd className="font-semibold">{on ? 'Ligado' : 'Desligado'}</dd>
-    </div>
-  )
-}
 
 /**
  * "Avisos por e-mail" (MKT-00d2 CA 11): os dois tipos de evento urgente nascem ligados e cada um pode ser desligado; a mudança é auditada. O sino não depende destas

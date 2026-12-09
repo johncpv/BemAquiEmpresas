@@ -19,7 +19,15 @@ internal sealed class ChannelAccountConfiguration : IEntityTypeConfiguration<Cha
     public void Configure(EntityTypeBuilder<ChannelAccount> b)
     {
         b.ToTable("channel_accounts", MarketplacesSchema.Name, t =>
-            t.HasCheckConstraint("ck_channel_accounts_stock_needs_orders", "NOT publish_stock_enabled OR import_orders_enabled"));
+        {
+            t.HasCheckConstraint("ck_channel_accounts_stock_needs_orders", "NOT publish_stock_enabled OR import_orders_enabled");
+            // MKT-00g1 (U-12): reserva de segurança só em unidades, inteira e nunca negativa.
+            t.HasCheckConstraint("ck_channel_accounts_safety_stock_units", "safety_stock_units >= 0 AND safety_stock_units = trunc(safety_stock_units)");
+        });
+        b.Property(e => e.SafetyStockUnits).HasPrecision(18, 4).HasDefaultValue(0m);
+        b.Property(e => e.OtherSystemUpdatesStock).HasMaxLength(OtherSystemAnswers.Max);
+        b.Property(e => e.StockApprovalZeroDecision).HasMaxLength(8);
+        b.Property(e => e.StockApprovalZeroKey).HasMaxLength(ChannelAccount.ZeroKeyMax);
         b.Property(e => e.Channel).HasMaxLength(32);
         b.Property(e => e.SellerId).HasMaxLength(ChannelValues.ExternalIdMax);
         b.Property(e => e.Nickname).HasMaxLength(ChannelValues.NicknameMax);
@@ -198,6 +206,44 @@ internal sealed class ListingLinkConfiguration : IEntityTypeConfiguration<Listin
         b.HasIndex(e => new { e.AccountId, e.Status }).HasDatabaseName("ix_listing_links_account_status");
         b.HasIndex(e => e.ProductId).HasDatabaseName("ix_listing_links_product");
         b.HasIndex(e => new { e.AccountId, e.BatchId }).HasFilter("batch_id IS NOT NULL").HasDatabaseName("ix_listing_links_batch");
+        // MKT-00g1: o envio de estoque do vínculo nasce ligado (modelo §2.2); "Deixar fora por enquanto" desliga com o motivo.
+        b.Property(e => e.PublishStock).HasDefaultValue(true).HasSentinel(true);
+        b.Property(e => e.PublishStockOffReason).HasMaxLength(ListingLink.PublishStockOffReasonMax);
+    }
+}
+
+/// <summary>
+/// <c>marketplaces.published_states</c> (modelo §2.3, MKT-00g1): uma linha por vínculo, com o alvo e a situação do estoque publicado; nunca guarda saldo. Situação e
+/// motivo são texto conferido no domínio. Quantidades em <c>numeric(18,4)</c>.
+/// </summary>
+internal sealed class PublishedStateConfiguration : IEntityTypeConfiguration<PublishedState>
+{
+    public void Configure(EntityTypeBuilder<PublishedState> b)
+    {
+        b.ToTable("published_states", MarketplacesSchema.Name, t =>
+            t.HasCheckConstraint("ck_published_states_stock_target", "stock_target IS NULL OR stock_target >= 0"));
+        b.Property(e => e.StockTarget).HasPrecision(18, 4);
+        b.Property(e => e.StockPublished).HasPrecision(18, 4);
+        b.Property(e => e.StockStatus).HasConversion<string>().HasMaxLength(24);
+        b.Property(e => e.StockSkipReason).HasConversion<string>().HasMaxLength(24);
+        b.HasOne<ListingLink>().WithMany().HasForeignKey(e => e.LinkId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => e.LinkId).IsUnique().HasDatabaseName(PublishedState.LinkIndex);
+    }
+}
+
+/// <summary>
+/// <c>marketplaces.safety_stock_overrides</c> (modelo §2.1, MKT-00g1): a reserva de segurança por produto, em unidades inteiras e nunca negativa (U-12). Única por (conta,
+/// produto); o produto é só um id (ADR 0006). Auditada.
+/// </summary>
+internal sealed class SafetyStockOverrideConfiguration : IEntityTypeConfiguration<SafetyStockOverride>
+{
+    public void Configure(EntityTypeBuilder<SafetyStockOverride> b)
+    {
+        b.ToTable("safety_stock_overrides", MarketplacesSchema.Name, t =>
+            t.HasCheckConstraint("ck_safety_stock_overrides_units", "units >= 0 AND units = trunc(units)"));
+        b.Property(e => e.Units).HasPrecision(18, 4);
+        b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.AccountId, e.ProductId }).IsUnique().HasDatabaseName(SafetyStockOverride.AccountProductIndex);
     }
 }
 
