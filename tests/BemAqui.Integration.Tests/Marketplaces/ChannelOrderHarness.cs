@@ -42,6 +42,11 @@ internal sealed class OrderScript
     public Func<string, ConnectorError?>? FeesFail { get; set; }
 
     public int FeesCalls;
+
+    /// <summary>MKT-00p: as notas que o "canal" recebeu (pedido, chave e tamanho do XML; o conteúdo não fica guardado) e a resposta injetada na entrega.</summary>
+    public ConcurrentQueue<(string OrderId, string AccessKey, int Length)> InvoicesSent { get; } = new();
+
+    public Func<string, ConnectorResult<ChannelInvoiceReceipt>?>? InvoiceResponse { get; set; }
 }
 
 /// <summary>Conector de teste dos pedidos: só lê o que o roteiro do vendedor manda; nunca cancela, fatura nem muda nada.</summary>
@@ -55,7 +60,10 @@ internal sealed class OrderTestConnector(string channel) : IMarketplaceConnector
 
     public string RequiredModule => "partner_apps";
 
-    public ConnectorCapabilities Capabilities => ConnectorCapabilities.Variations;
+    /// <summary>MKT-00p: só o canal principal recebe a nota (<c>InvoiceUpload</c>); o segundo fica "não precisa".</summary>
+    public ConnectorCapabilities Capabilities => Channel == ChannelOrderHarness.Channel
+        ? ConnectorCapabilities.Variations | ConnectorCapabilities.InvoiceUpload
+        : ConnectorCapabilities.Variations;
 
     public ConnectorLimits Limits { get; } = new(1000, null, TimeSpan.FromHours(6), TimeSpan.FromSeconds(5), TimeSpan.FromDays(2), 50, "teste: valores montados");
 
@@ -104,6 +112,20 @@ internal sealed class OrderTestConnector(string channel) : IMarketplaceConnector
         return script.Fees.TryGetValue(orderId, out var fees)
             ? ConnectorResult<ChannelFeesData>.Ok(fees)
             : ConnectorResult<ChannelFeesData>.Fail(ConnectorError.Rejected("fees_not_supported", "Este canal ainda não informa as tarifas do pedido."));
+    }
+
+    public async Task<ConnectorResult<ChannelInvoiceReceipt>> SendInvoiceAsync(ChannelCall call, string orderId, ReadOnlyMemory<byte> xml, string accessKey,
+        CancellationToken cancellationToken = default)
+    {
+        await call.Authenticator.ApplyAsync(new HttpRequestMessage(), cancellationToken);
+        var script = Scripts.GetOrAdd(call.Account.SellerId, _ => new OrderScript());
+        if (script.InvoiceResponse?.Invoke(orderId) is { } response)
+        {
+            return response;
+        }
+
+        script.InvoicesSent.Enqueue((orderId, accessKey, xml.Length));
+        return ConnectorResult<ChannelInvoiceReceipt>.Ok(new ChannelInvoiceReceipt(true));
     }
 
     public async Task<ConnectorResult<ChannelOrderPage>> ListOrdersAsync(ChannelCall call, DateTimeOffset since, string? cursor, CancellationToken cancellationToken = default)
@@ -178,6 +200,9 @@ internal sealed class ChannelOrderHarness(TenancyFixture tenancy)
         s.AddSingleton(PurgeCheckpoint);
         s.AddScoped<IBuyerDataPurgeCheckpoint>(sp => sp.GetRequiredService<FailingPurgeCheckpoint>());
         s.Configure<ChannelQueueOptions>(o => { o.BatchSize = 50; o.MaxRunSeconds = 20; o.MaxAttempts = 3; });
+        // MKT-00p: a emissão em conjunto e o XML da nota vêm de um Fiscal de teste (o fluxo real está nos testes do Vendas).
+        s.AddSingleton<ScriptedSalesOrderInvoicing>();
+        s.AddScoped<BemAqui.Fiscal.Contracts.ISalesOrderInvoicing>(sp => sp.GetRequiredService<ScriptedSalesOrderInvoicing>());
     }));
 
     public async Task<(Guid Location, Guid OwnerId, HttpClient Owner)> ReadyAsync(Tenant tenant)

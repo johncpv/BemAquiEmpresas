@@ -14,7 +14,8 @@ namespace BemAqui.Marketplaces.Application.Orders;
 public sealed record ChannelOrderListItem(
     Guid Id, Guid AccountId, string AccountName, string Channel, string ChannelName, string ExternalId, string Status, bool PaidInChannel, decimal Total,
     DateTimeOffset OrderedAt, string ImportState, IReadOnlyList<string> Reasons, Guid? SalesOrderId, string? Buyer, IReadOnlyList<string> PendingKinds, bool SalesOrderPaid,
-    bool CanRetry, string Fulfillment, DateTimeOffset? ShipBy, int CartSize, string? BuyerCity, string? BuyerState, bool HasGenericLine, bool Critical);
+    bool CanRetry, string Fulfillment, DateTimeOffset? ShipBy, int CartSize, string? BuyerCity, string? BuyerState, bool HasGenericLine, bool Critical,
+    string? Stage = null, string? InvoiceSendStatus = null, DateTimeOffset? InvoiceSentAt = null);
 
 public sealed record ChannelOrderLineView(int LineNumber, string ListingExternalId, string? VariationExternalId, string? Title, decimal Quantity, decimal UnitPrice,
     decimal LineTotal, Guid? ProductId, int? UnitsPerSale, bool IsGeneric);
@@ -29,7 +30,12 @@ public sealed record ChannelOrderDetail(
     IReadOnlyList<string> Reasons, Guid? SalesOrderId, string? Buyer, string? ShipmentMode, string? ShipmentStatus, DateTimeOffset LastFetchedAt,
     IReadOnlyList<ChannelOrderLineView> Lines, IReadOnlyList<ChannelOrderPendingView> Pendings, int CartSize, IReadOnlyList<string> CartMembers, string? BuyerCity,
     string? BuyerState, bool BuyerDiffersFromRegistry, bool HasBuyerDocument, IReadOnlyList<ChannelShortageView> Shortages, string? PanelUrl,
-    DateTimeOffset? GenericProductAt, DateTimeOffset? BuyerDataPurgedAt = null, bool BuyerDataFiscalKept = false, DateOnly? BuyerDataPurgeAfter = null);
+    DateTimeOffset? GenericProductAt, DateTimeOffset? BuyerDataPurgedAt = null, bool BuyerDataFiscalKept = false, DateOnly? BuyerDataPurgeAfter = null,
+    ChannelOrderInvoiceView? Invoice = null);
+
+/// <summary>Aba Nota do pedido do canal (MKT-00p): a nota (só id e chave) e a entrega ao canal, com a mensagem segura do conector quando falhou.</summary>
+public sealed record ChannelOrderInvoiceView(
+    Guid? InvoiceId, string? AccessKey, string? SendStatus, DateTimeOffset? SentAt, DateTimeOffset? AcceptedAt, string? SendError, bool ReceivesInvoice);
 
 public sealed record ChannelOrderFetchInput(Guid AccountId, string Number);
 
@@ -76,6 +82,15 @@ public sealed class ChannelOrderService(IMarketplacesDb db, ConnectorResolver co
         var total = await query.CountAsync(cancellationToken);
         var orders = await query.OrderByDescending(o => o.OrderedAt).ThenBy(o => o.Id).Skip(request.Skip).Take(request.PageSize)
             .Include(o => o.Pendings).Include(o => o.Members).Include(o => o.Lines).AsSplitQuery().ToListAsync(cancellationToken);
+        return new PagedList<ChannelOrderListItem>(await ItemsAsync([.. orders.Select(o => (o, (ChannelOrderStage?)null))], cancellationToken), request.Page, request.PageSize, total);
+    }
+
+    /// <summary>As linhas da lista (MKT-00p: também a etapa e a entrega da nota, na lista por etapa).</summary>
+    public async Task<IReadOnlyList<ChannelOrderListItem>> ItemsAsync(IReadOnlyList<(ChannelOrder Order, ChannelOrderStage? Stage)> rows, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var orders = rows.Select(r => r.Order).ToList();
+        var stages = rows.ToDictionary(r => r.Order.Id, r => r.Stage);
         var names = await AccountNamesAsync(orders.Select(o => o.AccountId), cancellationToken);
         var warning = TimeSpan.FromHours(await db.ChannelOrderSettings.AsNoTracking().Select(x => (int?)x.DeadlineWarningHours).FirstOrDefaultAsync(cancellationToken)
             ?? ChannelOrderSettings.DefaultDeadlineWarningHours);
@@ -83,8 +98,9 @@ public sealed class ChannelOrderService(IMarketplacesDb db, ConnectorResolver co
         var items = orders.Select(o => new ChannelOrderListItem(
             o.Id, o.AccountId, names.GetValueOrDefault(o.AccountId, "Conta"), o.Channel, connectors.NameOf(o.Channel), o.ExternalId, o.Status.ToString(), o.IsPaid, o.Total,
             o.OrderedAt, o.ImportState.ToString(), Reasons(o), o.SalesOrderId, MaskNickname(o.BuyerNickname), o.OpenPendingKinds(), o.SalesOrderPaid, CanRetry(o),
-            o.Fulfillment.ToString(), o.ShipBy, Math.Max(1, o.Members.Count), o.BuyerAddressCity, o.BuyerAddressState, o.Lines.Any(l => l.IsGeneric), IsCritical(o, now, warning))).ToList();
-        return new PagedList<ChannelOrderListItem>(items, request.Page, request.PageSize, total);
+            o.Fulfillment.ToString(), o.ShipBy, Math.Max(1, o.Members.Count), o.BuyerAddressCity, o.BuyerAddressState, o.Lines.Any(l => l.IsGeneric), IsCritical(o, now, warning),
+            stages[o.Id]?.ToString(), o.InvoiceSendStatus?.ToString(), o.InvoiceSentAt)).ToList();
+        return items;
     }
 
     public async Task<Result<ChannelOrderDetail>> GetAsync(Guid id, CancellationToken cancellationToken = default)
@@ -266,7 +282,9 @@ public sealed class ChannelOrderService(IMarketplacesDb db, ConnectorResolver co
             Math.Max(1, o.Members.Count), [.. o.Members.Select(m => m.ExternalId).Order(StringComparer.Ordinal)], o.BuyerAddressCity, o.BuyerAddressState,
             o.BuyerDiffersFromRegistry, o.BuyerDocument is not null,
             [.. o.Shortages.OrderBy(s => s.Description, StringComparer.CurrentCulture).Select(s => new ChannelShortageView(s.ItemId, s.Description, s.Requested, s.Reserved, s.Missing))],
-            connectors.OrderPanelUrlOf(o.Channel, o.FetchKey()), o.GenericProductAt, o.BuyerDataPurgedAt, o.BuyerDataFiscalKept, o.BuyerDataPurgeAfter);
+            connectors.OrderPanelUrlOf(o.Channel, o.FetchKey()), o.GenericProductAt, o.BuyerDataPurgedAt, o.BuyerDataFiscalKept, o.BuyerDataPurgeAfter,
+            new ChannelOrderInvoiceView(o.InvoiceId, o.InvoiceAccessKey, o.InvoiceSendStatus?.ToString(), o.InvoiceSentAt, o.InvoiceAcceptedAt, o.InvoiceSendError,
+                connectors.ReceivesInvoice(o.Channel)));
     }
 
     private static Error NotFound() => Error.NotFound(Error.Codes.NotFound, "Pedido do canal não encontrado.");

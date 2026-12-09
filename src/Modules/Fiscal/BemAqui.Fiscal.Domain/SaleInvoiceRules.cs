@@ -18,9 +18,40 @@ public static class SaleInvoiceRules
     public const string NotPickedMessage = "Separe o pedido antes de emitir a nota.";
     public const string OrderCancelledMessage = "O pedido foi cancelado: a nota não é emitida.";
 
-    /// <summary>B5: a NF-e de venda em marketplace leva o intermediador (NT 2020.006, MKT-00p); até lá, a nota do pedido de marketplace é informada por fora.</summary>
+    /// <summary>
+    /// B5 e MKT-00p: a NF-e de venda em marketplace leva o intermediador (NT 2020.006): o CNPJ dele e a identificação do vendedor lá, dos Parâmetros da conta do
+    /// canal. Sem eles, a nota não sai por aqui.
+    /// </summary>
     public const string MarketplaceIntermediaryMessage =
-        "Pedido de marketplace: a NF-e com os dados do intermediador (NT 2020.006) ainda não sai por aqui. Use \"Nota informada por fora\" com a nota emitida pelo marketplace ou por outro emissor.";
+        "Pedido de marketplace sem o intermediador (NT 2020.006): informe o CNPJ do intermediador nos Parâmetros da conta do canal, ou use \"Nota informada por fora\".";
+
+    /// <summary>MKT-00p: CNPJ com 14 dígitos e dígito verificador e a identificação do vendedor de 2 a 60 caracteres (o que o Emissor aceita no <c>infIntermed</c>).</summary>
+    public static bool IsIntermediary(string? cnpj, string? sellerId) =>
+        cnpj is { Length: 14 } && cnpj.All(char.IsAsciiDigit) && CnpjDigitsOk(cnpj) && sellerId?.Trim() is { Length: >= 2 and <= 60 };
+
+    /// <summary>Dígitos verificadores do CNPJ numérico.</summary>
+    public static bool CnpjDigitsOk(string cnpj)
+    {
+        if (cnpj.Length != 14 || cnpj.Distinct().Count() == 1)
+        {
+            return false;
+        }
+
+        static int Digit(string s, int length)
+        {
+            int[] weights = length == 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+            var sum = 0;
+            for (var i = 0; i < length; i++)
+            {
+                sum += (s[i] - '0') * weights[i];
+            }
+
+            var rest = sum % 11;
+            return rest < 2 ? 0 : 11 - rest;
+        }
+
+        return Digit(cnpj, 12) == cnpj[12] - '0' && Digit(cnpj, 13) == cnpj[13] - '0';
+    }
 
     /// <summary>
     /// CA 28: <c>modFrete</c> pela forma de envio do pedido (nome do <c>SalesOrderShippingMethod</c>): entrega própria = transporte próprio por conta do

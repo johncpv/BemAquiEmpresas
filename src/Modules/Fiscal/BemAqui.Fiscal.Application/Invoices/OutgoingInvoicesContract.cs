@@ -111,6 +111,28 @@ public sealed class OutgoingInvoicesContract(IFiscalDb db) : IOutgoingInvoices
         return Summary(invoice, window is { } hours ? FiscalEventRules.Deadline(invoice.AuthorizedAt, hours) : null);
     }
 
+    /// <summary>MKT-00p: a nota atual de cada pedido numa consulta só (a lista de pedidos do canal); sem o prazo de cancelamento.</summary>
+    public async Task<IReadOnlyDictionary<Guid, OutgoingInvoiceSummary>> ForSalesOrdersAsync(IReadOnlyCollection<Guid> orderIds, bool includeHomologation,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(orderIds);
+        var ids = orderIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new Dictionary<Guid, OutgoingInvoiceSummary>();
+        }
+
+        var query = db.OutgoingInvoices.AsNoTracking().Where(i => i.SalesOrderId != null && ids.Contains(i.SalesOrderId.Value) && i.DiscardedAt == null);
+        if (!includeHomologation)
+        {
+            query = query.Where(i => i.Environment == FiscalEnvironment.Production && i.Status != OutgoingInvoiceStatus.Draft);
+        }
+
+        var rows = await query.ToListAsync(cancellationToken);
+        return rows.GroupBy(i => i.SalesOrderId!.Value)
+            .ToDictionary(g => g.Key, g => Summary(g.OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id).First()));
+    }
+
     /// <summary>
     /// Autorizadas, de produção e com data: as que contam como faturamento. VND-02b-2 CA 7 e 8 (A1): a nota da venda fica de fora (a receita vem do
     /// <c>ISalesRevenue</c>, sem contar duas vezes).

@@ -111,6 +111,8 @@ internal sealed class OutgoingInvoiceConfiguration : IEntityTypeConfiguration<Ou
             .HasDatabaseName("ux_outgoing_invoices_active_shipment");
         // VND-02b-2: nota da venda (pedido de venda): uma nota ativa por venda; a lista do pedido pelo id do pedido.
         b.Property(e => e.SalesOrderNumber).HasMaxLength(40);
+        b.Property(e => e.IntermediaryCnpj).HasMaxLength(14);
+        b.Property(e => e.IntermediarySellerId).HasMaxLength(OutgoingInvoice.IntermediarySellerIdMax);
         b.HasIndex(e => e.SaleId, "ux_outgoing_invoices_active_sale").IsUnique()
             .HasFilter("sale_id IS NOT NULL AND discarded_at IS NULL AND status NOT IN ('Cancelled', 'Rejected', 'Denied')")
             .HasDatabaseName("ux_outgoing_invoices_active_sale");

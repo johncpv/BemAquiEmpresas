@@ -22,7 +22,7 @@ public enum ChannelAccountStatus
 /// estoque). "Enviar preço" chega com a MKT-00h.
 /// </summary>
 [DocumentName("Conta do canal")]
-public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
+public sealed partial class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
 {
     public const string SellerIndex = "ux_channel_accounts_seller";
 

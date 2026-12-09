@@ -255,6 +255,15 @@ public sealed record ListingPage(IReadOnlyList<ListingData> Items, string? NextC
 /// <summary>O que o canal aceitou na gravação do estoque (MKT-00g2): a quantidade que ele diz ter gravado, se informar (entrada não confiável, conferida no núcleo).</summary>
 public sealed record ChannelStockWrite(decimal? Quantity);
 
+/// <summary>Resposta do canal à nota entregue (MKT-00p): aceita na hora ou ainda aguardando.</summary>
+public sealed record ChannelInvoiceReceipt(bool Accepted);
+
+/// <summary>Código do conflito "nota já enviada" (conta como aceita, MKT-00p CA 14).</summary>
+public static class ChannelInvoiceCodes
+{
+    public const string AlreadySent = "invoice_already_sent";
+}
+
 /// <summary>Códigos neutros da importação de anúncios que a base trata de forma própria.</summary>
 public static class ListingErrorCodes
 {
@@ -371,6 +380,17 @@ public interface IMarketplaceConnector
     /// </summary>
     Task<ConnectorResult<ChannelStockWrite>> SetStockAsync(ChannelCall call, string listingId, string? variationId, int quantity, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<ChannelStockWrite>.Fail(ConnectorError.Rejected("stock_not_supported", "Este canal ainda não recebe estoque.")));
+
+    // -- nota do pedido (MKT-00p)
+
+    /// <summary>
+    /// Entrega ao canal o XML da NF-e autorizada do pedido (MKT-00p CA 13), para canais com <see cref="ConnectorCapabilities.InvoiceUpload"/>. O XML chega só em memória
+    /// e nunca vai a log nem a mensagem de erro. <c>Accepted</c> quando o canal já respondeu que aceitou; "nota já enviada" é <c>ConflictError("invoice_already_sent")</c>
+    /// e conta como aceita. <c>Rejected</c> com a mensagem segura quando o canal recusa. O formato de cada canal é história própria (MKT-01f).
+    /// </summary>
+    Task<ConnectorResult<ChannelInvoiceReceipt>> SendInvoiceAsync(ChannelCall call, string orderId, ReadOnlyMemory<byte> xml, string accessKey,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<ChannelInvoiceReceipt>.Fail(ConnectorError.Rejected("invoice_not_supported", "Este canal ainda não recebe a nota.")));
 
     // -- autorização, parte 2 (MKT-00b2)
 
