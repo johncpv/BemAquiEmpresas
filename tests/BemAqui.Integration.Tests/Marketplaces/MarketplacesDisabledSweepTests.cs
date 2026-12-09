@@ -62,6 +62,8 @@ public partial class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IC
         ["aviso_de_pedido_sem_modulo"] = (s, factory, retail) => s.OrderNoticeIgnoredWithoutModuleAsync(factory, retail),
         // MKT-00l CA 1: sem o módulo, nenhuma tarifa lida, nenhum título contra o canal e o Financeiro como hoje.
         ["titulo_contra_o_canal_ausente"] = (s, factory, retail) => s.ChannelReceivableAbsentAsync(factory, retail),
+        // MKT-00n CA 1: sem o módulo, a nota não grava imposto em pedido do canal e o resultado não vira fonte do DRE nem do Painel.
+        ["resultado_do_canal_fora_do_dre_e_do_painel"] = (s, factory, retail) => s.ChannelResultAbsentAsync(factory, retail),
     };
 
     /// <summary>

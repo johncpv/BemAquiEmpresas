@@ -75,6 +75,16 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
     /// <summary>MKT-00l CA 8: centro de custo do título contra o canal (só o id; o Financeiro confere).</summary>
     public Guid? CostCenterId { get; private set; }
 
+    /// <summary>
+    /// MKT-00n CA 11 (U-5): "Imposto estimado sobre a venda (%)", informado pelo dono, aplicado à receita do pedido enquanto não há nota do sistema. Vazio = "Sem imposto:
+    /// falta a nota". Auditado com antes e depois (a conta é <c>IAuditable</c>); quem e quando ficam ao lado, para a dica "Percentual informado em {data} por {pessoa}".
+    /// </summary>
+    public decimal? EstimatedTaxPercent { get; private set; }
+
+    public DateTimeOffset? EstimatedTaxPercentAt { get; private set; }
+
+    public Guid? EstimatedTaxPercentBy { get; private set; }
+
     /// <summary>Avisos por e-mail dos eventos urgentes (MKT-00d2, U-13): ligados por padrão; a pessoa desliga cada tipo nos parâmetros.</summary>
     public bool EmailSoldWithoutStock { get; private set; } = true;
 
@@ -331,6 +341,34 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
         PayoutDaysAfterDelivery = payoutDaysAfterDelivery;
         CostCenterId = costCenterId;
         return Result.Success();
+    }
+
+    /// <summary>
+    /// "Imposto estimado sobre a venda (%)" (MKT-00n CA 11): de 0 ao teto da plataforma (<paramref name="max"/>), com até 2 casas; vazio apaga (volta a "Sem imposto:
+    /// falta a nota"). Conta desconectada não muda. Devolve <c>true</c> quando o valor mudou.
+    /// </summary>
+    public Result<bool> SetEstimatedTaxPercent(decimal? percent, decimal max, Guid? by, DateTimeOffset at)
+    {
+        if (Status == ChannelAccountStatus.Disconnected)
+        {
+            return Error.Conflict("invalid_status_transition", "Conta desconectada não tem parâmetros para editar. Situação atual: " + Status + ".");
+        }
+
+        if (percent is { } value && (value < 0m || value > max || decimal.Round(value, 2) != value))
+        {
+            var message = string.Create(System.Globalization.CultureInfo.GetCultureInfo("pt-BR"), $"Informe um percentual de 0 a {max:0.##}%, com até duas casas, ou deixe vazio.");
+            return Error.Validation(Error.Codes.Validation, message, new Dictionary<string, string[]> { ["percent"] = [message] });
+        }
+
+        if (EstimatedTaxPercent == percent)
+        {
+            return false;
+        }
+
+        EstimatedTaxPercent = percent;
+        EstimatedTaxPercentAt = at;
+        EstimatedTaxPercentBy = by;
+        return true;
     }
 
     /// <summary>
