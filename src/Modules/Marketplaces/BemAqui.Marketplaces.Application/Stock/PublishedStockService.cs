@@ -514,7 +514,7 @@ public sealed class PublishedStockService(
 
     /// <summary>
     /// Desvincular ou anúncio removido (revisão, achado 5): o estado do vínculo vira <c>Skipped</c> por "Sem vínculo", com alvo nulo, para nenhum envio usar um alvo
-    /// velho. Não grava: quem chama salva junto com a mudança do vínculo.
+    /// velho. Grava direto no banco (sem rastrear o estado: o vínculo pode estar sendo removido no mesmo contexto); chame depois de salvar o vínculo.
     /// </summary>
     public static async Task ForgetLinksAsync(IMarketplacesDb db, IReadOnlyCollection<Guid> linkIds, DateTimeOffset at, CancellationToken cancellationToken = default)
     {
@@ -525,10 +525,11 @@ public sealed class PublishedStockService(
             return;
         }
 
-        foreach (var state in await db.PublishedStates.Where(s => linkIds.Contains(s.LinkId)).ToListAsync(cancellationToken))
-        {
-            state.SetStock(null, PublishedStockStatus.Skipped, PublishedStockSkipReason.Unlinked, at);
-        }
+        await db.PublishedStates.Where(s => linkIds.Contains(s.LinkId)).ExecuteUpdateAsync(u => u
+            .SetProperty(s => s.StockTarget, (decimal?)null)
+            .SetProperty(s => s.StockStatus, PublishedStockStatus.Skipped)
+            .SetProperty(s => s.StockSkipReason, PublishedStockSkipReason.Unlinked)
+            .SetProperty(s => s.StockCalculatedAt, at), cancellationToken);
     }
 
     /// <summary>Produto reativado (revisão, achado 5): recalcula as contas dos vínculos, para o alvo não ficar em zero.</summary>
