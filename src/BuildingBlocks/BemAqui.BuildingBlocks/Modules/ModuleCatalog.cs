@@ -45,6 +45,9 @@ public static class StandardActions
 
 public sealed record ModuleAction(string Code, string Label, string Description);
 
+/// <summary>Grupo sugerido pelo sistema (não criado sozinho): chave, nome, descrição e as permissões <c>modulo.acao</c> do catálogo.</summary>
+public sealed record SuggestedGroup(string Key, string Name, string Description, IReadOnlyList<string> Permissions);
+
 /// <summary>Um módulo do catálogo: o que o super admin libera, o grupo habilita e a ação marca.</summary>
 public sealed record ModuleDefinition(
     string Code,
@@ -229,6 +232,17 @@ public static partial class ModuleCatalog
     /// única; <c>*.approve</c> e <c>TwoFactorActions</c> somam-se a ela onde a regra pede.
     /// </summary>
     public static IReadOnlyList<string> ReservedActions { get; } = ["finance.pay", "hr.view_sensitive", "hr.view_health", "identity.edit", "settings.edit", "marketplaces.view_buyer_data"];
+
+    /// <summary>
+    /// Grupos que o sistema <b>sugere</b> e não cria sozinho (MKT-00o CA 2, U-3): a tela leva a Usuários e acessos com o grupo preenchido, e quem cria precisa ter
+    /// as ações (ninguém concede o que não tem, ADR 0008). "Expedição": separa e despacha os pedidos dos canais, imprime a etiqueta e corrige o endereço de
+    /// entrega, sem <c>marketplaces.view_buyer_data</c> (o documento do comprador segue mascarado).
+    /// </summary>
+    public static IReadOnlyList<SuggestedGroup> SuggestedGroups { get; } =
+    [
+        new("expedicao", "Expedição", "Separa e despacha os pedidos dos canais de venda: imprime a etiqueta e corrige o endereço de entrega, sem ver o documento do comprador.",
+            ["marketplaces.view", "marketplaces.ship", "sales.view", "sales.edit", "inventory.view"]),
+    ];
 
     /// <summary>Módulos que um plano novo recebe: todos, menos os de exceção manual (<see cref="ModuleDefinition.ManualOnly"/>, S-10).</summary>
     public static IEnumerable<ModuleDefinition> PlanEligible => All.Where(m => !m.ManualOnly);

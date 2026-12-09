@@ -211,6 +211,62 @@ public sealed class ChannelOrder : Entity, IAuditable, IConcurrencyVersioned
 
     public DateTimeOffset? GenericProductAt { get; private set; }
 
+    /// <summary>
+    /// MKT-00o CA 7: dia a partir do qual o dado do comprador é eliminado (data do fato + prazo da empresa). Nulo enquanto o pedido não terminou, ou com ocorrência
+    /// aberta (o prazo recomeça quando ela fecha). Fica gravado depois da eliminação, como registro.
+    /// </summary>
+    public DateOnly? BuyerDataPurgeAfter { get; private set; }
+
+    /// <summary>MKT-00o CA 8: quando o dado do comprador foi eliminado (o pedido continua, com número, valores, tarifas e resultado).</summary>
+    public DateTimeOffset? BuyerDataPurgedAt { get; private set; }
+
+    /// <summary>MKT-00o CA 7: pedido com nota; saíram só o apelido, o id no canal e a entrega. Nome, documento e endereço fiscal seguem a guarda fiscal.</summary>
+    public bool BuyerDataFiscalKept { get; private set; }
+
+    /// <summary>O dado do comprador ainda pode ser gravado pela reconsulta (nem anonimizado a pedido do titular, nem eliminado pelo prazo).</summary>
+    public bool BuyerDataOpen => BuyerAnonymizedAt is null && BuyerDataPurgedAt is null;
+
+    /// <summary>CA 7: marca o dia da eliminação (nulo suspende: ocorrência aberta). Eliminado não muda mais.</summary>
+    public bool ScheduleBuyerDataPurge(DateOnly? after)
+    {
+        if (BuyerDataPurgedAt is not null || BuyerDataPurgeAfter == after)
+        {
+            return false;
+        }
+
+        BuyerDataPurgeAfter = after;
+        return true;
+    }
+
+    /// <summary>
+    /// CA 8 e 7: anula o apelido e o id do comprador no canal e, sem nota (<paramref name="keepFiscal"/> falso), o nome, o documento e o endereço fiscal; cidade,
+    /// UF e IBGE ficam (relatório e frete). Idempotente: a segunda chamada não muda nada.
+    /// </summary>
+    public bool PurgeBuyerData(bool keepFiscal, DateTimeOffset at)
+    {
+        if (BuyerDataPurgedAt is not null)
+        {
+            return false;
+        }
+
+        BuyerNickname = null;
+        BuyerExternalId = null;
+        if (!keepFiscal)
+        {
+            BuyerName = null;
+            BuyerDocument = null;
+            BuyerAddressZip = null;
+            BuyerAddressStreet = null;
+            BuyerAddressNumber = null;
+            BuyerAddressComplement = null;
+            BuyerAddressDistrict = null;
+        }
+
+        BuyerDataFiscalKept = keepFiscal;
+        BuyerDataPurgedAt = at;
+        return true;
+    }
+
     public void AnonymizeBuyer(string marker, DateTimeOffset? at = null)
     {
         BuyerNickname = marker.Length > NicknameMax ? marker[..NicknameMax] : marker;
@@ -233,7 +289,7 @@ public sealed class ChannelOrder : Entity, IAuditable, IConcurrencyVersioned
     /// <summary>Grava o dado fiscal do comprador no pedido ("Completar o cadastro do comprador" também grava aqui). Anonimizado, nada é gravado de novo.</summary>
     public void SetBuyerFiscal(ChannelBuyerSnapshot? buyer)
     {
-        if (buyer is null || BuyerAnonymizedAt is not null)
+        if (buyer is null || !BuyerDataOpen)
         {
             return;
         }
@@ -495,8 +551,9 @@ public sealed class ChannelOrder : Entity, IAuditable, IConcurrencyVersioned
     {
         Status = snapshot.Status;
         Fulfillment = snapshot.Fulfillment;
-        BuyerExternalId = BuyerAnonymizedAt is null ? snapshot.BuyerExternalId : BuyerExternalId;
-        BuyerNickname = BuyerAnonymizedAt is null ? snapshot.BuyerNickname : BuyerNickname;
+        // MKT-00o: anonimizado ou eliminado pelo prazo, a reconsulta não grava o comprador de novo.
+        BuyerExternalId = BuyerDataOpen ? snapshot.BuyerExternalId : BuyerExternalId;
+        BuyerNickname = BuyerDataOpen ? snapshot.BuyerNickname : BuyerNickname;
         SetBuyerFiscal(snapshot.Buyer);
         ItemsTotal = snapshot.ItemsTotal;
         ShippingAmount = snapshot.ShippingAmount;

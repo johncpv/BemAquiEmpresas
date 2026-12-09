@@ -10,6 +10,9 @@ public sealed class PartiesContract(IPartiesDb db, PartyAddressIbge ibge) : IPar
 {
     public const string BackofficeOnlyCode = "field_change_requires_backoffice";
 
+    /// <summary>MKT-00o: comprador criado pelo módulo de canais (o terceiro do próprio canal, uma empresa, não conta).</summary>
+    public static bool ChannelBuyerOf(string? origin, string? originExternalId) => origin == ChannelBuyerLabels.Origin && originExternalId != ChannelBuyerLabels.ChannelPartyKey;
+
     public Task<int> FillIbgeCodesAsync(Guid id, CancellationToken cancellationToken = default) => ibge.FillPartyAsync(id, cancellationToken);
 
     public async Task<IReadOnlyList<PartySummary>> FindByPhoneAsync(string phone, CancellationToken cancellationToken = default)
@@ -21,7 +24,7 @@ public sealed class PartiesContract(IPartiesDb db, PartyAddressIbge ibge) : IPar
         }
 
         return await db.Parties.AsNoTracking().Where(p => p.IsActive && (p.Phone == digits || p.Contacts.Any(c => c.Phone == digits))).OrderBy(p => p.SearchText).Take(10)
-            .Select(p => new PartySummary(p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.Roles.Select(r => r.Role).ToList(), p.IsActive, false, p.DefaultPaymentTermId, p.CreatedAt))
+            .Select(p => new PartySummary(p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.Roles.Select(r => r.Role).ToList(), p.IsActive, false, p.DefaultPaymentTermId, p.CreatedAt, ChannelBuyerOf(p.Origin, p.OriginExternalId)))
             .ToListAsync(cancellationToken);
     }
 
@@ -115,7 +118,7 @@ public sealed class PartiesContract(IPartiesDb db, PartyAddressIbge ibge) : IPar
 
     public async Task<PartySummary?> FindAsync(Guid id, CancellationToken cancellationToken = default) =>
         await db.Parties.IgnoreQueryFilters().AsNoTracking().Where(p => p.Id == id)
-            .Select(p => new PartySummary(p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.Roles.Select(r => r.Role).ToList(), p.IsActive, p.IsDeleted, p.DefaultPaymentTermId, p.CreatedAt))
+            .Select(p => new PartySummary(p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.Roles.Select(r => r.Role).ToList(), p.IsActive, p.IsDeleted, p.DefaultPaymentTermId, p.CreatedAt, ChannelBuyerOf(p.Origin, p.OriginExternalId)))
             .FirstOrDefaultAsync(cancellationToken);
 
     public async Task<IReadOnlyList<PartySummary>> FindManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default)
@@ -127,7 +130,7 @@ public sealed class PartiesContract(IPartiesDb db, PartyAddressIbge ibge) : IPar
         }
 
         return await db.Parties.IgnoreQueryFilters().AsNoTracking().Where(p => ids.Contains(p.Id))
-            .Select(p => new PartySummary(p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.Roles.Select(r => r.Role).ToList(), p.IsActive, p.IsDeleted, p.DefaultPaymentTermId, p.CreatedAt))
+            .Select(p => new PartySummary(p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.Roles.Select(r => r.Role).ToList(), p.IsActive, p.IsDeleted, p.DefaultPaymentTermId, p.CreatedAt, ChannelBuyerOf(p.Origin, p.OriginExternalId)))
             .ToListAsync(cancellationToken);
     }
 
@@ -146,13 +149,13 @@ public sealed class PartiesContract(IPartiesDb db, PartyAddressIbge ibge) : IPar
         }
 
         return await parties.OrderBy(p => p.SearchText).Take(Math.Clamp(limit, 1, 100))
-            .Select(p => new PartySummary(p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.Roles.Select(x => x.Role).ToList(), p.IsActive, false, p.DefaultPaymentTermId, p.CreatedAt))
+            .Select(p => new PartySummary(p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.Roles.Select(x => x.Role).ToList(), p.IsActive, false, p.DefaultPaymentTermId, p.CreatedAt, ChannelBuyerOf(p.Origin, p.OriginExternalId)))
             .ToListAsync(cancellationToken);
     }
 
     public async Task<PartySummary?> FindBySeedKeyAsync(string seedKey, CancellationToken cancellationToken = default) =>
         await db.Parties.AsNoTracking().Where(p => p.SeedKey == seedKey)
-            .Select(p => new PartySummary(p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.Roles.Select(r => r.Role).ToList(), p.IsActive, false, p.DefaultPaymentTermId, p.CreatedAt))
+            .Select(p => new PartySummary(p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.Roles.Select(r => r.Role).ToList(), p.IsActive, false, p.DefaultPaymentTermId, p.CreatedAt, ChannelBuyerOf(p.Origin, p.OriginExternalId)))
             .FirstOrDefaultAsync(cancellationToken);
 
     public async Task<PartySummary?> FindByDocumentAsync(string document, CancellationToken cancellationToken = default)
@@ -164,7 +167,7 @@ public sealed class PartiesContract(IPartiesDb db, PartyAddressIbge ibge) : IPar
         }
 
         return await db.Parties.AsNoTracking().Where(p => p.Document == doc).OrderByDescending(p => p.IsActive)
-            .Select(p => new PartySummary(p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.Roles.Select(r => r.Role).ToList(), p.IsActive, false, p.DefaultPaymentTermId, p.CreatedAt))
+            .Select(p => new PartySummary(p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.Roles.Select(r => r.Role).ToList(), p.IsActive, false, p.DefaultPaymentTermId, p.CreatedAt, ChannelBuyerOf(p.Origin, p.OriginExternalId)))
             .FirstOrDefaultAsync(cancellationToken);
     }
 

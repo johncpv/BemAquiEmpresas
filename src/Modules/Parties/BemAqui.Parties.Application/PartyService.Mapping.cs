@@ -67,5 +67,6 @@ public sealed partial class PartyService
         AnonymizedAt: p.AnonymizedAt,
         AnonymizationRequest: p.AnonymizationRequest,
         EmailSetByApp: p.EmailSetByApp,
-        PhoneSetByApp: p.PhoneSetByApp);
+        PhoneSetByApp: p.PhoneSetByApp,
+        Origin: p.Origin);
 }

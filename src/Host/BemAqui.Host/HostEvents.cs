@@ -133,6 +133,7 @@ public static class HostEvents
             .AddEvent<BemAqui.Configurator.Contracts.ConfiguratorRevisionReleased>()
             // MKT-00j1 CA 4: conta de volta a "Conectada" com a importação ligada pede a varredura de pedidos.
             .AddHandler<BemAqui.Marketplaces.Contracts.ChannelAccountStatusChanged, BemAqui.Marketplaces.Application.Orders.OrdersSweepOnStatusConsumer>()
+            .AddHandler<BemAqui.BuildingBlocks.Privacy.SubjectAnonymized, BemAqui.Marketplaces.Application.Orders.BuyerDataSubjectAnonymizedConsumer>()
             .AddEvent<BemAqui.Marketplaces.Contracts.ChannelOrderImported>()
             // MKT-00j2 CA 17: pendência nova vira aviso agrupado no sino; CA 11: saldo que entra completa a reserva do "Vendido sem saldo".
             .AddHandler<BemAqui.Marketplaces.Contracts.ChannelOrderNeedsAction, BemAqui.Marketplaces.Application.Orders.ChannelOrderNeedsActionConsumer>()

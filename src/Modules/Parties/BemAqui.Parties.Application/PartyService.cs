@@ -13,7 +13,7 @@ namespace BemAqui.Parties.Application;
 public sealed partial class PartyService(
     IPartiesDb db, IEnumerable<IPartyUsageProvider> usages, BemAqui.Finance.Contracts.IPaymentTerms paymentTerms, TimeProvider clock, PartyAddressIbge ibge,
     BemAqui.BuildingBlocks.Email.IEmailSender email, BemAqui.BuildingBlocks.Security.ConnectedAppContext app, PartyLogoService logos,
-    BemAqui.BuildingBlocks.Tenancy.ITenantContext tenant)
+    BemAqui.BuildingBlocks.Tenancy.ITenantContext tenant, BemAqui.BuildingBlocks.Authorization.IPermissionChecker permissions)
 {
     /// <summary>
     /// P7b (INT-12a CA 9): na empresa de teste, pessoa física só com CPF da lista de documentos de teste do guia — tela, importação e API. Único controle técnico
@@ -43,10 +43,10 @@ public sealed partial class PartyService(
         }
 
         var found = await db.Parties.IgnoreQueryFilters().AsNoTracking().Where(p => p.Document == doc).OrderBy(p => p.IsDeleted)
-            .Select(p => new { p.Id, p.LegalName, p.IsDeleted, Roles = p.Roles.Select(r => r.Role).ToList() }).FirstOrDefaultAsync(cancellationToken);
+            .Select(p => new { p.Id, p.LegalName, p.IsDeleted, Roles = p.Roles.Select(r => r.Role).ToList(), p.Origin, p.OriginExternalId }).FirstOrDefaultAsync(cancellationToken);
         return found is null
             ? new DocumentCheck(true, false, null, null, false, [])
-            : new DocumentCheck(true, true, found.Id, found.LegalName, found.IsDeleted, found.Roles);
+            : new DocumentCheck(true, true, found.Id, await ShownNameAsync(found.LegalName, found.Origin, found.OriginExternalId, cancellationToken), found.IsDeleted, found.Roles);
     }
 
     public async Task<Result<PartyDetail>> GetAsync(Guid id, CancellationToken cancellationToken = default)
@@ -59,7 +59,9 @@ public sealed partial class PartyService(
 
         // CAD-07 CA 1: o logo atual (id só quando limpo; pendente enquanto o antivírus não libera).
         var logo = party.LogoAttachmentId is { } logoId ? (await logos.StatusAsync([(party.Id, logoId)], cancellationToken))[party.Id] : null;
-        return ToDetail(party) with { DefaultPaymentTerm = await TermRefAsync(party.DefaultPaymentTermId, cancellationToken), Logo = logo };
+        var detail = ToDetail(party) with { DefaultPaymentTerm = await TermRefAsync(party.DefaultPaymentTermId, cancellationToken), Logo = logo };
+        // MKT-00o CA 3: o comprador criado pelo módulo de canais sai mascarado da API para quem não tem marketplaces.view_buyer_data.
+        return await MasksBuyerAsync(party.Origin, party.OriginExternalId, cancellationToken) ? MaskBuyer(detail) : detail;
     }
 
     public async Task<Result<PartyDetail>> CreateAsync(CreatePartyRequest request, CancellationToken cancellationToken = default)
@@ -117,6 +119,12 @@ public sealed partial class PartyService(
         if (party.AnonymizedAt is not null)
         {
             return Anonymized();
+        }
+
+        // MKT-00o: quem recebe o comprador mascarado não grava por cima dele (a tela devolveria a máscara como valor).
+        if (await MasksBuyerAsync(party.Origin, party.OriginExternalId, cancellationToken))
+        {
+            return Protected();
         }
 
         var invalid = PartyValidation.Party(request.Kind, request.Document, request.LegalName, request.TradeName, request.Roles, request.StateRegistration, request.MunicipalRegistration, request.Email, request.Phone, request.Notes)
@@ -196,17 +204,18 @@ public sealed partial class PartyService(
     private async Task<Error?> DuplicateAsync(string document, Guid? except, CancellationToken cancellationToken)
     {
         var other = await db.Parties.IgnoreQueryFilters().AsNoTracking().Where(p => p.Document == document && p.Id != except).OrderBy(p => p.IsDeleted)
-            .Select(p => new { p.Id, p.LegalName, p.IsDeleted, p.Kind }).FirstOrDefaultAsync(cancellationToken);
+            .Select(p => new { p.Id, p.LegalName, p.IsDeleted, p.Kind, p.Origin, p.OriginExternalId }).FirstOrDefaultAsync(cancellationToken);
         if (other is null)
         {
             return null;
         }
 
         var label = other.Kind == PartyKind.PF ? "CPF" : "CNPJ";
-        var data = new Dictionary<string, object?> { ["existingId"] = other.Id, ["existingName"] = other.LegalName };
+        var name = await ShownNameAsync(other.LegalName, other.Origin, other.OriginExternalId, cancellationToken);
+        var data = new Dictionary<string, object?> { ["existingId"] = other.Id, ["existingName"] = name };
         return other.IsDeleted
             ? Error.Conflict(DeletedCode, $"Este {label} pertence a um cadastro excluído. Restaure o cadastro.") with { Data = data }
-            : Error.Conflict(ExistsCode, $"Este {label} já está cadastrado como {other.LegalName}.") with { Data = data };
+            : Error.Conflict(ExistsCode, $"Este {label} já está cadastrado como {name}.") with { Data = data };
     }
 
     private IQueryable<Party> Load(Guid id) =>

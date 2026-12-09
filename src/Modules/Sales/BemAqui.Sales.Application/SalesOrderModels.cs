@@ -158,7 +158,8 @@ public sealed record SalesOrderDetail(
     SalesOrderInvoiceView? Invoice = null,
     SalesOrderExternalView? External = null,
     SalesOrderDeliveryView? Delivery = null,
-    decimal ShippingAmount = 0);
+    decimal ShippingAmount = 0,
+    bool CustomerProtected = false);
 
 /// <summary>Faixa da aba Nota (VND-02b-2): em processamento, rejeitada (M6), denegada, cancelada depois do envio (M5) ou autorizada de pedido cancelado (CA 14).</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<SalesOrderInvoiceBand>))]

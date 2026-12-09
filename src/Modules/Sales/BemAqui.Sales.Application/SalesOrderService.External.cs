@@ -784,6 +784,84 @@ public sealed partial class SalesOrderService
         public ValueTask DisposeAsync() => _owned?.DisposeAsync() ?? ValueTask.CompletedTask;
     }
 
+    /// <summary>
+    /// MKT-00o CA 5: a entrega gravada do pedido pago fora (chave, fonte e conta, como no <see cref="UpdateDeliveryExternalAsync"/>). Só leitura: a máscara e o
+    /// registro da leitura são de quem chama. <c>CanChange</c> repete as recusas da correção (enviado, entregue, cancelado ou fora do prazo do canal).
+    /// </summary>
+    public async Task<Result<ExternallyPaidDelivery>> GetDeliveryExternalAsync(SalesOrderOrigin origin, string externalKey, string externalSource, Guid? externalAccountRef,
+        CancellationToken cancellationToken = default)
+    {
+        var key = externalKey?.Trim();
+        var source = Plain(externalSource, ExternalSourceMax);
+        if (string.IsNullOrEmpty(key) || key.Length > ExternalKeyMax || source is null)
+        {
+            return NotFound();
+        }
+
+        var order = await db.SalesOrders.AsNoTracking()
+            .FirstOrDefaultAsync(o => o.Origin == origin && o.SourceAppId == null && o.ExternalId == key && o.ExternalSource == source && o.ExternalAccountRef == externalAccountRef,
+                cancellationToken);
+        if (order is null)
+        {
+            return NotFound();
+        }
+
+        var now = clock.GetUtcNow();
+        var canChange = order.Status is not (SalesOrderStatus.Shipped or SalesOrderStatus.Delivered or SalesOrderStatus.Cancelled)
+            && !(order.WithoutStockMovement && order.PaidAt is { } paidAt && paidAt.AddDays(ChannelDeliveryUpdateDays) < now);
+        var shipTo = order.HasShipTo
+            ? new ExternallyPaidShipTo(order.ShipToName, order.ShipToZip, order.ShipToStreet, order.ShipToNumber, order.ShipToComplement, order.ShipToDistrict, order.ShipToCity,
+                order.ShipToIbge, order.ShipToState, order.ShipToNotes)
+            : null;
+        return new ExternallyPaidDelivery(shipTo, order.ShipBy, order.ShippingMethod, order.Status, canChange);
+    }
+
+    /// <summary>
+    /// MKT-00o CA 8: apaga o endereço de entrega dos pedidos pagos fora (ficam cidade e UF). A auditoria grava os valores mascarados (<c>[PersonalData]</c>) e a
+    /// linha do tempo não muda (nenhum dado pessoal nela). Situação, valores, nota, título e estoque ficam como estão.
+    /// </summary>
+    public async Task<int> PurgeDeliveryDataExternalAsync(IReadOnlyCollection<Guid> orderIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(orderIds);
+        if (orderIds.Count == 0)
+        {
+            return 0;
+        }
+
+        var ids = orderIds.Distinct().ToList();
+        var orders = await db.SalesOrders.Where(o => ids.Contains(o.Id) && o.ExternalSource != null
+            && (o.ShipToName != null || o.ShipToZip != null || o.ShipToStreet != null || o.ShipToNumber != null || o.ShipToComplement != null || o.ShipToDistrict != null
+                || o.ShipToNotes != null || o.ShipToIbge != null)).ToListAsync(cancellationToken);
+        foreach (var order in orders)
+        {
+            order.ClearShipToAddress();
+        }
+
+        if (orders.Count > 0)
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        return orders.Count;
+    }
+
+    /// <summary>MKT-00o CA 9: clientes com pedido de outra origem ou com venda que não veio de pedido da origem dada (venda do caixa, por exemplo).</summary>
+    public async Task<IReadOnlySet<Guid>> CustomersWithOtherSalesAsync(IReadOnlyCollection<Guid> customerIds, SalesOrderOrigin origin, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(customerIds);
+        if (customerIds.Count == 0)
+        {
+            return new HashSet<Guid>();
+        }
+
+        var ids = customerIds.Distinct().ToList();
+        var byOrder = await db.SalesOrders.AsNoTracking().Where(o => ids.Contains(o.CustomerId) && o.Origin != origin).Select(o => o.CustomerId).Distinct().ToListAsync(cancellationToken);
+        var bySale = await db.Sales.AsNoTracking()
+            .Where(s => s.CustomerId != null && ids.Contains(s.CustomerId.Value) && !db.SalesOrders.Any(o => o.SaleId == s.Id && o.Origin == origin))
+            .Select(s => s.CustomerId!.Value).Distinct().ToListAsync(cancellationToken);
+        return byOrder.Concat(bySale).ToHashSet();
+    }
+
     [GeneratedRegex("<[^>]*>", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
     private static partial Regex MarkupPattern();
 }

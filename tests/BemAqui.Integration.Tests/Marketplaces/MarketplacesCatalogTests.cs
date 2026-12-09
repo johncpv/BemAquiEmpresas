@@ -52,6 +52,16 @@ public class MarketplacesCatalogTests
         PinProfile.IsSensitive("marketplaces.ship").Should().BeFalse();
     }
 
+    /// <summary>MKT-00o CA 2: o seed sugere o grupo Expedição, com ship e o que a fila de separação pede, sem o dado do comprador; tudo do catálogo.</summary>
+    [Fact]
+    public void Grupo_Expedicao_sugerido_sem_o_dado_do_comprador()
+    {
+        var group = ModuleCatalog.SuggestedGroups.Single(g => g.Key == "expedicao");
+        group.Name.Should().Be("Expedição");
+        group.Permissions.Should().Contain(["marketplaces.view", "marketplaces.ship"]).And.NotContain("marketplaces.view_buyer_data");
+        group.Permissions.Should().OnlyContain(p => ModuleCatalog.IsKnownPermission(p));
+    }
+
     /// <summary>MKT-01a CA 2 (A-11): o módulo do canal, com view e edit e nada mais, fora de perfis e planos, liberado só por exceção manual.</summary>
     [Fact]
     public void Modulo_do_Mercado_Livre_so_com_view_e_edit_fora_de_perfil_e_de_plano()

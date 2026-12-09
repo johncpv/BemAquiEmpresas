@@ -21482,6 +21482,18 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("buyer_anonymized_at");
 
+                    b.Property<bool>("BuyerDataFiscalKept")
+                        .HasColumnType("boolean")
+                        .HasColumnName("buyer_data_fiscal_kept");
+
+                    b.Property<DateOnly?>("BuyerDataPurgeAfter")
+                        .HasColumnType("date")
+                        .HasColumnName("buyer_data_purge_after");
+
+                    b.Property<DateTimeOffset?>("BuyerDataPurgedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("buyer_data_purged_at");
+
                     b.Property<bool>("BuyerDiffersFromRegistry")
                         .HasColumnType("boolean")
                         .HasColumnName("buyer_differs_from_registry");
@@ -21675,6 +21687,10 @@ namespace BemAqui.Host.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_channel_orders");
+
+                    b.HasIndex("BuyerDataPurgeAfter")
+                        .HasDatabaseName("ix_channel_orders_buyer_data_purge")
+                        .HasFilter("buyer_data_purged_at IS NULL AND buyer_data_purge_after IS NOT NULL");
 
                     b.HasIndex("BuyerPartyId")
                         .HasDatabaseName("ix_channel_orders_buyer_party")
@@ -21948,6 +21964,16 @@ namespace BemAqui.Host.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<int>("BuyerDataRetentionDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(90)
+                        .HasColumnName("buyer_data_retention_days");
+
+                    b.Property<DateTimeOffset?>("BuyerDataRetentionSetAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("buyer_data_retention_set_at");
 
                     b.Property<int>("DeadlineWarningHours")
                         .HasColumnType("integer")

@@ -154,8 +154,18 @@ public sealed partial class PartyService
     }
 
     /// <summary>Cadastro anonimizado (LGPD-01b) é só leitura: 409 <c>party_anonymized</c>.</summary>
-    private async Task<Error?> AnonymizedAsync(Guid partyId, CancellationToken cancellationToken) =>
-        await db.Parties.IgnoreQueryFilters().AnyAsync(p => p.Id == partyId && p.AnonymizedAt != null, cancellationToken) ? Anonymized() : null;
+    /// <summary>Anonimizado não muda; MKT-00o: o comprador de canal mascarado para quem chama também não (endereço e contato gravariam por cima da máscara).</summary>
+    private async Task<Error?> AnonymizedAsync(Guid partyId, CancellationToken cancellationToken)
+    {
+        var party = await db.Parties.IgnoreQueryFilters().AsNoTracking().Where(p => p.Id == partyId).Select(p => new { p.AnonymizedAt, p.Origin, p.OriginExternalId })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (party is null)
+        {
+            return null;
+        }
+
+        return party.AnonymizedAt is not null ? Anonymized() : await MasksBuyerAsync(party.Origin, party.OriginExternalId, cancellationToken) ? Protected() : null;
+    }
 
     public static Error Anonymized() => Error.Conflict(AnonymizedCode, "Cadastro anonimizado a pedido do titular: não pode ser alterado.");
 

@@ -80,7 +80,10 @@ public sealed class Party : Entity, IAuditable, ISoftDeletable
     /// <summary>Canal de origem (código do canal) do comprador provisório; com <see cref="OriginExternalId"/>, único entre os preenchidos.</summary>
     public string? OriginChannel { get; private set; }
 
-    /// <summary>Id do comprador no canal: identificador opaco, mas de pessoa; sai mascarado na auditoria. A anonimização do titular fica com a MKT-00o.</summary>
+    /// <summary>
+    /// Id do comprador no canal: identificador opaco, mas de pessoa; sai mascarado na auditoria. Sai na anonimização do titular (LGPD-01b, <see cref="ReleaseOrigin"/>)
+    /// e na eliminação pelo prazo do módulo de canais (MKT-00o, <c>IChannelBuyers.MinimizeAsync</c>).
+    /// </summary>
     [PersonalData]
     public string? OriginExternalId { get; private set; }
 

@@ -8,6 +8,7 @@ using BemAqui.BuildingBlocks.Messaging;
 using BemAqui.BuildingBlocks.Notifications;
 using BemAqui.BuildingBlocks.Persistence;
 using BemAqui.BuildingBlocks.Persistence.Numbering;
+using BemAqui.BuildingBlocks.Privacy;
 using BemAqui.BuildingBlocks.Time;
 using BemAqui.Catalog.Contracts;
 using BemAqui.Finance.Contracts;
@@ -406,13 +407,14 @@ public sealed partial class SalesOrderService(
         }).ToList();
         var problems = Problems(order, lineViews, charge);
         return new SalesOrderDetail(order.Id, order.Number, order.Status, order.Origin, order.SourceAppName, order.ExternalId,
-            order.FromApp ? SalesOrderRules.AppLabel(order.Origin, order.SourceAppName) : null, order.CustomerId, PartyName(party), order.StockLocationId, location?.Name, order.SaleId,
+            order.FromApp ? SalesOrderRules.AppLabel(order.Origin, order.SourceAppName) : null, order.CustomerId, await ShownNameAsync(party, cancellationToken), order.StockLocationId, location?.Name, order.SaleId,
             order.ReceivableId, order.Subtotal, order.OrderDiscount, order.DiscountTotal, order.Total, order.HoldUntil, order.Note, order.CancelReason, order.CreatedAt, order.UpdatedAt,
             NextStepOf(order), problems, lineViews, charge,
             transitions.Select(t => new SalesOrderTimelineEntry(t.At, t.FromStatus, t.ToStatus, t.Action, ActorName(t, names), t.Reason)).ToList(), order.Version,
             PriceFloor: PriceFloorView(order, lineViews, names, Involved(transitions.Select(t => (t.Action, t.ActorId, t.At)), order.PriceFloorRequestedBy)),
             Fulfillment: Fulfillment(order, shortages, pickHold), SourceAppId: order.SourceAppId, Invoice: await InvoiceViewAsync(order, cancellationToken),
-            External: ExternalView(order), Delivery: DeliveryView(order), ShippingAmount: order.ShippingAmount);
+            External: ExternalView(order), Delivery: DeliveryView(order), ShippingAmount: order.ShippingAmount,
+            CustomerProtected: await MasksBuyerAsync(party, cancellationToken));
     }
 
     /// <summary>Lista agrupada pelo próximo passo (com a contagem de cada grupo no filtro), mais recente primeiro; até 200 pedidos.</summary>
@@ -487,7 +489,12 @@ public sealed partial class SalesOrderService(
 
         var total = await orders.CountAsync(cancellationToken);
         var rows = await orders.OrderByDescending(o => o.UpdatedAt).Take(200).ToListAsync(cancellationToken);
-        var names = (await parties.FindManyAsync(rows.Select(r => r.CustomerId).Distinct().ToList(), cancellationToken)).ToDictionary(p => p.Id, PartyName);
+        var names = new Dictionary<Guid, string>();
+        foreach (var p in await parties.FindManyAsync(rows.Select(r => r.CustomerId).Distinct().ToList(), cancellationToken))
+        {
+            names[p.Id] = await ShownNameAsync(p, cancellationToken);
+        }
+
         var now = clock.GetUtcNow();
         var items = rows.Select(o => new SalesOrderListItem(o.Id, o.Number, o.Status, o.Origin, o.SourceAppName, o.CustomerId, names.GetValueOrDefault(o.CustomerId, "Cliente"), o.Total,
             o.CreatedAt, o.UpdatedAt, o.HoldUntil, NextStepOf(o), ListProblems(o), o.HoldUntil is { } hold && hold < now.AddHours(6), StalledDays(o, now), o.ExternalSource, o.ExternalNumber,
@@ -546,8 +553,19 @@ public sealed partial class SalesOrderService(
     }
 
     /// <summary>Clientes ativos (papel Cliente) para o pedido; o documento sai mascarado.</summary>
-    public async Task<IReadOnlyList<SalesOrderCustomerOption>> CustomerOptionsAsync(string? q, CancellationToken cancellationToken = default) =>
-        (await parties.SearchAsync(q, PartyRoleKind.Customer, 20, cancellationToken)).Select(p => new SalesOrderCustomerOption(p.Id, PartyName(p), Mask(p.Document))).ToList();
+    public async Task<IReadOnlyList<SalesOrderCustomerOption>> CustomerOptionsAsync(string? q, CancellationToken cancellationToken = default)
+    {
+        var options = new List<SalesOrderCustomerOption>();
+        foreach (var p in await parties.SearchAsync(q, PartyRoleKind.Customer, 20, cancellationToken))
+        {
+            // MKT-00o CA 3: o comprador de canal mascarado também no seletor de cliente.
+            options.Add(await MasksBuyerAsync(p, cancellationToken)
+                ? new SalesOrderCustomerOption(p.Id, await ShownNameAsync(p, cancellationToken), BuyerDataMask.Document(p.Document))
+                : new SalesOrderCustomerOption(p.Id, PartyName(p), Mask(p.Document)));
+        }
+
+        return options;
+    }
 
     // ---------- apoio ----------
 
