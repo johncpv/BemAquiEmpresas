@@ -557,7 +557,7 @@ public sealed class ChannelOrderImporter(
             {
                 var list = string.Join(", ", cancelledMembers);
                 Open(order, ChannelOrderPendingKinds.CancelledInChannel,
-                    "Pedido " + list + " do carrinho cancelado no canal. O pedido de venda não foi alterado: cancele-o e lance de novo só o que ficou, ou ajuste com o cliente.",
+                    "Pedido " + list + " do carrinho cancelado no canal. O pedido de venda não foi alterado: confira com o cliente e com o canal o que ficou.",
                     null, now);
                 memberCancelAlert = "Pedido " + list + " do carrinho " + order.ExternalId + " cancelado no canal: o pedido de venda não foi alterado.";
             }

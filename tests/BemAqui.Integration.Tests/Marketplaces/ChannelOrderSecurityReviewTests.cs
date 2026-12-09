@@ -90,10 +90,14 @@ public class ChannelOrderSecurityReviewTests(TenancyFixture tenancy) : IClassFix
         seen.StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await seen.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("pending_needs_action");
 
-        // Cancelado o pedido de venda, a varredura fecha a pendência.
+        // Cancelado o pedido de venda, a varredura fecha a pendência. A tela do Vendas recusa cancelar pedido de canal (o cancelamento vem do canal, MKT-00k1):
+        // aqui a situação é gravada direto, como o fluxo do canal fará.
         var current = (await _h.SalesOrderAsync(A, Key(seller, cart)))!;
-        var cancelled = await owner.PostAsJsonAsync($"/api/v1/sales/orders/{current.Id}/cancel", new { reason = "Cancelado no canal", version = current.Version });
-        cancelled.StatusCode.Should().Be(HttpStatusCode.OK, await cancelled.Content.ReadAsStringAsync());
+        var refused = await owner.PostAsJsonAsync($"/api/v1/sales/orders/{current.Id}/cancel", new { reason = "Cancelado no canal", version = current.Version });
+        refused.StatusCode.Should().Be(HttpStatusCode.Conflict, "pedido de canal só é cancelado pelo canal");
+        await FollowUpAsync(f => f.SettleCancelledSalesAsync());
+        (await _h.MirrorAsync(A, account, cart))!.OpenPendingKinds().Should().Contain(ChannelOrderPendingKinds.CancelledInChannel, "o pedido de venda segue aberto");
+        await _h.WithDbAsync(A, db => db.SalesOrders.Where(o => o.Id == current.Id).ExecuteUpdateAsync(u => u.SetProperty(o => o.Status, BemAqui.Sales.Contracts.SalesOrderStatus.Cancelled)));
         await FollowUpAsync(f => f.SettleCancelledSalesAsync());
         (await _h.MirrorAsync(A, account, cart))!.OpenPendingKinds().Should().NotContain(ChannelOrderPendingKinds.CancelledInChannel);
     }
