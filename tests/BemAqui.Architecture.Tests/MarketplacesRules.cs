@@ -145,6 +145,19 @@ internal static partial class MarketplacesRules
             || name.EndsWith("Executor.cs", StringComparison.Ordinal) || name.Contains("Authorization", StringComparison.Ordinal) || path.Contains("/Authorization/", StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// O Resultado do canal só lê e não calcula margem de venda (MKT-00n CA 4 e 20, A-8): o serviço e as contas dele não leem linha de venda nem custo unitário, não
+    /// gravam (nada de <c>SaveChangesAsync</c>, <c>ExecuteUpdate</c> ou <c>ExecuteDelete</c>), não multiplicam custo por quantidade e não citam contrato de escrita de outro
+    /// módulo (pedido pago fora, título, estoque, preço).
+    /// </summary>
+    public static IReadOnlyList<string> ChannelResultViolations(IEnumerable<(string File, string Source)> files)
+    {
+        string[] forbidden = ["UnitCost", "SaleLines", "Quantity *", "* l.Quantity", "SaveChangesAsync", "ExecuteUpdate", "ExecuteDelete", "IExternallyPaidOrders",
+            "IChannelReceivables", "IStockMovements", "IReceivable", "IPriceList", "IPricing"];
+        return files.SelectMany(f => forbidden.Where(w => f.Source.Contains(w, StringComparison.Ordinal))
+            .Select(w => f.File + ": o Resultado do canal só lê a margem pelo contrato do Vendas e não grava (" + w + ")")).ToList();
+    }
+
     [GeneratedRegex(@"\bIMarketplaceConnector\b|\bConnectorRegistry\b")]
     private static partial Regex ConnectorUse();
 

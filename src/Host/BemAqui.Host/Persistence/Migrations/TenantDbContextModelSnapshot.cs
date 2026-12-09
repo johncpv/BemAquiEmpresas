@@ -21155,6 +21155,19 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasDefaultValue(true)
                         .HasColumnName("email_sold_without_stock");
 
+                    b.Property<decimal?>("EstimatedTaxPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("estimated_tax_percent");
+
+                    b.Property<DateTimeOffset?>("EstimatedTaxPercentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("estimated_tax_percent_at");
+
+                    b.Property<Guid?>("EstimatedTaxPercentBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("estimated_tax_percent_by");
+
                     b.Property<bool>("ImportOrdersEnabled")
                         .HasColumnType("boolean")
                         .HasColumnName("import_orders_enabled");
@@ -21588,6 +21601,20 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("status");
 
+                    b.Property<decimal?>("TaxAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("tax_amount");
+
+                    b.Property<Guid?>("TaxInvoiceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tax_invoice_id");
+
+                    b.Property<string>("TaxSource")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("tax_source");
+
                     b.Property<decimal>("Total")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
@@ -21605,6 +21632,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.HasIndex("BuyerPartyId")
                         .HasDatabaseName("ix_channel_orders_buyer_party")
                         .HasFilter("buyer_party_id IS NOT NULL");
+
+                    b.HasIndex("SaleId")
+                        .HasDatabaseName("ix_channel_orders_sale")
+                        .HasFilter("sale_id IS NOT NULL");
 
                     b.HasIndex("SalesOrderId")
                         .HasDatabaseName("ix_channel_orders_sales_order")

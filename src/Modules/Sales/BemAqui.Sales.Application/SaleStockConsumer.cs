@@ -55,7 +55,7 @@ public sealed class SaleStockConsumer(
             // MKT-00i2 (A-6): a mercadoria saiu do centro de quem vendeu: nada sai do estoque da empresa e nenhuma falta é estacionada. O custo da linha é o
             // médio do item no momento (para a margem). Revisão B8: custo médio zero (item sem entrada) não vira custo: a linha fica sem custo e a venda aparece
             // "Sem custo", nunca com margem de 100%.
-            var averages = await costs.AverageCostsAsync(demand.Select(d => d.ItemId).Distinct().ToList(), cancellationToken);
+            var averages = await costs.KnownAverageCostsAsync(demand.Select(d => d.ItemId).Distinct().ToList(), cancellationToken);
             SetLineCosts(lines, averages.Where(a => a.Value > 0).ToDictionary(a => a.Key, a => a.Value));
             sale.StockStatus = SaleStockStatus.NotRequired;
             await db.SaveChangesAsync(cancellationToken);
@@ -287,8 +287,9 @@ public sealed class SaleStockConsumer(
             }
         }
 
-        // Custo da linha (CA 8): o da baixa; sem baixa (nada em saldo), o custo médio vigente do item, que é o que a saída usaria.
-        var averages = await costs.AverageCostsAsync(split.Where(s => s.Issued == 0).Select(s => s.ItemId).ToList(), cancellationToken);
+        // Custo da linha (CA 8): o da baixa; sem baixa (nada em saldo), o custo médio vigente do item, que é o que a saída usaria. Item sem entrada com custo (MKT-00n
+        // A2): a linha fica sem custo ("Sem custo", nunca margem de 100%) até a divergência ser aplicada, que grava o custo real (StockShortfallApplied).
+        var averages = await costs.KnownAverageCostsAsync(split.Where(s => s.Issued == 0).Select(s => s.ItemId).ToList(), cancellationToken);
         var unitCosts = new Dictionary<Guid, decimal>();
         foreach (var posting in postings)
         {

@@ -63113,6 +63113,437 @@
         }
       }
     },
+    "/api/v1/marketplaces/results": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelResult",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "accountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelResultDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/results/month": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelResultMonth",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelResultMonthDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/results/accounts": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ListChannelResultAccounts",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "accountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChannelResultAccountRow"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/results/products": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ListChannelResultProducts",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "accountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "productId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "only",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelResultProductsPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/results/orders": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ListChannelResultOrders",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "accountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "productId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "only",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelResultOrdersPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/results/export": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ExportChannelResult",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "accountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "productId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "only",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/orders/{id}/result": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelOrderResult",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelOrderResultDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/estimated-tax": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelEstimatedTax",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelEstimatedTaxDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "SaveChannelEstimatedTax",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelEstimatedTaxRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelEstimatedTaxDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings/import-runs": {
       "get": {
         "tags": [
@@ -76348,6 +76779,76 @@
         },
         "additionalProperties": false
       },
+      "ChannelEstimatedTaxDto": {
+        "required": [
+          "accountId",
+          "percent",
+          "at",
+          "by",
+          "max",
+          "canEdit",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "percent": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "by": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "max": {
+            "type": "number",
+            "format": "double"
+          },
+          "canEdit": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
+      "ChannelEstimatedTaxRequest": {
+        "required": [
+          "percent",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "percent": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
+      },
       "ChannelFeeAccountRequestRow": {
         "required": [
           "kind",
@@ -77165,6 +77666,76 @@
           }
         }
       },
+      "ChannelOrderResultDto": {
+        "required": [
+          "channelOrderId",
+          "accountId",
+          "hasSale",
+          "canSeeCost",
+          "financeReleased",
+          "row",
+          "feesByKind",
+          "estimatedTaxPercent",
+          "estimatedTaxPercentAt",
+          "estimatedTaxPercentBy"
+        ],
+        "type": "object",
+        "properties": {
+          "channelOrderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "hasSale": {
+            "type": "boolean"
+          },
+          "canSeeCost": {
+            "type": "boolean"
+          },
+          "financeReleased": {
+            "type": "boolean"
+          },
+          "row": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChannelResultOrderRow"
+              }
+            ]
+          },
+          "feesByKind": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelResultFeeKind"
+            }
+          },
+          "estimatedTaxPercent": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "estimatedTaxPercentAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "estimatedTaxPercentBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ChannelOrdersPageDto": {
         "required": [
           "items",
@@ -77191,6 +77762,704 @@
           "total": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "ChannelResultAccountRow": {
+        "required": [
+          "accountId",
+          "channel",
+          "channelName",
+          "name",
+          "totals",
+          "previous"
+        ],
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "channelName": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ChannelResultTotals"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/ChannelResultTotals"
+          }
+        }
+      },
+      "ChannelResultAlert": {
+        "required": [
+          "code",
+          "text",
+          "view",
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "view": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "ChannelResultDto": {
+        "required": [
+          "from",
+          "to",
+          "accountId",
+          "canSeeCost",
+          "financeReleased",
+          "totals",
+          "previous",
+          "feesByKind",
+          "weeks",
+          "alerts",
+          "accounts",
+          "alertLeftoverPercent"
+        ],
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "accountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "canSeeCost": {
+            "type": "boolean"
+          },
+          "financeReleased": {
+            "type": "boolean"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ChannelResultTotals"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/ChannelResultTotals"
+          },
+          "feesByKind": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelResultFeeKind"
+            }
+          },
+          "weeks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelResultWeek"
+            }
+          },
+          "alerts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelResultAlert"
+            }
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelResultAccountRow"
+            }
+          },
+          "alertLeftoverPercent": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "ChannelResultFeeKind": {
+        "required": [
+          "kind",
+          "label",
+          "expected",
+          "best"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "expected": {
+            "type": "number",
+            "format": "double"
+          },
+          "best": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "ChannelResultMonthDto": {
+        "required": [
+          "from",
+          "to",
+          "canSeeCost",
+          "financeReleased",
+          "accounts"
+        ],
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "canSeeCost": {
+            "type": "boolean"
+          },
+          "financeReleased": {
+            "type": "boolean"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelResultAccountRow"
+            }
+          }
+        }
+      },
+      "ChannelResultOrderRow": {
+        "required": [
+          "channelOrderId",
+          "salesOrderId",
+          "accountId",
+          "number",
+          "date",
+          "revenue",
+          "units",
+          "returns",
+          "cost",
+          "margin",
+          "feesExpected",
+          "feesFinal",
+          "tax",
+          "taxState",
+          "leftoverExpected",
+          "leftoverFinal",
+          "pctExpected",
+          "pctFinal",
+          "stage",
+          "noCost",
+          "payoutPending",
+          "feesToConfirm",
+          "returnOnly",
+          "belowMinimum",
+          "noCostProductId"
+        ],
+        "type": "object",
+        "properties": {
+          "channelOrderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "salesOrderId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "revenue": {
+            "type": "number",
+            "format": "double"
+          },
+          "units": {
+            "type": "number",
+            "format": "double"
+          },
+          "returns": {
+            "type": "number",
+            "format": "double"
+          },
+          "cost": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "margin": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "feesExpected": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "feesFinal": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "tax": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "taxState": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "leftoverExpected": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "leftoverFinal": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "pctExpected": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "pctFinal": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "noCost": {
+            "type": "boolean"
+          },
+          "payoutPending": {
+            "type": "boolean"
+          },
+          "feesToConfirm": {
+            "type": "boolean"
+          },
+          "returnOnly": {
+            "type": "boolean"
+          },
+          "belowMinimum": {
+            "type": "boolean"
+          },
+          "noCostProductId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "ChannelResultOrdersPage": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total",
+          "canSeeCost"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelResultOrderRow"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "canSeeCost": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ChannelResultProductRow": {
+        "required": [
+          "productId",
+          "name",
+          "orders",
+          "units",
+          "revenue",
+          "cost",
+          "feesExpected",
+          "feesBest",
+          "tax",
+          "leftoverExpected",
+          "leftoverBest",
+          "pctExpected",
+          "pctBest",
+          "noCost",
+          "allFinal"
+        ],
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "orders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "units": {
+            "type": "number",
+            "format": "double"
+          },
+          "revenue": {
+            "type": "number",
+            "format": "double"
+          },
+          "cost": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "feesExpected": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "feesBest": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "tax": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "leftoverExpected": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "leftoverBest": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "pctExpected": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "pctBest": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "noCost": {
+            "type": "boolean"
+          },
+          "allFinal": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ChannelResultProductsPage": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total",
+          "canSeeCost"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelResultProductRow"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "canSeeCost": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ChannelResultTotals": {
+        "required": [
+          "orders",
+          "units",
+          "revenue",
+          "returns",
+          "cost",
+          "margin",
+          "feesExpected",
+          "feesBest",
+          "tax",
+          "leftoverExpected",
+          "leftoverBest",
+          "pctExpected",
+          "pctBest",
+          "confirmedPercent",
+          "allFinal",
+          "noCostOrders",
+          "estimatedTaxOrders",
+          "missingTaxOrders",
+          "payoutPendingOrders"
+        ],
+        "type": "object",
+        "properties": {
+          "orders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "units": {
+            "type": "number",
+            "format": "double"
+          },
+          "revenue": {
+            "type": "number",
+            "format": "double"
+          },
+          "returns": {
+            "type": "number",
+            "format": "double"
+          },
+          "cost": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "margin": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "feesExpected": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "feesBest": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "tax": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "leftoverExpected": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "leftoverBest": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "pctExpected": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "pctBest": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "confirmedPercent": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "allFinal": {
+            "type": "boolean"
+          },
+          "noCostOrders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "estimatedTaxOrders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missingTaxOrders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "payoutPendingOrders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "composedRevenue": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "noCostRevenue": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "feesToConfirmOrders": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "feesToConfirmRevenue": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "ChannelResultWeek": {
+        "required": [
+          "weekStart",
+          "revenue",
+          "leftoverBest"
+        ],
+        "type": "object",
+        "properties": {
+          "weekStart": {
+            "type": "string",
+            "format": "date"
+          },
+          "revenue": {
+            "type": "number",
+            "format": "double"
+          },
+          "leftoverBest": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },

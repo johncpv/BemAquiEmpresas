@@ -12,7 +12,6 @@ export const RETRY = 'Tentar de novo'
 export const REFRESH_FEES = 'Atualizar tarifas'
 export const REFRESH_QUEUED = 'Pedido das tarifas enviado ao canal'
 export const NEXT_STEP_MARGIN = 'Ver quanto sobra neste pedido'
-export const NEXT_STEP_MARGIN_SOON = 'Chega numa próxima etapa'
 export const PAYOUT_OVERDUE = 'Repasse atrasado'
 export const NO_RECEIVABLE = 'O título contra o canal nasce quando o pedido for pago no canal.'
 

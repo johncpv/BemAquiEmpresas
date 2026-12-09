@@ -5,6 +5,7 @@ import { ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { formatDateTime, formatMoney } from '@/lib/format'
 import { ChannelOrderFees } from './ChannelOrderFees'
+import { ChannelOrderResult } from './ChannelOrderResult'
 import { channelStatusLabel, importLook, PAID_IN_CHANNEL } from './orders'
 
 /**
@@ -38,6 +39,8 @@ export function ChannelOrderSummary({ salesOrderId }: { salesOrderId: string }) 
       ) : null}
       {/* MKT-00l: tarifas do canal e o título contra o canal, com carregando, vazio e erro próprios. */}
       <ChannelOrderFees channelOrderId={o.id} />
+      {/* MKT-00n: quanto sobrou neste pedido (receita − custo − tarifas − imposto). */}
+      <ChannelOrderResult channelOrderId={o.id} />
       <Link to="/app/canais/pedidos" search={{ conta: o.accountId } as never} className="text-sm font-semibold text-primary">Ver os pedidos do canal</Link>
     </section>
   )

@@ -122,6 +122,22 @@ public class MarketplacesRulesTests
         ]).Should().HaveCount(4).And.OnlyContain(v => v.Contains("Endpoints", StringComparison.Ordinal) || v.Contains("Sales", StringComparison.Ordinal));
     }
 
+    /// <summary>MKT-00n CA 4 e 20: o serviço de resultado só usa contratos de leitura e não calcula margem de venda (o consumidor do imposto e o parâmetro gravam à parte).</summary>
+    [Fact]
+    public void Resultado_do_canal_so_le_e_nao_calcula_margem_de_venda()
+    {
+        var results = Sources(Path.Combine(Root, "BemAqui.Marketplaces.Application", "Results"),
+            f => !f.EndsWith("ChannelInvoiceTaxConsumer.cs", StringComparison.Ordinal) && !f.EndsWith("ChannelEstimatedTaxService.cs", StringComparison.Ordinal)).ToList();
+        results.Should().HaveCountGreaterThanOrEqualTo(3);
+        MarketplacesRules.ChannelResultViolations(results).Should().BeEmpty();
+        MarketplacesRules.ChannelResultViolations(
+        [
+            ("A.cs", "var cost = lines.Sum(l => l.UnitCost * l.Quantity);"),
+            ("B.cs", "await db.SaveChangesAsync(ct);"),
+            ("C.cs", "class C(IExternallyPaidOrders orders) {}"),
+        ]).Should().HaveCount(4);
+    }
+
     [Fact]
     public void CI_tem_o_bloco_canais_e_o_resto_o_exclui_para_nenhum_teste_rodar_em_dois_blocos()
     {
