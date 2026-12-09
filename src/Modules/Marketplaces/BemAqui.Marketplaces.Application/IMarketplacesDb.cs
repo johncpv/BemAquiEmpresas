@@ -51,6 +51,12 @@ public interface IMarketplacesDb
     /// <summary>Reserva de segurança por produto (MKT-00g1, U-12): só unidades; vence a da conta.</summary>
     DbSet<SafetyStockOverride> SafetyStockOverrides { get; }
 
+    /// <summary>Tarifas do pedido do canal (MKT-00l): as esperadas são regravadas a cada reconsulta; as finais vêm do repasse.</summary>
+    DbSet<ChannelOrderFee> ChannelOrderFees { get; }
+
+    /// <summary>"Onde lançar cada tarifa" (MKT-00l): por conta do canal e tipo; auditada.</summary>
+    DbSet<ChannelFeeAccount> ChannelFeeAccounts { get; }
+
     /// <summary>Acesso ao banco do tenant para as escritas atômicas da fila (<c>ON CONFLICT</c>, <c>FOR UPDATE SKIP LOCKED</c>).</summary>
     DatabaseFacade Database { get; }
 

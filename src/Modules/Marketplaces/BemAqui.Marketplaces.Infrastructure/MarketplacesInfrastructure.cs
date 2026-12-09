@@ -126,6 +126,11 @@ public static class MarketplacesInfrastructure
         services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelOrderService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Orders.FetchOrderExecutor>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Orders.OrdersSweepExecutor>());
+        // MKT-00l: tarifas do pedido e título contra o canal; "Onde lançar cada tarifa".
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelOrderFeesService>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelOrderFeesQueries>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.ChannelFeeAccountService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Orders.FetchFeesExecutor>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Privacy.IPersonalDataProvider, BemAqui.Marketplaces.Application.Orders.MarketplacesPersonalDataProvider>());
         services.AddAuditableEntity<ChannelOrder>("marketplaces");
         // MKT-00g1: estoque publicado (cálculo, chaves e prévia). Nada aqui chama o canal: o envio é da MKT-00g2.
@@ -141,6 +146,8 @@ public static class MarketplacesInfrastructure
         services.TryAddScoped<BemAqui.Marketplaces.Application.Stock.PublishedStockCalculator>();
         services.TryAddScoped<BemAqui.Marketplaces.Application.Stock.PublishedStockService>();
         services.AddAuditableEntity<SafetyStockOverride>("marketplaces");
+
+        services.AddAuditableEntity<ChannelFeeAccount>("marketplaces");
         return services;
     }
 }

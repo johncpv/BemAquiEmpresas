@@ -30,6 +30,9 @@ public enum ManualEditRule
 
     /// <summary>Só a descrição muda à mão: valor, vencimento, conta, centro e projeto mudam pelo aplicativo (INT-08a CA 5).</summary>
     ByPartnerApp,
+
+    /// <summary>Valor e vencimento mudam só pelo pedido do canal (MKT-00l CA 18): a recusa responde <c>receivable_from_channel</c>.</summary>
+    ByChannel,
 }
 
 /// <summary>Filtro "Origem" da lista de títulos a receber: em quais valores a origem aparece e se fica fora da visão padrão (sem filtro, sem cliente e sem contrato).</summary>
@@ -83,6 +86,15 @@ public static class ReceivableOriginTraits
 
     public const string FromSalesOrderCode = "receivable_from_sales_order";
 
+    /// <summary>MKT-00l CA 18: o título contra o canal muda pelo pedido do canal (cancelar, valor e vencimento).</summary>
+    public const string FromChannelCode = "receivable_from_channel";
+
+    public const string FromChannelMessage = "Este título vem de um pedido do canal: ele muda pelo pedido.";
+
+    private static readonly ManualCancel FromChannel = new(ManualCancelRule.Refused, FromChannelCode, FromChannelMessage);
+
+    private static readonly OriginListFilters SalesOutOfDefaultView = new(Sales: true, Cards: false, OutOfDefaultView: true);
+
     private static readonly ManualCancel FromSales = new(ManualCancelRule.Refused, FromSalesCode, "Este recebível vem das vendas: para tirá-lo, cancele a venda.");
 
     private static readonly ManualCancel FromSalesOrder = new(ManualCancelRule.Refused, FromSalesOrderCode, "Este título é a cobrança de um pedido de venda: cancele pelo pedido.");
@@ -115,6 +127,9 @@ public static class ReceivableOriginTraits
         new(DocumentOrigin.Subscription, true, true, false, true, true, ManualCancel.Allowed, ManualEditRule.Free, true, false, false, OriginListFilters.None, "Assinatura", false),
         // INT-08a: a receita entra pelas partes do mapa; valor e vencimento mudam só pelo aplicativo.
         new(DocumentOrigin.PartnerApp, true, true, false, true, true, ManualCancel.Allowed, ManualEditRule.ByPartnerApp, false, false, false, OriginListFilters.None, "Aplicativo", false),
+        // MKT-00l CA 15: o canal não é cliente inadimplente (fora da régua, do atraso, do aviso de vencidos e da pontualidade); a receita entra pela venda (A-9),
+        // não pelo título; muda só pelo pedido do canal; aparece em "Vendas" e fica fora da visão padrão de clientes.
+        new(DocumentOrigin.MarketplaceOrder, false, false, false, false, false, FromChannel, ManualEditRule.ByChannel, false, false, false, SalesOutOfDefaultView, "Pedido do canal", false),
     ];
 
     private static readonly FrozenDictionary<DocumentOrigin, ReceivableOriginTrait> ByOrigin = All.ToFrozenDictionary(t => t.Origin);
@@ -125,6 +140,12 @@ public static class ReceivableOriginTraits
 
     /// <summary>Origens que atendem à característica, para as consultas EF (<c>lista.Contains(r.Origin)</c> vira <c>IN</c>).</summary>
     public static DocumentOrigin[] OriginsWhere(Func<ReceivableOriginTrait, bool> predicate) => All.Where(predicate).Select(t => t.Origin).ToArray();
+
+    /// <summary>
+    /// Origens que entram nos vencidos da Agenda, no "maior vencido" do resumo de recebíveis e na inadimplência do terceiro (MKT-00l, revisão M2): as que contam
+    /// como atraso, mais as baixadas por depósito (o título contra a adquirente continua como antes nesses três lugares). Fica fora o título contra o canal.
+    /// </summary>
+    public static DocumentOrigin[] OverdueInSummaries { get; } = OriginsWhere(t => t.CountsAsOverdue || t.DepositSettlesMany);
 
     /// <summary>Os nomes de origem sem linha na tabela, com a mensagem do teste exaustivo (CA 7).</summary>
     public static IReadOnlyList<string> Gaps(IEnumerable<string> originNames)

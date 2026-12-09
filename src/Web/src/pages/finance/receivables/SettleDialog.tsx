@@ -9,7 +9,7 @@ import { ConfirmDialog, type Precondition } from '@/components/ui/confirm-dialog
 import { Money } from '@/components/ui/money'
 import { useCan } from '@/pages/use-can'
 import { BILLING_SLIP_OPEN } from './billing-slips'
-import { RECEIVABLE_DICAS, toNumber, today } from './receivables'
+import { isFromChannel, RECEIVABLE_DICAS, toNumber, today } from './receivables'
 
 interface Props { receivable: ReceivableDetail; open: boolean; onOpenChange: (o: boolean) => void; onDone: (r: ReceivableDetail) => void; onReload: () => Promise<unknown> }
 
@@ -68,9 +68,14 @@ export function SettleDialog({ receivable, open, onOpenChange, onDone, onReload 
         </Field>
         <Field label="Data do recebimento" required error={fields.date}>{(p) => <DateInput {...p} value={date} onChange={setDate} />}</Field>
         <Field label="Principal" required error={fields.principal} dica={RECEIVABLE_DICAS.principal}>{(p) => <MoneyInput {...p} value={principal} onChange={setPrincipal} />}</Field>
-        <Field label="Juros" error={fields.interest} dica={RECEIVABLE_DICAS.juros}>{(p) => <MoneyInput {...p} value={interest} onChange={setInterest} />}</Field>
-        <Field label="Multa" error={fields.fine} dica={RECEIVABLE_DICAS.multa}>{(p) => <MoneyInput {...p} value={fine} onChange={setFine} />}</Field>
-        <Field label="Desconto" error={fields.discount} dica={RECEIVABLE_DICAS.desconto} warning={overLimit ? 'Desconto acima do limite de Configurações → Parâmetros.' : undefined}>{(p) => <MoneyInput {...p} value={discount} onChange={setDiscount} />}</Field>
+        {/* MKT-00l (revisão M3): no título contra o canal só o principal; o resto se acerta no repasse. */}
+        {isFromChannel(receivable) ? null : (
+          <>
+            <Field label="Juros" error={fields.interest} dica={RECEIVABLE_DICAS.juros}>{(p) => <MoneyInput {...p} value={interest} onChange={setInterest} />}</Field>
+            <Field label="Multa" error={fields.fine} dica={RECEIVABLE_DICAS.multa}>{(p) => <MoneyInput {...p} value={fine} onChange={setFine} />}</Field>
+            <Field label="Desconto" error={fields.discount} dica={RECEIVABLE_DICAS.desconto} warning={overLimit ? 'Desconto acima do limite de Configurações → Parâmetros.' : undefined}>{(p) => <MoneyInput {...p} value={discount} onChange={setDiscount} />}</Field>
+          </>
+        )}
       </div>
       {backdated ? (
         <Field label="Motivo da data retroativa" required error={fields.backdateReason} hint="Data mais antiga que o limite: o Proprietário é avisado.">

@@ -20,6 +20,7 @@ import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { AccountStatusChip } from './AccountStatusChip'
 import { ChannelAccountNotices } from './ChannelAccountNotices'
+import { ChannelFeeAccounts } from './ChannelFeeAccounts'
 import { ListingsView } from './ChannelListingsPage'
 import { NO_FILTERS } from './listings'
 import {
@@ -80,7 +81,7 @@ export function ChannelAccountPage() {
         </div>
       ) : null}
       <UrlTabs label="Seções da conta" fallback="parametros" tabs={[
-        { id: 'parametros', label: 'Parâmetros', keepMounted: true, content: <><Parameters key={`p${account.version}`} account={account} editable={editable} /><StockParameters key={`s${account.version}`} account={account} editable={editable} /><EmailNotices key={`e${account.version}`} account={account} editable={editable} /></> },
+        { id: 'parametros', label: 'Parâmetros', keepMounted: true, content: <><Parameters key={`p${account.version}`} account={account} editable={editable} /><StockParameters key={`s${account.version}`} account={account} editable={editable} /><EmailNotices key={`e${account.version}`} account={account} editable={editable} /><ChannelFeeAccounts accountId={account.id} editable={editable} /></> },
         { id: 'anuncios', label: 'Anúncios', content: <AccountListings accountId={account.id} /> },
         { id: 'avisos', label: 'Avisos', content: <ChannelAccountNotices accountId={account.id} /> },
         { id: 'historico', label: 'Histórico', content: <RecordHistory entity="ChannelAccount" id={account.id} /> },

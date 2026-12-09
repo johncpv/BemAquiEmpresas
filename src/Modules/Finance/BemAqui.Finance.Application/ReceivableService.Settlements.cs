@@ -40,6 +40,13 @@ public sealed partial class ReceivableService
             return Invalid("principal", "Informe o valor recebido de principal.");
         }
 
+        // MKT-00l (revisão M3): até a confirmação do repasse (MKT-00m2), o título contra o canal só baixa o principal; desconto, juros e multa mudariam o líquido
+        // que o repasse confere.
+        if (ReceivableOriginTraits.For(receivable.Origin).ManualEdit == ManualEditRule.ByChannel && (input.Interest != 0 || input.Fine != 0 || input.Discount != 0))
+        {
+            return ChannelProtected();
+        }
+
         if (input.Principal > receivable.Balance)
         {
             return Invalid("principal", $"O principal passa do saldo de {Money(receivable.Balance)}.");
@@ -117,6 +124,12 @@ public sealed partial class ReceivableService
         if (!receivable.IsOpen)
         {
             return NotOpen(receivable);
+        }
+
+        // MKT-00l (revisão M3): "Quitar o saldo com desconto" não vale para o título contra o canal; a diferença se acerta no repasse (MKT-00m2).
+        if (ReceivableOriginTraits.For(receivable.Origin).ManualEdit == ManualEditRule.ByChannel)
+        {
+            return ChannelProtected();
         }
 
         if (await DateErrorAsync(input.Date, input.BackdateReason, null, cancellationToken) is { } badDate)

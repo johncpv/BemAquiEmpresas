@@ -2,6 +2,7 @@ using BemAqui.Marketplaces.Application.Connectors;
 using BemAqui.Marketplaces.Application.Queue;
 using BemAqui.Marketplaces.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BemAqui.Marketplaces.Application.Orders;
 
@@ -10,7 +11,7 @@ namespace BemAqui.Marketplaces.Application.Orders;
 /// importação. Nada do corpo do aviso é usado. Com "Importar pedidos" desligada, nada é relido (CA 3). Pedido de outro vendedor vale como "não existe": nada é
 /// gravado e o recurso fica lembrado como negado. A resposta do canal é entrada não confiável: o saneamento recusa o pedido inteiro com registro (CA 19).
 /// </summary>
-public sealed class FetchOrderExecutor(ChannelOrderImporter importer, IMarketplacesDb db, IChannelHealth health) : ISyncExecutor
+public sealed class FetchOrderExecutor(ChannelOrderImporter importer, IMarketplacesDb db, IChannelHealth health, IServiceProvider services) : ISyncExecutor
 {
     public string Kind => OrderSyncKinds.Fetch;
 
@@ -63,7 +64,15 @@ public sealed class FetchOrderExecutor(ChannelOrderImporter importer, IMarketpla
             return SyncExecution.Ok;
         }
 
+        var before = await FeesTriggerAsync(account.Id, context.Key, cancellationToken);
         await importer.ImportAsync(account, snapshot!, cancellationToken);
+        var after = await FeesTriggerAsync(account.Id, context.Key, cancellationToken);
+        if (after is { ImportState: ChannelOrderImportState.Imported } && after != before)
+        {
+            // MKT-00l (fluxo 03 §14): depois da importação e a cada mudança relevante (pago, envio, cancelado), as tarifas são lidas de novo. Só o id vai na fila.
+            await services.GetRequiredService<ISyncQueue>().EnqueueAsync(new SyncEnqueueRequest(account.Id, OrderSyncKinds.Fees, context.Key, SyncRequestOrigin.System), cancellationToken);
+        }
+
         await health.ResolveAsync(account.Id, HealthKinds.OrderImportFailed, context.Key, cancellationToken);
         await health.ResolveAsync(account.Id, HealthKinds.OrderRejected, context.Key, cancellationToken);
         return SyncExecution.Ok;
@@ -91,6 +100,13 @@ public sealed class FetchOrderExecutor(ChannelOrderImporter importer, IMarketpla
 
         await health.RecordAsync(accountId, HealthKinds.OrderImportFailed, key, HealthSeverity.Critical, message, cancellationToken);
     }
+
+    /// <summary>O que, no espelho, faz as tarifas serem lidas de novo (MKT-00l): importação, situação no canal, pagamento e envio.</summary>
+    private Task<FeesTrigger?> FeesTriggerAsync(Guid accountId, string externalId, CancellationToken cancellationToken) =>
+        db.ChannelOrders.AsNoTracking().Where(o => o.AccountId == accountId && o.ExternalId == externalId)
+            .Select(o => new FeesTrigger(o.ImportState, o.Status, o.SalesOrderPaid, o.Shipment == null ? null : o.Shipment.Status)).FirstOrDefaultAsync(cancellationToken);
+
+    private sealed record FeesTrigger(ChannelOrderImportState ImportState, ChannelOrderStatus Status, bool SalesOrderPaid, string? ShipmentStatus);
 
     /// <summary>Tradução para o tipo do domínio: do comprador só seguem o id e o apelido; nome, documento e endereço ficam aqui e são descartados (CA 18).</summary>
     private static ChannelOrderRaw ToRaw(ChannelOrderData data) => new(

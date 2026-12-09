@@ -11,10 +11,19 @@ public interface IChannelBuyers
 {
     /// <summary>Id do terceiro provisório do comprador; cria na primeira vez. Grava sozinho (fora de transação de quem chama).</summary>
     Task<Result<Guid>> EnsureProvisionalAsync(string channel, string buyerExternalId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// O terceiro do canal (MKT-00l CA 8): a empresa do canal, devedora do título contra o canal. Pessoa jurídica sem documento, papel cliente, origem
+    /// <c>marketplace</c>, um por canal (único (canal, <see cref="ChannelBuyerLabels.ChannelPartyKey"/>)); cria na primeira vez com o nome do canal. Grava sozinho.
+    /// </summary>
+    Task<Result<Guid>> EnsureChannelAsync(string channel, string legalName, CancellationToken cancellationToken = default);
 }
 
 public static class ChannelBuyerLabels
 {
     public const string LegalName = "Comprador do canal";
     public const string Origin = "marketplace";
+
+    /// <summary>Id externo do terceiro do canal (o próprio canal), fora do formato dos ids de comprador (o "#" nunca passa no saneamento do id do canal).</summary>
+    public const string ChannelPartyKey = "#canal";
 }

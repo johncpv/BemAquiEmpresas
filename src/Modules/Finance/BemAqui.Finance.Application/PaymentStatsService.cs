@@ -17,6 +17,9 @@ public sealed record SettledParcel(Guid PartyId, decimal Amount, DateOnly DueDat
 public sealed class PaymentStatsService(IFinanceDb db, TimeProvider clock) : ICustomerPaymentStats
 {
     /// <summary>Origens que entram na pontualidade e no faturado (MKT-00l0): fora só a implantação.</summary>
+    /// <summary>MKT-00l (revisão M2): o título contra o canal não conta como inadimplência do terceiro.</summary>
+    private static readonly DocumentOrigin[] OverdueOrigins = ReceivableOriginTraits.OverdueInSummaries;
+
     private static readonly DocumentOrigin[] Punctual = ReceivableOriginTraits.OriginsWhere(t => t.InPunctuality);
 
     public static (decimal AvgDelay, decimal PctLate) Compute(IEnumerable<SettledParcel> parcels)
@@ -75,7 +78,7 @@ public sealed class PaymentStatsService(IFinanceDb db, TimeProvider clock) : ICu
                 {
                     g.Key,
                     Invoiced = g.Sum(r => Punctual.Contains(r.Origin) && r.IssueDate >= since ? r.Amount : 0),
-                    Overdue = g.Sum(r => (r.Status == ReceivableStatus.Open || r.Status == ReceivableStatus.PartiallyPaid) && r.DueDate < limit ? r.Amount - r.PaidAmount : 0),
+                    Overdue = g.Sum(r => (r.Status == ReceivableStatus.Open || r.Status == ReceivableStatus.PartiallyPaid) && r.DueDate < limit && OverdueOrigins.Contains(r.Origin) ? r.Amount - r.PaidAmount : 0),
                 })
                 .ToListAsync(cancellationToken))
             .ToDictionary(a => a.Key);

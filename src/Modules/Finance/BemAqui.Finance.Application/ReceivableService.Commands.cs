@@ -112,6 +112,13 @@ public sealed partial class ReceivableService
             return (await DetailsAsync([receivable], cancellationToken))[0];
         }
 
+        // MKT-00l CA 18: bruto, tarifa e líquido, conta, centro de custo e projeto do título contra o canal mudam só pelo pedido do canal (só a descrição muda aqui).
+        if (traits.ManualEdit == ManualEditRule.ByChannel
+            && (input.Amount != receivable.Amount || input.AccountId != receivable.AccountId || input.CostCenterId != receivable.CostCenterId || input.ProjectId != receivable.ProjectId))
+        {
+            return ChannelProtected();
+        }
+
         if (await ValidateAsync(receivable.PartyId, input.Description, input.AccountId, input.CostCenterId, input.ProjectId, input.Amount, cancellationToken) is { } invalid)
         {
             return invalid;
@@ -166,9 +173,9 @@ public sealed partial class ReceivableService
             return Error.Conflict("receivable_not_open", "Só o vencimento de título em aberto, sem baixa, muda.");
         }
 
-        if (!ReceivableOriginTraits.For(receivable.Origin).ManualDueDateChange)
+        if (ReceivableOriginTraits.For(receivable.Origin) is { ManualDueDateChange: false } dueTraits)
         {
-            return PartnerAppProtected();
+            return dueTraits.ManualEdit == ManualEditRule.ByChannel ? ChannelProtected() : PartnerAppProtected();
         }
 
         if (ReasonError(input.Reason) is { } missing)
@@ -345,6 +352,8 @@ public sealed partial class ReceivableService
 
     private static Error PartnerAppProtected() =>
         Error.Conflict(PartnerAppCode, "Título enviado por aplicativo: valor, vencimento, conta, centro de custo e projeto mudam só pelo aplicativo.");
+
+    private static Error ChannelProtected() => Error.Conflict(ReceivableOriginTraits.FromChannelCode, ReceivableOriginTraits.FromChannelMessage);
 
     private static Error ContractProtected(Receivable receivable) =>
         Error.Conflict("receivable_contract", $"Título do contrato {receivable.Number}: ajuste pelo contrato ou pelo aditivo.");

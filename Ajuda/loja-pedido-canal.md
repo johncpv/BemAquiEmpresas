@@ -18,9 +18,30 @@ Mostra o resumo do que veio do canal de venda para este pedido: a conta, o núme
 - O comprador aparece mascarado. Os dados pessoais do comprador não são guardados aqui.
 - **Ver os pedidos do canal** abre a lista de pedidos da conta.
 
+### Tarifas do canal
+- O bloco **Tarifas do canal** mostra o que o canal diz que vai descontar deste pedido, por tipo: a comissão, a tarifa fixa, o frete pago pelo vendedor, a antecipação, o imposto retido, as devoluções e os ajustes. Cada linha diz de onde veio ("informada pelo canal", no pedido ou no envio).
+- Embaixo ficam o total das tarifas, o **líquido esperado** (o total do pedido menos as tarifas) e a data prevista do repasse.
+- A faixa **Previsto** quer dizer que os valores ainda são os que o canal informou no pedido. Os valores finais chegam com o repasse.
+- **Tarifas a confirmar**: o canal não informou as tarifas, estava fora do ar ou mandou valores que o sistema recusou (por exemplo, em outra moeda). Enquanto isso, a tarifa conta como zero. O sistema pede de novo sozinho a cada meia hora, por até 30 dias depois do pedido, e **Atualizar tarifas** pede na hora.
+- **Data do repasse a confirmar**: o canal não informou a data do repasse e a conta do canal não tem o prazo depois da entrega. Até lá, vale a data do pagamento. Preencha **Dias para o repasse depois da entrega** na conta do canal.
+- Tarifa que o sistema não conhece entra como **Outras tarifas** e aparece na Saúde da integração.
+
+### Financeiro
+- Quando o pedido é pago no canal, o sistema grava **um título a receber contra o canal** (não contra o comprador), pelo **líquido esperado**, com o vencimento na data prevista do repasse. O título guarda o bruto, a tarifa e o líquido.
+- O título não é cobrado do comprador e não entra na régua de cobrança, no atraso, nos vencidos da Agenda nem na inadimplência: quem paga é o canal, no repasse. A receita do pedido entra no resultado uma vez só, pela venda.
+- Se as tarifas mudarem, o título passa a valer o novo líquido. Depois de uma baixa, o título não muda mais: a diferença aparece como pendência do pedido e é acertada no repasse.
+- Pedido cancelado ou devolvido no canal cancela o título, se ele não tiver baixa. Com baixa, o título fica e o pedido ganha a pendência que o repasse resolve.
+- **Repasse atrasado**: a data prevista do repasse passou e o título continua aberto.
+- Sem permissão de ver o Financeiro, o bloco mostra as tarifas e o líquido, sem o título.
+- O próximo passo é **Ver quanto sobra neste pedido**, que mostra a margem do pedido (chega numa próxima etapa).
+
 ## Perguntas frequentes
 **Por que não vejo o nome nem o endereço do comprador?** Os dados pessoais do comprador ficam no canal. Aqui aparece só o apelido mascarado.
 
 **Não vejo a aba Canal.** Ela só aparece em pedido importado de um canal de venda e para quem pode ver os Canais de venda.
+
+**O título do pedido do canal pode ser cancelado ou ter o valor mudado no Financeiro?** Não. Ele muda pelo pedido: pelas tarifas e pelo repasse. No Financeiro só a descrição muda, e a baixa aceita só o valor recebido (sem desconto, juros nem multa): a diferença se acerta no repasse.
+
+**Apareceu "Não foi possível carregar as tarifas".** Use **Tentar de novo**. O resto do pedido continua funcionando.
 
 **Apareceu "Não foi possível carregar o pedido do canal".** Tente de novo; se continuar, veja a Saúde da integração.

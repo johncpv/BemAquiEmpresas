@@ -42,3 +42,19 @@
 - **LGPD-01a** implementa o contrato com `ExportAsync`, o inventário e o `PersonalDataTests` ampliado; **LGPD-01b** o planejamento, a anonimização e o passo do runbook de restauração.
 - As stories que criam dado pessoal novo (POR-01a, WPP-01, FND-16, RH-01a a RH-02c, PAT-01a) registram o provedor ou o expurgo na própria story.
 - Os expurgos apagam dado de propósito e estão cobertos por esta ADR e pela ADR 0031 (não são migrations destrutivas).
+
+## Adendo de 08/12/2026: nome e endereço do terceiro são dado pessoal (S-7 dos Marketplaces)
+
+- Status: Aceito (08/12/2026). Decisão do PO (John) sobre a S-7 da revisão dos Marketplaces (`docs/integracoes/marketplaces/05-revisao.md`), tomada antes da MKT-00j2, que importa o comprador do canal com nome e endereço.
+- Contexto: no cadastro de terceiros, só documento, e-mail, telefone e notas eram `[PersonalData]`. O nome (`LegalName` e o nome fantasia) e o endereço (`PartyAddress`) ficavam em claro na auditoria e fora da anonimização. Com a importação de pedidos dos canais, cada comprador pessoa física vira terceiro com nome e endereço.
+
+### Decisão
+1. **Nome do terceiro** (razão social ou nome, e nome fantasia) e **endereço** (logradouro, número, complemento, bairro e CEP) passam a ser `[PersonalData]`. **Cidade, UF e código IBGE** ficam em claro: servem para relatório e frete e, sozinhos, não identificam o titular.
+2. A marcação vale para **todo terceiro**, PF e PJ, porque o atributo é do campo e não do registro. Consequência aceita: na auditoria, o nome e o endereço de uma empresa também aparecem mascarados no "antes e depois". A tela de Cadastros continua mostrando o dado a quem tem `parties.view`; mascarar na leitura para quem não tem a ação própria é regra da MKT-00o, só para terceiros de origem `marketplace`.
+3. **Exportação e anonimização** do titular PF passam a incluir o nome e o endereço (provedor do Parties, ADR 0037 §1). Na anonimização, o nome vira o marcador padrão e o endereço é apagado, mantendo cidade, UF e IBGE. Os documentos fiscais já emitidos não mudam: o XML autorizado é retido pela obrigação legal (ADR 0018).
+4. **Endereço de entrega do pedido pago fora** (MKT-00i2), confirmado pelo PO em 08/12/2026: o endereço é tratado como de pedido encerrado (elegível à anonimização) 90 dias depois do envio, 90 dias depois do pagamento no pedido enviado pelo próprio canal, e 180 dias depois do último movimento no pedido parado em pago, separado ou faturado.
+
+### Consequências
+- A **MKT-00j2** aplica a marcação no `Party` (com teste de auditoria sem nome nem endereço em claro) e grava o comprador seguindo esta regra; a **MKT-00o** usa a marcação para mascarar a leitura sem as ações próprias.
+- O `PersonalDataTests` continua conferindo que todo campo marcado pertence a um provedor registrado.
+- Nenhuma migration destrutiva: a marcação muda o mascaramento e o provedor, não o dado gravado.

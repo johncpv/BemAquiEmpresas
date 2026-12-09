@@ -50,6 +50,8 @@ internal sealed class ReceivableConfiguration : IEntityTypeConfiguration<Receiva
         // REC-01b CA 2: um título por cobrança de competência da assinatura (o origin_id é o subscription_invoices.id).
         b.HasIndex(e => e.OriginId, BemAqui.Finance.Application.SubscriptionInvoiceService.ReceivableIndex).IsUnique().HasFilter("origin = 'Subscription'")
             .HasDatabaseName(BemAqui.Finance.Application.SubscriptionInvoiceService.ReceivableIndex);
+        // MKT-00l CA 11: um título por pedido de venda na origem do canal (grava o valor; duas execuções ao mesmo tempo deixam um).
+        b.HasIndex(e => e.OriginId, ChannelReceivableWriter.OriginIndex).IsUnique().HasFilter("origin = 'MarketplaceOrder'").HasDatabaseName(ChannelReceivableWriter.OriginIndex);
         b.HasIndex(e => e.ContractId);
         b.HasIndex(e => e.ProjectId);
         b.HasIndex(e => e.BillingSlipId).HasFilter("billing_slip_id IS NOT NULL");

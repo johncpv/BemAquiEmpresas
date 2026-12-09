@@ -62204,87 +62204,17 @@
         }
       }
     },
-    "/api/v1/marketplaces/accounts/{id}/stock-preview": {
+    "/api/v1/marketplaces/orders/{id}/fees": {
       "get": {
         "tags": [
           "Canais de venda"
         ],
-        "operationId": "GetChannelStockPreview",
+        "operationId": "GetChannelOrderFees",
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "group",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "page",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          },
-          {
-            "name": "pageSize",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          },
-          {
-            "name": "stockLocationId",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "safetyStockUnits",
-            "in": "query",
-            "schema": {
-              "type": "number",
-              "format": "double"
-            }
-          },
-          {
-            "name": "productId",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "productUnits",
-            "in": "query",
-            "schema": {
-              "type": "number",
-              "format": "double"
-            }
-          },
-          {
-            "name": "removeOverride",
-            "in": "query",
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "name": "linkId",
-            "in": "query",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -62297,7 +62227,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StockPreviewDto"
+                  "$ref": "#/components/schemas/ChannelOrderFeesDto"
                 }
               }
             }
@@ -62305,53 +62235,12 @@
         }
       }
     },
-    "/api/v1/marketplaces/accounts/{id}/publish-stock": {
-      "put": {
-        "tags": [
-          "Canais de venda"
-        ],
-        "operationId": "SetChannelAccountPublishStock",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PublishStockRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ChannelAccountDetail"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/marketplaces/accounts/{id}/publish-stock/approve": {
+    "/api/v1/marketplaces/orders/{id}/fees/refresh": {
       "post": {
         "tags": [
           "Canais de venda"
         ],
-        "operationId": "ApproveChannelAccountPublishStock",
+        "operationId": "RefreshChannelOrderFees",
         "parameters": [
           {
             "name": "id",
@@ -62363,23 +62252,13 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ApprovePublishStockRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ChannelAccountDetail"
+                  "$ref": "#/components/schemas/ChannelOrderFeesRefresh"
                 }
               }
             }
@@ -62387,53 +62266,12 @@
         }
       }
     },
-    "/api/v1/marketplaces/accounts/{id}/stock-parameters": {
-      "put": {
-        "tags": [
-          "Canais de venda"
-        ],
-        "operationId": "UpdateChannelAccountStockParameters",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StockParametersRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ChannelAccountDetail"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/marketplaces/accounts/{id}/safety-stock-overrides": {
+    "/api/v1/marketplaces/accounts/{id}/fee-accounts": {
       "get": {
         "tags": [
           "Canais de venda"
         ],
-        "operationId": "ListChannelSafetyStockOverrides",
+        "operationId": "GetChannelFeeAccounts",
         "parameters": [
           {
             "name": "id",
@@ -62451,186 +62289,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SafetyOverrideDto"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/marketplaces/accounts/{id}/safety-stock-overrides/{productId}": {
-      "put": {
-        "tags": [
-          "Canais de venda"
-        ],
-        "operationId": "SetChannelSafetyStockOverride",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "productId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SafetyOverrideRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SafetyOverrideDto"
-                  }
+                  "$ref": "#/components/schemas/ChannelFeeAccountsDto"
                 }
               }
             }
           }
         }
       },
-      "delete": {
-        "tags": [
-          "Canais de venda"
-        ],
-        "operationId": "RemoveChannelSafetyStockOverride",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "productId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "previewId",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "zeroDecision",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SafetyOverrideDto"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/marketplaces/accounts/{id}/listings/{listingId}/published-stock": {
-      "get": {
-        "tags": [
-          "Canais de venda"
-        ],
-        "operationId": "GetChannelListingPublishedStock",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "listingId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/PublishedStockLineDto"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/marketplaces/accounts/{id}/links/{linkId}/publish-stock": {
       "put": {
         "tags": [
           "Canais de venda"
         ],
-        "operationId": "SetChannelLinkPublishStock",
+        "operationId": "SaveChannelFeeAccounts",
         "parameters": [
           {
             "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "linkId",
             "in": "path",
             "required": true,
             "schema": {
@@ -62643,7 +62316,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/LinkPublishStockRequest"
+                "$ref": "#/components/schemas/ChannelFeeAccountsRequest"
               }
             }
           },
@@ -62651,7 +62324,45 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelFeeAccountsDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/fee-accounts/confirm": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ConfirmChannelFeeAccounts",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelFeeAccountsDto"
+                }
+              }
+            }
           }
         }
       }
@@ -66709,33 +66420,6 @@
             "format": "date"
           }
         }
-      },
-      "ApprovePublishStockRequest": {
-        "required": [
-          "previewId",
-          "zeroDecision",
-          "version"
-        ],
-        "type": "object",
-        "properties": {
-          "previewId": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "zeroDecision": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "version": {
-            "type": "integer",
-            "format": "uint32"
-          }
-        },
-        "additionalProperties": false
       },
       "ApproverOption": {
         "required": [
@@ -75702,28 +75386,6 @@
           "pausedByEnvironment": {
             "type": "boolean",
             "default": false
-          },
-          "safetyStockUnits": {
-            "type": "number",
-            "format": "double",
-            "default": 0
-          },
-          "publishStockAwaitingApproval": {
-            "type": "boolean",
-            "default": false
-          },
-          "otherSystemUpdatesStock": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "publishStockEnabledAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
           }
         }
       },
@@ -75887,6 +75549,178 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChannelFeeAccountRequestRow": {
+        "required": [
+          "kind",
+          "ledgerAccountId"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "ledgerAccountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChannelFeeAccountRow": {
+        "required": [
+          "kind",
+          "label",
+          "ledgerAccountId",
+          "ledgerAccountName",
+          "suggestedAccountId",
+          "suggestedAccountName",
+          "confirmed",
+          "confirmedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "ledgerAccountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "ledgerAccountName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "suggestedAccountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "suggestedAccountName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "confirmed": {
+            "type": "boolean"
+          },
+          "confirmedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ChannelFeeAccountsDto": {
+        "required": [
+          "accountId",
+          "rows",
+          "allConfirmed",
+          "payoutDaysAfterDelivery",
+          "costCenterId",
+          "costCenterName",
+          "canEdit",
+          "options",
+          "costCenters"
+        ],
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelFeeAccountRow"
+            }
+          },
+          "allConfirmed": {
+            "type": "boolean"
+          },
+          "payoutDaysAfterDelivery": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "costCenterId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "costCenterName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "canEdit": {
+            "type": "boolean"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeLedgerOption"
+            }
+          },
+          "costCenters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeLedgerOption"
+            }
+          }
+        }
+      },
+      "ChannelFeeAccountsRequest": {
+        "required": [
+          "rows",
+          "payoutDaysAfterDelivery",
+          "costCenterId"
+        ],
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelFeeAccountRequestRow"
+            }
+          },
+          "payoutDaysAfterDelivery": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "costCenterId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         },
         "additionalProperties": false
@@ -76100,6 +75934,155 @@
             "items": {
               "$ref": "#/components/schemas/ChannelOrderPendingView"
             }
+          }
+        }
+      },
+      "ChannelOrderFeesDto": {
+        "required": [
+          "orderId",
+          "feesState",
+          "stage",
+          "fees",
+          "total",
+          "gross",
+          "net",
+          "expectedPayoutDate",
+          "payoutDateToConfirm",
+          "imported",
+          "paidInChannel",
+          "canRefresh",
+          "canSeeReceivable",
+          "receivable",
+          "financePendings"
+        ],
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "feesState": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "fees": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelOrderFeeView"
+            }
+          },
+          "total": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "gross": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "net": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "expectedPayoutDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "payoutDateToConfirm": {
+            "type": "boolean"
+          },
+          "imported": {
+            "type": "boolean"
+          },
+          "paidInChannel": {
+            "type": "boolean"
+          },
+          "canRefresh": {
+            "type": "boolean"
+          },
+          "canSeeReceivable": {
+            "type": "boolean"
+          },
+          "receivable": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChannelOrderReceivableView"
+              }
+            ]
+          },
+          "financePendings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelOrderPendingView"
+            }
+          }
+        }
+      },
+      "ChannelOrderFeesRefresh": {
+        "required": [
+          "orderId",
+          "queued"
+        ],
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "queued": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ChannelOrderFeeView": {
+        "required": [
+          "kind",
+          "label",
+          "amount",
+          "direction",
+          "stage",
+          "source",
+          "sourceLabel"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "direction": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "sourceLabel": {
+            "type": "string"
           }
         }
       },
@@ -76328,6 +76311,62 @@
               "string"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "ChannelOrderReceivableView": {
+        "required": [
+          "id",
+          "number",
+          "status",
+          "gross",
+          "expectedFee",
+          "net",
+          "balance",
+          "dueDate",
+          "hasSettlement",
+          "payoutOverdue"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "gross": {
+            "type": "number",
+            "format": "double"
+          },
+          "expectedFee": {
+            "type": "number",
+            "format": "double"
+          },
+          "net": {
+            "type": "number",
+            "format": "double"
+          },
+          "balance": {
+            "type": "number",
+            "format": "double"
+          },
+          "dueDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "hasSettlement": {
+            "type": "boolean"
+          },
+          "payoutOverdue": {
+            "type": "boolean"
           }
         }
       },
@@ -83337,7 +83376,8 @@
           "CardSettlement",
           "SalesOrder",
           "Subscription",
-          "PartnerApp"
+          "PartnerApp",
+          "MarketplaceOrder"
         ]
       },
       "DocumentTermsInput": {
@@ -86910,6 +86950,26 @@
           "rate": {
             "type": "number",
             "format": "double"
+          }
+        }
+      },
+      "FeeLedgerOption": {
+        "required": [
+          "id",
+          "code",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -100445,35 +100505,6 @@
           }
         }
       },
-      "LinkPublishStockRequest": {
-        "required": [
-          "enabled",
-          "version"
-        ],
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "version": {
-            "type": "integer",
-            "format": "uint32"
-          },
-          "previewId": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "zeroDecision": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        },
-        "additionalProperties": false
-      },
       "LinkSummaryDto": {
         "required": [
           "counts",
@@ -100690,16 +100721,6 @@
           "stockByOrigin": {
             "type": "boolean",
             "default": false
-          },
-          "stock": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/PublishedStockLineDto"
-              }
-            ]
           }
         }
       },
@@ -100969,16 +100990,6 @@
               },
               {
                 "$ref": "#/components/schemas/ListingLinkDto"
-              }
-            ]
-          },
-          "stock": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/PublishedStockLineDto"
               }
             ]
           }
@@ -133377,212 +133388,6 @@
           }
         }
       },
-      "PublishedStockLineDto": {
-        "required": [
-          "listingId",
-          "variationId",
-          "variation",
-          "linkId",
-          "linkVersion",
-          "productId",
-          "productCode",
-          "productName",
-          "isKit",
-          "onHand",
-          "reserved",
-          "available",
-          "safety",
-          "unitsPerSale",
-          "target",
-          "channelQuantity",
-          "channelQuantityRead",
-          "state",
-          "reason",
-          "limitingCode",
-          "limitingName",
-          "limitingAvailable",
-          "publishStock",
-          "exercised"
-        ],
-        "type": "object",
-        "properties": {
-          "listingId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "variationId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "uuid"
-          },
-          "variation": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "linkId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "uuid"
-          },
-          "linkVersion": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "uint32"
-          },
-          "productId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "uuid"
-          },
-          "productCode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "productName": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "isKit": {
-            "type": "boolean"
-          },
-          "onHand": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "reserved": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "available": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "safety": {
-            "type": "number",
-            "format": "double"
-          },
-          "unitsPerSale": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "target": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "channelQuantity": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "channelQuantityRead": {
-            "type": "boolean"
-          },
-          "state": {
-            "type": "string"
-          },
-          "reason": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "limitingCode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "limitingName": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "limitingAvailable": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "publishStock": {
-            "type": "boolean"
-          },
-          "exercised": {
-            "type": "boolean"
-          }
-        }
-      },
-      "PublishStockRequest": {
-        "required": [
-          "enabled",
-          "previewId",
-          "zeroDecision",
-          "otherSystem",
-          "understood",
-          "version"
-        ],
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "previewId": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "zeroDecision": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "otherSystem": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "understood": {
-            "type": "boolean"
-          },
-          "version": {
-            "type": "integer",
-            "format": "uint32"
-          }
-        },
-        "additionalProperties": false
-      },
       "PurchaseDecision": {
         "enum": [
           "Submitted",
@@ -146979,60 +146784,6 @@
           }
         }
       },
-      "SafetyOverrideDto": {
-        "required": [
-          "productId",
-          "productCode",
-          "productName",
-          "units"
-        ],
-        "type": "object",
-        "properties": {
-          "productId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "productCode": {
-            "type": "string"
-          },
-          "productName": {
-            "type": "string"
-          },
-          "units": {
-            "type": "number",
-            "format": "double"
-          }
-        }
-      },
-      "SafetyOverrideRequest": {
-        "required": [
-          "units",
-          "previewId"
-        ],
-        "type": "object",
-        "properties": {
-          "units": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "previewId": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "zeroDecision": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        },
-        "additionalProperties": false
-      },
       "SalaryChangeInput": {
         "required": [
           "newSalary",
@@ -157249,233 +157000,6 @@
           "version": {
             "type": "integer",
             "format": "uint32"
-          }
-        }
-      },
-      "StockParametersRequest": {
-        "required": [
-          "stockLocationId",
-          "safetyStockUnits",
-          "previewId",
-          "version"
-        ],
-        "type": "object",
-        "properties": {
-          "stockLocationId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "uuid"
-          },
-          "safetyStockUnits": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "previewId": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "version": {
-            "type": "integer",
-            "format": "uint32"
-          },
-          "zeroDecision": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        },
-        "additionalProperties": false
-      },
-      "StockPreviewDto": {
-        "required": [
-          "previewId",
-          "readAt",
-          "groups",
-          "group",
-          "items",
-          "page",
-          "pageSize",
-          "total",
-          "toSend",
-          "batchLimit",
-          "needsApproval",
-          "changed"
-        ],
-        "type": "object",
-        "properties": {
-          "previewId": {
-            "type": "string"
-          },
-          "readAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "groups": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/StockPreviewGroupDto"
-            }
-          },
-          "group": {
-            "type": "string"
-          },
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/StockPreviewLineDto"
-            }
-          },
-          "page": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "pageSize": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "total": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "toSend": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "batchLimit": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "needsApproval": {
-            "type": "boolean"
-          },
-          "changed": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "requestedZeroDecision": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
-      "StockPreviewGroupDto": {
-        "required": [
-          "key",
-          "label",
-          "count"
-        ],
-        "type": "object",
-        "properties": {
-          "key": {
-            "type": "string"
-          },
-          "label": {
-            "type": "string"
-          },
-          "count": {
-            "type": "integer",
-            "format": "int32"
-          }
-        }
-      },
-      "StockPreviewLineDto": {
-        "required": [
-          "listingId",
-          "variationId",
-          "linkId",
-          "externalId",
-          "title",
-          "variation",
-          "productCode",
-          "productName",
-          "isKit",
-          "channelQuantity",
-          "channelQuantityRead",
-          "target",
-          "excludedReason"
-        ],
-        "type": "object",
-        "properties": {
-          "listingId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "variationId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "uuid"
-          },
-          "linkId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "uuid"
-          },
-          "externalId": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "variation": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "productCode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "productName": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "isKit": {
-            "type": "boolean"
-          },
-          "channelQuantity": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "channelQuantityRead": {
-            "type": "boolean"
-          },
-          "target": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "excludedReason": {
-            "type": [
-              "null",
-              "string"
-            ]
           }
         }
       },
