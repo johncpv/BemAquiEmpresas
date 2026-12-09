@@ -720,7 +720,8 @@ public class BuyerDataTests(TenancyFixture tenancy) : IClassFixture<TenancyFixtu
 
         var pdf = await ChannelOrderHarness.JsonAsync(await seller.PostAsync($"/api/v1/quotes/{quoteId}/pdf", null));
         AllStrings(pdf).Should().NotContain(name);
-        var bytes = await owner.GetByteArrayAsync($"/api/v1/attachments/{pdf.GetProperty("id").GetGuid()}/content");
+        // O anexo guardado passa pelo antivírus antes de baixar; o "Baixar PDF" monta o mesmo documento, gerado por quem não tem a ação.
+        var bytes = await seller.GetByteArrayAsync($"/api/v1/quotes/{quoteId}/pdf");
         using (var document = UglyToad.PdfPig.PdfDocument.Open(bytes))
         {
             string.Join(" ", document.GetPages().Select(p => p.Text)).Should().Contain(name, "o PDF guardado leva o nome inteiro");
