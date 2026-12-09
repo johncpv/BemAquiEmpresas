@@ -572,7 +572,10 @@ public sealed class PublishedStockService(
     /// Produto desativado ou excluído (CA 7, consumidor de <c>ProductChanged</c>): cada vínculo confirmado com ele tem o alvo levado a zero (a pendência do vínculo é
     /// aberta pelo <see cref="ProductLinkConsumer"/>). Com a chave ligada fica <c>Pending</c>; desligada, <c>Skipped</c> por chave desligada. Nada sai para o canal.
     /// </summary>
-    public async Task ZeroForInactiveProductAsync(IReadOnlyCollection<ListingLink> links, CancellationToken cancellationToken = default)
+    public Task ZeroForInactiveProductAsync(IReadOnlyCollection<ListingLink> links, CancellationToken cancellationToken = default) =>
+        RecomputeAsync(() => ZeroCoreAsync(links, cancellationToken));
+
+    private async Task ZeroCoreAsync(IReadOnlyCollection<ListingLink> links, CancellationToken cancellationToken)
     {
         var confirmed = links.Where(k => k.IsConfirmed && !k.IsDeleted).ToList();
         if (confirmed.Count == 0)
@@ -653,7 +656,34 @@ public sealed class PublishedStockService(
     }
 
     /// <summary>Regrava o alvo e a situação de todos os vínculos da conta (ex.: "Importar pedidos" desligada levou junto "Enviar estoque", CA 10).</summary>
-    public async Task RecordAccountAsync(Guid accountId, CancellationToken cancellationToken = default)
+    public Task RecordAccountAsync(Guid accountId, CancellationToken cancellationToken = default) =>
+        RecomputeAsync(() => RecordAccountCoreAsync(accountId, cancellationToken));
+
+    /// <summary>
+    /// Recálculo em segundo plano (avisos do Catálogo, mudança da conta): o alvo é dado de máquina, recalculado do saldo do momento. Outra escrita na mesma linha de
+    /// <c>published_states</c> ao mesmo tempo (token <c>xmin</c>, revisão B3) não é sobrescrita: o recálculo relê e refaz, até três vezes.
+    /// </summary>
+    private async Task RecomputeAsync(Func<Task> work)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await work();
+                return;
+            }
+            catch (DbUpdateException ex) when (attempt < 3
+                && (ex is DbUpdateConcurrencyException || BemAqui.BuildingBlocks.Persistence.DbErrors.IsUniqueViolation(ex, PublishedState.LinkIndex)))
+            {
+                foreach (var entry in db.ChangeTracker.Entries<PublishedState>().ToList())
+                {
+                    entry.State = EntityState.Detached;
+                }
+            }
+        }
+    }
+
+    private async Task RecordAccountCoreAsync(Guid accountId, CancellationToken cancellationToken)
     {
         var account = await db.ChannelAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId, cancellationToken);
         if (account is null)
