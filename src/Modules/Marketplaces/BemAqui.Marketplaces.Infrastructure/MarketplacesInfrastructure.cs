@@ -133,6 +133,7 @@ public static class MarketplacesInfrastructure
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Orders.FetchFeesExecutor>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Privacy.IPersonalDataProvider, BemAqui.Marketplaces.Application.Orders.MarketplacesPersonalDataProvider>());
         services.AddAuditableEntity<ChannelOrder>("marketplaces");
+        services.AddAuditableEntity<ChannelFeeAccount>("marketplaces");
         return services;
     }
 }

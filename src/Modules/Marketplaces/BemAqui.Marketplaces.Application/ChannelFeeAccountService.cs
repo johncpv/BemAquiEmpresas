@@ -62,9 +62,11 @@ public sealed class ChannelFeeAccountService(IMarketplacesDb db, IChartOfAccount
 
         var rows = await db.ChannelFeeAccounts.AsNoTracking().Where(r => r.AccountId == accountId).ToListAsync(cancellationToken);
         var canEdit = await CanEditAsync(cancellationToken);
-        var options = await OptionsAsync(cancellationToken);
+        // Revisão B8: os nomes das contas do plano e as sugestões só para quem vê o Financeiro.
+        var canSeeLedger = canEdit || await permissions.HasPermissionAsync("finance", "view", cancellationToken);
+        var options = canSeeLedger ? await OptionsAsync(cancellationToken) : [];
         var chosenIds = rows.Where(r => r.LedgerAccountId is not null).Select(r => r.LedgerAccountId!.Value).Distinct().ToList();
-        var chosen = chosenIds.Count == 0 ? [] : (await chart.FindAsync(chosenIds, cancellationToken)).ToDictionary(a => a.Id);
+        var chosen = chosenIds.Count == 0 || !canSeeLedger ? [] : (await chart.FindAsync(chosenIds, cancellationToken)).ToDictionary(a => a.Id);
         var list = ChannelFeeKinds.All.Select(kind =>
         {
             var row = rows.FirstOrDefault(r => r.FeeKind == kind);
@@ -73,7 +75,7 @@ public sealed class ChannelFeeAccountService(IMarketplacesDb db, IChartOfAccount
             return new ChannelFeeAccountRow(kind, ChannelFeeKinds.Label(kind), row?.LedgerAccountId, current, suggested?.Id,
                 suggested is null ? null : suggested.Code + " " + suggested.Name, row?.Confirmed == true, row?.ConfirmedAt);
         }).ToList();
-        var centers = canEdit || account.CostCenterId is not null ? await chart.CostCentersAsync(cancellationToken) : [];
+        var centers = canEdit || (canSeeLedger && account.CostCenterId is not null) ? await chart.CostCentersAsync(cancellationToken) : [];
         var centerName = centers.FirstOrDefault(c => c.Id == account.CostCenterId) is { } center ? center.Code + " " + center.Name : null;
         return new ChannelFeeAccountsDto(accountId, list, list.All(r => r.Confirmed), account.PayoutDaysAfterDelivery, account.CostCenterId, centerName, canEdit,
             canEdit ? options : [], canEdit ? [.. centers.Select(c => new FeeLedgerOption(c.Id, c.Code, c.Name))] : []);

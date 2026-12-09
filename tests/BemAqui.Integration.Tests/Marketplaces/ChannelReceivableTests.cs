@@ -326,8 +326,25 @@ public class ChannelReceivableTests(TenancyFixture tenancy) : IClassFixture<Tena
         }));
         await RefusedAsync(await owner.PostAsJsonAsync($"/api/v1/finance/receivables/{receivable.Id}/due-date", new { dueDate = Today.AddDays(30), reason = "Teste", version }));
 
-        // A baixa manual continua (parcial, 100).
+        // Revisão B1: conta, centro de custo e projeto também só pelo pedido.
+        await RefusedAsync(await owner.PutAsJsonAsync($"/api/v1/finance/receivables/{receivable.Id}", new
+        {
+            description = receivable.Description, accountId = Guid.NewGuid(), costCenterId = receivable.CostCenterId, projectId = (Guid?)null, amount = receivable.Amount, version,
+        }));
+
+        // Revisão M3: até a MKT-00m2, só o principal: desconto, juros ou multa e "Quitar o saldo com desconto" respondem 409.
         var bank = await _h.WithDbAsync(A, db => db.BankAccounts.Where(b => b.Name.StartsWith("Caixa canais")).Select(b => b.Id).FirstAsync());
+        await RefusedAsync(await owner.PostAsJsonAsync($"/api/v1/finance/receivables/{receivable.Id}/settlements", new
+        {
+            bankAccountId = bank, date = Today, principal = 100m, interest = 0m, fine = 0m, discount = 5m, backdateReason = (string?)null, version,
+        }));
+        await RefusedAsync(await owner.PostAsJsonAsync($"/api/v1/finance/receivables/{receivable.Id}/settlements", new
+        {
+            bankAccountId = bank, date = Today, principal = 100m, interest = 1m, fine = 0m, discount = 0m, backdateReason = (string?)null, version,
+        }));
+        await RefusedAsync(await owner.PostAsJsonAsync($"/api/v1/finance/receivables/{receivable.Id}/write-off", new { date = Today, backdateReason = (string?)null, version }));
+
+        // A baixa manual do principal continua (parcial, 100).
         var settle = await owner.PostAsJsonAsync($"/api/v1/finance/receivables/{receivable.Id}/settlements", new
         {
             bankAccountId = bank, date = Today, principal = 100m, interest = 0m, fine = 0m, discount = 0m, backdateReason = (string?)null, version,
@@ -365,6 +382,58 @@ public class ChannelReceivableTests(TenancyFixture tenancy) : IClassFixture<Tena
         var receivable = (await ReceivableAsync(A, order.Id))!;
         receivable.Status.Should().Be(ReceivableStatus.Cancelled, "documento com movimento não se apaga: cancela");
         (await _h.WithDbAsync(A, db => db.Receivables.CountAsync(r => r.Origin == DocumentOrigin.MarketplaceOrder && r.OriginId == order.Id))).Should().Be(1);
+    }
+
+    // ---- Revisão M1: o título gravado com a marca do espelho perdida (falha de versão depois do PostAsync) é cancelado mesmo assim e o espelho ganha o id.
+
+    [Fact]
+    public async Task Cancelado_no_canal_cancela_o_titulo_mesmo_sem_a_marca_no_espelho()
+    {
+        var (account, seller, script, id) = await PaidOrderAsync(A);
+        script.Fees[id] = Fees();
+        await _h.FetchAsync(A, account, id);
+        var order = (await _h.SalesOrderAsync(A, Key(seller, id)))!;
+        var title = (await ReceivableAsync(A, order.Id))!;
+        await _h.WithDbAsync(A, db => db.ChannelOrders.Where(o => o.AccountId == account && o.ExternalId == id)
+            .ExecuteUpdateAsync(u => u.SetProperty(o => o.ReceivableId, (Guid?)null)));
+
+        script.Orders[id] = script.Orders[id] with { Status = ChannelOrderStatus.Cancelled };
+        await _h.FetchAsync(A, account, id);
+
+        (await ReceivableAsync(A, order.Id))!.Status.Should().Be(ReceivableStatus.Cancelled, "nenhum título fica órfão");
+        (await _h.MirrorAsync(A, account, id))!.ReceivableId.Should().Be(title.Id, "o id devolvido pelo Financeiro volta para o espelho");
+    }
+
+    // ---- CA 17 e revisão M2: título do canal com o repasse vencido não entra na Agenda, no "maior vencido" nem na inadimplência do terceiro.
+
+    [Fact]
+    public async Task Repasse_vencido_nao_entra_na_agenda_no_maior_vencido_nem_na_inadimplencia()
+    {
+        var (_, owner) = await _h.OwnerAsync(A);
+        const string Agenda = "/api/v1/me/agenda?categories=finance.receivables_overdue";
+        static int OverdueCount(System.Text.Json.JsonElement view) => view.GetProperty("items").EnumerateArray()
+            .Where(i => i.GetProperty("category").GetString() == "finance.receivables_overdue").Select(i => i.GetProperty("count").GetInt32()).FirstOrDefault();
+        var before = OverdueCount(await ChannelOrderHarness.JsonAsync(await owner.GetAsync(Agenda)));
+
+        Guid party;
+        ChannelReceivableWrite write;
+        await using (var scope = await _h.ScopeAsync(A))
+        {
+            party = (await scope.ServiceProvider.GetRequiredService<IChannelBuyers>().EnsureChannelAsync(ChannelOrderHarness.Channel, "Canal de teste de pedidos")).Value;
+            var result = await scope.ServiceProvider.GetRequiredService<IChannelReceivables>()
+                .PostAsync(new ChannelReceivablePost(Guid.CreateVersion7(), party, "Pedido do canal vencido", 5_000m, 500m, Today.AddDays(-60), Today.AddDays(-60), null));
+            result.IsSuccess.Should().BeTrue(result.Error?.Message);
+            write = result.Value;
+        }
+
+        OverdueCount(await ChannelOrderHarness.JsonAsync(await owner.GetAsync(Agenda))).Should().Be(before, "o canal não é cliente inadimplente");
+        await using (var scope = await _h.ScopeAsync(A))
+        {
+            var summary = await scope.ServiceProvider.GetRequiredService<IReceivablesAging>().SummaryAsync();
+            (summary.Largest?.ReceivableId).Should().NotBe(write.ReceivableId);
+            var stats = await scope.ServiceProvider.GetRequiredService<BemAqui.Finance.Application.PaymentStatsService>().ForPartiesAsync([party]);
+            stats[party].Overdue30Amount.Should().Be(0m);
+        }
     }
 
     private static async Task RefusedAsync(HttpResponseMessage response)

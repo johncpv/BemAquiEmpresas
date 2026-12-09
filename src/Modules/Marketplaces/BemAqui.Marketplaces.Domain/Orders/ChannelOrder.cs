@@ -675,6 +675,9 @@ public static class OrderSyncKinds
     /// <summary>Tarifas de um pedido importado (MKT-00l, chave = id do pedido no canal): depois da importação, a cada mudança relevante e na varredura das "a confirmar".</summary>
     public const string Fees = "orders.fees";
 
+    /// <summary>Idade máxima do pedido para a varredura repetir "Tarifas a confirmar" ou o título que faltou (revisão: observação).</summary>
+    public const int FeesRetryDays = 30;
+
     /// <summary>Teto de pedidos com "Tarifas a confirmar" que a varredura periódica pede de novo por conta, a cada vez.</summary>
     public const int FeesRetryPerRun = 50;
 

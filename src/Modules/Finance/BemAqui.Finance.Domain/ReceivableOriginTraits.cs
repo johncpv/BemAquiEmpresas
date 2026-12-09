@@ -129,7 +129,7 @@ public static class ReceivableOriginTraits
         new(DocumentOrigin.PartnerApp, true, true, false, true, true, ManualCancel.Allowed, ManualEditRule.ByPartnerApp, false, false, false, OriginListFilters.None, "Aplicativo", false),
         // MKT-00l CA 15: o canal não é cliente inadimplente (fora da régua, do atraso, do aviso de vencidos e da pontualidade); a receita entra pela venda (A-9),
         // não pelo título; muda só pelo pedido do canal; aparece em "Vendas" e fica fora da visão padrão de clientes.
-        new(DocumentOrigin.MarketplaceOrder, false, false, false, true, false, FromChannel, ManualEditRule.ByChannel, false, false, false, SalesOutOfDefaultView, "Pedido do canal", false),
+        new(DocumentOrigin.MarketplaceOrder, false, false, false, false, false, FromChannel, ManualEditRule.ByChannel, false, false, false, SalesOutOfDefaultView, "Pedido do canal", false),
     ];
 
     private static readonly FrozenDictionary<DocumentOrigin, ReceivableOriginTrait> ByOrigin = All.ToFrozenDictionary(t => t.Origin);
@@ -140,6 +140,12 @@ public static class ReceivableOriginTraits
 
     /// <summary>Origens que atendem à característica, para as consultas EF (<c>lista.Contains(r.Origin)</c> vira <c>IN</c>).</summary>
     public static DocumentOrigin[] OriginsWhere(Func<ReceivableOriginTrait, bool> predicate) => All.Where(predicate).Select(t => t.Origin).ToArray();
+
+    /// <summary>
+    /// Origens que entram nos vencidos da Agenda, no "maior vencido" do resumo de recebíveis e na inadimplência do terceiro (MKT-00l, revisão M2): as que contam
+    /// como atraso, mais as baixadas por depósito (o título contra a adquirente continua como antes nesses três lugares). Fica fora o título contra o canal.
+    /// </summary>
+    public static DocumentOrigin[] OverdueInSummaries { get; } = OriginsWhere(t => t.CountsAsOverdue || t.DepositSettlesMany);
 
     /// <summary>Os nomes de origem sem linha na tabela, com a mensagem do teste exaustivo (CA 7).</summary>
     public static IReadOnlyList<string> Gaps(IEnumerable<string> originNames)

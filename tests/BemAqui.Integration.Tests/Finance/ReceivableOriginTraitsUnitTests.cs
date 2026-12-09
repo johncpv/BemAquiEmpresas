@@ -100,7 +100,7 @@ public class ReceivableOriginTraitsUnitTests
     public void Linha_do_pedido_do_canal()
     {
         var row = ReceivableOriginTraits.For(DocumentOrigin.MarketplaceOrder);
-        (row.Collects, row.CountsAsOverdue, row.RevenueByTitle, row.InDre, row.InPunctuality).Should().Be((false, false, false, true, false));
+        (row.Collects, row.CountsAsOverdue, row.RevenueByTitle, row.InDre, row.InPunctuality).Should().Be((false, false, false, false, false), "a receita do pedido entra só pela venda (revisão B3)");
         (row.ManualCancel.Rule, row.ManualCancel.Code, row.ManualCancel.Message).Should()
             .Be((ManualCancelRule.Refused, "receivable_from_channel", "Este título vem de um pedido do canal: ele muda pelo pedido."));
         (row.ManualEdit, row.ManualDueDateChange, row.SalesWriter, row.DepositSettlesMany, row.OpeningBalance).Should()
@@ -108,7 +108,7 @@ public class ReceivableOriginTraitsUnitTests
         row.ListFilters.Should().Be(new OriginListFilters(Sales: true, Cards: false, OutOfDefaultView: true));
         row.Label.Should().Be("Pedido do canal");
         TitlePdf.OriginLabel(DocumentOrigin.MarketplaceOrder).Should().Be("Pedido do canal");
-        DreRules.IncludesReceivable(BemAqui.Finance.Contracts.ReceivableStatus.Open, DocumentOrigin.MarketplaceOrder).Should().BeTrue();
+        DreRules.IncludesReceivable(BemAqui.Finance.Contracts.ReceivableStatus.Open, DocumentOrigin.MarketplaceOrder).Should().BeFalse();
         CollectionRules.OriginCovered(DocumentOrigin.MarketplaceOrder).Should().BeFalse();
     }
 

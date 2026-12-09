@@ -122,6 +122,8 @@ O contrato novo é criado com **a opção mais segura**: só lança dentro de um
 - **(novo) Mais de 50 títulos num repasse.** O serviço de hoje aceita de 1 a 50 títulos por lançamento. Premissa: o teto vira parâmetro para os títulos de canal, com o valor a medir na MKT-000; acima dele, a confirmação roda em blocos retomáveis.
 - **(novo) Confirmar sem extrato um repasse lido pelo sistema [PO].** Premissa: permitido, com o selo "Sem extrato" e pendência de conciliação. Alternativa mais restrita: exigir a linha do extrato sempre.
 
+- **Títulos contra o canal baixados à mão (vindo da MKT-00l, revisão M3).** Até esta história, o Financeiro aceita baixar o título contra o canal só pelo principal (sem desconto, juros, multa nem "Quitar o saldo com desconto"). A confirmação do repasse precisa reconhecer essas baixas manuais e reconciliá-las com a linha do repasse **sem lançar a tarifa em dobro**: a tarifa vira despesa uma vez só, pela linha do repasse, e a baixa manual conta como parte do líquido recebido. Ao entregar esta história, reavaliar a trava de desconto na baixa manual.
+
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|

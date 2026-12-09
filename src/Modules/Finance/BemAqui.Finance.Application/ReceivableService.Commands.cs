@@ -112,8 +112,9 @@ public sealed partial class ReceivableService
             return (await DetailsAsync([receivable], cancellationToken))[0];
         }
 
-        // MKT-00l CA 18: bruto, tarifa e líquido do título contra o canal mudam só pelo pedido do canal.
-        if (traits.ManualEdit == ManualEditRule.ByChannel && input.Amount != receivable.Amount)
+        // MKT-00l CA 18: bruto, tarifa e líquido, conta, centro de custo e projeto do título contra o canal mudam só pelo pedido do canal (só a descrição muda aqui).
+        if (traits.ManualEdit == ManualEditRule.ByChannel
+            && (input.Amount != receivable.Amount || input.AccountId != receivable.AccountId || input.CostCenterId != receivable.CostCenterId || input.ProjectId != receivable.ProjectId))
         {
             return ChannelProtected();
         }

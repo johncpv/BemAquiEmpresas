@@ -23,7 +23,7 @@ Mostra uma conta do canal de venda: o nome, a situação, o vendedor e os parâm
 - **A confirmar com a contadora** aparece até alguém marcar as contas como conferidas em **Marcar como confirmado** (todas as linhas precisam de conta). Quem confirmou e quando ficam na linha e no **Histórico**. Mudar a conta de uma linha tira a confirmação dela.
 - **Dias para o repasse depois da entrega**: quando o canal não informa a data do repasse, o sistema usa a entrega prevista mais estes dias. Vazio, a data fica "a confirmar".
 - **Centro de custo** dos títulos contra o canal desta conta (opcional).
-- Mudar onde lançar as tarifas exige poder editar os Canais de venda **e** o Financeiro. No celular, esta parte fica só para leitura.
+- Mudar onde lançar as tarifas exige poder editar os Canais de venda **e** o Financeiro. No celular, esta parte fica só para leitura. Sem permissão de ver o Financeiro, os nomes das contas não aparecem.
 - Sem a permissão de editar, ou com o canal não liberado, a tela fica em leitura.
 - Quem alterou e quando fica na aba **Histórico**.
 

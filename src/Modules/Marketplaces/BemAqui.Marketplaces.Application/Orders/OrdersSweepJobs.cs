@@ -29,16 +29,21 @@ public sealed class OrdersSweepJob(ITenantDirectory directory, ITenantScopeFacto
         var db = services.GetRequiredService<IMarketplacesDb>();
         var resolver = services.GetRequiredService<ConnectorResolver>();
         var queue = services.GetRequiredService<ISyncQueue>();
+        var finance = services.GetRequiredService<TenantContextHolder>().Resolved?.IsReleased(ChannelOrderFeesService.FinanceModule) == true;
+        var oldest = services.GetRequiredService<TimeProvider>().GetUtcNow().AddDays(-OrderSyncKinds.FeesRetryDays);
         var accounts = await db.ChannelAccounts.AsNoTracking().Where(a => a.Status == ChannelAccountStatus.Connected && a.ImportOrdersEnabled)
             .Select(a => new { a.Id, a.Channel }).ToListAsync(cancellationToken);
         foreach (var account in accounts.Where(a => resolver.IsChannelReleased(a.Channel)))
         {
             await queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, OrderSyncKinds.Sweep, OrderSyncKinds.SweepKey, SyncRequestOrigin.System), cancellationToken);
 
-            // MKT-00l CA 6: os pedidos importados com "Tarifas a confirmar" (ou ainda sem tarifas) pedem as tarifas de novo; ao conseguir, regravam. Teto por vez.
+            // MKT-00l CA 6: os pedidos importados com "Tarifas a confirmar" (ou ainda sem tarifas) pedem as tarifas de novo; ao conseguir, regravam. Revisão B2: com o
+            // Financeiro liberado, também o pedido pago que ficou sem título (a gravação falhou). Só os dos últimos FeesRetryDays dias e com teto por vez.
             var pending = await db.ChannelOrders.AsNoTracking()
-                .Where(o => o.AccountId == account.Id && o.ImportState == ChannelOrderImportState.Imported && o.FeesState != ChannelOrderFeesState.Informed
-                    && o.Status != ChannelOrderStatus.Cancelled && o.Status != ChannelOrderStatus.Returned)
+                .Where(o => o.AccountId == account.Id && o.ImportState == ChannelOrderImportState.Imported && o.OrderedAt >= oldest
+                    && o.Status != ChannelOrderStatus.Cancelled && o.Status != ChannelOrderStatus.Returned
+                    && (o.FeesState != ChannelOrderFeesState.Informed
+                        || (finance && o.ReceivableId == null && o.SalesOrderId != null && o.Status != ChannelOrderStatus.PendingPayment)))
                 .OrderBy(o => o.FeesFetchedAt).ThenBy(o => o.Id).Take(OrderSyncKinds.FeesRetryPerRun).Select(o => o.ExternalId).ToListAsync(cancellationToken);
             foreach (var externalId in pending)
             {

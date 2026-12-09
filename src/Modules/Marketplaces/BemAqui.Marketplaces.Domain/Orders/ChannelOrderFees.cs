@@ -205,12 +205,14 @@ public static partial class ChannelFeesInput
             var reference = fee.ExternalRef;
             if (!ChannelFeeKinds.IsKnown(kind))
             {
-                // CA 5: o tipo desconhecido vira "Outras tarifas", com o código do canal na referência (sem ela, dois tipos desconhecidos se juntariam).
+                // CA 5: o tipo desconhecido vira "Outras tarifas", com o código do canal na referência.
                 var code = NotKindChar().Replace(kind ?? string.Empty, string.Empty);
                 code = code.Length == 0 ? "sem-tipo" : code.Length > 40 ? code[..40] : code;
                 unknown.Add(code);
                 kind = ChannelFeeKinds.Other;
-                reference ??= UnknownRefPrefix + code;
+                // Revisão B9: a referência sempre leva o código do tipo (com a do canal depois), para dois tipos desconhecidos com a mesma referência não colidirem.
+                reference = UnknownRefPrefix + code + (reference is null ? string.Empty : ":" + reference);
+                reference = reference.Length > ChannelOrderFee.ExternalRefMax ? reference[..ChannelOrderFee.ExternalRefMax] : reference;
             }
 
             lines.Add(new ChannelFeeLine(kind!, fee.Amount, fee.Direction, fee.Source, reference));

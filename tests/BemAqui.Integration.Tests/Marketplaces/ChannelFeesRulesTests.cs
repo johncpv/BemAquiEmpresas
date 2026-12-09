@@ -32,6 +32,14 @@ public class ChannelFeesRulesTests
         snapshot.UnknownKinds.Should().Equal("taxanova", "sem-tipo");
     }
 
+    [Fact]
+    public void Tipos_desconhecidos_com_a_mesma_referencia_nao_colidem()
+    {
+        var (snapshot, rejection) = ChannelFeesInput.Sanitize(Raw([Fee("taxa_a", 1m, reference: "r1"), Fee("taxa_b", 2m, reference: "r1")]), 300m);
+        rejection.Should().BeNull();
+        snapshot!.Lines.Select(l => l.ExternalRef).Should().Equal("tipo-taxa_a:r1", "tipo-taxa_b:r1");
+    }
+
     public static TheoryData<string, ChannelFeesRaw, decimal?> Refused => new()
     {
         { "fees_currency", Raw([Fee(ChannelFeeKinds.Commission, 1m)], currency: "USD"), 300m },

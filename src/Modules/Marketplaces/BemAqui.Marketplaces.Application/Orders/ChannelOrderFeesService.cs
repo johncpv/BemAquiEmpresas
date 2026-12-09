@@ -169,7 +169,8 @@ public sealed class ChannelOrderFeesService(
     public async Task CancelReceivableAsync(ChannelOrder order, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(order);
-        if (order.ReceivableId is null || order.SalesOrderId is not { } salesOrderId || tenant.Resolved?.IsReleased(FinanceModule) != true)
+        // Revisão M1: não depende do ReceivableId do espelho (o título pode ter sido gravado e a marca no espelho, perdida); o Financeiro acha pelo pedido de venda.
+        if (order.SalesOrderId is not { } salesOrderId || tenant.Resolved?.IsReleased(FinanceModule) != true)
         {
             return;
         }
@@ -185,10 +186,18 @@ public sealed class ChannelOrderFeesService(
             throw new ChannelOrderImportException("receivable_cancel");
         }
 
-        if (cancelled.Value.Outcome == ChannelReceivableOutcome.AlreadySettled)
+        var write = cancelled.Value;
+        if (order.ReceivableId != write.ReceivableId || write.Outcome == ChannelReceivableOutcome.AlreadySettled)
         {
-            await StepAsync(() => order.OpenPending(ChannelOrderPendingKinds.CancelledAfterSettlement,
-                "Pedido cancelado com o título já baixado: o repasse traz a linha de estorno.", cancelled.Value.Net, clock.GetUtcNow()), cancellationToken);
+            await StepAsync(() =>
+            {
+                order.SetReceivable(write.ReceivableId);
+                if (write.Outcome == ChannelReceivableOutcome.AlreadySettled)
+                {
+                    order.OpenPending(ChannelOrderPendingKinds.CancelledAfterSettlement, "Pedido cancelado com o título já baixado: o repasse traz a linha de estorno.", write.Net,
+                        clock.GetUtcNow());
+                }
+            }, cancellationToken);
         }
     }
 

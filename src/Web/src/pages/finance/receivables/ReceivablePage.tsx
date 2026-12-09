@@ -98,7 +98,7 @@ export function ReceivablePage() {
                 <>
                   {canIssue ? <button type="button" onClick={issue} className={button}>Emitir boleto</button> : null}
                   {open ? <button type="button" onClick={() => setDialog('settle')} className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Dar baixa</button> : null}
-                  {open ? <button type="button" onClick={() => setDialog('writeoff')} className={button}>Quitar o saldo com desconto</button> : null}
+                  {open && !isFromChannel(r) ? <button type="button" onClick={() => setDialog('writeoff')} className={button}>Quitar o saldo com desconto</button> : null}
                   {r.status === 'Open' && !isFromPartnerApp(r) && !isFromChannel(r) ? <button type="button" onClick={() => setDialog('due')} className={button}>Alterar vencimento</button> : null}
                   {r.status !== 'Cancelled' && !isFromChannel(r) ? <button type="button" onClick={() => setDialog('cancel')} className={button + ' text-crit-ink'}>Cancelar título</button> : null}
                 </>

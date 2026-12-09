@@ -53,13 +53,13 @@ export function ReceivableDataForm({ receivable, canEdit, onSaved }: { receivabl
         <FormSection title="Dados do título" grid="form">
           <Field label="Descrição" required size="xl" error={field('description')}>{(p) => <input {...p} value={draft.description} maxLength={200} onChange={(e) => set({ description: e.target.value })} className={inputClass} />}</Field>
           <Field label="Conta de receita" required size="lg" error={field('accountId')}>
-            {(p) => <select {...p} value={draft.accountId} disabled={appLocked} onChange={(e) => set({ accountId: e.target.value })} className={inputClass}>{revenue.map((a) => <option key={a.id} value={a.id}>{a.code} {a.name}</option>)}</select>}
+            {(p) => <select {...p} value={draft.accountId} disabled={appLocked || channelLocked} onChange={(e) => set({ accountId: e.target.value })} className={inputClass}>{revenue.map((a) => <option key={a.id} value={a.id}>{a.code} {a.name}</option>)}</select>}
           </Field>
           <Field label="Centro de custo" size="lg" error={field('costCenterId')}>
-            {(p) => <select {...p} value={draft.costCenterId} disabled={appLocked} onChange={(e) => set({ costCenterId: e.target.value })} className={inputClass}><option value="">Sem centro de custo</option>{centerOptions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}
+            {(p) => <select {...p} value={draft.costCenterId} disabled={appLocked || channelLocked} onChange={(e) => set({ costCenterId: e.target.value })} className={inputClass}><option value="">Sem centro de custo</option>{centerOptions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}
           </Field>
           <Field label="Valor" required size="sm" error={field('amount')} hint={amountHint}>{(p) => <MoneyInput {...p} value={draft.amount} disabled={amountLocked} onChange={(amount) => set({ amount })} />}</Field>
-          <ProjectCostFields value={draft.projectCost} onChange={(projectCost) => set({ projectCost })} withCostType={false} errors={{ projectId: field('projectId') }} disabled={appLocked || receivable.origin === 'Contract'} />
+          <ProjectCostFields value={draft.projectCost} onChange={(projectCost) => set({ projectCost })} withCostType={false} errors={{ projectId: field('projectId') }} disabled={appLocked || channelLocked || receivable.origin === 'Contract'} />
         </FormSection>
         {canEdit ? (
           <FormActions>
