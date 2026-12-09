@@ -8,25 +8,25 @@
  */
 :root {
   color-scheme: light;
-  --background: #e9edf1; /* --steel */
-  --foreground: #14202b; /* --ink */
+  --background: #f4f1ee; /* --steel */
+  --foreground: #2a1b14; /* --ink */
   --card: #ffffff; /* --surface */
-  --card-foreground: #14202b;
+  --card-foreground: #2a1b14;
   --popover: #ffffff;
-  --popover-foreground: #14202b;
-  --muted: #f4f6f8; /* --sunken */
-  --muted-foreground: #5a6774; /* --muted do protótipo */
-  --border: #d6dce2; /* --line */
-  --input: #75838f; /* borda de campo, >= 3:1 contra o fundo e o card */
-  --ring: #2148c0;
-  --rail: #17222d;
-  --rail-ink: #c9d3dc;
-  --rail-dim: #8a99a6;
-  --rail-hi: #22303d;
-  --rail-ring: #8fa8ff; /* foco sobre o trilho, >= 3:1 */
-  --primary: #2148c0; /* --accent */
+  --popover-foreground: #2a1b14;
+  --muted: #f8f5f2; /* --sunken */
+  --muted-foreground: #6a5c54; /* --muted do protótipo */
+  --border: #e4dcd6; /* --line */
+  --input: #8b7b70; /* borda de campo, >= 3:1 contra o fundo e o card */
+  --ring: #b8440f;
+  --rail: #2a1b14;
+  --rail-ink: #e6dad1;
+  --rail-dim: #ac9a8e;
+  --rail-hi: #3d2a20;
+  --rail-ring: #ffb08a; /* foco sobre o trilho, >= 3:1 */
+  --primary: #b8440f; /* --accent */
   --primary-foreground: #ffffff;
-  --primary-soft: #e3e9fa;
+  --primary-soft: #fbe9df;
   --ok: #25804a;
   --ok-soft: #e1f1e7;
   --ok-ink: #17592f;
@@ -41,50 +41,60 @@
   --info: #0e6f8a;
   --info-soft: #dcf0f5;
   --info-ink: #0a4f63;
-  --signal: #f2a93b; /* --led: marca, item ativo e indicador de etapa; nunca estado */
-  --signal-foreground: #1a1205;
-  --chart-1: #2148c0; /* séries de gráfico (FND-09e CA 11): >= 3:1 contra o card */
-  --chart-2: #0e6f8a;
-  --chart-3: #1e2f5c; /* FIN-07 CA 13 (D18): azul-marinho frio, fora do âmbar do --signal e dos tons de estado */
-  --chart-4: #7a3fb0;
-  --chart-5: #2f7d5b;
-  --chart-6: #b0306a;
-  --radius-s: 6px;
-  --radius-m: 10px;
+  --signal: #c44c17; /* --led: marca, item ativo e indicador de etapa; nunca estado */
+  --signal-foreground: #ffffff;
+  --chart-1: #2a78d6; /* séries de gráfico (FND-09e CA 11): >= 3:1 contra o card */
+  --chart-2: #12976a;
+  --chart-3: #6250d6; /* FIN-07 CA 13 (D18): azul-marinho frio, fora do âmbar do --signal e dos tons de estado */
+  --chart-4: #d55181;
+  --chart-5: #008300;
+  --chart-6: #0e8fb8;
+  --glow: #cd511b;
+  /* Destaques "vivos" (painel do proprietário, entrada e TV): cores do fundo animado e do vidro por cima dele. */
+  --aura-1: #f4f1ee;
+  --aura-2: #f6dccb;
+  --aura-3: #f2b08a;
+  --aura-4: #ffd7ae;
+  --aura-dim: 0;
+  --glass: rgba(255, 255, 255, 0.74);
+  --glass-line: rgba(42, 27, 20, 0.12); /* linha de destaque dos gráficos (a série principal), com brilho */
+  --radius-s: 10px;
+  --radius-m: 16px;
   /* UX-01: fundos fixos da prévia de imagem (claro e escuro), iguais nos dois temas: mostram o logo como vai ficar em cada um. */
+  --shadow-card: 0 1px 2px rgba(42, 27, 20, 0.04), 0 10px 28px rgba(42, 27, 20, 0.07);
   --preview-light: #ffffff;
-  --preview-dark: #151d24;
+  --preview-dark: #1f1814;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --background: #0e1419;
-    --foreground: #e4eaf0;
-    --card: #151d24;
-    --card-foreground: #e4eaf0;
-    --popover: #151d24;
-    --popover-foreground: #e4eaf0;
-    --muted: #111820;
-    --muted-foreground: #93a1ae;
-    --border: #26323c;
-    --input: #66788a;
-    --ring: #7d9bff;
-    --rail: #0a0f13;
-    --rail-ink: #c9d3dc;
-    --rail-dim: #7d8c99;
-    --rail-hi: #18232d;
-    --rail-ring: #7d9bff;
-    --primary: #7d9bff;
-    --primary-foreground: #0b1230;
-    --primary-soft: #1c2647;
+    --background: #17100c;
+    --foreground: #f6ece4;
+    --card: #221812;
+    --card-foreground: #f6ece4;
+    --popover: #261b14;
+    --popover-foreground: #f6ece4;
+    --muted: #1c140f;
+    --muted-foreground: #b3a398;
+    --border: #3a2c24;
+    --input: #9a8778;
+    --ring: #ff9a6b;
+    --rail: #221812;
+    --rail-ink: #f6ece4;
+    --rail-dim: #b3a398;
+    --rail-hi: #2e211a;
+    --rail-ring: #ff9a6b;
+    --primary: #f07a3f;
+    --primary-foreground: #1f0e05;
+    --primary-soft: #43220f;
     --ok: #5cc68a;
     --ok-soft: #14301f;
     --ok-ink: #7fd8a5;
     --success-foreground: #0a2414;
-    --warn: #ff8a5c;
-    --warn-soft: #3a2010;
-    --warn-ink: #ffb98c;
+    --warn: #f0b03c;
+    --warn-soft: #3a2a0c;
+    --warn-ink: #ffd28a;
     --crit: #ff7b70;
     --crit-soft: #3a1916;
     --crit-ink: #ffa39b;
@@ -92,46 +102,55 @@
     --info: #4cc3e0;
     --info-soft: #0f2a33;
     --info-ink: #84d8eb;
-    --signal: #f2a93b;
-    --signal-foreground: #1a1205;
+    --signal: #e8793f;
+    --signal-foreground: #1f120b;
     --chart-1: #8fa8ff;
     --chart-2: #4fc3dc;
     --chart-3: #d6e4ff;
     --chart-4: #c39bff;
     --chart-5: #5fd39a;
     --chart-6: #ff8fb8;
+  --glow: #ff9a6b;
+  --aura-1: #17100c;
+  --aura-2: #5c1a08;
+  --aura-3: #cc521c;
+  --aura-4: #ffa84d;
+  --aura-dim: 1;
+  --glass: rgba(34, 24, 18, 0.6);
+  --glass-line: rgba(255, 236, 222, 0.18);
+    --shadow-card: 0 0 0 1px rgba(255, 236, 222, 0.09), 0 18px 40px rgba(0, 0, 0, 0.28);
   }
 }
 
 :root[data-theme="dark"],
 .theme-tv {
   color-scheme: dark;
-  --background: #0e1419;
-  --foreground: #e4eaf0;
-  --card: #151d24;
-  --card-foreground: #e4eaf0;
-  --popover: #151d24;
-  --popover-foreground: #e4eaf0;
-  --muted: #111820;
-  --muted-foreground: #93a1ae;
-  --border: #26323c;
-  --input: #66788a;
-  --ring: #7d9bff;
-  --rail: #0a0f13;
-  --rail-ink: #c9d3dc;
-  --rail-dim: #7d8c99;
-  --rail-hi: #18232d;
-  --rail-ring: #7d9bff;
-  --primary: #7d9bff;
-  --primary-foreground: #0b1230;
-  --primary-soft: #1c2647;
+  --background: #17100c;
+  --foreground: #f6ece4;
+  --card: #221812;
+  --card-foreground: #f6ece4;
+  --popover: #261b14;
+  --popover-foreground: #f6ece4;
+  --muted: #1c140f;
+  --muted-foreground: #b3a398;
+  --border: #3a2c24;
+  --input: #9a8778;
+  --ring: #ff9a6b;
+  --rail: #221812;
+  --rail-ink: #f6ece4;
+  --rail-dim: #b3a398;
+  --rail-hi: #2e211a;
+  --rail-ring: #ff9a6b;
+  --primary: #f07a3f;
+  --primary-foreground: #1f0e05;
+  --primary-soft: #43220f;
   --ok: #5cc68a;
   --ok-soft: #14301f;
   --ok-ink: #7fd8a5;
   --success-foreground: #0a2414;
-  --warn: #ff8a5c;
-  --warn-soft: #3a2010;
-  --warn-ink: #ffb98c;
+  --warn: #f0b03c;
+  --warn-soft: #3a2a0c;
+  --warn-ink: #ffd28a;
   --crit: #ff7b70;
   --crit-soft: #3a1916;
   --crit-ink: #ffa39b;
@@ -139,14 +158,23 @@
   --info: #4cc3e0;
   --info-soft: #0f2a33;
   --info-ink: #84d8eb;
-  --signal: #f2a93b;
-  --signal-foreground: #1a1205;
+  --signal: #e8793f;
+  --signal-foreground: #1f120b;
   --chart-1: #8fa8ff;
   --chart-2: #4fc3dc;
   --chart-3: #d6e4ff;
   --chart-4: #c39bff;
   --chart-5: #5fd39a;
   --chart-6: #ff8fb8;
+  --glow: #ff9a6b;
+  --aura-1: #17100c;
+  --aura-2: #5c1a08;
+  --aura-3: #cc521c;
+  --aura-4: #ffa84d;
+  --aura-dim: 1;
+  --glass: rgba(34, 24, 18, 0.6);
+  --glass-line: rgba(255, 236, 222, 0.18);
+  --shadow-card: 0 0 0 1px rgba(255, 236, 222, 0.09), 0 18px 40px rgba(0, 0, 0, 0.28);
 }
 
 /* Painel da TV: sempre escuro, texto grande (revisão §2.4). Kit TV (PNL-01a CA 18, ADR 0030 §5): leitura a distância com mínimo de
@@ -174,4 +202,22 @@
   .theme-tv .tv-fade {
     animation: none;
   }
+}
+
+/* Fundo vivo (Direção D nos destaques): a tela desenha em WebGL; sem WebGL, ou antes do primeiro quadro, vale este degradê. */
+.aura-canvas {
+  background: radial-gradient(120% 90% at 20% 10%, var(--aura-3) 0%, var(--aura-2) 42%, var(--aura-1) 82%);
+}
+
+/* Vidro: dentro de uma área com fundo vivo, os cartões deixam o fundo aparecer desfocado. */
+[data-aura] .bg-card {
+  background: var(--glass);
+  border-color: var(--glass-line);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  backdrop-filter: blur(22px) saturate(140%);
+}
+
+[data-aura] .bg-card .bg-card {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }

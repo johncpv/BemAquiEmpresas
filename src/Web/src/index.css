@@ -1,5 +1,7 @@
 @import "tailwindcss";
-@import "@fontsource-variable/archivo/standard.css";
+@import "@fontsource-variable/host-grotesk/wght.css";
+@import "@fontsource-variable/sora/wght.css";
+@import "@fontsource-variable/outfit/wght.css";
 
 /*
  * Tailwind lê os tokens (src/styles/tokens.css): bg-primary, text-ok-ink, border-input... Nenhuma cor literal aqui.
@@ -41,12 +43,14 @@
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
   --color-info-ink: var(--info-ink);
+  --color-glow: var(--glow);
   --color-signal: var(--signal);
   --color-signal-foreground: var(--signal-foreground);
   --radius-sm: var(--radius-s);
   --radius-md: var(--radius-m);
-  --font-sans: "Archivo Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: "Archivo Variable", "Arial Narrow", system-ui, sans-serif;
+  --font-sans: "Sora Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Host Grotesk Variable", system-ui, sans-serif;
+  --font-brand: "Outfit Variable", system-ui, sans-serif;
 }
 
 /*

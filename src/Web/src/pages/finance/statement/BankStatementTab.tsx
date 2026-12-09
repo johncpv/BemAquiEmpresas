@@ -174,9 +174,9 @@ function Lines({ view, canEdit, canApprove, onChanged }: { view: BankStatementVi
   const [open, setOpen] = useState<string | null>(null)
   return (
     <div className="rounded-md border border-border bg-card">
-      <table className="w-full text-sm" aria-label="Extrato do banco">
+      <table className="w-full text-[13px] sm:text-sm" aria-label="Extrato do banco">
         <thead className="border-b border-border text-xs text-muted-foreground">
-          <tr><th className="px-3 py-2 text-left">Data</th><th className="hidden px-3 py-2 text-left sm:table-cell">Descrição</th><th className="hidden px-3 py-2 text-left md:table-cell">Contraparte</th><th className="hidden px-3 py-2 text-left sm:table-cell">Origem</th><th className="px-3 py-2 text-right">Valor</th><th className="px-3 py-2 text-left">Situação</th><th className="px-1 py-2"><span className="sr-only">Ações</span></th></tr>
+          <tr><th className="px-1.5 py-2 text-left sm:px-3">Data</th><th className="hidden px-3 py-2 text-left sm:table-cell">Descrição</th><th className="hidden px-3 py-2 text-left md:table-cell">Contraparte</th><th className="hidden px-3 py-2 text-left sm:table-cell">Origem</th><th className="px-1.5 py-2 text-right sm:px-3">Valor</th><th className="px-1.5 py-2 text-left sm:px-3">Situação</th><th className="px-1 py-2"><span className="sr-only">Ações</span></th></tr>
         </thead>
         <tbody>
           {view.lines.map((l) => {
@@ -185,12 +185,12 @@ function Lines({ view, canEdit, canApprove, onChanged }: { view: BankStatementVi
             return (
               <Fragment key={l.id}>
                 <tr className="border-t border-border">
-                  <td className="px-3 py-2 tabular-nums">{formatDate(l.date)}</td>
+                  <td className="px-1.5 py-2 tabular-nums sm:px-3">{formatDate(l.date)}</td>
                   <td className="hidden px-3 py-2 sm:table-cell"><span className="inline-flex flex-wrap items-center gap-1.5">{l.description}<Tag>{LINE_KIND[l.kind] ?? l.kind}</Tag></span></td>
                   <td className="hidden px-3 py-2 md:table-cell">{counterparty || '—'}</td>
                   <td className="hidden px-3 py-2 sm:table-cell"><span className="inline-flex flex-wrap items-center gap-1.5">{SOURCE_LABEL[l.source] ?? l.source}{l.bankVerified ? null : <StatusChip tone="warn">Não verificada pelo banco</StatusChip>}</span></td>
-                  <td className="px-3 py-2 text-right"><Money value={l.amount} className={l.amount < 0 ? 'text-crit-ink' : 'text-ok-ink'} /></td>
-                  <td className="px-3 py-2"><StatusChip tone={status.tone}>{status.label}</StatusChip></td>
+                  <td className="px-1.5 py-2 text-right sm:px-3"><Money value={l.amount} className={l.amount < 0 ? 'text-crit-ink' : 'text-ok-ink'} /></td>
+                  <td className="px-1.5 py-2 sm:px-3"><StatusChip tone={status.tone}>{status.label}</StatusChip></td>
                   <td className="px-1 py-1 text-right whitespace-nowrap">
                     {canEdit && l.status === 'Pending' ? <IgnoreLine accountId={view.accountId} line={l} canApprove={canApprove} onDone={onChanged} /> : null}
                     <button type="button" aria-expanded={open === l.id} aria-label={`Detalhes da linha de ${formatDate(l.date)}`} onClick={() => setOpen(open === l.id ? null : l.id)} className="inline-flex size-11 items-center justify-center sm:hidden"><ChevronDown aria-hidden="true" className="size-4" /></button>
