@@ -7,7 +7,7 @@ namespace BemAqui.Marketplaces.Application.Orders;
 /// <summary>
 /// Dado pessoal do comprador no espelho do pedido do canal (MKT-00j1 CA 18): o id e o apelido no canal, ligados ao terceiro provisório. A exportação mostra o número do
 /// pedido e o apelido; a anonimização troca o apelido pelo marcador (o pedido e os valores continuam, são documento de venda). Retenção e o dado completo do
-/// comprador: MKT-00o.
+/// comprador: MKT-00o. MKT-00j2: o dado fiscal que o canal informou no pedido (nome, documento e endereço; cidade, UF e IBGE ficam) também é exportado e anonimizado.
 /// </summary>
 [PersonalDataCovers(typeof(ChannelOrder))]
 public sealed class MarketplacesPersonalDataProvider(IMarketplacesDb db) : IPersonalDataProvider
@@ -26,13 +26,20 @@ public sealed class MarketplacesPersonalDataProvider(IMarketplacesDb db) : IPers
 
         // Revisão M7: o comprador "sem-id" é um cadastro só para todos os pedidos sem id do comprador; esses pedidos não são de uma pessoa e não entram.
         var orders = await db.ChannelOrders.AsNoTracking().Where(o => o.BuyerPartyId == partyId && o.BuyerExternalId != null).OrderBy(o => o.OrderedAt)
-            .Select(o => new { o.Channel, o.ExternalId, o.BuyerNickname, o.OrderedAt }).ToListAsync(cancellationToken);
+            .Select(o => new
+            {
+                o.Channel, o.ExternalId, o.BuyerNickname, o.OrderedAt, o.BuyerName, o.BuyerDocument, o.BuyerAddressZip, o.BuyerAddressStreet, o.BuyerAddressNumber,
+                o.BuyerAddressComplement, o.BuyerAddressDistrict, o.BuyerAddressCity, o.BuyerAddressState,
+            }).ToListAsync(cancellationToken);
         if (orders.Count == 0)
         {
             return null;
         }
 
-        var records = orders.Select(o => PersonalDataRecord.Of(o.OrderedAt, ("Pedido no canal", o.ExternalId), ("Apelido no canal", o.BuyerNickname))).ToList();
+        var records = orders.Select(o => PersonalDataRecord.Of(o.OrderedAt, ("Pedido no canal", o.ExternalId), ("Apelido no canal", o.BuyerNickname),
+            ("Nome informado pelo canal", o.BuyerName), ("Documento informado pelo canal", o.BuyerDocument), ("CEP", o.BuyerAddressZip),
+            ("Logradouro", o.BuyerAddressStreet), ("Número", o.BuyerAddressNumber), ("Complemento", o.BuyerAddressComplement), ("Bairro", o.BuyerAddressDistrict),
+            ("Cidade", o.BuyerAddressCity), ("UF", o.BuyerAddressState))).ToList();
         return new PersonalDataSection(Module, Title, [new PersonalDataBlock("Pedidos dos canais", "marketplaces.channel_orders", records)]);
     }
 
@@ -50,7 +57,7 @@ public sealed class MarketplacesPersonalDataProvider(IMarketplacesDb db) : IPers
             return null;
         }
 
-        var query = db.ChannelOrders.Where(o => o.BuyerPartyId == partyId && o.BuyerAnonymizedAt == null && (o.BuyerNickname != null || o.BuyerExternalId != null));
+        var query = db.ChannelOrders.Where(o => o.BuyerPartyId == partyId && o.BuyerAnonymizedAt == null && (o.BuyerNickname != null || o.BuyerExternalId != null || o.BuyerDocument != null || o.BuyerName != null));
         var orders = await (apply ? query : query.AsNoTracking()).ToListAsync(cancellationToken);
         if (orders.Count == 0)
         {
@@ -68,6 +75,6 @@ public sealed class MarketplacesPersonalDataProvider(IMarketplacesDb db) : IPers
             await db.SaveChangesAsync(cancellationToken);
         }
 
-        return new PersonalDataPlanBuilder(Module, Title).Fields(decision, "Id e apelido do comprador nos pedidos dos canais", "marketplaces.channel_orders", orders.Count).Build();
+        return new PersonalDataPlanBuilder(Module, Title).Fields(decision, "Id, apelido e dado fiscal do comprador nos pedidos dos canais", "marketplaces.channel_orders", orders.Count).Build();
     }
 }

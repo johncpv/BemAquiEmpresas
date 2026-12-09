@@ -21,19 +21,23 @@ public sealed class Party : Entity, IAuditable, ISoftDeletable
     [PersonalData]
     public string? Document { get; set; }
 
+    /// <summary>Razão social ou nome. Dado pessoal (ADR 0037, adendo de 08/12/2026, S-7): sai mascarado na auditoria e no log; a leitura normal não muda.</summary>
+    [PersonalData]
     public string LegalName
     {
         get => _legalName;
         set { _legalName = value; SearchText = BuildSearch(); }
     }
 
+    [PersonalData]
     public string? TradeName
     {
         get => _tradeName;
         set { _tradeName = value; SearchText = BuildSearch(); }
     }
 
-    /// <summary>Nomes em minúsculas e sem acento, para a busca com pg_trgm (CA 18).</summary>
+    /// <summary>Nomes em minúsculas e sem acento, para a busca com pg_trgm (CA 18). Cópia do nome: dado pessoal como ele (S-7).</summary>
+    [PersonalData]
     public string SearchText { get; private set; } = string.Empty;
 
     public string? StateRegistration { get; set; }
@@ -157,21 +161,29 @@ public sealed class PartyRole : Entity, IAuditable
     public PartyRoleKind Role { get; init; }
 }
 
-/// <summary>Endereço (<c>parties.party_addresses</c>): cobrança, entrega ou obra; um padrão por tipo.</summary>
+/// <summary>
+/// Endereço (<c>parties.party_addresses</c>): cobrança, entrega ou obra; um padrão por tipo. CEP, logradouro, número, complemento e bairro são dado pessoal
+/// (ADR 0037, adendo de 08/12/2026, S-7); cidade, UF e IBGE ficam em claro (relatório e frete; sozinhos não identificam o titular).
+/// </summary>
 public sealed class PartyAddress : Entity, IAuditable
 {
     public Guid PartyId { get; init; }
 
     public AddressKind Kind { get; set; }
 
+    [PersonalData]
     public string ZipCode { get; set; } = string.Empty;
 
+    [PersonalData]
     public string Street { get; set; } = string.Empty;
 
+    [PersonalData]
     public string Number { get; set; } = string.Empty;
 
+    [PersonalData]
     public string? Complement { get; set; }
 
+    [PersonalData]
     public string District { get; set; } = string.Empty;
 
     public string City { get; set; } = string.Empty;

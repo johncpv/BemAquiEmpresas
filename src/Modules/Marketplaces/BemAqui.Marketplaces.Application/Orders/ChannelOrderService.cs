@@ -14,19 +14,22 @@ namespace BemAqui.Marketplaces.Application.Orders;
 public sealed record ChannelOrderListItem(
     Guid Id, Guid AccountId, string AccountName, string Channel, string ChannelName, string ExternalId, string Status, bool PaidInChannel, decimal Total,
     DateTimeOffset OrderedAt, string ImportState, IReadOnlyList<string> Reasons, Guid? SalesOrderId, string? Buyer, IReadOnlyList<string> PendingKinds, bool SalesOrderPaid,
-    bool CanRetry);
+    bool CanRetry, string Fulfillment, DateTimeOffset? ShipBy, int CartSize, string? BuyerCity, string? BuyerState, bool HasGenericLine, bool Critical);
 
 public sealed record ChannelOrderLineView(int LineNumber, string ListingExternalId, string? VariationExternalId, string? Title, decimal Quantity, decimal UnitPrice,
-    decimal LineTotal, Guid? ProductId, int? UnitsPerSale);
+    decimal LineTotal, Guid? ProductId, int? UnitsPerSale, bool IsGeneric);
 
-public sealed record ChannelOrderPendingView(string Kind, string Reason, string? Detail, decimal? Amount, DateTimeOffset OpenedAt, DateTimeOffset? ResolvedAt);
+public sealed record ChannelOrderPendingView(
+    Guid Id, string Kind, string Reason, string? Detail, decimal? Amount, DateTimeOffset OpenedAt, DateTimeOffset? ResolvedAt, bool AwaitingChannel, DateTimeOffset? SeenAt);
 
 /// <summary>Detalhe do espelho (somente leitura): o pedido como veio do canal, as linhas, as pendências e o pedido de venda, se houver.</summary>
 public sealed record ChannelOrderDetail(
     Guid Id, Guid AccountId, string AccountName, string Channel, string ChannelName, string ExternalId, string Status, string Fulfillment, bool PaidInChannel,
     decimal ItemsTotal, decimal ShippingAmount, decimal Total, DateTimeOffset OrderedAt, DateTimeOffset? PaidAt, DateTimeOffset? ShipBy, string ImportState,
     IReadOnlyList<string> Reasons, Guid? SalesOrderId, string? Buyer, string? ShipmentMode, string? ShipmentStatus, DateTimeOffset LastFetchedAt,
-    IReadOnlyList<ChannelOrderLineView> Lines, IReadOnlyList<ChannelOrderPendingView> Pendings);
+    IReadOnlyList<ChannelOrderLineView> Lines, IReadOnlyList<ChannelOrderPendingView> Pendings, int CartSize, IReadOnlyList<string> CartMembers, string? BuyerCity,
+    string? BuyerState, bool BuyerDiffersFromRegistry, bool HasBuyerDocument, IReadOnlyList<ChannelShortageView> Shortages, string? PanelUrl,
+    DateTimeOffset? GenericProductAt);
 
 public sealed record ChannelOrderFetchInput(Guid AccountId, string Number);
 
@@ -35,7 +38,7 @@ public sealed record ChannelOrderFetchResult(Guid AccountId, string Number, bool
 public sealed record ChannelAccountImportOrdersInput(bool Enabled, uint Version);
 
 /// <summary>Filtros da lista: conta e situação da importação (texto do enum).</summary>
-public sealed record ChannelOrderFilter(Guid? AccountId = null, string? ImportState = null, string? Search = null);
+public sealed record ChannelOrderFilter(Guid? AccountId = null, string? ImportState = null, string? Search = null, string? PendingKind = null);
 
 /// <summary>
 /// Casos de uso da tela "Pedidos do canal" (MKT-00j1 CA 2, 17 e 20). O banco é por tenant: id de outra empresa nem chega aqui (404). Id de pedido ou de conta
@@ -59,6 +62,12 @@ public sealed class ChannelOrderService(IMarketplacesDb db, ConnectorResolver co
             query = query.Where(o => o.ImportState == state);
         }
 
+        if (ChannelOrderPendingKinds.IsKnown(filter.PendingKind))
+        {
+            var kind = filter.PendingKind!;
+            query = query.Where(o => o.Pendings.Any(p => p.Kind == kind && p.ResolvedAt == null));
+        }
+
         if (!string.IsNullOrWhiteSpace(filter.Search) && filter.Search.Trim() is { Length: <= ChannelOrder.ExternalIdMax } search)
         {
             query = query.Where(o => o.ExternalId.StartsWith(search));
@@ -66,11 +75,15 @@ public sealed class ChannelOrderService(IMarketplacesDb db, ConnectorResolver co
 
         var total = await query.CountAsync(cancellationToken);
         var orders = await query.OrderByDescending(o => o.OrderedAt).ThenBy(o => o.Id).Skip(request.Skip).Take(request.PageSize)
-            .Include(o => o.Pendings).AsSplitQuery().ToListAsync(cancellationToken);
+            .Include(o => o.Pendings).Include(o => o.Members).Include(o => o.Lines).AsSplitQuery().ToListAsync(cancellationToken);
         var names = await AccountNamesAsync(orders.Select(o => o.AccountId), cancellationToken);
+        var warning = TimeSpan.FromHours(await db.ChannelOrderSettings.AsNoTracking().Select(x => (int?)x.DeadlineWarningHours).FirstOrDefaultAsync(cancellationToken)
+            ?? ChannelOrderSettings.DefaultDeadlineWarningHours);
+        var now = clock.GetUtcNow();
         var items = orders.Select(o => new ChannelOrderListItem(
             o.Id, o.AccountId, names.GetValueOrDefault(o.AccountId, "Conta"), o.Channel, connectors.NameOf(o.Channel), o.ExternalId, o.Status.ToString(), o.IsPaid, o.Total,
-            o.OrderedAt, o.ImportState.ToString(), Reasons(o), o.SalesOrderId, MaskNickname(o.BuyerNickname), o.OpenPendingKinds(), o.SalesOrderPaid, CanRetry(o))).ToList();
+            o.OrderedAt, o.ImportState.ToString(), Reasons(o), o.SalesOrderId, MaskNickname(o.BuyerNickname), o.OpenPendingKinds(), o.SalesOrderPaid, CanRetry(o),
+            o.Fulfillment.ToString(), o.ShipBy, Math.Max(1, o.Members.Count), o.BuyerAddressCity, o.BuyerAddressState, o.Lines.Any(l => l.IsGeneric), IsCritical(o, now, warning))).ToList();
         return new PagedList<ChannelOrderListItem>(items, request.Page, request.PageSize, total);
     }
 
@@ -127,7 +140,7 @@ public sealed class ChannelOrderService(IMarketplacesDb db, ConnectorResolver co
     /// <summary>"Tentar de novo" (CA 16): o espelho com falha (ou só no espelho) volta a pendente e a releitura entra na fila.</summary>
     public async Task<Result<ChannelOrderDetail>> RetryAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var order = await db.ChannelOrders.FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
+        var order = await db.ChannelOrders.Include(o => o.Members).FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
         if (order is null)
         {
             return NotFound();
@@ -152,7 +165,7 @@ public sealed class ChannelOrderService(IMarketplacesDb db, ConnectorResolver co
 
         order.Retry();
         await db.SaveChangesAsync(cancellationToken);
-        var queued = await queue.EnqueueAsync(new SyncEnqueueRequest(order.AccountId, OrderSyncKinds.Fetch, order.ExternalId, SyncRequestOrigin.Manual), cancellationToken);
+        var queued = await queue.EnqueueAsync(new SyncEnqueueRequest(order.AccountId, OrderSyncKinds.Fetch, order.FetchKey(), SyncRequestOrigin.Manual), cancellationToken);
         if (queued.IsFailure)
         {
             return queued.Error!;
@@ -215,6 +228,11 @@ public sealed class ChannelOrderService(IMarketplacesDb db, ConnectorResolver co
     /// <summary>Apelido mascarado para todos (CA 18, até a MKT-00o): duas primeiras letras e asteriscos.</summary>
     public static string? MaskNickname(string? nickname) => string.IsNullOrEmpty(nickname) ? null : (nickname.Length <= 2 ? nickname[..1] : nickname[..2]) + "***";
 
+    /// <summary>Crítico (CA 10 e 11): vendido sem saldo, ou aguardando vínculo a menos do aviso configurado do prazo de despacho.</summary>
+    public static bool IsCritical(ChannelOrder order, DateTimeOffset now, TimeSpan warning) =>
+        order.Pendings.Any(p => p.ResolvedAt is null && (p.Kind == ChannelOrderPendingKinds.SoldWithoutStock
+            || (p.Kind == ChannelOrderPendingKinds.AwaitingLink && order.ShipBy is { } due && due - now <= warning)));
+
     private static IReadOnlyList<string> Reasons(ChannelOrder order) =>
         [.. order.Pendings.Where(p => p.ResolvedAt is null).OrderBy(p => p.OpenedAt).Select(p => ChannelOrderPendingKinds.Describe(p.Kind, p.Detail))];
 
@@ -224,7 +242,7 @@ public sealed class ChannelOrderService(IMarketplacesDb db, ConnectorResolver co
         || (order.ImportState == ChannelOrderImportState.Imported && ChannelOrderImporter.NeedsMarkPaid(order));
 
     private Task<ChannelOrder?> LoadAsync(System.Linq.Expressions.Expression<Func<ChannelOrder, bool>> predicate, CancellationToken cancellationToken) =>
-        db.ChannelOrders.AsNoTracking().Include(o => o.Lines).Include(o => o.Pendings).Include(o => o.Shipment).AsSplitQuery()
+        db.ChannelOrders.AsNoTracking().Include(o => o.Lines).Include(o => o.Pendings).Include(o => o.Shipment).Include(o => o.Members).Include(o => o.Shortages).AsSplitQuery()
             .FirstOrDefaultAsync(predicate, cancellationToken);
 
     private async Task<Dictionary<Guid, string>> AccountNamesAsync(IEnumerable<Guid> ids, CancellationToken cancellationToken)
@@ -242,9 +260,13 @@ public sealed class ChannelOrderService(IMarketplacesDb db, ConnectorResolver co
             o.IsPaid, o.ItemsTotal, o.ShippingAmount, o.Total, o.OrderedAt, o.PaidAt, o.ShipBy, o.ImportState.ToString(), Reasons(o), o.SalesOrderId,
             MaskNickname(o.BuyerNickname), o.Shipment?.Mode, o.Shipment?.Status, o.LastFetchedAt,
             [.. o.Lines.OrderBy(l => l.LineNumber).Select(l => new ChannelOrderLineView(
-                l.LineNumber, l.ListingExternalId, l.VariationExternalId, l.Title, l.Quantity, l.UnitPrice, l.LineTotal, l.ProductId, l.UnitsPerSale))],
+                l.LineNumber, l.ListingExternalId, l.VariationExternalId, l.Title, l.Quantity, l.UnitPrice, l.LineTotal, l.ProductId, l.UnitsPerSale, l.IsGeneric))],
             [.. o.Pendings.OrderBy(p => p.OpenedAt).Select(p => new ChannelOrderPendingView(
-                p.Kind, ChannelOrderPendingKinds.Describe(p.Kind), p.Detail, p.Amount, p.OpenedAt, p.ResolvedAt))]);
+                p.Id, p.Kind, ChannelOrderPendingKinds.Describe(p.Kind), p.Detail, p.Amount, p.OpenedAt, p.ResolvedAt, p.AwaitingChannel, p.SeenAt))],
+            Math.Max(1, o.Members.Count), [.. o.Members.Select(m => m.ExternalId).Order(StringComparer.Ordinal)], o.BuyerAddressCity, o.BuyerAddressState,
+            o.BuyerDiffersFromRegistry, o.BuyerDocument is not null,
+            [.. o.Shortages.OrderBy(s => s.Description, StringComparer.CurrentCulture).Select(s => new ChannelShortageView(s.ItemId, s.Description, s.Requested, s.Reserved, s.Missing))],
+            connectors.OrderPanelUrlOf(o.Channel, o.FetchKey()), o.GenericProductAt);
     }
 
     private static Error NotFound() => Error.NotFound(Error.Codes.NotFound, "Pedido do canal não encontrado.");

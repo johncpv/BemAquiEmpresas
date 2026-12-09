@@ -117,7 +117,8 @@ public class ChannelOrderImportTests(TenancyFixture tenancy) : IClassFixture<Ten
 
         var mirror = (await _h.MirrorAsync(A, account, id))!;
         mirror.ImportState.Should().Be(ChannelOrderImportState.Imported, "D-07 e D-08: entra mesmo assim");
-        var open = mirror.Pendings.Where(p => p.ResolvedAt == null).ToList();
+        // O comprador sem documento do roteiro abre "Comprador sem documento" (MKT-00j2), fora do que este teste olha.
+        var open = mirror.Pendings.Where(p => p.ResolvedAt == null && p.Kind != ChannelOrderPendingKinds.BuyerDataMissing).ToList();
         open.Select(p => p.Kind).Should().BeEquivalentTo([ChannelOrderPendingKinds.SoldWithoutStock, ChannelOrderPendingKinds.SoldBelowMinimum]);
         open.Single(p => p.Kind == ChannelOrderPendingKinds.SoldWithoutStock).Detail.Should().Contain("faltam 2");
         open.Single(p => p.Kind == ChannelOrderPendingKinds.SoldBelowMinimum).Amount.Should().Be(15m, "3 × (50 − 45)");
@@ -142,8 +143,6 @@ public class ChannelOrderImportTests(TenancyFixture tenancy) : IClassFixture<Ten
         }
 
         Add(ChannelOrderPendingKinds.AwaitingLink, id => _h.Order(id, seller, [ChannelOrderHarness.Line("L" + ChannelOrderHarness.Number(), 1m, 100m)]));
-        Add(ChannelOrderPendingKinds.Cart, id => _h.Order(id, seller, [ChannelOrderHarness.Line(linked, 1m, 100m)], cartId: "C" + id));
-        Add(ChannelOrderPendingKinds.ChannelFulfillment, id => _h.Order(id, seller, [ChannelOrderHarness.Line(linked, 1m, 100m)], fulfillment: ChannelOrderFulfillment.Channel));
         Add(ChannelOrderPendingKinds.CancelledInChannel, id => _h.Order(id, seller, [ChannelOrderHarness.Line(linked, 1m, 100m)], ChannelOrderStatus.Cancelled));
         foreach (var id in cases.Keys)
         {
@@ -470,7 +469,8 @@ public class ChannelOrderImportTests(TenancyFixture tenancy) : IClassFixture<Ten
         const string Name = "Canario Nome Completo";
         const string Document = "52998224725";
         const string Address = "Rua do Canario 123";
-        script.Orders[id] = _h.Order(id, seller, [ChannelOrderHarness.Line(listing, 1m, 100m)], buyer: new ChannelBuyerData("B" + id, "CANARIOAPELIDO", Name, Document, Address));
+        script.Orders[id] = _h.Order(id, seller, [ChannelOrderHarness.Line(listing, 1m, 100m)], buyer: new ChannelBuyerData("B" + id, "CANARIOAPELIDO", Name, Document,
+            new ChannelBuyerAddressData("01001000", Address, "123", null, "Centro", "São Paulo", "SP", "3550308"), "11977776666", "canario@exemplo.invalid"));
 
         await _h.FetchAsync(A, account, id);
 
@@ -479,9 +479,14 @@ public class ChannelOrderImportTests(TenancyFixture tenancy) : IClassFixture<Ten
         texts.AddRange(await _h.WithDbAsync(A, db => db.HealthEvents.AsNoTracking().Where(e => e.AccountId == account).Select(e => e.Message).ToListAsync()));
         texts.AddRange(await OutboxAsync(string.Empty));
         texts.AddRange(await _h.WithDbAsync(A, db => db.AuditEntries.AsNoTracking().Where(a => a.Entity == nameof(ChannelOrder)).Select(a => a.Changes).ToListAsync()));
-        texts.AddRange(await _h.WithDbAsync(A, db => db.Parties.AsNoTracking().Where(p => p.OriginExternalId == "B" + id)
-            .Select(p => p.LegalName + " " + p.Document + " " + p.Email + " " + p.Phone + " " + p.Notes).ToListAsync()));
-        texts.Should().NotContain(t => t != null && (t.Contains(Name) || t.Contains(Document) || t.Contains(Address) || t.Contains("CANARIOAPELIDO")));
+        texts.AddRange(await _h.WithDbAsync(A, db => db.AuditEntries.AsNoTracking().Where(a => a.Entity == "Party" || a.Entity == "PartyAddress").Select(a => a.Changes).ToListAsync()));
+        texts.Should().NotContain(t => t != null && (t.Contains(Name) || t.Contains(Document) || t.Contains(Address) || t.Contains("CANARIOAPELIDO") || t.Contains("11977776666")));
+
+        // MKT-00j2 (S-8): o cadastro do comprador recebe nome, documento e endereço de cobrança; telefone e e-mail do canal nunca.
+        var party = await _h.WithDbAsync(A, db => db.Parties.AsNoTracking().SingleAsync(p => p.OriginExternalId == "B" + id));
+        party.LegalName.Should().Be(Name);
+        party.Document.Should().Be(Document);
+        (party.Email + party.Phone + party.Notes).Should().BeEmpty();
 
         var mirror = (await _h.MirrorAsync(A, account, id))!;
         mirror.BuyerNickname.Should().Be("CANARIOAPELIDO", "o apelido é o único dado do comprador guardado, só no espelho");

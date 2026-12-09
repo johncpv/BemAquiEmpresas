@@ -119,6 +119,15 @@ public static class HealthKinds
     /// <summary>Prazo de despacho vencendo (produzido pela MKT-01g). A referência é o número do pedido no canal. Evento urgente: também sai por e-mail (U-13).</summary>
     public const string ShippingDeadline = "shipping_deadline";
 
+    /// <summary>Pedido vendido abaixo do preço mínimo (MKT-00j2 CA 12, D-08): aviso, nada é bloqueado. Referência: o número do pedido no canal.</summary>
+    public const string SoldBelowMinimum = "sold_below_minimum";
+
+    /// <summary>Pedido com linha de anúncio sem vínculo, aguardando vínculo (MKT-00j2 CA 7, A-6). Perto do prazo, vira também <see cref="ShippingDeadline"/> (CA 10).</summary>
+    public const string UnlinkedOrderLine = "unlinked_order_line";
+
+    /// <summary>Os membros do carrinho mudaram depois do pedido de venda (MKT-00j2 CA 15). Referência: o carrinho no canal.</summary>
+    public const string CartChanged = "cart_changed";
+
     /// <summary>Tipos que não podem esperar a pessoa abrir o sistema: além do sino, saem por e-mail agrupado (MKT-00d2).</summary>
     public static readonly IReadOnlyList<string> Urgent = [SoldWithoutStock, ShippingDeadline];
 
