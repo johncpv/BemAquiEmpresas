@@ -296,7 +296,7 @@ export function PurchaseOrderForm({ initial, options: known, reapproval, fromReq
         </Field>
       </FormSection>
 
-      <section aria-label="Totais do pedido" className="sticky bottom-20 z-10 grid grid-cols-2 gap-3 rounded-md border border-border bg-card p-4 text-sm tabular-nums sm:grid-cols-4">
+      <section aria-label="Totais do pedido" className="sticky bottom-20 z-10 md:bottom-4 grid grid-cols-2 gap-3 rounded-md border border-border bg-card p-4 text-sm tabular-nums sm:grid-cols-4">
         <div><p className="text-xs text-muted-foreground">Subtotal</p><Money value={totals.subtotal} /></div>
         <div><p className="text-xs text-muted-foreground">Frete</p><Money value={num(draft.freight)} /></div>
         <div><p className="text-xs text-muted-foreground">IPI</p><Money value={totals.ipi} /></div>
