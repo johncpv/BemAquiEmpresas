@@ -52,6 +52,8 @@ public static class FiscalInfrastructure
         services.TryAddScoped<OutgoingInvoiceCalculator>();
         services.TryAddScoped<OutgoingInvoiceService>();
         services.TryAddScoped<BemAqui.Fiscal.Contracts.IOutgoingInvoices, OutgoingInvoicesContract>();
+        // MKT-00o (revisão M3): nota na guarda fiscal segura o terceiro (não é excluído nem minimizado).
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.Parties.Contracts.IPartyUsageProvider, FiscalPartyUsage>());
         // VND-02b-2: o rascunho da nota do pedido sai do caminho no cancelamento e no "Enviar sem nota".
         services.TryAddScoped<BemAqui.Fiscal.Contracts.ISalesOrderInvoices, SalesOrderInvoices>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, OutgoingInvoiceAgendaSource>());

@@ -102,6 +102,8 @@ export function NewPartyForm({ role, suggestedName = '', onDone, embedded }: New
     if (!(await form.trigger('document')) || !document) return
     const check = await checkPartyDocument({ document })
     setExisting(check.exists && check.id ? { id: check.id, name: check.name ?? '', deleted: check.deleted, roles: check.roles } : null)
+    // MKT-00o (revisão M2): comprador do canal protegido: o servidor só diz que o documento já existe, sem o cadastro.
+    if (check.exists && !check.id) form.setError('document', { message: 'Este documento já está cadastrado.' })
     // Sem duplicidade, a consulta à Receita sai sozinha (CAD-01b CA 1); CPF não é consultado (CA 9).
     if (!check.exists && cnpj.state.status === 'idle') consult()
   }
@@ -114,7 +116,9 @@ export function NewPartyForm({ role, suggestedName = '', onDone, embedded }: New
       await onDone({ id: party.id, name: party.legalName, document: party.document, created: true })
       return true
     } catch (e) {
-      if (e instanceof ApiError && (e.code === 'party_exists' || e.code === 'party_deleted')) {
+      if (e instanceof ApiError && (e.code === 'party_exists' || e.code === 'party_deleted') && !e.data.existingId) {
+        form.setError('document', { message: e.message })
+      } else if (e instanceof ApiError && (e.code === 'party_exists' || e.code === 'party_deleted')) {
         setExisting({ id: String(e.data.existingId), name: String(e.data.existingName ?? ''), deleted: e.code === 'party_deleted', roles: [] })
       } else applyServerErrors(form, e)
       return false

@@ -4,7 +4,8 @@ namespace BemAqui.Parties.Application;
 
 /// <summary>Linha da lista (CA 16). <c>Document</c> vem formatado; CPF sempre mascarado na lista (D9, CA 17).</summary>
 /// <c>LogoId</c> (CAD-07 CA 2): o logo atual, só quando limpo pelo antivírus; null sem logo.
-public sealed record PartyListItem(Guid Id, PartyKind Kind, string LegalName, string? TradeName, string? Document, IReadOnlyList<PartyRoleKind> Roles, string? City, string? State, bool IsActive, Guid? LogoId = null);
+/// <c>Origin</c> e <c>BuyerDataProtected</c> (MKT-00o): o selo da origem do cadastro criado por um módulo e o comprador de canal mascarado para quem chama.
+public sealed record PartyListItem(Guid Id, PartyKind Kind, string LegalName, string? TradeName, string? Document, IReadOnlyList<PartyRoleKind> Roles, string? City, string? State, bool IsActive, Guid? LogoId = null, string? Origin = null, bool BuyerDataProtected = false);
 
 public sealed record PartyAddressDto(Guid Id, AddressKind Kind, string ZipCode, string Street, string Number, string? Complement, string District, string City, string? IbgeCode, string State, bool IsDefault);
 
@@ -34,7 +35,9 @@ public sealed record PartyDetail(
     string? AnonymizationRequest = null,
     bool EmailSetByApp = false,
     bool PhoneSetByApp = false,
-    PartyLogoDto? Logo = null);
+    PartyLogoDto? Logo = null,
+    string? Origin = null,
+    bool BuyerDataProtected = false);
 
 /// <summary>Condição padrão do terceiro, com o nome e se ainda está ativa (inativa continua aparecendo, com o chip "Inativa").</summary>
 public sealed record PaymentTermRef(Guid Id, string Name, bool IsActive);

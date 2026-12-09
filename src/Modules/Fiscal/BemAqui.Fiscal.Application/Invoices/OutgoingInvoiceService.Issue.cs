@@ -475,7 +475,7 @@ public sealed partial class OutgoingInvoiceService
 
     private async Task<string?> ComplementaryAsync(OutgoingInvoice invoice, IReadOnlyList<OutgoingInvoiceItem> items, CancellationToken ct)
     {
-        var carrier = invoice.CarrierPartyId is { } c ? (await parties.FindAsync(c, ct))?.LegalName : null;
+        var carrier = invoice.CarrierPartyId is { } c ? (await parties.FindUnmaskedAsync(c, ct))?.LegalName : null;
         return OutgoingInvoiceRules.ComplementaryForEmitter(invoice.AdditionalInformation, items.Select(i => (i.Sequence, i.AdditionalInfo)), invoice.Volumes, invoice.GrossWeight,
             invoice.VolumeSpecies, carrier);
     }

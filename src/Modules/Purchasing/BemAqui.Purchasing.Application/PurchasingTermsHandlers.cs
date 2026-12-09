@@ -29,14 +29,19 @@ public sealed class PurchaseOrderTermsHandler(IPurchasingDb db, IParties parties
 
     protected override bool IsEditable(PurchaseOrder doc) => doc.Status == PurchaseOrderStatus.Draft && doc.ApprovedAt is null;
 
-    protected override async Task<IReadOnlyDictionary<string, string?>> ValuesAsync(PurchaseOrder doc, CancellationToken ct)
+    /// <summary>MKT-00o (revisão 2): o texto congelado e o PDF levam o dado inteiro; a prévia e a aba mascaram o comprador do canal para quem não tem a ação.</summary>
+    protected override Task<IReadOnlyDictionary<string, string?>> ValuesAsync(PurchaseOrder doc, CancellationToken ct) => ValuesAsync(doc, display: false, ct);
+
+    protected override Task<IReadOnlyDictionary<string, string?>> DisplayValuesAsync(PurchaseOrder doc, CancellationToken ct) => ValuesAsync(doc, display: true, ct);
+
+    private async Task<IReadOnlyDictionary<string, string?>> ValuesAsync(PurchaseOrder doc, bool display, CancellationToken ct)
     {
-        var party = await parties.FindAsync(doc.PartyId, ct);
+        var party = (display ? await parties.FindAsync(doc.PartyId, ct) : await parties.FindUnmaskedAsync(doc.PartyId, ct));
         var term = await terms.FindAsync(doc.PaymentTermId, ct);
         return new Dictionary<string, string?>(StringComparer.Ordinal)
         {
             ["fornecedor"] = party?.LegalName,
-            ["cnpj"] = party?.Document is { Length: > 0 } d ? BrazilianDocuments.Format(d) : null,
+            ["cnpj"] = party?.Document is { Length: > 0 } d ? (d.Contains('•', StringComparison.Ordinal) ? d : BrazilianDocuments.Format(d)) : null,
             ["pedido"] = doc.Number,
             ["valor"] = doc.Total > 0 ? doc.Total.ToString("C2", PtBr) : null,
             ["condicao_pagamento"] = term?.Name,

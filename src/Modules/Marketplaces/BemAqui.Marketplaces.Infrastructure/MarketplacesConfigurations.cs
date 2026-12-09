@@ -363,6 +363,8 @@ internal sealed class ChannelOrderConfiguration : IEntityTypeConfiguration<Chann
         b.HasIndex(e => e.SalesOrderId).HasFilter("sales_order_id IS NOT NULL").HasDatabaseName("ix_channel_orders_sales_order");
         b.HasIndex(e => e.BuyerPartyId).HasFilter("buyer_party_id IS NOT NULL").HasDatabaseName("ix_channel_orders_buyer_party");
         b.HasIndex(e => new { e.AccountId, e.FeesState }).HasFilter("fees_state <> 'Informed'").HasDatabaseName("ix_channel_orders_fees_to_confirm");
+        // MKT-00o CA 7 e 8: o dia da eliminação do dado do comprador; o job diário lê só os que ainda não foram eliminados.
+        b.HasIndex(e => e.BuyerDataPurgeAfter).HasFilter("buyer_data_purged_at IS NULL AND buyer_data_purge_after IS NOT NULL").HasDatabaseName("ix_channel_orders_buyer_data_purge");
     }
 }
 
@@ -453,6 +455,8 @@ internal sealed class ChannelOrderSettingsConfiguration : IEntityTypeConfigurati
         b.ToTable("order_settings", MarketplacesSchema.Name);
         b.Property(e => e.Key).HasMaxLength(16);
         b.HasIndex(e => e.Key).IsUnique().HasDatabaseName("ux_order_settings_key");
+        // MKT-00o CA 6: o prazo do dado do comprador, com o padrão de 90 dias também na linha que já existia.
+        b.Property(e => e.BuyerDataRetentionDays).HasDefaultValue(BuyerDataRetention.DefaultDays).HasSentinel(0);
     }
 }
 

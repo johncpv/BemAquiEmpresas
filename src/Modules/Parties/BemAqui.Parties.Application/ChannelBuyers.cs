@@ -12,7 +12,7 @@ namespace BemAqui.Parties.Application;
 /// e não anonimizado, com o papel Cliente, é reaproveitado como provisório (revisão A1). Com documento válido, o terceiro que já existe é só referenciado (S-8); o
 /// criado pelo módulo leva nome, documento, endereço fiscal e o papel Cliente, nunca telefone nem e-mail (D-11).
 /// </summary>
-public sealed class ChannelBuyers(IPartiesDb db, TimeProvider clock) : IChannelBuyers
+public sealed class ChannelBuyers(IPartiesDb db, TimeProvider clock, IEnumerable<IPartyUsageProvider> usages) : IChannelBuyers
 {
     public const string OriginIndex = "ux_parties_origin_channel_external";
 
@@ -122,7 +122,7 @@ public sealed class ChannelBuyers(IPartiesDb db, TimeProvider clock) : IChannelB
         ArgumentNullException.ThrowIfNull(fiscal);
         // CA 18: só o terceiro criado pelo módulo; o que já existia responde igual ao inexistente.
         var party = await db.Parties.Include(p => p.Addresses).Include(p => p.Roles)
-            .FirstOrDefaultAsync(p => p.Id == partyId && p.Origin == ChannelBuyerLabels.Origin && !p.IsDeleted && p.AnonymizedAt == null, cancellationToken);
+            .FirstOrDefaultAsync(p => p.Id == partyId && p.Origin == ChannelBuyerLabels.Origin && p.ChannelBuyer && !p.IsDeleted && p.AnonymizedAt == null, cancellationToken);
         if (party is null)
         {
             return Error.NotFound(Error.Codes.NotFound, "Comprador não encontrado.");
@@ -174,6 +174,75 @@ public sealed class ChannelBuyers(IPartiesDb db, TimeProvider clock) : IChannelB
         }
 
         return party.Id;
+    }
+
+    /// <summary>
+    /// MKT-00o CA 9 (S-8): só o terceiro que o módulo criou (origem <c>marketplace</c>, que não é o terceiro do canal) e que não tem outro motivo para existir. O
+    /// que já existia e foi só referenciado nunca é alcançado (não tem a origem). Uso em outro módulo (orçamento, título, compra, bem) ou contato cadastrado por
+    /// alguém: fica como está. O que sai segue a anonimização da LGPD-01b, com a origem solta (o id do comprador no canal é dado pessoal).
+    /// </summary>
+    public async Task<IReadOnlyList<Guid>> MinimizeAsync(IReadOnlyCollection<Guid> partyIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(partyIds);
+        if (partyIds.Count == 0)
+        {
+            return [];
+        }
+
+        var ids = partyIds.Distinct().ToList();
+        var parties = await db.Parties.IgnoreQueryFilters().Include(p => p.Addresses).Include(p => p.Contacts)
+            .Where(p => ids.Contains(p.Id) && p.ChannelBuyer && p.AnonymizedAt == null
+                && (p.OriginExternalId == null || p.OriginExternalId != ChannelBuyerLabels.MissingBuyerKey))
+            .ToListAsync(cancellationToken);
+        var minimized = new List<Guid>();
+        var now = clock.GetUtcNow();
+        foreach (var party in parties)
+        {
+            if (party.Contacts.Count > 0 || await InUseAsync(party.Id, cancellationToken))
+            {
+                continue;
+            }
+
+            party.LegalName = ChannelBuyerLabels.PurgedName;
+            party.TradeName = null;
+            party.Document = null;
+            party.Email = null;
+            party.Phone = null;
+            party.Notes = null;
+            foreach (var address in party.Addresses)
+            {
+                address.ZipCode = string.Empty;
+                address.Street = string.Empty;
+                address.Number = string.Empty;
+                address.Complement = null;
+                address.District = string.Empty;
+            }
+
+            party.IsActive = false;
+            party.ReleaseOrigin();
+            party.AnonymizedAt = now;
+            minimized.Add(party.Id);
+        }
+
+        if (minimized.Count > 0)
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        return minimized;
+    }
+
+    private async Task<bool> InUseAsync(Guid partyId, CancellationToken cancellationToken)
+    {
+        foreach (var usage in usages)
+        {
+            if (await usage.UsageAsync(partyId, cancellationToken) is not null)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private async Task<Result<ChannelBuyerOutcome>> ProvisionalAsync(string channel, string buyerExternalId, CancellationToken cancellationToken)

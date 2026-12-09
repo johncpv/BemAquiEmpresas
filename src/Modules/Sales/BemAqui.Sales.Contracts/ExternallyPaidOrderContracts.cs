@@ -114,6 +114,13 @@ public sealed record ExternallyPaidOrderImported(
 public sealed record ExternallyPaidStockCheck(bool Complete, IReadOnlyList<ExternallyPaidStockShortage> Shortages);
 
 /// <summary>
+/// A entrega do pedido pago fora como está gravada (MKT-00o CA 5): o endereço inteiro (dado pessoal: só quem chama com a permissão própria o mostra), o prazo,
+/// a forma, a situação do pedido e se a entrega ainda muda (antes do envio). <see cref="ShipTo"/> nulo: a fonte não mandou endereço.
+/// </summary>
+public sealed record ExternallyPaidDelivery(ExternallyPaidShipTo? ShipTo, DateTimeOffset? ShipBy, SalesOrderShippingMethod? ShippingMethod, SalesOrderStatus Status,
+    bool CanChange);
+
+/// <summary>
 /// Contrato neutro de escrita do <b>pedido pago fora</b> (MKT-00i1, A-5): serve ao módulo de canais agora e à loja virtual depois, sem nome de canal. Não tem rota HTTP;
 /// só os módulos da lista permitida (teste de arquitetura) o referenciam. O pedido nasce aberto (com a reserva) ou pago (direto em <c>Paid</c>, virando venda
 /// com a forma de sistema "Pago fora"), com o preço praticado, sem título do ERP, sem boleto e sem passar por <c>Draft</c> nem <c>AwaitingPayment</c>.
@@ -150,4 +157,24 @@ public interface IExternallyPaidOrders
     /// </summary>
     Task<Result<ExternallyPaidStockCheck>> CompleteReservationAsync(SalesOrderOrigin origin, string externalKey, string externalSource, Guid? externalAccountRef,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// MKT-00o CA 5: a entrega do pedido pago fora pela chave, a fonte e a conta (as da importação). Só leitura; quem chama registra a leitura e decide a máscara.
+    /// Outra fonte, outra conta ou inexistente: <c>NotFound</c>.
+    /// </summary>
+    Task<Result<ExternallyPaidDelivery>> GetDeliveryAsync(SalesOrderOrigin origin, string externalKey, string externalSource, Guid? externalAccountRef,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// MKT-00o CA 8 (eliminação do dado do comprador): apaga o endereço de entrega dos pedidos pagos fora dados (ficam cidade e UF, para a receita por região);
+    /// pedido que não é pago fora é ignorado. Não muda situação, valores, nota, título nem estoque. Idempotente; devolve quantos mudaram. Chamar sem alterações
+    /// pendentes no contexto (grava sozinho).
+    /// </summary>
+    Task<int> PurgeDeliveryDataAsync(IReadOnlyCollection<Guid> orderIds, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// MKT-00o CA 9: dos clientes dados, os que têm outro documento de venda além dos pedidos pagos fora da origem informada (pedido de outra origem ou venda
+    /// direta, como a do caixa): esses cadastros têm outro motivo para existir e não são anonimizados pela eliminação do módulo.
+    /// </summary>
+    Task<IReadOnlySet<Guid>> CustomersWithOtherSalesAsync(IReadOnlyCollection<Guid> customerIds, SalesOrderOrigin origin, CancellationToken cancellationToken = default);
 }

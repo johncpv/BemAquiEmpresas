@@ -64,17 +64,36 @@ public sealed class MarketplacesPersonalDataProvider(IMarketplacesDb db) : IPers
             return null;
         }
 
+        // MKT-00o CA 12: pedido com nota guarda nome, documento e endereço fiscal pela regra de identificação (guarda fiscal); sem nota, sai tudo pela regra do contato.
         var decision = context.Decide(context.ContactGroup);
+        var identity = context.Decide(context.IdentityGroup);
+        var invoiced = orders.Count(BuyerDataRetention.KeepsFiscal);
         if (apply && !decision.Retained)
         {
+            var now = DateTimeOffset.UtcNow;
             foreach (var order in orders)
             {
-                order.AnonymizeBuyer(context.Marker);
+                if (BuyerDataRetention.KeepsFiscal(order) && identity.Retained)
+                {
+                    // Revisão M7: só o contato do canal sai aqui; a entrega e o dado fiscal seguem para o consumidor do SubjectAnonymized e o purgador.
+                    order.AnonymizeBuyerContact(context.Marker, now);
+                }
+                else
+                {
+                    order.AnonymizeBuyer(context.Marker);
+                }
             }
 
             await db.SaveChangesAsync(cancellationToken);
         }
 
-        return new PersonalDataPlanBuilder(Module, Title).Fields(decision, "Id, apelido e dado fiscal do comprador nos pedidos dos canais", "marketplaces.channel_orders", orders.Count).Build();
+        var plan = new PersonalDataPlanBuilder(Module, Title).Fields(decision, "Id, apelido e dado fiscal do comprador nos pedidos dos canais sem nota", "marketplaces.channel_orders", orders.Count - invoiced);
+        if (invoiced > 0)
+        {
+            plan = plan.Fields(decision, "Id e apelido do comprador nos pedidos dos canais com nota", "marketplaces.channel_orders", invoiced)
+                .Fields(identity, "Nome, documento e endereço fiscal do comprador nos pedidos dos canais com nota", "marketplaces.channel_orders", invoiced);
+        }
+
+        return plan.Build();
     }
 }

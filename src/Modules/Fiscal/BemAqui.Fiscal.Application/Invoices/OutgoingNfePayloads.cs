@@ -36,7 +36,7 @@ public sealed class OutgoingNfePayloads(IFiscalDb db, IFiscalSettings settings, 
         ArgumentNullException.ThrowIfNull(items);
         var current = await settings.CurrentAsync(cancellationToken);
         var issuer = await db.FiscalIntegrationSettings.AsNoTracking().Select(s => s.IssuerDocument).FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
-        var carrier = invoice.CarrierPartyId is { } c ? (await parties.FindAsync(c, cancellationToken))?.LegalName : null;
+        var carrier = invoice.CarrierPartyId is { } c ? (await parties.FindUnmaskedAsync(c, cancellationToken))?.LegalName : null;
         var payments = invoice.SaleId is { } saleId ? await SalePaymentsAsync(saleId, cancellationToken) : null;
         return Build(invoice, items, issuer, current.NfeSeries ?? 1, carrier, payments);
     }

@@ -34,9 +34,9 @@ public sealed class OrderChargeService(
 
     public async Task<OrderChargeReadiness> ReadinessAsync(Guid customerId, CancellationToken cancellationToken = default)
     {
-        var party = await parties.FindAsync(customerId, cancellationToken);
-        var address = await parties.DefaultAddressAsync(customerId, AddressKind.Billing, cancellationToken);
-        var contact = await parties.BillingContactAsync(customerId, cancellationToken);
+        var party = await parties.FindUnmaskedAsync(customerId, cancellationToken);
+        var address = await parties.DefaultAddressUnmaskedAsync(customerId, AddressKind.Billing, cancellationToken);
+        var contact = await parties.BillingContactUnmaskedAsync(customerId, cancellationToken);
         var hasDocument = !string.IsNullOrWhiteSpace(party?.Document);
         var hasAddress = BillingSlipService.AddressComplete(address);
         var missing = new List<string>();

@@ -248,7 +248,7 @@ public sealed partial class NfseInvoiceService(
             return (null, null);
         }
 
-        var address = (await parties.AddressesAsync(party, ct)).FirstOrDefault(a => a.Id == site);
+        var address = (await parties.AddressesUnmaskedAsync(party, ct)).FirstOrDefault(a => a.Id == site);
         return (address?.IbgeCode, NfeTextRules.Clean(address?.City));
     }
 

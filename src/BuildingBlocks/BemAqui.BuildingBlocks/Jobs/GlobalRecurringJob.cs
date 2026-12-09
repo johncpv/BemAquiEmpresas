@@ -23,11 +23,17 @@ public abstract class GlobalRecurringJob<TJob, TArgs>(ITenantDirectory directory
     /// </summary>
     protected virtual Task<bool> ShouldEnqueueAsync(TenantInfo tenant, CancellationToken cancellationToken) => Task.FromResult(true);
 
+    /// <summary>
+    /// Enfileira também para a empresa suspensa (MKT-00o, revisão B6). Só a rotina de prazo legal liga (a eliminação do dado do comprador); o job do tenant
+    /// precisa ligar <c>RunsWhenSuspended</c> junto.
+    /// </summary>
+    protected virtual bool IncludesSuspended => false;
+
     public async Task<int> ExecuteAsync(CancellationToken cancellationToken)
     {
-        var tenants = await directory.GetActiveAsync(cancellationToken);
+        var tenants = IncludesSuspended ? await directory.GetActiveAndSuspendedAsync(cancellationToken) : await directory.GetActiveAsync(cancellationToken);
         var enqueued = 0;
-        foreach (var tenant in tenants.Where(t => t.Status == TenantStatus.Active))
+        foreach (var tenant in tenants.Where(t => t.Status == TenantStatus.Active || (IncludesSuspended && t.Status == TenantStatus.Suspended)))
         {
             if (!await ShouldEnqueueAsync(tenant, cancellationToken))
             {

@@ -30,7 +30,32 @@ public sealed class ChannelOrderSettings : Entity, IAuditable, IConcurrencyVersi
 
     public uint Version { get; set; }
 
+    /// <summary>
+    /// MKT-00o CA 6 (revisão §7, D-11): prazo de eliminação do dado do comprador, em dias, <b>um por empresa</b> (não existe por conta). 30 a 365, padrão 90.
+    /// </summary>
+    public int BuyerDataRetentionDays { get; private set; } = BuyerDataRetention.DefaultDays;
+
+    /// <summary>Quando o prazo foi gravado pela primeira vez (nulo = ainda o padrão): a tela oferece "Criar o grupo Expedição" na primeira vez.</summary>
+    public DateTimeOffset? BuyerDataRetentionSetAt { get; private set; }
+
     public static ChannelOrderSettings Default() => new();
+
+    /// <summary>CA 6: grava o prazo (fora da faixa, recusa com a mensagem em português). Devolve <c>true</c> quando é a primeira gravação.</summary>
+    public Result<bool> SetBuyerDataRetention(int days, Guid by, DateTimeOffset at)
+    {
+        if (!BuyerDataRetention.IsValidDays(days))
+        {
+            return Error.Validation(Error.Codes.Validation, BuyerDataRetention.RangeMessage,
+                new Dictionary<string, string[]>(StringComparer.Ordinal) { ["days"] = [BuyerDataRetention.RangeMessage] });
+        }
+
+        var first = BuyerDataRetentionSetAt is null;
+        BuyerDataRetentionDays = days;
+        BuyerDataRetentionSetAt ??= at;
+        UpdatedBy = by;
+        UpdatedAt = at;
+        return first;
+    }
 
     public Result Update(bool genericEnabled, Guid? genericProductId, int deadlineWarningHours, Guid by, DateTimeOffset at)
     {

@@ -4,11 +4,12 @@ import { ErrorState, Skeleton } from '@/components/ui/states'
 import { PageHeading } from '@/shell/PageHeading'
 import { IntegrationsNav } from '../settings/integrations/IntegrationsNav'
 import { AccountStatusChip } from './AccountStatusChip'
+import { BuyerDataRetention } from './BuyerDataRetention'
 import { accountTitle, ACCOUNTS_ERROR } from './channels'
 
 /**
  * Configurações → Integrações → Canais de venda (MKT-00a CA 20): um só cartão, com os chips das contas e o link para o módulo. As credenciais do
- * aplicativo do ERP nos canais não aparecem aqui: são da plataforma.
+ * aplicativo do ERP nos canais não aparecem aqui: são da plataforma. MKT-00o: o prazo para eliminar os dados do comprador, um por empresa.
  */
 export function IntegrationChannelsPage() {
   const query = useListChannelAccounts()
@@ -30,6 +31,7 @@ export function IntegrationChannelsPage() {
         ) : null}
         <Link to="/app/canais/contas" className="inline-block text-sm font-semibold text-primary">Abrir Canais de venda</Link>
       </section>
+      <BuyerDataRetention />
     </>
   )
 }

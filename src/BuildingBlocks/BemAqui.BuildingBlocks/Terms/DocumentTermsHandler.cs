@@ -92,7 +92,7 @@ public abstract class DocumentTermsHandler<TDoc, TKey>(TermsTemplateService temp
         }
 
         return await LoadAsync(key, false, cancellationToken) is { } doc
-            ? TermsTemplateService.PreviewOf(Type, input.Text, await AllValuesAsync(doc, cancellationToken))
+            ? TermsTemplateService.PreviewOf(Type, input.Text, await AllValuesAsync(doc, display: true, cancellationToken))
             : NotFound();
     }
 
@@ -184,6 +184,15 @@ public abstract class DocumentTermsHandler<TDoc, TKey>(TermsTemplateService temp
     /// <summary>Valores dos campos do tipo, só texto; o <see cref="TermsMarkup"/> nunca relê o valor como marcação.</summary>
     protected abstract Task<IReadOnlyDictionary<string, string?>> ValuesAsync(TDoc doc, CancellationToken ct);
 
+    /// <summary>
+    /// Valores para o que é mostrado a quem chama (prévia e aba): por padrão, os mesmos de <see cref="ValuesAsync"/>. MKT-00o (revisão 2): o texto congelado e
+    /// o PDF usam sempre o dado inteiro; a resposta mascara o comprador do canal para quem não tem a ação.
+    /// </summary>
+    protected virtual Task<IReadOnlyDictionary<string, string?>> DisplayValuesAsync(TDoc doc, CancellationToken ct) => ValuesAsync(doc, ct);
+
+    /// <summary>Texto congelado como sai na resposta da aba (por padrão, como foi gravado; ver <see cref="DisplayValuesAsync"/>).</summary>
+    protected virtual Task<IReadOnlyList<TermsBlock>> DisplayFrozenAsync(TDoc doc, IReadOnlyList<TermsBlock> blocks, CancellationToken ct) => Task.FromResult(blocks);
+
     /// <summary>Grava com a versão lida (concorrência otimista pelo <c>xmin</c>).</summary>
     protected abstract Task SaveAsync(TDoc doc, uint version, CancellationToken ct);
 
@@ -237,9 +246,11 @@ public abstract class DocumentTermsHandler<TDoc, TKey>(TermsTemplateService temp
         return null;
     }
 
-    private async Task<IReadOnlyDictionary<string, string?>> AllValuesAsync(TDoc doc, CancellationToken ct)
+    private Task<IReadOnlyDictionary<string, string?>> AllValuesAsync(TDoc doc, CancellationToken ct) => AllValuesAsync(doc, display: false, ct);
+
+    private async Task<IReadOnlyDictionary<string, string?>> AllValuesAsync(TDoc doc, bool display, CancellationToken ct)
     {
-        var values = new Dictionary<string, string?>(await ValuesAsync(doc, ct), StringComparer.Ordinal);
+        var values = new Dictionary<string, string?>(display ? await DisplayValuesAsync(doc, ct) : await ValuesAsync(doc, ct), StringComparer.Ordinal);
         if (Type.FieldCodes.Contains("empresa") && !values.ContainsKey("empresa"))
         {
             values["empresa"] = (await company.GetAsync(ct)).LegalName;
@@ -257,11 +268,12 @@ public abstract class DocumentTermsHandler<TDoc, TKey>(TermsTemplateService temp
         var fields = type.Fields.Select(f => new TermsFieldView(f.Code, f.Label, f.Example)).ToList();
         if (doc.TermsFrozen is not null)
         {
-            return new DocumentTermsView(type.Code, type.Section, doc.TermsTemplateId, name, doc.TermsTemplateRevision, doc.TermsText, TermsMarkup.Deserialize(doc.TermsFrozen), [], true, false, options,
+            return new DocumentTermsView(type.Code, type.Section, doc.TermsTemplateId, name, doc.TermsTemplateRevision, doc.TermsText,
+                await DisplayFrozenAsync(doc, TermsMarkup.Deserialize(doc.TermsFrozen), ct), [], true, false, options,
                 fields, doc.Version);
         }
 
-        var rendered = doc.TermsText is null ? new TermsRendered([], []) : TermsMarkup.Render(doc.TermsText, type.FieldCodes, await AllValuesAsync(doc, ct));
+        var rendered = doc.TermsText is null ? new TermsRendered([], []) : TermsMarkup.Render(doc.TermsText, type.FieldCodes, await AllValuesAsync(doc, display: true, ct));
         return new DocumentTermsView(type.Code, type.Section, doc.TermsTemplateId, name, doc.TermsTemplateRevision, doc.TermsText, rendered.Blocks, rendered.MissingFields, false, editable,
             options, fields, doc.Version);
     }

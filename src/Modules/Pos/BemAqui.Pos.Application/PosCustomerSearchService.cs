@@ -33,7 +33,9 @@ public sealed class PosCustomerSearchService(IParties parties)
 
         var found = await parties.SearchAsync(text, PartyRoleKind.Customer, Limit, cancellationToken);
         return found.Where(p => p.IsActive && !p.IsDeleted)
-            .Select(p => new PosCustomer(p.Id, string.IsNullOrWhiteSpace(p.TradeName) ? p.LegalName : p.TradeName!, Mask(p.Kind, p.Document)))
+            // MKT-00o (revisão M1): o comprador do canal, quando aparece (quem vê o dado), sai com os mesmos 2 últimos dígitos da máscara do módulo de canais.
+            .Select(p => new PosCustomer(p.Id, string.IsNullOrWhiteSpace(p.TradeName) ? p.LegalName : p.TradeName!,
+                p.ChannelBuyer ? BemAqui.BuildingBlocks.Privacy.BuyerDataMask.Document(p.Document) : Mask(p.Kind, p.Document)))
             .ToList();
     }
 

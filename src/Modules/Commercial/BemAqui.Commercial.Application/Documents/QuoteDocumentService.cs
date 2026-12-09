@@ -100,12 +100,12 @@ public sealed partial class QuoteDocumentService(
 
         var conditions = (await quotes.ConditionsAsync(id, ct)).Value;
         var units = (await items.FindAsync(detail.Items.Where(i => i.ItemId != null).Select(i => i.ItemId!.Value).Distinct().ToList(), ct)).ToDictionary(i => i.Id, i => i.UnitCode);
-        var party = await parties.FindAsync(quote.PartyId, ct);
-        var contact = quote.ContactId is { } c ? (await parties.ContactsAsync(quote.PartyId, ct)).FirstOrDefault(x => x.Id == c) : null;
-        var site = quote.SiteAddressId is { } s ? (await parties.AddressesAsync(quote.PartyId, ct)).FirstOrDefault(x => x.Id == s) : null;
+        var party = await parties.FindUnmaskedAsync(quote.PartyId, ct);
+        var contact = quote.ContactId is { } c ? (await parties.ContactsUnmaskedAsync(quote.PartyId, ct)).FirstOrDefault(x => x.Id == c) : null;
+        var site = quote.SiteAddressId is { } s ? (await parties.AddressesUnmaskedAsync(quote.PartyId, ct)).FirstOrDefault(x => x.Id == s) : null;
         var model = new QuotePdfModel(
             quote.Number, quote.Revision, BusinessTime.Today(clock),
-            new QuotePdfCustomer(detail.PartyName, party?.Document, site is null ? null : $"{site.Street}, {site.Number} — {site.District} — {site.City}/{site.State}",
+            new QuotePdfCustomer(party is null ? detail.PartyName : party.TradeName ?? party.LegalName, party?.Document, site is null ? null : $"{site.Street}, {site.Number} — {site.District} — {site.City}/{site.State}",
                 contact is null ? null : string.Join(" · ", new[] { contact.Name, contact.Email, contact.Phone }.Where(x => !string.IsNullOrWhiteSpace(x)))),
             detail.Items.Where(i => !i.IsSubscription).Select(i => new QuotePdfItem(i.Sequence, i.Description, i.Quantity, i.ItemId is { } it ? units.GetValueOrDefault(it) : null, i.UnitPrice, i.Total,
                 specs.TryGetValue(i.Id, out var spec) ? SpecificationPdf.Build(spec) : null)).ToList(),
