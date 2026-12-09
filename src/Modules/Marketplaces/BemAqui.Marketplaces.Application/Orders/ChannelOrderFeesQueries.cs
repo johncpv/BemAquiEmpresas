@@ -69,7 +69,8 @@ public sealed class ChannelOrderFeesQueries(
         var imported = order.ImportState == ChannelOrderImportState.Imported;
         return new ChannelOrderFeesDto(order.Id, order.FeesState.ToString(), ChannelFeeStage.Expected.ToString(), fees, order.FeesExpected, order.GrossExpected,
             order.NetExpected, order.ExpectedPayoutDate, order.PayoutDateToConfirm, imported, order.IsPaid,
-            imported && account.Status == ChannelAccountStatus.Connected && connectors.IsChannelReleased(account.Channel), canSee, receivable, pendings);
+            imported && account.Status == ChannelAccountStatus.Connected && connectors.IsChannelReleased(account.Channel) && await permissions.HasPermissionAsync("marketplaces", "edit", cancellationToken),
+            canSee, receivable, pendings);
     }
 
     /// <summary>"Atualizar tarifas": só enfileira a leitura das tarifas do pedido (a chave é o id no canal; o <c>payload</c> é vazio).</summary>
