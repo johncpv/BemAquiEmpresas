@@ -3,6 +3,7 @@ using BemAqui.Marketplaces.Application.Connectors;
 using BemAqui.Marketplaces.Application.Queue;
 using BemAqui.Marketplaces.Contracts;
 using BemAqui.Marketplaces.Domain;
+using BemAqui.Sales.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace BemAqui.Marketplaces.Application.Orders;
@@ -13,7 +14,7 @@ namespace BemAqui.Marketplaces.Application.Orders;
 /// mediação abertas pedem a resposta no canal; cancelamento parcial abre a pendência "Cancelamento parcial no canal" (o pedido de venda não é editado, CA 11).
 /// <b>Nenhum lançamento financeiro</b> nasce aqui (CA 16): o efeito no dinheiro aparece no próximo repasse.
 /// </summary>
-public sealed class ChannelIncidentRecorder(IMarketplacesDb db, IChannelHealth health, IEventPublisher events, TimeProvider clock)
+public sealed class ChannelIncidentRecorder(IMarketplacesDb db, IChannelHealth health, IEventPublisher events, ISalesOrderLookup salesLookup, TimeProvider clock)
 {
     /// <summary>Reclamação e mediação a menos disto do prazo de resposta contam como "perto do prazo" (aviso e Minha pauta, CA 18).</summary>
     public static readonly TimeSpan NearDeadline = TimeSpan.FromHours(24);
@@ -43,7 +44,7 @@ public sealed class ChannelIncidentRecorder(IMarketplacesDb db, IChannelHealth h
             }
 
             var (snapshot, rejection) = ChannelIncidentInput.Sanitize(new ChannelIncidentRaw(item.Kind, item.ExternalId, item.Status, item.Outcome, item.Amount, item.OpenedAt,
-                item.ClosedAt, item.RespondBy, item.ReasonCode, item.ReturnApproved));
+                item.ClosedAt, item.RespondBy, item.ReasonCode, item.ReturnApproved), order.OrderedAt);
             if (rejection is not null)
             {
                 rejected.Add(rejection);
@@ -56,10 +57,14 @@ public sealed class ChannelIncidentRecorder(IMarketplacesDb db, IChannelHealth h
         var now = clock.GetUtcNow();
         var existing = await db.ChannelOrderIncidents.Where(i => i.ChannelOrderId == order.Id).ToListAsync(cancellationToken);
         var changed = false;
+        bool? salesCancelled = null;
         foreach (var snapshot in clean.Values.OrderBy(s => s.OpenedAt))
         {
             var incident = existing.FirstOrDefault(i => i.Kind == snapshot.Kind && i.ExternalId == snapshot.ExternalId);
             var hadTask = incident?.TaskKind ?? ChannelIncidentTask.None;
+            // Revisão M1: a parcial só se abre quando a ocorrência nasce ou passa a ter valor; a releitura igual não a reabre.
+            var partialIsNew = snapshot.Kind == ChannelIncidentKinds.PartialCancellation
+                && (incident is null || (incident.Amount is not > 0 && snapshot.Amount is > 0));
             if (incident is null)
             {
                 incident = ChannelOrderIncident.Create(order.Id, account.Id, snapshot, now);
@@ -77,8 +82,10 @@ public sealed class ChannelIncidentRecorder(IMarketplacesDb db, IChannelHealth h
                 }
             }
 
-            if (snapshot.Kind == ChannelIncidentKinds.PartialCancellation && order.SalesOrderId is not null
-                && order.OpenPending(ChannelOrderPendingKinds.PartialCancellation, PartialDetail, snapshot.Amount, now) is not null)
+            // Revisão M1: nunca com o pedido de venda já cancelado, e a pendência que uma pessoa já resolveu não volta.
+            if (partialIsNew && order.SalesOrderId is { } salesOrderId && order.Status is not (ChannelOrderStatus.Cancelled or ChannelOrderStatus.Returned)
+                && !(salesCancelled ??= (await salesLookup.FindAsync(salesOrderId, cancellationToken))?.Status is null or SalesOrderStatus.Cancelled)
+                && order.OpenPendingUnlessDecided(ChannelOrderPendingKinds.PartialCancellation, PartialDetail, snapshot.Amount, now) is not null)
             {
                 events.Publish(new ChannelOrderNeedsAction(order.Id, order.SalesOrderId, ChannelOrderPendingKinds.PartialCancellation));
                 changed = true;

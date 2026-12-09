@@ -125,10 +125,14 @@ internal static class MarketplacesOrderEndpoints
             .RequirePermission("marketplaces.view").WithName("ListChannelIncidents").Produces<ChannelIncidentsPageDto>();
         incidentGroup.MapPost("/{id:guid}/complete", async (Guid id, Guid? accountId, ChannelIncidentService incidents, CancellationToken ct) =>
                 (await incidents.CompleteIncidentAsync(id, accountId, ct)).ToHttpResult())
-            .RequirePermission("marketplaces.edit").WithName("CompleteChannelIncidentTask").Produces<ChannelIncidentActionResult>();
+            .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesRetryPolicy.Name).WithName("CompleteChannelIncidentTask").Produces<ChannelIncidentActionResult>();
         incidentGroup.MapPost("/tasks/{id:guid}/complete", async (Guid id, Guid? accountId, ChannelIncidentService incidents, CancellationToken ct) =>
                 (await incidents.CompleteTaskAsync(id, accountId, ct)).ToHttpResult())
-            .RequirePermission("marketplaces.edit").WithName("CompleteChannelOrderTask").Produces<ChannelIncidentActionResult>();
+            .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesRetryPolicy.Name).WithName("CompleteChannelOrderTask").Produces<ChannelIncidentActionResult>();
+        // Revisão A1 e A2: o clique da pessoa que estorna a venda do pedido cancelado ou devolvido no canal depois do envio.
+        incidentGroup.MapPost("/tasks/{id:guid}/confirm-cancel", async (Guid id, Guid? accountId, ChannelIncidentService incidents, CancellationToken ct) =>
+                (await incidents.ConfirmCancellationAsync(id, accountId, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesRetryPolicy.Name).WithName("ConfirmChannelOrderCancellation").Produces<ChannelIncidentActionResult>();
         group.MapGet("/{id:guid}/incidents", async (Guid id, Guid? accountId, ChannelIncidentService incidents, CancellationToken ct) =>
                 (await incidents.ForOrderAsync(id, accountId, ct)).ToHttpResult())
             .RequirePermission("marketplaces.view").WithName("GetChannelOrderIncidents").Produces<ChannelOrderIncidentsView>();

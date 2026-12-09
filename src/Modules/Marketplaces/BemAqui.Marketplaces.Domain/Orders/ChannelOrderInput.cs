@@ -133,8 +133,9 @@ public static partial class ChannelOrderInput
             clean,
             discount,
             buyerId is null ? null : Buyer(raw.Buyer),
-            CancelOrigin: raw.Status == ChannelOrderStatus.Cancelled ? raw.CancelOrigin : null,
-            CancelledAt: raw.Status == ChannelOrderStatus.Cancelled ? raw.CancelledAt : null);
+            // Revisão B4: origem fora do enum vira "sem origem"; a data do cancelamento nunca fica antes da data do pedido.
+            CancelOrigin: raw.Status == ChannelOrderStatus.Cancelled && raw.CancelOrigin is { } origin && Enum.IsDefined(origin) ? origin : null,
+            CancelledAt: raw.Status == ChannelOrderStatus.Cancelled && raw.CancelledAt is { } cancelledAt ? (cancelledAt < raw.OrderedAt ? raw.OrderedAt : cancelledAt) : null);
         return (snapshot, null);
     }
 

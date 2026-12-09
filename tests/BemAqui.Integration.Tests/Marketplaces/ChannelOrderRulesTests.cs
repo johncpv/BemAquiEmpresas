@@ -18,6 +18,22 @@ public class ChannelOrderRulesTests
             At, At, null, null, null, null, null);
     }
 
+    // ---- MKT-00k1, revisão B4: origem desconhecida vira "sem origem"; datas do canal não ficam antes do pedido (nem o prazo antes da abertura).
+
+    [Fact]
+    public void Cancelamento_e_ocorrencia_saneiam_origem_e_datas()
+    {
+        var cancelled = Raw() with { Status = ChannelOrderStatus.Cancelled, CancelOrigin = (ChannelCancelOrigin)99, CancelledAt = At.AddDays(-3) };
+        var (snapshot, _) = ChannelOrderInput.Sanitize(cancelled, "123");
+        (snapshot!.CancelOrigin, snapshot.CancelledAt).Should().Be(((ChannelCancelOrigin?)null, (DateTimeOffset?)At), "origem fora do enum é nula e a data não fica antes do pedido");
+        ChannelOrderInput.Sanitize(cancelled with { CancelOrigin = ChannelCancelOrigin.Buyer, CancelledAt = At.AddHours(1) }, "123").Snapshot!.CancelledAt.Should().Be(At.AddHours(1));
+
+        var (incident, _) = ChannelIncidentInput.Sanitize(new ChannelIncidentRaw(ChannelIncidentKinds.Claim, "R1", "Open", null, null, At.AddDays(-5), null, At.AddDays(-6), null), At);
+        (incident!.OpenedAt, incident.RespondBy).Should().Be((At, (DateTimeOffset?)At), "abertura não antes do pedido; prazo não antes da abertura");
+        var (closed, _) = ChannelIncidentInput.Sanitize(new ChannelIncidentRaw(ChannelIncidentKinds.Claim, "R2", "Closed", null, null, At.AddHours(2), At.AddHours(1), null, null), At);
+        closed!.ClosedAt.Should().Be(At.AddHours(2));
+    }
+
     [Fact]
     public void Caixa_de_6_multiplica_a_quantidade_e_divide_o_preco_com_a_sobra_do_centavo_no_desconto()
     {

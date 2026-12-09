@@ -201,9 +201,16 @@ public sealed class ChannelOrderNeedsActionConsumer(IMarketplacesDb db, INotific
 
         var title = Title(integrationEvent.Kind, count);
         var key = "mkt-pending:" + integrationEvent.Kind + ":" + clock.GetUtcNow().UtcDateTime.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
-        var permission = ChannelOrderPendingKinds.FiscalOnly.Contains(kind) ? "fiscal.approve" : "marketplaces.edit";
         var link = incident || IncidentKinds.Contains(kind) ? IncidentsLink : Link;
-        foreach (var user in await users.UsersWithPermissionAsync(permission, cancellationToken))
+        IEnumerable<Guid> targets = await users.UsersWithPermissionAsync("marketplaces.edit", cancellationToken);
+        if (ChannelOrderPendingKinds.FiscalOnly.Contains(kind))
+        {
+            // Revisão B2: a tarefa da nota vai a quem cuida do fiscal e também abre a tela (fiscal.approve e marketplaces.view).
+            var viewers = (await users.UsersWithPermissionAsync("marketplaces.view", cancellationToken)).ToHashSet();
+            targets = (await users.UsersWithPermissionAsync("fiscal.approve", cancellationToken)).Where(viewers.Contains);
+        }
+
+        foreach (var user in targets)
         {
             await notifications.NotifyGroupedAsync(user, NotificationType, title, link, key, cancellationToken);
         }
@@ -212,7 +219,7 @@ public sealed class ChannelOrderNeedsActionConsumer(IMarketplacesDb db, INotific
     /// <summary>Tarefas que ficam na lista de Ocorrências (MKT-00k1).</summary>
     public static readonly IReadOnlySet<string> IncidentKinds = new HashSet<string>(StringComparer.Ordinal)
     {
-        ChannelOrderPendingKinds.CancelOrReturnInvoice, ChannelOrderPendingKinds.PartialCancellation,
+        ChannelOrderPendingKinds.CancelOrReturnInvoice, ChannelOrderPendingKinds.PartialCancellation, ChannelOrderPendingKinds.ConfirmCancellation,
     };
 
     public static string Title(string kind, int count)
@@ -227,6 +234,7 @@ public sealed class ChannelOrderNeedsActionConsumer(IMarketplacesDb db, INotific
             ChannelOrderPendingKinds.CartChanged => one ? "1 carrinho mudou no canal" : count + " carrinhos mudaram no canal",
             ChannelOrderPendingKinds.CancelOrReturnInvoice => one ? "1 nota a cancelar ou devolver" : count + " notas a cancelar ou devolver",
             ChannelOrderPendingKinds.PartialCancellation => one ? "1 pedido com cancelamento parcial no canal" : count + " pedidos com cancelamento parcial no canal",
+            ChannelOrderPendingKinds.ConfirmCancellation => one ? "1 cancelamento a confirmar" : count + " cancelamentos a confirmar",
             ChannelOrderPendingKinds.CancelInChannel => one ? "1 pedido a cancelar no canal" : count + " pedidos a cancelar no canal",
             ChannelIncidentKinds.Claim => one ? "1 reclamação aberta no canal" : count + " reclamações abertas no canal",
             ChannelIncidentKinds.Mediation => one ? "1 mediação aberta no canal" : count + " mediações abertas no canal",

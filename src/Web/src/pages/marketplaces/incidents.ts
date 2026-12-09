@@ -14,6 +14,13 @@ export const AWAITING_CHANNEL = 'Aguardando o canal confirmar'
 export const SYSTEM_DID = 'O que o sistema fez sozinho'
 export const ORDER_INCIDENTS_EMPTY = 'Nenhuma ocorrência neste pedido.'
 
+/** Revisão A1 e A2: o estorno da venda do pedido que já tinha saído é sempre da pessoa, com o mesmo verbo na confirmação. */
+export const CONFIRM_CANCEL_VERB = 'Confirmar cancelamento'
+export const CONFIRM_CANCEL_DONE = 'Cancelamento confirmado'
+export const CONFIRM_CANCEL_TITLE = 'Confirmar o cancelamento do pedido?'
+export const CONFIRM_CANCEL_EFFECT =
+  'O pedido de venda será cancelado e a venda estornada em seu nome: a mercadoria volta ao estoque pelo estorno e o título contra o canal é cancelado, sem baixa. Confirme só com a devolução em mãos (ou depois de conferir que ela não volta).'
+
 export const INCIDENT_VIEWS: { value: 'open' | 'waiting' | 'resolved'; label: string }[] = [
   { value: 'open', label: 'Abertas' },
   { value: 'waiting', label: 'Aguardando você' },
@@ -42,14 +49,17 @@ export function incidentActionLabel(action: string, channelName: string): string
     case 'done': return 'Já fiz'
     case 'mark_received': return 'Marcar como recebida'
     case 'mark_resolved': return 'Marcar como resolvida'
+    case 'confirm_cancel': return 'Confirmar cancelamento'
     case 'view_order': return 'Ver o pedido'
     default: return action
   }
 }
 
-/** Próximo passo depois de concluir (CA 22): "Ver repasses" quando há valor; senão "Voltar para a fila". */
+/** Próximo passo depois de concluir (CA 22): "Ver repasses" quando há valor; "Ver o pedido" depois de confirmar o cancelamento; senão "Voltar para a fila". */
 export function nextStepLabel(step: string): string {
-  return step === 'view_payouts' ? 'Ver repasses' : 'Voltar para a fila'
+  if (step === 'view_payouts') return 'Ver repasses'
+  if (step === 'view_order') return 'Ver o pedido'
+  return 'Voltar para a fila'
 }
 
 /** Prazo em destaque, sempre com texto (CA 15): atrasada em vermelho, vence hoje em âmbar. */

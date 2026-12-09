@@ -2,11 +2,12 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useState } from 'react'
 import {
-  completeChannelIncidentTask, completeChannelOrderTask, getGetChannelOrderIncidentsQueryKey, getListChannelIncidentsQueryKey, getListChannelPendingsQueryKey,
+  completeChannelIncidentTask, completeChannelOrderTask, confirmChannelOrderCancellation, getGetChannelOrderIncidentsQueryKey, getListChannelIncidentsQueryKey, getListChannelPendingsQueryKey,
   markChannelPendingDone, useListChannelIncidents,
 } from '@/api/generated/bemaqui'
 import type { ChannelIncidentActionResult, ChannelIncidentRow } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { notifyError, notifySuccess } from '@/components/ui/messages'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
@@ -17,7 +18,7 @@ import { cn } from '@/lib/utils'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import {
-  deadlineLook, deadlineStripe, EMPTY_INCIDENTS_ACTION, emptyText, INCIDENT_DICAS, INCIDENT_VIEWS, incidentActionLabel, INCIDENTS_DESCRIPTION, INCIDENTS_ERROR,
+  CONFIRM_CANCEL_DONE, CONFIRM_CANCEL_EFFECT, CONFIRM_CANCEL_TITLE, CONFIRM_CANCEL_VERB, deadlineLook, deadlineStripe, EMPTY_INCIDENTS_ACTION, emptyText, INCIDENT_DICAS, INCIDENT_VIEWS, incidentActionLabel, INCIDENTS_DESCRIPTION, INCIDENTS_ERROR,
   INCIDENTS_ERROR_HINT, INCIDENTS_PAGE_SIZE, INCIDENTS_TITLE, nextStepLabel, respondByText, situationLabel, TASK_DONE,
 } from './incidents'
 
@@ -39,12 +40,12 @@ export function ChannelIncidentsPage() {
   const query = useListChannelIncidents({ view, accountId: search.conta, page: search.pagina ?? 1, pageSize: INCIDENTS_PAGE_SIZE })
   const mobile = useMediaQuery(MOBILE)
   const [announce, setAnnounce] = useState('')
-  const [next, setNext] = useState<string | null>(null)
+  const [next, setNext] = useState<ChannelIncidentActionResult | null>(null)
   const client = useQueryClient()
   const refresh = async (result?: ChannelIncidentActionResult) => {
     if (result) {
       setAnnounce(TASK_DONE)
-      setNext(result.nextStep)
+      setNext(result)
     }
     await Promise.all([
       client.invalidateQueries({ queryKey: getListChannelIncidentsQueryKey().slice(0, 1) }),
@@ -63,7 +64,7 @@ export function ChannelIncidentsPage() {
         ))}
         <Dica nome="Ocorrência" texto={INCIDENT_DICAS.ocorrencia} />
       </div>
-      {next ? <NextStep step={next} onBack={() => setNext(null)} /> : null}
+      {next ? <NextStep step={next.nextStep} salesOrderId={next.row.salesOrderId} onBack={() => setNext(null)} /> : null}
       {query.isPending ? <div className="space-y-2" aria-busy="true"><Skeleton className="h-20" /><Skeleton className="h-20" /><Skeleton className="h-20" /></div> : null}
       {query.isError ? <ErrorState title={INCIDENTS_ERROR} message={INCIDENTS_ERROR_HINT} onRetry={() => void query.refetch()} /> : null}
       {query.data && query.data.items.length === 0 ? (
@@ -82,14 +83,16 @@ export function ChannelIncidentsPage() {
   )
 }
 
-/** Concluída a tarefa: "Ver repasses" quando houver valor; senão "Voltar para a fila". */
-export function NextStep({ step, onBack }: { step: string; onBack: () => void }) {
+/** Concluída a tarefa: "Ver repasses" quando houver valor; "Ver o pedido" depois de confirmar o cancelamento; senão "Voltar para a fila". */
+export function NextStep({ step, salesOrderId, onBack }: { step: string; salesOrderId?: string | null; onBack: () => void }) {
   return (
     <div role="status" className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-border bg-card p-3 text-sm">
       <span className="font-semibold">{TASK_DONE}.</span>
       {step === 'view_payouts'
         ? <Link to={'/app/financeiro/receber' as never} className={primary}>{nextStepLabel(step)}</Link>
-        : <button type="button" className={primary} onClick={onBack}>{nextStepLabel(step)}</button>}
+        : step === 'view_order' && salesOrderId
+          ? <Link to="/app/loja/pedidos/$id" params={{ id: salesOrderId }} className={primary}>{nextStepLabel(step)}</Link>
+          : <button type="button" className={primary} onClick={onBack}>{nextStepLabel(step)}</button>}
     </div>
   )
 }
@@ -219,6 +222,16 @@ export function IncidentActions({ row, onDone }: { row: ChannelIncidentRow; onDo
             return canEdit ? <button key={action} type="button" className={cls} disabled={busy} onClick={() => void run(complete, 'Devolução marcada como recebida')}>{label}</button> : null
           case 'mark_resolved':
             return canEdit ? <button key={action} type="button" className={cls} disabled={busy} onClick={() => void run(complete, 'Marcada como resolvida')}>{label}</button> : null
+          case 'confirm_cancel':
+            return canEdit ? (
+              <ConfirmDialog key={action} verb={CONFIRM_CANCEL_VERB} done={CONFIRM_CANCEL_DONE} title={CONFIRM_CANCEL_TITLE} description={CONFIRM_CANCEL_EFFECT}
+                trigger={<button type="button" className={cls} disabled={busy}>{label}</button>}
+                onConfirm={async () => {
+                  const result = await confirmChannelOrderCancellation(row.id)
+                  await client.invalidateQueries({ queryKey: getGetChannelOrderIncidentsQueryKey(row.channelOrderId) })
+                  await onDone(result)
+                }} />
+            ) : null
           case 'view_order':
             return row.salesOrderId ? <Link key={action} to="/app/loja/pedidos/$id" params={{ id: row.salesOrderId }} className={cls}>{label}</Link> : null
           default:

@@ -20,6 +20,7 @@ vi.mock('@/api/generated/bemaqui', async (original) => ({
   useGetChannelOrderIncidents: vi.fn(),
   completeChannelIncidentTask: vi.fn(),
   completeChannelOrderTask: vi.fn(),
+  confirmChannelOrderCancellation: vi.fn(),
   markChannelPendingDone: vi.fn(),
   useGetTenantPublicContext: () => ({ data: { name: 'Empresa A' } }),
 }))
@@ -81,6 +82,8 @@ describe('textos das ocorrências', () => {
     expect(respondByText('2026-12-08T21:00:00Z')).toBe('Responder até 08/12 às 18h')
     expect(nextStepLabel('view_payouts')).toBe('Ver repasses')
     expect(nextStepLabel('back_to_queue')).toBe('Voltar para a fila')
+    expect(nextStepLabel('view_order')).toBe('Ver o pedido')
+    expect(incidentActionLabel('confirm_cancel', 'Canal Teste')).toBe('Confirmar cancelamento')
     expect(emptyText(undefined)).toBe(EMPTY_INCIDENTS)
     expect(situationLabel({ open: true, awaitingYou: false, awaitingChannel: false, restricted: true })).toBe('Com quem cuida do fiscal')
   })
@@ -138,6 +141,23 @@ describe('ChannelIncidentsPage', () => {
     await waitFor(() => expect(api.completeChannelOrderTask).toHaveBeenCalledWith('t-1'))
     expect(await screen.findByRole('link', { name: 'Ver repasses' })).not.toBeNull()
     expect(screen.getAllByText(TASK_DONE).length).toBeGreaterThan(0)
+  })
+
+  it('"Confirmar cancelamento" pede a confirmação com o mesmo verbo, sem falar em ajuste de estoque, e oferece "Ver o pedido"', async () => {
+    const confirmTask = invoiceTask({
+      id: 't-2', kind: 'ConfirmCancellation', title: 'Confirmar cancelamento / receber a devolução', deadline: null, deadlineState: null, deadlineText: null, invoiceId: null,
+      notice: 'Confirmado o cancelamento, a venda é estornada e a mercadoria volta ao estoque pelo estorno', actions: ['confirm_cancel', 'view_order'],
+    })
+    vi.mocked(api.useListChannelIncidents).mockReturnValue(query(page([confirmTask])))
+    vi.mocked(api.confirmChannelOrderCancellation).mockResolvedValue({ row: { ...confirmTask, open: false, actions: ['view_order'] }, nextStep: 'view_order' } as never)
+    await renderPage(() => <ChannelIncidentsPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar cancelamento' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).queryByText(/ajuste de estoque/i)).toBeNull()
+    expect(api.confirmChannelOrderCancellation).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar cancelamento' }))
+    await waitFor(() => expect(api.confirmChannelOrderCancellation).toHaveBeenCalledWith('t-2'))
+    await waitFor(() => expect(screen.getAllByRole('link', { name: 'Ver o pedido' })).toHaveLength(2))
   })
 
   it('a 400 px vira cartão com o prazo no topo; só ver não mostra os botões de concluir', async () => {

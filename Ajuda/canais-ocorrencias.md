@@ -37,17 +37,20 @@ Linha do tempo do pedido 2000011:
 - Use os filtros **Abertas**, **Aguardando você** e **Resolvidas**.
 - O prazo aparece em destaque: faixa vermelha com **Atrasada**, âmbar com **Vence hoje**, sempre com o texto.
 - **Reclamação** e **Mediação**: responda no painel do canal com **Responder no {canal} (abre em outra aba)** e volte para marcar **Já fiz**. O sistema não responde pelo lojista.
-- **Devolução** aprovada no canal: nasce a tarefa **Receber a devolução**. Quando o produto chegar, use **Marcar como recebida**. A entrada no estoque é feita pelo ajuste de estoque, por enquanto: nada entra no estoque sozinho.
+- **Devolução** aprovada no canal: nasce a tarefa **Receber a devolução**. Quando o produto chegar, use **Marcar como recebida**. A entrada no estoque é feita pelo ajuste de estoque, por enquanto: nada entra no estoque sozinho. Se o pedido também tem a tarefa **Confirmar cancelamento / receber a devolução**, a entrada vem pelo estorno ao confirmar: não faça o ajuste, para não contar duas vezes.
 - **Estorno** e valores devolvidos: nenhum lançamento nasce aqui. O efeito no dinheiro aparece no próximo repasse.
 - **Cancelar ou devolver a nota**: o canal cancelou o pedido depois da nota autorizada. A tarefa mostra até quando dá para cancelar a nota, com o prazo do Fiscal. Dentro do prazo, **Cancelar a nota**; vencido, **Emitir nota de devolução**. As duas levam ao Fiscal. Só quem cuida do fiscal vê e conclui esta tarefa; os outros veem "Há uma nota a cancelar ou devolver: avise quem cuida do fiscal".
+- **Confirmar cancelamento / receber a devolução**: o canal cancelou o pedido depois do envio, ou o comprador devolveu. A venda continua de pé até você confirmar. Quando a devolução chegar (ou depois de conferir que ela não volta), use **Confirmar cancelamento**: o pedido de venda é cancelado, a venda é estornada em seu nome, a mercadoria volta ao estoque pelo estorno (uma vez só) e o título contra o canal é cancelado sem baixa. Pede permissão de editar os Canais e de cancelar pedidos de venda. Com nota autorizada, cancele ou devolva a nota no Fiscal antes.
 - **Cancelamento parcial no canal**: o canal cancelou só um item ou um pedido do carrinho. O pedido de venda não é editado; decida o que fazer e use **Marcar como resolvida**.
 - **Cancelar no canal**: o pedido de venda foi cancelado aqui e o canal ainda mostra o pedido ativo. Cancele no painel do canal e use **Já fiz**; a próxima leitura confere e fecha, ou reabre se o canal não mostrar o cancelamento.
 - Concluir uma tarefa grava quem e quando. Não movimenta estoque, não emite nem cancela nota.
-- Concluída a tarefa, o próximo passo é **Ver repasses** (quando há valor) ou **Voltar para a fila**.
+- Concluída a tarefa, o próximo passo é **Ver repasses** (quando há valor) ou **Voltar para a fila**; depois de **Confirmar cancelamento**, **Ver o pedido**.
+- A lista vem com o prazo de resposta mais perto primeiro (o atrasado no topo) e depois a mais recente.
 - No celular, as linhas viram cartões, com o prazo e a situação no topo.
 
 ## O que o sistema faz sozinho
-- Pedido cancelado no canal **antes da nota**: cancela o pedido de venda, libera a reserva, estorna a venda (o estoque volta) e cancela o título contra o canal sem baixa. Nenhum dinheiro é movimentado.
+- Pedido cancelado no canal **antes da nota e antes do envio** (até a separação): cancela o pedido de venda, libera a reserva, estorna a venda (o estoque volta) e cancela o título contra o canal sem baixa. Nenhum dinheiro é movimentado.
+- Pedido cancelado no canal **depois do envio**, ou devolvido: só solta o que ainda estava reservado e abre a tarefa **Confirmar cancelamento / receber a devolução**. O estoque e o título não mudam até você confirmar.
 - Só isso. Cancelar nota, emitir nota de devolução, dar entrada de devolução no estoque, estornar a baixa de um título e lançar reembolso são sempre de uma pessoa.
 
 ## Perguntas frequentes

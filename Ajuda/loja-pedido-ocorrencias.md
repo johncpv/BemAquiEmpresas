@@ -23,7 +23,8 @@ Na linha do tempo do pedido aparece "Cancelado pelo comprador no canal", com o a
 - **O que o sistema fez sozinho** diz o cancelamento e a reserva liberada.
 - Cada ocorrência mostra o tipo, a situação, o prazo e as saídas, as mesmas de Canais de venda → Ocorrências.
 - **Cancelar ou devolver a nota** aparece quando o canal cancelou o pedido depois da nota autorizada. Só quem cuida do fiscal vê o prazo e as ações.
-- Concluir a tarefa grava quem e quando, sem mexer no estoque nem na nota.
+- **Confirmar cancelamento / receber a devolução** aparece quando o canal cancelou o pedido depois do envio, ou o comprador devolveu. **Confirmar cancelamento** estorna a venda em seu nome: a mercadoria volta ao estoque pelo estorno, uma vez só, e o título contra o canal é cancelado sem baixa. Depois, **Ver o pedido**.
+- Concluir as outras tarefas grava quem e quando, sem mexer no estoque nem na nota.
 
 ## Perguntas frequentes
 **Não vejo a aba Ocorrências.** Ela só aparece em pedido importado de um canal de venda e para quem pode ver os Canais de venda.

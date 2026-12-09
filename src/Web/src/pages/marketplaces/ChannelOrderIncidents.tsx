@@ -17,9 +17,9 @@ export function ChannelOrderIncidents({ salesOrderId }: { salesOrderId: string }
   const order = useGetChannelOrderBySalesOrder(salesOrderId)
   const query = useGetChannelOrderIncidents(order.data?.id ?? '', undefined, { query: { enabled: !!order.data } })
   const client = useQueryClient()
-  const [next, setNext] = useState<string | null>(null)
+  const [next, setNext] = useState<ChannelIncidentActionResult | null>(null)
   const refresh = async (result?: ChannelIncidentActionResult) => {
-    if (result) setNext(result.nextStep)
+    if (result) setNext(result)
     if (order.data) await client.invalidateQueries({ queryKey: getGetChannelOrderIncidentsQueryKey(order.data.id) })
   }
   if (order.isPending || (order.data && query.isPending)) return <div className="space-y-2" aria-busy="true"><Skeleton className="h-10" /><Skeleton className="h-20" /></div>
@@ -35,7 +35,7 @@ export function ChannelOrderIncidents({ salesOrderId }: { salesOrderId: string }
           <ul className="space-y-1">{view.systemActions.map((a) => <li key={a}>{a}</li>)}</ul>
         </div>
       ) : null}
-      {next ? <NextStep step={next} onBack={() => setNext(null)} /> : null}
+      {next ? <NextStep step={next.nextStep} salesOrderId={next.row.salesOrderId} onBack={() => setNext(null)} /> : null}
       {view.items.length === 0 ? <EmptyState title={ORDER_INCIDENTS_EMPTY} /> : (
         <ul className="space-y-2" aria-label="Ocorrências do pedido">
           {view.items.map((r) => (

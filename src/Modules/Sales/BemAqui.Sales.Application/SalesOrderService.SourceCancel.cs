@@ -15,9 +15,12 @@ public sealed partial class SalesOrderService
     /// <summary>Ação gravada na linha do tempo do cancelamento vindo da fonte.</summary>
     public const string SourceCancelAction = "cancel_source";
 
-    /// <summary>Até onde a fonte cancela sem nota ativa: do rascunho à entrega (a fronteira é a nota, não o envio).</summary>
+    /// <summary>Até onde a fonte cancela sozinha, sem nota ativa: do rascunho à separação (revisão A1: depois do envio, o estorno mexe no estoque e é da pessoa).</summary>
     public static bool SourceCancellable(SalesOrderStatus status) => status is SalesOrderStatus.Draft or SalesOrderStatus.Open or SalesOrderStatus.AwaitingPayment
-        or SalesOrderStatus.Paid or SalesOrderStatus.Picked or SalesOrderStatus.Shipped or SalesOrderStatus.Delivered;
+        or SalesOrderStatus.Paid or SalesOrderStatus.Picked;
+
+    /// <summary>Enviado ou entregue: o cancelamento vindo da fonte só acontece com a confirmação de uma pessoa (revisão A1).</summary>
+    public static bool SourceNeedsReturn(SalesOrderStatus status) => status is SalesOrderStatus.Shipped or SalesOrderStatus.Delivered;
 
     /// <summary>Nota que segura o cancelamento automático: autorizada, em processamento ou em contingência.</summary>
     public static bool InvoiceHolds(string? status) => status is "Authorized" or "Processing" or "ContingencyPending";
@@ -43,17 +46,18 @@ public sealed partial class SalesOrderService
 
         var text = Plain(input.TimelineText, 200) ?? reason;
         var label = Plain(input.ActorLabel, 120) ?? "Canal";
-        var result = await SourceCancelCoreAsync(found, reason, text, label, cancellationToken);
+        var result = await SourceCancelCoreAsync(found, reason, text, label, input.ConfirmedBy, cancellationToken);
         if (result.IsFailure && result.Error!.Code == Stale().Code)
         {
             // A fonte não tem tela para "Recarregar": relê e decide de novo uma vez (a outra escrita venceu pela trava; a máquina decide se ainda cabe cancelar).
-            result = await SourceCancelCoreAsync(found, reason, text, label, cancellationToken);
+            result = await SourceCancelCoreAsync(found, reason, text, label, input.ConfirmedBy, cancellationToken);
         }
 
         return result;
     }
 
-    private async Task<Result<ExternallyPaidCancelResult>> SourceCancelCoreAsync(Guid id, string reason, string text, string label, CancellationToken cancellationToken)
+    private async Task<Result<ExternallyPaidCancelResult>> SourceCancelCoreAsync(Guid id, string reason, string text, string label, Guid? confirmedBy,
+        CancellationToken cancellationToken)
     {
         var mark = TrackerMark.Take(db.ChangeTracker);
         await using var scope = await ExternalScope.BeginAsync(db.Database, cancellationToken);
@@ -82,7 +86,16 @@ public sealed partial class SalesOrderService
                 return await UndoAsync(new ExternallyPaidCancelResult(ExternallyPaidCancelOutcome.NeedsInvoiceAction, false, processing, invoice?.Id, order.Status));
             }
 
-            if (!SourceCancellable(order.Status))
+            if (SourceNeedsReturn(order.Status) && confirmedBy is null)
+            {
+                // Revisão A1: enviado ou entregue, nada é estornado sozinho. Só sai o que ainda for reserva; a pessoa confirma quando a devolução chegar.
+                await reservations.ReleaseAsync(SalesOrderRules.SourceType, order.Id, "Pedido " + order.Number + " cancelado na fonte depois do envio", cancellationToken);
+                await db.SaveChangesAsync(cancellationToken);
+                await scope.CommitAsync(cancellationToken);
+                return new ExternallyPaidCancelResult(ExternallyPaidCancelOutcome.NeedsReturn, false, false, null, order.Status);
+            }
+
+            if (!SourceCancellable(order.Status) && !(SourceNeedsReturn(order.Status) && confirmedBy is not null))
             {
                 return await UndoAsync(InvalidTransition(order, SalesOrderAction.Cancel));
             }
@@ -96,7 +109,19 @@ public sealed partial class SalesOrderService
                 var released = await fiscalInvoices.ReleaseAsync(order.Id, BemAqui.Fiscal.Contracts.SalesOrderInvoiceRelease.OrderCancel, cancellationToken);
                 if (released.IsFailure)
                 {
-                    return await UndoAsync(new ExternallyPaidCancelResult(ExternallyPaidCancelOutcome.NeedsInvoiceAction, false, false, invoice?.Id, order.Status));
+                    // Revisão M3: a emissão venceu a corrida. Relê a nota: em processamento, reconsulta depois; autorizada, é da pessoa; outra situação é passageira.
+                    var current = await outgoingInvoices.ForSalesOrderAsync(order.Id, includeHomologation: true, cancellationToken);
+                    if (current?.Status is "Processing" or "ContingencyPending")
+                    {
+                        return await UndoAsync(new ExternallyPaidCancelResult(ExternallyPaidCancelOutcome.NeedsInvoiceAction, false, true, current.Id, order.Status));
+                    }
+
+                    if (current?.Status == "Authorized")
+                    {
+                        return await UndoAsync(new ExternallyPaidCancelResult(ExternallyPaidCancelOutcome.NeedsInvoiceAction, false, false, current.Id, order.Status));
+                    }
+
+                    return await UndoAsync(released.Error!);
                 }
 
                 // Estorno da venda pelo caminho de hoje: o pagamento "Pago fora" muda de situação, sem lançamento de dinheiro; a baixa volta pelo SaleCancelled.
@@ -109,7 +134,8 @@ public sealed partial class SalesOrderService
 
             await reservations.ReleaseAsync(SalesOrderRules.SourceType, order.Id, "Pedido " + order.Number + " cancelado", cancellationToken);
             order.Cancel(reason, now);
-            Record(order, from, SourceCancelAction, new SalesOrderActor(order.Origin, null), text, now, label);
+            // Confirmado por pessoa (revisão A1): o autor é ela; no automático, a integração.
+            Record(order, from, SourceCancelAction, new SalesOrderActor(order.Origin, confirmedBy), text, now, confirmedBy is null ? label : label + " · confirmado por pessoa");
             events.Publish(new OrderCancelled(order.Id, order.Number, order.Origin, order.SourceAppId, order.ExternalId, order.Status, order.Total, now));
             await db.SaveChangesAsync(cancellationToken);
             await scope.CommitAsync(cancellationToken);

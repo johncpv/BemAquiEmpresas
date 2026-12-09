@@ -98,6 +98,27 @@ public sealed class OutgoingInvoicesContract(IFiscalDb db) : IOutgoingInvoices
         return Summary(invoice, window is { } hours ? FiscalEventRules.Deadline(invoice.AuthorizedAt, hours) : null);
     }
 
+    /// <summary>MKT-00k1, revisão B5: a nota atual de cada pedido (como a de cima, com homologação), numa consulta só. Pedido sem nota fica fora do dicionário.</summary>
+    public async Task<IReadOnlyDictionary<Guid, OutgoingInvoiceSummary>> ForSalesOrdersAsync(IReadOnlyCollection<Guid> orderIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(orderIds);
+        if (orderIds.Count == 0)
+        {
+            return new Dictionary<Guid, OutgoingInvoiceSummary>();
+        }
+
+        var ids = orderIds.Distinct().ToList();
+        var invoices = await db.OutgoingInvoices.AsNoTracking().Where(i => i.SalesOrderId != null && ids.Contains(i.SalesOrderId.Value) && i.DiscardedAt == null)
+            .ToListAsync(cancellationToken);
+        var latest = invoices.GroupBy(i => i.SalesOrderId!.Value)
+            .Select(g => g.OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id).First()).ToList();
+        int? window = latest.Any(i => i.Status == OutgoingInvoiceStatus.Authorized && !i.IssuedOutside)
+            ? await db.FiscalSettings.AsNoTracking().Select(s => (int?)s.CancellationWindowHours).FirstOrDefaultAsync(cancellationToken) ?? 24
+            : null;
+        return latest.ToDictionary(i => i.SalesOrderId!.Value, i => Summary(i,
+            i.Status == OutgoingInvoiceStatus.Authorized && !i.IssuedOutside && window is { } hours ? FiscalEventRules.Deadline(i.AuthorizedAt, hours) : null));
+    }
+
     /// <summary>
     /// Autorizadas, de produção e com data: as que contam como faturamento. VND-02b-2 CA 7 e 8 (A1): a nota da venda fica de fora (a receita vem do
     /// <c>ISalesRevenue</c>, sem contar duas vezes).

@@ -721,6 +721,12 @@ public sealed class ChannelOrder : Entity, IAuditable, IConcurrencyVersioned
         return pending;
     }
 
+    /// <summary>
+    /// Revisão M1: abre a pendência do tipo só se nenhuma pessoa já tiver resolvido uma dela (quem concluiu já decidiu; a reconsulta não a traz de volta).
+    /// </summary>
+    public ChannelOrderPending? OpenPendingUnlessDecided(string kind, string? detail, decimal? amount, DateTimeOffset at) =>
+        Pendings.Any(p => p.Kind == kind && p.ResolvedBy is not null) ? null : OpenPending(kind, detail, amount, at);
+
     /// <summary>Resolve as pendências abertas que não valem mais (ex.: o vínculo foi feito e o pedido entrou).</summary>
     public void ResolvePendings(Func<string, bool> stillOpen, DateTimeOffset at)
     {
@@ -1009,11 +1015,18 @@ public static class ChannelOrderPendingKinds
     /// </summary>
     public const string CancelInChannel = "CancelInChannel";
 
+    /// <summary>
+    /// Revisão A1 e A2 (PO): o canal cancelou depois do envio, ou o pedido foi devolvido no canal. Nada é estornado sozinho (o estorno mexe no estoque): a tarefa
+    /// "Confirmar cancelamento / receber a devolução" pede o clique de uma pessoa, que estorna a venda (a entrada no estoque acontece uma vez, pelo estorno) e só
+    /// então cancela o título contra o canal.
+    /// </summary>
+    public const string ConfirmCancellation = "ConfirmCancellation";
+
     private static readonly HashSet<string> Known = new(StringComparer.Ordinal)
     {
         AwaitingLink, Cart, ChannelFulfillment, SoldWithoutStock, SoldBelowMinimum, CancelledInChannel, ExternalKeyTooLong, InputRejected, SalesRejected, SalesDiverged,
         BuyerDataMissing, CartChanged, FeesChangedAfterSettlement, CancelledAfterSettlement, MixedFulfillment, GenericLine, CancelOrReturnInvoice, PartialCancellation,
-        CancelInChannel,
+        CancelInChannel, ConfirmCancellation,
     };
 
     /// <summary>MKT-00k1: tarefas que só quem tem <c>fiscal.approve</c> vê e conclui (revisão §7).</summary>
@@ -1034,7 +1047,7 @@ public static class ChannelOrderPendingKinds
     /// <summary>Revisão M3: fecham quando o pedido de venda é cancelado (a varredura confere; desde a MKT-00k1, também o consumidor de <c>OrderCancelled</c>).</summary>
     public static readonly IReadOnlySet<string> ClosedBySalesCancel = new HashSet<string>(StringComparer.Ordinal)
     {
-        CartChanged, SalesDiverged, CancelledInChannel, PartialCancellation, CancelOrReturnInvoice, SoldWithoutStock, GenericLine, BuyerDataMissing,
+        CartChanged, SalesDiverged, CancelledInChannel, PartialCancellation, CancelOrReturnInvoice, SoldWithoutStock, GenericLine, BuyerDataMissing, ConfirmCancellation,
     };
 
     /// <summary>Pendências com saída no painel do canal ("… no {canal} (abre em outra aba)" e "Já fiz", CA 13).</summary>
@@ -1064,6 +1077,7 @@ public static class ChannelOrderPendingKinds
         CancelOrReturnInvoice => "cancelar ou devolver a nota",
         PartialCancellation => "cancelamento parcial no canal",
         CancelInChannel => "cancelar no canal",
+        ConfirmCancellation => "confirmar cancelamento / receber a devolução",
         _ => "pendência",
     };
 

@@ -79,7 +79,7 @@ public sealed class ChannelOrderCancellation(
             await db.SaveChangesAsync(cancellationToken);
         }
 
-        if (order.SalesOrderId is not { } salesOrderId || order.Status != ChannelOrderStatus.Cancelled)
+        if (order.SalesOrderId is not { } salesOrderId || !shownCancelled)
         {
             return;
         }
@@ -92,9 +92,17 @@ public sealed class ChannelOrderCancellation(
 
         if (sales.Status == SalesOrderStatus.Cancelled)
         {
-            // Repetição (CA 10): nada muda no pedido de venda; só confere que as pendências e o título acompanharam.
+            // Repetição (CA 10): nada muda no pedido de venda; só confere que as pendências e o título acompanharam (o título já cancelado não é pedido de novo).
             await SettleAsync(order, now, cancellationToken);
             await fees.CancelReceivableAsync(order, cancellationToken);
+            return;
+        }
+
+        if (order.Status == ChannelOrderStatus.Returned)
+        {
+            // Revisão A2: devolvido no canal. Nada é estornado nem cancelado sozinho (nem o título): a pessoa confere a devolução e confirma.
+            await ConfirmationTaskAsync(account, order, "Devolvido no canal: confira a devolução. Quando ela chegar, confirme o cancelamento para estornar a venda.", now,
+                cancellationToken);
             return;
         }
 
@@ -130,6 +138,14 @@ public sealed class ChannelOrderCancellation(
             return;
         }
 
+        if (result.Outcome == ExternallyPaidCancelOutcome.NeedsReturn)
+        {
+            // Revisão A1: enviado ou entregue. Só a reserva que sobrava saiu; o estorno é da pessoa, com a devolução em mãos.
+            await ConfirmationTaskAsync(account, order,
+                TimelineText(order.CancelOrigin) + " depois do envio. Quando a devolução chegar, confirme o cancelamento para estornar a venda.", now, cancellationToken);
+            return;
+        }
+
         if (result.InvoiceProcessing)
         {
             // CA 9: a nota está na SEFAZ; a releitura volta depois e decide de novo com a resposta.
@@ -139,12 +155,7 @@ public sealed class ChannelOrderCancellation(
         }
 
         // CA 7: com nota autorizada, nada muda sozinho. A tarefa concluída por uma pessoa não volta (ela já decidiu o que fazer com a nota).
-        if (order.Pendings.Any(p => p.Kind == ChannelOrderPendingKinds.CancelOrReturnInvoice && (p.ResolvedAt is null || p.ResolvedBy is not null)))
-        {
-            return;
-        }
-
-        if (order.OpenPending(ChannelOrderPendingKinds.CancelOrReturnInvoice,
+        if (order.OpenPendingUnlessDecided(ChannelOrderPendingKinds.CancelOrReturnInvoice,
                 TimelineText(order.CancelOrigin) + " com a nota autorizada. Cancele a nota ou emita a nota de devolução no Fiscal.", null, now) is not null)
         {
             events.Publish(new ChannelOrderNeedsAction(order.Id, order.SalesOrderId, ChannelOrderPendingKinds.CancelOrReturnInvoice));
@@ -152,6 +163,60 @@ public sealed class ChannelOrderCancellation(
             await health.RecordAsync(account.Id, HealthKinds.OrderCancelledInChannel, order.ExternalId, HealthSeverity.Critical,
                 "Pedido " + order.ExternalId + " cancelado no canal com nota: há uma nota a cancelar ou devolver.", cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// Revisão A1: "Confirmar cancelamento" (o clique da pessoa na tarefa "Confirmar cancelamento / receber a devolução"). Estorna a venda em nome dela (a entrada
+    /// no estoque acontece uma vez, pelo estorno), fecha a tarefa com quem e quando e só então cancela o título contra o canal sem baixa. Com nota autorizada,
+    /// devolve o conflito: a nota vem antes (tarefa do fiscal).
+    /// </summary>
+    public async Task<Result<ExternallyPaidCancelResult>> ConfirmAsync(ChannelOrder order, ChannelOrderPending pending, Guid userId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        ArgumentNullException.ThrowIfNull(pending);
+        if (order.SalesOrderId is not { } salesOrderId)
+        {
+            return Error.Conflict("confirm_without_sales_order", "Este pedido do canal não tem pedido de venda.");
+        }
+
+        var nickname = await db.ChannelAccounts.AsNoTracking().Where(a => a.Id == order.AccountId).Select(a => a.Nickname).FirstAsync(cancellationToken);
+        var origin = order.Status == ChannelOrderStatus.Returned ? "Devolvido no canal" : Reason(order.CancelOrigin);
+        var cancelled = await salesOrders.CancelFromSourceAsync(salesOrderId,
+            new ExternallyPaidCancel(order.Channel, order.AccountId, origin, (order.Status == ChannelOrderStatus.Returned ? "Devolvido no canal" : TimelineText(order.CancelOrigin))
+                + "; cancelamento confirmado", ActorLabel(connectors.NameOf(order.Channel), nickname), userId),
+            cancellationToken);
+        if (!cancelled.IsSuccess)
+        {
+            return cancelled.Error!;
+        }
+
+        if (cancelled.Value.Outcome != ExternallyPaidCancelOutcome.Cancelled)
+        {
+            return Error.Conflict("confirm_invoice_first", "O pedido tem nota autorizada: cancele a nota ou emita a nota de devolução no Fiscal antes de confirmar.");
+        }
+
+        var now = clock.GetUtcNow();
+        pending.Resolve(now, userId);
+        await db.SaveChangesAsync(cancellationToken);
+        await SettleAsync(order, now, cancellationToken);
+        await fees.CancelReceivableAsync(order, cancellationToken);
+        await health.ResolveAsync(order.AccountId, HealthKinds.OrderCancelledInChannel, order.ExternalId, cancellationToken);
+        return cancelled.Value;
+    }
+
+    /// <summary>Abre a tarefa "Confirmar cancelamento / receber a devolução" uma vez (a concluída por pessoa não volta) e avisa.</summary>
+    private async Task ConfirmationTaskAsync(ChannelOrderAccount account, ChannelOrder order, string detail, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (order.OpenPendingUnlessDecided(ChannelOrderPendingKinds.ConfirmCancellation, detail, null, now) is null)
+        {
+            return;
+        }
+
+        events.Publish(new ChannelOrderNeedsAction(order.Id, order.SalesOrderId, ChannelOrderPendingKinds.ConfirmCancellation));
+        await db.SaveChangesAsync(cancellationToken);
+        await health.RecordAsync(account.Id, HealthKinds.OrderCancelledInChannel, order.ExternalId, HealthSeverity.Critical,
+            "Pedido " + order.ExternalId + (order.Status == ChannelOrderStatus.Returned ? " devolvido no canal" : " cancelado no canal depois do envio")
+            + ": confirme o cancelamento quando a devolução chegar.", cancellationToken);
     }
 
     /// <summary>O pedido de venda está cancelado: as pendências que dependiam dele fecham (pelo sistema).</summary>
@@ -203,7 +268,8 @@ public sealed class ChannelOrderCancelledConsumer(IMarketplacesDb db, IEventPubl
 /// MKT-00k1 CA 9: a nota do pedido foi cancelada por uma pessoa no Fiscal. A tarefa "Cancelar ou devolver a nota" fecha e o pedido é relido: a reconsulta reaplica o
 /// cancelamento (CA 4) com o pedido de venda já sem nota ativa.
 /// </summary>
-public sealed class ChannelOrderInvoiceCancelledConsumer(IMarketplacesDb db, ISaleLookup sales, ISyncQueue queue, TenantContextHolder tenant, TimeProvider clock)
+public sealed class ChannelOrderInvoiceCancelledConsumer(
+    IMarketplacesDb db, ISaleLookup sales, ISalesOrderLookup salesLookup, ISyncQueue queue, TenantContextHolder tenant, TimeProvider clock)
     : IIntegrationEventConsumer<InvoiceCancelled>
 {
     private const string SalesOrderSource = "SalesOrder";
@@ -222,13 +288,30 @@ public sealed class ChannelOrderInvoiceCancelledConsumer(IMarketplacesDb db, ISa
             order = await db.ChannelOrders.Include(o => o.Pendings).Include(o => o.Members).FirstOrDefaultAsync(o => o.SalesOrderId == salesOrderId, cancellationToken);
         }
 
-        if (order is null || !order.Pendings.Any(p => p.Kind == ChannelOrderPendingKinds.CancelOrReturnInvoice && p.ResolvedAt is null))
+        if (order is null)
         {
             return;
         }
 
-        order.ResolvePendings(kind => kind != ChannelOrderPendingKinds.CancelOrReturnInvoice, clock.GetUtcNow());
-        await db.SaveChangesAsync(cancellationToken);
-        await queue.EnqueueAsync(new SyncEnqueueRequest(order.AccountId, OrderSyncKinds.Fetch, order.FetchKey(), SyncRequestOrigin.System), cancellationToken);
+        if (order.Pendings.Any(p => p.Kind == ChannelOrderPendingKinds.CancelOrReturnInvoice && p.ResolvedAt is null))
+        {
+            order.ResolvePendings(kind => kind != ChannelOrderPendingKinds.CancelOrReturnInvoice, clock.GetUtcNow());
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        // Revisão M2: com o espelho cancelado e o pedido de venda ainda de pé, relê sempre (com ou sem tarefa aberta, inclusive a concluída por pessoa).
+        if (order.Status != ChannelOrderStatus.Cancelled || order.SalesOrderId is not { } current
+            || (await salesLookup.FindAsync(current, cancellationToken))?.Status is null or SalesOrderStatus.Cancelled)
+        {
+            return;
+        }
+
+        var key = order.FetchKey();
+        var now = clock.GetUtcNow();
+        await queue.EnqueueAsync(new SyncEnqueueRequest(order.AccountId, OrderSyncKinds.Fetch, key, SyncRequestOrigin.System), cancellationToken);
+        // A releitura agendada para depois (nota em processamento) passa para agora: a resposta da SEFAZ já veio.
+        await db.SyncRequests.Where(r => r.AccountId == order.AccountId && r.Kind == OrderSyncKinds.Fetch && r.Key == key && r.Status == SyncRequestStatus.Pending
+                && r.NotBefore > now)
+            .ExecuteUpdateAsync(u => u.SetProperty(r => r.NotBefore, now), cancellationToken);
     }
 }

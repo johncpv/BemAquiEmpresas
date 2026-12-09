@@ -532,6 +532,7 @@ public sealed class ChannelOrderPendingService(
         ChannelOrderPendingKinds.CancelOrReturnInvoice => "Cancelar ou devolver a nota",
         ChannelOrderPendingKinds.PartialCancellation => "Cancelamento parcial no canal",
         ChannelOrderPendingKinds.CancelInChannel => "Cancelar no canal",
+        ChannelOrderPendingKinds.ConfirmCancellation => "Confirmar cancelamento / receber a devolução",
         _ => "Pendência",
     };
 
@@ -551,6 +552,8 @@ public sealed class ChannelOrderPendingService(
         ChannelOrderPendingKinds.CancelOrReturnInvoice => "O canal cancelou o pedido depois da nota: o pedido de venda fica como está até a nota ser cancelada ou devolvida no Fiscal.",
         ChannelOrderPendingKinds.PartialCancellation => "O pedido de venda não foi editado: decida o que fazer com a parte cancelada. O efeito no dinheiro aparece no próximo repasse.",
         ChannelOrderPendingKinds.CancelInChannel => "O pedido de venda foi cancelado aqui, mas o pedido continua ativo no canal: cancele no painel do canal.",
+        ChannelOrderPendingKinds.ConfirmCancellation =>
+            "O pedido já tinha saído quando o canal o cancelou ou devolveu: a venda continua de pé até você confirmar o cancelamento. Confirmado, a venda é estornada e a mercadoria volta ao estoque pelo estorno.",
         _ => "O pedido ficou só no espelho, sem pedido de venda.",
     };
 
@@ -566,6 +569,7 @@ public sealed class ChannelOrderPendingService(
         ChannelOrderPendingKinds.CancelledInChannel when hasSalesOrder => ["view_order"],
         ChannelOrderPendingKinds.FeesChangedAfterSettlement or ChannelOrderPendingKinds.CancelledAfterSettlement => ["view_order"],
         ChannelOrderPendingKinds.CancelOrReturnInvoice or ChannelOrderPendingKinds.PartialCancellation => ["view_incidents", "view_order"],
+        ChannelOrderPendingKinds.ConfirmCancellation => ["view_incidents", "view_order"],
         ChannelOrderPendingKinds.CancelInChannel => ["cancel_in_channel", "done", "view_order"],
         _ => ["retry"],
     };

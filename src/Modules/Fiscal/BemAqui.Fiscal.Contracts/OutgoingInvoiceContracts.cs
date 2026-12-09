@@ -105,6 +105,9 @@ public interface IOutgoingInvoices
     /// <paramref name="includeHomologation"/>, também a de homologação (a tela do pedido e os consumidores do Sales); sem nota, null.
     /// </summary>
     Task<OutgoingInvoiceSummary?> ForSalesOrderAsync(Guid orderId, bool includeHomologation, CancellationToken cancellationToken = default);
+
+    /// <summary>MKT-00k1 (revisão B5): a nota atual de cada pedido, com a de homologação, em lote. Pedido sem nota fica fora do dicionário.</summary>
+    Task<IReadOnlyDictionary<Guid, OutgoingInvoiceSummary>> ForSalesOrdersAsync(IReadOnlyCollection<Guid> orderIds, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Por que o Sales pede para tirar o rascunho da nota do caminho (VND-02b-2 CA 12, 13, 19 e 20).</summary>

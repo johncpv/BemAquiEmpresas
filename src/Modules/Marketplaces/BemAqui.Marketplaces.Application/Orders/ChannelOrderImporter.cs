@@ -554,13 +554,19 @@ public sealed class ChannelOrderImporter(
             // (com a ocorrência e o valor de cada pedido cancelado) e o alerta, para a pessoa decidir.
             var cancelledMembers = order.ApplyMemberStates(snapshot.MemberStates);
             string? memberCancelAlert = null;
-            if (!created && order.SalesOrderId is not null && cancelledMembers.Count > 0 && order.Status is not (ChannelOrderStatus.Cancelled or ChannelOrderStatus.Returned))
+            // Revisão M1: nunca com o pedido de venda já cancelado, e a pendência que uma pessoa já resolveu não volta.
+            if (!created && order.SalesOrderId is { } partialSalesId && cancelledMembers.Count > 0 && order.Status is not (ChannelOrderStatus.Cancelled or ChannelOrderStatus.Returned)
+                && (await salesLookup.FindAsync(partialSalesId, cancellationToken))?.Status is { } partialSalesStatus && partialSalesStatus != SalesOrderStatus.Cancelled)
             {
                 var list = string.Join(", ", cancelledMembers);
                 var partialAmount = (snapshot.MemberStates ?? []).Where(m => cancelledMembers.Contains(m.ExternalId) && m.Total is not null).Sum(m => m.Total);
-                Open(order, ChannelOrderPendingKinds.PartialCancellation,
+                if (order.OpenPendingUnlessDecided(ChannelOrderPendingKinds.PartialCancellation,
                     "Pedido " + list + " do carrinho cancelado no canal. O pedido de venda não foi alterado: confira com o cliente e com o canal o que ficou.",
-                    partialAmount is > 0 ? partialAmount : null, now);
+                    partialAmount is > 0 ? partialAmount : null, now) is not null)
+                {
+                    events.Publish(new ChannelOrderNeedsAction(order.Id, order.SalesOrderId, ChannelOrderPendingKinds.PartialCancellation));
+                }
+
                 memberCancelAlert = "Pedido " + list + " do carrinho " + order.ExternalId + " cancelado no canal: o pedido de venda não foi alterado.";
                 foreach (var member in snapshot.MemberStates ?? [])
                 {

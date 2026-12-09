@@ -76,7 +76,11 @@ public static partial class ChannelIncidentInput
     public const int OutcomeMax = 80;
     public const int MaxPerOrder = 50;
 
-    public static (ChannelIncidentSnapshot? Snapshot, ChannelIncidentRejection? Rejection) Sanitize(ChannelIncidentRaw raw)
+    private static DateTimeOffset Latest(DateTimeOffset a, DateTimeOffset b) => a < b ? b : a;
+
+    /// <param name="raw">Ocorrência como o conector a devolveu.</param>
+    /// <param name="orderedAt">Data do pedido (revisão B4): a abertura nunca fica antes dela.</param>
+    public static (ChannelIncidentSnapshot? Snapshot, ChannelIncidentRejection? Rejection) Sanitize(ChannelIncidentRaw raw, DateTimeOffset? orderedAt = null)
     {
         ArgumentNullException.ThrowIfNull(raw);
         if (!ChannelIncidentKinds.IsKnown(raw.Kind))
@@ -105,8 +109,12 @@ public static partial class ChannelIncidentInput
             return (null, new ChannelIncidentRejection("incident_status", "Ocorrência sem situação ou sem data descartada."));
         }
 
-        return (new ChannelIncidentSnapshot(raw.Kind!, raw.ExternalId!, status.Value, Code(raw.Outcome, OutcomeMax), raw.Amount, raw.OpenedAt.Value,
-            status == ChannelIncidentStatus.Closed ? raw.ClosedAt ?? raw.OpenedAt : null, raw.RespondBy, Code(raw.ReasonCode, CodeMax), raw.ReturnApproved), null);
+        // Revisão B4: a abertura não fica antes do pedido; o fechamento e o prazo de resposta não ficam antes da abertura.
+        var openedAt = orderedAt is { } floor && raw.OpenedAt.Value < floor ? floor : raw.OpenedAt.Value;
+        DateTimeOffset? closedAt = status == ChannelIncidentStatus.Closed ? Latest(raw.ClosedAt ?? openedAt, openedAt) : null;
+        DateTimeOffset? respondBy = raw.RespondBy is { } due ? Latest(due, openedAt) : null;
+        return (new ChannelIncidentSnapshot(raw.Kind!, raw.ExternalId!, status.Value, Code(raw.Outcome, OutcomeMax), raw.Amount, openedAt,
+            closedAt, respondBy, Code(raw.ReasonCode, CodeMax), raw.ReturnApproved), null);
     }
 
     /// <summary>Só código: letras, números, ponto, hífen e sublinhado, até o tamanho; outro texto (ex.: o que o comprador escreveu) vira nulo.</summary>

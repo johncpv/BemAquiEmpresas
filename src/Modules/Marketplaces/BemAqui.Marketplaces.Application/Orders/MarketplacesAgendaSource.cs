@@ -18,7 +18,8 @@ public sealed class MarketplacesAgendaSource(IMarketplacesDb db, TimeProvider cl
 
     private static readonly AgendaCategory[] Declared =
     [
-        new(InvoiceTasks, "marketplaces", "marketplaces.edit", AgendaTier.Unblocks, "as notas a cancelar ou devolver"),
+        // Revisão B2: a mesma regra do aviso, quem vê os Canais (marketplaces.view) e tem fiscal.approve (conferido abaixo).
+        new(InvoiceTasks, "marketplaces", "marketplaces.view", AgendaTier.Unblocks, "as notas a cancelar ou devolver"),
         new(ClaimsDue, "marketplaces", "marketplaces.edit", AgendaTier.DueSoon, "as reclamações perto do prazo"),
     ];
 

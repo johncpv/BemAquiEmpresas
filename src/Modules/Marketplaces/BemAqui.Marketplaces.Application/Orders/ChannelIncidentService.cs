@@ -39,6 +39,7 @@ public sealed class ChannelIncidentService(
     IMarketplacesDb db,
     ConnectorResolver connectors,
     IOutgoingInvoices invoices,
+    ChannelOrderCancellation cancellation,
     ICurrentUser currentUser,
     BemAqui.BuildingBlocks.Authorization.IPermissionChecker permissions,
     TimeProvider clock)
@@ -46,6 +47,7 @@ public sealed class ChannelIncidentService(
     public const string RestrictedNotice = "Há uma nota a cancelar ou devolver: avise quem cuida do fiscal";
     public const string MoneyNotice = "O efeito no dinheiro aparece no próximo repasse";
     public const string ReturnStockNotice = "A entrada no estoque é feita pelo ajuste de estoque, por enquanto";
+    public const string ConfirmNotice = "Confirmado o cancelamento, a venda é estornada e a mercadoria volta ao estoque pelo estorno";
     public const string Source = "incident";
     public const string TaskSource = "task";
 
@@ -53,29 +55,60 @@ public sealed class ChannelIncidentService(
     public static readonly IReadOnlySet<string> TaskKinds = new HashSet<string>(StringComparer.Ordinal)
     {
         ChannelOrderPendingKinds.CancelOrReturnInvoice, ChannelOrderPendingKinds.PartialCancellation, ChannelOrderPendingKinds.CancelInChannel,
+        ChannelOrderPendingKinds.ConfirmCancellation,
     };
 
     private const int MaxRows = 1000;
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
     private static readonly TimeZoneInfo SaoPaulo = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
 
+    /// <summary>
+    /// A lista das Ocorrências (CA 22), paginada no banco (revisão B5): cada fonte (ocorrências e tarefas) é filtrada pela visão e contada no banco, e só a janela
+    /// da página sai de cada uma. Ordem: prazo de resposta mais próximo primeiro (o atrasado no topo), depois a mais recente.
+    /// </summary>
     public async Task<PagedList<ChannelIncidentRow>> ListAsync(ChannelIncidentFilter filter, PageRequest page, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(filter);
         ArgumentNullException.ThrowIfNull(page);
         var request = page.Normalize();
-        var rows = await RowsAsync(filter, cancellationToken);
-        var view = filter.View ?? "open";
-        rows = view switch
+        var canFiscal = await permissions.HasPermissionAsync("fiscal", "approve", cancellationToken);
+        var (incidents, pendings) = Sources(filter);
+        var fiscalKinds = ChannelOrderPendingKinds.FiscalOnly.ToArray();
+        switch (filter.View ?? "open")
         {
-            "waiting" => rows.Where(r => r.AwaitingYou).ToList(),
-            "resolved" => rows.Where(r => !r.Open).ToList(),
-            _ => rows.Where(r => r.Open).ToList(),
-        };
-        var ordered = rows.OrderByDescending(r => r.DeadlineState == "late").ThenByDescending(r => r.AwaitingYou).ThenBy(r => r.Deadline ?? DateTimeOffset.MaxValue)
-            .ThenByDescending(r => r.OpenedAt).ThenBy(r => r.Id).ToList();
-        return new PagedList<ChannelIncidentRow>([.. ordered.Skip(request.Skip).Take(request.PageSize)], request.Page, request.PageSize, ordered.Count);
+            case "waiting":
+                incidents = incidents.Where(i => i.TaskKind != ChannelIncidentTask.None && i.TaskDoneAt == null
+                    && (i.Status == ChannelIncidentStatus.Open || i.TaskKind == ChannelIncidentTask.ReceiveReturn));
+                pendings = pendings.Where(p => p.ResolvedAt == null && (p.DoneAt == null || p.ReopenedAt != null) && (canFiscal || !fiscalKinds.Contains(p.Kind)));
+                break;
+            case "resolved":
+                incidents = incidents.Where(i => i.Status != ChannelIncidentStatus.Open && !(i.TaskKind == ChannelIncidentTask.ReceiveReturn && i.TaskDoneAt == null));
+                pendings = pendings.Where(p => p.ResolvedAt != null);
+                break;
+            default:
+                incidents = incidents.Where(i => i.Status == ChannelIncidentStatus.Open || (i.TaskKind == ChannelIncidentTask.ReceiveReturn && i.TaskDoneAt == null));
+                pendings = pendings.Where(p => p.ResolvedAt == null);
+                break;
+        }
+
+        var total = await incidents.CountAsync(cancellationToken) + await pendings.CountAsync(cancellationToken);
+        var window = request.Skip + request.PageSize;
+        var incidentWindow = await incidents
+            .OrderBy(i => i.TaskKind == ChannelIncidentTask.RespondInChannel && i.Status == ChannelIncidentStatus.Open ? i.RespondBy : null)
+            .ThenByDescending(i => i.OpenedAt).ThenBy(i => i.Id).Take(window).ToListAsync(cancellationToken);
+        var pendingWindow = await pendings.OrderByDescending(p => p.OpenedAt).ThenBy(p => p.Id).Take(window).ToListAsync(cancellationToken);
+        var merged = incidentWindow.Select(i => (Due: RespondDue(i), i.OpenedAt, i.Id, Incident: (ChannelOrderIncident?)i, Pending: (ChannelOrderPending?)null))
+            .Concat(pendingWindow.Select(p => (Due: (DateTimeOffset?)null, p.OpenedAt, p.Id, Incident: (ChannelOrderIncident?)null, Pending: (ChannelOrderPending?)p)))
+            .OrderBy(r => r.Due ?? DateTimeOffset.MaxValue).ThenByDescending(r => r.OpenedAt).ThenBy(r => r.Id)
+            .Skip(request.Skip).Take(request.PageSize).ToList();
+        var rows = await BuildAsync([.. merged.Where(m => m.Incident is not null).Select(m => m.Incident!)], [.. merged.Where(m => m.Pending is not null).Select(m => m.Pending!)],
+            canFiscal, cancellationToken);
+        var byId = rows.ToDictionary(r => r.Id);
+        return new PagedList<ChannelIncidentRow>([.. merged.Select(m => byId[m.Id])], request.Page, request.PageSize, total);
     }
+
+    private static DateTimeOffset? RespondDue(ChannelOrderIncident incident) =>
+        incident.TaskKind == ChannelIncidentTask.RespondInChannel && incident.Status == ChannelIncidentStatus.Open ? incident.RespondBy : null;
 
     /// <summary>A aba Ocorrências do pedido: o que o sistema fez sozinho e todas as ocorrências e tarefas (abertas e resolvidas). Pedido de outra conta: 404.</summary>
     public async Task<Result<ChannelOrderIncidentsView>> ForOrderAsync(Guid channelOrderId, Guid? accountId, CancellationToken cancellationToken = default)
@@ -104,6 +137,11 @@ public sealed class ChannelIncidentService(
         if (incident is null)
         {
             return IncidentNotFound();
+        }
+
+        if (await WritableAccountAsync(incident.AccountId, cancellationToken) is { } blocked)
+        {
+            return blocked;
         }
 
         if (incident.TaskKind == ChannelIncidentTask.None)
@@ -141,6 +179,12 @@ public sealed class ChannelIncidentService(
             return IncidentNotFound();
         }
 
+        var accountOfTask = await db.ChannelOrders.AsNoTracking().Where(o => o.Id == pending.ChannelOrderId).Select(o => o.AccountId).FirstAsync(cancellationToken);
+        if (await WritableAccountAsync(accountOfTask, cancellationToken) is { } blocked)
+        {
+            return blocked;
+        }
+
         if (ChannelOrderPendingKinds.FiscalOnly.Contains(pending.Kind) && !await permissions.HasPermissionAsync("fiscal", "approve", cancellationToken))
         {
             return Error.Forbidden(Error.Codes.Forbidden, RestrictedNotice + ".");
@@ -149,6 +193,12 @@ public sealed class ChannelIncidentService(
         if (pending.Kind == ChannelOrderPendingKinds.CancelInChannel)
         {
             return Error.Conflict("pending_in_channel", "Esta tarefa se resolve no painel do canal: use \"Já fiz\".");
+        }
+
+        if (pending.Kind == ChannelOrderPendingKinds.ConfirmCancellation)
+        {
+            // Revisão A1: esta tarefa só sai pelo "Confirmar cancelamento" (que estorna a venda), nunca por "Marcar como resolvida".
+            return Error.Conflict("pending_needs_confirm", "Esta tarefa se resolve com \"Confirmar cancelamento\".");
         }
 
         if (pending.ResolvedAt is not null)
@@ -160,6 +210,55 @@ public sealed class ChannelIncidentService(
         await db.SaveChangesAsync(cancellationToken);
         var row = (await RowsAsync(new ChannelIncidentFilter(ChannelOrderId: pending.ChannelOrderId), cancellationToken)).First(r => r.Id == pending.Id);
         return new ChannelIncidentActionResult(row, NextStep(row.Amount));
+    }
+
+    /// <summary>
+    /// Revisão A1 e A2: "Confirmar cancelamento" na tarefa "Confirmar cancelamento / receber a devolução" (pedido cancelado no canal depois do envio, ou devolvido).
+    /// É o clique da pessoa: o pedido de venda é cancelado e a venda estornada em nome dela (a mercadoria volta ao estoque pelo estorno, uma vez só), a tarefa
+    /// fecha com quem e quando e o título contra o canal é cancelado sem baixa. Com nota autorizada, nada muda e volta o conflito (a nota vem antes, no Fiscal).
+    /// </summary>
+    public async Task<Result<ChannelIncidentActionResult>> ConfirmCancellationAsync(Guid pendingId, Guid? accountId, CancellationToken cancellationToken = default)
+    {
+        if (currentUser.UserId is not { } me)
+        {
+            return Error.Forbidden(Error.Codes.Forbidden, "Entre no sistema para confirmar o cancelamento.");
+        }
+
+        var found = await db.ChannelOrderPendings.AsNoTracking()
+            .Where(p => p.Id == pendingId && p.Kind == ChannelOrderPendingKinds.ConfirmCancellation
+                && db.ChannelOrders.Any(o => o.Id == p.ChannelOrderId && (accountId == null || o.AccountId == accountId)))
+            .Select(p => new { p.ChannelOrderId }).FirstOrDefaultAsync(cancellationToken);
+        if (found is null)
+        {
+            return IncidentNotFound();
+        }
+
+        var order = await db.ChannelOrders.Include(o => o.Pendings).Include(o => o.Members).FirstAsync(o => o.Id == found.ChannelOrderId, cancellationToken);
+        if (await WritableAccountAsync(order.AccountId, cancellationToken) is { } blocked)
+        {
+            return blocked;
+        }
+
+        // Estornar a venda é cancelar o pedido de venda: quem confirma precisa poder cancelá-lo no Vendas (ninguém faz pelo canal o que não faz lá).
+        if (!await permissions.HasPermissionAsync("sales", "edit", cancellationToken))
+        {
+            return Error.Forbidden(Error.Codes.Forbidden, "Confirmar o cancelamento estorna a venda: peça a quem pode cancelar pedidos de venda.");
+        }
+
+        var pending = order.Pendings.First(p => p.Id == pendingId);
+        if (pending.ResolvedAt is not null)
+        {
+            return Error.Conflict("pending_resolved", "Esta tarefa já foi concluída.");
+        }
+
+        var confirmed = await cancellation.ConfirmAsync(order, pending, me, cancellationToken);
+        if (confirmed.IsFailure)
+        {
+            return confirmed.Error!;
+        }
+
+        var row = (await RowsAsync(new ChannelIncidentFilter(ChannelOrderId: order.Id), cancellationToken)).First(r => r.Id == pendingId);
+        return new ChannelIncidentActionResult(row, "view_order");
     }
 
     /// <summary>Resolvida a tarefa (CA 22): "Ver repasses" quando houver valor; senão "Voltar para a fila".</summary>
@@ -208,7 +307,17 @@ public sealed class ChannelIncidentService(
         return order.ImportState == ChannelOrderImportState.Cancelled || order.SalesOrderId is not null ? [text + " Reserva liberada."] : [text];
     }
 
+    /// <summary>Todas as linhas de um pedido (a aba do pedido e a linha devolvida depois de uma ação): poucas, com teto.</summary>
     private async Task<List<ChannelIncidentRow>> RowsAsync(ChannelIncidentFilter filter, CancellationToken cancellationToken)
+    {
+        var (incidents, pendings) = Sources(filter);
+        var incidentList = await incidents.OrderByDescending(i => i.OpenedAt).Take(MaxRows).ToListAsync(cancellationToken);
+        var pendingList = await pendings.OrderByDescending(p => p.OpenedAt).Take(MaxRows).ToListAsync(cancellationToken);
+        var canFiscal = pendingList.Any(p => ChannelOrderPendingKinds.FiscalOnly.Contains(p.Kind)) && await permissions.HasPermissionAsync("fiscal", "approve", cancellationToken);
+        return await BuildAsync(incidentList, pendingList, canFiscal, cancellationToken);
+    }
+
+    private (IQueryable<ChannelOrderIncident> Incidents, IQueryable<ChannelOrderPending> Pendings) Sources(ChannelIncidentFilter filter)
     {
         var incidents = db.ChannelOrderIncidents.AsNoTracking();
         var pendings = db.ChannelOrderPendings.AsNoTracking().Where(p => TaskKinds.Contains(p.Kind));
@@ -224,8 +333,12 @@ public sealed class ChannelIncidentService(
             pendings = pendings.Where(p => db.ChannelOrders.Any(o => o.Id == p.ChannelOrderId && o.AccountId == accountId));
         }
 
-        var incidentList = await incidents.OrderByDescending(i => i.OpenedAt).Take(MaxRows).ToListAsync(cancellationToken);
-        var pendingList = await pendings.OrderByDescending(p => p.OpenedAt).Take(MaxRows).ToListAsync(cancellationToken);
+        return (incidents, pendings);
+    }
+
+    private async Task<List<ChannelIncidentRow>> BuildAsync(List<ChannelOrderIncident> incidentList, List<ChannelOrderPending> pendingList, bool canFiscal,
+        CancellationToken cancellationToken)
+    {
         var orderIds = incidentList.Select(i => i.ChannelOrderId).Concat(pendingList.Select(p => p.ChannelOrderId)).Distinct().ToList();
         if (orderIds.Count == 0)
         {
@@ -235,25 +348,57 @@ public sealed class ChannelIncidentService(
         var orders = await db.ChannelOrders.AsNoTracking().Where(o => orderIds.Contains(o.Id)).Include(o => o.Members).ToDictionaryAsync(o => o.Id, cancellationToken);
         var accountIds = orders.Values.Select(o => o.AccountId).Distinct().ToList();
         var accounts = await db.ChannelAccounts.AsNoTracking().Where(a => accountIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.DisplayName, cancellationToken);
-        var canFiscal = pendingList.Any(p => ChannelOrderPendingKinds.FiscalOnly.Contains(p.Kind)) && await permissions.HasPermissionAsync("fiscal", "approve", cancellationToken);
+        // Revisão B5: as notas das tarefas de nota saem numa consulta só (e só para quem pode vê-las).
+        var invoiceOrders = canFiscal
+            ? pendingList.Where(p => p.Kind == ChannelOrderPendingKinds.CancelOrReturnInvoice).Select(p => orders[p.ChannelOrderId].SalesOrderId)
+                .OfType<Guid>().Distinct().ToList()
+            : [];
+        var invoiceBySales = invoiceOrders.Count > 0 ? await invoices.ForSalesOrdersAsync(invoiceOrders, cancellationToken) : new Dictionary<Guid, OutgoingInvoiceSummary>();
+        // Revisão A1: no pedido com "Confirmar cancelamento", a devolução entra pelo estorno; o aviso de ajuste de estoque faria a entrada em dobro.
+        var returnOrders = incidentList.Where(i => i.TaskKind == ChannelIncidentTask.ReceiveReturn).Select(i => i.ChannelOrderId).Distinct().ToList();
+        HashSet<Guid> byReversal = returnOrders.Count == 0
+            ? []
+            : (await db.ChannelOrderPendings.AsNoTracking().Where(p => returnOrders.Contains(p.ChannelOrderId) && p.Kind == ChannelOrderPendingKinds.ConfirmCancellation)
+                .Select(p => p.ChannelOrderId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
         var now = clock.GetUtcNow();
         var rows = new List<ChannelIncidentRow>();
         foreach (var incident in incidentList)
         {
             var order = orders[incident.ChannelOrderId];
-            rows.Add(IncidentRow(incident, order, accounts[order.AccountId], now));
+            rows.Add(IncidentRow(incident, order, accounts[order.AccountId], byReversal.Contains(order.Id), now));
         }
 
         foreach (var pending in pendingList)
         {
             var order = orders[pending.ChannelOrderId];
-            rows.Add(await TaskRowAsync(pending, order, accounts[order.AccountId], canFiscal, now, cancellationToken));
+            var invoice = order.SalesOrderId is { } salesOrderId && invoiceBySales.TryGetValue(salesOrderId, out var found) ? found : null;
+            rows.Add(TaskRow(pending, order, accounts[order.AccountId], canFiscal, invoice, now));
         }
 
         return rows;
     }
 
-    private ChannelIncidentRow IncidentRow(ChannelOrderIncident incident, ChannelOrder order, string accountName, DateTimeOffset now)
+    /// <summary>Revisão B3: como o "Já fiz" das pendências, a conta precisa estar liberada, conectada e importando pedidos.</summary>
+    private async Task<Error?> WritableAccountAsync(Guid accountId, CancellationToken cancellationToken)
+    {
+        var account = await db.ChannelAccounts.AsNoTracking().Where(a => a.Id == accountId).Select(a => new { a.Channel, a.Status, a.ImportOrdersEnabled })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (account is null)
+        {
+            return IncidentNotFound();
+        }
+
+        if (!connectors.IsChannelReleased(account.Channel))
+        {
+            return Error.Forbidden(Error.Codes.ModuleNotReleased, BemAqui.BuildingBlocks.Web.ModuleEndpoints.NotReleasedMessage);
+        }
+
+        return account.Status != ChannelAccountStatus.Connected || !account.ImportOrdersEnabled
+            ? Error.Conflict("import_orders_disabled", "Ligue \"Importar pedidos\" na conta (e deixe a conta conectada) para concluir a tarefa.")
+            : null;
+    }
+
+    private ChannelIncidentRow IncidentRow(ChannelOrderIncident incident, ChannelOrder order, string accountName, bool stockByReversal, DateTimeOffset now)
     {
         var open = incident.Status == ChannelIncidentStatus.Open || incident.AwaitingYou;
         var respond = incident.TaskKind == ChannelIncidentTask.RespondInChannel;
@@ -263,7 +408,7 @@ public sealed class ChannelIncidentService(
         if (incident.TaskKind == ChannelIncidentTask.ReceiveReturn && incident.TaskDoneAt is null)
         {
             actions.Add("mark_received");
-            notice = ReturnStockNotice + (incident.Amount is > 0 ? ". " + MoneyNotice : string.Empty);
+            notice = (stockByReversal ? ConfirmNotice : ReturnStockNotice) + (incident.Amount is > 0 ? ". " + MoneyNotice : string.Empty);
         }
         else if (respond && incident.Status == ChannelIncidentStatus.Open && incident.TaskDoneAt is null)
         {
@@ -283,14 +428,15 @@ public sealed class ChannelIncidentService(
             respond ? connectors.OrderPanelUrlOf(order.Channel, order.FetchKey()) : null, null, false, notice, actions);
     }
 
-    private async Task<ChannelIncidentRow> TaskRowAsync(ChannelOrderPending pending, ChannelOrder order, string accountName, bool canFiscal, DateTimeOffset now,
-        CancellationToken cancellationToken)
+    private ChannelIncidentRow TaskRow(ChannelOrderPending pending, ChannelOrder order, string accountName, bool canFiscal, OutgoingInvoiceSummary? invoice,
+        DateTimeOffset now)
     {
         var open = pending.ResolvedAt is null;
         var title = pending.Kind switch
         {
             ChannelOrderPendingKinds.CancelOrReturnInvoice => "Cancelar ou devolver a nota",
             ChannelOrderPendingKinds.PartialCancellation => "Cancelamento parcial no canal",
+            ChannelOrderPendingKinds.ConfirmCancellation => "Confirmar cancelamento / receber a devolução",
             _ => "Cancelar no canal",
         };
         var actions = new List<string>();
@@ -309,7 +455,6 @@ public sealed class ChannelIncidentService(
             }
             else
             {
-                var invoice = order.SalesOrderId is { } salesOrderId ? await invoices.ForSalesOrderAsync(salesOrderId, includeHomologation: true, cancellationToken) : null;
                 invoiceId = invoice?.Id;
                 if (open)
                 {
@@ -329,6 +474,15 @@ public sealed class ChannelIncidentService(
 
                     actions.Add("mark_resolved");
                 }
+            }
+        }
+        else if (pending.Kind == ChannelOrderPendingKinds.ConfirmCancellation)
+        {
+            // Revisão A1: a venda só é estornada com o clique; a mercadoria volta ao estoque pelo estorno, sem ajuste à mão.
+            notice = ConfirmNotice;
+            if (open)
+            {
+                actions.Add("confirm_cancel");
             }
         }
         else if (pending.Kind == ChannelOrderPendingKinds.PartialCancellation)
