@@ -35,4 +35,11 @@ export interface ChannelResultTotals {
   estimatedTaxOrders: number;
   missingTaxOrders: number;
   payoutPendingOrders: number;
+  /** @nullable */
+  composedRevenue?: number | null;
+  /** @nullable */
+  noCostRevenue?: number | null;
+  feesToConfirmOrders?: number;
+  /** @nullable */
+  feesToConfirmRevenue?: number | null;
 }

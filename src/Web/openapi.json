@@ -78115,6 +78115,32 @@
           "payoutPendingOrders": {
             "type": "integer",
             "format": "int32"
+          },
+          "composedRevenue": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "noCostRevenue": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "feesToConfirmOrders": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "feesToConfirmRevenue": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
