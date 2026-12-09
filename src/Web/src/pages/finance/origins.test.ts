@@ -13,20 +13,21 @@ const ORIGINS = Object.values(DocumentOrigin)
 const RECEIVABLE_TAGS: Record<DocumentOrigin, string | null> = {
   Manual: null, Opening: 'Implantação', Contract: 'Contrato', Recurring: null, Installer: null, Purchase: null, Payroll: null, Maintenance: null, GoodsReceipt: null,
   PayrollForecast: null, IncomingInvoice: null, Sale: null, CardSettlement: null, SalesOrder: null, Subscription: null, PartnerApp: 'Aplicativo',
+  MarketplaceOrder: 'Pedido do canal',
 }
 
 /** Etiqueta do título a pagar (lista e cabeçalho). */
 const PAYABLE_LABELS: Record<DocumentOrigin, string | null> = {
   Manual: null, Opening: 'Implantação', Contract: null, Recurring: 'Recorrente', Installer: 'Instalação', Purchase: 'Compra', Payroll: 'Folha', Maintenance: 'Manutenção',
   GoodsReceipt: 'Recebimento de compra', PayrollForecast: 'Folha prevista', IncomingInvoice: 'Nota de entrada', Sale: null, CardSettlement: null, SalesOrder: null, Subscription: null,
-  PartnerApp: null,
+  PartnerApp: null, MarketplaceOrder: null,
 }
 
 /** Link do documento de origem do título a pagar. */
 const PAYABLE_LINKS: Record<DocumentOrigin, string | null> = {
   Manual: null, Opening: null, Contract: null, Recurring: null, Installer: null, Purchase: '/app/compras/pedidos/', Payroll: null, Maintenance: '/app/patrimonio/manutencao/',
   GoodsReceipt: '/app/compras/recebimentos/', PayrollForecast: null, IncomingInvoice: '/app/fiscal/entrada/', Sale: null, CardSettlement: null, SalesOrder: null, Subscription: null,
-  PartnerApp: null,
+  PartnerApp: null, MarketplaceOrder: null,
 }
 
 describe('mapas de origem contra o cliente gerado (MKT-00l0)', () => {

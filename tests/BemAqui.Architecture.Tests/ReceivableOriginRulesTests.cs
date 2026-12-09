@@ -25,6 +25,7 @@ public partial class ReceivableOriginRulesTests
         new("BemAqui.Finance.Application/CashSessionFinanceConsumer.cs", DocumentOrigin.CardSettlement, 3, "fechamento do caixa: separa e zera os recebíveis de cartão do próprio caixa (" + Creates + ")"),
         new("BemAqui.Finance.Application/CashSessionReceivables.cs", DocumentOrigin.CardSettlement, 1, Creates),
         new("BemAqui.Finance.Application/CashSessionReceivables.cs", DocumentOrigin.Sale, 3, Creates),
+        new("BemAqui.Finance.Application/ChannelReceivableWriter.cs", DocumentOrigin.MarketplaceOrder, 1, "MKT-00l: " + Creates + "; " + FindsByDocument),
         new("BemAqui.Finance.Application/Collection/CollectionEligibility.cs", DocumentOrigin.PartnerApp, 1, FindsByDocument),
         new("BemAqui.Finance.Application/Collection/CollectionEligibility.cs", DocumentOrigin.Subscription, 1, FindsByDocument),
         new("BemAqui.Finance.Application/ContractAmendedConsumer.cs", DocumentOrigin.Contract, 1, FindsByDocument),

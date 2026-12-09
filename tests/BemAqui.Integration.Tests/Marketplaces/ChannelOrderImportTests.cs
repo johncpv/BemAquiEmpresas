@@ -522,14 +522,14 @@ public class ChannelOrderImportTests(TenancyFixture tenancy) : IClassFixture<Ten
             (await _h.WithDbAsync(A, db => db.HealthEvents.AnyAsync(e => e.AccountId == account && e.Kind == HealthKinds.OrderRejected && e.Reference == id))).Should().BeTrue(id);
         }
 
-        var receivables = await _h.WithDbAsync(A, db => db.Receivables.CountAsync());
+        var receivables = await _h.WithDbAsync(A, db => db.Receivables.CountAsync(r => r.Origin != BemAqui.SharedKernel.DocumentOrigin.MarketplaceOrder));
         var html = Next();
         script.Orders[html] = _h.Order(html, seller, [ChannelOrderHarness.Line(listing, 1m, 100m, "<b>Mesa</b><script>x</script>")]);
         await _h.FetchAsync(A, account, html);
         var mirror = (await _h.MirrorAsync(A, account, html))!;
         mirror.Lines.Single().Title.Should().NotContain("<");
         mirror.ImportState.Should().Be(ChannelOrderImportState.Imported);
-        (await _h.WithDbAsync(A, db => db.Receivables.CountAsync())).Should().Be(receivables, "a importação não cria título");
+        (await _h.WithDbAsync(A, db => db.Receivables.CountAsync(r => r.Origin != BemAqui.SharedKernel.DocumentOrigin.MarketplaceOrder))).Should().Be(receivables, "a importação não cria título de venda (o título contra o canal é da MKT-00l)");
     }
 
     private Task<List<string>> OutboxAsync(string type) =>

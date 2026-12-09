@@ -62,4 +62,10 @@ public enum DocumentOrigin
     /// aplicativo; a receita entra no DRE pela composição do título (só a <c>receita_propria</c>, na conta do mapa).
     /// </summary>
     PartnerApp,
+
+    /// <summary>
+    /// Pedido do canal de venda (MKT-00l): um título por pedido, contra o terceiro do canal, com bruto, tarifas esperadas e líquido; <c>origin_id</c> = o pedido de
+    /// venda (único). Muda só pelo pedido; a receita entra pela venda (A-9), nunca pelo título.
+    /// </summary>
+    MarketplaceOrder,
 }

@@ -89,7 +89,28 @@ public class ReceivableOriginTraitsUnitTests
         public static bool OpeningBalance(DocumentOrigin o) => o == DocumentOrigin.Opening;
     }
 
-    public static TheoryData<DocumentOrigin> Origins() => new(Enum.GetValues<DocumentOrigin>());
+    /// <summary>As origens anteriores à MKT-00l (equivalência com o código de antes); a linha do pedido do canal tem o teste próprio.</summary>
+    public static TheoryData<DocumentOrigin> Origins() => new(Enum.GetValues<DocumentOrigin>().Where(o => o != DocumentOrigin.MarketplaceOrder));
+
+    /// <summary>
+    /// MKT-00l CA 15: a linha do pedido do canal. Fora da régua, do atraso, do aviso de vencidos e da pontualidade (o canal não é cliente inadimplente); a receita
+    /// entra pela venda, não pelo título; cancelar e editar valor ou vencimento à mão: <c>receivable_from_channel</c>; em "Vendas" e fora da visão padrão.
+    /// </summary>
+    [Fact]
+    public void Linha_do_pedido_do_canal()
+    {
+        var row = ReceivableOriginTraits.For(DocumentOrigin.MarketplaceOrder);
+        (row.Collects, row.CountsAsOverdue, row.RevenueByTitle, row.InDre, row.InPunctuality).Should().Be((false, false, false, false, false), "a receita do pedido entra só pela venda (revisão B3)");
+        (row.ManualCancel.Rule, row.ManualCancel.Code, row.ManualCancel.Message).Should()
+            .Be((ManualCancelRule.Refused, "receivable_from_channel", "Este título vem de um pedido do canal: ele muda pelo pedido."));
+        (row.ManualEdit, row.ManualDueDateChange, row.SalesWriter, row.DepositSettlesMany, row.OpeningBalance).Should()
+            .Be((ManualEditRule.ByChannel, false, false, false, false));
+        row.ListFilters.Should().Be(new OriginListFilters(Sales: true, Cards: false, OutOfDefaultView: true));
+        row.Label.Should().Be("Pedido do canal");
+        TitlePdf.OriginLabel(DocumentOrigin.MarketplaceOrder).Should().Be("Pedido do canal");
+        DreRules.IncludesReceivable(BemAqui.Finance.Contracts.ReceivableStatus.Open, DocumentOrigin.MarketplaceOrder).Should().BeFalse();
+        CollectionRules.OriginCovered(DocumentOrigin.MarketplaceOrder).Should().BeFalse();
+    }
 
     private static ReceivableOriginTrait Row(DocumentOrigin o) => ReceivableOriginTraits.For(o);
 
