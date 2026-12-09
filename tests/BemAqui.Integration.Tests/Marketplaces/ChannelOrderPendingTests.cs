@@ -65,7 +65,8 @@ public class ChannelOrderPendingTests(TenancyFixture tenancy) : IClassFixture<Te
         await UnlinkedListingAsync(account, unlinked);
         var id = ChannelOrderHarness.Number();
         var shipBy = _h.Clock.GetUtcNow().AddDays(3);
-        script.Orders[id] = _h.Order(id, seller, [ChannelOrderHarness.Line(linked, 2m, 100m), ChannelOrderHarness.Line(unlinked, 1m, 50m)]) with { ShipBy = shipBy };
+        // Pedido ainda não pago: o pedido de venda fica aberto e a reserva passada a ele continua ativa (o pago vira venda e consome a reserva).
+        script.Orders[id] = _h.Order(id, seller, [ChannelOrderHarness.Line(linked, 2m, 100m), ChannelOrderHarness.Line(unlinked, 1m, 50m)], ChannelOrderStatus.PendingPayment) with { ShipBy = shipBy };
 
         await _h.FetchAsync(A, account, id);
 
