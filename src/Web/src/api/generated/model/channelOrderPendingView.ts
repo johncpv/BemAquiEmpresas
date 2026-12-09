@@ -6,6 +6,7 @@
  */
 
 export interface ChannelOrderPendingView {
+  id: string;
   kind: string;
   reason: string;
   /** @nullable */
@@ -15,4 +16,7 @@ export interface ChannelOrderPendingView {
   openedAt: string;
   /** @nullable */
   resolvedAt: string | null;
+  awaitingChannel: boolean;
+  /** @nullable */
+  seenAt: string | null;
 }

@@ -19,4 +19,5 @@ export interface ChannelOrderLineView {
   productId: string | null;
   /** @nullable */
   unitsPerSale: number | null;
+  isGeneric: boolean;
 }
