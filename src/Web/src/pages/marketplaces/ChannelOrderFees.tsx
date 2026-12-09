@@ -10,9 +10,10 @@ import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
 import { formatDate, formatMoney } from '@/lib/format'
 import {
-  FEE_DICAS, FEES_EMPTY, FEES_ERROR, FEES_TITLE, feeSourceLabel, feesLook, FINANCE_TITLE, FORECAST, NEXT_STEP_MARGIN, NEXT_STEP_MARGIN_SOON, NO_RECEIVABLE,
+  FEE_DICAS, FEES_EMPTY, FEES_ERROR, FEES_TITLE, feeSourceLabel, feesLook, FINANCE_TITLE, FORECAST, NEXT_STEP_MARGIN, NO_RECEIVABLE,
   PAYOUT_OVERDUE, PAYOUT_TO_CONFIRM, receivableStatusLabel, REFRESH_FEES, REFRESH_QUEUED,
 } from './fees'
+import { RESULT_ANCHOR } from './ChannelOrderResult'
 
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-60'
 
@@ -54,10 +55,8 @@ export function FeesView({ fees }: { fees: ChannelOrderFeesDto }) {
         </dl>
       </section>
       <FinanceBlock fees={fees} />
-      <p className="text-sm">
-        <span className="font-semibold text-muted-foreground" aria-disabled="true" title={NEXT_STEP_MARGIN_SOON}>{NEXT_STEP_MARGIN}</span>
-        <span className="text-xs text-muted-foreground"> · {NEXT_STEP_MARGIN_SOON}</span>
-      </p>
+      {/* MKT-00n: o próximo passo leva ao bloco "Quanto sobrou", logo abaixo. */}
+      <p className="text-sm"><a href={`#${RESULT_ANCHOR}`} className="font-semibold text-primary">{NEXT_STEP_MARGIN}</a></p>
     </div>
   )
 }

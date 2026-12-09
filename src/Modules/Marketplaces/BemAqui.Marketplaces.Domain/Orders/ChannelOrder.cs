@@ -215,6 +215,44 @@ public sealed class ChannelOrder : Entity, IAuditable, IConcurrencyVersioned
 
     public DateTimeOffset? FeesFetchedAt { get; private set; }
 
+    /// <summary>
+    /// MKT-00n CA 13: o imposto da nota do pedido, copiado do evento do Fiscal (soma dos tributos, sem o DIFAL), com a origem (<c>Invoice</c> ou <c>ExternalXml</c>) e o
+    /// id da nota. Nulo = sem nota do sistema (vale o imposto estimado da conta, ou "Sem imposto: falta a nota"). O imposto estimado não é copiado: sai do parâmetro.
+    /// </summary>
+    public decimal? TaxAmount { get; private set; }
+
+    public ChannelTaxSource? TaxSource { get; private set; }
+
+    public Guid? TaxInvoiceId { get; private set; }
+
+    /// <summary>A nota autorizada em produção do pedido: o imposto passa a ser o dela. Devolve <c>true</c> quando mudou.</summary>
+    public bool SetInvoiceTax(Guid invoiceId, decimal amount, ChannelTaxSource source)
+    {
+        if (TaxInvoiceId == invoiceId && TaxAmount == amount && TaxSource == source)
+        {
+            return false;
+        }
+
+        TaxInvoiceId = invoiceId;
+        TaxAmount = amount;
+        TaxSource = source;
+        return true;
+    }
+
+    /// <summary>A nota do imposto foi cancelada: o pedido volta à regra do imposto estimado. Nota de outra (antiga) não mexe.</summary>
+    public bool ClearInvoiceTax(Guid invoiceId)
+    {
+        if (TaxInvoiceId != invoiceId)
+        {
+            return false;
+        }
+
+        TaxInvoiceId = null;
+        TaxAmount = null;
+        TaxSource = null;
+        return true;
+    }
+
     /// <summary>Líquido esperado: bruto − tarifas, nunca negativo. Nulo sem o bruto.</summary>
     public decimal? NetExpected => GrossExpected is { } gross ? Math.Max(0m, gross - (FeesExpected ?? 0m)) : null;
 

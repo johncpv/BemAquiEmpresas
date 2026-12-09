@@ -4,6 +4,7 @@ import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { PageHeading } from '@/shell/PageHeading'
 import { AccountStatusChip } from './AccountStatusChip'
 import { HealthSummary } from './HealthSummary'
+import { ChannelMonthResult } from './ChannelMonthResult'
 import { ConnectAccountButton } from './ChannelsStartPage'
 import { accountLook, accountTitle, ACCOUNTS_ERROR } from './channels'
 
@@ -22,6 +23,8 @@ export function ChannelsOverviewPage() {
           description="Conecte a conta que você já tem no marketplace para receber os pedidos e manter o estoque certo. A conexão de cada canal chega em etapas; as contas aparecem aqui assim que existirem."
           action={<Link to="/app/canais/contas" className="rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold">Ver as contas</Link>} />
       ) : null}
+      {/* MKT-00n: a primeira coisa na tela é quanto vendeu e quanto sobrou no mês, por conta. */}
+      {query.data && query.data.length > 0 ? <ChannelMonthResult /> : null}
       {query.data && query.data.length > 0 ? (
         <section aria-label="Saúde da integração" className="mb-4 space-y-2">
           <h2 className="font-semibold">Saúde da integração</h2>
