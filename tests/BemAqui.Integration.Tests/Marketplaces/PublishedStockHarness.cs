@@ -224,12 +224,13 @@ internal sealed class PublishedStockHarness(TenancyFixture tenancy, int batchLim
     /// </summary>
     /// <summary>
     /// Nenhum pedido ao canal nasceu (revisão B1 da MKT-00g2): só a conferência da conta (<c>stock.sweep</c>, que não chama o canal ela mesma) é tolerada, e só com a
-    /// chave ligada. Um <c>stock.publish</c> enfileirado é pego.
+    /// chave ligada (ou em "Aguardando aprovação", quando a conferência pedida com a chave ligada ficou na fila). Um <c>stock.publish</c> enfileirado é pego.
     /// </summary>
     public async Task NoChannelCallAsync(Tenant tenant, Guid accountId) =>
         (await WithDbAsync(tenant, async db =>
         {
-            var on = await db.ChannelAccounts.AsNoTracking().Where(a => a.Id == accountId).Select(a => a.PublishStockEnabled).FirstOrDefaultAsync();
+            var account = await db.ChannelAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId);
+            var on = account is not null && (account.PublishStockEnabled || account.IsStockApprovalPending);
             return await db.SyncRequests.AsNoTracking().CountAsync(r => r.AccountId == accountId && !(on && r.Kind == "stock.sweep"));
         })).Should().Be(0, "esta história não chama o canal");
 
