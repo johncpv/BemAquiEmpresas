@@ -84,7 +84,8 @@ public class ChannelOrderRulesTests
     {
         ChannelOrderService.MaskNickname("COMPRADOR").Should().Be("CO***");
         ChannelOrderService.MaskNickname(null).Should().BeNull();
-        new ChannelBuyerData("B1", "APE", "Nome Completo", "52998224725", "Rua X").ToString().Should().NotContainAny("Nome Completo", "52998224725", "Rua X", "APE");
+        new ChannelBuyerData("B1", "APE", "Nome Completo", "52998224725", new ChannelBuyerAddressData("01001000", "Rua X", "10", null, "Centro", "São Paulo", "SP", "3550308"), "11999998888", "a@b.c")
+            .ToString().Should().NotContainAny("Nome Completo", "52998224725", "Rua X", "APE", "01001000", "11999998888", "a@b.c");
     }
 
     [Fact]
@@ -116,4 +117,59 @@ public class ChannelOrderRulesTests
     [InlineData("x|abc", 0, "x|abc")]
     public void Posicao_da_varredura_guarda_as_paginas_lidas(string? stored, int pages, string? position) =>
         OrdersSweepExecutor.ReadRun(stored).Should().Be((pages, position));
+
+    // ---- MKT-00j2: mapa das pendências e das saídas, carrinho, dado fiscal do comprador, prazo e aviso agrupado.
+
+    [Theory]
+    [InlineData(ChannelOrderPendingKinds.AwaitingLink, false, "link")]
+    [InlineData(ChannelOrderPendingKinds.AwaitingLink, true, "link,use_generic")]
+    [InlineData(ChannelOrderPendingKinds.SoldWithoutStock, false, "adjust_stock,buy,reserve_other,cancel_in_channel,done,view_order")]
+    [InlineData(ChannelOrderPendingKinds.SoldBelowMinimum, false, "mark_seen,price_table,view_order")]
+    [InlineData(ChannelOrderPendingKinds.BuyerDataMissing, false, "complete_buyer,view_order")]
+    [InlineData(ChannelOrderPendingKinds.CartChanged, false, "mark_seen,view_order")]
+    public void Toda_pendencia_tem_saida(string kind, bool genericOn, string actions) =>
+        string.Join(",", ChannelOrderPendingService.Actions(kind, genericOn, true)).Should().Be(actions);
+
+    [Fact]
+    public void So_informativa_tem_marcar_como_visto_e_so_a_do_canal_tem_ja_fiz()
+    {
+        ChannelOrderPendingKinds.Informative.Should().BeEquivalentTo([ChannelOrderPendingKinds.SoldBelowMinimum, ChannelOrderPendingKinds.CartChanged, ChannelOrderPendingKinds.SalesDiverged]);
+        ChannelOrderPendingKinds.ChannelExit.Should().BeEquivalentTo([ChannelOrderPendingKinds.SoldWithoutStock]);
+        ChannelOrderPendingKinds.MirrorOnly.Should().NotContain([ChannelOrderPendingKinds.SoldWithoutStock, ChannelOrderPendingKinds.BuyerDataMissing]);
+    }
+
+    [Fact]
+    public void Carrinho_junta_as_linhas_frete_uma_vez_e_o_comprador_do_primeiro_membro()
+    {
+        static ChannelOrderSnapshot Member(string id, ChannelOrderStatus status, decimal shipping, string? buyer) => new(
+            id, status, ChannelOrderFulfillment.Seller, buyer, "APE", 100m, shipping, 100m + shipping, DateTimeOffset.UnixEpoch, null, null, "C1", ["1", "2", "3"], null, null,
+            [new ChannelOrderLineSnapshot("L" + id, null, "t", 1m, 100m, 100m)]);
+        var cart = ChannelOrderCart.Merge("C1", [Member("2", ChannelOrderStatus.Paid, 15m, "B2"), Member("1", ChannelOrderStatus.PendingPayment, 15m, null), Member("3", ChannelOrderStatus.Paid, 10m, "B3")]);
+        cart.ExternalId.Should().Be("C1");
+        cart.Lines.Should().HaveCount(3);
+        cart.ShippingAmount.Should().Be(15m, "o frete uma vez");
+        cart.CartMembers.Should().Equal("1", "2", "3");
+        cart.Status.Should().Be(ChannelOrderStatus.PendingPayment, "o carrinho só é pago quando todos estão");
+    }
+
+    [Fact]
+    public void Dado_fiscal_do_comprador_sem_documento_valido_nao_entra_e_nunca_aparece_no_texto()
+    {
+        ChannelOrderInput.Buyer(new ChannelBuyerSnapshot("Nome", "12345678900", null, null, null, null, null, null, null, null)).Should().BeNull();
+        var ok = ChannelOrderInput.Buyer(new ChannelBuyerSnapshot("Nome <b>", "529.982.247-25", "01001-000", "Rua", "1", null, "Centro", "São Paulo", "SP", "3550308"));
+        ok!.Document.Should().Be("52998224725");
+        ok.Name.Should().NotContain("<");
+        ok.ToString().Should().NotContainAny("Nome", "52998224725", "Rua");
+        new BemAqui.Parties.Contracts.ChannelBuyerFiscal("Nome", "52998224725", null, "Rua", null, null, null, "São Paulo", "SP", null).ToString()
+            .Should().NotContainAny("Nome", "52998224725", "Rua");
+    }
+
+    [Fact]
+    public void Prazo_e_aviso_agrupado_em_texto_de_tela()
+    {
+        ChannelOrderFollowUp.ShipByText(new DateTimeOffset(2026, 12, 5, 17, 0, 0, TimeSpan.Zero)).Should().Be("Despachar até 05/12 às 14h");
+        ChannelOrderFollowUp.ShipByText(new DateTimeOffset(2026, 12, 5, 17, 30, 0, TimeSpan.Zero)).Should().Be("Despachar até 05/12 às 14h30");
+        ChannelOrderNeedsActionConsumer.Title(ChannelOrderPendingKinds.AwaitingLink, 5).Should().Be("5 pedidos aguardando vínculo");
+        ChannelOrderNeedsActionConsumer.Title(ChannelOrderPendingKinds.AwaitingLink, 1).Should().Be("1 pedido aguardando vínculo");
+    }
 }

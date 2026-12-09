@@ -12,7 +12,7 @@ namespace BemAqui.Parties.Application;
 /// os endereços e os contatos. Os contatos de um terceiro PF são outras pessoas: saem com o primeiro nome e o e-mail e o telefone
 /// mascarados; o terceiro de um contato aparece pelo nome só quando é PJ.
 /// </summary>
-[PersonalDataCovers(typeof(Party), typeof(PartyContact))]
+[PersonalDataCovers(typeof(Party), typeof(PartyAddress), typeof(PartyContact))]
 public sealed class PartiesPersonalDataProvider(IPartiesDb db, AttachmentService attachments, TimeProvider clock) : IPersonalDataProvider
 {
     public string Module => "parties";

@@ -60,6 +60,8 @@ public partial class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IC
         ["reserva_e_expiracao_de_hoje"] = (s, factory, retail) => s.ReservationAndExpiryAsTodayAsync(factory, retail),
         // MKT-00j1 CA 1: aviso de pedido sem o módulo fica "Módulo não liberado"; nenhum job, espelho nem comprador provisório.
         ["aviso_de_pedido_sem_modulo"] = (s, factory, retail) => s.OrderNoticeIgnoredWithoutModuleAsync(factory, retail),
+        // MKT-00j2 CA 1: cadastro de terceiros intocado (mesma resposta e mesma trilha; nada de comprador de canal, parâmetro ou pendência).
+        ["cadastro_de_terceiros_intocado"] = (s, factory, retail) => s.PartiesUntouchedAsync(factory, retail),
     };
 
     /// <summary>

@@ -63,7 +63,48 @@ public sealed class FetchOrderExecutor(ChannelOrderImporter importer, IMarketpla
             return SyncExecution.Ok;
         }
 
-        await importer.ImportAsync(account, snapshot!, cancellationToken);
+        if (snapshot!.CartId is { } cartId)
+        {
+            // MKT-00j2 CA 14 (A-10): o carrinho inteiro é lido e vira um espelho só, com a chave do carrinho. Membro que falha faz a execução tentar de novo; membro
+            // de outro vendedor ou de outro carrinho fica de fora; membro recusado no saneamento recusa o carrinho (nada pela metade).
+            var members = new List<ChannelOrderSnapshot> { snapshot };
+            foreach (var memberId in snapshot.CartMembers.Where(m => m != snapshot.ExternalId).Order(StringComparer.Ordinal))
+            {
+                var member = await context.Connector.GetOrderAsync(context.Call, memberId, cancellationToken);
+                if (member is null || (member.IsSuccess && member.Value is null))
+                {
+                    return SyncExecution.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
+                }
+
+                if (!member.IsSuccess)
+                {
+                    return SyncExecution.Fail(member.Error!);
+                }
+
+                if (!string.Equals(member.Value!.SellerId, context.Call.Account.SellerId, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var memberRaw = ToRaw(member.Value);
+                var (clean, refused) = ChannelOrderInput.Sanitize(memberRaw, memberId);
+                if (refused is not null)
+                {
+                    await importer.RejectInputAsync(account, cartId, memberRaw, refused, cancellationToken);
+                    await health.RecordAsync(account.Id, HealthKinds.OrderRejected, cartId, HealthSeverity.Warning, refused.Message, cancellationToken);
+                    return SyncExecution.Ok;
+                }
+
+                if (clean!.CartId == cartId)
+                {
+                    members.Add(clean);
+                }
+            }
+
+            snapshot = ChannelOrderCart.Merge(cartId, members);
+        }
+
+        await importer.ImportAsync(account, snapshot, cancellationToken);
         await health.ResolveAsync(account.Id, HealthKinds.OrderImportFailed, context.Key, cancellationToken);
         await health.ResolveAsync(account.Id, HealthKinds.OrderRejected, context.Key, cancellationToken);
         return SyncExecution.Ok;
@@ -80,7 +121,8 @@ public sealed class FetchOrderExecutor(ChannelOrderImporter importer, IMarketpla
             return;
         }
 
-        var order = await db.ChannelOrders.FirstOrDefaultAsync(o => o.AccountId == accountId && o.ExternalId == key, cancellationToken);
+        // MKT-00j2: no carrinho, a chave da fila é um dos pedidos e o espelho é o do carrinho.
+        var order = await db.ChannelOrders.FirstOrDefaultAsync(o => o.AccountId == accountId && (o.ExternalId == key || o.Members.Any(m => m.ExternalId == key)), cancellationToken);
         // Revisão B4: o pedido que já é pedido de venda e falhou ao marcar pago tem outro texto (ele foi importado).
         var message = order?.ImportState == ChannelOrderImportState.Imported ? ChannelOrderMessages.MarkPaidFailed(key) : ChannelOrderMessages.ImportFailed(key);
         if (order is not null)
@@ -92,7 +134,10 @@ public sealed class FetchOrderExecutor(ChannelOrderImporter importer, IMarketpla
         await health.RecordAsync(accountId, HealthKinds.OrderImportFailed, key, HealthSeverity.Critical, message, cancellationToken);
     }
 
-    /// <summary>Tradução para o tipo do domínio: do comprador só seguem o id e o apelido; nome, documento e endereço ficam aqui e são descartados (CA 18).</summary>
+    /// <summary>
+    /// Tradução para o tipo do domínio: do comprador seguem o id, o apelido e o dado fiscal (o saneamento confere o documento); telefone e e-mail ficam aqui e são
+    /// descartados (MKT-00j2 CA 6, D-11).
+    /// </summary>
     private static ChannelOrderRaw ToRaw(ChannelOrderData data) => new(
         data.ExternalId,
         data.Status,
@@ -109,7 +154,9 @@ public sealed class FetchOrderExecutor(ChannelOrderImporter importer, IMarketpla
         data.CartId,
         data.CartMembers,
         data.ShipmentMode,
-        data.ShipmentStatus);
+        data.ShipmentStatus,
+        data.Buyer is null ? null : new ChannelBuyerSnapshot(data.Buyer.Name, data.Buyer.Document, data.Buyer.Address?.Zip, data.Buyer.Address?.Street, data.Buyer.Address?.Number,
+            data.Buyer.Address?.Complement, data.Buyer.Address?.District, data.Buyer.Address?.City, data.Buyer.Address?.State, data.Buyer.Address?.IbgeCode));
 }
 
 /// <summary>Textos da importação de pedidos (os mesmos da tela e do alerta).</summary>

@@ -35,6 +35,11 @@ public sealed class OrdersSweepJob(ITenantDirectory directory, ITenantScopeFacto
         {
             await queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, OrderSyncKinds.Sweep, OrderSyncKinds.SweepKey, SyncRequestOrigin.System), cancellationToken);
         }
+
+        // MKT-00j2 CA 10 e 11: o prazo do "Aguardando vínculo" e a reserva do "Vendido sem saldo" (o aviso de disponível pode não ter saído).
+        var followUp = services.GetRequiredService<ChannelOrderFollowUp>();
+        await followUp.DeadlinesAsync(cancellationToken);
+        await followUp.RecheckStockAsync(cancellationToken: cancellationToken);
     }
 }
 

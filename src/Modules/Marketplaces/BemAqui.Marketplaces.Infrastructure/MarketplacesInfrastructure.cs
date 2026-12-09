@@ -128,6 +128,10 @@ public static class MarketplacesInfrastructure
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Orders.OrdersSweepExecutor>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Privacy.IPersonalDataProvider, BemAqui.Marketplaces.Application.Orders.MarketplacesPersonalDataProvider>());
         services.AddAuditableEntity<ChannelOrder>("marketplaces");
+        // MKT-00j2: pendências e saídas, o acompanhamento (saldo que entra e prazo) e os parâmetros dos pedidos.
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelOrderPendingService>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelOrderFollowUp>();
+        services.AddAuditableEntity<ChannelOrderSettings>("marketplaces");
         return services;
     }
 }

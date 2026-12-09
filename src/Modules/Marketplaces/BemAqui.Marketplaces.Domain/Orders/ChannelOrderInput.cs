@@ -6,8 +6,8 @@ namespace BemAqui.Marketplaces.Domain;
 public sealed record ChannelOrderRawLine(string? ListingId, string? VariationId, string? Title, decimal Quantity, decimal UnitPrice, decimal LineTotal);
 
 /// <summary>
-/// Pedido cru, como o conector o devolveu (entrada não confiável). Só o id e o apelido do comprador chegam aqui: o resto do dado pessoal fica no conector e é
-/// descartado antes (MKT-00j1 CA 18).
+/// Pedido cru, como o conector o devolveu (entrada não confiável). Do comprador chegam o id, o apelido e o dado fiscal (nome, documento e endereço, MKT-00j2);
+/// telefone e e-mail ficam no conector e são descartados antes (D-11).
 /// </summary>
 public sealed record ChannelOrderRaw(
     string? ExternalId,
@@ -25,7 +25,8 @@ public sealed record ChannelOrderRaw(
     string? CartId,
     IReadOnlyList<string>? CartMembers,
     string? ShipmentMode,
-    string? ShipmentStatus)
+    string? ShipmentStatus,
+    ChannelBuyerSnapshot? Buyer = null)
 {
     /// <summary>Sem o comprador (id e apelido são dado pessoal): o objeto pode ir para log sem vazar.</summary>
     public override string ToString() =>
@@ -128,8 +129,39 @@ public static partial class ChannelOrderInput
             ChannelValues.IsExternalId(raw.ShipmentMode) ? raw.ShipmentMode : null,
             ChannelValues.IsExternalId(raw.ShipmentStatus) ? raw.ShipmentStatus : null,
             clean,
-            discount);
+            discount,
+            buyerId is null ? null : Buyer(raw.Buyer));
         return (snapshot, null);
+    }
+
+    /// <summary>
+    /// MKT-00j2 CA 6: o dado fiscal do comprador só segue com documento válido (dígito inválido vale como sem documento, e nada dele é guardado). Textos sem
+    /// marcação, cortados no tamanho das colunas; CEP com 8 dígitos e UF com 2 letras, senão o endereço fica de fora.
+    /// </summary>
+    public static ChannelBuyerSnapshot? Buyer(ChannelBuyerSnapshot? raw)
+    {
+        if (raw is null || !BemAqui.SharedKernel.BrazilianDocuments.IsValid(raw.Document))
+        {
+            return null;
+        }
+
+        var zip = BemAqui.SharedKernel.BrazilianDocuments.Normalize(raw.Zip);
+        var state = Text(raw.State, 2)?.ToUpperInvariant();
+        var street = Text(raw.Street, 200);
+        var city = Text(raw.City, 100);
+        var ok = zip.Length == 8 && zip.All(char.IsAsciiDigit) && state is { Length: 2 } && state.All(char.IsAsciiLetterUpper) && street is not null && city is not null;
+        var ibge = BemAqui.SharedKernel.BrazilianDocuments.Normalize(raw.IbgeCode);
+        return new ChannelBuyerSnapshot(
+            Text(raw.Name, ChannelOrder.BuyerNameMax),
+            BemAqui.SharedKernel.BrazilianDocuments.Normalize(raw.Document),
+            ok ? zip : null,
+            ok ? street : null,
+            ok ? Text(raw.Number, 20) : null,
+            ok ? Text(raw.Complement, 100) : null,
+            ok ? Text(raw.District, 100) : null,
+            ok ? city : null,
+            ok ? state : null,
+            ok && ibge.Length == 7 && ibge.All(char.IsAsciiDigit) ? ibge : null);
     }
 
     /// <summary>Tira marcação HTML e caracteres de controle e corta no tamanho da coluna.</summary>
@@ -141,4 +173,52 @@ public static partial class ChannelOrderInput
 
     [GeneratedRegex("<[^>]*>", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
     private static partial Regex TagPattern();
+}
+
+/// <summary>
+/// Carrinho (MKT-00j2 CA 14, A-10): vários pedidos do mesmo comprador pagos juntos no canal viram <b>um</b> espelho, com a chave do carrinho, as linhas de todos (na
+/// ordem dos pedidos) e o frete uma vez (o maior informado: o canal repete o frete do envio único em cada pedido). Os membros são todos os pedidos lidos.
+/// </summary>
+public static class ChannelOrderCart
+{
+    public static ChannelOrderSnapshot Merge(string cartId, IReadOnlyList<ChannelOrderSnapshot> members)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(cartId);
+        ArgumentNullException.ThrowIfNull(members);
+        if (members.Count == 0)
+        {
+            throw new ArgumentException("Carrinho sem pedidos.", nameof(members));
+        }
+
+        var ordered = members.OrderBy(m => m.ExternalId, StringComparer.Ordinal).ToList();
+        var ids = ordered.Select(m => m.ExternalId).Concat(ordered.SelectMany(m => m.CartMembers)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
+            .Take(ChannelOrderInput.MaxCartMembers).ToList();
+        var lines = ordered.SelectMany(m => m.Lines).Take(ChannelOrderInput.MaxLines).ToList();
+        var items = lines.Sum(l => l.LineTotal);
+        var shipping = ordered.Max(m => m.ShippingAmount);
+        var discount = ordered.Sum(m => m.OrderDiscount);
+        var live = ordered.Where(m => m.Status is not (ChannelOrderStatus.Cancelled or ChannelOrderStatus.Returned)).ToList();
+        var status = live.Count == 0 ? ordered[0].Status : live.Min(m => m.Status);
+        var buyer = ordered.FirstOrDefault(m => m.BuyerExternalId is not null) ?? ordered[0];
+        var shipBy = ordered.Where(m => m.ShipBy is not null).Select(m => m.ShipBy).Min();
+        return new ChannelOrderSnapshot(
+            cartId,
+            status,
+            ordered.Any(m => m.Fulfillment == ChannelOrderFulfillment.Seller) ? ChannelOrderFulfillment.Seller : ChannelOrderFulfillment.Channel,
+            buyer.BuyerExternalId,
+            buyer.BuyerNickname,
+            items,
+            shipping,
+            items + shipping - discount,
+            ordered.Min(m => m.OrderedAt),
+            live.Count > 0 && live.All(m => m.PaidAt is not null) ? live.Max(m => m.PaidAt) : null,
+            shipBy,
+            cartId,
+            ids,
+            ordered[0].ShipmentMode,
+            ordered[0].ShipmentStatus,
+            lines,
+            discount,
+            buyer.Buyer);
+    }
 }

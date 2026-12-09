@@ -17,6 +17,22 @@ public sealed record ChannelAccountImportOrdersRequest(bool Enabled, uint Versio
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ChannelOrderFetchRequest(string Number);
 
+/// <summary>"Vincular agora" (MKT-00j2 CA 8): o anúncio (e a variação) da linha do pedido e o produto.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record ChannelOrderLinkRequest(string ListingExternalId, string? VariationExternalId, Guid ProductId, string? UnitsPerSale);
+
+/// <summary>"Completar o cadastro do comprador" (MKT-00j2 CA 5).</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record ChannelBuyerCompleteRequest(
+    string Name, string Document, string? Zip, string? Street, string? Number, string? Complement, string? District, string? City, string? State, string? IbgeCode);
+
+/// <summary>Parâmetros dos pedidos dos canais (MKT-00j2 CA 9 e 10).</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record ChannelOrderSettingsRequest(bool GenericProductEnabled, Guid? GenericProductId, int DeadlineWarningHours, uint? Version);
+
+/// <summary>Página das Pendências.</summary>
+public sealed record ChannelPendingsPageDto(IReadOnlyList<ChannelPendingItem> Items, int Page, int PageSize, int Total);
+
 /// <summary>Página da lista "Pedidos do canal".</summary>
 public sealed record ChannelOrdersPageDto(IReadOnlyList<ChannelOrderListItem> Items, int Page, int PageSize, int Total);
 
@@ -41,9 +57,10 @@ internal static class MarketplacesOrderEndpoints
             .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesRetryPolicy.Name).WithName("FetchChannelOrder").Produces<ChannelOrderFetchResult>();
 
         var group = api.MapGroup("/marketplaces/orders").WithTags("Canais de venda").RequireModule("marketplaces");
-        group.MapGet(string.Empty, async (Guid? accountId, string? importState, string? q, int? page, int? pageSize, ChannelOrderService orders, CancellationToken ct) =>
+        group.MapGet(string.Empty, async (
+                Guid? accountId, string? importState, string? q, string? pendingKind, int? page, int? pageSize, ChannelOrderService orders, CancellationToken ct) =>
             {
-                var list = await orders.ListAsync(new ChannelOrderFilter(accountId, importState, q), new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize), ct);
+                var list = await orders.ListAsync(new ChannelOrderFilter(accountId, importState, q, pendingKind), new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize), ct);
                 return Results.Ok(new ChannelOrdersPageDto(list.Items, list.Page, list.PageSize, list.Total));
             })
             .RequirePermission("marketplaces.view").WithName("ListChannelOrders").Produces<ChannelOrdersPageDto>();
@@ -54,6 +71,40 @@ internal static class MarketplacesOrderEndpoints
             .RequirePermission("marketplaces.view").WithName("GetChannelOrderBySalesOrder").Produces<ChannelOrderDetail>();
         group.MapPost("/{id:guid}/retry", async (Guid id, ChannelOrderService orders, CancellationToken ct) => (await orders.RetryAsync(id, ct)).ToHttpResult())
             .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesRetryPolicy.Name).WithName("RetryChannelOrder").Produces<ChannelOrderDetail>();
+        group.MapPost("/{id:guid}/link", async (Guid id, ChannelOrderLinkRequest request, ChannelOrderPendingService pendings, CancellationToken ct) =>
+                (await pendings.LinkAsync(id, new ChannelOrderLinkInput(request.ListingExternalId, request.VariationExternalId, request.ProductId, request.UnitsPerSale), ct))
+                .ToHttpResult())
+            .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesRetryPolicy.Name).WithName("LinkChannelOrderLine").Produces<ChannelOrderActionResult>();
+        group.MapPost("/{id:guid}/use-generic", async (Guid id, ChannelOrderPendingService pendings, CancellationToken ct) =>
+                (await pendings.UseGenericAsync(id, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesRetryPolicy.Name).WithName("UseGenericProductOnChannelOrder").Produces<ChannelOrderActionResult>();
+        group.MapPost("/{id:guid}/buyer", async (Guid id, ChannelBuyerCompleteRequest request, ChannelOrderPendingService pendings, CancellationToken ct) =>
+                (await pendings.CompleteBuyerAsync(id, new ChannelBuyerCompleteInput(request.Name, request.Document, request.Zip, request.Street, request.Number,
+                    request.Complement, request.District, request.City, request.State, request.IbgeCode), ct)).ToHttpResult())
+            .RequirePermission("marketplaces.edit").WithName("CompleteChannelOrderBuyer").Produces<ChannelOrderActionResult>();
+
+        // MKT-00j2 CA 11 a 13, 17 e 20: as Pendências e as saídas que não dependem do Estoque nem do Compras.
+        var pendingGroup = api.MapGroup("/marketplaces/pendings").WithTags("Canais de venda").RequireModule("marketplaces");
+        pendingGroup.MapGet(string.Empty, async (Guid? accountId, string? kind, Guid? channelOrderId, int? page, int? pageSize, ChannelOrderPendingService pendings, CancellationToken ct) =>
+            {
+                var list = await pendings.ListAsync(new ChannelPendingFilter(accountId, kind, channelOrderId), new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize), ct);
+                return Results.Ok(new ChannelPendingsPageDto(list.Items, list.Page, list.PageSize, list.Total));
+            })
+            .RequirePermission("marketplaces.view").WithName("ListChannelPendings").Produces<ChannelPendingsPageDto>();
+        pendingGroup.MapGet("/summary", async (ChannelOrderPendingService pendings, CancellationToken ct) => Results.Ok(await pendings.SummaryAsync(ct)))
+            .RequirePermission("marketplaces.view").WithName("GetChannelPendingsSummary").Produces<ChannelPendingSummary>();
+        pendingGroup.MapPost("/{id:guid}/seen", async (Guid id, ChannelOrderPendingService pendings, CancellationToken ct) => (await pendings.MarkSeenAsync(id, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.edit").WithName("MarkChannelPendingSeen").Produces<ChannelPendingItem>();
+        pendingGroup.MapPost("/{id:guid}/done", async (Guid id, ChannelOrderPendingService pendings, CancellationToken ct) => (await pendings.MarkDoneAsync(id, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesRetryPolicy.Name).WithName("MarkChannelPendingDone").Produces<ChannelPendingItem>();
+
+        var settings = api.MapGroup("/marketplaces/order-settings").WithTags("Canais de venda").RequireModule("marketplaces");
+        settings.MapGet(string.Empty, async (ChannelOrderPendingService pendings, CancellationToken ct) => Results.Ok(await pendings.GetSettingsAsync(ct)))
+            .RequirePermission("marketplaces.view").WithName("GetChannelOrderSettings").Produces<ChannelOrderSettingsDto>();
+        settings.MapPut(string.Empty, async (ChannelOrderSettingsRequest request, ChannelOrderPendingService pendings, CancellationToken ct) =>
+                (await pendings.SaveSettingsAsync(new ChannelOrderSettingsInput(request.GenericProductEnabled, request.GenericProductId, request.DeadlineWarningHours, request.Version), ct))
+                .ToHttpResult())
+            .RequirePermission("marketplaces.edit").WithName("SaveChannelOrderSettings").Produces<ChannelOrderSettingsDto>();
         return api;
     }
 }

@@ -2,11 +2,19 @@ using BemAqui.Marketplaces.Domain;
 
 namespace BemAqui.Marketplaces.Application.Connectors;
 
+/// <summary>Endereço fiscal do comprador como o conector o devolve (entrada não confiável; dado pessoal, exceto cidade, UF e IBGE).</summary>
+public sealed record ChannelBuyerAddressData(string? Zip, string? Street, string? Number, string? Complement, string? District, string? City, string? State, string? IbgeCode)
+{
+    public override string ToString() => "ChannelBuyerAddressData { City = " + City + ", State = " + State + " }";
+}
+
 /// <summary>
-/// Comprador como o conector o devolve (MKT-00j1 CA 18). Só <see cref="ExternalId"/> e <see cref="Nickname"/> são guardados; nome, documento e endereço ficam em
-/// memória e são descartados (a MKT-00j2/00o decidem o resto). <see cref="ToString"/> nunca mostra o dado pessoal, para não vazar em log ou exceção.
+/// Comprador como o conector o devolve (MKT-00j1 CA 18; MKT-00j2 CA 4 a 6). Seguem o id, o apelido e o dado fiscal (nome, documento e endereço), que a base
+/// saneia e grava só nas colunas marcadas; <see cref="Phone"/> e <see cref="Email"/> o canal pode entregar só para a entrega, e <b>nunca</b> são gravados
+/// (D-11): a tradução para o domínio os descarta. <see cref="ToString"/> nunca mostra o dado pessoal, para não vazar em log ou exceção.
 /// </summary>
-public sealed record ChannelBuyerData(string? ExternalId, string? Nickname, string? Name = null, string? Document = null, string? Address = null)
+public sealed record ChannelBuyerData(
+    string? ExternalId, string? Nickname, string? Name = null, string? Document = null, ChannelBuyerAddressData? Address = null, string? Phone = null, string? Email = null)
 {
     public override string ToString() => "ChannelBuyerData { ExternalId = " + ExternalId + ", dados pessoais omitidos }";
 }

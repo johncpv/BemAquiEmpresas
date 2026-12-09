@@ -16,7 +16,7 @@ public enum ChannelOrderStatus
     Returned,
 }
 
-/// <summary>Quem despacha: o próprio vendedor ou o centro de distribuição do canal (este só fica no espelho até a MKT-00j2).</summary>
+/// <summary>Quem despacha: o próprio vendedor ou o centro de distribuição do canal (MKT-00j2 CA 16: vira venda sem movimento de estoque).</summary>
 public enum ChannelOrderFulfillment
 {
     Seller,
@@ -40,7 +40,27 @@ public enum ChannelOrderImportState
 public sealed record ChannelOrderLineSnapshot(string ListingExternalId, string? VariationExternalId, string? Title, decimal Quantity, decimal UnitPrice, decimal LineTotal);
 
 /// <summary>
-/// O pedido relido no canal, já saneado. O comprador guardado é só o id no canal e o apelido; nome, documento e endereço nunca chegam aqui (MKT-00j1 CA 18).
+/// Dado fiscal do comprador como o canal o informou, já saneado (MKT-00j2 CA 4 a 6): nome, documento válido e endereço fiscal. Dado pessoal (exceto cidade, UF e
+/// IBGE): só em memória até ser gravado nas colunas marcadas do espelho; <see cref="ToString"/> nunca mostra o dado. Telefone e e-mail nunca chegam aqui (D-11).
+/// </summary>
+public sealed record ChannelBuyerSnapshot(
+    [property: PersonalData] string? Name,
+    [property: PersonalData] string? Document,
+    [property: PersonalData] string? Zip,
+    [property: PersonalData] string? Street,
+    [property: PersonalData] string? Number,
+    [property: PersonalData] string? Complement,
+    [property: PersonalData] string? District,
+    string? City,
+    string? State,
+    string? IbgeCode)
+{
+    public override string ToString() => "ChannelBuyerSnapshot { City = " + City + ", State = " + State + ", dados pessoais omitidos }";
+}
+
+/// <summary>
+/// O pedido relido no canal, já saneado. Do comprador: o id no canal, o apelido e, quando o canal entrega, o dado fiscal (<see cref="Buyer"/>, MKT-00j2), que
+/// fica fora do hash (o hash não guarda dado pessoal) e nunca aparece no <see cref="ToString"/>.
 /// </summary>
 public sealed record ChannelOrderSnapshot(
     string ExternalId,
@@ -59,7 +79,8 @@ public sealed record ChannelOrderSnapshot(
     string? ShipmentMode,
     string? ShipmentStatus,
     IReadOnlyList<ChannelOrderLineSnapshot> Lines,
-    decimal OrderDiscount = 0m)
+    decimal OrderDiscount = 0m,
+    ChannelBuyerSnapshot? Buyer = null)
 {
     public bool IsPaid => Status is not (ChannelOrderStatus.PendingPayment or ChannelOrderStatus.Cancelled);
 
@@ -115,6 +136,7 @@ public sealed class ChannelOrder : Entity, IAuditable, IConcurrencyVersioned
     public const int ExternalIdMax = 40;
     public const int NicknameMax = 80;
     public const int CartIdMax = 40;
+    public const int BuyerNameMax = 200;
     public const int ModeMax = 40;
 
     public Guid AccountId { get; private set; }
@@ -135,14 +157,106 @@ public sealed class ChannelOrder : Entity, IAuditable, IConcurrencyVersioned
     [PersonalData]
     public string? BuyerNickname { get; private set; }
 
-    /// <summary>Comprador anonimizado a pedido do titular (LGPD): a reconsulta não grava de novo o id nem o apelido.</summary>
+    /// <summary>Comprador anonimizado a pedido do titular (LGPD): a reconsulta não grava de novo o id, o apelido nem o dado fiscal.</summary>
     public DateTimeOffset? BuyerAnonymizedAt { get; private set; }
+
+    // MKT-00j2 CA 4 (S-7 e S-8): o dado fiscal que o canal informou fica no pedido, nunca no cadastro. Dado pessoal, exceto cidade, UF e IBGE.
+    [PersonalData]
+    public string? BuyerName { get; private set; }
+
+    [PersonalData]
+    public string? BuyerDocument { get; private set; }
+
+    [PersonalData]
+    public string? BuyerAddressZip { get; private set; }
+
+    [PersonalData]
+    public string? BuyerAddressStreet { get; private set; }
+
+    [PersonalData]
+    public string? BuyerAddressNumber { get; private set; }
+
+    [PersonalData]
+    public string? BuyerAddressComplement { get; private set; }
+
+    [PersonalData]
+    public string? BuyerAddressDistrict { get; private set; }
+
+    public string? BuyerAddressCity { get; private set; }
+
+    public string? BuyerAddressState { get; private set; }
+
+    public string? BuyerAddressIbge { get; private set; }
+
+    /// <summary>CA 4: o canal informou nome ou endereço diferente do cadastro do terceiro já existente (o cadastro não muda).</summary>
+    public bool BuyerDiffersFromRegistry { get; private set; }
+
+    /// <summary>CA 9: quem acionou "Usar produto genérico" e quando (a ação é auditada pelo espelho; nunca acontece sozinha).</summary>
+    public Guid? GenericProductBy { get; private set; }
+
+    public DateTimeOffset? GenericProductAt { get; private set; }
 
     public void AnonymizeBuyer(string marker, DateTimeOffset? at = null)
     {
         BuyerNickname = marker.Length > NicknameMax ? marker[..NicknameMax] : marker;
         BuyerExternalId = null;
+        BuyerName = BuyerName is null ? null : (marker.Length > BuyerNameMax ? marker[..BuyerNameMax] : marker);
+        BuyerDocument = null;
+        BuyerAddressZip = null;
+        BuyerAddressStreet = null;
+        BuyerAddressNumber = null;
+        BuyerAddressComplement = null;
+        BuyerAddressDistrict = null;
         BuyerAnonymizedAt ??= at ?? DateTimeOffset.UtcNow;
+    }
+
+    /// <summary>O dado fiscal do comprador gravado no pedido (ou <c>null</c>, sem documento).</summary>
+    public ChannelBuyerSnapshot? BuyerFiscal() => BuyerDocument is null ? null
+        : new ChannelBuyerSnapshot(BuyerName, BuyerDocument, BuyerAddressZip, BuyerAddressStreet, BuyerAddressNumber, BuyerAddressComplement, BuyerAddressDistrict,
+            BuyerAddressCity, BuyerAddressState, BuyerAddressIbge);
+
+    /// <summary>Grava o dado fiscal do comprador no pedido ("Completar o cadastro do comprador" também grava aqui). Anonimizado, nada é gravado de novo.</summary>
+    public void SetBuyerFiscal(ChannelBuyerSnapshot? buyer)
+    {
+        if (buyer is null || BuyerAnonymizedAt is not null)
+        {
+            return;
+        }
+
+        BuyerName = buyer.Name;
+        BuyerDocument = buyer.Document;
+        BuyerAddressZip = buyer.Zip;
+        BuyerAddressStreet = buyer.Street;
+        BuyerAddressNumber = buyer.Number;
+        BuyerAddressComplement = buyer.Complement;
+        BuyerAddressDistrict = buyer.District;
+        BuyerAddressCity = buyer.City;
+        BuyerAddressState = buyer.State;
+        BuyerAddressIbge = buyer.IbgeCode;
+    }
+
+    public void MarkBuyerDiffers(bool differs) => BuyerDiffersFromRegistry = differs;
+
+    /// <summary>
+    /// CA 9: "Usar produto genérico" (com clique e confirmação, nunca sozinho): as linhas sem vínculo passam ao produto genérico, com a marca e o título do anúncio
+    /// guardados; o pedido volta a pendente para ir ao Vendas na reconsulta seguinte. Devolve quantas linhas mudaram.
+    /// </summary>
+    public int UseGenericProduct(Guid productId, Guid by, DateTimeOffset at)
+    {
+        var changed = 0;
+        foreach (var line in Lines.Where(l => l.ProductId is null))
+        {
+            line.UseGeneric(productId);
+            changed++;
+        }
+
+        if (changed > 0)
+        {
+            GenericProductBy = by;
+            GenericProductAt = at;
+        }
+
+        return changed;
     }
 
     /// <summary>Desconto do pedido no canal (cupom): itens + frete − total. Vai ao Vendas como desconto do pedido.</summary>
@@ -189,6 +303,9 @@ public sealed class ChannelOrder : Entity, IAuditable, IConcurrencyVersioned
     public List<ChannelOrderPending> Pendings { get; private set; } = [];
 
     public List<ChannelOrderMember> Members { get; private set; } = [];
+
+    /// <summary>Faltas por produto do "Vendido sem saldo" (MKT-00j2 CA 11): regravadas a cada conferência.</summary>
+    public List<ChannelOrderShortage> Shortages { get; private set; } = [];
 
     public ChannelShipment? Shipment { get; private set; }
 
@@ -247,6 +364,7 @@ public sealed class ChannelOrder : Entity, IAuditable, IConcurrencyVersioned
         Fulfillment = snapshot.Fulfillment;
         BuyerExternalId = BuyerAnonymizedAt is null ? snapshot.BuyerExternalId : BuyerExternalId;
         BuyerNickname = BuyerAnonymizedAt is null ? snapshot.BuyerNickname : BuyerNickname;
+        SetBuyerFiscal(snapshot.Buyer);
         ItemsTotal = snapshot.ItemsTotal;
         ShippingAmount = snapshot.ShippingAmount;
         OrderDiscount = snapshot.OrderDiscount;
@@ -261,11 +379,19 @@ public sealed class ChannelOrder : Entity, IAuditable, IConcurrencyVersioned
         // Linhas e membros: a reconsulta só os grava enquanto o pedido não virou pedido de venda. Depois, o pedido de venda nunca é editado (CA 12).
         if (SalesOrderId is null)
         {
+            // CA 9: a escolha do produto genérico (feita por uma pessoa) vale para a mesma linha do anúncio na releitura.
+            var generic = Lines.Where(l => l.IsGeneric).ToDictionary(l => (l.ListingExternalId, l.VariationExternalId), l => l.ProductId!.Value);
             Lines.Clear();
             var number = 0;
             foreach (var line in snapshot.Lines)
             {
-                Lines.Add(ChannelOrderLine.Create(Id, ++number, line));
+                var created = ChannelOrderLine.Create(Id, ++number, line);
+                if (generic.TryGetValue((line.ListingExternalId, line.VariationExternalId), out var product))
+                {
+                    created.UseGeneric(product);
+                }
+
+                Lines.Add(created);
             }
 
             foreach (var member in snapshot.CartMembers.Where(m => Members.All(x => x.ExternalId != m)))
@@ -332,6 +458,57 @@ public sealed class ChannelOrder : Entity, IAuditable, IConcurrencyVersioned
         }
     }
 
+    /// <summary>Ids dos pedidos do canal que formam o carrinho (o próprio, quando não é carrinho).</summary>
+    public IReadOnlySet<string> MemberIds() => Members.Count == 0 ? new HashSet<string>(StringComparer.Ordinal) { ExternalId } : Members.Select(m => m.ExternalId).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>Deixa os membros do carrinho iguais aos que o canal mostra (entra o novo, sai o que deixou o carrinho).</summary>
+    public void SyncMembers(IEnumerable<string> ids)
+    {
+        var wanted = ids.ToHashSet(StringComparer.Ordinal);
+        Members.RemoveAll(m => !wanted.Contains(m.ExternalId));
+        foreach (var id in wanted.Where(w => Members.All(m => m.ExternalId != w)).Order(StringComparer.Ordinal))
+        {
+            Members.Add(ChannelOrderMember.Create(Id, id));
+        }
+    }
+
+    /// <summary>Id de pedido no canal para a releitura: no carrinho, o primeiro membro (o canal relê pedido, não carrinho).</summary>
+    public string FetchKey() => Members.Count == 0 ? ExternalId : Members.Select(m => m.ExternalId).Order(StringComparer.Ordinal).First();
+
+    /// <summary>
+    /// CA 13: as pendências em "Aguardando o canal confirmar" (a pessoa acionou "Já fiz") fecham quando o canal mostra o pedido cancelado e reabrem quando não.
+    /// Devolve se algo mudou.
+    /// </summary>
+    public bool SettleDone(ChannelOrderStatus status, DateTimeOffset at)
+    {
+        var changed = false;
+        foreach (var pending in Pendings.Where(p => p.ResolvedAt is null && p.DoneAt is not null))
+        {
+            if (status is ChannelOrderStatus.Cancelled or ChannelOrderStatus.Returned)
+            {
+                pending.Resolve(at);
+            }
+            else
+            {
+                pending.Reopen();
+            }
+
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    /// <summary>Troca as faltas por produto (CA 11).</summary>
+    public void SetShortages(IEnumerable<(Guid ItemId, string Description, decimal Requested, decimal Reserved)> shortages)
+    {
+        Shortages.Clear();
+        foreach (var (itemId, description, requested, reserved) in shortages)
+        {
+            Shortages.Add(ChannelOrderShortage.Create(Id, itemId, description, requested, reserved));
+        }
+    }
+
     /// <summary>Abre a pendência do tipo, se ainda não houver uma aberta (único parcial por pedido e tipo).</summary>
     public ChannelOrderPending? OpenPending(string kind, string? detail, decimal? amount, DateTimeOffset at)
     {
@@ -386,6 +563,16 @@ public sealed class ChannelOrderLine : Entity
 
     public decimal? MinimumPrice { get; private set; }
 
+    /// <summary>CA 9: "Linha com produto genérico": a linha sem vínculo entrou no produto genérico da empresa (sem reserva; o título do anúncio fica na linha).</summary>
+    public bool IsGeneric { get; private set; }
+
+    public void UseGeneric(Guid productId)
+    {
+        ProductId = productId;
+        UnitsPerSale = 1;
+        IsGeneric = true;
+    }
+
     public static ChannelOrderLine Create(Guid orderId, int lineNumber, ChannelOrderLineSnapshot line) => new()
     {
         ChannelOrderId = orderId,
@@ -428,6 +615,41 @@ public sealed class ChannelOrderPending : Entity
 
     public DateTimeOffset? ResolvedAt { get; private set; }
 
+    /// <summary>Quem resolveu (a pessoa; nulo = o sistema, pela reconsulta ou pela conferência). CA 17.</summary>
+    public Guid? ResolvedBy { get; private set; }
+
+    /// <summary>"Marcar como visto" (CA 12): quem e quando; tira a pendência da fila.</summary>
+    public Guid? SeenBy { get; private set; }
+
+    public DateTimeOffset? SeenAt { get; private set; }
+
+    /// <summary>"Já fiz" (CA 13): quem e quando; a pendência fica "Aguardando o canal confirmar" até a reconsulta seguinte.</summary>
+    public Guid? DoneBy { get; private set; }
+
+    public DateTimeOffset? DoneAt { get; private set; }
+
+    public bool AwaitingChannel => ResolvedAt is null && DoneAt is not null;
+
+    public void MarkSeen(Guid by, DateTimeOffset at)
+    {
+        SeenBy = by;
+        SeenAt = at;
+        Resolve(at, by);
+    }
+
+    public void MarkDone(Guid by, DateTimeOffset at)
+    {
+        DoneBy = by;
+        DoneAt = at;
+    }
+
+    /// <summary>O canal não confirmou: a pendência volta a pedir ação (quem e quando do "Já fiz" saem; a auditoria do espelho guarda).</summary>
+    public void Reopen()
+    {
+        DoneBy = null;
+        DoneAt = null;
+    }
+
     public static ChannelOrderPending Open(Guid orderId, string kind, string? detail, decimal? amount, DateTimeOffset at)
     {
         if (!ChannelOrderPendingKinds.IsKnown(kind))
@@ -445,7 +667,14 @@ public sealed class ChannelOrderPending : Entity
         };
     }
 
-    public void Resolve(DateTimeOffset at) => ResolvedAt ??= at;
+    public void Resolve(DateTimeOffset at, Guid? by = null)
+    {
+        if (ResolvedAt is null)
+        {
+            ResolvedAt = at;
+            ResolvedBy = by;
+        }
+    }
 }
 
 /// <summary>Membro de um carrinho do canal (<c>marketplaces.channel_order_members</c>, A-10): outro pedido do mesmo pagamento. Só o id no canal.</summary>
@@ -480,7 +709,33 @@ public sealed class ChannelShipment : Entity
     }
 }
 
-/// <summary>Tipos de pendência do pedido do canal: texto conferido aqui, sem <c>CHECK</c> fechado no banco (A-10). A MKT-00j2 acrescenta os seus.</summary>
+/// <summary>
+/// Falta de um item no "Vendido sem saldo" (<c>marketplaces.channel_order_shortages</c>, MKT-00j2 CA 11): o item (o kit falta pelos componentes), a descrição
+/// do produto, o pedido e o que ficou reservado. Regravada a cada conferência; sem dado pessoal.
+/// </summary>
+public sealed class ChannelOrderShortage : Entity
+{
+    public const int DescriptionMax = 200;
+
+    public Guid ChannelOrderId { get; private set; }
+
+    public Guid ItemId { get; private set; }
+
+    public string Description { get; private set; } = string.Empty;
+
+    public decimal Requested { get; private set; }
+
+    public decimal Reserved { get; private set; }
+
+    public decimal Missing => Math.Max(0m, Requested - Reserved);
+
+    public static ChannelOrderShortage Create(Guid orderId, Guid itemId, string description, decimal requested, decimal reserved) => new()
+    {
+        ChannelOrderId = orderId, ItemId = itemId, Description = ListingText.Clean(description, DescriptionMax) ?? "Produto", Requested = requested, Reserved = reserved,
+    };
+}
+
+/// <summary>Tipos de pendência do pedido do canal: texto conferido aqui, sem <c>CHECK</c> fechado no banco (A-10).</summary>
 public static class ChannelOrderPendingKinds
 {
     public const int KindMax = 40;
@@ -488,11 +743,17 @@ public static class ChannelOrderPendingKinds
     /// <summary>Linha sem vínculo confirmado (ou com pendência no vínculo): o pedido fica no espelho.</summary>
     public const string AwaitingLink = "AwaitingLink";
 
-    /// <summary>Pedido de carrinho (vários pedidos num pagamento): fica no espelho até a MKT-00j2.</summary>
+    /// <summary>MKT-00j1: pedido de carrinho que ficava no espelho. Desde a MKT-00j2 o carrinho é um pedido só; a pendência antiga fecha na reconsulta.</summary>
     public const string Cart = "Cart";
 
-    /// <summary>Despachado pelo centro de distribuição do canal: o estoque não é do vendedor; fica no espelho até a MKT-00j2.</summary>
+    /// <summary>MKT-00j1: despachado pelo centro do canal, que ficava no espelho. Desde a MKT-00j2 vira venda sem movimento de estoque; a antiga fecha.</summary>
     public const string ChannelFulfillment = "ChannelFulfillment";
+
+    /// <summary>MKT-00j2 CA 5: o canal não entregou documento válido do comprador; o pedido segue com o comprador provisório ("Completar o cadastro do comprador").</summary>
+    public const string BuyerDataMissing = "BuyerDataMissing";
+
+    /// <summary>MKT-00j2 CA 15: os membros do carrinho mudaram depois de o pedido de venda existir; o pedido de venda não é editado.</summary>
+    public const string CartChanged = "CartChanged";
 
     /// <summary>Entrou sem saldo para tudo (D-07): as faltas por produto vêm do Vendas.</summary>
     public const string SoldWithoutStock = "SoldWithoutStock";
@@ -518,13 +779,20 @@ public static class ChannelOrderPendingKinds
     private static readonly HashSet<string> Known = new(StringComparer.Ordinal)
     {
         AwaitingLink, Cart, ChannelFulfillment, SoldWithoutStock, SoldBelowMinimum, CancelledInChannel, ExternalKeyTooLong, InputRejected, SalesRejected, SalesDiverged,
+        BuyerDataMissing, CartChanged,
     };
 
-    /// <summary>Pendências que seguram o pedido no espelho (não viram pedido de venda nesta história).</summary>
+    /// <summary>Pendências que seguram o pedido no espelho (a rota as reavalia a cada reconsulta). Carrinho e centro do canal saíram na MKT-00j2.</summary>
     public static readonly IReadOnlySet<string> MirrorOnly = new HashSet<string>(StringComparer.Ordinal)
     {
         AwaitingLink, Cart, ChannelFulfillment, CancelledInChannel, ExternalKeyTooLong, InputRejected, SalesRejected,
     };
+
+    /// <summary>Pendências que só informam: a saída é "Marcar como visto" (U-10, CA 12).</summary>
+    public static readonly IReadOnlySet<string> Informative = new HashSet<string>(StringComparer.Ordinal) { SoldBelowMinimum, CartChanged, SalesDiverged };
+
+    /// <summary>Pendências com saída no painel do canal ("… no {canal} (abre em outra aba)" e "Já fiz", CA 13).</summary>
+    public static readonly IReadOnlySet<string> ChannelExit = new HashSet<string>(StringComparer.Ordinal) { SoldWithoutStock };
 
     public static bool IsKnown(string? kind) => kind is not null && Known.Contains(kind);
 
@@ -541,6 +809,8 @@ public static class ChannelOrderPendingKinds
         InputRejected => "recusado",
         SalesRejected => "recusado pelo pedido de venda",
         SalesDiverged => "diferente do pedido de venda",
+        BuyerDataMissing => "comprador sem documento",
+        CartChanged => "carrinho mudou no canal",
         _ => "pendência",
     };
 
