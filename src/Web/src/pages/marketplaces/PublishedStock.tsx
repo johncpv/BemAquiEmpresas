@@ -239,21 +239,6 @@ function PreviewTitle({ line }: { line: StockPreviewLineDto }) {
   )
 }
 
-/** Chave "Enviar preço" (CA 8): desabilitada até a MKT-00h. */
-export function PublishPriceSwitch({ account }: { account: ChannelAccountDetail }) {
-  return (
-    <div className="space-y-1">
-      <dt className="inline-flex items-center text-xs text-muted-foreground">{STOCK.publishPrice}<Dica nome={STOCK.publishPrice} texto={STOCK_DICAS.enviarPreco} /></dt>
-      <dd className="flex flex-wrap items-center gap-2">
-        <button type="button" role="switch" aria-checked={account.publishPriceEnabled} aria-label={STOCK.publishPrice} disabled
-          className="inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold opacity-60">{account.publishPriceEnabled ? 'Ligado' : 'Desligado'}</button>
-      </dd>
-      <p className="text-xs text-muted-foreground">{SWITCH_LINES.publishPrice}</p>
-      <p className="text-xs font-semibold">{STOCK.priceLater}</p>
-    </div>
-  )
-}
-
 /**
  * Chave "Enviar estoque" (CA 8 a 16): ligar abre o painel com a pergunta do outro sistema, a prévia agrupada e a escolha para os que vão a zero; desligar confirma
  * com o efeito. "Aguardando aprovação" mostra "Aprovar e ligar" a quem tem `marketplaces.approve`.

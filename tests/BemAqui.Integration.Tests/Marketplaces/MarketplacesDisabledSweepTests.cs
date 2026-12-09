@@ -64,6 +64,8 @@ public partial class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IC
         ["cadastro_de_terceiros_intocado"] = (s, factory, retail) => s.PartiesUntouchedAsync(factory, retail),
         // MKT-00g1 CA 1: produto desativado e movimento de estoque não gravam alvo de estoque publicado nem enfileiram nada.
         ["estoque_publicado_sem_alvo"] = (s, factory, retail) => s.PublishedStockDoesNothingAsync(factory, retail),
+        // MKT-00h CA 1: aviso de preço e de tabela não desligam chave nem enfileiram conferência; a tabela do canal Marketplace não pode ser criada.
+        ["preco_publicado_sem_envio"] = (s, factory, retail) => s.PublishedPriceDoesNothingAsync(factory, retail),
         // MKT-00l CA 1: sem o módulo, nenhuma tarifa lida, nenhum título contra o canal e o Financeiro como hoje.
         ["titulo_contra_o_canal_ausente"] = (s, factory, retail) => s.ChannelReceivableAbsentAsync(factory, retail),
         // MKT-00n CA 1: sem o módulo, a nota não grava imposto em pedido do canal e o resultado não vira fonte do DRE nem do Painel.

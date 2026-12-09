@@ -10,7 +10,7 @@ import { NavigationContext, type NavigationValue } from '@/navigation/navigation
 import { renderWithRouter } from '@/test-utils'
 import { ThemeProvider } from '@/theme/ThemeProvider'
 import { ImportOrdersSwitch } from './ChannelAccountPage'
-import { PublishedStockBlock, PublishPriceSwitch, PublishStockSwitch, StockParameters } from './PublishedStock'
+import { PublishedStockBlock, PublishStockSwitch, StockParameters } from './PublishedStock'
 import { previewTotals, readAtPhrase, safetyError, STOCK, stockColumn, stockFormula, stockLook } from './stock'
 
 vi.mock('@/api/generated/bemaqui', async (original) => ({
@@ -94,12 +94,6 @@ describe('textos do estoque publicado (CA 12, 14 e 20)', () => {
 })
 
 describe('chaves da aba Parâmetros (CA 8 a 10)', () => {
-  it('"Enviar preço" desabilitada com "Chega com o preço publicado"', async () => {
-    await renderPage(() => <dl><PublishPriceSwitch account={detail()} /></dl>)
-    expect((screen.getByRole('switch', { name: STOCK.publishPrice }) as HTMLButtonElement).disabled).toBe(true)
-    expect(screen.getByText(STOCK.priceLater)).not.toBeNull()
-  })
-
   it('sem "Importar pedidos", "Enviar estoque" não liga e diz por quê', async () => {
     await renderPage(() => <dl><PublishStockSwitch account={detail({ importOrdersEnabled: false })} editable /></dl>)
     expect((screen.getByRole('switch', { name: STOCK.publishStock }) as HTMLButtonElement).disabled).toBe(true)

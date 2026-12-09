@@ -6,7 +6,7 @@
 | Título | A tabela de preço do canal **Marketplace**, hoje bloqueada, passa a ser criável; a **Conta do canal** aponta a sua tabela (uma fonte só, na conta) e, com "Enviar preço" ligada, cada anúncio vinculado recebe o preço dessa tabela, nunca abaixo do preço mínimo, nunca sem mínimo cadastrado, e com queda acima do limite retida até aprovação |
 | Tamanho | M |
 | Entrega | M3 — Estoque e preço |
-| Status | Ready (revisada em 03/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Em revisão (implementada em 09/12/2026, PR aberto; premissas de duvidas.md e as do PR valem como decisão do PO até a revisão) |
 | Requisitos | [Revisão](../integracoes/marketplaces/05-revisao.md) §2.1, S-4, U-1, §6 e §7 · [Plano](../integracoes/marketplaces/00-plano.md) §1.2, §2.2 (princípios 2, 5 e 6), §5 e §8 · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §1, §2.1, §2.3, §4, §5.4 e §6 · [fluxos](../integracoes/marketplaces/03-fluxos.md) §7 · [telas](../integracoes/marketplaces/04-telas.md) §3.2, §5, §6 e §14 · [benchmark](../integracoes/marketplaces/01-benchmark.md) §3 (item 4) · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §6 · [duvidas](../integracoes/marketplaces/duvidas.md) D-08, D-16 e decisão 6 · stories CAT-03a e PRC-04 |
 | Dependências | MKT-000, MKT-00e1 e MKT-00e2 (anúncios e vínculos), MKT-00d1 (fila de chamadas), MKT-00g1 (as três chaves e a prévia agrupada), MKT-00g2 (retidos e `marketplaces.approve` em uso) |
 | Bloqueia | MKT-01d |

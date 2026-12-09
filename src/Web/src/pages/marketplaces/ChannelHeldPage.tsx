@@ -9,6 +9,7 @@ import { notifySuccess } from '@/components/ui/messages'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { Dica } from '@/help/Dica'
 import { PageHeading } from '@/shell/PageHeading'
+import { HeldPricesSection } from './PublishedPrice'
 import { latencyPhrase, SEND, SEND_DICAS, signedDifference } from './stock'
 
 const primary = 'inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60'
@@ -27,7 +28,7 @@ export function ChannelHeldPage() {
   const [error, setError] = useState<string>()
   const [next, setNext] = useState<string>()
   const [busy, setBusy] = useState(false)
-  const heading = <PageHeading title={SEND.heldTitle} description="Envios de estoque que esperam alguém conferir antes de ir ao canal." />
+  const heading = <PageHeading title={SEND.heldTitle} description="Envios de estoque e de preço que esperam alguém conferir antes de ir ao canal." />
   if (query.isPending) return <>{heading}<div className="space-y-2" aria-busy="true"><Skeleton className="h-20" /><Skeleton className="h-20" /></div></>
   if (query.isError || !query.data) return <>{heading}<ErrorState title={SEND.heldError} message="Confira a conexão e tente de novo." onRetry={() => void query.refetch()} /></>
   const { items, canApprove, total, latestHeldAt } = query.data
@@ -91,6 +92,7 @@ export function ChannelHeldPage() {
           })}
         </div>
       )}
+      <div className="mt-8"><HeldPricesSection /></div>
     </>
   )
 }

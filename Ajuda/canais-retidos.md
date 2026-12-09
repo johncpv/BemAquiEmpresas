@@ -7,7 +7,7 @@ modulo: marketplaces
 ---
 
 ## Para que serve
-Mostra os envios de estoque que o sistema calculou e **segurou** antes de mandar ao canal. Um envio fica **Retido** quando o número muda demais de uma vez: assim, um erro de cadastro ou um inventário lançado pela metade não zera nem infla centenas de anúncios no canal. Nada foi mudado no canal enquanto o envio está retido.
+Mostra os envios de estoque e de preço que o sistema calculou e **segurou** antes de mandar ao canal. Um envio fica **Retido** quando o número muda demais de uma vez: assim, um erro de cadastro ou um inventário lançado pela metade não zera nem infla centenas de anúncios no canal. Nada foi mudado no canal enquanto o envio está retido.
 
 ## Exemplo
 A Loja Exemplo tem o limite de alta em 50 unidades. Às 10h alguém lança uma entrada de 400 parafusos que deveria ser de 40:
@@ -50,6 +50,13 @@ A aprovação vale **até o número que você viu**. Se, entre a aprovação e o
 - **Muitos anúncios de uma vez:** uma mesma conferência que mudaria mais anúncios que o limite por conferência (padrão 50) retém as altas, as idas a zero e as quedas de mais da metade; as quedas pequenas seguem.
 - **Rajada de movimentos:** muitas **altas** nascidas de movimentos de estoque em 10 minutos, acima do mesmo limite. Vendas não contam: a venda que esgota o produto vai ao canal na hora.
 - Os limites ficam na conta do canal, em **Parâmetros → Limites do envio de estoque**. Eles podem ser ajustados por quem aprova, mas nunca desligados.
+
+## Preços retidos
+- Embaixo dos envios de estoque ficam os **Preços retidos**, cada um com a frase "De R$ 89,90 para R$ 61,00 (−32%)", o mínimo e a causa.
+- Um preço fica retido quando **cai** mais que o limite da conta (padrão 20%) ou quando uma mesma causa (troca da tabela, reajuste da tabela, conferência) mudaria o preço de mais anúncios que o limite por conferência: nesse caso as quedas ficam retidas e as altas seguem.
+- **Aprovar** recalcula o preço e confere o mínimo de novo antes de enviar: se o mínimo subiu enquanto o preço esperava, o anúncio fica **Abaixo do mínimo** e nada vai ao canal.
+- **Descartar** deixa o canal com o preço publicado até o preço da tabela mudar de novo.
+- Exemplo: o anúncio está a R$ 100,00 e a tabela passa a R$ 70,00. Com limite de 20%, a queda de 30% fica retida; ao aprovar, sai R$ 70,00.
 
 ## Perguntas frequentes
 **O retido some sozinho?** Some quando o saldo volta ao número que já está no canal (não há mais nada a enviar) ou cai abaixo dele (a queda é enviada na hora, porque baixar é o lado seguro). Fora isso, só sai por **Aprovar** ou **Descartar**.
