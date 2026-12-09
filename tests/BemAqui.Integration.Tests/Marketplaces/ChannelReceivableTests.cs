@@ -365,6 +365,9 @@ public class ChannelReceivableTests(TenancyFixture tenancy) : IClassFixture<Tena
         await _h.FetchAsync(A, account, id);
         (await ReceivableAsync(A, order.Id))!.Status.Should().NotBe(ReceivableStatus.Cancelled);
         (await _h.MirrorAsync(A, account, id))!.Pendings.Should().Contain(p => p.Kind == ChannelOrderPendingKinds.CancelledAfterSettlement && p.ResolvedAt == null);
+        // MKT-00k1 CA 6: o pedido é cancelado; a baixa não é estornada e o acerto fica para o repasse ("Repasse a acertar").
+        (await _h.SalesOrderAsync(A, Key(seller, id)))!.Status.Should().Be(BemAqui.Sales.Contracts.SalesOrderStatus.Cancelled);
+        ChannelOrderPendingService.Title(ChannelOrderPendingKinds.CancelledAfterSettlement).Should().Be("Repasse a acertar");
     }
 
     [Fact]
