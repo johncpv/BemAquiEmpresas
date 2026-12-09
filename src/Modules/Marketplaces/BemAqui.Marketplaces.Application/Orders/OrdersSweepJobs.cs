@@ -34,6 +34,16 @@ public sealed class OrdersSweepJob(ITenantDirectory directory, ITenantScopeFacto
         foreach (var account in accounts.Where(a => resolver.IsChannelReleased(a.Channel)))
         {
             await queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, OrderSyncKinds.Sweep, OrderSyncKinds.SweepKey, SyncRequestOrigin.System), cancellationToken);
+
+            // MKT-00l CA 6: os pedidos importados com "Tarifas a confirmar" (ou ainda sem tarifas) pedem as tarifas de novo; ao conseguir, regravam. Teto por vez.
+            var pending = await db.ChannelOrders.AsNoTracking()
+                .Where(o => o.AccountId == account.Id && o.ImportState == ChannelOrderImportState.Imported && o.FeesState != ChannelOrderFeesState.Informed
+                    && o.Status != ChannelOrderStatus.Cancelled && o.Status != ChannelOrderStatus.Returned)
+                .OrderBy(o => o.FeesFetchedAt).ThenBy(o => o.Id).Take(OrderSyncKinds.FeesRetryPerRun).Select(o => o.ExternalId).ToListAsync(cancellationToken);
+            foreach (var externalId in pending)
+            {
+                await queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, OrderSyncKinds.Fees, externalId, SyncRequestOrigin.System), cancellationToken);
+            }
         }
     }
 }

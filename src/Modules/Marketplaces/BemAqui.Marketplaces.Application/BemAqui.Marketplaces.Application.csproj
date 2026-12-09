@@ -16,5 +16,6 @@
     <ProjectReference Include="..\..\Sales\BemAqui.Sales.Contracts\BemAqui.Sales.Contracts.csproj" />
     <ProjectReference Include="..\..\Parties\BemAqui.Parties.Contracts\BemAqui.Parties.Contracts.csproj" />
     <ProjectReference Include="..\..\Pricing\BemAqui.Pricing.Contracts\BemAqui.Pricing.Contracts.csproj" />
+    <ProjectReference Include="..\..\Finance\BemAqui.Finance.Contracts\BemAqui.Finance.Contracts.csproj" />
   </ItemGroup>
 </Project>

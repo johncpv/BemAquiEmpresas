@@ -69,6 +69,12 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
 
     public Guid? StockLocationId { get; private set; }
 
+    /// <summary>MKT-00l CA 9: "Dias para o repasse depois da entrega" (sem ele e sem a data do canal, vale a data do pagamento com o selo). Nunca constante do código.</summary>
+    public int? PayoutDaysAfterDelivery { get; private set; }
+
+    /// <summary>MKT-00l CA 8: centro de custo do título contra o canal (só o id; o Financeiro confere).</summary>
+    public Guid? CostCenterId { get; private set; }
+
     /// <summary>Avisos por e-mail dos eventos urgentes (MKT-00d2, U-13): ligados por padrão; a pessoa desliga cada tipo nos parâmetros.</summary>
     public bool EmailSoldWithoutStock { get; private set; } = true;
 
@@ -303,6 +309,27 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
         Label = clean;
         StoreId = storeId;
         StockLocationId = stockLocationId;
+        return Result.Success();
+    }
+
+    public const int MaxPayoutDays = 120;
+
+    /// <summary>Parâmetros do título contra o canal (MKT-00l): prazo do repasse depois da entrega (0 a 120 dias; vazio = sem prazo) e centro de custo.</summary>
+    public Result SetPayoutParameters(int? payoutDaysAfterDelivery, Guid? costCenterId)
+    {
+        if (Status == ChannelAccountStatus.Disconnected)
+        {
+            return Refuse("Conta desconectada não tem parâmetros para editar.");
+        }
+
+        if (payoutDaysAfterDelivery is < 0 or > MaxPayoutDays)
+        {
+            const string Message = "Informe de 0 a 120 dias para o repasse depois da entrega, ou deixe vazio.";
+            return Error.Validation(Error.Codes.Validation, Message, new Dictionary<string, string[]> { ["payoutDaysAfterDelivery"] = [Message] });
+        }
+
+        PayoutDaysAfterDelivery = payoutDaysAfterDelivery;
+        CostCenterId = costCenterId;
         return Result.Success();
     }
 

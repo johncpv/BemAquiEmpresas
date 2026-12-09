@@ -15,7 +15,18 @@ public sealed class ChannelBuyers(IPartiesDb db, TimeProvider clock) : IChannelB
 {
     public const string OriginIndex = "ux_parties_origin_channel_external";
 
-    public async Task<Result<Guid>> EnsureProvisionalAsync(string channel, string buyerExternalId, CancellationToken cancellationToken = default)
+    public Task<Result<Guid>> EnsureProvisionalAsync(string channel, string buyerExternalId, CancellationToken cancellationToken = default) =>
+        string.IsNullOrWhiteSpace(buyerExternalId) || buyerExternalId == ChannelBuyerLabels.ChannelPartyKey
+            ? Task.FromResult<Result<Guid>>(Error.Validation(Error.Codes.Validation, "Comprador do canal inválido."))
+            : EnsureAsync(channel, buyerExternalId, PartyKind.PF, ChannelBuyerLabels.LegalName, cancellationToken);
+
+    /// <summary>MKT-00l CA 8: o terceiro do canal (a empresa do canal), devedor do título contra o canal; um por canal.</summary>
+    public Task<Result<Guid>> EnsureChannelAsync(string channel, string legalName, CancellationToken cancellationToken = default) =>
+        string.IsNullOrWhiteSpace(legalName) || legalName.Trim().Length > 100
+            ? Task.FromResult<Result<Guid>>(Error.Validation(Error.Codes.Validation, "Nome do canal inválido."))
+            : EnsureAsync(channel, ChannelBuyerLabels.ChannelPartyKey, PartyKind.PJ, legalName.Trim(), cancellationToken);
+
+    private async Task<Result<Guid>> EnsureAsync(string channel, string buyerExternalId, PartyKind kind, string legalName, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(channel) || channel.Length > 32 || string.IsNullOrWhiteSpace(buyerExternalId) || buyerExternalId.Length > 40)
         {
@@ -31,8 +42,8 @@ public sealed class ChannelBuyers(IPartiesDb db, TimeProvider clock) : IChannelB
 
         var party = new Party
         {
-            Kind = PartyKind.PF,
-            LegalName = ChannelBuyerLabels.LegalName,
+            Kind = kind,
+            LegalName = legalName,
             CreatedAt = clock.GetUtcNow(),
             Origin = ChannelBuyerLabels.Origin,
         };
