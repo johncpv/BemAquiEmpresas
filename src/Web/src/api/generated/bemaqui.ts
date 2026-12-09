@@ -553,6 +553,9 @@ import type {
   HealthNoticesItem,
   HealthQueueItem,
   HealthSummaryItem,
+  HeldStockDecisionDto,
+  HeldStockDecisionRequest,
+  HeldStockPageDto,
   HelpAnswer,
   HelpDocument,
   HolidaySuggestion,
@@ -714,6 +717,7 @@ import type {
   ListCardReceivablesToSettleParams,
   ListCashSessionsParams,
   ListChannelAccountNoticesParams,
+  ListChannelHeldStockParams,
   ListChannelListingsParams,
   ListChannelOrdersParams,
   ListConfigurationFormsParams,
@@ -1586,11 +1590,15 @@ import type {
   StockAdjustmentInput,
   StockAdjustmentLineView,
   StockAdjustmentReasonInput,
+  StockBreakerDto,
+  StockBreakerRequest,
+  StockHistoryDto,
   StockItemContext,
   StockOpeningStatus,
   StockParametersRequest,
   StockPreviewDto,
   StockProjectOption,
+  StockSendSummaryDto,
   StoreCreditIssued,
   StoreCreditLookupInput,
   StoreCreditRedeemInput,
@@ -154359,6 +154367,720 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getSetChannelLinkPublishStockMutationOptions(options), queryClient);
     }
+
+export const getGetChannelStockSendSummaryUrl = () => {
+
+
+
+
+  return `/api/v1/marketplaces/stock-send/summary`
+}
+
+export const getChannelStockSendSummary = async ( options?: Parameters<typeof apiFetch>[1]): Promise<StockSendSummaryDto> => {
+
+  return apiFetch<StockSendSummaryDto>(getGetChannelStockSendSummaryUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetChannelStockSendSummaryQueryKey = () => {
+    return [
+    `/api/v1/marketplaces/stock-send/summary`
+    ] as const;
+    }
+
+
+export const getGetChannelStockSendSummaryQueryOptions = <TData = Awaited<ReturnType<typeof getChannelStockSendSummary>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelStockSendSummary>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetChannelStockSendSummaryQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getChannelStockSendSummary>>> = ({ signal }) => getChannelStockSendSummary({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getChannelStockSendSummary>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetChannelStockSendSummaryQueryResult = NonNullable<Awaited<ReturnType<typeof getChannelStockSendSummary>>>
+export type GetChannelStockSendSummaryQueryError = unknown
+
+
+export function useGetChannelStockSendSummary<TData = Awaited<ReturnType<typeof getChannelStockSendSummary>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelStockSendSummary>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelStockSendSummary>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelStockSendSummary>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelStockSendSummary<TData = Awaited<ReturnType<typeof getChannelStockSendSummary>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelStockSendSummary>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelStockSendSummary>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelStockSendSummary>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelStockSendSummary<TData = Awaited<ReturnType<typeof getChannelStockSendSummary>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelStockSendSummary>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetChannelStockSendSummary<TData = Awaited<ReturnType<typeof getChannelStockSendSummary>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelStockSendSummary>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetChannelStockSendSummaryQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListChannelHeldStockUrl = (params?: ListChannelHeldStockParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/marketplaces/stock-held?${stringifiedParams}` : `/api/v1/marketplaces/stock-held`
+}
+
+export const listChannelHeldStock = async (params?: ListChannelHeldStockParams, options?: Parameters<typeof apiFetch>[1]): Promise<HeldStockPageDto> => {
+
+  return apiFetch<HeldStockPageDto>(getListChannelHeldStockUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListChannelHeldStockQueryKey = (params?: ListChannelHeldStockParams,) => {
+    return [
+    `/api/v1/marketplaces/stock-held`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListChannelHeldStockQueryOptions = <TData = Awaited<ReturnType<typeof listChannelHeldStock>>, TError = unknown>(params?: ListChannelHeldStockParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelHeldStock>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListChannelHeldStockQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listChannelHeldStock>>> = ({ signal }) => listChannelHeldStock(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listChannelHeldStock>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListChannelHeldStockQueryResult = NonNullable<Awaited<ReturnType<typeof listChannelHeldStock>>>
+export type ListChannelHeldStockQueryError = unknown
+
+
+export function useListChannelHeldStock<TData = Awaited<ReturnType<typeof listChannelHeldStock>>, TError = unknown>(
+ params: undefined |  ListChannelHeldStockParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelHeldStock>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listChannelHeldStock>>,
+          TError,
+          Awaited<ReturnType<typeof listChannelHeldStock>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListChannelHeldStock<TData = Awaited<ReturnType<typeof listChannelHeldStock>>, TError = unknown>(
+ params?: ListChannelHeldStockParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelHeldStock>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listChannelHeldStock>>,
+          TError,
+          Awaited<ReturnType<typeof listChannelHeldStock>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListChannelHeldStock<TData = Awaited<ReturnType<typeof listChannelHeldStock>>, TError = unknown>(
+ params?: ListChannelHeldStockParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelHeldStock>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListChannelHeldStock<TData = Awaited<ReturnType<typeof listChannelHeldStock>>, TError = unknown>(
+ params?: ListChannelHeldStockParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelHeldStock>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListChannelHeldStockQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getApproveChannelHeldStockUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/stock-held/approve`
+}
+
+export const approveChannelHeldStock = async (id: string,
+    heldStockDecisionRequest: HeldStockDecisionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<HeldStockDecisionDto> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<HeldStockDecisionDto>(getApproveChannelHeldStockUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(heldStockDecisionRequest)
+  }
+);}
+
+
+
+
+
+export const getApproveChannelHeldStockMutationKey = () => ['approveChannelHeldStock'] as const;
+
+export const getApproveChannelHeldStockMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveChannelHeldStock>>, TError,ApproveChannelHeldStockMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof approveChannelHeldStock>>, TError,ApproveChannelHeldStockMutationVariables, TContext> => {
+
+const mutationKey = getApproveChannelHeldStockMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof approveChannelHeldStock>>, ApproveChannelHeldStockMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  approveChannelHeldStock(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApproveChannelHeldStockMutationResult = NonNullable<Awaited<ReturnType<typeof approveChannelHeldStock>>>
+    export type ApproveChannelHeldStockMutationBody = HeldStockDecisionRequest
+    export type ApproveChannelHeldStockMutationError = unknown
+    export type ApproveChannelHeldStockMutationVariables = {id: string;data: HeldStockDecisionRequest}
+
+    export const useApproveChannelHeldStock = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveChannelHeldStock>>, TError,ApproveChannelHeldStockMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof approveChannelHeldStock>>,
+        TError,
+        ApproveChannelHeldStockMutationVariables,
+        TContext
+      > => {
+      return useMutation(getApproveChannelHeldStockMutationOptions(options), queryClient);
+    }
+
+export const getDiscardChannelHeldStockUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/stock-held/discard`
+}
+
+export const discardChannelHeldStock = async (id: string,
+    heldStockDecisionRequest: HeldStockDecisionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<HeldStockDecisionDto> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<HeldStockDecisionDto>(getDiscardChannelHeldStockUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(heldStockDecisionRequest)
+  }
+);}
+
+
+
+
+
+export const getDiscardChannelHeldStockMutationKey = () => ['discardChannelHeldStock'] as const;
+
+export const getDiscardChannelHeldStockMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof discardChannelHeldStock>>, TError,DiscardChannelHeldStockMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof discardChannelHeldStock>>, TError,DiscardChannelHeldStockMutationVariables, TContext> => {
+
+const mutationKey = getDiscardChannelHeldStockMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof discardChannelHeldStock>>, DiscardChannelHeldStockMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  discardChannelHeldStock(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DiscardChannelHeldStockMutationResult = NonNullable<Awaited<ReturnType<typeof discardChannelHeldStock>>>
+    export type DiscardChannelHeldStockMutationBody = HeldStockDecisionRequest
+    export type DiscardChannelHeldStockMutationError = unknown
+    export type DiscardChannelHeldStockMutationVariables = {id: string;data: HeldStockDecisionRequest}
+
+    export const useDiscardChannelHeldStock = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof discardChannelHeldStock>>, TError,DiscardChannelHeldStockMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof discardChannelHeldStock>>,
+        TError,
+        DiscardChannelHeldStockMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDiscardChannelHeldStockMutationOptions(options), queryClient);
+    }
+
+export const getResendChannelLinkStockUrl = (id: string,
+    linkId: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/links/${linkId}/resend-stock`
+}
+
+export const resendChannelLinkStock = async (id: string,
+    linkId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getResendChannelLinkStockUrl(id,linkId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getResendChannelLinkStockMutationKey = () => ['resendChannelLinkStock'] as const;
+
+export const getResendChannelLinkStockMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resendChannelLinkStock>>, TError,ResendChannelLinkStockMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resendChannelLinkStock>>, TError,ResendChannelLinkStockMutationVariables, TContext> => {
+
+const mutationKey = getResendChannelLinkStockMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resendChannelLinkStock>>, ResendChannelLinkStockMutationVariables> = (props) => {
+          const {id,linkId} = props ?? {};
+
+          return  resendChannelLinkStock(id,linkId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResendChannelLinkStockMutationResult = NonNullable<Awaited<ReturnType<typeof resendChannelLinkStock>>>
+
+    export type ResendChannelLinkStockMutationError = unknown
+    export type ResendChannelLinkStockMutationVariables = {id: string;linkId: string}
+
+    export const useResendChannelLinkStock = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resendChannelLinkStock>>, TError,ResendChannelLinkStockMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof resendChannelLinkStock>>,
+        TError,
+        ResendChannelLinkStockMutationVariables,
+        TContext
+      > => {
+      return useMutation(getResendChannelLinkStockMutationOptions(options), queryClient);
+    }
+
+export const getGetChannelStockBreakerUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/stock-breaker`
+}
+
+export const getChannelStockBreaker = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<StockBreakerDto> => {
+
+  return apiFetch<StockBreakerDto>(getGetChannelStockBreakerUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetChannelStockBreakerQueryKey = (id: string,) => {
+    return [
+    `/api/v1/marketplaces/accounts/${id}/stock-breaker`
+    ] as const;
+    }
+
+
+export const getGetChannelStockBreakerQueryOptions = <TData = Awaited<ReturnType<typeof getChannelStockBreaker>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelStockBreaker>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetChannelStockBreakerQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getChannelStockBreaker>>> = ({ signal }) => getChannelStockBreaker(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getChannelStockBreaker>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetChannelStockBreakerQueryResult = NonNullable<Awaited<ReturnType<typeof getChannelStockBreaker>>>
+export type GetChannelStockBreakerQueryError = unknown
+
+
+export function useGetChannelStockBreaker<TData = Awaited<ReturnType<typeof getChannelStockBreaker>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelStockBreaker>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelStockBreaker>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelStockBreaker>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelStockBreaker<TData = Awaited<ReturnType<typeof getChannelStockBreaker>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelStockBreaker>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelStockBreaker>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelStockBreaker>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelStockBreaker<TData = Awaited<ReturnType<typeof getChannelStockBreaker>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelStockBreaker>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetChannelStockBreaker<TData = Awaited<ReturnType<typeof getChannelStockBreaker>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelStockBreaker>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetChannelStockBreakerQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSetChannelStockBreakerUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/stock-breaker`
+}
+
+export const setChannelStockBreaker = async (id: string,
+    stockBreakerRequest: StockBreakerRequest, options?: Parameters<typeof apiFetch>[1]): Promise<StockBreakerDto> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<StockBreakerDto>(getSetChannelStockBreakerUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(stockBreakerRequest)
+  }
+);}
+
+
+
+
+
+export const getSetChannelStockBreakerMutationKey = () => ['setChannelStockBreaker'] as const;
+
+export const getSetChannelStockBreakerMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setChannelStockBreaker>>, TError,SetChannelStockBreakerMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setChannelStockBreaker>>, TError,SetChannelStockBreakerMutationVariables, TContext> => {
+
+const mutationKey = getSetChannelStockBreakerMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setChannelStockBreaker>>, SetChannelStockBreakerMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  setChannelStockBreaker(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetChannelStockBreakerMutationResult = NonNullable<Awaited<ReturnType<typeof setChannelStockBreaker>>>
+    export type SetChannelStockBreakerMutationBody = StockBreakerRequest
+    export type SetChannelStockBreakerMutationError = unknown
+    export type SetChannelStockBreakerMutationVariables = {id: string;data: StockBreakerRequest}
+
+    export const useSetChannelStockBreaker = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setChannelStockBreaker>>, TError,SetChannelStockBreakerMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setChannelStockBreaker>>,
+        TError,
+        SetChannelStockBreakerMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetChannelStockBreakerMutationOptions(options), queryClient);
+    }
+
+export const getGetChannelListingStockHistoryUrl = (id: string,
+    listingId: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/listings/${listingId}/stock-history`
+}
+
+export const getChannelListingStockHistory = async (id: string,
+    listingId: string, options?: Parameters<typeof apiFetch>[1]): Promise<StockHistoryDto[]> => {
+
+  return apiFetch<StockHistoryDto[]>(getGetChannelListingStockHistoryUrl(id,listingId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetChannelListingStockHistoryQueryKey = (id: string,
+    listingId: string,) => {
+    return [
+    `/api/v1/marketplaces/accounts/${id}/listings/${listingId}/stock-history`
+    ] as const;
+    }
+
+
+export const getGetChannelListingStockHistoryQueryOptions = <TData = Awaited<ReturnType<typeof getChannelListingStockHistory>>, TError = unknown>(id: string,
+    listingId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelListingStockHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetChannelListingStockHistoryQueryKey(id,listingId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getChannelListingStockHistory>>> = ({ signal }) => getChannelListingStockHistory(id,listingId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined && listingId !== null && listingId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getChannelListingStockHistory>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetChannelListingStockHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof getChannelListingStockHistory>>>
+export type GetChannelListingStockHistoryQueryError = unknown
+
+
+export function useGetChannelListingStockHistory<TData = Awaited<ReturnType<typeof getChannelListingStockHistory>>, TError = unknown>(
+ id: string,
+    listingId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelListingStockHistory>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelListingStockHistory>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelListingStockHistory>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelListingStockHistory<TData = Awaited<ReturnType<typeof getChannelListingStockHistory>>, TError = unknown>(
+ id: string,
+    listingId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelListingStockHistory>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelListingStockHistory>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelListingStockHistory>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelListingStockHistory<TData = Awaited<ReturnType<typeof getChannelListingStockHistory>>, TError = unknown>(
+ id: string,
+    listingId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelListingStockHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetChannelListingStockHistory<TData = Awaited<ReturnType<typeof getChannelListingStockHistory>>, TError = unknown>(
+ id: string,
+    listingId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelListingStockHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetChannelListingStockHistoryQueryOptions(id,listingId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetChannelOrderFeesUrl = (id: string,) => {
 
