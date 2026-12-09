@@ -8,4 +8,8 @@
 export interface LinkPublishStockRequest {
   enabled: boolean;
   version: number;
+  /** @nullable */
+  previewId?: string | null;
+  /** @nullable */
+  zeroDecision?: string | null;
 }

@@ -62281,6 +62281,14 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "linkId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -62532,6 +62540,13 @@
           },
           {
             "name": "previewId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "zeroDecision",
             "in": "query",
             "schema": {
               "type": "string"
@@ -66698,11 +66713,18 @@
       "ApprovePublishStockRequest": {
         "required": [
           "previewId",
+          "zeroDecision",
           "version"
         ],
         "type": "object",
         "properties": {
           "previewId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "zeroDecision": {
             "type": [
               "null",
               "string"
@@ -100436,6 +100458,18 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          },
+          "previewId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "zeroDecision": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
         "additionalProperties": false
@@ -146978,10 +147012,19 @@
         "type": "object",
         "properties": {
           "units": {
-            "type": "number",
+            "type": [
+              "null",
+              "number"
+            ],
             "format": "double"
           },
           "previewId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "zeroDecision": {
             "type": [
               "null",
               "string"
@@ -157226,7 +157269,10 @@
             "format": "uuid"
           },
           "safetyStockUnits": {
-            "type": "number",
+            "type": [
+              "null",
+              "number"
+            ],
             "format": "double"
           },
           "previewId": {
@@ -157238,6 +157284,12 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          },
+          "zeroDecision": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
         "additionalProperties": false
@@ -157310,6 +157362,12 @@
           "changed": {
             "type": "integer",
             "format": "int32"
+          },
+          "requestedZeroDecision": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

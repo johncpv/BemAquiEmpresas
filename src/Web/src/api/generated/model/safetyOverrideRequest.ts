@@ -6,7 +6,10 @@
  */
 
 export interface SafetyOverrideRequest {
-  units: number;
+  /** @nullable */
+  units: number | null;
   /** @nullable */
   previewId: string | null;
+  /** @nullable */
+  zeroDecision?: string | null;
 }

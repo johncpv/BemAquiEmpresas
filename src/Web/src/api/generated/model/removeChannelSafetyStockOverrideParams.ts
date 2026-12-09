@@ -7,4 +7,5 @@
 
 export type RemoveChannelSafetyStockOverrideParams = {
 previewId?: string;
+zeroDecision?: string;
 };

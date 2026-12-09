@@ -8,5 +8,7 @@
 export interface ApprovePublishStockRequest {
   /** @nullable */
   previewId: string | null;
+  /** @nullable */
+  zeroDecision: string | null;
   version: number;
 }

@@ -14,4 +14,5 @@ safetyStockUnits?: number;
 productId?: string;
 productUnits?: number;
 removeOverride?: boolean;
+linkId?: string;
 };

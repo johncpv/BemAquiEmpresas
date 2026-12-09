@@ -8,8 +8,11 @@
 export interface StockParametersRequest {
   /** @nullable */
   stockLocationId: string | null;
-  safetyStockUnits: number;
+  /** @nullable */
+  safetyStockUnits: number | null;
   /** @nullable */
   previewId: string | null;
   version: number;
+  /** @nullable */
+  zeroDecision?: string | null;
 }

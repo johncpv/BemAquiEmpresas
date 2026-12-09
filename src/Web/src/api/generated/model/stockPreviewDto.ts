@@ -21,4 +21,6 @@ export interface StockPreviewDto {
   batchLimit: number;
   needsApproval: boolean;
   changed: number;
+  /** @nullable */
+  requestedZeroDecision?: string | null;
 }
