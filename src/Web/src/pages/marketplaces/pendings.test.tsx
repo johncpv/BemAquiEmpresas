@@ -56,11 +56,11 @@ async function renderPage(ui: () => ReactNode, nav: NavigationValue = navigation
   const rendered = renderWithRouter(() => (
     <QueryClientProvider client={client}>
       <ThemeProvider>
-        <NavigationContext.Provider value={nav}>{ui()}</NavigationContext.Provider>
+        <NavigationContext.Provider value={nav}><div data-testid="tela">{ui()}</div></NavigationContext.Provider>
       </ThemeProvider>
     </QueryClientProvider>
   ))
-  await waitFor(() => expect(rendered.container.firstElementChild).not.toBeNull())
+  await screen.findByTestId('tela')
   return rendered
 }
 
@@ -151,7 +151,7 @@ describe('Aguardando vínculo na lista de pedidos (CA 7 e 9)', () => {
     await renderPage(() => <AwaitingLinkOrders />)
     fireEvent.click(screen.getByRole('button', { name: 'Usar produto genérico' }))
     expect(await screen.findByText(GENERIC_CONFIRM)).not.toBeNull()
-    const dialog = screen.getByRole('dialog')
+    const dialog = screen.getByRole('alertdialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Usar produto genérico' }))
     await waitFor(() => expect(api.applyGenericProductToChannelOrder).toHaveBeenCalledWith('o-9'))
   })
