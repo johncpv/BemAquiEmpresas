@@ -152,7 +152,7 @@ describe('ChannelIncidentsPage', () => {
     vi.mocked(api.confirmChannelOrderCancellation).mockResolvedValue({ row: { ...confirmTask, open: false, actions: ['view_order'] }, nextStep: 'view_order' } as never)
     await renderPage(() => <ChannelIncidentsPage />)
     fireEvent.click(await screen.findByRole('button', { name: 'Confirmar cancelamento' }))
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).queryByText(/ajuste de estoque/i)).toBeNull()
     expect(api.confirmChannelOrderCancellation).not.toHaveBeenCalled()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar cancelamento' }))
