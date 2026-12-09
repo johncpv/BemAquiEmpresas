@@ -4,7 +4,7 @@ namespace BemAqui.Marketplaces.Application.Stock;
 /// Uma mudança simulada na prévia (CA 17): local de estoque, reserva de segurança da conta ou a exceção de um produto (<c>OverrideUnits</c> nulo com
 /// <c>RemoveOverride</c> = tirar a exceção). Nulo = a configuração gravada.
 /// </summary>
-public sealed record StockScenarioInput(Guid? StockLocationId, decimal? SafetyStockUnits, Guid? OverrideProductId, decimal? OverrideUnits, bool RemoveOverride);
+public sealed record StockScenarioInput(Guid? StockLocationId, decimal? SafetyStockUnits, Guid? OverrideProductId, decimal? OverrideUnits, bool RemoveOverride, Guid? EnableLinkId = null);
 
 /// <summary>Pedido da prévia: o grupo aberto (paginado no servidor) e, opcionalmente, a mudança simulada.</summary>
 public sealed record StockPreviewQuery(string? Group, int Page, int PageSize, StockScenarioInput? Change = null);
@@ -27,7 +27,7 @@ public sealed record StockPreviewLineDto(
 /// </summary>
 public sealed record StockPreviewDto(
     string PreviewId, DateTimeOffset? ReadAt, IReadOnlyList<StockPreviewGroupDto> Groups, string Group, IReadOnlyList<StockPreviewLineDto> Items, int Page, int PageSize,
-    int Total, int ToSend, int BatchLimit, bool NeedsApproval, int Changed);
+    int Total, int ToSend, int BatchLimit, bool NeedsApproval, int Changed, string? RequestedZeroDecision = null);
 
 /// <summary>
 /// "Ligar e enviar" ou desligar "Enviar estoque" (CA 9 a 16). Ligar leva o identificador da prévia vista, a escolha para os que vão a zero (<c>Zero</c> ou
@@ -37,16 +37,16 @@ public sealed record StockPreviewDto(
 public sealed record PublishStockInput(bool Enabled, string? PreviewId, string? ZeroDecision, string? OtherSystem, bool Understood, uint Version);
 
 /// <summary>Aprovar o "Aguardando aprovação" (CA 16, <c>marketplaces.approve</c>): a prévia vista por quem aprova e a versão da conta.</summary>
-public sealed record ApprovePublishStockInput(string? PreviewId, uint Version);
+public sealed record ApprovePublishStockInput(string? PreviewId, uint Version, string? ZeroDecision = null);
 
 /// <summary>Local de estoque e reserva de segurança da conta (CA 3 e 17). Com "Enviar estoque" ligada, leva o identificador da prévia ("Aplicar e reenviar").</summary>
-public sealed record StockParametersInput(Guid? StockLocationId, decimal SafetyStockUnits, string? PreviewId, uint Version);
+public sealed record StockParametersInput(Guid? StockLocationId, decimal SafetyStockUnits, string? PreviewId, uint Version, string? ZeroDecision = null);
 
 /// <summary>Exceção de reserva por produto (CA 3): unidades inteiras, 0 ou mais. Com "Enviar estoque" ligada, leva o identificador da prévia.</summary>
-public sealed record SafetyOverrideInput(decimal Units, string? PreviewId);
+public sealed record SafetyOverrideInput(decimal Units, string? PreviewId, string? ZeroDecision = null);
 
 /// <summary>"Enviar estoque deste anúncio" ou tirar o anúncio do envio: liga ou desliga o envio do vínculo, com a versão do vínculo lida pela tela.</summary>
-public sealed record LinkPublishStockInput(bool Enabled, uint Version);
+public sealed record LinkPublishStockInput(bool Enabled, uint Version, string? PreviewId = null, string? ZeroDecision = null);
 
 /// <summary>Uma exceção de reserva por produto, como a tela mostra.</summary>
 public sealed record SafetyOverrideDto(Guid ProductId, string ProductCode, string ProductName, decimal Units);

@@ -30,6 +30,9 @@ public enum PublishedStockSkipReason
     ChannelFulfillment,
     Unlinked,
     Disabled,
+
+    /// <summary>A quantidade lida do canal não é um número válido (MKT-00g1 CA 19): fica fora do envio até haver leitura válida.</summary>
+    Unread,
 }
 
 /// <summary>
@@ -57,6 +60,9 @@ public sealed class PublishedState : Entity
 
     public DateTimeOffset StockCalculatedAt { get; private set; }
 
+    /// <summary>Desde quando o vínculo recebe estoque (passou a <c>Pending</c> com a chave ligada). Conta o lote da janela de 24 h do disjuntor (S-4); fica gravado ao sair do envio.</summary>
+    public DateTimeOffset? SendingSince { get; private set; }
+
     public static PublishedState For(Guid linkId) => new() { LinkId = linkId };
 
     /// <summary>Grava o alvo e a situação calculados agora. Devolve <c>true</c> quando algo mudou.</summary>
@@ -68,6 +74,11 @@ public sealed class PublishedState : Entity
         }
 
         var changed = StockTarget != target || StockStatus != status || StockSkipReason != reason;
+        if (status == PublishedStockStatus.Pending && (StockStatus != PublishedStockStatus.Pending || SendingSince is null))
+        {
+            SendingSince = at;
+        }
+
         StockTarget = target;
         StockStatus = status;
         StockSkipReason = status == PublishedStockStatus.Skipped ? reason : null;

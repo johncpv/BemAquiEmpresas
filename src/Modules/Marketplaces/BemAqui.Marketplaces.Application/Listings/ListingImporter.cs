@@ -315,6 +315,9 @@ public sealed class ListingImporter(
         }
 
         listing.MarkRemoved(clock.GetUtcNow());
+        // MKT-00g1 (revisão, achado 5): anúncio removido do canal não tem estoque a publicar.
+        var links = await db.ListingLinks.Where(k => k.ListingId == listing.Id).Select(k => k.Id).ToListAsync(cancellationToken);
+        await Stock.PublishedStockService.ForgetLinksAsync(db, links, clock.GetUtcNow(), cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await suggester.RefreshAsync(accountId, [listing.Id], cancellationToken);
     }

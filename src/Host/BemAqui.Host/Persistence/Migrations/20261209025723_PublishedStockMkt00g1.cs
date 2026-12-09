@@ -59,6 +59,22 @@ namespace BemAqui.Host.Persistence.Migrations
                 type: "uuid",
                 nullable: true);
 
+            migrationBuilder.AddColumn<string>(
+                name: "stock_approval_zero_decision",
+                schema: "marketplaces",
+                table: "channel_accounts",
+                type: "character varying(8)",
+                maxLength: 8,
+                nullable: true);
+
+            migrationBuilder.AddColumn<string>(
+                name: "stock_approval_zero_key",
+                schema: "marketplaces",
+                table: "channel_accounts",
+                type: "character varying(64)",
+                maxLength: 64,
+                nullable: true);
+
             migrationBuilder.CreateTable(
                 name: "published_states",
                 schema: "marketplaces",
@@ -71,7 +87,8 @@ namespace BemAqui.Host.Persistence.Migrations
                     stock_published_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     stock_status = table.Column<string>(type: "character varying(24)", maxLength: 24, nullable: false),
                     stock_skip_reason = table.Column<string>(type: "character varying(24)", maxLength: 24, nullable: true),
-                    stock_calculated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                    stock_calculated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    sending_since = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -173,6 +190,16 @@ namespace BemAqui.Host.Persistence.Migrations
 
             migrationBuilder.DropColumn(
                 name: "stock_approval_requested_by",
+                schema: "marketplaces",
+                table: "channel_accounts");
+
+            migrationBuilder.DropColumn(
+                name: "stock_approval_zero_decision",
+                schema: "marketplaces",
+                table: "channel_accounts");
+
+            migrationBuilder.DropColumn(
+                name: "stock_approval_zero_key",
                 schema: "marketplaces",
                 table: "channel_accounts");
         }

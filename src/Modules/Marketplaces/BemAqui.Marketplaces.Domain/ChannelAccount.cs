@@ -86,6 +86,14 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
 
     public bool IsStockApprovalPending => StockApprovalRequestedAt is not null;
 
+    /// <summary>A escolha de quem pediu a aprovação para os que vão a zero (<c>Zero</c> ou <c>Hold</c>), mostrada ao aprovador; só é aplicada quando a chave liga de fato.</summary>
+    public string? StockApprovalZeroDecision { get; private set; }
+
+    /// <summary>Impressão do grupo "vão a zero" visto por quem pediu: mudou, o aprovador escolhe de novo.</summary>
+    public string? StockApprovalZeroKey { get; private set; }
+
+    public const int ZeroKeyMax = 64;
+
     /// <summary>Avisos por e-mail dos eventos urgentes (MKT-00d2, U-13): ligados por padrão; a pessoa desliga cada tipo nos parâmetros.</summary>
     public bool EmailSoldWithoutStock { get; private set; } = true;
 
@@ -299,6 +307,8 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
         StatusReason = null;
         DisconnectedAt = at;
         DisconnectedBy = by;
+        // MKT-00g1 (revisão): conta desconectada não fica com "Enviar estoque" nem com o pedido de aprovação.
+        TurnOffPublishStock();
         return Result.Success();
     }
 
@@ -395,13 +405,12 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
         PublishStockEnabledAt = at;
         PublishStockEnabledBy = by;
         OtherSystemUpdatesStock = otherSystemAnswer;
-        StockApprovalRequestedAt = null;
-        StockApprovalRequestedBy = null;
+        ClearApproval();
         return Result.Success();
     }
 
     /// <summary>"Aguardando aprovação" (CA 16): a decisão fica guardada, a chave continua desligada e nada é enviado até alguém com <c>marketplaces.approve</c> aprovar.</summary>
-    public Result RequestPublishStockApproval(Guid by, DateTimeOffset at, string? otherSystemAnswer)
+    public Result RequestPublishStockApproval(Guid by, DateTimeOffset at, string? otherSystemAnswer, string? zeroDecision = null, string? zeroKey = null)
     {
         if (CanTurnOnPublishStock() is { } refused)
         {
@@ -413,9 +422,15 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
             return OtherSystemRequired();
         }
 
+        // Com a chave já ligada (mudança acima do lote, revisão de segurança), a conta cai em aprovação: nada mais é enviado até alguém aprovar.
+        PublishStockEnabled = false;
+        PublishStockEnabledAt = null;
+        PublishStockEnabledBy = null;
         OtherSystemUpdatesStock = otherSystemAnswer;
         StockApprovalRequestedAt = at;
         StockApprovalRequestedBy = by;
+        StockApprovalZeroDecision = zeroDecision;
+        StockApprovalZeroKey = zeroKey;
         return Result.Success();
     }
 
@@ -426,9 +441,16 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
         PublishStockEnabled = false;
         PublishStockEnabledAt = null;
         PublishStockEnabledBy = null;
+        ClearApproval();
+        return changed;
+    }
+
+    private void ClearApproval()
+    {
         StockApprovalRequestedAt = null;
         StockApprovalRequestedBy = null;
-        return changed;
+        StockApprovalZeroDecision = null;
+        StockApprovalZeroKey = null;
     }
 
     /// <summary>

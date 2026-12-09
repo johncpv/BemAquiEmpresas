@@ -28,19 +28,19 @@ namespace BemAqui.Integration.Tests.Marketplaces;
 /// limite de lote da prévia baixo (3) para o caso "acima do limite". Conta, anúncios e vínculos nascem direto no banco (nenhuma chamada ao canal); produtos pela API
 /// do Catálogo; saldo e reserva pelos contratos do Estoque.
 /// </summary>
-internal sealed class PublishedStockHarness(TenancyFixture tenancy)
+internal sealed class PublishedStockHarness(TenancyFixture tenancy, int batchLimit = PublishedStockHarness.BatchLimit)
 {
     public const int BatchLimit = 3;
 
     public QueueClock Clock { get; } = tenancy.State<QueueHarness.QueueClockHolder>().Clock;
 
-    public WebApplicationFactory<Program> Factory => tenancy.Shared(nameof(PublishedStockHarness), b => b.ConfigureTestServices(s =>
+    public WebApplicationFactory<Program> Factory => tenancy.Shared(nameof(PublishedStockHarness) + batchLimit, b => b.ConfigureTestServices(s =>
     {
         s.AddSingleton<IMarketplaceConnector>(new ListingTestConnector(ListingHarness.Channel));
         s.AddSingleton<TimeProvider>(Clock);
         s.AddScoped<IChannelTokens, QueueTokens>();
         s.AddSingleton<IChannelQueueDispatcher>(tenancy.State<QueueHarness.QueueDispatcherHolder>().Dispatcher);
-        s.Configure<PublishedStockOptions>(o => o.BatchLimit = BatchLimit);
+        s.Configure<PublishedStockOptions>(o => o.BatchLimit = batchLimit);
     }));
 
     private sealed class ReadyState

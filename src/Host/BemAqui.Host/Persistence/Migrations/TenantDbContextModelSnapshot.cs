@@ -21243,6 +21243,16 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("stock_approval_requested_by");
 
+                    b.Property<string>("StockApprovalZeroDecision")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("stock_approval_zero_decision");
+
+                    b.Property<string>("StockApprovalZeroKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("stock_approval_zero_key");
+
                     b.Property<Guid?>("StockLocationId")
                         .HasColumnType("uuid")
                         .HasColumnName("stock_location_id");
@@ -22207,6 +22217,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<Guid>("LinkId")
                         .HasColumnType("uuid")
                         .HasColumnName("link_id");
+
+                    b.Property<DateTimeOffset?>("SendingSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sending_since");
 
                     b.Property<DateTimeOffset>("StockCalculatedAt")
                         .HasColumnType("timestamp with time zone")

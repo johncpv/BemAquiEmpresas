@@ -69,5 +69,10 @@ public sealed class ProductLinkConsumer(IMarketplacesDb db, ISellableProducts se
             // MKT-00g1 CA 7: produto desativado ou excluído leva o alvo do estoque publicado a zero (nada sai para o canal nesta história).
             await stock.ZeroForInactiveProductAsync(links.Where(k => k.IsConfirmed).ToList(), cancellationToken);
         }
+        else
+        {
+            // Revisão, achado 5: produto reativado volta a ter alvo calculado (não fica em zero até a próxima mudança).
+            await stock.RecalculateForLinksAsync(links.Where(k => k.IsConfirmed).ToList(), cancellationToken);
+        }
     }
 }

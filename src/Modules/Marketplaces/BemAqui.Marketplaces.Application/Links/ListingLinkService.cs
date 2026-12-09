@@ -193,6 +193,8 @@ public sealed class ListingLinkService(
         }
 
         await ResolveIssuesAsync([link.Id], clock.GetUtcNow(), cancellationToken);
+        // MKT-00g1 (revisão, achado 5): o alvo gravado não fica velho; sem vínculo, não há o que publicar.
+        await Stock.PublishedStockService.ForgetLinksAsync(db, [link.Id], clock.GetUtcNow(), cancellationToken);
         db.Entry(link).Property(k => k.Version).OriginalValue = version;
         db.ListingLinks.Remove(link);
         await db.SaveChangesAsync(cancellationToken);

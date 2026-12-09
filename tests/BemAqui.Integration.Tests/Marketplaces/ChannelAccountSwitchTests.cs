@@ -121,8 +121,14 @@ public class ChannelAccountSwitchTests(TenancyFixture tenancy) : IClassFixture<T
         var states = (await _h.StatesAsync(A, account)).ToDictionary(s => s.LinkId);
         (states[links["zero"]].StockStatus, states[links["zero"]].StockSkipReason).Should().Be((PublishedStockStatus.Skipped, PublishedStockSkipReason.Disabled));
 
-        // "Enviar estoque deste anúncio": a volta.
-        await JsonAsync(await owner.PutAsJsonAsync($"{Account(account)}/links/{links["zero"]}/publish-stock", new { enabled = true, version = all[links["zero"]].Version }),
+        // "Enviar estoque deste anúncio": a volta, com a prévia daquele vínculo e, como ele vai a zero, "Zerar" (revisão, achado 1).
+        var route = $"{Account(account)}/links/{links["zero"]}/publish-stock";
+        (await JsonAsync(await owner.PutAsJsonAsync(route, new { enabled = true, version = all[links["zero"]].Version }), HttpStatusCode.Conflict))
+            .GetProperty("code").GetString().Should().Be("preview_required");
+        var linkPreview = (await PreviewAsync(owner, account, $"?linkId={links["zero"]}")).GetProperty("previewId").GetString();
+        (await JsonAsync(await owner.PutAsJsonAsync(route, new { enabled = true, version = all[links["zero"]].Version, previewId = linkPreview }), HttpStatusCode.UnprocessableEntity))
+            .GetProperty("errors").TryGetProperty("zeroDecision", out _).Should().BeTrue();
+        await JsonAsync(await owner.PutAsJsonAsync(route, new { enabled = true, version = all[links["zero"]].Version, previewId = linkPreview, zeroDecision = "Zero" }),
             HttpStatusCode.NoContent);
         (await _h.StatesAsync(A, account)).Single(s => s.LinkId == links["zero"]).StockStatus.Should().Be(PublishedStockStatus.Pending);
     }
@@ -170,7 +176,7 @@ public class ChannelAccountSwitchTests(TenancyFixture tenancy) : IClassFixture<T
         (await editor.PostAsJsonAsync($"{Account(account)}/publish-stock/approve", new { previewId = "x", version = 0u })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
         var approved = await JsonAsync(await owner.PostAsJsonAsync($"{Account(account)}/publish-stock/approve",
-            new { previewId = (await PreviewAsync(owner, account)).GetProperty("previewId").GetString(), version = await VersionAsync(owner, account) }));
+            new { previewId = (await PreviewAsync(owner, account)).GetProperty("previewId").GetString(), zeroDecision = "Zero", version = await VersionAsync(owner, account) }));
         (approved.GetProperty("publishStockEnabled").GetBoolean(), approved.GetProperty("publishStockAwaitingApproval").GetBoolean()).Should().Be((true, false));
         (await _h.StatesAsync(A, account)).Should().OnlyContain(s => s.StockStatus == PublishedStockStatus.Pending);
     }
@@ -224,7 +230,7 @@ public class ChannelAccountSwitchTests(TenancyFixture tenancy) : IClassFixture<T
         var preview = await PreviewAsync(owner, account, "?safetyStockUnits=2");
         preview.GetProperty("changed").GetInt32().Should().Be(3, "rise e same caem de 8 para 6, half de 4 para 3; o que zera continua em zero");
         await JsonAsync(await owner.PutAsJsonAsync($"{Account(account)}/stock-parameters",
-            new { stockLocationId = location, safetyStockUnits = 2m, previewId = preview.GetProperty("previewId").GetString(), version }));
+            new { stockLocationId = location, safetyStockUnits = 2m, previewId = preview.GetProperty("previewId").GetString(), version, zeroDecision = "Zero" }));
         var states = (await _h.StatesAsync(A, account)).ToDictionary(s => s.LinkId);
         (states[links["rise"]].StockTarget, states[links["half"]].StockTarget).Should().Be((6m, 3m));
         var audit = await _h.WithDbAsync(A, db => db.AuditEntries.AsNoTracking().Where(e => e.Entity == "ChannelAccount" && e.EntityId == account.ToString()).ToListAsync());

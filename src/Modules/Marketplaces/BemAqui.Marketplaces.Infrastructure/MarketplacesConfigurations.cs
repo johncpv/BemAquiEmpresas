@@ -26,6 +26,8 @@ internal sealed class ChannelAccountConfiguration : IEntityTypeConfiguration<Cha
         });
         b.Property(e => e.SafetyStockUnits).HasPrecision(18, 4).HasDefaultValue(0m);
         b.Property(e => e.OtherSystemUpdatesStock).HasMaxLength(OtherSystemAnswers.Max);
+        b.Property(e => e.StockApprovalZeroDecision).HasMaxLength(8);
+        b.Property(e => e.StockApprovalZeroKey).HasMaxLength(ChannelAccount.ZeroKeyMax);
         b.Property(e => e.Channel).HasMaxLength(32);
         b.Property(e => e.SellerId).HasMaxLength(ChannelValues.ExternalIdMax);
         b.Property(e => e.Nickname).HasMaxLength(ChannelValues.NicknameMax);
