@@ -43,8 +43,8 @@ public sealed class MarketplacesAgendaSource(IMarketplacesDb db, TimeProvider cl
                     InvoiceTasks,
                     AgendaText.Count(count, "nota a cancelar ou devolver", "notas a cancelar ou devolver"),
                     AgendaText.Sentence("o canal cancelou o pedido depois da nota; o prazo para cancelar está nas Ocorrências"),
-                    ListLink + "?visao=aguardando", null, null, AgendaTier.Unblocks, count, "Ver ocorrências",
-                    [.. rows.Select(r => new AgendaEntry("Pedido " + r.ExternalId, "Cancelado no canal", ListLink + "?pedido=" + r.Id, null, null))]));
+                    ListLink + "?visao=waiting", null, null, AgendaTier.Unblocks, count, "Ver ocorrências",
+                    [.. rows.Select(r => new AgendaEntry("Pedido " + r.ExternalId, "Cancelado no canal", ListLink + "?visao=waiting", null, null))]));
             }
         }
 
@@ -64,9 +64,9 @@ public sealed class MarketplacesAgendaSource(IMarketplacesDb db, TimeProvider cl
                     ClaimsDue,
                     AgendaText.Count(count, "reclamação perto do prazo", "reclamações perto do prazo"),
                     AgendaText.Sentence("responda no canal antes do prazo"),
-                    ListLink + "?visao=aguardando", first, null, AgendaTier.DueSoon, count, "Responder no canal",
+                    ListLink + "?visao=waiting", first, null, AgendaTier.DueSoon, count, "Responder no canal",
                     [.. rows.Select(r => new AgendaEntry(
-                        ChannelIncidentKinds.Label(r.Kind) + " · pedido " + r.ExternalId, null, ListLink + "?pedido=" + r.Id,
+                        ChannelIncidentKinds.Label(r.Kind) + " · pedido " + r.ExternalId, null, ListLink + "?visao=waiting",
                         DateOnly.FromDateTime(BusinessTime.ToBusiness(r.RespondBy!.Value).DateTime), null))]));
             }
         }

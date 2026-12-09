@@ -12,7 +12,8 @@ Mostra o resumo do que veio do canal de venda para este pedido: a conta, o núme
 ## Como usar
 - A situação da importação aparece no topo, com ícone e texto.
 - As pendências abertas (por exemplo, **Vendido sem saldo** ou **Vendido abaixo do mínimo**) aparecem embaixo, com o detalhe.
-- **Cancelado no canal**: o pedido foi cancelado ou devolvido no canal depois de importado. O sistema não cancela sozinho; cancele este pedido de venda para liberar a reserva (ou estornar, se já pago).
+- **Cancelado no canal**: o canal cancelou o pedido. Sem nota autorizada, o sistema já cancelou este pedido de venda, liberou a reserva e, se havia venda, estornou a venda e cancelou o título contra o canal sem baixa. Com nota autorizada, nada muda sozinho: a tarefa **Cancelar ou devolver a nota** fica na aba **Ocorrências**.
+- **Cancelamento parcial no canal**: o canal cancelou só um item ou um pedido do carrinho. O pedido de venda não é editado; decida o que fazer na aba **Ocorrências**.
 - **Diferente do pedido de venda**: o canal mandou de novo um pedido que já existia aqui com outros itens ou valores. Confira as linhas e ajuste o pedido de venda.
 - Com cupom do canal, o desconto aparece no pedido de venda e o total é o mesmo do canal.
 - O comprador aparece mascarado. Os dados pessoais do comprador não são guardados aqui.
@@ -30,7 +31,7 @@ Mostra o resumo do que veio do canal de venda para este pedido: a conta, o núme
 - Quando o pedido é pago no canal, o sistema grava **um título a receber contra o canal** (não contra o comprador), pelo **líquido esperado**, com o vencimento na data prevista do repasse. O título guarda o bruto, a tarifa e o líquido.
 - O título não é cobrado do comprador e não entra na régua de cobrança, no atraso, nos vencidos da Agenda nem na inadimplência: quem paga é o canal, no repasse. A receita do pedido entra no resultado uma vez só, pela venda.
 - Se as tarifas mudarem, o título passa a valer o novo líquido. Depois de uma baixa, o título não muda mais: a diferença aparece como pendência do pedido e é acertada no repasse.
-- Pedido cancelado ou devolvido no canal cancela o título, se ele não tiver baixa. Com baixa, o título fica e o pedido ganha a pendência que o repasse resolve.
+- Pedido cancelado ou devolvido no canal cancela o título, se ele não tiver baixa. Com baixa, o título fica e o pedido ganha a pendência **Repasse a acertar**, que o repasse resolve.
 - **Repasse atrasado**: a data prevista do repasse passou e o título continua aberto.
 - Sem permissão de ver o Financeiro, o bloco mostra as tarifas e o líquido, sem o título.
 - O próximo passo é **Ver quanto sobra neste pedido**, que abre o bloco **Quanto sobrou**.
