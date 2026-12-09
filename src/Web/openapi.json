@@ -62257,7 +62257,7 @@
         "tags": [
           "Canais de venda"
         ],
-        "operationId": "UseGenericProductOnChannelOrder",
+        "operationId": "ApplyGenericProductToChannelOrder",
         "parameters": [
           {
             "name": "id",

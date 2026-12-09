@@ -153632,7 +153632,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getLinkChannelOrderLineMutationOptions(options), queryClient);
     }
 
-export const getUseGenericProductOnChannelOrderUrl = (id: string,) => {
+export const getApplyGenericProductToChannelOrderUrl = (id: string,) => {
 
 
 
@@ -153640,9 +153640,9 @@ export const getUseGenericProductOnChannelOrderUrl = (id: string,) => {
   return `/api/v1/marketplaces/orders/${id}/use-generic`
 }
 
-export const useGenericProductOnChannelOrder = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ChannelOrderActionResult> => {
+export const applyGenericProductToChannelOrder = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ChannelOrderActionResult> => {
 
-  return apiFetch<ChannelOrderActionResult>(getUseGenericProductOnChannelOrderUrl(id),
+  return apiFetch<ChannelOrderActionResult>(getApplyGenericProductToChannelOrderUrl(id),
   {
     ...options,
     method: 'POST'
@@ -153655,13 +153655,13 @@ export const useGenericProductOnChannelOrder = async (id: string, options?: Para
 
 
 
-export const getUseGenericProductOnChannelOrderMutationKey = () => ['useGenericProductOnChannelOrder'] as const;
+export const getApplyGenericProductToChannelOrderMutationKey = () => ['applyGenericProductToChannelOrder'] as const;
 
-export const getUseGenericProductOnChannelOrderMutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof useGenericProductOnChannelOrder>>, TError,UseGenericProductOnChannelOrderMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof useGenericProductOnChannelOrder>>, TError,UseGenericProductOnChannelOrderMutationVariables, TContext> => {
+export const getApplyGenericProductToChannelOrderMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyGenericProductToChannelOrder>>, TError,ApplyGenericProductToChannelOrderMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof applyGenericProductToChannelOrder>>, TError,ApplyGenericProductToChannelOrderMutationVariables, TContext> => {
 
-const mutationKey = getUseGenericProductOnChannelOrderMutationKey();
+const mutationKey = getApplyGenericProductToChannelOrderMutationKey();
 const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
@@ -153671,10 +153671,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof useGenericProductOnChannelOrder>>, UseGenericProductOnChannelOrderMutationVariables> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof applyGenericProductToChannelOrder>>, ApplyGenericProductToChannelOrderMutationVariables> = (props) => {
           const {id} = props ?? {};
 
-          return  useGenericProductOnChannelOrder(id,requestOptions)
+          return  applyGenericProductToChannelOrder(id,requestOptions)
         }
 
 
@@ -153684,20 +153684,20 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
   return  { mutationFn, ...mutationOptions }}
 
-    export type UseGenericProductOnChannelOrderMutationResult = NonNullable<Awaited<ReturnType<typeof useGenericProductOnChannelOrder>>>
+    export type ApplyGenericProductToChannelOrderMutationResult = NonNullable<Awaited<ReturnType<typeof applyGenericProductToChannelOrder>>>
 
-    export type UseGenericProductOnChannelOrderMutationError = unknown
-    export type UseGenericProductOnChannelOrderMutationVariables = {id: string}
+    export type ApplyGenericProductToChannelOrderMutationError = unknown
+    export type ApplyGenericProductToChannelOrderMutationVariables = {id: string}
 
-    export const useUseGenericProductOnChannelOrder = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof useGenericProductOnChannelOrder>>, TError,UseGenericProductOnChannelOrderMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    export const useApplyGenericProductToChannelOrder = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyGenericProductToChannelOrder>>, TError,ApplyGenericProductToChannelOrderMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof useGenericProductOnChannelOrder>>,
+        Awaited<ReturnType<typeof applyGenericProductToChannelOrder>>,
         TError,
-        UseGenericProductOnChannelOrderMutationVariables,
+        ApplyGenericProductToChannelOrderMutationVariables,
         TContext
       > => {
-      return useMutation(getUseGenericProductOnChannelOrderMutationOptions(options), queryClient);
+      return useMutation(getApplyGenericProductToChannelOrderMutationOptions(options), queryClient);
     }
 
 export const getCompleteChannelOrderBuyerUrl = (id: string,) => {
