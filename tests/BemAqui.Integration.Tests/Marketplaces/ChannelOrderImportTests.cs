@@ -494,7 +494,7 @@ public class ChannelOrderImportTests(TenancyFixture tenancy) : IClassFixture<Ten
     // ---- CA 19: o que o canal devolve é não confiável; nada é gravado pela metade e nada além do pedido e da reserva acontece.
 
     [Fact]
-    public async Task Resposta_malformada_e_recusada_sem_gravar_e_a_importacao_nao_cria_titulo()
+    public async Task Resposta_malformada_fica_no_espelho_minimo_recusada_e_a_importacao_nao_cria_titulo()
     {
         var (account, seller, script) = await _h.AccountAsync(A);
         var (product, _) = await _h.ProductAsync(A, 10);
@@ -514,7 +514,11 @@ public class ChannelOrderImportTests(TenancyFixture tenancy) : IClassFixture<Ten
         {
             script.Orders[id] = data;
             await _h.FetchAsync(A, account, id);
-            (await _h.MirrorAsync(A, account, id)).Should().BeNull(id);
+            // Revisão M5: nenhum pedido some; fica o espelho mínimo (sem linhas e sem comprador) com "Recusado: {motivo}", sem pedido de venda.
+            var rejected = (await _h.MirrorAsync(A, account, id))!;
+            (rejected.ImportState, rejected.Lines.Count, rejected.BuyerNickname, rejected.BuyerExternalId, rejected.SalesOrderId).Should()
+                .Be((ChannelOrderImportState.MirrorOnly, 0, (string?)null, (string?)null, (Guid?)null), id);
+            rejected.Pendings.Should().ContainSingle(p => p.Kind == ChannelOrderPendingKinds.InputRejected && p.ResolvedAt == null && p.Detail!.Length > 0, id);
             (await _h.WithDbAsync(A, db => db.HealthEvents.AnyAsync(e => e.AccountId == account && e.Kind == HealthKinds.OrderRejected && e.Reference == id))).Should().BeTrue(id);
         }
 

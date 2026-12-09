@@ -58,6 +58,7 @@ public sealed class ChannelOrderImporter(
     IChannelHealth health,
     IEventPublisher events,
     IChannelOrderImportCheckpoint checkpoint,
+    ISalesOrderLookup salesLookup,
     TimeProvider clock)
 {
     public const string ActorLabel = "Importação do canal";
@@ -71,7 +72,7 @@ public sealed class ChannelOrderImporter(
         ArgumentNullException.ThrowIfNull(snapshot);
         var key = ChannelOrderKey.Build(account.Channel, account.SellerId, snapshot.ExternalId);
 
-        // Passo 1: espelho.
+        // Passo 1: espelho (e a adoção do pedido de venda que já existe pela chave, revisão M1).
         var order = await MirrorAsync(account, snapshot, key, cancellationToken);
         if (order is null)
         {
@@ -81,7 +82,7 @@ public sealed class ChannelOrderImporter(
         if (order.ImportState == ChannelOrderImportState.Imported)
         {
             // Já é pedido de venda: só a transição que falta (pago no canal depois de importado aberto). O pedido de venda nunca é editado (CA 12).
-            if (order.IsPaid && !order.SalesOrderPaid)
+            if (NeedsMarkPaid(order))
             {
                 var paid = await salesOrders.MarkPaidAsync(SalesOrderOrigin.Marketplace, key, ActorLabel, cancellationToken);
                 if (!paid.IsSuccess)
@@ -100,16 +101,22 @@ public sealed class ChannelOrderImporter(
             return;
         }
 
-        // Passo 2: comprador provisório e pedido de venda (cada um grava sozinho; a retomada os encontra).
+        // Passo 2: comprador provisório (sempre conferido: o cadastro pode ter sido inativado, excluído ou anonimizado; revisão A1) e pedido de venda.
         await checkpoint.ReachedAsync(ChannelOrderImportSteps.Buyer, cancellationToken);
-        if (order.BuyerPartyId is null)
+        var buyer = await buyers.EnsureProvisionalAsync(account.Channel, order.BuyerExternalId ?? MissingBuyerId, cancellationToken);
+        if (!buyer.IsSuccess)
         {
-            var buyer = await buyers.EnsureProvisionalAsync(account.Channel, order.BuyerExternalId ?? MissingBuyerId, cancellationToken);
-            if (!buyer.IsSuccess)
+            if (buyer.Error!.Type == ErrorType.Validation)
             {
-                throw new ChannelOrderImportException("buyer");
+                await RejectBySalesAsync(account, order, buyer.Error, cancellationToken);
+                return;
             }
 
+            throw new ChannelOrderImportException("buyer");
+        }
+
+        if (order.BuyerPartyId != buyer.Value)
+        {
             await StepAsync(() => { order.SetBuyer(buyer.Value); return Task.CompletedTask; }, cancellationToken);
         }
 
@@ -159,7 +166,7 @@ public sealed class ChannelOrderImporter(
                 order.BuyerPartyId!.Value,
                 account.StockLocationId,
                 saleLines,
-                0m,
+                order.OrderDiscount,
                 order.IsPaid,
                 order.IsPaid ? null : now + UnpaidHold,
                 ActorLabel,
@@ -167,7 +174,19 @@ public sealed class ChannelOrderImporter(
                 ShippingAmount: order.ShippingAmount,
                 ShipBy: shipBy),
             cancellationToken);
-        if (!imported.IsSuccess || imported.Value.OrderId is not { } salesOrderId)
+        if (!imported.IsSuccess)
+        {
+            // Revisão A1/M4: recusa de validação do Vendas não muda com nova tentativa; o espelho fica em estado final, com o motivo e o alerta.
+            if (imported.Error!.Type == ErrorType.Validation)
+            {
+                await RejectBySalesAsync(account, order, imported.Error, cancellationToken);
+                return;
+            }
+
+            throw new ChannelOrderImportException("sales_order");
+        }
+
+        if (imported.Value.OrderId is not { } salesOrderId)
         {
             throw new ChannelOrderImportException("sales_order");
         }
@@ -178,16 +197,22 @@ public sealed class ChannelOrderImporter(
         await StepAsync(() =>
         {
             var at = clock.GetUtcNow();
-            order.MarkImported(salesOrderId, result.SaleId, at, order.IsPaid);
+            order.MarkImported(salesOrderId, result.SaleId, at, order.IsPaid && IsPaidStatus(result.Status));
             if (result.SoldWithoutStock)
             {
                 order.OpenPending(ChannelOrderPendingKinds.SoldWithoutStock, ShortageDetail(result.Shortages, sellable.Values), null, at);
             }
 
-            var below = PriceFloor.BelowLines(floorLines);
+            if (result.Diverged)
+            {
+                // Revisão B3: o pedido de venda já existia com outros valores; ele não é editado, a pessoa confere.
+                order.OpenPending(ChannelOrderPendingKinds.SalesDiverged, "O pedido de venda já existia com outros valores: confira as linhas com o canal.", null, at);
+            }
+
+            var below = PriceFloor.BelowLines(floorLines, order.OrderDiscount);
             if (below.Count > 0)
             {
-                var nets = PriceFloor.NetUnitPrices(floorLines);
+                var nets = PriceFloor.NetUnitPrices(floorLines, order.OrderDiscount);
                 var gap = below.Sum(i => (floorLines[i].MinimumPrice!.Value - nets[i]) * floorLines[i].Quantity);
                 order.OpenPending(ChannelOrderPendingKinds.SoldBelowMinimum, below.Count + " linha(s) abaixo do preço mínimo.", decimal.Round(gap, 2), at);
             }
@@ -195,6 +220,78 @@ public sealed class ChannelOrderImporter(
             events.Publish(new ChannelOrderImported(order.Id, account.Id, account.Channel, salesOrderId, order.OpenPendingKinds()));
             return Task.CompletedTask;
         }, cancellationToken);
+    }
+
+    /// <summary>Pago no canal e o pedido de venda ainda aberto: falta marcar pago (cancelado ou devolvido no canal não é marcado pago).</summary>
+    public static bool NeedsMarkPaid(ChannelOrder order) =>
+        order.IsPaid && !order.SalesOrderPaid && order.Status is not ChannelOrderStatus.Returned;
+
+    private static bool IsPaidStatus(SalesOrderStatus? status) =>
+        status is not (null or SalesOrderStatus.Draft or SalesOrderStatus.Open or SalesOrderStatus.AwaitingPayment or SalesOrderStatus.Cancelled);
+
+    /// <summary>
+    /// Revisão A1/M4: o Vendas (ou o cadastro do comprador) recusou por validação. O espelho fica "Só no espelho" com "Recusado pelo pedido de venda: {motivo}",
+    /// sem nova tentativa, e a saúde ganha o alerta crítico. "Tentar de novo" reabre depois de a pessoa resolver o motivo.
+    /// </summary>
+    private async Task RejectBySalesAsync(ChannelOrderAccount account, ChannelOrder order, Error error, CancellationToken cancellationToken)
+    {
+        var reason = error.Fields?.Values.SelectMany(v => v).FirstOrDefault(m => !string.IsNullOrWhiteSpace(m)) ?? error.Message;
+        await StepAsync(() =>
+        {
+            order.OpenPending(ChannelOrderPendingKinds.SalesRejected, reason, null, clock.GetUtcNow());
+            order.MarkMirrorOnly();
+            events.Publish(new ChannelOrderImported(order.Id, account.Id, account.Channel, null, order.OpenPendingKinds()));
+            return Task.CompletedTask;
+        }, cancellationToken);
+        await health.RecordAsync(account.Id, HealthKinds.OrderRejected, order.ExternalId, HealthSeverity.Critical,
+            ChannelOrderMessages.SalesRejected(order.ExternalId, reason), cancellationToken);
+    }
+
+    /// <summary>
+    /// Revisão M5: o pedido relido não passou no saneamento. Nenhum pedido some: fica um espelho mínimo (número, situação e total, sem linhas e sem comprador) com
+    /// "Recusado: {motivo}". Espelho que já existe ganha a pendência; o que já é pedido de venda não muda de situação.
+    /// </summary>
+    public async Task RejectInputAsync(ChannelOrderAccount account, string externalId, ChannelOrderRaw raw, ChannelOrderRejection rejection, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(raw);
+        ArgumentNullException.ThrowIfNull(rejection);
+        var mark = TrackerMark.Take(db.ChangeTracker);
+        try
+        {
+            var now = clock.GetUtcNow();
+            var order = await db.ChannelOrders.Include(o => o.Pendings).FirstOrDefaultAsync(o => o.AccountId == account.Id && o.ExternalId == externalId, cancellationToken);
+            var created = order is null;
+            if (order is null)
+            {
+                var total = raw.Total >= 0 && raw.Total <= ChannelOrderInput.MaxAmount ? decimal.Round(raw.Total, 2) : 0m;
+                order = ChannelOrder.CreateRejected(account.Id, account.Channel, externalId, raw.Status, total, raw.OrderedAt, now);
+                db.ChannelOrders.Add(order);
+                if (account.ImportOrdersEnabledAt is not { } enabledAt || raw.OrderedAt < enabledAt)
+                {
+                    order.MarkBeforeImport();
+                }
+            }
+            else
+            {
+                order.MarkInputRejected(now);
+            }
+
+            var before = order.OpenPendingKinds();
+            order.ResolvePendings(kind => kind != ChannelOrderPendingKinds.InputRejected, now);
+            order.OpenPending(ChannelOrderPendingKinds.InputRejected, rejection.Message, null, now);
+            if (created || !before.SequenceEqual(order.OpenPendingKinds()))
+            {
+                events.Publish(new ChannelOrderImported(order.Id, account.Id, account.Channel, order.SalesOrderId, order.OpenPendingKinds()));
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            await mark.UndoAsync(CancellationToken.None);
+            throw;
+        }
     }
 
     /// <summary>Passo 1. Devolve <c>null</c> quando a execução para aqui (mesmo hash em estado final, ou espelho só).</summary>
@@ -209,31 +306,64 @@ public sealed class ChannelOrderImporter(
                 .AsSplitQuery()
                 .FirstOrDefaultAsync(o => o.AccountId == account.Id && o.ExternalId == snapshot.ExternalId, cancellationToken);
             var created = order is null;
+            IReadOnlyList<string> before = [];
             if (order is null)
             {
                 order = ChannelOrder.Create(account.Id, account.Channel, snapshot, now);
                 db.ChannelOrders.Add(order);
+
+                // CA 3 e revisão M3: "Anterior à importação" só na criação do espelho. Religar a chave não esconde os pedidos que já estavam aqui.
+                if (account.ImportOrdersEnabledAt is not { } enabledAt || order.OrderedAt < enabledAt)
+                {
+                    order.MarkBeforeImport();
+                }
             }
-            else if (!order.Apply(snapshot, now))
+            else
             {
-                // Mesmo hash: em estado final, nada muda e nada é gravado (CA 7). Pendente ou importado com pagamento a aplicar segue (retomada).
-                var resume = order.ImportState == ChannelOrderImportState.Pending
-                    || (order.ImportState == ChannelOrderImportState.Imported && order.IsPaid && !order.SalesOrderPaid);
-                return resume ? order : null;
+                before = order.OpenPendingKinds();
+                if (!order.Apply(snapshot, now))
+                {
+                    // Mesmo hash: em estado final, nada muda e nada é gravado (CA 7). Pendente ou importado com pagamento a aplicar segue (retomada).
+                    var resume = order.ImportState == ChannelOrderImportState.Pending
+                        || (order.ImportState == ChannelOrderImportState.Imported && NeedsMarkPaid(order));
+                    return resume ? order : null;
+                }
             }
 
-            ChannelOrderImportState? route = order.ImportState == ChannelOrderImportState.Imported ? null : await RouteAsync(account, order, key, now, cancellationToken);
-            var mirrorOnly = route is ChannelOrderImportState.MirrorOnly or ChannelOrderImportState.BeforeImport;
-            if (mirrorOnly && (created || route == ChannelOrderImportState.MirrorOnly))
+            // Revisão M1: a falha entre o pedido de venda e o espelho importado deixa o pedido de venda gravado. A releitura o adota pela chave, antes de rotear.
+            if (order.ImportState != ChannelOrderImportState.BeforeImport && order.SalesOrderId is null
+                && await salesLookup.FindByExternalAsync(SalesOrderOrigin.Marketplace, null, key, cancellationToken) is { } existing)
             {
-                // Só no espelho também é "importação concluída" (CA 15): o evento vai na mesma gravação do espelho, só com ids e códigos.
-                events.Publish(new ChannelOrderImported(order.Id, account.Id, account.Channel, null, order.OpenPendingKinds()));
+                order.MarkImported(existing.Id, existing.SaleId, now, IsPaidStatus(existing.Status));
+            }
+
+            string? cancelAlert = null;
+            if (order.ImportState == ChannelOrderImportState.Imported)
+            {
+                cancelAlert = await CancelledAfterImportAsync(order, now, cancellationToken);
+            }
+            else if (order.ImportState != ChannelOrderImportState.BeforeImport)
+            {
+                await RouteAsync(account, order, key, now, cancellationToken);
+            }
+
+            var settled = order.ImportState is ChannelOrderImportState.MirrorOnly or ChannelOrderImportState.BeforeImport or ChannelOrderImportState.Imported;
+            var after = order.OpenPendingKinds();
+            if (settled && (created || !before.OrderBy(k => k, StringComparer.Ordinal).SequenceEqual(after.OrderBy(k => k, StringComparer.Ordinal))))
+            {
+                // CA 15 e revisão B6: o evento sai quando o pedido assenta ou quando as pendências mudam, só com ids e códigos.
+                events.Publish(new ChannelOrderImported(order.Id, account.Id, account.Channel, order.SalesOrderId, after));
             }
 
             await db.SaveChangesAsync(cancellationToken);
-            if (mirrorOnly)
+            if (cancelAlert is not null)
             {
-                if (order.OpenPendingKinds().Contains(ChannelOrderPendingKinds.ExternalKeyTooLong))
+                await health.RecordAsync(account.Id, HealthKinds.OrderCancelledInChannel, order.ExternalId, HealthSeverity.Critical, cancelAlert, cancellationToken);
+            }
+
+            if (order.ImportState is ChannelOrderImportState.MirrorOnly or ChannelOrderImportState.BeforeImport)
+            {
+                if (after.Contains(ChannelOrderPendingKinds.ExternalKeyTooLong))
                 {
                     await health.RecordAsync(account.Id, HealthKinds.OrderRejected, snapshot.ExternalId, HealthSeverity.Critical,
                         "O número do pedido do canal não cabe na chave do pedido de venda: pedido não importado.", cancellationToken);
@@ -252,15 +382,34 @@ public sealed class ChannelOrderImporter(
         }
     }
 
-    /// <summary>Decide se o pedido vai ao Vendas ou fica só no espelho, com a pendência que diz o motivo (CA 3, 8 e 14).</summary>
-    private async Task<ChannelOrderImportState> RouteAsync(ChannelOrderAccount account, ChannelOrder order, string key, DateTimeOffset now, CancellationToken cancellationToken)
+    /// <summary>
+    /// Revisão M2: o pedido já é pedido de venda e foi cancelado ou devolvido no canal. O sistema não cancela sozinho (efeito de estoque exige confirmação): abre a
+    /// pendência "cancelado no canal" com o que fazer e devolve o texto do alerta. Pedido de venda já cancelado não pede nada.
+    /// </summary>
+    private async Task<string?> CancelledAfterImportAsync(ChannelOrder order, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (account.ImportOrdersEnabledAt is not { } enabledAt || order.OrderedAt < enabledAt)
+        if (order.Status is not (ChannelOrderStatus.Cancelled or ChannelOrderStatus.Returned)
+            || order.Pendings.Any(p => p.Kind == ChannelOrderPendingKinds.CancelledInChannel && p.ResolvedAt is null))
         {
-            order.MarkBeforeImport();
-            return ChannelOrderImportState.BeforeImport;
+            return null;
         }
 
+        var sales = await salesLookup.FindAsync(order.SalesOrderId!.Value, cancellationToken);
+        if (sales is null || sales.Status == SalesOrderStatus.Cancelled)
+        {
+            return null;
+        }
+
+        var detail = order.SalesOrderPaid
+            ? "Cancelado ou devolvido no canal depois de pago. Cancele o pedido de venda e estorne a venda."
+            : "Cancelado no canal. Cancele o pedido de venda para liberar a reserva do estoque.";
+        order.OpenPending(ChannelOrderPendingKinds.CancelledInChannel, detail, null, now);
+        return ChannelOrderMessages.CancelledInChannel(order.ExternalId);
+    }
+
+    /// <summary>Decide se o pedido vai ao Vendas ou fica só no espelho, com a pendência que diz o motivo (CA 8 e 14).</summary>
+    private async Task<ChannelOrderImportState> RouteAsync(ChannelOrderAccount account, ChannelOrder order, string key, DateTimeOffset now, CancellationToken cancellationToken)
+    {
         var reasons = new List<(string Kind, string? Detail)>();
         if (order.Status is ChannelOrderStatus.Cancelled or ChannelOrderStatus.Returned)
         {

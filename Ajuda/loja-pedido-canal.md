@@ -12,6 +12,9 @@ Mostra o resumo do que veio do canal de venda para este pedido: a conta, o núme
 ## Como usar
 - A situação da importação aparece no topo, com ícone e texto.
 - As pendências abertas (por exemplo, **Vendido sem saldo** ou **Vendido abaixo do mínimo**) aparecem embaixo, com o detalhe.
+- **Cancelado no canal**: o pedido foi cancelado ou devolvido no canal depois de importado. O sistema não cancela sozinho; cancele este pedido de venda para liberar a reserva (ou estornar, se já pago).
+- **Diferente do pedido de venda**: o canal mandou de novo um pedido que já existia aqui com outros itens ou valores. Confira as linhas e ajuste o pedido de venda.
+- Com cupom do canal, o desconto aparece no pedido de venda e o total é o mesmo do canal.
 - O comprador aparece mascarado. Os dados pessoais do comprador não são guardados aqui.
 - **Ver os pedidos do canal** abre a lista de pedidos da conta.
 

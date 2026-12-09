@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace BemAqui.Marketplaces.Application.Orders;
 
 /// <summary>
-/// Dado pessoal do comprador no espelho do pedido do canal (MKT-00j1 CA 18): só o apelido no canal, ligado ao terceiro provisório. A exportação mostra o número do
+/// Dado pessoal do comprador no espelho do pedido do canal (MKT-00j1 CA 18): o id e o apelido no canal, ligados ao terceiro provisório. A exportação mostra o número do
 /// pedido e o apelido; a anonimização troca o apelido pelo marcador (o pedido e os valores continuam, são documento de venda). Retenção e o dado completo do
 /// comprador: MKT-00o.
 /// </summary>
@@ -24,7 +24,8 @@ public sealed class MarketplacesPersonalDataProvider(IMarketplacesDb db) : IPers
             return null;
         }
 
-        var orders = await db.ChannelOrders.AsNoTracking().Where(o => o.BuyerPartyId == partyId).OrderBy(o => o.OrderedAt)
+        // Revisão M7: o comprador "sem-id" é um cadastro só para todos os pedidos sem id do comprador; esses pedidos não são de uma pessoa e não entram.
+        var orders = await db.ChannelOrders.AsNoTracking().Where(o => o.BuyerPartyId == partyId && o.BuyerExternalId != null).OrderBy(o => o.OrderedAt)
             .Select(o => new { o.Channel, o.ExternalId, o.BuyerNickname, o.OrderedAt }).ToListAsync(cancellationToken);
         if (orders.Count == 0)
         {
@@ -49,7 +50,7 @@ public sealed class MarketplacesPersonalDataProvider(IMarketplacesDb db) : IPers
             return null;
         }
 
-        var query = db.ChannelOrders.Where(o => o.BuyerPartyId == partyId && o.BuyerNickname != null);
+        var query = db.ChannelOrders.Where(o => o.BuyerPartyId == partyId && o.BuyerAnonymizedAt == null && (o.BuyerNickname != null || o.BuyerExternalId != null));
         var orders = await (apply ? query : query.AsNoTracking()).ToListAsync(cancellationToken);
         if (orders.Count == 0)
         {
@@ -67,6 +68,6 @@ public sealed class MarketplacesPersonalDataProvider(IMarketplacesDb db) : IPers
             await db.SaveChangesAsync(cancellationToken);
         }
 
-        return new PersonalDataPlanBuilder(Module, Title).Fields(decision, "Apelido do comprador nos pedidos dos canais", "marketplaces.channel_orders", orders.Count).Build();
+        return new PersonalDataPlanBuilder(Module, Title).Fields(decision, "Id e apelido do comprador nos pedidos dos canais", "marketplaces.channel_orders", orders.Count).Build();
     }
 }

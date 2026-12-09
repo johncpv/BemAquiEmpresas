@@ -14,7 +14,7 @@ import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { accountTitle } from './channels'
 import {
-  canRetry, channelStatusLabel, EMPTY_ACTION, EMPTY_ORDERS, FETCH_ORDER, IMPORT_FILTERS, importLook, ORDER_DICAS, ORDERS_ERROR, ORDERS_TITLE, PAGE_SIZE, PAID_IN_CHANNEL, RETRY,
+  CANCEL_SALES_ORDER, CANCELLED_IN_CHANNEL, channelStatusLabel, EMPTY_ACTION, EMPTY_ORDERS, FETCH_ORDER, IMPORT_FILTERS, importLook, ORDER_DICAS, ORDERS_ERROR, ORDERS_TITLE, PAGE_SIZE, PAID_IN_CHANNEL, RETRY,
 } from './orders'
 
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-60'
@@ -140,13 +140,13 @@ function FetchOrder({ accountId, onDone }: { accountId: string; onDone: () => Pr
 }
 
 function ImportChip({ order }: { order: ChannelOrderListItem }) {
-  const look = importLook(order.importState, order.reasons)
+  const look = importLook(order.importState, order.reasons, order.pendingKinds)
   return <StatusChip tone={look.tone}><look.Icon aria-hidden="true" className="size-4" />{look.label}</StatusChip>
 }
 
 function RetryButton({ order, onDone }: { order: ChannelOrderListItem; onDone: () => Promise<void> }) {
   const [busy, setBusy] = useState(false)
-  if (!canRetry(order.importState)) return null
+  if (!order.canRetry) return null
   const retry = async () => {
     setBusy(true)
     try {
@@ -164,7 +164,9 @@ function RetryButton({ order, onDone }: { order: ChannelOrderListItem; onDone: (
 
 function SalesOrderLink({ order }: { order: ChannelOrderListItem }) {
   if (!order.salesOrderId) return null
-  return <Link to="/app/loja/pedidos/$id" params={{ id: order.salesOrderId }} className="text-sm font-semibold text-primary">Abrir o pedido</Link>
+  // Revisão M2: cancelado no canal depois de importado; o sistema não cancela sozinho (mexe no estoque), leva a pessoa ao pedido de venda.
+  const cancel = order.pendingKinds.includes(CANCELLED_IN_CHANNEL)
+  return <Link to="/app/loja/pedidos/$id" params={{ id: order.salesOrderId }} className="text-sm font-semibold text-primary">{cancel ? CANCEL_SALES_ORDER : 'Abrir o pedido'}</Link>
 }
 
 function OrdersTable({ items, canEdit, onDone }: { items: ChannelOrderListItem[]; canEdit: boolean; onDone: () => Promise<void> }) {

@@ -234,6 +234,7 @@ internal sealed class ChannelOrderConfiguration : IEntityTypeConfiguration<Chann
         b.Property(e => e.CartId).HasMaxLength(ChannelOrder.CartIdMax);
         b.Property(e => e.ItemsTotal).HasPrecision(18, 2);
         b.Property(e => e.ShippingAmount).HasPrecision(18, 2);
+        b.Property(e => e.OrderDiscount).HasPrecision(18, 2);
         b.Property(e => e.Total).HasPrecision(18, 2);
         b.Property(e => e.RawHash).HasMaxLength(64);
         b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);

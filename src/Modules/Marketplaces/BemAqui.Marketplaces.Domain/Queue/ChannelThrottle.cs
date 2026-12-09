@@ -101,6 +101,9 @@ public static class HealthKinds
     /// <summary>O canal devolveu um pedido que não passou no saneamento (MKT-00j1 CA 19): nada foi gravado. Referência: o número no canal.</summary>
     public const string OrderRejected = "order_rejected";
 
+    /// <summary>Pedido que já é pedido de venda foi cancelado ou devolvido no canal (revisão M2): crítico, a pessoa cancela o pedido de venda. Referência: o número no canal.</summary>
+    public const string OrderCancelledInChannel = "order_cancelled_in_channel";
+
     /// <summary>Pedido vendido sem saldo (produzido pela MKT-00j2). A referência é o número do pedido no canal. Evento urgente: também sai por e-mail (U-13).</summary>
     public const string SoldWithoutStock = "sold_without_stock";
 

@@ -13,6 +13,8 @@ export const NEXT_STEP = 'Ver os pedidos do canal'
 export const FETCH_ORDER = 'Buscar pedido'
 export const RETRY = 'Tentar de novo'
 export const PAID_IN_CHANNEL = 'Pago no canal'
+export const CANCEL_SALES_ORDER = 'Cancelar o pedido de venda'
+export const CANCELLED_IN_CHANNEL = 'CancelledInChannel'
 
 export const ORDER_DICAS = {
   importar: 'Ligada, cada pedido pago no canal vira um pedido de venda aqui e segura o estoque. Os pedidos criados antes de ligar ficam só para consulta, para o estoque não ser baixado duas vezes.',
@@ -27,7 +29,9 @@ export function importFailed(number: string): string {
 interface Look { tone: StatusTone; label: string; Icon: LucideIcon }
 
 /** Situação da importação, sempre com ícone e texto (nunca só cor). "Só no espelho" leva o primeiro motivo. */
-export function importLook(state: string, reasons: readonly string[]): Look {
+export function importLook(state: string, reasons: readonly string[], pendingKinds: readonly string[] = []): Look {
+  // Revisão M2: importado e depois cancelado no canal; a pessoa cancela o pedido de venda (o sistema não cancela sozinho).
+  if (state === 'Imported' && pendingKinds.includes(CANCELLED_IN_CHANNEL)) return { tone: 'crit', label: 'Importado, cancelado no canal', Icon: CircleAlert }
   switch (state) {
     case 'Imported': return { tone: 'ok', label: 'Importado', Icon: CircleCheck }
     case 'MirrorOnly': return { tone: 'warn', label: `Só no espelho: ${reasons[0] ?? 'pendência'}`, Icon: Layers }
@@ -61,9 +65,5 @@ export const IMPORT_FILTERS: { value: string; label: string }[] = [
   { value: 'Failed', label: 'Não foi possível importar' },
 ]
 
-/** "Tentar de novo" só faz sentido para o que não virou pedido de venda por motivo que pode mudar. */
-export function canRetry(state: string): boolean {
-  return state === 'Failed' || state === 'MirrorOnly'
-}
 
 export const PAGE_SIZE = 20

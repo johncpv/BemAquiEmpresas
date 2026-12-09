@@ -11,7 +11,7 @@ import { renderWithRouter } from '@/test-utils'
 import { ThemeProvider } from '@/theme/ThemeProvider'
 import { ImportOrdersSwitch } from './ChannelAccountPage'
 import { ChannelOrdersPage } from './ChannelOrdersPage'
-import { canRetry, EMPTY_ACTION, EMPTY_ORDERS, importLook, NEXT_STEP, ORDERS_ERROR, TURN_ON_EFFECT } from './orders'
+import { CANCEL_SALES_ORDER, EMPTY_ACTION, EMPTY_ORDERS, importLook, NEXT_STEP, ORDERS_ERROR, TURN_ON_EFFECT } from './orders'
 
 vi.mock('@/api/generated/bemaqui', async (original) => ({
   ...(await original<typeof import('@/api/generated/bemaqui')>()),
@@ -43,7 +43,7 @@ const query = (data: unknown, over: Record<string, unknown> = {}) => ({ isPendin
 const account = { id: 'acc-1', channel: 'test', channelName: 'Canal Teste', name: 'Loja Teste', status: 'Connected', channelReleased: true, connectedAt: '2026-12-01T12:00:00Z' }
 const order = (over: Partial<ChannelOrderListItem> = {}): ChannelOrderListItem => ({
   id: 'o-1', accountId: 'acc-1', accountName: 'Loja Teste', channel: 'test', channelName: 'Canal Teste', externalId: '2000001', status: 'Paid', paidInChannel: true, total: 150,
-  orderedAt: '2026-12-08T12:00:00Z', importState: 'Imported', reasons: [], salesOrderId: 'so-1', buyer: 'CO***', ...over,
+  orderedAt: '2026-12-08T12:00:00Z', importState: 'Imported', reasons: [], salesOrderId: 'so-1', buyer: 'CO***', pendingKinds: [], salesOrderPaid: true, canRetry: false, ...over,
 })
 const page = (items: ChannelOrderListItem[]) => ({ items, page: 1, pageSize: 20, total: items.length })
 
@@ -69,15 +69,12 @@ describe('situação da importação (CA 20)', () => {
     expect(importLook('MirrorOnly', ['Anúncio sem vínculo']).label).toBe('Só no espelho: Anúncio sem vínculo')
     expect(importLook('BeforeImport', []).label).toBe('Anterior à importação')
     expect(importLook('Failed', []).label).toBe('Não foi possível importar')
-    expect(canRetry('Failed')).toBe(true)
-    expect(canRetry('Imported')).toBe(false)
-    expect(canRetry('BeforeImport')).toBe(false)
   })
 })
 
 describe('Pedidos do canal (CA 14 e 20)', () => {
   it('mostra o pedido com "Pago no canal", a situação e "Tentar de novo" só no que não virou pedido', async () => {
-    vi.mocked(api.useListChannelOrders).mockReturnValue(query(page([order(), order({ id: 'o-2', externalId: '2000002', importState: 'MirrorOnly', reasons: ['Anúncio sem vínculo'], salesOrderId: null })])))
+    vi.mocked(api.useListChannelOrders).mockReturnValue(query(page([order(), order({ id: 'o-2', externalId: '2000002', importState: 'MirrorOnly', reasons: ['Anúncio sem vínculo'], salesOrderId: null, canRetry: true })])))
     vi.mocked(api.retryChannelOrder).mockResolvedValue(undefined as never)
     await renderPage(() => <ChannelOrdersPage />)
     expect(screen.getByText('2000001')).not.toBeNull()
@@ -100,8 +97,19 @@ describe('Pedidos do canal (CA 14 e 20)', () => {
     await waitFor(() => expect(api.fetchChannelOrder).toHaveBeenCalledWith('acc-1', { number: '2000009' }))
   })
 
+  it('importado e cancelado no canal leva a "Cancelar o pedido de venda"; pago no canal e não marcado pago pode tentar de novo', async () => {
+    vi.mocked(api.useListChannelOrders).mockReturnValue(query(page([
+      order({ status: 'Cancelled', paidInChannel: false, salesOrderPaid: false, pendingKinds: ['CancelledInChannel'] }),
+      order({ id: 'o-3', externalId: '2000003', salesOrderPaid: false, canRetry: true }),
+    ])))
+    await renderPage(() => <ChannelOrdersPage />)
+    expect(within(screen.getByRole('table')).getByText('Importado, cancelado no canal')).not.toBeNull()
+    expect(screen.getByRole('link', { name: CANCEL_SALES_ORDER })).not.toBeNull()
+    expect(screen.getAllByRole('button', { name: 'Tentar de novo' }).length).toBe(1)
+  })
+
   it('sem permissão de editar, não mostra "Buscar pedido" nem "Tentar de novo"', async () => {
-    vi.mocked(api.useListChannelOrders).mockReturnValue(query(page([order({ importState: 'Failed', salesOrderId: null })])))
+    vi.mocked(api.useListChannelOrders).mockReturnValue(query(page([order({ importState: 'Failed', salesOrderId: null, canRetry: true })])))
     await renderPage(() => <ChannelOrdersPage />, navigationOf(['view']))
     expect(screen.queryByRole('button', { name: 'Buscar pedido' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull()

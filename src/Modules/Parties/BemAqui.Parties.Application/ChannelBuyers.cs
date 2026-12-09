@@ -8,7 +8,8 @@ namespace BemAqui.Parties.Application;
 
 /// <summary>
 /// <see cref="IChannelBuyers"/> (MKT-00j1): terceiro PF sem documento, e-mail, telefone ou endereço, com o rótulo "Comprador do canal". Duas importações ao mesmo
-/// tempo do mesmo comprador deixam um cadastro (índice único parcial; a segunda relê o que a primeira gravou).
+/// tempo do mesmo comprador deixam um cadastro (índice único parcial; a segunda relê o que a primeira gravou). Só o cadastro ativo, não excluído e não anonimizado,
+/// com o papel Cliente, é reaproveitado (revisão A1): o outro solta o vínculo e nasce um provisório novo, para o pedido do canal nunca travar por causa do cadastro.
 /// </summary>
 public sealed class ChannelBuyers(IPartiesDb db, TimeProvider clock) : IChannelBuyers
 {
@@ -21,10 +22,11 @@ public sealed class ChannelBuyers(IPartiesDb db, TimeProvider clock) : IChannelB
             return Error.Validation(Error.Codes.Validation, "Comprador do canal inválido.");
         }
 
-        var existing = await FindAsync(channel, buyerExternalId, cancellationToken);
-        if (existing is not null)
+        var existing = await db.Parties.IgnoreQueryFilters().Include(p => p.Roles)
+            .FirstOrDefaultAsync(p => p.OriginChannel == channel && p.OriginExternalId == buyerExternalId, cancellationToken);
+        if (existing is not null && Usable(existing))
         {
-            return existing.Value;
+            return existing.Id;
         }
 
         var party = new Party
@@ -33,10 +35,12 @@ public sealed class ChannelBuyers(IPartiesDb db, TimeProvider clock) : IChannelB
             LegalName = ChannelBuyerLabels.LegalName,
             CreatedAt = clock.GetUtcNow(),
             Origin = ChannelBuyerLabels.Origin,
-            OriginChannel = channel,
-            OriginExternalId = buyerExternalId,
         };
+        party.SetOrigin(channel, buyerExternalId);
         party.Roles.Add(new PartyRole { PartyId = party.Id, Role = PartyRoleKind.Customer });
+
+        // O cadastro antigo (inativo, excluído, anonimizado ou sem o papel Cliente) fica como está; só deixa de ser o comprador do canal.
+        existing?.ReleaseOrigin();
         db.Parties.Add(party);
         try
         {
@@ -51,14 +55,17 @@ public sealed class ChannelBuyers(IPartiesDb db, TimeProvider clock) : IChannelB
                 db.PartyRoles.Entry(role).State = EntityState.Detached;
             }
 
-            var winner = await FindAsync(channel, buyerExternalId, cancellationToken);
-            return winner is { } id ? id : Error.Conflict("channel_buyer_conflict", "Não foi possível gravar o comprador do canal.");
+            if (existing is not null)
+            {
+                await db.Parties.Entry(existing).ReloadAsync(cancellationToken);
+            }
+
+            var winner = await db.Parties.IgnoreQueryFilters().AsNoTracking().Include(p => p.Roles)
+                .FirstOrDefaultAsync(p => p.OriginChannel == channel && p.OriginExternalId == buyerExternalId, cancellationToken);
+            return winner is not null && Usable(winner) ? winner.Id : Error.Conflict("channel_buyer_conflict", "Não foi possível gravar o comprador do canal.");
         }
     }
 
-    private async Task<Guid?> FindAsync(string channel, string buyerExternalId, CancellationToken cancellationToken) =>
-        await db.Parties.IgnoreQueryFilters().AsNoTracking()
-            .Where(p => p.OriginChannel == channel && p.OriginExternalId == buyerExternalId)
-            .Select(p => (Guid?)p.Id)
-            .FirstOrDefaultAsync(cancellationToken);
+    private static bool Usable(Party party) =>
+        party.IsActive && !party.IsDeleted && party.AnonymizedAt is null && party.Roles.Any(r => r.Role == PartyRoleKind.Customer);
 }

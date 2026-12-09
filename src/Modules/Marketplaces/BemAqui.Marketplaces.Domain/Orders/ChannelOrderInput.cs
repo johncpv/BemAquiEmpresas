@@ -25,7 +25,12 @@ public sealed record ChannelOrderRaw(
     string? CartId,
     IReadOnlyList<string>? CartMembers,
     string? ShipmentMode,
-    string? ShipmentStatus);
+    string? ShipmentStatus)
+{
+    /// <summary>Sem o comprador (id e apelido são dado pessoal): o objeto pode ir para log sem vazar.</summary>
+    public override string ToString() =>
+        $"ChannelOrderRaw {{ ExternalId = {ExternalId}, Status = {Status}, Total = {Total.ToString(System.Globalization.CultureInfo.InvariantCulture)}, Lines = {Lines?.Count ?? 0} }}";
+}
 
 /// <summary>Por que o pedido relido foi recusado (código e texto seguro, sem nada do canal).</summary>
 public sealed record ChannelOrderRejection(string Code, string Message);
@@ -40,7 +45,10 @@ public static partial class ChannelOrderInput
     public const int MaxLines = 200;
     public const int MaxCartMembers = 50;
     public const decimal MaxAmount = 99_999_999.99m;
-    public const decimal MaxQuantity = 99_999m;
+    public const decimal MaxQuantity = 999_999m;
+
+    /// <summary>Mesmo teto do Vendas para preço unitário e frete (revisão M4).</summary>
+    public const decimal MaxUnitPrice = 9_999_999.99m;
 
     public static (ChannelOrderSnapshot? Snapshot, ChannelOrderRejection? Rejection) Sanitize(ChannelOrderRaw raw, string expectedId)
     {
@@ -60,7 +68,7 @@ public static partial class ChannelOrderInput
             return Reject("order_lines", "Pedido sem linhas ou com mais de 200 linhas: não importado.");
         }
 
-        if (!IsMoney(raw.ShippingAmount) || !IsMoney(raw.Total))
+        if (!IsMoney(raw.ShippingAmount) || raw.ShippingAmount > MaxUnitPrice || !IsMoney(raw.Total))
         {
             return Reject("order_amount", "Pedido com valor negativo ou inválido: não importado.");
         }
@@ -78,7 +86,7 @@ public static partial class ChannelOrderInput
                 return Reject("order_line_quantity", "Linha do pedido com quantidade inválida: não importado.");
             }
 
-            if (!IsMoney(line.UnitPrice) || !IsMoney(line.LineTotal))
+            if (!IsMoney(line.UnitPrice) || line.UnitPrice > MaxUnitPrice || !IsMoney(line.LineTotal))
             {
                 return Reject("order_amount", "Pedido com valor negativo ou inválido: não importado.");
             }
@@ -86,19 +94,29 @@ public static partial class ChannelOrderInput
             clean.Add(new ChannelOrderLineSnapshot(line.ListingId!, line.VariationId, Text(line.Title, ChannelOrderLine.TitleMax), line.Quantity, line.UnitPrice, line.LineTotal));
         }
 
+        // Revisão M5: o cupom do canal é desconto do pedido (itens + frete − total), aceito quando cabe nos itens; total acima da soma não fecha.
         var itemsTotal = clean.Sum(l => l.LineTotal);
-        if (itemsTotal + raw.ShippingAmount != raw.Total)
+        var discount = itemsTotal + raw.ShippingAmount - raw.Total;
+        if (discount < 0 || discount > itemsTotal)
         {
             return Reject("order_total_mismatch", "A soma das linhas e do frete não fecha com o total do pedido: não importado.");
         }
 
+        // Revisão M4: o Vendas não aceita pedido pago fora com total zero (tudo em desconto ou brinde); recusado aqui, com o motivo no espelho.
+        if (itemsTotal - discount <= 0)
+        {
+            return Reject("order_total_zero", "Pedido com total zero (brinde ou desconto do valor inteiro): não importado.");
+        }
+
+        // Revisão M7: sem o id do comprador, o apelido não é gravado (não haveria como achá-lo para exportar ou anonimizar).
+        var buyerId = ChannelValues.IsExternalId(raw.BuyerExternalId) ? raw.BuyerExternalId : null;
         var members = (raw.CartMembers ?? []).Where(m => ChannelValues.IsExternalId(m) && m != raw.ExternalId).Distinct(StringComparer.Ordinal).Take(MaxCartMembers).ToList();
         var snapshot = new ChannelOrderSnapshot(
             raw.ExternalId!,
             raw.Status,
             raw.Fulfillment,
-            ChannelValues.IsExternalId(raw.BuyerExternalId) ? raw.BuyerExternalId : null,
-            Text(raw.BuyerNickname, ChannelOrder.NicknameMax),
+            buyerId,
+            buyerId is null ? null : Text(raw.BuyerNickname, ChannelOrder.NicknameMax),
             itemsTotal,
             raw.ShippingAmount,
             raw.Total,
@@ -109,7 +127,8 @@ public static partial class ChannelOrderInput
             members,
             ChannelValues.IsExternalId(raw.ShipmentMode) ? raw.ShipmentMode : null,
             ChannelValues.IsExternalId(raw.ShipmentStatus) ? raw.ShipmentStatus : null,
-            clean);
+            clean,
+            discount);
         return (snapshot, null);
     }
 

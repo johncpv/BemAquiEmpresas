@@ -86,4 +86,34 @@ public class ChannelOrderRulesTests
         ChannelOrderService.MaskNickname(null).Should().BeNull();
         new ChannelBuyerData("B1", "APE", "Nome Completo", "52998224725", "Rua X").ToString().Should().NotContainAny("Nome Completo", "52998224725", "Rua X", "APE");
     }
+
+    [Fact]
+    public void Cupom_ate_o_valor_dos_itens_vira_desconto_e_total_zero_e_recusado()
+    {
+        var (coupon, rejected) = ChannelOrderInput.Sanitize(Raw(shipping: 10m, total: 90m), "123");
+        rejected.Should().BeNull();
+        coupon!.OrderDiscount.Should().Be(20m, "itens 100 + frete 10 − total 90");
+
+        ChannelOrderInput.Sanitize(Raw(total: 0m), "123").Rejection!.Code.Should().Be("order_total_zero");
+        ChannelOrderInput.Sanitize(Raw(lines: [new ChannelOrderRawLine("L1", null, null, 1m, 0m, 0m)]), "123").Rejection!.Code.Should().Be("order_total_zero");
+        ChannelOrderInput.Sanitize(Raw(shipping: 10m, total: 5m), "123").Rejection!.Code.Should().Be("order_total_mismatch", "o desconto passa do valor dos itens");
+        ChannelOrderInput.Sanitize(Raw(shipping: 10_000_000m), "123").Rejection.Should().NotBeNull("frete acima do teto do Vendas");
+        ChannelOrderInput.Sanitize(Raw(lines: [new ChannelOrderRawLine("L1", null, null, 1_000_000m, 1m, 1_000_000m)]), "123").Rejection.Should().NotBeNull("quantidade acima do teto do Vendas");
+    }
+
+    [Fact]
+    public void Texto_do_retrato_e_da_resposta_nao_leva_o_comprador()
+    {
+        var raw = Raw(nickname: "APELIDOX");
+        raw.ToString().Should().NotContainAny("APELIDOX", "B1");
+        ChannelOrderInput.Sanitize(raw, "123").Snapshot!.ToString().Should().NotContainAny("APELIDOX", "B1");
+    }
+
+    [Theory]
+    [InlineData(null, 0, null)]
+    [InlineData("abc", 0, "abc")]
+    [InlineData("3|abc", 3, "abc")]
+    [InlineData("x|abc", 0, "x|abc")]
+    public void Posicao_da_varredura_guarda_as_paginas_lidas(string? stored, int pages, string? position) =>
+        OrdersSweepExecutor.ReadRun(stored).Should().Be((pages, position));
 }

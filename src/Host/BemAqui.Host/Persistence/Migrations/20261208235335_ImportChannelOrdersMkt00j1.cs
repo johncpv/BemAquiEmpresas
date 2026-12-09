@@ -49,6 +49,7 @@ namespace BemAqui.Host.Persistence.Migrations
                     buyer_external_id = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: true),
                     buyer_nickname = table.Column<string>(type: "character varying(80)", maxLength: 80, nullable: true),
                     buyer_anonymized_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    order_discount = table.Column<decimal>(type: "numeric(18,2)", precision: 18, scale: 2, nullable: false),
                     buyer_party_id = table.Column<Guid>(type: "uuid", nullable: true),
                     items_total = table.Column<decimal>(type: "numeric(18,2)", precision: 18, scale: 2, nullable: false),
                     shipping_amount = table.Column<decimal>(type: "numeric(18,2)", precision: 18, scale: 2, nullable: false),

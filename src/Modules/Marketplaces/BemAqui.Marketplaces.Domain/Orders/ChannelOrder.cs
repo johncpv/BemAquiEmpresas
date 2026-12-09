@@ -58,11 +58,16 @@ public sealed record ChannelOrderSnapshot(
     IReadOnlyList<string> CartMembers,
     string? ShipmentMode,
     string? ShipmentStatus,
-    IReadOnlyList<ChannelOrderLineSnapshot> Lines)
+    IReadOnlyList<ChannelOrderLineSnapshot> Lines,
+    decimal OrderDiscount = 0m)
 {
     public bool IsPaid => Status is not (ChannelOrderStatus.PendingPayment or ChannelOrderStatus.Cancelled);
 
     public bool IsCart => CartId is not null || CartMembers.Count > 0;
+
+    /// <summary>Sem o comprador (id e apelido são dado pessoal): o objeto pode ir para log sem vazar.</summary>
+    public override string ToString() =>
+        $"ChannelOrderSnapshot {{ ExternalId = {ExternalId}, Status = {Status}, Total = {Total.ToString(CultureInfo.InvariantCulture)}, Lines = {Lines.Count} }}";
 
     /// <summary>Hash do que foi lido (ordem fixa, cultura invariante): igual ao gravado = nada mudou, a execução para sem efeito (CA 7).</summary>
     public string Hash()
@@ -84,6 +89,7 @@ public sealed record ChannelOrderSnapshot(
         Add(string.Join(',', CartMembers));
         Add(ShipmentMode);
         Add(ShipmentStatus);
+        Add(OrderDiscount);
         foreach (var line in Lines)
         {
             Add(line.ListingExternalId);
@@ -122,19 +128,25 @@ public sealed class ChannelOrder : Entity, IAuditable, IConcurrencyVersioned
 
     public ChannelOrderFulfillment Fulfillment { get; private set; }
 
+    /// <summary>Id do comprador no canal: identifica a pessoa no canal, então é dado pessoal (anonimizado junto com o apelido).</summary>
+    [PersonalData]
     public string? BuyerExternalId { get; private set; }
 
     [PersonalData]
     public string? BuyerNickname { get; private set; }
 
-    /// <summary>Apelido anonimizado a pedido do titular (LGPD): a reconsulta não o grava de novo.</summary>
+    /// <summary>Comprador anonimizado a pedido do titular (LGPD): a reconsulta não grava de novo o id nem o apelido.</summary>
     public DateTimeOffset? BuyerAnonymizedAt { get; private set; }
 
     public void AnonymizeBuyer(string marker, DateTimeOffset? at = null)
     {
         BuyerNickname = marker.Length > NicknameMax ? marker[..NicknameMax] : marker;
+        BuyerExternalId = null;
         BuyerAnonymizedAt ??= at ?? DateTimeOffset.UtcNow;
     }
+
+    /// <summary>Desconto do pedido no canal (cupom): itens + frete − total. Vai ao Vendas como desconto do pedido.</summary>
+    public decimal OrderDiscount { get; private set; }
 
     /// <summary>Comprador provisório (terceiro sem dado pessoal) usado no pedido de venda.</summary>
     public Guid? BuyerPartyId { get; private set; }
@@ -193,6 +205,29 @@ public sealed class ChannelOrder : Entity, IAuditable, IConcurrencyVersioned
         return order;
     }
 
+    /// <summary>
+    /// Espelho mínimo do pedido que o saneamento recusou (revisão M5: nenhum pedido some): só número, situação e total, sem linhas e sem comprador, com a
+    /// pendência "Recusado: {motivo}". A releitura que passar no saneamento preenche o resto.
+    /// </summary>
+    public static ChannelOrder CreateRejected(Guid accountId, string channel, string externalId, ChannelOrderStatus status, decimal total, DateTimeOffset orderedAt,
+        DateTimeOffset now) =>
+        new()
+        {
+            AccountId = accountId, Channel = channel, ExternalId = externalId, Status = status, Total = total, OrderedAt = orderedAt, FirstFetchedAt = now,
+            LastFetchedAt = now, ImportState = ChannelOrderImportState.MirrorOnly,
+        };
+
+    /// <summary>A releitura foi recusada no saneamento: o espelho que ainda não virou pedido de venda fica só no espelho (a pendência diz o motivo).</summary>
+    public void MarkInputRejected(DateTimeOffset now)
+    {
+        LastFetchedAt = now;
+        RawHash = string.Empty;
+        if (ImportState is ChannelOrderImportState.Pending or ChannelOrderImportState.Failed)
+        {
+            ImportState = ChannelOrderImportState.MirrorOnly;
+        }
+    }
+
     /// <summary>Aplica o que foi relido. <c>false</c> = mesmo hash: nada mudou e nada é gravado (CA 7).</summary>
     public bool Apply(ChannelOrderSnapshot snapshot, DateTimeOffset now)
     {
@@ -210,10 +245,11 @@ public sealed class ChannelOrder : Entity, IAuditable, IConcurrencyVersioned
     {
         Status = snapshot.Status;
         Fulfillment = snapshot.Fulfillment;
-        BuyerExternalId = snapshot.BuyerExternalId;
+        BuyerExternalId = BuyerAnonymizedAt is null ? snapshot.BuyerExternalId : BuyerExternalId;
         BuyerNickname = BuyerAnonymizedAt is null ? snapshot.BuyerNickname : BuyerNickname;
         ItemsTotal = snapshot.ItemsTotal;
         ShippingAmount = snapshot.ShippingAmount;
+        OrderDiscount = snapshot.OrderDiscount;
         Total = snapshot.Total;
         OrderedAt = snapshot.OrderedAt;
         PaidAt = snapshot.PaidAt;
@@ -470,15 +506,24 @@ public static class ChannelOrderPendingKinds
     /// <summary>A chave externa passaria de 80 caracteres: erro do conector, nunca cortada (CA 8).</summary>
     public const string ExternalKeyTooLong = "ExternalKeyTooLong";
 
+    /// <summary>O pedido relido não passou no saneamento (revisão M5): fica um espelho mínimo com "Recusado: {motivo}". O detalhe é o motivo, sem nada do canal.</summary>
+    public const string InputRejected = "InputRejected";
+
+    /// <summary>O Vendas recusou o pedido por validação (revisão A1/M4): estado final, sem nova tentativa, com o motivo do Vendas no detalhe.</summary>
+    public const string SalesRejected = "SalesRejected";
+
+    /// <summary>O pedido de venda já existia com outros valores (revisão B3): ele nunca é editado; a diferença fica para a pessoa conferir.</summary>
+    public const string SalesDiverged = "SalesDiverged";
+
     private static readonly HashSet<string> Known = new(StringComparer.Ordinal)
     {
-        AwaitingLink, Cart, ChannelFulfillment, SoldWithoutStock, SoldBelowMinimum, CancelledInChannel, ExternalKeyTooLong,
+        AwaitingLink, Cart, ChannelFulfillment, SoldWithoutStock, SoldBelowMinimum, CancelledInChannel, ExternalKeyTooLong, InputRejected, SalesRejected, SalesDiverged,
     };
 
     /// <summary>Pendências que seguram o pedido no espelho (não viram pedido de venda nesta história).</summary>
     public static readonly IReadOnlySet<string> MirrorOnly = new HashSet<string>(StringComparer.Ordinal)
     {
-        AwaitingLink, Cart, ChannelFulfillment, CancelledInChannel, ExternalKeyTooLong,
+        AwaitingLink, Cart, ChannelFulfillment, CancelledInChannel, ExternalKeyTooLong, InputRejected, SalesRejected,
     };
 
     public static bool IsKnown(string? kind) => kind is not null && Known.Contains(kind);
@@ -493,7 +538,18 @@ public static class ChannelOrderPendingKinds
         SoldBelowMinimum => "vendido abaixo do mínimo",
         CancelledInChannel => "cancelado no canal",
         ExternalKeyTooLong => "número do pedido fora do padrão",
+        InputRejected => "recusado",
+        SalesRejected => "recusado pelo pedido de venda",
+        SalesDiverged => "diferente do pedido de venda",
         _ => "pendência",
+    };
+
+    /// <summary>Motivo com o detalhe, quando o tipo é uma recusa ("Recusado: {motivo}").</summary>
+    public static string Describe(string kind, string? detail) => kind switch
+    {
+        InputRejected when !string.IsNullOrWhiteSpace(detail) => "Recusado: " + detail,
+        SalesRejected when !string.IsNullOrWhiteSpace(detail) => "Recusado pelo pedido de venda: " + detail,
+        _ => Describe(kind),
     };
 }
 
@@ -552,4 +608,7 @@ public static class OrderSyncKinds
     public const int PageMax = 100;
 
     public const int CursorMax = 400;
+
+    /// <summary>Teto de páginas numa corrida da varredura (revisão B2): passou, a corrida para e a próxima varredura continua da posição guardada.</summary>
+    public const int MaxPagesPerRun = 50;
 }

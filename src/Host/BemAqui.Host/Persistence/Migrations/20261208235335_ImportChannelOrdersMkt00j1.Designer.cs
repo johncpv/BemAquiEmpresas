@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BemAqui.Host.Persistence.Migrations
 {
     [DbContext(typeof(TenantDbContext))]
-    [Migration("20261208203515_ImportChannelOrdersMkt00j1")]
+    [Migration("20261208235335_ImportChannelOrdersMkt00j1")]
     partial class ImportChannelOrdersMkt00j1
     {
         /// <inheritdoc />
@@ -21403,6 +21403,11 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<DateTimeOffset>("LastFetchedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_fetched_at");
+
+                    b.Property<decimal>("OrderDiscount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("order_discount");
 
                     b.Property<DateTimeOffset>("OrderedAt")
                         .HasColumnType("timestamp with time zone")

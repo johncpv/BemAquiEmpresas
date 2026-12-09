@@ -53,9 +53,12 @@ public sealed class FetchOrderExecutor(ChannelOrderImporter importer, IMarketpla
             return SyncExecution.Fail(ConnectorError.NotFound());
         }
 
-        var (snapshot, rejection) = ChannelOrderInput.Sanitize(ToRaw(data), context.Key);
+        var raw = ToRaw(data);
+        var (snapshot, rejection) = ChannelOrderInput.Sanitize(raw, context.Key);
         if (rejection is not null)
         {
+            // Revisão M5: o pedido não some; fica o espelho mínimo com "Recusado: {motivo}".
+            await importer.RejectInputAsync(account, context.Key, raw, rejection, cancellationToken);
             await health.RecordAsync(account.Id, HealthKinds.OrderRejected, context.Key, HealthSeverity.Warning, rejection.Message, cancellationToken);
             return SyncExecution.Ok;
         }
@@ -78,13 +81,15 @@ public sealed class FetchOrderExecutor(ChannelOrderImporter importer, IMarketpla
         }
 
         var order = await db.ChannelOrders.FirstOrDefaultAsync(o => o.AccountId == accountId && o.ExternalId == key, cancellationToken);
+        // Revisão B4: o pedido que já é pedido de venda e falhou ao marcar pago tem outro texto (ele foi importado).
+        var message = order?.ImportState == ChannelOrderImportState.Imported ? ChannelOrderMessages.MarkPaidFailed(key) : ChannelOrderMessages.ImportFailed(key);
         if (order is not null)
         {
             order.MarkFailed();
             await db.SaveChangesAsync(cancellationToken);
         }
 
-        await health.RecordAsync(accountId, HealthKinds.OrderImportFailed, key, HealthSeverity.Critical, ChannelOrderMessages.ImportFailed(key), cancellationToken);
+        await health.RecordAsync(accountId, HealthKinds.OrderImportFailed, key, HealthSeverity.Critical, message, cancellationToken);
     }
 
     /// <summary>Tradução para o tipo do domínio: do comprador só seguem o id e o apelido; nome, documento e endereço ficam aqui e são descartados (CA 18).</summary>
@@ -111,6 +116,12 @@ public sealed class FetchOrderExecutor(ChannelOrderImporter importer, IMarketpla
 public static class ChannelOrderMessages
 {
     public static string ImportFailed(string number) => "Não foi possível importar o pedido " + number;
+
+    public static string MarkPaidFailed(string number) => "Não foi possível marcar como pago o pedido de venda do pedido " + number;
+
+    public static string SalesRejected(string number, string reason) => "Pedido " + number + " recusado pelo pedido de venda: " + reason;
+
+    public static string CancelledInChannel(string number) => "Pedido " + number + " cancelado no canal: cancele o pedido de venda";
 }
 
 internal static class ChannelOrderAccounts

@@ -13,7 +13,8 @@ namespace BemAqui.Marketplaces.Application.Orders;
 /// <summary>Linha da lista "Pedidos do canal" (MKT-00j1 CA 14 e 20): o que veio do canal e a situação da importação. Comprador sempre mascarado (CA 18).</summary>
 public sealed record ChannelOrderListItem(
     Guid Id, Guid AccountId, string AccountName, string Channel, string ChannelName, string ExternalId, string Status, bool PaidInChannel, decimal Total,
-    DateTimeOffset OrderedAt, string ImportState, IReadOnlyList<string> Reasons, Guid? SalesOrderId, string? Buyer);
+    DateTimeOffset OrderedAt, string ImportState, IReadOnlyList<string> Reasons, Guid? SalesOrderId, string? Buyer, IReadOnlyList<string> PendingKinds, bool SalesOrderPaid,
+    bool CanRetry);
 
 public sealed record ChannelOrderLineView(int LineNumber, string ListingExternalId, string? VariationExternalId, string? Title, decimal Quantity, decimal UnitPrice,
     decimal LineTotal, Guid? ProductId, int? UnitsPerSale);
@@ -69,7 +70,7 @@ public sealed class ChannelOrderService(IMarketplacesDb db, ConnectorResolver co
         var names = await AccountNamesAsync(orders.Select(o => o.AccountId), cancellationToken);
         var items = orders.Select(o => new ChannelOrderListItem(
             o.Id, o.AccountId, names.GetValueOrDefault(o.AccountId, "Conta"), o.Channel, connectors.NameOf(o.Channel), o.ExternalId, o.Status.ToString(), o.IsPaid, o.Total,
-            o.OrderedAt, o.ImportState.ToString(), Reasons(o), o.SalesOrderId, MaskNickname(o.BuyerNickname))).ToList();
+            o.OrderedAt, o.ImportState.ToString(), Reasons(o), o.SalesOrderId, MaskNickname(o.BuyerNickname), o.OpenPendingKinds(), o.SalesOrderPaid, CanRetry(o))).ToList();
         return new PagedList<ChannelOrderListItem>(items, request.Page, request.PageSize, total);
     }
 
@@ -82,7 +83,12 @@ public sealed class ChannelOrderService(IMarketplacesDb db, ConnectorResolver co
     /// <summary>A aba do canal no pedido de venda (Resumo): o espelho que gerou o pedido; pedido de venda sem espelho responde 404.</summary>
     public async Task<Result<ChannelOrderDetail>> GetBySalesOrderAsync(Guid salesOrderId, CancellationToken cancellationToken = default)
     {
-        var order = await LoadAsync(o => o.SalesOrderId == salesOrderId, cancellationToken);
+        // Revisão B7: a conta reconectada (mesmo vendedor) pode ter um segundo espelho do mesmo pedido de venda; vale o da conta conectada, depois o mais recente.
+        var chosen = await db.ChannelOrders.AsNoTracking().Where(o => o.SalesOrderId == salesOrderId)
+            .Join(db.ChannelAccounts.AsNoTracking(), o => o.AccountId, a => a.Id, (o, a) => new { o.Id, Connected = a.Status == ChannelAccountStatus.Connected, o.LastFetchedAt })
+            .OrderByDescending(x => x.Connected).ThenByDescending(x => x.LastFetchedAt).ThenBy(x => x.Id)
+            .Select(x => (Guid?)x.Id).FirstOrDefaultAsync(cancellationToken);
+        var order = chosen is { } id ? await LoadAsync(o => o.Id == id, cancellationToken) : null;
         return order is null ? NotFound() : await ToDetailAsync(order, cancellationToken);
     }
 
@@ -139,7 +145,7 @@ public sealed class ChannelOrderService(IMarketplacesDb db, ConnectorResolver co
             return Error.Conflict("import_orders_disabled", "Ligue \"Importar pedidos\" na conta (e deixe a conta conectada) para tentar de novo.");
         }
 
-        if (order.ImportState is not (ChannelOrderImportState.Failed or ChannelOrderImportState.MirrorOnly or ChannelOrderImportState.Pending))
+        if (!CanRetry(order))
         {
             return Error.Conflict("channel_order_not_retryable", "Este pedido não tem o que tentar de novo.");
         }
@@ -210,7 +216,12 @@ public sealed class ChannelOrderService(IMarketplacesDb db, ConnectorResolver co
     public static string? MaskNickname(string? nickname) => string.IsNullOrEmpty(nickname) ? null : (nickname.Length <= 2 ? nickname[..1] : nickname[..2]) + "***";
 
     private static IReadOnlyList<string> Reasons(ChannelOrder order) =>
-        [.. order.Pendings.Where(p => p.ResolvedAt is null).OrderBy(p => p.OpenedAt).Select(p => ChannelOrderPendingKinds.Describe(p.Kind))];
+        [.. order.Pendings.Where(p => p.ResolvedAt is null).OrderBy(p => p.OpenedAt).Select(p => ChannelOrderPendingKinds.Describe(p.Kind, p.Detail))];
+
+    /// <summary>"Tentar de novo" (CA 16 e revisão B4): o que não virou pedido de venda, ou o importado que foi pago no canal e não foi marcado pago.</summary>
+    public static bool CanRetry(ChannelOrder order) =>
+        order.ImportState is ChannelOrderImportState.Failed or ChannelOrderImportState.MirrorOnly or ChannelOrderImportState.Pending
+        || (order.ImportState == ChannelOrderImportState.Imported && ChannelOrderImporter.NeedsMarkPaid(order));
 
     private Task<ChannelOrder?> LoadAsync(System.Linq.Expressions.Expression<Func<ChannelOrder, bool>> predicate, CancellationToken cancellationToken) =>
         db.ChannelOrders.AsNoTracking().Include(o => o.Lines).Include(o => o.Pendings).Include(o => o.Shipment).AsSplitQuery()
