@@ -43,8 +43,10 @@ public class PublishBreakerRulesTests
         state.SetStock(12m, PublishedStockStatus.Pending, null, now);
         (state.StockStatus, state.StockTarget, state.StockHeldCause).Should().Be((PublishedStockStatus.Held, (decimal?)12m, StockCauses.Sweep));
 
-        state.Approve(Guid.NewGuid(), now);
-        (state.StockStatus, state.IsApproved).Should().Be((PublishedStockStatus.Pending, true));
+        state.Approve(Guid.NewGuid(), now, 12m);
+        (state.StockStatus, state.IsApproved, state.StockHeldAt).Should().Be((PublishedStockStatus.Pending, true, (DateTimeOffset?)null));
+        // Revisão M1: a aprovação cobre até o alvo aprovado; acima dele, não.
+        (state.ApprovalCovers(12m), state.ApprovalCovers(11m), state.ApprovalCovers(13m)).Should().Be((true, true, false));
         state.Published(12m, now);
         (state.StockStatus, state.IsApproved, state.StockHeldCause).Should().Be((PublishedStockStatus.InSync, false, (string?)null));
         state.SetStock(12m, PublishedStockStatus.Pending, null, now);
@@ -53,5 +55,22 @@ public class PublishBreakerRulesTests
         state.Hold(StockCauses.Event, now);
         state.SetStock(null, PublishedStockStatus.Skipped, PublishedStockSkipReason.Disabled, now);
         (state.StockStatus, state.StockHeldCause).Should().Be((PublishedStockStatus.Skipped, (string?)null));
+    }
+
+    [Fact]
+    public void Falha_recusa_e_reenvio_limpam_a_aprovacao()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var state = PublishedState.For(Guid.NewGuid());
+        state.SetStock(10m, PublishedStockStatus.Pending, null, now);
+        state.Approve(Guid.NewGuid(), now, 10m);
+        state.Fail("x");
+        state.IsApproved.Should().BeFalse("revisão M1: a falha limpa a aprovação");
+        state.Approve(Guid.NewGuid(), now, 10m);
+        state.Reject("x", "hash");
+        (state.IsApproved, state.StockApprovedTarget).Should().Be((false, (decimal?)null));
+        state.Approve(Guid.NewGuid(), now, 10m);
+        state.Resend();
+        state.IsApproved.Should().BeFalse("revisão M1: o reenvio limpa a aprovação");
     }
 }

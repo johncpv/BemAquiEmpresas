@@ -136,7 +136,8 @@ public static class HostEvents
             .AddHandler<BemAqui.Marketplaces.Contracts.ChannelAccountStatusChanged, BemAqui.Marketplaces.Application.Stock.StockOnStatusConsumer>()
             .AddHandler<BemAqui.Inventory.Contracts.StockAvailabilityChanged, BemAqui.Marketplaces.Application.Stock.StockAvailabilityConsumer>()
             .AddHandler<BemAqui.Inventory.Contracts.StockAvailabilityBulkChanged, BemAqui.Marketplaces.Application.Stock.StockAvailabilityConsumer>()
-            .AddEvent<BemAqui.Marketplaces.Contracts.ChannelOrderImported>()
+            // MKT-00g2 revisão M3: o pedido importado retoma as altas que esperavam os pedidos (sem reenfileiramento a cada minuto).
+            .AddHandler<BemAqui.Marketplaces.Contracts.ChannelOrderImported, BemAqui.Marketplaces.Application.Stock.StockOrdersImportedConsumer>()
             // MKT-00e1 CA 3: a conta conectada pede a primeira importação de anúncios (só enfileira; a fila chama o canal).
             .AddHandler<BemAqui.Marketplaces.Contracts.ChannelAccountConnected, BemAqui.Marketplaces.Application.Listings.ListingImportConsumer>()
             // MKT-00e2 CA 18: produto desativado, excluído ou reativado abre ou fecha a pendência do vínculo do anúncio (só com o módulo liberado).

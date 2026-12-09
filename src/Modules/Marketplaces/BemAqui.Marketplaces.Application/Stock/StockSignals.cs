@@ -47,7 +47,46 @@ public sealed class StockSignals(IMarketplacesDb db, LinkCatalog catalog, IKits 
     public async Task RebuildIndexAsync(Guid accountId, CancellationToken cancellationToken = default)
     {
         var links = await db.ListingLinks.AsNoTracking().Where(k => k.AccountId == accountId && k.Status == ListingLinkStatus.Confirmed)
-            .Select(k => new { k.Id, k.ProductId }).ToListAsync(cancellationToken);
+            .Select(k => new LinkRef(k.Id, k.ProductId)).ToListAsync(cancellationToken);
+        var wanted = await WantedAsync(links, cancellationToken);
+        var existing = await db.LinkStockItems.Where(x => x.AccountId == accountId).ToListAsync(cancellationToken);
+        var have = existing.Select(x => (x.LinkId, x.ItemId)).ToHashSet();
+        foreach (var row in existing.Where(x => !wanted.Contains((x.LinkId, x.ItemId))))
+        {
+            db.LinkStockItems.Remove(row);
+        }
+
+        foreach (var (linkId, itemId) in wanted.Where(w => !have.Contains(w)))
+        {
+            db.LinkStockItems.Add(LinkStockItem.Of(linkId, itemId, accountId));
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// O item (ou os componentes de estoque do kit) destes vínculos mudou em relação ao índice gravado? Usado pelo aviso de produto mudado (revisão B2): nome,
+    /// preço ou descrição não recompõem nada nem pedem conferência.
+    /// </summary>
+    public async Task<bool> ItemsChangedAsync(IReadOnlyCollection<(Guid LinkId, Guid ProductId)> links, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(links);
+        if (links.Count == 0)
+        {
+            return false;
+        }
+
+        var wanted = await WantedAsync(links.Select(k => new LinkRef(k.LinkId, k.ProductId)).ToList(), cancellationToken);
+        var ids = links.Select(k => k.LinkId).Distinct().ToList();
+        var have = (await db.LinkStockItems.AsNoTracking().Where(x => ids.Contains(x.LinkId)).Select(x => new { x.LinkId, x.ItemId }).ToListAsync(cancellationToken))
+            .Select(x => (x.LinkId, x.ItemId)).ToHashSet();
+        return !have.SetEquals(wanted);
+    }
+
+    private sealed record LinkRef(Guid Id, Guid ProductId);
+
+    private async Task<HashSet<(Guid LinkId, Guid ItemId)>> WantedAsync(IReadOnlyCollection<LinkRef> links, CancellationToken cancellationToken)
+    {
         var products = links.Count == 0 ? new Dictionary<Guid, LinkProduct>() : await catalog.FindAsync(links.Select(k => k.ProductId).Distinct().ToList(), cancellationToken);
         var kitItems = products.Values.Where(p => p.IsKit).Select(p => p.ItemId).Distinct().ToList();
         var compositions = kitItems.Count == 0 ? new Dictionary<Guid, KitComposition>() : await kits.ForItemsAsync(kitItems, cancellationToken);
@@ -75,19 +114,7 @@ public sealed class StockSignals(IMarketplacesDb db, LinkCatalog catalog, IKits 
             }
         }
 
-        var existing = await db.LinkStockItems.Where(x => x.AccountId == accountId).ToListAsync(cancellationToken);
-        var have = existing.Select(x => (x.LinkId, x.ItemId)).ToHashSet();
-        foreach (var row in existing.Where(x => !wanted.Contains((x.LinkId, x.ItemId))))
-        {
-            db.LinkStockItems.Remove(row);
-        }
-
-        foreach (var (linkId, itemId) in wanted.Where(w => !have.Contains(w)))
-        {
-            db.LinkStockItems.Add(LinkStockItem.Of(linkId, itemId, accountId));
-        }
-
-        await db.SaveChangesAsync(cancellationToken);
+        return wanted;
     }
 
     /// <summary>

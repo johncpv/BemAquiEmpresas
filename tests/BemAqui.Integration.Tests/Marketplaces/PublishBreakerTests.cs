@@ -47,8 +47,15 @@ public class PublishBreakerTests(TenancyFixture tenancy) : IClassFixture<Tenancy
         (row.GetProperty("linkId").GetGuid(), row.GetProperty("channelQuantity").GetDecimal(), row.GetProperty("target").GetDecimal(), row.GetProperty("difference").GetDecimal())
             .Should().Be((link, 10m, 20m, 10m));
 
-        // Entre a retenção e a aprovação o saldo mudou: sai o valor do momento.
+        // Entre a retenção e a aprovação o saldo subiu: a aprovação vale até o alvo que a pessoa viu (20); acima dele, retém de novo (revisão M1).
         await _h.ReceiveAsync(A, item, 3m);
+        (await JsonAsync(await owner.PostAsJsonAsync($"{Account(account)}/stock-held/approve", new { linkIds = new[] { link } }))).GetProperty("count").GetInt32().Should().Be(1);
+        await _h.RunAsync(A, account);
+        script.SetCalls.Should().Be(0, "23 passa do aprovado (20)");
+        var again = (await _h.StateAsync(A, link))!;
+        (again.StockStatus, again.StockTarget, again.IsApproved).Should().Be((PublishedStockStatus.Held, (decimal?)23m, false));
+
+        // Aprovado de novo, com o 23 à vista: sai o valor do momento.
         (await JsonAsync(await owner.PostAsJsonAsync($"{Account(account)}/stock-held/approve", new { linkIds = new[] { link } }))).GetProperty("count").GetInt32().Should().Be(1);
         await _h.RunAsync(A, account);
         script.Writes.Should().Equal(new[] { (external, 23) });
@@ -96,7 +103,8 @@ public class PublishBreakerTests(TenancyFixture tenancy) : IClassFixture<Tenancy
         (await _h.StateAsync(A, discarded))!.StockStatus.Should().Be(PublishedStockStatus.Skipped);
         (await _h.WithDbAsync(A, db => db.ListingLinks.AsNoTracking().SingleAsync(k => k.Id == discarded))).PublishStock.Should().BeFalse("descartar tira o vínculo do envio");
 
-        (await JsonAsync(await owner.PostAsJsonAsync($"{Account(account)}/stock-held/approve", new { all = true }))).GetProperty("count").GetInt32().Should().Be(4);
+        var seen = (await JsonAsync(await owner.GetAsync($"/api/v1/marketplaces/stock-held?accountId={account}"))).GetProperty("latestHeldAt").GetDateTimeOffset();
+        (await JsonAsync(await owner.PostAsJsonAsync($"{Account(account)}/stock-held/approve", new { all = true, heldUntil = seen }))).GetProperty("count").GetInt32().Should().Be(4);
         await _h.RunAsync(A, account);
         script.Writes.Select(w => w.Listing).Should().BeEquivalentTo(links.Skip(1).Select(l => l.External));
         script.Writes.Should().OnlyContain(w => w.Quantity == 10);

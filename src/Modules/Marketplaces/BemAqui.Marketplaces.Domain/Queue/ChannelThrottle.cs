@@ -98,6 +98,9 @@ public static class HealthKinds
     /// <summary>O canal devolveu uma quantidade fora da forma (MKT-00g2 CA 20): o anúncio não é corrigido naquela rodada. Referência: o vínculo.</summary>
     public const string StockUnreadable = "stock_unreadable";
 
+    /// <summary>A fila da conta encheu durante a conferência do estoque (MKT-00g2, revisão B4): o resto fica para a próxima. Referência: <c>sweep</c>.</summary>
+    public const string StockSweepQueueFull = "stock_sweep_queue_full";
+
     /// <summary>
     /// A conferência dos avisos perdidos recuperou avisos que o canal não conseguiu entregar (MKT-01b CA 10). A mensagem traz a contagem; a linha fecha na
     /// conferência seguinte que não recuperar nada. Informativo: não é falha da integração (o que faltava já foi pedido de novo), não muda o chip da conta.

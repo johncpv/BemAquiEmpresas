@@ -44,6 +44,22 @@ public sealed class ChannelBudget(IMarketplacesDb db)
         return rows == 1;
     }
 
+    /// <summary>
+    /// Devolve chamadas gastas na janela e não feitas (revisão M3 da MKT-00g2): nunca abaixo de zero e só na mesma janela (virou a janela, não há o que devolver).
+    /// </summary>
+    public async Task RefundAsync(Guid accountId, DateTimeOffset window, int calls, bool isNotice, CancellationToken cancellationToken = default)
+    {
+        if (calls <= 0)
+        {
+            return;
+        }
+
+        var notice = isNotice ? calls : 0;
+        await db.Database.ExecuteSqlAsync(
+            $"UPDATE marketplaces.channel_throttle SET calls_used = GREATEST(calls_used - {calls}, 0), notice_calls_used = GREATEST(notice_calls_used - {notice}, 0) WHERE account_id = {accountId} AND window_start = {window}",
+            cancellationToken);
+    }
+
     /// <summary>Pausa só a conta (CA 12) até <paramref name="until"/>; nunca encurta uma pausa que já vai mais longe.</summary>
     public async Task PauseAsync(Guid accountId, DateTimeOffset window, DateTimeOffset until, CancellationToken cancellationToken = default)
     {

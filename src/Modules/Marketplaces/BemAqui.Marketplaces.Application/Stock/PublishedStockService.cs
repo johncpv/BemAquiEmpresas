@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using BemAqui.BuildingBlocks.Authorization;
 using BemAqui.BuildingBlocks.Identity;
+using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.Inventory.Contracts;
 using BemAqui.Marketplaces.Application.Connectors;
 using BemAqui.Marketplaces.Application.Links;
@@ -21,7 +22,8 @@ namespace BemAqui.Marketplaces.Application.Stock;
 /// </summary>
 public sealed class PublishedStockService(
     IMarketplacesDb db, ConnectorResolver connectors, PublishedStockCalculator calculator, LinkCatalog catalog, ILocations locations, ICurrentUser currentUser,
-    IPermissionChecker permissions, TimeProvider clock, IOptions<PublishedStockOptions> options, StockSignals signals)
+    IPermissionChecker permissions, TimeProvider clock, IOptions<PublishedStockOptions> options, StockSignals signals,
+    IAuditWriter audit)
 {
     public const string PreviewStaleCode = "preview_stale";
     public const string PreviewStaleMessage = "O estoque mudou desde a prévia. Confira de novo.";
@@ -284,7 +286,7 @@ public sealed class PublishedStockService(
         await db.SaveChangesAsync(cancellationToken);
         await RecordAsync(account, await BuildAsync(account, (await ScenarioAsync(account, null, cancellationToken)).Value, cancellationToken), now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
-        await AfterTurnOnAsync(account, cancellationToken);
+        await AfterTurnOnAsync(account, PreviewChanges(built, holding ? toZero : []), cancellationToken);
         return Result.Success();
     }
 
@@ -329,7 +331,8 @@ public sealed class PublishedStockService(
             return ZeroDecisionRequired(toZero.Count);
         }
 
-        if (toZero.Count > 0 && input.ZeroDecision == ZeroDecisionHold)
+        var holdingZero = toZero.Count > 0 && input.ZeroDecision == ZeroDecisionHold;
+        if (holdingZero)
         {
             await HoldAsync(toZero, cancellationToken);
         }
@@ -345,53 +348,73 @@ public sealed class PublishedStockService(
         await db.SaveChangesAsync(cancellationToken);
         await RecordAsync(account, await BuildAsync(account, (await ScenarioAsync(account, null, cancellationToken)).Value, cancellationToken), now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
-        await AfterTurnOnAsync(account, cancellationToken);
+        await AfterTurnOnAsync(account, PreviewChanges(built, holdingZero ? toZero : []), cancellationToken);
         return Result.Success();
     }
 
     /// <summary>
     /// Chave ligada (MKT-00g2 CA 14 e 16): a conferência completa vem antes de qualquer envio por evento; a prévia confirmada por quem tem <c>marketplaces.approve</c>
-    /// conta como aprovação do lote. Com a conta em "Aguardando aprovação", nada é enfileirado.
+    /// conta como aprovação <b>só dos vínculos que ela mostrou mudando</b> (<paramref name="previewed"/>, revisão A1). Com a conta em "Aguardando aprovação", nada é
+    /// enfileirado nem aprovado.
     /// </summary>
-    private async Task AfterTurnOnAsync(ChannelAccount account, CancellationToken cancellationToken)
+    private async Task AfterTurnOnAsync(ChannelAccount account, IReadOnlyCollection<Guid> previewed, CancellationToken cancellationToken)
     {
         if (account.PublishStockEnabled && await CanApproveAsync(cancellationToken))
         {
-            await PreApproveAsync(account, cancellationToken);
+            await PreApproveAsync(account, previewed, StockCauses.Sweep, cancellationToken);
         }
 
         await signals.AccountChangedAsync(account.Id, StockCauses.Sweep, fullSweep: account.PublishStockEnabled, cancellationToken);
     }
 
-    /// <summary>Mudança confirmada na prévia (parâmetro, exceção, vínculo): com a chave ligada, a conferência leva a mudança ao canal, pelo disjuntor de lote.</summary>
-    private async Task AfterChangeAsync(ChannelAccount account, string cause, CancellationToken cancellationToken)
+    /// <summary>
+    /// Mudança gravada (parâmetro, exceção, vínculo): com a chave ligada, a conferência leva a mudança ao canal, pelo disjuntor de lote. Só o "Aplicar e reenviar"
+    /// (prévia vista) traz <paramref name="previewed"/>: os vínculos que a prévia mudou ficam aprovados por quem tem <c>marketplaces.approve</c> (revisão A1).
+    /// </summary>
+    private async Task AfterChangeAsync(ChannelAccount account, string cause, IReadOnlyCollection<Guid>? previewed, CancellationToken cancellationToken)
     {
-        if (account.PublishStockEnabled && await CanApproveAsync(cancellationToken))
+        if (previewed is { Count: > 0 } && account.PublishStockEnabled && await CanApproveAsync(cancellationToken))
         {
-            await PreApproveAsync(account, cancellationToken);
+            await PreApproveAsync(account, previewed, cause, cancellationToken);
         }
 
         await signals.AccountChangedAsync(account.Id, cause, cancellationToken: cancellationToken);
     }
 
-    /// <summary>A prévia confirmada por quem tem <c>marketplaces.approve</c> conta como aprovação (CA 16): os vínculos que mudam passam pelo disjuntor uma vez.</summary>
-    private async Task PreApproveAsync(ChannelAccount account, CancellationToken cancellationToken)
+    /// <summary>
+    /// A prévia confirmada por quem tem <c>marketplaces.approve</c> conta como aprovação (CA 16), <b>só</b> dos vínculos que ela mostrou mudando (revisão A1) e só dos
+    /// que estão "Aguardando envio" ou "Em dia": retido, erro e recusa do canal nunca são aprovados por aqui (cada um tem a sua tela). A aprovação vale até o alvo
+    /// gravado agora (revisão M1); cada vínculo aprovado ganha a linha "Aprovado" no histórico e o evento de auditoria.
+    /// </summary>
+    private async Task PreApproveAsync(ChannelAccount account, IReadOnlyCollection<Guid> previewed, string cause, CancellationToken cancellationToken)
     {
-        if (currentUser.UserId is not { } me)
+        if (currentUser.UserId is not { } me || previewed.Count == 0)
         {
             return;
         }
 
         var now = clock.GetUtcNow();
-        var links = db.ListingLinks.Where(k => k.AccountId == account.Id).Select(k => k.Id);
-        foreach (var state in await db.PublishedStates.Where(x => links.Contains(x.LinkId) && x.StockStatus != PublishedStockStatus.Skipped && x.StockTarget != null
-                     && (x.StockPublished == null || x.StockTarget != x.StockPublished)).ToListAsync(cancellationToken))
+        var ids = previewed.Distinct().ToList();
+        var links = db.ListingLinks.Where(k => k.AccountId == account.Id && ids.Contains(k.Id)).Select(k => k.Id);
+        var states = await db.PublishedStates.Where(x => links.Contains(x.LinkId)
+                && (x.StockStatus == PublishedStockStatus.Pending || x.StockStatus == PublishedStockStatus.InSync)
+                && x.StockTarget != null && (x.StockPublished == null || x.StockTarget != x.StockPublished)).ToListAsync(cancellationToken);
+        foreach (var state in states)
         {
-            state.Approve(me, now);
+            state.Approve(me, now, state.StockTarget);
+            db.StockSendLogs.Add(StockSendLog.Of(account.Id, state.LinkId, now, StockSendOutcomes.Approved, cause, state.StockPublished, state.StockTarget, me));
+            await audit.RecordEventAsync(StockSendService.AuditEntity, state.LinkId.ToString(), "PreviewApproved", new Dictionary<string, object?>
+            {
+                ["accountId"] = account.Id, ["linkId"] = state.LinkId, ["published"] = state.StockPublished, ["target"] = state.StockTarget, ["cause"] = cause,
+            }, cancellationToken);
         }
 
         await db.SaveChangesAsync(cancellationToken);
     }
+
+    /// <summary>Os vínculos que a prévia confirmada mostra mudando no canal (fora os que ficam iguais e os deixados fora).</summary>
+    private static List<Guid> PreviewChanges(Built built, IReadOnlyCollection<Entry> held) =>
+        SendingLinks(built, held).Intersect(built.Entries.Where(e => e.Group != StockPreviewGroups.Same && e.Link is not null).Select(e => e.Link!.Id)).ToList();
 
     // ---------------------------------------------------------------- parâmetros
 
@@ -447,7 +470,7 @@ public sealed class PublishedStockService(
         await db.SaveChangesAsync(cancellationToken);
         if (affects)
         {
-            await AfterChangeAsync(account, StockCauses.Parameters, cancellationToken);
+            await AfterChangeAsync(account, StockCauses.Parameters, reapply?.Changed, cancellationToken);
         }
 
         return Result.Success();
@@ -541,7 +564,7 @@ public sealed class PublishedStockService(
         await db.SaveChangesAsync(cancellationToken);
         await RecordAsync(account, await BuildAsync(account, (await ScenarioAsync(account, null, cancellationToken)).Value, cancellationToken), now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
-        await AfterChangeAsync(account, StockCauses.Links, cancellationToken);
+        await AfterChangeAsync(account, StockCauses.Links, null, cancellationToken);
         return Result.Success();
     }
 
@@ -734,7 +757,7 @@ public sealed class PublishedStockService(
 
         await RecordAsync(account, await BuildAsync(account, (await ScenarioAsync(account, null, cancellationToken)).Value, cancellationToken), clock.GetUtcNow(), cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
-        await AfterChangeAsync(account, StockCauses.Parameters, cancellationToken);
+        await AfterChangeAsync(account, StockCauses.Parameters, reapply?.Changed, cancellationToken);
         return Result.Success();
     }
 
@@ -746,7 +769,7 @@ public sealed class PublishedStockService(
     private ValueTask<bool> CanApproveAsync(CancellationToken cancellationToken) => permissions.HasPermissionAsync("marketplaces", "approve", cancellationToken);
 
     /// <summary>"Aplicar e reenviar" conferido: a prévia do cenário novo, os que vão a zero, a escolha e se passa do lote.</summary>
-    private sealed record Reapply(Built Built, IReadOnlyList<Entry> ToZero, string? ZeroDecision, bool OverBatch);
+    private sealed record Reapply(Built Built, IReadOnlyList<Entry> ToZero, string? ZeroDecision, bool OverBatch, IReadOnlyList<Guid>? Changed = null);
 
     /// <summary>
     /// Com a chave ligada (ou aguardando aprovação), a mudança só grava com a prévia vista e ainda igual (CA 17) e segue a regra de ligar (achado 2): com a chave
@@ -779,9 +802,13 @@ public sealed class PublishedStockService(
         }
 
         var holding = toZero.Count > 0 && zeroDecision == ZeroDecisionHold;
+        var changed = await ChangedEntriesAsync(account, built, cancellationToken);
         var over = !await CanApproveAsync(cancellationToken)
-            && await OverBatchAsync(account, SendingLinks(built, holding ? toZero : []), await ChangedAsync(account, built, cancellationToken), cancellationToken);
-        return new Reapply(built, toZero, toZero.Count > 0 ? zeroDecision : null, over);
+            && await OverBatchAsync(account, SendingLinks(built, holding ? toZero : []), changed.Count, cancellationToken);
+        // Os que a prévia muda (alvo novo diferente do atual), fora os deixados fora: só eles contam como aprovados por "Aplicar e reenviar" (revisão A1).
+        var sending = SendingLinks(built, holding ? toZero : []).ToHashSet();
+        var changedLinks = changed.Where(e => e.Link is not null && sending.Contains(e.Link.Id)).Select(e => e.Link!.Id).Distinct().ToList();
+        return new Reapply(built, toZero, toZero.Count > 0 ? zeroDecision : null, over, changedLinks);
     }
 
     /// <summary>Aplica o "Aplicar e reenviar" conferido: acima do lote, a conta cai em aprovação com a escolha guardada; senão, o "Deixar fora" desliga os que zeram.</summary>
@@ -834,11 +861,15 @@ public sealed class PublishedStockService(
     }
 
     /// <summary>Quantos anúncios mudam de estoque publicado entre a configuração gravada e o cenário montado (CA 17).</summary>
-    private async Task<int> ChangedAsync(ChannelAccount account, Built built, CancellationToken cancellationToken)
+    private async Task<int> ChangedAsync(ChannelAccount account, Built built, CancellationToken cancellationToken) =>
+        (await ChangedEntriesAsync(account, built, cancellationToken)).Count;
+
+    /// <summary>As entradas do cenário montado cujo alvo difere da configuração gravada (ou que passam a entrar no envio).</summary>
+    private async Task<List<Entry>> ChangedEntriesAsync(ChannelAccount account, Built built, CancellationToken cancellationToken)
     {
         var current = await BuildAsync(account, (await ScenarioAsync(account, null, cancellationToken)).Value, cancellationToken);
         var before = current.Entries.Where(e => e.ExcludedReason is null).ToDictionary(e => e.Key, e => e.Target);
-        return built.Entries.Count(e => e.ExcludedReason is null && (!before.TryGetValue(e.Key, out var t) || t != e.Target));
+        return built.Entries.Where(e => e.ExcludedReason is null && (!before.TryGetValue(e.Key, out var t) || t != e.Target)).ToList();
     }
 
     /// <summary>

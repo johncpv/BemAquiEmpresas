@@ -14,11 +14,17 @@ public sealed record HeldStockDto(
     Guid AccountId, string AccountName, Guid LinkId, Guid ListingId, Guid? VariationId, string ExternalId, string Title, string? Variation, decimal? ChannelQuantity,
     decimal? Target, decimal? Difference, string Cause, string CauseLabel, DateTimeOffset? HeldAt);
 
-/// <summary>Os retidos de uma conta e o total; <c>CanApprove</c> diz se quem lê pode "Aprovar" e "Descartar" (os demais veem "Aguarda aprovação de quem administra").</summary>
-public sealed record HeldStockPageDto(IReadOnlyList<HeldStockDto> Items, int Total, bool CanApprove);
+/// <summary>
+/// Os retidos de uma conta e o total; <c>CanApprove</c> diz se quem lê pode "Aprovar" e "Descartar" (os demais veem "Aguarda aprovação de quem administra").
+/// <c>LatestHeldAt</c> é a retenção mais recente da lista: vai de volta no "Aprovar todos" como corte (revisão B6).
+/// </summary>
+public sealed record HeldStockPageDto(IReadOnlyList<HeldStockDto> Items, int Total, bool CanApprove, DateTimeOffset? LatestHeldAt);
 
-/// <summary>"Aprovar" ou "Descartar" retidos (CA 17): os vínculos escolhidos, ou <c>All</c> para todos os da conta.</summary>
-public sealed record HeldStockDecisionInput(IReadOnlyList<Guid>? LinkIds, bool All);
+/// <summary>
+/// "Aprovar" ou "Descartar" retidos (CA 17): os vínculos escolhidos, ou <c>All</c> para todos os da conta. Com <c>All</c>, <c>HeldUntil</c> é obrigatório: a
+/// retenção mais recente que a pessoa viu; se apareceu retenção depois dela, 409 <c>held_changed</c> (revisão B6).
+/// </summary>
+public sealed record HeldStockDecisionInput(IReadOnlyList<Guid>? LinkIds, bool All, DateTimeOffset? HeldUntil = null);
 
 /// <summary>Resultado da decisão: quantos foram aprovados ou descartados.</summary>
 public sealed record HeldStockDecisionDto(int Count);
@@ -48,6 +54,7 @@ public sealed class StockSendService(
     BemAqui.BuildingBlocks.Authorization.IPermissionChecker permissions, IOptions<PublishedStockOptions> options, TimeProvider clock)
 {
     public const string AuditEntity = "PublishedStock";
+    public const string HeldChangedCode = "held_changed";
 
     private PublishedStockOptions Options => options.Value;
 
@@ -66,6 +73,7 @@ public sealed class StockSendService(
                     where s.StockStatus == PublishedStockStatus.Held && (accountId == null || k.AccountId == accountId)
                     select new { s, k, a, l };
         var total = await query.CountAsync(cancellationToken);
+        var latest = total == 0 ? null : await query.MaxAsync(x => x.s.StockHeldAt, cancellationToken);
         var size = Math.Clamp(pageSize <= 0 ? 50 : pageSize, 1, Options.MaxPageSize);
         var rows = await query.OrderBy(x => x.s.StockHeldAt).ThenBy(x => x.s.LinkId).Skip((Math.Max(1, page) - 1) * size).Take(size).ToListAsync(cancellationToken);
         var variationIds = rows.Where(x => x.k.VariationId != null).Select(x => x.k.VariationId!.Value).ToList();
@@ -77,7 +85,7 @@ public sealed class StockSendService(
             return new HeldStockDto(x.a.Id, x.a.DisplayName, x.k.Id, x.l.Id, x.k.VariationId, x.l.ExternalId, x.l.Title, variation?.ExternalId, channel, x.s.StockTarget,
                 x.s.StockTarget - channel, x.s.StockHeldCause ?? StockCauses.Event, StockCauses.Label(x.s.StockHeldCause), x.s.StockHeldAt);
         }).ToList();
-        return new HeldStockPageDto(items, total, await permissions.HasPermissionAsync("marketplaces", "approve", cancellationToken));
+        return new HeldStockPageDto(items, total, await permissions.HasPermissionAsync("marketplaces", "approve", cancellationToken), latest);
     }
 
     /// <summary>"Aprovar" (um, vários ou todos): volta a "Aguardando envio" e a fila envia o valor do momento, passando pelo disjuntor uma vez. Auditado.</summary>
@@ -113,9 +121,24 @@ public sealed class StockSendService(
             return Error.Validation(Error.Codes.Validation, "Escolha os anúncios retidos.", new Dictionary<string, string[]> { ["linkIds"] = ["Escolha ao menos um anúncio retido."] });
         }
 
+        if (input.All && input.HeldUntil is null)
+        {
+            return Error.Validation(Error.Codes.Validation, "Recarregue a lista de retidos antes de decidir todos.",
+                new Dictionary<string, string[]> { ["heldUntil"] = ["Recarregue a lista de retidos antes de decidir todos."] });
+        }
+
         var accountLinks = db.ListingLinks.Where(k => k.AccountId == accountId).Select(k => k.Id);
         var query = db.PublishedStates.Where(s => accountLinks.Contains(s.LinkId) && s.StockStatus == PublishedStockStatus.Held);
-        if (!input.All)
+        if (input.All)
+        {
+            // Corte (revisão B6): "todos" são os que a pessoa viu. Retenção nova depois da lista aberta: 409, ela confere de novo.
+            var cut = input.HeldUntil!.Value;
+            if (await query.AnyAsync(s => s.StockHeldAt == null || s.StockHeldAt > cut, cancellationToken))
+            {
+                return Error.Conflict(HeldChangedCode, "Há envios retidos novos desde que você abriu a lista. Recarregue e confira antes de decidir todos.");
+            }
+        }
+        else
         {
             query = query.Where(s => requested.Contains(s.LinkId));
         }
@@ -138,7 +161,7 @@ public sealed class StockSendService(
             };
             if (approve)
             {
-                state.Approve(me, now);
+                state.Approve(me, now, state.StockTarget);
                 db.StockSendLogs.Add(StockSendLog.Of(accountId, state.LinkId, now, StockSendOutcomes.Approved, StockCauses.Manual, state.StockPublished, state.StockTarget, me));
             }
             else

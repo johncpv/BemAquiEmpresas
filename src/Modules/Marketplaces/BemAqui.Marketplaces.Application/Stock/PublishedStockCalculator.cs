@@ -44,6 +44,12 @@ public sealed class PublishedStockOptions
     /// <summary>De quanto em quanto tempo a conferência espera a importação dos pedidos (segundos).</summary>
     public int OrdersWaitStepSeconds { get; set; } = 20;
 
+    /// <summary>
+    /// Validade da fase da conferência (revisão B5, minutos): uma fase "esperando os pedidos" mais velha que isto (conferência interrompida) não vale; a
+    /// conferência recomeça pelos pedidos.
+    /// </summary>
+    public int SweepPhaseValidMinutes { get; set; } = 30;
+
     /// <summary>A importação dos pedidos está atrasada quando a última varredura de pedidos terminou há mais que isto (minutos) (CA 12).</summary>
     public int OrdersLateMinutes { get; set; } = 90;
 

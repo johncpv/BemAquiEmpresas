@@ -234,6 +234,7 @@ internal sealed class PublishedStateConfiguration : IEntityTypeConfiguration<Pub
         b.Property(e => e.StockRejectedHash).HasMaxLength(128);
         b.Property(e => e.StockFixedFrom).HasPrecision(18, 4);
         b.Property(e => e.StockFixedTo).HasPrecision(18, 4);
+        b.Property(e => e.StockApprovedTarget).HasPrecision(18, 4);
         b.HasIndex(e => e.StockStatus).HasFilter("stock_status = 'Held'").HasDatabaseName("ix_published_states_held");
         b.HasOne<ListingLink>().WithMany().HasForeignKey(e => e.LinkId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => e.LinkId).IsUnique().HasDatabaseName(PublishedState.LinkIndex);

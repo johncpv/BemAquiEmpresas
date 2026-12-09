@@ -307,6 +307,14 @@ public sealed partial class SyncRunner(
                 result = SyncExecution.Fail(ConnectorError.Transient());
             }
 
+            // Sem chamada (ou com menos chamadas que o custo declarado): o que não foi usado volta ao orçamento da conta (revisão M3 da MKT-00g2).
+            var unused = Math.Clamp(result.CallsUnused, 0, cost);
+            if (unused > 0)
+            {
+                await budget.RefundAsync(account.Id, window, unused, isNotice, cancellationToken);
+                calls -= unused;
+            }
+
             // O tempo pedido pelo canal (inclusive negativo ou absurdo) é tratado pela fila, com piso e teto (CA 12); os demais erros passam pela conferência do conector.
             var error = result.Error is null or ConnectorError.RateLimitedError ? result.Error : ConnectorGuard.CheckError(result.Error);
             if (error is ConnectorError.UnauthorizedError)

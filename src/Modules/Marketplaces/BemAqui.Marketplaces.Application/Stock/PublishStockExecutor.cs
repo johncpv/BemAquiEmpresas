@@ -27,7 +27,9 @@ public sealed class PublishStockExecutor(
     public IReadOnlyCollection<string> PayloadKeys => [StockSyncKinds.CauseKey, StockSyncKinds.SinceKey, StockSyncKinds.VerifyKey];
 
     /// <summary>A releitura do anúncio (conferência) e a gravação: até duas chamadas.</summary>
-    public int CallCost(IMarketplaceConnector connector) => 2;
+    public int CallCost(IMarketplaceConnector connector) => CallsDeclared;
+
+    private const int CallsDeclared = 2;
 
     private PublishedStockOptions Options => options.Value;
 
@@ -36,7 +38,7 @@ public sealed class PublishStockExecutor(
         ArgumentNullException.ThrowIfNull(context);
         if (StockSyncKinds.LinkOf(context.Key) is not { } linkId)
         {
-            return SyncExecution.Ok;
+            return SyncExecution.NoCall;
         }
 
         var accountId = context.Call.Account.AccountId;
@@ -44,7 +46,7 @@ public sealed class PublishStockExecutor(
         if (account is null || !account.PublishStockEnabled)
         {
             // CA 2: chave desligada (ou aguardando aprovação), nada sai.
-            return SyncExecution.Ok;
+            return SyncExecution.NoCall;
         }
 
         var cause = context.Payload.TryGetValue(StockSyncKinds.CauseKey, out var c) && StockCauses.IsKnown(c) ? c : StockCauses.Event;
@@ -54,7 +56,7 @@ public sealed class PublishStockExecutor(
         {
             // CA 14: a conta voltou a "Conectada" ou a chave ligou: a conferência completa vem antes; ela cobre este vínculo.
             await services.GetRequiredService<StockSignals>().EnqueueSweepAsync(accountId, StockCauses.Sweep, cancellationToken);
-            return SyncExecution.Ok;
+            return SyncExecution.NoCall;
         }
 
         var link = await db.ListingLinks.AsNoTracking().FirstOrDefaultAsync(k => k.Id == linkId && k.AccountId == accountId && k.Status == ListingLinkStatus.Confirmed, cancellationToken);
@@ -62,14 +64,14 @@ public sealed class PublishStockExecutor(
             .FirstOrDefaultAsync(l => l.Id == link.ListingId && l.AccountId == accountId && l.RemovedAt == null, cancellationToken);
         if (link is null || listing is null)
         {
-            return SyncExecution.Ok;
+            return SyncExecution.NoCall;
         }
 
         var line = (await stock.TargetsAsync(account, [listing], cancellationToken)).FirstOrDefault(l => l.LinkId == linkId);
         var unreadOnly = line?.ExcludedReason == PublishedStockService.Reasons.Unread;
         if (line?.Target is not { } target || (line.ExcludedReason is not null && !(verify && unreadOnly)))
         {
-            return SyncExecution.Ok;
+            return SyncExecution.NoCall;
         }
 
         var now = clock.GetUtcNow();
@@ -86,19 +88,22 @@ public sealed class PublishStockExecutor(
         {
             // CA 18: o canal recusou este anúncio e ele não mudou desde então: não repete.
             await db.SaveChangesAsync(cancellationToken);
-            return SyncExecution.Ok;
+            return SyncExecution.NoCall;
         }
 
+        var made = 0;
         decimal? channel = null;
         if (verify)
         {
+            made++;
             var read = await context.Connector.GetListingAsync(context.Call, line.ListingExternalId, cancellationToken);
             if (read is null || !read.IsSuccess)
             {
                 var error = ConnectorGuard.CheckError(read?.Error);
                 if (error is ConnectorError.NotFoundError)
                 {
-                    return await RejectAsync(account, state, line, "O anúncio não existe mais no canal.", cause, cancellationToken);
+                    await RejectAsync(account, state, line, "O anúncio não existe mais no canal.", cause, cancellationToken);
+                    return Done(made);
                 }
 
                 await db.SaveChangesAsync(cancellationToken);
@@ -114,7 +119,7 @@ public sealed class PublishStockExecutor(
                 await db.SaveChangesAsync(cancellationToken);
                 await health.RecordAsync(accountId, HealthKinds.StockUnreadable, linkId.ToString("N"), HealthSeverity.Warning,
                     "O canal devolveu uma quantidade fora da forma para um anúncio: ele não foi corrigido nesta rodada.", cancellationToken);
-                return SyncExecution.Ok;
+                return Done(made);
             }
 
             channel = quantity;
@@ -122,67 +127,62 @@ public sealed class PublishStockExecutor(
         }
         else if (unreadOnly)
         {
-            return SyncExecution.Ok;
+            return SyncExecution.NoCall;
         }
 
         var baseline = channel ?? state.StockPublished ?? line.ChannelQuantity ?? 0m;
+        var wasHeld = state.StockStatus == PublishedStockStatus.Held;
         if (target == baseline)
         {
             // CA 6: igual ao que o canal tem: "Em dia", sem chamada. Um retido cujo alvo voltou ao publicado deixa de estar retido.
-            var wasHeldBefore = state.StockStatus == PublishedStockStatus.Held;
             state.Published(target, now);
             await db.SaveChangesAsync(cancellationToken);
-            if (wasHeldBefore)
+            if (wasHeld)
             {
                 await support.HeldChangedAsync(account, cancellationToken);
             }
 
-            return SyncExecution.Ok;
+            return Done(made);
         }
 
-        if (state.StockStatus == PublishedStockStatus.Held && !state.IsApproved)
+        // Subir é a direção perigosa (S-4). Baixar nunca é retido, nem a zero, nem em rajada (revisão A2): a venda que esgota o produto vai ao canal na hora. Um
+        // retido cujo alvo caiu abaixo do publicado solta a retenção e envia a queda (revisão M2).
+        if (target > baseline)
         {
-            // CA 17: retido só sai por aprovação (ou quando o alvo volta ao publicado); nenhum outro pedido o envia.
-            await db.SaveChangesAsync(cancellationToken);
-            return SyncExecution.Ok;
-        }
-
-        var rise = target > baseline;
-        if (!state.IsApproved)
-        {
-            if (rise && await support.OrdersBehindAsync(account, cancellationToken))
+            if (wasHeld)
             {
-                // CA 12: subir com pedido por importar pode devolver ao canal uma unidade vendida lá. Espera; baixar segue.
-                state.Wait(StockSendSupport.WaitingOrders);
+                // CA 17: a alta retida só sai por aprovação; nenhum outro pedido a envia.
                 await db.SaveChangesAsync(cancellationToken);
-                await RetryLaterAsync(accountId, context, cancellationToken);
-                return SyncExecution.Ok;
+                return Done(made);
             }
 
-            var held = rise && PublishBreaker.IsRiseHeld(baseline, target, account.StockRiseLimitUnits, account.StockRiseLimitFactor, Options.RiseFactorFloorUnits)
-                ? cause
-                : (rise || target == 0m) && cause == StockCauses.Event && await BurstAsync(account, now, cancellationToken) ? StockCauses.Burst : null;
+            if (await support.OrdersBehindAsync(account, cancellationToken))
+            {
+                // CA 12: subir com pedido por importar pode devolver ao canal uma unidade vendida lá. Espera, inclusive o aprovado (revisão M1); quem retoma é a
+                // próxima conferência ou o pedido importado (revisão M3), nunca um reenfileiramento a cada minuto.
+                state.Wait(StockSendSupport.WaitingOrders);
+                await db.SaveChangesAsync(cancellationToken);
+                return Done(made);
+            }
+
+            var held = state.IsApproved
+                ? state.ApprovalCovers(target) ? null : cause
+                : PublishBreaker.IsRiseHeld(baseline, target, account.StockRiseLimitUnits, account.StockRiseLimitFactor, Options.RiseFactorFloorUnits)
+                    ? cause
+                    : cause == StockCauses.Event && await BurstAsync(account, now, cancellationToken) ? StockCauses.Burst : null;
             if (held is not null)
             {
-                // CA 15: alta acima do limite (e a rajada de movimentos acima do lote) fica retida; nenhuma chamada sai para este anúncio.
-                var wasHeld = state.StockStatus == PublishedStockStatus.Held;
+                // CA 15: alta acima do limite (ou acima do que foi aprovado, revisão M1), e a rajada de altas acima do lote, fica retida; nenhuma chamada sai.
                 state.Hold(held, now);
-                if (!wasHeld)
-                {
-                    db.StockSendLogs.Add(StockSendLog.Of(accountId, linkId, now, StockSendOutcomes.Held, held, baseline, target));
-                }
-
+                db.StockSendLogs.Add(StockSendLog.Of(accountId, linkId, now, StockSendOutcomes.Held, held, baseline, target));
                 await db.SaveChangesAsync(cancellationToken);
-                if (!wasHeld)
-                {
-                    await support.HeldChangedAsync(account, cancellationToken);
-                }
-
-                return SyncExecution.Ok;
+                await support.HeldChangedAsync(account, cancellationToken);
+                return Done(made);
             }
         }
 
         var approvedBy = state.StockApprovedBy;
+        made++;
         var result = await context.Connector.SetStockAsync(context.Call, line.ListingExternalId, line.VariationExternalId, (int)target, cancellationToken);
         if (result is null || !result.IsSuccess)
         {
@@ -190,16 +190,26 @@ public sealed class PublishStockExecutor(
             switch (error)
             {
                 case ConnectorError.RejectedError rejected:
-                    return await RejectAsync(account, state, line, rejected.SafeMessage, cause, cancellationToken);
+                    await RejectAsync(account, state, line, rejected.SafeMessage, cause, cancellationToken);
+                    break;
                 case ConnectorError.ConflictError:
-                    return await RejectAsync(account, state, line, "O canal recusou o estoque: o anúncio está pausado, encerrado ou em revisão.", cause, cancellationToken);
+                    await RejectAsync(account, state, line, "O canal recusou o estoque: o anúncio está pausado, encerrado ou em revisão.", cause, cancellationToken);
+                    break;
                 case ConnectorError.NotFoundError:
-                    return await RejectAsync(account, state, line, "O anúncio não existe mais no canal.", cause, cancellationToken);
+                    await RejectAsync(account, state, line, "O anúncio não existe mais no canal.", cause, cancellationToken);
+                    break;
                 default:
                     // Passageira, limite, acesso: a fila decide a espera e a nova tentativa (MKT-00d1); esgotada, OnDeadLetteredAsync marca "Erro".
                     await db.SaveChangesAsync(cancellationToken);
                     return SyncExecution.Fail(error);
             }
+
+            if (wasHeld)
+            {
+                await support.HeldChangedAsync(account, cancellationToken);
+            }
+
+            return Done(made);
         }
 
         var previous = state.StockPublished;
@@ -221,6 +231,11 @@ public sealed class PublishStockExecutor(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        if (wasHeld)
+        {
+            await support.HeldChangedAsync(account, cancellationToken);
+        }
+
         if (divergence)
         {
             await health.RecordAsync(accountId, HealthKinds.StockDivergenceFixed, linkId.ToString("N"), HealthSeverity.Info,
@@ -233,8 +248,11 @@ public sealed class PublishStockExecutor(
             await support.LatencyRecordedAsync(accountId, cancellationToken);
         }
 
-        return SyncExecution.Ok;
+        return Done(made);
     }
+
+    /// <summary>Devolve ao orçamento as chamadas declaradas e não feitas (revisão M3): a releitura e a gravação custam uma cada.</summary>
+    private static SyncExecution Done(int made) => SyncExecution.Unused(CallsDeclared - made);
 
     /// <summary>Esgotou as tentativas (CA 18): "Erro" com "Reenviar estoque" (o alerta agrupado e o evento de saúde são da fila).</summary>
     public async Task OnDeadLetteredAsync(Guid accountId, string key, CancellationToken cancellationToken)
@@ -255,26 +273,22 @@ public sealed class PublishStockExecutor(
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    private async Task<SyncExecution> RejectAsync(ChannelAccount account, PublishedState state, StockTargetLine line, string message, string cause, CancellationToken cancellationToken)
+    private async Task RejectAsync(ChannelAccount account, PublishedState state, StockTargetLine line, string message, string cause, CancellationToken cancellationToken)
     {
         state.Reject(StockSendSupport.SafeText(message), line.ListingHash);
         db.StockSendLogs.Add(StockSendLog.Of(account.Id, line.LinkId, clock.GetUtcNow(), StockSendOutcomes.Rejected, cause, state.StockPublished, state.StockTarget));
         await db.SaveChangesAsync(cancellationToken);
-        return SyncExecution.Ok;
     }
 
-    /// <summary>A rajada (revisão de segurança do disjuntor): envios nascidos de movimento na janela, na conta, já chegaram ao limite de lote.</summary>
+    /// <summary>
+    /// A rajada (revisão de segurança do disjuntor): <b>altas</b> nascidas de movimento na janela, na conta, já chegaram ao limite de lote. As quedas não contam
+    /// (revisão A2): sessenta vendas em dez minutos nunca seguram o zero do produto esgotado.
+    /// </summary>
     private async Task<bool> BurstAsync(ChannelAccount account, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var since = now.AddMinutes(-Options.BurstWindowMinutes);
         var sent = await db.StockSendLogs.CountAsync(l => l.AccountId == account.Id && l.At >= since && l.Cause == StockCauses.Event
-            && (l.Outcome == StockSendOutcomes.Sent || l.Outcome == StockSendOutcomes.Held), cancellationToken);
+            && (l.Outcome == StockSendOutcomes.Sent || l.Outcome == StockSendOutcomes.Held) && l.ToQuantity > l.FromQuantity, cancellationToken);
         return sent >= account.PublishBatchLimit;
     }
-
-    /// <summary>A alta que esperou os pedidos tenta de novo mais tarde (o pedido atual termina; um novo, igual, nasce com espera).</summary>
-    private Task<BemAqui.SharedKernel.Result<SyncEnqueueOutcome>> RetryLaterAsync(Guid accountId, SyncContext context, CancellationToken cancellationToken) =>
-        services.GetRequiredService<ISyncQueue>().EnqueueAsync(new SyncEnqueueRequest(accountId, StockSyncKinds.Publish, context.Key, SyncRequestOrigin.System,
-            context.Payload.Where(p => PayloadKeys.Contains(p.Key)).ToDictionary(p => p.Key, p => p.Value),
-            NotBefore: clock.GetUtcNow().AddSeconds(Math.Max(Options.OrdersWaitStepSeconds, 5) * 3)), cancellationToken);
 }

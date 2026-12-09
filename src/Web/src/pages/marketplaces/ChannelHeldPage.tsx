@@ -30,19 +30,21 @@ export function ChannelHeldPage() {
   const heading = <PageHeading title={SEND.heldTitle} description="Envios de estoque que esperam alguém conferir antes de ir ao canal." />
   if (query.isPending) return <>{heading}<div className="space-y-2" aria-busy="true"><Skeleton className="h-20" /><Skeleton className="h-20" /></div></>
   if (query.isError || !query.data) return <>{heading}<ErrorState title={SEND.heldError} message="Confira a conexão e tente de novo." onRetry={() => void query.refetch()} /></>
-  const { items, canApprove, total } = query.data
+  const { items, canApprove, total, latestHeldAt } = query.data
   const refresh = () => client.invalidateQueries({ queryKey: getListChannelHeldStockQueryKey() })
   const approve = async (accountId: string, linkIds: string[] | null) => {
     setBusy(true)
     setError(undefined)
     try {
-      const done = await approveChannelHeldStock(accountId, linkIds ? { linkIds, all: false } : { linkIds: null, all: true })
+      const done = await approveChannelHeldStock(accountId, linkIds ? { linkIds, all: false } : { linkIds: null, all: true, heldUntil: latestHeldAt ?? null })
       notifySuccess(SEND.approved(done.count))
       setSelected(new Set())
       setNext(accountId)
       await refresh()
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Não foi possível aprovar. Tente de novo.')
+      // Retenção nova desde a lista aberta (409 held_changed, revisão B6): a lista recarrega para a pessoa conferir de novo.
+      if (e instanceof ApiError && e.status === 409) await refresh()
     } finally {
       setBusy(false)
     }

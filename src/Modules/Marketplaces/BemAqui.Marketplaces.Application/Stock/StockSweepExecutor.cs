@@ -12,11 +12,11 @@ namespace BemAqui.Marketplaces.Application.Stock;
 /// Conferência do estoque de uma conta (<c>stock.sweep</c>, MKT-00g2 CA 9 a 16), na menor prioridade da fila. Ordem fixa: <b>primeiro os pedidos</b> (enfileira a
 /// varredura de pedidos, que lista os pedidos do canal desde a marca e pede os que faltam) e espera eles terminarem; só então recalcula os alvos e compara. A
 /// conferência não chama o canal ela mesma: cada anúncio que mudou, e uma janela dos demais (cursor por vínculo, rodízio), vira um <c>stock.publish</c> com
-/// releitura no canal. Uma mesma causa que mudaria mais que o lote da conta <b>retém o lote</b> (altas e idas a zero; as quedas parciais seguem, porque baixar é a
-/// direção segura). No fim, tira a marca de conferência completa (CA 14). Andamento em <c>sync_cursors</c>, fora da linha auditada da conta (A-10).
+/// releitura no canal. Uma mesma causa que mudaria mais que o lote da conta <b>retém o lote</b> (altas, idas a zero e quedas maiores que o corte da prévia,
+/// "caem mais da metade", revisão M4; as quedas pequenas seguem, porque baixar é a direção segura). No fim, tira a marca de conferência completa (CA 14). Andamento em <c>sync_cursors</c>, fora da linha auditada da conta (A-10).
 /// </summary>
 public sealed class StockSweepExecutor(
-    IMarketplacesDb db, PublishedStockService stock, StockSignals signals, StockSendSupport support, IServiceProvider services, IOptions<PublishedStockOptions> options,
+    IMarketplacesDb db, PublishedStockService stock, StockSignals signals, StockSendSupport support, IChannelHealth health, IServiceProvider services, IOptions<PublishedStockOptions> options,
     TimeProvider clock) : ISyncExecutor
 {
     private const string VerifyCursor = "stock.verify";
@@ -36,15 +36,18 @@ public sealed class StockSweepExecutor(
         var account = await db.ChannelAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId, cancellationToken);
         if (account is null || !account.PublishStockEnabled)
         {
-            return SyncExecution.Ok;
+            return SyncExecution.NoCall;
         }
 
         var cause = context.Payload.TryGetValue(StockSyncKinds.CauseKey, out var c) && StockCauses.IsKnown(c) ? c : StockCauses.Sweep;
         var now = clock.GetUtcNow();
         var queue = services.GetRequiredService<ISyncQueue>();
         var phase = await db.SyncCursors.FirstOrDefaultAsync(x => x.AccountId == accountId && x.Kind == StockSyncKinds.SweepCursor, cancellationToken);
-        if (phase?.Cursor is not { } waitingSince || !long.TryParse(waitingSince, NumberStyles.None, CultureInfo.InvariantCulture, out var startedMs))
+        var nowMs = now.ToUnixTimeMilliseconds();
+        if (phase?.Cursor is not { } waitingSince || !long.TryParse(waitingSince, NumberStyles.None, CultureInfo.InvariantCulture, out var startedMs)
+            || startedMs > nowMs || nowMs - startedMs > Math.Max(Options.SweepPhaseValidMinutes, Options.OrdersWaitMinutes + 1) * 60_000L)
         {
+            // Sem fase, ou fase vencida (conferência interrompida, revisão B5): recomeça pelos pedidos.
             // CA 10: a conferência começa pelos pedidos. A varredura de pedidos lista os do canal desde a marca e enfileira os que faltam.
             if (account.ImportOrdersEnabled)
             {
@@ -60,29 +63,30 @@ public sealed class StockSweepExecutor(
             phase.Advance(now.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture), phase.LastRunAt ?? now);
             await db.SaveChangesAsync(cancellationToken);
             await AgainAsync(queue, accountId, cause, now.AddSeconds(Options.OrdersWaitStepSeconds), cancellationToken);
-            return SyncExecution.Ok;
+            return SyncExecution.NoCall;
         }
 
         string[] orderKinds = [OrderSyncKinds.Fetch, OrderSyncKinds.Sweep];
         var ordersRunning = await db.SyncRequests.AnyAsync(r => r.AccountId == accountId && orderKinds.Contains(r.Kind)
             && (r.Status == SyncRequestStatus.Pending || r.Status == SyncRequestStatus.Running), cancellationToken);
-        if (ordersRunning && now.ToUnixTimeMilliseconds() - startedMs < Options.OrdersWaitMinutes * 60_000L)
+        if (ordersRunning && nowMs - startedMs < Options.OrdersWaitMinutes * 60_000L)
         {
             // Só segue para o estoque depois de os pedidos terminarem (CA 10).
             await AgainAsync(queue, accountId, cause, now.AddSeconds(Options.OrdersWaitStepSeconds), cancellationToken);
-            return SyncExecution.Ok;
+            return SyncExecution.NoCall;
         }
 
         await CompareAsync(account, cause, queue, now, cancellationToken);
         phase.Advance(null, now);
         await db.SyncCursors.Where(x => x.AccountId == accountId && x.Kind == StockSyncKinds.GateCursor).ExecuteDeleteAsync(cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
-        return SyncExecution.Ok;
+        return SyncExecution.NoCall;
     }
 
     /// <summary>
     /// Recalcula os alvos da conta e decide o que vai ao canal (CA 11 a 13 e 16). Mudou = alvo diferente do publicado (ou, sem envio ainda, da última leitura do
-    /// canal). Acima do lote da conta, as altas e as idas a zero não aprovadas ficam retidas com a causa; o resto vira pedido de envio com releitura.
+    /// canal). Acima do lote da conta, as altas, as idas a zero e as quedas grandes (revisão M4) não aprovadas ficam retidas com a causa; o resto vira pedido de envio
+    /// com releitura. Retido cujo alvo caiu abaixo do publicado sai na queda (revisão M2).
     /// </summary>
     private async Task CompareAsync(ChannelAccount account, string cause, ISyncQueue queue, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -122,8 +126,7 @@ public sealed class StockSweepExecutor(
             // CA 16: a mesma causa mudaria mais anúncios que o lote da conta: o lote fica retido até alguém com marketplaces.approve conferir.
             foreach (var (line, from, state) in changes)
             {
-                var dangerous = line.Target!.Value > from || line.Target.Value == 0m;
-                if (!dangerous || state?.IsApproved == true)
+                if (!IsBatchHeld(from, line.Target!.Value) || state?.IsApproved == true)
                 {
                     send.Add(line);
                     continue;
@@ -142,8 +145,8 @@ public sealed class StockSweepExecutor(
         }
         else
         {
-            // Retido não aprovado não volta à fila pela conferência: só sai por aprovação (CA 17).
-            send.AddRange(changes.Where(x => x.State is not { StockStatus: PublishedStockStatus.Held } || x.State.IsApproved).Select(x => x.Line));
+            // Retido não aprovado não volta à fila pela conferência (só sai por aprovação, CA 17), a não ser que o alvo tenha caído abaixo do publicado (revisão M2).
+            send.AddRange(changes.Where(x => x.State is not { StockStatus: PublishedStockStatus.Held } || x.Line.Target!.Value < x.From).Select(x => x.Line));
         }
 
         // Janela da conferência (S-9): além dos que mudaram, relê no canal uma fatia dos demais, a partir do último vínculo relido, em rodízio.
@@ -164,24 +167,60 @@ public sealed class StockSweepExecutor(
             db.SyncCursors.Add(cursor);
         }
 
-        cursor.Advance(window.Count == 0 ? null : window[^1].LinkId.ToString("N"), now);
         await db.SaveChangesAsync(cancellationToken);
         if (heldNow > 0 || released > 0)
         {
             await support.HeldChangedAsync(account, cancellationToken);
         }
 
-        foreach (var line in send.Concat(window).DistinctBy(l => l.LinkId))
+        // Os que mudaram primeiro, depois a janela. O cursor só anda até o último da janela que entrou na fila (revisão B4): o que a fila cheia recusou é relido
+        // na próxima conferência, e a recusa fica registrada na Saúde.
+        var sendIds = send.Select(l => l.LinkId).ToHashSet();
+        string? lastQueued = null;
+        var refused = false;
+        foreach (var line in send.Concat(window.Where(l => !sendIds.Contains(l.LinkId))).DistinctBy(l => l.LinkId))
         {
             var queued = await queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, StockSyncKinds.Publish, StockSyncKinds.KeyOf(line.LinkId), SyncRequestOrigin.System,
                 new Dictionary<string, string> { [StockSyncKinds.CauseKey] = StockCauses.Sweep, [StockSyncKinds.VerifyKey] = "1" }), cancellationToken);
             if (!queued.IsSuccess)
             {
-                // Fila cheia: o resto fica para a próxima conferência (nada se perde: o alvo é recalculado na hora).
+                refused = true;
                 break;
             }
+
+            if (!sendIds.Contains(line.LinkId))
+            {
+                lastQueued = line.LinkId.ToString("N");
+            }
+        }
+
+        if (lastQueued is not null)
+        {
+            cursor.Advance(lastQueued, now);
+        }
+        else if (window.Count == 0)
+        {
+            cursor.Advance(null, now);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        if (refused)
+        {
+            await health.RecordAsync(account.Id, HealthKinds.StockSweepQueueFull, "sweep", HealthSeverity.Warning,
+                "A fila de chamadas da conta encheu durante a conferência do estoque: o restante dos anúncios fica para a próxima conferência.", cancellationToken);
+        }
+        else
+        {
+            await health.ResolveAsync(account.Id, HealthKinds.StockSweepQueueFull, "sweep", cancellationToken);
         }
     }
+
+    /// <summary>
+    /// Acima do lote, o que fica retido (CA 16 e revisão M4, premissa conservadora para o PO): alta, ida a zero e queda maior que o corte da prévia
+    /// ("caem mais da metade", <c>DropPercent</c>). A queda pequena segue.
+    /// </summary>
+    private bool IsBatchHeld(decimal from, decimal target) =>
+        target > from || target == 0m || (from - target) * 100m > from * Options.DropPercent;
 
     private PublishedState AddState(StockTargetLine line, DateTimeOffset now)
     {

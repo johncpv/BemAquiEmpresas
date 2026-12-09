@@ -101,3 +101,43 @@ public sealed class StockOnStatusConsumer(StockSignals signals, TenantContextHol
         await signals.AccountChangedAsync(integrationEvent.AccountId, StockCauses.Sweep, fullSweep: connected, cancellationToken);
     }
 }
+
+/// <summary>
+/// Pedido do canal importado (revisão M3 da MKT-00g2): as altas que esperavam a importação dos pedidos ("Aguardando importar os pedidos") voltam à fila, uma por
+/// vínculo, junto com os demais pedidos de envio (a junção da fila evita repetição). Se os pedidos ainda estiverem em falta, o executor só marca a espera de novo,
+/// sem chamada; a conferência de 15 minutos é a outra porta de retomada.
+/// </summary>
+public sealed class StockOrdersImportedConsumer(IMarketplacesDb db, ISyncQueue queue, TenantContextHolder tenant) : IIntegrationEventConsumer<ChannelOrderImported>
+{
+    /// <summary>Teto por aviso: o resto fica para a conferência.</summary>
+    public const int MaxPerEvent = 500;
+
+    public async Task HandleAsync(ChannelOrderImported integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        if (tenant.Resolved?.IsReleased(ConnectorResolver.BaseModule) != true)
+        {
+            return;
+        }
+
+        var accountId = integrationEvent.AccountId;
+        if (!await db.ChannelAccounts.AsNoTracking().AnyAsync(a => a.Id == accountId && a.PublishStockEnabled && a.Status != ChannelAccountStatus.Disconnected, cancellationToken))
+        {
+            return;
+        }
+
+        var links = db.ListingLinks.Where(k => k.AccountId == accountId).Select(k => k.Id);
+        var waiting = await db.PublishedStates.AsNoTracking()
+            .Where(s => links.Contains(s.LinkId) && s.StockStatus == PublishedStockStatus.Pending && s.StockMessage == StockSendSupport.WaitingOrders)
+            .OrderBy(s => s.LinkId).Select(s => s.LinkId).Take(MaxPerEvent).ToListAsync(cancellationToken);
+        foreach (var linkId in waiting)
+        {
+            var queued = await queue.EnqueueAsync(new SyncEnqueueRequest(accountId, StockSyncKinds.Publish, StockSyncKinds.KeyOf(linkId), SyncRequestOrigin.System,
+                new Dictionary<string, string> { [StockSyncKinds.CauseKey] = StockCauses.Event }), cancellationToken);
+            if (!queued.IsSuccess)
+            {
+                break;
+            }
+        }
+    }
+}

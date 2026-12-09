@@ -22432,6 +22432,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("stock_approved_by");
 
+                    b.Property<decimal?>("StockApprovedTarget")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("stock_approved_target");
+
                     b.Property<DateTimeOffset>("StockCalculatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("stock_calculated_at");
@@ -22493,6 +22498,12 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)")
                         .HasColumnName("stock_target");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
                     b.HasKey("Id")
                         .HasName("pk_published_states");

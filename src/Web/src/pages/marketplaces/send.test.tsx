@@ -45,7 +45,7 @@ const held = (over: Partial<HeldStockDto> = {}): HeldStockDto => ({
   accountId: 'acc-1', accountName: 'Loja Teste', linkId: 'k-1', listingId: 'l-1', variationId: null, externalId: 'MLB1', title: 'Parafuso M6', variation: null,
   channelQuantity: 12, target: 412, difference: 400, cause: 'event', causeLabel: 'Movimento de estoque', heldAt: '2026-12-09T13:00:00Z', ...over,
 })
-const page = (items: HeldStockDto[], canApprove: boolean): HeldStockPageDto => ({ items, total: items.length, canApprove })
+const page = (items: HeldStockDto[], canApprove: boolean): HeldStockPageDto => ({ items, total: items.length, canApprove, latestHeldAt: items[0]?.heldAt ?? null })
 
 async function renderPage(ui: () => ReactNode, actions: string[] = ['view', 'approve']) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })

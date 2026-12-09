@@ -206,7 +206,17 @@ public class StockSendTests(TenancyFixture tenancy) : IClassFixture<TenancyFixtu
             await scope.ServiceProvider.GetRequiredService<IChannelHealth>().ResolveAsync(account, HealthKinds.OrderImportFailed, "o1");
         }
 
+        // Revisão M3: a espera não se reenfileira a cada minuto; quem retoma é o pedido importado (ou a próxima conferência).
+        (await _h.RequestsAsync(A, account)).Should().NotContain(r => r.Kind == StockSyncKinds.Publish && r.Status == SyncRequestStatus.Pending);
         _h.Clock.Advance(TimeSpan.FromMinutes(2));
+        await _h.RunAsync(A, account);
+        script.Writes.Should().NotContain((upExternal, 20), "nada retoma sozinho sem pedido importado nem conferência");
+        await using (var scope = await _h.ScopeAsync(A))
+        {
+            await ActivatorUtilities.CreateInstance<StockOrdersImportedConsumer>(scope.ServiceProvider)
+                .HandleAsync(new BemAqui.Marketplaces.Contracts.ChannelOrderImported(Guid.NewGuid(), account, StockSendHarness.Channel, null, []), CancellationToken.None);
+        }
+
         await _h.RunAsync(A, account);
         script.Writes.Should().Contain((upExternal, 20));
     }

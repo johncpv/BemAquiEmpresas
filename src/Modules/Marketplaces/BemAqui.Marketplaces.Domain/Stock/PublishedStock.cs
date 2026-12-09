@@ -40,7 +40,7 @@ public enum PublishedStockSkipReason
 /// disponível é sempre lido do Estoque na hora). Só ids e números, sem dado do comprador. Dado de máquina: não é auditado (a conta e o vínculo são).
 /// As colunas de preço chegam com a MKT-00h.
 /// </summary>
-public sealed class PublishedState : Entity
+public sealed class PublishedState : Entity, IConcurrencyVersioned
 {
     public const string LinkIndex = "ux_published_states_link";
 
@@ -78,6 +78,15 @@ public sealed class PublishedState : Entity
     public Guid? StockApprovedBy { get; private set; }
 
     public DateTimeOffset? StockApprovedAt { get; private set; }
+
+    /// <summary>
+    /// O alvo que a pessoa aprovou (revisão de segurança, M1): a aprovação vale até ele. Se o alvo do momento passar dele, o vínculo é retido de novo; para baixo
+    /// ou igual, segue.
+    /// </summary>
+    public decimal? StockApprovedTarget { get; private set; }
+
+    /// <summary>Token de concorrência (<c>xmin</c>, revisão B3): duas escritas simultâneas na mesma linha não se sobrescrevem em silêncio.</summary>
+    public uint Version { get; set; }
 
     /// <summary>A última correção da conferência (CA 13): "Corrigido pela conferência em {data}: o canal tinha 12, foi para 8".</summary>
     public DateTimeOffset? StockFixedAt { get; private set; }
@@ -159,18 +168,27 @@ public sealed class PublishedState : Entity
         StockHeldCause = StockCauses.IsKnown(cause) ? cause : StockCauses.Event;
         StockHeldAt ??= at;
         StockMessage = null;
-        StockApprovedBy = null;
-        StockApprovedAt = null;
+        ClearApproval();
     }
 
-    /// <summary>Aprovado (CA 17): volta a "Aguardando envio" e a próxima execução passa pelo disjuntor uma vez, com o valor do momento.</summary>
-    public void Approve(Guid by, DateTimeOffset at)
+    /// <summary>
+    /// Aprovado (CA 17): volta a "Aguardando envio" e a próxima execução passa pelo disjuntor de alta com o valor do momento, <b>até o alvo aprovado</b>
+    /// (<paramref name="target"/>, revisão M1). A aprovação não dispensa a espera pelos pedidos (CA 12).
+    /// </summary>
+    public void Approve(Guid by, DateTimeOffset at, decimal? target)
     {
         StockStatus = PublishedStockStatus.Pending;
+        // Sai da lista de retidos: se for retido de novo, é uma retenção nova, com a hora nova (o corte do "Aprovar todos", revisão B6, depende dela).
+        StockHeldCause = null;
+        StockHeldAt = null;
         StockApprovedBy = by;
         StockApprovedAt = at;
+        StockApprovedTarget = target;
         StockMessage = null;
     }
+
+    /// <summary>A aprovação cobre este alvo? Acima do aprovado (ou sem alvo aprovado gravado), não: retém de novo (revisão M1).</summary>
+    public bool ApprovalCovers(decimal target) => IsApproved && StockApprovedTarget is { } approved && target <= approved;
 
     /// <summary>Espera sem chamar o canal (CA 12: "Aguardando importar os pedidos").</summary>
     public void Wait(string message)
@@ -184,6 +202,7 @@ public sealed class PublishedState : Entity
     {
         StockStatus = PublishedStockStatus.Failed;
         StockMessage = Clip(message);
+        ClearApproval();
     }
 
     /// <summary>O canal recusou o anúncio (pausado, encerrado, em revisão): não repete enquanto o anúncio não mudar (CA 18).</summary>
@@ -193,6 +212,7 @@ public sealed class PublishedState : Entity
         StockStatus = PublishedStockStatus.RejectedByChannel;
         StockMessage = Clip(message);
         StockRejectedHash = listingHash.Length <= 128 ? listingHash : listingHash[..128];
+        ClearApproval();
     }
 
     /// <summary>"Reenviar estoque" (CA 18): sai da falha ou da recusa e volta a "Aguardando envio".</summary>
@@ -201,6 +221,7 @@ public sealed class PublishedState : Entity
         StockStatus = PublishedStockStatus.Pending;
         StockMessage = null;
         StockRejectedHash = null;
+        ClearApproval();
     }
 
     /// <summary>A conferência achou o canal diferente do publicado e corrigiu (CA 13).</summary>
@@ -217,8 +238,14 @@ public sealed class PublishedState : Entity
     {
         StockHeldCause = null;
         StockHeldAt = null;
+        ClearApproval();
+    }
+
+    private void ClearApproval()
+    {
         StockApprovedBy = null;
         StockApprovedAt = null;
+        StockApprovedTarget = null;
     }
 
     private static string? Clip(string? text) => string.IsNullOrEmpty(text) ? null : text.Length <= MessageMax ? text : text[..MessageMax];
