@@ -799,7 +799,7 @@ Decisões do PO de 26/11/2026 ([ADR 0052](adr/0052-integracoes-conecta-e-marketp
 - **ATD-05b [x] Funil por evento e gatilho "Evento do BemAqui Empresas" (P)** — depois da ATD-05a ([story](stories/ATD-05b-funil-e-gatilho-por-evento.md))
 - **ATD-06b [x] WhatsApp do ERP pelo Conecta: lado do Conecta (M)** — depois da ATD-06a e da ATD-07 ([story](stories/ATD-06b-whatsapp-do-erp-pelo-conecta-conecta.md))
 - **INT-05 [x] Registro de ambiente ERP pelo sistema: código de uso único, 2FA, prova de domínio, segredo só no Conecta, rotacionar e revogar (M)** — ERP e Conecta ([story](stories/INT-05-registro-de-ambiente-erp.md))
-- **ATD-99 [ ] Fechamento da F2: E2E ponta a ponta e roteiro do piloto (P)** — última ([story](stories/ATD-99-fechamento-f2-e2e-e-piloto.md)) — *situação em 08/12/2026: parcial: CA 2 (testes de contrato, os dois lados) em PR (ERP e Conecta #7); faltam E2E (CA 1), roteiro e relatório do piloto (CA 3 e 4)*
+- **ATD-99 [ ] Fechamento da F2: E2E ponta a ponta e roteiro do piloto (P)** — última ([story](stories/ATD-99-fechamento-f2-e2e-e-piloto.md)) — *situação em 09/12/2026: parcial: CA 2 com merge; CA 1 (E2E do ERP com Conecta falso e testes ponta a ponta do Conecta com ERP falso) e roteiro e modelo do relatório do piloto (CA 3 e 4) em PR; faltam o piloto (21/12 a 23/12) e o relatório*
 
 **F3 — Marketplaces**
 - **MKT-00 [ ] Base de canais: domínio central de integrações, anúncio ↔ SKU, estoque por canal, pedido importado, tarifas e repasse (G)**
@@ -1238,7 +1238,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Ajuda:** não se aplica.
   - **Não faz:** importar histórico; configurar NFS-e consolidada (FIS-07).
 
-- **INT-99 [ ] Fechamento da feature: E2E do fluxo completo no sandbox e rodada completa do CI (P)** — ordem 21 — depende de INT-06a a INT-17 (menos FIS-07) — `E2E dos CA 1 a 3 escritos em 07/12/2026 (partner-connect-billing, partner-cash e partner-competence); CA 4 sem spec neste repositório (a ATD-99 ainda é Draft e o fluxo do Conecta não tem E2E aqui); fecha com a rodada completa verde (CA 5)`
+- **INT-99 [ ] Fechamento da feature: E2E do fluxo completo no sandbox e rodada completa do CI (P)** — ordem 21 — depende de INT-06a a INT-17 (menos FIS-07) — `E2E dos CA 1 a 3 escritos em 07/12/2026 (partner-connect-billing, partner-cash e partner-competence); CA 4: o E2E do Conecta (`conecta-f2.spec.ts`, ATD-99) entrou em 09/12/2026 e roda na mesma rodada completa; fecha com a rodada completa verde (CA 5)`
   - **Como** mantenedor, **quero** um E2E por fluxo principal, **para** liberar o deploy do marco com a rodada completa verde.
   - **CA:**
     1. E2E "Conectar e cobrar": plataforma cadastra e libera o aplicativo; Proprietário conecta com 2FA; aplicativo falso envia cliente, contrato e título; título é pago no sandbox; aviso chega assinado.
