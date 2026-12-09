@@ -220,7 +220,7 @@ test.describe('App do operador (PRD-03a)', () => {
     await expect(page).toHaveURL(/\/fab$/)
     await expect(page.getByText('Olá, Diego')).toBeVisible()
     const background = await page.locator('main').evaluate((m) => getComputedStyle(m).backgroundColor)
-    expect(background).toBe('rgb(14, 20, 25)')
+    expect(background).toBe('rgb(23, 16, 12)')
   })
 
   test('o Kanban em outra aba atualiza quando o operador inicia a etapa', async ({ page }, info) => {
