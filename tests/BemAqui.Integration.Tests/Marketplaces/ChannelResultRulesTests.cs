@@ -25,7 +25,7 @@ public class ChannelResultRulesTests
             new(P1, Guid.NewGuid(), 2m, 300m, 40.123456m),
             new(P2, null, 1m, 50m, null), // serviço: sem item, não pede custo
         };
-        var figures = SaleMarginRules.Compute(350m, lines, false, SaleStockStatus.Posted);
+        var figures = SaleMarginRules.Compute(350m, lines);
         figures.Should().Be(new SaleMarginFigures(350m, 80.25m, 269.75m, false));
     }
 
@@ -33,16 +33,17 @@ public class ChannelResultRulesTests
     public void Linha_de_estoque_sem_custo_deixa_a_venda_sem_custo_e_sem_margem_nunca_custo_zero()
     {
         var lines = new List<SaleMarginLineInput> { new(P1, Guid.NewGuid(), 1m, 100m, null) };
-        SaleMarginRules.Compute(100m, lines, true, SaleStockStatus.NotRequired).Should().Be(new SaleMarginFigures(100m, null, null, true));
-        // Com baixa pendente o custo ainda chega: fica sem margem, mas não é "Sem custo".
-        SaleMarginRules.Compute(100m, lines, false, SaleStockStatus.Pending).Should().Be(new SaleMarginFigures(100m, null, null, false));
+        // Sem baixa, ou com baixa pendente (falta de item sem entrada, A2): "Sem custo" até o custo chegar.
+        SaleMarginRules.Compute(100m, lines).Should().Be(new SaleMarginFigures(100m, null, null, true));
+        SaleMarginRules.LineWithoutCost(lines[0]).Should().BeTrue();
+        SaleMarginRules.LineWithoutCost(new SaleMarginLineInput(P2, null, 1m, 10m, null)).Should().BeFalse("serviço não pede custo");
     }
 
     [Fact]
     public void Linhas_somam_a_venda_com_o_frete_rateado_e_o_resto_na_maior()
     {
         var lines = new List<SaleMarginLineInput> { new(P1, Guid.NewGuid(), 2m, 200m, 33.333333m), new(P2, Guid.NewGuid(), 1m, 100m, 10m) };
-        var figures = SaleMarginRules.Compute(310m, lines, false, SaleStockStatus.Posted); // frete 10
+        var figures = SaleMarginRules.Compute(310m, lines); // frete 10
         var split = SaleMarginRules.Lines(figures, lines);
         split.Sum(l => l.Revenue).Should().Be(310m);
         split.Sum(l => l.Cost!.Value).Should().Be(figures.Cost!.Value);
@@ -77,6 +78,7 @@ public class ChannelResultRulesTests
         ChannelResultRules.Percent(0.05m, 1000m).Should().Be(0.0m);
         ChannelResultRules.Percent(-10m, 300m).Should().Be(-3.3m);
         ChannelResultRules.Percent(10m, 0m).Should().BeNull();
+        ChannelResultRules.Percent(-10m, -50m).Should().BeNull("receita negativa (só devolução) não tem %, revisão B1");
         ChannelResultRules.Percent(null, 300m).Should().BeNull();
         ChannelResultRules.ConfirmedPercent(186m, 300m).Should().Be(62);
         ChannelResultRules.ConfirmedPercent(0m, 0m).Should().BeNull();
@@ -119,8 +121,17 @@ public class ChannelResultRulesTests
         return order;
     }
 
+    private static readonly Guid L1 = Guid.NewGuid();
+    private static readonly Guid L2 = Guid.NewGuid();
+
     private static SaleMargin Sale(DateOnly date, params SaleReturnAmount[] returns) => new(Guid.NewGuid(), Guid.NewGuid(), date, 300m, 80m, 220m, false,
-        [new SaleMarginLine(P1, 2m, 200m, 50m), new SaleMarginLine(P2, 1m, 100m, 30m)], returns);
+        [new SaleMarginLine(P1, 2m, 200m, 50m, L1), new SaleMarginLine(P2, 1m, 100m, 30m, L2)], returns);
+
+    private static SaleMargin NoCostSale(DateOnly date) => new(Guid.NewGuid(), Guid.NewGuid(), date, 150m, null, null, true,
+        [new SaleMarginLine(P2, 1m, 150m, null, Guid.NewGuid(), true)], []);
+
+    private static ChannelOrder OrderWithoutFees() =>
+        ChannelOrder.CreateRejected(Guid.NewGuid(), "test", "124", ChannelOrderStatus.Paid, 300m, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
 
     [Fact]
     public void Devolucao_no_periodo_reduz_a_receita_e_a_sobra_na_data_dela_sem_contar_tarifa_duas_vezes()
@@ -131,8 +142,9 @@ public class ChannelResultRulesTests
         // A venda é do mês passado e a devolução é deste: só a devolução entra, sem tarifa nem imposto.
         var returnOnly = BemAqui.Marketplaces.Application.Results.ChannelResultCalculator.Build(Order(60m), Sale(Day.AddMonths(-1), new SaleReturnAmount(Day, 100m)), Day, Day, 6m,
             false);
+        // Sem tarifa; o imposto estimado volta pela receita devolvida (M3): −6% de 100.
         (returnOnly.InPeriod, returnOnly.Date, returnOnly.Revenue, returnOnly.FeesExpected, returnOnly.Tax, returnOnly.LeftoverExpected)
-            .Should().Be((false, Day, -100m, 0m, (decimal?)null, (decimal?)-100m));
+            .Should().Be((false, Day, -100m, 0m, (decimal?)-6m, (decimal?)-94m));
     }
 
     [Fact]
@@ -151,6 +163,59 @@ public class ChannelResultRulesTests
         products.Sum(p => p.LeftoverExpected!.Value).Should().Be(totals.LeftoverExpected!.Value);
         products.Sum(p => p.Cost!.Value).Should().Be(totals.Cost!.Value);
         products.Should().OnlyContain(p => p.Name == "Produto removido");
+    }
+
+    // ---- Revisão de segurança: M1 a M4, A1, B5.
+
+    [Fact]
+    public void Devolucao_de_item_que_volta_ao_estoque_devolve_o_custo_e_o_imposto_estimado_e_sobre_a_receita_liquida()
+    {
+        // M3: devolvida a linha P2 (receita 100, custo 30) ao estoque.
+        var returned = new SaleReturnAmount(Day, 100m, 30m, [new SaleReturnLineAmount(L2, P2, 1m, 100m, 30m)]);
+        var f = BemAqui.Marketplaces.Application.Results.ChannelResultCalculator.Build(Order(60m), Sale(Day, returned), Day, Day, 6m, false);
+        (f.Revenue, f.Cost, f.Margin, f.Tax).Should().Be((200m, (decimal?)50m, (decimal?)150m, (decimal?)12m));
+        f.LeftoverExpected.Should().Be(150m - 60m - 12m);
+
+        SaleMarginRules.ReturnedCost(true, Guid.NewGuid(), 15m, 2m, true).Should().Be(30m);
+        SaleMarginRules.ReturnedCost(true, Guid.NewGuid(), 15m, 2m, false).Should().Be(0m, "na perda o custo não volta");
+        SaleMarginRules.ReturnedCost(false, Guid.NewGuid(), null, 2m, true).Should().BeNull();
+    }
+
+    [Fact]
+    public void Por_produto_a_devolucao_fica_no_produto_devolvido()
+    {
+        // M4: a devolução é da linha P2; P1 não perde receita.
+        var returned = new SaleReturnAmount(Day, 100m, 30m, [new SaleReturnLineAmount(L2, P2, 1m, 100m, 30m)]);
+        var f = BemAqui.Marketplaces.Application.Results.ChannelResultCalculator.Build(Order(60m), Sale(Day, returned), Day, Day, null, false);
+        var products = BemAqui.Marketplaces.Application.Results.ChannelResultCalculator.Products([f], new Dictionary<Guid, string>(), true).ToDictionary(p => p.ProductId);
+        (products[P1].Revenue, products[P1].Cost).Should().Be((200m, (decimal?)50m));
+        (products[P2].Revenue, products[P2].Cost).Should().Be((0m, (decimal?)0m));
+    }
+
+    [Fact]
+    public void Composicao_fecha_so_com_os_pedidos_na_conta_e_sem_custo_e_tarifa_a_confirmar_ficam_a_parte()
+    {
+        var figures = new[]
+        {
+            BemAqui.Marketplaces.Application.Results.ChannelResultCalculator.Build(Order(60m), Sale(Day), Day, Day, 6m, false),
+            BemAqui.Marketplaces.Application.Results.ChannelResultCalculator.Build(Order(20m), NoCostSale(Day), Day, Day, 6m, false),
+            BemAqui.Marketplaces.Application.Results.ChannelResultCalculator.Build(OrderWithoutFees(), Sale(Day), Day, Day, 6m, false),
+        };
+        // M2: tarifa não buscada não vale zero.
+        (figures[2].FeesToConfirm, figures[2].LeftoverExpected).Should().Be((true, (decimal?)null));
+
+        var t = BemAqui.Marketplaces.Application.Results.ChannelResultCalculator.Totals(figures, true);
+        t.Revenue.Should().Be(750m, "a receita toda bate com o ISalesRevenue");
+        (t.ComposedRevenue, t.NoCostRevenue, t.NoCostOrders, t.FeesToConfirmOrders, t.FeesToConfirmRevenue).Should().Be(((decimal?)300m, (decimal?)150m, 1, 1, (decimal?)300m));
+        (t.ComposedRevenue!.Value - t.Cost!.Value - t.FeesExpected!.Value - t.Tax!.Value).Should().Be(t.LeftoverExpected!.Value, "M1: a composição fecha");
+        t.LeftoverExpected.Should().Be(300m - 80m - 60m - 18m);
+    }
+
+    [Fact]
+    public void Imposto_da_nota_sem_tributo_nao_zera_e_IPI_e_ICMS_ST_ficam_fora()
+    {
+        ChannelResultRules.InvoiceTax([]).Should().BeNull("A1: nota informada por fora sem itens não zera o imposto");
+        ChannelResultRules.InvoiceTax([("ICMS", 18m), ("IPI", 10m), ("ICMS_ST", 5m), ("PIS", 1.65m)]).Should().Be(19.65m, "B5");
     }
 
     // ---- Parâmetro da conta (CA 11).

@@ -10,7 +10,7 @@ modulo: marketplaces
 Canais de venda conecta a sua conta de marketplace, traz os pedidos para o sistema e mantém estoque e preço. A Visão geral mostra, num olhar, as contas que a empresa tem em cada canal e a situação de cada uma.
 
 ## Como usar
-- No topo, para cada conta, a frase do mês: **"Este mês no Mercado Livre: vendeu R$ X, sobrou R$ Y (Z%)"**. O chip **Previsto** fica enquanto nem tudo tem as tarifas finais do repasse, e **"N% já confirmado pelo repasse"** diz quanto já tem. **Ver o resultado** abre o Resultado do canal. Sem vendas no mês: "Ainda não há vendas neste mês". Sem a permissão de custo e margem, a frase mostra só quanto vendeu.
+- No topo, para cada conta, a frase do mês: **"Este mês no Mercado Livre: vendeu R$ X, sobrou R$ Y (Z%)"**. O chip **Previsto** fica enquanto nem tudo tem as tarifas finais do repasse, e **"N% já confirmado pelo repasse"** diz quanto já tem. **Ver o resultado** abre o Resultado do canal. Sem vendas no mês: "Ainda não há vendas neste mês". Sem a permissão de custo e margem, a frase mostra só quanto vendeu. Os chips **Sem custo**, **Antes do imposto** e **Tarifas a confirmar** dizem o que ficou fora da sobra.
 - No topo, **Saúde da integração** mostra, para cada conta, um chip (**Tudo certo**, **Atenção**, **Parado** ou **Canal não liberado**) e a frase do motivo. **Ver a saúde da integração** abre os detalhes: fila, falhas e acesso à conta.
 - **Pendências** e **Ocorrências** ganham aqui o lugar delas e se preenchem quando a importação de pedidos estiver ligada.
 - Cada cartão mostra a conta (o canal e o apelido) e a situação: **Conectada**, **Acesso vencido**, **Pausada**, **Desconectada** ou **Canal não liberado**.

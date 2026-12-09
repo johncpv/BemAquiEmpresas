@@ -4,7 +4,9 @@ import type { ChannelResultMonthDto } from '@/api/generated/model'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
-import { confirmedPhrase, monthPhrase, NO_FINANCE, NO_SALES_MONTH, PREVIEW, RESULT_DICAS, RESULT_ERROR, SEE_RESULT } from './results'
+import {
+  BEFORE_TAX, confirmedPhrase, FEES_TO_CONFIRM, monthPhrase, NO_COST, NO_FINANCE, NO_SALES_MONTH, noCostPhrase, outsidePhrase, PREVIEW, RESULT_DICAS, RESULT_ERROR, SEE_RESULT,
+} from './results'
 
 /**
  * A frase do mês no topo da visão geral (MKT-00n CA 14 e 19): "Este mês no {canal}: vendeu R$ X, sobrou R$ Y (Z%)", por conta, com o chip "Previsto" enquanto
@@ -36,6 +38,15 @@ export function MonthResultView({ month }: { month: ChannelResultMonthDto }) {
                     {monthPhrase(a.channelName, t.revenue, t.leftoverBest, t.pctBest, month.canSeeCost)}
                     {month.canSeeCost && !t.allFinal ? <span className="inline-flex items-center"><StatusChip tone="info">{PREVIEW}</StatusChip><Dica nome="Previsto × realizado" texto={RESULT_DICAS.previstoRealizado} /></span> : null}
                   </p>
+                  {/* Revisão M1 e M2: o que ficou fora da sobra aparece junto da frase. */}
+                  {month.canSeeCost && (t.noCostOrders > 0 || t.missingTaxOrders > 0 || (t.feesToConfirmOrders ?? 0) > 0) ? (
+                    <p className="flex flex-wrap items-center gap-2 text-sm">
+                      {t.noCostOrders > 0 ? <StatusChip tone="warn">{NO_COST}</StatusChip> : null}
+                      {t.missingTaxOrders > 0 ? <StatusChip tone="warn">{BEFORE_TAX}</StatusChip> : null}
+                      {(t.feesToConfirmOrders ?? 0) > 0 ? <StatusChip tone="warn">{FEES_TO_CONFIRM}</StatusChip> : null}
+                      <span className="tabular-nums text-muted-foreground">{[noCostPhrase(t.noCostOrders), outsidePhrase(t.noCostRevenue, t.feesToConfirmRevenue)].filter(Boolean).join(' · ')}</span>
+                    </p>
+                  ) : null}
                   <p className="text-xs text-muted-foreground">{a.name}</p>
                   {confirmed ? <p className="text-sm tabular-nums">{confirmed}</p> : null}
                   {month.canSeeCost && !month.financeReleased ? <p className="text-sm text-muted-foreground">{NO_FINANCE}</p> : null}

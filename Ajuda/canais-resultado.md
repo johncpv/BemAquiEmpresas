@@ -24,9 +24,11 @@ receita            R$ 300,00
 ```
 
 ## Como usar
-- Escolha o **período** (este mês já vem marcado; há atalhos para o mês passado e os últimos 30 dias) e, se quiser, a **conta**. O pedido entra pela data em que virou venda. Devolução concluída diminui a receita na data dela.
+- Escolha o **período** (este mês já vem marcado; há atalhos para o mês passado e os últimos 30 dias; no máximo 92 dias) e, se quiser, a **conta**. O pedido entra pela data em que virou venda. Devolução concluída diminui a receita na data dela; o custo do item que voltou ao estoque sai do custo (na perda, o custo não volta). Na visão por produto, a devolução fica no produto devolvido.
 - No topo aparecem até três **alertas**, do maior para o menor (por exemplo, "12 produtos vendem com sobra abaixo de 5% neste canal" ou "Vendido abaixo do mínimo: 4 pedidos"). Clique no alerta para abrir a visão já filtrada.
 - Os cartões mostram receita, custo, tarifas do canal, imposto e quanto sobrou, em R$ e em %. A % é a sobra dividida pela receita, com uma casa; "—" quando não há receita.
+- A conta (custo, tarifas, imposto e sobra) fecha só com os pedidos que têm custo e tarifas informadas: a **Receita na conta**. O resto aparece à parte, por exemplo "dos quais R$ 150,00 sem custo, fora da conta". A receita total continua igual à do DRE.
+- **Tarifas a confirmar**: o canal ainda não informou as tarifas do pedido. Ele fica fora da sobra até elas chegarem; tarifa não informada não conta como zero.
 - O gráfico mostra a receita e a sobra de cada semana. **Ver como tabela** mostra os mesmos números numa tabela.
 - **Por conta**, **Por produto** e **Por pedido** trocam a visão. A soma dos produtos é igual à soma dos pedidos, e a dos pedidos é igual à das contas.
 - **Previsto / Realizado / Os dois** escolhe de onde vêm as tarifas. No computador, o padrão é **Os dois**; no celular, aparece o realizado quando houver e o previsto, com o chip, quando não.
@@ -41,7 +43,8 @@ receita            R$ 300,00
 ### Imposto
 O imposto nunca aparece como zero calado. Ele tem três estados:
 - **Da nota**: a soma dos tributos da nota autorizada do pedido. Nota cancelada ou de homologação não conta. Quando a nota é a que o lojista enviou, a origem é "nota enviada pelo lojista".
-- **Imposto estimado**: o pedido ainda não tem nota do sistema, e a conta do canal tem o **Imposto estimado sobre a venda (%)**. O imposto é a receita do pedido vezes o percentual. A dica diz quando e quem informou o percentual.
+- **Imposto estimado**: o pedido ainda não tem nota do sistema, e a conta do canal tem o **Imposto estimado sobre a venda (%)**. O imposto é a receita do pedido, já sem as devoluções, vezes o percentual. A dica diz quando e quem informou o percentual. **Atenção:** o estimado é recalculado a cada consulta; mudar o percentual muda também o imposto estimado dos pedidos já feitos que ainda não têm nota.
+- Da nota, entram os tributos sem o IPI e o ICMS-ST, que são cobrados por fora do preço (a confirmar com a sua contadora). Nota informada por fora sem tributos não zera o imposto: o pedido continua no estimado ou em "Sem imposto: falta a nota".
 - **Sem imposto: falta a nota**: não há nota nem percentual. O imposto fica fora da conta e a sobra leva "Antes do imposto". **Informar o imposto estimado** abre os parâmetros da conta do canal.
 
 ### Sem custo

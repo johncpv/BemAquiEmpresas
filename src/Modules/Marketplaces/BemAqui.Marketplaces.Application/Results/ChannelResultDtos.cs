@@ -10,7 +10,7 @@ public sealed class ChannelResultOptions
     public const string Section = "Marketplaces:Results";
 
     /// <summary>Teto do período (CA 20), em dias.</summary>
-    public int MaxPeriodDays { get; set; } = 366;
+    public int MaxPeriodDays { get; set; } = 92;
 
     /// <summary>Teto da plataforma para o "Imposto estimado sobre a venda (%)" (CA 11).</summary>
     public decimal MaxEstimatedTaxPercent { get; set; } = Domain.ChannelResultRules.DefaultMaxEstimatedTaxPercent;
@@ -28,7 +28,9 @@ public sealed record ChannelResultFeeKind(string Kind, string Label, decimal Exp
 /// <summary>
 /// Os números de um conjunto de pedidos (o período, uma conta). Sem <c>sales.view_cost</c>, os valores de resultado (custo, margem, tarifas, imposto, sobra e %)
 /// vêm nulos e ficam fora do JSON (CA 19). <c>LeftoverBest</c>/<c>PctBest</c>/<c>FeesBest</c>: realizado quando houver, previsto quando não (<c>AllFinal</c> falso = leva o
-/// chip "Previsto"). A sobra e a % deixam de fora os pedidos sem custo (<c>NoCostOrders</c>, "N pedidos sem custo fora da conta"); a % é sobra ÷ receita deles.
+/// chip "Previsto"). A composição (custo, tarifas, imposto, sobra e %) fecha sobre <c>ComposedRevenue</c>: só os pedidos com custo e com tarifas informadas (revisão M1
+/// e M2). Fora dela: os sem custo (<c>NoCostOrders</c>, <c>NoCostRevenue</c>) e os com tarifas a confirmar (<c>FeesToConfirmOrders</c>, <c>FeesToConfirmRevenue</c>).
+/// <c>Revenue</c> é a receita toda (bate com o <c>ISalesRevenue</c>).
 /// </summary>
 public sealed record ChannelResultTotals(
     int Orders,
@@ -49,7 +51,11 @@ public sealed record ChannelResultTotals(
     int NoCostOrders,
     int EstimatedTaxOrders,
     int MissingTaxOrders,
-    int PayoutPendingOrders);
+    int PayoutPendingOrders,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? ComposedRevenue = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? NoCostRevenue = null,
+    int FeesToConfirmOrders = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? FeesToConfirmRevenue = null);
 
 /// <summary>Uma conta do canal no resultado: o nome do canal vem do conector; a comparação é com o período anterior de mesmo tamanho.</summary>
 public sealed record ChannelResultAccountRow(Guid AccountId, string Channel, string ChannelName, string Name, ChannelResultTotals Totals, ChannelResultTotals Previous);

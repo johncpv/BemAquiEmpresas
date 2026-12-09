@@ -1,10 +1,19 @@
 namespace BemAqui.Sales.Contracts;
 
 /// <summary>Uma linha da venda na margem (MKT-00n CA 15): produto, quantidade, a receita e o custo da linha (as linhas somam a venda). <c>Cost</c> nulo: venda sem custo.</summary>
-public sealed record SaleMarginLine(Guid ProductId, decimal Quantity, decimal Revenue, decimal? Cost);
+public sealed record SaleMarginLine(Guid ProductId, decimal Quantity, decimal Revenue, decimal? Cost, Guid SaleLineId = default, bool NoCost = false);
 
-/// <summary>Devolução concluída de uma venda: a data de negócio da devolução e o valor dos itens devolvidos (o mesmo que o <see cref="ISalesRevenue"/> desconta).</summary>
-public sealed record SaleReturnAmount(DateOnly BusinessDate, decimal Amount);
+/// <summary>Linha da devolução (MKT-00n M4): a linha da venda, o produto, a quantidade, o valor devolvido e o custo que volta (zero na perda; nulo sem custo).</summary>
+public sealed record SaleReturnLineAmount(Guid SaleLineId, Guid ProductId, decimal Quantity, decimal Amount, decimal? Cost);
+
+/// <summary>
+/// Devolução concluída de uma venda: a data de negócio da devolução, o valor dos itens devolvidos (o mesmo que o <see cref="ISalesRevenue"/> desconta), o custo que volta
+/// ao estoque (MKT-00n M3; nulo quando a venda não tem custo) e as linhas (M4).
+/// </summary>
+public sealed record SaleReturnAmount(DateOnly BusinessDate, decimal Amount, decimal? Cost = null, IReadOnlyList<SaleReturnLineAmount>? Lines = null)
+{
+    public IReadOnlyList<SaleReturnLineAmount> LineAmounts => Lines ?? [];
+}
 
 /// <summary>
 /// A margem de uma venda feita (concluída, devolvida em parte ou devolvida), como a retaguarda de vendas a mostra (MKT-00n CA 3, A-8): receita (o total da venda,

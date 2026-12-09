@@ -17,7 +17,7 @@ import { accountTitle } from './channels'
 import { PayoutPendingNote, TaxChip } from './ChannelOrderResult'
 import {
   BEFORE_TAX, confirmedPhrase, defaultMode, ESTIMATED_TAX, FINAL, FORMULA, formatPercent, MISSING_TAX, MODES, money, NO_COST, NO_COST_PERMISSION, NO_FINANCE, noCostPhrase,
-  alertTarget, PAYOUT_PENDING, periodShortcut, PREVIEW, previousPhrase, RESULT_DICAS, RESULT_EMPTY, RESULT_ERROR, RESULT_TITLE, type ResultMode, type ResultSearch, SEE_AS_TABLE, SEE_PRODUCT, VIEWS,
+  alertTarget, FEES_TO_CONFIRM, feesToConfirmPhrase, outsidePhrase, PAYOUT_PENDING, periodShortcut, PREVIEW, previousPhrase, RESULT_DICAS, RESULT_EMPTY, RESULT_ERROR, RESULT_TITLE, type ResultMode, type ResultSearch, SEE_AS_TABLE, SEE_PRODUCT, VIEWS,
 } from './results'
 
 const input = 'min-h-11 rounded-md border border-input bg-card px-3 py-2 text-sm'
@@ -123,12 +123,14 @@ function Notes({ data }: { data: ChannelResultDto }) {
   const t = data.totals
   const confirmed = data.canSeeCost ? confirmedPhrase(t.confirmedPercent) : null
   const noCost = data.canSeeCost ? noCostPhrase(t.noCostOrders) : null
+  const toConfirm = data.canSeeCost ? feesToConfirmPhrase(t.feesToConfirmOrders) : null
   return (
     <div className="space-y-1 text-sm">
       {!data.canSeeCost ? <p role="note" className="rounded-md border border-info-soft bg-info-soft px-3 py-2 text-info-ink">{NO_COST_PERMISSION}</p> : null}
       {!data.financeReleased ? <p className="text-muted-foreground">{NO_FINANCE}</p> : null}
       {confirmed ? <p className="tabular-nums">{confirmed}</p> : null}
       {noCost ? <p className="flex flex-wrap items-center gap-2"><StatusChip tone="warn">{NO_COST}</StatusChip><span className="tabular-nums">{noCost}</span><Link to="/app/canais/resultado" search={{ visao: 'pedidos', so: 'no-cost' } as never} className="font-semibold text-primary">{SEE_PRODUCT}</Link></p> : null}
+      {toConfirm ? <p className="flex flex-wrap items-center gap-2"><StatusChip tone="warn">{FEES_TO_CONFIRM}</StatusChip><Dica nome={FEES_TO_CONFIRM} texto={RESULT_DICAS.tarifasAConfirmar} /><span className="tabular-nums">{toConfirm}</span></p> : null}
       {data.canSeeCost && t.payoutPendingOrders > 0 ? <PayoutPendingNote /> : null}
       {data.canSeeCost && t.missingTaxOrders > 0 ? (
         <p className="flex flex-wrap items-center gap-2"><StatusChip tone="warn">{MISSING_TAX}</StatusChip><Dica nome={MISSING_TAX} texto={RESULT_DICAS.semImposto} /><span className="tabular-nums">{t.missingTaxOrders} {t.missingTaxOrders === 1 ? 'pedido' : 'pedidos'}: a sobra deles é {BEFORE_TAX.toLowerCase()}.</span></p>
@@ -178,7 +180,7 @@ function Cards({ totals: t, previous, canSeeCost, mode }: { totals: ChannelResul
   const prev = previousPhrase(t.revenue, previous.revenue)
   return (
     <section aria-label="Totais do período" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-      <Card label="Receita" value={formatMoney(t.revenue)} note={`${t.orders.toLocaleString('pt-BR')} ${t.orders === 1 ? 'pedido' : 'pedidos'}${prev ? ` · ${prev}` : ''}`} />
+      <Card label="Receita" value={formatMoney(t.revenue)} note={[`${t.orders.toLocaleString('pt-BR')} ${t.orders === 1 ? 'pedido' : 'pedidos'}`, prev, canSeeCost ? outsidePhrase(t.noCostRevenue, t.feesToConfirmRevenue) : null].filter(Boolean).join(' · ')} />
       {canSeeCost ? (
         <>
           <Card label="Custo" value={money(t.cost)} />
@@ -205,6 +207,7 @@ function Card({ label, value, note, chip, strong }: { label: string; value: stri
 /** A composição: receita − custo − tarifas do canal por tipo − imposto = sobrou, em barra e em tabela (CA 5). */
 function FeesComposition({ data, mode }: { data: ChannelResultDto; mode: ResultMode }) {
   const t = data.totals
+  const outside = outsidePhrase(t.noCostRevenue, t.feesToConfirmRevenue)
   const fees = mode === 'Expected' ? t.feesExpected : t.feesBest
   const left = mode === 'Expected' ? t.leftoverExpected : t.leftoverBest
   const parts = [
@@ -225,7 +228,10 @@ function FeesComposition({ data, mode }: { data: ChannelResultDto; mode: ResultM
       <table className="w-full max-w-xl tabular-nums">
         <caption className="sr-only">Composição do resultado</caption>
         <tbody>
-          <tr><td className="py-1">Receita</td><td className="py-1 text-right">{formatMoney(t.revenue)}</td></tr>
+          <tr>
+            <td className="py-1">Receita na conta{outside ? <span className="block text-xs text-muted-foreground">Receita total {formatMoney(t.revenue)}, {outside}</span> : null}</td>
+            <td className="py-1 text-right align-top">{money(t.composedRevenue ?? t.revenue)}</td>
+          </tr>
           <tr className="border-t border-border"><td className="py-1">− Custo</td><td className="py-1 text-right">{money(t.cost)}</td></tr>
           <tr className="border-t border-border">
             <td className="py-1">
@@ -377,9 +383,9 @@ function OrdersView({ from, to, account, only, page, mode, mobile, onPage }: { f
     { key: 'data', label: 'Data', cell: (o) => <span className="tabular-nums">{formatDate(o.date)}</span> },
     { key: 'receita', label: 'Receita', numeric: true, cell: (o) => formatMoney(o.revenue) },
     { key: 'custo', label: 'Custo', numeric: true, cost: true, cell: (o) => (o.noCost ? NO_COST : money(o.cost)) },
-    { key: 'tarifas', label: 'Tarifas do canal', numeric: true, cost: true, cell: (o) => feesText(o.feesExpected, o.feesFinal ?? o.feesExpected, mode) },
+    { key: 'tarifas', label: 'Tarifas do canal', numeric: true, cost: true, cell: (o) => (o.feesToConfirm && !o.returnOnly ? FEES_TO_CONFIRM : feesText(o.feesExpected, o.feesFinal ?? o.feesExpected, mode)) },
     { key: 'imposto', label: 'Imposto', numeric: true, cost: true, cell: (o) => (o.taxState === 'Missing' ? MISSING_TAX : money(o.tax)) },
-    { key: 'sobra', label: 'Sobrou', numeric: true, cost: true, cell: (o) => (o.noCost ? '—' : leftover(o)) },
+    { key: 'sobra', label: 'Sobrou', numeric: true, cost: true, cell: (o) => (o.noCost || o.leftoverExpected == null ? '—' : leftover(o)) },
     {
       key: 'estado', label: 'Estado', cost: true, cell: (o) => (
         <span className="inline-flex flex-wrap items-center gap-1">
@@ -387,6 +393,7 @@ function OrdersView({ from, to, account, only, page, mode, mobile, onPage }: { f
           <TaxChip row={o} />
           {o.noCost ? <StatusChip tone="warn">{NO_COST}</StatusChip> : null}
           {o.payoutPending ? <StatusChip tone="warn">{PAYOUT_PENDING}</StatusChip> : null}
+          {o.feesToConfirm && !o.returnOnly ? <StatusChip tone="warn">{FEES_TO_CONFIRM}</StatusChip> : null}
           {o.belowMinimum ? <StatusChip tone="crit">Abaixo do mínimo</StatusChip> : null}
           {o.noCost && o.noCostProductId ? <Link to="/app/catalogo/produtos/$id" params={{ id: o.noCostProductId }} className="text-xs font-semibold text-primary">{SEE_PRODUCT}</Link> : null}
         </span>

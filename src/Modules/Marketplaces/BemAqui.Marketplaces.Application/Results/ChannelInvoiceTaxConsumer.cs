@@ -17,6 +17,11 @@ namespace BemAqui.Marketplaces.Application.Results;
 public sealed class ChannelInvoiceTaxConsumer(IMarketplacesDb db, IOutgoingInvoices invoices, ISaleLookup sales, TenantContextHolder tenant)
     : IIntegrationEventConsumer<InvoiceAuthorized>, IIntegrationEventConsumer<InvoiceCancelled>
 {
+    /// <summary>Situação da nota autorizada no contrato do Fiscal (revisão B3: só a autorizada conta).</summary>
+    public const string AuthorizedStatus = "Authorized";
+
+    private const string SalesOrderSource = "SalesOrder";
+
     public async Task HandleAsync(InvoiceAuthorized integrationEvent, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
@@ -25,14 +30,21 @@ public sealed class ChannelInvoiceTaxConsumer(IMarketplacesDb db, IOutgoingInvoi
             return;
         }
 
+        // Revisão A1: nota sem tributo (a informada por fora sem itens) não zera o imposto; o pedido segue no estimado ou em "Sem imposto: falta a nota".
+        if (ChannelResultRules.InvoiceTax([.. integrationEvent.Taxes.Select(t => (t.Tax, t.Amount))]) is not { } amount)
+        {
+            return;
+        }
+
         var order = await FindAsync(saleId, cancellationToken);
-        if (order is null || await invoices.FindProductionAsync(integrationEvent.InvoiceId, cancellationToken) is not { } invoice)
+        if (order is null || await invoices.FindProductionAsync(integrationEvent.InvoiceId, cancellationToken) is not { } invoice
+            || !string.Equals(invoice.Status, AuthorizedStatus, StringComparison.Ordinal))
         {
             return;
         }
 
         var source = invoice.IssuedOutside ? ChannelTaxSource.ExternalXml : ChannelTaxSource.Invoice;
-        if (order.SetInvoiceTax(integrationEvent.InvoiceId, integrationEvent.Taxes.Sum(t => t.Amount), source))
+        if (order.SetInvoiceTax(integrationEvent.InvoiceId, amount, source))
         {
             await db.SaveChangesAsync(cancellationToken);
         }
@@ -62,6 +74,7 @@ public sealed class ChannelInvoiceTaxConsumer(IMarketplacesDb db, IOutgoingInvoi
         }
 
         var sale = await sales.FindAsync(saleId, cancellationToken);
-        return sale?.SourceId is { } salesOrderId ? await db.ChannelOrders.FirstOrDefaultAsync(o => o.SalesOrderId == salesOrderId, cancellationToken) : null;
+        // Revisão B4: só a venda que nasceu de um pedido de venda leva ao pedido do canal.
+        return sale is { SourceType: SalesOrderSource, SourceId: { } salesOrderId } ? await db.ChannelOrders.FirstOrDefaultAsync(o => o.SalesOrderId == salesOrderId, cancellationToken) : null;
     }
 }

@@ -14,7 +14,7 @@ import { MonthResultView } from './ChannelMonthResult'
 import { OrderResultView } from './ChannelOrderResult'
 import { ChannelResultPage } from './ChannelResultPage'
 import {
-  alertTarget, BEFORE_TAX, confirmedPhrase, defaultMode, ESTIMATED_TAX, formatPercent, INFORM_TAX, MISSING_TAX, monthPhrase, NO_COST, NO_COST_PERMISSION, NO_FINANCE, NO_SALES_MONTH,
+  alertTarget, BEFORE_TAX, confirmedPhrase, FEES_TO_CONFIRM, defaultMode, ESTIMATED_TAX, formatPercent, INFORM_TAX, MISSING_TAX, monthPhrase, NO_COST, NO_COST_PERMISSION, NO_FINANCE, NO_SALES_MONTH,
   noCostPhrase, parsePercent, PAYOUT_PENDING, PAYOUT_PENDING_TEXT, previousPhrase, RESULT_EMPTY, RESULT_ERROR, SEE_AS_TABLE, SEE_PAYOUTS, SEE_PRODUCT, SEE_RESULT,
 } from './results'
 
@@ -245,6 +245,32 @@ describe('frase do mês na visão geral (CA 14 e 19)', () => {
   })
 })
 
+describe('revisão de segurança: fora da conta (M1 e M2)', () => {
+  it('composição mostra a receita na conta e o que ficou de fora; tarifas a confirmar no topo', async () => {
+    vi.mocked(api.useGetChannelResult).mockReturnValue(query(result({
+      totals: totals({ revenue: 750, composedRevenue: 300, noCostRevenue: 150, noCostOrders: 1, feesToConfirmOrders: 1, feesToConfirmRevenue: 300 }),
+    })))
+    await renderUi(() => <ChannelResultPage />)
+    expect(screen.getAllByText((_, el) => !!el && el.children.length === 0 && !!nb(el.textContent)?.includes('dos quais R$ 150,00 sem custo e R$ 300,00 com tarifas a confirmar, fora da conta')).length).toBeGreaterThan(0)
+    expect(screen.getByText('1 pedido com tarifas a confirmar, fora da sobra')).not.toBeNull()
+    expect(screen.getByText('1 pedido sem custo fora da conta')).not.toBeNull()
+  })
+
+  it('frase do mês leva os chips "Sem custo", "Antes do imposto" e "Tarifas a confirmar"', async () => {
+    const t = totals({ noCostOrders: 1, missingTaxOrders: 1, feesToConfirmOrders: 1, noCostRevenue: 100 })
+    await renderUi(() => <MonthResultView month={{ from: '2026-12-01', to: '2026-12-09', canSeeCost: true, financeReleased: true, accounts: [{ ...accountRow, totals: t }] }} />)
+    expect(screen.getByText(NO_COST)).not.toBeNull()
+    expect(screen.getByText(BEFORE_TAX)).not.toBeNull()
+    expect(screen.getByText(FEES_TO_CONFIRM)).not.toBeNull()
+  })
+
+  it('pedido com tarifas a confirmar: chip e sobra "—"', async () => {
+    await renderUi(() => <OrderResultView result={orderResult({ row: row({ feesToConfirm: true, feesExpected: null, leftoverExpected: null, pctExpected: null }) })} />)
+    expect(screen.getAllByText(FEES_TO_CONFIRM).length).toBeGreaterThan(0)
+    expect(screen.queryByText('R$ 142,00')).toBeNull()
+  })
+})
+
 describe('Imposto estimado sobre a venda (CA 11)', () => {
   it('recusa fora do teto antes de enviar e salva com a versão', async () => {
     vi.mocked(api.saveChannelEstimatedTax).mockResolvedValue({} as never)
@@ -262,6 +288,6 @@ describe('Imposto estimado sobre a venda (CA 11)', () => {
   it('sem poder editar: só leitura, com quem informou', async () => {
     await renderUi(() => <EstimatedTaxForm tax={{ accountId: 'acc-1', percent: 6, at: '2026-12-02T12:00:00Z', by: 'Ana', max: 40, canEdit: false, version: 3 }} />)
     expect(screen.queryByRole('button', { name: 'Salvar imposto estimado' })).toBeNull()
-    expect(screen.getByText('Percentual informado em 02/12/2026 por Ana')).not.toBeNull()
+    expect(screen.getByText(/^Percentual informado em 02.12.2026 por Ana. Mudar o percentual muda também/)).not.toBeNull()
   })
 })

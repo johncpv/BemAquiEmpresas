@@ -41,6 +41,8 @@ Mostra o resumo do que veio do canal de venda para este pedido: a conta, o núme
 - O imposto é o da nota, o **Imposto estimado** (o percentual da conta do canal) ou **Sem imposto: falta a nota**, com a sobra "Antes do imposto" e a ação **Informar o imposto estimado**.
 - **Sem custo**: o produto não tem custo de estoque, e o pedido fica sem margem. **Ver o produto** abre o cadastro.
 - **Repasse ainda não conferido**: o pedido foi entregue e o repasse ainda não chegou; a conta usa as tarifas esperadas.
+- **Tarifas a confirmar**: o canal ainda não informou as tarifas; a sobra fica em "—" até elas chegarem.
+- As devoluções do pedido, de qualquer data, já aparecem descontadas da receita; o custo do item que voltou ao estoque sai do custo.
 - Só aparece para quem tem a permissão de custo e margem. **Ver o resultado do canal** abre a tela com todos os pedidos.
 
 ## Perguntas frequentes

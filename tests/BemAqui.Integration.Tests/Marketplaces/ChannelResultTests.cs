@@ -25,7 +25,7 @@ namespace BemAqui.Integration.Tests.Marketplaces;
 /// nota (CA 11 a 13), sem custo (CA 6), cancelamento antes de virar venda (CA 16), batimento com o <c>ISalesRevenue</c> (CA 17), sem <c>finance</c> e sem <c>fiscal</c> (CA
 /// 18), sem <c>sales.view_cost</c> (CA 19), IDOR, teto do período e exportação (CA 20), frase do mês (CA 14), batimento entre as três visões (CA 15) e alertas (CA 21).
 /// </summary>
-public class ChannelResultTests(TenancyFixture tenancy) : IClassFixture<TenancyFixture>
+public partial class ChannelResultTests(TenancyFixture tenancy) : IClassFixture<TenancyFixture>
 {
     private readonly ChannelOrderHarness _h = new(tenancy);
 
@@ -216,11 +216,12 @@ public class ChannelResultTests(TenancyFixture tenancy) : IClassFixture<TenancyF
             new InvoiceTaxAmount("COFINS", 3.75m, false)], 0m, false, saleId);
 
     /// <summary>O consumidor com o banco real e o contrato do Fiscal de teste: a nota de produção existe; a de homologação não (o contrato devolve nulo).</summary>
-    private async Task ConsumeAsync(Tenant tenant, Guid homologation, Guid production, Func<ChannelInvoiceTaxConsumer, Task> act)
+    private async Task ConsumeAsync(Tenant tenant, Guid homologation, Guid production, Func<ChannelInvoiceTaxConsumer, Task> act, bool outside = false)
     {
         await using var scope = await _h.ScopeAsync(tenant);
         var invoices = DispatchProxy.Create<IOutgoingInvoices, ProductionInvoices>();
         ((ProductionInvoices)(object)invoices).Production = production;
+        ((ProductionInvoices)(object)invoices).Outside = outside;
         var consumer = ActivatorUtilities.CreateInstance<ChannelInvoiceTaxConsumer>(scope.ServiceProvider, invoices);
         await act(consumer);
     }
@@ -230,12 +231,15 @@ public class ChannelResultTests(TenancyFixture tenancy) : IClassFixture<TenancyF
     {
         public Guid Production { get; set; }
 
+        /// <summary>A nota informada por fora (<c>RegisteredOutside</c>): sem itens e sem tributos.</summary>
+        public bool Outside { get; set; }
+
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
             if (targetMethod?.Name == nameof(IOutgoingInvoices.FindProductionAsync) && args is [Guid id, ..])
             {
                 return Task.FromResult(id == Production
-                    ? new OutgoingInvoiceSummary(id, InvoiceType.NFe, "Authorized", 1, 1, null, null, null, null, null, 300m, "Production", "/x")
+                    ? new OutgoingInvoiceSummary(id, InvoiceType.NFe, "Authorized", 1, 1, null, null, null, null, null, 300m, "Production", "/x", IssuedOutside: Outside)
                     : null);
             }
 
@@ -265,6 +269,11 @@ public class ChannelResultTests(TenancyFixture tenancy) : IClassFixture<TenancyF
         var totals = (await ChannelOrderHarness.JsonAsync(await owner.GetAsync($"/api/v1/marketplaces/results?{Period}&accountId={account}"))).GetProperty("totals");
         (totals.GetProperty("orders").GetInt32(), totals.GetProperty("revenue").GetDecimal(), totals.GetProperty("noCostOrders").GetInt32(),
             totals.GetProperty("leftoverExpected").GetDecimal(), totals.GetProperty("pctExpected").GetDecimal()).Should().Be((2, 600m, 1, 160m, 53.3m));
+        // Revisão M1: a composição fecha só com o pedido que tem custo; a receita do sem custo aparece à parte.
+        (totals.GetProperty("composedRevenue").GetDecimal(), totals.GetProperty("noCostRevenue").GetDecimal(), totals.GetProperty("cost").GetDecimal(),
+            totals.GetProperty("feesExpected").GetDecimal()).Should().Be((300m, 300m, 80m, 60m));
+        (totals.GetProperty("composedRevenue").GetDecimal() - totals.GetProperty("cost").GetDecimal() - totals.GetProperty("feesExpected").GetDecimal())
+            .Should().Be(totals.GetProperty("leftoverExpected").GetDecimal());
         (await OrderResultAsync(owner, withCost)).GetProperty("row").GetProperty("noCost").GetBoolean().Should().BeFalse();
     }
 

@@ -69,7 +69,7 @@ public sealed class SaleBackofficeService(
         var noCostCount = 0;
         if (cost)
         {
-            // MKT-00i2 (revisão B8): a venda sem baixa e sem custo (item sem custo médio) fica fora do custo e da margem do filtro e é contada à parte.
+            // MKT-00i2 (revisão B8) e MKT-00n (A2): a venda com linha de estoque sem custo fica fora do custo e da margem do filtro e é contada à parte.
             var noCost = NoCostSales(done);
             noCostCount = await noCost.CountAsync(cancellationToken);
             var costed = done.Where(s => !noCost.Any(n => n.Id == s.Id));
@@ -171,8 +171,7 @@ public sealed class SaleBackofficeService(
         var operatorId = sale.SellerUserId ?? sale.CreatedBy;
         // MKT-00n CA 3 (A-8): a margem do detalhe sai do mesmo código que o contrato ISaleMargins usa.
         var margin = cost
-            ? SaleMarginRules.Compute(sale.Total, lines.Select(l => new SaleMarginLineInput(l.ProductId, l.ItemId, l.Quantity, l.Total, l.UnitCost)).ToList(),
-                sale.WithoutStockMovement, sale.StockStatus)
+            ? SaleMarginRules.Compute(sale.Total, lines.Select(l => new SaleMarginLineInput(l.ProductId, l.ItemId, l.Quantity, l.Total, l.UnitCost)).ToList())
             : null;
         var detailLines = lines.Select(l => new SaleDetailLine(l.Id, l.LineNumber, l.Description, l.UnitCode, l.Quantity, l.ListUnitPrice ?? l.UnitPrice, l.UnitPrice, l.Discount, l.Total,
             l.DiscountReason, l.PriceReason, cost ? l.UnitCost : null)).ToList();
@@ -251,10 +250,9 @@ public sealed class SaleBackofficeService(
         _ => query.OrderByDescending(s => s.CompletedAt ?? s.ReceivedAt).ThenByDescending(s => s.Id),
     };
 
-    /// <summary>Venda sem baixa (pedido enviado pelo canal) com alguma linha de item sem custo: "Sem custo" (revisão B8).</summary>
+    /// <summary>Venda com alguma linha de item sem custo: "Sem custo" (revisão B8 da MKT-00i2; A2 da MKT-00n: também a baixa com falta de item sem entrada).</summary>
     private IQueryable<Sale> NoCostSales(IQueryable<Sale> sales) =>
-        sales.Where(s => s.WithoutStockMovement && s.StockStatus == SaleStockStatus.NotRequired
-            && db.SaleLines.Any(l => l.SaleId == s.Id && l.ItemId != null && l.UnitCost == null));
+        sales.Where(s => db.SaleLines.Any(l => l.SaleId == s.Id && l.ItemId != null && l.UnitCost == null));
 
     private async Task<List<SaleListItem>> BuildAsync(IQueryable<Sale> query, bool cost, CancellationToken cancellationToken)
     {
@@ -279,7 +277,7 @@ public sealed class SaleBackofficeService(
             var lines = (await db.SaleLines.AsNoTracking().Where(l => ids.Contains(l.SaleId))
                     .Select(l => new { l.SaleId, Line = new SaleMarginLineInput(l.ProductId, l.ItemId, l.Quantity, l.Total, l.UnitCost) }).ToListAsync(cancellationToken))
                 .ToLookup(l => l.SaleId, l => l.Line);
-            margins = rows.ToDictionary(r => r.Id, r => SaleMarginRules.Compute(r.Total, lines[r.Id].ToList(), r.WithoutStockMovement, r.StockStatus));
+            margins = rows.ToDictionary(r => r.Id, r => SaleMarginRules.Compute(r.Total, lines[r.Id].ToList()));
         }
         var masked = await documents.MaskedAsync(ids, cancellationToken);
         var methodNames = await MethodNamesAsync(cancellationToken);

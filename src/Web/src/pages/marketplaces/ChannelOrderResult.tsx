@@ -6,7 +6,7 @@ import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
 import { cn } from '@/lib/utils'
 import {
-  BEFORE_TAX, ESTIMATED_TAX, estimatedTaxHint, FINAL, FORMULA, formatPercent, HOW_MUCH_LEFT, INFORM_TAX, MISSING_TAX, money, NO_COST, NO_COST_PERMISSION, NO_FINANCE,
+  BEFORE_TAX, ESTIMATED_TAX, FEES_TO_CONFIRM, estimatedTaxHint, FINAL, FORMULA, formatPercent, HOW_MUCH_LEFT, INFORM_TAX, MISSING_TAX, money, NO_COST, NO_COST_PERMISSION, NO_FINANCE,
   PAYOUT_PENDING, PAYOUT_PENDING_TEXT, PREVIEW, RESULT_DICAS, RESULT_ERROR, RETRY, SEE_PAYOUTS, SEE_PRODUCT, SOON, taxLook,
 } from './results'
 
@@ -40,6 +40,7 @@ export function OrderResultView({ result }: { result: ChannelOrderResultDto }) {
         <StatusChip tone={row.stage === 'Final' ? 'ok' : 'info'}>{row.stage === 'Final' ? FINAL : PREVIEW}</StatusChip>
         <TaxChip row={row} result={result} />
         {row.noCost ? <StatusChip tone="warn">{NO_COST}</StatusChip> : null}
+        {row.feesToConfirm ? <span className="inline-flex items-center"><StatusChip tone="warn">{FEES_TO_CONFIRM}</StatusChip><Dica nome={FEES_TO_CONFIRM} texto={RESULT_DICAS.tarifasAConfirmar} /></span> : null}
         {!result.financeReleased ? <span className="text-xs text-muted-foreground">{NO_FINANCE}</span> : null}
       </div>
       {row.payoutPending ? <PayoutPendingNote /> : null}
@@ -107,6 +108,8 @@ function Composition({ row, result, hasFinal }: { row: ChannelResultOrderRow; re
       </thead>
       <tbody className="tabular-nums">
         <Line label="Receita" values={cols.map(() => money(row.revenue))} />
+        {/* Revisão B7: as devoluções de todas as datas, já descontadas da receita (o custo do que voltou ao estoque sai do custo). */}
+        {row.returns > 0 ? <Line label="Devolvido (já fora da receita)" values={cols.map(() => money(row.returns))} /> : null}
         <Line label="− Custo" values={cols.map(() => (row.noCost ? NO_COST : money(row.cost)))} />
         <tr className="border-t border-border">
           <td className="py-1">

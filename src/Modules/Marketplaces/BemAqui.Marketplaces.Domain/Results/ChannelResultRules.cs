@@ -35,9 +35,25 @@ public static class ChannelResultRules
     /// <summary>Sobra = margem da venda − tarifas do canal − imposto (sem imposto: falta a nota, o imposto não entra). Margem nula: nula.</summary>
     public static decimal? Leftover(decimal? margin, decimal fees, decimal? tax) => margin is { } m ? m - fees - (tax ?? 0m) : null;
 
-    /// <summary>Sobra ÷ receita, em %, com 1 casa; nula sem sobra ou com receita zero ("—" na tela).</summary>
+    /// <summary>Sobra ÷ receita, em %, com 1 casa; nula sem sobra ou com receita zero ou negativa ("—" na tela; revisão B1).</summary>
     public static decimal? Percent(decimal? leftover, decimal revenue) =>
-        leftover is { } l && revenue != 0m ? Math.Round(l / revenue * 100m, 1, MidpointRounding.AwayFromZero) : null;
+        leftover is { } l && revenue > 0m ? Math.Round(l / revenue * 100m, 1, MidpointRounding.AwayFromZero) : null;
+
+    /// <summary>
+    /// Tributos da nota que não entram no imposto do pedido (revisão B5): o IPI e o ICMS-ST são cobrados por fora do preço (o comprador paga e a empresa repassa),
+    /// então não saem da sobra. Premissa a confirmar com a contadora (registrada na story).
+    /// </summary>
+    public static readonly IReadOnlySet<string> TaxesOutsideThePrice = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "IPI", "ICMS_ST" };
+
+    /// <summary>
+    /// O imposto da nota para o pedido (CA 13): a soma dos tributos, sem o IPI e o ICMS-ST (B5). Nota sem tributo (a informada por fora sem itens, revisão A1): nulo,
+    /// e o pedido continua no imposto estimado ou em "Sem imposto: falta a nota" (nunca zero calado).
+    /// </summary>
+    public static decimal? InvoiceTax(IReadOnlyCollection<(string Tax, decimal Amount)> taxes)
+    {
+        ArgumentNullException.ThrowIfNull(taxes);
+        return taxes.Count == 0 ? null : taxes.Where(t => !TaxesOutsideThePrice.Contains(t.Tax)).Sum(t => t.Amount);
+    }
 
     /// <summary>Imposto estimado = receita do pedido × percentual da conta, em centavos.</summary>
     public static decimal EstimatedTax(decimal revenue, decimal percent) => Math.Round(revenue * percent / 100m, 2, MidpointRounding.AwayFromZero);

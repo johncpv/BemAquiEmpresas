@@ -30,11 +30,15 @@ export const HOW_MUCH_LEFT = 'Quanto sobrou'
 export const SEE_AS_TABLE = 'Ver como tabela'
 export const TAX_PARAM = 'Imposto estimado sobre a venda (%)'
 export const SOON = 'Chega numa próxima etapa'
+export const FEES_TO_CONFIRM = 'Tarifas a confirmar'
+/** Revisão B6: o estimado é calculado na leitura; mudar o percentual muda o passado sem nota. */
+export const HISTORY_NOTE = 'Mudar o percentual muda também o imposto estimado dos pedidos já feitos que ainda não têm nota.'
 
 export const RESULT_DICAS = {
   previstoRealizado: 'Previsto usa as tarifas que o canal informou no pedido. Realizado usa as tarifas finais do repasse importado. Quando os dois existem, a tela mostra os dois lado a lado.',
-  impostoEstimado: 'Enquanto o pedido não tem nota emitida pelo sistema, o imposto é a receita do pedido vezes o percentual informado na conta do canal.',
+  impostoEstimado: 'Enquanto o pedido não tem nota emitida pelo sistema, o imposto é a receita do pedido (já sem as devoluções) vezes o percentual informado na conta do canal. Mudar o percentual muda também o imposto estimado dos pedidos já feitos que ainda não têm nota.',
   semImposto: 'O pedido não tem nota emitida pelo sistema e a conta do canal não tem o percentual de imposto estimado. O imposto fica fora da conta, e a sobra é antes do imposto.',
+  tarifasAConfirmar: 'O canal ainda não informou as tarifas deste pedido. Ele fica fora da sobra até as tarifas chegarem; tarifa não informada não vale zero.',
   repasse: 'O pedido foi entregue, mas o repasse do canal ainda não foi importado. A conta usa as tarifas esperadas e será ajustada quando o repasse chegar.',
   rateio: 'Na visão por produto, as tarifas do pedido são divididas entre os itens pelo valor de cada linha; o resto de centavos fica na maior linha. A soma dos produtos é igual à dos pedidos.',
 } as const
@@ -75,6 +79,20 @@ export function confirmedPhrase(percent: number | null | undefined): string | nu
   return percent == null ? null : `${percent.toLocaleString('pt-BR')}% já confirmado pelo repasse`
 }
 
+/** "dos quais R$ X sem custo, fora da conta" e "R$ Y com tarifas a confirmar, fora da conta" (revisão M1 e M2). */
+export function outsidePhrase(noCostRevenue: number | null | undefined, feesToConfirmRevenue: number | null | undefined): string | null {
+  const parts: string[] = []
+  if (noCostRevenue) parts.push(`${formatMoney(noCostRevenue)} sem custo`)
+  if (feesToConfirmRevenue) parts.push(`${formatMoney(feesToConfirmRevenue)} com tarifas a confirmar`)
+  return parts.length === 0 ? null : `dos quais ${parts.join(' e ')}, fora da conta`
+}
+
+/** "N pedidos com tarifas a confirmar". */
+export function feesToConfirmPhrase(count: number | null | undefined): string | null {
+  if (!count) return null
+  return count === 1 ? '1 pedido com tarifas a confirmar, fora da sobra' : `${count.toLocaleString('pt-BR')} pedidos com tarifas a confirmar, fora da sobra`
+}
+
 /** "N pedidos sem custo fora da conta". */
 export function noCostPhrase(count: number): string | null {
   if (count <= 0) return null
@@ -96,7 +114,7 @@ export function taxLook(state: string | null | undefined): { tone: StatusTone; l
 export function estimatedTaxHint(at: string | null | undefined, by: string | null | undefined): string {
   if (!at) return RESULT_DICAS.impostoEstimado
   const date = new Date(at).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })
-  return `Percentual informado em ${date} por ${by ?? 'alguém da empresa'}`
+  return `Percentual informado em ${date} por ${by ?? 'alguém da empresa'}. ${HISTORY_NOTE}`
 }
 
 /** Comparação com o período anterior em texto (CA 15). */

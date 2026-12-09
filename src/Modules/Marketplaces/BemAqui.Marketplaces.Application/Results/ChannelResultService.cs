@@ -66,7 +66,7 @@ public sealed class ChannelResultService(
         var totals = ChannelResultCalculator.Totals(current, canSee);
         var before = ChannelResultCalculator.Totals(previous, canSee);
         var weeks = current.GroupBy(f => Monday(f.Date)).OrderBy(g => g.Key)
-            .Select(g => new ChannelResultWeek(g.Key, g.Sum(f => f.Revenue), canSee ? g.Where(f => f.HasCost).Sum(f => f.LeftoverBest!.Value) : null)).ToList();
+            .Select(g => new ChannelResultWeek(g.Key, g.Sum(f => f.Revenue), canSee ? g.Where(f => f.Computable).Sum(f => f.LeftoverBest!.Value) : null)).ToList();
         var names = canSee ? await NamesAsync(current, cancellationToken) : new Dictionary<Guid, string>();
         var alerts = canSee ? Alerts(current, totals, before, names) : [];
         var rows = AccountRows(accounts.Where(a => filter.AccountId is null || a.Id == filter.AccountId), current, previous, canSee);
@@ -172,8 +172,8 @@ public sealed class ChannelResultService(
 
         var belowMinimum = await db.ChannelOrderPendings.AsNoTracking().AnyAsync(p => p.ChannelOrderId == order.Id && p.Kind == ChannelOrderPendingKinds.SoldBelowMinimum,
             cancellationToken);
-        // O pedido sozinho: o período é o dia da venda (as devoluções de outros dias não entram aqui).
-        var figure = ChannelResultCalculator.Build(order, sale, sale.BusinessDate, sale.BusinessDate, account.EstimatedTaxPercent, belowMinimum);
+        // O pedido sozinho (revisão B7): da venda em diante, com as devoluções de todas as datas.
+        var figure = ChannelResultCalculator.Build(order, sale, sale.BusinessDate, DateOnly.MaxValue, account.EstimatedTaxPercent, belowMinimum);
         string? by = null;
         if (canSee && account.EstimatedTaxPercentBy is { } userId)
         {
@@ -236,7 +236,7 @@ public sealed class ChannelResultService(
 
         figures = filter.Only switch
         {
-            "below-minimum" => figures.Where(f => f.BelowMinimum),
+            "below-minimum" when canSee => figures.Where(f => f.BelowMinimum),
             "no-cost" when canSee => figures.Where(f => !f.HasCost),
             "payout-pending" => figures.Where(f => f.PayoutPending),
             _ => figures,
@@ -336,14 +336,14 @@ public sealed class ChannelResultService(
             alerts.Add(new ChannelResultAlert("low_leftover", text, "products-low", low.Sum(p => p.Revenue)));
         }
 
-        if (totals.Revenue > 0m && previous.Revenue > 0m && totals.FeesBest is { } fees && previous.FeesBest is { } before)
+        if (totals.ComposedRevenue is > 0m && previous.ComposedRevenue is > 0m && totals.FeesBest is { } fees && previous.FeesBest is { } before)
         {
-            var now = Math.Round(fees / totals.Revenue * 100m, 1, MidpointRounding.AwayFromZero);
-            var then = Math.Round(before / previous.Revenue * 100m, 1, MidpointRounding.AwayFromZero);
+            var now = Math.Round(fees / totals.ComposedRevenue.Value * 100m, 1, MidpointRounding.AwayFromZero);
+            var then = Math.Round(before / previous.ComposedRevenue.Value * 100m, 1, MidpointRounding.AwayFromZero);
             if (now - then >= options.Value.AlertFeeRisePoints)
             {
                 alerts.Add(new ChannelResultAlert("fees_rose", string.Create(PtBr, $"As tarifas do canal subiram de {then:0.0}% para {now:0.0}% da venda"), "accounts",
-                    Math.Round((now - then) / 100m * totals.Revenue, 2)));
+                    Math.Round((now - then) / 100m * totals.ComposedRevenue.Value, 2)));
             }
         }
 
