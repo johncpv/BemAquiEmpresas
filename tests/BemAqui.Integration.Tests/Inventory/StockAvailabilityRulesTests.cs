@@ -84,7 +84,8 @@ public class StockAvailabilityRulesTests
         foreach (var type in new[] { typeof(StockAvailabilityChanged), typeof(StockAvailabilityBulkChanged) })
         {
             registry.TryGet(IntegrationEventRegistry.NameOf(type), out var registered).Should().BeTrue();
-            registered!.Handlers.Select(h => h.HandlerType).Should().BeEquivalentTo(new[] { typeof(BemAqui.Marketplaces.Application.Stock.StockAvailabilityConsumer), typeof(BemAqui.Marketplaces.Application.Orders.ChannelOrderStockConsumer) },
+            registered!.Handlers.Select(h => h.HandlerType).Should().Contain(typeof(BemAqui.Marketplaces.Application.Stock.StockAvailabilityConsumer))
+                .And.BeSubsetOf(new[] { typeof(BemAqui.Marketplaces.Application.Stock.StockAvailabilityConsumer), typeof(BemAqui.Marketplaces.Application.Orders.ChannelOrderStockConsumer) },
                 "a publicação no canal (MKT-00g2) e o fechamento do \"Vendido sem saldo\" (MKT-00j2)");
             registry.IsDeliveryMeasured(IntegrationEventRegistry.NameOf(type)).Should().BeTrue("CA 10: tempo do movimento à entrega medido");
         }

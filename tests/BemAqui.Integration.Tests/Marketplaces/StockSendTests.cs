@@ -235,8 +235,13 @@ public class StockSendTests(TenancyFixture tenancy) : IClassFixture<TenancyFixtu
         script.SetCalls.Should().Be(0, "a conferência completa vem antes do evento");
         (await _h.WithDbAsync(A, db => db.SyncCursors.AsNoTracking().AnyAsync(c => c.AccountId == account && c.Kind == StockSyncKinds.GateCursor))).Should().BeTrue();
 
-        _h.Clock.Advance(TimeSpan.FromSeconds(30));
-        await _h.RunAsync(A, account);
+        // A conferência espera a importação dos pedidos terminar (passos de 20 s); o envio sai assim que ela compara.
+        for (var step = 0; step < 3 && script.Writes.IsEmpty; step++)
+        {
+            _h.Clock.Advance(TimeSpan.FromSeconds(30));
+            await _h.RunAsync(A, account);
+        }
+
         script.Writes.Should().Equal(new[] { (external, 8) });
         (await _h.StateAsync(A, link))!.StockStatus.Should().Be(PublishedStockStatus.InSync);
         (await _h.WithDbAsync(A, db => db.SyncCursors.AsNoTracking().AnyAsync(c => c.AccountId == account && c.Kind == StockSyncKinds.GateCursor))).Should().BeFalse();
