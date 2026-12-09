@@ -1,0 +1,339 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using BemAqui.BuildingBlocks.Modules;
+using BemAqui.BuildingBlocks.Tenancy;
+using BemAqui.Host.Persistence;
+using BemAqui.Integration.Tests.Tenancy;
+using BemAqui.Inventory.Contracts;
+using BemAqui.Inventory.Domain;
+using BemAqui.Marketplaces.Application.Connectors;
+using BemAqui.Marketplaces.Application.Orders;
+using BemAqui.Marketplaces.Application.Queue;
+using BemAqui.Marketplaces.Domain;
+using BemAqui.Platform.Domain;
+using BemAqui.SharedKernel;
+using FluentAssertions;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace BemAqui.Integration.Tests.Marketplaces;
+
+/// <summary>O que o "canal" de teste responde para um vendedor (MKT-00j1): pedidos montados, falhas e a lista da varredura. Nenhum dado real.</summary>
+internal sealed class OrderScript
+{
+    public ConcurrentDictionary<string, ChannelOrderData> Orders { get; } = new(StringComparer.Ordinal);
+
+    public List<string> ListIds { get; } = [];
+
+    public Func<string, ConnectorError?>? Fail { get; set; }
+
+    public int GetCalls;
+
+    public int ListCalls;
+}
+
+/// <summary>Conector de teste dos pedidos: só lê o que o roteiro do vendedor manda; nunca cancela, fatura nem muda nada.</summary>
+internal sealed class OrderTestConnector(string channel) : IMarketplaceConnector
+{
+    public static ConcurrentDictionary<string, OrderScript> Scripts { get; } = new();
+
+    public string Channel { get; } = channel;
+
+    public string DisplayName => "Canal de teste de pedidos";
+
+    public string RequiredModule => "partner_apps";
+
+    public ConnectorCapabilities Capabilities => ConnectorCapabilities.Variations;
+
+    public ConnectorLimits Limits { get; } = new(1000, null, TimeSpan.FromHours(6), TimeSpan.FromSeconds(5), TimeSpan.FromDays(2), 50, "teste: valores montados");
+
+    public IReadOnlyCollection<string> AuthorizationHosts { get; } = [];
+
+    public Uri BuildAuthorizationUrl(ChannelApp app, string state, string? pkceChallenge) => throw new NotSupportedException();
+
+    public Task<ConnectorResult<ChannelTokens>> ExchangeCodeAsync(ChannelApp app, Secret code, Secret? pkceVerifier, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task RevokeAsync(ChannelApp app, ChannelCall call, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    public Task<ConnectorResult<ChannelTokens>> RefreshAsync(ChannelApp app, Secret refreshToken, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task<ConnectorResult<SellerInfo>> GetSellerAsync(ChannelCall call, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<SellerInfo>.Ok(new SellerInfo(call.Account.SellerId, "Loja", null)));
+
+    public async Task<ConnectorResult<ChannelOrderData>> GetOrderAsync(ChannelCall call, string orderId, CancellationToken cancellationToken = default)
+    {
+        await call.Authenticator.ApplyAsync(new HttpRequestMessage(), cancellationToken);
+        var script = Scripts.GetOrAdd(call.Account.SellerId, _ => new OrderScript());
+        Interlocked.Increment(ref script.GetCalls);
+        if (script.Fail?.Invoke(orderId) is { } error)
+        {
+            return ConnectorResult<ChannelOrderData>.Fail(error);
+        }
+
+        return script.Orders.TryGetValue(orderId, out var data) ? ConnectorResult<ChannelOrderData>.Ok(data) : ConnectorResult<ChannelOrderData>.Fail(ConnectorError.NotFound());
+    }
+
+    public async Task<ConnectorResult<ChannelOrderPage>> ListOrdersAsync(ChannelCall call, DateTimeOffset since, string? cursor, CancellationToken cancellationToken = default)
+    {
+        await call.Authenticator.ApplyAsync(new HttpRequestMessage(), cancellationToken);
+        var script = Scripts.GetOrAdd(call.Account.SellerId, _ => new OrderScript());
+        Interlocked.Increment(ref script.ListCalls);
+        return ConnectorResult<ChannelOrderPage>.Ok(new ChannelOrderPage([.. script.ListIds], null));
+    }
+}
+
+/// <summary>Falha injetada num passo da importação (CA 16): quantas vezes ainda falhar por passo; negativo = sempre.</summary>
+internal sealed class FailingCheckpoint : IChannelOrderImportCheckpoint
+{
+    public ConcurrentDictionary<string, int> Failures { get; } = new(StringComparer.Ordinal);
+
+    public Task ReachedAsync(string step, CancellationToken cancellationToken)
+    {
+        if (Failures.TryGetValue(step, out var left) && left != 0)
+        {
+            Failures[step] = left < 0 ? left : left - 1;
+            throw new InvalidOperationException("Falha injetada no passo " + step);
+        }
+
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>Estado do preparo da classe: módulos e perfil Comércio liberados uma vez, local de estoque e dono por empresa.</summary>
+public sealed class ChannelOrderReadyState
+{
+    public SemaphoreSlim Gate { get; } = new(1, 1);
+
+    public Dictionary<Guid, (Guid Location, Guid OwnerId, HttpClient Owner)> Tenants { get; } = [];
+}
+
+/// <summary>
+/// Apoio da importação de pedidos (MKT-00j1): host derivado com dois conectores de teste (<c>ord</c> e <c>ord2</c>), relógio controlado, porta de tokens e
+/// despachante de teste, a falha injetável por passo e os tenants A e B no perfil Comércio com Canais de venda liberado, conta de caixa (a venda paga fora
+/// precisa de conta ativa) e a política de preço com margem mínima (custo 40 → mínimo 50).
+/// </summary>
+internal sealed class ChannelOrderHarness(TenancyFixture tenancy)
+{
+    public const string Channel = "ord";
+    public const string OtherChannel = "ord2";
+
+    public QueueClock Clock { get; } = tenancy.State<QueueHarness.QueueClockHolder>().Clock;
+
+    public FailingCheckpoint Checkpoint { get; } = tenancy.State<FailingCheckpoint>();
+
+    public WebApplicationFactory<Program> Factory => tenancy.Shared(nameof(ChannelOrderHarness), b => b.ConfigureTestServices(s =>
+    {
+        s.AddSingleton<IMarketplaceConnector>(new OrderTestConnector(Channel));
+        s.AddSingleton<IMarketplaceConnector>(new OrderTestConnector(OtherChannel));
+        s.AddSingleton<TimeProvider>(Clock);
+        s.AddScoped<IChannelTokens, QueueTokens>();
+        s.AddSingleton<IChannelQueueDispatcher>(tenancy.State<QueueHarness.QueueDispatcherHolder>().Dispatcher);
+        s.AddSingleton(Checkpoint);
+        s.AddScoped<IChannelOrderImportCheckpoint>(sp => sp.GetRequiredService<FailingCheckpoint>());
+        s.Configure<ChannelQueueOptions>(o => { o.BatchSize = 50; o.MaxRunSeconds = 20; o.MaxAttempts = 3; });
+    }));
+
+    public async Task<(Guid Location, Guid OwnerId, HttpClient Owner)> ReadyAsync(Tenant tenant)
+    {
+        var state = tenancy.State<ChannelOrderReadyState>();
+        await state.Gate.WaitAsync();
+        try
+        {
+            if (state.Tenants.TryGetValue(tenant.Id, out var ready))
+            {
+                return ready;
+            }
+
+            await using (var scope = Factory.Services.CreateAsyncScope())
+            {
+                var modules = scope.ServiceProvider.GetRequiredService<BemAqui.Platform.Application.Modules.TenantModuleService>();
+                (await modules.ApplyProfileAsync(tenant.Id, BusinessProfileCatalog.Retail, null, null)).IsSuccess.Should().BeTrue();
+                (await modules.SaveAsync(tenant.Id, [new BemAqui.Platform.Application.Modules.ModuleReleaseChange("marketplaces", true),
+                    new BemAqui.Platform.Application.Modules.ModuleReleaseChange("partner_apps", true)], null, null)).IsSuccess.Should().BeTrue();
+            }
+
+            Factory.Services.GetRequiredService<ITenantResolver>().Invalidate();
+            var (ownerId, owner) = await OwnerAsync(tenant);
+            var cash = await owner.PostAsJsonAsync("/api/v1/finance/bank-accounts", new { name = "Caixa canais " + Guid.NewGuid().ToString("N")[..4], kind = "Cash" });
+            cash.StatusCode.Should().Be(HttpStatusCode.Created, await cash.Content.ReadAsStringAsync());
+            var policy = await owner.PutAsJsonAsync("/api/v1/pricing/policy", new
+            {
+                costBasis = "AverageCost", mode = "Margin", defaultPct = 40m, taxPct = 0m, commissionPct = 0m, expensesPct = 0m, rounding = "Cent", minMarginPct = 20m,
+                costAlertPct = 5m, version = (uint?)null,
+            });
+            policy.StatusCode.Should().Be(HttpStatusCode.OK, await policy.Content.ReadAsStringAsync());
+            var location = await WithDbAsync(tenant, async db =>
+            {
+                var l = new Location { Code = "CN-" + Guid.NewGuid().ToString("N")[..10], Name = "Estoque dos canais", CreatedAt = DateTimeOffset.UtcNow };
+                db.Locations.Add(l);
+                await db.SaveChangesAsync();
+                return l.Id;
+            });
+            ready = (location, ownerId, owner);
+            state.Tenants[tenant.Id] = ready;
+            return ready;
+        }
+        finally
+        {
+            state.Gate.Release();
+        }
+    }
+
+    public async Task<AsyncServiceScope> ScopeAsync(Tenant tenant)
+    {
+        var info = (await Factory.Services.GetRequiredService<ITenantDirectory>().FindAsync(tenant.Id))!;
+        return await Factory.Services.GetRequiredService<ITenantScopeFactory>().CreateScopeAsync(info);
+    }
+
+    public async Task<T> WithDbAsync<T>(Tenant tenant, Func<TenantDbContext, Task<T>> action)
+    {
+        await using var scope = await ScopeAsync(tenant);
+        return await action(scope.ServiceProvider.GetRequiredService<TenantDbContext>());
+    }
+
+    public static string Seller() => "S" + Guid.NewGuid().ToString("N")[..12];
+
+    public static string Number() => Random.Shared.NextInt64(100_000_000_000, 999_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Conta conectada com o local de estoque e, por padrão, "Importar pedidos" ligada há uma hora.</summary>
+    public async Task<(Guid AccountId, string SellerId, OrderScript Script)> AccountAsync(Tenant tenant, string channel = Channel, bool importOrders = true, string? seller = null)
+    {
+        var (location, _, _) = await ReadyAsync(tenant);
+        seller ??= Seller();
+        var script = OrderTestConnector.Scripts.GetOrAdd(seller, _ => new OrderScript());
+        var id = await WithDbAsync(tenant, async db =>
+        {
+            var account = ChannelAccount.Connect(channel, seller, "Loja Teste", null, Clock.GetUtcNow().AddDays(-1)).Value;
+            account.SetParameters(null, null, location).IsSuccess.Should().BeTrue();
+            if (importOrders)
+            {
+                account.SetImportOrders(true, Guid.NewGuid(), Clock.GetUtcNow().AddHours(-1)).IsSuccess.Should().BeTrue();
+            }
+
+            db.ChannelAccounts.Add(account);
+            await db.SaveChangesAsync();
+            return account.Id;
+        });
+        return (id, seller, script);
+    }
+
+    /// <summary>Produto vendável com preço de tabela, custo 40 e <paramref name="stock"/> no local dos canais; devolve (produto, item).</summary>
+    public async Task<(Guid Product, Guid Item)> ProductAsync(Tenant tenant, decimal stock, decimal price = 100m)
+    {
+        var (location, _, _) = await ReadyAsync(tenant);
+        await using var scope = await ScopeAsync(tenant);
+        var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
+        var unit = await db.Units.Where(u => u.Code == "UN").Select(u => u.Id).SingleAsync();
+        var item = new Item { Type = ItemType.Merchandise, Code = "CNI-" + Guid.NewGuid().ToString("N")[..10], Name = "Peça " + Guid.NewGuid().ToString("N")[..4], UnitId = unit, Ncm = "84313110", CreatedAt = DateTimeOffset.UtcNow };
+        db.Items.Add(item);
+        await db.SaveChangesAsync();
+        var defaults = scope.ServiceProvider.GetRequiredService<BemAqui.Catalog.Application.CatalogDefaults>();
+        var product = new BemAqui.Catalog.Domain.Product { ItemId = item.Id, CategoryId = (await defaults.GeneralCategoryAsync()).Id, SaleName = item.Name, CreatedAt = DateTimeOffset.UtcNow };
+        db.Products.Add(product);
+        db.PriceListItems.Add(new BemAqui.Catalog.Domain.PriceListItem { PriceListId = (await defaults.DefaultPriceListAsync()).Id, ProductId = product.Id, Price = price, UpdatedAt = DateTimeOffset.UtcNow });
+        await db.SaveChangesAsync();
+        // Entrada com custo 40: o mínimo da política sai do custo médio (40 com margem mínima de 20% = 50).
+        if (stock > 0)
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            (await scope.ServiceProvider.GetRequiredService<IStockMovements>()
+                .PostAsync(new StockPosting(StockMovementType.Receipt, item.Id, location, null, stock, 40m, StockSources.GoodsReceipt, Guid.NewGuid()))).IsSuccess.Should().BeTrue();
+            await transaction.CommitAsync();
+        }
+
+        return (product.Id, item.Id);
+    }
+
+    /// <summary>Anúncio importado com vínculo confirmado ao produto (sem variação).</summary>
+    public Task<Guid> LinkAsync(Tenant tenant, Guid accountId, string listingId, Guid product, int unitsPerSale = 1) => WithDbAsync(tenant, async db =>
+    {
+        var now = Clock.GetUtcNow();
+        var listing = Listing.Create(accountId, new ListingSnapshot(listingId, "Mesa de jantar", null, null, ListingStatus.Active, ListingFulfillment.Seller, false, 100m, 5m, null, null, []), "h", false, now);
+        db.Listings.Add(listing);
+        db.ListingLinks.Add(ListingLink.Confirm(accountId, listing.Id, null, product, unitsPerSale, ListingLinkSource.Manual, Guid.NewGuid(), now));
+        await db.SaveChangesAsync();
+        return listing.Id;
+    });
+
+    public static ChannelOrderLineData Line(string listing, decimal quantity, decimal unitPrice, string? title = "Mesa de jantar") =>
+        new(listing, null, title, quantity, unitPrice, quantity * unitPrice);
+
+    public ChannelOrderData Order(
+        string id, string seller, IReadOnlyList<ChannelOrderLineData> lines, ChannelOrderStatus status = ChannelOrderStatus.Paid, decimal shipping = 0m,
+        DateTimeOffset? orderedAt = null, ChannelBuyerData? buyer = null, string currency = "BRL", ChannelOrderFulfillment fulfillment = ChannelOrderFulfillment.Seller,
+        string? cartId = null)
+    {
+        var at = orderedAt ?? Clock.GetUtcNow().AddMinutes(-5);
+        return new ChannelOrderData(id, seller, status, fulfillment, currency, buyer ?? new ChannelBuyerData("B" + id, "COMPRADOR" + id[..4]), lines, shipping,
+            lines.Sum(l => l.LineTotal) + shipping, at, status == ChannelOrderStatus.PendingPayment ? null : at, CartId: cartId);
+    }
+
+    public async Task<SyncEnqueueOutcome> EnqueueAsync(Tenant tenant, Guid accountId, string kind, string key, SyncRequestOrigin origin = SyncRequestOrigin.Manual)
+    {
+        await using var scope = await ScopeAsync(tenant);
+        var result = await scope.ServiceProvider.GetRequiredService<ISyncQueue>().EnqueueAsync(new SyncEnqueueRequest(accountId, kind, key, origin));
+        result.IsSuccess.Should().BeTrue(result.Error?.Message);
+        return result.Value;
+    }
+
+    public async Task RunAsync(Tenant tenant, Guid accountId)
+    {
+        for (var round = 0; round < 3; round++)
+        {
+            await using var scope = await ScopeAsync(tenant);
+            await scope.ServiceProvider.GetRequiredService<SyncRunner>().RunAsync(accountId);
+        }
+    }
+
+    /// <summary>Enfileira a releitura do pedido e roda a fila da conta.</summary>
+    public async Task FetchAsync(Tenant tenant, Guid accountId, string orderId, SyncRequestOrigin origin = SyncRequestOrigin.Manual)
+    {
+        await EnqueueAsync(tenant, accountId, OrderSyncKinds.Fetch, orderId, origin);
+        await RunAsync(tenant, accountId);
+    }
+
+    public Task<ChannelOrder?> MirrorAsync(Tenant tenant, Guid accountId, string orderId) => WithDbAsync(tenant, db => db.ChannelOrders.AsNoTracking()
+        .Include(o => o.Lines).Include(o => o.Pendings).Include(o => o.Members).AsSplitQuery().SingleOrDefaultAsync(o => o.AccountId == accountId && o.ExternalId == orderId));
+
+    public Task<BemAqui.Sales.Domain.SalesOrder?> SalesOrderAsync(Tenant tenant, string key) =>
+        WithDbAsync(tenant, db => db.SalesOrders.AsNoTracking().SingleOrDefaultAsync(o => o.ExternalId == key));
+
+    public Task<List<SyncRequest>> RequestsAsync(Tenant tenant, Guid accountId) =>
+        WithDbAsync(tenant, db => db.SyncRequests.AsNoTracking().Where(r => r.AccountId == accountId).OrderBy(r => r.CreatedAt).ThenBy(r => r.Id).ToListAsync());
+
+    public Task<decimal> ReservedAsync(Tenant tenant, Guid item, Guid location) =>
+        WithDbAsync(tenant, db => db.StockPositions.AsNoTracking().Where(p => p.ItemId == item && p.LocationId == location).Select(p => p.QuantityReserved).FirstOrDefaultAsync());
+
+    /// <summary>Usuário do tenant no grupo Proprietário, com o cliente HTTP do host derivado.</summary>
+    public async Task<(Guid UserId, HttpClient Client)> OwnerAsync(Tenant tenant)
+    {
+        var host = tenant.Domains.First().Host;
+        var (id, stamp) = await tenancy.SeedUserAsync(tenant, "o" + Guid.NewGuid().ToString("N")[..10] + "@teste.com");
+        await using (var scope = await ScopeAsync(tenant))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BemAqui.Identity.Application.IIdentityDb>();
+            db.UserGroups.Add(new BemAqui.Identity.Domain.UserGroup { UserId = id, GroupId = await db.Groups.Where(g => g.SeedKey == BemAqui.Identity.Domain.Group.OwnerSeedKey).Select(g => g.Id).SingleAsync() });
+            await db.SaveChangesAsync();
+            await scope.ServiceProvider.GetRequiredService<BemAqui.BuildingBlocks.Identity.IPermissionService>().BumpAsync([id]);
+        }
+
+        var client = Factory.CreateClient();
+        client.DefaultRequestHeaders.Host = host;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenant.Id, host, userId: id, stamp: stamp));
+        return (id, client);
+    }
+
+    public static async Task<JsonElement> JsonAsync(HttpResponseMessage response, HttpStatusCode status = HttpStatusCode.OK)
+    {
+        var text = await response.Content.ReadAsStringAsync();
+        response.StatusCode.Should().Be(status, text);
+        return JsonDocument.Parse(text).RootElement.Clone();
+    }
+}

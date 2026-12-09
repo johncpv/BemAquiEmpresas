@@ -306,6 +306,33 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
         return Result.Success();
     }
 
+    /// <summary>
+    /// "Importar pedidos" (MKT-00j1 CA 2 e 3, U-1): nasce desligada. Ao ligar, guarda o momento: só os pedidos criados no canal a partir dele viram pedido de venda.
+    /// Desligar com "Enviar estoque" ligado é recusado (o envio de estoque depende da importação). Devolve <c>true</c> quando a chave mudou.
+    /// </summary>
+    public Result<bool> SetImportOrders(bool enabled, Guid by, DateTimeOffset at)
+    {
+        if (Status == ChannelAccountStatus.Disconnected)
+        {
+            return Error.Conflict("invalid_status_transition", "Conta desconectada não importa pedidos. Situação atual: " + Status + ".");
+        }
+
+        if (enabled == ImportOrdersEnabled)
+        {
+            return false;
+        }
+
+        if (!enabled && PublishStockEnabled)
+        {
+            return Error.Conflict("import_orders_needed_by_stock", "Desligue \"Enviar estoque\" antes: o envio de estoque depende da importação de pedidos.");
+        }
+
+        ImportOrdersEnabled = enabled;
+        ImportOrdersEnabledAt = enabled ? at : null;
+        ImportOrdersEnabledBy = enabled ? by : null;
+        return true;
+    }
+
     /// <summary>"Avisos por e-mail" (MKT-00d2): liga ou desliga cada tipo de evento urgente. Conta desconectada não muda.</summary>
     public Result SetEmailNotices(bool soldWithoutStock, bool shippingDeadline)
     {

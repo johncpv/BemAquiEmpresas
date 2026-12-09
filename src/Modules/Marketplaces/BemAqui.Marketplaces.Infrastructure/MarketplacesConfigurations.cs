@@ -214,3 +214,99 @@ internal sealed class ListingLinkIssueConfiguration : IEntityTypeConfiguration<L
         b.HasIndex(e => new { e.LinkId, e.Kind }).IsUnique().HasFilter("resolved_at IS NULL").HasDatabaseName(ListingLinkIssue.OpenIndex);
     }
 }
+
+/// <summary>
+/// <c>marketplaces.channel_orders</c> (modelo §2.4, MKT-00j1): espelho do pedido do canal, único por (conta, id do pedido no canal) (CA 7). Situação, modo de envio e
+/// estado da importação são texto conferido no domínio, sem <c>CHECK</c> fechado (A-10). Pedido e venda do Vendas são só ids, sem chave (ADR 0006). Auditado.
+/// </summary>
+internal sealed class ChannelOrderConfiguration : IEntityTypeConfiguration<ChannelOrder>
+{
+    public void Configure(EntityTypeBuilder<ChannelOrder> b)
+    {
+        b.ToTable("channel_orders", MarketplacesSchema.Name);
+        b.Property(e => e.Channel).HasMaxLength(32);
+        b.Property(e => e.ExternalId).HasMaxLength(ChannelOrder.ExternalIdMax);
+        b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Fulfillment).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.ImportState).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.BuyerExternalId).HasMaxLength(ChannelValues.ExternalIdMax);
+        b.Property(e => e.BuyerNickname).HasMaxLength(ChannelOrder.NicknameMax);
+        b.Property(e => e.CartId).HasMaxLength(ChannelOrder.CartIdMax);
+        b.Property(e => e.ItemsTotal).HasPrecision(18, 2);
+        b.Property(e => e.ShippingAmount).HasPrecision(18, 2);
+        b.Property(e => e.OrderDiscount).HasPrecision(18, 2);
+        b.Property(e => e.Total).HasPrecision(18, 2);
+        b.Property(e => e.RawHash).HasMaxLength(64);
+        b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasMany(e => e.Lines).WithOne().HasForeignKey(l => l.ChannelOrderId).OnDelete(DeleteBehavior.Cascade);
+        b.HasMany(e => e.Pendings).WithOne().HasForeignKey(p => p.ChannelOrderId).OnDelete(DeleteBehavior.Restrict);
+        b.HasMany(e => e.Members).WithOne().HasForeignKey(m => m.ChannelOrderId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(e => e.Shipment).WithOne().HasForeignKey<ChannelShipment>(s => s.ChannelOrderId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.AccountId, e.ExternalId }).IsUnique().HasDatabaseName(ChannelOrder.ExternalIndex);
+        b.HasIndex(e => new { e.AccountId, e.ImportState, e.OrderedAt }).HasDatabaseName("ix_channel_orders_account_state");
+        b.HasIndex(e => e.SalesOrderId).HasFilter("sales_order_id IS NOT NULL").HasDatabaseName("ix_channel_orders_sales_order");
+        b.HasIndex(e => e.BuyerPartyId).HasFilter("buyer_party_id IS NOT NULL").HasDatabaseName("ix_channel_orders_buyer_party");
+    }
+}
+
+/// <summary><c>marketplaces.channel_order_lines</c>: linhas relidas; produto é só id (ADR 0006). Guarda a cópia de <c>units_per_sale</c>, preço de tabela e mínimo.</summary>
+internal sealed class ChannelOrderLineConfiguration : IEntityTypeConfiguration<ChannelOrderLine>
+{
+    public void Configure(EntityTypeBuilder<ChannelOrderLine> b)
+    {
+        b.ToTable("channel_order_lines", MarketplacesSchema.Name);
+        // Filho criado com o id já preenchido e adicionado pela coleção do pedido gravado: sem isto o EF o trataria como existente (UPDATE de 0 linhas).
+        b.Property(e => e.Id).ValueGeneratedNever();
+        b.Property(e => e.ListingExternalId).HasMaxLength(ChannelValues.ExternalIdMax);
+        b.Property(e => e.VariationExternalId).HasMaxLength(ChannelValues.ExternalIdMax);
+        b.Property(e => e.Title).HasMaxLength(ChannelOrderLine.TitleMax);
+        b.Property(e => e.Quantity).HasPrecision(18, 4);
+        b.Property(e => e.UnitPrice).HasPrecision(18, 2);
+        b.Property(e => e.LineTotal).HasPrecision(18, 2);
+        b.Property(e => e.ListPrice).HasPrecision(18, 2);
+        b.Property(e => e.MinimumPrice).HasPrecision(18, 2);
+        b.HasIndex(e => new { e.ChannelOrderId, e.LineNumber }).IsUnique().HasDatabaseName("ux_channel_order_lines_number");
+    }
+}
+
+/// <summary><c>marketplaces.channel_order_pendings</c> (A-10): tabela, não <c>jsonb</c>; tipo conferido no domínio; uma aberta por (pedido, tipo).</summary>
+internal sealed class ChannelOrderPendingConfiguration : IEntityTypeConfiguration<ChannelOrderPending>
+{
+    public void Configure(EntityTypeBuilder<ChannelOrderPending> b)
+    {
+        b.ToTable("channel_order_pendings", MarketplacesSchema.Name);
+        // Filho criado com o id já preenchido e adicionado pela coleção do pedido gravado: sem isto o EF o trataria como existente (UPDATE de 0 linhas).
+        b.Property(e => e.Id).ValueGeneratedNever();
+        b.Property(e => e.Kind).HasMaxLength(ChannelOrderPendingKinds.KindMax);
+        b.Property(e => e.Detail).HasMaxLength(ChannelOrderPending.DetailMax);
+        b.Property(e => e.Amount).HasPrecision(18, 2);
+        b.HasIndex(e => new { e.ChannelOrderId, e.Kind }).IsUnique().HasFilter("resolved_at IS NULL").HasDatabaseName(ChannelOrderPending.OpenIndex);
+    }
+}
+
+/// <summary><c>marketplaces.channel_order_members</c> (A-10): membros de carrinho em tabela; único por (pedido, id do membro).</summary>
+internal sealed class ChannelOrderMemberConfiguration : IEntityTypeConfiguration<ChannelOrderMember>
+{
+    public void Configure(EntityTypeBuilder<ChannelOrderMember> b)
+    {
+        b.ToTable("channel_order_members", MarketplacesSchema.Name);
+        // Filho criado com o id já preenchido e adicionado pela coleção do pedido gravado: sem isto o EF o trataria como existente (UPDATE de 0 linhas).
+        b.Property(e => e.Id).ValueGeneratedNever();
+        b.Property(e => e.ExternalId).HasMaxLength(ChannelValues.ExternalIdMax);
+        b.HasIndex(e => new { e.ChannelOrderId, e.ExternalId }).IsUnique().HasDatabaseName("ux_channel_order_members_external");
+    }
+}
+
+/// <summary><c>marketplaces.channel_shipments</c>: só modo, situação e prazo do envio no canal; um por pedido.</summary>
+internal sealed class ChannelShipmentConfiguration : IEntityTypeConfiguration<ChannelShipment>
+{
+    public void Configure(EntityTypeBuilder<ChannelShipment> b)
+    {
+        b.ToTable("channel_shipments", MarketplacesSchema.Name);
+        // Filho criado com o id já preenchido e adicionado pela coleção do pedido gravado: sem isto o EF o trataria como existente (UPDATE de 0 linhas).
+        b.Property(e => e.Id).ValueGeneratedNever();
+        b.Property(e => e.Mode).HasMaxLength(ChannelOrder.ModeMax);
+        b.Property(e => e.Status).HasMaxLength(ChannelOrder.ModeMax);
+        b.HasIndex(e => e.ChannelOrderId).IsUnique().HasDatabaseName("ux_channel_shipments_order");
+    }
+}

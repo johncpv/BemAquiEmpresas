@@ -1,9 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useParams } from '@tanstack/react-router'
+import { Link, useParams } from '@tanstack/react-router'
 import { useState } from 'react'
 import {
   disconnectChannelAccount, getGetChannelAccountQueryKey, getListChannelAccountsQueryKey, pauseChannelAccount, reauthorizeChannelAccount, resumeChannelAccount,
-  updateChannelAccountEmailNotices, updateChannelAccountParameters,
+  setChannelAccountImportOrders, updateChannelAccountEmailNotices, updateChannelAccountParameters,
   useChannelAccountOptions, useGetChannelAccount,
 } from '@/api/generated/bemaqui'
 import type { ChannelAccountDetail } from '@/api/generated/model'
@@ -27,6 +27,7 @@ import {
 } from './channels'
 import { navigation, returnProblem } from './connect'
 import { EMAIL_NOTICES } from './health'
+import { IMPORT_ORDERS, NEXT_STEP, ORDER_DICAS, TURN_ON_EFFECT } from './orders'
 
 const input = 'w-full rounded-md border border-input bg-card px-3 py-2 text-sm disabled:opacity-70 aria-[invalid=true]:border-crit'
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold'
@@ -234,7 +235,7 @@ function Parameters({ account, editable }: { account: ChannelAccountDetail; edit
         )}
       </Field>
       <dl className="grid gap-2 rounded-md border border-border bg-card p-3 text-sm sm:grid-cols-3">
-        <Switch name="Receber pedidos" on={account.importOrdersEnabled} />
+        <ImportOrdersSwitch account={account} editable={editable} />
         <Switch name="Atualizar estoque" on={account.publishStockEnabled} />
         <Switch name="Atualizar preço" on={account.publishPriceEnabled} />
       </dl>
@@ -244,6 +245,53 @@ function Parameters({ account, editable }: { account: ChannelAccountDetail; edit
         </FormActions>
       ) : null}
     </form>
+  )
+}
+
+/**
+ * "Importar pedidos" (MKT-00j1 CA 2 e 20): nasce desligada; ligar e desligar exige `marketplaces.edit` e é auditado no servidor. Ligada, o próximo passo é
+ * "Ver os pedidos do canal". Desligar com "Atualizar estoque" ligada é recusado pelo servidor e a mensagem aparece aqui.
+ */
+export function ImportOrdersSwitch({ account, editable }: { account: ChannelAccountDetail; editable: boolean }) {
+  const client = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  const on = account.importOrdersEnabled
+  const toggle = async () => {
+    setBusy(true)
+    setError(undefined)
+    try {
+      const saved = await setChannelAccountImportOrders(account.id, { enabled: !on, version: account.version })
+      client.setQueryData(getGetChannelAccountQueryKey(account.id), saved)
+      await client.invalidateQueries({ queryKey: getListChannelAccountsQueryKey() })
+      notifySuccess(on ? 'Importação de pedidos desligada' : 'Importação de pedidos ligada')
+    } catch (e) {
+      setError(e instanceof ApiError && e.code === 'concurrency_conflict'
+        ? 'Outra pessoa alterou esta conta. Recarregue a página e refaça a mudança.'
+        : e instanceof ApiError ? e.message : 'Não foi possível mudar a importação. Tente de novo.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="space-y-1">
+      <dt className="inline-flex items-center text-xs text-muted-foreground">{IMPORT_ORDERS}<Dica nome={IMPORT_ORDERS} texto={ORDER_DICAS.importar} /></dt>
+      <dd className="flex flex-wrap items-center gap-2">
+        {editable && account.status !== 'Disconnected' ? (
+          <button type="button" role="switch" aria-checked={on} aria-label={IMPORT_ORDERS} disabled={busy} onClick={() => void toggle()}
+            className="inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-60">
+            {on ? 'Ligado' : 'Desligado'}
+          </button>
+        ) : <span className="font-semibold">{on ? 'Ligado' : 'Desligado'}</span>}
+      </dd>
+      {on ? (
+        <p className="text-xs">
+          <span className="block text-muted-foreground">{TURN_ON_EFFECT}</span>
+          <Link to="/app/canais/pedidos" search={{ conta: account.id } as never} className="font-semibold text-primary">{NEXT_STEP}</Link>
+        </p>
+      ) : null}
+      {error ? <p role="alert" className="text-xs text-crit-ink">{error}</p> : null}
+    </div>
   )
 }
 

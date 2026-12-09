@@ -13,7 +13,8 @@ Mostra uma conta do canal de venda: o nome, a situação, o vendedor e os parâm
 - No topo ficam o nome ("Canal — apelido"), a situação, o código do vendedor e a data da conexão.
 - **Apelido no sistema** muda só o nome que aparece nas telas; vazio volta ao nome que vem do canal.
 - **Loja** liga a conta a uma loja do PDV. **Local de estoque** diz de onde sai o estoque dessa conta: o local principal já vem sugerido.
-- **Receber pedidos**, **Atualizar estoque** e **Atualizar preço** aparecem desligados e só mudam em etapas seguintes, depois de uma conferência.
+- **Importar pedidos** é a primeira das três chaves e nasce desligada. Ligada, cada pedido pago no canal vira um pedido de venda aqui e segura o estoque; os pedidos criados no canal antes de ligar ficam só para consulta ("Anterior à importação"), para o estoque não ser baixado duas vezes. Ligada a chave, use **Ver os pedidos do canal**. Não dá para desligar com **Atualizar estoque** ligada.
+- **Atualizar estoque** e **Atualizar preço** aparecem desligados e só mudam em etapas seguintes, depois de uma conferência.
 - **Avisos por e-mail** liga ou desliga o e-mail de **Vendido sem saldo** e de **Prazo de despacho vencendo** (os dois nascem ligados). O sino não depende disto. A mudança fica no **Histórico**.
 - **Pausar** para o trabalho da conta. A confirmação diz o efeito: enquanto estiver pausada, o sistema não traz pedidos nem mexe no estoque e no preço do canal. **Retomar** faz a conta voltar, e o que aconteceu no canal nesse tempo é importado.
 - **Reautorizar** leva você de novo ao canal para renovar a permissão da mesma conta, com o código do 2FA. Aparece em destaque quando a conta está em **Acesso vencido**, quando falta pouco para o acesso vencer ("O acesso à conta vence em N dias") e quando a conta foi conectada em outro ambiente. Volte com a **mesma** conta de vendedor: com outra conta, nada muda e o sistema avisa. As chaves e os parâmetros continuam os mesmos.

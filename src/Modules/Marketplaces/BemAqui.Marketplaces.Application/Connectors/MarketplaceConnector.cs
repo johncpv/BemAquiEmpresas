@@ -331,6 +331,21 @@ public interface IMarketplaceConnector
     Task<ConnectorResult<ListingData>> GetListingAsync(ChannelCall call, string listingId, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<ListingData>.Fail(ConnectorError.Rejected("listings_not_supported", "Este canal ainda não importa anúncios.")));
 
+    // -- pedidos (MKT-00j1)
+
+    /// <summary>
+    /// Um pedido da conta, relido no canal com a credencial da conta (MKT-00j1 CA 5). <c>NotFound</c>: o pedido não existe ou não é deste vendedor. Só lê: nenhuma
+    /// chamada cancela, fatura ou muda nada no canal (CA 19).
+    /// </summary>
+    Task<ConnectorResult<ChannelOrderData>> GetOrderAsync(ChannelCall call, string orderId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<ChannelOrderData>.Fail(ConnectorError.Rejected("orders_not_supported", "Este canal ainda não importa pedidos.")));
+
+    /// <summary>
+    /// Uma página dos ids de pedido criados ou alterados desde <paramref name="since"/> (varredura de recuperação). <paramref name="cursor"/> nulo é a primeira página.
+    /// </summary>
+    Task<ConnectorResult<ChannelOrderPage>> ListOrdersAsync(ChannelCall call, DateTimeOffset since, string? cursor, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<ChannelOrderPage>.Fail(ConnectorError.Rejected("orders_not_supported", "Este canal ainda não importa pedidos.")));
+
     // -- autorização, parte 2 (MKT-00b2)
 
     /// <summary>

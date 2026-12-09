@@ -33,6 +33,18 @@ public interface IMarketplacesDb
     /// <summary>Pendências do vínculo (MKT-00e2, A-10): uma linha por pendência, não coluna jsonb.</summary>
     DbSet<ListingLinkIssue> ListingLinkIssues { get; }
 
+    /// <summary>Espelho dos pedidos do canal (MKT-00j1): único por (conta, id no canal); auditado; nunca apagado.</summary>
+    DbSet<ChannelOrder> ChannelOrders { get; }
+
+    DbSet<ChannelOrderLine> ChannelOrderLines { get; }
+
+    /// <summary>Pendências do pedido do canal (A-10): uma linha por pendência, não coluna jsonb.</summary>
+    DbSet<ChannelOrderPending> ChannelOrderPendings { get; }
+
+    DbSet<ChannelOrderMember> ChannelOrderMembers { get; }
+
+    DbSet<ChannelShipment> ChannelShipments { get; }
+
     /// <summary>Acesso ao banco do tenant para as escritas atômicas da fila (<c>ON CONFLICT</c>, <c>FOR UPDATE SKIP LOCKED</c>).</summary>
     DatabaseFacade Database { get; }
 

@@ -1,0 +1,135 @@
+using BemAqui.Marketplaces.Application.Connectors;
+using BemAqui.Marketplaces.Application.Queue;
+using BemAqui.Marketplaces.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace BemAqui.Marketplaces.Application.Orders;
+
+/// <summary>
+/// Executor do pedido <c>orders.fetch</c> (MKT-00j1 CA 5 e 6): relê <b>um</b> pedido no canal com a credencial da conta dona (a chave é o id do pedido) e entrega à
+/// importação. Nada do corpo do aviso é usado. Com "Importar pedidos" desligada, nada é relido (CA 3). Pedido de outro vendedor vale como "não existe": nada é
+/// gravado e o recurso fica lembrado como negado. A resposta do canal é entrada não confiável: o saneamento recusa o pedido inteiro com registro (CA 19).
+/// </summary>
+public sealed class FetchOrderExecutor(ChannelOrderImporter importer, IMarketplacesDb db, IChannelHealth health) : ISyncExecutor
+{
+    public string Kind => OrderSyncKinds.Fetch;
+
+    public SyncPriority Priority => SyncPriority.ChannelOrder;
+
+    public IReadOnlyCollection<string> PayloadKeys => [];
+
+    /// <summary>Acima do teto de avisos pendentes, a varredura de pedidos confere tudo de uma vez (S-2).</summary>
+    public (string Kind, string Key)? Overflow => (OrderSyncKinds.Sweep, OrderSyncKinds.SweepKey);
+
+    public async Task<SyncExecution> ExecuteAsync(SyncContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!ChannelValues.IsExternalId(context.Key))
+        {
+            return SyncExecution.Ok;
+        }
+
+        var account = await ChannelOrderAccounts.LoadAsync(db, context.Call.Account.AccountId, cancellationToken);
+        if (account is null || !account.ImportOrdersEnabled)
+        {
+            return SyncExecution.Ok;
+        }
+
+        var result = await context.Connector.GetOrderAsync(context.Call, context.Key, cancellationToken);
+        if (result is null || (result.IsSuccess && result.Value is null))
+        {
+            return SyncExecution.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
+        }
+
+        if (!result.IsSuccess)
+        {
+            return SyncExecution.Fail(result.Error!);
+        }
+
+        var data = result.Value!;
+        if (!string.Equals(data.SellerId, context.Call.Account.SellerId, StringComparison.Ordinal))
+        {
+            // CA 6 e 17: pedido de outro vendedor nunca entra (nem o espelho).
+            return SyncExecution.Fail(ConnectorError.NotFound());
+        }
+
+        var raw = ToRaw(data);
+        var (snapshot, rejection) = ChannelOrderInput.Sanitize(raw, context.Key);
+        if (rejection is not null)
+        {
+            // Revisão M5: o pedido não some; fica o espelho mínimo com "Recusado: {motivo}".
+            await importer.RejectInputAsync(account, context.Key, raw, rejection, cancellationToken);
+            await health.RecordAsync(account.Id, HealthKinds.OrderRejected, context.Key, HealthSeverity.Warning, rejection.Message, cancellationToken);
+            return SyncExecution.Ok;
+        }
+
+        await importer.ImportAsync(account, snapshot!, cancellationToken);
+        await health.ResolveAsync(account.Id, HealthKinds.OrderImportFailed, context.Key, cancellationToken);
+        await health.ResolveAsync(account.Id, HealthKinds.OrderRejected, context.Key, cancellationToken);
+        return SyncExecution.Ok;
+    }
+
+    /// <summary>
+    /// Esgotadas as tentativas (CA 16): o espelho fica "Não foi possível importar" e a saúde da conta ganha o alerta crítico com "Tentar de novo". A referência e a
+    /// mensagem levam só o número do pedido no canal (formato de id conferido).
+    /// </summary>
+    public async Task OnDeadLetteredAsync(Guid accountId, string key, CancellationToken cancellationToken)
+    {
+        if (!ChannelValues.IsExternalId(key))
+        {
+            return;
+        }
+
+        var order = await db.ChannelOrders.FirstOrDefaultAsync(o => o.AccountId == accountId && o.ExternalId == key, cancellationToken);
+        // Revisão B4: o pedido que já é pedido de venda e falhou ao marcar pago tem outro texto (ele foi importado).
+        var message = order?.ImportState == ChannelOrderImportState.Imported ? ChannelOrderMessages.MarkPaidFailed(key) : ChannelOrderMessages.ImportFailed(key);
+        if (order is not null)
+        {
+            order.MarkFailed();
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        await health.RecordAsync(accountId, HealthKinds.OrderImportFailed, key, HealthSeverity.Critical, message, cancellationToken);
+    }
+
+    /// <summary>Tradução para o tipo do domínio: do comprador só seguem o id e o apelido; nome, documento e endereço ficam aqui e são descartados (CA 18).</summary>
+    private static ChannelOrderRaw ToRaw(ChannelOrderData data) => new(
+        data.ExternalId,
+        data.Status,
+        data.Fulfillment,
+        data.Currency,
+        data.Buyer?.ExternalId,
+        data.Buyer?.Nickname,
+        data.Lines?.Select(l => l is null ? null! : new ChannelOrderRawLine(l.ListingId, l.VariationId, l.Title, l.Quantity, l.UnitPrice, l.LineTotal)).ToList(),
+        data.ShippingAmount,
+        data.Total,
+        data.OrderedAt,
+        data.PaidAt,
+        data.ShipBy,
+        data.CartId,
+        data.CartMembers,
+        data.ShipmentMode,
+        data.ShipmentStatus);
+}
+
+/// <summary>Textos da importação de pedidos (os mesmos da tela e do alerta).</summary>
+public static class ChannelOrderMessages
+{
+    public static string ImportFailed(string number) => "Não foi possível importar o pedido " + number;
+
+    public static string MarkPaidFailed(string number) => "Não foi possível marcar como pago o pedido de venda do pedido " + number;
+
+    public static string SalesRejected(string number, string reason) => "Pedido " + number + " recusado pelo pedido de venda: " + reason;
+
+    public static string CancelledInChannel(string number) => "Pedido " + number + " cancelado no canal: cancele o pedido de venda";
+}
+
+internal static class ChannelOrderAccounts
+{
+    /// <summary>A conta conectada, como a importação a lê; outra situação devolve <c>null</c> (nada é relido).</summary>
+    public static Task<ChannelOrderAccount?> LoadAsync(IMarketplacesDb db, Guid accountId, CancellationToken cancellationToken) =>
+        db.ChannelAccounts.AsNoTracking()
+            .Where(a => a.Id == accountId && a.Status == ChannelAccountStatus.Connected)
+            .Select(a => new ChannelOrderAccount(a.Id, a.Channel, a.SellerId, a.ImportOrdersEnabled, a.ImportOrdersEnabledAt, a.StoreId, a.StockLocationId))
+            .FirstOrDefaultAsync(cancellationToken);
+}

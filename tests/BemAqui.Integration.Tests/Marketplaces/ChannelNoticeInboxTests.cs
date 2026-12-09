@@ -156,6 +156,8 @@ public class ChannelNoticeInboxTests(TenancyFixture tenancy) : IClassFixture<Ten
         var id = await harness.WithDbAsync(tenant, async db =>
         {
             var account = ChannelAccount.Connect(MarketplacesHarness.TestChannel, seller, "Loja Teste", null, DateTimeOffset.UtcNow).Value;
+            // MKT-00j1: o aviso de pedido só segue para a reconsulta com "Importar pedidos" ligada (desligada, fica "Importação desligada").
+            account.SetImportOrders(true, Guid.NewGuid(), DateTimeOffset.UtcNow);
             change?.Invoke(account);
             db.ChannelAccounts.Add(account);
             await db.SaveChangesAsync();

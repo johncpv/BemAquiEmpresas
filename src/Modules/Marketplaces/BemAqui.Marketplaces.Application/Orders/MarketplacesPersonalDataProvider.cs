@@ -1,0 +1,73 @@
+using BemAqui.BuildingBlocks.Privacy;
+using BemAqui.Marketplaces.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace BemAqui.Marketplaces.Application.Orders;
+
+/// <summary>
+/// Dado pessoal do comprador no espelho do pedido do canal (MKT-00j1 CA 18): o id e o apelido no canal, ligados ao terceiro provisório. A exportação mostra o número do
+/// pedido e o apelido; a anonimização troca o apelido pelo marcador (o pedido e os valores continuam, são documento de venda). Retenção e o dado completo do
+/// comprador: MKT-00o.
+/// </summary>
+[PersonalDataCovers(typeof(ChannelOrder))]
+public sealed class MarketplacesPersonalDataProvider(IMarketplacesDb db) : IPersonalDataProvider
+{
+    public string Module => "marketplaces";
+
+    public string Title => "Pedidos dos canais de venda";
+
+    public async Task<PersonalDataSection?> ExportAsync(PersonalDataExportContext context, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (context.Subject.PartyId is not { } partyId)
+        {
+            return null;
+        }
+
+        // Revisão M7: o comprador "sem-id" é um cadastro só para todos os pedidos sem id do comprador; esses pedidos não são de uma pessoa e não entram.
+        var orders = await db.ChannelOrders.AsNoTracking().Where(o => o.BuyerPartyId == partyId && o.BuyerExternalId != null).OrderBy(o => o.OrderedAt)
+            .Select(o => new { o.Channel, o.ExternalId, o.BuyerNickname, o.OrderedAt }).ToListAsync(cancellationToken);
+        if (orders.Count == 0)
+        {
+            return null;
+        }
+
+        var records = orders.Select(o => PersonalDataRecord.Of(o.OrderedAt, ("Pedido no canal", o.ExternalId), ("Apelido no canal", o.BuyerNickname))).ToList();
+        return new PersonalDataSection(Module, Title, [new PersonalDataBlock("Pedidos dos canais", "marketplaces.channel_orders", records)]);
+    }
+
+    public Task<PersonalDataAnonymizationPlan?> PlanAnonymizationAsync(PersonalDataAnonymizationContext context, CancellationToken cancellationToken = default) =>
+        RunAsync(context, false, cancellationToken);
+
+    public Task<PersonalDataAnonymizationPlan?> AnonymizeAsync(PersonalDataAnonymizationContext context, CancellationToken cancellationToken = default) =>
+        RunAsync(context, true, cancellationToken);
+
+    private async Task<PersonalDataAnonymizationPlan?> RunAsync(PersonalDataAnonymizationContext context, bool apply, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (context.Subject.PartyId is not { } partyId)
+        {
+            return null;
+        }
+
+        var query = db.ChannelOrders.Where(o => o.BuyerPartyId == partyId && o.BuyerAnonymizedAt == null && (o.BuyerNickname != null || o.BuyerExternalId != null));
+        var orders = await (apply ? query : query.AsNoTracking()).ToListAsync(cancellationToken);
+        if (orders.Count == 0)
+        {
+            return null;
+        }
+
+        var decision = context.Decide(context.ContactGroup);
+        if (apply && !decision.Retained)
+        {
+            foreach (var order in orders)
+            {
+                order.AnonymizeBuyer(context.Marker);
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        return new PersonalDataPlanBuilder(Module, Title).Fields(decision, "Id e apelido do comprador nos pedidos dos canais", "marketplaces.channel_orders", orders.Count).Build();
+    }
+}

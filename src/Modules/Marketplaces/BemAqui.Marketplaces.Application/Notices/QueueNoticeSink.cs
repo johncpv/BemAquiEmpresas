@@ -46,6 +46,12 @@ public sealed class QueueNoticeSink(ISyncQueue queue, SyncKindCatalog kinds) : I
             return WebhookHandling.Processed();
         }
 
+        if (kind == NoticeSyncKinds.FetchOrder && queued.Error!.Code is not (Error.Codes.ModuleNotReleased or Error.Codes.NotFound or Error.Codes.Validation))
+        {
+            // MKT-00j1 revisão M6: fila cheia para o aviso de pedido; a varredura de pedidos da conta junta com a que já estiver na fila e confere tudo depois.
+            await queue.EnqueueAsync(new SyncEnqueueRequest(notice.AccountId, OrderSyncKinds.Sweep, OrderSyncKinds.SweepKey, SyncRequestOrigin.System), cancellationToken);
+        }
+
         return queued.Error!.Code switch
         {
             Error.Codes.ModuleNotReleased => WebhookHandling.Ignored(ChannelNoticeHandler.ModuleNotReleased),

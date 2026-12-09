@@ -212,6 +212,8 @@ public sealed class PartiesPersonalDataProvider(IPartiesDb db, AttachmentService
             // INT-07a: o externalId do aplicativo pode ter sido derivado do titular; a ligação some e o aplicativo deixa de enxergar o cadastro.
             db.PartyExternalRefs.RemoveRange(refs);
             party.AnonymizedAt ??= clock.GetUtcNow();
+            // Revisão A1/M7 (MKT-00j1): o id do comprador no canal é dado pessoal e o cadastro anonimizado não é mais o comprador provisório.
+            party.ReleaseOrigin();
             party.AnonymizationRequest ??= context.RequestNumber;
             await db.SaveChangesAsync(ct);
         }

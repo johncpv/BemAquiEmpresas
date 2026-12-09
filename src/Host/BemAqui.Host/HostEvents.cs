@@ -130,7 +130,9 @@ public static class HostEvents
             .AddHandler<BemAqui.Production.Contracts.ProjectForecastChanged, BemAqui.Commercial.Application.ProjectForecastConsumer>()
             // Sem consumidor no ERP: registrados para não ir à dead-letter (revisão liberada do configurador e status da conta do canal).
             .AddEvent<BemAqui.Configurator.Contracts.ConfiguratorRevisionReleased>()
-            .AddEvent<BemAqui.Marketplaces.Contracts.ChannelAccountStatusChanged>()
+            // MKT-00j1 CA 4: conta de volta a "Conectada" com a importação ligada pede a varredura de pedidos.
+            .AddHandler<BemAqui.Marketplaces.Contracts.ChannelAccountStatusChanged, BemAqui.Marketplaces.Application.Orders.OrdersSweepOnStatusConsumer>()
+            .AddEvent<BemAqui.Marketplaces.Contracts.ChannelOrderImported>()
             // MKT-00e1 CA 3: a conta conectada pede a primeira importação de anúncios (só enfileira; a fila chama o canal).
             .AddHandler<BemAqui.Marketplaces.Contracts.ChannelAccountConnected, BemAqui.Marketplaces.Application.Listings.ListingImportConsumer>()
             // MKT-00e2 CA 18: produto desativado, excluído ou reativado abre ou fecha a pendência do vínculo do anúncio (só com o módulo liberado).

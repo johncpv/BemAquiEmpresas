@@ -46,6 +46,7 @@ public sealed class ChannelNoticeHandler(IMarketplacesDb db, ConnectorResolver c
     public const string AccountExpired = "Acesso vencido: a varredura confere depois de reautorizar";
     public const string AccountDisconnected = "Conta desconectada";
     public const string DeniedRecently = "Recurso negado pelo canal há pouco";
+    public const string ImportDisabled = "Importação desligada";
 
     public async Task<WebhookHandling> HandleAsync(WebhookEventContext context, CancellationToken cancellationToken)
     {
@@ -63,7 +64,7 @@ public sealed class ChannelNoticeHandler(IMarketplacesDb db, ConnectorResolver c
         // CA 14: a conta vem do índice do catálogo (escopo do evento), e o handler confere que ela é desta empresa, deste canal e deste vendedor.
         var account = await db.ChannelAccounts.AsNoTracking()
             .Where(a => a.Id == context.ScopeId && a.Channel == context.Provider && a.SellerId == notice.SellerId)
-            .Select(a => new { a.Id, a.Status }).FirstOrDefaultAsync(cancellationToken);
+            .Select(a => new { a.Id, a.Status, a.ImportOrdersEnabled }).FirstOrDefaultAsync(cancellationToken);
         if (account is null)
         {
             return WebhookHandling.Ignored(AccountNotFound);
@@ -77,6 +78,12 @@ public sealed class ChannelNoticeHandler(IMarketplacesDb db, ConnectorResolver c
                 return WebhookHandling.Ignored(AccountExpired);
             case ChannelAccountStatus.Disconnected:
                 return WebhookHandling.Ignored(AccountDisconnected);
+        }
+
+        // MKT-00j1 CA 3: com "Importar pedidos" desligada, aviso de pedido não relê nem grava nada.
+        if (notice.Topic == ChannelNoticeTopics.Order && !account.ImportOrdersEnabled)
+        {
+            return WebhookHandling.Ignored(ImportDisabled);
         }
 
         if (sink.ReconsultKind(context.Provider, notice.Topic) is { } kind && await denied.IsDeniedAsync(account.Id, kind, notice.ResourceId, cancellationToken))

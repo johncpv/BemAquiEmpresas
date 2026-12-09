@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/states'
 import { PageHeading } from '@/shell/PageHeading'
 import { accountTitle } from './channels'
 import { ACTION_LABEL, deniedMessage, MISSING, readReturn, returnProblem, type ReturnProblem } from './connect'
+import { IMPORT_ORDERS, TURN_ON, TURN_ON_EFFECT } from './orders'
 
 const primary = 'inline-flex min-h-11 items-center rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground'
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold'
@@ -69,9 +70,13 @@ export function ConnectReturnPage() {
           <p className="text-sm text-muted-foreground">
             A conta nasceu com tudo desligado: nada é enviado ao canal antes de você ligar cada chave. Os Proprietários da empresa receberam um e-mail avisando da conexão.
           </p>
+          <p className="text-sm">"{IMPORT_ORDERS}" está desligada. Ao ligar: {TURN_ON_EFFECT}.
+          </p>
           <div className="flex flex-wrap gap-2">
             {/* MKT-01a CA 13: o próximo passo é importar os anúncios da conta; o local de estoque e os primeiros passos seguem ao lado. */}
             <Link to="/app/canais/anuncios" search={{ conta: account.accountId } as never} className={primary}>Importar anúncios</Link>
+            {/* MKT-00j1 CA 2: a importação de pedidos nasce desligada; o roteiro oferece ligá-la na aba Parâmetros da conta. */}
+            <Link to="/app/canais/contas/$id" params={{ id: account.accountId }} search={{ aba: 'parametros' } as never} className={secondary}>{TURN_ON}</Link>
             <Link to="/app/canais/contas/$id" params={{ id: account.accountId }} className={secondary}>Definir o local de estoque</Link>
             <Link to="/app/canais/inicio" className={secondary}>Ver os primeiros passos</Link>
           </div>

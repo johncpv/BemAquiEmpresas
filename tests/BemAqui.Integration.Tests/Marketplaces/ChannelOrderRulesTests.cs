@@ -1,0 +1,119 @@
+using BemAqui.Marketplaces.Application.Connectors;
+using BemAqui.Marketplaces.Application.Orders;
+using BemAqui.Marketplaces.Domain;
+using FluentAssertions;
+
+namespace BemAqui.Integration.Tests.Marketplaces;
+
+/// <summary>MKT-00j1, unidade: resolução de linha (caixa de 6, rateio do centavo), chave externa, saneamento das entradas, pendência e máscara do comprador.</summary>
+public class ChannelOrderRulesTests
+{
+    private static readonly DateTimeOffset At = new(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);
+
+    private static ChannelOrderRaw Raw(string id = "123", string currency = "BRL", IReadOnlyList<ChannelOrderRawLine>? lines = null, decimal shipping = 0m, decimal? total = null,
+        string? nickname = "APELIDO")
+    {
+        lines ??= [new ChannelOrderRawLine("L1", null, "Mesa", 2m, 50m, 100m)];
+        return new ChannelOrderRaw(id, ChannelOrderStatus.Paid, ChannelOrderFulfillment.Seller, currency, "B1", nickname, lines, shipping, total ?? lines.Sum(l => l.LineTotal) + shipping,
+            At, At, null, null, null, null, null);
+    }
+
+    [Fact]
+    public void Caixa_de_6_multiplica_a_quantidade_e_divide_o_preco_com_a_sobra_do_centavo_no_desconto()
+    {
+        var (quantity, unit, discount) = ChannelOrderLineMath.Resolve(1m, 6, 100m);
+        (quantity, unit, discount).Should().Be((6m, 16.67m, 0.02m));
+        (quantity * unit - discount).Should().Be(100m);
+
+        ChannelOrderLineMath.Resolve(2m, 1, 199.98m).Should().Be((2m, 99.99m, 0m));
+        FluentActions.Invoking(() => ChannelOrderLineMath.Resolve(1m, 0, 10m)).Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    [Fact]
+    public void Chave_externa_leva_canal_conta_e_pedido_e_nunca_e_cortada()
+    {
+        ChannelOrderKey.Build("ord", "S1", "123").Should().Be("ord:S1:123");
+        var longKey = ChannelOrderKey.Build("ord", new string('9', 40), new string('7', 40));
+        ChannelOrderKey.Fits(longKey).Should().BeFalse();
+        longKey.Length.Should().BeGreaterThan(ChannelOrderKey.Max);
+    }
+
+    [Theory]
+    [InlineData("moeda")]
+    [InlineData("negativo")]
+    [InlineData("linhas")]
+    [InlineData("soma")]
+    [InlineData("id")]
+    [InlineData("fracionado")]
+    public void Entrada_malformada_e_recusada_inteira(string caso)
+    {
+        var raw = caso switch
+        {
+            "moeda" => Raw(currency: "USD"),
+            "negativo" => Raw(lines: [new ChannelOrderRawLine("L1", null, null, 1m, -10m, -10m)]),
+            "linhas" => Raw(lines: [.. Enumerable.Range(0, 201).Select(_ => new ChannelOrderRawLine("L1", null, null, 1m, 1m, 1m))]),
+            "soma" => Raw(total: 150m),
+            "id" => Raw(lines: [new ChannelOrderRawLine("L 1<", null, null, 1m, 1m, 1m)]),
+            _ => Raw(lines: [new ChannelOrderRawLine("L1", null, null, 1.5m, 10m, 15m)]),
+        };
+        var (snapshot, rejection) = ChannelOrderInput.Sanitize(raw, "123");
+        snapshot.Should().BeNull();
+        rejection.Should().NotBeNull();
+        rejection!.Message.Should().NotContain("APELIDO");
+    }
+
+    [Fact]
+    public void Numero_diferente_do_pedido_e_recusado_e_texto_com_html_e_limpo()
+    {
+        ChannelOrderInput.Sanitize(Raw(id: "999"), "123").Rejection.Should().NotBeNull();
+        var (snapshot, _) = ChannelOrderInput.Sanitize(Raw(lines: [new ChannelOrderRawLine("L1", null, "<b>Mesa</b>‮<script>", 1m, 10m, 10m)], nickname: "<i>APE</i>"), "123");
+        snapshot!.Lines.Single().Title.Should().Be("Mesa");
+        snapshot.BuyerNickname.Should().Be("APE");
+        snapshot.Hash().Should().Be(ChannelOrderInput.Sanitize(Raw(lines: [new ChannelOrderRawLine("L1", null, "<b>Mesa</b>‮<script>", 1m, 10m, 10m)], nickname: "<i>APE</i>"), "123").Snapshot!.Hash());
+    }
+
+    [Fact]
+    public void Tipo_de_pendencia_desconhecido_e_recusado_no_dominio()
+    {
+        FluentActions.Invoking(() => ChannelOrderPending.Open(Guid.NewGuid(), "Inventado", null, null, At)).Should().Throw<ArgumentOutOfRangeException>();
+        ChannelOrderPendingKinds.IsKnown(ChannelOrderPendingKinds.SoldWithoutStock).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Comprador_sai_mascarado_e_o_dado_do_canal_nao_aparece_no_texto_do_objeto()
+    {
+        ChannelOrderService.MaskNickname("COMPRADOR").Should().Be("CO***");
+        ChannelOrderService.MaskNickname(null).Should().BeNull();
+        new ChannelBuyerData("B1", "APE", "Nome Completo", "52998224725", "Rua X").ToString().Should().NotContainAny("Nome Completo", "52998224725", "Rua X", "APE");
+    }
+
+    [Fact]
+    public void Cupom_ate_o_valor_dos_itens_vira_desconto_e_total_zero_e_recusado()
+    {
+        var (coupon, rejected) = ChannelOrderInput.Sanitize(Raw(shipping: 10m, total: 90m), "123");
+        rejected.Should().BeNull();
+        coupon!.OrderDiscount.Should().Be(20m, "itens 100 + frete 10 − total 90");
+
+        ChannelOrderInput.Sanitize(Raw(total: 0m), "123").Rejection!.Code.Should().Be("order_total_zero");
+        ChannelOrderInput.Sanitize(Raw(lines: [new ChannelOrderRawLine("L1", null, null, 1m, 0m, 0m)]), "123").Rejection!.Code.Should().Be("order_total_zero");
+        ChannelOrderInput.Sanitize(Raw(shipping: 10m, total: 5m), "123").Rejection!.Code.Should().Be("order_total_mismatch", "o desconto passa do valor dos itens");
+        ChannelOrderInput.Sanitize(Raw(shipping: 10_000_000m), "123").Rejection.Should().NotBeNull("frete acima do teto do Vendas");
+        ChannelOrderInput.Sanitize(Raw(lines: [new ChannelOrderRawLine("L1", null, null, 1_000_000m, 1m, 1_000_000m)]), "123").Rejection.Should().NotBeNull("quantidade acima do teto do Vendas");
+    }
+
+    [Fact]
+    public void Texto_do_retrato_e_da_resposta_nao_leva_o_comprador()
+    {
+        var raw = Raw(nickname: "APELIDOX");
+        raw.ToString().Should().NotContainAny("APELIDOX", "B1");
+        ChannelOrderInput.Sanitize(raw, "123").Snapshot!.ToString().Should().NotContainAny("APELIDOX", "B1");
+    }
+
+    [Theory]
+    [InlineData(null, 0, null)]
+    [InlineData("abc", 0, "abc")]
+    [InlineData("3|abc", 3, "abc")]
+    [InlineData("x|abc", 0, "x|abc")]
+    public void Posicao_da_varredura_guarda_as_paginas_lidas(string? stored, int pages, string? position) =>
+        OrdersSweepExecutor.ReadRun(stored).Should().Be((pages, position));
+}

@@ -14,3 +14,9 @@ public sealed record ChannelAccountStatusChanged(Guid AccountId, string Channel,
 /// e-mail aos Proprietários sai na mesma transação, pela fila de e-mail.
 /// </summary>
 public sealed record ChannelAccountConnected(Guid AccountId, string Channel) : IIntegrationEvent;
+
+/// <summary>
+/// Um pedido do canal foi importado (MKT-00j1 CA 15): virou pedido de venda (<see cref="SalesOrderId"/> preenchido) ou ficou só no espelho com as pendências.
+/// Só ids e códigos: nada do comprador, valor ou texto do canal. Sem consumidor por ora (as saídas das pendências são da MKT-00j2).
+/// </summary>
+public sealed record ChannelOrderImported(Guid ChannelOrderId, Guid AccountId, string Channel, Guid? SalesOrderId, IReadOnlyList<string> Pending) : IIntegrationEvent;

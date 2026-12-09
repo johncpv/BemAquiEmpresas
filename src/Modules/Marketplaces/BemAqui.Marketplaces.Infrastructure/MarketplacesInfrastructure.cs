@@ -120,6 +120,14 @@ public static class MarketplacesInfrastructure
         services.TryAddScoped<BemAqui.Marketplaces.Application.Links.LinkSheetService>();
         services.TryAddScoped<BemAqui.Marketplaces.Application.Links.IListingSalesSource, BemAqui.Marketplaces.Application.Links.NoListingSales>();
         services.AddAuditableEntity<ListingLink>("marketplaces");
+        // MKT-00j1: importar pedido do canal.
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.IChannelOrderImportCheckpoint, BemAqui.Marketplaces.Application.Orders.NoChannelOrderImportCheckpoint>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelOrderImporter>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelOrderService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Orders.FetchOrderExecutor>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Orders.OrdersSweepExecutor>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Privacy.IPersonalDataProvider, BemAqui.Marketplaces.Application.Orders.MarketplacesPersonalDataProvider>());
+        services.AddAuditableEntity<ChannelOrder>("marketplaces");
         return services;
     }
 }

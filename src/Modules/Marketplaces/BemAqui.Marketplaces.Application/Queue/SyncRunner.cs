@@ -414,6 +414,11 @@ public sealed partial class SyncRunner(
                     await db.SaveChangesAsync(cancellationToken);
                     await health.RecordAsync(account.Id, HealthKinds.CallFailed, request.Kind, HealthSeverity.Critical, "Uma chamada ao canal não foi concluída depois de várias tentativas.", cancellationToken);
                     await NotifyDeadLetterAsync(account, cancellationToken);
+                    if (kinds.Executor(request.Kind) is { } owner)
+                    {
+                        await owner.OnDeadLetteredAsync(account.Id, request.Key, cancellationToken);
+                    }
+
                     return new Step(true, false, calls);
                 }
 
