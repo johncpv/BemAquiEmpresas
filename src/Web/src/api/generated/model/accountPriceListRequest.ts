@@ -9,4 +9,6 @@ export interface AccountPriceListRequest {
   /** @nullable */
   priceListId: string | null;
   version: number;
+  /** @nullable */
+  previewId?: string | null;
 }

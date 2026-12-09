@@ -27,4 +27,5 @@ export interface PricePreviewLineDto {
   group: string;
   /** @nullable */
   changePercent: number | null;
+  fromPromotion?: boolean;
 }

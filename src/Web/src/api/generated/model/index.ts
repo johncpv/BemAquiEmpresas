@@ -868,6 +868,7 @@ export * from './healthFailureItem';
 export * from './healthNoticesItem';
 export * from './healthQueueItem';
 export * from './healthSummaryItem';
+export * from './heldDecisionItem';
 export * from './heldPriceDto';
 export * from './heldPricePageDto';
 export * from './heldStockDecisionDto';

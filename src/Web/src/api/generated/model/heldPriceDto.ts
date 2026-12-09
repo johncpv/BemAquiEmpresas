@@ -26,4 +26,7 @@ export interface HeldPriceDto {
   causeLabel: string;
   /** @nullable */
   heldAt: string | null;
+  /** @nullable */
+  kind?: string | null;
+  fromPromotion?: boolean;
 }
