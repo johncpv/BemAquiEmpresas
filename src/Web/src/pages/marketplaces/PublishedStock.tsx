@@ -79,12 +79,18 @@ export function PublishedStockBlock({ accountId, listingId }: { accountId: strin
 function PublishedLine({ line, accountId, onChanged }: { line: PublishedStockLineDto; accountId: string; onChanged: () => void }) {
   const canEdit = useCan('marketplaces.edit')
   const [error, setError] = useState<string>()
+  const [reviewing, setReviewing] = useState(false)
+  const [preview, setPreview] = useState<StockPreviewDto>()
+  const [zero, setZero] = useState(false)
+  // Volta ao envio com a prévia deste vínculo; se ele vai a zero no canal, "Zerar" é confirmado à parte (revisão, achado 1).
+  const goesToZero = line.target === 0 && line.channelQuantityRead && (line.channelQuantity ?? 0) > 0
   const resume = async () => {
-    if (!line.linkId || line.linkVersion === null) return
+    if (!line.linkId || line.linkVersion === null || !preview) return
     setError(undefined)
     try {
-      await setChannelLinkPublishStock(accountId, line.linkId, { enabled: true, version: line.linkVersion })
+      await setChannelLinkPublishStock(accountId, line.linkId, { enabled: true, version: line.linkVersion, previewId: preview.previewId, zeroDecision: goesToZero ? 'Zero' : null })
       notifySuccess('Anúncio de volta ao envio de estoque')
+      setReviewing(false)
       onChanged()
     } catch (e) {
       setError(problemText(e, 'Não foi possível mudar. Tente de novo.'))
@@ -102,8 +108,20 @@ function PublishedLine({ line, accountId, onChanged }: { line: PublishedStockLin
           <p className="tabular-nums">{stockFormula(line)}</p>
           {limiting ? <p className="text-xs text-muted-foreground">{limiting}</p> : null}
           {line.reason ? <p className="text-xs text-muted-foreground">{line.reason}</p> : null}
-          {canEdit && !line.publishStock && line.linkId ? <button type="button" className="min-h-11 text-sm font-semibold text-primary" onClick={() => void resume()}>Enviar estoque deste anúncio</button> : null}
-          {error ? <p role="alert" className="text-xs text-crit-ink">{error}</p> : null}
+          {canEdit && !line.publishStock && line.linkId ? <button type="button" className="min-h-11 text-sm font-semibold text-primary" onClick={() => { setZero(false); setReviewing(true) }}>Enviar estoque deste anúncio</button> : null}
+          {error && !reviewing ? <p role="alert" className="text-xs text-crit-ink">{error}</p> : null}
+          {reviewing && line.linkId ? (
+            <SidePanel open onOpenChange={(o) => { if (!o) setReviewing(false) }} title="Pôr o anúncio de volta no envio"
+              footer={<button type="button" className={primary} disabled={!preview || (goesToZero && !zero)} onClick={() => void resume()}>Pôr de volta no envio</button>}>
+              <div className="space-y-3">
+                <FormError message={error} />
+                <StockPreview accountId={accountId} change={{ linkId: line.linkId }} onPreview={setPreview} />
+                {goesToZero ? (
+                  <label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-5" checked={zero} onChange={(e) => setZero(e.target.checked)} />{STOCK.zeroOne}</label>
+                ) : null}
+              </div>
+            </SidePanel>
+          ) : null}
           <p className="text-xs text-muted-foreground">No canal hoje: <span className="tabular-nums">{line.channelQuantityRead ? n(line.channelQuantity) : 'Não lido'}</span></p>
           {line.state === 'WouldPublish' ? <p className="text-xs font-semibold">{STOCK.wouldPublish}</p> : null}
           {line.state === 'Pending' && !line.exercised ? <p className="text-xs text-muted-foreground">A conta está pausada ou sem acesso: a decisão fica guardada e nada é enviado.</p> : null}
@@ -113,7 +131,7 @@ function PublishedLine({ line, accountId, onChanged }: { line: PublishedStockLin
   )
 }
 
-export interface StockChange { stockLocationId?: string; safetyStockUnits?: number; productId?: string; productUnits?: number; removeOverride?: boolean }
+export interface StockChange { stockLocationId?: string; safetyStockUnits?: number; productId?: string; productUnits?: number; removeOverride?: boolean; linkId?: string }
 
 /**
  * A prévia agrupada (CA 12, 14 e 19): totais no topo, a hora da leitura do canal com "Atualizar" e, por grupo, a lista paginada com anúncio, produto, "No canal hoje" e
@@ -243,7 +261,7 @@ export function PublishStockSwitch({ account, editable }: { account: ChannelAcco
         ) : editable ? (
           <button type="button" role="switch" aria-checked={false} aria-label={STOCK.publishStock} disabled={blocked} className={secondary} onClick={() => { setDone(false); setMode('on') }}>{label}</button>
         ) : <span className="font-semibold">{label}</span>}
-        {awaiting && canApprove && editable ? <button type="button" className={primary} onClick={() => { setDone(false); setMode('approve') }}>{STOCK.approve}</button> : null}
+        {awaiting && canApprove && account.channelReleased && account.status !== 'Disconnected' ? <button type="button" className={primary} onClick={() => { setDone(false); setMode('approve') }}>{STOCK.approve}</button> : null}
       </dd>
       <p className="text-xs text-muted-foreground">{SWITCH_LINES.publishStock}</p>
       {blocked && !on && editable ? <p className="text-xs text-warn-ink">Ligue &apos;Importar pedidos&apos; antes: sem os pedidos, o sistema devolveria ao canal a unidade que já foi vendida lá.</p> : null}
@@ -263,15 +281,17 @@ function PublishStockPanel({ account, mode, onClose }: { account: ChannelAccount
   const [error, setError] = useState<string>()
   const [key, setKey] = useState(0)
   const toZero = preview?.groups.find((g) => g.key === 'ToZero')?.count ?? 0
-  const ready = !!preview && !!otherSystem && (otherSystem !== 'Unknown' || understood) && (mode === 'approve' || toZero === 0 || !!zero)
+  // A escolha de quem pediu vem marcada para o aprovador enquanto o grupo "vão a zero" for o mesmo; mudou, ele escolhe de novo (achado 3).
+  const choice = zero || (mode === 'approve' ? ((preview?.requestedZeroDecision as 'Zero' | 'Hold' | null | undefined) ?? '') : '')
+  const ready = !!preview && !!otherSystem && (otherSystem !== 'Unknown' || understood) && (toZero === 0 || !!choice)
   const confirm = async () => {
     if (!preview) return
     setBusy(true)
     setError(undefined)
     try {
       const saved = mode === 'approve'
-        ? await approveChannelAccountPublishStock(account.id, { previewId: preview.previewId, version: account.version })
-        : await setChannelAccountPublishStock(account.id, { enabled: true, previewId: preview.previewId, zeroDecision: toZero > 0 ? zero : null, otherSystem, understood, version: account.version })
+        ? await approveChannelAccountPublishStock(account.id, { previewId: preview.previewId, zeroDecision: toZero > 0 ? choice : null, version: account.version })
+        : await setChannelAccountPublishStock(account.id, { enabled: true, previewId: preview.previewId, zeroDecision: toZero > 0 ? choice : null, otherSystem, understood, version: account.version })
       notifySuccess(saved.publishStockEnabled ? 'Envio de estoque ligado' : STOCK.awaitingApproval)
       onClose(saved)
     } catch (e) {
@@ -303,11 +323,12 @@ function PublishStockPanel({ account, mode, onClose }: { account: ChannelAccount
           </fieldset>
         ) : null}
         <StockPreview key={key} accountId={account.id} onPreview={setPreview} />
-        {mode === 'on' && toZero > 0 ? (
+        {toZero > 0 ? (
           <fieldset className="space-y-2 rounded-md border border-crit-soft bg-card p-3">
             <legend className="text-sm font-semibold">{toZero} {toZero === 1 ? 'anúncio vai' : 'anúncios vão'} a zero no canal</legend>
-            <label className="flex min-h-11 items-center gap-2 text-sm"><input type="radio" name="zero" className="size-5" checked={zero === 'Zero'} onChange={() => setZero('Zero')} />Zerar estes {toZero} anúncios</label>
-            <label className="flex min-h-11 items-center gap-2 text-sm"><input type="radio" name="zero" className="size-5" checked={zero === 'Hold'} onChange={() => setZero('Hold')} />Deixar estes {toZero} fora por enquanto</label>
+            {mode === 'approve' && preview?.requestedZeroDecision ? <p className="text-xs text-muted-foreground">{STOCK.requestedBy}: {preview.requestedZeroDecision === 'Hold' ? 'deixar fora por enquanto' : 'zerar'}.</p> : null}
+            <label className="flex min-h-11 items-center gap-2 text-sm"><input type="radio" name="zero" className="size-5" checked={choice === 'Zero'} onChange={() => setZero('Zero')} />Zerar estes {toZero} anúncios</label>
+            <label className="flex min-h-11 items-center gap-2 text-sm"><input type="radio" name="zero" className="size-5" checked={choice === 'Hold'} onChange={() => setZero('Hold')} />Deixar estes {toZero} fora por enquanto</label>
           </fieldset>
         ) : null}
         {preview?.needsApproval && !canApprove && mode === 'on' ? (
@@ -330,9 +351,11 @@ export function StockParameters({ account, editable }: { account: ChannelAccount
   const [locationId, setLocationId] = useState(account.stockLocationId ?? '')
   const [reviewing, setReviewing] = useState(false)
   const [preview, setPreview] = useState<StockPreviewDto>()
+  const [zero, setZero] = useState<ZeroDecision>('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const [saved, setSaved] = useState(false)
+  const zeroCount = account.publishStockEnabled ? toZeroOf(preview) : 0
   const fieldError = safetyError(safety)
   const dirty = safety.trim() !== String(account.safetyStockUnits ?? 0) || locationId !== (account.stockLocationId ?? '')
   const change: StockChange = { safetyStockUnits: Number(safety), stockLocationId: locationId || undefined }
@@ -340,7 +363,7 @@ export function StockParameters({ account, editable }: { account: ChannelAccount
     setBusy(true)
     setError(undefined)
     try {
-      const next = await updateChannelAccountStockParameters(account.id, { stockLocationId: locationId || null, safetyStockUnits: Number(safety), previewId, version: account.version })
+      const next = await updateChannelAccountStockParameters(account.id, { stockLocationId: locationId || null, safetyStockUnits: Number(safety), previewId, version: account.version, zeroDecision: zeroCount > 0 ? zero : null })
       client.setQueryData(getGetChannelAccountQueryKey(account.id), next)
       notifySuccess('Reserva de segurança salva')
       setReviewing(false)
@@ -374,10 +397,11 @@ export function StockParameters({ account, editable }: { account: ChannelAccount
       {saved ? <p className="text-sm"><Link to="/app/canais/anuncios" search={{ conta: account.id } as never} className="font-semibold text-primary">{STOCK.nextAfterSafety}</Link></p> : null}
       {reviewing ? (
         <SidePanel open onOpenChange={(o) => { if (!o) setReviewing(false) }} title="Isto muda o estoque publicado"
-          footer={<button type="button" className={primary} disabled={!preview || busy} onClick={() => void save(preview?.previewId ?? null)}>{STOCK.apply}</button>}>
+          footer={<button type="button" className={primary} disabled={!preview || busy || (zeroCount > 0 && !zero)} onClick={() => void save(preview?.previewId ?? null)}>{STOCK.apply}</button>}>
           <div className="space-y-3">
             <FormError message={error} />
             <StockPreview accountId={account.id} change={change} onPreview={setPreview} />
+            <ZeroChoice count={zeroCount} value={zero} onChange={setZero} />
           </div>
         </SidePanel>
       ) : null}
@@ -397,14 +421,16 @@ function SafetyOverrides({ account, editable }: { account: ChannelAccountDetail;
   const [units, setUnits] = useState('0')
   const [pending, setPending] = useState<{ productId: string; units?: number; remove?: boolean } | null>(null)
   const [preview, setPreview] = useState<StockPreviewDto>()
+  const [zero, setZero] = useState<ZeroDecision>('')
   const [error, setError] = useState<string>()
+  const zeroCount = account.publishStockEnabled ? toZeroOf(preview) : 0
   const products = useSearchChannelLinkProducts({ q: search }, { query: { enabled: editable && search.length >= 2 && !picked } })
   const run = async (change: { productId: string; units?: number; remove?: boolean }, previewId: string | null) => {
     setError(undefined)
     try {
       const list = change.remove
-        ? await removeChannelSafetyStockOverride(account.id, change.productId, { previewId: previewId ?? undefined })
-        : await setChannelSafetyStockOverride(account.id, change.productId, { units: change.units ?? 0, previewId })
+        ? await removeChannelSafetyStockOverride(account.id, change.productId, { previewId: previewId ?? undefined, zeroDecision: zeroCount > 0 && zero ? zero : undefined })
+        : await setChannelSafetyStockOverride(account.id, change.productId, { units: change.units ?? 0, previewId, zeroDecision: zeroCount > 0 ? zero : null })
       client.setQueryData(getListChannelSafetyStockOverridesQueryKey(account.id), list)
       notifySuccess(change.remove ? 'Reserva do produto removida' : 'Reserva do produto salva')
       setPending(null)
@@ -454,13 +480,30 @@ function SafetyOverrides({ account, editable }: { account: ChannelAccountDetail;
       ) : null}
       {pending ? (
         <SidePanel open onOpenChange={(o) => { if (!o) setPending(null) }} title="Isto muda o estoque publicado"
-          footer={<button type="button" className={primary} disabled={!preview} onClick={() => void run(pending, preview?.previewId ?? null)}>{STOCK.apply}</button>}>
+          footer={<button type="button" className={primary} disabled={!preview || (zeroCount > 0 && !zero)} onClick={() => void run(pending, preview?.previewId ?? null)}>{STOCK.apply}</button>}>
           <div className="space-y-3">
             <FormError message={error} />
             <StockPreview accountId={account.id} change={{ productId: pending.productId, productUnits: pending.units, removeOverride: pending.remove }} onPreview={setPreview} />
+            <ZeroChoice count={zeroCount} value={zero} onChange={setZero} />
           </div>
         </SidePanel>
       ) : null}
     </section>
+  )
+}
+
+type ZeroDecision = 'Zero' | 'Hold' | ''
+
+const toZeroOf = (preview: StockPreviewDto | undefined) => preview?.groups.find((g) => g.key === 'ToZero')?.count ?? 0
+
+/** "Aplicar e reenviar" com anúncios indo a zero (revisão, achado 2): a mesma escolha própria de ligar a chave. */
+function ZeroChoice({ count, value, onChange }: { count: number; value: ZeroDecision; onChange: (v: ZeroDecision) => void }) {
+  if (count === 0) return null
+  return (
+    <fieldset className="space-y-2 rounded-md border border-crit-soft bg-card p-3">
+      <legend className="text-sm font-semibold">{count} {count === 1 ? 'anúncio vai' : 'anúncios vão'} a zero no canal</legend>
+      <label className="flex min-h-11 items-center gap-2 text-sm"><input type="radio" name="zero-apply" className="size-5" checked={value === 'Zero'} onChange={() => onChange('Zero')} />Zerar estes {count} anúncios</label>
+      <label className="flex min-h-11 items-center gap-2 text-sm"><input type="radio" name="zero-apply" className="size-5" checked={value === 'Hold'} onChange={() => onChange('Hold')} />Deixar estes {count} fora por enquanto</label>
+    </fieldset>
   )
 }

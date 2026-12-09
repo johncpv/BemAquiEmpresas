@@ -122,9 +122,11 @@ Como **dono de uma loja que vende no balcão e em marketplace**, quero **que o c
 - **"Descartar" um retido.** Premissa: tira o vínculo do envio de estoque até alguém religar. Alternativa: só adiar e reter de novo na próxima mudança.
 - **Índice de item para vínculo** (`link_stock_items`) não está no modelo. Premissa: tabela de apoio do módulo.
 - **Estoque no centro do canal (D-15).** Premissa: nunca recebe estoque.
+- **Vindo da revisão de segurança da MKT-00g1 (09/12/2026).** O envio **recalcula o alvo na hora** pelo `IStockBalances`/`IKits`; nunca confia no `stock_target` gravado em `published_states` (ele é só o retrato do último cálculo). O limite de lote da MKT-00g1 (`Marketplaces:PublishedStock:BatchLimit`) conta os vínculos que passam a receber estoque numa janela de 24 h por conta (`published_states.sending_since`); ao trazer o disjuntor, use a mesma janela. "Não lido" fica fora do envio até haver leitura válida.
 
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 03/12/2026 | 0.1 | História escrita a partir do plano de marketplaces (marco M2), como parte da MKT-00g, com o contexto conferido no código. | Claude |
 | 03/12/2026 | 0.2 | Revisão independente (segurança, UX, arquitetura): MKT-00g dividida em 00g1 e 00g2 (esta); entrega passa a M3; disjuntor de publicação com retenção até `marketplaces.approve` (S-4); interesse por item e critério de latência (A-2); a varredura importa os pedidos antes de comparar e nunca devolve unidade vendida no canal; cursor em tabela própria (A-10), fila serializada (A-1) e rodízio (S-9); vocabulário da revisão §6; retrato trocado por um caso na varredura única da MKT-00a (A-13). | Claude |
+| 09/12/2026 | 0.3 | Requisitos vindos da revisão de segurança da MKT-00g1: o envio recalcula o alvo na hora (não confia no alvo gravado), o lote conta numa janela de 24 h por conta e o "Não lido" fica fora do envio. | Claude |

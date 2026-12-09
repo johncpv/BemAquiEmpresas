@@ -21,6 +21,7 @@ vi.mock('@/api/generated/bemaqui', async (original) => ({
   useSearchChannelLinkProducts: vi.fn(() => ({ data: undefined })),
   useChannelAccountOptions: vi.fn(() => ({ data: { stores: [], stockLocations: [] } })),
   setChannelAccountPublishStock: vi.fn(),
+  approveChannelAccountPublishStock: vi.fn(),
   setChannelAccountImportOrders: vi.fn(),
   updateChannelAccountStockParameters: vi.fn(),
   useGetTenantPublicContext: () => ({ data: { name: 'Empresa A' } }),
@@ -156,6 +157,17 @@ describe('ligar "Enviar estoque" (CA 12 a 15)', () => {
     expect((turnOn as HTMLButtonElement).disabled).toBe(false)
   })
 
+  it('quem aprova vê a escolha de quem pediu e aprova com ela', async () => {
+    vi.mocked(api.useGetChannelStockPreview).mockReturnValue(query(preview({ requestedZeroDecision: 'Hold' })))
+    vi.mocked(api.approveChannelAccountPublishStock).mockResolvedValue(detail({ publishStockEnabled: true, version: 8 }) as never)
+    await renderPage(() => <dl><PublishStockSwitch account={detail({ publishStockAwaitingApproval: true, otherSystemUpdatesStock: 'No' })} editable={false} /></dl>, ['view', 'approve'])
+    fireEvent.click(screen.getByRole('button', { name: STOCK.approve }))
+    const approve = await screen.findAllByRole('button', { name: STOCK.approve })
+    expect(screen.getByText(/Quem pediu escolheu: deixar fora por enquanto/)).not.toBeNull()
+    fireEvent.click(approve[approve.length - 1])
+    await waitFor(() => expect(api.approveChannelAccountPublishStock).toHaveBeenCalledWith('acc-1', { previewId: 'pv-1', zeroDecision: 'Hold', version: 7 }))
+  })
+
   it('prévia velha mostra a mensagem do servidor', async () => {
     const turnOn = await open()
     fireEvent.click(screen.getByLabelText('Não'))
@@ -172,7 +184,7 @@ describe('reserva de segurança (CA 17 e 20)', () => {
     await renderPage(() => <StockParameters account={detail()} editable />)
     fireEvent.change(screen.getByLabelText(STOCK.safety), { target: { value: '2' } })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar reserva' }))
-    await waitFor(() => expect(api.updateChannelAccountStockParameters).toHaveBeenCalledWith('acc-1', { stockLocationId: 'loc-1', safetyStockUnits: 2, previewId: null, version: 7 }))
+    await waitFor(() => expect(api.updateChannelAccountStockParameters).toHaveBeenCalledWith('acc-1', { stockLocationId: 'loc-1', safetyStockUnits: 2, previewId: null, version: 7, zeroDecision: null }))
     expect(await screen.findByRole('link', { name: STOCK.nextAfterSafety })).not.toBeNull()
   })
 
@@ -183,8 +195,11 @@ describe('reserva de segurança (CA 17 e 20)', () => {
     fireEvent.change(screen.getByLabelText(STOCK.safety), { target: { value: '2' } })
     fireEvent.click(screen.getByRole('button', { name: 'Ver o que muda' }))
     expect(await screen.findByText(/Isto muda o estoque publicado de/)).not.toBeNull()
+    // Com anúncios indo a zero, "Aplicar e reenviar" pede a mesma escolha de ligar (revisão, achado 2).
+    expect((screen.getByRole('button', { name: STOCK.apply }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getByLabelText('Deixar estes 2 fora por enquanto'))
     fireEvent.click(screen.getByRole('button', { name: STOCK.apply }))
-    await waitFor(() => expect(api.updateChannelAccountStockParameters).toHaveBeenCalledWith('acc-1', expect.objectContaining({ previewId: 'pv-1', safetyStockUnits: 2 })))
+    await waitFor(() => expect(api.updateChannelAccountStockParameters).toHaveBeenCalledWith('acc-1', expect.objectContaining({ previewId: 'pv-1', safetyStockUnits: 2, zeroDecision: 'Hold' })))
   })
 })
 
@@ -200,6 +215,12 @@ describe('bloco "O que o canal enxerga" (CA 20)', () => {
     vi.mocked(api.useGetChannelListingPublishedStock).mockReturnValue(query([line({ isKit: true, onHand: null, reserved: null, available: 7, safety: 0, target: 7, limitingCode: 'PAR-01', limitingName: 'Parafuso', limitingAvailable: 14 })]))
     await renderPage(() => <PublishedStockBlock accountId="acc-1" listingId="l-1" />)
     expect(screen.getByText('Limitado por: PAR-01 Parafuso, 14 disponíveis')).not.toBeNull()
+  })
+
+  it('sem permissão de ver o estoque, só o alvo', () => {
+    expect(stockFormula(line({ onHand: null, reserved: null, available: null }))).toBe('8 no canal')
+    expect(stockColumn(line({ available: null }))).toBe('8 no canal')
+    expect(safetyError('')).not.toBeNull()
   })
 
   it('vazio oferece "Vincular"; erro oferece "Tentar de novo"', async () => {

@@ -31,6 +31,8 @@ export const STOCK = {
   refresh: 'Atualizar',
   awaitingApproval: 'Aguardando aprovação',
   approve: 'Aprovar e ligar',
+  zeroOne: 'Zerar este anúncio no canal',
+  requestedBy: 'Quem pediu escolheu',
 } as const
 
 /** O que cada chave faz, na ordem da tela (CA 8). */
@@ -113,7 +115,9 @@ export interface StockLine {
  * venda"; para o kit, os kits inteiros e o componente que limita.
  */
 export function stockFormula(line: StockLine): string {
-  if (line.target === null || line.target === undefined || line.available === null || line.available === undefined) return ''
+  if (line.target === null || line.target === undefined) return ''
+  // Sem permissão de ver o estoque, o servidor manda só o alvo (revisão, achado 7).
+  if (line.available === null || line.available === undefined) return `${n(line.target)} no canal`
   const start = line.isKit
     ? `Kits inteiros pelo menor componente: disponível ${n(line.available)}`
     : `Físico ${n(line.onHand ?? 0)} − reservado ${n(line.reserved ?? 0)} = disponível ${n(line.available)}`
@@ -130,7 +134,8 @@ export function limitingPhrase(line: StockLine): string | null {
 /** A coluna Estoque da lista: "8 no canal · 10 disponíveis". */
 export function stockColumn(line: StockLine | null | undefined): string {
   if (!line || line.state === 'Unlinked' || line.target === null || line.target === undefined) return '—'
-  return `${n(line.target)} no canal · ${n(line.available ?? 0)} disponíveis`
+  if (line.available === null || line.available === undefined) return `${n(line.target)} no canal`
+  return `${n(line.target)} no canal · ${n(line.available)} disponíveis`
 }
 
 interface Look { tone: StatusTone; label: string; Icon: LucideIcon }
@@ -150,6 +155,7 @@ export function stockLook(state: string): Look {
 /** Reserva de segurança digitada: inteiro, 0 ou mais (U-12). Nulo = válida. */
 export function safetyError(text: string): string | null {
   const t = text.trim()
+  if (t === '') return 'Informe a reserva em unidades, 0 ou mais.'
   if (!/^\d{1,7}$/.test(t)) return 'Use um número inteiro de unidades, 0 ou mais.'
   return null
 }
