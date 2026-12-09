@@ -16,7 +16,7 @@ namespace BemAqui.Marketplaces.Application.Links;
 /// </summary>
 public sealed class ListingLinkService(
     IMarketplacesDb db, ConnectorResolver connectors, LinkCatalog catalog, LinkSuggester suggester, IListingSalesSource sales, ICurrentUser currentUser, IOptions<ListingLinkOptions> options,
-    TimeProvider clock)
+    TimeProvider clock, Stock.StockSignals stockSignals)
 {
     public const string AccountReadOnlyCode = "account_read_only";
     public const string AlreadyLinkedCode = "listing_already_linked";
@@ -102,6 +102,7 @@ public sealed class ListingLinkService(
             return AlreadyLinked();
         }
 
+        await LinksChangedAsync(accountId, cancellationToken);
         return await ToDtoAsync(outcome.Value.Links[0], cancellationToken);
     }
 
@@ -169,6 +170,7 @@ public sealed class ListingLinkService(
         await ResolveIssuesAsync([link.Id], now, cancellationToken, ListingLinkIssueKinds.ProductInactive);
         db.Entry(link).Property(k => k.Version).OriginalValue = version;
         await db.SaveChangesAsync(cancellationToken);
+        await LinksChangedAsync(accountId, cancellationToken);
         return await ToDtoAsync(link, cancellationToken);
     }
 
@@ -198,6 +200,7 @@ public sealed class ListingLinkService(
         await db.SaveChangesAsync(cancellationToken);
         // MKT-00g1 (revisão, achado 5): o alvo gravado não fica velho; sem vínculo, não há o que publicar.
         await Stock.PublishedStockService.ForgetLinksAsync(db, [link.Id], clock.GetUtcNow(), cancellationToken);
+        await LinksChangedAsync(accountId, cancellationToken);
         return Result.Success();
     }
 
@@ -314,6 +317,11 @@ public sealed class ListingLinkService(
         // Id pedido que não é desta conta (ou sumiu): não revela nada, só "não encontrado".
         failed.AddRange(ids.Except(links.Select(k => k.Id)).Select(_ => new LinkBatchFailure(Guid.Empty, null, string.Empty, "Sugestão não encontrada. Recarregue a prévia.")));
         await db.SaveChangesAsync(cancellationToken);
+        if (linked > 0)
+        {
+            await LinksChangedAsync(accountId, cancellationToken);
+        }
+
         return new LinkBatchResult(linked > 0 ? batchId : null, linked, failed, linked > 0 ? now.AddMinutes(Settings.UndoMinutes) : null);
     }
 
@@ -384,6 +392,7 @@ public sealed class ListingLinkService(
             await db.SaveChangesAsync(cancellationToken);
         }
 
+        await LinksChangedAsync(accountId, cancellationToken);
         return new LinkUndoResult(links.Count);
     }
 
@@ -564,6 +573,13 @@ public sealed class ListingLinkService(
     }
 
     /// <summary>O vínculo como a tela mostra, com o produto, a pendência aberta e os componentes do kit.</summary>
+    /// <summary>
+    /// Vínculos da conta mudaram (MKT-00g2 CA 3 e 16): o índice de item para vínculo é recomposto, o interesse do Estoque invalidado e, com "Enviar estoque" ligada,
+    /// a conferência leva a mudança ao canal pelo disjuntor de lote (planilha e lote de sugestões são uma causa só).
+    /// </summary>
+    public Task LinksChangedAsync(Guid accountId, CancellationToken cancellationToken) =>
+        stockSignals.AccountChangedAsync(accountId, Domain.StockCauses.Links, cancellationToken: cancellationToken);
+
     public async Task<ListingLinkDto> ToDtoAsync(ListingLink link, CancellationToken cancellationToken)
     {
         var map = await DescribeAsync(db, catalog, [link], cancellationToken);

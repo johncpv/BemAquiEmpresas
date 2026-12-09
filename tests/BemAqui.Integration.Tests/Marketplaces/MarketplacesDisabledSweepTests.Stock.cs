@@ -13,7 +13,7 @@ namespace BemAqui.Integration.Tests.Marketplaces;
 public partial class MarketplacesDisabledSweepTests
 {
     /// <summary>
-    /// MKT-00f CA 1: sem interessado registrado (o host de produção de hoje), a bateria de movimentos (entrada, saída, transferência, ajuste, reserva de OS,
+    /// MKT-00f CA 1 (e MKT-00g2 CA 1): com o interessado dos canais registrado mas o módulo desligado (ele responde vazio), a bateria de movimentos (entrada, saída, transferência, ajuste, reserva de OS,
     /// reserva e liberação de pedido, baixa do balcão e do pedido, devolução) deixa saldos e reservas como antes, publica os avisos de sempre (o custo médio)
     /// e nenhum aviso de disponível.
     /// </summary>
@@ -36,7 +36,6 @@ public partial class MarketplacesDisabledSweepTests
             async Task StepAsync(Func<IServiceProvider, Task> step)
             {
                 await using var scope = await _harness.ScopeAsync(tenant);
-                scope.ServiceProvider.GetRequiredService<StockAvailabilityInterestCache>().HasInterested.Should().BeFalse("ninguém registrou interesse");
                 var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
                 await using var transaction = await db.Database.BeginTransactionAsync();
                 await step(scope.ServiceProvider);

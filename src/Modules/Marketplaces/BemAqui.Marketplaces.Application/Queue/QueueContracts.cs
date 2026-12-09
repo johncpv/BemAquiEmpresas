@@ -39,6 +39,18 @@ public sealed record SyncExecution(ConnectorError? Error)
     public static SyncExecution Ok { get; } = new((ConnectorError?)null);
 
     public static SyncExecution Fail(ConnectorError error) => new(error ?? throw new ArgumentNullException(nameof(error)));
+
+    /// <summary>
+    /// Chamadas do custo declarado (<see cref="ISyncExecutor.CallCost"/>) que a execução <b>não</b> fez: a fila devolve ao orçamento da conta (revisão M3 da MKT-00g2).
+    /// A execução que decide "sem chamada" (em dia, retido, esperando pedidos) não gasta a janela de quem precisa chamar.
+    /// </summary>
+    public int CallsUnused { get; init; }
+
+    /// <summary>Terminou bem sem usar <paramref name="calls"/> das chamadas declaradas.</summary>
+    public static SyncExecution Unused(int calls) => new((ConnectorError?)null) { CallsUnused = Math.Max(0, calls) };
+
+    /// <summary>Terminou bem sem chamar o canal: o custo inteiro volta ao orçamento.</summary>
+    public static SyncExecution NoCall { get; } = Unused(int.MaxValue);
 }
 
 /// <summary>

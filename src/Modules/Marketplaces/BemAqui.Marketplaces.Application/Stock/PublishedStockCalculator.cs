@@ -5,8 +5,8 @@ using BemAqui.Marketplaces.Application.Links;
 namespace BemAqui.Marketplaces.Application.Stock;
 
 /// <summary>
-/// Seção <c>Marketplaces:PublishedStock</c> (MKT-00g1): o corte do grupo "caem mais da metade", o limite de lote da prévia (S-4: acima dele, só quem tem
-/// <c>marketplaces.approve</c> liga; a MKT-00g2 move o limite para o parâmetro do disjuntor) e o tamanho máximo de página da prévia. Técnicos, sem número de canal.
+/// Seção <c>Marketplaces:PublishedStock</c> (MKT-00g1 e MKT-00g2): o corte do grupo "caem mais da metade", o tamanho máximo de página da prévia e os números técnicos
+/// do envio. Os limites do disjuntor são <b>da conta</b> (<c>channel_accounts</c>); aqui ficam só os tetos (o limite nunca desliga, CA 19). Sem número de canal.
 /// </summary>
 public sealed class PublishedStockOptions
 {
@@ -15,10 +15,52 @@ public sealed class PublishedStockOptions
     /// <summary>"Caem mais da metade": queda maior que este percentual do que o canal mostra hoje.</summary>
     public int DropPercent { get; set; } = 50;
 
-    /// <summary>Limite de lote do primeiro envio (S-4): acima dele, ligar "Enviar estoque" exige <c>marketplaces.approve</c>.</summary>
-    public int BatchLimit { get; set; } = 200;
-
     public int MaxPageSize { get; set; } = 100;
+
+    /// <summary>Teto do limite de alta em unidades da conta (CA 19).</summary>
+    public int RiseUnitsCeiling { get; set; } = 1000;
+
+    /// <summary>Teto do limite de alta em proporção da conta (CA 19).</summary>
+    public decimal RiseFactorCeiling { get; set; } = 10m;
+
+    /// <summary>Teto do limite de lote da conta (CA 19).</summary>
+    public int BatchLimitCeiling { get; set; } = 500;
+
+    /// <summary>A regra da proporção só vale para altas de pelo menos estas unidades (de 1 para 3 não é "estoque estranho").</summary>
+    public int RiseFactorFloorUnits { get; set; } = 10;
+
+    /// <summary>
+    /// Janela da rajada (minutos): envios saídos de movimentos, na conta, acima do limite de lote dentro desta janela ficam retidos (causa "Muitos envios em pouco
+    /// tempo"). Evita que centenas de movimentos seguidos contornem o limite de lote, um anúncio por vez.
+    /// </summary>
+    public int BurstWindowMinutes { get; set; } = 10;
+
+    /// <summary>Quantos anúncios a conferência relê no canal por rodada (janela com cursor, S-9). Os que o ERP já sabe que mudaram entram sempre.</summary>
+    public int SweepVerifyPerRun { get; set; } = 100;
+
+    /// <summary>A conferência espera a importação dos pedidos terminar no máximo isto (minutos); depois segue só com as correções para baixo (CA 12).</summary>
+    public int OrdersWaitMinutes { get; set; } = 10;
+
+    /// <summary>De quanto em quanto tempo a conferência espera a importação dos pedidos (segundos).</summary>
+    public int OrdersWaitStepSeconds { get; set; } = 20;
+
+    /// <summary>
+    /// Validade da fase da conferência (revisão B5, minutos): uma fase "esperando os pedidos" mais velha que isto (conferência interrompida) não vale; a
+    /// conferência recomeça pelos pedidos.
+    /// </summary>
+    public int SweepPhaseValidMinutes { get; set; } = 30;
+
+    /// <summary>A importação dos pedidos está atrasada quando a última varredura de pedidos terminou há mais que isto (minutos) (CA 12).</summary>
+    public int OrdersLateMinutes { get; set; } = 90;
+
+    /// <summary>Alvo do movimento à chamada, em segundos, no percentil 95 (CA 8: <c>Marketplaces:PublishedStock:TargetSeconds</c>).</summary>
+    public int TargetSeconds { get; set; } = 60;
+
+    /// <summary>Janela da medida do tempo do envio (minutos), para a Saúde.</summary>
+    public int LatencyWindowMinutes { get; set; } = 60;
+
+    /// <summary>Quanto tempo o histórico de envios fica (dias).</summary>
+    public int HistoryRetentionDays { get; set; } = 90;
 }
 
 /// <summary>
