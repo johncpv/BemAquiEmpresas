@@ -126,12 +126,19 @@ public static class MarketplacesInfrastructure
         services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelOrderService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Orders.FetchOrderExecutor>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Orders.OrdersSweepExecutor>());
+        // MKT-00l: tarifas do pedido e título contra o canal; "Onde lançar cada tarifa".
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelOrderFeesService>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelOrderFeesQueries>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.ChannelFeeAccountService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Orders.FetchFeesExecutor>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Privacy.IPersonalDataProvider, BemAqui.Marketplaces.Application.Orders.MarketplacesPersonalDataProvider>());
         services.AddAuditableEntity<ChannelOrder>("marketplaces");
         // MKT-00j2: pendências e saídas, o acompanhamento (saldo que entra e prazo) e os parâmetros dos pedidos.
         services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelOrderPendingService>();
         services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelOrderFollowUp>();
         services.AddAuditableEntity<ChannelOrderSettings>("marketplaces");
+
+        services.AddAuditableEntity<ChannelFeeAccount>("marketplaces");
         return services;
     }
 }

@@ -47,3 +47,12 @@ public sealed record ChannelOrderData(
 
 /// <summary>Uma página de ids de pedido (varredura); <c>NextCursor</c> nulo ou vazio é a última.</summary>
 public sealed record ChannelOrderPage(IReadOnlyList<string> OrderIds, string? NextCursor);
+
+/// <summary>Uma tarifa do pedido em tipo neutro (MKT-00l): o tipo (os de <see cref="ChannelFeeKinds"/>; outro código vira "Outras tarifas"), valor positivo, sentido, origem e a referência no canal.</summary>
+public sealed record ChannelFeeData(string Kind, decimal Amount, ChannelFeeDirection Direction, ChannelFeeSource Source, string? ExternalRef = null);
+
+/// <summary>
+/// As tarifas de um pedido como o canal as informa (MKT-00l CA 3): moeda, o total do pedido segundo o canal (conferido com o pedido de venda), as tarifas (a comissão
+/// é uma delas) e as datas previstas de repasse e de entrega, quando o canal as dá. Entrada não confiável: o núcleo saneia antes de gravar (CA 7).
+/// </summary>
+public sealed record ChannelFeesData(string Currency, decimal? OrderTotal, IReadOnlyList<ChannelFeeData> Fees, DateOnly? ExpectedPayoutDate = null, DateOnly? ExpectedDeliveryDate = null);

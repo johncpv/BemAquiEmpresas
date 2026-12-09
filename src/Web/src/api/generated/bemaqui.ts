@@ -208,19 +208,15 @@ import type {
   ChannelAccountParametersRequest,
   ChannelAccountSummary,
   ChannelAccountVersionRequest,
-  ChannelBuyerCompleteRequest,
+  ChannelFeeAccountsDto,
+  ChannelFeeAccountsRequest,
   ChannelNoticesPageDto,
-  ChannelOrderActionResult,
   ChannelOrderDetail,
+  ChannelOrderFeesDto,
+  ChannelOrderFeesRefresh,
   ChannelOrderFetchRequest,
   ChannelOrderFetchResult,
-  ChannelOrderLinkRequest,
-  ChannelOrderSettingsDto,
-  ChannelOrderSettingsRequest,
   ChannelOrdersPageDto,
-  ChannelPendingItem,
-  ChannelPendingSummary,
-  ChannelPendingsPageDto,
   CheckIncomingInvoiceRequest,
   CheckPartyDocumentParams,
   CheckReadingRequest,
@@ -717,7 +713,6 @@ import type {
   ListChannelAccountNoticesParams,
   ListChannelListingsParams,
   ListChannelOrdersParams,
-  ListChannelPendingsParams,
   ListConfigurationFormsParams,
   ListConfigurationsParams,
   ListConfiguratorsParams,
@@ -153549,16 +153544,274 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getRetryChannelOrderMutationOptions(options), queryClient);
     }
 
-export const getLinkChannelOrderLineUrl = (id: string,) => {
+export const getGetChannelOrderFeesUrl = (id: string,) => {
 
 
 
 
-  return `/api/v1/marketplaces/orders/${id}/link`
+  return `/api/v1/marketplaces/orders/${id}/fees`
 }
 
-export const linkChannelOrderLine = async (id: string,
-    channelOrderLinkRequest: ChannelOrderLinkRequest, options?: Parameters<typeof apiFetch>[1]): Promise<ChannelOrderActionResult> => {
+export const getChannelOrderFees = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ChannelOrderFeesDto> => {
+
+  return apiFetch<ChannelOrderFeesDto>(getGetChannelOrderFeesUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetChannelOrderFeesQueryKey = (id: string,) => {
+    return [
+    `/api/v1/marketplaces/orders/${id}/fees`
+    ] as const;
+    }
+
+
+export const getGetChannelOrderFeesQueryOptions = <TData = Awaited<ReturnType<typeof getChannelOrderFees>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelOrderFees>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetChannelOrderFeesQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getChannelOrderFees>>> = ({ signal }) => getChannelOrderFees(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getChannelOrderFees>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetChannelOrderFeesQueryResult = NonNullable<Awaited<ReturnType<typeof getChannelOrderFees>>>
+export type GetChannelOrderFeesQueryError = unknown
+
+
+export function useGetChannelOrderFees<TData = Awaited<ReturnType<typeof getChannelOrderFees>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelOrderFees>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelOrderFees>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelOrderFees>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelOrderFees<TData = Awaited<ReturnType<typeof getChannelOrderFees>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelOrderFees>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelOrderFees>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelOrderFees>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelOrderFees<TData = Awaited<ReturnType<typeof getChannelOrderFees>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelOrderFees>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetChannelOrderFees<TData = Awaited<ReturnType<typeof getChannelOrderFees>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelOrderFees>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetChannelOrderFeesQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRefreshChannelOrderFeesUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/orders/${id}/fees/refresh`
+}
+
+export const refreshChannelOrderFees = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ChannelOrderFeesRefresh> => {
+
+  return apiFetch<ChannelOrderFeesRefresh>(getRefreshChannelOrderFeesUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRefreshChannelOrderFeesMutationKey = () => ['refreshChannelOrderFees'] as const;
+
+export const getRefreshChannelOrderFeesMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof refreshChannelOrderFees>>, TError,RefreshChannelOrderFeesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof refreshChannelOrderFees>>, TError,RefreshChannelOrderFeesMutationVariables, TContext> => {
+
+const mutationKey = getRefreshChannelOrderFeesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof refreshChannelOrderFees>>, RefreshChannelOrderFeesMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  refreshChannelOrderFees(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RefreshChannelOrderFeesMutationResult = NonNullable<Awaited<ReturnType<typeof refreshChannelOrderFees>>>
+
+    export type RefreshChannelOrderFeesMutationError = unknown
+    export type RefreshChannelOrderFeesMutationVariables = {id: string}
+
+    export const useRefreshChannelOrderFees = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof refreshChannelOrderFees>>, TError,RefreshChannelOrderFeesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof refreshChannelOrderFees>>,
+        TError,
+        RefreshChannelOrderFeesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRefreshChannelOrderFeesMutationOptions(options), queryClient);
+    }
+
+export const getGetChannelFeeAccountsUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/fee-accounts`
+}
+
+export const getChannelFeeAccounts = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ChannelFeeAccountsDto> => {
+
+  return apiFetch<ChannelFeeAccountsDto>(getGetChannelFeeAccountsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetChannelFeeAccountsQueryKey = (id: string,) => {
+    return [
+    `/api/v1/marketplaces/accounts/${id}/fee-accounts`
+    ] as const;
+    }
+
+
+export const getGetChannelFeeAccountsQueryOptions = <TData = Awaited<ReturnType<typeof getChannelFeeAccounts>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelFeeAccounts>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetChannelFeeAccountsQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getChannelFeeAccounts>>> = ({ signal }) => getChannelFeeAccounts(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getChannelFeeAccounts>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetChannelFeeAccountsQueryResult = NonNullable<Awaited<ReturnType<typeof getChannelFeeAccounts>>>
+export type GetChannelFeeAccountsQueryError = unknown
+
+
+export function useGetChannelFeeAccounts<TData = Awaited<ReturnType<typeof getChannelFeeAccounts>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelFeeAccounts>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelFeeAccounts>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelFeeAccounts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelFeeAccounts<TData = Awaited<ReturnType<typeof getChannelFeeAccounts>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelFeeAccounts>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelFeeAccounts>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelFeeAccounts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelFeeAccounts<TData = Awaited<ReturnType<typeof getChannelFeeAccounts>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelFeeAccounts>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetChannelFeeAccounts<TData = Awaited<ReturnType<typeof getChannelFeeAccounts>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelFeeAccounts>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetChannelFeeAccountsQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSaveChannelFeeAccountsUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/fee-accounts`
+}
+
+export const saveChannelFeeAccounts = async (id: string,
+    channelFeeAccountsRequest: ChannelFeeAccountsRequest, options?: Parameters<typeof apiFetch>[1]): Promise<ChannelFeeAccountsDto> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -153574,673 +153827,12 @@ export const linkChannelOrderLine = async (id: string,
     }
     return headers;
   };
-return apiFetch<ChannelOrderActionResult>(getLinkChannelOrderLineUrl(id),
-  {
-    ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(channelOrderLinkRequest)
-  }
-);}
-
-
-
-
-
-export const getLinkChannelOrderLineMutationKey = () => ['linkChannelOrderLine'] as const;
-
-export const getLinkChannelOrderLineMutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof linkChannelOrderLine>>, TError,LinkChannelOrderLineMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof linkChannelOrderLine>>, TError,LinkChannelOrderLineMutationVariables, TContext> => {
-
-const mutationKey = getLinkChannelOrderLineMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof linkChannelOrderLine>>, LinkChannelOrderLineMutationVariables> = (props) => {
-          const {id,data} = props ?? {};
-
-          return  linkChannelOrderLine(id,data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type LinkChannelOrderLineMutationResult = NonNullable<Awaited<ReturnType<typeof linkChannelOrderLine>>>
-    export type LinkChannelOrderLineMutationBody = ChannelOrderLinkRequest
-    export type LinkChannelOrderLineMutationError = unknown
-    export type LinkChannelOrderLineMutationVariables = {id: string;data: ChannelOrderLinkRequest}
-
-    export const useLinkChannelOrderLine = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof linkChannelOrderLine>>, TError,LinkChannelOrderLineMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof linkChannelOrderLine>>,
-        TError,
-        LinkChannelOrderLineMutationVariables,
-        TContext
-      > => {
-      return useMutation(getLinkChannelOrderLineMutationOptions(options), queryClient);
-    }
-
-export const getApplyGenericProductToChannelOrderUrl = (id: string,) => {
-
-
-
-
-  return `/api/v1/marketplaces/orders/${id}/use-generic`
-}
-
-export const applyGenericProductToChannelOrder = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ChannelOrderActionResult> => {
-
-  return apiFetch<ChannelOrderActionResult>(getApplyGenericProductToChannelOrderUrl(id),
-  {
-    ...options,
-    method: 'POST'
-
-
-  }
-);}
-
-
-
-
-
-export const getApplyGenericProductToChannelOrderMutationKey = () => ['applyGenericProductToChannelOrder'] as const;
-
-export const getApplyGenericProductToChannelOrderMutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyGenericProductToChannelOrder>>, TError,ApplyGenericProductToChannelOrderMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof applyGenericProductToChannelOrder>>, TError,ApplyGenericProductToChannelOrderMutationVariables, TContext> => {
-
-const mutationKey = getApplyGenericProductToChannelOrderMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof applyGenericProductToChannelOrder>>, ApplyGenericProductToChannelOrderMutationVariables> = (props) => {
-          const {id} = props ?? {};
-
-          return  applyGenericProductToChannelOrder(id,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type ApplyGenericProductToChannelOrderMutationResult = NonNullable<Awaited<ReturnType<typeof applyGenericProductToChannelOrder>>>
-
-    export type ApplyGenericProductToChannelOrderMutationError = unknown
-    export type ApplyGenericProductToChannelOrderMutationVariables = {id: string}
-
-    export const useApplyGenericProductToChannelOrder = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyGenericProductToChannelOrder>>, TError,ApplyGenericProductToChannelOrderMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof applyGenericProductToChannelOrder>>,
-        TError,
-        ApplyGenericProductToChannelOrderMutationVariables,
-        TContext
-      > => {
-      return useMutation(getApplyGenericProductToChannelOrderMutationOptions(options), queryClient);
-    }
-
-export const getCompleteChannelOrderBuyerUrl = (id: string,) => {
-
-
-
-
-  return `/api/v1/marketplaces/orders/${id}/buyer`
-}
-
-export const completeChannelOrderBuyer = async (id: string,
-    channelBuyerCompleteRequest: ChannelBuyerCompleteRequest, options?: Parameters<typeof apiFetch>[1]): Promise<ChannelOrderActionResult> => {
-
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<ChannelOrderActionResult>(getCompleteChannelOrderBuyerUrl(id),
-  {
-    ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(channelBuyerCompleteRequest)
-  }
-);}
-
-
-
-
-
-export const getCompleteChannelOrderBuyerMutationKey = () => ['completeChannelOrderBuyer'] as const;
-
-export const getCompleteChannelOrderBuyerMutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeChannelOrderBuyer>>, TError,CompleteChannelOrderBuyerMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof completeChannelOrderBuyer>>, TError,CompleteChannelOrderBuyerMutationVariables, TContext> => {
-
-const mutationKey = getCompleteChannelOrderBuyerMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof completeChannelOrderBuyer>>, CompleteChannelOrderBuyerMutationVariables> = (props) => {
-          const {id,data} = props ?? {};
-
-          return  completeChannelOrderBuyer(id,data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type CompleteChannelOrderBuyerMutationResult = NonNullable<Awaited<ReturnType<typeof completeChannelOrderBuyer>>>
-    export type CompleteChannelOrderBuyerMutationBody = ChannelBuyerCompleteRequest
-    export type CompleteChannelOrderBuyerMutationError = unknown
-    export type CompleteChannelOrderBuyerMutationVariables = {id: string;data: ChannelBuyerCompleteRequest}
-
-    export const useCompleteChannelOrderBuyer = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeChannelOrderBuyer>>, TError,CompleteChannelOrderBuyerMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof completeChannelOrderBuyer>>,
-        TError,
-        CompleteChannelOrderBuyerMutationVariables,
-        TContext
-      > => {
-      return useMutation(getCompleteChannelOrderBuyerMutationOptions(options), queryClient);
-    }
-
-export const getListChannelPendingsUrl = (params?: ListChannelPendingsParams,) => {
-  const normalizedParams = new URLSearchParams();
-
-  Object.entries(params || {}).forEach(([key, value]) => {
-
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
-    }
-  });
-
-  const stringifiedParams = normalizedParams.toString();
-
-  return stringifiedParams.length > 0 ? `/api/v1/marketplaces/pendings?${stringifiedParams}` : `/api/v1/marketplaces/pendings`
-}
-
-export const listChannelPendings = async (params?: ListChannelPendingsParams, options?: Parameters<typeof apiFetch>[1]): Promise<ChannelPendingsPageDto> => {
-
-  return apiFetch<ChannelPendingsPageDto>(getListChannelPendingsUrl(params),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-
-
-
-export const getListChannelPendingsQueryKey = (params?: ListChannelPendingsParams,) => {
-    return [
-    `/api/v1/marketplaces/pendings`, ...(params ? [params] : [])
-    ] as const;
-    }
-
-
-export const getListChannelPendingsQueryOptions = <TData = Awaited<ReturnType<typeof listChannelPendings>>, TError = unknown>(params?: ListChannelPendingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelPendings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
-) => {
-
-const {query: queryOptions, request: requestOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getListChannelPendingsQueryKey(params);
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listChannelPendings>>> = ({ signal }) => listChannelPendings(params, { signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listChannelPendings>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type ListChannelPendingsQueryResult = NonNullable<Awaited<ReturnType<typeof listChannelPendings>>>
-export type ListChannelPendingsQueryError = unknown
-
-
-export function useListChannelPendings<TData = Awaited<ReturnType<typeof listChannelPendings>>, TError = unknown>(
- params: undefined |  ListChannelPendingsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelPendings>>, TError, TData>> & Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof listChannelPendings>>,
-          TError,
-          Awaited<ReturnType<typeof listChannelPendings>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useListChannelPendings<TData = Awaited<ReturnType<typeof listChannelPendings>>, TError = unknown>(
- params?: ListChannelPendingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelPendings>>, TError, TData>> & Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof listChannelPendings>>,
-          TError,
-          Awaited<ReturnType<typeof listChannelPendings>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useListChannelPendings<TData = Awaited<ReturnType<typeof listChannelPendings>>, TError = unknown>(
- params?: ListChannelPendingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelPendings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-
-export function useListChannelPendings<TData = Awaited<ReturnType<typeof listChannelPendings>>, TError = unknown>(
- params?: ListChannelPendingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelPendings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-
-  const queryOptions = getListChannelPendingsQueryOptions(params,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-
-
-
-
-
-
-export const getGetChannelPendingsSummaryUrl = () => {
-
-
-
-
-  return `/api/v1/marketplaces/pendings/summary`
-}
-
-export const getChannelPendingsSummary = async ( options?: Parameters<typeof apiFetch>[1]): Promise<ChannelPendingSummary> => {
-
-  return apiFetch<ChannelPendingSummary>(getGetChannelPendingsSummaryUrl(),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-
-
-
-export const getGetChannelPendingsSummaryQueryKey = () => {
-    return [
-    `/api/v1/marketplaces/pendings/summary`
-    ] as const;
-    }
-
-
-export const getGetChannelPendingsSummaryQueryOptions = <TData = Awaited<ReturnType<typeof getChannelPendingsSummary>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelPendingsSummary>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
-) => {
-
-const {query: queryOptions, request: requestOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getGetChannelPendingsSummaryQueryKey();
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getChannelPendingsSummary>>> = ({ signal }) => getChannelPendingsSummary({ signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getChannelPendingsSummary>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type GetChannelPendingsSummaryQueryResult = NonNullable<Awaited<ReturnType<typeof getChannelPendingsSummary>>>
-export type GetChannelPendingsSummaryQueryError = unknown
-
-
-export function useGetChannelPendingsSummary<TData = Awaited<ReturnType<typeof getChannelPendingsSummary>>, TError = unknown>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelPendingsSummary>>, TError, TData>> & Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getChannelPendingsSummary>>,
-          TError,
-          Awaited<ReturnType<typeof getChannelPendingsSummary>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetChannelPendingsSummary<TData = Awaited<ReturnType<typeof getChannelPendingsSummary>>, TError = unknown>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelPendingsSummary>>, TError, TData>> & Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getChannelPendingsSummary>>,
-          TError,
-          Awaited<ReturnType<typeof getChannelPendingsSummary>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetChannelPendingsSummary<TData = Awaited<ReturnType<typeof getChannelPendingsSummary>>, TError = unknown>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelPendingsSummary>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-
-export function useGetChannelPendingsSummary<TData = Awaited<ReturnType<typeof getChannelPendingsSummary>>, TError = unknown>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelPendingsSummary>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-
-  const queryOptions = getGetChannelPendingsSummaryQueryOptions(options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-
-
-
-
-
-
-export const getMarkChannelPendingSeenUrl = (id: string,) => {
-
-
-
-
-  return `/api/v1/marketplaces/pendings/${id}/seen`
-}
-
-export const markChannelPendingSeen = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ChannelPendingItem> => {
-
-  return apiFetch<ChannelPendingItem>(getMarkChannelPendingSeenUrl(id),
-  {
-    ...options,
-    method: 'POST'
-
-
-  }
-);}
-
-
-
-
-
-export const getMarkChannelPendingSeenMutationKey = () => ['markChannelPendingSeen'] as const;
-
-export const getMarkChannelPendingSeenMutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markChannelPendingSeen>>, TError,MarkChannelPendingSeenMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof markChannelPendingSeen>>, TError,MarkChannelPendingSeenMutationVariables, TContext> => {
-
-const mutationKey = getMarkChannelPendingSeenMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markChannelPendingSeen>>, MarkChannelPendingSeenMutationVariables> = (props) => {
-          const {id} = props ?? {};
-
-          return  markChannelPendingSeen(id,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type MarkChannelPendingSeenMutationResult = NonNullable<Awaited<ReturnType<typeof markChannelPendingSeen>>>
-
-    export type MarkChannelPendingSeenMutationError = unknown
-    export type MarkChannelPendingSeenMutationVariables = {id: string}
-
-    export const useMarkChannelPendingSeen = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markChannelPendingSeen>>, TError,MarkChannelPendingSeenMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof markChannelPendingSeen>>,
-        TError,
-        MarkChannelPendingSeenMutationVariables,
-        TContext
-      > => {
-      return useMutation(getMarkChannelPendingSeenMutationOptions(options), queryClient);
-    }
-
-export const getMarkChannelPendingDoneUrl = (id: string,) => {
-
-
-
-
-  return `/api/v1/marketplaces/pendings/${id}/done`
-}
-
-export const markChannelPendingDone = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ChannelPendingItem> => {
-
-  return apiFetch<ChannelPendingItem>(getMarkChannelPendingDoneUrl(id),
-  {
-    ...options,
-    method: 'POST'
-
-
-  }
-);}
-
-
-
-
-
-export const getMarkChannelPendingDoneMutationKey = () => ['markChannelPendingDone'] as const;
-
-export const getMarkChannelPendingDoneMutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markChannelPendingDone>>, TError,MarkChannelPendingDoneMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof markChannelPendingDone>>, TError,MarkChannelPendingDoneMutationVariables, TContext> => {
-
-const mutationKey = getMarkChannelPendingDoneMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markChannelPendingDone>>, MarkChannelPendingDoneMutationVariables> = (props) => {
-          const {id} = props ?? {};
-
-          return  markChannelPendingDone(id,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type MarkChannelPendingDoneMutationResult = NonNullable<Awaited<ReturnType<typeof markChannelPendingDone>>>
-
-    export type MarkChannelPendingDoneMutationError = unknown
-    export type MarkChannelPendingDoneMutationVariables = {id: string}
-
-    export const useMarkChannelPendingDone = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markChannelPendingDone>>, TError,MarkChannelPendingDoneMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof markChannelPendingDone>>,
-        TError,
-        MarkChannelPendingDoneMutationVariables,
-        TContext
-      > => {
-      return useMutation(getMarkChannelPendingDoneMutationOptions(options), queryClient);
-    }
-
-export const getGetChannelOrderSettingsUrl = () => {
-
-
-
-
-  return `/api/v1/marketplaces/order-settings`
-}
-
-export const getChannelOrderSettings = async ( options?: Parameters<typeof apiFetch>[1]): Promise<ChannelOrderSettingsDto> => {
-
-  return apiFetch<ChannelOrderSettingsDto>(getGetChannelOrderSettingsUrl(),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-
-
-
-export const getGetChannelOrderSettingsQueryKey = () => {
-    return [
-    `/api/v1/marketplaces/order-settings`
-    ] as const;
-    }
-
-
-export const getGetChannelOrderSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getChannelOrderSettings>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelOrderSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
-) => {
-
-const {query: queryOptions, request: requestOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getGetChannelOrderSettingsQueryKey();
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getChannelOrderSettings>>> = ({ signal }) => getChannelOrderSettings({ signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getChannelOrderSettings>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type GetChannelOrderSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getChannelOrderSettings>>>
-export type GetChannelOrderSettingsQueryError = unknown
-
-
-export function useGetChannelOrderSettings<TData = Awaited<ReturnType<typeof getChannelOrderSettings>>, TError = unknown>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelOrderSettings>>, TError, TData>> & Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getChannelOrderSettings>>,
-          TError,
-          Awaited<ReturnType<typeof getChannelOrderSettings>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetChannelOrderSettings<TData = Awaited<ReturnType<typeof getChannelOrderSettings>>, TError = unknown>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelOrderSettings>>, TError, TData>> & Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getChannelOrderSettings>>,
-          TError,
-          Awaited<ReturnType<typeof getChannelOrderSettings>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetChannelOrderSettings<TData = Awaited<ReturnType<typeof getChannelOrderSettings>>, TError = unknown>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelOrderSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-
-export function useGetChannelOrderSettings<TData = Awaited<ReturnType<typeof getChannelOrderSettings>>, TError = unknown>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelOrderSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-
-  const queryOptions = getGetChannelOrderSettingsQueryOptions(options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-
-
-
-
-
-
-export const getSaveChannelOrderSettingsUrl = () => {
-
-
-
-
-  return `/api/v1/marketplaces/order-settings`
-}
-
-export const saveChannelOrderSettings = async (channelOrderSettingsRequest: ChannelOrderSettingsRequest, options?: Parameters<typeof apiFetch>[1]): Promise<ChannelOrderSettingsDto> => {
-
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<ChannelOrderSettingsDto>(getSaveChannelOrderSettingsUrl(),
+return apiFetch<ChannelFeeAccountsDto>(getSaveChannelFeeAccountsUrl(id),
   {
     ...options,
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(channelOrderSettingsRequest)
+    body: JSON.stringify(channelFeeAccountsRequest)
   }
 );}
 
@@ -154248,13 +153840,13 @@ return apiFetch<ChannelOrderSettingsDto>(getSaveChannelOrderSettingsUrl(),
 
 
 
-export const getSaveChannelOrderSettingsMutationKey = () => ['saveChannelOrderSettings'] as const;
+export const getSaveChannelFeeAccountsMutationKey = () => ['saveChannelFeeAccounts'] as const;
 
-export const getSaveChannelOrderSettingsMutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveChannelOrderSettings>>, TError,SaveChannelOrderSettingsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof saveChannelOrderSettings>>, TError,SaveChannelOrderSettingsMutationVariables, TContext> => {
+export const getSaveChannelFeeAccountsMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveChannelFeeAccounts>>, TError,SaveChannelFeeAccountsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveChannelFeeAccounts>>, TError,SaveChannelFeeAccountsMutationVariables, TContext> => {
 
-const mutationKey = getSaveChannelOrderSettingsMutationKey();
+const mutationKey = getSaveChannelFeeAccountsMutationKey();
 const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
@@ -154264,10 +153856,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveChannelOrderSettings>>, SaveChannelOrderSettingsMutationVariables> = (props) => {
-          const {data} = props ?? {};
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveChannelFeeAccounts>>, SaveChannelFeeAccountsMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
 
-          return  saveChannelOrderSettings(data,requestOptions)
+          return  saveChannelFeeAccounts(id,data,requestOptions)
         }
 
 
@@ -154277,20 +153869,88 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
   return  { mutationFn, ...mutationOptions }}
 
-    export type SaveChannelOrderSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof saveChannelOrderSettings>>>
-    export type SaveChannelOrderSettingsMutationBody = ChannelOrderSettingsRequest
-    export type SaveChannelOrderSettingsMutationError = unknown
-    export type SaveChannelOrderSettingsMutationVariables = {data: ChannelOrderSettingsRequest}
+    export type SaveChannelFeeAccountsMutationResult = NonNullable<Awaited<ReturnType<typeof saveChannelFeeAccounts>>>
+    export type SaveChannelFeeAccountsMutationBody = ChannelFeeAccountsRequest
+    export type SaveChannelFeeAccountsMutationError = unknown
+    export type SaveChannelFeeAccountsMutationVariables = {id: string;data: ChannelFeeAccountsRequest}
 
-    export const useSaveChannelOrderSettings = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveChannelOrderSettings>>, TError,SaveChannelOrderSettingsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    export const useSaveChannelFeeAccounts = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveChannelFeeAccounts>>, TError,SaveChannelFeeAccountsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof saveChannelOrderSettings>>,
+        Awaited<ReturnType<typeof saveChannelFeeAccounts>>,
         TError,
-        SaveChannelOrderSettingsMutationVariables,
+        SaveChannelFeeAccountsMutationVariables,
         TContext
       > => {
-      return useMutation(getSaveChannelOrderSettingsMutationOptions(options), queryClient);
+      return useMutation(getSaveChannelFeeAccountsMutationOptions(options), queryClient);
+    }
+
+export const getConfirmChannelFeeAccountsUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/fee-accounts/confirm`
+}
+
+export const confirmChannelFeeAccounts = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ChannelFeeAccountsDto> => {
+
+  return apiFetch<ChannelFeeAccountsDto>(getConfirmChannelFeeAccountsUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getConfirmChannelFeeAccountsMutationKey = () => ['confirmChannelFeeAccounts'] as const;
+
+export const getConfirmChannelFeeAccountsMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmChannelFeeAccounts>>, TError,ConfirmChannelFeeAccountsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof confirmChannelFeeAccounts>>, TError,ConfirmChannelFeeAccountsMutationVariables, TContext> => {
+
+const mutationKey = getConfirmChannelFeeAccountsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof confirmChannelFeeAccounts>>, ConfirmChannelFeeAccountsMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  confirmChannelFeeAccounts(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConfirmChannelFeeAccountsMutationResult = NonNullable<Awaited<ReturnType<typeof confirmChannelFeeAccounts>>>
+
+    export type ConfirmChannelFeeAccountsMutationError = unknown
+    export type ConfirmChannelFeeAccountsMutationVariables = {id: string}
+
+    export const useConfirmChannelFeeAccounts = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmChannelFeeAccounts>>, TError,ConfirmChannelFeeAccountsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof confirmChannelFeeAccounts>>,
+        TError,
+        ConfirmChannelFeeAccountsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getConfirmChannelFeeAccountsMutationOptions(options), queryClient);
     }
 
 export const getListImportRunsUrl = (params?: ListImportRunsParams,) => {

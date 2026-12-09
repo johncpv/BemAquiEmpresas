@@ -309,6 +309,79 @@ public sealed class ChannelOrder : Entity, IAuditable, IConcurrencyVersioned
 
     public ChannelShipment? Shipment { get; private set; }
 
+    /// <summary>Tarifas do pedido (MKT-00l): as esperadas, regravadas a cada reconsulta, e as finais do repasse (MKT-00m1).</summary>
+    public List<ChannelOrderFee> Fees { get; private set; } = [];
+
+    /// <summary>Situação das tarifas: "Tarifas a confirmar" é <see cref="ChannelOrderFeesState.ToConfirm"/> (CA 6 e 7).</summary>
+    public ChannelOrderFeesState FeesState { get; private set; } = ChannelOrderFeesState.NotInformed;
+
+    /// <summary>Tarifas esperadas: cobranças menos créditos, com a comissão dentro (CA 3). Nulo até o canal informar.</summary>
+    public decimal? FeesExpected { get; private set; }
+
+    /// <summary>Bruto do pedido de venda (mercadoria + frete do comprador − descontos), lido pelo contrato do Vendas, nunca o número do canal (CA 7).</summary>
+    public decimal? GrossExpected { get; private set; }
+
+    /// <summary>Data prevista do repasse (CA 9).</summary>
+    public DateOnly? ExpectedPayoutDate { get; private set; }
+
+    /// <summary>"Data do repasse a confirmar": sem a data do canal e sem a entrega prevista com o prazo da conta, vale a data do pagamento.</summary>
+    public bool PayoutDateToConfirm { get; private set; }
+
+    /// <summary>Título contra o canal no Financeiro (CA 8): só o id; o título é lido pelo contrato do Financeiro.</summary>
+    public Guid? ReceivableId { get; private set; }
+
+    public DateTimeOffset? FeesFetchedAt { get; private set; }
+
+    /// <summary>Líquido esperado: bruto − tarifas, nunca negativo. Nulo sem o bruto.</summary>
+    public decimal? NetExpected => GrossExpected is { } gross ? Math.Max(0m, gross - (FeesExpected ?? 0m)) : null;
+
+    /// <summary>
+    /// Regrava as tarifas esperadas (CA 3 e 4): as <c>Expected</c> anteriores saem e entram as novas; as <c>Final</c> nunca são tocadas. Devolve as que saíram, para
+    /// quem grava removê-las do contexto.
+    /// </summary>
+    public IReadOnlyList<ChannelOrderFee> ReplaceExpectedFees(ChannelFeesSnapshot snapshot, decimal? gross, DateOnly expectedPayout, bool payoutToConfirm, DateTimeOffset at)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        var removed = Fees.Where(f => f.Stage == ChannelFeeStage.Expected).ToList();
+        foreach (var fee in removed)
+        {
+            Fees.Remove(fee);
+        }
+
+        foreach (var line in snapshot.Lines)
+        {
+            Fees.Add(ChannelOrderFee.Expected(Id, line, at));
+        }
+
+        FeesState = ChannelOrderFeesState.Informed;
+        FeesExpected = snapshot.Total;
+        GrossExpected = gross;
+        ExpectedPayoutDate = expectedPayout;
+        PayoutDateToConfirm = payoutToConfirm;
+        FeesFetchedAt = at;
+        return removed;
+    }
+
+    /// <summary>
+    /// "Tarifas a confirmar" (CA 6 e 7): o canal não informou ou os valores foram recusados. As tarifas que já estavam ficam; sem nenhuma, a tarifa esperada é zero e
+    /// a data do repasse é a escolhida sem a data do canal.
+    /// </summary>
+    public void MarkFeesToConfirm(decimal? gross, DateOnly expectedPayout, bool payoutToConfirm, DateTimeOffset at)
+    {
+        FeesState = ChannelOrderFeesState.ToConfirm;
+        GrossExpected = gross ?? GrossExpected;
+        if (Fees.All(f => f.Stage != ChannelFeeStage.Expected))
+        {
+            FeesExpected = 0m;
+            ExpectedPayoutDate = expectedPayout;
+            PayoutDateToConfirm = payoutToConfirm;
+        }
+
+        FeesFetchedAt = at;
+    }
+
+    public void SetReceivable(Guid receivableId) => ReceivableId = receivableId;
+
     public bool IsPaid => Status is not (ChannelOrderStatus.PendingPayment or ChannelOrderStatus.Cancelled);
 
     /// <summary>Estado final: a reconsulta com o mesmo hash não faz nada.</summary>
@@ -776,10 +849,16 @@ public static class ChannelOrderPendingKinds
     /// <summary>O pedido de venda já existia com outros valores (revisão B3): ele nunca é editado; a diferença fica para a pessoa conferir.</summary>
     public const string SalesDiverged = "SalesDiverged";
 
+    /// <summary>MKT-00l CA 12: a tarifa esperada mudou depois da baixa do título; o título não muda e a diferença fica à vista (valor = nova − gravada).</summary>
+    public const string FeesChangedAfterSettlement = "FeesChangedAfterSettlement";
+
+    /// <summary>MKT-00l CA 13: pedido cancelado com o título já baixado; o título fica como está e o repasse resolve com a linha de estorno (MKT-00m1).</summary>
+    public const string CancelledAfterSettlement = "CancelledAfterSettlement";
+
     private static readonly HashSet<string> Known = new(StringComparer.Ordinal)
     {
         AwaitingLink, Cart, ChannelFulfillment, SoldWithoutStock, SoldBelowMinimum, CancelledInChannel, ExternalKeyTooLong, InputRejected, SalesRejected, SalesDiverged,
-        BuyerDataMissing, CartChanged,
+        BuyerDataMissing, CartChanged, FeesChangedAfterSettlement, CancelledAfterSettlement,
     };
 
     /// <summary>Pendências que seguram o pedido no espelho (a rota as reavalia a cada reconsulta). Carrinho e centro do canal saíram na MKT-00j2.</summary>
@@ -811,6 +890,8 @@ public static class ChannelOrderPendingKinds
         SalesDiverged => "diferente do pedido de venda",
         BuyerDataMissing => "comprador sem documento",
         CartChanged => "carrinho mudou no canal",
+        FeesChangedAfterSettlement => "tarifa esperada mudou depois da baixa",
+        CancelledAfterSettlement => "cancelado com o título já baixado: o repasse resolve",
         _ => "pendência",
     };
 
@@ -859,6 +940,15 @@ public static class OrderSyncKinds
 
     /// <summary>Varredura de pedidos da conta (uma página por execução): ao ligar a chave, ao retomar, ao reautorizar e acima do teto de avisos.</summary>
     public const string Sweep = "orders.sweep";
+
+    /// <summary>Tarifas de um pedido importado (MKT-00l, chave = id do pedido no canal): depois da importação, a cada mudança relevante e na varredura das "a confirmar".</summary>
+    public const string Fees = "orders.fees";
+
+    /// <summary>Idade máxima do pedido para a varredura repetir "Tarifas a confirmar" ou o título que faltou (revisão: observação).</summary>
+    public const int FeesRetryDays = 30;
+
+    /// <summary>Teto de pedidos com "Tarifas a confirmar" que a varredura periódica pede de novo por conta, a cada vez.</summary>
+    public const int FeesRetryPerRun = 50;
 
     public const string SweepKey = "all";
 

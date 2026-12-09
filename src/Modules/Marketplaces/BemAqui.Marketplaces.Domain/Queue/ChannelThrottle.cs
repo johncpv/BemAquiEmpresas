@@ -104,6 +104,15 @@ public static class HealthKinds
     /// <summary>Pedido que já é pedido de venda foi cancelado ou devolvido no canal (revisão M2): crítico, a pessoa cancela o pedido de venda. Referência: o número no canal.</summary>
     public const string OrderCancelledInChannel = "order_cancelled_in_channel";
 
+    /// <summary>As tarifas que o canal informou foram recusadas no saneamento (MKT-00l CA 7): o pedido fica com "Tarifas a confirmar". Referência: o número no canal.</summary>
+    public const string OrderFeesRejected = "order_fees_rejected";
+
+    /// <summary>Tarifa de tipo que o conector não conhece (MKT-00l CA 5): entrou como "Outras tarifas". Referência: o número no canal.</summary>
+    public const string OrderFeesUnknownKind = "order_fees_unknown_kind";
+
+    /// <summary>O título contra o canal não pôde ser gravado (MKT-00l): por exemplo, sem conta de receita. Referência: o número no canal.</summary>
+    public const string OrderReceivableFailed = "order_receivable_failed";
+
     /// <summary>Pedido vendido sem saldo (produzido pela MKT-00j2). A referência é o número do pedido no canal. Evento urgente: também sai por e-mail (U-13).</summary>
     public const string SoldWithoutStock = "sold_without_stock";
 

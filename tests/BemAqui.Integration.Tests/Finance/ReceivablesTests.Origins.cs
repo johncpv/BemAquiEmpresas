@@ -49,9 +49,10 @@ public partial class ReceivablesTests
         var (marker, ids) = await OneOfEachOriginAsync(await CustomerAsync(owner), await RevenueAsync());
 
         // O código de antes (ReceivableService.Filter): "vendas" = Sale, CardSettlement, SalesOrder; "cartoes" = CardSettlement; sem filtro, tudo menos CardSettlement.
-        (await ListIdsAsync(owner, marker, "vendas")).Should().BeEquivalentTo([ids[DocumentOrigin.Sale], ids[DocumentOrigin.CardSettlement], ids[DocumentOrigin.SalesOrder]]);
+        // MKT-00l CA 15: o título contra o canal entra em "vendas" e fica fora da visão padrão.
+        (await ListIdsAsync(owner, marker, "vendas")).Should().BeEquivalentTo([ids[DocumentOrigin.Sale], ids[DocumentOrigin.CardSettlement], ids[DocumentOrigin.SalesOrder], ids[DocumentOrigin.MarketplaceOrder]]);
         (await ListIdsAsync(owner, marker, "cartoes")).Should().BeEquivalentTo([ids[DocumentOrigin.CardSettlement]]);
-        (await ListIdsAsync(owner, marker, null)).Should().BeEquivalentTo(ids.Where(i => i.Key != DocumentOrigin.CardSettlement).Select(i => i.Value));
+        (await ListIdsAsync(owner, marker, null)).Should().BeEquivalentTo(ids.Where(i => i.Key is not (DocumentOrigin.CardSettlement or DocumentOrigin.MarketplaceOrder)).Select(i => i.Value));
     }
 
     private async Task<uint> VersionOfAsync(Guid id) => await QueryAsync(db => db.Receivables.Where(r => r.Id == id).Select(r => r.Version).SingleAsync());
@@ -80,6 +81,7 @@ public partial class ReceivablesTests
             DocumentOrigin.Sale or DocumentOrigin.CardSettlement => "receivable_from_sales",
             DocumentOrigin.SalesOrder => "receivable_from_sales_order",
             DocumentOrigin.Contract => "receivable_contract",
+            DocumentOrigin.MarketplaceOrder => "receivable_from_channel", // MKT-00l CA 18
             _ => null,
         });
         var actual = new Dictionary<DocumentOrigin, string?>();
@@ -110,6 +112,7 @@ public partial class ReceivablesTests
         {
             DocumentOrigin.PartnerApp => "receivable_from_partner_app",
             DocumentOrigin.Contract => "receivable_contract",
+            DocumentOrigin.MarketplaceOrder => "receivable_from_channel", // MKT-00l CA 18
             _ => null,
         });
         var amountActual = new Dictionary<DocumentOrigin, string?>();
@@ -124,7 +127,12 @@ public partial class ReceivablesTests
         }
 
         amountActual.Should().BeEquivalentTo(amountExpected);
-        dueActual.Should().BeEquivalentTo(Enum.GetValues<DocumentOrigin>().ToDictionary(o => o, o => o == DocumentOrigin.PartnerApp ? "receivable_from_partner_app" : null));
+        dueActual.Should().BeEquivalentTo(Enum.GetValues<DocumentOrigin>().ToDictionary(o => o, o => o switch
+        {
+            DocumentOrigin.PartnerApp => "receivable_from_partner_app",
+            DocumentOrigin.MarketplaceOrder => "receivable_from_channel",
+            _ => null,
+        }));
     }
 
     [Fact]

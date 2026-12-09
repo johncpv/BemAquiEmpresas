@@ -254,10 +254,17 @@ internal sealed class ChannelOrderConfiguration : IEntityTypeConfiguration<Chann
         b.Property(e => e.BuyerAddressIbge).HasMaxLength(7);
         b.HasMany(e => e.Shortages).WithOne().HasForeignKey(x => x.ChannelOrderId).OnDelete(DeleteBehavior.Cascade);
         b.HasOne(e => e.Shipment).WithOne().HasForeignKey<ChannelShipment>(s => s.ChannelOrderId).OnDelete(DeleteBehavior.Restrict);
+        // MKT-00l: tarifas (as esperadas saem e entram a cada reconsulta), situação das tarifas, valores esperados, data do repasse e o id do título.
+        b.HasMany(e => e.Fees).WithOne().HasForeignKey(f => f.ChannelOrderId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(e => e.FeesState).HasConversion<string>().HasMaxLength(16).HasDefaultValue(ChannelOrderFeesState.NotInformed).HasSentinel(ChannelOrderFeesState.NotInformed);
+        b.Property(e => e.FeesExpected).HasPrecision(18, 2);
+        b.Property(e => e.GrossExpected).HasPrecision(18, 2);
+        b.Ignore(e => e.NetExpected);
         b.HasIndex(e => new { e.AccountId, e.ExternalId }).IsUnique().HasDatabaseName(ChannelOrder.ExternalIndex);
         b.HasIndex(e => new { e.AccountId, e.ImportState, e.OrderedAt }).HasDatabaseName("ix_channel_orders_account_state");
         b.HasIndex(e => e.SalesOrderId).HasFilter("sales_order_id IS NOT NULL").HasDatabaseName("ix_channel_orders_sales_order");
         b.HasIndex(e => e.BuyerPartyId).HasFilter("buyer_party_id IS NOT NULL").HasDatabaseName("ix_channel_orders_buyer_party");
+        b.HasIndex(e => new { e.AccountId, e.FeesState }).HasFilter("fees_state <> 'Informed'").HasDatabaseName("ix_channel_orders_fees_to_confirm");
     }
 }
 
@@ -347,5 +354,39 @@ internal sealed class ChannelOrderSettingsConfiguration : IEntityTypeConfigurati
         b.ToTable("order_settings", MarketplacesSchema.Name);
         b.Property(e => e.Key).HasMaxLength(16);
         b.HasIndex(e => e.Key).IsUnique().HasDatabaseName("ux_order_settings_key");
+    }
+}
+
+/// <summary>
+/// <c>marketplaces.channel_order_fees</c> (modelo §2.4, MKT-00l): tarifas do pedido, valor sempre positivo (<c>CHECK</c>) com o sentido à parte. Única por (pedido,
+/// tipo, etapa, referência externa) com nulos iguais. Tipo, sentido, etapa e origem são texto conferido no domínio, sem <c>CHECK</c> fechado (A-10).
+/// </summary>
+internal sealed class ChannelOrderFeeConfiguration : IEntityTypeConfiguration<ChannelOrderFee>
+{
+    public void Configure(EntityTypeBuilder<ChannelOrderFee> b)
+    {
+        b.ToTable("channel_order_fees", MarketplacesSchema.Name, t => t.HasCheckConstraint("ck_channel_order_fees_amount", "amount >= 0"));
+        // Filho criado com o id já preenchido e adicionado pela coleção do pedido gravado: sem isto o EF o trataria como existente (UPDATE de 0 linhas).
+        b.Property(e => e.Id).ValueGeneratedNever();
+        b.Property(e => e.Kind).HasMaxLength(ChannelFeeKinds.KindMax);
+        b.Property(e => e.Amount).HasPrecision(18, 2);
+        b.Property(e => e.Direction).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Stage).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Source).HasConversion<string>().HasMaxLength(24);
+        b.Property(e => e.ExternalRef).HasMaxLength(ChannelOrderFee.ExternalRefMax);
+        b.Ignore(e => e.SignedAmount);
+        b.HasIndex(e => new { e.ChannelOrderId, e.Kind, e.Stage, e.ExternalRef }).IsUnique().AreNullsDistinct(false).HasDatabaseName(ChannelOrderFee.UniqueIndex);
+    }
+}
+
+/// <summary><c>marketplaces.channel_fee_accounts</c> (modelo §2.1, MKT-00l): "Onde lançar cada tarifa"; única por (conta, tipo); a conta do plano é só id (ADR 0006).</summary>
+internal sealed class ChannelFeeAccountConfiguration : IEntityTypeConfiguration<ChannelFeeAccount>
+{
+    public void Configure(EntityTypeBuilder<ChannelFeeAccount> b)
+    {
+        b.ToTable("channel_fee_accounts", MarketplacesSchema.Name);
+        b.Property(e => e.FeeKind).HasMaxLength(ChannelFeeKinds.KindMax);
+        b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.AccountId, e.FeeKind }).IsUnique().HasDatabaseName(ChannelFeeAccount.UniqueIndex);
     }
 }

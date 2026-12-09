@@ -62,6 +62,9 @@ public partial class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IC
         ["aviso_de_pedido_sem_modulo"] = (s, factory, retail) => s.OrderNoticeIgnoredWithoutModuleAsync(factory, retail),
         // MKT-00j2 CA 1: cadastro de terceiros intocado (mesma resposta e mesma trilha; nada de comprador de canal, parâmetro ou pendência).
         ["cadastro_de_terceiros_intocado"] = (s, factory, retail) => s.PartiesUntouchedAsync(factory, retail),
+
+        // MKT-00l CA 1: sem o módulo, nenhuma tarifa lida, nenhum título contra o canal e o Financeiro como hoje.
+        ["titulo_contra_o_canal_ausente"] = (s, factory, retail) => s.ChannelReceivableAbsentAsync(factory, retail),
     };
 
     /// <summary>

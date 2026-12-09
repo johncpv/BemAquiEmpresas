@@ -18,7 +18,18 @@ public sealed class ChannelBuyers(IPartiesDb db, TimeProvider clock) : IChannelB
 
     private const string DuplicateDocument = "Já existe um cadastro com este documento. Use o cadastro existente no pedido de venda.";
 
-    public async Task<Result<Guid>> EnsureProvisionalAsync(string channel, string buyerExternalId, CancellationToken cancellationToken = default)
+    public Task<Result<Guid>> EnsureProvisionalAsync(string channel, string buyerExternalId, CancellationToken cancellationToken = default) =>
+        buyerExternalId == ChannelBuyerLabels.ChannelPartyKey
+            ? Task.FromResult<Result<Guid>>(Error.Validation(Error.Codes.Validation, "Comprador do canal inválido."))
+            : EnsureOriginAsync(channel, buyerExternalId, PartyKind.PF, ChannelBuyerLabels.LegalName, cancellationToken);
+
+    /// <summary>MKT-00l CA 8: o terceiro do canal (a empresa do canal), devedor do título contra o canal; um por canal.</summary>
+    public Task<Result<Guid>> EnsureChannelAsync(string channel, string legalName, CancellationToken cancellationToken = default) =>
+        string.IsNullOrWhiteSpace(legalName) || legalName.Trim().Length > 100
+            ? Task.FromResult<Result<Guid>>(Error.Validation(Error.Codes.Validation, "Nome do canal inválido."))
+            : EnsureOriginAsync(channel, ChannelBuyerLabels.ChannelPartyKey, PartyKind.PJ, legalName.Trim(), cancellationToken);
+
+    private async Task<Result<Guid>> EnsureOriginAsync(string channel, string buyerExternalId, PartyKind kind, string legalName, CancellationToken cancellationToken)
     {
         if (!ValidKey(channel, buyerExternalId))
         {
@@ -33,12 +44,15 @@ public sealed class ChannelBuyers(IPartiesDb db, TimeProvider clock) : IChannelB
 
         // O cadastro antigo (inativo, excluído, anonimizado ou sem o papel Cliente) fica como está; só deixa de ser o comprador do canal.
         existing?.ReleaseOrigin();
-        return await AddAsync(NewBuyer(channel, buyerExternalId, null), existing, channel, buyerExternalId, cancellationToken);
+        var party = NewBuyer(channel, buyerExternalId, null);
+        party.Kind = kind;
+        party.LegalName = legalName;
+        return await AddAsync(party, existing, channel, buyerExternalId, cancellationToken);
     }
 
     public async Task<Result<ChannelBuyerOutcome>> EnsureAsync(string channel, string buyerExternalId, ChannelBuyerFiscal? fiscal, CancellationToken cancellationToken = default)
     {
-        if (!ValidKey(channel, buyerExternalId))
+        if (!ValidKey(channel, buyerExternalId) || buyerExternalId == ChannelBuyerLabels.ChannelPartyKey)
         {
             return Error.Validation(Error.Codes.Validation, "Comprador do canal inválido.");
         }

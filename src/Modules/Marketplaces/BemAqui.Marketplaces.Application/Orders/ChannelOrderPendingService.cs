@@ -487,6 +487,8 @@ public sealed class ChannelOrderPendingService(
         ChannelOrderPendingKinds.SalesRejected => "Recusado pelo pedido de venda",
         ChannelOrderPendingKinds.InputRejected => "Recusado",
         ChannelOrderPendingKinds.ExternalKeyTooLong => "Número do pedido fora do padrão",
+        ChannelOrderPendingKinds.FeesChangedAfterSettlement => "Tarifa mudou depois da baixa",
+        ChannelOrderPendingKinds.CancelledAfterSettlement => "Cancelado com o título já baixado",
         _ => "Pendência",
     };
 
@@ -500,6 +502,7 @@ public sealed class ChannelOrderPendingService(
         ChannelOrderPendingKinds.CartChanged => "O pedido de venda não foi editado: confira os pedidos do carrinho com o canal.",
         ChannelOrderPendingKinds.SalesDiverged => "O pedido de venda não foi editado: confira as linhas com o canal.",
         ChannelOrderPendingKinds.CancelledInChannel => "O pedido de venda continua aberto até você decidir.",
+        ChannelOrderPendingKinds.FeesChangedAfterSettlement or ChannelOrderPendingKinds.CancelledAfterSettlement => "O título contra o canal já foi baixado: o repasse resolve a diferença.",
         _ => "O pedido ficou só no espelho, sem pedido de venda.",
     };
 
@@ -511,6 +514,7 @@ public sealed class ChannelOrderPendingService(
         ChannelOrderPendingKinds.BuyerDataMissing => ["complete_buyer", "view_order"],
         ChannelOrderPendingKinds.CartChanged or ChannelOrderPendingKinds.SalesDiverged => ["mark_seen", "view_order"],
         ChannelOrderPendingKinds.CancelledInChannel when hasSalesOrder => ["view_order"],
+        ChannelOrderPendingKinds.FeesChangedAfterSettlement or ChannelOrderPendingKinds.CancelledAfterSettlement => ["view_order"],
         _ => ["retry"],
     };
 

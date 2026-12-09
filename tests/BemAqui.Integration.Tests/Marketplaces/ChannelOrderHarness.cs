@@ -35,6 +35,13 @@ internal sealed class OrderScript
     public int GetCalls;
 
     public int ListCalls;
+
+    /// <summary>MKT-00l: as tarifas montadas por pedido (sem a chave, o canal "não informa" as tarifas) e a falha injetada na leitura delas.</summary>
+    public ConcurrentDictionary<string, ChannelFeesData> Fees { get; } = new(StringComparer.Ordinal);
+
+    public Func<string, ConnectorError?>? FeesFail { get; set; }
+
+    public int FeesCalls;
 }
 
 /// <summary>Conector de teste dos pedidos: só lê o que o roteiro do vendedor manda; nunca cancela, fatura nem muda nada.</summary>
@@ -82,6 +89,21 @@ internal sealed class OrderTestConnector(string channel) : IMarketplaceConnector
         }
 
         return script.Orders.TryGetValue(orderId, out var data) ? ConnectorResult<ChannelOrderData>.Ok(data) : ConnectorResult<ChannelOrderData>.Fail(ConnectorError.NotFound());
+    }
+
+    public async Task<ConnectorResult<ChannelFeesData>> GetOrderFeesAsync(ChannelCall call, string orderId, CancellationToken cancellationToken = default)
+    {
+        await call.Authenticator.ApplyAsync(new HttpRequestMessage(), cancellationToken);
+        var script = Scripts.GetOrAdd(call.Account.SellerId, _ => new OrderScript());
+        Interlocked.Increment(ref script.FeesCalls);
+        if (script.FeesFail?.Invoke(orderId) is { } error)
+        {
+            return ConnectorResult<ChannelFeesData>.Fail(error);
+        }
+
+        return script.Fees.TryGetValue(orderId, out var fees)
+            ? ConnectorResult<ChannelFeesData>.Ok(fees)
+            : ConnectorResult<ChannelFeesData>.Fail(ConnectorError.Rejected("fees_not_supported", "Este canal ainda não informa as tarifas do pedido."));
     }
 
     public async Task<ConnectorResult<ChannelOrderPage>> ListOrdersAsync(ChannelCall call, DateTimeOffset since, string? cursor, CancellationToken cancellationToken = default)
@@ -365,6 +387,30 @@ internal sealed class ChannelOrderHarness(TenancyFixture tenancy)
         client.DefaultRequestHeaders.Host = host;
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenant.Id, host, userId: id, stamp: stamp));
         return (id, client);
+    }
+
+    /// <summary>Usuário num grupo novo só com as ações dadas (<c>modulo.acao,modulo.acao</c>), com o cliente HTTP do host derivado.</summary>
+    public async Task<HttpClient> UserAsync(Tenant tenant, string grants)
+    {
+        var host = tenant.Domains.First().Host;
+        var (id, stamp) = await tenancy.SeedUserAsync(tenant, "u" + Guid.NewGuid().ToString("N")[..10] + "@teste.com");
+        await using (var scope = await ScopeAsync(tenant))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BemAqui.Identity.Application.IIdentityDb>();
+            var group = new BemAqui.Identity.Domain.Group { Name = "Canais " + Guid.NewGuid().ToString("N")[..6], Description = "Teste" };
+            db.Groups.Add(group);
+            var pairs = grants.Split(',').Select(g => g.Split('.')).ToList();
+            db.GroupModules.AddRange(pairs.Select(p => p[0]).Distinct().Select(m => new BemAqui.Identity.Domain.GroupModule { GroupId = group.Id, ModuleCode = m, Enabled = true }));
+            db.GroupPermissions.AddRange(pairs.Select(p => new BemAqui.Identity.Domain.GroupGrant { GroupId = group.Id, ModuleCode = p[0], Action = p[1] }));
+            db.UserGroups.Add(new BemAqui.Identity.Domain.UserGroup { UserId = id, GroupId = group.Id });
+            await db.SaveChangesAsync();
+            await scope.ServiceProvider.GetRequiredService<BemAqui.BuildingBlocks.Identity.IPermissionService>().BumpAsync([id]);
+        }
+
+        var client = Factory.CreateClient();
+        client.DefaultRequestHeaders.Host = host;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenant.Id, host, userId: id, stamp: stamp));
+        return client;
     }
 
     public static async Task<JsonElement> JsonAsync(HttpResponseMessage response, HttpStatusCode status = HttpStatusCode.OK)

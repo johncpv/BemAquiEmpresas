@@ -352,6 +352,13 @@ public interface IMarketplaceConnector
     Task<ConnectorResult<ChannelOrderPage>> ListOrdersAsync(ChannelCall call, DateTimeOffset since, string? cursor, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<ChannelOrderPage>.Fail(ConnectorError.Rejected("orders_not_supported", "Este canal ainda não importa pedidos.")));
 
+    /// <summary>
+    /// As tarifas que o canal informa para um pedido da conta (MKT-00l CA 3), lidas no pedido e no envio. <c>NotFound</c>: o pedido não existe ou não é deste
+    /// vendedor. Só lê. Canal que ainda não informa tarifas devolve a recusa abaixo: o pedido fica com "Tarifas a confirmar" e o título nasce com tarifa zero.
+    /// </summary>
+    Task<ConnectorResult<ChannelFeesData>> GetOrderFeesAsync(ChannelCall call, string orderId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<ChannelFeesData>.Fail(ConnectorError.Rejected("fees_not_supported", "Este canal ainda não informa as tarifas do pedido.")));
+
     // -- autorização, parte 2 (MKT-00b2)
 
     /// <summary>
