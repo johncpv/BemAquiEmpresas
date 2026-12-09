@@ -165,6 +165,31 @@ public class MarketplacesRulesTests
         withoutCheck.Should().Equal([nameof(BemAqui.Marketplaces.Application.Orders.BuyerDataPurgeRecurringJob)], "a eliminação é a única exceção à regra módulo desligado, nenhum job roda");
     }
 
+    /// <summary>MKT-00o, revisão B6: só a eliminação do dado do comprador roda com a empresa suspensa (prazo legal); nenhuma outra rotina, de nenhum módulo.</summary>
+    [Fact]
+    public void So_a_eliminacao_do_dado_do_comprador_roda_com_a_empresa_suspensa()
+    {
+        const System.Reflection.BindingFlags Flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var types = Solution.Assemblies.Where(a => a.GetName().Name!.StartsWith("BemAqui.", StringComparison.Ordinal)).SelectMany(a => a.GetTypes()).Where(t => !t.IsAbstract).ToList();
+        static bool Derives(Type t, Type open)
+        {
+            for (var b = t.BaseType; b is not null; b = b.BaseType)
+            {
+                if (b.IsGenericType && b.GetGenericTypeDefinition() == open)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        types.Where(t => Derives(t, typeof(BemAqui.BuildingBlocks.Jobs.TenantJob<>)) && t.GetProperty("RunsWhenSuspended", Flags)!.DeclaringType == t).Select(t => t.Name)
+            .Should().Equal([nameof(BemAqui.Marketplaces.Application.Orders.BuyerDataPurgeJob)]);
+        types.Where(t => Derives(t, typeof(BemAqui.BuildingBlocks.Jobs.GlobalRecurringJob<,>)) && t.GetProperty("IncludesSuspended", Flags)!.DeclaringType == t).Select(t => t.Name)
+            .Should().Equal([nameof(BemAqui.Marketplaces.Application.Orders.BuyerDataPurgeRecurringJob)]);
+    }
+
     /// <summary>MKT-00o CA 2: a tela de grupos usa o espelho dos grupos sugeridos pelo seed; chave, nome e permissões iguais aos do <c>ModuleCatalog</c>.</summary>
     [Fact]
     public void Grupos_sugeridos_da_tela_sao_os_do_catalogo()

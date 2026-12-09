@@ -58,3 +58,22 @@
 - A **MKT-00j2** aplica a marcação no `Party` (com teste de auditoria sem nome nem endereço em claro) e grava o comprador seguindo esta regra; a **MKT-00o** usa a marcação para mascarar a leitura sem as ações próprias.
 - O `PersonalDataTests` continua conferindo que todo campo marcado pertence a um provedor registrado.
 - Nenhuma migration destrutiva: a marcação muda o mascaramento e o provedor, não o dado gravado.
+
+## Adendo de 09/12/2026: o comprador do canal fora do módulo de canais (revisão da MKT-00o)
+
+- Status: Aceito (09/12/2026). Decisões do coordenador na revisão da MKT-00o (PR #440).
+
+### Decisão
+1. **Máscara no contrato de Terceiros.** `IParties.FindAsync`, `FindManyAsync` e `SearchAsync` (e a busca por documento e por telefone) mascaram o comprador do canal conforme quem chama: pessoa ou aplicativo sem `marketplaces.view_buyer_data` recebe o nome reduzido e o documento com os 2 últimos dígitos (`BuyerDataMask`), e a busca não o acha pelo nome nem pelo documento. Job e evento (sem quem chama) recebem o dado inteiro. O fluxo de sistema que precisa do dado sem mostrá-lo a uma pessoa usa `FindUnmaskedAsync`/`FindManyUnmaskedAsync`: registro do boleto no banco, conciliação pelo documento, envio e estorno do pagamento ao banco e os dados fiscais do destinatário da nota.
+2. **Custódia fiscal fica de fora.** O livro de notas de saída e a exportação fiscal (`OutgoingInvoiceService` e `OutgoingInvoiceService.Export`) mostram o destinatário inteiro, como na nota autorizada: é documento fiscal sob guarda legal (ADR 0018), lido por quem tem a permissão do Fiscal.
+3. **Marca do comprador no cadastro.** O terceiro criado pelo módulo de canais ganha a marca `channel_buyer`, que nunca sai: soltar o vínculo com o canal (`ReleaseOrigin`) ou eliminar o dado não tira a máscara.
+4. **Proprietário com o módulo desligado.** Sem o módulo de canais na versão, a ação `view_buyer_data` some da permissão efetiva; o Proprietário vê e corrige o cadastro do comprador mesmo assim, e cada abertura grava `SensitiveRead`.
+5. **Guarda fiscal decidida pelo Fiscal, com fim.** Na hora da eliminação, o módulo de canais pergunta ao Fiscal se há nota de produção autorizada e não cancelada do pedido de venda ou da venda (com ou sem imposto, com o módulo fiscal ligado ou não). Com nota, nome, documento e endereço fiscal ficam até 5 anos do fim do exercício da nota (a regra da tabela de retenção); a data fica gravada no pedido e uma segunda passada do job diário tira o dado e reavalia o terceiro. Nota de saída na guarda fiscal segura o terceiro (provedor de uso do Fiscal): ele não é excluído nem minimizado.
+6. **Pedido que não termina** (item 4 do adendo S-7): o enviado sem entrega conta como encerrado 90 dias depois do envio e o parado (pago, separado, faturado ou aguardando pagamento) 180 dias depois do último movimento; o prazo da empresa conta a partir daí.
+7. **Titular da LGPD.** O consumidor de `SubjectAnonymized` respeita a retenção decidida pelo provedor. O pedido encerrado sai na hora; o pedido em andamento guarda a entrega enquanto ela é necessária para cumprir o contrato (LGPD art. 16, II) e sai no dia em que chegar a uma situação final.
+8. **Empresa suspensa.** O job de eliminação do dado do comprador é a única rotina que roda com a empresa suspensa: o prazo é obrigação legal e o job só apaga, nunca chama o canal nem cobra. Um teste de arquitetura impede outra rotina de ligar essa exceção.
+
+### Consequências
+- Telas e APIs que usam o contrato de Terceiros passam a receber o comprador mascarado sem mudança no módulo (orçamentos, títulos, tabela de preços, patrimônio, seletor do favorecido na folha, termos do pedido de venda). O PDV, quando quem tem a ação acha o comprador, mostra o documento com os mesmos 2 últimos dígitos.
+- Migration aditiva `BuyerDataReviewMkt00o`: `parties.channel_buyer` (com o preenchimento dos compradores já criados) e, no pedido do canal, o fim da guarda fiscal, o pedido do titular e a avaliação do terceiro.
+- Fica para depois: `DefaultAddressAsync`, `ContactsAsync` e `AddressesAsync` do contrato continuam inteiros (usados para cobrança e nota, sem lista para pessoa); revisar quando surgir uma tela que os mostre.

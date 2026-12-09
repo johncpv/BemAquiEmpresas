@@ -14,6 +14,12 @@ public static class BuyerDataRetention
 
     public const string RangeMessage = "Informe de 30 a 365 dias.";
 
+    /// <summary>ADR 0037, adendo S-7 item 4 (revisão M5): o pedido enviado e nunca lido como entregue conta como encerrado 90 dias depois do envio.</summary>
+    public const int ShippedClosesAfterDays = 90;
+
+    /// <summary>ADR 0037, adendo S-7 item 4 (revisão M5): o pedido parado (pago, separado, faturado ou aguardando pagamento) conta como encerrado 180 dias depois do último movimento.</summary>
+    public const int StalledClosesAfterDays = 180;
+
     /// <summary>Situações finais no canal: a partir delas o prazo começa a contar.</summary>
     public static readonly IReadOnlySet<ChannelOrderStatus> Final = new HashSet<ChannelOrderStatus>
     {
@@ -35,7 +41,10 @@ public static class BuyerDataRetention
         return order.Pendings.Any(p => p.ResolvedAt is null && HoldKinds.Contains(p.Kind));
     }
 
-    /// <summary>Pedido com nota (do sistema ou XML importado): o dado fiscal segue a guarda fiscal (CA 7).</summary>
+    /// <summary>
+    /// Pedido com nota: o dado fiscal segue a guarda fiscal (CA 7). Quem decide, na hora da eliminação, é o Fiscal (revisão M3: nota autorizada e não cancelada do
+    /// pedido de venda ou da venda); este atalho só vale para quem já tem a nota ligada ao imposto.
+    /// </summary>
     public static bool KeepsFiscal(ChannelOrder order)
     {
         ArgumentNullException.ThrowIfNull(order);
@@ -49,15 +58,30 @@ public static class BuyerDataRetention
     public static DateTimeOffset? FactAt(ChannelOrder order)
     {
         ArgumentNullException.ThrowIfNull(order);
-        if (order.BuyerDataPurgedAt is not null || !Final.Contains(order.Status) || HasOpenOccurrence(order))
+        if (order.BuyerDataPurgedAt is not null || HasOpenOccurrence(order))
         {
             return null;
         }
 
-        var closed = order.Pendings.Where(p => HoldKinds.Contains(p.Kind) && p.ResolvedAt is not null).Select(p => p.ResolvedAt!.Value).DefaultIfEmpty(DateTimeOffset.MinValue).Max();
-        return closed > order.LastFetchedAt ? closed : order.LastFetchedAt;
+        // A última leitura que mudou o pedido (a reconsulta igual não grava) é o último movimento; no pedido final, é a leitura da situação final.
+        var movedAt = order.LastFetchedAt;
+        var closedAt = Final.Contains(order.Status) ? movedAt
+            : order.Status == ChannelOrderStatus.Shipped ? movedAt.AddDays(ShippedClosesAfterDays)
+            : movedAt.AddDays(StalledClosesAfterDays);
+        var resolved = order.Pendings.Where(p => HoldKinds.Contains(p.Kind) && p.ResolvedAt is not null).Select(p => p.ResolvedAt!.Value).DefaultIfEmpty(DateTimeOffset.MinValue).Max();
+        return resolved > closedAt ? resolved : closedAt;
     }
 
     /// <summary>Dia da eliminação: o dia do fato (já no fuso da empresa) mais o prazo.</summary>
     public static DateOnly PurgeAfter(DateOnly factDay, int days) => factDay.AddDays(IsValidDays(days) ? days : DefaultDays);
+
+    /// <summary>
+    /// Revisão M7: com o pedido do titular (<see cref="ChannelOrder.BuyerDataPurgeRequestedAt"/>), o dado sai no dia do fato, sem o prazo da empresa; sem ele,
+    /// o dia do fato mais o prazo.
+    /// </summary>
+    public static DateOnly PurgeDay(ChannelOrder order, DateOnly factDay, int days)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        return order.BuyerDataPurgeRequestedAt is not null ? factDay : PurgeAfter(factDay, days);
+    }
 }

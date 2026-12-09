@@ -103,7 +103,14 @@ public sealed class BuyerDataService(IMarketplacesDb db, IExternallyPaidOrders s
             input.Notes);
         var updated = await salesOrders.UpdateDeliveryAsync(SalesOrderOrigin.Marketplace, key.Key, new ExternallyPaidDeliveryUpdate(key.Channel, order.AccountId, shipTo, ActorUserId: me),
             ActorLabel, cancellationToken);
-        return updated.IsFailure ? updated.Error! : await DeliveryAsync(order, cancellationToken);
+        if (updated.IsFailure)
+        {
+            return updated.Error!;
+        }
+
+        // Revisão B2: a resposta devolve a entrega inteira; a leitura fica registrada como no GET.
+        await audit.RecordReadAsync(nameof(ChannelOrder), order.Id.ToString(), "Entrega do pedido " + order.ExternalId, cancellationToken);
+        return await DeliveryAsync(order, cancellationToken);
     }
 
     /// <summary>CA 5: "Imprimir etiqueta" exige a ação na rota; a busca da etiqueta no canal é da MKT-01g, então responde 409 com o caminho no painel do canal.</summary>

@@ -75,7 +75,8 @@ public sealed class MarketplacesPersonalDataProvider(IMarketplacesDb db) : IPers
             {
                 if (BuyerDataRetention.KeepsFiscal(order) && identity.Retained)
                 {
-                    order.PurgeBuyerData(keepFiscal: true, now);
+                    // Revisão M7: só o contato do canal sai aqui; a entrega e o dado fiscal seguem para o consumidor do SubjectAnonymized e o purgador.
+                    order.AnonymizeBuyerContact(context.Marker, now);
                 }
                 else
                 {

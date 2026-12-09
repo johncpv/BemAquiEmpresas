@@ -16,7 +16,8 @@ public sealed partial class PartyService
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(page);
-        var parties = Filter(db.Parties.AsNoTracking(), query.Q);
+        var masks = !await SeesBuyerDataAsync(cancellationToken);
+        var parties = Filter(db.Parties.AsNoTracking(), query.Q, masks);
         if (!query.IncludeInactive)
         {
             parties = parties.Where(p => p.IsActive);
@@ -31,13 +32,14 @@ public sealed partial class PartyService
         {
             ("createdAt", true) => parties.OrderByDescending(p => p.CreatedAt),
             ("createdAt", false) => parties.OrderBy(p => p.CreatedAt),
-            ("name", true) => parties.OrderByDescending(p => p.SearchText),
-            _ => parties.OrderBy(p => p.SearchText),
+            // MKT-00o (revisão M2): na ordem por nome, o comprador mascarado vai para o fim (a posição revelaria o nome inteiro).
+            ("name", true) => masks ? parties.OrderBy(p => p.ChannelBuyer).ThenByDescending(p => p.SearchText) : parties.OrderByDescending(p => p.SearchText),
+            _ => masks ? parties.OrderBy(p => p.ChannelBuyer).ThenBy(p => p.SearchText) : parties.OrderBy(p => p.SearchText),
         };
 
         var paged = await parties.Select(p => new
         {
-            p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.IsActive, p.LogoAttachmentId, p.Origin, p.OriginExternalId,
+            p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.IsActive, p.LogoAttachmentId, p.Origin, p.ChannelBuyer,
             Roles = p.Roles.Select(r => r.Role).ToList(),
             Address = p.Addresses.Where(a => a.Kind == AddressKind.Billing).OrderByDescending(a => a.IsDefault).Select(a => new { a.City, a.State }).FirstOrDefault(),
         }).ToPagedListAsync(page, cancellationToken);
@@ -49,7 +51,7 @@ public sealed partial class PartyService
         {
             var item = new PartyListItem(p.Id, p.Kind, p.LegalName, p.TradeName, DisplayDocument(p.Document, full: false), p.Roles.Order().ToList(), p.Address?.City, p.Address?.State,
                 p.IsActive, logoStatus.GetValueOrDefault(p.Id)?.LogoId, p.Origin);
-            items.Add(await MasksBuyerAsync(p.Origin, p.OriginExternalId, cancellationToken) ? MaskBuyer(item) with { Document = BemAqui.BuildingBlocks.Privacy.BuyerDataMask.Document(p.Document) } : item);
+            items.Add(masks && p.ChannelBuyer ? MaskBuyer(item) with { Document = BemAqui.BuildingBlocks.Privacy.BuyerDataMask.Document(p.Document) } : item);
         }
 
         return new PagedList<PartyListItem>(items, paged.Page, paged.PageSize, paged.Total);
@@ -63,13 +65,14 @@ public sealed partial class PartyService
             return [];
         }
 
-        var hits = await Filter(db.Parties.AsNoTracking().Where(p => p.IsActive), q).OrderBy(p => p.SearchText).Take(5)
-            .Select(p => new { p.Id, p.LegalName, p.TradeName, p.Document, Roles = p.Roles.Select(r => r.Role).ToList(), p.Origin, p.OriginExternalId }).ToListAsync(cancellationToken);
+        var masks = !await SeesBuyerDataAsync(cancellationToken);
+        var hits = await Filter(db.Parties.AsNoTracking().Where(p => p.IsActive), q, masks).OrderBy(p => p.SearchText).Take(5)
+            .Select(p => new { p.Id, p.LegalName, p.TradeName, p.Document, Roles = p.Roles.Select(r => r.Role).ToList(), p.ChannelBuyer }).ToListAsync(cancellationToken);
         var result = new List<PartySearchHit>(hits.Count);
         foreach (var h in hits)
         {
             // MKT-00o CA 3: o comprador de canal mascarado também na busca da topbar.
-            result.Add(await MasksBuyerAsync(h.Origin, h.OriginExternalId, cancellationToken)
+            result.Add(masks && h.ChannelBuyer
                 ? new PartySearchHit(h.Id, BemAqui.BuildingBlocks.Privacy.BuyerDataMask.Name(h.LegalName) ?? "Comprador do canal", BemAqui.BuildingBlocks.Privacy.BuyerDataMask.Document(h.Document), h.Roles.Order().ToList())
                 : new PartySearchHit(h.Id, h.TradeName is { Length: > 0 } t ? $"{h.LegalName} ({t})" : h.LegalName, DisplayDocument(h.Document, full: false), h.Roles.Order().ToList()));
         }
@@ -81,11 +84,17 @@ public sealed partial class PartyService
     /// Termo: nome normalizado em qualquer parte; documento de PJ em qualquer parte (CNPJ é dado público); CPF só
     /// inteiro, com ou sem máscara: parte de um CPF não encontra nada (CA 17).
     /// </summary>
-    private static IQueryable<Party> Filter(IQueryable<Party> parties, string? q)
+    private static IQueryable<Party> Filter(IQueryable<Party> parties, string? q, bool masksBuyer)
     {
         if (string.IsNullOrWhiteSpace(q))
         {
             return parties;
+        }
+
+        // MKT-00o (revisão M2): sem acesso ao comprador do canal, ele não é achado pelo nome nem pelo documento (o acerto confirmaria quem é).
+        if (masksBuyer)
+        {
+            parties = parties.Where(p => !p.ChannelBuyer);
         }
 
         var text = Party.Normalize(q);

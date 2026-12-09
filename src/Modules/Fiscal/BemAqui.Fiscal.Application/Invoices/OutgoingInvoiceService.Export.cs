@@ -40,7 +40,7 @@ public sealed partial class OutgoingInvoiceService
         var cfops = (await db.OutgoingInvoiceItems.AsNoTracking().Where(x => ids.Contains(x.InvoiceId) && x.Cfop != null)
                 .Select(x => new { x.InvoiceId, x.Cfop, x.Total, x.Sequence }).ToListAsync(cancellationToken))
             .GroupBy(x => x.InvoiceId).ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.Total).ThenBy(x => x.Sequence).First().Cfop);
-        var names = (await parties.FindManyAsync(rows.Where(r => r.PartyId != null).Select(r => r.PartyId!.Value).Distinct().ToList(), cancellationToken))
+        var names = (await parties.FindManyUnmaskedAsync(rows.Where(r => r.PartyId != null).Select(r => r.PartyId!.Value).Distinct().ToList(), cancellationToken))
             .ToDictionary(p => p.Id, p => p.TradeName ?? p.LegalName);
         var book = rows.Select(r => new OutgoingBookRow(
             OutgoingBook.Number(r.Type, r.Number), r.Series, r.AccessKey, r.IssuedOn ?? DateOnly.FromDateTime(BemAqui.BuildingBlocks.Time.BusinessTime.ToBusiness(r.CreatedAt).DateTime),
@@ -57,7 +57,7 @@ public sealed partial class OutgoingInvoiceService
     {
         ArgumentNullException.ThrowIfNull(query);
         var (total, rows) = await BookRowsAsync(query, max, cancellationToken);
-        var party = query.PartyId is { } partyId && await parties.FindManyAsync([partyId], cancellationToken) is [var foundParty, ..] ? foundParty : null;
+        var party = query.PartyId is { } partyId && await parties.FindManyUnmaskedAsync([partyId], cancellationToken) is [var foundParty, ..] ? foundParty : null;
         var project = query.ProjectId is { } projectId && await projects.FindManyAsync([projectId], cancellationToken) is [var foundProject, ..] ? foundProject : null;
         ExportFilter[] filters =
         [

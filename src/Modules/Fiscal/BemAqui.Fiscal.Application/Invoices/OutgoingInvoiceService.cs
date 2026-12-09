@@ -266,7 +266,7 @@ public sealed partial class OutgoingInvoiceService(
         var rows = await invoices.OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id).Skip(page.Skip).Take(page.PageSize)
             .Select(i => new { i.Id, i.Series, i.Number, i.IssuedOn, i.CreatedAt, i.PartyId, i.ProjectId, i.ShipmentNumber, i.TotalAmount, i.TaxAmount, i.Environment, i.Status, i.Type, i.InstallationOrderNumber, i.SalesOrderNumber })
             .ToListAsync(cancellationToken);
-        var partyNames = (await parties.FindManyAsync(rows.Where(r => r.PartyId != null).Select(r => r.PartyId!.Value).Distinct().ToList(), cancellationToken))
+        var partyNames = (await parties.FindManyUnmaskedAsync(rows.Where(r => r.PartyId != null).Select(r => r.PartyId!.Value).Distinct().ToList(), cancellationToken))
             .ToDictionary(p => p.Id, p => p.TradeName ?? p.LegalName);
         var projectNumbers = (await projects.FindManyAsync(rows.Where(r => r.ProjectId != null).Select(r => r.ProjectId!.Value).Distinct().ToList(), cancellationToken))
             .ToDictionary(p => p.Id, p => p.Number);

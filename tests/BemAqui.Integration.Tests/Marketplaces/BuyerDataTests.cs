@@ -13,6 +13,9 @@ using BemAqui.Platform.Application.Modules;
 using BemAqui.Platform.Domain;
 using BemAqui.SharedKernel;
 using BemAqui.BuildingBlocks.Tenancy;
+using BemAqui.Fiscal.Application;
+using BemAqui.Fiscal.Contracts;
+using BemAqui.Fiscal.Domain;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -85,6 +88,25 @@ public class BuyerDataTests(TenancyFixture tenancy) : IClassFixture<TenancyFixtu
     private Task<int> DueAsync(Tenant tenant, Guid orderId) => _h.WithDbAsync(tenant, db =>
         db.ChannelOrders.Where(o => o.Id == orderId).ExecuteUpdateAsync(s => s.SetProperty(o => o.LastFetchedAt, _h.Clock.GetUtcNow().AddDays(-40))));
 
+    /// <summary>Nota de saída de produção autorizada do pedido de venda, sem imposto (o Fiscal decide a guarda na hora da eliminação, revisão M3).</summary>
+    private async Task InvoiceAsync(Tenant tenant, ChannelOrder order, DateOnly issuedOn)
+    {
+        await using var scope = await _h.ScopeAsync(tenant);
+        var fiscal = scope.ServiceProvider.GetRequiredService<IFiscalDb>();
+        var now = _h.Clock.GetUtcNow();
+        var invoice = new OutgoingInvoice
+        {
+            SalesOrderId = order.SalesOrderId, PartyId = order.BuyerPartyId, Environment = FiscalEnvironment.Production, TotalAmount = 100m, CreatedAt = now, UpdatedAt = now,
+        };
+        fiscal.OutgoingInvoices.Add(invoice);
+        var entry = fiscal.Entry(invoice);
+        entry.Property(i => i.Status).CurrentValue = OutgoingInvoiceStatus.Authorized;
+        entry.Property(i => i.IssuedOn).CurrentValue = issuedOn;
+        await fiscal.SaveChangesAsync();
+    }
+
+    private DateOnly Today => BemAqui.BuildingBlocks.Time.BusinessTime.Today(_h.Clock);
+
     private async Task<BuyerDataPurgeRun> PurgeAsync(Tenant tenant)
     {
         await using var scope = await _h.ScopeAsync(tenant);
@@ -109,6 +131,15 @@ public class BuyerDataTests(TenancyFixture tenancy) : IClassFixture<TenancyFixtu
         return rows.Count(r => r is not null && canaries.Any(c => r.Contains(c, StringComparison.Ordinal)));
     }
 
+    /// <summary>Todos os textos de um JSON, já sem o escape do serializador (o • da máscara sai escapado no corpo).</summary>
+    private static string AllStrings(JsonElement element) => element.ValueKind switch
+    {
+        JsonValueKind.String => element.GetString() ?? string.Empty,
+        JsonValueKind.Object => string.Join(" | ", element.EnumerateObject().Select(p => AllStrings(p.Value))),
+        JsonValueKind.Array => string.Join(" | ", element.EnumerateArray().Select(AllStrings)),
+        _ => string.Empty,
+    };
+
     /// <summary>Texto de todas as células de uma exportação xlsx (200 obrigatório).</summary>
     internal static async Task<string> XlsxTextAsync(HttpResponseMessage response)
     {
@@ -132,8 +163,12 @@ public class BuyerDataTests(TenancyFixture tenancy) : IClassFixture<TenancyFixtu
         var formatted = BrazilianDocuments.Format(cpf);
         string[] secrets = [name, cpf, formatted, FiscalStreet, DeliveryStreet, Recipient];
 
-        var viewer = await _h.UserAsync(A, "marketplaces.view,sales.view,parties.view,parties.edit");
+        var viewer = await _h.UserAsync(A, "marketplaces.view,sales.view,parties.view,parties.create,parties.edit");
         var shipper = await _h.UserAsync(A, "marketplaces.view,marketplaces.ship,sales.view,parties.view");
+        var reader = await _h.UserAsync(A, "marketplaces.view,marketplaces.view_buyer_data,sales.view,parties.view");
+
+        // Revisão B3: corrigir o endereço é só de quem despacha; ver o dado inteiro não basta.
+        (await reader.PutAsJsonAsync($"/api/v1/marketplaces/orders/{mirror.Id}/delivery", new { recipient = "X" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
         // Sem as duas ações: tudo mascarado na API, cidade e UF visíveis; etiqueta e correção 403 forbidden.
         foreach (var route in new[] { "buyer", "delivery" })
@@ -158,6 +193,9 @@ public class BuyerDataTests(TenancyFixture tenancy) : IClassFixture<TenancyFixtu
             await viewer.GetStringAsync("/api/v1/parties?q=" + term),
             await viewer.GetStringAsync("/api/v1/parties/search?q=" + term),
             await XlsxTextAsync(await viewer.GetAsync("/api/v1/parties/export?format=xlsx&q=" + term)),
+            // Revisão A1: a prévia dos termos do pedido de venda (só sales.view) mascara o cliente e o documento.
+            AllStrings(await ChannelOrderHarness.JsonAsync(await viewer.PostAsJsonAsync($"/api/v1/sales/orders/{mirror.SalesOrderId}/terms/preview", new { text = "{cliente} | {cnpj}" }))),
+            await (await viewer.GetAsync($"/api/v1/sales/orders/{mirror.SalesOrderId}/terms")).Content.ReadAsStringAsync(),
         };
         var party = await ChannelOrderHarness.JsonAsync(await viewer.GetAsync($"/api/v1/parties/{partyId}"));
         readable.Add(party.ToString());
@@ -166,7 +204,24 @@ public class BuyerDataTests(TenancyFixture tenancy) : IClassFixture<TenancyFixtu
             body.Should().NotContainAny(secrets);
         }
 
-        readable[6].Should().Contain(BuyerDataMask.Name(name)).And.Contain(BuyerDataMask.Document(cpf), "a exportação traz a linha, mascarada");
+        readable[7].Should().Contain(BuyerDataMask.Name(name)).And.Contain(BuyerDataMask.Document(cpf), "a prévia dos termos sai com o cliente mascarado");
+
+        // Revisão M2: sem a ação, o comprador não é achado por um pedaço do nome nem pelo CPF exato; a conferência do documento não devolve o id nem o nome.
+        var id = partyId.ToString();
+        foreach (var q in new[] { term, cpf, formatted })
+        {
+            (await viewer.GetStringAsync("/api/v1/parties?q=" + Uri.EscapeDataString(q))).Should().NotContain(id);
+            (await viewer.GetStringAsync("/api/v1/parties/search?q=" + Uri.EscapeDataString(q))).Should().NotContain(id);
+            (await viewer.GetStringAsync("/api/v1/sales/orders/customer-options?q=" + Uri.EscapeDataString(q))).Should().NotContain(id);
+        }
+
+        (await XlsxTextAsync(await viewer.GetAsync("/api/v1/parties/export?format=xlsx&q=" + term))).Should().NotContain(BuyerDataMask.Document(cpf));
+        var check = await ChannelOrderHarness.JsonAsync(await viewer.GetAsync("/api/v1/parties/document-check?document=" + cpf));
+        (check.GetProperty("exists").GetBoolean(), check.GetProperty("id").ValueKind, check.GetProperty("name").ValueKind).Should().Be((true, JsonValueKind.Null, JsonValueKind.Null));
+        var duplicate = await viewer.PostAsJsonAsync("/api/v1/parties", new { kind = "PF", document = cpf, legalName = "Outro Cadastro", roles = new[] { "Customer" } });
+        duplicate.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await duplicate.Content.ReadAsStringAsync()).Should().NotContain(id).And.NotContain(name);
+        (await reader.GetStringAsync("/api/v1/parties?q=" + cpf)).Should().Contain(id, "quem tem a ação acha o comprador");
         party.GetProperty("buyerDataProtected").GetBoolean().Should().BeTrue();
         party.GetProperty("legalName").GetString().Should().Be(BuyerDataMask.Name(name));
         party.GetProperty("document").GetString().Should().Be(BuyerDataMask.Document(cpf));
@@ -193,7 +248,9 @@ public class BuyerDataTests(TenancyFixture tenancy) : IClassFixture<TenancyFixtu
         var shipperLabel = await shipper.PostAsync($"/api/v1/marketplaces/orders/{mirror.Id}/label", null);
         shipperLabel.StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await shipperLabel.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be(BuyerDataService.LabelNotAvailableCode);
+        reads = await SensitiveReadsAsync(mirror.Id);
         await SetDeliveryAsync(shipper, mirror.Id);
+        (await SensitiveReadsAsync(mirror.Id)).Should().Be(reads + 1, "revisão B2: a resposta do PUT devolve a entrega inteira e a leitura fica registrada");
 
         // Proprietário: o comprador completo por rota própria, uma linha SensitiveRead por leitura; a lista continua mascarada.
         reads = await SensitiveReadsAsync(mirror.Id);
@@ -258,7 +315,9 @@ public class BuyerDataTests(TenancyFixture tenancy) : IClassFixture<TenancyFixtu
         var d = (await _h.MirrorAsync(A, ctx.Account, delivered.ExternalId))!;
         d.BuyerDataPurgeAfter.Should().Be(BuyerDataRetention.PurgeAfter(DateOnly.FromDateTime(BemAqui.BuildingBlocks.Time.BusinessTime.ToBusiness(d.LastFetchedAt).DateTime), 30));
         d.BuyerDataPurgedAt.Should().BeNull("ainda não venceu");
-        (await _h.MirrorAsync(A, ctx.Account, paid.ExternalId))!.BuyerDataPurgeAfter.Should().BeNull("pedido em andamento");
+        var p = (await _h.MirrorAsync(A, ctx.Account, paid.ExternalId))!;
+        p.BuyerDataPurgeAfter.Should().Be(BuyerDataRetention.PurgeAfter(DateOnly.FromDateTime(BemAqui.BuildingBlocks.Time.BusinessTime.ToBusiness(p.LastFetchedAt.AddDays(BuyerDataRetention.StalledClosesAfterDays)).DateTime), 30),
+            "pedido parado conta como encerrado 180 dias depois do último movimento (revisão M5)");
 
         var c = (await _h.MirrorAsync(A, ctx.Account, cancelled.ExternalId))!;
         c.Pendings.Should().Contain(p => p.Kind == ChannelOrderPendingKinds.CancelledInChannel && p.ResolvedAt == null);
@@ -304,7 +363,7 @@ public class BuyerDataTests(TenancyFixture tenancy) : IClassFixture<TenancyFixtu
         var invoicedName = CanaryName();
         var invoiced = await ImportAsync(A, ctx, Buyer("B" + ChannelOrderHarness.Number(), invoicedName, BuyerDocs.Cpf()));
         await StatusAsync(A, ctx, invoiced.ExternalId, ChannelOrderStatus.Delivered);
-        await _h.WithDbAsync(A, db => db.ChannelOrders.Where(o => o.Id == invoiced.Id).ExecuteUpdateAsync(s => s.SetProperty(o => o.TaxInvoiceId, Guid.NewGuid())));
+        await InvoiceAsync(A, invoiced, Today);
 
         var sharedBefore = await PartyStateAsync(A, shared.BuyerPartyId!.Value);
         var preBefore = await PartyStateAsync(A, prePartyId);
@@ -409,26 +468,36 @@ public class BuyerDataTests(TenancyFixture tenancy) : IClassFixture<TenancyFixtu
         await StatusAsync(B, ctxB, orderB.ExternalId, ChannelOrderStatus.Delivered);
         await DueAsync(B, orderB.Id);
 
-        await ModuleAsync(B, false);
+        await ModuleAsync(B, "marketplaces", false);
         try
         {
-            var job = ActivatorUtilities.CreateInstance<BuyerDataPurgeJob>(_h.Factory.Services);
+            // Revisão B6: a empresa suspensa também roda (o prazo é legal); é a única rotina com essa exceção.
+            var directory = new SuspendedDirectory(_h.Factory.Services.GetRequiredService<ITenantDirectory>(), B.Id);
+            var job = ActivatorUtilities.CreateInstance<BuyerDataPurgeJob>(_h.Factory.Services, directory);
             await job.ExecuteAsync(B.Id, new BuyerDataPurgeArgs(), CancellationToken.None);
         }
         finally
         {
-            await ModuleAsync(B, true);
+            await ModuleAsync(B, "marketplaces", true);
         }
 
         (await _h.MirrorAsync(B, ctxB.Account, orderB.ExternalId))!.BuyerDataPurgedAt.Should().NotBeNull("só apaga e o prazo continua correndo, mesmo sem o módulo");
         (await _h.MirrorAsync(A, ctxA.Account, orderA.ExternalId))!.BuyerDataPurgedAt.Should().BeNull("o job de uma empresa nunca toca a outra");
     }
 
-    private async Task ModuleAsync(Tenant tenant, bool on)
+    private sealed class SuspendedDirectory(ITenantDirectory inner, Guid suspended) : ITenantDirectory
+    {
+        public Task<IReadOnlyList<TenantInfo>> GetActiveAsync(CancellationToken cancellationToken = default) => inner.GetActiveAsync(cancellationToken);
+
+        public async Task<TenantInfo?> FindAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
+            await inner.FindAsync(tenantId, cancellationToken) is { } t && t.Id == suspended ? t with { Status = TenantStatus.Suspended } : await inner.FindAsync(tenantId, cancellationToken);
+    }
+
+    private async Task ModuleAsync(Tenant tenant, string module, bool on)
     {
         await using (var scope = _h.Factory.Services.CreateAsyncScope())
         {
-            (await scope.ServiceProvider.GetRequiredService<TenantModuleService>().SaveAsync(tenant.Id, [new ModuleReleaseChange("marketplaces", on)], null, null))
+            (await scope.ServiceProvider.GetRequiredService<TenantModuleService>().SaveAsync(tenant.Id, [new ModuleReleaseChange(module, on)], null, null))
                 .IsSuccess.Should().BeTrue();
         }
 
@@ -438,13 +507,25 @@ public class BuyerDataTests(TenancyFixture tenancy) : IClassFixture<TenancyFixtu
     // ---- CA 12: o titular da LGPD.
 
     [Fact]
-    public async Task Titular_anonimizado_elimina_sem_esperar_e_respeita_a_guarda_fiscal()
+    public async Task Titular_anonimizado_respeita_o_provedor_a_guarda_fiscal_e_o_pedido_em_andamento()
     {
         var ctx = await LinkedAsync(A);
+        var (_, owner) = await _h.OwnerAsync(A);
         var buyer = Buyer("B" + ChannelOrderHarness.Number(), CanaryName(), BuyerDocs.Cpf());
         var plain = await ImportAsync(A, ctx, buyer);
         var invoiced = await ImportAsync(A, ctx, buyer);
-        await _h.WithDbAsync(A, db => db.ChannelOrders.Where(o => o.Id == invoiced.Id).ExecuteUpdateAsync(s => s.SetProperty(o => o.TaxInvoiceId, Guid.NewGuid())));
+        var open = await ImportAsync(A, ctx, buyer);
+        var retained = await ImportAsync(A, ctx, buyer);
+        await SetDeliveryAsync(owner, open.Id);
+        foreach (var order in new[] { plain, invoiced, retained })
+        {
+            await StatusAsync(A, ctx, order.ExternalId, ChannelOrderStatus.Delivered);
+        }
+
+        await InvoiceAsync(A, invoiced, Today);
+        // O provedor da LGPD marca o que anonimizou; o pedido sem a marca é o que ele reteve (revisão M7).
+        var anonymized = new[] { plain.Id, invoiced.Id, open.Id };
+        await _h.WithDbAsync(A, db => db.ChannelOrders.Where(o => anonymized.Contains(o.Id)).ExecuteUpdateAsync(s => s.SetProperty(o => o.BuyerAnonymizedAt, _h.Clock.GetUtcNow())));
         var partyId = plain.BuyerPartyId!.Value;
 
         await using (var scope = await _h.ScopeAsync(A))
@@ -457,7 +538,161 @@ public class BuyerDataTests(TenancyFixture tenancy) : IClassFixture<TenancyFixtu
         (p.BuyerDataPurgedAt is not null, p.BuyerName, p.BuyerDocument, p.BuyerNickname).Should().Be((true, (string?)null, (string?)null, (string?)null));
         var i = (await _h.MirrorAsync(A, ctx.Account, invoiced.ExternalId))!;
         (i.BuyerDataPurgedAt is not null, i.BuyerDataFiscalKept, i.BuyerName).Should().Be((true, true, buyer.Name), "com nota, o nome segue a guarda fiscal");
+        (await _h.MirrorAsync(A, ctx.Account, retained.ExternalId))!.BuyerDataPurgedAt.Should().BeNull("o provedor reteve: o consumidor não força");
+
+        // Em andamento: a entrega fica (art. 16) e o pedido sai no dia em que terminar, sem o prazo da empresa.
+        var o = (await _h.MirrorAsync(A, ctx.Account, open.ExternalId))!;
+        (o.BuyerDataPurgedAt, o.BuyerDataPurgeRequestedAt is not null).Should().Be(((DateTimeOffset?)null, true));
+        (await _h.WithDbAsync(A, db => db.SalesOrders.AsNoTracking().SingleAsync(s => s.Id == open.SalesOrderId))).ShipToStreet.Should().Be(DeliveryStreet);
+        await StatusAsync(A, ctx, open.ExternalId, ChannelOrderStatus.Delivered);
+        await PurgeAsync(A);
+        (await _h.MirrorAsync(A, ctx.Account, open.ExternalId))!.BuyerDataPurgedAt.Should().NotBeNull("terminou: sai no mesmo dia");
+        (await _h.WithDbAsync(A, db => db.SalesOrders.AsNoTracking().SingleAsync(s => s.Id == open.SalesOrderId))).ShipToStreet.Should().BeNull();
     }
+
+    // ---- Revisão M3 e M4: a guarda fiscal vem do Fiscal na hora e tem fim.
+
+    [Fact]
+    public async Task Guarda_fiscal_vem_do_fiscal_sem_imposto_e_com_o_modulo_desligado_e_acaba_em_5_anos_do_exercicio()
+    {
+        var ctx = await LinkedAsync(A);
+        var (_, owner) = await _h.OwnerAsync(A);
+        await RetentionAsync(owner, 30);
+        var recentName = CanaryName();
+        var recent = await ImportAsync(A, ctx, Buyer("B" + ChannelOrderHarness.Number(), recentName, BuyerDocs.Cpf()));
+        var old = await ImportAsync(A, ctx, Buyer("B" + ChannelOrderHarness.Number(), CanaryName(), BuyerDocs.Cpf()));
+        foreach (var order in new[] { recent, old })
+        {
+            await StatusAsync(A, ctx, order.ExternalId, ChannelOrderStatus.Delivered);
+            await DueAsync(A, order.Id);
+        }
+
+        // Nota sem imposto (o pedido não ganha a nota do imposto) e o módulo fiscal desligado na hora da eliminação.
+        await InvoiceAsync(A, recent, Today);
+        await InvoiceAsync(A, old, new DateOnly(Today.Year - 6, 3, 10));
+        (await _h.MirrorAsync(A, ctx.Account, recent.ExternalId))!.TaxInvoiceId.Should().BeNull();
+        var fiscalOn = (await _h.Factory.Services.GetRequiredService<ITenantResolver>().FindByIdAsync(A.Id))!.IsReleased("fiscal");
+        if (fiscalOn)
+        {
+            await ModuleAsync(A, "fiscal", false);
+        }
+
+        BuyerDataPurgeRun run;
+        try
+        {
+            run = await PurgeAsync(A);
+        }
+        finally
+        {
+            if (fiscalOn)
+            {
+                await ModuleAsync(A, "fiscal", true);
+            }
+        }
+
+        var r = (await _h.MirrorAsync(A, ctx.Account, recent.ExternalId))!;
+        (r.BuyerDataFiscalKept, r.BuyerName, r.BuyerDataFiscalKeptUntil).Should().Be((true, recentName, FiscalCustody.Until(Today)));
+        (await _h.WithDbAsync(A, db => db.Parties.IgnoreQueryFilters().AsNoTracking().SingleAsync(x => x.Id == recent.BuyerPartyId))).AnonymizedAt.Should().BeNull("a nota na guarda segura o terceiro");
+
+        // Nota de 6 anos atrás: a guarda acabou em 31/12 de (ano + 5); a segunda passada tira o dado fiscal e reavalia o terceiro na mesma rodada.
+        run.CustodyEnded.Should().BeGreaterThanOrEqualTo(1);
+        var o = (await _h.MirrorAsync(A, ctx.Account, old.ExternalId))!;
+        (o.BuyerDataFiscalKept, o.BuyerName, o.BuyerDocument, o.BuyerDataFiscalKeptUntil).Should().Be((false, (string?)null, (string?)null, FiscalCustody.Until(new DateOnly(Today.Year - 6, 3, 10))));
+        (await _h.WithDbAsync(A, db => db.Parties.IgnoreQueryFilters().AsNoTracking().SingleAsync(x => x.Id == old.BuyerPartyId))).AnonymizedAt.Should().NotBeNull();
+    }
+
+    // ---- Revisão M5: enviado sem entrega e pedido parado também encerram.
+
+    [Fact]
+    public async Task Enviado_sem_entrega_encerra_em_90_dias_e_pedido_parado_em_180()
+    {
+        var ctx = await LinkedAsync(A);
+        var (_, owner) = await _h.OwnerAsync(A);
+        await RetentionAsync(owner, 30);
+        var shipped = await ImportAsync(A, ctx, Buyer("B" + ChannelOrderHarness.Number(), CanaryName(), BuyerDocs.Cpf()));
+        var stalled = await ImportAsync(A, ctx, Buyer("B" + ChannelOrderHarness.Number(), CanaryName(), BuyerDocs.Cpf()));
+        var recentShipped = await ImportAsync(A, ctx, Buyer("B" + ChannelOrderHarness.Number(), CanaryName(), BuyerDocs.Cpf()));
+        await StatusAsync(A, ctx, shipped.ExternalId, ChannelOrderStatus.Shipped);
+        await StatusAsync(A, ctx, recentShipped.ExternalId, ChannelOrderStatus.Shipped);
+        await AgeAsync(shipped.Id, BuyerDataRetention.ShippedClosesAfterDays + 31);
+        await AgeAsync(stalled.Id, BuyerDataRetention.StalledClosesAfterDays + 31);
+        await AgeAsync(recentShipped.Id, BuyerDataRetention.ShippedClosesAfterDays + 29);
+
+        await PurgeAsync(A);
+        (await _h.MirrorAsync(A, ctx.Account, shipped.ExternalId))!.BuyerDataPurgedAt.Should().NotBeNull("enviado há 121 dias: 90 para encerrar e 30 de prazo");
+        (await _h.MirrorAsync(A, ctx.Account, stalled.ExternalId))!.BuyerDataPurgedAt.Should().NotBeNull("parado há 211 dias: 180 para encerrar e 30 de prazo");
+        (await _h.MirrorAsync(A, ctx.Account, recentShipped.ExternalId))!.BuyerDataPurgedAt.Should().BeNull("ainda faltam 2 dias");
+    }
+
+    private Task<int> AgeAsync(Guid orderId, int days) => _h.WithDbAsync(A, db =>
+        db.ChannelOrders.Where(o => o.Id == orderId).ExecuteUpdateAsync(s => s.SetProperty(o => o.LastFetchedAt, _h.Clock.GetUtcNow().AddDays(-days))));
+
+    // ---- Revisão M6: a minimização sai de uma consulta e a falha vai para a Saúde.
+
+    [Fact]
+    public async Task Minimizacao_que_falha_fica_na_saude_e_a_rodada_seguinte_acha_o_terceiro()
+    {
+        var ctx = await LinkedAsync(A);
+        var (_, owner) = await _h.OwnerAsync(A);
+        await RetentionAsync(owner, 30);
+        var order = await ImportAsync(A, ctx, Buyer("B" + ChannelOrderHarness.Number(), CanaryName(), BuyerDocs.Cpf()));
+        await StatusAsync(A, ctx, order.ExternalId, ChannelOrderStatus.Delivered);
+        await DueAsync(A, order.Id);
+
+        _h.PurgeCheckpoint.Fail[Guid.Empty] = true;
+        try
+        {
+            await PurgeAsync(A);
+        }
+        finally
+        {
+            _h.PurgeCheckpoint.Fail.Clear();
+        }
+
+        (await _h.MirrorAsync(A, ctx.Account, order.ExternalId))!.BuyerDataPurgedAt.Should().NotBeNull("o pedido saiu; só a minimização falhou");
+        (await _h.WithDbAsync(A, db => db.Parties.IgnoreQueryFilters().AsNoTracking().SingleAsync(x => x.Id == order.BuyerPartyId))).AnonymizedAt.Should().BeNull();
+        var health = await _h.WithDbAsync(A, db => db.HealthEvents.AsNoTracking()
+            .SingleAsync(e => e.AccountId == ctx.Account && e.Kind == HealthKinds.BuyerDataPurgeFailed && e.Reference == BuyerDataPurger.PartiesReference));
+        (health.ResolvedAt, health.Message).Should().Be(((DateTimeOffset?)null, BuyerDataPurger.PartiesFailedText));
+
+        await PurgeAsync(A);
+        (await _h.WithDbAsync(A, db => db.Parties.IgnoreQueryFilters().AsNoTracking().SingleAsync(x => x.Id == order.BuyerPartyId))).AnonymizedAt.Should().NotBeNull("a segunda rodada acha o terceiro pela consulta");
+        (await _h.WithDbAsync(A, db => db.HealthEvents.AsNoTracking()
+            .SingleAsync(e => e.AccountId == ctx.Account && e.Kind == HealthKinds.BuyerDataPurgeFailed && e.Reference == BuyerDataPurger.PartiesReference))).ResolvedAt.Should().NotBeNull();
+    }
+
+    // ---- Revisão B1 e B7: o Proprietário com o módulo desligado vê e corrige, com a leitura registrada; a marca não sai com o vínculo.
+
+    [Fact]
+    public async Task Proprietario_ve_o_comprador_com_o_modulo_desligado_e_a_mascara_nao_cai_sem_o_vinculo()
+    {
+        var ctx = await LinkedAsync(A);
+        var (_, owner) = await _h.OwnerAsync(A);
+        var name = CanaryName();
+        var order = await ImportAsync(A, ctx, Buyer("B" + ChannelOrderHarness.Number(), name, BuyerDocs.Cpf()));
+        var partyId = order.BuyerPartyId!.Value;
+        var viewer = await _h.UserAsync(A, "sales.view,parties.view");
+        // B7: o vínculo com o canal sai (cadastro solto), a marca de comprador fica.
+        await _h.WithDbAsync(A, db => db.Parties.Where(p => p.Id == partyId).ExecuteUpdateAsync(s => s.SetProperty(p => p.OriginChannel, (string?)null).SetProperty(p => p.OriginExternalId, (string?)null)));
+        (await ChannelOrderHarness.JsonAsync(await viewer.GetAsync($"/api/v1/parties/{partyId}"))).GetProperty("buyerDataProtected").GetBoolean().Should().BeTrue();
+
+        await ModuleAsync(A, "marketplaces", false);
+        try
+        {
+            var before = await PartyReadsAsync(partyId);
+            var party = await ChannelOrderHarness.JsonAsync(await owner.GetAsync($"/api/v1/parties/{partyId}"));
+            (party.GetProperty("legalName").GetString(), party.GetProperty("buyerDataProtected").GetBoolean()).Should().Be((name, false));
+            (await PartyReadsAsync(partyId)).Should().Be(before + 1);
+            (await ChannelOrderHarness.JsonAsync(await viewer.GetAsync($"/api/v1/parties/{partyId}"))).GetProperty("buyerDataProtected").GetBoolean().Should().BeTrue();
+        }
+        finally
+        {
+            await ModuleAsync(A, "marketplaces", true);
+        }
+    }
+
+    private Task<int> PartyReadsAsync(Guid partyId) => _h.WithDbAsync(A, db =>
+        db.AuditEntries.AsNoTracking().CountAsync(a => a.EntityId == partyId.ToString() && a.Action == AuditActions.SensitiveRead));
 
     // ---- CA 13: outra empresa e id inexistente respondem o mesmo 404.
 

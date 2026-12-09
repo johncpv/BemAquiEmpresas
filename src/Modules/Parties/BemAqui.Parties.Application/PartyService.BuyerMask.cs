@@ -17,15 +17,11 @@ public sealed partial class PartyService
 
     private bool? _seesBuyerData;
 
-    /// <summary>Quem chama vê o comprador inteiro (a ação conta só com o módulo liberado; uma consulta por requisição).</summary>
-    private async ValueTask<bool> SeesBuyerDataAsync(CancellationToken cancellationToken) =>
-        _seesBuyerData ??= await permissions.HasPermissionAsync(BuyerDataMask.Module, BuyerDataMask.ViewAction, cancellationToken);
+    /// <summary>Quem chama vê o comprador inteiro: a ação, ou o Proprietário com o módulo de canais desligado (revisão B1); uma consulta por requisição.</summary>
+    private async ValueTask<bool> SeesBuyerDataAsync(CancellationToken cancellationToken) => _seesBuyerData ??= await buyerData.SeesAsync(cancellationToken);
 
-    private async ValueTask<bool> MasksBuyerAsync(string? origin, string? originExternalId, CancellationToken cancellationToken) =>
-        PartiesContract.ChannelBuyerOf(origin, originExternalId) && !await SeesBuyerDataAsync(cancellationToken);
-
-    private async ValueTask<string> ShownNameAsync(string name, string? origin, string? originExternalId, CancellationToken cancellationToken) =>
-        await MasksBuyerAsync(origin, originExternalId, cancellationToken) ? BuyerDataMask.Name(name) ?? "Comprador do canal" : name;
+    /// <summary>Comprador do canal marcado no cadastro (revisão B7: a marca não sai com o vínculo do canal).</summary>
+    private async ValueTask<bool> MasksBuyerAsync(bool channelBuyer, CancellationToken cancellationToken) => channelBuyer && !await SeesBuyerDataAsync(cancellationToken);
 
     internal static PartyDetail MaskBuyer(PartyDetail detail) => detail with
     {

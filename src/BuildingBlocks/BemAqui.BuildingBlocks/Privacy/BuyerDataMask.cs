@@ -38,6 +38,11 @@ public static class BuyerDataMask
     /// <summary>Documento com só os 2 últimos dígitos: CPF "•••.•••.•••-12", CNPJ "••.•••.•••/••••-12"; nulo ou vazio fica nulo.</summary>
     public static string? Document(string? document)
     {
+        if (document is not null && document.Contains(Dot, StringComparison.Ordinal))
+        {
+            return document; // já mascarado (o resumo do contrato de terceiros mascara antes)
+        }
+
         var digits = BrazilianDocuments.Normalize(document);
         if (digits.Length < 2)
         {

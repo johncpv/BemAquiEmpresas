@@ -70,7 +70,7 @@ public sealed partial class BillingSlipService
             return Error.Conflict(MissingIntegrationCode, "Teste a conexão com o Inter desta conta antes de emitir boletos.");
         }
 
-        var party = await parties.FindAsync(receivable.PartyId, ct);
+        var party = await parties.FindUnmaskedAsync(receivable.PartyId, ct);
         var accounts = new[] { new BillingAccountOption(integration.BankAccountId, string.Empty, false, true) };
         var (preconditions, _) = await PreconditionsAsync(receivable, party, accounts, ct);
         if (preconditions.FirstOrDefault(p => p.Blocking) is { } missing)

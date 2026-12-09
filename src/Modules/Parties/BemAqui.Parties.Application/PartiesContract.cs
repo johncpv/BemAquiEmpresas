@@ -6,12 +6,37 @@ using Microsoft.EntityFrameworkCore;
 namespace BemAqui.Parties.Application;
 
 /// <summary>Implementação do <see cref="IParties"/> (CA 21): a porta dos outros módulos para os terceiros.</summary>
-public sealed class PartiesContract(IPartiesDb db, PartyAddressIbge ibge) : IParties
+public sealed class PartiesContract(IPartiesDb db, PartyAddressIbge ibge, BemAqui.BuildingBlocks.Privacy.IBuyerDataAccess buyerData) : IParties
 {
     public const string BackofficeOnlyCode = "field_change_requires_backoffice";
 
-    /// <summary>MKT-00o: comprador criado pelo módulo de canais (o terceiro do próprio canal, uma empresa, não conta).</summary>
-    public static bool ChannelBuyerOf(string? origin, string? originExternalId) => origin == ChannelBuyerLabels.Origin && originExternalId != ChannelBuyerLabels.ChannelPartyKey;
+    /// <summary>
+    /// MKT-00o (revisão A2): quem chama — pessoa ou aplicativo — sem acesso ao comprador do canal recebe o resumo mascarado (nome reduzido, documento com os 2
+    /// últimos dígitos, sem nome fantasia). Job e evento recebem inteiro; o fluxo de sistema que precisa do dado sem mostrar a uma pessoa usa os métodos
+    /// <c>*UnmaskedAsync</c>.
+    /// </summary>
+    private async ValueTask<bool> MasksAsync(CancellationToken cancellationToken) => buyerData.HasCaller && !await buyerData.SeesAsync(cancellationToken);
+
+    /// <summary>Resumo do comprador do canal mascarado (MKT-00o CA 3); o terceiro comum volta como veio.</summary>
+    public static PartySummary Mask(PartySummary party)
+    {
+        ArgumentNullException.ThrowIfNull(party);
+        return party.ChannelBuyer
+            ? party with { LegalName = BemAqui.BuildingBlocks.Privacy.BuyerDataMask.Name(party.LegalName) ?? ChannelBuyerLabels.MaskedName, TradeName = null, Document = BemAqui.BuildingBlocks.Privacy.BuyerDataMask.Document(party.Document) }
+            : party;
+    }
+
+    private async Task<PartySummary?> MaskedAsync(Task<PartySummary?> found, CancellationToken cancellationToken)
+    {
+        var party = await found;
+        return party is { ChannelBuyer: true } && await MasksAsync(cancellationToken) ? Mask(party) : party;
+    }
+
+    private async Task<IReadOnlyList<PartySummary>> MaskedAsync(Task<List<PartySummary>> found, CancellationToken cancellationToken)
+    {
+        var list = await found;
+        return list.Any(p => p.ChannelBuyer) && await MasksAsync(cancellationToken) ? [.. list.Select(Mask)] : list;
+    }
 
     public Task<int> FillIbgeCodesAsync(Guid id, CancellationToken cancellationToken = default) => ibge.FillPartyAsync(id, cancellationToken);
 
@@ -23,9 +48,9 @@ public sealed class PartiesContract(IPartiesDb db, PartyAddressIbge ibge) : IPar
             return [];
         }
 
-        return await db.Parties.AsNoTracking().Where(p => p.IsActive && (p.Phone == digits || p.Contacts.Any(c => c.Phone == digits))).OrderBy(p => p.SearchText).Take(10)
-            .Select(p => new PartySummary(p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.Roles.Select(r => r.Role).ToList(), p.IsActive, false, p.DefaultPaymentTermId, p.CreatedAt, ChannelBuyerOf(p.Origin, p.OriginExternalId)))
-            .ToListAsync(cancellationToken);
+        return await MaskedAsync(db.Parties.AsNoTracking().Where(p => p.IsActive && (p.Phone == digits || p.Contacts.Any(c => c.Phone == digits))).OrderBy(p => p.SearchText).Take(10)
+            .Select(p => new PartySummary(p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.Roles.Select(r => r.Role).ToList(), p.IsActive, false, p.DefaultPaymentTermId, p.CreatedAt, p.ChannelBuyer))
+            .ToListAsync(cancellationToken), cancellationToken);
     }
 
     public async Task<bool> PhoneSetByAppAsync(Guid id, string phone, CancellationToken cancellationToken = default)
@@ -116,12 +141,20 @@ public sealed class PartiesContract(IPartiesDb db, PartyAddressIbge ibge) : IPar
 
     private static bool Same(string? a, string? b) => string.Equals(a?.Trim(), b?.Trim(), StringComparison.OrdinalIgnoreCase);
 
-    public async Task<PartySummary?> FindAsync(Guid id, CancellationToken cancellationToken = default) =>
+    public Task<PartySummary?> FindAsync(Guid id, CancellationToken cancellationToken = default) => MaskedAsync(FindUnmaskedAsync(id, cancellationToken), cancellationToken);
+
+    public Task<IReadOnlyList<PartySummary>> FindManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default) =>
+        MaskedAsync(FindManyRawAsync(ids, cancellationToken), cancellationToken);
+
+    public async Task<IReadOnlyList<PartySummary>> FindManyUnmaskedAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default) =>
+        await FindManyRawAsync(ids, cancellationToken);
+
+    public async Task<PartySummary?> FindUnmaskedAsync(Guid id, CancellationToken cancellationToken = default) =>
         await db.Parties.IgnoreQueryFilters().AsNoTracking().Where(p => p.Id == id)
-            .Select(p => new PartySummary(p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.Roles.Select(r => r.Role).ToList(), p.IsActive, p.IsDeleted, p.DefaultPaymentTermId, p.CreatedAt, ChannelBuyerOf(p.Origin, p.OriginExternalId)))
+            .Select(p => new PartySummary(p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.Roles.Select(r => r.Role).ToList(), p.IsActive, p.IsDeleted, p.DefaultPaymentTermId, p.CreatedAt, p.ChannelBuyer))
             .FirstOrDefaultAsync(cancellationToken);
 
-    public async Task<IReadOnlyList<PartySummary>> FindManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default)
+    private async Task<List<PartySummary>> FindManyRawAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(ids);
         if (ids.Count == 0)
@@ -130,17 +163,19 @@ public sealed class PartiesContract(IPartiesDb db, PartyAddressIbge ibge) : IPar
         }
 
         return await db.Parties.IgnoreQueryFilters().AsNoTracking().Where(p => ids.Contains(p.Id))
-            .Select(p => new PartySummary(p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.Roles.Select(r => r.Role).ToList(), p.IsActive, p.IsDeleted, p.DefaultPaymentTermId, p.CreatedAt, ChannelBuyerOf(p.Origin, p.OriginExternalId)))
+            .Select(p => new PartySummary(p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.Roles.Select(r => r.Role).ToList(), p.IsActive, p.IsDeleted, p.DefaultPaymentTermId, p.CreatedAt, p.ChannelBuyer))
             .ToListAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<PartySummary>> SearchAsync(string? term, PartyRoleKind? role, int limit = 20, CancellationToken cancellationToken = default)
     {
         var text = Domain.Party.Normalize(term);
+        var masks = await MasksAsync(cancellationToken);
         var parties = db.Parties.AsNoTracking().Where(p => p.IsActive);
         if (text.Length > 0)
         {
-            parties = parties.Where(p => p.SearchText.Contains(text));
+            // MKT-00o (revisão M2): sem acesso, o comprador do canal não é achado pelo nome nem pelo documento (a busca confirmaria quem é).
+            parties = parties.Where(p => p.SearchText.Contains(text) && !(masks && p.ChannelBuyer));
         }
 
         if (role is { } r)
@@ -148,14 +183,17 @@ public sealed class PartiesContract(IPartiesDb db, PartyAddressIbge ibge) : IPar
             parties = parties.Where(p => p.Roles.Any(x => x.Role == r));
         }
 
-        return await parties.OrderBy(p => p.SearchText).Take(Math.Clamp(limit, 1, 100))
-            .Select(p => new PartySummary(p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.Roles.Select(x => x.Role).ToList(), p.IsActive, false, p.DefaultPaymentTermId, p.CreatedAt, ChannelBuyerOf(p.Origin, p.OriginExternalId)))
+        // M2: na ordem por nome, o mascarado vai para o fim (a máscara não revela a posição alfabética do nome inteiro).
+        var ordered = masks ? parties.OrderBy(p => p.ChannelBuyer).ThenBy(p => p.SearchText) : parties.OrderBy(p => p.SearchText);
+        var found = await ordered.Take(Math.Clamp(limit, 1, 100))
+            .Select(p => new PartySummary(p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.Roles.Select(x => x.Role).ToList(), p.IsActive, false, p.DefaultPaymentTermId, p.CreatedAt, p.ChannelBuyer))
             .ToListAsync(cancellationToken);
+        return masks ? [.. found.Select(Mask)] : found;
     }
 
     public async Task<PartySummary?> FindBySeedKeyAsync(string seedKey, CancellationToken cancellationToken = default) =>
         await db.Parties.AsNoTracking().Where(p => p.SeedKey == seedKey)
-            .Select(p => new PartySummary(p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.Roles.Select(r => r.Role).ToList(), p.IsActive, false, p.DefaultPaymentTermId, p.CreatedAt, ChannelBuyerOf(p.Origin, p.OriginExternalId)))
+            .Select(p => new PartySummary(p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.Roles.Select(r => r.Role).ToList(), p.IsActive, false, p.DefaultPaymentTermId, p.CreatedAt, p.ChannelBuyer))
             .FirstOrDefaultAsync(cancellationToken);
 
     public async Task<PartySummary?> FindByDocumentAsync(string document, CancellationToken cancellationToken = default)
@@ -166,9 +204,9 @@ public sealed class PartiesContract(IPartiesDb db, PartyAddressIbge ibge) : IPar
             return null;
         }
 
-        return await db.Parties.AsNoTracking().Where(p => p.Document == doc).OrderByDescending(p => p.IsActive)
-            .Select(p => new PartySummary(p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.Roles.Select(r => r.Role).ToList(), p.IsActive, false, p.DefaultPaymentTermId, p.CreatedAt, ChannelBuyerOf(p.Origin, p.OriginExternalId)))
-            .FirstOrDefaultAsync(cancellationToken);
+        return await MaskedAsync(db.Parties.AsNoTracking().Where(p => p.Document == doc).OrderByDescending(p => p.IsActive)
+            .Select(p => new PartySummary(p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.Roles.Select(r => r.Role).ToList(), p.IsActive, false, p.DefaultPaymentTermId, p.CreatedAt, p.ChannelBuyer))
+            .FirstOrDefaultAsync(cancellationToken), cancellationToken);
     }
 
     public Task<bool> HasRoleAsync(Guid id, PartyRoleKind role, CancellationToken cancellationToken = default) =>

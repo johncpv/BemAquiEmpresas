@@ -12,6 +12,19 @@ namespace BemAqui.Fiscal.Application.Invoices;
 /// </summary>
 public sealed class OutgoingInvoicesContract(IFiscalDb db) : IOutgoingInvoices
 {
+    public async Task<DateOnly?> AuthorizedIssuedOnAsync(Guid? salesOrderId, Guid? saleId, CancellationToken cancellationToken = default)
+    {
+        if (salesOrderId is null && saleId is null)
+        {
+            return null;
+        }
+
+        return await db.OutgoingInvoices.AsNoTracking()
+            .Where(i => ((salesOrderId != null && i.SalesOrderId == salesOrderId) || (saleId != null && i.SaleId == saleId))
+                && i.Environment == FiscalEnvironment.Production && i.Status == OutgoingInvoiceStatus.Authorized && i.DiscardedAt == null && i.IssuedOn != null)
+            .MaxAsync(i => i.IssuedOn, cancellationToken);
+    }
+
     public async Task<OutgoingInvoiceSummary?> ActiveForShipmentAsync(Guid shipmentId, CancellationToken cancellationToken = default) =>
         (await ActiveForShipmentsAsync([shipmentId], cancellationToken)).GetValueOrDefault(shipmentId);
 

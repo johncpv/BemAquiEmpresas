@@ -114,7 +114,8 @@ internal static class MarketplacesOrderEndpoints
         group.MapPut("/{id:guid}/delivery", async (Guid id, ChannelDeliveryRequest request, BuyerDataService buyers, CancellationToken ct) =>
                 (await buyers.UpdateDeliveryAsync(id, new ChannelDeliveryInput(request.Recipient, request.Zip, request.Street, request.Number, request.Complement, request.District,
                     request.City, request.State, request.IbgeCode, request.Notes), ct)).ToHttpResult())
-            .RequireAnyPermission("marketplaces.ship", "marketplaces.view_buyer_data").WithName("UpdateChannelOrderDelivery").Produces<ChannelDeliveryView>();
+            // Revisão B3: corrigir o endereço é de quem despacha (só ship); ver o dado inteiro não dá direito de mudar a entrega.
+            .RequirePermission("marketplaces.ship").WithName("UpdateChannelOrderDelivery").Produces<ChannelDeliveryView>();
         group.MapPost("/{id:guid}/label", async (Guid id, BuyerDataService buyers, CancellationToken ct) => (await buyers.LabelAsync(id, ct)).ToHttpResult())
             .RequireAnyPermission("marketplaces.ship", "marketplaces.view_buyer_data").WithName("PrintChannelOrderLabel").Produces<bool>();
 

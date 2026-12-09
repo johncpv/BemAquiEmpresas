@@ -91,6 +91,8 @@ const toFields = (d: ChannelDeliveryView): AddressFields => ({
 })
 
 function Delivery({ channelOrderId }: { channelOrderId: string }) {
+  // Revisão B3: corrigir o endereço é só de quem despacha (marketplaces.ship); ver o dado inteiro não basta.
+  const canShip = useCan('marketplaces.ship')
   const query = useGetChannelOrderDelivery(channelOrderId)
   const client = useQueryClient()
   const [editing, setEditing] = useState(false)
@@ -126,7 +128,7 @@ function Delivery({ channelOrderId }: { channelOrderId: string }) {
       <p className="text-xs text-muted-foreground">{READ_LOGGED}</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={primary} onClick={() => void printLabel()}>Imprimir etiqueta</button>
-        {d.hasSalesOrder && d.canChange && !d.purgedAt ? <button type="button" className={button} onClick={() => setEditing(true)}>Corrigir endereço</button> : null}
+        {canShip && d.hasSalesOrder && d.canChange && !d.purgedAt ? <button type="button" className={button} onClick={() => setEditing(true)}>Corrigir endereço</button> : null}
       </div>
       {labelMessage ? <p role="status" className="text-sm text-warn-ink">{labelMessage}</p> : null}
       {editing ? <DeliveryForm channelOrderId={channelOrderId} current={d} onClose={() => setEditing(false)} onSaved={async () => { await refresh(); setEditing(false) }} /> : null}

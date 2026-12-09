@@ -191,8 +191,8 @@ public sealed class ChannelBuyers(IPartiesDb db, TimeProvider clock, IEnumerable
 
         var ids = partyIds.Distinct().ToList();
         var parties = await db.Parties.IgnoreQueryFilters().Include(p => p.Addresses).Include(p => p.Contacts)
-            .Where(p => ids.Contains(p.Id) && p.Origin == ChannelBuyerLabels.Origin && p.AnonymizedAt == null
-                && (p.OriginExternalId == null || p.OriginExternalId != ChannelBuyerLabels.ChannelPartyKey))
+            .Where(p => ids.Contains(p.Id) && p.ChannelBuyer && p.AnonymizedAt == null
+                && (p.OriginExternalId == null || p.OriginExternalId != ChannelBuyerLabels.MissingBuyerKey))
             .ToListAsync(cancellationToken);
         var minimized = new List<Guid>();
         var now = clock.GetUtcNow();

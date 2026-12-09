@@ -42,6 +42,7 @@ public sealed partial class SalesOrderService(
     INumberSequence numbers,
     IEventPublisher events,
     IPermissionChecker permissions,
+    BemAqui.BuildingBlocks.Privacy.IBuyerDataAccess buyerData,
     INotificationService notifications,
     IUserDirectory users,
     TimeProvider clock,

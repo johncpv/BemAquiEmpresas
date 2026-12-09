@@ -139,7 +139,7 @@ internal sealed class FailingPurgeCheckpoint : IBuyerDataPurgeCheckpoint
     public ConcurrentDictionary<Guid, bool> Fail { get; } = new();
 
     public Task ReachedAsync(string step, Guid orderId, CancellationToken cancellationToken) =>
-        step == "sales_purged" && Fail.ContainsKey(orderId) ? throw new InvalidOperationException("falha injetada") : Task.CompletedTask;
+        step is "sales_purged" or "parties_minimize" && Fail.ContainsKey(orderId) ? throw new InvalidOperationException("falha injetada") : Task.CompletedTask;
 }
 
 public sealed class ChannelOrderReadyState

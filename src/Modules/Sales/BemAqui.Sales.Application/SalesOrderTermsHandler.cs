@@ -30,11 +30,12 @@ public sealed class SalesOrderTermsHandler(ISalesDb db, IParties parties, TermsT
 
     protected override async Task<IReadOnlyDictionary<string, string?>> ValuesAsync(SalesOrder doc, CancellationToken ct)
     {
+        // MKT-00o (revisão A1): o resumo do contrato já vem mascarado para quem não vê o comprador do canal (prévia, termos e o texto congelado).
         var party = await parties.FindAsync(doc.CustomerId, ct);
         return new Dictionary<string, string?>(StringComparer.Ordinal)
         {
             ["cliente"] = party?.LegalName,
-            ["cnpj"] = party?.Document is { Length: > 0 } d ? BrazilianDocuments.Format(d) : null,
+            ["cnpj"] = party?.Document is { Length: > 0 } d ? (party.ChannelBuyer && d.Contains('•', StringComparison.Ordinal) ? d : BrazilianDocuments.Format(d)) : null,
             ["pedido"] = doc.Number,
             ["valor"] = doc.Total > 0 ? doc.Total.ToString("C2", PtBr) : null,
             ["data_pedido"] = BusinessTime.ToBusiness(doc.CreatedAt).ToString("dd/MM/yyyy", PtBr),

@@ -92,6 +92,12 @@ public static class ChannelBuyerLabels
     /// <summary>Id externo do terceiro do canal (o próprio canal), fora do formato dos ids de comprador (o "#" nunca passa no saneamento do id do canal).</summary>
     public const string ChannelPartyKey = "#canal";
 
+    /// <summary>Nome mostrado no lugar do comprador mascarado quando não sobra o que reduzir (MKT-00o CA 3).</summary>
+    public const string MaskedName = "Comprador do canal";
+
+    /// <summary>Id do comprador "sem-id": um cadastro só para todos os pedidos sem o id do comprador (revisão M7 da MKT-00j1); nunca é minimizado.</summary>
+    public const string MissingBuyerKey = "sem-id";
+
     /// <summary>Nome do comprador eliminado pelo prazo (MKT-00o): sem dado pessoal.</summary>
     public const string PurgedName = "Comprador do canal (dados eliminados)";
 }

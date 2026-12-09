@@ -66,6 +66,16 @@ public interface IParties
     Task<IReadOnlyList<PartySummary>> SearchAsync(string? term, PartyRoleKind? role, int limit = 20, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// MKT-00o (revisão A2): o resumo inteiro, mesmo do comprador do canal, para regra de sistema que não mostra o dado a uma pessoa (registro do boleto no
+    /// banco, conciliação pelo documento, pagamento no banco, livro e exportação fiscal — custódia fiscal, ADR 0018). <see cref="FindAsync"/>,
+    /// <see cref="FindManyAsync"/> e <see cref="SearchAsync"/> mascaram conforme quem chama.
+    /// </summary>
+    Task<PartySummary?> FindUnmaskedAsync(Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>Vários por id, inteiros (ver <see cref="FindUnmaskedAsync"/>).</summary>
+    Task<IReadOnlyList<PartySummary>> FindManyUnmaskedAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// O terceiro do documento (FIS-04a CA 6: o emitente da nota de entrada pelo CNPJ), ativo ou inativo; excluído não volta. Documento
     /// inválido ou sem cadastro: null.
     /// </summary>
@@ -99,7 +109,7 @@ public interface IParties
     /// cadastro. Dado pessoal: só para montar o documento fiscal, nunca para evento ou log.
     /// </summary>
     async Task<PartyFiscalInfo?> FiscalInfoAsync(Guid id, CancellationToken cancellationToken = default) =>
-        await FindAsync(id, cancellationToken) is { } p ? new PartyFiscalInfo(p.Id, p.Kind, p.LegalName, p.Document, null, null, null) : null;
+        await FindUnmaskedAsync(id, cancellationToken) is { } p ? new PartyFiscalInfo(p.Id, p.Kind, p.LegalName, p.Document, null, null, null) : null;
 
     /// <summary>
     /// Terceiros ativos pelo telefone (INT-03 CA 7): os 10 ou 11 dígitos com DDD, no telefone do cadastro ou no de um contato; até 10, nome em

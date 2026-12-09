@@ -46,7 +46,10 @@ public class BuyerDataRulesTests
     [Fact]
     public void Prazo_conta_do_fato_e_pedido_em_andamento_nao_conta()
     {
-        BuyerDataRetention.FactAt(Order(ChannelOrderStatus.Paid)).Should().BeNull("pedido em andamento não conta prazo");
+        // Revisão M5 (ADR 0037, adendo S-7): parado encerra 180 dias depois do último movimento; enviado sem entrega, 90 dias depois do envio.
+        BuyerDataRetention.FactAt(Order(ChannelOrderStatus.Paid)).Should().Be(At.AddDays(180));
+        BuyerDataRetention.FactAt(Order(ChannelOrderStatus.ReadyToShip)).Should().Be(At.AddDays(180));
+        BuyerDataRetention.FactAt(Order(ChannelOrderStatus.Shipped)).Should().Be(At.AddDays(90));
         BuyerDataRetention.FactAt(Order(ChannelOrderStatus.Cancelled)).Should().Be(At);
         BuyerDataRetention.FactAt(Order(ChannelOrderStatus.Delivered)).Should().Be(At);
         BuyerDataRetention.PurgeAfter(new DateOnly(2026, 12, 8), 90).Should().Be(new DateOnly(2027, 3, 8));

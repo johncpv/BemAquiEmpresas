@@ -13,7 +13,7 @@ public sealed partial class SalesOrderService
     private bool? _seesBuyerData;
 
     private async ValueTask<bool> MasksBuyerAsync(PartySummary? party, CancellationToken cancellationToken) =>
-        party is { ChannelBuyer: true } && !(_seesBuyerData ??= await permissions.HasPermissionAsync(BuyerDataMask.Module, BuyerDataMask.ViewAction, cancellationToken));
+        party is { ChannelBuyer: true } && !(_seesBuyerData ??= await buyerData.SeesAsync(cancellationToken));
 
     private async ValueTask<string> ShownNameAsync(PartySummary? party, CancellationToken cancellationToken) =>
         await MasksBuyerAsync(party, cancellationToken) ? BuyerDataMask.Name(PartyName(party)) ?? "Comprador do canal" : PartyName(party);
