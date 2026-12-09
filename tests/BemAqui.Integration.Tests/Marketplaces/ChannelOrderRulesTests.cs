@@ -138,9 +138,11 @@ public class ChannelOrderRulesTests
     {
         // Revisão M3: só o abaixo do mínimo some com "Marcar como visto"; carrinho mudou e diferença do pedido de venda fecham com o pedido de venda cancelado.
         ChannelOrderPendingKinds.Informative.Should().BeEquivalentTo([ChannelOrderPendingKinds.SoldBelowMinimum]);
-        ChannelOrderPendingKinds.ClosedBySalesCancel.Should().BeEquivalentTo([ChannelOrderPendingKinds.CartChanged, ChannelOrderPendingKinds.SalesDiverged, ChannelOrderPendingKinds.CancelledInChannel]);
+        ChannelOrderPendingKinds.ClosedBySalesCancel.Should().Contain([ChannelOrderPendingKinds.CartChanged, ChannelOrderPendingKinds.SalesDiverged, ChannelOrderPendingKinds.CancelledInChannel,
+            ChannelOrderPendingKinds.PartialCancellation, ChannelOrderPendingKinds.CancelOrReturnInvoice]);
+        ChannelOrderPendingKinds.ClosedBySalesCancel.Should().NotContain(ChannelOrderPendingKinds.CancelInChannel, "MKT-00k1 CA 12: cancelar no ERP abre a tarefa, não a fecha");
         ChannelOrderPendingKinds.MirrorOnly.Should().Contain(ChannelOrderPendingKinds.MixedFulfillment);
-        ChannelOrderPendingKinds.ChannelExit.Should().BeEquivalentTo([ChannelOrderPendingKinds.SoldWithoutStock]);
+        ChannelOrderPendingKinds.ChannelExit.Should().BeEquivalentTo([ChannelOrderPendingKinds.SoldWithoutStock, ChannelOrderPendingKinds.CancelInChannel]);
         ChannelOrderPendingKinds.MirrorOnly.Should().NotContain([ChannelOrderPendingKinds.SoldWithoutStock, ChannelOrderPendingKinds.BuyerDataMissing]);
     }
 
@@ -167,7 +169,7 @@ public class ChannelOrderRulesTests
         var live = ChannelOrderCart.Merge("C1", [Member("1", ChannelOrderStatus.Paid), Member("2", ChannelOrderStatus.Paid)]);
         var oneCancelled = ChannelOrderCart.Merge("C1", [Member("1", ChannelOrderStatus.Paid), Member("2", ChannelOrderStatus.Cancelled)]);
         (oneCancelled.Lines.Count, oneCancelled.ItemsTotal, oneCancelled.Total, oneCancelled.Status).Should().Be((1, 100m, 115m, ChannelOrderStatus.Paid));
-        oneCancelled.MemberStates.Should().ContainEquivalentOf(new ChannelCartMemberState("2", ChannelOrderStatus.Cancelled));
+        oneCancelled.MemberStates.Should().ContainEquivalentOf(new ChannelCartMemberState("2", ChannelOrderStatus.Cancelled, 115m));
         oneCancelled.Hash().Should().NotBe(live.Hash());
         ChannelOrderCart.Merge("C1", [Member("1", ChannelOrderStatus.Cancelled), Member("2", ChannelOrderStatus.Cancelled)]).Status.Should().Be(ChannelOrderStatus.Cancelled);
 

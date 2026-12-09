@@ -113,10 +113,10 @@ public class ChannelOrderReviewTests(TenancyFixture tenancy) : IClassFixture<Ten
         (await _h.MirrorAsync(A, account, id))!.ImportState.Should().Be(ChannelOrderImportState.Imported);
     }
 
-    // ---- M1: a falha entre o pedido de venda e o espelho importado; a releitura (cancelado) adota o pedido de venda e abre a pendência.
+    // ---- M1: a falha entre o pedido de venda e o espelho importado; a releitura (cancelado) adota o pedido de venda e o cancela (MKT-00k1 CA 3).
 
     [Fact]
-    public async Task Pedido_de_venda_orfao_e_adotado_pela_chave_e_o_cancelamento_abre_a_pendencia()
+    public async Task Pedido_de_venda_orfao_e_adotado_pela_chave_e_o_cancelamento_do_canal_o_cancela()
     {
         var (account, seller, script, listing, _) = await LinkedAsync();
         var id = ChannelOrderHarness.Number();
@@ -140,14 +140,16 @@ public class ChannelOrderReviewTests(TenancyFixture tenancy) : IClassFixture<Ten
 
         var mirror = (await _h.MirrorAsync(A, account, id))!;
         (mirror.ImportState, mirror.SalesOrderId).Should().Be((ChannelOrderImportState.Imported, (Guid?)orphan.Id), "o pedido de venda que já existia é adotado");
-        mirror.Pendings.Should().ContainSingle(p => p.Kind == ChannelOrderPendingKinds.CancelledInChannel && p.ResolvedAt == null);
+        mirror.OpenPendingKinds().Should().BeEmpty();
+        (await _h.SalesOrderAsync(A, Key(seller, id)))!.Status.Should().Be(SalesOrderStatus.Cancelled);
         (await _h.WithDbAsync(A, db => db.SalesOrders.CountAsync(o => o.ExternalId == orphan.ExternalId))).Should().Be(1);
     }
 
-    // ---- M2: aberto (não pago) cancelado no canal depois de importado: pendência e alerta, sem cancelar sozinho (a reserva segue até a pessoa cancelar).
+    // ---- M2 revisto pela MKT-00k1 CA 3: aberto (não pago) cancelado no canal depois de importado: o pedido de venda é cancelado sozinho e a reserva liberada,
+    // uma vez só (a segunda releitura não repete nada).
 
     [Fact]
-    public async Task Importado_aberto_cancelado_no_canal_abre_pendencia_e_alerta_sem_cancelar_sozinho()
+    public async Task Importado_aberto_cancelado_no_canal_cancela_o_pedido_de_venda_e_libera_a_reserva()
     {
         var (account, seller, script, listing, product) = await LinkedAsync();
         var item = await _h.WithDbAsync(A, db => db.Products.Where(p => p.Id == product).Select(p => p.ItemId).SingleAsync());
@@ -163,16 +165,11 @@ public class ChannelOrderReviewTests(TenancyFixture tenancy) : IClassFixture<Ten
 
         var mirror = (await _h.MirrorAsync(A, account, id))!;
         mirror.ImportState.Should().Be(ChannelOrderImportState.Imported);
-        mirror.Pendings.Should().ContainSingle(p => p.Kind == ChannelOrderPendingKinds.CancelledInChannel && p.ResolvedAt == null && p.Detail!.Contains("liberar a reserva"));
-        (await _h.WithDbAsync(A, db => db.HealthEvents.AsNoTracking().CountAsync(e => e.AccountId == account && e.Kind == HealthKinds.OrderCancelledInChannel && e.Reference == id)))
-            .Should().Be(1);
-        (await _h.SalesOrderAsync(A, Key(seller, id)))!.Status.Should().Be(SalesOrderStatus.Open, "efeito de estoque exige confirmação: o sistema não cancela sozinho");
-        (await _h.ReservedAsync(A, item, location)).Should().Be(reserved);
-
-        var (_, owner) = await _h.OwnerAsync(A);
-        var list = await ChannelOrderHarness.JsonAsync(await owner.GetAsync($"/api/v1/marketplaces/orders?accountId={account}"));
-        var row = list.GetProperty("items").EnumerateArray().Single(o => o.GetProperty("externalId").GetString() == id);
-        row.GetProperty("pendingKinds").EnumerateArray().Select(k => k.GetString()).Should().Contain(ChannelOrderPendingKinds.CancelledInChannel);
+        mirror.OpenPendingKinds().Should().BeEmpty();
+        var sales = (await _h.SalesOrderAsync(A, Key(seller, id)))!;
+        sales.Status.Should().Be(SalesOrderStatus.Cancelled, "MKT-00k1 CA 3: o canal é a verdade do cancelamento");
+        (await _h.ReservedAsync(A, item, location)).Should().Be(reserved - 3m, "a reserva do pedido é liberada");
+        (await _h.WithDbAsync(A, db => db.SalesOrderTransitions.AsNoTracking().CountAsync(e => e.OrderId == sales.Id && e.Action == "cancel_source"))).Should().Be(1, "a segunda releitura não repete");
     }
 
     // ---- M3: religar a chave não esconde os pedidos que já estavam no espelho.

@@ -27,11 +27,20 @@ public enum ChannelOrderFulfillment
 }
 
 /// <summary>Situação de cada pedido do carrinho no canal (revisão A1): o cancelado ou devolvido sai das linhas e dos valores; entra no hash.</summary>
-public sealed record ChannelCartMemberState(string ExternalId, ChannelOrderStatus Status);
+public sealed record ChannelCartMemberState(string ExternalId, ChannelOrderStatus Status, decimal? Total = null);
+
+/// <summary>Quem cancelou o pedido no canal (MKT-00k1 CA 10): o comprador, o vendedor ou o próprio canal. Texto curto na coluna <c>cancel_origin</c>.</summary>
+public enum ChannelCancelOrigin
+{
+    Buyer,
+    Seller,
+    Channel,
+}
 
 /// <summary>
 /// Situação da importação (MKT-00j1 CA 14 e 20, A-6: nenhum pedido some). <c>Imported</c> virou pedido de venda; <c>MirrorOnly</c> ficou só no espelho com uma
 /// pendência que diz o motivo; <c>BeforeImport</c> foi criado no canal antes de ligar "Importar pedidos" (somente leitura); <c>Failed</c> esgotou as tentativas.
+/// MKT-00k1 CA 2: <c>Cancelled</c> foi cancelado no canal antes de virar pedido de venda (a reserva do espelho saiu e as pendências fecharam); estado final.
 /// </summary>
 public enum ChannelOrderImportState
 {
@@ -40,6 +49,7 @@ public enum ChannelOrderImportState
     MirrorOnly,
     BeforeImport,
     Failed,
+    Cancelled,
 }
 
 /// <summary>Linha do pedido como o canal a informou, já saneada (S-11): ids de formato conhecido, texto limpo, valores não negativos.</summary>
@@ -87,7 +97,9 @@ public sealed record ChannelOrderSnapshot(
     IReadOnlyList<ChannelOrderLineSnapshot> Lines,
     decimal OrderDiscount = 0m,
     ChannelBuyerSnapshot? Buyer = null,
-    IReadOnlyList<ChannelCartMemberState>? MemberStates = null)
+    IReadOnlyList<ChannelCartMemberState>? MemberStates = null,
+    ChannelCancelOrigin? CancelOrigin = null,
+    DateTimeOffset? CancelledAt = null)
 {
     public bool IsPaid => Status is not (ChannelOrderStatus.PendingPayment or ChannelOrderStatus.Cancelled);
 
@@ -118,6 +130,13 @@ public sealed record ChannelOrderSnapshot(
         Add(ShipmentMode);
         Add(ShipmentStatus);
         Add(OrderDiscount);
+        // MKT-00k1: quem cancelou e quando entram só quando o canal informa (o hash dos pedidos de antes não muda).
+        if (CancelOrigin is not null || CancelledAt is not null)
+        {
+            Add(CancelOrigin);
+            Add(CancelledAt?.ToUnixTimeMilliseconds());
+        }
+
         // Revisão B2: só a presença do documento (o valor é dado pessoal e não entra no hash).
         Add(Buyer?.Document is not null);
         // Revisão A1: a situação de cada pedido do carrinho (o cancelamento de um membro muda o hash).
@@ -318,6 +337,19 @@ public sealed class ChannelOrder : Entity, IAuditable, IConcurrencyVersioned
 
     public DateTimeOffset? ImportedAt { get; private set; }
 
+    /// <summary>MKT-00k1 CA 10: quando o canal cancelou (o que o canal informa; sem isso, a primeira reconsulta que viu o cancelamento).</summary>
+    public DateTimeOffset? CancelledAt { get; private set; }
+
+    /// <summary>MKT-00k1 CA 10: quem cancelou no canal (comprador, vendedor ou canal); nulo quando o canal não diz.</summary>
+    public ChannelCancelOrigin? CancelOrigin { get; private set; }
+
+    /// <summary>MKT-00k1 CA 2: cancelado no canal antes de virar pedido de venda. Estado final; as pendências fecham e a reserva do espelho sai (quem chama libera).</summary>
+    public void MarkCancelledBeforeImport(DateTimeOffset at)
+    {
+        ImportState = ChannelOrderImportState.Cancelled;
+        ResolvePendings(_ => false, at);
+    }
+
     public uint Version { get; set; }
 
     public List<ChannelOrderLine> Lines { get; private set; } = [];
@@ -445,7 +477,8 @@ public sealed class ChannelOrder : Entity, IAuditable, IConcurrencyVersioned
     public bool IsPaid => Status is not (ChannelOrderStatus.PendingPayment or ChannelOrderStatus.Cancelled);
 
     /// <summary>Estado final: a reconsulta com o mesmo hash não faz nada.</summary>
-    public bool IsSettled => ImportState is ChannelOrderImportState.Imported or ChannelOrderImportState.MirrorOnly or ChannelOrderImportState.BeforeImport;
+    public bool IsSettled => ImportState is ChannelOrderImportState.Imported or ChannelOrderImportState.MirrorOnly or ChannelOrderImportState.BeforeImport
+        or ChannelOrderImportState.Cancelled;
 
     public static ChannelOrder Create(Guid accountId, string channel, ChannelOrderSnapshot snapshot, DateTimeOffset now)
     {
@@ -506,6 +539,12 @@ public sealed class ChannelOrder : Entity, IAuditable, IConcurrencyVersioned
         PaidAt = snapshot.PaidAt;
         ShipBy = snapshot.ShipBy;
         CartId = snapshot.CartId;
+        if (snapshot.Status == ChannelOrderStatus.Cancelled)
+        {
+            CancelOrigin = snapshot.CancelOrigin ?? CancelOrigin;
+            CancelledAt ??= snapshot.CancelledAt is { } at && at <= now ? at : now;
+        }
+
         RawHash = snapshot.Hash();
         LastFetchedAt = now;
 
@@ -955,11 +994,30 @@ public static class ChannelOrderPendingKinds
     /// <summary>MKT-00l CA 13: pedido cancelado com o título já baixado; o título fica como está e o repasse resolve com a linha de estorno (MKT-00m1).</summary>
     public const string CancelledAfterSettlement = "CancelledAfterSettlement";
 
+    /// <summary>
+    /// MKT-00k1 CA 7 e 8: o canal cancelou um pedido com nota autorizada. Nada muda sozinho: a tarefa "Cancelar ou devolver a nota" é de quem tem
+    /// <c>fiscal.approve</c> (ver e concluir) e mostra até quando dá para cancelar (o prazo é do Fiscal).
+    /// </summary>
+    public const string CancelOrReturnInvoice = "CancelOrReturnInvoice";
+
+    /// <summary>MKT-00k1 CA 11: o canal cancelou ou reembolsou só uma parte (um item ou um pedido do carrinho); o pedido de venda não é editado.</summary>
+    public const string PartialCancellation = "PartialCancellation";
+
+    /// <summary>
+    /// MKT-00k1 CA 12: o pedido de venda do canal foi cancelado no ERP e o canal ainda não mostra o cancelamento. Saída "Cancelar no {canal} (abre em outra aba)" e
+    /// "Já fiz"; a reconsulta fecha (o canal mostra o cancelamento) ou reabre. O ERP não cancela venda no canal.
+    /// </summary>
+    public const string CancelInChannel = "CancelInChannel";
+
     private static readonly HashSet<string> Known = new(StringComparer.Ordinal)
     {
         AwaitingLink, Cart, ChannelFulfillment, SoldWithoutStock, SoldBelowMinimum, CancelledInChannel, ExternalKeyTooLong, InputRejected, SalesRejected, SalesDiverged,
-        BuyerDataMissing, CartChanged, FeesChangedAfterSettlement, CancelledAfterSettlement, MixedFulfillment, GenericLine,
+        BuyerDataMissing, CartChanged, FeesChangedAfterSettlement, CancelledAfterSettlement, MixedFulfillment, GenericLine, CancelOrReturnInvoice, PartialCancellation,
+        CancelInChannel,
     };
+
+    /// <summary>MKT-00k1: tarefas que só quem tem <c>fiscal.approve</c> vê e conclui (revisão §7).</summary>
+    public static readonly IReadOnlySet<string> FiscalOnly = new HashSet<string>(StringComparer.Ordinal) { CancelOrReturnInvoice };
 
     /// <summary>Pendências que seguram o pedido no espelho (a rota as reavalia a cada reconsulta). Carrinho e centro do canal saíram na MKT-00j2.</summary>
     public static readonly IReadOnlySet<string> MirrorOnly = new HashSet<string>(StringComparer.Ordinal)
@@ -973,11 +1031,14 @@ public static class ChannelOrderPendingKinds
     /// </summary>
     public static readonly IReadOnlySet<string> Informative = new HashSet<string>(StringComparer.Ordinal) { SoldBelowMinimum };
 
-    /// <summary>Revisão M3: fecham quando o pedido de venda é cancelado (a varredura confere).</summary>
-    public static readonly IReadOnlySet<string> ClosedBySalesCancel = new HashSet<string>(StringComparer.Ordinal) { CartChanged, SalesDiverged, CancelledInChannel };
+    /// <summary>Revisão M3: fecham quando o pedido de venda é cancelado (a varredura confere; desde a MKT-00k1, também o consumidor de <c>OrderCancelled</c>).</summary>
+    public static readonly IReadOnlySet<string> ClosedBySalesCancel = new HashSet<string>(StringComparer.Ordinal)
+    {
+        CartChanged, SalesDiverged, CancelledInChannel, PartialCancellation, CancelOrReturnInvoice, SoldWithoutStock, GenericLine, BuyerDataMissing,
+    };
 
     /// <summary>Pendências com saída no painel do canal ("… no {canal} (abre em outra aba)" e "Já fiz", CA 13).</summary>
-    public static readonly IReadOnlySet<string> ChannelExit = new HashSet<string>(StringComparer.Ordinal) { SoldWithoutStock };
+    public static readonly IReadOnlySet<string> ChannelExit = new HashSet<string>(StringComparer.Ordinal) { SoldWithoutStock, CancelInChannel };
 
     public static bool IsKnown(string? kind) => kind is not null && Known.Contains(kind);
 
@@ -1000,6 +1061,9 @@ public static class ChannelOrderPendingKinds
         CancelledAfterSettlement => "cancelado com o título já baixado: o repasse resolve",
         MixedFulfillment => "carrinho com envio misto",
         GenericLine => "linha com produto genérico",
+        CancelOrReturnInvoice => "cancelar ou devolver a nota",
+        PartialCancellation => "cancelamento parcial no canal",
+        CancelInChannel => "cancelar no canal",
         _ => "pendência",
     };
 

@@ -128,6 +128,9 @@ public static class HealthKinds
     /// <summary>Os membros do carrinho mudaram depois do pedido de venda (MKT-00j2 CA 15). Referência: o carrinho no canal.</summary>
     public const string CartChanged = "cart_changed";
 
+    /// <summary>MKT-00k1 CA 20: ocorrência do pedido descartada no saneamento (tipo desconhecido, valor negativo, id fora do formato). Referência: o pedido.</summary>
+    public const string IncidentRejected = "incident_rejected";
+
     /// <summary>Tipos que não podem esperar a pessoa abrir o sistema: além do sino, saem por e-mail agrupado (MKT-00d2).</summary>
     public static readonly IReadOnlyList<string> Urgent = [SoldWithoutStock, ShippingDeadline];
 

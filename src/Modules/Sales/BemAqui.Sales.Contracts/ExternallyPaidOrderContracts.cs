@@ -150,4 +150,34 @@ public interface IExternallyPaidOrders
     /// </summary>
     Task<Result<ExternallyPaidStockCheck>> CompleteReservationAsync(SalesOrderOrigin origin, string externalKey, string externalSource, Guid? externalAccountRef,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// MKT-00k1 (A-5): a fonte cancelou o pedido lá. Caminho próprio, de sistema, que <b>não</b> reaproveita a rota de cancelamento de pessoa e só vale para pedido
+    /// pago fora (pela fonte e pela conta, como no <see cref="UpdateDeliveryAsync"/>): sem <c>sales.approve</c> e sem "Já devolvi o valor ao cliente" (o reembolso é
+    /// de lá). Sem nota ativa, cancela em qualquer estado até a entrega: libera a reserva e, pago em diante, estorna a venda pelo caminho de hoje (a baixa de
+    /// estoque volta pelo <c>SaleCancelled</c>; venda sem movimento não mexe no estoque), sem nenhum lançamento de dinheiro. Com nota autorizada ou em
+    /// processamento, <b>nada muda</b> e volta <see cref="ExternallyPaidCancelOutcome.NeedsInvoiceAction"/>: a nota é da pessoa, no Fiscal. Já cancelado: devolve
+    /// <see cref="ExternallyPaidCancelOutcome.Cancelled"/> com <see cref="ExternallyPaidCancelResult.AlreadyCancelled"/> (idempotente). Corrida com outra escrita:
+    /// a trava do pedido decide; a perdedora relê e decide de novo uma vez. Pedido de outra fonte, de outra conta ou inexistente: <c>NotFound</c>.
+    /// </summary>
+    Task<Result<ExternallyPaidCancelResult>> CancelFromSourceAsync(Guid orderId, ExternallyPaidCancel cancel, CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// Cancelamento vindo da fonte (MKT-00k1): <see cref="Reason"/> é o motivo gravado no pedido (3 a 200 caracteres, sem dado pessoal), <see cref="TimelineText"/> o
+/// texto da linha do tempo ("Cancelado pelo comprador no canal") e <see cref="ActorLabel"/> o autor ("Integração {canal} (conta {apelido})").
+/// </summary>
+public sealed record ExternallyPaidCancel(string ExternalSource, Guid? ExternalAccountRef, string Reason, string TimelineText, string ActorLabel);
+
+/// <summary>O que o cancelamento vindo da fonte fez: cancelou (ou já estava cancelado) ou parou na nota, que é da pessoa.</summary>
+public enum ExternallyPaidCancelOutcome
+{
+    Cancelled,
+    NeedsInvoiceAction,
+}
+
+/// <summary>
+/// Resultado do <see cref="IExternallyPaidOrders.CancelFromSourceAsync"/>. <see cref="InvoiceProcessing"/>: a nota está em processamento (ou contingência) na
+/// SEFAZ; quem chama reconsulta depois. <see cref="InvoiceId"/> é a nota que segurou o cancelamento (só o id; o resto se lê no Fiscal).
+/// </summary>
+public sealed record ExternallyPaidCancelResult(ExternallyPaidCancelOutcome Outcome, bool AlreadyCancelled, bool InvoiceProcessing, Guid? InvoiceId, SalesOrderStatus Status);

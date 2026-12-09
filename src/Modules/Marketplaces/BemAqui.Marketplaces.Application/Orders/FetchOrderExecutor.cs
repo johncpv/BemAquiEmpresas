@@ -11,7 +11,9 @@ namespace BemAqui.Marketplaces.Application.Orders;
 /// importação. Nada do corpo do aviso é usado. Com "Importar pedidos" desligada, nada é relido (CA 3). Pedido de outro vendedor vale como "não existe": nada é
 /// gravado e o recurso fica lembrado como negado. A resposta do canal é entrada não confiável: o saneamento recusa o pedido inteiro com registro (CA 19).
 /// </summary>
-public sealed class FetchOrderExecutor(ChannelOrderImporter importer, IMarketplacesDb db, IChannelHealth health, IServiceProvider services) : ISyncExecutor
+public sealed class FetchOrderExecutor(
+    ChannelOrderImporter importer, ChannelOrderCancellation cancellation, ChannelIncidentRecorder incidents, IMarketplacesDb db, IChannelHealth health, IServiceProvider services)
+    : ISyncExecutor
 {
     public string Kind => OrderSyncKinds.Fetch;
 
@@ -64,6 +66,8 @@ public sealed class FetchOrderExecutor(ChannelOrderImporter importer, IMarketpla
             return SyncExecution.Ok;
         }
 
+        // MKT-00k1: as ocorrências de cada pedido lido (no carrinho, de todos os membros) e o que um membro cancelado valia.
+        var incidentData = new List<ChannelIncidentData>(data.Incidents ?? []);
         if (snapshot!.CartId is { } cartId)
         {
             // MKT-00j2 CA 14 (A-10): o carrinho inteiro é lido e vira um espelho só, com a chave do carrinho. Membro que falha faz a execução tentar de novo; membro
@@ -99,6 +103,7 @@ public sealed class FetchOrderExecutor(ChannelOrderImporter importer, IMarketpla
                 if (clean!.CartId == cartId)
                 {
                     members.Add(clean);
+                    incidentData.AddRange(member.Value.Incidents ?? []);
                 }
             }
 
@@ -117,6 +122,10 @@ public sealed class FetchOrderExecutor(ChannelOrderImporter importer, IMarketpla
         var mirrorKey = snapshot.ExternalId;
         var before = await FeesTriggerAsync(account.Id, mirrorKey, cancellationToken);
         await importer.ImportAsync(account, snapshot, cancellationToken);
+
+        // MKT-00k1: o cancelamento só vale depois desta reconsulta, com a credencial da conta dona (nunca pelo corpo do aviso, CA 20); as ocorrências entram depois.
+        await cancellation.ApplyAsync(account, mirrorKey, cancellationToken);
+        await incidents.RecordAsync(account, mirrorKey, incidentData, cancellationToken);
         var after = await FeesTriggerAsync(account.Id, mirrorKey, cancellationToken);
         if (after is { ImportState: ChannelOrderImportState.Imported } && after != before)
         {
@@ -182,7 +191,9 @@ public sealed class FetchOrderExecutor(ChannelOrderImporter importer, IMarketpla
         data.ShipmentMode,
         data.ShipmentStatus,
         data.Buyer is null ? null : new ChannelBuyerSnapshot(data.Buyer.Name, data.Buyer.Document, data.Buyer.Address?.Zip, data.Buyer.Address?.Street, data.Buyer.Address?.Number,
-            data.Buyer.Address?.Complement, data.Buyer.Address?.District, data.Buyer.Address?.City, data.Buyer.Address?.State, data.Buyer.Address?.IbgeCode));
+            data.Buyer.Address?.Complement, data.Buyer.Address?.District, data.Buyer.Address?.City, data.Buyer.Address?.State, data.Buyer.Address?.IbgeCode),
+        data.CancelOrigin,
+        data.CancelledAt);
 }
 
 /// <summary>Textos da importação de pedidos (os mesmos da tela e do alerta).</summary>

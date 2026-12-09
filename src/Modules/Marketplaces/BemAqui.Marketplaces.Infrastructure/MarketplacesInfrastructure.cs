@@ -139,6 +139,12 @@ public static class MarketplacesInfrastructure
         services.AddAuditableEntity<ChannelOrderSettings>("marketplaces");
         // Revisão M3: a pendência guarda quem viu, quem fez e quando reabriu; a auditoria tem o antes e depois.
         services.AddAuditableEntity<ChannelOrderPending>("marketplaces");
+        // MKT-00k1: cancelamento vindo do canal e as ocorrências (reclamação, devolução, mediação, estorno e cancelamento parcial).
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelOrderCancellation>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelIncidentRecorder>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelIncidentService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, BemAqui.Marketplaces.Application.Orders.MarketplacesAgendaSource>());
+        services.AddAuditableEntity<ChannelOrderIncident>("marketplaces");
 
         // MKT-00g1: estoque publicado (cálculo, chaves e prévia). Nada aqui chama o canal: o envio é da MKT-00g2.
         if (configuration is not null)

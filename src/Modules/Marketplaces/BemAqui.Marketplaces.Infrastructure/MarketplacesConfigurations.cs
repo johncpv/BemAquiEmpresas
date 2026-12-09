@@ -310,6 +310,9 @@ internal sealed class ChannelOrderConfiguration : IEntityTypeConfiguration<Chann
         // MKT-00n CA 13: o imposto da nota copiado do evento do Fiscal (colunas anuláveis).
         b.Property(e => e.TaxAmount).HasPrecision(18, 2);
         b.Property(e => e.TaxSource).HasConversion<string>().HasMaxLength(16);
+        // MKT-00k1 CA 10: quando e quem cancelou no canal (colunas anuláveis).
+        b.Property(e => e.CancelOrigin).HasConversion<string>().HasMaxLength(16);
+        b.HasMany<ChannelOrderIncident>().WithOne().HasForeignKey(i => i.ChannelOrderId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => e.SaleId).HasFilter("sale_id IS NOT NULL").HasDatabaseName("ix_channel_orders_sale");
         b.HasIndex(e => new { e.AccountId, e.ExternalId }).IsUnique().HasDatabaseName(ChannelOrder.ExternalIndex);
         b.HasIndex(e => new { e.AccountId, e.ImportState, e.OrderedAt }).HasDatabaseName("ix_channel_orders_account_state");
@@ -336,6 +339,32 @@ internal sealed class ChannelOrderLineConfiguration : IEntityTypeConfiguration<C
         b.Property(e => e.ListPrice).HasPrecision(18, 2);
         b.Property(e => e.MinimumPrice).HasPrecision(18, 2);
         b.HasIndex(e => new { e.ChannelOrderId, e.LineNumber }).IsUnique().HasDatabaseName("ux_channel_order_lines_number");
+    }
+}
+
+/// <summary>
+/// <c>marketplaces.channel_order_incidents</c> (MKT-00k1, modelo 02 §2.4): única por (pedido, tipo, id no canal); motivo e resultado em código; nunca o texto do
+/// comprador. A conta vai junto para o filtro por conta (IDOR) sem passar pelo pedido.
+/// </summary>
+internal sealed class ChannelOrderIncidentConfiguration : IEntityTypeConfiguration<ChannelOrderIncident>
+{
+    public void Configure(EntityTypeBuilder<ChannelOrderIncident> b)
+    {
+        b.ToTable("channel_order_incidents", MarketplacesSchema.Name);
+        b.Property(e => e.Id).ValueGeneratedNever();
+        b.Property(e => e.Kind).HasMaxLength(ChannelIncidentKinds.KindMax);
+        b.Property(e => e.ExternalId).HasMaxLength(ChannelValues.ExternalIdMax);
+        b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Outcome).HasMaxLength(ChannelIncidentInput.OutcomeMax);
+        b.Property(e => e.ReasonCode).HasMaxLength(ChannelIncidentInput.CodeMax);
+        b.Property(e => e.Amount).HasPrecision(18, 2);
+        b.Property(e => e.TaskKind).HasColumnName("task").HasConversion<string>().HasMaxLength(24);
+        b.Property(e => e.Version).IsRowVersion();
+        b.Ignore(e => e.AwaitingYou);
+        b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.ChannelOrderId, e.Kind, e.ExternalId }).IsUnique().HasDatabaseName(ChannelOrderIncident.UniqueIndex);
+        b.HasIndex(e => new { e.AccountId, e.Status }).HasDatabaseName("ix_channel_order_incidents_account_status");
+        b.HasIndex(e => e.RespondBy).HasFilter("status = 'Open' AND respond_by IS NOT NULL").HasDatabaseName("ix_channel_order_incidents_respond_by");
     }
 }
 
