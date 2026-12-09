@@ -49,6 +49,7 @@
   --chart-4: #d55181;
   --chart-5: #008300;
   --chart-6: #0e8fb8;
+  --brand: #cd511b; /* laranja da marca bemaqui prumo, igual nos dois temas (arco da tela de entrada) */
   --glow: #cd511b;
   /* Destaques "vivos" (painel do proprietário, entrada e TV): cores do fundo animado e do vidro por cima dele. */
   --aura-1: #f4f1ee;
