@@ -113,10 +113,19 @@ public sealed class PriceSendSupport(IMarketplacesDb db, IChannelHealth health, 
     }
 
     /// <summary>Desligar "Enviar preço" apaga as aprovações de preço da conta (revisão B3): ligar de novo pede nova conferência.</summary>
-    public Task ForgetApprovalsAsync(Guid accountId, CancellationToken cancellationToken = default) =>
-        StatesOf(accountId).Where(s => s.PriceApprovedAt != null).ExecuteUpdateAsync(u => u
-            .SetProperty(s => s.PriceApprovedAt, (DateTimeOffset?)null).SetProperty(s => s.PriceApprovedBy, (Guid?)null)
-            .SetProperty(s => s.PriceApprovedTarget, (decimal?)null), cancellationToken);
+    public async Task ForgetApprovalsAsync(Guid accountId, CancellationToken cancellationToken = default)
+    {
+        var approved = await StatesOf(accountId).Where(s => s.PriceApprovedAt != null).ToListAsync(cancellationToken);
+        foreach (var state in approved)
+        {
+            state.PriceForgetApproval();
+        }
+
+        if (approved.Count > 0)
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+    }
 
     /// <summary>
     /// O preço que está no canal ficou abaixo do mínimo (revisão M4), com a chave ligada ou desligada: o menor entre o publicado e o lido, contra o mínimo vezes as

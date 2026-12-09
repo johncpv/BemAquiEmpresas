@@ -155,7 +155,7 @@ public class PublishedPriceReviewTests(TenancyFixture tenancy) : IClassFixture<T
         var (conflict, _) = await ProductAsync();
         var list = await _h.PriceListAsync(A, new Dictionary<Guid, decimal> { [unread] = 50m, [conflict] = 120m });
         var (account, script) = await _h.AccountAsync(A, list);
-        var (_, unreadLink, _) = await _h.LinkAsync(A, account, script, unread, channelPrice: 10.123m);
+        var (_, unreadLink, _) = await _h.LinkAsync(A, account, script, unread, channelPrice: 20_000_000m);
         var (_, conflictLink, conflictExternal) = await _h.LinkAsync(A, account, script, conflict);
         script.PriceFail = id => id == conflictExternal ? ConnectorError.Conflict("version_mismatch") : null;
 
