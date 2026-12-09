@@ -55,6 +55,9 @@ public sealed class OrdersSweepJob(ITenantDirectory directory, ITenantScopeFacto
         var followUp = services.GetRequiredService<ChannelOrderFollowUp>();
         await followUp.DeadlinesAsync(cancellationToken);
         await followUp.RecheckStockAsync(cancellationToken: cancellationToken);
+        // Revisão M3 e M4: pendências que o cancelamento do pedido de venda resolve e reserva do espelho presa.
+        await followUp.SettleCancelledSalesAsync(cancellationToken);
+        await followUp.ReleaseStrandedAsync(cancellationToken);
     }
 }
 

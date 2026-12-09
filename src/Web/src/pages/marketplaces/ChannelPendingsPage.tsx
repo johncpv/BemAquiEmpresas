@@ -22,6 +22,7 @@ import { OrderLinkPanel } from './OrderLinkPanel'
 import {
   actionLabel, AWAITING_CHANNEL, EMPTY_PENDINGS, EMPTY_PENDINGS_ACTION, GENERIC_CONFIRM, PAGE_SIZE, PENDING_DICAS, PENDINGS_DESCRIPTION, PENDINGS_ERROR, PENDINGS_TITLE,
   pendingTone, RESOLVED, shipByText,
+  moreText,
 } from './pendings'
 
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-60'
@@ -81,7 +82,7 @@ export function ChannelPendingsPage() {
       ) : null}
       {query.data && query.data.items.length > 0 ? (
         <>
-          <p className="mb-2 text-sm text-muted-foreground tabular-nums">{query.data.total} {query.data.total === 1 ? 'pendência' : 'pendências'}</p>
+          <p className="mb-2 text-sm text-muted-foreground tabular-nums">{query.data.total} {query.data.total === 1 ? 'pendência' : 'pendências'}{query.data.more > 0 ? `, ${moreText(query.data.more)}` : ''}</p>
           {mobile
             ? <ul className="space-y-2" aria-label={PENDINGS_TITLE}>{query.data.items.map((p) => <PendingCard key={p.id} pending={p} onDone={refresh} />)}</ul>
             : <PendingsTable items={query.data.items} onDone={refresh} />}
@@ -205,7 +206,9 @@ export function PendingActions({ pending, onDone }: { pending: ChannelPendingIte
                 trigger={<button type="button" className={cls}>{label}</button>} />
             ) : null
           case 'adjust_stock':
-            return <Link key={action} to={'/app/estoque/saldos' as never} search={{ q: shortage?.description, local: pending.stockLocationId ?? undefined } as never} className={cls}>{label}</Link>
+            return <Link key={action} to={'/app/estoque/saldos' as never} search={{ q: shortage?.description ?? pending.detail ?? undefined, local: pending.stockLocationId ?? undefined } as never} className={cls}>{label}</Link>
+          case 'new_sales_order':
+            return <Link key={action} to={'/app/loja/pedidos/novo' as never} className={cls}>{label}</Link>
           case 'buy':
             return <Link key={action} to={'/app/compras/solicitacoes/nova' as never} className={cls}>{label}</Link>
           case 'reserve_other':

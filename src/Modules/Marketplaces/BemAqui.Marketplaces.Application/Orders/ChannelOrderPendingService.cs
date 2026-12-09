@@ -30,7 +30,10 @@ public sealed record ChannelPendingKindCount(string Kind, int Count);
 /// <summary>Contador do cabeçalho do módulo (CA 20): total aberto, quantos críticos e por tipo.</summary>
 public sealed record ChannelPendingSummary(int Total, int Critical, IReadOnlyList<ChannelPendingKindCount> ByKind);
 
-public sealed record ChannelPendingFilter(Guid? AccountId = null, string? Kind = null, Guid? ChannelOrderId = null);
+public sealed record ChannelPendingFilter(Guid? AccountId = null, string? Kind = null, Guid? ChannelOrderId = null, string? Channel = null);
+
+/// <summary>A página de pendências e quantas ficaram de fora do teto da fila (revisão B3: "e mais N").</summary>
+public sealed record ChannelPendingPage(PagedList<ChannelPendingItem> Page, int More);
 
 /// <summary>"Vincular agora" a partir do pedido (CA 8): a linha é a do anúncio (e da variação) do pedido.</summary>
 public sealed record ChannelOrderLinkInput(string ListingExternalId, string? VariationExternalId, Guid ProductId, string? UnitsPerSale);
@@ -59,20 +62,23 @@ public sealed class ChannelOrderPendingService(
     ISellableProducts products,
     IItems items,
     ICurrentUser currentUser,
+    BemAqui.BuildingBlocks.Authorization.IPermissionChecker permissions,
     TimeProvider clock)
 {
     public const string GenericOffCode = "generic_product_off";
-    public const string GenericConfirmText = "O pedido entra agora com o produto genérico. O estoque do produto real não será baixado.";
+    public const string GenericConfirmText =
+        "O pedido entra agora com o produto genérico. O estoque do produto real não será baixado e a nota fiscal do pedido só poderá ser emitida depois de trocar o produto genérico pelo real.";
     private const int MaxOpen = 1000;
 
-    public async Task<PagedList<ChannelPendingItem>> ListAsync(ChannelPendingFilter filter, PageRequest page, CancellationToken cancellationToken = default)
+    public async Task<ChannelPendingPage> ListAsync(ChannelPendingFilter filter, PageRequest page, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(filter);
         ArgumentNullException.ThrowIfNull(page);
         var request = page.Normalize();
         var all = await OpenAsync(filter, cancellationToken);
         var items = all.Skip(request.Skip).Take(request.PageSize).ToList();
-        return new PagedList<ChannelPendingItem>(items, request.Page, request.PageSize, all.Count);
+        var more = all.Count < MaxOpen ? 0 : Math.Max(0, await Query(filter).CountAsync(cancellationToken) - all.Count);
+        return new ChannelPendingPage(new PagedList<ChannelPendingItem>(items, request.Page, request.PageSize, all.Count), more);
     }
 
     public async Task<ChannelPendingSummary> SummaryAsync(CancellationToken cancellationToken = default)
@@ -279,6 +285,12 @@ public sealed class ChannelOrderPendingService(
             return blocked;
         }
 
+        // Revisão M6: o dado vai ao cadastro de terceiros; quem completa precisa também poder editar terceiros.
+        if (!await permissions.HasPermissionAsync("parties", "edit", cancellationToken))
+        {
+            return Error.Forbidden(Error.Codes.Forbidden, "Você precisa da permissão de editar terceiros para completar o cadastro do comprador.");
+        }
+
         var pending = order.Pendings.FirstOrDefault(p => p.Kind == ChannelOrderPendingKinds.BuyerDataMissing && p.ResolvedAt is null);
         if (pending is null || order.BuyerPartyId is not { } partyId || order.BuyerAnonymizedAt is not null)
         {
@@ -295,8 +307,21 @@ public sealed class ChannelOrderPendingService(
 
         var snapshot = ChannelOrderInput.Buyer(new ChannelBuyerSnapshot(input.Name, input.Document, input.Zip, input.Street, input.Number, input.Complement, input.District,
             input.City, input.State, input.IbgeCode));
-        order.SetBuyerFiscal(snapshot);
-        pending.Resolve(clock.GetUtcNow(), me);
+        var now = clock.GetUtcNow();
+        // Revisão M6: o mesmo comprador em outros pedidos: a pendência fecha em todos (o cadastro é um só).
+        var sameBuyer = await db.ChannelOrders.Include(o => o.Pendings)
+            .Where(o => o.BuyerPartyId == partyId && o.BuyerAnonymizedAt == null
+                && o.Pendings.Any(p => p.Kind == ChannelOrderPendingKinds.BuyerDataMissing && p.ResolvedAt == null))
+            .ToListAsync(cancellationToken);
+        foreach (var other in sameBuyer.Append(order).DistinctBy(o => o.Id))
+        {
+            other.SetBuyerFiscal(snapshot);
+            foreach (var open in other.Pendings.Where(p => p.Kind == ChannelOrderPendingKinds.BuyerDataMissing && p.ResolvedAt is null))
+            {
+                open.Resolve(now, me);
+            }
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         return new ChannelOrderActionResult(order.Id, false, 0);
     }
@@ -422,7 +447,19 @@ public sealed class ChannelOrderPendingService(
 
     private async Task<List<ChannelPendingItem>> OpenAsync(ChannelPendingFilter filter, CancellationToken cancellationToken)
     {
+        var pendings = await Query(filter).OrderBy(p => p.OpenedAt).ThenBy(p => p.Id).Take(MaxOpen).ToListAsync(cancellationToken);
+        var built = await BuildAsync(pendings, cancellationToken);
+        return [.. built.OrderByDescending(p => p.Critical).ThenBy(p => p.AwaitingChannel).ThenBy(p => p.ShipBy ?? DateTimeOffset.MaxValue).ThenBy(p => p.OpenedAt).ThenBy(p => p.Id)];
+    }
+
+    private IQueryable<ChannelOrderPending> Query(ChannelPendingFilter filter)
+    {
         var query = db.ChannelOrderPendings.AsNoTracking().Where(p => p.ResolvedAt == null);
+        if (filter.Channel is { Length: > 0 } channel)
+        {
+            query = query.Where(p => db.ChannelOrders.Any(o => o.Id == p.ChannelOrderId && o.Channel == channel));
+        }
+
         if (filter.Kind is { Length: > 0 } kind)
         {
             query = query.Where(p => p.Kind == kind);
@@ -438,9 +475,7 @@ public sealed class ChannelOrderPendingService(
             query = query.Where(p => db.ChannelOrders.Any(o => o.Id == p.ChannelOrderId && o.AccountId == accountId));
         }
 
-        var pendings = await query.OrderBy(p => p.OpenedAt).ThenBy(p => p.Id).Take(MaxOpen).ToListAsync(cancellationToken);
-        var built = await BuildAsync(pendings, cancellationToken);
-        return [.. built.OrderByDescending(p => p.Critical).ThenBy(p => p.AwaitingChannel).ThenBy(p => p.ShipBy ?? DateTimeOffset.MaxValue).ThenBy(p => p.OpenedAt).ThenBy(p => p.Id)];
+        return query;
     }
 
     private async Task<List<ChannelPendingItem>> BuildAsync(List<ChannelOrderPending> pendings, CancellationToken cancellationToken)
@@ -487,6 +522,8 @@ public sealed class ChannelOrderPendingService(
         ChannelOrderPendingKinds.SalesRejected => "Recusado pelo pedido de venda",
         ChannelOrderPendingKinds.InputRejected => "Recusado",
         ChannelOrderPendingKinds.ExternalKeyTooLong => "Número do pedido fora do padrão",
+        ChannelOrderPendingKinds.MixedFulfillment => "Carrinho com envio misto",
+        ChannelOrderPendingKinds.GenericLine => "Linha com produto genérico",
         ChannelOrderPendingKinds.FeesChangedAfterSettlement => "Tarifa mudou depois da baixa",
         ChannelOrderPendingKinds.CancelledAfterSettlement => "Cancelado com o título já baixado",
         _ => "Pendência",
@@ -499,8 +536,10 @@ public sealed class ChannelOrderPendingService(
         ChannelOrderPendingKinds.SoldWithoutStock => "Falta saldo para separar o pedido; entrando saldo, a reserva se completa sozinha.",
         ChannelOrderPendingKinds.SoldBelowMinimum => "A venda entrou abaixo do preço mínimo. Nada foi bloqueado.",
         ChannelOrderPendingKinds.BuyerDataMissing => "Sem documento, a nota do pedido não pode ser emitida.",
-        ChannelOrderPendingKinds.CartChanged => "O pedido de venda não foi editado: confira os pedidos do carrinho com o canal.",
-        ChannelOrderPendingKinds.SalesDiverged => "O pedido de venda não foi editado: confira as linhas com o canal.",
+        ChannelOrderPendingKinds.CartChanged => "O pedido de venda não foi editado: confira os pedidos do carrinho com o canal. A pendência fecha quando o pedido de venda for cancelado.",
+        ChannelOrderPendingKinds.SalesDiverged => "O pedido de venda não foi editado: confira as linhas com o canal. A pendência fecha quando o pedido de venda for cancelado.",
+        ChannelOrderPendingKinds.MixedFulfillment => "O pedido não entrou: parte sai do centro do canal (sem baixa) e parte do seu estoque. Lance à mão só o que sai do seu estoque.",
+        ChannelOrderPendingKinds.GenericLine => "O estoque do produto real não foi baixado e a nota fica bloqueada até trocar o produto genérico pelo real.",
         ChannelOrderPendingKinds.CancelledInChannel => "O pedido de venda continua aberto até você decidir.",
         ChannelOrderPendingKinds.FeesChangedAfterSettlement or ChannelOrderPendingKinds.CancelledAfterSettlement => "O título contra o canal já foi baixado: o repasse resolve a diferença.",
         _ => "O pedido ficou só no espelho, sem pedido de venda.",
@@ -512,7 +551,9 @@ public sealed class ChannelOrderPendingService(
         ChannelOrderPendingKinds.SoldWithoutStock => ["adjust_stock", "buy", "reserve_other", "cancel_in_channel", "done", "view_order"],
         ChannelOrderPendingKinds.SoldBelowMinimum => ["mark_seen", "price_table", "view_order"],
         ChannelOrderPendingKinds.BuyerDataMissing => ["complete_buyer", "view_order"],
-        ChannelOrderPendingKinds.CartChanged or ChannelOrderPendingKinds.SalesDiverged => ["mark_seen", "view_order"],
+        ChannelOrderPendingKinds.CartChanged or ChannelOrderPendingKinds.SalesDiverged => ["view_order"],
+        ChannelOrderPendingKinds.MixedFulfillment => ["new_sales_order", "view_order"],
+        ChannelOrderPendingKinds.GenericLine => ["adjust_stock", "view_order"],
         ChannelOrderPendingKinds.CancelledInChannel when hasSalesOrder => ["view_order"],
         ChannelOrderPendingKinds.FeesChangedAfterSettlement or ChannelOrderPendingKinds.CancelledAfterSettlement => ["view_order"],
         _ => ["retry"],

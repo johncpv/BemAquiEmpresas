@@ -128,6 +128,12 @@ public sealed class ChannelBuyers(IPartiesDb db, TimeProvider clock) : IChannelB
             return Error.NotFound(Error.Codes.NotFound, "Comprador não encontrado.");
         }
 
+        // Revisão M6: o cadastro que já tem documento não é sobrescrito (nem o criado pelo módulo).
+        if (party.Document is not null)
+        {
+            return Error.Conflict("buyer_has_document", "Este comprador já tem documento no cadastro. Confira o cadastro do terceiro.");
+        }
+
         var clean = Clean(fiscal);
         var fields = new Dictionary<string, string[]>(StringComparer.Ordinal);
         if (clean is null)

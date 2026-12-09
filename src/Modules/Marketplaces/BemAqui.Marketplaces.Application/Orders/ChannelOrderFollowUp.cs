@@ -16,8 +16,56 @@ namespace BemAqui.Marketplaces.Application.Orders;
 /// O que acompanha os pedidos do canal depois da importação (MKT-00j2): a reserva do "Vendido sem saldo" completada sozinha quando entra saldo (CA 11) e o prazo de
 /// despacho do pedido "Aguardando vínculo" (CA 10). Nada chama o canal. A varredura de 30 minutos chama os dois; o aviso de disponível do Estoque chama o primeiro.
 /// </summary>
-public sealed class ChannelOrderFollowUp(IMarketplacesDb db, IExternallyPaidOrders salesOrders, IChannelHealth health, TimeProvider clock)
+public sealed class ChannelOrderFollowUp(
+    IMarketplacesDb db, IExternallyPaidOrders salesOrders, IChannelHealth health, ChannelOrderImporter importer, ISalesOrderLookup salesLookup, TimeProvider clock)
 {
+    private const int PerRun = 200;
+
+    /// <summary>
+    /// Revisão M4: a reserva do espelho que ficou presa é liberada: o pedido não aguarda mais vínculo (ou não está mais só no espelho), a importação foi desligada
+    /// ou a conta saiu do ar. Com o módulo desligado a varredura não roda; a reserva vence sozinha (<see cref="ChannelOrderImporter.MirrorHold"/>).
+    /// </summary>
+    public async Task<int> ReleaseStrandedAsync(CancellationToken cancellationToken = default)
+    {
+        var ids = await db.ChannelOrders.AsNoTracking()
+            .Where(o => o.MirrorReservedAt != null && o.SalesOrderId == null
+                && (o.ImportState != ChannelOrderImportState.MirrorOnly
+                    || !o.Pendings.Any(p => p.Kind == ChannelOrderPendingKinds.AwaitingLink && p.ResolvedAt == null)
+                    || db.ChannelAccounts.Any(a => a.Id == o.AccountId && (!a.ImportOrdersEnabled || a.Status != ChannelAccountStatus.Connected))))
+            .OrderBy(o => o.MirrorReservedAt).Select(o => o.Id).Take(PerRun).ToListAsync(cancellationToken);
+        foreach (var id in ids)
+        {
+            var order = await db.ChannelOrders.FirstAsync(o => o.Id == id, cancellationToken);
+            await importer.ReleaseMirrorAsync(order, cancellationToken);
+        }
+
+        return ids.Count;
+    }
+
+    /// <summary>Revisão M3: "Carrinho mudou", "Diferente do pedido de venda" e "Cancelado no canal" fecham quando o pedido de venda foi cancelado.</summary>
+    public async Task<int> SettleCancelledSalesAsync(CancellationToken cancellationToken = default)
+    {
+        var kinds = ChannelOrderPendingKinds.ClosedBySalesCancel.ToArray();
+        var ids = await db.ChannelOrders.AsNoTracking()
+            .Where(o => o.SalesOrderId != null && o.Pendings.Any(p => p.ResolvedAt == null && kinds.Contains(p.Kind)))
+            .OrderBy(o => o.Id).Select(o => new { o.Id, SalesOrderId = o.SalesOrderId!.Value }).Take(PerRun).ToListAsync(cancellationToken);
+        var closed = 0;
+        foreach (var item in ids)
+        {
+            if ((await salesLookup.FindAsync(item.SalesOrderId, cancellationToken))?.Status != SalesOrderStatus.Cancelled)
+            {
+                continue;
+            }
+
+            var order = await db.ChannelOrders.Include(o => o.Pendings).FirstAsync(o => o.Id == item.Id, cancellationToken);
+            order.ResolvePendings(kind => !ChannelOrderPendingKinds.ClosedBySalesCancel.Contains(kind), clock.GetUtcNow());
+            await db.SaveChangesAsync(cancellationToken);
+            closed++;
+        }
+
+        return closed;
+    }
+
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
     private static readonly TimeZoneInfo SaoPaulo = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
 

@@ -249,6 +249,12 @@ public sealed class ChannelOrderImporter(
                 Open(order, ChannelOrderPendingKinds.SalesDiverged, "O pedido de venda já existia com outros valores: confira as linhas com o canal.", null, at);
             }
 
+            if (order.Lines.Where(l => l.IsGeneric).Select(l => l.Title ?? l.ListingExternalId).ToList() is { Count: > 0 } generic)
+            {
+                // Revisão M5: o estoque do produto real não foi baixado e a nota fica bloqueada até a troca (MKT-00p); a pendência fica à vista com "Ajustar estoque".
+                Open(order, ChannelOrderPendingKinds.GenericLine, string.Join("; ", generic), null, at);
+            }
+
             if (below.Count > 0)
             {
                 var nets = PriceFloor.NetUnitPrices(floorLines, order.OrderDiscount);
@@ -287,6 +293,12 @@ public sealed class ChannelOrderImporter(
         try
         {
             await reservations.ReleaseAsync(MirrorSourceType, order.Id, "Pedido do canal " + order.ExternalId, cancellationToken);
+            if (order.MirrorReservedAt is not null)
+            {
+                order.MarkMirrorReleased();
+                await db.SaveChangesAsync(cancellationToken);
+            }
+
             var imported = await salesOrders.ImportAsync(request, cancellationToken);
             if (!imported.IsSuccess)
             {
@@ -318,12 +330,27 @@ public sealed class ChannelOrderImporter(
         : new ChannelBuyerFiscal(buyer.Name, buyer.Document, buyer.Zip, buyer.Street, buyer.Number, buyer.Complement, buyer.District, buyer.City, buyer.State, buyer.IbgeCode);
 
     /// <summary>Abre a pendência (uma aberta por pedido e tipo) e, se for nova, publica <see cref="ChannelOrderNeedsAction"/> (CA 17).</summary>
-    private void Open(ChannelOrder order, string kind, string? detail, decimal? amount, DateTimeOffset at)
+    private bool Open(ChannelOrder order, string kind, string? detail, decimal? amount, DateTimeOffset at)
     {
-        if (order.OpenPending(kind, detail, amount, at) is not null)
+        if (order.OpenPending(kind, detail, amount, at) is null)
         {
-            events.Publish(new ChannelOrderNeedsAction(order.Id, order.SalesOrderId, kind));
+            return false;
         }
+
+        events.Publish(new ChannelOrderNeedsAction(order.Id, order.SalesOrderId, kind));
+        return true;
+    }
+
+    /// <summary>
+    /// Revisão B5: outro espelho da conta que já tem um dos pedidos deste (como membro de carrinho ou como pedido avulso). O próprio espelho (mesma chave) não conta.
+    /// </summary>
+    private async Task<ChannelOrder?> OverlappingAsync(Guid accountId, ChannelOrderSnapshot snapshot, CancellationToken cancellationToken)
+    {
+        var ids = snapshot.CartMembers.Append(snapshot.ExternalId).Distinct(StringComparer.Ordinal).ToList();
+        return await db.ChannelOrders.Include(o => o.Pendings)
+            .Where(o => o.AccountId == accountId && o.ExternalId != snapshot.ExternalId
+                && (ids.Contains(o.ExternalId) || o.Members.Any(m => ids.Contains(m.ExternalId))))
+            .OrderBy(o => o.FirstFetchedAt).FirstOrDefaultAsync(cancellationToken);
     }
 
     /// <summary>
@@ -333,12 +360,12 @@ public sealed class ChannelOrderImporter(
     private async Task RejectBySalesAsync(ChannelOrderAccount account, ChannelOrder order, Error error, CancellationToken cancellationToken)
     {
         var reason = error.Fields?.Values.SelectMany(v => v).FirstOrDefault(m => !string.IsNullOrWhiteSpace(m)) ?? error.Message;
-        await StepAsync(() =>
+        // Revisão M4: a recusa libera a reserva do espelho na mesma transação (o pedido não vai seguir sozinho).
+        await ReleasingAsync(order, () =>
         {
             Open(order, ChannelOrderPendingKinds.SalesRejected, reason, null, clock.GetUtcNow());
             order.MarkMirrorOnly();
             events.Publish(new ChannelOrderImported(order.Id, account.Id, account.Channel, null, order.OpenPendingKinds()));
-            return Task.CompletedTask;
         }, cancellationToken);
         await health.RecordAsync(account.Id, HealthKinds.OrderRejected, order.ExternalId, HealthSeverity.Critical,
             ChannelOrderMessages.SalesRejected(order.ExternalId, reason), cancellationToken);
@@ -354,10 +381,18 @@ public sealed class ChannelOrderImporter(
         ArgumentNullException.ThrowIfNull(raw);
         ArgumentNullException.ThrowIfNull(rejection);
         var mark = TrackerMark.Take(db.ChangeTracker);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         try
         {
             var now = clock.GetUtcNow();
             var order = await db.ChannelOrders.Include(o => o.Pendings).FirstOrDefaultAsync(o => o.AccountId == account.Id && o.ExternalId == externalId, cancellationToken);
+            if (order is { SalesOrderId: null, MirrorReservedAt: not null })
+            {
+                // Revisão M4: a releitura recusada não deixa a reserva do espelho presa (mesma transação).
+                await reservations.ReleaseAsync(MirrorSourceType, order.Id, "Pedido do canal " + order.ExternalId, cancellationToken);
+                order.MarkMirrorReleased();
+            }
+
             var created = order is null;
             if (order is null)
             {
@@ -383,9 +418,53 @@ public sealed class ChannelOrderImporter(
             }
 
             await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
         catch
         {
+            await transaction.RollbackAsync(CancellationToken.None);
+            await mark.UndoAsync(CancellationToken.None);
+            throw;
+        }
+    }
+
+    /// <summary>Revisão M4: falha definitiva (tentativas esgotadas). O espelho fica "Não foi possível importar" e a reserva dele é liberada na mesma transação.</summary>
+    public Task FailAsync(ChannelOrder order, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        return ReleasingAsync(order, order.MarkFailed, cancellationToken);
+    }
+
+    /// <summary>
+    /// Revisão M4: libera a reserva do espelho que ficou presa (a importação foi desligada, a conta saiu do ar ou o pedido deixou de aguardar vínculo). Usado pela
+    /// varredura; idempotente.
+    /// </summary>
+    public Task ReleaseMirrorAsync(ChannelOrder order, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        return ReleasingAsync(order, () => { }, cancellationToken);
+    }
+
+    /// <summary>Aplica a mudança no espelho e libera a reserva dele (se houver) numa transação só.</summary>
+    private async Task ReleasingAsync(ChannelOrder order, Action change, CancellationToken cancellationToken)
+    {
+        var mark = TrackerMark.Take(db.ChangeTracker);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            change();
+            if (order.SalesOrderId is null && order.MirrorReservedAt is not null)
+            {
+                await reservations.ReleaseAsync(MirrorSourceType, order.Id, "Pedido do canal " + order.ExternalId, cancellationToken);
+                order.MarkMirrorReleased();
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
             await mark.UndoAsync(CancellationToken.None);
             throw;
         }
@@ -406,6 +485,23 @@ public sealed class ChannelOrderImporter(
                 .FirstOrDefaultAsync(o => o.AccountId == account.Id && o.ExternalId == snapshot.ExternalId, cancellationToken);
             var created = order is null;
             IReadOnlyList<string> before = [];
+            if (order is null && await OverlappingAsync(account.Id, snapshot, cancellationToken) is { } overlapping)
+            {
+                // Revisão B5: um pedido deste carrinho já está noutro espelho (o carrinho mudou de forma no canal). Nada novo é criado e nenhum pedido de venda nasce
+                // em dobro: o espelho que já existe ganha "Carrinho mudou".
+                var opened = Open(overlapping, ChannelOrderPendingKinds.CartChanged,
+                    "O pedido " + snapshot.ExternalId + " passou a outro carrinho no canal: confira os pedidos com o canal.", null, now);
+                await db.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                if (opened)
+                {
+                    await health.RecordAsync(account.Id, HealthKinds.CartChanged, overlapping.ExternalId, HealthSeverity.Warning,
+                        "O carrinho " + overlapping.ExternalId + " mudou no canal.", cancellationToken);
+                }
+
+                return null;
+            }
+
             if (order is null)
             {
                 order = ChannelOrder.Create(account.Id, account.Channel, snapshot, now);
@@ -454,6 +550,18 @@ public sealed class ChannelOrderImporter(
                 }
             }
 
+            // Revisão A1: o pedido do carrinho cancelado depois do pedido de venda não edita o pedido de venda em silêncio; abre "Cancelado no canal" com alerta.
+            var cancelledMembers = order.ApplyMemberStates(snapshot.MemberStates);
+            string? memberCancelAlert = null;
+            if (!created && order.SalesOrderId is not null && cancelledMembers.Count > 0 && order.Status is not (ChannelOrderStatus.Cancelled or ChannelOrderStatus.Returned))
+            {
+                var list = string.Join(", ", cancelledMembers);
+                Open(order, ChannelOrderPendingKinds.CancelledInChannel,
+                    "Pedido " + list + " do carrinho cancelado no canal. O pedido de venda não foi alterado: cancele-o e lance de novo só o que ficou, ou ajuste com o cliente.",
+                    null, now);
+                memberCancelAlert = "Pedido " + list + " do carrinho " + order.ExternalId + " cancelado no canal: o pedido de venda não foi alterado.";
+            }
+
             // Revisão M1: a falha entre o pedido de venda e o espelho importado deixa o pedido de venda gravado. A releitura o adota pela chave, antes de rotear.
             if (order.ImportState != ChannelOrderImportState.BeforeImport && order.SalesOrderId is null
                 && await salesLookup.FindByExternalAsync(SalesOrderOrigin.Marketplace, null, key, cancellationToken) is { } existing)
@@ -484,16 +592,23 @@ public sealed class ChannelOrderImporter(
             if (stock == MirrorStock.Reserve)
             {
                 await ReserveMirrorAsync(account, order, now, cancellationToken);
+                order.MarkMirrorReserved(now);
+                await db.SaveChangesAsync(cancellationToken);
             }
             else if (stock == MirrorStock.Release)
             {
                 await reservations.ReleaseAsync(MirrorSourceType, order.Id, "Pedido do canal " + order.ExternalId, cancellationToken);
+                if (order.MirrorReservedAt is not null)
+                {
+                    order.MarkMirrorReleased();
+                    await db.SaveChangesAsync(cancellationToken);
+                }
             }
 
             await transaction.CommitAsync(cancellationToken);
-            if (cancelAlert is not null)
+            if ((cancelAlert ?? memberCancelAlert) is { } alert)
             {
-                await health.RecordAsync(account.Id, HealthKinds.OrderCancelledInChannel, order.ExternalId, HealthSeverity.Critical, cancelAlert, cancellationToken);
+                await health.RecordAsync(account.Id, HealthKinds.OrderCancelledInChannel, order.ExternalId, HealthSeverity.Critical, alert, cancellationToken);
             }
 
             if (after.Except(before, StringComparer.Ordinal).Contains(ChannelOrderPendingKinds.CartChanged))
@@ -555,7 +670,18 @@ public sealed class ChannelOrderImporter(
 
         await reservations.ReserveAvailableAsync(new SourceReservationRequest(MirrorSourceType, order.Id, account.StockLocationId!.Value,
             demand.GroupBy(d => d.ItemId).Select(g => new SourceReservationLine(g.Key, g.Sum(d => d.Quantity))).ToList(),
-            order.IsPaid ? null : now + UnpaidHold, "Pedido do canal " + order.ExternalId), cancellationToken);
+            MirrorHold(order, now), "Pedido do canal " + order.ExternalId), cancellationToken);
+    }
+
+    /// <summary>
+    /// Revisão M4: a reserva do espelho sempre vence (o Estoque a solta sozinho, mesmo com o módulo desligado): um dia depois do prazo de despacho, ou em 3 dias
+    /// sem prazo; nunca além do prazo do não pago. A releitura renova.
+    /// </summary>
+    public static DateTimeOffset MirrorHold(ChannelOrder order, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        var hold = order.ShipBy is { } due && due > now ? due.AddDays(1) : now.AddDays(3);
+        return hold > now + UnpaidHold ? now + UnpaidHold : hold;
     }
 
     /// <summary>
@@ -598,6 +724,12 @@ public sealed class ChannelOrderImporter(
         if (!ChannelOrderKey.Fits(key))
         {
             reasons.Add((ChannelOrderPendingKinds.ExternalKeyTooLong, null));
+        }
+
+        if (order.Fulfillment == ChannelOrderFulfillment.Mixed)
+        {
+            reasons.Add((ChannelOrderPendingKinds.MixedFulfillment,
+                "Parte do carrinho sai do centro do canal e parte do seu estoque. Lance o pedido de venda à mão só com o que sai do seu estoque."));
         }
 
         var unlinked = await ResolveLinesAsync(account.Id, order, cancellationToken);

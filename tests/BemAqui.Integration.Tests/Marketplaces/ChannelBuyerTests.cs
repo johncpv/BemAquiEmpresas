@@ -186,6 +186,54 @@ public class ChannelBuyerTests(TenancyFixture tenancy) : IClassFixture<TenancyFi
         (await _h.WithDbAsync(A, db => db.Parties.AsNoTracking().Where(p => p.Id == foreign).Select(p => p.LegalName).SingleAsync())).Should().Be("Alheio");
     }
 
+    // ---- Revisão M6: completar exige parties.edit, fecha a pendência em todos os pedidos do mesmo comprador e não sobrescreve quem já tem documento (409).
+
+    [Fact]
+    public async Task Completar_o_cadastro_exige_editar_terceiros_fecha_todos_os_pedidos_do_comprador_e_nao_sobrescreve_documento()
+    {
+        var (account, seller, script, listing) = await LinkedAsync();
+        var buyerId = "B" + ChannelOrderHarness.Number();
+        var ids = new[] { ChannelOrderHarness.Number(), ChannelOrderHarness.Number() };
+        foreach (var id in ids)
+        {
+            script.Orders[id] = _h.Order(id, seller, [ChannelOrderHarness.Line(listing, 1m, 100m)], buyer: Buyer(buyerId, null, null));
+            await _h.FetchAsync(A, account, id);
+        }
+
+        var first = (await _h.MirrorAsync(A, account, ids[0]))!;
+        var second = (await _h.MirrorAsync(A, account, ids[1]))!;
+        second.BuyerPartyId.Should().Be(first.BuyerPartyId, "o mesmo comprador provisório");
+        second.OpenPendingKinds().Should().Contain(ChannelOrderPendingKinds.BuyerDataMissing);
+
+        var cpf = BuyerDocs.Cpf();
+        var body = new { name = "Comprador Completo", document = cpf };
+        var noParties = await _h.UserAsync(A, "marketplaces.view,marketplaces.edit");
+        (await noParties.PostAsJsonAsync($"/api/v1/marketplaces/orders/{first.Id}/buyer", body)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await _h.WithDbAsync(A, db => db.Parties.AsNoTracking().Where(p => p.Id == first.BuyerPartyId).Select(p => p.Document).SingleAsync())).Should().BeNull();
+
+        var (ownerId, owner) = await _h.OwnerAsync(A);
+        await ChannelOrderHarness.JsonAsync(await owner.PostAsJsonAsync($"/api/v1/marketplaces/orders/{first.Id}/buyer", body));
+        foreach (var id in ids)
+        {
+            var mirror = (await _h.MirrorAsync(A, account, id))!;
+            mirror.BuyerDocument.Should().Be(cpf);
+            var pending = mirror.Pendings.Single(p => p.Kind == ChannelOrderPendingKinds.BuyerDataMissing);
+            (pending.ResolvedAt is not null, pending.ResolvedBy).Should().Be((true, (Guid?)ownerId), "o cadastro é um só: fecha em todos os pedidos dele");
+        }
+
+        // Comprador provisório que ganhou documento por outro caminho (tela de terceiros): o contrato responde 409 e não sobrescreve.
+        var third = ChannelOrderHarness.Number();
+        script.Orders[third] = _h.Order(third, seller, [ChannelOrderHarness.Line(listing, 1m, 100m)], buyer: Buyer("B" + third, null, null));
+        await _h.FetchAsync(A, account, third);
+        var mirrorThird = (await _h.MirrorAsync(A, account, third))!;
+        var existing = BuyerDocs.Cpf();
+        await _h.WithDbAsync(A, db => db.Parties.Where(p => p.Id == mirrorThird.BuyerPartyId).ExecuteUpdateAsync(u => u.SetProperty(p => p.Document, existing)));
+        var conflict = await owner.PostAsJsonAsync($"/api/v1/marketplaces/orders/{mirrorThird.Id}/buyer", new { name = "Outro Nome", document = BuyerDocs.Cpf() });
+        conflict.StatusCode.Should().Be(HttpStatusCode.Conflict, await conflict.Content.ReadAsStringAsync());
+        (await conflict.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("buyer_has_document");
+        (await _h.WithDbAsync(A, db => db.Parties.AsNoTracking().Where(p => p.Id == mirrorThird.BuyerPartyId).Select(p => p.Document).SingleAsync())).Should().Be(existing);
+    }
+
     private Task<string> PartyStateAsync(Guid id) => _h.WithDbAsync(A, async db =>
     {
         var p = await db.Parties.AsNoTracking().Include(x => x.Roles).Include(x => x.Addresses).Include(x => x.Contacts).SingleAsync(x => x.Id == id);

@@ -151,6 +151,11 @@ public class ChannelOrderPendingTests(TenancyFixture tenancy) : IClassFixture<Te
             var line = imported.Lines.Single();
             (line.IsGeneric, line.ProductId, line.Title).Should().Be((true, (Guid?)generic, "Título do anúncio"));
             imported.GenericProductBy.Should().Be(ownerId);
+            // Revisão M5: a linha genérica fica visível ("Linha com produto genérico") com "Ajustar estoque"; a nota com ela fica bloqueada até a troca (MKT-00p).
+            imported.OpenPendingKinds().Should().Contain(ChannelOrderPendingKinds.GenericLine);
+            var genericLine = await PendingAsync(owner, mirror.Id, ChannelOrderPendingKinds.GenericLine);
+            genericLine.GetProperty("actions").EnumerateArray().Select(a => a.GetString()).Should().Equal("adjust_stock", "view_order");
+            genericLine.GetProperty("detail").GetString().Should().Contain("Título do anúncio");
             var order = (await _h.SalesOrderAsync(A, Key(seller, id)))!;
             (await _h.WithDbAsync(A, db => db.SalesOrderLines.AsNoTracking().Where(l => l.OrderId == order.Id).Select(l => l.ProductId).SingleAsync())).Should().Be(generic);
             (await _h.WithDbAsync(A, db => db.Reservations.IgnoreQueryFilters().AsNoTracking().CountAsync(r => r.SourceId == order.Id && r.Status == BemAqui.Inventory.Contracts.ReservationState.Active)))
@@ -253,7 +258,10 @@ public class ChannelOrderPendingTests(TenancyFixture tenancy) : IClassFixture<Te
         (await _h.WithDbAsync(A, db => db.ChannelOrderPendings.AsNoTracking().SingleAsync(p => p.Id == pendingId))).DoneBy.Should().Be(ownerId);
         await _h.RunAsync(A, account);
         var reopened = await _h.WithDbAsync(A, db => db.ChannelOrderPendings.AsNoTracking().SingleAsync(p => p.Id == pendingId));
-        (reopened.ResolvedAt, reopened.DoneAt).Should().Be((null, null), "o canal não confirmou: volta a pedir ação");
+        // Revisão M3: volta a pedir ação, e quem fez e quando ficam guardados (a reabertura é anotada e auditada).
+        (reopened.ResolvedAt, reopened.AwaitingChannel, reopened.DoneBy, reopened.DoneAt is not null, reopened.ReopenedAt is not null)
+            .Should().Be((null, false, (Guid?)ownerId, true, true), "o canal não confirmou: volta a pedir ação");
+        (await _h.WithDbAsync(A, db => db.AuditEntries.AsNoTracking().AnyAsync(e => e.EntityId == pendingId.ToString()))).Should().BeTrue("a pendência é auditada");
 
         // Cancelado no canal: a reconsulta fecha.
         await ChannelOrderHarness.JsonAsync(await owner.PostAsync($"/api/v1/marketplaces/pendings/{pendingId}/done", null));

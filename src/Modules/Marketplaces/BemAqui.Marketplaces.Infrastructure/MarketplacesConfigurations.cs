@@ -355,6 +355,7 @@ internal sealed class ChannelOrderMemberConfiguration : IEntityTypeConfiguration
     public void Configure(EntityTypeBuilder<ChannelOrderMember> b)
     {
         b.ToTable("channel_order_members", MarketplacesSchema.Name);
+        b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
         // Filho criado com o id já preenchido e adicionado pela coleção do pedido gravado: sem isto o EF o trataria como existente (UPDATE de 0 linhas).
         b.Property(e => e.Id).ValueGeneratedNever();
         b.Property(e => e.ExternalId).HasMaxLength(ChannelValues.ExternalIdMax);

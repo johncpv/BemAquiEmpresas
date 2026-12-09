@@ -102,6 +102,14 @@ public sealed class FetchOrderExecutor(ChannelOrderImporter importer, IMarketpla
                 }
             }
 
+            // Revisão B1: mais de 200 linhas no carrinho recusa como o pedido avulso (fica o espelho mínimo com o motivo).
+            if (ChannelOrderCart.Check(members) is { } tooBig)
+            {
+                await importer.RejectInputAsync(account, cartId, raw, tooBig, cancellationToken);
+                await health.RecordAsync(account.Id, HealthKinds.OrderRejected, cartId, HealthSeverity.Warning, tooBig.Message, cancellationToken);
+                return SyncExecution.Ok;
+            }
+
             snapshot = ChannelOrderCart.Merge(cartId, members);
         }
 
@@ -138,8 +146,8 @@ public sealed class FetchOrderExecutor(ChannelOrderImporter importer, IMarketpla
         var message = order?.ImportState == ChannelOrderImportState.Imported ? ChannelOrderMessages.MarkPaidFailed(key) : ChannelOrderMessages.ImportFailed(key);
         if (order is not null)
         {
-            order.MarkFailed();
-            await db.SaveChangesAsync(cancellationToken);
+            // Revisão M4: a falha definitiva libera a reserva do espelho na mesma transação.
+            await importer.FailAsync(order, cancellationToken);
         }
 
         await health.RecordAsync(accountId, HealthKinds.OrderImportFailed, key, HealthSeverity.Critical, message, cancellationToken);

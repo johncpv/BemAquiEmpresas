@@ -176,11 +176,23 @@ public static partial class ChannelOrderInput
 }
 
 /// <summary>
-/// Carrinho (MKT-00j2 CA 14, A-10): vários pedidos do mesmo comprador pagos juntos no canal viram <b>um</b> espelho, com a chave do carrinho, as linhas de todos (na
-/// ordem dos pedidos) e o frete uma vez (o maior informado: o canal repete o frete do envio único em cada pedido). Os membros são todos os pedidos lidos.
+/// Carrinho (MKT-00j2 CA 14, A-10): vários pedidos do mesmo comprador pagos juntos no canal viram <b>um</b> espelho, com a chave do carrinho, as linhas dos pedidos
+/// vivos (na ordem dos pedidos) e o frete uma vez (o maior informado: o canal repete o frete do envio único em cada pedido). Revisão A1: pedido cancelado ou
+/// devolvido sai das linhas e dos valores, e a situação de cada um vai no hash. Revisão M2: pedidos com envios diferentes (centro do canal e vendedor) fazem o
+/// carrinho "misto", que fica no espelho. Revisão B1: mais de 200 linhas recusa o carrinho, como o pedido avulso.
 /// </summary>
 public static class ChannelOrderCart
 {
+    /// <summary>Linhas dos pedidos vivos acima do teto: o carrinho é recusado inteiro (nada pela metade).</summary>
+    public static ChannelOrderRejection? Check(IReadOnlyList<ChannelOrderSnapshot> members)
+    {
+        ArgumentNullException.ThrowIfNull(members);
+        var live = Live(members);
+        return (live.Count == 0 ? members : live).Sum(m => m.Lines.Count) > ChannelOrderInput.MaxLines
+            ? new ChannelOrderRejection("order_lines", "Carrinho com mais de 200 linhas: não importado.")
+            : null;
+    }
+
     public static ChannelOrderSnapshot Merge(string cartId, IReadOnlyList<ChannelOrderSnapshot> members)
     {
         ArgumentException.ThrowIfNullOrEmpty(cartId);
@@ -193,18 +205,23 @@ public static class ChannelOrderCart
         var ordered = members.OrderBy(m => m.ExternalId, StringComparer.Ordinal).ToList();
         var ids = ordered.Select(m => m.ExternalId).Concat(ordered.SelectMany(m => m.CartMembers)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
             .Take(ChannelOrderInput.MaxCartMembers).ToList();
-        var lines = ordered.SelectMany(m => m.Lines).Take(ChannelOrderInput.MaxLines).ToList();
+        var live = Live(ordered);
+        // Todos cancelados: o carrinho fica com as linhas de todos e a situação cancelada (a rota o segura no espelho, ou abre o cancelado no canal).
+        var counted = live.Count > 0 ? live : ordered;
+        var lines = counted.SelectMany(m => m.Lines).ToList();
         var items = lines.Sum(l => l.LineTotal);
-        var shipping = ordered.Max(m => m.ShippingAmount);
-        var discount = ordered.Sum(m => m.OrderDiscount);
-        var live = ordered.Where(m => m.Status is not (ChannelOrderStatus.Cancelled or ChannelOrderStatus.Returned)).ToList();
+        var shipping = counted.Max(m => m.ShippingAmount);
+        var discount = counted.Sum(m => m.OrderDiscount);
         var status = live.Count == 0 ? ordered[0].Status : live.Min(m => m.Status);
         var buyer = ordered.FirstOrDefault(m => m.BuyerExternalId is not null) ?? ordered[0];
-        var shipBy = ordered.Where(m => m.ShipBy is not null).Select(m => m.ShipBy).Min();
+        var shipBy = counted.Where(m => m.ShipBy is not null).Select(m => m.ShipBy).Min();
+        var fulfillment = counted.All(m => m.Fulfillment == ChannelOrderFulfillment.Seller) ? ChannelOrderFulfillment.Seller
+            : counted.All(m => m.Fulfillment == ChannelOrderFulfillment.Channel) ? ChannelOrderFulfillment.Channel
+            : ChannelOrderFulfillment.Mixed;
         return new ChannelOrderSnapshot(
             cartId,
             status,
-            ordered.Any(m => m.Fulfillment == ChannelOrderFulfillment.Seller) ? ChannelOrderFulfillment.Seller : ChannelOrderFulfillment.Channel,
+            fulfillment,
             buyer.BuyerExternalId,
             buyer.BuyerNickname,
             items,
@@ -215,10 +232,14 @@ public static class ChannelOrderCart
             shipBy,
             cartId,
             ids,
-            ordered[0].ShipmentMode,
-            ordered[0].ShipmentStatus,
+            counted[0].ShipmentMode,
+            counted[0].ShipmentStatus,
             lines,
             discount,
-            buyer.Buyer);
+            buyer.Buyer,
+            [.. ordered.Select(m => new ChannelCartMemberState(m.ExternalId, m.Status))]);
     }
+
+    private static List<ChannelOrderSnapshot> Live(IEnumerable<ChannelOrderSnapshot> members) =>
+        members.Where(m => m.Status is not (ChannelOrderStatus.Cancelled or ChannelOrderStatus.Returned)).ToList();
 }

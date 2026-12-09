@@ -34,13 +34,18 @@ Linha do tempo do pedido 2000001:
 - Os pedidos mais urgentes vêm primeiro: **Vendido sem saldo** e o **Aguardando vínculo** perto do prazo de despacho ficam marcados como críticos.
 - **Aguardando vínculo:** uma linha do pedido é de um anúncio sem vínculo com produto. O pedido de venda ainda não nasceu; as linhas já vinculadas seguram o estoque em nome do pedido do canal.
   - **Vincular agora:** escolha o produto do anúncio. Vinculado, o pedido entra sozinho; o próximo passo oferecido é **Ver o pedido**.
-  - **Usar produto genérico:** só aparece quando a empresa ligou o parâmetro (Canais de venda → Pedidos do canal → Parâmetros). Pede confirmação: "O pedido entra agora com o produto genérico. O estoque do produto real não será baixado."
+  - **Usar produto genérico:** só aparece quando a empresa ligou o parâmetro (Canais de venda → Pedidos do canal → Parâmetros). Pede confirmação: o pedido entra agora com o produto genérico, o estoque do produto real não é baixado e a nota fiscal com essa linha fica bloqueada até a troca.
 - **Vendido sem saldo:** mostra o que falta por produto e o prazo em destaque. Saídas: **Ajustar estoque** (abre o ajuste do Estoque com produto, local e quantidade preenchidos), **Comprar**, **Reservar de outro local** e **Cancelar no canal (abre em outra aba)**. Entrando saldo, a reserva se completa sozinha e a pendência fecha.
 - **Já fiz:** depois de resolver no painel do canal, volte e toque em **Já fiz**. A pendência passa a **Aguardando o canal confirmar**; a próxima leitura do pedido fecha a pendência, se o canal mostrar o pedido cancelado, ou a reabre.
 - **Vendido abaixo do mínimo:** a venda entrou com preço abaixo do mínimo; nada é bloqueado. **Marcar como visto** guarda quem e quando e tira a pendência da fila.
 - **Comprador sem documento:** o canal não informou um CPF ou CNPJ válido. Use **Completar o cadastro do comprador**: só vale para o cadastro criado pelo canal, nunca para um cliente que você já tinha.
-- **Carrinho mudou no canal:** o pedido de venda não é editado; confira os pedidos do carrinho com o canal e marque como visto.
+- **Carrinho mudou no canal** e **Diferente do pedido de venda:** o pedido de venda não é editado. Confira os pedidos do carrinho com o canal em **Ver o pedido**. A pendência fica na lista até você cancelar o pedido de venda (e lançar de novo, se for o caso).
+- **Cancelado no canal** num carrinho: um dos pedidos do carrinho foi cancelado depois do pedido de venda. O pedido de venda não muda sozinho; cancele-o e lance de novo só o que ficou. Pedido do carrinho cancelado antes de virar pedido de venda já fica de fora das linhas e do total.
+- **Carrinho com envio misto:** parte do carrinho sai do centro do canal e parte do seu estoque. O sistema não escolhe por você: use **Lançar pedido de venda** e lance à mão só o que sai do seu estoque.
+- **Linha com produto genérico:** o pedido entrou com o produto genérico. O estoque do produto real não foi baixado e a nota fiscal com essa linha fica bloqueada até a troca pelo produto real. Use **Ajustar estoque** para acertar o saldo.
+- Carrinho com mais de 200 linhas não é importado: fica como **Recusado** com o motivo.
 - Resolvida, a pendência some da lista com a mensagem **Pendência resolvida**.
+- A lista mostra até mil pendências. Passou disso, aparece **e mais N pendências**: filtre por conta, canal ou tipo.
 - No celular, cada pendência vira um cartão com o prazo no topo e a saída principal como botão.
 - Os avisos chegam agrupados no sino (por exemplo, "5 pedidos aguardando vínculo") só para quem pode resolver.
 

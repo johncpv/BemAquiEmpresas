@@ -21577,6 +21577,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_fetched_at");
 
+                    b.Property<DateTimeOffset?>("MirrorReservedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("mirror_reserved_at");
+
                     b.Property<decimal>("OrderDiscount")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
@@ -21823,6 +21827,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("external_id");
 
+                    b.Property<string>("Status")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
                     b.HasKey("Id")
                         .HasName("pk_channel_order_members");
 
@@ -21870,6 +21879,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<DateTimeOffset>("OpenedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("opened_at");
+
+                    b.Property<DateTimeOffset?>("ReopenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reopened_at");
 
                     b.Property<DateTimeOffset?>("ResolvedAt")
                         .HasColumnType("timestamp with time zone")

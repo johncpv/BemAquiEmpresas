@@ -31,7 +31,8 @@ public sealed record ChannelBuyerCompleteRequest(
 public sealed record ChannelOrderSettingsRequest(bool GenericProductEnabled, Guid? GenericProductId, int DeadlineWarningHours, uint? Version);
 
 /// <summary>Página das Pendências.</summary>
-public sealed record ChannelPendingsPageDto(IReadOnlyList<ChannelPendingItem> Items, int Page, int PageSize, int Total);
+/// <summary>Página da fila de pendências; <c>More</c> é quantas ficaram além do teto da fila ("e mais N": filtre por conta, canal ou tipo).</summary>
+public sealed record ChannelPendingsPageDto(IReadOnlyList<ChannelPendingItem> Items, int Page, int PageSize, int Total, int More);
 
 /// <summary>Página da lista "Pedidos do canal".</summary>
 public sealed record ChannelOrdersPageDto(IReadOnlyList<ChannelOrderListItem> Items, int Page, int PageSize, int Total);
@@ -97,10 +98,11 @@ internal static class MarketplacesOrderEndpoints
 
         // MKT-00j2 CA 11 a 13, 17 e 20: as Pendências e as saídas que não dependem do Estoque nem do Compras.
         var pendingGroup = api.MapGroup("/marketplaces/pendings").WithTags("Canais de venda").RequireModule("marketplaces");
-        pendingGroup.MapGet(string.Empty, async (Guid? accountId, string? kind, Guid? channelOrderId, int? page, int? pageSize, ChannelOrderPendingService pendings, CancellationToken ct) =>
+        pendingGroup.MapGet(string.Empty, async (Guid? accountId, string? kind, Guid? channelOrderId, string? channel, int? page, int? pageSize, ChannelOrderPendingService pendings,
+                CancellationToken ct) =>
             {
-                var list = await pendings.ListAsync(new ChannelPendingFilter(accountId, kind, channelOrderId), new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize), ct);
-                return Results.Ok(new ChannelPendingsPageDto(list.Items, list.Page, list.PageSize, list.Total));
+                var list = await pendings.ListAsync(new ChannelPendingFilter(accountId, kind, channelOrderId, channel), new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize), ct);
+                return Results.Ok(new ChannelPendingsPageDto(list.Page.Items, list.Page.Page, list.Page.PageSize, list.Page.Total, list.More));
             })
             .RequirePermission("marketplaces.view").WithName("ListChannelPendings").Produces<ChannelPendingsPageDto>();
         pendingGroup.MapGet("/summary", async (ChannelOrderPendingService pendings, CancellationToken ct) => Results.Ok(await pendings.SummaryAsync(ct)))

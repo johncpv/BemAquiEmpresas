@@ -126,14 +126,20 @@ public class ChannelOrderRulesTests
     [InlineData(ChannelOrderPendingKinds.SoldWithoutStock, false, "adjust_stock,buy,reserve_other,cancel_in_channel,done,view_order")]
     [InlineData(ChannelOrderPendingKinds.SoldBelowMinimum, false, "mark_seen,price_table,view_order")]
     [InlineData(ChannelOrderPendingKinds.BuyerDataMissing, false, "complete_buyer,view_order")]
-    [InlineData(ChannelOrderPendingKinds.CartChanged, false, "mark_seen,view_order")]
+    [InlineData(ChannelOrderPendingKinds.CartChanged, false, "view_order")]
+    [InlineData(ChannelOrderPendingKinds.SalesDiverged, false, "view_order")]
+    [InlineData(ChannelOrderPendingKinds.MixedFulfillment, false, "new_sales_order,view_order")]
+    [InlineData(ChannelOrderPendingKinds.GenericLine, false, "adjust_stock,view_order")]
     public void Toda_pendencia_tem_saida(string kind, bool genericOn, string actions) =>
         string.Join(",", ChannelOrderPendingService.Actions(kind, genericOn, true)).Should().Be(actions);
 
     [Fact]
     public void So_informativa_tem_marcar_como_visto_e_so_a_do_canal_tem_ja_fiz()
     {
-        ChannelOrderPendingKinds.Informative.Should().BeEquivalentTo([ChannelOrderPendingKinds.SoldBelowMinimum, ChannelOrderPendingKinds.CartChanged, ChannelOrderPendingKinds.SalesDiverged]);
+        // Revisão M3: só o abaixo do mínimo some com "Marcar como visto"; carrinho mudou e diferença do pedido de venda fecham com o pedido de venda cancelado.
+        ChannelOrderPendingKinds.Informative.Should().BeEquivalentTo([ChannelOrderPendingKinds.SoldBelowMinimum]);
+        ChannelOrderPendingKinds.ClosedBySalesCancel.Should().BeEquivalentTo([ChannelOrderPendingKinds.CartChanged, ChannelOrderPendingKinds.SalesDiverged, ChannelOrderPendingKinds.CancelledInChannel]);
+        ChannelOrderPendingKinds.MirrorOnly.Should().Contain(ChannelOrderPendingKinds.MixedFulfillment);
         ChannelOrderPendingKinds.ChannelExit.Should().BeEquivalentTo([ChannelOrderPendingKinds.SoldWithoutStock]);
         ChannelOrderPendingKinds.MirrorOnly.Should().NotContain([ChannelOrderPendingKinds.SoldWithoutStock, ChannelOrderPendingKinds.BuyerDataMissing]);
     }
@@ -150,6 +156,46 @@ public class ChannelOrderRulesTests
         cart.ShippingAmount.Should().Be(15m, "o frete uma vez");
         cart.CartMembers.Should().Equal("1", "2", "3");
         cart.Status.Should().Be(ChannelOrderStatus.PendingPayment, "o carrinho só é pago quando todos estão");
+    }
+
+    [Fact]
+    public void Carrinho_tira_o_pedido_cancelado_das_linhas_e_dos_valores_e_o_hash_muda_com_a_situacao()
+    {
+        static ChannelOrderSnapshot Member(string id, ChannelOrderStatus status, ChannelOrderFulfillment fulfillment = ChannelOrderFulfillment.Seller) => new(
+            id, status, fulfillment, "B", "APE", 100m, 15m, 115m, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, null, "C1", ["1", "2"], null, null,
+            [new ChannelOrderLineSnapshot("L" + id, null, "t", 1m, 100m, 100m)]);
+        var live = ChannelOrderCart.Merge("C1", [Member("1", ChannelOrderStatus.Paid), Member("2", ChannelOrderStatus.Paid)]);
+        var oneCancelled = ChannelOrderCart.Merge("C1", [Member("1", ChannelOrderStatus.Paid), Member("2", ChannelOrderStatus.Cancelled)]);
+        (oneCancelled.Lines.Count, oneCancelled.ItemsTotal, oneCancelled.Total, oneCancelled.Status).Should().Be((1, 100m, 115m, ChannelOrderStatus.Paid));
+        oneCancelled.MemberStates.Should().ContainEquivalentOf(new ChannelCartMemberState("2", ChannelOrderStatus.Cancelled));
+        oneCancelled.Hash().Should().NotBe(live.Hash());
+        ChannelOrderCart.Merge("C1", [Member("1", ChannelOrderStatus.Cancelled), Member("2", ChannelOrderStatus.Cancelled)]).Status.Should().Be(ChannelOrderStatus.Cancelled);
+
+        // Revisão M2: envio misto nunca escolhe um dos dois.
+        ChannelOrderCart.Merge("C1", [Member("1", ChannelOrderStatus.Paid), Member("2", ChannelOrderStatus.Paid, ChannelOrderFulfillment.Channel)]).Fulfillment
+            .Should().Be(ChannelOrderFulfillment.Mixed);
+        // Revisão B2: a presença do documento entra no hash; o valor não.
+        var withDoc = live with { Buyer = new ChannelBuyerSnapshot("Nome", "52998224725", null, null, null, null, null, null, null, null) };
+        withDoc.Hash().Should().NotBe(live.Hash());
+        (withDoc with { Buyer = withDoc.Buyer! with { Document = "11144477735" } }).Hash().Should().Be(withDoc.Hash());
+        // Revisão B1: mais de 200 linhas recusa o carrinho.
+        var big = Member("1", ChannelOrderStatus.Paid) with { Lines = [.. Enumerable.Range(0, 201).Select(i => new ChannelOrderLineSnapshot("L" + i, null, "t", 1m, 1m, 1m))] };
+        ChannelOrderCart.Check([big]).Should().NotBeNull();
+        ChannelOrderCart.Check([Member("1", ChannelOrderStatus.Paid)]).Should().BeNull();
+    }
+
+    [Fact]
+    public void Tarifas_do_carrinho_somam_por_pedido_sem_virar_tarifa_repetida()
+    {
+        var one = new ChannelFeesData("BRL", 100m, [new ChannelFeeData(ChannelFeeKinds.Commission, 12m, ChannelFeeDirection.Charge, ChannelFeeSource.OrderResource)]);
+        var two = new ChannelFeesData("BRL", 100m, [new ChannelFeeData(ChannelFeeKinds.Commission, 13m, ChannelFeeDirection.Charge, ChannelFeeSource.OrderResource)]);
+        var merged = ChannelFeesCart.Combine([("1", one), ("2", two)], 200m);
+        merged.Fees.Select(f => f.ExternalRef).Should().Equal("1:Commission", "2:Commission");
+        merged.OrderTotal.Should().Be(200m);
+        var (snapshot, rejection) = ChannelFeesInput.Sanitize(new ChannelFeesRaw(merged.Currency, merged.OrderTotal,
+            [.. merged.Fees.Select(f => new ChannelFeeRaw(f.Kind, f.Amount, f.Direction, f.Source, f.ExternalRef))], null, null), 200m);
+        rejection.Should().BeNull();
+        snapshot!.Total.Should().Be(25m);
     }
 
     [Fact]

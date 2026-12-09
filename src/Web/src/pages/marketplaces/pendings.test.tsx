@@ -11,7 +11,7 @@ import { renderWithRouter } from '@/test-utils'
 import { ThemeProvider } from '@/theme/ThemeProvider'
 import { AwaitingLinkOrders } from './AwaitingLinkOrders'
 import { ChannelPendingsPage } from './ChannelPendingsPage'
-import { actionLabel, EMPTY_PENDINGS, EMPTY_PENDINGS_ACTION, GENERIC_CONFIRM, PENDINGS_ERROR, RESOLVED, shipByText } from './pendings'
+import { actionLabel, EMPTY_PENDINGS, EMPTY_PENDINGS_ACTION, GENERIC_CONFIRM, moreText, PENDINGS_ERROR, RESOLVED, shipByText } from './pendings'
 
 vi.mock('@/api/generated/bemaqui', async (original) => ({
   ...(await original<typeof import('@/api/generated/bemaqui')>()),
@@ -49,7 +49,7 @@ const pending = (over: Partial<ChannelPendingItem> = {}): ChannelPendingItem => 
   stockLocationId: 'loc-1', shortages: [{ itemId: 'i-1', description: 'Mesa de jantar', requested: 3, reserved: 1, missing: 2 }],
   actions: ['adjust_stock', 'buy', 'reserve_other', 'cancel_in_channel', 'done', 'view_order'], ...over,
 })
-const page = (items: ChannelPendingItem[]) => ({ items, page: 1, pageSize: 20, total: items.length })
+const page = (items: ChannelPendingItem[], more = 0) => ({ items, page: 1, pageSize: 20, total: items.length, more })
 
 async function renderPage(ui: () => ReactNode, nav: NavigationValue = navigationOf(['view', 'edit'])) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -73,6 +73,9 @@ describe('textos das pendências', () => {
     expect(actionLabel('cancel_in_channel', 'Canal Teste')).toBe('Cancelar no Canal Teste (abre em outra aba)')
     expect(actionLabel('done', 'Canal Teste')).toBe('Já fiz')
     expect(actionLabel('mark_seen', 'Canal Teste')).toBe('Marcar como visto')
+    expect(actionLabel('new_sales_order', 'Canal Teste')).toBe('Lançar pedido de venda')
+    expect(moreText(3)).toBe('e mais 3 pendências: filtre por conta, canal ou tipo')
+    expect(GENERIC_CONFIRM).toContain('nota fiscal')
   })
 })
 

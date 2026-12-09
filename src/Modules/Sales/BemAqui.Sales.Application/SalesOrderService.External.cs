@@ -166,7 +166,8 @@ public sealed partial class SalesOrderService
         }
 
         // MKT-00j2 (S-8): o comprador do canal pode ser um terceiro que já existia, referenciado sem ganhar papel nenhum; o pedido pago fora aceita o terceiro ativo.
-        if (await CustomerErrorAsync(input.CustomerId, cancellationToken, requireCustomerRole: false) is { } customerError)
+        // Revisão B4: só no pedido do canal (origem Marketplace); as outras origens seguem exigindo o papel Cliente.
+        if (await CustomerErrorAsync(input.CustomerId, cancellationToken, requireCustomerRole: input.Origin != SalesOrderOrigin.Marketplace) is { } customerError)
         {
             return customerError;
         }
