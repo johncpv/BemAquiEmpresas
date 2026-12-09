@@ -163,7 +163,7 @@ public class BuyerDataTests(TenancyFixture tenancy) : IClassFixture<TenancyFixtu
         var formatted = BrazilianDocuments.Format(cpf);
         string[] secrets = [name, cpf, formatted, FiscalStreet, DeliveryStreet, Recipient];
 
-        var viewer = await _h.UserAsync(A, "marketplaces.view,sales.view,parties.view,parties.create,parties.edit");
+        var viewer = await _h.UserAsync(A, "marketplaces.view,sales.view,sales.edit,parties.view,parties.create,parties.edit");
         var shipper = await _h.UserAsync(A, "marketplaces.view,marketplaces.ship,sales.view,parties.view");
         var reader = await _h.UserAsync(A, "marketplaces.view,marketplaces.view_buyer_data,sales.view,parties.view");
 
