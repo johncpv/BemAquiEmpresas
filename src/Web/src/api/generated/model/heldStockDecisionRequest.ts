@@ -9,4 +9,6 @@ export interface HeldStockDecisionRequest {
   /** @nullable */
   linkIds: string[] | null;
   all?: boolean;
+  /** @nullable */
+  heldUntil?: string | null;
 }

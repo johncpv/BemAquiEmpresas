@@ -91667,6 +91667,13 @@
           "all": {
             "type": "boolean",
             "default": false
+          },
+          "heldUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         },
         "additionalProperties": false
@@ -91764,7 +91771,8 @@
         "required": [
           "items",
           "total",
-          "canApprove"
+          "canApprove",
+          "latestHeldAt"
         ],
         "type": "object",
         "properties": {
@@ -91780,6 +91788,13 @@
           },
           "canApprove": {
             "type": "boolean"
+          },
+          "latestHeldAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

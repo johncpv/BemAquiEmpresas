@@ -10,4 +10,6 @@ export interface HeldStockPageDto {
   items: HeldStockDto[];
   total: number;
   canApprove: boolean;
+  /** @nullable */
+  latestHeldAt: string | null;
 }
