@@ -47,17 +47,17 @@ export function ColumnChart<T extends Record<string, unknown>>({ title, data, xK
       <div role="img" aria-label={title} aria-describedby={tableId} style={{ height }}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 20, right: 8, bottom: 0, left: 8 }}>
-            <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
-            <XAxis dataKey={xKey as never} stroke="var(--muted-foreground)" tick={{ fontSize: 12 }} interval={0} />
-            <YAxis stroke="var(--muted-foreground)" tick={{ fontSize: 12 }} tickFormatter={(v: number) => short(v)} width={72} />
-            <Tooltip formatter={(v) => value(v)} cursor={{ fill: 'var(--muted)' }} contentStyle={{ background: 'var(--popover)', border: '1px solid var(--border)', color: 'var(--popover-foreground)' }} />
+            <CartesianGrid stroke="var(--border)" vertical={false} />
+            <XAxis dataKey={xKey as never} axisLine={false} tickLine={false} tickMargin={10} tick={{ fontSize: 12, fill: 'var(--muted-foreground)' }} interval={0} />
+            <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: 'var(--muted-foreground)' }} tickFormatter={(v: number) => short(v)} width={72} />
+            <Tooltip formatter={(v) => value(v)} cursor={{ fill: 'var(--muted)' }} contentStyle={{ background: 'var(--popover)', border: '1px solid var(--border)', borderRadius: 12, boxShadow: 'var(--shadow-card)', color: 'var(--popover-foreground)' }} />
             <ReferenceLine y={0} stroke="var(--muted-foreground)" label={{ value: 'zero', position: 'insideBottomLeft', fill: 'var(--muted-foreground)', fontSize: 11 }} />
             {references.map((r) => <ReferenceLine key={r.label} y={r.y} stroke="var(--muted-foreground)" strokeDasharray="4 3" label={{ value: r.label, position: 'insideTopRight', fill: 'var(--muted-foreground)', fontSize: 11 }} />)}
             {series.map((s, i) => {
               const color = COLORS[i % COLORS.length]
               const outline = s.fill === 'outline'
               return (
-                <Bar key={s.key} dataKey={s.key} name={s.label} fill={outline ? 'var(--card)' : color} stroke={color} strokeWidth={outline ? 2 : 0} isAnimationActive={false}>
+                <Bar key={s.key} dataKey={s.key} name={s.label} fill={outline ? 'var(--card)' : color} stroke={color} strokeWidth={outline ? 2 : 0} radius={[6, 6, 0, 0]} maxBarSize={44} isAnimationActive={false}>
                   <LabelList dataKey={s.key} position="top" formatter={(v: unknown) => (typeof v === 'number' ? short(v) : '')} fill="var(--foreground)" fontSize={11} />
                 </Bar>
               )
@@ -69,7 +69,7 @@ export function ColumnChart<T extends Record<string, unknown>>({ title, data, xK
         {series.map((s, i) => (
           <span key={s.key} className="inline-flex items-center gap-1.5" data-series={s.key}>
             <svg aria-hidden="true" width="14" height="10">
-              <rect x="1" y="1" width="12" height="8" fill={s.fill === 'outline' ? 'none' : COLORS[i % COLORS.length]} stroke={COLORS[i % COLORS.length]} strokeWidth="2" />
+              <rect x="1" y="1" width="12" height="8" rx="2" fill={s.fill === 'outline' ? 'none' : COLORS[i % COLORS.length]} stroke={COLORS[i % COLORS.length]} strokeWidth="2" />
             </svg>
             {s.label}{s.fill === 'outline' ? ' (coluna vazada)' : ' (coluna cheia)'}
           </span>

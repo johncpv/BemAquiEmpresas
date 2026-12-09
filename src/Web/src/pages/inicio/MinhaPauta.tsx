@@ -28,7 +28,7 @@ function Card({ item }: { item: AgendaItem }) {
   return (
     <article
       aria-labelledby={`pauta-${item.category}`}
-      className={cn('flex flex-col rounded-md border border-border bg-card p-4 shadow-xs', tone && 'border-l-4', tone === 'warn' && 'border-l-warn', tone === 'crit' && 'border-l-crit')}
+      className={cn('flex min-w-0 flex-col rounded-md border border-border bg-card p-4 shadow-xs', tone && 'border-l-4', tone === 'warn' && 'border-l-warn', tone === 'crit' && 'border-l-crit')}
     >
       <h4 id={`pauta-${item.category}`} className="font-semibold">{item.title}</h4>
       {item.why ? <p className="mt-1 text-sm text-muted-foreground">{item.why}</p> : null}
