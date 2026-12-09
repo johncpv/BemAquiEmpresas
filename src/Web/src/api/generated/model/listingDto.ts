@@ -6,6 +6,7 @@
  */
 import type { ListingLinkDto } from './listingLinkDto';
 import type { ListingVariationDto } from './listingVariationDto';
+import type { PublishedPriceChipDto } from './publishedPriceChipDto';
 import type { PublishedStockLineDto } from './publishedStockLineDto';
 
 export interface ListingDto {
@@ -38,4 +39,5 @@ export interface ListingDto {
   soldAmount30d: number | null;
   stockByOrigin?: boolean;
   stock?: null | PublishedStockLineDto;
+  price?: null | PublishedPriceChipDto;
 }
