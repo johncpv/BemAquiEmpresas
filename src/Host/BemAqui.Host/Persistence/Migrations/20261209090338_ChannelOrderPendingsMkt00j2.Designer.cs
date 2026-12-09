@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BemAqui.Host.Persistence.Migrations
 {
     [DbContext(typeof(TenantDbContext))]
-    [Migration("20261209030909_ChannelOrderPendingsMkt00j2")]
+    [Migration("20261209090338_ChannelOrderPendingsMkt00j2")]
     partial class ChannelOrderPendingsMkt00j2
     {
         /// <inheritdoc />
@@ -11403,6 +11403,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasDatabaseName("ix_receivables_open_due")
                         .HasFilter("status NOT IN ('Paid','Cancelled')");
 
+                    b.HasIndex(new[] { "OriginId" }, "ux_receivables_marketplace_order")
+                        .IsUnique()
+                        .HasDatabaseName("ux_receivables_marketplace_order")
+                        .HasFilter("origin = 'MarketplaceOrder'");
+
                     b.HasIndex(new[] { "OriginId" }, "ux_receivables_subscription_invoice")
                         .IsUnique()
                         .HasDatabaseName("ux_receivables_subscription_invoice")
@@ -21125,6 +21130,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("connected_by");
 
+                    b.Property<Guid?>("CostCenterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cost_center_id");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -21148,6 +21157,19 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(true)
                         .HasColumnName("email_sold_without_stock");
+
+                    b.Property<decimal?>("EstimatedTaxPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("estimated_tax_percent");
+
+                    b.Property<DateTimeOffset?>("EstimatedTaxPercentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("estimated_tax_percent_at");
+
+                    b.Property<Guid?>("EstimatedTaxPercentBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("estimated_tax_percent_by");
 
                     b.Property<bool>("ImportOrdersEnabled")
                         .HasColumnType("boolean")
@@ -21177,6 +21199,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("origin_environment");
 
+                    b.Property<string>("OtherSystemUpdatesStock")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("other_system_updates_stock");
+
                     b.Property<DateTimeOffset?>("PausedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("paused_at");
@@ -21184,6 +21211,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<Guid?>("PausedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("paused_by");
+
+                    b.Property<int?>("PayoutDaysAfterDelivery")
+                        .HasColumnType("integer")
+                        .HasColumnName("payout_days_after_delivery");
 
                     b.Property<bool>("PublishPriceEnabled")
                         .HasColumnType("boolean")
@@ -21209,6 +21240,13 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("publish_stock_enabled_by");
 
+                    b.Property<decimal>("SafetyStockUnits")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("safety_stock_units");
+
                     b.Property<string>("SellerId")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -21225,6 +21263,24 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("status_reason");
+
+                    b.Property<DateTimeOffset?>("StockApprovalRequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("stock_approval_requested_at");
+
+                    b.Property<Guid?>("StockApprovalRequestedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("stock_approval_requested_by");
+
+                    b.Property<string>("StockApprovalZeroDecision")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("stock_approval_zero_decision");
+
+                    b.Property<string>("StockApprovalZeroKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("stock_approval_zero_key");
 
                     b.Property<Guid?>("StockLocationId")
                         .HasColumnType("uuid")
@@ -21250,6 +21306,8 @@ namespace BemAqui.Host.Persistence.Migrations
 
                     b.ToTable("channel_accounts", "marketplaces", t =>
                         {
+                            t.HasCheckConstraint("ck_channel_accounts_safety_stock_units", "safety_stock_units >= 0 AND safety_stock_units = trunc(safety_stock_units)");
+
                             t.HasCheckConstraint("ck_channel_accounts_stock_needs_orders", "NOT publish_stock_enabled OR import_orders_enabled");
                         });
                 });
@@ -21327,6 +21385,49 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasName("pk_channel_account_tokens");
 
                     b.ToTable("channel_account_tokens", "marketplaces");
+                });
+
+            modelBuilder.Entity("BemAqui.Marketplaces.Domain.ChannelFeeAccount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<bool>("Confirmed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("confirmed");
+
+                    b.Property<DateTimeOffset?>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirmed_at");
+
+                    b.Property<Guid?>("ConfirmedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("confirmed_by");
+
+                    b.Property<string>("FeeKind")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("fee_kind");
+
+                    b.Property<Guid?>("LedgerAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ledger_account_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_channel_fee_accounts");
+
+                    b.HasIndex("AccountId", "FeeKind")
+                        .IsUnique()
+                        .HasDatabaseName("ux_channel_fee_accounts_kind");
+
+                    b.ToTable("channel_fee_accounts", "marketplaces");
                 });
 
             modelBuilder.Entity("BemAqui.Marketplaces.Domain.ChannelOrder", b =>
@@ -21423,11 +21524,32 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("channel");
 
+                    b.Property<DateOnly?>("ExpectedPayoutDate")
+                        .HasColumnType("date")
+                        .HasColumnName("expected_payout_date");
+
                     b.Property<string>("ExternalId")
                         .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
                         .HasColumnName("external_id");
+
+                    b.Property<decimal?>("FeesExpected")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("fees_expected");
+
+                    b.Property<DateTimeOffset?>("FeesFetchedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fees_fetched_at");
+
+                    b.Property<string>("FeesState")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("NotInformed")
+                        .HasColumnName("fees_state");
 
                     b.Property<DateTimeOffset>("FirstFetchedAt")
                         .HasColumnType("timestamp with time zone")
@@ -21446,6 +21568,11 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<Guid?>("GenericProductBy")
                         .HasColumnType("uuid")
                         .HasColumnName("generic_product_by");
+
+                    b.Property<decimal?>("GrossExpected")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("gross_expected");
 
                     b.Property<string>("ImportState")
                         .IsRequired()
@@ -21466,6 +21593,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_fetched_at");
 
+                    b.Property<DateTimeOffset?>("MirrorReservedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("mirror_reserved_at");
+
                     b.Property<decimal>("OrderDiscount")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
@@ -21479,11 +21610,19 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("paid_at");
 
+                    b.Property<bool>("PayoutDateToConfirm")
+                        .HasColumnType("boolean")
+                        .HasColumnName("payout_date_to_confirm");
+
                     b.Property<string>("RawHash")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
                         .HasColumnName("raw_hash");
+
+                    b.Property<Guid?>("ReceivableId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("receivable_id");
 
                     b.Property<Guid?>("SaleId")
                         .HasColumnType("uuid")
@@ -21512,6 +21651,20 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("status");
 
+                    b.Property<decimal?>("TaxAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("tax_amount");
+
+                    b.Property<Guid?>("TaxInvoiceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tax_invoice_id");
+
+                    b.Property<string>("TaxSource")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("tax_source");
+
                     b.Property<decimal>("Total")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
@@ -21530,6 +21683,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasDatabaseName("ix_channel_orders_buyer_party")
                         .HasFilter("buyer_party_id IS NOT NULL");
 
+                    b.HasIndex("SaleId")
+                        .HasDatabaseName("ix_channel_orders_sale")
+                        .HasFilter("sale_id IS NOT NULL");
+
                     b.HasIndex("SalesOrderId")
                         .HasDatabaseName("ix_channel_orders_sales_order")
                         .HasFilter("sales_order_id IS NOT NULL");
@@ -21538,10 +21695,77 @@ namespace BemAqui.Host.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_channel_orders_account_external");
 
+                    b.HasIndex("AccountId", "FeesState")
+                        .HasDatabaseName("ix_channel_orders_fees_to_confirm")
+                        .HasFilter("fees_state <> 'Informed'");
+
                     b.HasIndex("AccountId", "ImportState", "OrderedAt")
                         .HasDatabaseName("ix_channel_orders_account_state");
 
                     b.ToTable("channel_orders", "marketplaces");
+                });
+
+            modelBuilder.Entity("BemAqui.Marketplaces.Domain.ChannelOrderFee", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("ChannelOrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("channel_order_id");
+
+                    b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("direction");
+
+                    b.Property<string>("ExternalRef")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("external_ref");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset>("NotedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("noted_at");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("Stage")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("stage");
+
+                    b.HasKey("Id")
+                        .HasName("pk_channel_order_fees");
+
+                    b.HasIndex("ChannelOrderId", "Kind", "Stage", "ExternalRef")
+                        .IsUnique()
+                        .HasDatabaseName("ux_channel_order_fees_kind");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("ChannelOrderId", "Kind", "Stage", "ExternalRef"), false);
+
+                    b.ToTable("channel_order_fees", "marketplaces", t =>
+                        {
+                            t.HasCheckConstraint("ck_channel_order_fees_amount", "amount >= 0");
+                        });
                 });
 
             modelBuilder.Entity("BemAqui.Marketplaces.Domain.ChannelOrderLine", b =>
@@ -21637,6 +21861,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("external_id");
 
+                    b.Property<string>("Status")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
                     b.HasKey("Id")
                         .HasName("pk_channel_order_members");
 
@@ -21684,6 +21913,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<DateTimeOffset>("OpenedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("opened_at");
+
+                    b.Property<DateTimeOffset?>("ReopenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reopened_at");
 
                     b.Property<DateTimeOffset?>("ResolvedAt")
                         .HasColumnType("timestamp with time zone")
@@ -22128,6 +22361,17 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("product_id");
 
+                    b.Property<bool>("PublishStock")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("publish_stock");
+
+                    b.Property<string>("PublishStockOffReason")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("publish_stock_off_reason");
+
                     b.Property<string>("Source")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -22340,6 +22584,96 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasDatabaseName("ux_oauth_states_state_hash");
 
                     b.ToTable("oauth_states", "marketplaces");
+                });
+
+            modelBuilder.Entity("BemAqui.Marketplaces.Domain.PublishedState", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("LinkId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("link_id");
+
+                    b.Property<DateTimeOffset?>("SendingSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sending_since");
+
+                    b.Property<DateTimeOffset>("StockCalculatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("stock_calculated_at");
+
+                    b.Property<decimal?>("StockPublished")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("stock_published");
+
+                    b.Property<DateTimeOffset?>("StockPublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("stock_published_at");
+
+                    b.Property<string>("StockSkipReason")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("stock_skip_reason");
+
+                    b.Property<string>("StockStatus")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("stock_status");
+
+                    b.Property<decimal?>("StockTarget")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("stock_target");
+
+                    b.HasKey("Id")
+                        .HasName("pk_published_states");
+
+                    b.HasIndex("LinkId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_published_states_link");
+
+                    b.ToTable("published_states", "marketplaces", t =>
+                        {
+                            t.HasCheckConstraint("ck_published_states_stock_target", "stock_target IS NULL OR stock_target >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("BemAqui.Marketplaces.Domain.SafetyStockOverride", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<decimal>("Units")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("units");
+
+                    b.HasKey("Id")
+                        .HasName("pk_safety_stock_overrides");
+
+                    b.HasIndex("AccountId", "ProductId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_safety_stock_overrides_account_product");
+
+                    b.ToTable("safety_stock_overrides", "marketplaces", t =>
+                        {
+                            t.HasCheckConstraint("ck_safety_stock_overrides_units", "units >= 0 AND units = trunc(units)");
+                        });
                 });
 
             modelBuilder.Entity("BemAqui.Marketplaces.Domain.SyncCursor", b =>
@@ -31439,6 +31773,16 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasConstraintName("fk_channel_account_tokens_channel_accounts_id");
                 });
 
+            modelBuilder.Entity("BemAqui.Marketplaces.Domain.ChannelFeeAccount", b =>
+                {
+                    b.HasOne("BemAqui.Marketplaces.Domain.ChannelAccount", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_channel_fee_accounts_channel_accounts_account_id");
+                });
+
             modelBuilder.Entity("BemAqui.Marketplaces.Domain.ChannelOrder", b =>
                 {
                     b.HasOne("BemAqui.Marketplaces.Domain.ChannelAccount", null)
@@ -31447,6 +31791,16 @@ namespace BemAqui.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_channel_orders_channel_accounts_account_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Marketplaces.Domain.ChannelOrderFee", b =>
+                {
+                    b.HasOne("BemAqui.Marketplaces.Domain.ChannelOrder", null)
+                        .WithMany("Fees")
+                        .HasForeignKey("ChannelOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_channel_order_fees_channel_orders_channel_order_id");
                 });
 
             modelBuilder.Entity("BemAqui.Marketplaces.Domain.ChannelOrderLine", b =>
@@ -31570,6 +31924,26 @@ namespace BemAqui.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_listing_variations_listings_listing_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Marketplaces.Domain.PublishedState", b =>
+                {
+                    b.HasOne("BemAqui.Marketplaces.Domain.ListingLink", null)
+                        .WithMany()
+                        .HasForeignKey("LinkId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_published_states_listing_links_link_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Marketplaces.Domain.SafetyStockOverride", b =>
+                {
+                    b.HasOne("BemAqui.Marketplaces.Domain.ChannelAccount", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_safety_stock_overrides_channel_accounts_account_id");
                 });
 
             modelBuilder.Entity("BemAqui.Marketplaces.Domain.SyncCursor", b =>
@@ -32189,6 +32563,8 @@ namespace BemAqui.Host.Persistence.Migrations
 
             modelBuilder.Entity("BemAqui.Marketplaces.Domain.ChannelOrder", b =>
                 {
+                    b.Navigation("Fees");
+
                     b.Navigation("Lines");
 
                     b.Navigation("Members");
