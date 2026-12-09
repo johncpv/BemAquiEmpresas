@@ -53,11 +53,20 @@ public sealed class PriceResolver(ICatalogDb db, PriceListPrices prices, TimePro
             : null;
         var store = context.StoreId;
         var app = context.AppId;
+        // MKT-00h CA 2 e 6: no canal Marketplace, a tabela de canal só vale se for a da conta (apontada no contexto) e a de cliente não entra.
+        var marketplace = channel == PriceChannel.Marketplace;
+        var accountListId = marketplace ? context.ChannelPriceListId : null;
+        if (marketplace)
+        {
+            customerListId = null;
+        }
+
         var lists = await db.PriceLists.AsNoTracking()
             .Where(l => l.IsActive && (l.IsDefault
                 || (l.Kind == PriceListKind.Promotion && (l.AllChannels || l.Channel == channel) && (l.AppId == null || l.AppId == app))
                 || (l.Kind == PriceListKind.Customer && l.Id == customerListId)
-                || (l.Kind == PriceListKind.Channel && l.Channel == channel && (l.StoreId == null || l.StoreId == store) && (l.AppId == null || l.AppId == app))))
+                || (l.Kind == PriceListKind.Channel && l.Channel == channel && (!marketplace || l.Id == accountListId)
+                    && (l.StoreId == null || l.StoreId == store) && (l.AppId == null || l.AppId == app))))
             .ToListAsync(ct);
         return lists.Where(l => PriceListRules.IsInForce(l, today)).ToList();
     }

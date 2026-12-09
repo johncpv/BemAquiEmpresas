@@ -176,8 +176,8 @@ public sealed record CostPriceApplyLine(Guid ProductId, decimal ExpectedPrice);
 /// <summary>Resultado da geração: quantos preços mudaram e a versão nova da tabela.</summary>
 public sealed record CostPriceApplyResult(int Changed, long Version);
 
-/// <summary>Opções do formulário (CA 13): aplicativos conectados, tabelas que podem ser base e o arredondamento da política (centavo sem política).</summary>
-public sealed record PriceListFormOptions(IReadOnlyList<PriceListAppOption> Apps, IReadOnlyList<PriceListBaseOption> BaseLists, PriceRounding DefaultRounding);
+/// <summary>Opções do formulário (CA 13): aplicativos conectados, tabelas que podem ser base, o arredondamento da política (centavo sem política) e, com o módulo de canais liberado, o canal Marketplace (MKT-00h).</summary>
+public sealed record PriceListFormOptions(IReadOnlyList<PriceListAppOption> Apps, IReadOnlyList<PriceListBaseOption> BaseLists, PriceRounding DefaultRounding, bool MarketplaceAvailable = false);
 
 public sealed record PriceListAppOption(Guid Id, string Name);
 

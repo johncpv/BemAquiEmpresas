@@ -369,8 +369,9 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
         StatusReason = null;
         DisconnectedAt = at;
         DisconnectedBy = by;
-        // MKT-00g1 (revisão): conta desconectada não fica com "Enviar estoque" nem com o pedido de aprovação.
+        // MKT-00g1 (revisão): conta desconectada não fica com "Enviar estoque" nem com o pedido de aprovação; MKT-00h: nem com "Enviar preço".
         TurnOffPublishStock();
+        TurnOffPublishPrice();
         return Result.Success();
     }
 
@@ -589,6 +590,95 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
 
         StockLocationId = stockLocationId;
         SafetyStockUnits = safetyStockUnits;
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// A tabela de preço da conta (MKT-00h CA 4, revisão §7): a <b>única</b> fonte de "a tabela da conta". A tabela não sabe quem a usa; o módulo confere pelo
+    /// contrato do Catálogo que ela existe, está ativa e é do canal Marketplace ou a padrão. Só o id (ADR 0006).
+    /// </summary>
+    public Guid? PriceListId { get; private set; }
+
+    /// <summary>Disjuntor de preço (MKT-00h CA 16): queda acima deste percentual do publicado fica retida. Nunca desliga.</summary>
+    public int PriceDropLimitPercent { get; private set; } = PriceBreaker.DefaultDropPercent;
+
+    public const string PriceListRequiredMessage = "Escolha a tabela de preço desta conta.";
+
+    /// <summary>Escolhe a tabela de preço da conta (CA 4). Com "Enviar preço" ligada, a tabela não pode ficar vazia. Devolve <c>true</c> quando mudou.</summary>
+    public Result<bool> SetPriceList(Guid? priceListId)
+    {
+        if (Status == ChannelAccountStatus.Disconnected)
+        {
+            return Error.Conflict("invalid_status_transition", "Conta desconectada não tem parâmetros para editar. Situação atual: " + Status + ".");
+        }
+
+        if (priceListId is null && PublishPriceEnabled)
+        {
+            return Error.Validation(Error.Codes.Validation, "Com \"Enviar preço\" ligada, a conta precisa de uma tabela de preço.",
+                new Dictionary<string, string[]> { ["priceListId"] = [PriceListRequiredMessage] });
+        }
+
+        if (PriceListId == priceListId)
+        {
+            return false;
+        }
+
+        PriceListId = priceListId;
+        return true;
+    }
+
+    /// <summary>Pode ligar "Enviar preço"? (CA 7): conta não desconectada e com tabela escolhida. Não depende de "Enviar estoque". Nulo = pode.</summary>
+    public Error? CanTurnOnPublishPrice()
+    {
+        if (Status == ChannelAccountStatus.Disconnected)
+        {
+            return Error.Conflict("invalid_status_transition", "Conta desconectada não envia preço. Situação atual: " + Status + ".");
+        }
+
+        return PriceListId is null
+            ? Error.Validation(Error.Codes.Validation, PriceListRequiredMessage, new Dictionary<string, string[]> { ["priceListId"] = [PriceListRequiredMessage] })
+            : null;
+    }
+
+    /// <summary>Liga "Enviar preço" (depois da prévia confirmada, CA 7): guarda quem e quando.</summary>
+    public Result TurnOnPublishPrice(Guid by, DateTimeOffset at)
+    {
+        if (CanTurnOnPublishPrice() is { } refused)
+        {
+            return refused;
+        }
+
+        PublishPriceEnabled = true;
+        PublishPriceEnabledAt = at;
+        PublishPriceEnabledBy = by;
+        return Result.Success();
+    }
+
+    /// <summary>Desliga "Enviar preço" (pela pessoa, ou sozinha quando a tabela da conta é desativada, CA 5). Devolve <c>true</c> quando mudou.</summary>
+    public bool TurnOffPublishPrice()
+    {
+        var changed = PublishPriceEnabled;
+        PublishPriceEnabled = false;
+        PublishPriceEnabledAt = null;
+        PublishPriceEnabledBy = null;
+        return changed;
+    }
+
+    /// <summary>Ajusta o limite de queda do disjuntor de preço (CA 19, <c>marketplaces.approve</c>): de 1% ao teto; nunca desliga.</summary>
+    public Result SetPriceDropLimit(int percent, int ceiling)
+    {
+        if (Status == ChannelAccountStatus.Disconnected)
+        {
+            return Refuse("Conta desconectada não tem limites para editar.");
+        }
+
+        if (percent < 1 || percent > ceiling)
+        {
+            var message = $"Use de 1% a {ceiling}%. O limite não pode ser desligado.";
+            return Error.Validation(Error.Codes.Validation, "Confira o limite de queda do preço.", new Dictionary<string, string[]> { ["priceDropLimitPercent"] = [message] });
+        }
+
+        PriceDropLimitPercent = percent;
         return Result.Success();
     }
 

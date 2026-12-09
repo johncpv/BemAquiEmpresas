@@ -1175,7 +1175,7 @@ public sealed class PublishedStockService(
 
     private sealed record Attribute(string Name, string Value);
 
-    private static string VariationLabel(string json, string externalId)
+    internal static string VariationLabel(string json, string externalId)
     {
         try
         {

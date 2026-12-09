@@ -42,6 +42,8 @@ internal sealed class ChannelAccountConfiguration : IEntityTypeConfiguration<Cha
         b.Property(e => e.EmailSoldWithoutStock).HasDefaultValue(true).HasSentinel(true);
         b.Property(e => e.EmailShippingDeadline).HasDefaultValue(true).HasSentinel(true);
         b.Property(e => e.EstimatedTaxPercent).HasPrecision(5, 2); // MKT-00n CA 11
+        // MKT-00h: a tabela da conta (só o id, ADR 0006) e o limite de queda do preço, com padrão para as contas existentes.
+        b.Property(e => e.PriceDropLimitPercent).HasDefaultValue(PriceBreaker.DefaultDropPercent).HasSentinel(PriceBreaker.DefaultDropPercent);
         b.HasIndex(e => new { e.Channel, e.SellerId }).IsUnique().HasFilter("status <> 'Disconnected'").HasDatabaseName(ChannelAccount.SellerIndex);
     }
 }
@@ -236,6 +238,18 @@ internal sealed class PublishedStateConfiguration : IEntityTypeConfiguration<Pub
         b.Property(e => e.StockFixedFrom).HasPrecision(18, 4);
         b.Property(e => e.StockFixedTo).HasPrecision(18, 4);
         b.Property(e => e.StockApprovedTarget).HasPrecision(18, 4);
+        // MKT-00h: colunas de preço (modelo §2.3), situação em texto conferido no domínio, sem CHECK fechado; dinheiro em numeric(18,2).
+        b.Property(e => e.PriceTarget).HasPrecision(18, 2);
+        b.Property(e => e.PricePublished).HasPrecision(18, 2);
+        b.Property(e => e.PriceMinimum).HasPrecision(18, 2);
+        b.Property(e => e.PriceApprovedTarget).HasPrecision(18, 2);
+        b.Property(e => e.PriceStatus).HasConversion<string>().HasMaxLength(24);
+        b.Property(e => e.PriceSkipReason).HasMaxLength(PriceSkipReasons.Max);
+        b.Property(e => e.PriceHeldCause).HasMaxLength(StockCauses.Max);
+        b.Property(e => e.PriceRejectCode).HasMaxLength(ChannelValues.ErrorCodeMax);
+        b.Property(e => e.PriceMessage).HasMaxLength(PublishedState.MessageMax);
+        b.Property(e => e.PriceRejectedHash).HasMaxLength(128);
+        b.HasIndex(e => e.PriceStatus).HasFilter("price_status = 'Held'").HasDatabaseName("ix_published_states_price_held");
         b.HasIndex(e => e.StockStatus).HasFilter("stock_status = 'Held'").HasDatabaseName("ix_published_states_held");
         b.HasOne<ListingLink>().WithMany().HasForeignKey(e => e.LinkId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => e.LinkId).IsUnique().HasDatabaseName(PublishedState.LinkIndex);
@@ -272,6 +286,8 @@ internal sealed class StockSendLogConfiguration : IEntityTypeConfiguration<Stock
         b.Property(e => e.Cause).HasMaxLength(StockCauses.Max);
         b.Property(e => e.FromQuantity).HasPrecision(18, 4);
         b.Property(e => e.ToQuantity).HasPrecision(18, 4);
+        // MKT-00h: o mesmo histórico guarda o envio de preço; as linhas antigas são de estoque.
+        b.Property(e => e.Kind).HasMaxLength(SendLogKinds.Max).HasDefaultValue(SendLogKinds.Stock).HasSentinel(SendLogKinds.Stock);
         b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => new { e.LinkId, e.At }).HasDatabaseName("ix_stock_send_logs_link_at");
         b.HasIndex(e => new { e.AccountId, e.At }).HasDatabaseName("ix_stock_send_logs_account_at");

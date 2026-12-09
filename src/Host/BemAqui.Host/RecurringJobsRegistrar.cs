@@ -185,6 +185,9 @@ internal sealed class RecurringJobsRegistrar(IRecurringJobManager recurring, ICo
         // Conferência do estoque publicado (MKT-00g2 CA 6, a cada 15 minutos): um job por tenant; enfileira stock.sweep nas contas com "Enviar estoque" ligada.
         recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Stock.StockSweepRecurringJob>(BemAqui.Marketplaces.Application.Stock.StockSweepRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
             BemAqui.Marketplaces.Application.Stock.StockSweepRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        // Conferência do preço publicado (MKT-00h CA 11 e 15, a cada hora): um job por tenant; enfileira price.sweep nas contas com "Enviar preço" ligada.
+        recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Price.PriceSweepRecurringJob>(BemAqui.Marketplaces.Application.Price.PriceSweepRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
+            BemAqui.Marketplaces.Application.Price.PriceSweepRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
         // Conferência dos avisos perdidos (MKT-01b CA 9, a cada 10 minutos): um job por tenant; a frequência de cada conta vem dos limites do conector.
         recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Notices.MissedNoticesRecurringJob>(BemAqui.Marketplaces.Application.Notices.MissedNoticesRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
             BemAqui.Marketplaces.Application.Notices.MissedNoticesRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });

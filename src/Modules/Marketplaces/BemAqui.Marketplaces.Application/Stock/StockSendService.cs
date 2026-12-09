@@ -275,7 +275,7 @@ public sealed class StockSendService(
         }
 
         var links = db.ListingLinks.IgnoreQueryFilters().Where(k => k.ListingId == listingId && k.AccountId == accountId).Select(k => k.Id);
-        var rows = await db.StockSendLogs.AsNoTracking().Where(l => l.AccountId == accountId && links.Contains(l.LinkId)).OrderByDescending(l => l.At).ThenByDescending(l => l.Id)
+        var rows = await db.StockSendLogs.AsNoTracking().Where(l => l.AccountId == accountId && l.Kind == SendLogKinds.Stock && links.Contains(l.LinkId)).OrderByDescending(l => l.At).ThenByDescending(l => l.Id)
             .Take(50).ToListAsync(cancellationToken);
         return rows.Select(r => new StockHistoryDto(r.LinkId, r.At, r.Outcome, r.Cause, StockCauses.Label(r.Cause), r.FromQuantity, r.ToQuantity)).ToList();
     }
