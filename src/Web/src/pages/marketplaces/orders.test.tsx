@@ -43,7 +43,8 @@ const query = (data: unknown, over: Record<string, unknown> = {}) => ({ isPendin
 const account = { id: 'acc-1', channel: 'test', channelName: 'Canal Teste', name: 'Loja Teste', status: 'Connected', channelReleased: true, connectedAt: '2026-12-01T12:00:00Z' }
 const order = (over: Partial<ChannelOrderListItem> = {}): ChannelOrderListItem => ({
   id: 'o-1', accountId: 'acc-1', accountName: 'Loja Teste', channel: 'test', channelName: 'Canal Teste', externalId: '2000001', status: 'Paid', paidInChannel: true, total: 150,
-  orderedAt: '2026-12-08T12:00:00Z', importState: 'Imported', reasons: [], salesOrderId: 'so-1', buyer: 'CO***', pendingKinds: [], salesOrderPaid: true, canRetry: false, ...over,
+  orderedAt: '2026-12-08T12:00:00Z', importState: 'Imported', reasons: [], salesOrderId: 'so-1', buyer: 'CO***', pendingKinds: [], salesOrderPaid: true, canRetry: false,
+  fulfillment: 'Seller', shipBy: null, cartSize: 1, buyerCity: null, buyerState: null, hasGenericLine: false, critical: false, ...over,
 })
 const page = (items: ChannelOrderListItem[]) => ({ items, page: 1, pageSize: 20, total: items.length })
 

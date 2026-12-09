@@ -317,6 +317,12 @@ public interface IMarketplaceConnector
     /// </summary>
     IReadOnlyCollection<string> ChannelHosts => [];
 
+    /// <summary>
+    /// Modelo do endereço do pedido no painel do vendedor no canal (MKT-00j2 CA 13), com <c>{order}</c> no lugar do id do pedido. O núcleo só usa o endereço montado se
+    /// for <c>https</c> e num host de <see cref="ChannelHosts"/>; nulo: as saídas "… no {canal} (abre em outra aba)" não aparecem.
+    /// </summary>
+    string? OrderPanelUrlTemplate => null;
+
     /// <summary>Endereço onde o lojista cria um anúncio no canal (o ERP não publica anúncio, U-15). Só <c>https</c> e num host de <see cref="ChannelHosts"/>; nulo: a tela não mostra o link.</summary>
     Uri? CreateListingUrl => null;
 

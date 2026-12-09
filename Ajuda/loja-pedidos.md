@@ -18,6 +18,8 @@ Acompanhar os pedidos do rascunho à entrega: os feitos por telefone ou no balc�
 - **Despachar até:** o pedido de canal traz o prazo de despacho de lá, no topo do cartão. Passou do prazo, faixa vermelha com **Atrasado**; vence hoje, âmbar com **Vence hoje**. O pedido enviado pelo canal não mostra prazo aqui: o andamento dele é acompanhado no canal.
 - **Vendido sem saldo:** o pedido de canal entra sempre, mesmo quando falta peça (ele já foi vendido lá). O que havia ficou reservado e o selo **Vendido sem saldo** mostra que falta algo.
 - **Enviado pelo canal:** pedido despachado pelo centro de distribuição do canal mostra **Enviado pelo canal: não baixa o seu estoque**. Ele vira venda, mas não reserva nem baixa nada do seu estoque e não passa pela separação.
+- **Aguardando vínculo:** o pedido de canal com um anúncio sem vínculo aparece no topo, junto dos demais, com o prazo ("Despachar até 05/12 às 14h") e as saídas **Vincular agora** e, quando a empresa ligou o parâmetro, **Usar produto genérico**. Ele ainda não é pedido de venda: vinculado o anúncio, ele entra sozinho.
+- **Linha com produto genérico:** a linha entrou no produto genérico da empresa (um serviço, sem estoque), escolhido por uma pessoa com confirmação.
 - **Frete acima do valor dos itens:** o frete veio maior que os itens; o pedido entra normalmente e o selo pede para conferir o valor no canal.
 - Toque em **Novo pedido** para registrar um pedido. Toque no número para abrir o pedido e fazer o próximo passo.
 - No celular, cada pedido aparece como cartão, com o número, o cliente, o total e o próximo passo; no pedido de canal, **Despachar até** fica no topo.

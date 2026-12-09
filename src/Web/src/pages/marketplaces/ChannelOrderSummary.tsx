@@ -1,19 +1,26 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import { useGetChannelOrderBySalesOrder } from '@/api/generated/bemaqui'
+import { useQueryClient } from '@tanstack/react-query'
+import { getGetChannelOrderBySalesOrderQueryKey, getListChannelPendingsQueryKey, useGetChannelOrderBySalesOrder, useListChannelPendings } from '@/api/generated/bemaqui'
+import { Dica } from '@/help/Dica'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { formatDateTime, formatMoney } from '@/lib/format'
 import { ChannelOrderFees } from './ChannelOrderFees'
 import { ChannelOrderResult } from './ChannelOrderResult'
 import { channelStatusLabel, importLook, PAID_IN_CHANNEL } from './orders'
+import { PendingActions } from './ChannelPendingsPage'
+import { BUYER_DIFFERS, CHANNEL_FULFILLMENT_EFFECT, GENERIC_LINE, PENDING_DICAS, PROTECTED } from './pendings'
 
 /**
- * Aba "Canal" do pedido de venda (MKT-00j1, telas): o Resumo do que veio do canal, somente leitura. O comprador aparece mascarado (o apelido completo não sai da API).
+ * Aba "Canal" do pedido de venda (MKT-00j1, telas): o Resumo do que veio do canal. O comprador aparece mascarado (apelido, cidade e UF; o resto é "Dado
+ * protegido" até a MKT-00o). MKT-00j2: "Carrinho com N pedidos", "Enviado pelo canal", linha com produto genérico e as pendências abertas com as saídas.
  * Só é montada em pedido de origem "Marketplace" e para quem tem `marketplaces.view`.
  */
 export function ChannelOrderSummary({ salesOrderId }: { salesOrderId: string }) {
   const query = useGetChannelOrderBySalesOrder(salesOrderId)
+  const pendings = useListChannelPendings({ channelOrderId: query.data?.id }, { query: { enabled: !!query.data } })
+  const client = useQueryClient()
   if (query.isPending) return <div className="space-y-2" aria-busy="true"><Skeleton className="h-10" /><Skeleton className="h-24" /></div>
   if (query.isError || !query.data) {
     return <ErrorState title="Não foi possível carregar o pedido do canal" message="Tente de novo; se continuar, veja a Saúde da integração." onRetry={() => void query.refetch()} />
@@ -30,11 +37,34 @@ export function ChannelOrderSummary({ salesOrderId }: { salesOrderId: string }) 
         <Item label="Data"><span className="tabular-nums">{formatDateTime(o.orderedAt)}</span></Item>
         <Item label="Frete"><span className="tabular-nums">{formatMoney(o.shippingAmount)}</span></Item>
         <Item label="Total"><span className="tabular-nums">{formatMoney(o.total)}</span></Item>
-        {o.buyer ? <Item label="Comprador">{o.buyer}</Item> : null}
+        <Item label="Comprador">
+          {[o.buyer, [o.buyerCity, o.buyerState].filter(Boolean).join('/')].filter(Boolean).join(' · ') || '—'}
+          <span className="block text-xs font-normal text-muted-foreground">{PROTECTED}</span>
+        </Item>
+        {o.cartSize > 1 ? <Item label="Carrinho">Carrinho com <span className="tabular-nums">{o.cartSize}</span> pedidos</Item> : null}
       </dl>
-      {o.pendings.filter((p) => !p.resolvedAt).length > 0 ? (
-        <ul className="space-y-1 text-sm" aria-label="Pendências">
-          {o.pendings.filter((p) => !p.resolvedAt).map((p) => <li key={`${p.kind}${p.detail ?? ''}`}>{p.reason}{p.detail ? `: ${p.detail}` : ''}</li>)}
+      {o.fulfillment === 'Channel' ? <p className="text-sm"><StatusChip tone="info">{CHANNEL_FULFILLMENT_EFFECT}</StatusChip></p> : null}
+      {o.buyerDiffersFromRegistry ? <p className="text-sm text-warn-ink">{BUYER_DIFFERS}</p> : null}
+      {o.lines.some((l) => l.isGeneric || !l.productId) ? (
+        <ul className="space-y-1 text-sm" aria-label="Linhas do canal">
+          {o.lines.filter((l) => l.isGeneric || !l.productId).map((l) => (
+            <li key={l.lineNumber}>{l.title ?? l.listingExternalId}: {l.isGeneric
+              ? <span className="inline-flex items-center"><StatusChip tone="info">{GENERIC_LINE}</StatusChip><Dica nome="Produto genérico" texto={PENDING_DICAS.generico} /></span>
+              : <StatusChip tone="warn">Sem vínculo</StatusChip>}</li>
+          ))}
+        </ul>
+      ) : null}
+      {pendings.data && pendings.data.items.length > 0 ? (
+        <ul className="space-y-2 text-sm" aria-label="Pendências">
+          {pendings.data.items.map((p) => (
+            <li key={p.id} className="space-y-1 rounded-md border border-border p-2">
+              <p><b>{p.title}</b>: {p.effect}{p.detail ? ` ${p.detail}` : ''}</p>
+              <PendingActions pending={p} onDone={async () => {
+                await client.invalidateQueries({ queryKey: getListChannelPendingsQueryKey().slice(0, 1) })
+                await client.invalidateQueries({ queryKey: getGetChannelOrderBySalesOrderQueryKey(salesOrderId) })
+              }} />
+            </li>
+          ))}
         </ul>
       ) : null}
       {/* MKT-00l: tarifas do canal e o título contra o canal, com carregando, vazio e erro próprios. */}

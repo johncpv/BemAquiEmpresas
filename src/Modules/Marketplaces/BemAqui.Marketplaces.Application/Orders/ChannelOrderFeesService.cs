@@ -36,7 +36,7 @@ public sealed class ChannelOrderFeesService(
 
     /// <summary>O pedido da conta com as tarifas e as pendências (rastreado), ou nulo.</summary>
     public Task<ChannelOrder?> LoadAsync(Guid accountId, string externalId, CancellationToken cancellationToken) =>
-        db.ChannelOrders.Include(o => o.Fees).Include(o => o.Pendings).AsSplitQuery()
+        db.ChannelOrders.Include(o => o.Fees).Include(o => o.Pendings).Include(o => o.Members).AsSplitQuery()
             .FirstOrDefaultAsync(o => o.AccountId == accountId && o.ExternalId == externalId, cancellationToken);
 
     /// <summary>O canal informou as tarifas: saneia, regrava as esperadas e grava (ou cancela) o título.</summary>

@@ -17,7 +17,7 @@ const secondary = 'inline-flex min-h-11 items-center rounded-md border border-bo
 
 export interface LinkTarget { listing: ListingDto; variation?: ListingVariationDto | null }
 
-type Picked = Pick<LinkProductOption, 'productId' | 'code' | 'name' | 'isKit' | 'kitComponents'> & { linkedListings?: number }
+export type Picked = Pick<LinkProductOption, 'productId' | 'code' | 'name' | 'isKit' | 'kitComponents'> & { linkedListings?: number }
 
 const fromLink = (link: ListingLinkDto): Picked => ({ productId: link.productId, code: link.productCode, name: link.productName, isKit: link.isKit, kitComponents: link.kitComponents })
 
@@ -131,7 +131,7 @@ function LinkForm({ accountId, target, existing, channelName, onDone }: { accoun
   )
 }
 
-function ProductResults({ query, pickedId, onPick }: { query: { isPending: boolean; isError: boolean; data?: LinkProductOption[] }; pickedId?: string; onPick: (p: Picked) => void }) {
+export function ProductResults({ query, pickedId, onPick }: { query: { isPending: boolean; isError: boolean; data?: LinkProductOption[] }; pickedId?: string; onPick: (p: Picked) => void }) {
   if (query.isPending) return <p className="text-sm text-muted-foreground" aria-busy="true">Buscando produtos…</p>
   if (query.isError || !query.data) return <p role="alert" className="text-sm text-crit-ink">Não foi possível buscar os produtos. Tente de novo.</p>
   if (query.data.length === 0) return <p className="text-sm text-muted-foreground">Nenhum produto ativo com esse código, nome ou código de barras.</p>

@@ -6,6 +6,7 @@
  */
 import type { ChannelOrderLineView } from './channelOrderLineView';
 import type { ChannelOrderPendingView } from './channelOrderPendingView';
+import type { ChannelShortageView } from './channelShortageView';
 
 export interface ChannelOrderDetail {
   id: string;
@@ -38,4 +39,17 @@ export interface ChannelOrderDetail {
   lastFetchedAt: string;
   lines: ChannelOrderLineView[];
   pendings: ChannelOrderPendingView[];
+  cartSize: number;
+  cartMembers: string[];
+  /** @nullable */
+  buyerCity: string | null;
+  /** @nullable */
+  buyerState: string | null;
+  buyerDiffersFromRegistry: boolean;
+  hasBuyerDocument: boolean;
+  shortages: ChannelShortageView[];
+  /** @nullable */
+  panelUrl: string | null;
+  /** @nullable */
+  genericProductAt: string | null;
 }

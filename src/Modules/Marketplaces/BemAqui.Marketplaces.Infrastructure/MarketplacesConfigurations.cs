@@ -335,6 +335,18 @@ internal sealed class ChannelOrderConfiguration : IEntityTypeConfiguration<Chann
         b.HasMany(e => e.Lines).WithOne().HasForeignKey(l => l.ChannelOrderId).OnDelete(DeleteBehavior.Cascade);
         b.HasMany(e => e.Pendings).WithOne().HasForeignKey(p => p.ChannelOrderId).OnDelete(DeleteBehavior.Restrict);
         b.HasMany(e => e.Members).WithOne().HasForeignKey(m => m.ChannelOrderId).OnDelete(DeleteBehavior.Restrict);
+        // MKT-00j2 CA 4: o dado fiscal do comprador no pedido (dado pessoal, exceto cidade, UF e IBGE); todas as colunas aceitam nulo.
+        b.Property(e => e.BuyerName).HasMaxLength(ChannelOrder.BuyerNameMax);
+        b.Property(e => e.BuyerDocument).HasMaxLength(14);
+        b.Property(e => e.BuyerAddressZip).HasMaxLength(8);
+        b.Property(e => e.BuyerAddressStreet).HasMaxLength(200);
+        b.Property(e => e.BuyerAddressNumber).HasMaxLength(20);
+        b.Property(e => e.BuyerAddressComplement).HasMaxLength(100);
+        b.Property(e => e.BuyerAddressDistrict).HasMaxLength(100);
+        b.Property(e => e.BuyerAddressCity).HasMaxLength(100);
+        b.Property(e => e.BuyerAddressState).HasMaxLength(2);
+        b.Property(e => e.BuyerAddressIbge).HasMaxLength(7);
+        b.HasMany(e => e.Shortages).WithOne().HasForeignKey(x => x.ChannelOrderId).OnDelete(DeleteBehavior.Cascade);
         b.HasOne(e => e.Shipment).WithOne().HasForeignKey<ChannelShipment>(s => s.ChannelOrderId).OnDelete(DeleteBehavior.Restrict);
         // MKT-00l: tarifas (as esperadas saem e entram a cada reconsulta), situação das tarifas, valores esperados, data do repasse e o id do título.
         b.HasMany(e => e.Fees).WithOne().HasForeignKey(f => f.ChannelOrderId).OnDelete(DeleteBehavior.Restrict);
@@ -395,6 +407,7 @@ internal sealed class ChannelOrderMemberConfiguration : IEntityTypeConfiguration
     public void Configure(EntityTypeBuilder<ChannelOrderMember> b)
     {
         b.ToTable("channel_order_members", MarketplacesSchema.Name);
+        b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
         // Filho criado com o id já preenchido e adicionado pela coleção do pedido gravado: sem isto o EF o trataria como existente (UPDATE de 0 linhas).
         b.Property(e => e.Id).ValueGeneratedNever();
         b.Property(e => e.ExternalId).HasMaxLength(ChannelValues.ExternalIdMax);
@@ -413,6 +426,33 @@ internal sealed class ChannelShipmentConfiguration : IEntityTypeConfiguration<Ch
         b.Property(e => e.Mode).HasMaxLength(ChannelOrder.ModeMax);
         b.Property(e => e.Status).HasMaxLength(ChannelOrder.ModeMax);
         b.HasIndex(e => e.ChannelOrderId).IsUnique().HasDatabaseName("ux_channel_shipments_order");
+    }
+}
+
+/// <summary><c>marketplaces.channel_order_shortages</c> (MKT-00j2 CA 11): faltas por item do "Vendido sem saldo", regravadas a cada conferência; sem dado pessoal.</summary>
+internal sealed class ChannelOrderShortageConfiguration : IEntityTypeConfiguration<ChannelOrderShortage>
+{
+    public void Configure(EntityTypeBuilder<ChannelOrderShortage> b)
+    {
+        b.ToTable("channel_order_shortages", MarketplacesSchema.Name);
+        // Filho criado com o id já preenchido e adicionado pela coleção do pedido gravado: sem isto o EF o trataria como existente (UPDATE de 0 linhas).
+        b.Property(e => e.Id).ValueGeneratedNever();
+        b.Property(e => e.Description).HasMaxLength(ChannelOrderShortage.DescriptionMax);
+        b.Property(e => e.Requested).HasPrecision(18, 4);
+        b.Property(e => e.Reserved).HasPrecision(18, 4);
+        b.Ignore(e => e.Missing);
+        b.HasIndex(e => new { e.ChannelOrderId, e.ItemId }).IsUnique().HasDatabaseName("ux_channel_order_shortages_item");
+    }
+}
+
+/// <summary><c>marketplaces.order_settings</c> (MKT-00j2 CA 9 e 10): uma linha por empresa (chave fixa única); auditada.</summary>
+internal sealed class ChannelOrderSettingsConfiguration : IEntityTypeConfiguration<ChannelOrderSettings>
+{
+    public void Configure(EntityTypeBuilder<ChannelOrderSettings> b)
+    {
+        b.ToTable("order_settings", MarketplacesSchema.Name);
+        b.Property(e => e.Key).HasMaxLength(16);
+        b.HasIndex(e => e.Key).IsUnique().HasDatabaseName("ux_order_settings_key");
     }
 }
 

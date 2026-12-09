@@ -58,7 +58,9 @@ public partial class ExternallyPaidOrderRulesTests
         var allowed = new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             ["ReserveAvailableAsync"] = ["Inventory/BemAqui.Inventory.Contracts/Reservations.cs", "Inventory/BemAqui.Inventory.Application/SalesReservationsContract.cs",
-                "Sales/BemAqui.Sales.Application/SalesOrderService.External.cs"],
+                "Sales/BemAqui.Sales.Application/SalesOrderService.External.cs",
+                // MKT-00j2 CA 7 (A-6): a reserva em nome do espelho do pedido "Aguardando vínculo", até o pedido de venda nascer.
+                "Marketplaces/BemAqui.Marketplaces.Application/Orders/ChannelOrderImporter.cs"],
             ["ReserveAvailableForSourceAsync"] = ["Inventory/BemAqui.Inventory.Application/ReservationAllocator.cs", "Inventory/BemAqui.Inventory.Application/SalesReservationsContract.cs"],
             ["MarkWithoutStockMovement"] = ["Sales/BemAqui.Sales.Domain/Sale.cs", "Sales/BemAqui.Sales.Application/SalesOrderService.External.cs"],
             ["SalesOrderStockHandling.NoMovement"] = ["Sales/BemAqui.Sales.Domain/SalesOrder.cs", "Sales/BemAqui.Sales.Application/SalesOrderService.External.cs"],

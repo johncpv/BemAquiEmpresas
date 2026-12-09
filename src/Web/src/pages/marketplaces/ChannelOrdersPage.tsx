@@ -13,6 +13,7 @@ import { formatDateTime, formatMoney } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { accountTitle } from './channels'
+import { CHANNEL_FULFILLMENT_EFFECT, GENERIC_LINE } from './pendings'
 import {
   CANCEL_SALES_ORDER, CANCELLED_IN_CHANNEL, channelStatusLabel, EMPTY_ACTION, EMPTY_ORDERS, FETCH_ORDER, IMPORT_FILTERS, importLook, ORDER_DICAS, ORDERS_ERROR, ORDERS_TITLE, PAGE_SIZE, PAID_IN_CHANNEL, RETRY,
 } from './orders'
@@ -141,7 +142,14 @@ function FetchOrder({ accountId, onDone }: { accountId: string; onDone: () => Pr
 
 function ImportChip({ order }: { order: ChannelOrderListItem }) {
   const look = importLook(order.importState, order.reasons, order.pendingKinds)
-  return <StatusChip tone={look.tone}><look.Icon aria-hidden="true" className="size-4" />{look.label}</StatusChip>
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      <StatusChip tone={look.tone}><look.Icon aria-hidden="true" className="size-4" />{look.label}</StatusChip>
+      {order.fulfillment === 'Channel' ? <StatusChip tone="info">{CHANNEL_FULFILLMENT_EFFECT}</StatusChip> : null}
+      {order.cartSize > 1 ? <StatusChip tone="neutral">Carrinho com {order.cartSize} pedidos</StatusChip> : null}
+      {order.hasGenericLine ? <StatusChip tone="info">{GENERIC_LINE}</StatusChip> : null}
+    </span>
+  )
 }
 
 function RetryButton({ order, onDone }: { order: ChannelOrderListItem; onDone: () => Promise<void> }) {

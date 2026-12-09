@@ -32,27 +32,64 @@ public sealed class FetchFeesExecutor(ChannelOrderFeesService fees) : ISyncExecu
             return SyncExecution.Ok;
         }
 
-        var result = await context.Connector.GetOrderFeesAsync(context.Call, context.Key, cancellationToken);
-        if (result is null || (result.IsSuccess && result.Value is null))
+        // Revisão M1: no carrinho, as tarifas são lidas por pedido (o canal não as dá pelo carrinho) e somadas no espelho; o pedido cancelado do carrinho não conta.
+        var live = order.Members.Where(m => m.Status is not (ChannelOrderStatus.Cancelled or ChannelOrderStatus.Returned)).Select(m => m.ExternalId).ToList();
+        var keys = order.Members.Count == 0 ? [context.Key] : (live.Count > 0 ? live : order.Members.Select(m => m.ExternalId).ToList()).Order(StringComparer.Ordinal).ToList();
+        var parts = new List<(string Id, ChannelFeesData Data)>(keys.Count);
+        foreach (var key in keys)
         {
-            await fees.UnavailableAsync(order, cancellationToken);
-            return SyncExecution.Ok;
-        }
-
-        if (!result.IsSuccess)
-        {
-            var error = result.Error!;
-            if (error is ConnectorError.UnauthorizedError or ConnectorError.AppUnauthorizedError or ConnectorError.RateLimitedError)
+            var result = await context.Connector.GetOrderFeesAsync(context.Call, key, cancellationToken);
+            if (result is null || (result.IsSuccess && result.Value is null))
             {
-                return SyncExecution.Fail(error);
+                await fees.UnavailableAsync(order, cancellationToken);
+                return SyncExecution.Ok;
             }
 
-            // CA 6: o título nasce com tarifa zero e o pedido mostra "Tarifas a confirmar"; a falha passageira volta para a fila.
-            await fees.UnavailableAsync(order, cancellationToken);
-            return error is ConnectorError.TransientError ? SyncExecution.Fail(error) : SyncExecution.Ok;
+            if (!result.IsSuccess)
+            {
+                var error = result.Error!;
+                if (error is ConnectorError.UnauthorizedError or ConnectorError.AppUnauthorizedError or ConnectorError.RateLimitedError)
+                {
+                    return SyncExecution.Fail(error);
+                }
+
+                // CA 6: o título nasce com tarifa zero e o pedido mostra "Tarifas a confirmar"; a falha passageira volta para a fila.
+                await fees.UnavailableAsync(order, cancellationToken);
+                return error is ConnectorError.TransientError ? SyncExecution.Fail(error) : SyncExecution.Ok;
+            }
+
+            parts.Add((key, result.Value!));
         }
 
-        await fees.ApplyAsync(order, result.Value, cancellationToken);
+        await fees.ApplyAsync(order, order.Members.Count == 0 ? parts[0].Data : ChannelFeesCart.Combine(parts, order.Total), cancellationToken);
         return SyncExecution.Ok;
+    }
+}
+
+/// <summary>
+/// Revisão M1: as tarifas dos pedidos de um carrinho, somadas. A referência de cada tarifa ganha o número do pedido (duas comissões não viram uma "tarifa
+/// repetida"); o total do canal é o do carrinho no espelho (sem o de algum pedido, fica sem total); repasse e entrega previstos são os mais tardios. Moedas diferentes seguem diferentes e o
+/// saneamento recusa.
+/// </summary>
+public static class ChannelFeesCart
+{
+    /// <param name="cartTotal">O total do carrinho no espelho (frete uma vez): cada pedido do canal repete o frete do envio único, então a soma dos totais não serve.</param>
+    public static ChannelFeesData Combine(IReadOnlyList<(string Id, ChannelFeesData Data)> parts, decimal cartTotal)
+    {
+        ArgumentNullException.ThrowIfNull(parts);
+        var currencies = parts.Select(p => p.Data.Currency).Distinct(StringComparer.Ordinal).ToList();
+        var fees = parts.SelectMany(p => (p.Data.Fees ?? []).Select(f => f is null ? null! : f with { ExternalRef = Ref(p.Id, f.ExternalRef ?? f.Kind) })).ToList();
+        return new ChannelFeesData(
+            currencies.Count == 1 ? currencies[0] : "MIXED",
+            parts.All(p => p.Data.OrderTotal is not null) ? cartTotal : null,
+            fees,
+            parts.Select(p => p.Data.ExpectedPayoutDate).Max(),
+            parts.Select(p => p.Data.ExpectedDeliveryDate).Max());
+    }
+
+    private static string Ref(string orderId, string reference)
+    {
+        var value = new string((orderId + ":" + reference).Select(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '.' or ':' or '-' ? c : '-').ToArray());
+        return value.Length <= ChannelOrderFee.ExternalRefMax ? value : value[..ChannelOrderFee.ExternalRefMax];
     }
 }

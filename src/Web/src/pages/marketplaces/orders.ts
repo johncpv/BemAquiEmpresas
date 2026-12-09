@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, Clock, History, Layers, type LucideIcon } from 'lucide-react'
+import { CircleAlert, CircleCheck, Clock, History, Layers, Link2, type LucideIcon } from 'lucide-react'
 import type { StatusTone } from '@/components/ui/status-chip'
 
 /** Textos da importação de pedidos (MKT-00j1). Diz-se "Pedido do canal", "Importar pedidos" e "Só no espelho"; nunca o código do canal. */
@@ -15,6 +15,7 @@ export const RETRY = 'Tentar de novo'
 export const PAID_IN_CHANNEL = 'Pago no canal'
 export const CANCEL_SALES_ORDER = 'Cancelar o pedido de venda'
 export const CANCELLED_IN_CHANNEL = 'CancelledInChannel'
+export const AWAITING_LINK_KIND = 'AwaitingLink'
 
 export const ORDER_DICAS = {
   importar: 'Ligada, cada pedido pago no canal vira um pedido de venda aqui e segura o estoque. Os pedidos criados antes de ligar ficam só para consulta, para o estoque não ser baixado duas vezes.',
@@ -32,6 +33,8 @@ interface Look { tone: StatusTone; label: string; Icon: LucideIcon }
 export function importLook(state: string, reasons: readonly string[], pendingKinds: readonly string[] = []): Look {
   // Revisão M2: importado e depois cancelado no canal; a pessoa cancela o pedido de venda (o sistema não cancela sozinho).
   if (state === 'Imported' && pendingKinds.includes(CANCELLED_IN_CHANNEL)) return { tone: 'crit', label: 'Importado, cancelado no canal', Icon: CircleAlert }
+  // MKT-00j2 CA 7: linha sem vínculo; o pedido de venda ainda não nasceu, mas o pedido não some.
+  if (state === 'MirrorOnly' && pendingKinds.includes(AWAITING_LINK_KIND)) return { tone: 'warn', label: 'Aguardando vínculo', Icon: Link2 }
   switch (state) {
     case 'Imported': return { tone: 'ok', label: 'Importado', Icon: CircleCheck }
     case 'MirrorOnly': return { tone: 'warn', label: `Só no espelho: ${reasons[0] ?? 'pendência'}`, Icon: Layers }

@@ -75,6 +75,7 @@ Como **auxiliar que despacha os pedidos do canal**, quero **emitir de uma vez as
 - **O conjunto é do Fiscal e é genérico:** prévia e execução de rascunhos de nota de venda, sem nada de canal.
 - **Sem DIFAL, o caminho é o XML do lojista** (U-8): o ERP confere e encaminha; não emite, não corrige e não completa a nota de fora.
 - **Nada do DIFAL é regra deste módulo** (D-03): ele lê o que o Fiscal responde.
+- **Linha com produto genérico bloqueia a nota** (revisão de segurança da MKT-00j2, M5): pedido com a pendência `GenericLine` aberta fica fora de "Emitir todas" e da emissão automática, e a emissão uma a uma recusa com "Troque o produto genérico pelo real antes de emitir a nota"; a nota sai só depois da troca (a nota com o produto genérico descreveria um serviço no lugar da mercadoria).
 - **Nota de homologação não sai do ERP.**
 - **Limites são configuração:** teto do conjunto, teto diário da emissão automática, falhas seguidas, tolerância de valor do XML, tentativas e espera do envio ao canal.
 - **Mão única:** `Marketplaces.Application → Fiscal.Contracts` e `Sales.Contracts`.
@@ -125,3 +126,4 @@ Como **auxiliar que despacha os pedidos do canal**, quero **emitir de uma vez as
 |---|---|---|---|
 | 03/12/2026 | 0.1 | História escrita a partir do plano de marketplaces (marco M4), com o Contexto conferido no código e a lista do que falta na VND-02b. | Claude |
 | 03/12/2026 | 0.2 | Revisão independente (segurança, UX, arquitetura): U-7 (uma fila só, a lista de pedidos; "Emitir todas (N)" com uma confirmação; estado "Aguardando o canal aceitar a nota"); U-8 (sem DIFAL, o lojista envia o XML emitido por fora, tratado como entrada não confiável, e o ERP confere e encaminha); U-9 (consentimento permanente por conta, com 2FA e `fiscal.approve`, desligado por padrão); emitir a partir de pago no canal, por parâmetro; dependências VND-02b-2 e VND-02b-3 e ids novos; caso na varredura da MKT-00a (A-13). | Claude |
+| 09/12/2026 | 0.3 | Revisão de segurança da MKT-00j2 (M5): nota bloqueada enquanto o pedido tiver linha com produto genérico, até a troca pelo produto real. | Claude |
