@@ -33,7 +33,15 @@ Mostra o resumo do que veio do canal de venda para este pedido: a conta, o núme
 - Pedido cancelado ou devolvido no canal cancela o título, se ele não tiver baixa. Com baixa, o título fica e o pedido ganha a pendência que o repasse resolve.
 - **Repasse atrasado**: a data prevista do repasse passou e o título continua aberto.
 - Sem permissão de ver o Financeiro, o bloco mostra as tarifas e o líquido, sem o título.
-- O próximo passo é **Ver quanto sobra neste pedido**, que mostra a margem do pedido (chega numa próxima etapa).
+- O próximo passo é **Ver quanto sobra neste pedido**, que abre o bloco **Quanto sobrou**.
+
+### Quanto sobrou
+- Mostra a conta do pedido: **receita − custo − tarifas do canal (comissão, tarifa fixa, frete…) − imposto = sobrou**, em R$ e em %. As tarifas abrem por tipo.
+- **Previsto** usa as tarifas informadas no pedido; **Realizado**, as do repasse importado. Quando os dois existem, aparecem lado a lado.
+- O imposto é o da nota, o **Imposto estimado** (o percentual da conta do canal) ou **Sem imposto: falta a nota**, com a sobra "Antes do imposto" e a ação **Informar o imposto estimado**.
+- **Sem custo**: o produto não tem custo de estoque, e o pedido fica sem margem. **Ver o produto** abre o cadastro.
+- **Repasse ainda não conferido**: o pedido foi entregue e o repasse ainda não chegou; a conta usa as tarifas esperadas.
+- Só aparece para quem tem a permissão de custo e margem. **Ver o resultado do canal** abre a tela com todos os pedidos.
 
 ## Perguntas frequentes
 **Por que não vejo o nome nem o endereço do comprador?** Os dados pessoais do comprador ficam no canal. Aqui aparece só o apelido mascarado.
