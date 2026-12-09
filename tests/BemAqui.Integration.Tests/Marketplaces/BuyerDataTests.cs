@@ -163,7 +163,7 @@ public class BuyerDataTests(TenancyFixture tenancy) : IClassFixture<TenancyFixtu
         party.GetProperty("buyerDataProtected").GetBoolean().Should().BeTrue();
         party.GetProperty("legalName").GetString().Should().Be(BuyerDataMask.Name(name));
         party.GetProperty("document").GetString().Should().Be(BuyerDataMask.Document(cpf));
-        party.ToString().Should().Contain("São Paulo", "cidade e UF ficam visíveis");
+        party.GetProperty("addresses").EnumerateArray().Select(a => (a.GetProperty("city").GetString(), a.GetProperty("state").GetString())).Should().Contain(("São Paulo", "SP"), "cidade e UF ficam visíveis");
         var sales = await ChannelOrderHarness.JsonAsync(await viewer.GetAsync($"/api/v1/sales/orders/{mirror.SalesOrderId}"));
         sales.GetProperty("customerProtected").GetBoolean().Should().BeTrue();
         var edit = await viewer.PutAsJsonAsync($"/api/v1/parties/{partyId}", new
