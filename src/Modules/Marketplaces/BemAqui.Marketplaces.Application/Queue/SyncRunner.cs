@@ -431,8 +431,7 @@ public sealed partial class SyncRunner(
                 }
 
                 var delay = SyncPolicy.Backoff(attempt, TimeSpan.FromSeconds(settings.BackoffBaseSeconds), TimeSpan.FromSeconds(settings.BackoffMaxSeconds), Random.Shared.NextDouble());
-                request.Defer(now + delay, now, true, "transient: O canal não respondeu; nova tentativa programada.");
-                await db.SaveChangesAsync(cancellationToken);
+                await DeferAsync(request, now + delay, true, "transient: O canal não respondeu; nova tentativa programada.", cancellationToken);
                 return new Step(true, false, calls);
             }
         }
@@ -452,10 +451,41 @@ public sealed partial class SyncRunner(
         return new Step(true, false, calls);
     }
 
+    /// <summary>
+    /// Devolve o pedido à fila. Se, durante a execução, nasceu outro pendente igual (mesma conta, tipo e chave: um aviso que chegou enquanto este rodava), os dois
+    /// viram um: o pendente novo recebe a espera e as tentativas deste, e este termina como superado. Um pendente por chave (<see cref="SyncRequest.PendingIndex"/>).
+    /// </summary>
     private async Task DeferAsync(SyncRequest request, DateTimeOffset notBefore, bool countAttempt, string? error, CancellationToken cancellationToken)
     {
-        request.Defer(notBefore, clock.GetUtcNow(), countAttempt, error);
-        await db.SaveChangesAsync(cancellationToken);
+        var attempts = request.Attempts + (countAttempt ? 1 : 0);
+        for (var round = 0; ; round++)
+        {
+            var now = clock.GetUtcNow();
+            var twin = await db.SyncRequests.FirstOrDefaultAsync(r => r.AccountId == request.AccountId && r.Kind == request.Kind && r.Key == request.Key
+                && r.Status == SyncRequestStatus.Pending && r.Id != request.Id, cancellationToken);
+            if (twin is null)
+            {
+                request.Defer(notBefore, now, countAttempt, error);
+            }
+            else
+            {
+                twin.Absorb(notBefore, attempts, error, now);
+                request.Complete(now);
+            }
+
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+                return;
+            }
+            catch (DbUpdateException ex) when (round == 0 && twin is null && BemAqui.BuildingBlocks.Persistence.DbErrors.IsUniqueViolation(ex, SyncRequest.PendingIndex))
+            {
+                // O gêmeo nasceu entre a leitura e a gravação: desfaz a volta à fila e junta na segunda passada.
+                var entry = db.Entry(request);
+                entry.CurrentValues.SetValues(entry.OriginalValues);
+                entry.State = EntityState.Unchanged;
+            }
+        }
     }
 
     /// <summary>
