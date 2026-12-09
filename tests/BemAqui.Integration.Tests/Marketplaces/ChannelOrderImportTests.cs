@@ -117,7 +117,8 @@ public class ChannelOrderImportTests(TenancyFixture tenancy) : IClassFixture<Ten
 
         var mirror = (await _h.MirrorAsync(A, account, id))!;
         mirror.ImportState.Should().Be(ChannelOrderImportState.Imported, "D-07 e D-08: entra mesmo assim");
-        var open = mirror.Pendings.Where(p => p.ResolvedAt == null).ToList();
+        // O comprador sem documento do roteiro abre "Comprador sem documento" (MKT-00j2), fora do que este teste olha.
+        var open = mirror.Pendings.Where(p => p.ResolvedAt == null && p.Kind != ChannelOrderPendingKinds.BuyerDataMissing).ToList();
         open.Select(p => p.Kind).Should().BeEquivalentTo([ChannelOrderPendingKinds.SoldWithoutStock, ChannelOrderPendingKinds.SoldBelowMinimum]);
         open.Single(p => p.Kind == ChannelOrderPendingKinds.SoldWithoutStock).Detail.Should().Contain("faltam 2");
         open.Single(p => p.Kind == ChannelOrderPendingKinds.SoldBelowMinimum).Amount.Should().Be(15m, "3 × (50 − 45)");

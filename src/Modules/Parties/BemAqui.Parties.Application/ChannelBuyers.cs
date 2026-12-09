@@ -65,6 +65,7 @@ public sealed class ChannelBuyers(IPartiesDb db, TimeProvider clock) : IChannelB
         if (existing is not null && Usable(existing) && existing.Origin == ChannelBuyerLabels.Origin && existing.Document is null)
         {
             var added = Fill(existing, clean);
+            Track(added);
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
@@ -136,6 +137,7 @@ public sealed class ChannelBuyers(IPartiesDb db, TimeProvider clock) : IChannelB
         }
 
         var added = Fill(party, clean!);
+        Track(added);
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -235,6 +237,15 @@ public sealed class ChannelBuyers(IPartiesDb db, TimeProvider clock) : IChannelB
 
             var winner = await ByOriginAsync(channel, buyerExternalId, tracked: false, cancellationToken);
             return winner is not null && Usable(winner) ? winner.Id : Error.Conflict("channel_buyer_conflict", "Não foi possível gravar o comprador do canal.");
+        }
+    }
+
+    /// <summary>O endereço novo de um terceiro já rastreado tem id gerado no cliente: sem marcar como novo, o EF tentaria um UPDATE (0 linha, conflito).</summary>
+    private void Track(PartyAddress? added)
+    {
+        if (added is not null)
+        {
+            db.PartyAddresses.Entry(added).State = EntityState.Added;
         }
     }
 

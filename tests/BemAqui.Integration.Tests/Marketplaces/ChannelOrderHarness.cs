@@ -336,7 +336,7 @@ internal sealed class ChannelOrderHarness(TenancyFixture tenancy)
     }
 
     /// <summary>Reservado em nome do espelho (A-6) para o item.</summary>
-    public Task<decimal> MirrorReservedAsync(Tenant tenant, Guid mirrorId, Guid item) => WithDbAsync(tenant, db => db.Reservations.AsNoTracking()
+    public Task<decimal> MirrorReservedAsync(Tenant tenant, Guid mirrorId, Guid item) => WithDbAsync(tenant, db => db.Reservations.IgnoreQueryFilters().AsNoTracking()
         .Where(r => r.SourceType == ChannelOrderImporter.MirrorSourceType && r.SourceId == mirrorId && r.ItemId == item && r.Status == BemAqui.Inventory.Contracts.ReservationState.Active).SumAsync(r => r.Quantity));
 
     public Task<BemAqui.Sales.Domain.SalesOrder?> SalesOrderAsync(Tenant tenant, string key) =>

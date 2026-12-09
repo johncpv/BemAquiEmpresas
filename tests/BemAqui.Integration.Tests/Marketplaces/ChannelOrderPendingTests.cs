@@ -96,7 +96,7 @@ public class ChannelOrderPendingTests(TenancyFixture tenancy) : IClassFixture<Te
         imported.ImportState.Should().Be(ChannelOrderImportState.Imported);
         (await _h.MirrorReservedAsync(A, mirror.Id, item)).Should().Be(0m, "a reserva do espelho saiu");
         var order = (await _h.SalesOrderAsync(A, Key(seller, id)))!;
-        var reservedBySale = await _h.WithDbAsync(A, db => db.Reservations.AsNoTracking()
+        var reservedBySale = await _h.WithDbAsync(A, db => db.Reservations.IgnoreQueryFilters().AsNoTracking()
             .Where(r => r.SourceType == "SalesOrder" && r.SourceId == order.Id && r.ItemId == item && r.Status == BemAqui.Inventory.Contracts.ReservationState.Active).SumAsync(r => r.Quantity));
         reservedBySale.Should().Be(2m, "o pedido de venda entrou com a reserva das duas unidades");
         (await _h.ReservedAsync(A, item, location)).Should().Be(2m);
@@ -152,10 +152,10 @@ public class ChannelOrderPendingTests(TenancyFixture tenancy) : IClassFixture<Te
             imported.GenericProductBy.Should().Be(ownerId);
             var order = (await _h.SalesOrderAsync(A, Key(seller, id)))!;
             (await _h.WithDbAsync(A, db => db.SalesOrderLines.AsNoTracking().Where(l => l.OrderId == order.Id).Select(l => l.ProductId).SingleAsync())).Should().Be(generic);
-            (await _h.WithDbAsync(A, db => db.Reservations.AsNoTracking().CountAsync(r => r.SourceId == order.Id && r.Status == BemAqui.Inventory.Contracts.ReservationState.Active)))
+            (await _h.WithDbAsync(A, db => db.Reservations.IgnoreQueryFilters().AsNoTracking().CountAsync(r => r.SourceId == order.Id && r.Status == BemAqui.Inventory.Contracts.ReservationState.Active)))
                 .Should().Be(0, "o produto genérico é serviço: sem reserva");
-            (await _h.WithDbAsync(A, db => db.AuditEntries.AsNoTracking().AnyAsync(a => a.EntityId == mirror.Id.ToString() && a.Changes!.Contains("genericProductBy"))))
-                .Should().BeTrue("a ação é auditada");
+            (await _h.WithDbAsync(A, db => db.AuditEntries.AsNoTracking().Where(a => a.EntityId == mirror.Id.ToString()).Select(a => a.Changes).ToListAsync()))
+                .Should().Contain(c => c.Contains("GenericProductBy", StringComparison.OrdinalIgnoreCase), "a ação é auditada");
         }
         finally
         {
@@ -227,7 +227,7 @@ public class ChannelOrderPendingTests(TenancyFixture tenancy) : IClassFixture<Te
         var after = (await _h.MirrorAsync(A, account, id))!;
         after.Pendings.Single(p => p.Kind == ChannelOrderPendingKinds.SoldWithoutStock).ResolvedAt.Should().NotBeNull("a reserva foi completada sozinha");
         var order = (await _h.SalesOrderAsync(A, Key(seller, id)))!;
-        (await _h.WithDbAsync(A, db => db.Reservations.AsNoTracking()
+        (await _h.WithDbAsync(A, db => db.Reservations.IgnoreQueryFilters().AsNoTracking()
             .Where(r => r.SourceType == "SalesOrder" && r.SourceId == order.Id && r.Status == BemAqui.Inventory.Contracts.ReservationState.Active).SumAsync(r => r.Quantity))).Should().Be(3m);
         (await _h.WithDbAsync(A, db => db.ChannelOrderShortages.AsNoTracking().CountAsync(s => s.ChannelOrderId == mirror.Id))).Should().Be(0);
     }
