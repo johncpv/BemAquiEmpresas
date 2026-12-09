@@ -9,7 +9,7 @@ import { UnsavedChangesGuard } from '@/components/form/UnsavedChangesGuard'
 import { FormLayout } from '@/components/layout/form-layout'
 import { notifySuccess } from '@/components/ui/messages'
 import { type ProjectCost, ProjectCostFields } from '../payables/ProjectCostFields'
-import { isFromPartnerApp, PARTNER_APP_LOCKED } from './receivables'
+import { CHANNEL_LOCKED, isFromChannel, isFromPartnerApp, PARTNER_APP_LOCKED } from './receivables'
 
 /** Aba Dados (CA 19): descrição, conta, centro e valor (valor só em título manual sem baixa). */
 export function ReceivableDataForm({ receivable, canEdit, onSaved }: { receivable: ReceivableDetail; canEdit: boolean; onSaved: (r: ReceivableDetail) => void }) {
@@ -22,10 +22,11 @@ export function ReceivableDataForm({ receivable, canEdit, onSaved }: { receivabl
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial)
   // INT-08a CA 5: no título do aplicativo só a descrição muda aqui.
   const appLocked = isFromPartnerApp(receivable)
-  const amountLocked = appLocked || receivable.origin === 'Contract' || receivable.paidAmount > 0
+  const channelLocked = isFromChannel(receivable)
+  const amountLocked = appLocked || channelLocked || receivable.origin === 'Contract' || receivable.paidAmount > 0
   const set = (patch: Partial<typeof draft>) => { setError(null); setDraft((d) => ({ ...d, ...patch })) }
   const field = (k: string) => error?.fields[k]?.[0]
-  const amountHint = appLocked ? PARTNER_APP_LOCKED : receivable.origin === 'Contract' ? 'Título do contrato: o valor muda pelo contrato ou pelo aditivo.' : receivable.paidAmount > 0 ? 'Com baixa, o valor não muda.' : undefined
+  const amountHint = appLocked ? PARTNER_APP_LOCKED : channelLocked ? CHANNEL_LOCKED : receivable.origin === 'Contract' ? 'Título do contrato: o valor muda pelo contrato ou pelo aditivo.' : receivable.paidAmount > 0 ? 'Com baixa, o valor não muda.' : undefined
 
   const save = async () => {
     try {

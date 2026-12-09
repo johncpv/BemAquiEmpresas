@@ -90,11 +90,17 @@ export function originTag(origin: string | null | undefined): string | null {
     case 'Opening': return 'Implantação'
     case 'Contract': return 'Contrato'
     case 'PartnerApp': return 'Aplicativo'
+    case 'MarketplaceOrder': return 'Pedido do canal'
     default: return null
   }
 }
 
 /** INT-08a CA 5: o título do aplicativo muda valor, vencimento, conta, centro e projeto só pelo aplicativo; baixar, estornar e cancelar seguem as regras de sempre. */
 export const isFromPartnerApp = (r: { origin?: string | null }) => r.origin === 'PartnerApp'
+
+/** MKT-00l CA 18: o título contra o canal muda pelo pedido (tarifas e repasse); aqui, só a baixa e a descrição. */
+export const isFromChannel = (r: { origin?: string | null }) => r.origin === 'MarketplaceOrder'
+
+export const CHANNEL_LOCKED = 'Este título vem de um pedido do canal: ele muda pelo pedido.'
 
 export const PARTNER_APP_LOCKED = 'Título enviado por aplicativo: valor, vencimento, conta, centro de custo e projeto mudam só pelo aplicativo.'

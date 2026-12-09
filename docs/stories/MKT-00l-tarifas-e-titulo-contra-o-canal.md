@@ -5,7 +5,7 @@
 | ID | MKT-00l |
 | Título | Cada pedido do canal guarda as tarifas que o canal informa (tipo, valor, origem) e, quando vira venda, gera um título a receber contra o canal, com bruto, tarifas esperadas, líquido e data prevista do repasse; a conta do canal ganha o parâmetro "Onde lançar cada tarifa" |
 | Tamanho | M |
-| Status | Ready (revisada em 03/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Em revisão (implementada em 08/12/2026, PR aberto; premissas de duvidas.md valem como decisão do PO desde 05/12/2026) |
 | Requisitos | [Revisão independente](../integracoes/marketplaces/05-revisao.md) §2.1, §4 (A-7, A-9, A-13) e §6 · [Plano de marketplaces](../integracoes/marketplaces/00-plano.md) §2.3, §5 (Tarifas e título) e §8.1 · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §2.1 (`channel_fee_accounts`), §2.4 (`channel_order_fees`), §4, §5.5, §7 e §10 (pontos 8 e 12) · [fluxos](../integracoes/marketplaces/03-fluxos.md) §12 · [telas](../integracoes/marketplaces/04-telas.md) §3.2 e §8 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §10 · [dúvidas](../integracoes/marketplaces/duvidas.md) D-04, D-13 e D-14 · stories VND-01, PAG-01, CX-03, VND-02a |
 | Dependências | MKT-000 (preparação) · **MKT-00l0** (tabela de características por origem) · MKT-00j1 (importar pedido) · MKT-00i1 (pedido pago fora no Vendas: canal de venda, forma "Pago no canal" e o consumidor de recebíveis que a ignora) · MKT-00a (varredura "módulo desligado, nada muda") |
 | Bloqueia | MKT-00n, MKT-00m1, MKT-00m2, MKT-01h |
@@ -114,10 +114,11 @@ Como **dono de uma empresa que vende em marketplace**, quero **ver em cada pedid
 - **Ponto único por origem.** **Decidido (arquitetura 11):** MKT-00l0.
 - **Atraso e aviso de vencidos das outras origens.** **Decidido:** a MKT-00l0 preserva o comportamento; esta história só define a linha nova.
 - **Frete pago pelo comprador entra no bruto?** Em envio do canal, o frete pode ficar com o canal. Premissa: o conector só informa como frete do comprador o que o canal repassa ao vendedor. A MKT-000 confere na documentação oficial.
-- **Terceiro do canal.** Premissa: criado pela MKT-00a ao conectar; se não existir, esta história não grava o título e avisa.
+- **Terceiro do canal.** ~~Premissa: criado pela MKT-00a ao conectar.~~ **Decidido na implementação:** a MKT-00a não cria o terceiro; ele nasce na primeira gravação do título, pelo contrato do Parties (`IChannelBuyers.EnsureChannelAsync`), um por canal, PJ, sem dado pessoal. Se não puder ser gravado, o título não nasce e a Saúde avisa.
 
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 03/12/2026 | 0.1 | História escrita a partir do plano de marketplaces (marco M5), com o Contexto conferido no código. | Claude |
 | 03/12/2026 | 0.2 | Revisão independente (segurança, UX, arquitetura): sobe para a entrega M2; passa a depender da MKT-00l0 (a origem vira uma linha da tabela) e da MKT-000; A-9 (receita pela data da venda); a forma "Pago no canal" e o consumidor saem para a MKT-00i1; A-7 fecha a D-04; vocabulário §6 (tarifas do canal incluem a comissão, "Onde lançar cada tarifa", "Repasses"); o retrato "antes e depois" vira um caso da varredura da MKT-00a (A-13); ids novos das dependências. | Claude |
+| 08/12/2026 | 1.0 | Implementada. Desvios: (1) terceiro do canal criado na primeira gravação do título (a MKT-00a não o cria); (2) centro de custo do título entra como parâmetro da conta do canal, ao lado de "Dias para o repasse depois da entrega"; (3) a aba Repasses ainda não existe: "Repasse atrasado" aparece no bloco Financeiro do pedido; (4) a ajuda está em `Ajuda/loja-pedido-canal.md` e `Ajuda/canais-conta.md` (as telas reais); a ajuda do Financeiro não cita o canal (módulo oculto para quem não o tem); (5) tarifa igual ao bruto também é recusada; (6) o cancelamento do título acontece quando o canal informa Cancelado ou Devolvido (a MKT-00k1 reaproveita `CancelReceivableAsync`); (7) o conector do Mercado Livre ainda não lê tarifas (MKT-01h): os pedidos dele ficam "Tarifas a confirmar" com tarifa zero; (8) "Ver quanto sobra neste pedido" aparece como próximo passo desabilitado até a MKT-00n. | Claude |

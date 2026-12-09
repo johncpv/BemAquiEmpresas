@@ -25,7 +25,7 @@ import { IssueBillingSlipDialog } from './IssueBillingSlipDialog'
 import { CancelDialog, DueDateDialog, WriteOffDialog } from './ReceivableDialogs'
 import { ReceivableDataForm } from './ReceivableDataForm'
 import { ReceivableSettlements } from './ReceivableSettlements'
-import { isFromPartnerApp, originTag, situation } from './receivables'
+import { isFromChannel, isFromPartnerApp, originTag, situation } from './receivables'
 import { SettleDialog } from './SettleDialog'
 
 type Dialog = 'settle' | 'writeoff' | 'due' | 'cancel' | 'billing' | null
@@ -99,8 +99,8 @@ export function ReceivablePage() {
                   {canIssue ? <button type="button" onClick={issue} className={button}>Emitir boleto</button> : null}
                   {open ? <button type="button" onClick={() => setDialog('settle')} className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Dar baixa</button> : null}
                   {open ? <button type="button" onClick={() => setDialog('writeoff')} className={button}>Quitar o saldo com desconto</button> : null}
-                  {r.status === 'Open' && !isFromPartnerApp(r) ? <button type="button" onClick={() => setDialog('due')} className={button}>Alterar vencimento</button> : null}
-                  {r.status !== 'Cancelled' ? <button type="button" onClick={() => setDialog('cancel')} className={button + ' text-crit-ink'}>Cancelar título</button> : null}
+                  {r.status === 'Open' && !isFromPartnerApp(r) && !isFromChannel(r) ? <button type="button" onClick={() => setDialog('due')} className={button}>Alterar vencimento</button> : null}
+                  {r.status !== 'Cancelled' && !isFromChannel(r) ? <button type="button" onClick={() => setDialog('cancel')} className={button + ' text-crit-ink'}>Cancelar título</button> : null}
                 </>
               ) : null}
             </>

@@ -4,6 +4,7 @@ import { useGetChannelOrderBySalesOrder } from '@/api/generated/bemaqui'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { formatDateTime, formatMoney } from '@/lib/format'
+import { ChannelOrderFees } from './ChannelOrderFees'
 import { channelStatusLabel, importLook, PAID_IN_CHANNEL } from './orders'
 
 /**
@@ -35,6 +36,8 @@ export function ChannelOrderSummary({ salesOrderId }: { salesOrderId: string }) 
           {o.pendings.filter((p) => !p.resolvedAt).map((p) => <li key={`${p.kind}${p.detail ?? ''}`}>{p.reason}{p.detail ? `: ${p.detail}` : ''}</li>)}
         </ul>
       ) : null}
+      {/* MKT-00l: tarifas do canal e o título contra o canal, com carregando, vazio e erro próprios. */}
+      <ChannelOrderFees channelOrderId={o.id} />
       <Link to="/app/canais/pedidos" search={{ conta: o.accountId } as never} className="text-sm font-semibold text-primary">Ver os pedidos do canal</Link>
     </section>
   )
