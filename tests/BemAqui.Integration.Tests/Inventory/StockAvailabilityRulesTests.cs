@@ -84,7 +84,7 @@ public class StockAvailabilityRulesTests
         foreach (var type in new[] { typeof(StockAvailabilityChanged), typeof(StockAvailabilityBulkChanged) })
         {
             registry.TryGet(IntegrationEventRegistry.NameOf(type), out var registered).Should().BeTrue();
-            registered!.Handlers.Should().BeEmpty("nesta história ninguém consome; a MKT-00g2 é que consome");
+            registered!.Handlers.Select(h => h.HandlerType).Should().Equal(new[] { typeof(BemAqui.Marketplaces.Application.Stock.StockAvailabilityConsumer) }, "só o envio de estoque dos canais (MKT-00g2) consome");
             registry.IsDeliveryMeasured(IntegrationEventRegistry.NameOf(type)).Should().BeTrue("CA 10: tempo do movimento à entrega medido");
         }
 
