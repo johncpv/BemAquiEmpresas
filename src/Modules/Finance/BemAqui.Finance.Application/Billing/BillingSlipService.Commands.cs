@@ -429,7 +429,7 @@ public sealed partial class BillingSlipService
         var to = input.To?.Trim();
         if (string.IsNullOrEmpty(to))
         {
-            to = (await parties.BillingContactAsync(receivable.PartyId, cancellationToken))?.Email?.Trim();
+            to = (await parties.BillingContactUnmaskedAsync(receivable.PartyId, cancellationToken))?.Email?.Trim();
         }
 
         if (string.IsNullOrEmpty(to) || !EmailAddresses.IsPlain(to))

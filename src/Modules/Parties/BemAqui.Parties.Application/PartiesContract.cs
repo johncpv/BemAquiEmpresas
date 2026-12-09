@@ -212,26 +212,70 @@ public sealed class PartiesContract(IPartiesDb db, PartyAddressIbge ibge, BemAqu
     public Task<bool> HasRoleAsync(Guid id, PartyRoleKind role, CancellationToken cancellationToken = default) =>
         db.PartyRoles.AnyAsync(r => r.PartyId == id && r.Role == role, cancellationToken);
 
-    public async Task<PartyAddressInfo?> DefaultAddressAsync(Guid id, AddressKind kind, CancellationToken cancellationToken = default) =>
+    /// <summary>
+    /// MKT-00o (revisão 2): endereço e contato do comprador do canal seguem a mesma máscara do resumo para quem chama sem acesso — CEP parcial, sem logradouro,
+    /// número, complemento e bairro; contato com o nome reduzido e sem e-mail e telefone. Documento gravado, PDF, e-mail ao cliente, NF-e, boleto e romaneio usam
+    /// os métodos <c>*UnmaskedAsync</c>.
+    /// </summary>
+    private async ValueTask<bool> MasksPartyAsync(Guid id, CancellationToken cancellationToken) =>
+        await MasksAsync(cancellationToken) && await db.Parties.AsNoTracking().AnyAsync(p => p.Id == id && p.ChannelBuyer, cancellationToken);
+
+    public static PartyAddressInfo Mask(PartyAddressInfo address)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        return address with { ZipCode = BemAqui.BuildingBlocks.Privacy.BuyerDataMask.Zip(address.ZipCode) ?? "", Street = "", Number = "", Complement = null, District = "" };
+    }
+
+    public static PartyContactInfo Mask(PartyContactInfo contact)
+    {
+        ArgumentNullException.ThrowIfNull(contact);
+        return contact with { Name = BemAqui.BuildingBlocks.Privacy.BuyerDataMask.Name(contact.Name) ?? ChannelBuyerLabels.MaskedName, Email = null, Phone = null };
+    }
+
+    public async Task<PartyAddressInfo?> DefaultAddressAsync(Guid id, AddressKind kind, CancellationToken cancellationToken = default)
+    {
+        var address = await DefaultAddressUnmaskedAsync(id, kind, cancellationToken);
+        return address is not null && await MasksPartyAsync(id, cancellationToken) ? Mask(address) : address;
+    }
+
+    public async Task<PartyContactInfo?> BillingContactAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var contact = await BillingContactUnmaskedAsync(id, cancellationToken);
+        return contact is not null && await MasksPartyAsync(id, cancellationToken) ? Mask(contact) : contact;
+    }
+
+    public async Task<IReadOnlyList<PartyContactInfo>> ContactsAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var contacts = await ContactsUnmaskedAsync(id, cancellationToken);
+        return contacts.Count > 0 && await MasksPartyAsync(id, cancellationToken) ? [.. contacts.Select(Mask)] : contacts;
+    }
+
+    public async Task<IReadOnlyList<PartyAddressInfo>> AddressesAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var addresses = await AddressesUnmaskedAsync(id, cancellationToken);
+        return addresses.Count > 0 && await MasksPartyAsync(id, cancellationToken) ? [.. addresses.Select(Mask)] : addresses;
+    }
+
+    public async Task<PartyAddressInfo?> DefaultAddressUnmaskedAsync(Guid id, AddressKind kind, CancellationToken cancellationToken = default) =>
         await db.PartyAddresses.AsNoTracking().Where(a => a.PartyId == id && a.Kind == kind).OrderByDescending(a => a.IsDefault)
             .Select(a => new PartyAddressInfo(a.Id, a.Kind, a.ZipCode, a.Street, a.Number, a.Complement, a.District, a.City, a.IbgeCode, a.State))
             .FirstOrDefaultAsync(cancellationToken);
 
-    public async Task<PartyContactInfo?> BillingContactAsync(Guid id, CancellationToken cancellationToken = default) =>
+    public async Task<PartyContactInfo?> BillingContactUnmaskedAsync(Guid id, CancellationToken cancellationToken = default) =>
         await db.PartyContacts.AsNoTracking().Where(c => c.PartyId == id).OrderByDescending(c => c.ReceivesBilling).ThenBy(c => c.Name)
             .Select(c => new PartyContactInfo(c.Id, c.Name, c.Role, c.Email, c.Phone, c.ReceivesBilling))
             .FirstOrDefaultAsync(cancellationToken);
 
-    public async Task<IReadOnlyList<PartyContactInfo>> ContactsAsync(Guid id, CancellationToken cancellationToken = default) =>
+    public async Task<IReadOnlyList<PartyContactInfo>> ContactsUnmaskedAsync(Guid id, CancellationToken cancellationToken = default) =>
         await db.PartyContacts.AsNoTracking().Where(c => c.PartyId == id).OrderByDescending(c => c.ReceivesBilling).ThenBy(c => c.Name)
             .Select(c => new PartyContactInfo(c.Id, c.Name, c.Role, c.Email, c.Phone, c.ReceivesBilling)).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<PartyAddressInfo>> AddressesUnmaskedAsync(Guid id, CancellationToken cancellationToken = default) =>
+        await db.PartyAddresses.AsNoTracking().Where(a => a.PartyId == id).OrderBy(a => a.Kind).ThenByDescending(a => a.IsDefault)
+            .Select(a => new PartyAddressInfo(a.Id, a.Kind, a.ZipCode, a.Street, a.Number, a.Complement, a.District, a.City, a.IbgeCode, a.State)).ToListAsync(cancellationToken);
 
     public async Task<PartyFiscalInfo?> FiscalInfoAsync(Guid id, CancellationToken cancellationToken = default) =>
         await db.Parties.IgnoreQueryFilters().AsNoTracking().Where(p => p.Id == id)
             .Select(p => new PartyFiscalInfo(p.Id, p.Kind, p.LegalName, p.Document, p.StateRegistration, p.Email, p.Phone))
             .FirstOrDefaultAsync(cancellationToken);
-
-    public async Task<IReadOnlyList<PartyAddressInfo>> AddressesAsync(Guid id, CancellationToken cancellationToken = default) =>
-        await db.PartyAddresses.AsNoTracking().Where(a => a.PartyId == id).OrderBy(a => a.Kind).ThenByDescending(a => a.IsDefault)
-            .Select(a => new PartyAddressInfo(a.Id, a.Kind, a.ZipCode, a.Street, a.Number, a.Complement, a.District, a.City, a.IbgeCode, a.State)).ToListAsync(cancellationToken);
 }

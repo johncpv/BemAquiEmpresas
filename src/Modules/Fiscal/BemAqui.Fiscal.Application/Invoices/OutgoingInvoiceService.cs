@@ -120,11 +120,11 @@ public sealed partial class OutgoingInvoiceService(
         var party = await parties.FiscalInfoAsync(partyId, ct);
         // Endereço sem o código IBGE (importado do Dolibarr, criado pela API): o cadastro resolve pelo município e grava antes de ler.
         await parties.FillIbgeCodesAsync(partyId, ct);
-        var addresses = await parties.AddressesAsync(partyId, ct);
+        var addresses = await parties.AddressesUnmaskedAsync(partyId, ct);
         var address = addresses.Where(a => a.Kind == AddressKind.Billing).OrderByDescending(a => a.IbgeCode != null).FirstOrDefault()
             ?? addresses.Where(a => a.Kind != AddressKind.Site).OrderByDescending(a => a.IbgeCode != null).FirstOrDefault()
             ?? (addresses.Count > 0 ? addresses[0] : null);
-        var contact = await parties.BillingContactAsync(partyId, ct);
+        var contact = await parties.BillingContactUnmaskedAsync(partyId, ct);
         invoice.RecipientName = NfeTextRules.Clean(party?.LegalName);
         invoice.RecipientDocument = party?.Document is { } d ? new string(d.Where(char.IsAsciiDigit).ToArray()) : null;
         invoice.RecipientStateRegistration = NfeTextRules.Clean(party?.StateRegistration);

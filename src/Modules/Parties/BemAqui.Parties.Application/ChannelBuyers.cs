@@ -122,7 +122,7 @@ public sealed class ChannelBuyers(IPartiesDb db, TimeProvider clock, IEnumerable
         ArgumentNullException.ThrowIfNull(fiscal);
         // CA 18: só o terceiro criado pelo módulo; o que já existia responde igual ao inexistente.
         var party = await db.Parties.Include(p => p.Addresses).Include(p => p.Roles)
-            .FirstOrDefaultAsync(p => p.Id == partyId && p.Origin == ChannelBuyerLabels.Origin && !p.IsDeleted && p.AnonymizedAt == null, cancellationToken);
+            .FirstOrDefaultAsync(p => p.Id == partyId && p.Origin == ChannelBuyerLabels.Origin && p.ChannelBuyer && !p.IsDeleted && p.AnonymizedAt == null, cancellationToken);
         if (party is null)
         {
             return Error.NotFound(Error.Codes.NotFound, "Comprador não encontrado.");

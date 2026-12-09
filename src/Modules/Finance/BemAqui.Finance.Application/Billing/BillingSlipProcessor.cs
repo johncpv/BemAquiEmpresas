@@ -210,7 +210,7 @@ public sealed partial class BillingSlipProcessor(
             notifications.Notify(requester, BillingSlipService.NotificationType, $"Boleto do título {receivable.Number} emitido pelo Inter.", BillingSlipService.Link(receivable.Id));
         }
 
-        if (slip.SendOnIssue && (await parties.BillingContactAsync(receivable.PartyId, ct))?.Email?.Trim() is { Length: > 0 } to
+        if (slip.SendOnIssue && (await parties.BillingContactUnmaskedAsync(receivable.PartyId, ct))?.Email?.Trim() is { Length: > 0 } to
             && BemAqui.BuildingBlocks.Email.EmailAddresses.IsPlain(to))
         {
             await mailer.SendOrScheduleAsync(slip, receivable, to, [], slip.RequestedBy, ct);
@@ -236,14 +236,14 @@ public sealed partial class BillingSlipProcessor(
     /// <summary>Pagador lido agora do Parties (nunca guardado); nulo se faltar documento ou endereço de cobrança.</summary>
     private async Task<BillingPayer?> PayerAsync(Guid partyId, CancellationToken ct)
     {
-        var party = await parties.FindAsync(partyId, ct);
-        var address = await parties.DefaultAddressAsync(partyId, AddressKind.Billing, ct);
+        var party = await parties.FindUnmaskedAsync(partyId, ct);
+        var address = await parties.DefaultAddressUnmaskedAsync(partyId, AddressKind.Billing, ct);
         if (party?.Document is not { Length: > 0 } document || !BillingSlipService.AddressComplete(address))
         {
             return null;
         }
 
-        var contact = await parties.BillingContactAsync(partyId, ct);
+        var contact = await parties.BillingContactUnmaskedAsync(partyId, ct);
         return new BillingPayer(party.Kind, party.LegalName, BillingSlipService.Digits(document), BillingSlipService.Digits(address!.ZipCode), address.Street, address.Number, address.Complement,
             address.District, address.City, address.State, contact?.Email?.Trim());
     }

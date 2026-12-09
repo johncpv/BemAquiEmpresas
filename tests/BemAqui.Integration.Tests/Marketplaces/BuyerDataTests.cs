@@ -691,6 +691,53 @@ public class BuyerDataTests(TenancyFixture tenancy) : IClassFixture<TenancyFixtu
         }
     }
 
+    /// <summary>
+    /// Segunda revisão: documento gravado e texto congelado levam o dado inteiro, mesmo gerados por quem não vê o comprador; a resposta a essa pessoa continua
+    /// mascarada (PDF do orçamento guardado como anexo e termos congelados do pedido de venda).
+    /// </summary>
+    [Fact]
+    public async Task Pdf_e_texto_congelado_levam_o_nome_inteiro_e_a_resposta_mascara()
+    {
+        var ctx = await LinkedAsync(A);
+        var (_, owner) = await _h.OwnerAsync(A);
+        var name = CanaryName();
+        var order = await ImportAsync(A, ctx, Buyer("B" + ChannelOrderHarness.Number(), name, BuyerDocs.Cpf()));
+        var partyId = order.BuyerPartyId!.Value;
+        var seller = await _h.UserAsync(A, "quotes.view,quotes.create,quotes.edit,parties.view,sales.view");
+
+        var create = new HttpRequestMessage(HttpMethod.Post, "/api/v1/quotes") { Content = JsonContent.Create(new { partyId, contactId = (Guid?)null, siteAddressId = (Guid?)null }) };
+        create.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        var created = await seller.SendAsync(create);
+        created.IsSuccessStatusCode.Should().BeTrue(await created.Content.ReadAsStringAsync());
+        var quote = await created.Content.ReadFromJsonAsync<JsonElement>();
+        AllStrings(quote).Should().NotContain(name, "a resposta a quem não tem a ação vem mascarada");
+        var quoteId = quote.GetProperty("id").GetGuid();
+        (await seller.PostAsJsonAsync($"/api/v1/quotes/{quoteId}/items", new
+        {
+            kind = "Equipment", itemId = (Guid?)null, description = "Elevador 6 paradas", quantity = 1m, unitPrice = (decimal?)null, resetPrice = false,
+            version = quote.GetProperty("version").GetUInt32(),
+        })).EnsureSuccessStatusCode();
+
+        var pdf = await ChannelOrderHarness.JsonAsync(await seller.PostAsync($"/api/v1/quotes/{quoteId}/pdf", null));
+        AllStrings(pdf).Should().NotContain(name);
+        var bytes = await owner.GetByteArrayAsync($"/api/v1/attachments/{pdf.GetProperty("id").GetGuid()}/content");
+        using (var document = UglyToad.PdfPig.PdfDocument.Open(bytes))
+        {
+            string.Join(" ", document.GetPages().Select(p => p.Text)).Should().Contain(name, "o PDF guardado leva o nome inteiro");
+        }
+
+        // Termos congelados do pedido de venda: gravados inteiros; a aba mascara para quem não tem a ação e mostra inteiro a quem tem.
+        var type = BemAqui.BuildingBlocks.Terms.TermsDocumentTypes.Find(BemAqui.BuildingBlocks.Terms.TermsDocumentTypes.SalesOrder)!;
+        var frozen = BemAqui.BuildingBlocks.Terms.TermsMarkup.Serialize(BemAqui.BuildingBlocks.Terms.TermsMarkup.Render("Cliente: {cliente}.", type.FieldCodes,
+            new Dictionary<string, string?>(StringComparer.Ordinal) { ["cliente"] = name }).Blocks);
+        await _h.WithDbAsync(A, db => db.Set<BemAqui.Sales.Domain.SalesOrder>().Where(o => o.Id == order.SalesOrderId)
+            .ExecuteUpdateAsync(u => u.SetProperty(o => o.TermsText, "Cliente: {cliente}.").SetProperty(o => o.TermsFrozen, frozen)));
+        (await seller.GetStringAsync($"/api/v1/sales/orders/{order.SalesOrderId}/terms")).Should().NotContain(name.Split(' ')[1]);
+        (await owner.GetStringAsync($"/api/v1/sales/orders/{order.SalesOrderId}/terms")).Should().Contain(name);
+        (await _h.WithDbAsync(A, db => db.Set<BemAqui.Sales.Domain.SalesOrder>().AsNoTracking().Where(o => o.Id == order.SalesOrderId).Select(o => o.TermsFrozen).FirstAsync()))
+            .Should().Contain(name);
+    }
+
     private Task<int> PartyReadsAsync(Guid partyId) => _h.WithDbAsync(A, db =>
         db.AuditEntries.AsNoTracking().CountAsync(a => a.EntityId == partyId.ToString() && a.Action == AuditActions.SensitiveRead));
 

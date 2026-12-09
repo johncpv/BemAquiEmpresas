@@ -78,6 +78,18 @@ public sealed partial class ContractService(
             snapshot = ContractSnapshots.WithoutSubscriptions(snapshot);
         }
 
+        // MKT-00o (revisão 2): o snapshot e as cláusulas guardam o dado inteiro; a resposta mascara o comprador do canal para quem não tem a ação.
+        var terms = contract.Terms;
+        if (party is { ChannelBuyer: true })
+        {
+            if (snapshot.Party is { } frozenParty)
+            {
+                snapshot = snapshot with { Party = frozenParty with { Name = await parties.RedactForCallerAsync(contract.PartyId, frozenParty.Name, cancellationToken) ?? frozenParty.Name } };
+            }
+
+            terms = await parties.RedactForCallerAsync(contract.PartyId, terms, cancellationToken);
+        }
+
         var byMilestone = parcels.GroupBy(p => p.MilestoneId).ToDictionary(g => g.Key, g => g.First());
         var milestoneViews = milestones.Select(m => byMilestone.TryGetValue(m.Id, out var p)
             ? m with { Receivable = withFinance ? new MilestoneReceivable(p.Id, p.Number, p.Status.ToString(), p.DueDate, p.Amount, p.Balance) : null, HasReceivable = true }
@@ -92,7 +104,7 @@ public sealed partial class ContractService(
             project?.ExecutionKind ?? (ContractSnapshots.Read(contract.Snapshot, false).ExecutionKind == nameof(ExecutionKind.Service) ? ExecutionKind.Service : ExecutionKind.Fabrication),
             subscriptions,
             // COM-10a CA 16: as cláusulas congeladas na aprovação; nulo sem cláusulas.
-            BemAqui.BuildingBlocks.Terms.TermsMarkup.Deserialize(contract.Terms) is { Count: > 0 } terms ? terms : null,
+            BemAqui.BuildingBlocks.Terms.TermsMarkup.Deserialize(terms) is { Count: > 0 } blocks ? blocks : null,
             contract.ExternalOrigin);
     }
 

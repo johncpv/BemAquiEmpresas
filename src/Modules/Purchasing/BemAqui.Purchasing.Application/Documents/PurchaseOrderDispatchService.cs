@@ -69,10 +69,10 @@ public sealed partial class PurchaseOrderDispatchService(
             return PurchaseOrderService.NotFound();
         }
 
-        var contacts = await parties.ContactsAsync(order.PartyId, cancellationToken);
-        var billing = await parties.BillingContactAsync(order.PartyId, cancellationToken);
+        var contacts = await parties.ContactsUnmaskedAsync(order.PartyId, cancellationToken);
+        var billing = await parties.BillingContactUnmaskedAsync(order.PartyId, cancellationToken);
         var to = billing?.Email is { Length: > 0 } b ? b : contacts.FirstOrDefault(c => !string.IsNullOrWhiteSpace(c.Email))?.Email;
-        var party = await parties.FindAsync(order.PartyId, cancellationToken);
+        var party = await parties.FindUnmaskedAsync(order.PartyId, cancellationToken);
         var info = await company.GetAsync(cancellationToken);
         return new PurchaseOrderDispatchDraft(to?.Trim(), Subject(order, info), party is null ? "o fornecedor" : party.TradeName ?? party.LegalName,
             contacts.Where(c => !string.IsNullOrWhiteSpace(c.Email)).Select(c => c.Email!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList(), IsResend(order), info.Complete);

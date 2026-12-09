@@ -20,7 +20,7 @@ namespace BemAqui.Host.Persistence.Migrations
                 defaultValue: false);
 
             // MKT-00o (revisão B7): marca os compradores já criados pelo módulo de canais (o terceiro do próprio canal, "#canal", não é comprador).
-            migrationBuilder.Sql("UPDATE parties.parties SET channel_buyer = true WHERE origin = 'marketplace' AND (origin_external_id IS NULL OR origin_external_id <> '#canal');");
+            migrationBuilder.Sql("UPDATE parties.parties SET channel_buyer = true WHERE origin = 'marketplace' AND origin_channel IS NOT NULL AND origin_external_id IS NOT NULL AND origin_external_id <> '#canal';");
 
             migrationBuilder.AddColumn<DateOnly>(
                 name: "buyer_data_fiscal_kept_until",

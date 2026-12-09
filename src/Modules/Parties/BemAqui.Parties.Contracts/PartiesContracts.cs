@@ -99,6 +99,64 @@ public interface IParties
     Task<IReadOnlyList<PartyAddressInfo>> AddressesAsync(Guid id, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Endereço e contato inteiros, sem a máscara do comprador do canal (MKT-00o, revisão 2): para o que é gravado ou enviado — PDF, documento congelado,
+    /// e-mail ao cliente, NF-e, boleto, romaneio e conferências de prontidão. <see cref="DefaultAddressAsync"/>, <see cref="BillingContactAsync"/>,
+    /// <see cref="ContactsAsync"/> e <see cref="AddressesAsync"/> mascaram conforme quem chama.
+    /// </summary>
+    Task<PartyAddressInfo?> DefaultAddressUnmaskedAsync(Guid id, AddressKind kind, CancellationToken cancellationToken = default) => DefaultAddressAsync(id, kind, cancellationToken);
+
+    /// <summary>Contato de cobrança inteiro (ver <see cref="DefaultAddressUnmaskedAsync"/>).</summary>
+    Task<PartyContactInfo?> BillingContactUnmaskedAsync(Guid id, CancellationToken cancellationToken = default) => BillingContactAsync(id, cancellationToken);
+
+    /// <summary>Contatos inteiros (ver <see cref="DefaultAddressUnmaskedAsync"/>).</summary>
+    Task<IReadOnlyList<PartyContactInfo>> ContactsUnmaskedAsync(Guid id, CancellationToken cancellationToken = default) => ContactsAsync(id, cancellationToken);
+
+    /// <summary>Endereços inteiros (ver <see cref="DefaultAddressUnmaskedAsync"/>).</summary>
+    Task<IReadOnlyList<PartyAddressInfo>> AddressesUnmaskedAsync(Guid id, CancellationToken cancellationToken = default) => AddressesAsync(id, cancellationToken);
+
+    /// <summary>
+    /// Texto já montado com o dado inteiro (termos congelados, em texto ou em JSON) como sai para quem chama: sem acesso ao comprador do canal, o nome e o
+    /// documento viram os mascarados (MKT-00o, revisão 2). O texto gravado não muda; terceiro comum ou quem vê o dado recebe o texto como veio.
+    /// </summary>
+    async Task<string?> RedactForCallerAsync(Guid id, string? text, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrEmpty(text) || await FindAsync(id, cancellationToken) is not { ChannelBuyer: true } shown
+            || await FindUnmaskedAsync(id, cancellationToken) is not { } full || (shown.LegalName == full.LegalName && shown.Document == full.Document))
+        {
+            return text;
+        }
+
+        var pairs = new List<(string From, string To)>();
+        void Add(string? from, string? to)
+        {
+            if (!string.IsNullOrWhiteSpace(from) && from != to)
+            {
+                pairs.Add((from, to ?? string.Empty));
+            }
+        }
+
+        Add(full.LegalName, shown.LegalName);
+        Add(full.TradeName, shown.LegalName);
+        if (full.Document is { Length: > 0 } document)
+        {
+            Add(BrazilianDocuments.Format(document), shown.Document);
+            Add(document, shown.Document);
+        }
+
+        foreach (var (from, to) in pairs.OrderByDescending(p => p.From.Length))
+        {
+            text = text.Replace(from, to, StringComparison.Ordinal);
+            var escaped = System.Text.Json.JsonSerializer.Serialize(from)[1..^1];
+            if (escaped != from)
+            {
+                text = text.Replace(escaped, System.Text.Json.JsonSerializer.Serialize(to)[1..^1], StringComparison.Ordinal);
+            }
+        }
+
+        return text;
+    }
+
+    /// <summary>
     /// Endereços do terceiro com município e UF e sem o código IBGE recebem o código pelo nome do município e ficam gravados no cadastro
     /// (rascunho da NF-e). Sem resposta do provedor, nada muda. Devolve quantos foram preenchidos.
     /// </summary>

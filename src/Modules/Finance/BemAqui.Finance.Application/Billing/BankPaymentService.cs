@@ -233,8 +233,10 @@ public sealed partial class BankPaymentService(
         var recipients = await users.UsersWithPermissionAsync("finance.view", ct);
         if (count <= HourlyLimit)
         {
-            var party = await parties.FindAsync(receivable.PartyId, ct);
-            var title = $"Recebido {ReceivableService.Money(paid)} de {party?.TradeName ?? party?.LegalName ?? "cliente"} · título {receivable.Number}";
+            // MKT-00o (revisão 2): o aviso vai a pessoas que podem não ter a ação; o comprador do canal sai com o nome reduzido.
+            var party = await parties.FindUnmaskedAsync(receivable.PartyId, ct);
+            var who = party is { ChannelBuyer: true } ? BemAqui.BuildingBlocks.Privacy.BuyerDataMask.Name(party.LegalName) : party?.TradeName ?? party?.LegalName;
+            var title = $"Recebido {ReceivableService.Money(paid)} de {who ?? "cliente"} · título {receivable.Number}";
             foreach (var user in recipients)
             {
                 await notifications.NotifyOnceAsync(user, PaidNotification, title, "/app/financeiro/receber/" + receivable.Id, "slip-paid:" + slip.Id.ToString("N"), ct);
