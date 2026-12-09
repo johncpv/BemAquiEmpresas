@@ -20,7 +20,7 @@
 ## Tarefas
 - [x] E2E dos fluxos (CA 1), com falsos: `src/Web/e2e/conecta-f2.spec.ts` no ERP; `PontaAPonta/FluxosF2Tests.cs` no Conecta. O que só o piloto valida está em "Cobertura do CA 1".
 - [x] Testes de contrato (CA 2): `OutboundWebhookContractVectorsTests` no ERP; `ErpContractTests` e `ErpEventSignatureVectorsTests` no Conecta (#7).
-- [ ] Rodada completa verde antes do deploy de produção da F2 (disparada em 09/12/2026 no branch `feat/atd-99-e2e-piloto`; resultado no PR).
+- [x] Rodada completa verde (09/12/2026, run 48264616617 no branch `feat/atd-99-e2e-piloto`): E2E 684 aprovados, 67 pulados, 0 falhas, 0 flaky; Vitest 1485; .NET 7256 em 15 lotes, 0 falhas.
 - [x] Roteiro e modelo do relatório do piloto (CA 3 e 4): [piloto-f2-roteiro.md](../integracoes/conecta/piloto-f2-roteiro.md); runbooks: [ERP](../integracoes/conecta/runbook-erp.md) (novo) e Conecta §21.
 - [ ] Piloto de 21/12 a 23/12 e relatório preenchido (`docs/integracoes/conecta/piloto-f2-relatorio.md`).
 
