@@ -76,7 +76,34 @@ public sealed class ListingLink : Entity, IAuditable, IConcurrencyVersioned, ISo
 
     public uint Version { get; set; }
 
+    /// <summary>
+    /// O vínculo recebe estoque (MKT-00g1, modelo §2.2: padrão ligado). Desligado por "Deixar estes N fora por enquanto" na prévia (CA 13), com o motivo à vista no
+    /// anúncio; volta por "Enviar estoque deste anúncio".
+    /// </summary>
+    public bool PublishStock { get; private set; } = true;
+
+    public string? PublishStockOffReason { get; private set; }
+
+    public const int PublishStockOffReasonMax = 120;
+
+    /// <summary>Motivo gravado quando o anúncio fica fora na prévia por ir a zero.</summary>
+    public const string HeldAtZeroReason = "Deixado fora ao ligar \"Enviar estoque\": iria a zero no canal.";
+
     public bool IsConfirmed => Status == ListingLinkStatus.Confirmed;
+
+    /// <summary>Liga ou desliga o envio de estoque deste vínculo. Devolve <c>true</c> quando mudou.</summary>
+    public bool SetPublishStock(bool enabled, string? reason)
+    {
+        var clean = enabled ? null : string.IsNullOrWhiteSpace(reason) ? null : reason.Length > PublishStockOffReasonMax ? reason[..PublishStockOffReasonMax] : reason;
+        if (PublishStock == enabled && PublishStockOffReason == clean)
+        {
+            return false;
+        }
+
+        PublishStock = enabled;
+        PublishStockOffReason = clean;
+        return true;
+    }
 
     /// <summary>Sugestão do sistema (sempre com quantidade 1). Só as três origens de sugestão.</summary>
     public static ListingLink Suggest(Guid accountId, Guid listingId, Guid? variationId, Guid productId, ListingLinkSource source)

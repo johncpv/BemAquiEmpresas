@@ -21174,6 +21174,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("origin_environment");
 
+                    b.Property<string>("OtherSystemUpdatesStock")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("other_system_updates_stock");
+
                     b.Property<DateTimeOffset?>("PausedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("paused_at");
@@ -21206,6 +21211,13 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("publish_stock_enabled_by");
 
+                    b.Property<decimal>("SafetyStockUnits")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("safety_stock_units");
+
                     b.Property<string>("SellerId")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -21222,6 +21234,14 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("status_reason");
+
+                    b.Property<DateTimeOffset?>("StockApprovalRequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("stock_approval_requested_at");
+
+                    b.Property<Guid?>("StockApprovalRequestedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("stock_approval_requested_by");
 
                     b.Property<Guid?>("StockLocationId")
                         .HasColumnType("uuid")
@@ -21247,6 +21267,8 @@ namespace BemAqui.Host.Persistence.Migrations
 
                     b.ToTable("channel_accounts", "marketplaces", t =>
                         {
+                            t.HasCheckConstraint("ck_channel_accounts_safety_stock_units", "safety_stock_units >= 0 AND safety_stock_units = trunc(safety_stock_units)");
+
                             t.HasCheckConstraint("ck_channel_accounts_stock_needs_orders", "NOT publish_stock_enabled OR import_orders_enabled");
                         });
                 });
@@ -21950,6 +21972,17 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("product_id");
 
+                    b.Property<bool>("PublishStock")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("publish_stock");
+
+                    b.Property<string>("PublishStockOffReason")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("publish_stock_off_reason");
+
                     b.Property<string>("Source")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -22162,6 +22195,92 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasDatabaseName("ux_oauth_states_state_hash");
 
                     b.ToTable("oauth_states", "marketplaces");
+                });
+
+            modelBuilder.Entity("BemAqui.Marketplaces.Domain.PublishedState", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("LinkId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("link_id");
+
+                    b.Property<DateTimeOffset>("StockCalculatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("stock_calculated_at");
+
+                    b.Property<decimal?>("StockPublished")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("stock_published");
+
+                    b.Property<DateTimeOffset?>("StockPublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("stock_published_at");
+
+                    b.Property<string>("StockSkipReason")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("stock_skip_reason");
+
+                    b.Property<string>("StockStatus")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("stock_status");
+
+                    b.Property<decimal?>("StockTarget")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("stock_target");
+
+                    b.HasKey("Id")
+                        .HasName("pk_published_states");
+
+                    b.HasIndex("LinkId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_published_states_link");
+
+                    b.ToTable("published_states", "marketplaces", t =>
+                        {
+                            t.HasCheckConstraint("ck_published_states_stock_target", "stock_target IS NULL OR stock_target >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("BemAqui.Marketplaces.Domain.SafetyStockOverride", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<decimal>("Units")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("units");
+
+                    b.HasKey("Id")
+                        .HasName("pk_safety_stock_overrides");
+
+                    b.HasIndex("AccountId", "ProductId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_safety_stock_overrides_account_product");
+
+                    b.ToTable("safety_stock_overrides", "marketplaces", t =>
+                        {
+                            t.HasCheckConstraint("ck_safety_stock_overrides_units", "units >= 0 AND units = trunc(units)");
+                        });
                 });
 
             modelBuilder.Entity("BemAqui.Marketplaces.Domain.SyncCursor", b =>
@@ -31382,6 +31501,26 @@ namespace BemAqui.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_listing_variations_listings_listing_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Marketplaces.Domain.PublishedState", b =>
+                {
+                    b.HasOne("BemAqui.Marketplaces.Domain.ListingLink", null)
+                        .WithMany()
+                        .HasForeignKey("LinkId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_published_states_listing_links_link_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Marketplaces.Domain.SafetyStockOverride", b =>
+                {
+                    b.HasOne("BemAqui.Marketplaces.Domain.ChannelAccount", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_safety_stock_overrides_channel_accounts_account_id");
                 });
 
             modelBuilder.Entity("BemAqui.Marketplaces.Domain.SyncCursor", b =>

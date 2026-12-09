@@ -128,6 +128,19 @@ public static class MarketplacesInfrastructure
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Orders.OrdersSweepExecutor>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Privacy.IPersonalDataProvider, BemAqui.Marketplaces.Application.Orders.MarketplacesPersonalDataProvider>());
         services.AddAuditableEntity<ChannelOrder>("marketplaces");
+        // MKT-00g1: estoque publicado (cálculo, chaves e prévia). Nada aqui chama o canal: o envio é da MKT-00g2.
+        if (configuration is not null)
+        {
+            services.Configure<BemAqui.Marketplaces.Application.Stock.PublishedStockOptions>(configuration.GetSection(BemAqui.Marketplaces.Application.Stock.PublishedStockOptions.Section));
+        }
+        else
+        {
+            services.AddOptions<BemAqui.Marketplaces.Application.Stock.PublishedStockOptions>();
+        }
+
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Stock.PublishedStockCalculator>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Stock.PublishedStockService>();
+        services.AddAuditableEntity<SafetyStockOverride>("marketplaces");
         return services;
     }
 }
