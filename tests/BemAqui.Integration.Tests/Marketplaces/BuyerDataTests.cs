@@ -147,15 +147,17 @@ public class BuyerDataTests(TenancyFixture tenancy) : IClassFixture<TenancyFixtu
         (await label.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("forbidden");
         (await viewer.PutAsJsonAsync($"/api/v1/marketplaces/orders/{mirror.Id}/delivery", new { recipient = "X" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
+        // A busca usa só um pedaço do nome: a exportação repete o termo buscado no cabeçalho, e o termo é de quem buscou, não um vazamento.
+        var term = name.Split(' ')[1];
         var readable = new List<string>
         {
             await viewer.GetStringAsync($"/api/v1/marketplaces/orders/{mirror.Id}"),
             await viewer.GetStringAsync("/api/v1/marketplaces/orders?q=" + mirror.ExternalId),
             await viewer.GetStringAsync($"/api/v1/sales/orders/{mirror.SalesOrderId}"),
-            await viewer.GetStringAsync("/api/v1/sales/orders?q=" + Uri.EscapeDataString(name)),
-            await viewer.GetStringAsync("/api/v1/parties?q=" + Uri.EscapeDataString(name)),
-            await viewer.GetStringAsync("/api/v1/parties/search?q=" + Uri.EscapeDataString(name)),
-            await XlsxTextAsync(await viewer.GetAsync("/api/v1/parties/export?format=xlsx&q=" + Uri.EscapeDataString(name))),
+            await viewer.GetStringAsync("/api/v1/sales/orders?q=" + term),
+            await viewer.GetStringAsync("/api/v1/parties?q=" + term),
+            await viewer.GetStringAsync("/api/v1/parties/search?q=" + term),
+            await XlsxTextAsync(await viewer.GetAsync("/api/v1/parties/export?format=xlsx&q=" + term)),
         };
         var party = await ChannelOrderHarness.JsonAsync(await viewer.GetAsync($"/api/v1/parties/{partyId}"));
         readable.Add(party.ToString());
@@ -164,6 +166,7 @@ public class BuyerDataTests(TenancyFixture tenancy) : IClassFixture<TenancyFixtu
             body.Should().NotContainAny(secrets);
         }
 
+        readable[6].Should().Contain(BuyerDataMask.Name(name)).And.Contain(BuyerDataMask.Document(cpf), "a exportação traz a linha, mascarada");
         party.GetProperty("buyerDataProtected").GetBoolean().Should().BeTrue();
         party.GetProperty("legalName").GetString().Should().Be(BuyerDataMask.Name(name));
         party.GetProperty("document").GetString().Should().Be(BuyerDataMask.Document(cpf));
