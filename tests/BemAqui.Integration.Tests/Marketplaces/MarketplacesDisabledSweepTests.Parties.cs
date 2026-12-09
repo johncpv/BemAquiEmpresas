@@ -63,8 +63,7 @@ public partial class MarketplacesDisabledSweepTests
             list.Should().Contain(Name).And.NotContain("\"buyerDataProtected\":true");
             var search = await client.GetStringAsync("/api/v1/parties/search?q=" + Uri.EscapeDataString(Name));
             search.Should().Contain(Name);
-            var export = await client.GetAsync("/api/v1/parties/export?format=csv&q=" + Uri.EscapeDataString(Name));
-            (await export.Content.ReadAsStringAsync()).Should().Contain(Name);
+            (await BuyerDataTests.XlsxTextAsync(await client.GetAsync("/api/v1/parties/export?format=xlsx&q=" + Uri.EscapeDataString(Name)))).Should().Contain(Name);
         }
     }
 }

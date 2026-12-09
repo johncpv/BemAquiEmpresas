@@ -102,16 +102,20 @@ public class BuyerDataTests(TenancyFixture tenancy) : IClassFixture<TenancyFixtu
         });
     });
 
-    private Task<int> AuditHitsAsync(Tenant tenant, params string[] canaries) => _h.WithDbAsync(tenant, async db =>
+    /// <summary>A trilha inteira do tenant como texto (a coluna é jsonb): quantas linhas trazem algum dos canários.</summary>
+    private async Task<int> AuditHitsAsync(Tenant tenant, params string[] canaries)
     {
-        var hits = 0;
-        foreach (var canary in canaries)
-        {
-            hits += await db.AuditEntries.AsNoTracking().CountAsync(a => a.Changes.Contains(canary));
-        }
+        var rows = await _h.WithDbAsync(tenant, db => db.AuditEntries.AsNoTracking().Select(a => a.Changes).ToListAsync());
+        return rows.Count(r => r is not null && canaries.Any(c => r.Contains(c, StringComparison.Ordinal)));
+    }
 
-        return hits;
-    });
+    /// <summary>Texto de todas as células de uma exportação xlsx (200 obrigatório).</summary>
+    internal static async Task<string> XlsxTextAsync(HttpResponseMessage response)
+    {
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        using var workbook = new ClosedXML.Excel.XLWorkbook(new MemoryStream(await response.Content.ReadAsByteArrayAsync()));
+        return string.Join(" | ", workbook.Worksheets.SelectMany(w => w.CellsUsed()).Select(c => c.GetString()));
+    }
 
     // ---- CA 3, 4 e 5: a resposta por perfil.
 
@@ -151,7 +155,7 @@ public class BuyerDataTests(TenancyFixture tenancy) : IClassFixture<TenancyFixtu
             await viewer.GetStringAsync("/api/v1/sales/orders?q=" + Uri.EscapeDataString(name)),
             await viewer.GetStringAsync("/api/v1/parties?q=" + Uri.EscapeDataString(name)),
             await viewer.GetStringAsync("/api/v1/parties/search?q=" + Uri.EscapeDataString(name)),
-            await (await viewer.GetAsync("/api/v1/parties/export?format=csv&q=" + Uri.EscapeDataString(name))).Content.ReadAsStringAsync(),
+            await XlsxTextAsync(await viewer.GetAsync("/api/v1/parties/export?format=xlsx&q=" + Uri.EscapeDataString(name))),
         };
         var party = await ChannelOrderHarness.JsonAsync(await viewer.GetAsync($"/api/v1/parties/{partyId}"));
         readable.Add(party.ToString());
@@ -218,7 +222,7 @@ public class BuyerDataTests(TenancyFixture tenancy) : IClassFixture<TenancyFixtu
         foreach (var days in new[] { 29, 366 })
         {
             var refused = await owner.PutAsJsonAsync("/api/v1/marketplaces/buyer-data-retention", new { days, version = (uint?)null });
-            refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            refused.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
             (await refused.Content.ReadAsStringAsync()).Should().Contain(BuyerDataRetention.RangeMessage);
         }
 
