@@ -187,8 +187,8 @@ public class ChannelResultTests(TenancyFixture tenancy) : IClassFixture<TenancyF
             new { percent = 6m, version = param.GetProperty("version").GetUInt32() }));
         saved.GetProperty("percent").GetDecimal().Should().Be(6m);
         saved.GetProperty("by").GetString().Should().NotBeNullOrEmpty();
-        (await _h.WithDbAsync(A, db => db.AuditEntries.CountAsync(a => a.Entity == "ChannelAccount" && a.EntityId == account.ToString() && EF.Functions.ILike(a.Changes, "%estimatedtaxpercent%"))))
-            .Should().BeGreaterThan(0, "o parâmetro é auditado com antes e depois");
+        var changes = await _h.WithDbAsync(A, db => db.AuditEntries.AsNoTracking().Where(a => a.Entity == "ChannelAccount" && a.EntityId == account.ToString()).Select(a => a.Changes).ToListAsync());
+        changes.Should().Contain(c => c.Contains("EstimatedTaxPercent", StringComparison.OrdinalIgnoreCase), "o parâmetro é auditado com antes e depois");
 
         var estimated = await OrderResultAsync(owner, orderId);
         var row = estimated.GetProperty("row");

@@ -78,13 +78,8 @@ import { ConfiguratorPage } from '@/pages/configurator/ConfiguratorPage'
 import { ConfiguratorsPage } from '@/pages/configurator/ConfiguratorsPage'
 import { MemorialPage } from '@/pages/configurator/MemorialPage'
 import { MemorialsPage } from '@/pages/configurator/MemorialsPage'
-import { ChannelAccountPage } from '@/pages/marketplaces/ChannelAccountPage'
 import { ChannelAccountsPage } from '@/pages/marketplaces/ChannelAccountsPage'
-import { ChannelHealthPage } from '@/pages/marketplaces/ChannelHealthPage'
-import { ChannelOrdersPage } from '@/pages/marketplaces/ChannelOrdersPage'
-import { ChannelResultPage } from '@/pages/marketplaces/ChannelResultPage'
-import { ChannelListingsPage } from '@/pages/marketplaces/ChannelListingsPage'
-import { ChannelListingPage } from '@/pages/marketplaces/ChannelListingPage'
+import { ChannelAccountPage, ChannelHealthPage, ChannelListingPage, ChannelListingsPage, ChannelOrdersPage, ChannelResultPage } from '@/pages/marketplaces/lazy'
 import { ChannelsOverviewPage } from '@/pages/marketplaces/ChannelsOverviewPage'
 import { ChannelsStartPage } from '@/pages/marketplaces/ChannelsStartPage'
 import { ConnectReturnPage } from '@/pages/marketplaces/ConnectReturnPage'
@@ -440,12 +435,12 @@ const channelAccountsRoute = createRoute({ getParentRoute: () => appRoute, path:
 // MKT-00b1: a volta do canal cai numa rota de tela (a API nunca é destino de redirecionamento) e os Primeiros passos nascem com o passo 1.
 const channelConnectReturnRoute = createRoute({ getParentRoute: () => appRoute, path: 'canais/contas/retorno', component: gated('marketplaces', ConnectReturnPage) })
 const channelsStartRoute = createRoute({ getParentRoute: () => appRoute, path: 'canais/inicio', component: gated('marketplaces', ChannelsStartPage) })
-const channelListingsRoute = createRoute({ getParentRoute: () => appRoute, path: 'canais/anuncios', component: gated('marketplaces', ChannelListingsPage), validateSearch: (s: Record<string, unknown>): { conta?: string; q?: string; novos?: string; situacao?: string; pagina?: number; vinculo?: string } => ({ conta: text(s.conta), q: text(s.q), situacao: text(s.situacao), vinculo: text(s.vinculo), novos: s.novos === 1 || s.novos === '1' ? '1' : undefined, pagina: Number(s.pagina) > 1 ? Math.floor(Number(s.pagina)) : undefined }) })
-const channelListingRoute = createRoute({ getParentRoute: () => appRoute, path: 'canais/anuncios/$id', component: gated('marketplaces', ChannelListingPage), validateSearch: (s: Record<string, unknown>): { conta?: string } => ({ conta: text(s.conta) }) }) // MKT-00g1
-const channelAccountRoute = createRoute({ getParentRoute: () => appRoute, path: 'canais/contas/$id', component: gated('marketplaces', ChannelAccountPage), validateSearch: (s: Record<string, unknown>): { aba?: string } => ({ aba: text(s.aba) }) })
-const channelHealthRoute = createRoute({ getParentRoute: () => appRoute, path: 'canais/saude', component: gated('marketplaces', ChannelHealthPage) }) // MKT-00d2
-const channelOrdersRoute = createRoute({ getParentRoute: () => appRoute, path: 'canais/pedidos', component: gated('marketplaces', ChannelOrdersPage), validateSearch: (s: Record<string, unknown>): { conta?: string; situacao?: string; pagina?: number } => ({ conta: text(s.conta), situacao: text(s.situacao), pagina: Number(s.pagina) > 1 ? Math.floor(Number(s.pagina)) : undefined }) }) // MKT-00j1
-const channelResultRoute = createRoute({ getParentRoute: () => appRoute, path: 'canais/resultado', component: gated('marketplaces', ChannelResultPage), validateSearch: (s: Record<string, unknown>): { de?: string; ate?: string; conta?: string; visao?: string; so?: string; pagina?: number } => ({ de: date(s.de), ate: date(s.ate), conta: text(s.conta), visao: text(s.visao), so: text(s.so), pagina: Number(s.pagina) > 1 ? Math.floor(Number(s.pagina)) : undefined }) }) // MKT-00n
+const channelListingsRoute = createRoute({ getParentRoute: () => appRoute, path: 'canais/anuncios', component: gated('marketplaces', () => <Suspense fallback={null}><ChannelListingsPage /></Suspense>), validateSearch: (s: Record<string, unknown>): { conta?: string; q?: string; novos?: string; situacao?: string; pagina?: number; vinculo?: string } => ({ conta: text(s.conta), q: text(s.q), situacao: text(s.situacao), vinculo: text(s.vinculo), novos: s.novos === 1 || s.novos === '1' ? '1' : undefined, pagina: Number(s.pagina) > 1 ? Math.floor(Number(s.pagina)) : undefined }) })
+const channelListingRoute = createRoute({ getParentRoute: () => appRoute, path: 'canais/anuncios/$id', component: gated('marketplaces', () => <Suspense fallback={null}><ChannelListingPage /></Suspense>), validateSearch: (s: Record<string, unknown>): { conta?: string } => ({ conta: text(s.conta) }) }) // MKT-00g1
+const channelAccountRoute = createRoute({ getParentRoute: () => appRoute, path: 'canais/contas/$id', component: gated('marketplaces', () => <Suspense fallback={null}><ChannelAccountPage /></Suspense>), validateSearch: (s: Record<string, unknown>): { aba?: string } => ({ aba: text(s.aba) }) })
+const channelHealthRoute = createRoute({ getParentRoute: () => appRoute, path: 'canais/saude', component: gated('marketplaces', () => <Suspense fallback={null}><ChannelHealthPage /></Suspense>) }) // MKT-00d2
+const channelOrdersRoute = createRoute({ getParentRoute: () => appRoute, path: 'canais/pedidos', component: gated('marketplaces', () => <Suspense fallback={null}><ChannelOrdersPage /></Suspense>), validateSearch: (s: Record<string, unknown>): { conta?: string; situacao?: string; pagina?: number } => ({ conta: text(s.conta), situacao: text(s.situacao), pagina: Number(s.pagina) > 1 ? Math.floor(Number(s.pagina)) : undefined }) }) // MKT-00j1
+const channelResultRoute = createRoute({ getParentRoute: () => appRoute, path: 'canais/resultado', component: gated('marketplaces', () => <Suspense fallback={null}><ChannelResultPage /></Suspense>), validateSearch: (s: Record<string, unknown>): { de?: string; ate?: string; conta?: string; visao?: string; so?: string; pagina?: number } => ({ de: date(s.de), ate: date(s.ate), conta: text(s.conta), visao: text(s.visao), so: text(s.so), pagina: Number(s.pagina) > 1 ? Math.floor(Number(s.pagina)) : undefined }) }) // MKT-00n
 const integrationChannelsRoute = createRoute({ getParentRoute: () => appRoute, path: 'configuracoes/integracoes/canais', component: gated('marketplaces', IntegrationChannelsPage) })
 // Engenharia (ENG-01): roteiros de fabricação; /app/engenharia leva à primeira aba.
 const engineeringRootRoute = createRoute({ getParentRoute: () => appRoute, path: 'engenharia', beforeLoad: () => { throw redirect({ to: '/app/engenharia/roteiros' }) } })
