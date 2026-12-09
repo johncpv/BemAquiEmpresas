@@ -25,4 +25,14 @@ export interface ChannelOrderListItem {
   pendingKinds: string[];
   salesOrderPaid: boolean;
   canRetry: boolean;
+  fulfillment: string;
+  /** @nullable */
+  shipBy: string | null;
+  cartSize: number;
+  /** @nullable */
+  buyerCity: string | null;
+  /** @nullable */
+  buyerState: string | null;
+  hasGenericLine: boolean;
+  critical: boolean;
 }

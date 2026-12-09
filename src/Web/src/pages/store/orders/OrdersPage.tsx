@@ -10,6 +10,7 @@ import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
 import { cn } from '@/lib/utils'
+import { AwaitingLinkOrders } from '@/pages/marketplaces/AwaitingLinkOrders'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { externalBadge, isNextStep, NEXT_STEPS, nextStepLabel, ORDER_DICAS, ORIGIN_LABEL, PROBLEMS, shipByState, stalledTone, statusChip } from './orders'
@@ -145,6 +146,8 @@ export function OrdersPage() {
         </Field>
       </FormGrid>
       <div className="mt-4">
+        {/* MKT-00j2 CA 7: o pedido do canal que ainda espera vínculo aparece no topo, com o prazo e as saídas (nenhum pedido some). */}
+        {!f.passo ? <AwaitingLinkOrders channel={f.canal} /> : null}
         {query.isPending ? <div className="space-y-2" aria-busy="true"><Skeleton className="h-20" /><Skeleton className="h-20" /><Skeleton className="h-20" /></div>
           : query.isError ? <ErrorState title="Não foi possível carregar os pedidos." message="Confira a conexão e tente de novo." onRetry={() => void query.refetch()} />
             : query.data.items.length === 0 ? (

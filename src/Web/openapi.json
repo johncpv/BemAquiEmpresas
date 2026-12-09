@@ -62081,6 +62081,13 @@
             }
           },
           {
+            "name": "pendingKind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "schema": {
@@ -62197,6 +62204,317 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ChannelOrderDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/orders/{id}/link": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "LinkChannelOrderLine",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelOrderLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelOrderActionResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/orders/{id}/use-generic": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ApplyGenericProductToChannelOrder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelOrderActionResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/orders/{id}/buyer": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "CompleteChannelOrderBuyer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelBuyerCompleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelOrderActionResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/pendings": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ListChannelPendings",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "channelOrderId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelPendingsPageDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/pendings/summary": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelPendingsSummary",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelPendingSummary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/pendings/{id}/seen": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "MarkChannelPendingSeen",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelPendingItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/pendings/{id}/done": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "MarkChannelPendingDone",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelPendingItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/order-settings": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelOrderSettings",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelOrderSettingsDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "SaveChannelOrderSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelOrderSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelOrderSettingsDto"
                 }
               }
             }
@@ -76485,6 +76803,78 @@
         },
         "additionalProperties": false
       },
+      "ChannelBuyerCompleteRequest": {
+        "required": [
+          "name",
+          "document",
+          "zip",
+          "street",
+          "number",
+          "complement",
+          "district",
+          "city",
+          "state",
+          "ibgeCode"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "document": {
+            "type": "string"
+          },
+          "zip": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "street": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "number": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "complement": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "district": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "city": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "state": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ibgeCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "ChannelEstimatedTaxDto": {
         "required": [
           "accountId",
@@ -76799,6 +77189,27 @@
           }
         }
       },
+      "ChannelOrderActionResult": {
+        "required": [
+          "channelOrderId",
+          "queued",
+          "stillUnlinked"
+        ],
+        "type": "object",
+        "properties": {
+          "channelOrderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "queued": {
+            "type": "boolean"
+          },
+          "stillUnlinked": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "ChannelOrderDetail": {
         "required": [
           "id",
@@ -76824,7 +77235,16 @@
           "shipmentStatus",
           "lastFetchedAt",
           "lines",
-          "pendings"
+          "pendings",
+          "cartSize",
+          "cartMembers",
+          "buyerCity",
+          "buyerState",
+          "buyerDiffersFromRegistry",
+          "hasBuyerDocument",
+          "shortages",
+          "panelUrl",
+          "genericProductAt"
         ],
         "type": "object",
         "properties": {
@@ -76936,6 +77356,53 @@
             "items": {
               "$ref": "#/components/schemas/ChannelOrderPendingView"
             }
+          },
+          "cartSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cartMembers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "buyerCity": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "buyerState": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "buyerDiffersFromRegistry": {
+            "type": "boolean"
+          },
+          "hasBuyerDocument": {
+            "type": "boolean"
+          },
+          "shortages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelShortageView"
+            }
+          },
+          "panelUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "genericProductAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -77130,7 +77597,8 @@
           "unitPrice",
           "lineTotal",
           "productId",
-          "unitsPerSale"
+          "unitsPerSale",
+          "isGeneric"
         ],
         "type": "object",
         "properties": {
@@ -77178,8 +77646,42 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "isGeneric": {
+            "type": "boolean"
           }
         }
+      },
+      "ChannelOrderLinkRequest": {
+        "required": [
+          "listingExternalId",
+          "variationExternalId",
+          "productId",
+          "unitsPerSale"
+        ],
+        "type": "object",
+        "properties": {
+          "listingExternalId": {
+            "type": "string"
+          },
+          "variationExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unitsPerSale": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "ChannelOrderListItem": {
         "required": [
@@ -77199,7 +77701,14 @@
           "buyer",
           "pendingKinds",
           "salesOrderPaid",
-          "canRetry"
+          "canRetry",
+          "fulfillment",
+          "shipBy",
+          "cartSize",
+          "buyerCity",
+          "buyerState",
+          "hasGenericLine",
+          "critical"
         ],
         "type": "object",
         "properties": {
@@ -77270,20 +77779,59 @@
           },
           "canRetry": {
             "type": "boolean"
+          },
+          "fulfillment": {
+            "type": "string"
+          },
+          "shipBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "cartSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "buyerCity": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "buyerState": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasGenericLine": {
+            "type": "boolean"
+          },
+          "critical": {
+            "type": "boolean"
           }
         }
       },
       "ChannelOrderPendingView": {
         "required": [
+          "id",
           "kind",
           "reason",
           "detail",
           "amount",
           "openedAt",
-          "resolvedAt"
+          "resolvedAt",
+          "awaitingChannel",
+          "seenAt"
         ],
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
           "kind": {
             "type": "string"
           },
@@ -77308,6 +77856,16 @@
             "format": "date-time"
           },
           "resolvedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "awaitingChannel": {
+            "type": "boolean"
+          },
+          "seenAt": {
             "type": [
               "null",
               "string"
@@ -77442,6 +78000,75 @@
           }
         }
       },
+      "ChannelOrderSettingsDto": {
+        "required": [
+          "genericProductEnabled",
+          "genericProductId",
+          "genericProductName",
+          "deadlineWarningHours",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "genericProductEnabled": {
+            "type": "boolean"
+          },
+          "genericProductId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "genericProductName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "deadlineWarningHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
+      "ChannelOrderSettingsRequest": {
+        "required": [
+          "genericProductEnabled",
+          "genericProductId",
+          "deadlineWarningHours",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "genericProductEnabled": {
+            "type": "boolean"
+          },
+          "genericProductId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "deadlineWarningHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "version": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
+      },
       "ChannelOrdersPageDto": {
         "required": [
           "items",
@@ -77468,6 +78095,216 @@
           "total": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "ChannelPendingItem": {
+        "required": [
+          "id",
+          "channelOrderId",
+          "accountId",
+          "accountName",
+          "channel",
+          "channelName",
+          "externalId",
+          "total",
+          "openedAt",
+          "shipBy",
+          "kind",
+          "title",
+          "effect",
+          "detail",
+          "amount",
+          "awaitingChannel",
+          "doneAt",
+          "critical",
+          "salesOrderId",
+          "panelUrl",
+          "stockLocationId",
+          "shortages",
+          "actions"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channelOrderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "channelName": {
+            "type": "string"
+          },
+          "externalId": {
+            "type": "string"
+          },
+          "total": {
+            "type": "number",
+            "format": "double"
+          },
+          "openedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "shipBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "effect": {
+            "type": "string"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "amount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "awaitingChannel": {
+            "type": "boolean"
+          },
+          "doneAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "critical": {
+            "type": "boolean"
+          },
+          "salesOrderId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "panelUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "stockLocationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "shortages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelShortageView"
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ChannelPendingKindCount": {
+        "required": [
+          "kind",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ChannelPendingsPageDto": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total",
+          "more"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelPendingItem"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "more": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ChannelPendingSummary": {
+        "required": [
+          "total",
+          "critical",
+          "byKind"
+        ],
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "critical": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "byKind": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelPendingKindCount"
+            }
           }
         }
       },
@@ -78165,6 +79002,37 @@
               "null",
               "number"
             ],
+            "format": "double"
+          }
+        }
+      },
+      "ChannelShortageView": {
+        "required": [
+          "itemId",
+          "description",
+          "requested",
+          "reserved",
+          "missing"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string"
+          },
+          "requested": {
+            "type": "number",
+            "format": "double"
+          },
+          "reserved": {
+            "type": "number",
+            "format": "double"
+          },
+          "missing": {
+            "type": "number",
             "format": "double"
           }
         }

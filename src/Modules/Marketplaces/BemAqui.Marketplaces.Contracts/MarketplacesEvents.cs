@@ -20,3 +20,9 @@ public sealed record ChannelAccountConnected(Guid AccountId, string Channel) : I
 /// Só ids e códigos: nada do comprador, valor ou texto do canal. Sem consumidor por ora (as saídas das pendências são da MKT-00j2).
 /// </summary>
 public sealed record ChannelOrderImported(Guid ChannelOrderId, Guid AccountId, string Channel, Guid? SalesOrderId, IReadOnlyList<string> Pending) : IIntegrationEvent;
+
+/// <summary>
+/// O pedido do canal ganhou uma pendência que pede ação ou ciência (MKT-00j2 CA 17): <c>Kind</c> é o código da pendência (<c>AwaitingLink</c>,
+/// <c>SoldWithoutStock</c>, <c>SoldBelowMinimum</c>, <c>BuyerDataMissing</c>, <c>CartChanged</c>…). Só ids e códigos, nunca dado do comprador.
+/// </summary>
+public sealed record ChannelOrderNeedsAction(Guid ChannelOrderId, Guid? SalesOrderId, string Kind) : IIntegrationEvent;

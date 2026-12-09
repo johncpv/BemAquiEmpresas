@@ -65,7 +65,7 @@ public sealed class ChannelOrderFeesQueries(
         }
 
         var pendings = order.Pendings.Where(p => p.ResolvedAt is null && FinancePendingKinds.Contains(p.Kind))
-            .Select(p => new ChannelOrderPendingView(p.Kind, ChannelOrderPendingKinds.Describe(p.Kind, p.Detail), p.Detail, p.Amount, p.OpenedAt, p.ResolvedAt)).ToList();
+            .Select(p => new ChannelOrderPendingView(p.Id, p.Kind, ChannelOrderPendingKinds.Describe(p.Kind, p.Detail), p.Detail, p.Amount, p.OpenedAt, p.ResolvedAt, p.AwaitingChannel, p.SeenAt)).ToList();
         var imported = order.ImportState == ChannelOrderImportState.Imported;
         return new ChannelOrderFeesDto(order.Id, order.FeesState.ToString(), ChannelFeeStage.Expected.ToString(), fees, order.FeesExpected, order.GrossExpected,
             order.NetExpected, order.ExpectedPayoutDate, order.PayoutDateToConfirm, imported, order.IsPaid,

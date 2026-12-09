@@ -9,6 +9,7 @@ export type ListChannelOrdersParams = {
 accountId?: string;
 importState?: string;
 q?: string;
+pendingKind?: string;
 page?: number;
 pageSize?: number;
 };

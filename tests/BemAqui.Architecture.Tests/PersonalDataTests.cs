@@ -12,7 +12,7 @@ public class PersonalDataTests
 {
     private static readonly Dictionary<string, string[]> NonSensitive = new(StringComparer.Ordinal)
     {
-        ["Party"] = ["Id", "Kind", "LegalName", "TradeName", "SearchText", "StateRegistration", "MunicipalRegistration", "TaxRegime", "IsActive", "DefaultPaymentTermId", "ImportSource", "CreatedAt", "IsDeleted", "DeletedAt", "Roles", "Addresses", "Contacts",
+        ["Party"] = ["Id", "Kind", "StateRegistration", "MunicipalRegistration", "TaxRegime", "IsActive", "DefaultPaymentTermId", "ImportSource", "CreatedAt", "IsDeleted", "DeletedAt", "Roles", "Addresses", "Contacts",
             // LGPD-01b: a data e o número do pedido da anonimização são marcas técnicas, sem dado do titular.
             "AnonymizedAt", "AnonymizationRequest",
             // PERF-04: a chave do seed por perfil é técnica, sem dado do titular.
@@ -24,7 +24,7 @@ public class PersonalDataTests
             // MKT-00j1: origem e canal do comprador provisório são marcas técnicas (o id do comprador no canal é [PersonalData]).
             "Origin", "OriginChannel"],
         ["PartyRole"] = ["Id", "PartyId", "Role"],
-        ["PartyAddress"] = ["Id", "PartyId", "Kind", "ZipCode", "Street", "Number", "Complement", "District", "City", "IbgeCode", "State", "IsDefault"],
+        ["PartyAddress"] = ["Id", "PartyId", "Kind", "City", "IbgeCode", "State", "IsDefault"],
         ["PartyContact"] = ["Id", "PartyId", "Role", "ReceivesBilling"],
         // INT-07a: só a ligação; o externalId é código do aplicativo e nunca dado pessoal (CPF e CNPJ são recusados), sem nome, documento nem contato.
         ["PartyExternalRef"] = ["Id", "AppId", "ExternalId", "PartyId", "Origin", "ConnectionId", "CreatedAt"],

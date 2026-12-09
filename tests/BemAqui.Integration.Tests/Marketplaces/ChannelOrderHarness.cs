@@ -61,6 +61,10 @@ internal sealed class OrderTestConnector(string channel) : IMarketplaceConnector
 
     public IReadOnlyCollection<string> AuthorizationHosts { get; } = [];
 
+    public IReadOnlyCollection<string> ChannelHosts { get; } = ["vendas.canal-teste.invalid"];
+
+    public string? OrderPanelUrlTemplate => "https://vendas.canal-teste.invalid/pedidos/{order}";
+
     public Uri BuildAuthorizationUrl(ChannelApp app, string state, string? pkceChallenge) => throw new NotSupportedException();
 
     public Task<ConnectorResult<ChannelTokens>> ExchangeCodeAsync(ChannelApp app, Secret code, Secret? pkceVerifier, CancellationToken cancellationToken = default) =>
@@ -323,6 +327,39 @@ internal sealed class ChannelOrderHarness(TenancyFixture tenancy)
 
     public Task<ChannelOrder?> MirrorAsync(Tenant tenant, Guid accountId, string orderId) => WithDbAsync(tenant, db => db.ChannelOrders.AsNoTracking()
         .Include(o => o.Lines).Include(o => o.Pendings).Include(o => o.Members).AsSplitQuery().SingleOrDefaultAsync(o => o.AccountId == accountId && o.ExternalId == orderId));
+
+    /// <summary>Produto de serviço (sem estoque), para o produto genérico (MKT-00j2 CA 9).</summary>
+    public async Task<Guid> ServiceProductAsync(Tenant tenant)
+    {
+        await using var scope = await ScopeAsync(tenant);
+        var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
+        var unit = await db.Units.Where(u => u.Code == "UN").Select(u => u.Id).SingleAsync();
+        var item = new Item { Type = ItemType.Service, Code = "CNS-" + Guid.NewGuid().ToString("N")[..10], Name = "Produto genérico", UnitId = unit, CreatedAt = DateTimeOffset.UtcNow };
+        db.Items.Add(item);
+        await db.SaveChangesAsync();
+        var defaults = scope.ServiceProvider.GetRequiredService<BemAqui.Catalog.Application.CatalogDefaults>();
+        var product = new BemAqui.Catalog.Domain.Product { ItemId = item.Id, CategoryId = (await defaults.GeneralCategoryAsync()).Id, SaleName = item.Name, CreatedAt = DateTimeOffset.UtcNow };
+        db.Products.Add(product);
+        db.PriceListItems.Add(new BemAqui.Catalog.Domain.PriceListItem { PriceListId = (await defaults.DefaultPriceListAsync()).Id, ProductId = product.Id, Price = 1m, UpdatedAt = DateTimeOffset.UtcNow });
+        await db.SaveChangesAsync();
+        return product.Id;
+    }
+
+    /// <summary>Entrada de saldo no local dos canais (custo 40).</summary>
+    public async Task ReceiveAsync(Tenant tenant, Guid item, decimal quantity)
+    {
+        var (location, _, _) = await ReadyAsync(tenant);
+        await using var scope = await ScopeAsync(tenant);
+        var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        (await scope.ServiceProvider.GetRequiredService<IStockMovements>()
+            .PostAsync(new StockPosting(StockMovementType.Receipt, item, location, null, quantity, 40m, StockSources.GoodsReceipt, Guid.NewGuid()))).IsSuccess.Should().BeTrue();
+        await transaction.CommitAsync();
+    }
+
+    /// <summary>Reservado em nome do espelho (A-6) para o item.</summary>
+    public Task<decimal> MirrorReservedAsync(Tenant tenant, Guid mirrorId, Guid item) => WithDbAsync(tenant, db => db.Reservations.IgnoreQueryFilters().AsNoTracking()
+        .Where(r => r.SourceType == ChannelOrderImporter.MirrorSourceType && r.SourceId == mirrorId && r.ItemId == item && r.Status == BemAqui.Inventory.Contracts.ReservationState.Active).SumAsync(r => r.Quantity));
 
     public Task<BemAqui.Sales.Domain.SalesOrder?> SalesOrderAsync(Tenant tenant, string key) =>
         WithDbAsync(tenant, db => db.SalesOrders.AsNoTracking().SingleOrDefaultAsync(o => o.ExternalId == key));

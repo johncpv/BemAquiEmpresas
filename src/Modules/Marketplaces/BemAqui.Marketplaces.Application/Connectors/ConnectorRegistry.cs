@@ -149,4 +149,19 @@ public sealed class ConnectorResolver(ConnectorRegistry registry, TenantContextH
 
     /// <summary>Endereço para criar anúncio no canal (U-15), já conferido no registro; nulo se não houver.</summary>
     public string? CreateListingUrlOf(string channel) => registry.Find(channel)?.CreateListingUrl?.AbsoluteUri;
+
+    /// <summary>
+    /// MKT-00j2 CA 13: o endereço do pedido no painel do canal, pelo modelo do conector (<c>{order}</c> trocado pelo id, escapado). Só <c>https</c> e num host do
+    /// canal (<see cref="ChannelHostsOf"/>); fora disso, nulo (a tela não mostra a saída).
+    /// </summary>
+    public string? OrderPanelUrlOf(string channel, string orderId)
+    {
+        var connector = registry.Find(channel);
+        if (connector?.OrderPanelUrlTemplate is not { } template || !template.Contains("{order}", StringComparison.Ordinal) || !ChannelValues.IsExternalId(orderId))
+        {
+            return null;
+        }
+
+        return ListingText.SafeLink(template.Replace("{order}", Uri.EscapeDataString(orderId), StringComparison.Ordinal), connector.ChannelHosts ?? []);
+    }
 }

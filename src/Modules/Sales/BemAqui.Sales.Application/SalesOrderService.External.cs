@@ -165,7 +165,9 @@ public sealed partial class SalesOrderService
             return delivery.Error!;
         }
 
-        if (await CustomerErrorAsync(input.CustomerId, cancellationToken) is { } customerError)
+        // MKT-00j2 (S-8): o comprador do canal pode ser um terceiro que já existia, referenciado sem ganhar papel nenhum; o pedido pago fora aceita o terceiro ativo.
+        // Revisão B4: só no pedido do canal (origem Marketplace); as outras origens seguem exigindo o papel Cliente.
+        if (await CustomerErrorAsync(input.CustomerId, cancellationToken, requireCustomerRole: input.Origin != SalesOrderOrigin.Marketplace) is { } customerError)
         {
             return customerError;
         }
@@ -407,9 +409,74 @@ public sealed partial class SalesOrderService
     {
         var kitOf = await kits.ForItemsAsync(lines.Select(l => l.ItemId).Distinct().ToList(), ct);
         var demand = lines.SelectMany(l => kitOf.TryGetValue(l.ItemId, out var kit) ? KitStock.Explode(l.Quantity, kit.Components) : [(l.ItemId, l.Quantity)]).ToList();
+        // MKT-00j2 (produto genérico): item do tipo serviço não tem estoque; não reserva nem falta (a baixa da venda também o ignora, SaleStockConsumer).
+        var services = (await items.FindAsync(demand.Select(d => d.Item1).Distinct().ToList(), ct)).Where(i => i.Type == ItemType.Service).Select(i => i.Id).ToHashSet();
+        demand = demand.Where(d => !services.Contains(d.Item1)).ToList();
         var gaps = await reservations.ReserveAvailableAsync(new SourceReservationRequest(SalesOrderRules.SourceType, order.Id, order.StockLocationId,
             demand.GroupBy(d => d.Item1).Select(g => new SourceReservationLine(g.Key, g.Sum(d => d.Item2))).ToList(), order.HoldUntil, "Pedido " + order.Number), ct);
         return gaps.Where(g => g.Missing > 0).Select(g => new ExternallyPaidStockShortage(g.ItemId, g.Requested, g.Reserved)).ToList();
+    }
+
+    /// <summary>
+    /// MKT-00j2 CA 11: completa a reserva do pedido aberto que entrou sem saldo, com o disponível de agora (idempotente; trava do pedido). O pago já é venda: a
+    /// conferência olha a baixa dela (falta aberta no Estoque = ainda incompleto). Sem movimento de estoque, cancelado ou já despachado: nada a esperar.
+    /// </summary>
+    public async Task<Result<ExternallyPaidStockCheck>> CompleteReservationExternalAsync(SalesOrderOrigin origin, string externalKey, string externalSource, Guid? externalAccountRef,
+        CancellationToken cancellationToken = default)
+    {
+        var mark = TrackerMark.Take(db.ChangeTracker);
+        var key = externalKey?.Trim();
+        if (string.IsNullOrEmpty(key) || key.Length > ExternalKeyMax)
+        {
+            return Error.NotFound(Error.Codes.NotFound, "Pedido não encontrado.");
+        }
+
+        var source = Plain(externalSource, ExternalSourceMax);
+        var found = await db.SalesOrders.AsNoTracking()
+            .Where(o => o.Origin == origin && o.SourceAppId == null && o.ExternalId == key && o.ExternalSource != null && o.ExternalSource == source && o.ExternalAccountRef == externalAccountRef)
+            .Select(o => new { o.Id, o.Status, o.WithoutStockMovement, o.SaleId }).FirstOrDefaultAsync(cancellationToken);
+        if (found is null)
+        {
+            return Error.NotFound(Error.Codes.NotFound, "Pedido não encontrado.");
+        }
+
+        if (found.WithoutStockMovement || found.Status is SalesOrderStatus.Cancelled or SalesOrderStatus.Shipped or SalesOrderStatus.Delivered)
+        {
+            return new ExternallyPaidStockCheck(true, []);
+        }
+
+        if (found.Status != SalesOrderStatus.Open)
+        {
+            var stock = found.SaleId is { } saleId
+                ? await db.Sales.AsNoTracking().Where(s => s.Id == saleId).Select(s => (SaleStockStatus?)s.StockStatus).FirstOrDefaultAsync(cancellationToken)
+                : null;
+            return new ExternallyPaidStockCheck(stock is SaleStockStatus.Posted or SaleStockStatus.NotRequired, []);
+        }
+
+        await using var scope = await ExternalScope.BeginAsync(db.Database, cancellationToken);
+        try
+        {
+            await LockOrderAsync(found.Id, cancellationToken);
+            var order = await db.SalesOrders.FirstAsync(o => o.Id == found.Id, cancellationToken);
+            if (order.Status != SalesOrderStatus.Open)
+            {
+                await scope.RollbackAsync(cancellationToken);
+                await mark.UndoAsync(cancellationToken);
+                return new ExternallyPaidStockCheck(false, []);
+            }
+
+            var lines = await db.SalesOrderLines.Where(l => l.OrderId == order.Id).OrderBy(l => l.LineNumber).ToListAsync(cancellationToken);
+            var shortages = await ExternalReserveAsync(order, lines, cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+            await scope.CommitAsync(cancellationToken);
+            return new ExternallyPaidStockCheck(shortages.Count == 0, shortages);
+        }
+        catch
+        {
+            await scope.RollbackAsync(CancellationToken.None);
+            await mark.UndoAsync(CancellationToken.None);
+            throw;
+        }
     }
 
     /// <summary>

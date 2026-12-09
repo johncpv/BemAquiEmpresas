@@ -108,6 +108,12 @@ public sealed record ExternallyPaidOrderImported(
     bool SoldWithoutStock = false);
 
 /// <summary>
+/// Conferência do estoque do pedido pago fora que entrou sem saldo (MKT-00j2 CA 11): <see cref="Complete"/> verdadeiro quando nada mais falta (o pedido aberto
+/// tem a reserva inteira; o pago já baixou tudo; o sem movimento de estoque e o cancelado não esperam nada). <see cref="Shortages"/> são as faltas que ficaram.
+/// </summary>
+public sealed record ExternallyPaidStockCheck(bool Complete, IReadOnlyList<ExternallyPaidStockShortage> Shortages);
+
+/// <summary>
 /// Contrato neutro de escrita do <b>pedido pago fora</b> (MKT-00i1, A-5): serve ao módulo de canais agora e à loja virtual depois, sem nome de canal. Não tem rota HTTP;
 /// só os módulos da lista permitida (teste de arquitetura) o referenciam. O pedido nasce aberto (com a reserva) ou pago (direto em <c>Paid</c>, virando venda
 /// com a forma de sistema "Pago fora"), com o preço praticado, sem título do ERP, sem boleto e sem passar por <c>Draft</c> nem <c>AwaitingPayment</c>.
@@ -135,5 +141,13 @@ public interface IExternallyPaidOrders
     /// endereço no texto. Enviado ou entregue: 409 <c>order_already_shipped</c>. Pedido de outra fonte ou inexistente: <c>NotFound</c>.
     /// </summary>
     Task<Result<ExternallyPaidOrderImported>> UpdateDeliveryAsync(SalesOrderOrigin origin, string externalKey, ExternallyPaidDeliveryUpdate update, string actorLabel,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// MKT-00j2 CA 11 ("Vendido sem saldo"): entrou saldo, completa a reserva do pedido <b>aberto</b> com o disponível (mesma regra da importação: kit pelos
+    /// componentes, serviço fora; idempotente, com a trava do pedido) e diz o que ainda falta. O pedido pago já virou venda: a falta é do Estoque e fecha quando
+    /// a baixa da venda fecha. <c>NotFound</c>: chave, fonte ou conta que não são do pedido.
+    /// </summary>
+    Task<Result<ExternallyPaidStockCheck>> CompleteReservationAsync(SalesOrderOrigin origin, string externalKey, string externalSource, Guid? externalAccountRef,
         CancellationToken cancellationToken = default);
 }

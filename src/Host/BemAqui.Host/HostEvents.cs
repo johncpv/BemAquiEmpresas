@@ -21,6 +21,7 @@ public static class HostEvents
             .AddHandler<BemAqui.HR.Contracts.HourlyCostChanged, BemAqui.Pricing.Application.PriceRecalcConsumers>()
             // MKT-00f: "disponível mudou" do Estoque (só ids), sem consumidor nesta história (a MKT-00g2 consome); o tempo do outbox à entrega vira métrica.
             .MeasureDelivery<BemAqui.Inventory.Contracts.StockAvailabilityChanged>()
+            .AddHandler<BemAqui.Inventory.Contracts.StockAvailabilityChanged, BemAqui.Marketplaces.Application.Orders.ChannelOrderStockConsumer>()
             .MeasureDelivery<BemAqui.Inventory.Contracts.StockAvailabilityBulkChanged>()
             // INT-02 CA 3: a vida da conexão só encerra (com o último app.disconnected) ou suspende a inscrição de avisos.
             .AddHandler<AppConnectionRevoked, BemAqui.Identity.Application.ConnectedApps.OutboundSubscriptionConsumers>()
@@ -133,6 +134,8 @@ public static class HostEvents
             // MKT-00j1 CA 4: conta de volta a "Conectada" com a importação ligada pede a varredura de pedidos.
             .AddHandler<BemAqui.Marketplaces.Contracts.ChannelAccountStatusChanged, BemAqui.Marketplaces.Application.Orders.OrdersSweepOnStatusConsumer>()
             .AddEvent<BemAqui.Marketplaces.Contracts.ChannelOrderImported>()
+            // MKT-00j2 CA 17: pendência nova vira aviso agrupado no sino; CA 11: saldo que entra completa a reserva do "Vendido sem saldo".
+            .AddHandler<BemAqui.Marketplaces.Contracts.ChannelOrderNeedsAction, BemAqui.Marketplaces.Application.Orders.ChannelOrderNeedsActionConsumer>()
             // MKT-00e1 CA 3: a conta conectada pede a primeira importação de anúncios (só enfileira; a fila chama o canal).
             .AddHandler<BemAqui.Marketplaces.Contracts.ChannelAccountConnected, BemAqui.Marketplaces.Application.Listings.ListingImportConsumer>()
             // MKT-00e2 CA 18: produto desativado, excluído ou reativado abre ou fecha a pendência do vínculo do anúncio (só com o módulo liberado).

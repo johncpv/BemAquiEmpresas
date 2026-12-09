@@ -45,6 +45,12 @@ public interface IMarketplacesDb
 
     DbSet<ChannelShipment> ChannelShipments { get; }
 
+    /// <summary>Faltas por produto do "Vendido sem saldo" (MKT-00j2 CA 11).</summary>
+    DbSet<ChannelOrderShortage> ChannelOrderShortages { get; }
+
+    /// <summary>Parâmetros dos pedidos dos canais, uma linha por empresa (MKT-00j2 CA 9 e 10).</summary>
+    DbSet<ChannelOrderSettings> ChannelOrderSettings { get; }
+
     /// <summary>O que o ERP calculou e o que o canal aceitou, por vínculo (MKT-00g1): alvo e situação, nunca saldo.</summary>
     DbSet<PublishedState> PublishedStates { get; }
 

@@ -52,7 +52,8 @@ public sealed partial class SalesOrderService(
     BemAqui.Pos.Contracts.IPosRegisters stores,
     BemAqui.Fiscal.Contracts.ISalesOrderInvoices fiscalInvoices,
     BemAqui.Fiscal.Contracts.IOutgoingInvoices outgoingInvoices,
-    BemAqui.BuildingBlocks.Tenancy.TenantContextHolder tenant)
+    BemAqui.BuildingBlocks.Tenancy.TenantContextHolder tenant,
+    IItems items)
 {
     public const string NumberIndex = "ux_orders_number";
     public const string ExternalIndex = "ux_orders_origin_app_external";
@@ -725,10 +726,10 @@ public sealed partial class SalesOrderService(
         return lines;
     }
 
-    private async Task<Error?> CustomerErrorAsync(Guid customerId, CancellationToken ct)
+    private async Task<Error?> CustomerErrorAsync(Guid customerId, CancellationToken ct, bool requireCustomerRole = true)
     {
         var party = customerId == Guid.Empty ? null : await parties.FindAsync(customerId, ct);
-        if (party is null || party.IsDeleted || !party.IsActive || !party.Roles.Contains(PartyRoleKind.Customer))
+        if (party is null || party.IsDeleted || !party.IsActive || (requireCustomerRole && !party.Roles.Contains(PartyRoleKind.Customer)))
         {
             return Field("customerId", "Escolha um cliente ativo (terceiro com o papel Cliente).");
         }
