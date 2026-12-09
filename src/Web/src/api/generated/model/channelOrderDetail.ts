@@ -52,4 +52,9 @@ export interface ChannelOrderDetail {
   panelUrl: string | null;
   /** @nullable */
   genericProductAt: string | null;
+  /** @nullable */
+  buyerDataPurgedAt?: string | null;
+  buyerDataFiscalKept?: boolean;
+  /** @nullable */
+  buyerDataPurgeAfter?: string | null;
 }
