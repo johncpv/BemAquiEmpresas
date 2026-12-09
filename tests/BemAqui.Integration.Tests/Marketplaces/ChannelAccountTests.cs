@@ -307,7 +307,7 @@ public class ChannelAccountTests(TenancyFixture tenancy) : IClassFixture<Tenancy
         await _harness.ReadyAsync();
         var tables = await _harness.WithDbAsync(tenancy.TenantA, db => db.Database.SqlQuery<string>(
             $"SELECT table_name AS \"Value\" FROM information_schema.tables WHERE table_schema = 'marketplaces' ORDER BY table_name").ToListAsync());
-        tables.Should().BeEquivalentTo(["channel_account_tokens", "channel_accounts", "channel_order_lines", "channel_order_members", "channel_order_pendings", "channel_orders", "channel_shipments", "channel_throttle", "health_events", "listing_link_issues", "listing_links", "listing_variations", "listings", "oauth_states", "sync_cursors", "sync_requests"]);
+        tables.Should().BeEquivalentTo(["channel_account_tokens", "channel_accounts", "channel_order_lines", "channel_order_members", "channel_order_pendings", "channel_orders", "channel_shipments", "channel_throttle", "health_events", "listing_link_issues", "listing_links", "listing_variations", "listings", "oauth_states", "published_states", "safety_stock_overrides", "sync_cursors", "sync_requests"]);
 
         await using var scope = _harness.Factory.Services.CreateAsyncScope();
         var catalog = scope.ServiceProvider.GetRequiredService<BemAqui.Platform.Infrastructure.Catalog.CatalogDbContext>();
