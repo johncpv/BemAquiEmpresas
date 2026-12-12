@@ -54,6 +54,8 @@ A aprovação vale **até o número que você viu**. Se, entre a aprovação e o
 ## Preços retidos
 - Embaixo dos envios de estoque ficam os **Preços retidos**, cada um com a frase "De R$ 89,90 para R$ 61,00 (−32%)", o mínimo e a causa.
 - Um preço fica retido quando **cai** mais que o limite da conta (padrão 20%) ou quando uma mesma causa (troca da tabela, reajuste da tabela, conferência) mudaria o preço de mais anúncios que o limite por conferência: nesse caso as quedas ficam retidas e as altas seguem.
+- **Quedas somadas:** a queda é medida contra o maior preço publicado nas últimas 24 horas. Se o preço caiu aos poucos (R$ 100,00, depois R$ 85,00, depois R$ 72,00), o retido mostra "De R$ 100,00 para R$ 72,00 (−28%)" e, embaixo, o preço que está no canal agora. Ao aprovar, a conta recomeça do valor aprovado.
+- **Muitas quedas em pouco tempo:** quedas de preço avisadas produto a produto (uma planilha importada, por exemplo) também passam pelo limite de lote da conta, a cada 10 minutos; as que passam dele ficam retidas como **Lote acima do limite da conta**.
 - **Aprovar** recalcula o preço e confere o mínimo de novo antes de enviar: se o mínimo subiu enquanto o preço esperava, o anúncio fica **Abaixo do mínimo** e nada vai ao canal.
 - **Descartar** deixa o canal com o preço publicado até o preço da tabela mudar de novo.
 - Exemplo: o anúncio está a R$ 100,00 e a tabela passa a R$ 70,00. Com limite de 20%, a queda de 30% fica retida; ao aprovar, sai R$ 70,00.

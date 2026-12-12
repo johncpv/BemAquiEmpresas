@@ -71,6 +71,11 @@ public static class PriceBreaker
     /// <summary>Teto do limite de queda (revisão B4): nunca acima de 90%, qualquer que seja a configuração.</summary>
     public const int MaxDropPercent = 90;
 
+    /// <summary>
+    /// A janela da memória do disjuntor (MKT-00h2): a queda é medida contra o maior preço publicado nas últimas 24 h, então quedas pequenas seguidas somam.
+    /// </summary>
+    public static readonly TimeSpan PeakWindow = TimeSpan.FromHours(24);
+
     /// <summary>Por quanto tempo a recusa do canal vale antes de tentar de novo (revisão M5).</summary>
     public static readonly TimeSpan RejectionHolds = TimeSpan.FromHours(24);
 
@@ -171,7 +176,36 @@ public sealed partial class PublishedState
     /// <summary>Impressão do anúncio na recusa: enquanto o anúncio e o alvo não mudarem, não se tenta de novo (CA 18).</summary>
     public string? PriceRejectedHash { get; private set; }
 
+    /// <summary>
+    /// A memória do disjuntor (MKT-00h2): o maior preço publicado na janela de 24 h (<see cref="PriceBreaker.PeakWindow"/>) e quando. Só isso, nenhum histórico de
+    /// valores. Nulo = sem memória (nunca publicado, linha anterior à MKT-00h2 ou zerada pela aprovação).
+    /// </summary>
+    public decimal? PricePeak { get; private set; }
+
+    /// <summary>Quando o maior publicado saiu; com <see cref="PricePeak"/> nulo, quando a aprovação zerou a memória.</summary>
+    public DateTimeOffset? PricePeakAt { get; private set; }
+
     public bool IsPriceApproved => PriceApprovedAt is not null;
+
+    /// <summary>O maior publicado da janela, se ainda vale em <paramref name="now"/> (MKT-00h2 CA 1).</summary>
+    public decimal? PricePeakAsOf(DateTimeOffset now) => PricePeak is { } peak && PricePeakAt is { } at && now - at < PriceBreaker.PeakWindow ? peak : null;
+
+    /// <summary>
+    /// A base da queda (revisão M3 e MKT-00h2 CA 1): o maior entre o publicado, o lido no canal e o maior publicado nas últimas 24 h. Nulo = sem base nenhuma.
+    /// </summary>
+    public decimal? PriceReference(decimal? channelRead, DateTimeOffset now)
+    {
+        decimal? reference = null;
+        foreach (var value in new[] { PricePublished, channelRead, PricePeakAsOf(now) })
+        {
+            if (value is { } v && (reference is null || v > reference))
+            {
+                reference = v;
+            }
+        }
+
+        return reference;
+    }
 
     /// <summary>Grava o que foi calculado agora: alvo, mínimo e versão da tabela.</summary>
     public void PriceCalculated(decimal? target, decimal? minimum, long? listVersion, DateTimeOffset at, bool fromPromotion = false)
@@ -227,6 +261,7 @@ public sealed partial class PublishedState
     /// <summary>O canal aceitou o valor (ou já mostrava o alvo): "Em dia".</summary>
     public void PricePublishedAs(decimal value, DateTimeOffset at)
     {
+        RememberPeak(value, at);
         PricePublished = value;
         PricePublishedAt = at;
         PriceStatus = PublishedPriceStatus.InSync;
@@ -262,6 +297,10 @@ public sealed partial class PublishedState
         PriceApprovedAt = at;
         PriceApprovedTarget = target;
         PriceMessage = null;
+
+        // MKT-00h2: quem aprova assume a queda; a memória do disjuntor zera para este vínculo (a hora marca a aprovação) e recomeça no próximo publicado.
+        PricePeak = null;
+        PricePeakAt = at;
     }
 
     /// <summary>A aprovação cobre este alvo? Abaixo do aprovado (ou sem alvo aprovado), não: retém de novo.</summary>
@@ -311,6 +350,34 @@ public sealed partial class PublishedState
         PriceRejectedHash = null;
         PriceRejectedAt = null;
         ClearPriceApproval();
+    }
+
+    /// <summary>
+    /// Atualiza a memória do disjuntor com o valor publicado agora (MKT-00h2): vale o maior entre o novo e a memória ainda válida. Memória vencida não some de uma
+    /// vez: o publicado anterior, se saiu há menos de 24 h, ainda conta (é o mais alto que se sabe da janela); vale também para a linha anterior à MKT-00h2, ainda
+    /// sem memória. Memória zerada pela aprovação (valor nulo com a hora da aprovação) recomeça no valor novo.
+    /// </summary>
+    private void RememberPeak(decimal value, DateTimeOffset at)
+    {
+        if (PricePeakAsOf(at) is { } peak)
+        {
+            if (value >= peak)
+            {
+                PricePeak = value;
+                PricePeakAt = at;
+            }
+
+            return;
+        }
+
+        var reset = PricePeak is null && PricePeakAt is not null;
+        PricePeak = value;
+        PricePeakAt = at;
+        if (!reset && PricePublished is { } previous && previous > value && PricePublishedAt is { } previousAt && at - previousAt < PriceBreaker.PeakWindow)
+        {
+            PricePeak = previous;
+            PricePeakAt = previousAt;
+        }
     }
 
     private void ClearPriceHold()

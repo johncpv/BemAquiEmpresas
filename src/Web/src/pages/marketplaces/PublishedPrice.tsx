@@ -16,7 +16,7 @@ import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
 import { useCan } from '@/pages/use-can'
-import { DROP_LIMIT_MAX, heldKindLabel, heldPhrase, money, parseDropLimit, PRICE, PRICE_DICAS, priceActions, priceLook, signedPercent } from './price'
+import { DROP_LIMIT_MAX, heldKindLabel, heldPeakNote, heldPhrase, money, parseDropLimit, PRICE, PRICE_DICAS, priceActions, priceLook, signedPercent } from './price'
 import { heldItem, SEND, STOCK, SWITCH_LINES } from './stock'
 
 const input = 'w-full rounded-md border border-input bg-card px-3 py-2 text-sm disabled:opacity-70 aria-[invalid=true]:border-crit'
@@ -444,7 +444,10 @@ export function HeldPricesSection() {
                       <Link to="/app/canais/anuncios/$id" params={{ id: row.listingId }} search={{ conta: row.accountId } as never} className="font-semibold text-primary hover:underline">{row.title}</Link>
                       <p className="text-xs text-muted-foreground"><span className="tabular-nums">{row.externalId}</span> · {row.causeLabel}{heldKindLabel(row.kind) ? ` · ${heldKindLabel(row.kind)}` : ''}{row.fromPromotion ? <PromotionSeal /> : null}</p>
                     </div>
-                    <p className="font-semibold tabular-nums">{heldPhrase(row.published, row.target, row.changePercent)}</p>
+                    <div>
+                      <p className="font-semibold tabular-nums">{heldPhrase(row.peakPublished ?? row.published, row.target, row.changePercent)}</p>
+                      {heldPeakNote(row.peakPublished, row.published) ? <p className="text-xs text-muted-foreground tabular-nums">{heldPeakNote(row.peakPublished, row.published)}</p> : null}
+                    </div>
                     <p className="text-xs"><span className="text-muted-foreground">{PRICE.minimum} </span><span className="tabular-nums">{money(row.minimum)}</span></p>
                     {canApprove ? (
                       <div className="flex flex-wrap gap-2">

@@ -105,7 +105,8 @@ public sealed class PriceSweepExecutor(
                 continue;
             }
 
-            decimal? reference = published is { } p && read is { } r ? Math.Max(p, r) : published ?? read;
+            // MKT-00h2 CA 1: a base é a mesma do envio (publicado, lido e o maior publicado das últimas 24 h).
+            var reference = state.PriceReference(read, now);
             if (PublishPriceExecutor.ShouldHold(state, account, cause, reference, target))
             {
                 state.PriceHold(cause, PriceHeldKinds.Drop, now);

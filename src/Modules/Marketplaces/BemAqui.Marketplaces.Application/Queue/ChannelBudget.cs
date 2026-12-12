@@ -60,6 +60,32 @@ public sealed class ChannelBudget(IMarketplacesDb db)
             cancellationToken);
     }
 
+    /// <summary>
+    /// Reserva uma queda de preço por aviso de produto na janela curta da conta (MKT-00h2 CA 2): um <c>UPDATE</c> atômico condicionado ao limite de lote, então
+    /// trabalhadores ao mesmo tempo nunca passam dele. A janela começa na primeira reserva e vira sozinha depois de <paramref name="span"/>. Devolve o início da
+    /// janela usada (para <see cref="ReleasePriceDropAsync"/>) ou nulo: o lote da janela já está cheio, a queda fica retida.
+    /// </summary>
+    public async Task<DateTimeOffset?> TryReservePriceDropAsync(Guid accountId, DateTimeOffset now, TimeSpan span, int limit, CancellationToken cancellationToken = default)
+    {
+        // A linha nasce com a janela de chamadas no passado, para o orçamento virar a janela na primeira chamada (nunca prende a janela de chamadas).
+        await EnsureAsync(accountId, DateTimeOffset.UnixEpoch, cancellationToken);
+        var since = now - span;
+        var rows = await db.Database.SqlQuery<DateTimeOffset>($"""
+            UPDATE marketplaces.channel_throttle
+            SET price_drop_window_start = CASE WHEN price_drop_window_start IS NULL OR price_drop_window_start <= {since} THEN {now} ELSE price_drop_window_start END,
+                price_drops_in_window = CASE WHEN price_drop_window_start IS NULL OR price_drop_window_start <= {since} THEN 1 ELSE price_drops_in_window + 1 END
+            WHERE account_id = {accountId} AND (price_drop_window_start IS NULL OR price_drop_window_start <= {since} OR price_drops_in_window < {limit})
+            RETURNING price_drop_window_start AS "Value"
+            """).ToListAsync(cancellationToken);
+        return rows.Count == 1 ? rows[0] : null;
+    }
+
+    /// <summary>Devolve a queda reservada e não enviada (falha passageira ou recusa do canal): nunca abaixo de zero e só na mesma janela.</summary>
+    public async Task ReleasePriceDropAsync(Guid accountId, DateTimeOffset windowStart, CancellationToken cancellationToken = default) =>
+        await db.Database.ExecuteSqlAsync(
+            $"UPDATE marketplaces.channel_throttle SET price_drops_in_window = GREATEST(price_drops_in_window - 1, 0) WHERE account_id = {accountId} AND price_drop_window_start = {windowStart}",
+            cancellationToken);
+
     /// <summary>Pausa só a conta (CA 12) até <paramref name="until"/>; nunca encurta uma pausa que já vai mais longe.</summary>
     public async Task PauseAsync(Guid accountId, DateTimeOffset window, DateTimeOffset until, CancellationToken cancellationToken = default)
     {

@@ -243,6 +243,7 @@ internal sealed class PublishedStateConfiguration : IEntityTypeConfiguration<Pub
         b.Property(e => e.PricePublished).HasPrecision(18, 2);
         b.Property(e => e.PriceMinimum).HasPrecision(18, 2);
         b.Property(e => e.PriceApprovedTarget).HasPrecision(18, 2);
+        b.Property(e => e.PricePeak).HasPrecision(18, 2);
         b.Property(e => e.PriceStatus).HasConversion<string>().HasMaxLength(24);
         b.Property(e => e.PriceSkipReason).HasMaxLength(PriceSkipReasons.Max);
         b.Property(e => e.PriceHeldCause).HasMaxLength(StockCauses.Max);

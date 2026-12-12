@@ -59,10 +59,14 @@ public sealed record PublishedPriceLineDto(
 /// <summary>O chip do preço na lista de anúncios (CA 21): a situação gravada e os três valores. Sem custo nem margem.</summary>
 public sealed record PublishedPriceChipDto(string State, decimal? Published, decimal? Target, decimal? Minimum);
 
-/// <summary>Um preço retido (CA 17): "De R$ 89,90 para R$ 61,00 (−32%)", o mínimo e a causa.</summary>
+/// <summary>
+/// Um preço retido (CA 17): "De R$ 89,90 para R$ 61,00 (−32%)", o mínimo e a causa. <c>PeakPublished</c> (MKT-00h2): o maior publicado das últimas 24 h, só quando
+/// passa do publicado agora; aí a variação é medida contra ele (quedas seguidas somam).
+/// </summary>
 public sealed record HeldPriceDto(
     Guid AccountId, string AccountName, Guid LinkId, Guid ListingId, Guid? VariationId, string ExternalId, string Title, decimal? Published, decimal? Target,
-    decimal? ChangePercent, decimal? Minimum, string Cause, string CauseLabel, DateTimeOffset? HeldAt, string? Kind = null, bool FromPromotion = false);
+    decimal? ChangePercent, decimal? Minimum, string Cause, string CauseLabel, DateTimeOffset? HeldAt, string? Kind = null, bool FromPromotion = false,
+    decimal? PeakPublished = null);
 
 public sealed record HeldPricePageDto(IReadOnlyList<HeldPriceDto> Items, int Total, bool CanApprove, DateTimeOffset? LatestHeldAt);
 
@@ -544,9 +548,15 @@ public sealed class PublishedPriceService(
         var latest = total == 0 ? null : await query.MaxAsync(x => x.s.PriceHeldAt, cancellationToken);
         var size = Math.Clamp(pageSize <= 0 ? 50 : pageSize, 1, Options.MaxPageSize);
         var rows = await query.OrderBy(x => x.s.PriceHeldAt).ThenBy(x => x.s.LinkId).Skip((Math.Max(1, page) - 1) * size).Take(size).ToListAsync(cancellationToken);
-        var items = rows.Select(x => new HeldPriceDto(x.a.Id, x.a.DisplayName, x.k.Id, x.l.Id, x.k.VariationId, x.l.ExternalId, x.l.Title, x.s.PricePublished, x.s.PriceTarget,
-            PublishedPriceMath.ChangePercent(x.s.PricePublished, x.s.PriceTarget), x.s.PriceMinimum, x.s.PriceHeldCause ?? PriceCauses.Event,
-            PriceCauses.Label(x.s.PriceHeldCause), x.s.PriceHeldAt, x.s.PriceHeldKind, x.s.PriceFromPromotion)).ToList();
+        var now = clock.GetUtcNow();
+        var items = rows.Select(x =>
+        {
+            // MKT-00h2: com quedas seguidas nas últimas 24 h, a variação mostrada é a somada (contra o maior publicado da janela), a mesma que o disjuntor mediu.
+            var peak = x.s.PricePeakAsOf(now) is { } p && (x.s.PricePublished is not { } pub || p > pub) ? p : (decimal?)null;
+            return new HeldPriceDto(x.a.Id, x.a.DisplayName, x.k.Id, x.l.Id, x.k.VariationId, x.l.ExternalId, x.l.Title, x.s.PricePublished, x.s.PriceTarget,
+                PublishedPriceMath.ChangePercent(peak ?? x.s.PricePublished, x.s.PriceTarget), x.s.PriceMinimum, x.s.PriceHeldCause ?? PriceCauses.Event,
+                PriceCauses.Label(x.s.PriceHeldCause), x.s.PriceHeldAt, x.s.PriceHeldKind, x.s.PriceFromPromotion, peak);
+        }).ToList();
         return new HeldPricePageDto(items, total, await CanApproveAsync(cancellationToken), latest);
     }
 

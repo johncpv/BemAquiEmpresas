@@ -82,4 +82,33 @@ public class PublishedPriceRulesTests
         account.SetPriceDropLimit(95, 99).IsFailure.Should().BeTrue("o teto nunca passa de 90%, qualquer que seja a configuração");
         account.SetPriceDropLimit(35, 90).IsSuccess.Should().BeTrue();
     }
+
+    [Fact]
+    public void Memoria_guarda_o_maior_publicado_das_24_h_e_a_aprovacao_zera()
+    {
+        var t0 = new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
+        var state = PublishedState.For(Guid.NewGuid());
+        state.PricePublishedAs(100m, t0);
+        state.PricePublishedAs(85m, t0.AddHours(1));
+        state.PriceReference(85m, t0.AddHours(2)).Should().Be(100m, "a queda seguinte é medida contra o maior publicado da janela");
+        state.PriceReference(null, t0.AddHours(25)).Should().Be(85m, "passadas 24 h do maior, vale o publicado");
+
+        state.PricePublishedAs(72m, t0.AddHours(24.5));
+        state.PricePeak.Should().Be(85m, "a memória venceu, mas o publicado anterior saiu há menos de 24 h e ainda conta");
+        state.PricePeakAt.Should().Be(t0.AddHours(1));
+
+        state.PricePublishedAs(90m, t0.AddHours(25));
+        (state.PricePeak, state.PricePeakAt).Should().Be((90m, t0.AddHours(25)), "alta vira o novo maior");
+
+        state.PriceApprove(Guid.NewGuid(), t0.AddHours(26), 60m);
+        state.PricePeakAsOf(t0.AddHours(26)).Should().BeNull();
+        state.PricePublishedAs(60m, t0.AddHours(27));
+        state.PricePeak.Should().Be(60m, "zerada pela aprovação, a memória recomeça no publicado novo, sem o anterior");
+
+        var account = ChannelAccount.Connect("stk", "S1", "Loja", null, t0).Value;
+        PublishPriceExecutor.ShouldHold(state, account, PriceCauses.Event, 100m, 72m).Should().BeTrue();
+        PublishPriceExecutor.CountsForEventBatch(state, PriceCauses.Event, 100m, 95m).Should().BeTrue();
+        PublishPriceExecutor.CountsForEventBatch(state, PriceCauses.Event, 100m, 120m).Should().BeFalse("alta não conta para o lote");
+        PublishPriceExecutor.CountsForEventBatch(state, PriceCauses.Sweep, 100m, 95m).Should().BeFalse("a conferência tem o lote dela");
+    }
 }

@@ -3,6 +3,7 @@ using BemAqui.Marketplaces.Application.Queue;
 using BemAqui.Marketplaces.Application.Stock;
 using BemAqui.Marketplaces.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace BemAqui.Marketplaces.Application.Price;
 
@@ -11,9 +12,12 @@ namespace BemAqui.Marketplaces.Application.Price;
 /// <b>valor absoluto</b> e só chama o canal quando o alvo difere do publicado. Nunca abaixo do mínimo e nunca sem mínimo (S-4): nesses casos o canal não é
 /// chamado e o anúncio fica com o preço que tinha. Queda acima do limite da conta fica <b>retida</b> até alguém com <c>marketplaces.approve</c> aprovar; alta nunca
 /// é retida. Recusa do canal é estado ("Recusado pelo canal"), não falha: não repete até o alvo ou o anúncio mudar, ou "Reenviar preço". Falha passageira volta à
-/// fila; esgotada, "Erro".
+/// fila; esgotada, "Erro". A queda é medida contra o maior publicado das últimas 24 h, e as quedas por aviso de produto passam pelo lote da conta numa janela
+/// curta (MKT-00h2).
 /// </summary>
-public sealed class PublishPriceExecutor(IMarketplacesDb db, PublishedStateStore store, PublishedPriceCalculator calculator, PriceSendSupport support, IChannelHealth health, TimeProvider clock)
+public sealed class PublishPriceExecutor(
+    IMarketplacesDb db, PublishedStateStore store, PublishedPriceCalculator calculator, PriceSendSupport support, IChannelHealth health, ChannelBudget budget,
+    IOptions<PublishedStockOptions> options, TimeProvider clock)
     : ISyncExecutor
 {
     public string Kind => PriceSyncKinds.Publish;
@@ -105,26 +109,38 @@ public sealed class PublishPriceExecutor(IMarketplacesDb db, PublishedStateStore
             return SyncExecution.NoCall;
         }
 
-        // Revisão M3: a queda é medida contra o maior entre o publicado e o lido; sem base nenhuma (nunca publicado e leitura fora da forma), retém.
-        decimal? reference = published is { } p && read is { } r ? Math.Max(p, r) : published ?? read;
+        // Revisão M3 e MKT-00h2 CA 1: a queda é medida contra o maior entre o publicado, o lido e o maior publicado das últimas 24 h (quedas fatiadas somam);
+        // sem base nenhuma (nunca publicado e leitura fora da forma), retém.
+        var reference = state.PriceReference(read, now);
         if (wasHeld || ShouldHold(state, account, cause, reference, target))
         {
             // CA 16 e revisões A2 e M1: queda acima do limite, abaixo do alvo aprovado, sem base, ou causada por parâmetro sem aprovação fica retida; o que já
             // estava retido continua retido, qualquer que seja a causa nova. Alta nunca é retida por aqui.
-            state.PriceHold(cause, PriceHeldKinds.Drop, now);
-            if (!wasHeld)
-            {
-                db.StockSendLogs.Add(StockSendLog.OfPrice(accountId, linkId, now, StockSendOutcomes.Held, cause, reference, target));
-            }
+            return await HoldAsync(account, state, before, wasHeld, cause, PriceHeldKinds.Drop, reference, target, now, cancellationToken);
+        }
 
-            await SaveAsync(account, state, before, wasHeld, cancellationToken, heldNow: true);
-            return SyncExecution.NoCall;
+        DateTimeOffset? reserved = null;
+        if (CountsForEventBatch(state, cause, reference, target))
+        {
+            // MKT-00h2 CA 2: quedas por aviso de produto, na conta, numa janela curta, passam pelo lote da conta (reserva atômica); acima dele, retidas como lote.
+            reserved = await budget.TryReservePriceDropAsync(accountId, now, TimeSpan.FromMinutes(Math.Max(1, options.Value.BurstWindowMinutes)), account.PublishBatchLimit,
+                cancellationToken);
+            if (reserved is null)
+            {
+                return await HoldAsync(account, state, before, wasHeld, cause, PriceHeldKinds.Batch, reference, target, now, cancellationToken);
+            }
         }
 
         var approvedBy = state.PriceApprovedBy;
         var result = await context.Connector.SetPriceAsync(context.Call, line.ListingExternalId, line.VariationExternalId, target, cancellationToken);
         if (result is null || !result.IsSuccess)
         {
+            if (reserved is { } window)
+            {
+                // A queda não chegou ao canal: devolve o lugar no lote da janela (a nova tentativa reserva de novo).
+                await budget.ReleasePriceDropAsync(accountId, window, cancellationToken);
+            }
+
             var error = ConnectorGuard.CheckError(result?.Error);
             switch (error)
             {
@@ -179,6 +195,30 @@ public sealed class PublishPriceExecutor(IMarketplacesDb db, PublishedStateStore
         }
 
         return target < from && (PriceBreaker.IsDropHeld(from, target, account.PriceDropLimitPercent) || cause == PriceCauses.Parameters || state?.IsPriceApproved == true);
+    }
+
+    /// <summary>
+    /// Conta para o lote do caminho do evento (MKT-00h2 CA 2)? Só a queda causada por aviso de preço do produto e não coberta por aprovação: alta nunca, e o que
+    /// veio da conferência já passou pelo lote dela.
+    /// </summary>
+    public static bool CountsForEventBatch(PublishedState state, string cause, decimal? reference, decimal target)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return cause == PriceCauses.Event && reference is { } from && target < from && !state.PriceApprovalCovers(target);
+    }
+
+    private async Task<SyncExecution> HoldAsync(
+        ChannelAccount account, PublishedState state, (PublishedPriceStatus? Status, string? Reason) before, bool wasHeld, string cause, string kind, decimal? reference,
+        decimal target, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        state.PriceHold(cause, kind, now);
+        if (!wasHeld)
+        {
+            db.StockSendLogs.Add(StockSendLog.OfPrice(account.Id, state.LinkId, now, StockSendOutcomes.Held, cause, reference, target));
+        }
+
+        await SaveAsync(account, state, before, wasHeld, cancellationToken, heldNow: true);
+        return SyncExecution.NoCall;
     }
 
     private void Reject(Guid accountId, PublishedState state, PriceTargetLine line, string code, string message, string cause, decimal? from, decimal to)

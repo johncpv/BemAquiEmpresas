@@ -10,7 +10,7 @@ import { NavigationContext, type NavigationValue } from '@/navigation/navigation
 import { channelChoices } from '@/pages/catalog/price-lists'
 import { renderWithRouter } from '@/test-utils'
 import { ThemeProvider } from '@/theme/ThemeProvider'
-import { heldPhrase, parseDropLimit, PRICE, priceActions, priceLook } from './price'
+import { heldPeakNote, heldPhrase, parseDropLimit, PRICE, priceActions, priceLook } from './price'
 import { HeldPricesSection, PublishedPriceBlock, PublishPriceSwitch } from './PublishedPrice'
 import { STOCK } from './stock'
 
@@ -80,6 +80,8 @@ afterEach(() => vi.clearAllMocks())
 describe('textos do preço publicado (MKT-00h)', () => {
   it('retido "De R$ 89,90 para R$ 61,00 (−32%)", chips com texto e o limite que não desliga', () => {
     expect(plain(heldPhrase(89.9, 61, -32))).toBe('De R$ 89,90 para R$ 61,00 (−32%)')
+    expect(plain(heldPeakNote(100, 72) ?? '')).toBe('Quedas somadas nas últimas 24 h: o maior preço publicado foi R$ 100,00; no canal agora: R$ 72,00.')
+    expect(heldPeakNote(null, 72)).toBeNull()
     expect(priceLook('BelowMinimum').label).toBe('Abaixo do mínimo, não atualizado')
     expect(priceLook('NoMinimum').label).toBe('Sem preço mínimo, não publicado')
     expect(priceLook('Rejected').label).toBe('Recusado pelo canal')

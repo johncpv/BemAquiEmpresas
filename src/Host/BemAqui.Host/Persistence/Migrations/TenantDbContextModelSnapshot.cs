@@ -22155,6 +22155,14 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("paused_until");
 
+                    b.Property<DateTimeOffset?>("PriceDropWindowStart")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("price_drop_window_start");
+
+                    b.Property<int>("PriceDropsInWindow")
+                        .HasColumnType("integer")
+                        .HasColumnName("price_drops_in_window");
+
                     b.Property<DateTimeOffset?>("QueuedUntil")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("queued_until");
@@ -22735,6 +22743,15 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("price_minimum");
+
+                    b.Property<decimal?>("PricePeak")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("price_peak");
+
+                    b.Property<DateTimeOffset?>("PricePeakAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("price_peak_at");
 
                     b.Property<decimal?>("PricePublished")
                         .HasPrecision(18, 2)

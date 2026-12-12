@@ -73,6 +73,14 @@ export function heldPhrase(from: number | null | undefined, to: number | null | 
   return `De ${money(from)} para ${money(to)}${pct ? ` (${pct})` : ''}`
 }
 
+/**
+ * Quedas seguidas somam (MKT-00h2): quando o maior publicado das últimas 24 h passa do publicado agora, o retido diz de onde a queda foi medida.
+ */
+export function heldPeakNote(peak: number | null | undefined, published: number | null | undefined): string | null {
+  if (peak === null || peak === undefined) return null
+  return `Quedas somadas nas últimas 24 h: o maior preço publicado foi ${money(peak)}; no canal agora: ${money(published)}.`
+}
+
 interface Look { tone: StatusTone; label: string; Icon: LucideIcon }
 
 /** Situação do preço publicado, sempre com ícone e texto (nunca só cor). */
