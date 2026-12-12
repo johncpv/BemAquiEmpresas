@@ -424,7 +424,7 @@ internal sealed class ChannelOrderHarness(TenancyFixture tenancy)
 
         var client = Factory.CreateClient();
         client.DefaultRequestHeaders.Host = host;
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenant.Id, host, userId: id, stamp: stamp, otpAt: recentTwoFactor ? DateTimeOffset.UtcNow : null));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenant.Id, host, userId: id, stamp: stamp, otpAt: recentTwoFactor ? Clock.GetUtcNow() : null));
         return (id, client);
     }
 
@@ -448,7 +448,7 @@ internal sealed class ChannelOrderHarness(TenancyFixture tenancy)
 
         var client = Factory.CreateClient();
         client.DefaultRequestHeaders.Host = host;
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenant.Id, host, userId: id, stamp: stamp, otpAt: recentTwoFactor ? DateTimeOffset.UtcNow : null));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenant.Id, host, userId: id, stamp: stamp, otpAt: recentTwoFactor ? Clock.GetUtcNow() : null));
         return client;
     }
 
