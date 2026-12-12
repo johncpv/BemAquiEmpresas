@@ -366,7 +366,6 @@ export * from './channelOrderResultDto';
 export * from './channelOrderSettingsDto';
 export * from './channelOrderSettingsRequest';
 export * from './channelOrdersPageDto';
-export * from './channelOrderStage';
 export * from './channelOrderStageCounts';
 export * from './channelPendingItem';
 export * from './channelPendingKindCount';

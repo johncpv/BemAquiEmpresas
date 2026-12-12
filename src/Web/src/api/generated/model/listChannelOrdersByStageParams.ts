@@ -4,10 +4,9 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
-import type { ChannelOrderStage } from './channelOrderStage';
 
 export type ListChannelOrdersByStageParams = {
-stage: ChannelOrderStage;
+stage: string;
 accountId?: string;
 page?: number;
 pageSize?: number;

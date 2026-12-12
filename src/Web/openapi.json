@@ -62742,7 +62742,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/ChannelOrderStage"
+              "type": "string"
             }
           },
           {
@@ -79514,9 +79514,6 @@
             "format": "int32"
           }
         }
-      },
-      "ChannelOrderStage": {
-        "type": "integer"
       },
       "ChannelOrderStageCounts": {
         "required": [
