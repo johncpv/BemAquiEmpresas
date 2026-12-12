@@ -179,9 +179,52 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
     /// <summary>Ambiente em que a conta nasceu (S-6): cópia do banco em outro ambiente não usa o token (MKT-00b2 pausa). Nulo nas contas anteriores à MKT-00b1.</summary>
     public string? OriginEnvironment { get; private set; }
 
+    /// <summary>
+    /// MKT-01d: parâmetros próprios do conector nesta conta (<c>connector_settings</c>, objeto JSON de texto curto por chave, como a origem do estoque no canal).
+    /// A forma de cada valor é conferida pelo conector antes de chegar aqui; a conta é <c>IAuditable</c>, então a troca tem antes e depois.
+    /// </summary>
+    public string? ConnectorSettings { get; private set; }
+
+    public const int ConnectorSettingsMax = 1000;
+
     public uint Version { get; set; }
 
-    /// <summary>Nome na lista: "{Canal} — {apelido}" é montado pela tela; aqui o apelido que vale (o do ERP, senão o do canal).</summary>
+    /// <summary>
+    /// Grava (ou, com valor vazio, tira) um parâmetro do conector (MKT-01d). Chave no formato de id; valor já conferido pelo conector. O resto do objeto fica como está.
+    /// </summary>
+    public Result SetConnectorSetting(string key, string? value)
+    {
+        if (string.IsNullOrEmpty(key) || key.Length > 40 || !key.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '_'))
+        {
+            return Error.Validation(Error.Codes.Validation, "Parâmetro do canal inválido.");
+        }
+
+        var data = new System.Text.Json.Nodes.JsonObject();
+        if (!string.IsNullOrEmpty(ConnectorSettings) && System.Text.Json.Nodes.JsonNode.Parse(ConnectorSettings) is System.Text.Json.Nodes.JsonObject current)
+        {
+            data = current;
+        }
+
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            data.Remove(key);
+        }
+        else
+        {
+            data[key] = value.Trim();
+        }
+
+        var json = data.Count == 0 ? null : data.ToJsonString();
+        if (json is { Length: > ConnectorSettingsMax })
+        {
+            return Error.Validation(Error.Codes.Validation, "Parâmetro do canal inválido.");
+        }
+
+        ConnectorSettings = json;
+        return Result.Success();
+    }
+
+    /// <summary>Nome na lista:"{Canal} — {apelido}" é montado pela tela; aqui o apelido que vale (o do ERP, senão o do canal).</summary>
     public string DisplayName => string.IsNullOrWhiteSpace(Label) ? Nickname : Label;
 
     /// <summary>Conta nova, já conectada (a autorização da MKT-00b1 chama; aqui os valores do canal são conferidos como entrada não confiável).</summary>

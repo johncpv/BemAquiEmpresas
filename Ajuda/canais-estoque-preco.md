@@ -19,6 +19,8 @@ Mostra um anúncio da conta do canal, o bloco **O que o canal enxerga** (o **Est
 - **Corrigido pela conferência em 09/12/2026: o canal tinha 12, foi para 8.** A cada 15 minutos, a conferência relê o canal. Se alguém mudou o número lá (ou uma chamada se perdeu), ela volta ao estoque publicado e registra a correção aqui e na Saúde da integração.
 - **Histórico de envios:** os últimos envios do anúncio, com o que houve (enviado, corrigido, retido, aprovado, descartado, erro), a causa e os números.
 - **Reenviar estoque:** aparece quando o envio deu **Erro** (o canal não respondeu depois de várias tentativas) ou o canal recusou o anúncio (pausado, encerrado ou em revisão). O estoque volta para a fila e sai com o número do momento. Envio retido não é reenviado: ele espera a aprovação.
+- **Anúncio com estoque por origem** (Mercado Livre): o estoque vai para o depósito do vendedor no canal, nunca para a quantidade do anúncio. Antes de enviar, o sistema lê quanto a origem tem e compara com o alvo: com duas origens, por exemplo 55501 com 0 e 55502 com 30, e a 55501 escolhida, o anúncio mostra 30 no canal, mas a comparação usa o 0 da 55501, e subir para 20 passa pelo limite de alta da conta. Se o canal não informar a quantidade da origem, o sistema trata o envio como alta. Se a conta tiver mais de uma origem e nenhuma escolhida, o canal recusa o estoque com "Escolha a origem do estoque no Mercado Livre" e o anúncio mostra o atalho **Escolher a origem do estoque**, que leva aos **Parâmetros** da conta. Anúncio que passou a ter estoque por origem depois da importação fica recusado até a próxima importação dos anúncios. Anúncio no centro de distribuição do canal (Full) não recebe estoque do sistema.
+- **Recusado pelo canal (estoque):** "O anúncio está encerrado no Mercado Livre", "pausou este anúncio" ou "está em revisão". O sistema só tenta de novo quando o anúncio mudar no canal ou com **Reenviar estoque**.
 - Com a chave desligada, a legenda "Seria publicado: ainda não enviado ao canal" lembra que nada foi ao canal ainda.
 - "No canal hoje" é o número lido do canal. Se a leitura não for um número válido, aparece "Não lido" e o anúncio fica fora do envio, com o motivo "Quantidade no canal não lida", até haver uma leitura válida.
 - Sem permissão de ver o Estoque, aparece só o número que vai ao canal ("8 no canal"), sem o físico, o reservado e o componente do kit.
@@ -33,6 +35,7 @@ Mostra um anúncio da conta do canal, o bloco **O que o canal enxerga** (o **Est
 - **Sem preço mínimo:** "Este produto não tem preço mínimo. Defina o mínimo para o sistema publicar o preço." Use **Definir o mínimo**; definido o mínimo, o envio é refeito sozinho na conferência seguinte (a cada hora).
 - **Retido:** uma queda maior que o limite da conta (padrão 20%) espera alguém aprovar em **Retidos**. De R$ 100,00 para R$ 70,00 é 30%: fica retido. Alta nunca fica retida.
 - **Recusado pelo canal:** o canal não aceitou o preço por uma regra dele (preço automático, promoção do canal ativa, faixa da categoria). Não é erro do sistema e não conta na Saúde; o sistema só tenta de novo quando o preço ou o anúncio mudar, ou quando você clica em **Reenviar preço**.
+- O motivo da recusa aparece embaixo do chip, em português. No Mercado Livre: "O Mercado Livre controla o preço deste anúncio. Desligue a automatização de preço lá para o sistema voltar a atualizar." (preço automático), "O anúncio está numa promoção do Mercado Livre" (o preço só muda quando a promoção terminar) e "não aceita este preço para a categoria do anúncio" (faixa da categoria). O próximo passo é **Abrir o anúncio no Mercado Livre**, que abre o anúncio no canal em outra aba, para você resolver lá.
 - Na lista de anúncios, o chip do preço aparece embaixo do **Preço no canal**.
 
 ## Exemplo
@@ -51,6 +54,8 @@ O Parafuso M6 tem 10 disponíveis e reserva de segurança 2; o canal mostra 8:
 **Por que o anúncio aparece "Fora do envio de estoque"?** O vínculo foi deixado fora ao ligar a chave (iria a zero), o anúncio é enviado pelo canal (Full) ou o produto foi desativado. O motivo aparece logo abaixo. Para pôr de volta um anúncio deixado fora, use **Enviar estoque deste anúncio**: a prévia mostra o que muda e, se ele for a zero, confirme **Zerar este anúncio no canal**. Com muitos anúncios voltando no mesmo dia, a conta pode passar a **Aguardando aprovação**.
 
 **Dois anúncios do mesmo produto dividem o estoque?** Não. Todos partem do mesmo disponível do local; cada conta aplica a sua reserva e cada vínculo a sua quantidade por venda.
+
+**O Mercado Livre recusou o preço. Por que o sistema não tenta de novo?** A recusa é uma regra do canal, não uma falha: repetir daria a mesma resposta. O sistema volta a enviar quando o preço da tabela mudar, quando o anúncio mudar no canal (por exemplo, você desligou a automatização de preço lá) ou quando você clicar em **Reenviar preço**. A recusa não conta como erro na Saúde da integração.
 
 **Não foi possível carregar o estoque publicado.** Clique em **Tentar de novo**; se continuar, veja a Saúde da integração.
 

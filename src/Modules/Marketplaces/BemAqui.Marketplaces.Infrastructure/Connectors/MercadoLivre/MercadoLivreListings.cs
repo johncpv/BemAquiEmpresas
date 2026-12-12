@@ -55,6 +55,12 @@ public static partial class MercadoLivreListings
 
     public const string CatalogProductKey = "catalog_product_id";
 
+    /// <summary>MKT-01d: o produto do vendedor no canal (User Product) do anúncio ou da variação, para o estoque por origem (<c>/user-products/{id}/stock</c>). A confirmar.</summary>
+    public const string UserProductKey = "user_product_id";
+
+    /// <summary>Formato do id do User Product no Brasil (F17: <c>MLBU</c> e dígitos). A confirmar.</summary>
+    public static bool IsUserProductId(string? value) => value is { Length: > 4 and <= 30 } && value.StartsWith(MercadoLivreLimits.BrazilSite + "U", StringComparison.Ordinal) && value[4..].All(char.IsAsciiDigit);
+
     // ---- cursor do conector: "o:{deslocamento}" na paginação comum; "s:{página}:{scroll}" na varredura ("s:0:" começa)
 
     public const string OffsetPrefix = "o:";
@@ -328,9 +334,10 @@ public static partial class MercadoLivreListings
             : [];
         var stockByOrigin = StockByOriginTags.Any(tags.Contains);
         var catalogProduct = Text(item, "catalog_product_id") is { Length: <= 30 } p && p.All(char.IsAsciiLetterOrDigit) ? p : null;
+        var userProduct = Text(item, UserProductKey) is { } up && IsUserProductId(up) ? up : null;
         return new ListingData(
             id, seller, title, Sku(item), Attribute(item, BarcodeAttribute), status, fulfillment, isCatalog, price, quantity, Text(item, "permalink"), variations,
-            ConnectorData(logistic, stockByOrigin, catalogProduct), notes.Count == 0 ? null : notes);
+            ConnectorData(logistic, stockByOrigin, catalogProduct, userProduct), notes.Count == 0 ? null : notes);
     }
 
     /// <summary>
@@ -357,7 +364,9 @@ public static partial class MercadoLivreListings
             }
         }
 
-        return new ListingVariationData(id, Sku(v), Attribute(v, BarcodeAttribute), attributes, brl ? price : null, quantity);
+        var userProduct = Text(v, UserProductKey) is { } up && IsUserProductId(up) ? up : null;
+        return new ListingVariationData(id, Sku(v), Attribute(v, BarcodeAttribute), attributes, brl ? price : null, quantity,
+            userProduct is null ? null : new JsonObject { [UserProductKey] = userProduct }.ToJsonString());
     }
 
     /// <summary>
@@ -388,7 +397,7 @@ public static partial class MercadoLivreListings
     }
 
     /// <summary>Os dados próprios do conector, sempre na mesma ordem (o <c>raw_hash</c> não muda pela ordem dos campos da resposta). Sem dado pessoal.</summary>
-    private static string? ConnectorData(string? logistic, bool stockByOrigin, string? catalogProduct)
+    private static string? ConnectorData(string? logistic, bool stockByOrigin, string? catalogProduct, string? userProduct)
     {
         var data = new JsonObject();
         if (logistic is { Length: > 0 and <= 40 } && logistic.All(c => char.IsAsciiLetterLower(c) || c == '_'))
@@ -404,6 +413,11 @@ public static partial class MercadoLivreListings
         if (catalogProduct is not null)
         {
             data[CatalogProductKey] = catalogProduct;
+        }
+
+        if (userProduct is not null)
+        {
+            data[UserProductKey] = userProduct;
         }
 
         return data.Count == 0 ? null : data.ToJsonString();

@@ -21127,6 +21127,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("connected_by");
 
+                    b.Property<string>("ConnectorSettings")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("connector_settings");
+
                     b.Property<Guid?>("CostCenterId")
                         .HasColumnType("uuid")
                         .HasColumnName("cost_center_id");
@@ -22831,6 +22835,11 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<DateTimeOffset?>("StockPublishedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("stock_published_at");
+
+                    b.Property<string>("StockRejectCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("stock_reject_code");
 
                     b.Property<string>("StockRejectedHash")
                         .HasMaxLength(128)

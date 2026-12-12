@@ -364,6 +364,12 @@ public sealed partial class SyncRunner(
                     limited.RetryAfter, TimeSpan.FromSeconds(settings.RetryAfterFloorSeconds), TimeSpan.FromSeconds(settings.RetryAfterCeilingSeconds), fallback);
                 var until = now + wait;
                 await DeferAsync(request, until, false, null, cancellationToken);
+                if (limited.Scope == ConnectorScope.Resource)
+                {
+                    // Limite de um recurso do canal (MKT-01d, revisão M3): só este pedido espera; a conta e o aplicativo seguem.
+                    return new Step(true, false, calls);
+                }
+
                 if (limited.Scope == ConnectorScope.Account)
                 {
                     await budget.PauseAsync(account.Id, window, until, cancellationToken);

@@ -211,6 +211,7 @@ import type {
   ChannelAccountImportOrdersRequest,
   ChannelAccountOptions,
   ChannelAccountParametersRequest,
+  ChannelAccountStockOriginRequest,
   ChannelAccountSummary,
   ChannelAccountVersionRequest,
   ChannelBuyerCompleteRequest,
@@ -150313,6 +150314,89 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUpdateChannelAccountEmailNoticesMutationOptions(options), queryClient);
+    }
+
+export const getUpdateChannelAccountStockOriginUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/stock-origin`
+}
+
+export const updateChannelAccountStockOrigin = async (id: string,
+    channelAccountStockOriginRequest: ChannelAccountStockOriginRequest, options?: Parameters<typeof apiFetch>[1]): Promise<ChannelAccountDetail> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ChannelAccountDetail>(getUpdateChannelAccountStockOriginUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(channelAccountStockOriginRequest)
+  }
+);}
+
+
+
+
+
+export const getUpdateChannelAccountStockOriginMutationKey = () => ['updateChannelAccountStockOrigin'] as const;
+
+export const getUpdateChannelAccountStockOriginMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateChannelAccountStockOrigin>>, TError,UpdateChannelAccountStockOriginMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateChannelAccountStockOrigin>>, TError,UpdateChannelAccountStockOriginMutationVariables, TContext> => {
+
+const mutationKey = getUpdateChannelAccountStockOriginMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateChannelAccountStockOrigin>>, UpdateChannelAccountStockOriginMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateChannelAccountStockOrigin(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateChannelAccountStockOriginMutationResult = NonNullable<Awaited<ReturnType<typeof updateChannelAccountStockOrigin>>>
+    export type UpdateChannelAccountStockOriginMutationBody = ChannelAccountStockOriginRequest
+    export type UpdateChannelAccountStockOriginMutationError = unknown
+    export type UpdateChannelAccountStockOriginMutationVariables = {id: string;data: ChannelAccountStockOriginRequest}
+
+    export const useUpdateChannelAccountStockOrigin = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateChannelAccountStockOrigin>>, TError,UpdateChannelAccountStockOriginMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateChannelAccountStockOrigin>>,
+        TError,
+        UpdateChannelAccountStockOriginMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateChannelAccountStockOriginMutationOptions(options), queryClient);
     }
 
 export const getPauseChannelAccountUrl = (id: string,) => {

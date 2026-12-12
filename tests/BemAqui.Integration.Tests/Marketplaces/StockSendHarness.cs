@@ -43,6 +43,9 @@ internal sealed class StockScript
     public Func<string, ConnectorError?>? PriceFail { get; set; }
 
     public int PriceCalls;
+
+    /// <summary>MKT-01d: a quantidade da origem que recebe o envio, por anúncio com estoque por origem (nula: o canal não informou).</summary>
+    public ConcurrentDictionary<string, decimal?> OriginQuantities { get; } = new(StringComparer.Ordinal);
 }
 
 /// <summary>O mínimo de teste por item (MKT-00h): sem entrada, o item não tem mínimo.</summary>
@@ -119,6 +122,19 @@ internal sealed class StockTestConnector(string channel) : IMarketplaceConnector
         script.Quantities[listingId] = quantity;
         script.Writes.Enqueue((listingId, quantity));
         return Task.FromResult(ConnectorResult<ChannelStockWrite>.Ok(new ChannelStockWrite(quantity)));
+    }
+
+    public Task<ConnectorResult<ChannelStockRead>?> ReadStockAsync(ChannelCall call, ChannelWriteTarget target, CancellationToken cancellationToken = default)
+    {
+        var script = Script(call);
+        if (!script.OriginQuantities.TryGetValue(target.ListingId, out var quantity))
+        {
+            return Task.FromResult<ConnectorResult<ChannelStockRead>?>(null);
+        }
+
+        script.Calls.Enqueue("origin:" + target.ListingId);
+        target.Meter.Count();
+        return Task.FromResult<ConnectorResult<ChannelStockRead>?>(ConnectorResult<ChannelStockRead>.Ok(new ChannelStockRead(quantity)));
     }
 
     public Task<ConnectorResult<ChannelPriceWrite>> SetPriceAsync(ChannelCall call, string listingId, string? variationId, decimal price, CancellationToken cancellationToken = default)
@@ -265,7 +281,8 @@ internal sealed class StockSendHarness(TenancyFixture tenancy)
     }
 
     /// <summary>Anúncio importado (o canal mostra <paramref name="channelQuantity"/>) com vínculo confirmado ao produto; devolve (anúncio, vínculo, id no canal).</summary>
-    public async Task<(Guid Listing, Guid Link, string External)> LinkAsync(Tenant tenant, Guid accountId, StockScript script, Guid product, decimal channelQuantity)
+    public async Task<(Guid Listing, Guid Link, string External)> LinkAsync(
+        Tenant tenant, Guid accountId, StockScript script, Guid product, decimal channelQuantity, string? connectorData = null)
     {
         var external = "STK" + Guid.NewGuid().ToString("N")[..10];
         script.Quantities[external] = channelQuantity;
@@ -273,7 +290,7 @@ internal sealed class StockSendHarness(TenancyFixture tenancy)
         {
             var now = Clock.GetUtcNow();
             var l = Listing.Create(accountId, new ListingSnapshot(external, "Anúncio " + external, null, null, ListingStatus.Active, ListingFulfillment.Seller, false, 100m,
-                channelQuantity, null, null, []), "h" + external, false, now);
+                channelQuantity, null, connectorData, []), "h" + external, false, now);
             db.Listings.Add(l);
             var k = ListingLink.Confirm(accountId, l.Id, null, product, 1, ListingLinkSource.Manual, Guid.NewGuid(), now);
             db.ListingLinks.Add(k);

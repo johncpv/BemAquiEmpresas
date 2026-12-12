@@ -16,6 +16,8 @@ import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
 import { useCan } from '@/pages/use-can'
+import { safeChannelUrl } from './listings'
+import { STOCK_ORIGIN } from './origin'
 import { DROP_LIMIT_MAX, heldKindLabel, heldPhrase, money, parseDropLimit, PRICE, PRICE_DICAS, priceActions, priceLook, signedPercent } from './price'
 import { heldItem, SEND, STOCK, SWITCH_LINES } from './stock'
 
@@ -55,7 +57,7 @@ export function PriceCell({ chip }: { chip: PublishedPriceChipDto | null | undef
  * Bloco "Preço publicado" do detalhe do anúncio (CA 21): **Publicado**, **Tabela da conta** e **Mínimo** lado a lado (a 400 px, empilhados), o chip, a frase do caso,
  * "Reenviar preço" e os atalhos para a tabela e o mínimo. Estados de carregando, vazio (sem tabela, com "Criar tabela desta conta") e erro.
  */
-export function PublishedPriceBlock({ accountId, listingId }: { accountId: string; listingId: string }) {
+export function PublishedPriceBlock({ accountId, listingId, channelUrl, channelName }: { accountId: string; listingId: string; channelUrl?: string | null; channelName?: string }) {
   const query = useGetChannelListingPublishedPrice(accountId, listingId)
   const title = <h2 className="font-semibold">{PRICE.block}</h2>
   if (query.isPending) return <section aria-busy="true" className="space-y-2">{title}<Skeleton className="h-6 w-2/3" /><Skeleton className="h-16" /></section>
@@ -78,13 +80,13 @@ export function PublishedPriceBlock({ accountId, listingId }: { accountId: strin
     <section className="space-y-3">
       {title}
       <ul className="space-y-3">
-        {lines.map((line) => <PriceLine key={`${line.listingId}-${line.variationId ?? ''}`} line={line} accountId={accountId} onChanged={() => void query.refetch()} />)}
+        {lines.map((line) => <PriceLine key={`${line.listingId}-${line.variationId ?? ''}`} line={line} accountId={accountId} channelUrl={channelUrl} channelName={channelName} onChanged={() => void query.refetch()} />)}
       </ul>
     </section>
   )
 }
 
-function PriceLine({ line, accountId, onChanged }: { line: PublishedPriceLineDto; accountId: string; onChanged: () => void }) {
+function PriceLine({ line, accountId, onChanged, channelUrl, channelName }: { line: PublishedPriceLineDto; accountId: string; onChanged: () => void; channelUrl?: string | null; channelName?: string }) {
   const canEdit = useCan('marketplaces.edit')
   const canPricing = useCan('pricing.edit')
   const [busy, setBusy] = useState(false)
@@ -135,6 +137,9 @@ function PriceLine({ line, accountId, onChanged }: { line: PublishedPriceLineDto
       <div className="flex flex-wrap gap-2">
         {canEdit && line.linkId && (line.state === 'Failed' || line.state === 'Rejected') ? (
           <button type="button" className={secondary} disabled={busy} onClick={() => void resend()}>{PRICE.resend}</button>
+        ) : null}
+        {line.state === 'Rejected' && channelName && safeChannelUrl(channelUrl) ? (
+          <a href={safeChannelUrl(channelUrl)!} target="_blank" rel="noopener noreferrer" className={secondary}>{STOCK_ORIGIN.openListing(channelName)}</a>
         ) : null}
         {actions.seeList ? <Link to="/app/catalogo/tabelas-de-preco" className={secondary}>{PRICE.seeList}</Link> : null}
         {actions.minimum && canPricing ? <Link to="/app/precificacao/politica" className={secondary}>{actions.minimum === 'set' ? PRICE.setMinimum : PRICE.adjustMinimum}</Link> : null}

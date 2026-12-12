@@ -2,6 +2,7 @@ using System.Globalization;
 using BemAqui.Marketplaces.Application.Connectors;
 using BemAqui.Marketplaces.Application.Queue;
 using BemAqui.Marketplaces.Domain;
+using BemAqui.Platform.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -27,9 +28,10 @@ public sealed class PublishStockExecutor(
     public IReadOnlyCollection<string> PayloadKeys => [StockSyncKinds.CauseKey, StockSyncKinds.SinceKey, StockSyncKinds.VerifyKey];
 
     /// <summary>A releitura do anúncio (conferência) e a gravação: até duas chamadas.</summary>
-    public int CallCost(IMarketplaceConnector connector) => CallsDeclared;
+    public int CallCost(IMarketplaceConnector connector) => Declared(connector);
 
-    private const int CallsDeclared = 2;
+    /// <summary>A releitura (uma chamada) e a gravação (as chamadas que o conector declara, MKT-01d).</summary>
+    private static int Declared(IMarketplaceConnector? connector) => 1 + Math.Max(1, connector?.SetStockCalls ?? 1);
 
     private PublishedStockOptions Options => options.Value;
 
@@ -83,7 +85,7 @@ public sealed class PublishStockExecutor(
         }
 
         state.Recalculated(target, now);
-        if (state.StockStatus == PublishedStockStatus.RejectedByChannel && state.StockRejectedHash == line.ListingHash && cause != StockCauses.Manual)
+        if (StockRejection.Holds(state, line.ListingHash, account.ConnectorSettings) && cause != StockCauses.Manual)
         {
             // CA 18: o canal recusou este anúncio e ele não mudou desde então: não repete.
             await store.SaveAsync(cancellationToken);
@@ -92,7 +94,49 @@ public sealed class PublishStockExecutor(
 
         var made = 0;
         decimal? channel = null;
-        if (verify)
+        // MKT-01d: o conector escolhe o caminho (anúncio, variação ou estoque por origem) pelos dados guardados do anúncio e pelos parâmetros desta conta.
+        var write = new ChannelWriteTarget(line.ListingExternalId, line.VariationExternalId, listing.ConnectorData,
+            line.VariationId is { } variationRowId ? listing.Variations.FirstOrDefault(x => x.Id == variationRowId)?.ConnectorData : null, account.ConnectorSettings);
+        var originKnown = true;
+        if (line.StockByOrigin)
+        {
+            // Revisão M1: no estoque por origem, a quantidade do anúncio é a soma das origens. A comparação usa a da origem que recebe o envio, lida no canal antes
+            // (a mesma leitura serve à gravação). Revisão M3: essa leitura tem limite próprio do aplicativo; sem vez na janela, só este pedido espera.
+            if (!await ReserveStockReadAsync(account, context.Connector, now, cancellationToken))
+            {
+                await store.SaveAsync(cancellationToken);
+                return SyncExecution.Fail(ConnectorError.RateLimited(ConnectorScope.Resource, SyncPolicy.NextWindow(now) - now), Declared(context.Connector));
+            }
+
+            var read = await context.Connector.ReadStockAsync(context.Call, write, cancellationToken);
+            if (read is { IsSuccess: false })
+            {
+                return await FailAsync(context, account, state, line, cause, read.Error, made + write.Meter.Made, wasHeldBefore: state.StockStatus == PublishedStockStatus.Held,
+                    cancellationToken);
+            }
+
+            if (read?.Value is { } origin && StockPreviewGroups.IsReadable(origin.Quantity))
+            {
+                channel = origin.Quantity;
+                write = write with { Read = origin };
+            }
+            else
+            {
+                // O canal não disse quanto a origem tem: nada de "igual = Em dia"; a comparação usa o último aceito (ou zero) e a alta passa pelo disjuntor (S-4).
+                originKnown = false;
+                if (read?.Value is { } unread)
+                {
+                    write = write with { Read = unread };
+                }
+
+                if (unreadOnly)
+                {
+                    await store.SaveAsync(cancellationToken);
+                    return Done(context.Connector, made + write.Meter.Made);
+                }
+            }
+        }
+        else if (verify)
         {
             made++;
             var read = await context.Connector.GetListingAsync(context.Call, line.ListingExternalId, cancellationToken);
@@ -102,11 +146,11 @@ public sealed class PublishStockExecutor(
                 if (error is ConnectorError.NotFoundError)
                 {
                     await RejectAsync(account, state, line, "O anúncio não existe mais no canal.", cause, cancellationToken);
-                    return Done(made);
+                    return Done(context.Connector, made);
                 }
 
                 await store.SaveAsync(cancellationToken);
-                return SyncExecution.Fail(error);
+                return SyncExecution.Fail(error, Declared(context.Connector) - made);
             }
 
             var quantity = line.VariationExternalId is { } variationId
@@ -118,7 +162,7 @@ public sealed class PublishStockExecutor(
                 await store.SaveAsync(cancellationToken);
                 await health.RecordAsync(accountId, HealthKinds.StockUnreadable, linkId.ToString("N"), HealthSeverity.Warning,
                     "O canal devolveu uma quantidade fora da forma para um anúncio: ele não foi corrigido nesta rodada.", cancellationToken);
-                return Done(made);
+                return Done(context.Connector, made);
             }
 
             channel = quantity;
@@ -129,9 +173,9 @@ public sealed class PublishStockExecutor(
             return SyncExecution.NoCall;
         }
 
-        var baseline = channel ?? state.StockPublished ?? line.ChannelQuantity ?? 0m;
+        var baseline = originKnown ? channel ?? state.StockPublished ?? line.ChannelQuantity ?? 0m : state.StockPublished ?? 0m;
         var wasHeld = state.StockStatus == PublishedStockStatus.Held;
-        if (target == baseline)
+        if (originKnown && target == baseline)
         {
             // CA 6: igual ao que o canal tem: "Em dia", sem chamada. Um retido cujo alvo voltou ao publicado deixa de estar retido.
             state.Published(target, now);
@@ -141,7 +185,7 @@ public sealed class PublishStockExecutor(
                 await support.HeldChangedAsync(account, cancellationToken);
             }
 
-            return Done(made);
+            return Done(context.Connector, made);
         }
 
         // Subir é a direção perigosa (S-4). Baixar nunca é retido, nem a zero, nem em rajada (revisão A2): a venda que esgota o produto vai ao canal na hora. Um
@@ -152,7 +196,7 @@ public sealed class PublishStockExecutor(
             {
                 // CA 17: a alta retida só sai por aprovação; nenhum outro pedido a envia.
                 await store.SaveAsync(cancellationToken);
-                return Done(made);
+                return Done(context.Connector, made);
             }
 
             if (await support.OrdersBehindAsync(account, cancellationToken))
@@ -161,7 +205,7 @@ public sealed class PublishStockExecutor(
                 // próxima conferência ou o pedido importado (revisão M3), nunca um reenfileiramento a cada minuto.
                 state.Wait(StockSendSupport.WaitingOrders);
                 await store.SaveAsync(cancellationToken);
-                return Done(made);
+                return Done(context.Connector, made);
             }
 
             var held = state.IsApproved
@@ -176,39 +220,16 @@ public sealed class PublishStockExecutor(
                 db.StockSendLogs.Add(StockSendLog.Of(accountId, linkId, now, StockSendOutcomes.Held, held, baseline, target));
                 await store.SaveAsync(cancellationToken);
                 await support.HeldChangedAsync(account, cancellationToken);
-                return Done(made);
+                return Done(context.Connector, made);
             }
         }
 
         var approvedBy = state.StockApprovedBy;
-        made++;
-        var result = await context.Connector.SetStockAsync(context.Call, line.ListingExternalId, line.VariationExternalId, (int)target, cancellationToken);
+        var result = await context.Connector.SetStockAsync(context.Call, write, (int)target, cancellationToken);
+        made += write.Meter.Made;
         if (result is null || !result.IsSuccess)
         {
-            var error = ConnectorGuard.CheckError(result?.Error);
-            switch (error)
-            {
-                case ConnectorError.RejectedError rejected:
-                    await RejectAsync(account, state, line, rejected.SafeMessage, cause, cancellationToken);
-                    break;
-                case ConnectorError.ConflictError:
-                    await RejectAsync(account, state, line, "O canal recusou o estoque: o anúncio está pausado, encerrado ou em revisão.", cause, cancellationToken);
-                    break;
-                case ConnectorError.NotFoundError:
-                    await RejectAsync(account, state, line, "O anúncio não existe mais no canal.", cause, cancellationToken);
-                    break;
-                default:
-                    // Passageira, limite, acesso: a fila decide a espera e a nova tentativa (MKT-00d1); esgotada, OnDeadLetteredAsync marca "Erro".
-                    await store.SaveAsync(cancellationToken);
-                    return SyncExecution.Fail(error);
-            }
-
-            if (wasHeld)
-            {
-                await support.HeldChangedAsync(account, cancellationToken);
-            }
-
-            return Done(made);
+            return await FailAsync(context, account, state, line, cause, result?.Error, made, wasHeld, cancellationToken);
         }
 
         var previous = state.StockPublished;
@@ -247,11 +268,69 @@ public sealed class PublishStockExecutor(
             await support.LatencyRecordedAsync(accountId, cancellationToken);
         }
 
-        return Done(made);
+        return Done(context.Connector, made);
+    }
+
+    /// <summary>
+    /// Recusa ou falha do canal na leitura da origem ou na gravação. Recusa vira estado (com o código neutro, revisão B1); passageira, limite e acesso voltam para a
+    /// fila, que decide a espera e a nova tentativa (MKT-00d1; esgotada, OnDeadLetteredAsync marca "Erro"). As chamadas não feitas voltam ao orçamento também aqui
+    /// (revisão B3).
+    /// </summary>
+    private async Task<SyncExecution> FailAsync(
+        SyncContext context, ChannelAccount account, PublishedState state, StockTargetLine line, string cause, ConnectorError? raw, int made, bool wasHeldBefore,
+        CancellationToken cancellationToken)
+    {
+        var error = ConnectorGuard.CheckError(raw);
+        switch (error)
+        {
+            case ConnectorError.RejectedError rejected:
+                await RejectAsync(account, state, line, rejected.SafeMessage, cause, cancellationToken, rejected.Code);
+                break;
+            case ConnectorError.ConflictError:
+                await RejectAsync(account, state, line, "O canal recusou o estoque: o anúncio está pausado, encerrado ou em revisão.", cause, cancellationToken);
+                break;
+            case ConnectorError.NotFoundError:
+                await RejectAsync(account, state, line, "O anúncio não existe mais no canal.", cause, cancellationToken);
+                break;
+            default:
+                await store.SaveAsync(cancellationToken);
+                return SyncExecution.Fail(error, Declared(context.Connector) - made);
+        }
+
+        if (wasHeldBefore)
+        {
+            await support.HeldChangedAsync(account, cancellationToken);
+        }
+
+        return Done(context.Connector, made);
+    }
+
+    /// <summary>
+    /// Reserva uma leitura do estoque por origem na cota própria do aplicativo (revisão M3), somada de todas as empresas no catálogo. Canal sem limite próprio:
+    /// sempre há vez.
+    /// </summary>
+    private async Task<bool> ReserveStockReadAsync(ChannelAccount account, IMarketplaceConnector connector, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var limit = connector.StockReadsPerMinutePerApp;
+        if (limit <= 0)
+        {
+            return true;
+        }
+
+        var directory = services.GetRequiredService<IMarketplaceDirectory>();
+        return await directory.ReserveQuotaAsync(StockReadQuotaKey(account.Channel), limit, 1, SyncPolicy.WindowOf(now), now, cancellationToken) == 1;
+    }
+
+    /// <summary>A chave da cota própria da leitura do estoque por origem no catálogo (até 32 caracteres, como o canal).</summary>
+    public static string StockReadQuotaKey(string channel)
+    {
+        ArgumentNullException.ThrowIfNull(channel);
+        const string suffix = ":stock_read";
+        return (channel.Length > 32 - suffix.Length ? channel[..(32 - suffix.Length)] : channel) + suffix;
     }
 
     /// <summary>Devolve ao orçamento as chamadas declaradas e não feitas (revisão M3): a releitura e a gravação custam uma cada.</summary>
-    private static SyncExecution Done(int made) => SyncExecution.Unused(CallsDeclared - made);
+    private static SyncExecution Done(IMarketplaceConnector connector, int made) => SyncExecution.Unused(Math.Max(0, Declared(connector) - made));
 
     /// <summary>Esgotou as tentativas (CA 18): "Erro" com "Reenviar estoque" (o alerta agrupado e o evento de saúde são da fila).</summary>
     public async Task OnDeadLetteredAsync(Guid accountId, string key, CancellationToken cancellationToken)
@@ -272,9 +351,11 @@ public sealed class PublishStockExecutor(
         await store.SaveAsync(cancellationToken);
     }
 
-    private async Task RejectAsync(ChannelAccount account, PublishedState state, StockTargetLine line, string message, string cause, CancellationToken cancellationToken)
+    private async Task RejectAsync(
+        ChannelAccount account, PublishedState state, StockTargetLine line, string message, string cause, CancellationToken cancellationToken, string? code = null)
     {
-        state.Reject(StockSendSupport.SafeText(message), line.ListingHash);
+        // A recusa por falta da origem vale até a origem escolhida na conta mudar (revisões M4 e B1): a impressão guardada leva a origem.
+        state.Reject(StockSendSupport.SafeText(message), StockRejection.Hash(line.ListingHash, code, account.ConnectorSettings), code);
         db.StockSendLogs.Add(StockSendLog.Of(account.Id, line.LinkId, clock.GetUtcNow(), StockSendOutcomes.Rejected, cause, state.StockPublished, state.StockTarget));
         await store.SaveAsync(cancellationToken);
     }

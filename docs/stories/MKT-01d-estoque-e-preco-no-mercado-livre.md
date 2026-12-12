@@ -6,7 +6,7 @@
 | Título | O conector do Mercado Livre envia o estoque publicado e o preço publicado pelos dois caminhos do canal (anúncio comum e anúncio com estoque por origem) e trata o preço que o canal recusa como um **estado visível**, e não como falha a repetir |
 | Tamanho | P |
 | Marco | M2 — Estoque e preço |
-| Status | Draft (a revisar) |
+| Status | Em revisão (implementada em 12/12/2026 contra respostas montadas, PR aberto; caminhos e códigos do canal a confirmar na documentação logada, D-01, e na MKT-01z) |
 | Requisitos | [Plano](../integracoes/marketplaces/00-plano.md) §2.2 (princípios 6 e 10), §6 e §8.2 · [benchmark](../integracoes/marketplaces/01-benchmark.md) §3 (itens 4 e 5) e §4 (linhas Estoque, Preço e Limite de taxa) · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §1, §2.2, §2.3, §5.1 e §8 · [fluxos](../integracoes/marketplaces/03-fluxos.md) §6 e §7 · [telas](../integracoes/marketplaces/04-telas.md) §5, §6 e §12 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §2 e §6 · [duvidas](../integracoes/marketplaces/duvidas.md) D-01, D-15 |
 | Dependências | MKT-00g, MKT-00h, MKT-01c (anúncios do Mercado Livre) |
 | Bloqueia | MKT-01z |
@@ -98,9 +98,12 @@ Como **lojista que vende no Mercado Livre**, quero **que o estoque e o preço do
 - **Origem do estoque quando o vendedor tem mais de uma.** Não está no modelo nem em duvidas.md. Premissa (a mais segura): não envia até a pessoa escolher a origem da conta; uma origem por conta.
 - **Qual caminho de preço vale.** Premissa: configuração do conector, trocável sem código quando o canal desligar os campos antigos.
 - **Estoque no centro do canal (D-15).** Premissa: nunca recebe estoque.
-- **Limite de taxa por aplicativo (02 §10, ponto 3).** Premissa: o conector informa o escopo e a fila pausa a conta ou o aplicativo.
+- **Limite de taxa por aplicativo (02 §10, ponto 3).** Decisão (revisão M3): o 429 do canal é por aplicativo (F3) e pausa o aplicativo, **exceto** o da leitura e da escrita do estoque por origem (`/user-products/*/stock`), que tem limite próprio (F12, 100 por minuto): ele adia só o pedido (escopo `Resource`), sem pausar conta nem aplicativo. Para não chegar ao 429, a fila reserva cada leitura numa cota própria do aplicativo no catálogo (90 por minuto, somadas todas as empresas).
+- **User Product no hash do anúncio (revisão B4).** Fica como está: guardar o User Product muda a impressão do anúncio uma vez, e as recusas guardadas podem ser tentadas de novo uma vez.
 
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 03/12/2026 | 0.1 | História escrita a partir do plano de marketplaces (marco M2) e do benchmark. | Claude |
+| 12/12/2026 | 1.0 | Implementada: escrita do conector (anúncio, variação e estoque por origem com x-version; preço pelo campo do anúncio ou pela API de preços, por configuração), recusa por motivo, parâmetro "Origem do estoque" (connector_settings), reenvio dos recusados ao escolher a origem, "Abrir o anúncio no {canal}". `RejectedByChannel` do preço e do estoque já vieram da MKT-00h/00g2: esta história não mexe no CHECK. Recusa de estoque fica "Recusado pelo canal" (como na 00g2), não `Skipped`. | Claude |
+| 12/12/2026 | 1.1 | Revisão do PR #450. A1: escrita aceita com resposta acima do teto vale pelo status, sem eco (e o teto das escritas é o do anúncio). M1: no estoque por origem, a base lê antes a quantidade da origem escolhida (`ReadStockAsync`) e compara com ela; sem ela, nada de "Em dia" e a comparação é com o último aceito (ou zero), passando pelo disjuntor; anúncio que passou a estoque por origem depois da importação é recusado até a próxima importação. M2: com variação, só o User Product da variação. M3: cota própria da leitura do estoque por origem e 429 desse recurso só adia o pedido. M4 e B1/B2: escolher a origem só grava a conta e pede a conferência (pela fila); a recusa guarda o código (`stock_reject_code`), e a por falta da origem vale só enquanto a origem não muda. B3: chamadas não feitas voltam ao orçamento também na falha. B5: `price.invalid` é recusa genérica. B6: a faixa "Escolher a origem do estoque" só aparece com a recusa `stock_origin_required`. | Claude |

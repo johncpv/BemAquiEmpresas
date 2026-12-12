@@ -29,6 +29,9 @@ public static class MercadoLivreLimits
     private const string F8 = "F8 https://developers.mercadolivre.com.br/pt_br/variacoes (atualizada em 29/12/2025)";
     private const string F9 = "F9 https://developers.mercadolivre.com.br/pt_br/produto-sincronizacao-de-publicacoes (página sem data)";
     private const string F10F11 = "F10 https://developers.mercadolivre.com.br/pt_br/estoque-distribuido e F11 https://developers.mercadolivre.com.br/pt_br/estoque-multi-origem";
+    private const string F3 = "F3 https://developers.mercadolivre.com.br/pt_br/rate-limit-erro-429 (atualizada em 05/05/2026)";
+    private const string F17 = "F17 https://developers.mercadolivre.com.br/pt_br/user-products (atualizada em 17/06/2026)";
+    private const string Benchmark = "benchmark §4 (trecho de busca, sem página oficial lida)";
     private const string F13 = "F13 https://developers.mercadolivre.com.br/pt_br/mercado-envios-2 (atualizada em 06/07/2026)";
     private const string F16 = "F16 https://developers.mercadolivre.com.br/pt_br/elegibilidade-de-catalogo (página sem data)";
     private const string Erp = "regra do ERP (não é número do canal)";
@@ -140,6 +143,20 @@ public static class MercadoLivreLimits
     /// <summary>Chamadas por página da lista de anúncios: a busca de ids e o lote de detalhe (M4). Regra do ERP sobre F5.</summary>
     public const int ListPageCalls = 2;
 
+    // ---- estoque e preço (MKT-01d)
+
+    /// <summary>
+    /// Teto de chamadas de uma gravação de estoque (regra do ERP): no anúncio comum, a escrita e a releitura quando o canal recusa; no estoque por origem, a releitura
+    /// do anúncio importado sem o User Product, a leitura do estoque (com a versão) e a escrita. A fila desconta antes e devolve o que não foi usado.
+    /// </summary>
+    public const int SetStockCalls = 3;
+
+    /// <summary>
+    /// Leituras de <c>/user-products/{id}/stock</c> por minuto, somadas de todas as empresas (revisão M3): 90 das 100 do canal (F12), com folga. A fila reserva uma
+    /// antes de cada leitura; 429 dessa leitura adia só o pedido (escopo do recurso), sem pausar o aplicativo.
+    /// </summary>
+    public const int StockReadsPerMinutePerApp = 90;
+
     /// <summary>A tabela de configuração: um item por número usado pelo conector, com a fonte e a data.</summary>
     public static IReadOnlyList<MercadoLivreLimit> Table { get; } =
     [
@@ -190,6 +207,19 @@ public static class MercadoLivreLimits
         new("ListingMaxVariations", "100 por categoria (250 em Moda e outras); o teto de leitura é o da base (Marketplaces:Listings)", F8, ReadOn),
         new(nameof(MaxListingResponseBytes), "2 MiB por resposta de anúncio", Erp, ReadOn),
         new(nameof(ListingJsonDepth), "64 níveis", Erp, ReadOn),
+
+        // MKT-01d: estoque e preço. Caminhos, campos e códigos a confirmar na documentação logada (D-01) e na homologação (MKT-01z).
+        new("StockItem", "PUT /items/{id} com available_quantity (valor absoluto) no anúncio sem variação (" + ToConfirm + ")", F5 + "; " + ToConfirm, ReadOn),
+        new("StockVariation", "PUT /items/{id}/variations/{variação} com available_quantity: só a variação muda; a lista inteira de variações nunca é enviada (as que faltam seriam apagadas) (" + ToConfirm + ")", F8 + "; " + ToConfirm, ReadOn),
+        new("StockByOriginPath", "GET /user-products/{id}/stock devolve as localizações e o cabeçalho x-version; PUT /user-products/{id}/stock/type/seller_warehouse (locations: store_id e quantity) ou /type/selling_address (quantity), com x-version; 400 sem a versão, 409 com a versão defasada (passageiro); meli_facility (Full) não é editável (" + ToConfirm + ")", F10F11 + "; " + F17 + "; " + ToConfirm, ReadOn),
+        new("StockOriginId", "store_id numérico do depósito do vendedor, escolhido na conta quando há mais de um (" + ToConfirm + ")", F10F11 + "; " + ToConfirm, ReadOn),
+        new("StockByOriginReadLimit", "100 leituras por minuto de /user-products/{id}/stock", "F12 https://developers.mercadolivre.com.br/pt_br/convivencia-full-e-flex (atualizada em 15/05/2026)", ReadOn),
+        new(nameof(SetStockCalls), "3 chamadas por gravação de estoque, no máximo; as não usadas voltam ao orçamento (também na falha)", Erp, ReadOn),
+        new(nameof(StockReadsPerMinutePerApp), "90 leituras do estoque por origem por minuto, somadas de todas as empresas (folga sobre as 100 do canal); 429 dessa leitura adia só o pedido", Erp + " sobre F12", ReadOn),
+        new("PriceItem", "PUT /items/{id} ou /items/{id}/variations/{variação} com price em reais, 2 casas (caminho padrão, Marketplaces:MercadoLivre:PricePath = item) (" + ToConfirm + ")", Benchmark + "; " + ToConfirm, ReadOn),
+        new("PricesApi", "POST /items/{id}/prices/standard com amount e currency_id (Marketplaces:MercadoLivre:PricePath = prices_api); o canal anunciou a troca do campo de preço por esta API (" + ToConfirm + ")", Benchmark + "; " + ToConfirm, ReadOn),
+        new("PriceRefusal", "anúncio com automatização de preço recusa a edição por API: 400/403/422 com código de causa; automat → automatização, promotion/deal/campaign → promoção, price.range/min/max → faixa, status/closed/under_review → anúncio sem edição; o resto, recusa genérica (todos estado, nunca nova tentativa) (" + ToConfirm + ")", Benchmark + "; " + ToConfirm, ReadOn),
+        new("RateLimitScope", "429 é principalmente por aplicativo (Client ID): a fila pausa o aplicativo; sem cabeçalho de espera documentado. Exceção: 429 de /user-products/*/stock tem limite próprio e adia só o pedido", F3, ReadOn),
     ];
 
     /// <summary>Os limites que o núcleo lê (<see cref="IMarketplaceConnector.Limits"/>).</summary>

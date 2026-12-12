@@ -23,6 +23,12 @@ public enum ConnectorCapabilities
     /// cujo consentimento é por usuário e aplicativo (Mercado Livre), revogar derruba também a conexão legítima já existente de outra empresa.
     /// </summary>
     RevokesByToken = 512,
+
+    /// <summary>
+    /// O canal tem anúncio com estoque por origem (depósito do vendedor no canal), em que a quantidade do anúncio não manda (MKT-01d CA 4): a conta ganha o
+    /// parâmetro <see cref="ConnectorSettingKeys.StockOriginId"/> e o conector escolhe o caminho da escrita.
+    /// </summary>
+    StockByOrigin = 1024,
 }
 
 /// <summary>
@@ -123,6 +129,12 @@ public enum ConnectorScope
 {
     Account,
     App,
+
+    /// <summary>
+    /// Limite de um recurso do canal (MKT-01d: a leitura do estoque por origem tem limite próprio por aplicativo). A fila adia só o pedido, sem tentativa, sem pausar a
+    /// conta nem o aplicativo: as outras chamadas seguem.
+    /// </summary>
+    Resource,
 }
 
 /// <summary>Erros neutros do conector (modelo §5.1). <c>safeMessage</c> nunca leva dado do comprador.</summary>
@@ -258,6 +270,88 @@ public sealed record ChannelStockWrite(decimal? Quantity);
 /// <summary>O que o canal aceitou na gravação do preço (MKT-00h): o preço que ele diz ter gravado, se informar (entrada não confiável, conferida no núcleo, CA 20).</summary>
 public sealed record ChannelPriceWrite(decimal? Price);
 
+/// <summary>
+/// O que a escrita de estoque ou de preço precisa saber do anúncio e da conta (MKT-01d): os ids no canal, os dados próprios do conector guardados na importação
+/// (<c>listings.connector_data</c> e <c>listing_variations.connector_data</c>, já conferidos pela base) e os parâmetros do conector na conta
+/// (<c>channel_accounts.connector_settings</c>). Tudo da <b>mesma conta</b> da <see cref="ChannelCall"/>: o executor lê o vínculo e a conta pela conta da chamada.
+/// <see cref="Meter"/> conta as chamadas que o conector fez de fato (a fila devolve ao orçamento as declaradas e não feitas).
+/// </summary>
+public sealed record ChannelWriteTarget(string ListingId, string? VariationId, string? ListingData = null, string? VariationData = null, string? AccountSettings = null)
+{
+    public ChannelCallMeter Meter { get; init; } = new();
+
+    /// <summary>A leitura feita antes da gravação (<see cref="IMarketplaceConnector.ReadStockAsync"/>): o conector grava com ela, sem ler de novo.</summary>
+    public ChannelStockRead? Read { get; init; }
+}
+
+/// <summary>
+/// O estoque que a gravação vai substituir, lido no canal antes de gravar (MKT-01d, revisão M1): no anúncio com estoque por origem, a quantidade <b>da origem que
+/// recebe o envio</b>, não a soma do anúncio. Nula: o canal não informou (o núcleo trata como alta). <see cref="State"/> é do conector (o que ele precisa para gravar
+/// sem reler); a base não o lê, não o guarda e não o mostra.
+/// </summary>
+public sealed record ChannelStockRead(decimal? Quantity)
+{
+    public object? State { get; init; }
+}
+
+/// <summary>
+/// Códigos neutros de recusa de estoque que a base trata de forma própria (MKT-01d): a recusa por falta da origem (ou por origem que não está no anúncio) deixa de
+/// valer quando a origem escolhida na conta muda; as outras, só quando o anúncio muda.
+/// </summary>
+public static class ConnectorStockCodes
+{
+    public const string OriginRequired = "stock_origin_required";
+    public const string OriginNotFound = "stock_origin_not_found";
+
+    public static bool IsOriginRefusal(string? code) => code is OriginRequired or OriginNotFound;
+}
+
+/// <summary>Contador de chamadas ao canal de uma escrita (MKT-01d): o conector soma uma a cada requisição que sai.</summary>
+public sealed class ChannelCallMeter
+{
+    private int _made;
+
+    public int Made => Volatile.Read(ref _made);
+
+    public void Count() => Interlocked.Increment(ref _made);
+}
+
+/// <summary>
+/// Chaves neutras dos parâmetros do conector na conta (<c>channel_accounts.connector_settings</c>, MKT-01d). O valor é sempre texto curto; quem confere a forma
+/// é o conector (<see cref="IMarketplaceConnector.IsValidSetting"/>).
+/// </summary>
+public static class ConnectorSettingKeys
+{
+    /// <summary>A origem (depósito do vendedor no canal) que recebe o estoque do anúncio com estoque por origem.</summary>
+    public const string StockOriginId = "stock_origin_id";
+
+    /// <summary>Teto do valor de um parâmetro.</summary>
+    public const int ValueMax = 40;
+
+    /// <summary>Lê um parâmetro do objeto guardado; qualquer desvio (JSON inválido, tipo errado, texto grande) é nulo.</summary>
+    public static string? Read(string? settings, string key)
+    {
+        if (string.IsNullOrEmpty(settings))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(settings, new System.Text.Json.JsonDocumentOptions { MaxDepth = 4 });
+            return document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                && document.RootElement.TryGetProperty(key, out var value) && value.ValueKind == System.Text.Json.JsonValueKind.String
+                && value.GetString() is { Length: > 0 and <= ValueMax } text
+                ? text
+                : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+}
+
 /// <summary>Códigos neutros da importação de anúncios que a base trata de forma própria.</summary>
 public static class ListingErrorCodes
 {
@@ -375,6 +469,36 @@ public interface IMarketplaceConnector
     Task<ConnectorResult<ChannelStockWrite>> SetStockAsync(ChannelCall call, string listingId, string? variationId, int quantity, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<ChannelStockWrite>.Fail(ConnectorError.Rejected("stock_not_supported", "Este canal ainda não recebe estoque.")));
 
+    /// <summary>
+    /// A mesma gravação com o que a base sabe do anúncio e da conta (MKT-01d): o conector escolhe o caminho (anúncio, variação ou estoque por origem) pelos dados
+    /// próprios guardados na importação e pelos parâmetros da conta. Padrão: a forma simples acima, contada como uma chamada.
+    /// </summary>
+    Task<ConnectorResult<ChannelStockWrite>> SetStockAsync(ChannelCall call, ChannelWriteTarget target, int quantity, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        target.Meter.Count();
+        return SetStockAsync(call, target.ListingId, target.VariationId, quantity, cancellationToken);
+    }
+
+    /// <summary>Quantas chamadas uma gravação de estoque faz, no máximo (a fila desconta antes e devolve o que não foi usado). Padrão: uma.</summary>
+    int SetStockCalls => 1;
+
+    /// <summary>
+    /// Lê o estoque que a gravação vai substituir, no anúncio com estoque por origem (MKT-01d, revisão M1): a quantidade da origem que recebe o envio. Conta as
+    /// chamadas no medidor do alvo e cabe no <see cref="SetStockCalls"/> junto com a gravação. Nulo: o conector não lê antes (a base trata como alta).
+    /// </summary>
+    Task<ConnectorResult<ChannelStockRead>?> ReadStockAsync(ChannelCall call, ChannelWriteTarget target, CancellationToken cancellationToken = default) =>
+        Task.FromResult<ConnectorResult<ChannelStockRead>?>(null);
+
+    /// <summary>
+    /// Limite próprio, por minuto e por aplicativo (todas as empresas), da leitura do estoque por origem (MKT-01d, revisão M3). Zero: sem limite próprio. A fila
+    /// reserva uma leitura antes de chamar <see cref="ReadStockAsync"/>.
+    /// </summary>
+    int StockReadsPerMinutePerApp => 0;
+
+    /// <summary>Confere a forma de um parâmetro do conector na conta (<see cref="ConnectorSettingKeys"/>) antes de gravar. Padrão: o canal não tem parâmetro.</summary>
+    bool IsValidSetting(string key, string value) => false;
+
     // -- preço publicado (MKT-00h)
 
     /// <summary>
@@ -385,6 +509,17 @@ public interface IMarketplaceConnector
     /// </summary>
     Task<ConnectorResult<ChannelPriceWrite>> SetPriceAsync(ChannelCall call, string listingId, string? variationId, decimal price, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<ChannelPriceWrite>.Fail(ConnectorError.Rejected("price_not_supported", "Este canal ainda não recebe preço.")));
+
+    /// <summary>A mesma gravação com o que a base sabe do anúncio e da conta (MKT-01d). Padrão: a forma simples acima, contada como uma chamada.</summary>
+    Task<ConnectorResult<ChannelPriceWrite>> SetPriceAsync(ChannelCall call, ChannelWriteTarget target, decimal price, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        target.Meter.Count();
+        return SetPriceAsync(call, target.ListingId, target.VariationId, price, cancellationToken);
+    }
+
+    /// <summary>Quantas chamadas uma gravação de preço faz, no máximo. Padrão: uma.</summary>
+    int SetPriceCalls => 1;
 
     // -- autorização, parte 2 (MKT-00b2)
 
