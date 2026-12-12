@@ -33,6 +33,12 @@ public sealed record ChannelAccountEmailNoticesRequest(bool SoldWithoutStock, bo
     internal ChannelAccountEmailNoticesInput ToInput() => new(SoldWithoutStock, ShippingDeadline, Version);
 }
 
+/// <summary>MKT-01d: "Origem do estoque" no canal (vazio tira a escolha).</summary>
+public sealed record ChannelAccountStockOriginRequest(string? StockOriginId, uint Version)
+{
+    internal ChannelAccountStockOriginInput ToInput() => new(StockOriginId, Version);
+}
+
 /// <summary>
 /// Rotas de Canais de venda, todas com as três camadas (módulo liberado, módulo no grupo e ação marcada). Ver com <c>marketplaces.view</c>; parâmetros,
 /// pausar e retomar com <c>marketplaces.edit</c>. A conta é conferida pelo id da URL no banco do tenant: de outro tenant ou inexistente, 404 (IDOR).
@@ -55,6 +61,9 @@ internal static class MarketplacesEndpoints
         accounts.MapPut("/{id:guid}/email-notices", async (Guid id, ChannelAccountEmailNoticesRequest request, ChannelAccountService service, CancellationToken ct) =>
                 (await service.UpdateEmailNoticesAsync(id, request.ToInput(), ct)).ToHttpResult())
             .RequirePermission("marketplaces.edit").WithName("UpdateChannelAccountEmailNotices").Produces<ChannelAccountDetail>();
+        accounts.MapPut("/{id:guid}/stock-origin", async (Guid id, ChannelAccountStockOriginRequest request, ChannelAccountService service, CancellationToken ct) =>
+                (await service.UpdateStockOriginAsync(id, request.ToInput(), ct)).ToHttpResult())
+            .RequirePermission("marketplaces.edit").WithName("UpdateChannelAccountStockOrigin").Produces<ChannelAccountDetail>();
         accounts.MapPost("/{id:guid}/pause", async (Guid id, ChannelAccountVersionRequest request, ChannelAccountService service, CancellationToken ct) =>
                 (await service.PauseAsync(id, request.ToInput(), ct)).ToHttpResult())
             .RequirePermission("marketplaces.edit").WithName("PauseChannelAccount").Produces<ChannelAccountDetail>();

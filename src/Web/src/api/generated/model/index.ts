@@ -328,6 +328,7 @@ export * from './channelAccountEmailNoticesRequest';
 export * from './channelAccountImportOrdersRequest';
 export * from './channelAccountOptions';
 export * from './channelAccountParametersRequest';
+export * from './channelAccountStockOriginRequest';
 export * from './channelAccountSummary';
 export * from './channelAccountVersionRequest';
 export * from './channelBuyerAddressView';

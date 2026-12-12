@@ -63,7 +63,8 @@ public sealed record PublishedStockLineDto(
     Guid ListingId, Guid? VariationId, string? Variation, Guid? LinkId, uint? LinkVersion, Guid? ProductId, string? ProductCode, string? ProductName, bool IsKit,
     decimal? OnHand, decimal? Reserved, decimal? Available, decimal Safety, int UnitsPerSale, decimal? Target, decimal? ChannelQuantity, bool ChannelQuantityRead,
     string State, string? Reason, string? LimitingCode, string? LimitingName, decimal? LimitingAvailable, bool PublishStock, bool Exercised,
-    decimal? Published = null, DateTimeOffset? PublishedAt = null, DateTimeOffset? FixedAt = null, decimal? FixedFrom = null, decimal? FixedTo = null, string? HeldCause = null);
+    decimal? Published = null, DateTimeOffset? PublishedAt = null, DateTimeOffset? FixedAt = null, decimal? FixedFrom = null, decimal? FixedTo = null, string? HeldCause = null,
+    string? RejectCode = null);
 
 /// <summary>
 /// O alvo de um vínculo calculado agora (MKT-00g2), para o envio e a conferência: o anúncio e a variação no canal, o alvo (nulo sem local), o motivo de ficar fora
@@ -71,4 +72,4 @@ public sealed record PublishedStockLineDto(
 /// </summary>
 public sealed record StockTargetLine(
     Guid LinkId, Guid ListingId, Guid? VariationId, string ListingExternalId, string? VariationExternalId, decimal? Target, string? ExcludedReason,
-    decimal? ChannelQuantity, string ListingHash, Guid ProductId, string Title, string? Variation);
+    decimal? ChannelQuantity, string ListingHash, Guid ProductId, string Title, string? Variation, bool StockByOrigin = false);

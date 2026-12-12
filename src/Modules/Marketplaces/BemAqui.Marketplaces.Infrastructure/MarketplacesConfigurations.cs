@@ -42,6 +42,7 @@ internal sealed class ChannelAccountConfiguration : IEntityTypeConfiguration<Cha
         b.Property(e => e.EmailSoldWithoutStock).HasDefaultValue(true).HasSentinel(true);
         b.Property(e => e.EmailShippingDeadline).HasDefaultValue(true).HasSentinel(true);
         b.Property(e => e.EstimatedTaxPercent).HasPrecision(5, 2); // MKT-00n CA 11
+        b.Property(e => e.ConnectorSettings).HasColumnType("jsonb"); // MKT-01d: parâmetros do conector (a origem do estoque no canal)
         // MKT-00p CA 4: "Emitir a nota a partir de" (padrão pago no canal) e o CNPJ do intermediador.
         b.Property(e => e.InvoiceFrom).HasConversion<string>().HasMaxLength(16).HasDefaultValue(ChannelInvoiceFrom.Paid).HasSentinel(ChannelInvoiceFrom.Paid);
         b.Property(e => e.IntermediaryCnpj).HasMaxLength(14);
@@ -238,6 +239,7 @@ internal sealed class PublishedStateConfiguration : IEntityTypeConfiguration<Pub
         b.Property(e => e.StockHeldCause).HasMaxLength(StockCauses.Max);
         b.Property(e => e.StockMessage).HasMaxLength(PublishedState.MessageMax);
         b.Property(e => e.StockRejectedHash).HasMaxLength(128);
+        b.Property(e => e.StockRejectCode).HasMaxLength(ChannelValues.ErrorCodeMax);
         b.Property(e => e.StockFixedFrom).HasPrecision(18, 4);
         b.Property(e => e.StockFixedTo).HasPrecision(18, 4);
         b.Property(e => e.StockApprovedTarget).HasPrecision(18, 4);
