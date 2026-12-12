@@ -410,7 +410,7 @@ internal sealed class ChannelOrderHarness(TenancyFixture tenancy)
         WithDbAsync(tenant, db => db.StockPositions.AsNoTracking().Where(p => p.ItemId == item && p.LocationId == location).Select(p => p.QuantityReserved).FirstOrDefaultAsync());
 
     /// <summary>Usuário do tenant no grupo Proprietário, com o cliente HTTP do host derivado.</summary>
-    public async Task<(Guid UserId, HttpClient Client)> OwnerAsync(Tenant tenant)
+    public async Task<(Guid UserId, HttpClient Client)> OwnerAsync(Tenant tenant, bool recentTwoFactor = false)
     {
         var host = tenant.Domains.First().Host;
         var (id, stamp) = await tenancy.SeedUserAsync(tenant, "o" + Guid.NewGuid().ToString("N")[..10] + "@teste.com");
@@ -424,12 +424,12 @@ internal sealed class ChannelOrderHarness(TenancyFixture tenancy)
 
         var client = Factory.CreateClient();
         client.DefaultRequestHeaders.Host = host;
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenant.Id, host, userId: id, stamp: stamp));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenant.Id, host, userId: id, stamp: stamp, otpAt: recentTwoFactor ? DateTimeOffset.UtcNow : null));
         return (id, client);
     }
 
     /// <summary>Usuário num grupo novo só com as ações dadas (<c>modulo.acao,modulo.acao</c>), com o cliente HTTP do host derivado.</summary>
-    public async Task<HttpClient> UserAsync(Tenant tenant, string grants)
+    public async Task<HttpClient> UserAsync(Tenant tenant, string grants, bool recentTwoFactor = false)
     {
         var host = tenant.Domains.First().Host;
         var (id, stamp) = await tenancy.SeedUserAsync(tenant, "u" + Guid.NewGuid().ToString("N")[..10] + "@teste.com");
@@ -448,7 +448,7 @@ internal sealed class ChannelOrderHarness(TenancyFixture tenancy)
 
         var client = Factory.CreateClient();
         client.DefaultRequestHeaders.Host = host;
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenant.Id, host, userId: id, stamp: stamp));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenant.Id, host, userId: id, stamp: stamp, otpAt: recentTwoFactor ? DateTimeOffset.UtcNow : null));
         return client;
     }
 

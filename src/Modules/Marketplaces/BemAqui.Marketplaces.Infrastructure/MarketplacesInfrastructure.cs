@@ -139,6 +139,20 @@ public static class MarketplacesInfrastructure
         services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelInvoiceService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.Fiscal.Contracts.ISaleIntermediaries, BemAqui.Marketplaces.Application.Orders.ChannelSaleIntermediaries>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Orders.SendInvoiceExecutor>());
+        // MKT-00p2: a emissão sem clique por consentimento da conta (rotas, rodada e jobs; a chave da plataforma em Marketplaces:AutoInvoice).
+        if (configuration is not null)
+        {
+            services.Configure<BemAqui.Marketplaces.Application.Orders.ChannelAutoInvoiceOptions>(configuration.GetSection(BemAqui.Marketplaces.Application.Orders.ChannelAutoInvoiceOptions.Section));
+        }
+        else
+        {
+            services.AddOptions<BemAqui.Marketplaces.Application.Orders.ChannelAutoInvoiceOptions>();
+        }
+
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelAutoInvoiceService>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelAutoInvoiceRunner>();
+        services.TryAddTransient<BemAqui.Marketplaces.Application.Orders.ChannelAutoInvoiceJob>();
+        services.TryAddTransient<BemAqui.Marketplaces.Application.Orders.ChannelAutoInvoiceRecurringJob>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Privacy.IPersonalDataProvider, BemAqui.Marketplaces.Application.Orders.MarketplacesPersonalDataProvider>());
         services.AddAuditableEntity<ChannelOrder>("marketplaces");
         // MKT-00j2: pendências e saídas, o acompanhamento (saldo que entra e prazo) e os parâmetros dos pedidos.

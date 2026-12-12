@@ -45,6 +45,12 @@ internal sealed class ChannelAccountConfiguration : IEntityTypeConfiguration<Cha
         // MKT-00p CA 4: "Emitir a nota a partir de" (padrão pago no canal) e o CNPJ do intermediador.
         b.Property(e => e.InvoiceFrom).HasConversion<string>().HasMaxLength(16).HasDefaultValue(ChannelInvoiceFrom.Paid).HasSentinel(ChannelInvoiceFrom.Paid);
         b.Property(e => e.IntermediaryCnpj).HasMaxLength(14);
+        // MKT-00p2: o consentimento da emissão sem clique (nasce desligado em toda conta), o texto aceito, os tetos do dia, as falhas seguidas e a pausa.
+        b.Property(e => e.AutoInvoiceTerms).HasMaxLength(ChannelAutoInvoiceRules.TermsMax);
+        b.Property(e => e.AutoInvoiceDailyAmount).HasPrecision(18, 2);
+        b.Property(e => e.AutoInvoiceFailureLimit).HasDefaultValue(ChannelAutoInvoiceRules.DefaultFailureLimit).HasSentinel(ChannelAutoInvoiceRules.DefaultFailureLimit);
+        b.Property(e => e.AutoInvoicePauseReason).HasMaxLength(ChannelAutoInvoiceRules.ReasonMax);
+        b.Property(e => e.AutoInvoiceEndReason).HasMaxLength(ChannelAutoInvoiceRules.ReasonMax);
         // MKT-00h: a tabela da conta (só o id, ADR 0006) e o limite de queda do preço, com padrão para as contas existentes.
         b.Property(e => e.PriceDropLimitPercent).HasDefaultValue(PriceBreaker.DefaultDropPercent).HasSentinel(PriceBreaker.DefaultDropPercent);
         b.HasIndex(e => new { e.Channel, e.SellerId }).IsUnique().HasFilter("status <> 'Disconnected'").HasDatabaseName(ChannelAccount.SellerIndex);
@@ -347,6 +353,10 @@ internal sealed class ChannelOrderConfiguration : IEntityTypeConfiguration<Chann
         b.Property(e => e.InvoiceAccessKey).HasMaxLength(44);
         b.Property(e => e.InvoiceSendStatus).HasConversion<string>().HasMaxLength(16);
         b.Property(e => e.InvoiceSendError).HasMaxLength(ChannelOrder.InvoiceErrorMax);
+        // MKT-00p2: a reserva da emissão sem clique (teto do dia por conta) e o último resultado.
+        b.Property(e => e.AutoInvoiceAmount).HasPrecision(18, 2);
+        b.Property(e => e.AutoInvoiceResult).HasMaxLength(ChannelOrder.AutoInvoiceResultMax);
+        b.HasIndex(e => new { e.AccountId, e.AutoInvoiceClaimedAt }).HasFilter("auto_invoice_claimed_at IS NOT NULL").HasDatabaseName("ix_channel_orders_auto_invoice_claimed");
         b.Property(e => e.BuyerExternalId).HasMaxLength(ChannelValues.ExternalIdMax);
         b.Property(e => e.BuyerNickname).HasMaxLength(ChannelOrder.NicknameMax);
         b.Property(e => e.CartId).HasMaxLength(ChannelOrder.CartIdMax);

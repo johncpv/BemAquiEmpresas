@@ -228,6 +228,7 @@ public sealed partial class ChannelAccount : Entity, IAuditable, IConcurrencyVer
         StatusReason = "Liberada pela plataforma do BemAqui.";
         DisconnectedAt = at;
         DisconnectedBy = null;
+        EndAutoInvoice(null, at, ChannelAutoInvoiceRules.FellDisconnected);
         return true;
     }
 
@@ -267,7 +268,7 @@ public sealed partial class ChannelAccount : Entity, IAuditable, IConcurrencyVer
     }
 
     /// <summary>A única transição automática: o acesso não renova mais. Nunca por erro do aplicativo, nunca por módulo desligado.</summary>
-    public Result MarkAccessExpired(string? reason)
+    public Result MarkAccessExpired(string? reason, DateTimeOffset? at = null)
     {
         if (Status != ChannelAccountStatus.Connected)
         {
@@ -282,6 +283,7 @@ public sealed partial class ChannelAccount : Entity, IAuditable, IConcurrencyVer
 
         Status = ChannelAccountStatus.AccessExpired;
         StatusReason = clean;
+        EndAutoInvoice(null, at, ChannelAutoInvoiceRules.FellAccessExpired); // MKT-00p2 CA 11: o consentimento cai sozinho.
         return Result.Success();
     }
 
@@ -343,7 +345,7 @@ public sealed partial class ChannelAccount : Entity, IAuditable, IConcurrencyVer
     /// Saída da empresa (CA 19): o token foi apagado e o vendedor liberado; a conta, conectada ou pausada, passa a "Acesso vencido" (religado o módulo, aparece
     /// assim). Conta desconectada ou já vencida não muda.
     /// </summary>
-    public bool EndAccessOnExit()
+    public bool EndAccessOnExit(DateTimeOffset? at = null)
     {
         if (Status is not (ChannelAccountStatus.Connected or ChannelAccountStatus.Paused))
         {
@@ -354,6 +356,7 @@ public sealed partial class ChannelAccount : Entity, IAuditable, IConcurrencyVer
         StatusReason = ExitReason;
         PausedAt = null;
         PausedBy = null;
+        EndAutoInvoice(null, at, ChannelAutoInvoiceRules.FellAccessExpired);
         return true;
     }
 
@@ -372,6 +375,7 @@ public sealed partial class ChannelAccount : Entity, IAuditable, IConcurrencyVer
         // MKT-00g1 (revisão): conta desconectada não fica com "Enviar estoque" nem com o pedido de aprovação; MKT-00h: nem com "Enviar preço".
         TurnOffPublishStock();
         TurnOffPublishPrice();
+        EndAutoInvoice(by, at, ChannelAutoInvoiceRules.FellDisconnected); // MKT-00p2 CA 11: o consentimento cai sozinho.
         return Result.Success();
     }
 
