@@ -53,6 +53,7 @@ Mostra o resumo do que veio do canal de venda para este pedido: a conta, o núme
 - **Tarifas a confirmar**: o canal ainda não informou as tarifas; a sobra fica em "—" até elas chegarem.
 - As devoluções do pedido, de qualquer data, já aparecem descontadas da receita; o custo do item que voltou ao estoque sai do custo.
 - Só aparece para quem tem a permissão de custo e margem. **Ver o resultado do canal** abre a tela com todos os pedidos.
+- **Nota no canal**: depois da nota autorizada, mostra se ela já foi ao canal (**Enviando ao canal**, **Aguardando o canal aceitar a nota**, **Nota aceita pelo canal**, **Não precisa enviar** ou **Nota não entregue ao canal**, com o motivo). Na recusa, **Reenviar nota** manda de novo (exige poder editar os Canais de venda).
 
 ## Perguntas frequentes
 **Por que não vejo o nome nem o endereço do comprador?** São dado pessoal: só quem tem **Ver dados do comprador** vê o dado inteiro, e a expedição vê só a entrega. Peça a quem administra o grupo Proprietário.

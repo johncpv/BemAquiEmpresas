@@ -304,6 +304,7 @@ public sealed partial class OutgoingInvoiceService
     public async Task<Result<IssueResultView>> IssueAsync(Guid id, OutgoingInvoiceVersionRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        LastOutcome = null;
         var loaded = await LoadDraftAsync(id, request.Version, cancellationToken);
         if (loaded.IsFailure)
         {
@@ -374,6 +375,7 @@ public sealed partial class OutgoingInvoiceService
 
         var view = await GetAsync(id, cancellationToken);
         var outcome = submitted.Value;
+        LastOutcome = outcome.Outcome;
         if (outcome.Outcome == SubmissionOutcome.NotCreated)
         {
             return outcome.EmitterError ?? Error.Validation(FiscalErrorCodes.Validation, "O Emissor Fiscal recusou o pedido. Confira a nota e emita de novo.");
@@ -389,6 +391,11 @@ public sealed partial class OutgoingInvoiceService
         };
         return new IssueResultView(id, outcome.Status, outcome.IdempotencyKey, message, view.Value);
     }
+
+    /// <summary>
+    /// MKT-00p: como terminou o último envio desta instância (por requisição): <c>Uncertain</c> é "a SEFAZ ou o Emissor não respondeu" e faz o conjunto parar.
+    /// </summary>
+    internal SubmissionOutcome? LastOutcome { get; private set; }
 
     // ---------- CA 14: reenviar XML e DANFE ----------
 

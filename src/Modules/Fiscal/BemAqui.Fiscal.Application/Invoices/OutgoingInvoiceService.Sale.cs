@@ -395,9 +395,17 @@ public sealed partial class OutgoingInvoiceService
                 : new IssuePrecondition("order", order?.Status == SalesOrderStatus.Picked, order?.Status == SalesOrderStatus.Picked
                     ? "O pedido está separado." : SaleInvoiceRules.NotPickedMessage, orderLink),
         };
+        // MKT-00p: o pedido de marketplace leva o intermediador (NT 2020.006); sem ele, não sai. O que segura a nota do lado do canal (produto genérico) também.
+        var (intermediary, refusal) = await ChannelAsync(orderId, ct);
         if (order?.Origin == SalesOrderOrigin.Marketplace)
         {
-            list.Add(new IssuePrecondition("intermediary", false, SaleInvoiceRules.MarketplaceIntermediaryMessage, orderLink));
+            list.Add(new IssuePrecondition("intermediary", intermediary is not null, intermediary is null ? SaleInvoiceRules.MarketplaceIntermediaryMessage
+                : "O intermediador da venda vai na nota.", orderLink));
+        }
+
+        if (refusal is not null)
+        {
+            list.Add(new IssuePrecondition(ChannelKey, false, refusal, orderLink));
         }
 
         var sale = await sales.FindAsync(invoice.SaleId!.Value, ct);
@@ -434,9 +442,21 @@ public sealed partial class OutgoingInvoiceService
         }
 
         var order = await orders.FindAsync(orderId, ct);
-        if (order?.Status == SalesOrderStatus.Picked && order.Origin == SalesOrderOrigin.Marketplace)
+        if (order?.Status == SalesOrderStatus.Picked)
         {
-            return Error.Conflict(FiscalErrorCodes.MarketplaceIntermediary, SaleInvoiceRules.MarketplaceIntermediaryMessage);
+            // MKT-00p: o intermediador fica gravado na nota que vai ao Emissor (a nova tentativa com a mesma chave leva o mesmo dado).
+            var (intermediary, refusal) = await ChannelAsync(orderId, ct);
+            if (refusal is not null)
+            {
+                return Error.Conflict(FiscalErrorCodes.SaleChannelRefused, refusal);
+            }
+
+            if (order.Origin == SalesOrderOrigin.Marketplace && intermediary is null)
+            {
+                return Error.Conflict(FiscalErrorCodes.MarketplaceIntermediary, SaleInvoiceRules.MarketplaceIntermediaryMessage);
+            }
+
+            invoice.SetIntermediary(order.Origin == SalesOrderOrigin.Marketplace ? intermediary!.Cnpj : null, intermediary?.SellerId);
         }
 
         return order?.Status switch
@@ -445,6 +465,23 @@ public sealed partial class OutgoingInvoiceService
             SalesOrderStatus.Cancelled or null => Error.Conflict(FiscalErrorCodes.SalesOrderCancelled, SaleInvoiceRules.OrderCancelledMessage),
             _ => Error.Conflict(FiscalErrorCodes.SalesOrderNotPicked, SaleInvoiceRules.NotPickedMessage),
         };
+    }
+
+    /// <summary>MKT-00p: pré-condição do que segura a nota do lado do canal.</summary>
+    public const string ChannelKey = "channel";
+
+    /// <summary>MKT-00p: o intermediador do pedido e o que segura a nota, pelos contratos de quem vendeu no canal (sem ninguém registrado, nada).</summary>
+    private async Task<(BemAqui.Fiscal.Contracts.SaleIntermediary? Intermediary, string? Refusal)> ChannelAsync(Guid orderId, CancellationToken ct)
+    {
+        BemAqui.Fiscal.Contracts.SaleIntermediary? found = null;
+        string? refusal = null;
+        foreach (var source in intermediaries)
+        {
+            found ??= await source.ForSalesOrderAsync(orderId, ct);
+            refusal ??= await source.InvoiceRefusalAsync(orderId, ct);
+        }
+
+        return (found is not null && SaleInvoiceRules.IsIntermediary(found.Cnpj, found.SellerId) ? found : null, refusal);
     }
 
     private Task<OutgoingInvoice?> ActiveForSaleAsync(Guid saleId, CancellationToken ct) =>

@@ -145,7 +145,7 @@ public sealed record ChannelOrderSnapshot(
 /// deixam um espelho. Auditado com antes e depois; o apelido do comprador é dado pessoal (sai mascarado na auditoria e na API). Nunca é apagado.
 /// </summary>
 [DocumentName("Pedido do canal")]
-public sealed class ChannelOrder : Entity, IAuditable, IConcurrencyVersioned
+public sealed partial class ChannelOrder : Entity, IAuditable, IConcurrencyVersioned
 {
     public const string ExternalIndex = "ux_channel_orders_account_external";
     public const int ExternalIdMax = 40;
@@ -1071,10 +1071,19 @@ public static class ChannelOrderPendingKinds
     /// <summary>MKT-00l CA 13: pedido cancelado com o título já baixado; o título fica como está e o repasse resolve com a linha de estorno (MKT-00m1).</summary>
     public const string CancelledAfterSettlement = "CancelledAfterSettlement";
 
+    /// <summary>MKT-00p CA 17: a nota do pedido não sai pelo sistema (DIFAL, ou sem o módulo fiscal): o detalhe é o texto do Fiscal.</summary>
+    public const string InvoiceBlocked = "InvoiceBlocked";
+
+    /// <summary>MKT-00p CA 14: o canal recusou a nota ou ficou fora do ar até esgotar as tentativas ("Reenviar nota").</summary>
+    public const string InvoiceNotSent = "InvoiceNotSent";
+
+    /// <summary>MKT-00p CA 16: a nota entregue ao canal foi cancelada; a pessoa confere o pedido no canal ("Já fiz"). O ERP não retira nada do canal sozinho.</summary>
+    public const string InvoiceCancelled = "InvoiceCancelled";
+
     private static readonly HashSet<string> Known = new(StringComparer.Ordinal)
     {
         AwaitingLink, Cart, ChannelFulfillment, SoldWithoutStock, SoldBelowMinimum, CancelledInChannel, ExternalKeyTooLong, InputRejected, SalesRejected, SalesDiverged,
-        BuyerDataMissing, CartChanged, FeesChangedAfterSettlement, CancelledAfterSettlement, MixedFulfillment, GenericLine,
+        BuyerDataMissing, CartChanged, FeesChangedAfterSettlement, CancelledAfterSettlement, MixedFulfillment, GenericLine, InvoiceBlocked, InvoiceNotSent, InvoiceCancelled,
     };
 
     /// <summary>Pendências que seguram o pedido no espelho (a rota as reavalia a cada reconsulta). Carrinho e centro do canal saíram na MKT-00j2.</summary>
@@ -1093,7 +1102,7 @@ public static class ChannelOrderPendingKinds
     public static readonly IReadOnlySet<string> ClosedBySalesCancel = new HashSet<string>(StringComparer.Ordinal) { CartChanged, SalesDiverged, CancelledInChannel };
 
     /// <summary>Pendências com saída no painel do canal ("… no {canal} (abre em outra aba)" e "Já fiz", CA 13).</summary>
-    public static readonly IReadOnlySet<string> ChannelExit = new HashSet<string>(StringComparer.Ordinal) { SoldWithoutStock };
+    public static readonly IReadOnlySet<string> ChannelExit = new HashSet<string>(StringComparer.Ordinal) { SoldWithoutStock, InvoiceCancelled };
 
     public static bool IsKnown(string? kind) => kind is not null && Known.Contains(kind);
 
@@ -1116,6 +1125,9 @@ public static class ChannelOrderPendingKinds
         CancelledAfterSettlement => "cancelado com o título já baixado: o repasse resolve",
         MixedFulfillment => "carrinho com envio misto",
         GenericLine => "linha com produto genérico",
+        InvoiceBlocked => "nota bloqueada",
+        InvoiceNotSent => "nota não entregue ao canal",
+        InvoiceCancelled => "nota cancelada depois de entregue",
         _ => "pendência",
     };
 
@@ -1167,6 +1179,9 @@ public static class OrderSyncKinds
 
     /// <summary>Tarifas de um pedido importado (MKT-00l, chave = id do pedido no canal): depois da importação, a cada mudança relevante e na varredura das "a confirmar".</summary>
     public const string Fees = "orders.fees";
+
+    /// <summary>MKT-00p: entrega do XML da nota autorizada ao canal (chave = id do pedido no canal; o XML nunca vai no payload, só é lido na hora).</summary>
+    public const string Invoice = "orders.invoice";
 
     /// <summary>Idade máxima do pedido para a varredura repetir "Tarifas a confirmar" ou o título que faltou (revisão: observação).</summary>
     public const int FeesRetryDays = 30;

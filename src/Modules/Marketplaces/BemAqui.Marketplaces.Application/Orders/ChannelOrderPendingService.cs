@@ -157,6 +157,14 @@ public sealed class ChannelOrderPendingService(
         }
 
         pending.MarkDone(me, clock.GetUtcNow());
+        if (pending.Kind == ChannelOrderPendingKinds.InvoiceCancelled)
+        {
+            // MKT-00p CA 16: a conferência é da pessoa; "Já fiz" fecha (nada a reler no canal).
+            pending.Resolve(clock.GetUtcNow(), me);
+            await db.SaveChangesAsync(cancellationToken);
+            return await ItemAsync(pending.Id, cancellationToken);
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         var queued = await queue.EnqueueAsync(new SyncEnqueueRequest(order.AccountId, OrderSyncKinds.Fetch, order.FetchKey(), SyncRequestOrigin.Manual), cancellationToken);
         return queued.IsFailure ? queued.Error! : await ItemAsync(pending.Id, cancellationToken);
@@ -526,6 +534,9 @@ public sealed class ChannelOrderPendingService(
         ChannelOrderPendingKinds.GenericLine => "Linha com produto genérico",
         ChannelOrderPendingKinds.FeesChangedAfterSettlement => "Tarifa mudou depois da baixa",
         ChannelOrderPendingKinds.CancelledAfterSettlement => "Cancelado com o título já baixado",
+        ChannelOrderPendingKinds.InvoiceBlocked => "Nota bloqueada",
+        ChannelOrderPendingKinds.InvoiceNotSent => "Nota não entregue ao canal",
+        ChannelOrderPendingKinds.InvoiceCancelled => "Nota cancelada depois de entregue",
         _ => "Pendência",
     };
 
@@ -542,6 +553,9 @@ public sealed class ChannelOrderPendingService(
         ChannelOrderPendingKinds.GenericLine => "O estoque do produto real não foi baixado e a nota fica bloqueada até trocar o produto genérico pelo real.",
         ChannelOrderPendingKinds.CancelledInChannel => "O pedido de venda continua aberto até você decidir.",
         ChannelOrderPendingKinds.FeesChangedAfterSettlement or ChannelOrderPendingKinds.CancelledAfterSettlement => "O título contra o canal já foi baixado: o repasse resolve a diferença.",
+        ChannelOrderPendingKinds.InvoiceBlocked => "A nota deste pedido não sai pelo sistema: emita por fora e informe a nota no pedido de venda.",
+        ChannelOrderPendingKinds.InvoiceNotSent => "Sem a nota, o canal pode não liberar a etiqueta: reenvie a nota.",
+        ChannelOrderPendingKinds.InvoiceCancelled => "A nota foi cancelada: confira o pedido no canal. O ERP não retira nada do canal sozinho.",
         _ => "O pedido ficou só no espelho, sem pedido de venda.",
     };
 
@@ -556,6 +570,9 @@ public sealed class ChannelOrderPendingService(
         ChannelOrderPendingKinds.GenericLine => ["adjust_stock", "view_order"],
         ChannelOrderPendingKinds.CancelledInChannel when hasSalesOrder => ["view_order"],
         ChannelOrderPendingKinds.FeesChangedAfterSettlement or ChannelOrderPendingKinds.CancelledAfterSettlement => ["view_order"],
+        ChannelOrderPendingKinds.InvoiceBlocked => ["view_order"],
+        ChannelOrderPendingKinds.InvoiceNotSent => ["resend_invoice", "view_order"],
+        ChannelOrderPendingKinds.InvoiceCancelled => ["done", "view_order"],
         _ => ["retry"],
     };
 
