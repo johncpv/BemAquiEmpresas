@@ -9,7 +9,7 @@ import { buildNavigation, type PermissionModule } from '@/navigation/modules'
 import { NavigationContext, type NavigationValue } from '@/navigation/navigation-context'
 import { renderWithRouter } from '@/test-utils'
 import { ThemeProvider } from '@/theme/ThemeProvider'
-import { originError, STOCK_ORIGIN } from './origin'
+import { needsOriginChoice, originError, STOCK_ORIGIN } from './origin'
 import { PRICE } from './price'
 import { PublishedPriceBlock } from './PublishedPrice'
 import { StockOriginField } from './StockOrigin'
@@ -68,6 +68,12 @@ describe('origem do estoque no canal (MKT-01d)', () => {
     expect(originError('55a01')).not.toBeNull()
     expect(originError('123456789012345678901')).not.toBeNull()
     expect(STOCK_ORIGIN.label('Canal Teste')).toBe('Origem do estoque no Canal Teste')
+  })
+
+  it('a faixa do anúncio só aparece com a recusa por falta da origem', () => {
+    expect(needsOriginChoice([{ rejectCode: 'stock_origin_required' }, { rejectCode: null }])).toBe(true)
+    expect(needsOriginChoice([{ rejectCode: 'stock_origin_not_found' }, { rejectCode: 'listing_paused' }])).toBe(false)
+    expect(needsOriginChoice(undefined)).toBe(false)
   })
 
   it('só aparece com anúncio de estoque por origem, com o nome do canal da conta e a dica', async () => {

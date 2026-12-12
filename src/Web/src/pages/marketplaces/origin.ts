@@ -16,6 +16,11 @@ export const STOCK_ORIGIN = {
 /** Código neutro da recusa de estoque por falta da origem (o mesmo do servidor): só ele mostra a faixa "Escolher a origem do estoque" no anúncio. */
 export const ORIGIN_REQUIRED_CODE = 'stock_origin_required'
 
+/** A faixa "Escolher a origem do estoque" do anúncio: só quando o canal recusou o estoque de alguma variação por falta da origem (revisão B6). */
+export function needsOriginChoice(lines: readonly { rejectCode?: string | null }[] | undefined): boolean {
+  return lines?.some((l) => l.rejectCode === ORIGIN_REQUIRED_CODE) ?? false
+}
+
 /** Origem digitada: vazio (tira a escolha) ou só dígitos, até 20. A forma final é conferida pelo servidor. */
 export function originError(text: string): string | null {
   const t = text.trim()

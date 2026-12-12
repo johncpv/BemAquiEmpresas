@@ -5,7 +5,7 @@ import { ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { PageHeading } from '@/shell/PageHeading'
 import { listingLook } from './listings'
-import { ORIGIN_REQUIRED_CODE, STOCK_ORIGIN } from './origin'
+import { needsOriginChoice, STOCK_ORIGIN } from './origin'
 import { PublishedPriceBlock } from './PublishedPrice'
 import { PublishedStockBlock, StockHistory } from './PublishedStock'
 
@@ -32,7 +32,7 @@ export function ChannelListingPage() {
   const listing = query.data
   const { tone, label, Icon } = listingLook(listing.status)
   const channelName = account.data?.channelName
-  const needsOrigin = stock.data?.some((l) => l.rejectCode === ORIGIN_REQUIRED_CODE) ?? false
+  const needsOrigin = needsOriginChoice(stock.data)
   return (
     <>
       <PageHeading title={listing.title}
