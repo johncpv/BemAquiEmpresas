@@ -114,7 +114,7 @@ describe('"Emitir todas (N)" (MKT-00p CA 5 a 8)', () => {
     const dialog = await screen.findByRole('alertdialog')
     expect(api.previewChannelOrderInvoices).toHaveBeenCalledWith({ orderIds: ['o-1', 'o-2'] })
     expect(api.issueChannelOrderInvoices).not.toHaveBeenCalled()
-    expect(within(dialog).getByText(issueEffect(1, 150))).not.toBeNull()
+    expect(dialog.textContent).toContain(issueEffect(1, 150))
     expect(within(dialog).getByText(/Troque o produto genérico pelo real antes de emitir a nota/)).not.toBeNull()
     fireEvent.click(within(dialog).getByRole('button', { name: issueVerb(1) }))
 

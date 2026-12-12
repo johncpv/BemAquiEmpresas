@@ -41,11 +41,17 @@ internal static class MarketplacesInvoiceEndpoints
             });
         group.MapGet("/stages", async (Guid? accountId, ChannelInvoiceService invoices, CancellationToken ct) => Results.Ok(await invoices.CountsAsync(accountId, ct)))
             .RequirePermission("marketplaces.view").WithName("GetChannelOrderStages").Produces<ChannelOrderStageCounts>();
-        group.MapGet("/by-stage", async (ChannelOrderStage stage, Guid? accountId, int? page, int? pageSize, ChannelInvoiceService invoices, ChannelOrderService orders,
+        group.MapGet("/by-stage", async (string stage, Guid? accountId, int? page, int? pageSize, ChannelInvoiceService invoices, ChannelOrderService orders,
                 CancellationToken ct) =>
             {
+                // A etapa vem pelo nome ("ToInvoice"), como as outras situações das listas; número ou nome desconhecido: 422.
+                if (int.TryParse(stage, out _) || !Enum.TryParse<ChannelOrderStage>(stage, false, out var parsed) || !Enum.IsDefined(parsed))
+                {
+                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["stage"] = ["Etapa desconhecida."] }, statusCode: StatusCodes.Status422UnprocessableEntity);
+                }
+
                 var request = new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize).Normalize();
-                var (rows, total) = await invoices.StagePageAsync(accountId, stage, request, ct);
+                var (rows, total) = await invoices.StagePageAsync(accountId, parsed, request, ct);
                 var items = await orders.ItemsAsync([.. rows.Select(r => (r.Order, (ChannelOrderStage?)r.Stage))], ct);
                 return Results.Ok(new ChannelOrdersPageDto(items, request.Page, request.PageSize, total));
             })
