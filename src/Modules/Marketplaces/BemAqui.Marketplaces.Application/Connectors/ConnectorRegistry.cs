@@ -141,7 +141,16 @@ public sealed class ConnectorResolver(ConnectorRegistry registry, TenantContextH
     /// <summary>De quanto em quanto tempo a conferência dos perdidos roda para o canal (o número é do conector); nulo sem conector.</summary>
     public TimeSpan? MissedNoticeIntervalOf(string channel) => registry.Find(channel)?.Limits?.MissedNoticeInterval;
 
+    /// <summary>MKT-01d: o canal tem anúncio com estoque por origem (a conta ganha o parâmetro "Origem do estoque").</summary>
+    public bool SupportsStockByOrigin(string channel) => registry.Find(channel)?.Capabilities.HasFlag(ConnectorCapabilities.StockByOrigin) == true;
+
+    /// <summary>MKT-01d: o conector do canal confere a forma do parâmetro; sem conector, nada vale.</summary>
+    public bool IsValidSetting(string channel, string key, string value) => registry.Find(channel)?.IsValidSetting(key, value) == true;
+
     /// <summary>Nome do canal para a tela; sem conector registrado, o próprio código.</summary>
+    /// <summary>MKT-00p: o canal recebe o XML da nota (capability <c>InvoiceUpload</c>)? Sem ela, a nota do pedido fica "não precisa".</summary>
+    public bool ReceivesInvoice(string channel) => registry.Find(channel)?.Capabilities.HasFlag(ConnectorCapabilities.InvoiceUpload) == true;
+
     public string NameOf(string channel) => registry.Find(channel)?.DisplayName ?? channel;
 
     /// <summary>Endereços do canal para links (S-11); vazio se o canal não tem conector.</summary>

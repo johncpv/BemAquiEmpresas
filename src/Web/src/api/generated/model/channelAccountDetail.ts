@@ -45,4 +45,8 @@ export interface ChannelAccountDetail {
   otherSystemUpdatesStock?: string | null;
   /** @nullable */
   publishStockEnabledAt?: string | null;
+  stockOriginSupported?: boolean;
+  hasStockByOrigin?: boolean;
+  /** @nullable */
+  stockOriginId?: string | null;
 }

@@ -4,6 +4,7 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { ChannelOrderInvoiceView } from './channelOrderInvoiceView';
 import type { ChannelOrderLineView } from './channelOrderLineView';
 import type { ChannelOrderPendingView } from './channelOrderPendingView';
 import type { ChannelShortageView } from './channelShortageView';
@@ -57,4 +58,5 @@ export interface ChannelOrderDetail {
   buyerDataFiscalKept?: boolean;
   /** @nullable */
   buyerDataPurgeAfter?: string | null;
+  invoice?: null | ChannelOrderInvoiceView;
 }

@@ -106,14 +106,28 @@ public interface IOutgoingInvoices
     /// </summary>
     Task<OutgoingInvoiceSummary?> ForSalesOrderAsync(Guid orderId, bool includeHomologation, CancellationToken cancellationToken = default);
 
-    /// <summary>MKT-00k1 (revisão B5): a nota atual de cada pedido, com a de homologação, em lote. Pedido sem nota fica fora do dicionário.</summary>
-    Task<IReadOnlyDictionary<Guid, OutgoingInvoiceSummary>> ForSalesOrdersAsync(IReadOnlyCollection<Guid> orderIds, CancellationToken cancellationToken = default);
-
     /// <summary>
     /// MKT-00o (revisão M3): a data da nota de produção <b>autorizada e não cancelada</b> mais recente do pedido de venda ou da venda (com ou sem imposto, com o
     /// módulo fiscal ligado ou não); null sem nota. Decide a guarda fiscal do dado do comprador do canal na hora da eliminação.
     /// </summary>
     Task<DateOnly?> AuthorizedIssuedOnAsync(Guid? salesOrderId, Guid? saleId, CancellationToken cancellationToken = default) => Task.FromResult<DateOnly?>(null);
+
+    /// <summary>MKT-00p: a nota atual de vários pedidos de venda de uma vez (a lista de pedidos do canal), por pedido; o mesmo critério do anterior.</summary>
+    async Task<IReadOnlyDictionary<Guid, OutgoingInvoiceSummary>> ForSalesOrdersAsync(IReadOnlyCollection<Guid> orderIds, bool includeHomologation,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(orderIds);
+        var found = new Dictionary<Guid, OutgoingInvoiceSummary>();
+        foreach (var id in orderIds.Distinct())
+        {
+            if (await ForSalesOrderAsync(id, includeHomologation, cancellationToken) is { } summary)
+            {
+                found[id] = summary;
+            }
+        }
+
+        return found;
+    }
 }
 
 /// <summary>

@@ -111,20 +111,25 @@ public sealed class OutgoingInvoicesContract(IFiscalDb db) : IOutgoingInvoices
         return Summary(invoice, window is { } hours ? FiscalEventRules.Deadline(invoice.AuthorizedAt, hours) : null);
     }
 
-    /// <summary>MKT-00k1, revisão B5: a nota atual de cada pedido (como a de cima, com homologação), numa consulta só. Pedido sem nota fica fora do dicionário.</summary>
-    public async Task<IReadOnlyDictionary<Guid, OutgoingInvoiceSummary>> ForSalesOrdersAsync(IReadOnlyCollection<Guid> orderIds, CancellationToken cancellationToken = default)
+    /// <summary>MKT-00p: a nota atual de cada pedido numa consulta só (a lista de pedidos do canal). MKT-00k1 (revisão B5): com o prazo de cancelamento da autorizada, como a de um pedido só.</summary>
+    public async Task<IReadOnlyDictionary<Guid, OutgoingInvoiceSummary>> ForSalesOrdersAsync(IReadOnlyCollection<Guid> orderIds, bool includeHomologation,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(orderIds);
-        if (orderIds.Count == 0)
+        var ids = orderIds.Distinct().ToList();
+        if (ids.Count == 0)
         {
             return new Dictionary<Guid, OutgoingInvoiceSummary>();
         }
 
-        var ids = orderIds.Distinct().ToList();
-        var invoices = await db.OutgoingInvoices.AsNoTracking().Where(i => i.SalesOrderId != null && ids.Contains(i.SalesOrderId.Value) && i.DiscardedAt == null)
-            .ToListAsync(cancellationToken);
-        var latest = invoices.GroupBy(i => i.SalesOrderId!.Value)
-            .Select(g => g.OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id).First()).ToList();
+        var query = db.OutgoingInvoices.AsNoTracking().Where(i => i.SalesOrderId != null && ids.Contains(i.SalesOrderId.Value) && i.DiscardedAt == null);
+        if (!includeHomologation)
+        {
+            query = query.Where(i => i.Environment == FiscalEnvironment.Production && i.Status != OutgoingInvoiceStatus.Draft);
+        }
+
+        var rows = await query.ToListAsync(cancellationToken);
+        var latest = rows.GroupBy(i => i.SalesOrderId!.Value).Select(g => g.OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id).First()).ToList();
         int? window = latest.Any(i => i.Status == OutgoingInvoiceStatus.Authorized && !i.IssuedOutside)
             ? await db.FiscalSettings.AsNoTracking().Select(s => (int?)s.CancellationWindowHours).FirstOrDefaultAsync(cancellationToken) ?? 24
             : null;

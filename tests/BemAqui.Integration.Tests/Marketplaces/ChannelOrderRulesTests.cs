@@ -158,7 +158,7 @@ public class ChannelOrderRulesTests
             ChannelOrderPendingKinds.PartialCancellation, ChannelOrderPendingKinds.CancelOrReturnInvoice]);
         ChannelOrderPendingKinds.ClosedBySalesCancel.Should().NotContain(ChannelOrderPendingKinds.CancelInChannel, "MKT-00k1 CA 12: cancelar no ERP abre a tarefa, não a fecha");
         ChannelOrderPendingKinds.MirrorOnly.Should().Contain(ChannelOrderPendingKinds.MixedFulfillment);
-        ChannelOrderPendingKinds.ChannelExit.Should().BeEquivalentTo([ChannelOrderPendingKinds.SoldWithoutStock, ChannelOrderPendingKinds.CancelInChannel]);
+        ChannelOrderPendingKinds.ChannelExit.Should().BeEquivalentTo([ChannelOrderPendingKinds.SoldWithoutStock, ChannelOrderPendingKinds.CancelInChannel, ChannelOrderPendingKinds.InvoiceCancelled]);
         ChannelOrderPendingKinds.MirrorOnly.Should().NotContain([ChannelOrderPendingKinds.SoldWithoutStock, ChannelOrderPendingKinds.BuyerDataMissing]);
     }
 

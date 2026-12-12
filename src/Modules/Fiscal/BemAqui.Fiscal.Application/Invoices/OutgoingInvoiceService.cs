@@ -29,7 +29,8 @@ public sealed partial class OutgoingInvoiceService(
     OutgoingInvoiceCalculator calculator, OutgoingNfePayloads payloads, NfeSubmissionService submissions, FiscalEmitterAccess access, OutgoingInvoiceEffects effects,
     AttachmentService attachments, IFileStorage storage, IPdfRenderer renderer, IPermissionChecker permissions, ICurrentUser currentUser, IUserDirectory users,
     IBusinessCalendar calendar, BemAqui.BuildingBlocks.Notifications.INotificationService notifications, TimeProvider clock,
-    BemAqui.Sales.Contracts.ISalesOrderLookup orders, BemAqui.Sales.Contracts.ISaleLookup sales)
+    BemAqui.Sales.Contracts.ISalesOrderLookup orders, BemAqui.Sales.Contracts.ISaleLookup sales,
+    IEnumerable<BemAqui.Fiscal.Contracts.ISaleIntermediaries> intermediaries)
 {
     public const string ShipmentLink = "/app/producao/expedicao/";
     public const string PartyLink = "/app/cadastros/terceiros/";

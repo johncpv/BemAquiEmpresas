@@ -353,7 +353,7 @@ public sealed class ChannelIncidentService(
             ? pendingList.Where(p => p.Kind == ChannelOrderPendingKinds.CancelOrReturnInvoice).Select(p => orders[p.ChannelOrderId].SalesOrderId)
                 .OfType<Guid>().Distinct().ToList()
             : [];
-        var invoiceBySales = invoiceOrders.Count > 0 ? await invoices.ForSalesOrdersAsync(invoiceOrders, cancellationToken) : new Dictionary<Guid, OutgoingInvoiceSummary>();
+        var invoiceBySales = invoiceOrders.Count > 0 ? await invoices.ForSalesOrdersAsync(invoiceOrders, includeHomologation: true, cancellationToken) : new Dictionary<Guid, OutgoingInvoiceSummary>();
         // Revisão A1: no pedido com "Confirmar cancelamento", a devolução entra pelo estorno; o aviso de ajuste de estoque faria a entrada em dobro.
         var returnOrders = incidentList.Where(i => i.TaskKind == ChannelIncidentTask.ReceiveReturn).Select(i => i.ChannelOrderId).Distinct().ToList();
         HashSet<Guid> byReversal = returnOrders.Count == 0

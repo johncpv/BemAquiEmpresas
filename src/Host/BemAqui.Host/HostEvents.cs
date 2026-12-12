@@ -153,6 +153,9 @@ public static class HostEvents
             // se o canal ainda mostra o pedido ativo, abre "Cancelar no canal".
             .AddHandler<BemAqui.Fiscal.Contracts.InvoiceCancelled, BemAqui.Marketplaces.Application.Orders.ChannelOrderInvoiceCancelledConsumer>()
             .AddHandler<BemAqui.Sales.Contracts.OrderCancelled, BemAqui.Marketplaces.Application.Orders.ChannelOrderCancelledConsumer>()
+            // MKT-00p CA 13 e 16: a nota autorizada do pedido do canal entra na fila de entrega ao canal; a cancelada depois de entregue abre o alerta.
+            .AddHandler<BemAqui.Sales.Contracts.OrderInvoiced, BemAqui.Marketplaces.Application.Orders.ChannelInvoiceConsumer>()
+            .AddHandler<BemAqui.Fiscal.Contracts.InvoiceCancelled, BemAqui.Marketplaces.Application.Orders.ChannelInvoiceConsumer>()
             // ENG-02 CA 8 e 13 e EST-02 CA 1 e 2: BOM liberada e revisada; o Inventory reconcilia as reservas a partir do IBoms (ADR 0023 §6).
             .AddHandler<BemAqui.Engineering.Contracts.BomReleased, BemAqui.Inventory.Application.ReservationConsumers>()
             .AddHandler<BemAqui.Engineering.Contracts.BomRevised, BemAqui.Inventory.Application.ReservationConsumers>()

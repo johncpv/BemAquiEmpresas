@@ -30,6 +30,13 @@ public sealed class MarketplaceNoticeInboxEntry : Entity
     public const int TopicMax = 32;
     public const int ResourceIdMax = 64;
     public const int ReasonMax = 40;
+    public const int MissedKeyMax = 40;
+
+    /// <summary>Único parcial <c>(channel, missed_key) WHERE missed_key IS NOT NULL</c>: o mesmo aviso perdido, visto em duas conferências, vira uma linha só (MKT-01b2).</summary>
+    public const string MissedIndex = "ux_marketplace_notice_inbox_missed";
+
+    /// <summary>Procura do mesmo recurso em qualquer situação (MKT-01b2): o aviso perdido que a rota já trouxe depois de enviado não entra de novo.</summary>
+    public const string ResourceIndex = "ix_marketplace_notice_inbox_resource";
 
     public required string Channel { get; init; }
 
@@ -56,4 +63,10 @@ public sealed class MarketplaceNoticeInboxEntry : Entity
 
     /// <summary>Código do motivo do descarte (lista fixa), sem vendedor nem corpo.</summary>
     public string? Reason { get; set; }
+
+    /// <summary>
+    /// Impressão digital do aviso recuperado pela conferência dos perdidos do aplicativo (MKT-01b2); nulo no aviso que chegou pela rota. Separa "recuperado" de
+    /// "recebido" na entrega e junta o mesmo aviso visto em duas conferências.
+    /// </summary>
+    public string? MissedKey { get; init; }
 }
