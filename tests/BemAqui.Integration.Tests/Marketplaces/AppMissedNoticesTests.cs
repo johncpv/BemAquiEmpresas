@@ -184,7 +184,7 @@ public class AppMissedNoticesTests(TenancyFixture tenancy) : IClassFixture<Tenan
 
         run.Outcome.Should().Be(MissedNoticeRunResult.Done);
         run.Queued.Should().Be(4, "três avisos de vendedores conhecidos e um de vendedor desconhecido vão à caixa de entrada");
-        run.Ignored.Should().Be(3);
+        run.Ignored.Should().Be(2, "outro aplicativo e fora da janela; o recurso fora do formato o conector já deixa de fora da página");
         (CallsTo("/oauth/token") - tokenCalls).Should().Be(1, "um acesso do dono do aplicativo por conferência");
         (CallsTo("/missed_feeds") - listCalls).Should().Be(MercadoLivreNotices.MissedTopics.Count, "uma leitura por tópico para o aplicativo inteiro, não por conta nem por empresa");
         Fake.Calls.Where(c => c.Uri.AbsolutePath == "/missed_feeds").Should().OnlyContain(c => c.Authorization!.StartsWith("Bearer " + FakeMercadoLivre.OwnerPrefix, StringComparison.Ordinal));

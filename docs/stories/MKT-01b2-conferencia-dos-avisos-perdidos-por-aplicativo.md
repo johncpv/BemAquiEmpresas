@@ -43,7 +43,8 @@ Como **dono de uma empresa que vende no canal**, quero **que os avisos que o can
 
 ## O que muda
 - **Conector:** `RequestAppAccessAsync` (acesso do dono do aplicativo; no canal, `client_credentials`, **a confirmar na MKT-000b**).
-- **Serviço de tokens:** `ChannelAppOwnerAccess`, no mesmo arquivo, que decifra o segredo do aplicativo e devolve só o autenticador.
+- **Serviço de tokens:** `ChannelAppOwnerAccess`, no mesmo arquivo, que decifra o segredo do aplicativo e devolve o aplicativo com o autenticador da credencial; a conferência pede o acesso ao conector e o guarda só em memória.
+- **Arquitetura:** `AppMissedNotices.cs` entra na lista de quem chama o conector direto (a conferência é do aplicativo, não passa pela fila de contas).
 - **Plataforma:** `IMarketplaceDirectory` com a reserva, o fechamento e a falha da conferência e o `EnqueueMissedNoticeAsync`; a entrega usa o prefixo `missed:` para o aviso recuperado.
 - **Jobs:** `AppMissedNoticesJob` (plataforma, a cada 10 minutos) no lugar do recorrente por tenant (mesmo id do Hangfire). Sai o executor por conta; o tipo `notices.missed` fica só para concluir pedido que tenha sobrado.
 - **Saúde:** os "recuperados" de "Números do dia" seguem contando; a causa por conta `webhook_gap` deixa de nascer (a conferência não é mais da conta).

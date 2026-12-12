@@ -144,7 +144,8 @@ internal static partial class MarketplacesRules
             return false;
         }
 
-        return path.Contains("/Connectors/", StringComparison.Ordinal) || name is "SyncRunner.cs" or "QueueContracts.cs" or "MarketplacesInfrastructure.cs"
+        // AppMissedNotices.cs (MKT-01b2): a conferência dos avisos perdidos é do aplicativo, não de conta, e por isso não passa pela fila de contas.
+        return path.Contains("/Connectors/", StringComparison.Ordinal) || name is "SyncRunner.cs" or "QueueContracts.cs" or "MarketplacesInfrastructure.cs" or "AppMissedNotices.cs"
             || name.EndsWith("Executor.cs", StringComparison.Ordinal) || name.Contains("Authorization", StringComparison.Ordinal) || path.Contains("/Authorization/", StringComparison.Ordinal);
     }
 

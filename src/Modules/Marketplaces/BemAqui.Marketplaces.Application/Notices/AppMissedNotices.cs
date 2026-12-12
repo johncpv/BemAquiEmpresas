@@ -89,14 +89,20 @@ public sealed partial class AppMissedNoticesConference(
     {
         var channel = connector.Channel;
         var limits = connector.Limits;
-        var auth = await access.AuthenticateAsync(app, connector, cancellationToken);
-        if (!auth.IsSuccess)
+        if (await access.AppAsync(app, cancellationToken) is not { } channelApp)
         {
-            return await FailAsync(channel, auth.Error!, false, cancellationToken);
+            return await FailAsync(channel, ConnectorError.Rejected(ChannelAppOwnerAccess.SecretMissingCode, "O segredo do aplicativo não está configurado."), false, cancellationToken);
         }
 
-        // A conferência não é de conta nenhuma: a chamada leva só o acesso do dono do aplicativo e os limites do canal.
-        var call = new ChannelCall(new ChannelAccountRef(Guid.Empty, string.Empty), auth.Value, limits);
+        var maxAccess = app.MaxAccessLifetimeSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : limits.MaxAccessLifetime;
+        var tokens = ConnectorGuard.CheckTokens(await connector.RequestAppAccessAsync(channelApp, cancellationToken), maxAccess, limits.MaxRefreshLifetime, requireRefresh: false);
+        if (!tokens.IsSuccess)
+        {
+            return await FailAsync(channel, tokens.Error!, false, cancellationToken);
+        }
+
+        // A conferência não é de conta nenhuma: a chamada leva só o acesso do dono do aplicativo (em memória) e os limites do canal.
+        var call = new ChannelCall(new ChannelAccountRef(Guid.Empty, string.Empty), ChannelTokenStore.ForFreshTokens(tokens.Value), limits);
         var cursor = claim.Cursor;
         var result = new MissedNoticeRunResult(channel, MissedNoticeRunResult.Done);
         var maxPages = Math.Max(1, limits.MissedNoticeMaxPages);
