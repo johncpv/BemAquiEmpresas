@@ -2,14 +2,15 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { approveChannelHeldStock, discardChannelHeldStock, getListChannelHeldStockQueryKey, useGetChannelStockSendSummary, useListChannelHeldStock } from '@/api/generated/bemaqui'
-import type { HeldStockDto } from '@/api/generated/model'
+import type { HeldDecisionItem, HeldStockDto } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { notifySuccess } from '@/components/ui/messages'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { Dica } from '@/help/Dica'
 import { PageHeading } from '@/shell/PageHeading'
-import { latencyPhrase, SEND, SEND_DICAS, signedDifference } from './stock'
+import { HeldPricesSection } from './PublishedPrice'
+import { heldItem, latencyPhrase, SEND, SEND_DICAS, signedDifference } from './stock'
 
 const primary = 'inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60'
 const secondary = 'inline-flex min-h-11 items-center justify-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-60'
@@ -27,23 +28,23 @@ export function ChannelHeldPage() {
   const [error, setError] = useState<string>()
   const [next, setNext] = useState<string>()
   const [busy, setBusy] = useState(false)
-  const heading = <PageHeading title={SEND.heldTitle} description="Envios de estoque que esperam alguém conferir antes de ir ao canal." />
+  const heading = <PageHeading title={SEND.heldTitle} description="Envios de estoque e de preço que esperam alguém conferir antes de ir ao canal." />
   if (query.isPending) return <>{heading}<div className="space-y-2" aria-busy="true"><Skeleton className="h-20" /><Skeleton className="h-20" /></div></>
   if (query.isError || !query.data) return <>{heading}<ErrorState title={SEND.heldError} message="Confira a conexão e tente de novo." onRetry={() => void query.refetch()} /></>
   const { items, canApprove, total, latestHeldAt } = query.data
   const refresh = () => client.invalidateQueries({ queryKey: getListChannelHeldStockQueryKey() })
-  const approve = async (accountId: string, linkIds: string[] | null) => {
+  const approve = async (accountId: string, chosen: HeldDecisionItem[] | null) => {
     setBusy(true)
     setError(undefined)
     try {
-      const done = await approveChannelHeldStock(accountId, linkIds ? { linkIds, all: false } : { linkIds: null, all: true, heldUntil: latestHeldAt ?? null })
+      const done = await approveChannelHeldStock(accountId, chosen ? { items: chosen, all: false } : { items: null, all: true, heldUntil: latestHeldAt ?? null })
       notifySuccess(SEND.approved(done.count))
       setSelected(new Set())
       setNext(accountId)
       await refresh()
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Não foi possível aprovar. Tente de novo.')
-      // Retenção nova desde a lista aberta (409 held_changed, revisão B6): a lista recarrega para a pessoa conferir de novo.
+      // Retenção nova ou valor mudado desde a lista aberta (409 held_changed): a lista recarrega para a pessoa conferir de novo.
       if (e instanceof ApiError && e.status === 409) await refresh()
     } finally {
       setBusy(false)
@@ -66,7 +67,7 @@ export function ChannelHeldPage() {
         <div className="space-y-6">
           {!canApprove ? <p className="text-sm text-muted-foreground">{SEND.heldWaiting}.</p> : null}
           {[...byAccount.entries()].map(([accountId, rows]) => {
-            const picked = rows.filter((r) => selected.has(r.linkId)).map((r) => r.linkId)
+            const picked = rows.filter((r) => selected.has(r.linkId)).map((r) => heldItem(r))
             return (
               <section key={accountId} aria-label={rows[0]?.accountName} className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -82,8 +83,9 @@ export function ChannelHeldPage() {
                   {rows.map((row) => (
                     <HeldRow key={row.linkId} row={row} canApprove={canApprove} busy={busy} checked={selected.has(row.linkId)}
                       onCheck={(on) => setSelected((s) => { const copy = new Set(s); if (on) copy.add(row.linkId); else copy.delete(row.linkId); return copy })}
-                      onApprove={() => void approve(accountId, [row.linkId])}
-                      onDiscarded={() => void refresh()} />
+                      onApprove={() => void approve(accountId, [heldItem(row)])}
+                      onDiscarded={() => void refresh()}
+                      onError={(message) => { setError(message); void refresh() }} />
                   ))}
                 </ul>
               </section>
@@ -91,12 +93,14 @@ export function ChannelHeldPage() {
           })}
         </div>
       )}
+      <div className="mt-8"><HeldPricesSection /></div>
     </>
   )
 }
 
-function HeldRow({ row, canApprove, busy, checked, onCheck, onApprove, onDiscarded }: {
+function HeldRow({ row, canApprove, busy, checked, onCheck, onApprove, onDiscarded, onError }: {
   row: HeldStockDto; canApprove: boolean; busy: boolean; checked: boolean; onCheck: (on: boolean) => void; onApprove: () => void; onDiscarded: () => void
+  onError: (message: string) => void
 }) {
   const title = row.variation ? `${row.title} · ${row.variation}` : row.title
   return (
@@ -116,7 +120,15 @@ function HeldRow({ row, canApprove, busy, checked, onCheck, onApprove, onDiscard
           <button type="button" className={primary} disabled={busy} onClick={onApprove}>{SEND.approve}</button>
           <ConfirmDialog verb={SEND.discard} done={SEND.discarded} title="Descartar o envio retido" description={SEND.discardConfirm}
             trigger={<button type="button" className={secondary} disabled={busy}>{SEND.discard}</button>}
-            onConfirm={async () => { await discardChannelHeldStock(row.accountId, { linkIds: [row.linkId], all: false }); onDiscarded() }} />
+            onConfirm={async () => {
+              try {
+                await discardChannelHeldStock(row.accountId, { items: [heldItem(row)], all: false })
+                onDiscarded()
+              } catch (e) {
+                if (e instanceof ApiError && e.status === 409) onError(e.message)
+                else throw e
+              }
+            }} />
         </>
       ) : <p className="text-xs text-muted-foreground md:col-span-2">{SEND.heldWaiting}</p>}
     </li>

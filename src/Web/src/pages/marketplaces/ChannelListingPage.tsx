@@ -5,6 +5,7 @@ import { ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { PageHeading } from '@/shell/PageHeading'
 import { listingLook } from './listings'
+import { PublishedPriceBlock } from './PublishedPrice'
 import { PublishedStockBlock, StockHistory } from './PublishedStock'
 
 /**
@@ -37,6 +38,7 @@ export function ChannelListingPage() {
         actions={<Link to="/app/canais/anuncios" search={{ conta } as never} className="inline-flex min-h-11 items-center text-sm font-semibold text-primary">Voltar aos anúncios</Link>} />
       <div className="space-y-6">
         <PublishedStockBlock accountId={conta} listingId={listing.id} />
+        <PublishedPriceBlock accountId={conta} listingId={listing.id} />
         <StockHistory accountId={conta} listingId={listing.id} />
       </div>
     </>

@@ -36,6 +36,22 @@ internal sealed class StockScript
     public Func<string, ConnectorError?>? SetFail { get; set; }
 
     public int SetCalls;
+
+    /// <summary>MKT-00h: os preços gravados, em ordem: (anúncio, preço).</summary>
+    public ConcurrentQueue<(string Listing, decimal Price)> PriceWrites { get; } = new();
+
+    public Func<string, ConnectorError?>? PriceFail { get; set; }
+
+    public int PriceCalls;
+}
+
+/// <summary>O mínimo de teste por item (MKT-00h): sem entrada, o item não tem mínimo.</summary>
+internal sealed class TestMinimumPrices : BemAqui.Pricing.Contracts.IMinimumPrices
+{
+    public static ConcurrentDictionary<Guid, decimal> Minimums { get; } = new();
+
+    public Task<IReadOnlyDictionary<Guid, decimal>> ForItemsAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, decimal>>(itemIds.Where(Minimums.ContainsKey).Distinct().ToDictionary(i => i, i => Minimums[i]));
 }
 
 /// <summary>Conector falso do estoque: lê a quantidade montada, grava no roteiro e lista pedidos vazios. Nenhum canal real, nenhuma credencial.</summary>
@@ -105,6 +121,20 @@ internal sealed class StockTestConnector(string channel) : IMarketplaceConnector
         return Task.FromResult(ConnectorResult<ChannelStockWrite>.Ok(new ChannelStockWrite(quantity)));
     }
 
+    public Task<ConnectorResult<ChannelPriceWrite>> SetPriceAsync(ChannelCall call, string listingId, string? variationId, decimal price, CancellationToken cancellationToken = default)
+    {
+        var script = Script(call);
+        script.Calls.Enqueue("price:" + listingId);
+        Interlocked.Increment(ref script.PriceCalls);
+        if (script.PriceFail?.Invoke(listingId) is { } error)
+        {
+            return Task.FromResult(ConnectorResult<ChannelPriceWrite>.Fail(error));
+        }
+
+        script.PriceWrites.Enqueue((listingId, price));
+        return Task.FromResult(ConnectorResult<ChannelPriceWrite>.Ok(new ChannelPriceWrite(price)));
+    }
+
     private static StockScript Script(ChannelCall call) => Scripts.GetOrAdd(call.Account.SellerId, _ => new StockScript());
 }
 
@@ -132,6 +162,7 @@ internal sealed class StockSendHarness(TenancyFixture tenancy)
         s.AddSingleton<IMarketplaceConnector>(new StockTestConnector(Channel));
         s.AddSingleton<TimeProvider>(Clock);
         s.AddScoped<IChannelTokens, QueueTokens>();
+        s.AddScoped<BemAqui.Pricing.Contracts.IMinimumPrices, TestMinimumPrices>();
         s.AddSingleton<IChannelQueueDispatcher>(tenancy.State<QueueHarness.QueueDispatcherHolder>().Dispatcher);
         s.Configure<ChannelQueueOptions>(o => { o.BatchSize = 50; o.MaxRunSeconds = 20; o.MaxAttempts = 3; });
     }));
@@ -330,6 +361,14 @@ internal sealed class StockSendHarness(TenancyFixture tenancy)
 
     public Task<List<HealthEvent>> HealthAsync(Tenant tenant, Guid accountId) =>
         WithDbAsync(tenant, db => db.HealthEvents.AsNoTracking().Where(h => h.AccountId == accountId).ToListAsync());
+
+    /// <summary>O corpo de "Aprovar"/"Descartar" com o alvo de estoque gravado de cada vínculo (revisão A1 da MKT-00h: a decisão leva o valor visto).</summary>
+    public async Task<object> StockHeldAsync(Tenant tenant, params Guid[] links) =>
+        new { items = await WithDbAsync(tenant, db => db.PublishedStates.AsNoTracking().Where(s => links.Contains(s.LinkId)).Select(s => new { linkId = s.LinkId, target = s.StockTarget }).ToListAsync()) };
+
+    /// <summary>O corpo de "Aprovar"/"Descartar" preço com o alvo de preço gravado de cada vínculo.</summary>
+    public async Task<object> PriceHeldAsync(Tenant tenant, params Guid[] links) =>
+        new { items = await WithDbAsync(tenant, db => db.PublishedStates.AsNoTracking().Where(s => links.Contains(s.LinkId)).Select(s => new { linkId = s.LinkId, target = s.PriceTarget }).ToListAsync()) };
 
     public Task<HttpClient> OwnerAsync(Tenant tenant) => ClientAsync(tenant, null);
 

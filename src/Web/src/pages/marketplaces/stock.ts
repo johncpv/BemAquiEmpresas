@@ -1,5 +1,6 @@
 import { CircleAlert, CircleCheck, CircleOff, CircleX, Clock, Eye, Hourglass, PauseCircle, type LucideIcon } from 'lucide-react'
 import type { StatusTone } from '@/components/ui/status-chip'
+import type { HeldDecisionItem } from '@/api/generated/model'
 
 /**
  * Textos do estoque publicado (MKT-00g1). Diz-se **Estoque publicado**, **Reserva de segurança**, **Conta do canal**, **Anúncio** e **Vínculo**; as chaves são
@@ -17,7 +18,6 @@ export const STOCK = {
   nextAfterTurnOn: 'Ver o envio',
   publishStock: 'Enviar estoque',
   publishPrice: 'Enviar preço',
-  priceLater: 'Chega com o preço publicado',
   safety: 'Reserva de segurança',
   published: 'Estoque publicado',
   location: 'Local de estoque',
@@ -47,7 +47,7 @@ export const STOCK_DICAS = {
   reserva: 'A folga que nunca é publicada, em unidades. Com reserva 2, um produto com 10 disponíveis aparece com 8 no canal. A reserva por produto vence a da conta.',
   importar: 'Ligada, cada pedido pago no canal vira um pedido de venda aqui e segura o estoque. "Enviar estoque" só liga com ela ligada.',
   enviarEstoque: 'Ligada, o sistema passa a mandar ao canal o estoque publicado de cada anúncio vinculado. Antes de ligar, a prévia mostra anúncio por anúncio o que muda.',
-  enviarPreco: 'Ligada, o preço do anúncio passa a vir da tabela de preço da conta. Chega numa próxima etapa.',
+  enviarPreco: 'Ligada, o preço do anúncio passa a vir da tabela de preço da conta, nunca abaixo do mínimo. Antes de ligar, a prévia mostra o que muda.',
 } as const
 
 /** Respostas da pergunta do outro sistema (CA 15). */
@@ -264,3 +264,6 @@ export function parseLimit(text: string, ceiling: number, unit: string): number 
   if (v < 1 || v > ceiling) return `Use de 1 a ${ceiling} ${unit}. O limite não pode ser desligado.`
   return v
 }
+
+/** O retido como a pessoa o viu: o vínculo e o alvo mostrado (MKT-00h, revisão A1). Se o alvo mudou desde a lista, o servidor responde 409 `held_changed`. */
+export const heldItem = (row: { linkId: string; target: number | null }): HeldDecisionItem => ({ linkId: row.linkId, target: row.target })

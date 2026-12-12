@@ -6,6 +6,7 @@
  */
 import type { ListingAttributeDto } from './listingAttributeDto';
 import type { ListingLinkDto } from './listingLinkDto';
+import type { PublishedPriceChipDto } from './publishedPriceChipDto';
 import type { PublishedStockLineDto } from './publishedStockLineDto';
 
 export interface ListingVariationDto {
@@ -23,4 +24,5 @@ export interface ListingVariationDto {
   removed: boolean;
   link: null | ListingLinkDto;
   stock?: null | PublishedStockLineDto;
+  price?: null | PublishedPriceChipDto;
 }

@@ -203,6 +203,6 @@ internal static class ChannelOrderAccounts
     public static Task<ChannelOrderAccount?> LoadAsync(IMarketplacesDb db, Guid accountId, CancellationToken cancellationToken) =>
         db.ChannelAccounts.AsNoTracking()
             .Where(a => a.Id == accountId && a.Status == ChannelAccountStatus.Connected)
-            .Select(a => new ChannelOrderAccount(a.Id, a.Channel, a.SellerId, a.ImportOrdersEnabled, a.ImportOrdersEnabledAt, a.StoreId, a.StockLocationId))
+            .Select(a => new ChannelOrderAccount(a.Id, a.Channel, a.SellerId, a.ImportOrdersEnabled, a.ImportOrdersEnabledAt, a.StoreId, a.StockLocationId, a.PriceListId))
             .FirstOrDefaultAsync(cancellationToken);
 }
