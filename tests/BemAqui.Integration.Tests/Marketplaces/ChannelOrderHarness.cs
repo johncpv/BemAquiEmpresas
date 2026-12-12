@@ -47,6 +47,11 @@ internal sealed class OrderScript
     public ConcurrentQueue<(string OrderId, string AccessKey, int Length)> InvoicesSent { get; } = new();
 
     public Func<string, ConnectorResult<ChannelInvoiceReceipt>?>? InvoiceResponse { get; set; }
+
+    /// <summary>MKT-00m1: o relatório de repasses de cada dia (sem a chave, o canal devolve um relatório vazio) e quantas leituras houve.</summary>
+    public ConcurrentDictionary<DateOnly, PayoutReportRaw> Payouts { get; } = new();
+
+    public int PayoutCalls;
 }
 
 /// <summary>Conector de teste dos pedidos: só lê o que o roteiro do vendedor manda; nunca cancela, fatura nem muda nada.</summary>
@@ -62,7 +67,7 @@ internal sealed class OrderTestConnector(string channel) : IMarketplaceConnector
 
     /// <summary>MKT-00p: só o canal principal recebe a nota (<c>InvoiceUpload</c>); o segundo fica "não precisa".</summary>
     public ConnectorCapabilities Capabilities => Channel == ChannelOrderHarness.Channel
-        ? ConnectorCapabilities.Variations | ConnectorCapabilities.InvoiceUpload
+        ? ConnectorCapabilities.Variations | ConnectorCapabilities.InvoiceUpload | ConnectorCapabilities.PayoutReport
         : ConnectorCapabilities.Variations;
 
     public ConnectorLimits Limits { get; } = new(1000, null, TimeSpan.FromHours(6), TimeSpan.FromSeconds(5), TimeSpan.FromDays(2), 50, "teste: valores montados");
@@ -134,6 +139,33 @@ internal sealed class OrderTestConnector(string channel) : IMarketplaceConnector
         var script = Scripts.GetOrAdd(call.Account.SellerId, _ => new OrderScript());
         Interlocked.Increment(ref script.ListCalls);
         return ConnectorResult<ChannelOrderPage>.Ok(new ChannelOrderPage([.. script.ListIds], null));
+    }
+
+    public async Task<ConnectorResult<PayoutReportRaw>> GetPayoutReportAsync(ChannelCall call, DateOnly from, DateOnly to, CancellationToken cancellationToken = default)
+    {
+        await call.Authenticator.ApplyAsync(new HttpRequestMessage(), cancellationToken);
+        var script = Scripts.GetOrAdd(call.Account.SellerId, _ => new OrderScript());
+        Interlocked.Increment(ref script.PayoutCalls);
+        return ConnectorResult<PayoutReportRaw>.Ok(script.Payouts.TryGetValue(from, out var report) ? report : new PayoutReportRaw(call.Account.SellerId, "BRL", from, to, []));
+    }
+
+    /// <summary>
+    /// Layout de teste do relatório (texto): <c>#repasses;vendedor;moeda;de;até</c> e uma linha por liberação <c>ref;tipo;tarifa;pedido;bruto;tarifa;líquido;data</c>.
+    /// Outro começo é layout desconhecido (nulo); número ou data inválida derruba a leitura (o leitor do núcleo trata como ilegível).
+    /// </summary>
+    public PayoutReportRaw? ParsePayoutFile(ReadOnlyMemory<byte> content)
+    {
+        var lines = System.Text.Encoding.UTF8.GetString(content.Span).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (lines.Length == 0 || !lines[0].StartsWith("#repasses;", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var head = lines[0].Split(';');
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        var rows = lines.Skip(1).Select(l => l.Split(';')).Select(c => new PayoutLineRaw(c[0], c[1], c[2].Length == 0 ? null : c[2], c[3].Length == 0 ? null : c[3],
+            decimal.Parse(c[4], inv), decimal.Parse(c[5], inv), decimal.Parse(c[6], inv), DateOnly.Parse(c[7], inv))).ToList();
+        return new PayoutReportRaw(head[1], head[2], DateOnly.Parse(head[3], inv), DateOnly.Parse(head[4], inv), rows);
     }
 }
 

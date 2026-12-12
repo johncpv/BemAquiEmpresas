@@ -26,3 +26,9 @@ public sealed record ChannelOrderImported(Guid ChannelOrderId, Guid AccountId, s
 /// <c>SoldWithoutStock</c>, <c>SoldBelowMinimum</c>, <c>BuyerDataMissing</c>, <c>CartChanged</c>…). Só ids e códigos, nunca dado do comprador.
 /// </summary>
 public sealed record ChannelOrderNeedsAction(Guid ChannelOrderId, Guid? SalesOrderId, string Kind) : IIntegrationEvent;
+
+/// <summary>
+/// Repasse do canal importado (MKT-00m1 CA 11, U-6): as liberações foram casadas e o resultado dos pedidos passou a "Realizado". Só ids e o líquido do repasse; nada
+/// do comprador nem do relatório. Nenhum título foi baixado e nenhuma despesa lançada (MKT-00m2). Sem consumidor por ora.
+/// </summary>
+public sealed record ChannelPayoutImported(Guid ImportId, Guid AccountId, decimal Net) : IIntegrationEvent;
