@@ -111,9 +111,23 @@ public sealed partial class SalesOrderTests
     private async Task<SalesInvoicePreview> PreviewTypedAsync(IReadOnlyList<Guid> orders)
     {
         var first = await InvoicingAsync(i => i.PreviewAsync(orders));
-        var drafts = first.Items.Where(i => i.InvoiceId is not null).Select(i => i.InvoiceId!.Value).ToList();
-        await fixture.QueryAsync(db => db.OutgoingInvoiceItems.Where(i => drafts.Contains(i.InvoiceId) && i.IpiRate == null)
-            .ExecuteUpdateAsync(u => u.SetProperty(i => i.IpiRate, (decimal?)0m)));
+        foreach (var id in first.Items.Where(i => i.InvoiceId is not null).Select(i => i.InvoiceId!.Value).Distinct())
+        {
+            await using var scope = await fixture.ScopeAsync();
+            var db = scope.ServiceProvider.GetRequiredService<IFiscalDb>();
+            var invoice = await db.OutgoingInvoices.AsNoTracking().SingleAsync(i => i.Id == id);
+            if (invoice.Status != OutgoingInvoiceStatus.Draft)
+            {
+                continue;
+            }
+
+            var lines = await db.OutgoingInvoiceItems.AsNoTracking().Where(i => i.InvoiceId == id).OrderBy(i => i.Sequence).ToListAsync();
+            var inputs = lines.Select(l => new OutgoingInvoiceItemInput(l.Id, l.Quantity, l.UnitPrice, l.Discount, l.Description, l.AdditionalInfo, l.ChosenRuleId, l.IpiRate ?? 0m)).ToList();
+            var saved = await scope.ServiceProvider.GetRequiredService<OutgoingInvoiceService>().UpdateAsync(id, new UpdateOutgoingInvoiceRequest(
+                inputs, invoice.Freight, invoice.OtherExpenses, invoice.AdditionalInformation, invoice.SendToCustomer, invoice.EmailCc, invoice.Version, invoice.FreightMode));
+            saved.IsSuccess.Should().BeTrue(saved.Error?.Message);
+        }
+
         return await InvoicingAsync(i => i.PreviewAsync(orders));
     }
 
@@ -141,10 +155,10 @@ public sealed partial class SalesOrderTests
         var item = (Guid order) => preview.Items.Single(i => i.SalesOrderId == order) is var p ? new SalesInvoiceIssueItem(order, p.InvoiceId!.Value, p.Version) : null!;
         fake.Next = FakeIssue.Reject;
         var first = await InvoicingAsync(i => i.IssueAsync([item(a)]));
-        first.Items.Single().Outcome.Should().Be(SalesInvoiceIssueOutcome.Rejected);
+        first.Items.Single().Outcome.Should().Be(SalesInvoiceIssueOutcome.Rejected, first.Items.Single().Message);
         fake.Next = FakeIssue.Authorize;
         var second = await InvoicingAsync(i => i.IssueAsync([item(b)]));
-        second.Items.Single().Outcome.Should().Be(SalesInvoiceIssueOutcome.Authorized);
+        second.Items.Single().Outcome.Should().Be(SalesInvoiceIssueOutcome.Authorized, second.Items.Single().Message);
         second.Items.Single().Label.Should().StartWith("NF-e ");
 
         // Repetir não emite de novo a que já saiu (a versão mudou: não é mais rascunho).
@@ -198,7 +212,7 @@ public sealed partial class SalesOrderTests
         var ready = (await PreviewTypedAsync([order])).Items.Single();
         ready.Ok.Should().BeTrue(ready.Reason);
         var issued = await InvoicingAsync(i => i.IssueAsync([new SalesInvoiceIssueItem(order, ready.InvoiceId!.Value, ready.Version)]));
-        issued.Items.Single().Outcome.Should().Be(SalesInvoiceIssueOutcome.Authorized);
+        issued.Items.Single().Outcome.Should().Be(SalesInvoiceIssueOutcome.Authorized, issued.Items.Single().Message);
         fake.Requests.Last().Intermediary.Should().Be(new NfeIntermediary(IntermediaryCnpj, "LOJA-TESTE"));
         var invoice = await fixture.QueryAsync(db => db.OutgoingInvoices.AsNoTracking().SingleAsync(i => i.Id == ready.InvoiceId));
         (invoice.IntermediaryCnpj, invoice.IntermediarySellerId).Should().Be((IntermediaryCnpj, "LOJA-TESTE"));
