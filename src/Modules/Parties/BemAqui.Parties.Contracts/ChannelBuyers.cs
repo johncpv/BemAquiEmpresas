@@ -74,6 +74,14 @@ public interface IChannelBuyers
     /// <c>marketplace</c>, um por canal (único (canal, <see cref="ChannelBuyerLabels.ChannelPartyKey"/>)); cria na primeira vez com o nome do canal. Grava sozinho.
     /// </summary>
     Task<Result<Guid>> EnsureChannelAsync(string channel, string legalName, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// MKT-00o CA 9 (S-8): anonimiza o comprador que o <b>módulo criou</b> (origem <c>marketplace</c>) e que não tem outro motivo para existir. O terceiro que já
+    /// existia e foi só referenciado, o terceiro do canal, o anonimizado e o que tem uso em outro módulo (orçamento, título, compra, bem, código de fornecedor) ou
+    /// contato cadastrado ficam como estão. Nome vira <see cref="ChannelBuyerLabels.PurgedName"/>; documento, e-mail, telefone, observações e o id no canal saem;
+    /// do endereço ficam cidade, UF e IBGE; o cadastro fica inativo e marcado anonimizado. Grava sozinho; devolve os ids anonimizados.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> MinimizeAsync(IReadOnlyCollection<Guid> partyIds, CancellationToken cancellationToken = default);
 }
 
 public static class ChannelBuyerLabels
@@ -83,4 +91,13 @@ public static class ChannelBuyerLabels
 
     /// <summary>Id externo do terceiro do canal (o próprio canal), fora do formato dos ids de comprador (o "#" nunca passa no saneamento do id do canal).</summary>
     public const string ChannelPartyKey = "#canal";
+
+    /// <summary>Nome mostrado no lugar do comprador mascarado quando não sobra o que reduzir (MKT-00o CA 3).</summary>
+    public const string MaskedName = "Comprador do canal";
+
+    /// <summary>Id do comprador "sem-id": um cadastro só para todos os pedidos sem o id do comprador (revisão M7 da MKT-00j1); nunca é minimizado.</summary>
+    public const string MissingBuyerKey = "sem-id";
+
+    /// <summary>Nome do comprador eliminado pelo prazo (MKT-00o): sem dado pessoal.</summary>
+    public const string PurgedName = "Comprador do canal (dados eliminados)";
 }

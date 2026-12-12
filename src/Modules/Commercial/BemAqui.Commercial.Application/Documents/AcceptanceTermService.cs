@@ -72,8 +72,8 @@ public sealed class AcceptanceTermService(
         }
 
         var project = loaded.Value;
-        var contacts = await ContactsAsync(project, cancellationToken);
-        var billing = await parties.BillingContactAsync(await PartyIdAsync(project, cancellationToken), cancellationToken);
+        var contacts = await ContactsAsync(project, forDisplay: true, cancellationToken);
+        var billing = await parties.BillingContactUnmaskedAsync(await PartyIdAsync(project, cancellationToken), cancellationToken);
         var info = await company.GetAsync(cancellationToken);
         var name = EmailAddresses.OneLine(info.TradeName ?? info.LegalName);
         return new AcceptanceTermSendDraft(contacts, contacts.FirstOrDefault(c => c.Id == billing?.Id)?.Id ?? contacts.FirstOrDefault()?.Id,
@@ -116,7 +116,7 @@ public sealed class AcceptanceTermService(
         }
 
         var project = loaded.Value;
-        var contact = (await ContactsAsync(project, cancellationToken)).FirstOrDefault(c => c.Id == input.ContactId);
+        var contact = (await ContactsAsync(project, forDisplay: false, cancellationToken)).FirstOrDefault(c => c.Id == input.ContactId);
         if (contact is null)
         {
             return QuoteService.Invalid("contactId", "Escolha um contato do cliente com e-mail cadastrado.");
@@ -198,7 +198,7 @@ public sealed class AcceptanceTermService(
         }
 
         var contract = await db.Contracts.AsNoTracking().FirstAsync(c => c.Id == project.ContractId, ct);
-        var party = await parties.FindAsync(contract.PartyId, ct);
+        var party = await parties.FindUnmaskedAsync(contract.PartyId, ct);
         var stages = await db.ProjectServiceStages.AsNoTracking().Where(s => s.ProjectId == project.Id).OrderBy(s => s.Sequence).ToListAsync(ct);
         var stageIds = stages.Select(s => s.Id).ToList();
         var checks = (await db.ProjectServiceStageChecks.AsNoTracking().Where(c => stageIds.Contains(c.StageId)).OrderBy(c => c.Sequence).ToListAsync(ct))
@@ -216,11 +216,20 @@ public sealed class AcceptanceTermService(
     }
 
     /// <summary>Contatos do cliente do contrato com e-mail válido (CA 3 e 4): a única lista de destinatários possível.</summary>
-    private async Task<List<AcceptanceTermContact>> ContactsAsync(Project project, CancellationToken ct) =>
-        (await parties.ContactsAsync(await PartyIdAsync(project, ct), ct))
-            .Where(c => EmailAddresses.IsPlain(c.Email))
-            .Select(c => new AcceptanceTermContact(c.Id, c.Name, c.Email!.Trim()))
+    /// <remarks>
+    /// MKT-00o (revisão 2): o envio usa o contato inteiro; a lista mostrada a quem não vê o comprador do canal leva o nome reduzido e o e-mail oculto, e o
+    /// contato continua escolhível pelo id.
+    /// </remarks>
+    private async Task<List<AcceptanceTermContact>> ContactsAsync(Project project, bool forDisplay, CancellationToken ct)
+    {
+        var partyId = await PartyIdAsync(project, ct);
+        var full = (await parties.ContactsUnmaskedAsync(partyId, ct)).Where(c => EmailAddresses.IsPlain(c.Email)).ToList();
+        var shown = forDisplay && full.Count > 0 ? (await parties.ContactsAsync(partyId, ct)).ToDictionary(c => c.Id) : null;
+        return full.Select(c => shown is not null && shown.TryGetValue(c.Id, out var m) && m.Email is null
+                ? new AcceptanceTermContact(c.Id, m.Name, "•••")
+                : new AcceptanceTermContact(c.Id, c.Name, c.Email!.Trim()))
             .ToList();
+    }
 
     private async Task<Guid> PartyIdAsync(Project project, CancellationToken ct) =>
         await db.Contracts.AsNoTracking().Where(c => c.Id == project.ContractId).Select(c => c.PartyId).FirstAsync(ct);

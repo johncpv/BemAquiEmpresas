@@ -133,6 +133,15 @@ internal sealed class FailingCheckpoint : IChannelOrderImportCheckpoint
 }
 
 /// <summary>Estado do preparo da classe: módulos e perfil Comércio liberados uma vez, local de estoque e dono por empresa.</summary>
+/// <summary>Falha a eliminação depois de limpar a entrega no Vendas e antes de gravar o espelho (MKT-00o CA 11).</summary>
+internal sealed class FailingPurgeCheckpoint : IBuyerDataPurgeCheckpoint
+{
+    public ConcurrentDictionary<Guid, bool> Fail { get; } = new();
+
+    public Task ReachedAsync(string step, Guid orderId, CancellationToken cancellationToken) =>
+        step is "sales_purged" or "parties_minimize" && Fail.ContainsKey(orderId) ? throw new InvalidOperationException("falha injetada") : Task.CompletedTask;
+}
+
 public sealed class ChannelOrderReadyState
 {
     public SemaphoreSlim Gate { get; } = new(1, 1);
@@ -154,6 +163,9 @@ internal sealed class ChannelOrderHarness(TenancyFixture tenancy)
 
     public FailingCheckpoint Checkpoint { get; } = tenancy.State<FailingCheckpoint>();
 
+    /// <summary>MKT-00o CA 11: falha injetada na eliminação do dado do comprador (pedidos listados em <c>Fail</c>).</summary>
+    public FailingPurgeCheckpoint PurgeCheckpoint { get; } = tenancy.State<FailingPurgeCheckpoint>();
+
     public WebApplicationFactory<Program> Factory => tenancy.Shared(nameof(ChannelOrderHarness), b => b.ConfigureTestServices(s =>
     {
         s.AddSingleton<IMarketplaceConnector>(new OrderTestConnector(Channel));
@@ -163,6 +175,8 @@ internal sealed class ChannelOrderHarness(TenancyFixture tenancy)
         s.AddSingleton<IChannelQueueDispatcher>(tenancy.State<QueueHarness.QueueDispatcherHolder>().Dispatcher);
         s.AddSingleton(Checkpoint);
         s.AddScoped<IChannelOrderImportCheckpoint>(sp => sp.GetRequiredService<FailingCheckpoint>());
+        s.AddSingleton(PurgeCheckpoint);
+        s.AddScoped<IBuyerDataPurgeCheckpoint>(sp => sp.GetRequiredService<FailingPurgeCheckpoint>());
         s.Configure<ChannelQueueOptions>(o => { o.BatchSize = 50; o.MaxRunSeconds = 20; o.MaxAttempts = 3; });
     }));
 

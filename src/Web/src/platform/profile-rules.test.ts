@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { profileChoices, profilesWithSegments, toggleProfile, uncoveredModules, type ProfileOption } from './profile-rules'
+import { chosenPlanModules, planOptions, profileChoices, profilesWithSegments, toggleProfile, uncoveredModules, type ProfileOption } from './profile-rules'
 
 const catalog: ProfileOption[] = [
   { code: 'factory', name: 'Fábrica', modules: [{ code: 'finance', name: 'Financeiro' }, { code: 'production', name: 'Produção' }], segments: [] },
@@ -26,5 +26,29 @@ describe('passos de perfil e segmento do provisionamento (PERF-02)', () => {
     expect(uncoveredModules(catalog, ['factory', 'retail'], ['finance'])).toEqual(['Produção', 'Painel da TV'])
     expect(uncoveredModules(catalog, ['ecommerce'], ['finance'])).toEqual([])
     expect(uncoveredModules(catalog, ['factory'], undefined)).toEqual([])
+  })
+})
+
+describe('plano do provisionamento', () => {
+  it('com só o Sandbox no catálogo, oferece Padrão (Piloto, todos os módulos) primeiro e o Sandbox', () => {
+    expect(planOptions(['Sandbox'])).toEqual([
+      { value: '', label: 'Padrão (Piloto, todos os módulos)' },
+      { value: 'Sandbox', label: 'Sandbox' },
+    ])
+  })
+
+  it('com 0 planos ou com 2 ou mais, Padrão continua primeiro', () => {
+    expect(planOptions([])).toEqual([{ value: '', label: 'Padrão (Piloto, todos os módulos)' }])
+    expect(planOptions(['Piloto', 'Sandbox']).map((o) => o.value)).toEqual(['', 'Piloto', 'Sandbox'])
+    expect(planOptions(['Piloto', 'Sandbox'])[0].label).toBe('Padrão (Piloto)')
+  })
+
+  it('Padrão sem o Piloto no catálogo não avisa nada; o Sandbox escolhido de propósito avisa o que não cobre', () => {
+    const plans = [{ name: 'Sandbox', modules: ['finance'] }]
+    const padrao = chosenPlanModules('', plans)
+    expect(padrao.name).toBe('Piloto')
+    expect(uncoveredModules(catalog, ['factory'], padrao.modules)).toEqual([])
+    const sandbox = chosenPlanModules('Sandbox', plans)
+    expect(uncoveredModules(catalog, ['factory'], sandbox.modules)).toEqual(['Produção'])
   })
 })

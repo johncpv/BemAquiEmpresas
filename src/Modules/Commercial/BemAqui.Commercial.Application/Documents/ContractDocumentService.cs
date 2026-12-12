@@ -40,8 +40,15 @@ public sealed class ContractDocumentService(
             return Error.Validation(Error.Codes.Validation, ContractPdf.LinesMessage, new Dictionary<string, string[]> { ["lines"] = [ContractPdf.LinesMessage] });
         }
 
-        var party = await parties.FindAsync(contract.PartyId, cancellationToken);
-        var address = await parties.DefaultAddressAsync(contract.PartyId, AddressKind.Billing, cancellationToken);
+        var party = await parties.FindUnmaskedAsync(contract.PartyId, cancellationToken);
+        var address = await parties.DefaultAddressUnmaskedAsync(contract.PartyId, AddressKind.Billing, cancellationToken);
+        // MKT-00o (revisão 2): o detalhe vem mascarado para quem não vê o comprador do canal; o PDF leva o documento e as cláusulas inteiros.
+        var frozenTerms = await db.Contracts.AsNoTracking().Where(c => c.Id == id).Select(c => c.Terms).FirstOrDefaultAsync(cancellationToken);
+        contract = contract with
+        {
+            PartyDocument = party?.Document ?? contract.PartyDocument,
+            Terms = BemAqui.BuildingBlocks.Terms.TermsMarkup.Deserialize(frozenTerms) is { Count: > 0 } frozenBlocks ? frozenBlocks : null,
+        };
         var project = contract.ProjectId is { } projectId && await projects.GetAsync(projectId, cancellationToken) is { IsSuccess: true } p ? p.Value : null;
         var model = ContractPdf.Build(contract, party?.LegalName ?? contract.PartyName, address is null ? null : Address(address), project, list, BusinessTime.Today(clock));
         // CAD-07 CA 7: o contrato nasce aprovado; o logo é sempre o congelado na aprovação do orçamento.
@@ -67,8 +74,8 @@ public sealed class ContractDocumentService(
         }
 
         var contract = (await contracts.GetAsync(contractId, cancellationToken)).Value;
-        var party = await parties.FindAsync(contract.PartyId, cancellationToken);
-        var model = ContractPdf.Build(amendment, party?.LegalName ?? contract.PartyName, contract.PartyDocument, contract.ProjectNumber, BusinessTime.Today(clock), contract.ExecutionKind);
+        var party = await parties.FindUnmaskedAsync(contract.PartyId, cancellationToken);
+        var model = ContractPdf.Build(amendment, party?.LegalName ?? contract.PartyName, party?.Document ?? contract.PartyDocument, contract.ProjectNumber, BusinessTime.Today(clock), contract.ExecutionKind);
         // COM-10b: termos do aditivo (os congelados na aprovação); sem termos, o PDF não muda.
         model = model with { Terms = await amendmentTerms.BlocksForAsync(new AmendmentKey(contractId, id), cancellationToken) };
 

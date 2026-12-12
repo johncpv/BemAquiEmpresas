@@ -68,7 +68,7 @@ public sealed class ChannelOrderImporter(
     TimeProvider clock)
 {
     public const string ActorLabel = "Importação do canal";
-    public const string MissingBuyerId = "sem-id";
+    public const string MissingBuyerId = ChannelBuyerLabels.MissingBuyerKey;
 
     /// <summary>Tipo de origem da reserva em nome do espelho (A-6): até o pedido de venda nascer.</summary>
     public const string MirrorSourceType = "ChannelOrder";

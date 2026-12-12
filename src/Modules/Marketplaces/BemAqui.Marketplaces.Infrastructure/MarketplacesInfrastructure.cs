@@ -139,6 +139,10 @@ public static class MarketplacesInfrastructure
         services.AddAuditableEntity<ChannelOrderSettings>("marketplaces");
         // Revisão M3: a pendência guarda quem viu, quem fez e quando reabriu; a auditoria tem o antes e depois.
         services.AddAuditableEntity<ChannelOrderPending>("marketplaces");
+        // MKT-00o: dado do comprador por permissão, prazo de guarda e eliminação.
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.BuyerDataService>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.IBuyerDataPurgeCheckpoint, BemAqui.Marketplaces.Application.Orders.NoBuyerDataPurgeCheckpoint>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.BuyerDataPurger>();
 
         // MKT-00g1: estoque publicado (cálculo, chaves e prévia). Nada aqui chama o canal: o envio é da MKT-00g2.
         if (configuration is not null)

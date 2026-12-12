@@ -80,15 +80,25 @@ public sealed class Party : Entity, IAuditable, ISoftDeletable
     /// <summary>Canal de origem (código do canal) do comprador provisório; com <see cref="OriginExternalId"/>, único entre os preenchidos.</summary>
     public string? OriginChannel { get; private set; }
 
-    /// <summary>Id do comprador no canal: identificador opaco, mas de pessoa; sai mascarado na auditoria. A anonimização do titular fica com a MKT-00o.</summary>
+    /// <summary>
+    /// Id do comprador no canal: identificador opaco, mas de pessoa; sai mascarado na auditoria. Sai na anonimização do titular (LGPD-01b, <see cref="ReleaseOrigin"/>)
+    /// e na eliminação pelo prazo do módulo de canais (MKT-00o, <c>IChannelBuyers.MinimizeAsync</c>).
+    /// </summary>
     [PersonalData]
     public string? OriginExternalId { get; private set; }
+
+    /// <summary>
+    /// Comprador de canal (MKT-00o, revisão B7): marcado ao criar pelo módulo de canais e nunca desmarcado. Sobrevive ao <see cref="ReleaseOrigin"/> e à eliminação
+    /// pelo prazo, para a máscara não cair quando o vínculo com o canal sai. O terceiro do próprio canal (a empresa) não é comprador.
+    /// </summary>
+    public bool ChannelBuyer { get; private set; }
 
     /// <summary>Marca o comprador provisório do canal (MKT-00j1).</summary>
     public void SetOrigin(string channel, string externalId)
     {
         OriginChannel = channel;
         OriginExternalId = externalId;
+        ChannelBuyer |= externalId != ChannelBuyerLabels.ChannelPartyKey;
     }
 
     /// <summary>

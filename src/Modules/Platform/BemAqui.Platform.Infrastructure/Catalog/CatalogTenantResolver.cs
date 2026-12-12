@@ -68,6 +68,18 @@ public sealed class CatalogTenantResolver(IServiceScopeFactory scopes, TimeProvi
             .ToListAsync(cancellationToken);
     }
 
+    /// <summary>MKT-00o (revisão B6): ativos e suspensos (o sandbox desligado entra como suspenso), para a rotina de prazo legal.</summary>
+    public async Task<IReadOnlyList<TenantInfo>> GetActiveAndSuspendedAsync(CancellationToken cancellationToken = default)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+        var sandboxEnabled = sandbox.Value.Enabled;
+        return await db.Tenants.AsNoTracking()
+            .Where(t => t.Status == TenantLifecycle.Active || t.Status == TenantLifecycle.Suspended)
+            .Select(t => new TenantInfo(t.Id, t.Key, t.Status == TenantLifecycle.Active && (!t.IsSandbox || sandboxEnabled) ? TenantStatus.Active : TenantStatus.Suspended))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<TenantInfo?> FindAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
         (await FindByIdAsync(tenantId, cancellationToken))?.Tenant;
 

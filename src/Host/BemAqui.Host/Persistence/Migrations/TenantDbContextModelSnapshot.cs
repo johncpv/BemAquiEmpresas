@@ -21511,6 +21511,26 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("buyer_anonymized_at");
 
+                    b.Property<bool>("BuyerDataFiscalKept")
+                        .HasColumnType("boolean")
+                        .HasColumnName("buyer_data_fiscal_kept");
+
+                    b.Property<DateOnly?>("BuyerDataFiscalKeptUntil")
+                        .HasColumnType("date")
+                        .HasColumnName("buyer_data_fiscal_kept_until");
+
+                    b.Property<DateOnly?>("BuyerDataPurgeAfter")
+                        .HasColumnType("date")
+                        .HasColumnName("buyer_data_purge_after");
+
+                    b.Property<DateTimeOffset?>("BuyerDataPurgeRequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("buyer_data_purge_requested_at");
+
+                    b.Property<DateTimeOffset?>("BuyerDataPurgedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("buyer_data_purged_at");
+
                     b.Property<bool>("BuyerDiffersFromRegistry")
                         .HasColumnType("boolean")
                         .HasColumnName("buyer_differs_from_registry");
@@ -21534,6 +21554,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
                         .HasColumnName("buyer_nickname");
+
+                    b.Property<DateTimeOffset?>("BuyerPartyCheckedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("buyer_party_checked_at");
 
                     b.Property<Guid?>("BuyerPartyId")
                         .HasColumnType("uuid")
@@ -21704,6 +21728,10 @@ namespace BemAqui.Host.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_channel_orders");
+
+                    b.HasIndex("BuyerDataPurgeAfter")
+                        .HasDatabaseName("ix_channel_orders_buyer_data_purge")
+                        .HasFilter("buyer_data_purged_at IS NULL AND buyer_data_purge_after IS NOT NULL");
 
                     b.HasIndex("BuyerPartyId")
                         .HasDatabaseName("ix_channel_orders_buyer_party")
@@ -21977,6 +22005,16 @@ namespace BemAqui.Host.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<int>("BuyerDataRetentionDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(90)
+                        .HasColumnName("buyer_data_retention_days");
+
+                    b.Property<DateTimeOffset?>("BuyerDataRetentionSetAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("buyer_data_retention_set_at");
 
                     b.Property<int>("DeadlineWarningHours")
                         .HasColumnType("integer")
@@ -23403,6 +23441,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<DateTimeOffset?>("AnonymizedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("anonymized_at");
+
+                    b.Property<bool>("ChannelBuyer")
+                        .HasColumnType("boolean")
+                        .HasColumnName("channel_buyer");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")

@@ -152,6 +152,9 @@ public static class HealthKinds
     /// <summary>O título contra o canal não pôde ser gravado (MKT-00l): por exemplo, sem conta de receita. Referência: o número no canal.</summary>
     public const string OrderReceivableFailed = "order_receivable_failed";
 
+    /// <summary>A eliminação do dado do comprador falhou num pedido (MKT-00o CA 11): fica para o dia seguinte. Referência: o número no canal; sem dado pessoal.</summary>
+    public const string BuyerDataPurgeFailed = "buyer_data_purge_failed";
+
     /// <summary>Pedido vendido sem saldo (produzido pela MKT-00j2). A referência é o número do pedido no canal. Evento urgente: também sai por e-mail (U-13).</summary>
     public const string SoldWithoutStock = "sold_without_stock";
 

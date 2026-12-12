@@ -149,6 +149,59 @@ public class MarketplacesRulesTests
         workflow.Split($"--filter-namespace \"{Namespace}\"").Length.Should().Be(2, "o namespace do módulo está em um bloco só");
     }
 
+    /// <summary>
+    /// MKT-00o CA 11 (revisão §7, ADR 0060 §1): todo job recorrente de Canais de venda confere o módulo antes de enfileirar, com <b>uma</b> exceção: a eliminação
+    /// do dado do comprador, que só apaga, nunca chama o canal e precisa rodar com o módulo desligado.
+    /// </summary>
+    [Fact]
+    public void So_a_eliminacao_do_dado_do_comprador_roda_sem_conferir_o_modulo()
+    {
+        var jobs = Solution.Assemblies.Where(a => a.GetName().Name!.StartsWith("BemAqui.Marketplaces.", StringComparison.Ordinal)).SelectMany(a => a.GetTypes())
+            .Where(t => t is { IsAbstract: false, BaseType.IsGenericType: true } && t.BaseType.GetGenericTypeDefinition() == typeof(BemAqui.BuildingBlocks.Jobs.GlobalRecurringJob<,>))
+            .ToList();
+        jobs.Should().NotBeEmpty();
+        var withoutCheck = jobs.Where(t => t.GetMethod("ShouldEnqueueAsync", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.DeclaringType != t)
+            .Select(t => t.Name).ToList();
+        withoutCheck.Should().Equal([nameof(BemAqui.Marketplaces.Application.Orders.BuyerDataPurgeRecurringJob)], "a eliminação é a única exceção à regra módulo desligado, nenhum job roda");
+    }
+
+    /// <summary>MKT-00o, revisão B6: só a eliminação do dado do comprador roda com a empresa suspensa (prazo legal); nenhuma outra rotina, de nenhum módulo.</summary>
+    [Fact]
+    public void So_a_eliminacao_do_dado_do_comprador_roda_com_a_empresa_suspensa()
+    {
+        const System.Reflection.BindingFlags Flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var types = Solution.Assemblies.Where(a => a.GetName().Name!.StartsWith("BemAqui.", StringComparison.Ordinal)).SelectMany(a => a.GetTypes()).Where(t => !t.IsAbstract).ToList();
+        static bool Derives(Type t, Type open)
+        {
+            for (var b = t.BaseType; b is not null; b = b.BaseType)
+            {
+                if (b.IsGenericType && b.GetGenericTypeDefinition() == open)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        types.Where(t => Derives(t, typeof(BemAqui.BuildingBlocks.Jobs.TenantJob<>)) && t.GetProperty("RunsWhenSuspended", Flags)!.DeclaringType == t).Select(t => t.Name)
+            .Should().Equal([nameof(BemAqui.Marketplaces.Application.Orders.BuyerDataPurgeJob)]);
+        types.Where(t => Derives(t, typeof(BemAqui.BuildingBlocks.Jobs.GlobalRecurringJob<,>)) && t.GetProperty("IncludesSuspended", Flags)!.DeclaringType == t).Select(t => t.Name)
+            .Should().Equal([nameof(BemAqui.Marketplaces.Application.Orders.BuyerDataPurgeRecurringJob)]);
+    }
+
+    /// <summary>MKT-00o CA 2: a tela de grupos usa o espelho dos grupos sugeridos pelo seed; chave, nome e permissões iguais aos do <c>ModuleCatalog</c>.</summary>
+    [Fact]
+    public void Grupos_sugeridos_da_tela_sao_os_do_catalogo()
+    {
+        var text = File.ReadAllText(Path.Combine(Solution.RootDirectory, "src", "Web", "src", "pages", "access", "suggestedGroups.ts"));
+        foreach (var group in BemAqui.BuildingBlocks.Modules.ModuleCatalog.SuggestedGroups)
+        {
+            text.Should().Contain($"key: '{group.Key}'").And.Contain($"name: '{group.Name}'").And.Contain(group.Description);
+            text.Should().Contain("permissions: [" + string.Join(", ", group.Permissions.Select(p => $"'{p}'")) + "]");
+        }
+    }
+
     /// <summary>Contrato ruim para provar que a regra acusa: token em texto e chamada sem autenticador.</summary>
     private interface IBadConnector
     {

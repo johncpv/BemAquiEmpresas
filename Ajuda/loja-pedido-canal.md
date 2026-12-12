@@ -15,8 +15,17 @@ Mostra o resumo do que veio do canal de venda para este pedido: a conta, o núme
 - **Cancelado no canal**: o pedido foi cancelado ou devolvido no canal depois de importado. O sistema não cancela sozinho; cancele este pedido de venda para liberar a reserva (ou estornar, se já pago).
 - **Diferente do pedido de venda**: o canal mandou de novo um pedido que já existia aqui com outros itens ou valores. Confira as linhas e ajuste o pedido de venda.
 - Com cupom do canal, o desconto aparece no pedido de venda e o total é o mesmo do canal.
-- O comprador aparece mascarado. Os dados pessoais do comprador não são guardados aqui.
+- O comprador aparece mascarado no resumo: apelido, cidade e UF. O resto é **Dado protegido**.
 - **Ver os pedidos do canal** abre a lista de pedidos da conta.
+
+### Comprador e Entrega
+- O bloco **Comprador** mostra o nome, o CPF ou CNPJ e o endereço fiscal que o canal informou. Só quem tem a ação **Ver dados do comprador** (no grupo Proprietário) vê o dado inteiro, e **cada visualização fica registrada** no histórico. Para os outros, aparece **Dado protegido. Peça acesso a quem administra o grupo Proprietário**, sem botão de revelar.
+- O bloco **Entrega** mostra o destinatário e o endereço de entrega. Quem tem **Imprimir etiqueta e corrigir o endereço de entrega** (o grupo sugerido **Expedição**) vê a entrega inteira, mas o documento do comprador continua mascarado e o endereço fiscal não aparece. Só quem tem essa ação corrige o endereço: ver o dado do comprador não basta. Cada abertura e cada correção também ficam registradas.
+- **Corrigir endereço**: até o despacho, corrija o endereço de entrega. Antes de **Salvar endereço**, o sistema mostra o que muda (antes → depois). O endereço passa pela mesma conferência de CEP, UF e município do pedido que veio do canal.
+- **Imprimir etiqueta**: a etiqueta vem do canal. Enquanto a busca da etiqueta não estiver disponível, imprima no painel do canal.
+- Sem nenhuma das duas ações, os blocos mostram **Pedir a quem tem acesso**.
+- **O canal não informou o endereço**: o pedido chegou sem endereço de entrega. Use **Completar o cadastro do comprador** quando o canal também não mandou o documento.
+- **Dados do comprador eliminados em {data}**: passou o prazo da empresa depois do cancelamento, da entrega ou da devolução. O pedido continua com número, valores, tarifas e resultado. Com nota autorizada, nome, documento e endereço fiscal ficam pela guarda fiscal (5 anos do fim do ano da nota) e saem sozinhos depois dela; na hora, saem o apelido, o id no canal e a entrega.
 
 ### Tarifas do canal
 - O bloco **Tarifas do canal** mostra o que o canal diz que vai descontar deste pedido, por tipo: a comissão, a tarifa fixa, o frete pago pelo vendedor, a antecipação, o imposto retido, as devoluções e os ajustes. Cada linha diz de onde veio ("informada pelo canal", no pedido ou no envio).
@@ -46,7 +55,11 @@ Mostra o resumo do que veio do canal de venda para este pedido: a conta, o núme
 - Só aparece para quem tem a permissão de custo e margem. **Ver o resultado do canal** abre a tela com todos os pedidos.
 
 ## Perguntas frequentes
-**Por que não vejo o nome nem o endereço do comprador?** Os dados pessoais do comprador ficam no canal. Aqui aparece só o apelido mascarado.
+**Por que não vejo o nome nem o endereço do comprador?** São dado pessoal: só quem tem **Ver dados do comprador** vê o dado inteiro, e a expedição vê só a entrega. Peça a quem administra o grupo Proprietário.
+
+**Quem vê o dado do comprador fica registrado?** Sim. Cada abertura do bloco Comprador ou Entrega grava quem viu e quando, sem o dado, no histórico do pedido (só o Proprietário vê esse registro).
+
+**Apareceu "Não foi possível carregar o comprador".** Use **Tentar de novo**. O resto do pedido continua funcionando.
 
 **Não vejo a aba Canal.** Ela só aparece em pedido importado de um canal de venda e para quem pode ver os Canais de venda.
 

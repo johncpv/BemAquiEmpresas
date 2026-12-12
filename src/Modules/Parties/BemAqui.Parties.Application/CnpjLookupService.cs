@@ -9,7 +9,7 @@ namespace BemAqui.Parties.Application;
 /// Consulta de CNPJ do cadastro (CAD-01b CA 1 a 9): valida antes de qualquer chamada (CA 7), não consulta CNPJ que já é de
 /// outro terceiro do tenant (CAD-01a CA 4) e usa o cache de 30 dias do tenant (CA 4).
 /// </summary>
-public sealed class CnpjLookupService(IPartiesDb db, ICnpjLookup provider, TimeProvider clock)
+public sealed class CnpjLookupService(IPartiesDb db, ICnpjLookup provider, TimeProvider clock, BemAqui.BuildingBlocks.Privacy.IBuyerDataAccess buyerData)
 {
     public const int CacheDays = 30;
 
@@ -25,7 +25,13 @@ public sealed class CnpjLookupService(IPartiesDb db, ICnpjLookup provider, TimeP
         }
 
         var other = await db.Parties.IgnoreQueryFilters().AsNoTracking().Where(p => p.Document == document && p.Id != partyId)
-            .Select(p => new { p.Id, p.LegalName }).FirstOrDefaultAsync(cancellationToken);
+            .Select(p => new { p.Id, p.LegalName, p.ChannelBuyer }).FirstOrDefaultAsync(cancellationToken);
+        if (other is { ChannelBuyer: true } && !await buyerData.SeesAsync(cancellationToken))
+        {
+            // MKT-00o (revisão M2): do comprador do canal mascarado, só "já cadastrado", sem o id e o nome.
+            return Error.Conflict(PartyService.ExistsCode, "Este CNPJ já está cadastrado.");
+        }
+
         if (other is not null)
         {
             return Error.Conflict(PartyService.ExistsCode, $"Este CNPJ já está cadastrado como {other.LegalName}.") with { Data = new Dictionary<string, object?> { ["existingId"] = other.Id } };

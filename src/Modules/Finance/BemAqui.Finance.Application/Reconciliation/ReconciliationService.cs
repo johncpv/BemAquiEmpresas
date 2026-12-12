@@ -197,7 +197,10 @@ public sealed partial class ReconciliationService(
             var titles = await db.Receivables.AsNoTracking()
                 .Where(r => (r.Status == ReceivableStatus.Open || r.Status == ReceivableStatus.PartiallyPaid) && amounts.Contains(r.Amount - r.PaidAmount))
                 .OrderBy(r => r.DueDate).ThenBy(r => r.Number).Take(500).ToListAsync(ct);
-            var customers = (await parties.FindManyAsync(titles.Select(t => t.PartyId).Distinct().ToList(), ct)).ToDictionary(p => p.Id);
+            // MKT-00o (revisão 2): a conferência pelo documento usa o cadastro inteiro; o nome mostrado segue a máscara de quem chama.
+            var partyIds = titles.Select(t => t.PartyId).Distinct().ToList();
+            var customers = (await parties.FindManyUnmaskedAsync(partyIds, ct)).ToDictionary(p => p.Id);
+            var shown = customers.Values.Any(p => p.ChannelBuyer) ? (await parties.FindManyAsync(partyIds, ct)).ToDictionary(p => p.Id) : customers;
             var taken = new HashSet<Guid>();
             foreach (var line in credits)
             {
@@ -207,7 +210,8 @@ public sealed partial class ReconciliationService(
                 if (title is not null)
                 {
                     taken.Add(title.Id);
-                    var name = customers[title.PartyId].TradeName ?? customers[title.PartyId].LegalName;
+                    var display = shown.GetValueOrDefault(title.PartyId) ?? customers[title.PartyId];
+                    var name = display.TradeName ?? display.LegalName;
                     result[line.Id] = new LineAction(LineActionKind.Settle, $"Baixar o título {title.Number} de {name}", null, null, null, null, title.Id, title.Number, name, title.Balance, title.Version);
                 }
             }

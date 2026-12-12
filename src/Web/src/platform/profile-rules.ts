@@ -47,3 +47,21 @@ export function uncoveredModules(catalog: ProfileOption[], selected: string[], p
   }
   return [...seen.values()]
 }
+
+/** Plano usado quando o super admin deixa "Padrão" (EfProvisioningCatalog.DefaultPlan): nasce com todos os módulos. */
+export const DEFAULT_PLAN = 'Piloto'
+
+/**
+ * Opções do campo Plano: "Padrão" sempre vem primeiro e é a escolhida sem mexer, com qualquer quantidade de planos no catálogo.
+ * Vazio vai como `plan: null` e o servidor usa o Piloto. Enquanto o Piloto não existe, ele nasce completo.
+ */
+export function planOptions(plans: string[]) {
+  const label = plans.includes(DEFAULT_PLAN) ? `Padrão (${DEFAULT_PLAN})` : `Padrão (${DEFAULT_PLAN}, todos os módulos)`
+  return [{ value: '', label }, ...plans.map((p) => ({ value: p, label: p }))]
+}
+
+/** Módulos do plano escolhido para o aviso; vazio é o Piloto. Plano ainda inexistente conta como completo (sem aviso). */
+export function chosenPlanModules(chosen: string, catalog: { name: string; modules: string[] }[] | undefined) {
+  const name = chosen || DEFAULT_PLAN
+  return { name, modules: catalog?.find((p) => p.name === name)?.modules }
+}

@@ -54,6 +54,7 @@ public static class IdentityInfrastructure
 
         // Permissão real no lugar do DenyAll e entidades com histórico consultável (FND-07 + FND-06c).
         services.AddScoped<BemAqui.BuildingBlocks.Authorization.IPermissionChecker, CurrentUserPermissionChecker>();
+        services.AddScoped<BemAqui.BuildingBlocks.Privacy.IBuyerDataAccess, CurrentUserBuyerDataAccess>(); // MKT-00o: comprador do canal inteiro
         services.AddAuditableEntity<Group>("identity");
         services.AddAuditableEntity<User>("identity");
         services.AddAuditableEntity<TenantSetting>("settings");

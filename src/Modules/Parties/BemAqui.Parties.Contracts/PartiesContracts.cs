@@ -45,7 +45,8 @@ public enum TaxRegime
 
 /// <summary>Resumo para outros módulos (CAD-01a CA 21). <c>Document</c> é o normalizado, para o documento fiscal.</summary>
 /// <param name="DefaultPaymentTermId">Condição de pagamento padrão (CAD-05b CA 16), para o documento vir preenchido (R-PRP-1).</param>
-public sealed record PartySummary(Guid Id, PartyKind Kind, string LegalName, string? TradeName, string? Document, IReadOnlyList<PartyRoleKind> Roles, bool IsActive, bool IsDeleted, Guid? DefaultPaymentTermId = null, DateTimeOffset? CreatedAt = null);
+/// <param name="ChannelBuyer">Comprador criado pelo módulo de canais (MKT-00o): quem mostra o nome a uma pessoa mascara sem <c>marketplaces.view_buyer_data</c>.</param>
+public sealed record PartySummary(Guid Id, PartyKind Kind, string LegalName, string? TradeName, string? Document, IReadOnlyList<PartyRoleKind> Roles, bool IsActive, bool IsDeleted, Guid? DefaultPaymentTermId = null, DateTimeOffset? CreatedAt = null, bool ChannelBuyer = false);
 
 public sealed record PartyAddressInfo(Guid Id, AddressKind Kind, string ZipCode, string Street, string Number, string? Complement, string District, string City, string? IbgeCode, string State);
 
@@ -63,6 +64,16 @@ public interface IParties
     Task<IReadOnlyList<PartySummary>> FindManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<PartySummary>> SearchAsync(string? term, PartyRoleKind? role, int limit = 20, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// MKT-00o (revisão A2): o resumo inteiro, mesmo do comprador do canal, para regra de sistema que não mostra o dado a uma pessoa (registro do boleto no
+    /// banco, conciliação pelo documento, pagamento no banco, livro e exportação fiscal — custódia fiscal, ADR 0018). <see cref="FindAsync"/>,
+    /// <see cref="FindManyAsync"/> e <see cref="SearchAsync"/> mascaram conforme quem chama.
+    /// </summary>
+    Task<PartySummary?> FindUnmaskedAsync(Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>Vários por id, inteiros (ver <see cref="FindUnmaskedAsync"/>).</summary>
+    Task<IReadOnlyList<PartySummary>> FindManyUnmaskedAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// O terceiro do documento (FIS-04a CA 6: o emitente da nota de entrada pelo CNPJ), ativo ou inativo; excluído não volta. Documento
@@ -88,6 +99,64 @@ public interface IParties
     Task<IReadOnlyList<PartyAddressInfo>> AddressesAsync(Guid id, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Endereço e contato inteiros, sem a máscara do comprador do canal (MKT-00o, revisão 2): para o que é gravado ou enviado — PDF, documento congelado,
+    /// e-mail ao cliente, NF-e, boleto, romaneio e conferências de prontidão. <see cref="DefaultAddressAsync"/>, <see cref="BillingContactAsync"/>,
+    /// <see cref="ContactsAsync"/> e <see cref="AddressesAsync"/> mascaram conforme quem chama.
+    /// </summary>
+    Task<PartyAddressInfo?> DefaultAddressUnmaskedAsync(Guid id, AddressKind kind, CancellationToken cancellationToken = default) => DefaultAddressAsync(id, kind, cancellationToken);
+
+    /// <summary>Contato de cobrança inteiro (ver <see cref="DefaultAddressUnmaskedAsync"/>).</summary>
+    Task<PartyContactInfo?> BillingContactUnmaskedAsync(Guid id, CancellationToken cancellationToken = default) => BillingContactAsync(id, cancellationToken);
+
+    /// <summary>Contatos inteiros (ver <see cref="DefaultAddressUnmaskedAsync"/>).</summary>
+    Task<IReadOnlyList<PartyContactInfo>> ContactsUnmaskedAsync(Guid id, CancellationToken cancellationToken = default) => ContactsAsync(id, cancellationToken);
+
+    /// <summary>Endereços inteiros (ver <see cref="DefaultAddressUnmaskedAsync"/>).</summary>
+    Task<IReadOnlyList<PartyAddressInfo>> AddressesUnmaskedAsync(Guid id, CancellationToken cancellationToken = default) => AddressesAsync(id, cancellationToken);
+
+    /// <summary>
+    /// Texto já montado com o dado inteiro (termos congelados, em texto ou em JSON) como sai para quem chama: sem acesso ao comprador do canal, o nome e o
+    /// documento viram os mascarados (MKT-00o, revisão 2). O texto gravado não muda; terceiro comum ou quem vê o dado recebe o texto como veio.
+    /// </summary>
+    async Task<string?> RedactForCallerAsync(Guid id, string? text, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrEmpty(text) || await FindAsync(id, cancellationToken) is not { ChannelBuyer: true } shown
+            || await FindUnmaskedAsync(id, cancellationToken) is not { } full || (shown.LegalName == full.LegalName && shown.Document == full.Document))
+        {
+            return text;
+        }
+
+        var pairs = new List<(string From, string To)>();
+        void Add(string? from, string? to)
+        {
+            if (!string.IsNullOrWhiteSpace(from) && from != to)
+            {
+                pairs.Add((from, to ?? string.Empty));
+            }
+        }
+
+        Add(full.LegalName, shown.LegalName);
+        Add(full.TradeName, shown.LegalName);
+        if (full.Document is { Length: > 0 } document)
+        {
+            Add(BrazilianDocuments.Format(document), shown.Document);
+            Add(document, shown.Document);
+        }
+
+        foreach (var (from, to) in pairs.OrderByDescending(p => p.From.Length))
+        {
+            text = text.Replace(from, to, StringComparison.Ordinal);
+            var escaped = System.Text.Json.JsonSerializer.Serialize(from)[1..^1];
+            if (escaped != from)
+            {
+                text = text.Replace(escaped, System.Text.Json.JsonSerializer.Serialize(to)[1..^1], StringComparison.Ordinal);
+            }
+        }
+
+        return text;
+    }
+
+    /// <summary>
     /// Endereços do terceiro com município e UF e sem o código IBGE recebem o código pelo nome do município e ficam gravados no cadastro
     /// (rascunho da NF-e). Sem resposta do provedor, nada muda. Devolve quantos foram preenchidos.
     /// </summary>
@@ -98,7 +167,7 @@ public interface IParties
     /// cadastro. Dado pessoal: só para montar o documento fiscal, nunca para evento ou log.
     /// </summary>
     async Task<PartyFiscalInfo?> FiscalInfoAsync(Guid id, CancellationToken cancellationToken = default) =>
-        await FindAsync(id, cancellationToken) is { } p ? new PartyFiscalInfo(p.Id, p.Kind, p.LegalName, p.Document, null, null, null) : null;
+        await FindUnmaskedAsync(id, cancellationToken) is { } p ? new PartyFiscalInfo(p.Id, p.Kind, p.LegalName, p.Document, null, null, null) : null;
 
     /// <summary>
     /// Terceiros ativos pelo telefone (INT-03 CA 7): os 10 ou 11 dígitos com DDD, no telefone do cadastro ou no de um contato; até 10, nome em

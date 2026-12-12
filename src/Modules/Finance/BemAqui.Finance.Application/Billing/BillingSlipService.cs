@@ -139,17 +139,23 @@ public sealed partial class BillingSlipService(
             items.Add(new BillingPrecondition("party_document", "O cliente está sem CPF/CNPJ.", "Corrigir cadastro do cliente", fix, true));
         }
 
-        var address = await parties.DefaultAddressAsync(receivable.PartyId, AddressKind.Billing, ct);
+        var address = await parties.DefaultAddressUnmaskedAsync(receivable.PartyId, AddressKind.Billing, ct);
         if (!AddressComplete(address))
         {
             items.Add(new BillingPrecondition("party_address", "O cliente está sem endereço de cobrança completo (CEP, rua, número, bairro, cidade e UF).", "Corrigir cadastro do cliente", fix, true));
         }
 
-        var contact = await parties.BillingContactAsync(receivable.PartyId, ct);
+        var contact = await parties.BillingContactUnmaskedAsync(receivable.PartyId, ct);
         var email = contact?.Email is { Length: > 0 } e && EmailAddresses.IsPlain(e.Trim()) ? e.Trim() : null;
         if (email is null)
         {
             items.Add(new BillingPrecondition("party_email", "O cliente está sem e-mail de cobrança: o boleto pode ser emitido, mas não sai por e-mail.", "Corrigir cadastro do cliente", fix, false));
+        }
+
+        // MKT-00o (revisão 2): a conferência usa o contato inteiro; o e-mail mostrado ao comprador do canal sai oculto para quem não tem a ação.
+        if (email is not null && party is { ChannelBuyer: true } && (await parties.BillingContactAsync(receivable.PartyId, ct))?.Email is null)
+        {
+            email = "•••";
         }
 
         return (items, email);
