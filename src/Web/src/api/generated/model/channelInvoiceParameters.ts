@@ -11,4 +11,5 @@ export interface ChannelInvoiceParameters {
   intermediaryCnpj: string | null;
   sellerId: string;
   version: number;
+  canEditIntermediary: boolean;
 }

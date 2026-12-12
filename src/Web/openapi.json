@@ -78832,7 +78832,8 @@
           "invoiceFrom",
           "intermediaryCnpj",
           "sellerId",
-          "version"
+          "version",
+          "canEditIntermediary"
         ],
         "type": "object",
         "properties": {
@@ -78851,6 +78852,9 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          },
+          "canEditIntermediary": {
+            "type": "boolean"
           }
         }
       },
