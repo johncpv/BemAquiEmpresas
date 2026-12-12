@@ -5,7 +5,7 @@
 | ID | MKT-00p |
 | Título | Na lista de pedidos, a única fila do auxiliar, a pessoa emite as notas uma a uma ou todas de uma vez ("Emitir todas (12)", com uma confirmação); a nota autorizada é entregue ao canal sozinha, com o estado "Aguardando o canal aceitar a nota"; enquanto o sistema não emite com DIFAL, o lojista envia o XML emitido por fora e o ERP confere e encaminha; a conta pode ganhar, por consentimento permanente, a emissão sem clique |
 | Tamanho | M |
-| Status | Em revisão (00p1 em PR, 09/12/2026); 00p2 e 00p3 na fila |
+| Status | 00p1 na main (#447); 00p2 em revisão (PR, 12/12/2026); 00p3 na fila |
 | Requisitos | [Revisão independente](../integracoes/marketplaces/05-revisao.md) §2.1, §2.2 (VND-02b em três), §4 (A-12, A-13), §5 (U-7, U-8, U-9), §7 e §8 (itens 2 e 5) · [Plano de marketplaces](../integracoes/marketplaces/00-plano.md) §2.2 (princípio 5), §5 (Nota), §7 e §8.1 · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §2.4, §5.6, §6 e §10 (pontos 11 e 18) · [fluxos](../integracoes/marketplaces/03-fluxos.md) §1.2 e §10 · [telas](../integracoes/marketplaces/04-telas.md) §7.2, §8 e §17 (itens 6 e 7) · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §9 · ADR 0008 (adendo do 2FA no ato) · [dúvidas](../integracoes/marketplaces/duvidas.md) D-03 e D-06 · FIS-03a, FIS-03b, FIS-02b CA 8 · ADR 0042 · P-27 |
 | Dependências | MKT-000 (preparação) · MKT-00j1 (pedido importado) · MKT-00i2 (entrega e frete do pedido) · **VND-02b-2** (nota da venda, arquivo da nota e nota informada por fora) · **VND-02b-3** (frete na venda e na nota) · MKT-00a (varredura "módulo desligado, nada muda"). **Portão de entrada da entrega: DIFAL** (D-03); sem ele, vale o XML do lojista (U-8) |
 | Bloqueia | MKT-01f, MKT-01g |
@@ -119,6 +119,29 @@ A história é grande para um PR só. Ela foi dividida em três, na ordem abaixo
 - **Revisão (12/12/2026):** a nota não é emitida com o pedido cancelado ou devolvido no canal ("O pedido foi cancelado no canal: a nota não é emitida."), conferido de novo na confirmação; com dois espelhos do mesmo pedido, vale o vigente (conta conectada, depois o lido por último); mudar o CNPJ do intermediador pede também `fiscal.edit`. O aviso de CNPJ igual ao do emitente ficou para depois (o contrato do Fiscal não expõe o CNPJ da empresa).
 - **Produto genérico:** o bloqueio vale até a troca pelo produto real, que ainda não tem fluxo (história própria); enquanto isso, a saída é "Nota informada por fora".
 
+**00p2 (12/12/2026): o que entrou e as decisões tomadas.**
+- **Consentimento por conta** (`channel_accounts.auto_invoice_*`): autorizar (`PUT /marketplaces/accounts/{id}/auto-invoice`) exige `marketplaces.edit`, `fiscal.approve` e o 2FA no ato (`RequireRecentTwoFactor`), com o aceite marcado e a versão aberta; grava quem, quando e o texto aceito (o texto vem do servidor, `ChannelAutoInvoiceRules.Terms`); a conta é auditada com antes e depois e os Proprietários recebem o aviso. **Pausar** e **desligar** (`/pause`, `/revoke`) só com `marketplaces.edit`, sem 2FA. **Retomar a pausa da conta é autorizar de novo** (com 2FA). **Pausa geral** em `order_settings` (`/marketplaces/auto-invoice/pause` sem 2FA; `/resume` com `fiscal.approve` e 2FA), além da chave da plataforma `Marketplaces:AutoInvoice:Enabled`.
+- **Quedas sozinhas:** conta desconectada (por pessoa ou pela plataforma), "Acesso vencido" (inclusive a saída da empresa) e quem autorizou sem `fiscal.approve` ou `marketplaces.edit` (conferido a cada rodada; os Proprietários e a pessoa são avisados). Reautorizar a conta não religa.
+- **Rodada** (`ChannelAutoInvoiceJob`, a cada 10 minutos, fila `fiscal`): recebe o `tenantId`, roda só em empresa ativa (base `TenantJob`), fora do sandbox, com `marketplaces` e `fiscal` liberados; o recorrente filtra e o job confere de novo. Por conta conectada, sem pausa e com o canal liberado: os pedidos em "Emitir nota" pagos **depois** do consentimento, sem `InvoiceBlocked`, sem produto genérico e sem cancelamento no canal, até 20 por rodada, por "Despachar até". Cada um passa pela **mesma prévia** e pela **mesma emissão** do clique (`ChannelInvoiceService`, que confere de novo o pedido cancelado no canal, e o Fiscal confere de novo pelo `InvoiceRefusalAsync`).
+- **Teto e idempotência:** antes de emitir, a reserva do pedido (`channel_orders.auto_invoice_claimed_at` e o valor) é gravada numa transação com a trava `pg_advisory_xact_lock` da conta, que relê o consentimento, a situação, as pausas e o uso do dia (São Paulo): duas réplicas ou duas rodadas nunca tomam o mesmo pedido nem passam do teto. A nota emitida, em processamento ou rejeitada fica no teto; a falha antes da SEFAZ solta a reserva. O Fiscal continua garantindo uma nota por pedido (versão do rascunho, FIS-03a).
+- **Falhas seguidas:** rejeição ou falha da emissão contam; recusa da prévia e recusa do canal não contam. No limite, a conta pausa (pelo sistema) e quem autorizou é avisado. Emissor ou SEFAZ fora do ar param a rodada inteira, sem contar falha.
+- **Ator:** a auditoria da rodada leva a origem "Integração {canal}, autorizada por {pessoa} em {data}" (`AuditOrigin`). A nota fica com `IssuedBy` vazio (sistema): o Fiscal não recebe o autor de fora.
+- **Homologação:** a rodada emite também em homologação (é como se testa), mas a nota de homologação nunca sai do ERP (regra da 00p1, `ChannelInvoiceConsumer` e `AuthorizedXmlAsync`).
+- **Tela:** "Emitir a nota sem clique" na Conta do canal → Parâmetros, com carregando, erro e o estado desligado; ajuda em `Ajuda/canais-conta.md`.
+
+**Desvios de 00p2 em relação ao texto dos CAs:**
+- **CA 12, "quando um pedido entra em Emitir nota":** a rodada é periódica (10 min), não um consumidor do pagamento; o atraso máximo é o intervalo.
+- **CA 12, pedidos anteriores:** só os pagos depois do consentimento são emitidos sozinhos (o acumulado fica para "Emitir todas"). Premissa conservadora; ver abaixo.
+- **CA 4 x Fiscal (desvio da 00p1, ainda aberto):** com "pago no canal", a prévia recusa "Separe o pedido antes de emitir a nota."; na emissão sem clique o pedido fica na lista com o motivo e é olhado de novo a cada 30 minutos, sem contar como falha.
+- **Permissão:** não há ação nova no catálogo: o consentimento usa `fiscal.approve` e `marketplaces.edit`, já do seed.
+
+**Premissas para o PO (00p2), escolhidas pela opção mais conservadora:**
+- Só pedidos pagos depois do consentimento são emitidos sem clique.
+- Os tetos do dia (notas e valor) não têm padrão: quem autoriza escolhe (até 500 notas e R$ 10.000.000,00 por dia); falhas seguidas de 1 a 10, padrão 3.
+- Retomar a pausa (da conta ou geral) pede o mesmo que autorizar (`fiscal.approve`, `marketplaces.edit` e 2FA).
+- O consentimento é permanente (não vence por tempo); cai com a conta desconectada, o acesso vencido ou a perda da permissão de quem autorizou.
+- Conta pausada por pessoa (situação "Pausada") não emite sem clique, mas o consentimento fica.
+
 **Dependências de 00p1:** MKT-00o (#440, na main: documento gravado usa o dado inteiro; a nota usa `FiscalInfoAsync`). O MKT-00k1 (#439, cancelamento) não é pré-requisito; quando entrar, a tarefa "Cancelar ou devolver a nota" passa a conviver com o alerta `InvoiceCancelled` deste PR.
 
 ## Fora do escopo
@@ -150,3 +173,4 @@ A história é grande para um PR só. Ela foi dividida em três, na ordem abaixo
 | 09/12/2026 | 0.3 | Revisão de segurança da MKT-00j2 (M5): nota bloqueada enquanto o pedido tiver linha com produto genérico, até a troca pelo produto real. | Claude |
 | 09/12/2026 | 0.4 | Dividida em 00p1, 00p2 e 00p3. 00p1 implementada: etapas e parâmetro da conta, intermediador (NT 2020.006) na NF-e de marketplace, prévia e emissão em conjunto no Fiscal, bloqueio do genérico, entrega do XML ao canal pela fila e reenvio; desvios listados em "Entrega em partes". | Claude |
 | 12/12/2026 | 0.5 | Correções da revisão do PR #447: pedido cancelado no canal segura a nota, espelho vigente, conjunto sem repetição de pedido ou nota, nota cancelada com a entrega pendente abre o alerta, conflito de versão depois do envio recarrega e reaplica, `fiscal.edit` para o CNPJ do intermediador, erro de um item não derruba o lote, limite de taxa na prévia. | Claude |
+| 12/12/2026 | 0.6 | 00p2 implementada: consentimento por conta com `fiscal.approve`, `marketplaces.edit` e 2FA, quedas sozinhas, pausa da conta e geral, rodada por tenant com teto diário (notas e valor) sob trava da conta, uma nota por pedido, falhas seguidas e ator na auditoria; desvios e premissas em "Entrega em partes". | Claude |

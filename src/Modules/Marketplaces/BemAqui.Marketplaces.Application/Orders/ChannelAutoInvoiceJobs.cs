@@ -231,9 +231,9 @@ public sealed partial class ChannelAutoInvoiceRunner(
         }
 
         var dayStart = BusinessTime.StartOfDayUtc(BusinessTime.Today(clock));
-        var today = await db.ChannelOrders.AsNoTracking().Where(o => o.AccountId == accountId && o.AutoInvoiceClaimedAt >= dayStart)
-            .GroupBy(_ => 1).Select(g => new { Count = g.Count(), Amount = g.Sum(o => o.AutoInvoiceAmount ?? 0m) }).FirstOrDefaultAsync(ct);
-        if (ChannelAutoInvoiceRules.CapBlocker(account.AutoInvoiceDailyCount, account.AutoInvoiceDailyAmount, today?.Count ?? 0, today?.Amount ?? 0m, amount) is not null)
+        var claimed = db.ChannelOrders.AsNoTracking().Where(o => o.AccountId == accountId && o.AutoInvoiceClaimedAt >= dayStart);
+        var today = new { Count = await claimed.CountAsync(ct), Amount = await claimed.SumAsync(o => o.AutoInvoiceAmount ?? 0m, ct) };
+        if (ChannelAutoInvoiceRules.CapBlocker(account.AutoInvoiceDailyCount, account.AutoInvoiceDailyAmount, today.Count, today.Amount, amount) is not null)
         {
             return Claim.Cap;
         }

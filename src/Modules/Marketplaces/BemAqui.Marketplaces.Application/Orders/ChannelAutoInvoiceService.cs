@@ -179,15 +179,15 @@ public sealed class ChannelAutoInvoiceService(
     private async Task<ChannelAutoInvoiceView> ViewAsync(ChannelAccount a, CancellationToken ct)
     {
         var dayStart = BusinessTime.StartOfDayUtc(BusinessTime.Today(clock));
-        var today = await db.ChannelOrders.AsNoTracking().Where(o => o.AccountId == a.Id && o.AutoInvoiceClaimedAt >= dayStart)
-            .GroupBy(_ => 1).Select(g => new { Count = g.Count(), Amount = g.Sum(o => o.AutoInvoiceAmount ?? 0m) }).FirstOrDefaultAsync(ct);
+        var claimed = db.ChannelOrders.AsNoTracking().Where(o => o.AccountId == a.Id && o.AutoInvoiceClaimedAt >= dayStart);
+        var today = new { Count = await claimed.CountAsync(ct), Amount = await claimed.SumAsync(o => o.AutoInvoiceAmount ?? 0m, ct) };
         var general = await db.ChannelOrderSettings.AsNoTracking().Select(s => s.AutoInvoicePausedAt).FirstOrDefaultAsync(ct);
         var by = a.AutoInvoiceBy is { } id ? await users.DisplayNameAsync(id, ct) : null;
         var edit = await permissions.HasPermissionAsync("marketplaces", "edit", ct);
         var approve = await permissions.HasPermissionAsync("fiscal", "approve", ct);
         return new ChannelAutoInvoiceView(a.AutoInvoice, by, a.AutoInvoiceAt, a.AutoInvoiceTerms ?? ChannelAutoInvoiceRules.Terms, a.AutoInvoiceDailyCount, a.AutoInvoiceDailyAmount,
             a.AutoInvoiceFailureLimit, a.AutoInvoiceFailures, a.AutoInvoicePausedAt, a.AutoInvoicePauseReason, a.AutoInvoiceEndedAt, a.AutoInvoiceEndReason,
-            today?.Count ?? 0, today?.Amount ?? 0m, general, a.Status.ToString(), a.Version, edit && approve && a.Status == ChannelAccountStatus.Connected, edit);
+            today.Count, today.Amount, general, a.Status.ToString(), a.Version, edit && approve && a.Status == ChannelAccountStatus.Connected, edit);
     }
 
     private static Error NotFound() => Error.NotFound(Error.Codes.NotFound, "Conta do canal não encontrada.");
