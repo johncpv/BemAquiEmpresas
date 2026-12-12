@@ -1,12 +1,12 @@
 using System.Net;
 using System.Text;
+using BemAqui.Marketplaces.Application;
 using BemAqui.Marketplaces.Application.Connectors;
 using BemAqui.Marketplaces.Application.Notices;
 using BemAqui.Marketplaces.Application.Queue;
 using BemAqui.Marketplaces.Domain;
 using BemAqui.Marketplaces.Infrastructure.Connectors.MercadoLivre;
 using FluentAssertions;
-using Microsoft.Extensions.Options;
 
 namespace BemAqui.Integration.Tests.Marketplaces;
 
@@ -172,31 +172,29 @@ public class MercadoLivreNoticeRulesTests
     public void Impressao_digital_e_estavel_e_muda_com_o_envio()
     {
         var a = new ChannelNotice(Seller, null, ChannelNoticeTopics.Order, "1", new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero));
-        MissedNoticesExecutor.Fingerprint("canal", a, Day).Should().Be(MissedNoticesExecutor.Fingerprint("canal", a with { AppId = "1234567890" }, Day), "o aplicativo não muda o aviso");
-        MissedNoticesExecutor.Fingerprint("canal", a, Day).Should().NotBe(MissedNoticesExecutor.Fingerprint("canal", a with { SentAt = a.SentAt!.Value.AddSeconds(1) }, Day));
-        MissedNoticesExecutor.Fingerprint("canal", a, Day).Should().Be(MissedNoticesExecutor.Fingerprint("canal", a, Day.AddDays(1)), "com o envio, o dia em que foi achado não muda o aviso");
-        MissedNoticesExecutor.Fingerprint("canal", a, Day).Should().HaveLength(32);
-        System.Text.Json.JsonDocument.Parse(MissedNoticesExecutor.Payload("id", "canal", a)).RootElement.EnumerateObject().Select(p => p.Name)
-            .Should().BeEquivalentTo("noticeId", "channel", "sellerId", "topic", "resourceId");
-        ChannelNoticeHandler.Read(MissedNoticesExecutor.Payload("id", "canal", a)).Should().Be(new NoticeContent("canal", Seller, ChannelNoticeTopics.Order, "1"));
+        MissedNoticeKeys.Fingerprint("canal", a, Day).Should().Be(MissedNoticeKeys.Fingerprint("canal", a with { AppId = "1234567890" }, Day), "o aplicativo não muda o aviso");
+        MissedNoticeKeys.Fingerprint("canal", a, Day).Should().NotBe(MissedNoticeKeys.Fingerprint("canal", a with { SentAt = a.SentAt!.Value.AddSeconds(1) }, Day));
+        MissedNoticeKeys.Fingerprint("canal", a, Day).Should().Be(MissedNoticeKeys.Fingerprint("canal", a, Day.AddDays(1)), "com o envio, o dia em que foi achado não muda o aviso");
+        MissedNoticeKeys.Fingerprint("canal", a, Day).Should().HaveLength(32).And.MatchRegex("^[0-9a-f]+$");
+        MissedNoticeKeys.Fingerprint("canal", a, Day).Should().NotBe(MissedNoticeKeys.Fingerprint("canal", a with { SellerId = "987654321" }, Day), "o vendedor faz parte do aviso");
     }
 
     private static readonly DateOnly Day = new(2026, 12, 6);
 
-    // ---- revisão de segurança: B1, B2, B4, M2 e a conferência desligada por padrão (M1)
+    // ---- revisão de segurança da MKT-01b: B1 e B2 (a impressão digital e a lista sem aviso legível)
 
     [Fact]
     public void B1_impressao_digital_separa_avisos_do_mesmo_recurso_pelo_id_do_canal_ou_pelo_dia_achado()
     {
         var bare = new ChannelNotice(Seller, null, ChannelNoticeTopics.Order, "1");
-        MissedNoticesExecutor.Fingerprint("canal", bare with { NoticeId = "aviso-a" }, Day)
-            .Should().NotBe(MissedNoticesExecutor.Fingerprint("canal", bare with { NoticeId = "aviso-b" }, Day), "o id do aviso no canal separa um aviso do outro");
-        MissedNoticesExecutor.Fingerprint("canal", bare with { NoticeId = "aviso-a" }, Day)
-            .Should().Be(MissedNoticesExecutor.Fingerprint("canal", bare with { NoticeId = "aviso-a", SentAt = DateTimeOffset.UnixEpoch }, Day.AddDays(1)), "com o id, nada mais conta");
-        MissedNoticesExecutor.Fingerprint("canal", bare, Day).Should().Be(MissedNoticesExecutor.Fingerprint("canal", bare, Day), "achado no mesmo dia: o mesmo aviso");
-        MissedNoticesExecutor.Fingerprint("canal", bare, Day).Should().NotBe(MissedNoticesExecutor.Fingerprint("canal", bare, Day.AddDays(1)), "sem id e sem envio, o dia em que foi achado separa");
-        MissedNoticesExecutor.Fingerprint("canal", bare with { NoticeId = "../x" }, Day)
-            .Should().Be(MissedNoticesExecutor.Fingerprint("canal", bare, Day), "id fora da forma é ignorado");
+        MissedNoticeKeys.Fingerprint("canal", bare with { NoticeId = "aviso-a" }, Day)
+            .Should().NotBe(MissedNoticeKeys.Fingerprint("canal", bare with { NoticeId = "aviso-b" }, Day), "o id do aviso no canal separa um aviso do outro");
+        MissedNoticeKeys.Fingerprint("canal", bare with { NoticeId = "aviso-a" }, Day)
+            .Should().Be(MissedNoticeKeys.Fingerprint("canal", bare with { NoticeId = "aviso-a", SentAt = DateTimeOffset.UnixEpoch }, Day.AddDays(1)), "com o id, nada mais conta");
+        MissedNoticeKeys.Fingerprint("canal", bare, Day).Should().Be(MissedNoticeKeys.Fingerprint("canal", bare, Day), "achado no mesmo dia: o mesmo aviso");
+        MissedNoticeKeys.Fingerprint("canal", bare, Day).Should().NotBe(MissedNoticeKeys.Fingerprint("canal", bare, Day.AddDays(1)), "sem id e sem envio, o dia em que foi achado separa");
+        MissedNoticeKeys.Fingerprint("canal", bare with { NoticeId = "../x" }, Day)
+            .Should().Be(MissedNoticeKeys.Fingerprint("canal", bare, Day), "id fora da forma é ignorado");
 
         var body = Encoding.UTF8.GetBytes("{\"messages\":[" + FakeMercadoLivre.Notice("orders_v2", "/orders/1", Seller).Replace("\"_id\":\"", "\"_id\":\"x", StringComparison.Ordinal) + "]}");
         MercadoLivreNotices.ReadMissed(body, out _)!.Should().ContainSingle().Which.NoticeId.Should().StartWith("x", "o _id da lista vira o id do aviso");
@@ -213,50 +211,44 @@ public class MercadoLivreNoticeRulesTests
         var connector = Connector(new ScriptedHandler(_ => FakeMercadoLivre.Json(HttpStatusCode.OK, Encoding.UTF8.GetString(illegible))));
         var result = await connector.ListMissedNoticesAsync(Call(), "1234567890", null);
         result.Error.Should().BeOfType<ConnectorError.RejectedError>().Which.Code.Should().Be(ConnectorGuard.InvalidValueCode);
-        MissedNoticesExecutor.Classify(result.Error!, hadCursor: false).Should().Be(MissedFailureAction.Retry, "a falha fica visível e o evento WebhookGap não fecha");
+        AppMissedNoticesConference.ErrorCode(result.Error).Should().Be("invalid_response", "a conferência não fecha: conta como falha");
     }
 
-    [Fact]
-    public async Task B4_cursor_gravado_fora_da_forma_recomeca_do_zero()
-    {
-        var handler = new ScriptedHandler(_ => FakeMercadoLivre.Json(HttpStatusCode.OK, """{"messages":[]}"""));
-        var result = await Connector(handler).ListMissedNoticesAsync(Call(), "1234567890", "9:0");
-        handler.Calls.Should().Be(0);
-        MissedNoticesExecutor.Classify(result.Error!, hadCursor: true).Should().Be(MissedFailureAction.ResetCursor);
-        MissedNoticesExecutor.Classify(result.Error!, hadCursor: false).Should().Be(MissedFailureAction.Retry);
-    }
+    // ---- MKT-01b2: o acesso do dono do aplicativo e os códigos de erro da conferência
 
     [Fact]
-    public async Task M2_recusa_permanente_do_canal_conta_como_tentativa_e_respeita_o_intervalo()
+    public async Task Acesso_do_dono_do_aplicativo_pede_client_credentials_com_a_credencial_do_aplicativo_e_nao_mostra_o_token()
     {
-        var handler = new ScriptedHandler(_ => FakeMercadoLivre.Json(HttpStatusCode.Forbidden, """{"message":"forbidden","error":"forbidden","status":403,"cause":[]}"""));
-        var refused = await Connector(handler).ListMissedNoticesAsync(Call(), "1234567890", null);
-        MissedNoticesExecutor.Classify(refused.Error!, hadCursor: false).Should().Be(MissedFailureAction.Refused);
-        MissedNoticesExecutor.Classify(ConnectorError.NotFound(), hadCursor: true).Should().Be(MissedFailureAction.Refused);
-        MissedNoticesExecutor.Classify(ConnectorError.Transient(), hadCursor: true).Should().Be(MissedFailureAction.Retry);
-        MissedNoticesExecutor.Classify(ConnectorError.Unauthorized(), hadCursor: false).Should().Be(MissedFailureAction.Retry, "401 é da conta: a renovação resolve");
-        MissedNoticesExecutor.Classify(ConnectorError.RateLimited(ConnectorScope.App), hadCursor: false).Should().Be(MissedFailureAction.Retry);
+        var handler = new ScriptedHandler(_ => FakeMercadoLivre.Json(HttpStatusCode.OK,
+            """{"access_token":"APP_USR-EXEMPLO-DONO-CANARIO","token_type":"bearer","expires_in":21600,"scope":"read","user_id":111111111}"""));
+        var result = await Connector(handler).RequestAppAccessAsync(new ChannelApp("1234567890", new Uri("https://exemplo.invalid/volta"), new FormAppCredential("1234567890", "SEGREDO-EXEMPLO")));
 
-        var now = new DateTimeOffset(2026, 12, 7, 12, 0, 0, TimeSpan.Zero);
-        var interval = MercadoLivreLimits.Defaults.MissedNoticeInterval;
-        MissedNoticesJob.IsDue(null, null, now, interval).Should().BeTrue();
-        MissedNoticesJob.IsDue(null, now.AddMinutes(-10), now, interval).Should().BeFalse("a recusa de 10 minutos atrás conta como tentativa");
-        MissedNoticesJob.IsDue(now.AddHours(-5), now.AddMinutes(-10), now, interval).Should().BeFalse();
-        MissedNoticesJob.IsDue(now.AddHours(-5), now.AddMinutes(-31), now, interval).Should().BeTrue();
+        result.IsSuccess.Should().BeTrue();
+        result.Value.AccessToken.Reveal().Should().Be("APP_USR-EXEMPLO-DONO-CANARIO");
+        result.Value.RefreshToken.Should().BeNull("o acesso do dono vale só para a conferência que o pediu");
+        result.Value.ToString().Should().NotContain("CANARIO");
+        handler.Calls.Should().Be(1);
+        handler.Last!.RequestUri!.AbsolutePath.Should().Be("/oauth/token");
+        handler.LastBody.Should().Contain("grant_type=client_credentials").And.Contain("client_id=1234567890");
+
+        MercadoLivreConnector.ReadAppTokens(Encoding.UTF8.GetBytes("""{"token_type":"bearer","expires_in":21600}""")).IsSuccess.Should().BeFalse("sem token");
+        MercadoLivreConnector.ReadAppTokens(Encoding.UTF8.GetBytes("""{"access_token":"x","token_type":"mac","expires_in":21600}""")).IsSuccess.Should().BeFalse();
+        MercadoLivreConnector.ReadAppTokens(Encoding.UTF8.GetBytes("""{"access_token":"x","expires_in":0}""")).IsSuccess.Should().BeFalse();
+        MercadoLivreLimits.Table.Should().ContainSingle(l => l.Name == "AppAccess").Which.Source.Should().Contain(MercadoLivreLimits.AppAccessToConfirm);
         MercadoLivreLimits.Table.Should().ContainSingle(l => l.Name == "MissedFeedsAccess").Which.Source.Should().Contain(MercadoLivreLimits.MissedFeedsAccessToConfirm);
     }
 
     [Fact]
-    public async Task M1_conferencia_desligada_por_padrao_nao_chama_o_canal()
+    public void Codigo_do_erro_da_conferencia_vem_de_uma_lista_fixa_sem_texto_do_canal()
     {
-        new ChannelQueueOptions().MissedNoticesEnabled.Should().BeFalse("a conferência por conta fica desligada até a MKT-01b2");
-        var handler = new ScriptedHandler(_ => FakeMercadoLivre.Json(HttpStatusCode.OK, """{"messages":[]}"""));
-        var connector = Connector(handler);
-        var executor = new MissedNoticesExecutor(null!, null!, null!, null!, null!, null!, null!, null!, Options.Create(new ChannelQueueOptions()), TimeProvider.System);
-        var context = new SyncContext(Guid.NewGuid(), NoticeSyncKinds.Missed, NoticeSyncKinds.MissedKey, new Dictionary<string, string>(), SyncRequestOrigin.System, Call(), connector);
-
-        (await executor.ExecuteAsync(context, CancellationToken.None)).Error.Should().BeNull();
-        handler.Calls.Should().Be(0);
+        AppMissedNoticesConference.ErrorCode(ConnectorError.AppUnauthorized()).Should().Be("app_unauthorized");
+        AppMissedNoticesConference.ErrorCode(ConnectorError.Unauthorized()).Should().Be("unauthorized");
+        AppMissedNoticesConference.ErrorCode(ConnectorError.RateLimited(ConnectorScope.App)).Should().Be("rate_limited");
+        AppMissedNoticesConference.ErrorCode(ConnectorError.NotFound()).Should().Be("not_found");
+        AppMissedNoticesConference.ErrorCode(ConnectorError.Transient()).Should().Be("transient");
+        AppMissedNoticesConference.ErrorCode(ConnectorError.Rejected("texto_do_canal_qualquer", "Mensagem do canal")).Should().Be("refused");
+        AppMissedNoticesConference.ErrorCode(ConnectorError.Rejected(ChannelAppOwnerAccess.SecretMissingCode, "x")).Should().Be(ChannelAppOwnerAccess.SecretMissingCode);
+        new ChannelQueueOptions().MissedNoticesEnabled.Should().BeFalse("a conferência só liga depois de a MKT-000b confirmar quem lê a lista");
     }
 
     // ---- CA 11: nomes e números do aviso só no conector, marcados "a confirmar"

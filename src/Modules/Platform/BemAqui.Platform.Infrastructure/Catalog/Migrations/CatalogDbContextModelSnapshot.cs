@@ -454,6 +454,63 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                     b.ToTable("marketplace_app_refusals", "catalog");
                 });
 
+            modelBuilder.Entity("BemAqui.Platform.Domain.MarketplaceMissedNoticeRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("AttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("attempt_at");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("channel");
+
+                    b.Property<DateTimeOffset?>("CheckedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("checked_at");
+
+                    b.Property<string>("Cursor")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("cursor");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("last_error");
+
+                    b.Property<int>("LastRecovered")
+                        .HasColumnType("integer")
+                        .HasColumnName("last_recovered");
+
+                    b.Property<Guid?>("RunToken")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_token");
+
+                    b.Property<DateTimeOffset?>("RunningUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("running_until");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_marketplace_missed_notice_runs");
+
+                    b.HasIndex("Channel")
+                        .IsUnique()
+                        .HasDatabaseName("ux_marketplace_missed_notice_runs_channel");
+
+                    b.ToTable("marketplace_missed_notice_runs", "catalog");
+                });
+
             modelBuilder.Entity("BemAqui.Platform.Domain.MarketplaceNoticeInboxEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -470,6 +527,11 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")
                         .HasColumnName("channel");
+
+                    b.Property<string>("MissedKey")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("missed_key");
 
                     b.Property<DateTimeOffset>("NextAttemptAt")
                         .HasColumnType("timestamp with time zone")
@@ -515,11 +577,19 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                     b.HasKey("Id")
                         .HasName("pk_marketplace_notice_inbox");
 
+                    b.HasIndex("Channel", "MissedKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_marketplace_notice_inbox_missed")
+                        .HasFilter("missed_key IS NOT NULL");
+
                     b.HasIndex("Status", "NextAttemptAt")
                         .HasDatabaseName("ix_marketplace_notice_inbox_status_next_attempt_at");
 
                     b.HasIndex("Status", "ProcessedAt")
                         .HasDatabaseName("ix_marketplace_notice_inbox_status_processed_at");
+
+                    b.HasIndex("Channel", "SellerId", "ResourceId")
+                        .HasDatabaseName("ix_marketplace_notice_inbox_resource");
 
                     b.HasIndex("Channel", "SellerId", "Topic", "ResourceId")
                         .IsUnique()

@@ -80,8 +80,12 @@ public static class MarketplacesInfrastructure
         services.TryAddEnumerable(ServiceDescriptor.Singleton<BemAqui.BuildingBlocks.Webhooks.IWebhookProviderSource, ChannelNoticeProviders>());
         services.TryAddScoped<BemAqui.Marketplaces.Application.Notices.ChannelNoticeHandler>();
         services.TryAddScoped<BemAqui.Marketplaces.Application.Notices.IChannelNoticeSink, BemAqui.Marketplaces.Application.Notices.QueueNoticeSink>();
-        // MKT-01b: a conferência dos avisos perdidos é um tipo de pedido da fila (uma página por execução); o recorrente só enfileira.
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Notices.MissedNoticesExecutor>());
+        // MKT-01b2: a conferência dos avisos perdidos é uma por aplicativo, num job de plataforma com o acesso do dono do aplicativo; o tipo de pedido da
+        // conferência por conta fica só para concluir o que tenha sobrado na fila.
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Notices.RetiredMissedNoticesExecutor>());
+        services.TryAddScoped<ChannelAppOwnerAccess>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Notices.AppMissedNoticesConference>();
+        services.TryAddTransient<BemAqui.Marketplaces.Application.Notices.AppMissedNoticesJob>();
         services.TryAddSingleton<BemAqui.Marketplaces.Application.Notices.DeniedResourceStore>();
         services.TryAddScoped<IDeniedResourceMemory, BemAqui.Marketplaces.Application.Notices.DeniedResourceMemory>();
         services.TryAddScoped<BemAqui.Marketplaces.Application.Notices.ChannelNoticeService>();

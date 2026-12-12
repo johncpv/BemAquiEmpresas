@@ -233,6 +233,18 @@ public sealed class MercadoLivreConnector(IHttpClientFactory httpClients) : IMar
         return await SendAsync(request, ReadTokens, (s, b, r) => MercadoLivreErrors.FromTokenResponse(s, b, r), cancellationToken);
     }
 
+    /// <summary>
+    /// O acesso do dono do aplicativo (MKT-01b2), para ler a lista de avisos perdidos, que é do aplicativo inteiro: <c>grant_type=client_credentials</c> com a
+    /// credencial do aplicativo no corpo. Concessão e formato da resposta <see cref="MercadoLivreLimits.AppAccessToConfirm"/>. Sem token de renovação.
+    /// </summary>
+    public async Task<ConnectorResult<ChannelTokens>> RequestAppAccessAsync(ChannelApp app, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        using var request = TokenRequest([new("grant_type", "client_credentials")]);
+        await app.Authenticator.ApplyAsync(request, AppCredentialPlacement.FormBody, cancellationToken);
+        return await SendAsync(request, ReadAppTokens, (s, b, r) => MercadoLivreErrors.FromTokenResponse(s, b, r), cancellationToken);
+    }
+
     /// <summary>O vendedor dono do acesso (<c>GET /users/me</c>): id numérico, apelido e o tipo da conta; conta de outro site é recusada (CA 11).</summary>
     public async Task<ConnectorResult<SellerInfo>> GetSellerAsync(ChannelCall call, CancellationToken cancellationToken = default)
     {
@@ -412,6 +424,31 @@ public sealed class MercadoLivreConnector(IHttpClientFactory httpClients) : IMar
             }
 
             return new ChannelTokens(new Secret(access), new Secret(refresh), TimeSpan.FromSeconds(seconds), MercadoLivreLimits.RefreshLifetime, scopes, seller);
+        });
+    }
+
+    /// <summary>
+    /// Resposta do acesso do dono do aplicativo (MKT-01b2): <c>access_token</c> texto não vazio, <c>expires_in</c> inteiro positivo e <c>token_type</c>
+    /// <c>bearer</c> se presente. Token de renovação, escopo e usuário são ignorados: o acesso vale só para a conferência que o pediu. Desvio: <c>Rejected</c> neutro.
+    /// </summary>
+    public static ConnectorResult<ChannelTokens> ReadAppTokens(byte[] body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        return Read(body, root =>
+        {
+            if (Text(root, "access_token") is not { Length: > 0 } access
+                || !root.TryGetProperty("expires_in", out var expires) || expires.ValueKind != JsonValueKind.Number || !expires.TryGetInt64(out var seconds) || seconds <= 0
+                || seconds > (long)TimeSpan.MaxValue.TotalSeconds / 2)
+            {
+                return null;
+            }
+
+            if (root.TryGetProperty("token_type", out var type) && (type.ValueKind != JsonValueKind.String || !string.Equals(type.GetString(), "bearer", StringComparison.OrdinalIgnoreCase)))
+            {
+                return null;
+            }
+
+            return new ChannelTokens(new Secret(access), null, TimeSpan.FromSeconds(seconds), null, null, null);
         });
     }
 

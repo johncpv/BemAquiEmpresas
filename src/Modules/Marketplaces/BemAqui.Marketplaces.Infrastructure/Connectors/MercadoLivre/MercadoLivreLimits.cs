@@ -64,23 +64,29 @@ public static class MercadoLivreLimits
     public const int MissedNoticeMaxOffset = 1000;
 
     /// <summary>
-    /// Intervalo da conferência dos perdidos por conta (regra do ERP, bem dentro dos 2 dias de permanência). Recusa permanente do canal (4xx) conta como
-    /// tentativa e também espera o intervalo (revisão de segurança M2).
+    /// Intervalo da conferência dos perdidos do aplicativo (regra do ERP, bem dentro dos 2 dias de permanência; MKT-01b2). Falha (token do aplicativo ou lista
+    /// recusados, canal fora) conta como tentativa e também espera o intervalo.
     /// </summary>
     public static readonly TimeSpan MissedNoticeInterval = TimeSpan.FromMinutes(30);
 
     /// <summary>
-    /// Teto de páginas por conferência (regra do ERP), sem gastar o orçamento da conta. Atingido, a posição fica guardada e a próxima conferência continua dali
+    /// Teto de páginas por conferência (regra do ERP), dentro da cota do aplicativo. Atingido, a posição fica guardada e a próxima conferência continua dali
     /// (revisão de segurança M1): todos os tópicos acabam lidos.
     /// </summary>
     public const int MissedNoticeMaxPages = 30;
 
     /// <summary>
-    /// Quem pode ler <c>/missed_feeds</c> (a lista é do aplicativo inteiro): se o token do vendedor basta ou se é preciso o do dono do aplicativo. A confirmar na
-    /// MKT-000b com usuário de teste; até lá a conferência fica desligada por padrão (<c>Marketplaces:Queue:MissedNoticesEnabled</c>) e a recusa 4xx conta como
-    /// tentativa (revisão de segurança M1 e M2).
+    /// Quem pode ler <c>/missed_feeds</c> (a lista é do aplicativo inteiro): o desenho da MKT-01b2 lê com o acesso do dono do aplicativo, uma vez por aplicativo.
+    /// A confirmar na MKT-000b com usuário de teste; até lá a conferência fica desligada por padrão (<c>Marketplaces:Queue:MissedNoticesEnabled</c>).
     /// </summary>
     public const string MissedFeedsAccessToConfirm = "a confirmar (MKT-000b)";
+
+    /// <summary>
+    /// O acesso do dono do aplicativo (MKT-01b2): concessão <c>client_credentials</c> no <c>/oauth/token</c>, com a credencial do aplicativo, resposta com
+    /// <c>access_token</c> e <c>expires_in</c>. A confirmar na MKT-000b; se o canal exigir o token de usuário do dono, a conferência fica desligada até a
+    /// história que conecta a conta do dono.
+    /// </summary>
+    public const string AppAccessToConfirm = "a confirmar (MKT-000b)";
 
     /// <summary>Consulta em lote: até 20 por chamada (o lote novo, <c>/items/bulk</c>, não tem tamanho publicado).</summary>
     public const int BatchSize = 20;
@@ -160,10 +166,11 @@ public static class MercadoLivreLimits
         new(nameof(BrazilSite), BrazilSite, F1, ReadOn),
         new(nameof(ConnectorLimits.MissedNoticePageSize), "10 por página (limit e offset)", F2, ReadOn),
         new(nameof(MissedNoticeMaxOffset), "1000 (a lista guarda só 2 dias)", Erp + ", sobre " + F2, ReadOn),
-        new(nameof(ConnectorLimits.MissedNoticeInterval), "30 minutos por conta", Erp + ", sobre " + F2, ReadOn),
+        new(nameof(ConnectorLimits.MissedNoticeInterval), "30 minutos por aplicativo", Erp + ", sobre " + F2, ReadOn),
         new(nameof(ConnectorLimits.MissedNoticeMaxPages), "30 páginas por conferência; atingido, a próxima continua da posição guardada", Erp, ReadOn),
-        new("MissedFeedsAccess", "lista do aplicativo inteiro; leitura com o token do vendedor " + MissedFeedsAccessToConfirm
-            + "; recusa 4xx conta como tentativa e espera o intervalo; conferência desligada por padrão", F2 + "; " + MissedFeedsAccessToConfirm, ReadOn),
+        new("MissedFeedsAccess", "lista do aplicativo inteiro; uma conferência por aplicativo, com o acesso do dono do aplicativo " + MissedFeedsAccessToConfirm
+            + "; falha conta como tentativa e espera o intervalo; conferência desligada por padrão", F2 + "; " + MissedFeedsAccessToConfirm, ReadOn),
+        new("AppAccess", "client_credentials no /oauth/token, sem token de renovação, só em memória", AppAccessToConfirm, ReadOn),
         new("NoticeTopics", "orders_v2 → pedido, items → anúncio, shipments → envio, payments → pagamento, questions → pergunta; os demais → outro (" + ToConfirm + ")", F2 + "; " + ToConfirm, ReadOn),
         new("NoticeResources", "/orders/{id}, /items/MLB{id}, /shipments/{id}, /collections/{id}, /questions/{id} (" + ToConfirm + ")", F2 + "; " + ToConfirm, ReadOn),
         new(nameof(NoticeSourcesUrl), "página da tabela de IPs de origem dos avisos (92 IPv4 em 04/12/2026); em 07/12/2026 recusava leitura automática (403): lista colada à mão na plataforma", F2, ReadOn),
