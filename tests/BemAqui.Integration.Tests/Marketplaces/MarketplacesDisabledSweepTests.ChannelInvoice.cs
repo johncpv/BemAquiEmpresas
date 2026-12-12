@@ -49,6 +49,14 @@ public partial class MarketplacesDisabledSweepTests
             (await _harness.WithDbAsync(tenant, db => db.ChannelOrders.AsNoTracking().Where(o => o.Id == orderId).Select(o => o.InvoiceSendStatus).SingleAsync()))
                 .Should().BeNull("sem o módulo, a nota não chega ao pedido do canal");
             (await _harness.WithDbAsync(tenant, db => db.SyncRequests.CountAsync(r => r.AccountId == accountId))).Should().Be(0);
+
+            // Os outros casos da varredura conferem que nada de canal existe no tenant: o que este caso gravou sai.
+            await _harness.WithDbAsync(tenant, async db =>
+            {
+                await db.ChannelOrderPendings.Where(p => p.ChannelOrderId == orderId).ExecuteDeleteAsync();
+                await db.ChannelOrders.Where(o => o.Id == orderId).ExecuteDeleteAsync();
+                return await db.ChannelAccounts.Where(a => a.Id == accountId).ExecuteDeleteAsync();
+            });
         }
     }
 }

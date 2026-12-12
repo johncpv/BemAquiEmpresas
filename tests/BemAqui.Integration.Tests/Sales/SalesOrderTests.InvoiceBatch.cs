@@ -68,6 +68,19 @@ public sealed partial class SalesOrderTests
 
         (await db.FiscalSettings.SingleAsync()).RecordCertificate("LOJA TESTE", "47225005000186", "AB12CD", now.AddDays(200), null, now);
         await db.SaveChangesAsync();
+
+        // Dados da empresa que a NF-e exige (inscrição estadual e município do emitente).
+        var identity = scope.ServiceProvider.GetRequiredService<BemAqui.Identity.Application.IIdentityDb>();
+        var profile = await identity.CompanyProfiles.FirstOrDefaultAsync();
+        if (profile is null)
+        {
+            profile = new BemAqui.Identity.Domain.CompanyProfile { LegalName = "Empresa A Ltda", Street = "Rua A", Number = "10", City = "Caçapava", State = "SP", ZipCode = "12280000" };
+            identity.CompanyProfiles.Add(profile);
+        }
+
+        profile.StateRegistration ??= "123456789012";
+        profile.CityIbge ??= "3508504";
+        await identity.SaveChangesAsync();
         return fake;
     }
 

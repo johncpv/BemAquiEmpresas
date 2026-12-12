@@ -140,7 +140,7 @@ public class ChannelOrderRulesTests
         ChannelOrderPendingKinds.Informative.Should().BeEquivalentTo([ChannelOrderPendingKinds.SoldBelowMinimum]);
         ChannelOrderPendingKinds.ClosedBySalesCancel.Should().BeEquivalentTo([ChannelOrderPendingKinds.CartChanged, ChannelOrderPendingKinds.SalesDiverged, ChannelOrderPendingKinds.CancelledInChannel]);
         ChannelOrderPendingKinds.MirrorOnly.Should().Contain(ChannelOrderPendingKinds.MixedFulfillment);
-        ChannelOrderPendingKinds.ChannelExit.Should().BeEquivalentTo([ChannelOrderPendingKinds.SoldWithoutStock]);
+        ChannelOrderPendingKinds.ChannelExit.Should().BeEquivalentTo([ChannelOrderPendingKinds.SoldWithoutStock, ChannelOrderPendingKinds.InvoiceCancelled]);
         ChannelOrderPendingKinds.MirrorOnly.Should().NotContain([ChannelOrderPendingKinds.SoldWithoutStock, ChannelOrderPendingKinds.BuyerDataMissing]);
     }
 
