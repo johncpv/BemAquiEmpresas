@@ -62454,6 +62454,45 @@
         }
       }
     },
+    "/api/v1/marketplaces/orders/{id}/incidents": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelOrderIncidents",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "accountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelOrderIncidentsView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/marketplaces/buyer-data-retention": {
       "get": {
         "tags": [
@@ -62495,45 +62534,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BuyerDataRetentionView"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/marketplaces/orders/{id}/incidents": {
-      "get": {
-        "tags": [
-          "Canais de venda"
-        ],
-        "operationId": "GetChannelOrderIncidents",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "accountId",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ChannelOrderIncidentsView"
                 }
               }
             }
