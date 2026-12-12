@@ -30,11 +30,17 @@ internal static partial class MarketplacesRules
 
     private static readonly string[] SecretParameterHints = ["token", "secret", "credential", "password", "bearer", "apikey"];
 
-    /// <summary>Chamadas sem conta autenticada: a troca do código (MKT-00b1) e a renovação (MKT-00b2) levam o <c>ChannelApp</c>, cujo autenticador aplica a credencial do aplicativo.</summary>
-    public static readonly IReadOnlySet<string> UnauthenticatedCalls = new HashSet<string>(StringComparer.Ordinal) { "ExchangeCodeAsync", "RefreshAsync" };
+    /// <summary>
+    /// Chamadas sem conta autenticada: a troca do código (MKT-00b1), a renovação (MKT-00b2) e o acesso do dono do aplicativo (MKT-01b2) levam o <c>ChannelApp</c>,
+    /// cujo autenticador aplica a credencial do aplicativo.
+    /// </summary>
+    public static readonly IReadOnlySet<string> UnauthenticatedCalls = new HashSet<string>(StringComparer.Ordinal) { "ExchangeCodeAsync", "RefreshAsync", "RequestAppAccessAsync" };
 
     /// <summary>A única peça do módulo que lê segredo (MKT-00b1 CA 7, A-3): o serviço de tokens.</summary>
     public const string TokenStoreFile = "BemAqui.Marketplaces.Application/ChannelTokenStore.cs";
+
+    /// <summary>A conferência dos avisos perdidos por aplicativo (MKT-01b2): chama o conector fora da fila de contas, porque não é de conta nenhuma.</summary>
+    public const string AppMissedNoticesFile = "BemAqui.Marketplaces.Application/Notices/AppMissedNotices.cs";
 
     private static readonly string[] SecretReaders = ["ISecretProtector", "IMarketplaceAppCredentials", "SecretKind.MarketplaceToken", "SecretKind.MarketplaceRefreshToken", "SecretKind.MarketplaceAppCredentials"];
 
@@ -141,7 +147,9 @@ internal static partial class MarketplacesRules
             return false;
         }
 
+        // AppMissedNoticesFile (MKT-01b2): pelo caminho completo, como o TokenStoreFile; outro arquivo com o mesmo nome não ganha a exceção.
         return path.Contains("/Connectors/", StringComparison.Ordinal) || name is "SyncRunner.cs" or "QueueContracts.cs" or "MarketplacesInfrastructure.cs"
+            || path.EndsWith(AppMissedNoticesFile, StringComparison.Ordinal)
             || name.EndsWith("Executor.cs", StringComparison.Ordinal) || name.Contains("Authorization", StringComparison.Ordinal) || path.Contains("/Authorization/", StringComparison.Ordinal);
     }
 

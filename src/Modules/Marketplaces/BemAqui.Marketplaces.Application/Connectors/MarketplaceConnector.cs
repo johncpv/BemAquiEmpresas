@@ -396,6 +396,15 @@ public interface IMarketplaceConnector
     /// </summary>
     Task<ConnectorResult<ChannelTokens>> RefreshAsync(ChannelApp app, Secret refreshToken, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// O acesso do <b>dono do aplicativo</b> (MKT-01b2), para ler o que é do aplicativo inteiro (a lista de avisos perdidos). Chamada sem conta: a credencial do
+    /// aplicativo vem por <see cref="ChannelApp.Authenticator"/>; o token volta como <see cref="Secret"/>, só em memória, nunca gravado. Não há token de
+    /// renovação: cada conferência pede um acesso novo. Erros neutros como na renovação (<c>AppUnauthorized</c> para a credencial do aplicativo recusada).
+    /// Canal sem esse acesso não implementa.
+    /// </summary>
+    Task<ConnectorResult<ChannelTokens>> RequestAppAccessAsync(ChannelApp app, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<ChannelTokens>.Fail(ConnectorError.Rejected("app_access_not_supported", "Este canal não dá acesso ao dono do aplicativo.")));
+
     // -- avisos (MKT-00c2)
 
     /// <summary>

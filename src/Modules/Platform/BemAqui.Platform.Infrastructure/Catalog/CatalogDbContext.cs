@@ -72,6 +72,9 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     /// <summary>Caixa de entrada dos avisos dos canais (MKT-00c2): só canal, vendedor, tópico e recurso; nunca o corpo.</summary>
     public DbSet<MarketplaceNoticeInboxEntry> MarketplaceNoticeInbox => Set<MarketplaceNoticeInboxEntry>();
 
+    /// <summary>Conferência dos avisos perdidos, uma linha por aplicativo (MKT-01b2).</summary>
+    public DbSet<MarketplaceMissedNoticeRun> MarketplaceMissedNoticeRuns => Set<MarketplaceMissedNoticeRun>();
+
     /// <summary>Aplicativo do ERP em cada canal de venda (MKT-00b1, modelo §3): o segredo só cifrado.</summary>
     public DbSet<MarketplaceApp> MarketplaceApps => Set<MarketplaceApp>();
 
@@ -325,6 +328,20 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
                 .HasDatabaseName(MarketplaceNoticeInboxEntry.PendingIndex);
             b.HasIndex(e => new { e.Status, e.NextAttemptAt });
             b.HasIndex(e => new { e.Status, e.ProcessedAt });
+            // MKT-01b2: o aviso recuperado pela conferência dos perdidos do aplicativo.
+            b.Property(e => e.MissedKey).HasMaxLength(MarketplaceNoticeInboxEntry.MissedKeyMax);
+            b.HasIndex(e => new { e.Channel, e.MissedKey }).IsUnique().HasFilter("missed_key IS NOT NULL").HasDatabaseName(MarketplaceNoticeInboxEntry.MissedIndex);
+            b.HasIndex(e => new { e.Channel, e.SellerId, e.ResourceId }).HasDatabaseName(MarketplaceNoticeInboxEntry.ResourceIndex);
+        });
+
+        // MKT-01b2: a conferência dos avisos perdidos, uma linha por aplicativo (canal).
+        modelBuilder.Entity<MarketplaceMissedNoticeRun>(b =>
+        {
+            b.ToTable("marketplace_missed_notice_runs");
+            b.Property(e => e.Channel).HasMaxLength(MarketplaceNoticeInboxEntry.ChannelMax);
+            b.HasIndex(e => e.Channel).IsUnique().HasDatabaseName(MarketplaceMissedNoticeRun.ChannelIndex);
+            b.Property(e => e.Cursor).HasMaxLength(MarketplaceMissedNoticeRun.CursorMax);
+            b.Property(e => e.LastError).HasMaxLength(MarketplaceMissedNoticeRun.ErrorMax);
         });
 
         modelBuilder.Entity<SandboxInviteAddress>(b =>
