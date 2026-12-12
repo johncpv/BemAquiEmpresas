@@ -30,6 +30,7 @@ public static class PersistenceServiceCollectionExtensions
         services.TryAddScoped<INumberFormatAdmin, NumberFormatAdmin>();
         services.TryAddSingleton(sp => new AuditableEntityRegistry(sp.GetServices<AuditableEntity>()));
         services.TryAddScoped<IPermissionChecker, DenyAllPermissionChecker>();
+        services.TryAddScoped<BemAqui.BuildingBlocks.Privacy.IBuyerDataAccess, BemAqui.BuildingBlocks.Privacy.NoBuyerDataAccess>(); // MKT-00o
         services.TryAddScoped<AuditHistory>();
         services.TryAddScoped<IAuditWriter, AuditWriter>();
         services.TryAddScoped<IAuditReader, AuditReader>();

@@ -35,7 +35,7 @@ export function Kpi({ label, value, context, meter, onClick, actionLabel, classN
   const body = (
     <>
       <span className="block text-xs font-medium text-muted-foreground">{label}</span>
-      <span className="mt-1 block font-display text-2xl font-bold tabular-nums font-wider">{value}</span>
+      <span className="mt-1 block font-display text-[26px] leading-tight font-bold tabular-nums">{value}</span>
       {context ? <span className="mt-1 block text-xs text-muted-foreground">{context}</span> : null}
       {meter ? (
         <span role="meter" aria-label={meter.label} aria-valuemin={0} aria-valuemax={meter.max} aria-valuenow={meter.value} className="mt-2 block h-1.5 overflow-hidden rounded-full bg-muted">
@@ -44,7 +44,7 @@ export function Kpi({ label, value, context, meter, onClick, actionLabel, classN
       ) : null}
     </>
   )
-  const box = cn('block w-full rounded-md border border-border bg-card p-3 text-left', className)
+  const box = cn('block w-full rounded-[12px] border border-border bg-muted px-4 py-3 text-left', className)
   return onClick ? (
     <button type="button" onClick={onClick} className={cn(box, 'hover:border-primary focus-visible:outline-2 focus-visible:outline-primary')}>
       {body}{actionLabel ? <span className="sr-only"> ({actionLabel})</span> : null}

@@ -70,6 +70,8 @@ public partial class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IC
         ["resultado_do_canal_fora_do_dre_e_do_painel"] = (s, factory, retail) => s.ChannelResultAbsentAsync(factory, retail),
         // MKT-00k1 CA 1: sem o módulo, o cancelamento de hoje segue igual; nada do cancelamento vindo do canal acontece.
         ["cancelamento_de_hoje"] = (s, factory, retail) => s.ChannelCancellationAsTodayAsync(factory, retail),
+        // MKT-00o CA 1: sem o módulo, nenhum terceiro que não veio de canal é mascarado (detalhe, lista, busca, exportação e opções do pedido).
+        ["terceiro_comum_sem_mascara"] = (s, factory, retail) => s.CommonPartyUnmaskedAsync(factory, retail),
     };
 
     /// <summary>
@@ -346,6 +348,7 @@ public partial class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IC
         (await new BemAqui.Marketplaces.Application.Queue.ChannelQueueWakeRecurringJob(directory, jobs, resolver).ExecuteAsync(CancellationToken.None)).Should().Be(0);
         (await new BemAqui.Marketplaces.Application.Queue.ChannelQueuePurgeRecurringJob(directory, jobs, resolver).ExecuteAsync(CancellationToken.None)).Should().Be(0);
         (await new BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewalRecurringJob(directory, jobs, resolver).ExecuteAsync(CancellationToken.None)).Should().Be(0, "MKT-00b2: a renovação não é enfileirada sem o módulo");
+        (await new BemAqui.Marketplaces.Application.Stock.StockSweepRecurringJob(directory, jobs, resolver).ExecuteAsync(CancellationToken.None)).Should().Be(0, "MKT-00g2: a conferência do estoque não é enfileirada sem o módulo");
         jobs.Created.Should().BeEmpty();
 
         foreach (var tenant in new[] { factory, retail })

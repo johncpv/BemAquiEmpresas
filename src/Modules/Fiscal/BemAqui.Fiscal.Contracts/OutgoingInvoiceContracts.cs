@@ -108,6 +108,23 @@ public interface IOutgoingInvoices
 
     /// <summary>MKT-00k1 (revisão B5): a nota atual de cada pedido, com a de homologação, em lote. Pedido sem nota fica fora do dicionário.</summary>
     Task<IReadOnlyDictionary<Guid, OutgoingInvoiceSummary>> ForSalesOrdersAsync(IReadOnlyCollection<Guid> orderIds, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// MKT-00o (revisão M3): a data da nota de produção <b>autorizada e não cancelada</b> mais recente do pedido de venda ou da venda (com ou sem imposto, com o
+    /// módulo fiscal ligado ou não); null sem nota. Decide a guarda fiscal do dado do comprador do canal na hora da eliminação.
+    /// </summary>
+    Task<DateOnly?> AuthorizedIssuedOnAsync(Guid? salesOrderId, Guid? saleId, CancellationToken cancellationToken = default) => Task.FromResult<DateOnly?>(null);
+}
+
+/// <summary>
+/// Guarda fiscal do dado do destinatário (MKT-00o, revisão M4; a mesma regra da tabela de retenção, ADR 0037): 5 anos contados do fim do exercício da nota
+/// (31/12 do ano da emissão).
+/// </summary>
+public static class FiscalCustody
+{
+    public const int Years = 5;
+
+    public static DateOnly Until(DateOnly issuedOn) => new DateOnly(issuedOn.Year, 12, 31).AddYears(Years);
 }
 
 /// <summary>Por que o Sales pede para tirar o rascunho da nota do caminho (VND-02b-2 CA 12, 13, 19 e 20).</summary>

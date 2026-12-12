@@ -46,4 +46,16 @@ export interface PublishedStockLineDto {
   limitingAvailable: number | null;
   publishStock: boolean;
   exercised: boolean;
+  /** @nullable */
+  published?: number | null;
+  /** @nullable */
+  publishedAt?: string | null;
+  /** @nullable */
+  fixedAt?: string | null;
+  /** @nullable */
+  fixedFrom?: number | null;
+  /** @nullable */
+  fixedTo?: number | null;
+  /** @nullable */
+  heldCause?: string | null;
 }

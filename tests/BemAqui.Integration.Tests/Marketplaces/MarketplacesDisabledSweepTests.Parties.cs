@@ -39,4 +39,31 @@ public partial class MarketplacesDisabledSweepTests
             });
         }
     }
+
+    /// <summary>
+    /// MKT-00o CA 1: sem <c>marketplaces</c>, o terceiro comum sai inteiro em todas as rotas de leitura (a máscara é só do comprador criado pelo módulo de canais).
+    /// </summary>
+    private async Task CommonPartyUnmaskedAsync(Tenant factory, Tenant retail)
+    {
+        foreach (var tenant in new[] { factory, retail })
+        {
+            var (_, client) = await _harness.OwnerAsync(tenant);
+            var cpf = BuyerDocs.Cpf();
+            const string Name = "Terceiro Comum Inteiro";
+            var created = await client.PostAsJsonAsync("/api/v1/parties", new { kind = "PF", document = cpf, legalName = Name, roles = new[] { "Customer" } });
+            created.StatusCode.Should().Be(HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
+            var id = (await created.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>()).GetProperty("id").GetGuid();
+
+            var detail = await client.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/v1/parties/" + id);
+            detail.GetProperty("legalName").GetString().Should().Be(Name);
+            detail.GetProperty("buyerDataProtected").GetBoolean().Should().BeFalse();
+            BemAqui.SharedKernel.BrazilianDocuments.Normalize(detail.GetProperty("document").GetString()).Should().Be(cpf);
+
+            var list = await client.GetStringAsync("/api/v1/parties?q=" + Uri.EscapeDataString(Name));
+            list.Should().Contain(Name).And.NotContain("\"buyerDataProtected\":true");
+            var search = await client.GetStringAsync("/api/v1/parties/search?q=" + Uri.EscapeDataString(Name));
+            search.Should().Contain(Name);
+            (await BuyerDataTests.XlsxTextAsync(await client.GetAsync("/api/v1/parties/export?format=xlsx&q=" + Uri.EscapeDataString(Name)))).Should().Contain(Name);
+        }
+    }
 }

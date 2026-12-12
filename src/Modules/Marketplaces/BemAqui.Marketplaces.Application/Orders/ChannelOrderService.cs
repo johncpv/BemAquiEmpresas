@@ -35,7 +35,7 @@ public sealed record ChannelOrderDetail(
     IReadOnlyList<string> Reasons, Guid? SalesOrderId, string? Buyer, string? ShipmentMode, string? ShipmentStatus, DateTimeOffset LastFetchedAt,
     IReadOnlyList<ChannelOrderLineView> Lines, IReadOnlyList<ChannelOrderPendingView> Pendings, int CartSize, IReadOnlyList<string> CartMembers, string? BuyerCity,
     string? BuyerState, bool BuyerDiffersFromRegistry, bool HasBuyerDocument, IReadOnlyList<ChannelShortageView> Shortages, string? PanelUrl,
-    DateTimeOffset? GenericProductAt);
+    DateTimeOffset? GenericProductAt, DateTimeOffset? BuyerDataPurgedAt = null, bool BuyerDataFiscalKept = false, DateOnly? BuyerDataPurgeAfter = null);
 
 public sealed record ChannelOrderFetchInput(Guid AccountId, string Number);
 
@@ -275,7 +275,7 @@ public sealed class ChannelOrderService(
             Math.Max(1, o.Members.Count), [.. o.Members.Select(m => m.ExternalId).Order(StringComparer.Ordinal)], o.BuyerAddressCity, o.BuyerAddressState,
             o.BuyerDiffersFromRegistry, o.BuyerDocument is not null,
             [.. o.Shortages.OrderBy(s => s.Description, StringComparer.CurrentCulture).Select(s => new ChannelShortageView(s.ItemId, s.Description, s.Requested, s.Reserved, s.Missing))],
-            connectors.OrderPanelUrlOf(o.Channel, o.FetchKey()), o.GenericProductAt);
+            connectors.OrderPanelUrlOf(o.Channel, o.FetchKey()), o.GenericProductAt, o.BuyerDataPurgedAt, o.BuyerDataFiscalKept, o.BuyerDataPurgeAfter);
     }
 
     private static Error NotFound() => Error.NotFound(Error.Codes.NotFound, "Pedido do canal não encontrado.");

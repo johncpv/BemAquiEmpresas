@@ -22,4 +22,14 @@ public sealed class ExternallyPaidOrders(SalesOrderService orders) : IExternally
 
     public Task<Result<ExternallyPaidCancelResult>> CancelFromSourceAsync(Guid orderId, ExternallyPaidCancel cancel, CancellationToken cancellationToken = default) =>
         orders.CancelFromSourceAsync(orderId, cancel, cancellationToken);
+
+    public Task<Result<ExternallyPaidDelivery>> GetDeliveryAsync(SalesOrderOrigin origin, string externalKey, string externalSource, Guid? externalAccountRef,
+        CancellationToken cancellationToken = default) =>
+        orders.GetDeliveryExternalAsync(origin, externalKey, externalSource, externalAccountRef, cancellationToken);
+
+    public Task<int> PurgeDeliveryDataAsync(IReadOnlyCollection<Guid> orderIds, CancellationToken cancellationToken = default) =>
+        orders.PurgeDeliveryDataExternalAsync(orderIds, cancellationToken);
+
+    public Task<IReadOnlySet<Guid>> CustomersWithOtherSalesAsync(IReadOnlyCollection<Guid> customerIds, SalesOrderOrigin origin, CancellationToken cancellationToken = default) =>
+        orders.CustomersWithOtherSalesAsync(customerIds, origin, cancellationToken);
 }

@@ -145,11 +145,20 @@ public static class MarketplacesInfrastructure
         services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelIncidentService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, BemAqui.Marketplaces.Application.Orders.MarketplacesAgendaSource>());
         services.AddAuditableEntity<ChannelOrderIncident>("marketplaces");
+        // MKT-00o: dado do comprador por permissão, prazo de guarda e eliminação.
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.BuyerDataService>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.IBuyerDataPurgeCheckpoint, BemAqui.Marketplaces.Application.Orders.NoBuyerDataPurgeCheckpoint>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.BuyerDataPurger>();
 
         // MKT-00g1: estoque publicado (cálculo, chaves e prévia). Nada aqui chama o canal: o envio é da MKT-00g2.
         if (configuration is not null)
         {
             services.Configure<BemAqui.Marketplaces.Application.Stock.PublishedStockOptions>(configuration.GetSection(BemAqui.Marketplaces.Application.Stock.PublishedStockOptions.Section));
+            // MKT-00g2 CA 8: o alvo do movimento à chamada também aceita a chave da história (Marketplaces:StockPublishTargetSeconds).
+            if (int.TryParse(configuration["Marketplaces:StockPublishTargetSeconds"], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var targetSeconds) && targetSeconds > 0)
+            {
+                services.PostConfigure<BemAqui.Marketplaces.Application.Stock.PublishedStockOptions>(o => o.TargetSeconds = targetSeconds);
+            }
         }
         else
         {
@@ -158,6 +167,13 @@ public static class MarketplacesInfrastructure
 
         services.TryAddScoped<BemAqui.Marketplaces.Application.Stock.PublishedStockCalculator>();
         services.TryAddScoped<BemAqui.Marketplaces.Application.Stock.PublishedStockService>();
+        // MKT-00g2: envio por evento, conferência e disjuntor. Os executores são os únicos que chamam o conector; o interesse responde ao Inventory pelo contrato.
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Stock.StockSignals>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Stock.StockSendSupport>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Stock.StockSendService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Stock.PublishStockExecutor>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Stock.StockSweepExecutor>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.Inventory.Contracts.IStockAvailabilityInterest, BemAqui.Marketplaces.Application.Stock.MarketplacesStockInterest>());
         services.AddAuditableEntity<SafetyStockOverride>("marketplaces");
 
         services.AddAuditableEntity<ChannelFeeAccount>("marketplaces");

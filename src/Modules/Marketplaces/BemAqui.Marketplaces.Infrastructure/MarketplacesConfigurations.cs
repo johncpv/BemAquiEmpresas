@@ -25,6 +25,10 @@ internal sealed class ChannelAccountConfiguration : IEntityTypeConfiguration<Cha
             t.HasCheckConstraint("ck_channel_accounts_safety_stock_units", "safety_stock_units >= 0 AND safety_stock_units = trunc(safety_stock_units)");
         });
         b.Property(e => e.SafetyStockUnits).HasPrecision(18, 4).HasDefaultValue(0m);
+        // MKT-00g2: limites do disjuntor, com padrão (contas existentes ficam com 50 unidades, o dobro e 50 anúncios).
+        b.Property(e => e.StockRiseLimitUnits).HasDefaultValue(PublishBreaker.DefaultRiseUnits).HasSentinel(PublishBreaker.DefaultRiseUnits);
+        b.Property(e => e.StockRiseLimitFactor).HasPrecision(6, 2).HasDefaultValue(PublishBreaker.DefaultRiseFactor).HasSentinel(PublishBreaker.DefaultRiseFactor);
+        b.Property(e => e.PublishBatchLimit).HasDefaultValue(PublishBreaker.DefaultBatchLimit).HasSentinel(PublishBreaker.DefaultBatchLimit);
         b.Property(e => e.OtherSystemUpdatesStock).HasMaxLength(OtherSystemAnswers.Max);
         b.Property(e => e.StockApprovalZeroDecision).HasMaxLength(8);
         b.Property(e => e.StockApprovalZeroKey).HasMaxLength(ChannelAccount.ZeroKeyMax);
@@ -226,8 +230,51 @@ internal sealed class PublishedStateConfiguration : IEntityTypeConfiguration<Pub
         b.Property(e => e.StockPublished).HasPrecision(18, 4);
         b.Property(e => e.StockStatus).HasConversion<string>().HasMaxLength(24);
         b.Property(e => e.StockSkipReason).HasConversion<string>().HasMaxLength(24);
+        b.Property(e => e.StockHeldCause).HasMaxLength(StockCauses.Max);
+        b.Property(e => e.StockMessage).HasMaxLength(PublishedState.MessageMax);
+        b.Property(e => e.StockRejectedHash).HasMaxLength(128);
+        b.Property(e => e.StockFixedFrom).HasPrecision(18, 4);
+        b.Property(e => e.StockFixedTo).HasPrecision(18, 4);
+        b.Property(e => e.StockApprovedTarget).HasPrecision(18, 4);
+        b.HasIndex(e => e.StockStatus).HasFilter("stock_status = 'Held'").HasDatabaseName("ix_published_states_held");
         b.HasOne<ListingLink>().WithMany().HasForeignKey(e => e.LinkId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => e.LinkId).IsUnique().HasDatabaseName(PublishedState.LinkIndex);
+    }
+}
+
+/// <summary>
+/// <c>marketplaces.link_stock_items</c> (MKT-00g2): índice de item de estoque para vínculo, de apoio. Chave (vínculo, item); o item é só um id, sem chave para o
+/// Estoque (ADR 0006). Busca pelo item (interesse e consumidor do aviso) e pela conta (recomposição).
+/// </summary>
+internal sealed class LinkStockItemConfiguration : IEntityTypeConfiguration<LinkStockItem>
+{
+    public void Configure(EntityTypeBuilder<LinkStockItem> b)
+    {
+        b.ToTable("link_stock_items", MarketplacesSchema.Name);
+        b.HasKey(e => new { e.LinkId, e.ItemId });
+        b.HasOne<ListingLink>().WithMany().HasForeignKey(e => e.LinkId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => e.ItemId).HasDatabaseName("ix_link_stock_items_item");
+        b.HasIndex(e => e.AccountId).HasDatabaseName("ix_link_stock_items_account");
+    }
+}
+
+/// <summary>
+/// <c>marketplaces.stock_send_logs</c> (MKT-00g2 CA 21): histórico de envios de estoque por vínculo. Só ids e números; resultado e causa são texto conferido no
+/// domínio, sem <c>CHECK</c> fechado (A-10). Não auditado (volume): aprovar e descartar gravam o evento de auditoria próprio.
+/// </summary>
+internal sealed class StockSendLogConfiguration : IEntityTypeConfiguration<StockSendLog>
+{
+    public void Configure(EntityTypeBuilder<StockSendLog> b)
+    {
+        b.ToTable("stock_send_logs", MarketplacesSchema.Name);
+        b.Property(e => e.Outcome).HasMaxLength(StockSendOutcomes.Max);
+        b.Property(e => e.Cause).HasMaxLength(StockCauses.Max);
+        b.Property(e => e.FromQuantity).HasPrecision(18, 4);
+        b.Property(e => e.ToQuantity).HasPrecision(18, 4);
+        b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.LinkId, e.At }).HasDatabaseName("ix_stock_send_logs_link_at");
+        b.HasIndex(e => new { e.AccountId, e.At }).HasDatabaseName("ix_stock_send_logs_account_at");
     }
 }
 
@@ -319,6 +366,8 @@ internal sealed class ChannelOrderConfiguration : IEntityTypeConfiguration<Chann
         b.HasIndex(e => e.SalesOrderId).HasFilter("sales_order_id IS NOT NULL").HasDatabaseName("ix_channel_orders_sales_order");
         b.HasIndex(e => e.BuyerPartyId).HasFilter("buyer_party_id IS NOT NULL").HasDatabaseName("ix_channel_orders_buyer_party");
         b.HasIndex(e => new { e.AccountId, e.FeesState }).HasFilter("fees_state <> 'Informed'").HasDatabaseName("ix_channel_orders_fees_to_confirm");
+        // MKT-00o CA 7 e 8: o dia da eliminação do dado do comprador; o job diário lê só os que ainda não foram eliminados.
+        b.HasIndex(e => e.BuyerDataPurgeAfter).HasFilter("buyer_data_purged_at IS NULL AND buyer_data_purge_after IS NOT NULL").HasDatabaseName("ix_channel_orders_buyer_data_purge");
     }
 }
 
@@ -435,6 +484,8 @@ internal sealed class ChannelOrderSettingsConfiguration : IEntityTypeConfigurati
         b.ToTable("order_settings", MarketplacesSchema.Name);
         b.Property(e => e.Key).HasMaxLength(16);
         b.HasIndex(e => e.Key).IsUnique().HasDatabaseName("ux_order_settings_key");
+        // MKT-00o CA 6: o prazo do dado do comprador, com o padrão de 90 dias também na linha que já existia.
+        b.Property(e => e.BuyerDataRetentionDays).HasDefaultValue(BuyerDataRetention.DefaultDays).HasSentinel(0);
     }
 }
 

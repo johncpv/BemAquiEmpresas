@@ -62,4 +62,5 @@ export interface SalesOrderDetail {
   external?: null | SalesOrderExternalView;
   delivery?: null | SalesOrderDeliveryView;
   shippingAmount?: number;
+  customerProtected?: boolean;
 }

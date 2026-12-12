@@ -13,8 +13,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BemAqui.Host.Persistence.Migrations
 {
     [DbContext(typeof(TenantDbContext))]
-    [Migration("20261209130201_ChannelCancellationMkt00k1")]
-    partial class ChannelCancellationMkt00k1
+    [Migration("20261209100721_BuyerDataMkt00o")]
+    partial class BuyerDataMkt00o
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -21485,6 +21485,18 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("buyer_anonymized_at");
 
+                    b.Property<bool>("BuyerDataFiscalKept")
+                        .HasColumnType("boolean")
+                        .HasColumnName("buyer_data_fiscal_kept");
+
+                    b.Property<DateOnly?>("BuyerDataPurgeAfter")
+                        .HasColumnType("date")
+                        .HasColumnName("buyer_data_purge_after");
+
+                    b.Property<DateTimeOffset?>("BuyerDataPurgedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("buyer_data_purged_at");
+
                     b.Property<bool>("BuyerDiffersFromRegistry")
                         .HasColumnType("boolean")
                         .HasColumnName("buyer_differs_from_registry");
@@ -21512,15 +21524,6 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<Guid?>("BuyerPartyId")
                         .HasColumnType("uuid")
                         .HasColumnName("buyer_party_id");
-
-                    b.Property<string>("CancelOrigin")
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasColumnName("cancel_origin");
-
-                    b.Property<DateTimeOffset?>("CancelledAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("cancelled_at");
 
                     b.Property<string>("CartId")
                         .HasMaxLength(40)
@@ -21688,6 +21691,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_channel_orders");
 
+                    b.HasIndex("BuyerDataPurgeAfter")
+                        .HasDatabaseName("ix_channel_orders_buyer_data_purge")
+                        .HasFilter("buyer_data_purged_at IS NULL AND buyer_data_purge_after IS NOT NULL");
+
                     b.HasIndex("BuyerPartyId")
                         .HasDatabaseName("ix_channel_orders_buyer_party")
                         .HasFilter("buyer_party_id IS NOT NULL");
@@ -21775,110 +21782,6 @@ namespace BemAqui.Host.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_channel_order_fees_amount", "amount >= 0");
                         });
-                });
-
-            modelBuilder.Entity("BemAqui.Marketplaces.Domain.ChannelOrderIncident", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<Guid>("AccountId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("account_id");
-
-                    b.Property<decimal?>("Amount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)")
-                        .HasColumnName("amount");
-
-                    b.Property<Guid>("ChannelOrderId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("channel_order_id");
-
-                    b.Property<DateTimeOffset?>("ClosedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("closed_at");
-
-                    b.Property<string>("ExternalId")
-                        .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)")
-                        .HasColumnName("external_id");
-
-                    b.Property<DateTimeOffset>("FirstSeenAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("first_seen_at");
-
-                    b.Property<string>("Kind")
-                        .IsRequired()
-                        .HasMaxLength(24)
-                        .HasColumnType("character varying(24)")
-                        .HasColumnName("kind");
-
-                    b.Property<DateTimeOffset>("OpenedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("opened_at");
-
-                    b.Property<string>("Outcome")
-                        .HasMaxLength(80)
-                        .HasColumnType("character varying(80)")
-                        .HasColumnName("outcome");
-
-                    b.Property<string>("ReasonCode")
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)")
-                        .HasColumnName("reason_code");
-
-                    b.Property<DateTimeOffset?>("RespondBy")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("respond_by");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasColumnName("status");
-
-                    b.Property<DateTimeOffset?>("TaskDoneAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("task_done_at");
-
-                    b.Property<Guid?>("TaskDoneBy")
-                        .HasColumnType("uuid")
-                        .HasColumnName("task_done_by");
-
-                    b.Property<string>("TaskKind")
-                        .IsRequired()
-                        .HasMaxLength(24)
-                        .HasColumnType("character varying(24)")
-                        .HasColumnName("task");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("updated_at");
-
-                    b.Property<uint>("Version")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id")
-                        .HasName("pk_channel_order_incidents");
-
-                    b.HasIndex("RespondBy")
-                        .HasDatabaseName("ix_channel_order_incidents_respond_by")
-                        .HasFilter("status = 'Open' AND respond_by IS NOT NULL");
-
-                    b.HasIndex("AccountId", "Status")
-                        .HasDatabaseName("ix_channel_order_incidents_account_status");
-
-                    b.HasIndex("ChannelOrderId", "Kind", "ExternalId")
-                        .IsUnique()
-                        .HasDatabaseName("ux_channel_order_incidents_order_kind_external");
-
-                    b.ToTable("channel_order_incidents", "marketplaces");
                 });
 
             modelBuilder.Entity("BemAqui.Marketplaces.Domain.ChannelOrderLine", b =>
@@ -22064,6 +21967,16 @@ namespace BemAqui.Host.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<int>("BuyerDataRetentionDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(90)
+                        .HasColumnName("buyer_data_retention_days");
+
+                    b.Property<DateTimeOffset?>("BuyerDataRetentionSetAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("buyer_data_retention_set_at");
 
                     b.Property<int>("DeadlineWarningHours")
                         .HasColumnType("integer")
@@ -31914,23 +31827,6 @@ namespace BemAqui.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_channel_order_fees_channel_orders_channel_order_id");
-                });
-
-            modelBuilder.Entity("BemAqui.Marketplaces.Domain.ChannelOrderIncident", b =>
-                {
-                    b.HasOne("BemAqui.Marketplaces.Domain.ChannelAccount", null)
-                        .WithMany()
-                        .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_channel_order_incidents_channel_accounts_account_id");
-
-                    b.HasOne("BemAqui.Marketplaces.Domain.ChannelOrder", null)
-                        .WithMany()
-                        .HasForeignKey("ChannelOrderId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_channel_order_incidents_channel_orders_channel_order_id");
                 });
 
             modelBuilder.Entity("BemAqui.Marketplaces.Domain.ChannelOrderLine", b =>

@@ -86,6 +86,21 @@ public static class HealthKinds
     public const string CallRejected = "call_rejected";
     public const string TooManyNotices = "too_many_notices";
 
+    /// <summary>A conferência achou o canal diferente do publicado e corrigiu (MKT-00g2 CA 13); soma <c>occurrences</c> para o mesmo anúncio. Referência: o vínculo.</summary>
+    public const string StockDivergenceFixed = "stock_divergence_fixed";
+
+    /// <summary>Envios de estoque retidos pelo disjuntor (MKT-00g2 CA 15 e 16): "N envios de estoque retidos: confira antes de publicar". Referência: <c>held</c>.</summary>
+    public const string StockPublishHeld = "stock_publish_held";
+
+    /// <summary>O estoque demora mais que o alvo para chegar ao canal (MKT-00g2 CA 8): "Envio de estoque atrasado". Referência: <c>latency</c>.</summary>
+    public const string StockPublishLate = "stock_publish_late";
+
+    /// <summary>O canal devolveu uma quantidade fora da forma (MKT-00g2 CA 20): o anúncio não é corrigido naquela rodada. Referência: o vínculo.</summary>
+    public const string StockUnreadable = "stock_unreadable";
+
+    /// <summary>A fila da conta encheu durante a conferência do estoque (MKT-00g2, revisão B4): o resto fica para a próxima. Referência: <c>sweep</c>.</summary>
+    public const string StockSweepQueueFull = "stock_sweep_queue_full";
+
     /// <summary>
     /// A conferência dos avisos perdidos recuperou avisos que o canal não conseguiu entregar (MKT-01b CA 10). A mensagem traz a contagem; a linha fecha na
     /// conferência seguinte que não recuperar nada. Informativo: não é falha da integração (o que faltava já foi pedido de novo), não muda o chip da conta.
@@ -112,6 +127,9 @@ public static class HealthKinds
 
     /// <summary>O título contra o canal não pôde ser gravado (MKT-00l): por exemplo, sem conta de receita. Referência: o número no canal.</summary>
     public const string OrderReceivableFailed = "order_receivable_failed";
+
+    /// <summary>A eliminação do dado do comprador falhou num pedido (MKT-00o CA 11): fica para o dia seguinte. Referência: o número no canal; sem dado pessoal.</summary>
+    public const string BuyerDataPurgeFailed = "buyer_data_purge_failed";
 
     /// <summary>Pedido vendido sem saldo (produzido pela MKT-00j2). A referência é o número do pedido no canal. Evento urgente: também sai por e-mail (U-13).</summary>
     public const string SoldWithoutStock = "sold_without_stock";

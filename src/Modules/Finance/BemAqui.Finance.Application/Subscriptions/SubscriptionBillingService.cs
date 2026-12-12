@@ -216,7 +216,7 @@ public sealed class SubscriptionBillingService(
     }
 
     private async Task<string?> BillingEmailAsync(Guid partyId, CancellationToken ct) =>
-        (await parties.BillingContactAsync(partyId, ct))?.Email?.Trim() is { Length: > 0 } to && EmailAddresses.IsPlain(to) ? to : null;
+        (await parties.BillingContactUnmaskedAsync(partyId, ct))?.Email?.Trim() is { Length: > 0 } to && EmailAddresses.IsPlain(to) ? to : null;
 
     /// <summary>Conta do Inter que emite: integração ativa e testada (a padrão primeiro), como a cobrança do pedido (VND-02a).</summary>
     private async Task<Guid?> AccountAsync(CancellationToken ct)

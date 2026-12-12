@@ -3,6 +3,7 @@ import { useGetChannelPendingsSummary, useListChannelAccounts } from '@/api/gene
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { PageHeading } from '@/shell/PageHeading'
 import { AccountStatusChip } from './AccountStatusChip'
+import { StockSendCard } from './ChannelHeldPage'
 import { HealthSummary } from './HealthSummary'
 import { ChannelMonthResult } from './ChannelMonthResult'
 import { ConnectAccountButton } from './ChannelsStartPage'
@@ -31,6 +32,7 @@ export function ChannelsOverviewPage() {
           <HealthSummary link />
         </section>
       ) : null}
+      {query.data && query.data.length > 0 ? <StockSendCard /> : null}
       {query.data && query.data.length > 0 ? (
         <section aria-label="Pendências e ocorrências" className="mb-4 grid gap-3 sm:grid-cols-2">
           <PendingsCard />

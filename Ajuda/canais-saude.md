@@ -58,6 +58,13 @@ O que aconteceu ao longo do dia, na linha do tempo:
 - Falhas do dia a dia não enchem o sino: elas chegam juntas, num aviso por conta ("12 chamadas falharam na conta Loja Exemplo"), que abre esta tela.
 - No celular os blocos ficam um embaixo do outro, com o chip e a frase de cada conta no topo.
 
+## Envio de estoque
+- **Estoque chega ao canal em cerca de 20 s:** o tempo do movimento de estoque até o canal receber o número, medido por conta (a cada 20 envios, 19 chegam nesse tempo ou antes). Acima do alvo (60 segundos), aparece **Envio de estoque atrasado**.
+- **Corrigido pela conferência:** a conferência achou no canal um número diferente do publicado e corrigiu. Exemplo: "Corrigido pela conferência: o canal tinha 12, foi para 8." Não pede ação; se acontecer muito, alguém está mudando o estoque direto no canal ou outro sistema ainda atualiza a conta.
+- **N envios de estoque retidos: confira antes de publicar:** o sistema segurou envios que mudariam demais de uma vez. Quem aprova recebe um aviso no sino e confere em **Retidos**.
+- **Quantidade fora da forma:** o canal devolveu para um anúncio um número que não é inteiro ou é negativo. O anúncio não é corrigido nessa rodada; a próxima conferência tenta de novo.
+- Enquanto a importação de pedidos estiver com falha, o estoque só **baixa** no canal: subir poderia devolver uma unidade que já foi vendida lá. O anúncio mostra "Aguardando importar os pedidos".
+
 ## Por que chega e-mail
 Dois avisos não podem esperar você abrir o sistema: **Vendido sem saldo** e **Prazo de despacho vencendo**. Além do sino, eles saem por e-mail para quem edita os canais de venda, agrupados ("3 pedidos vendidos sem saldo"), no máximo um e-mail por conta e por tipo a cada 15 minutos. O e-mail traz o número do pedido no canal, o que fazer e o link para esta tela, e nunca traz dados do comprador. Para desligar um deles, abra a conta e use **Avisos por e-mail**, nos parâmetros.
 

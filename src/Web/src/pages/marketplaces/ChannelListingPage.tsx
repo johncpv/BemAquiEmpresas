@@ -5,7 +5,7 @@ import { ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { PageHeading } from '@/shell/PageHeading'
 import { listingLook } from './listings'
-import { PublishedStockBlock } from './PublishedStock'
+import { PublishedStockBlock, StockHistory } from './PublishedStock'
 
 /**
  * Canais de venda → detalhe do anúncio (MKT-00g1 CA 20): o anúncio como o canal mostra e o bloco "O que o canal enxerga", com a conta feita do estoque publicado
@@ -35,7 +35,10 @@ export function ChannelListingPage() {
           {listing.sellerSku ? <span className="text-muted-foreground">SKU {listing.sellerSku}</span> : null}
         </span>}
         actions={<Link to="/app/canais/anuncios" search={{ conta } as never} className="inline-flex min-h-11 items-center text-sm font-semibold text-primary">Voltar aos anúncios</Link>} />
-      <PublishedStockBlock accountId={conta} listingId={listing.id} />
+      <div className="space-y-6">
+        <PublishedStockBlock accountId={conta} listingId={listing.id} />
+        <StockHistory accountId={conta} listingId={listing.id} />
+      </div>
     </>
   )
 }

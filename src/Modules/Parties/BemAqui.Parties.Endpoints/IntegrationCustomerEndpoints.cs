@@ -149,7 +149,8 @@ internal static class IntegrationCustomerEndpoints
                 return limited;
             }
 
-            var found = (await parties.FindByPhoneAsync(national, ct)).Where(IsCustomer).ToList();
+            // MKT-00o (revisão M2): o comprador do canal não é achado pelo telefone nem pelo documento (aplicativo nunca tem marketplaces.view_buyer_data).
+            var found = (await parties.FindByPhoneAsync(national, ct)).Where(p => IsCustomer(p) && !p.ChannelBuyer).ToList();
             var views = new List<IntegrationCustomer>();
             foreach (var party in found)
             {
@@ -172,7 +173,7 @@ internal static class IntegrationCustomerEndpoints
         }
 
         var byDocument = await parties.FindByDocumentAsync(normalized, ct);
-        if (byDocument is null || !IsCustomer(byDocument))
+        if (byDocument is null || !IsCustomer(byDocument) || byDocument.ChannelBuyer)
         {
             return Results.Ok(Array.Empty<IntegrationCustomer>());
         }
@@ -261,8 +262,9 @@ internal static class IntegrationCustomerEndpoints
     {
         var billing = await parties.DefaultAddressAsync(party.Id, AddressKind.Billing, ct);
         var (canBill, canInvoice) = await FlagsAsync(party.Id, parties, charges, ct);
-        return new IntegrationCustomer(party.Id, party.Kind, party.TradeName ?? party.LegalName, IntegrationData.MaskDocument(party.Document), billing?.City, billing?.State,
-            canBill, canInvoice);
+        // MKT-00o CA 3: o comprador do canal sai com o nome mascarado (aplicativo conectado nunca recebe marketplaces.view_buyer_data).
+        var name = party.ChannelBuyer ? BemAqui.BuildingBlocks.Privacy.BuyerDataMask.Name(party.LegalName) ?? string.Empty : party.TradeName ?? party.LegalName;
+        return new IntegrationCustomer(party.Id, party.Kind, name, party.ChannelBuyer ? BemAqui.BuildingBlocks.Privacy.BuyerDataMask.Document(party.Document) : IntegrationData.MaskDocument(party.Document), billing?.City, billing?.State, canBill, canInvoice);
     }
 
     /// <summary><c>canBill</c> é a mesma regra da cobrança do pedido (<see cref="IOrderCharges.ReadinessAsync"/>); <c>canInvoice</c> soma o código IBGE.</summary>

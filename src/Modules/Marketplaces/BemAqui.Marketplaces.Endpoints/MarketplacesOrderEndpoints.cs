@@ -30,6 +30,15 @@ public sealed record ChannelBuyerCompleteRequest(
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ChannelOrderSettingsRequest(bool GenericProductEnabled, Guid? GenericProductId, int DeadlineWarningHours, uint? Version);
 
+/// <summary>Correção do endereço de entrega (MKT-00o CA 5).</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record ChannelDeliveryRequest(
+    string? Recipient, string? Zip, string? Street, string? Number, string? Complement, string? District, string? City, string? State, string? IbgeCode, string? Notes);
+
+/// <summary>Prazo de eliminação do dado do comprador, um por empresa (MKT-00o CA 6).</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record BuyerDataRetentionRequest(int Days, uint? Version);
+
 /// <summary>Página das Pendências.</summary>
 /// <summary>Página da fila de pendências; <c>More</c> é quantas ficaram além do teto da fila ("e mais N": filtre por conta, canal ou tipo).</summary>
 public sealed record ChannelPendingsPageDto(IReadOnlyList<ChannelPendingItem> Items, int Page, int PageSize, int Total, int More);
@@ -98,6 +107,28 @@ internal static class MarketplacesOrderEndpoints
                 (await pendings.CompleteBuyerAsync(id, new ChannelBuyerCompleteInput(request.Name, request.Document, request.Zip, request.Street, request.Number,
                     request.Complement, request.District, request.City, request.State, request.IbgeCode), ct)).ToHttpResult())
             .RequirePermission("marketplaces.edit").WithName("CompleteChannelOrderBuyer").Produces<ChannelOrderActionResult>();
+
+        // MKT-00o CA 4 e 5: o comprador completo só com view_buyer_data; a entrega (documento sempre mascarado), a etiqueta e a correção com ship ou view_buyer_data.
+        // Cada leitura grava SensitiveRead. Pedido de outra empresa, de outra conta ou inexistente: 404.
+        group.MapGet("/{id:guid}/buyer", async (Guid id, BuyerDataService buyers, CancellationToken ct) => (await buyers.GetBuyerAsync(id, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.view_buyer_data").WithName("GetChannelOrderBuyer").Produces<ChannelBuyerFullView>();
+        group.MapGet("/{id:guid}/delivery", async (Guid id, BuyerDataService buyers, CancellationToken ct) => (await buyers.GetDeliveryAsync(id, ct)).ToHttpResult())
+            .RequireAnyPermission("marketplaces.ship", "marketplaces.view_buyer_data").WithName("GetChannelOrderDelivery").Produces<ChannelDeliveryView>();
+        group.MapPut("/{id:guid}/delivery", async (Guid id, ChannelDeliveryRequest request, BuyerDataService buyers, CancellationToken ct) =>
+                (await buyers.UpdateDeliveryAsync(id, new ChannelDeliveryInput(request.Recipient, request.Zip, request.Street, request.Number, request.Complement, request.District,
+                    request.City, request.State, request.IbgeCode, request.Notes), ct)).ToHttpResult())
+            // Revisão B3: corrigir o endereço é de quem despacha (só ship); ver o dado inteiro não dá direito de mudar a entrega.
+            .RequirePermission("marketplaces.ship").WithName("UpdateChannelOrderDelivery").Produces<ChannelDeliveryView>();
+        group.MapPost("/{id:guid}/label", async (Guid id, BuyerDataService buyers, CancellationToken ct) => (await buyers.LabelAsync(id, ct)).ToHttpResult())
+            .RequireAnyPermission("marketplaces.ship", "marketplaces.view_buyer_data").WithName("PrintChannelOrderLabel").Produces<bool>();
+
+        // MKT-00o CA 6: o prazo de eliminação do dado do comprador, um por empresa.
+        var retention = api.MapGroup("/marketplaces/buyer-data-retention").WithTags("Canais de venda").RequireModule("marketplaces");
+        retention.MapGet(string.Empty, async (BuyerDataService buyers, CancellationToken ct) => Results.Ok(await buyers.GetRetentionAsync(ct)))
+            .RequirePermission("marketplaces.view").WithName("GetBuyerDataRetention").Produces<BuyerDataRetentionView>();
+        retention.MapPut(string.Empty, async (BuyerDataRetentionRequest request, BuyerDataService buyers, CancellationToken ct) =>
+                (await buyers.SaveRetentionAsync(new BuyerDataRetentionInput(request.Days, request.Version), ct)).ToHttpResult())
+            .RequirePermission("marketplaces.edit").WithName("SaveBuyerDataRetention").Produces<BuyerDataRetentionView>();
 
         // MKT-00j2 CA 11 a 13, 17 e 20: as Pendências e as saídas que não dependem do Estoque nem do Compras.
         var pendingGroup = api.MapGroup("/marketplaces/pendings").WithTags("Canais de venda").RequireModule("marketplaces");
