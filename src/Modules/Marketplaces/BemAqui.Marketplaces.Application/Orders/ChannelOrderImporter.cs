@@ -15,7 +15,8 @@ namespace BemAqui.Marketplaces.Application.Orders;
 
 /// <summary>Conta dona do pedido, como a importação a lê (sem rastreamento).</summary>
 public sealed record ChannelOrderAccount(
-    Guid Id, string Channel, string SellerId, bool ImportOrdersEnabled, DateTimeOffset? ImportOrdersEnabledAt, Guid? StoreId, Guid? StockLocationId);
+    Guid Id, string Channel, string SellerId, bool ImportOrdersEnabled, DateTimeOffset? ImportOrdersEnabledAt, Guid? StoreId, Guid? StockLocationId,
+    Guid? PriceListId = null);
 
 /// <summary>Ponto de falha injetável entre os passos da importação (só os testes de retomada o usam; em produção não faz nada).</summary>
 public interface IChannelOrderImportCheckpoint
@@ -154,7 +155,7 @@ public sealed class ChannelOrderImporter(
         var lines = order.Lines.OrderBy(l => l.LineNumber).ToList();
         var productIds = lines.Select(l => l.ProductId!.Value).Distinct().ToList();
         var sellable = (await products.FindManyAsync(productIds, cancellationToken)).ToDictionary(p => p.ProductId);
-        var listPrices = await prices.ResolveAsync(productIds, new PriceContext(SalesChannel.Marketplace, StoreId: account.StoreId), cancellationToken);
+        var listPrices = await prices.ResolveAsync(productIds, new PriceContext(SalesChannel.Marketplace, StoreId: account.StoreId, ChannelPriceListId: account.PriceListId), cancellationToken);
         var itemIds = sellable.Values.Select(p => p.ItemId).Distinct().ToList();
         var floor = itemIds.Count == 0 ? new Dictionary<Guid, decimal>() : await minimums.ForItemsAsync(itemIds, cancellationToken);
 

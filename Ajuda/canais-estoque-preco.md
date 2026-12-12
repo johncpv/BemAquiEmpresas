@@ -1,5 +1,5 @@
 ---
-titulo: Canais de venda — Anúncio e estoque publicado
+titulo: Canais de venda — Anúncio, estoque e preço publicados
 rota: /app/canais/anuncios/$id
 aba:
 padrao: true
@@ -7,7 +7,7 @@ modulo: marketplaces
 ---
 
 ## Para que serve
-Mostra um anúncio da conta do canal e o bloco **O que o canal enxerga**: o **Estoque publicado** de cada variação, com a conta feita.
+Mostra um anúncio da conta do canal, o bloco **O que o canal enxerga** (o **Estoque publicado** de cada variação, com a conta feita) e o bloco **Preço publicado** (o preço que vai ao canal, nunca abaixo do mínimo).
 
 ## Como usar
 - A conta aparece assim: "Físico 14 − reservado 4 = disponível 10 · − reserva de segurança 2 = 8 no canal". Quando o vínculo vende mais de uma unidade por venda (caixa com 6), o disponível é dividido e arredondado para baixo: 20 disponíveis ÷ 6 = 3 no canal.
@@ -24,6 +24,16 @@ Mostra um anúncio da conta do canal e o bloco **O que o canal enxerga**: o **Es
 - Sem permissão de ver o Estoque, aparece só o número que vai ao canal ("8 no canal"), sem o físico, o reservado e o componente do kit.
 - Sem vínculo, use **Vincular**: sem produto ligado, não há estoque a publicar.
 - Na lista de anúncios, a coluna **Estoque publicado** mostra "8 no canal · 10 disponíveis"; clique para abrir este detalhe. No celular, a lista e a prévia viram cartões.
+
+## Preço publicado
+- O bloco mostra três valores lado a lado (no celular, um embaixo do outro): **Publicado** (o preço que está no canal), **Tabela da conta** (o preço da tabela de preço da conta, vezes a quantidade por venda) e **Mínimo** (o menor preço permitido, da Precificação). Nunca aparece custo nem margem.
+- A conta é simples: o preço da tabela vezes a quantidade por venda, em centavos. Um kit de 2 com o produto a R$ 45,50 sai por **R$ 91,00**.
+- O chip diz a situação: **Em dia**, **Aguardando envio**, **Abaixo do mínimo, não atualizado**, **Sem preço mínimo, não publicado**, **Sem preço na tabela**, **Retido: aguarda aprovação**, **Recusado pelo canal**, **Erro no envio** ou **Seria publicado** (a chave **Enviar preço** está desligada).
+- **Abaixo do mínimo:** "O preço da tabela (R$ 68,00) está abaixo do mínimo (R$ 72,00). O canal continua com R$ 89,90." O sistema não chama o canal. Use **Ver tabela de preço** para corrigir a tabela ou **Ajustar o mínimo** (Precificação).
+- **Sem preço mínimo:** "Este produto não tem preço mínimo. Defina o mínimo para o sistema publicar o preço." Use **Definir o mínimo**; definido o mínimo, o envio é refeito sozinho na conferência seguinte (a cada hora).
+- **Retido:** uma queda maior que o limite da conta (padrão 20%) espera alguém aprovar em **Retidos**. De R$ 100,00 para R$ 70,00 é 30%: fica retido. Alta nunca fica retida.
+- **Recusado pelo canal:** o canal não aceitou o preço por uma regra dele (preço automático, promoção do canal ativa, faixa da categoria). Não é erro do sistema e não conta na Saúde; o sistema só tenta de novo quando o preço ou o anúncio mudar, ou quando você clica em **Reenviar preço**.
+- Na lista de anúncios, o chip do preço aparece embaixo do **Preço no canal**.
 
 ## Exemplo
 O Parafuso M6 tem 10 disponíveis e reserva de segurança 2; o canal mostra 8:
@@ -43,3 +53,7 @@ O Parafuso M6 tem 10 disponíveis e reserva de segurança 2; o canal mostra 8:
 **Dois anúncios do mesmo produto dividem o estoque?** Não. Todos partem do mesmo disponível do local; cada conta aplica a sua reserva e cada vínculo a sua quantidade por venda.
 
 **Não foi possível carregar o estoque publicado.** Clique em **Tentar de novo**; se continuar, veja a Saúde da integração.
+
+**Mudei o preço na tabela. Quando chega ao canal?** Em geral em menos de um minuto, se a chave **Enviar preço** da conta estiver ligada e o novo preço não ficar abaixo do mínimo nem cair mais que o limite.
+
+**"Esta conta ainda não tem tabela de preço".** Crie a tabela em **Catálogo → Tabelas de preço** (canal Marketplace, por exemplo "Balcão + 10%") e escolha-a na conta, em **Parâmetros → Tabela de preço**.

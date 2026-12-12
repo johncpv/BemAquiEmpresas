@@ -31,7 +31,8 @@ import {
 import { navigation, returnProblem } from './connect'
 import { EMAIL_NOTICES } from './health'
 import { IMPORT_ORDERS, NEXT_STEP, ORDER_DICAS, TURN_ON_EFFECT } from './orders'
-import { PublishPriceSwitch, PublishStockSwitch, StockParameters } from './PublishedStock'
+import { PriceBreaker, PublishPriceSwitch } from './PublishedPrice'
+import { PublishStockSwitch, StockParameters } from './PublishedStock'
 import { StockBreaker } from './StockBreaker'
 import { STOCK, SWITCH_LINES } from './stock'
 
@@ -84,7 +85,7 @@ export function ChannelAccountPage() {
         </div>
       ) : null}
       <UrlTabs label="Seções da conta" fallback="parametros" tabs={[
-        { id: 'parametros', label: 'Parâmetros', keepMounted: true, content: <><Parameters key={`p${account.version}`} account={account} editable={editable} /><StockParameters key={`s${account.version}`} account={account} editable={editable} /><StockBreaker accountId={account.id} /><EmailNotices key={`e${account.version}`} account={account} editable={editable} /><ChannelFeeAccounts accountId={account.id} editable={editable} /><ChannelEstimatedTax accountId={account.id} /><ChannelInvoiceParameters accountId={account.id} editable={editable} /></> },
+        { id: 'parametros', label: 'Parâmetros', keepMounted: true, content: <><Parameters key={`p${account.version}`} account={account} editable={editable} /><StockParameters key={`s${account.version}`} account={account} editable={editable} /><StockBreaker accountId={account.id} /><PriceBreaker accountId={account.id} /><EmailNotices key={`e${account.version}`} account={account} editable={editable} /><ChannelFeeAccounts accountId={account.id} editable={editable} /><ChannelEstimatedTax accountId={account.id} /><ChannelInvoiceParameters accountId={account.id} editable={editable} /></> },
         { id: 'anuncios', label: 'Anúncios', content: <AccountListings accountId={account.id} /> },
         { id: 'avisos', label: 'Avisos', content: <ChannelAccountNotices accountId={account.id} /> },
         { id: 'historico', label: 'Histórico', content: <RecordHistory entity="ChannelAccount" id={account.id} /> },
@@ -244,7 +245,7 @@ function Parameters({ account, editable }: { account: ChannelAccountDetail; edit
       <dl className="grid gap-2 rounded-md border border-border bg-card p-3 text-sm sm:grid-cols-3">
         <ImportOrdersSwitch account={account} editable={editable} />
         <PublishStockSwitch account={account} editable={editable} />
-        <PublishPriceSwitch account={account} />
+        <PublishPriceSwitch account={account} editable={editable} />
       </dl>
       {editable ? (
         <FormActions dirty={dirty}>

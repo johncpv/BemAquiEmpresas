@@ -13,8 +13,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BemAqui.Host.Persistence.Migrations
 {
     [DbContext(typeof(TenantDbContext))]
-    [Migration("20261209173923_ChannelInvoiceMkt00p")]
-    partial class ChannelInvoiceMkt00p
+    [Migration("20261212042047_PublishedPriceMkt00h")]
+    partial class PublishedPriceMkt00h
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -13606,16 +13606,6 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("installation_order_number");
 
-                    b.Property<string>("IntermediaryCnpj")
-                        .HasMaxLength(14)
-                        .HasColumnType("character varying(14)")
-                        .HasColumnName("intermediary_cnpj");
-
-                    b.Property<string>("IntermediarySellerId")
-                        .HasMaxLength(60)
-                        .HasColumnType("character varying(60)")
-                        .HasColumnName("intermediary_seller_id");
-
                     b.Property<decimal?>("IssTyped")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
@@ -21193,19 +21183,6 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("import_orders_enabled_by");
 
-                    b.Property<string>("IntermediaryCnpj")
-                        .HasMaxLength(14)
-                        .HasColumnType("character varying(14)")
-                        .HasColumnName("intermediary_cnpj");
-
-                    b.Property<string>("InvoiceFrom")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasDefaultValue("Paid")
-                        .HasColumnName("invoice_from");
-
                     b.Property<string>("Label")
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
@@ -21238,6 +21215,16 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<int?>("PayoutDaysAfterDelivery")
                         .HasColumnType("integer")
                         .HasColumnName("payout_days_after_delivery");
+
+                    b.Property<int>("PriceDropLimitPercent")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(20)
+                        .HasColumnName("price_drop_limit_percent");
+
+                    b.Property<Guid?>("PriceListId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_list_id");
 
                     b.Property<int>("PublishBatchLimit")
                         .ValueGeneratedOnAdd()
@@ -21649,33 +21636,6 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<DateTimeOffset?>("ImportedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("imported_at");
-
-                    b.Property<DateTimeOffset?>("InvoiceAcceptedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("invoice_accepted_at");
-
-                    b.Property<string>("InvoiceAccessKey")
-                        .HasMaxLength(44)
-                        .HasColumnType("character varying(44)")
-                        .HasColumnName("invoice_access_key");
-
-                    b.Property<Guid?>("InvoiceId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("invoice_id");
-
-                    b.Property<string>("InvoiceSendError")
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)")
-                        .HasColumnName("invoice_send_error");
-
-                    b.Property<string>("InvoiceSendStatus")
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasColumnName("invoice_send_status");
-
-                    b.Property<DateTimeOffset?>("InvoiceSentAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("invoice_sent_at");
 
                     b.Property<decimal>("ItemsTotal")
                         .HasPrecision(18, 2)
@@ -22730,6 +22690,93 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("link_id");
 
+                    b.Property<DateTimeOffset?>("PriceApprovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("price_approved_at");
+
+                    b.Property<Guid?>("PriceApprovedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_approved_by");
+
+                    b.Property<decimal?>("PriceApprovedTarget")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("price_approved_target");
+
+                    b.Property<DateTimeOffset?>("PriceCalculatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("price_calculated_at");
+
+                    b.Property<bool>("PriceFromPromotion")
+                        .HasColumnType("boolean")
+                        .HasColumnName("price_from_promotion");
+
+                    b.Property<DateTimeOffset?>("PriceHeldAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("price_held_at");
+
+                    b.Property<string>("PriceHeldCause")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("price_held_cause");
+
+                    b.Property<string>("PriceHeldKind")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("price_held_kind");
+
+                    b.Property<long?>("PriceListVersion")
+                        .HasColumnType("bigint")
+                        .HasColumnName("price_list_version");
+
+                    b.Property<string>("PriceMessage")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("price_message");
+
+                    b.Property<decimal?>("PriceMinimum")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("price_minimum");
+
+                    b.Property<decimal?>("PricePublished")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("price_published");
+
+                    b.Property<DateTimeOffset?>("PricePublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("price_published_at");
+
+                    b.Property<string>("PriceRejectCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("price_reject_code");
+
+                    b.Property<DateTimeOffset?>("PriceRejectedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("price_rejected_at");
+
+                    b.Property<string>("PriceRejectedHash")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("price_rejected_hash");
+
+                    b.Property<string>("PriceSkipReason")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("price_skip_reason");
+
+                    b.Property<string>("PriceStatus")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("price_status");
+
+                    b.Property<decimal?>("PriceTarget")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("price_target");
+
                     b.Property<DateTimeOffset?>("SendingSince")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("sending_since");
@@ -22822,6 +22869,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_published_states_link");
 
+                    b.HasIndex("PriceStatus")
+                        .HasDatabaseName("ix_published_states_price_held")
+                        .HasFilter("price_status = 'Held'");
+
                     b.HasIndex("StockStatus")
                         .HasDatabaseName("ix_published_states_held")
                         .HasFilter("stock_status = 'Held'");
@@ -22890,6 +22941,14 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)")
                         .HasColumnName("from_quantity");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasDefaultValue("stock")
+                        .HasColumnName("kind");
 
                     b.Property<int?>("LatencyMs")
                         .HasColumnType("integer")

@@ -218,6 +218,9 @@ public static class HostEvents
             .AddHandler<BemAqui.Catalog.Contracts.PriceChanged, BemAqui.Pos.Application.PosCatalogProjector>()
             // CAT-03a (A1): a tabela inteira foi reprecificada; o caixa das lojas dela relê todos os produtos vendáveis.
             .AddHandler<BemAqui.Catalog.Contracts.PriceListRepriced, BemAqui.Pos.Application.PosCatalogProjector>()
+            // MKT-00h CA 5 e 14: preço de um produto enfileira o envio dos vínculos dele; tabela reprecificada pede uma conferência por conta afetada; desativada desliga "Enviar preço".
+            .AddHandler<BemAqui.Catalog.Contracts.PriceChanged, BemAqui.Marketplaces.Application.Price.PriceCatalogConsumer>()
+            .AddHandler<BemAqui.Catalog.Contracts.PriceListRepriced, BemAqui.Marketplaces.Application.Price.PriceCatalogConsumer>()
             // CX-01 CA 9: abertura, sangria e suprimento do caixa viram transferência Cofre <-> Caixa do PDV no Financeiro, uma por movimento.
             .AddHandler<BemAqui.Pos.Contracts.CashMovementRecorded, BemAqui.Finance.Application.PosCashMovementConsumer>()
             // CX-03: o caixa fechado vira os títulos da sessão (cartão contra a adquirente, Pix a conciliar, dinheiro baixado na gaveta) e a quebra; a

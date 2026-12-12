@@ -26,6 +26,9 @@ public sealed class PublishedStockOptions
     /// <summary>Teto do limite de lote da conta (CA 19).</summary>
     public int BatchLimitCeiling { get; set; } = 500;
 
+    /// <summary>Teto do limite de queda do preço da conta, em % (MKT-00h CA 19): o limite vai de 1% a este teto e nunca desliga.</summary>
+    public int PriceDropLimitCeiling { get; set; } = 90;
+
     /// <summary>A regra da proporção só vale para altas de pelo menos estas unidades (de 1 para 3 não é "estoque estranho").</summary>
     public int RiseFactorFloorUnits { get; set; } = 10;
 

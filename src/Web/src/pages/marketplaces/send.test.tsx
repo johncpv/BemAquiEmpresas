@@ -110,7 +110,7 @@ describe('Retidos (CA 17 e 21)', () => {
     const approve = within(row).getByRole('button', { name: 'Aprovar' })
     expect(approve.className).toContain('min-h-11')
     fireEvent.click(approve)
-    await waitFor(() => expect(api.approveChannelHeldStock).toHaveBeenCalledWith('acc-1', { linkIds: ['k-1'], all: false }))
+    await waitFor(() => expect(api.approveChannelHeldStock).toHaveBeenCalledWith('acc-1', { items: [{ linkId: 'k-1', target: 412 }], all: false }))
     expect(await screen.findByRole('link', { name: SEND.nextAfterApprove })).toBeTruthy()
   })
 

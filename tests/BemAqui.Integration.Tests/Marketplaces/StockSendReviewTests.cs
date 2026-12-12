@@ -110,7 +110,7 @@ public class StockSendReviewTests(TenancyFixture tenancy) : IClassFixture<Tenanc
         }
 
         var owner = await _h.OwnerAsync(A);
-        await JsonAsync(await owner.PostAsJsonAsync($"{Account(account)}/stock-held/approve", new { linkIds = new[] { link } }));
+        await JsonAsync(await owner.PostAsJsonAsync($"{Account(account)}/stock-held/approve", await _h.StockHeldAsync(A, link)));
         await _h.RunAsync(A, account);
         script.SetCalls.Should().Be(0, "aprovar não dispensa a espera pelos pedidos");
         var waiting = (await _h.StateAsync(A, link))!;

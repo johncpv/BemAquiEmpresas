@@ -173,6 +173,14 @@ public static class MarketplacesInfrastructure
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Stock.StockSweepExecutor>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.Inventory.Contracts.IStockAvailabilityInterest, BemAqui.Marketplaces.Application.Stock.MarketplacesStockInterest>());
         services.AddAuditableEntity<SafetyStockOverride>("marketplaces");
+        // MKT-00h: preço publicado. Mesma fila, mesmo estado (published_states) e mesmos retidos do estoque; só os executores chamam o conector.
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Stock.PublishedStateStore>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Price.PublishedPriceCalculator>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Price.PriceSendSupport>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Price.PriceSignals>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Price.PublishedPriceService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Price.PublishPriceExecutor>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Price.PriceSweepExecutor>());
 
         services.AddAuditableEntity<ChannelFeeAccount>("marketplaces");
         // MKT-00n: Resultado do canal (só leitura) e o imposto estimado da conta; o consumidor do imposto da nota é registrado no Host.

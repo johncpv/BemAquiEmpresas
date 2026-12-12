@@ -12,4 +12,5 @@ export interface PriceListFormOptions {
   apps: PriceListAppOption[];
   baseLists: PriceListBaseOption[];
   defaultRounding: PriceRounding;
+  marketplaceAvailable?: boolean;
 }

@@ -38,9 +38,9 @@ public enum PublishedStockSkipReason
 /// <summary>
 /// O que o ERP calculou e o que o canal aceitou para um vínculo (<c>marketplaces.published_states</c>, modelo §2.3): uma linha por vínculo, <b>sem saldo</b> (o
 /// disponível é sempre lido do Estoque na hora). Só ids e números, sem dado do comprador. Dado de máquina: não é auditado (a conta e o vínculo são).
-/// As colunas de preço chegam com a MKT-00h.
+/// As colunas de preço são da MKT-00h (<c>PublishedState.Price.cs</c>).
 /// </summary>
-public sealed class PublishedState : Entity, IConcurrencyVersioned
+public sealed partial class PublishedState : Entity, IConcurrencyVersioned
 {
     public const string LinkIndex = "ux_published_states_link";
 
@@ -143,6 +143,12 @@ public sealed class PublishedState : Entity, IConcurrencyVersioned
         if (target < 0m)
         {
             throw new ArgumentOutOfRangeException(nameof(target), "O estoque publicado nunca é negativo.");
+        }
+
+        if (StockStatus == PublishedStockStatus.Held && StockTarget != target)
+        {
+            // Revisão A1 da MKT-00h: o retido mudou de valor; "Aprovar todos" de uma lista anterior não o cobre.
+            StockHeldAt = at;
         }
 
         StockTarget = target;
@@ -362,12 +368,30 @@ public sealed class StockSendLog : Entity
     /// <summary>Do aviso do movimento à chamada, em milissegundos (CA 8). Só nos envios nascidos de movimento.</summary>
     public int? LatencyMs { get; private set; }
 
+    /// <summary>De que envio é a linha (MKT-00h): <see cref="SendLogKinds.Stock"/> (quantidades) ou <see cref="SendLogKinds.Price"/> (valores em R$, 2 casas).</summary>
+    public string Kind { get; private set; } = SendLogKinds.Stock;
+
     public static StockSendLog Of(
         Guid accountId, Guid linkId, DateTimeOffset at, string outcome, string cause, decimal? from, decimal? to, Guid? userId = null, int? latencyMs = null) => new()
         {
             AccountId = accountId, LinkId = linkId, At = at, Outcome = outcome, Cause = StockCauses.IsKnown(cause) ? cause : StockCauses.Event, FromQuantity = from,
             ToQuantity = to, UserId = userId, LatencyMs = latencyMs,
         };
+
+    /// <summary>Linha do envio de preço (MKT-00h): o mesmo histórico do estoque, com o tipo <see cref="SendLogKinds.Price"/> e a causa do preço.</summary>
+    public static StockSendLog OfPrice(Guid accountId, Guid linkId, DateTimeOffset at, string outcome, string cause, decimal? from, decimal? to, Guid? userId = null) => new()
+    {
+        AccountId = accountId, LinkId = linkId, At = at, Outcome = outcome, Cause = PriceCauses.IsKnown(cause) ? cause : PriceCauses.Event, FromQuantity = from,
+        ToQuantity = to, UserId = userId, Kind = SendLogKinds.Price,
+    };
+}
+
+/// <summary>O tipo da linha do histórico de envios (MKT-00h): estoque ou preço. Texto conferido no domínio, sem <c>CHECK</c> fechado.</summary>
+public static class SendLogKinds
+{
+    public const string Stock = "stock";
+    public const string Price = "price";
+    public const int Max = 8;
 }
 
 /// <summary>

@@ -27,8 +27,6 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.13" />
     <!-- Transitiva do Hangfire: a 11.0.1 tem vulnerabilidade alta (GHSA-5crp-9r3c-p9vr). -->
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
-    <!-- Transitiva: a 10.0.2 tem vulnerabilidade alta (GHSA-jhxf-6qff-p2jg, negação de serviço); corrigida na 10.0.16. -->
-    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <!-- Transitiva do MailKit: a 10.0.0 tem vulnerabilidade alta (GHSA-846f-f764-76mx). -->
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
     <!-- Assinatura XML da NF-e de entrada (FIS-04a): SignedXml, MIT. -->
@@ -40,6 +38,8 @@
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
     <PackageVersion Include="Serilog" Version="4.4.0" />
     <PackageVersion Include="Serilog.AspNetCore" Version="10.0.0" />
+    <!-- Fixa a versão transitiva: a 10.0.2 tem alerta alto (GHSA-jhxf-6qff-p2jg) e o NuGetAudit trava o restore. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup Label="Testes">
     <PackageVersion Include="FluentAssertions" Version="7.2.2" />

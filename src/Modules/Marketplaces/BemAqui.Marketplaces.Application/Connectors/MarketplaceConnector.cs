@@ -264,6 +264,9 @@ public static class ChannelInvoiceCodes
     public const string AlreadySent = "invoice_already_sent";
 }
 
+/// <summary>O que o canal aceitou na gravação do preço (MKT-00h): o preço que ele diz ter gravado, se informar (entrada não confiável, conferida no núcleo, CA 20).</summary>
+public sealed record ChannelPriceWrite(decimal? Price);
+
 /// <summary>Códigos neutros da importação de anúncios que a base trata de forma própria.</summary>
 public static class ListingErrorCodes
 {
@@ -391,6 +394,17 @@ public interface IMarketplaceConnector
     Task<ConnectorResult<ChannelInvoiceReceipt>> SendInvoiceAsync(ChannelCall call, string orderId, ReadOnlyMemory<byte> xml, string accessKey,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<ChannelInvoiceReceipt>.Fail(ConnectorError.Rejected("invoice_not_supported", "Este canal ainda não recebe a nota.")));
+
+    // -- preço publicado (MKT-00h)
+
+    /// <summary>
+    /// Grava no canal o preço do anúncio (ou da variação) com o <b>valor absoluto</b> em R$, 2 casas (MKT-00h CA 13). Só o executor da fila chama.
+    /// <c>Rejected(code, safeMessage)</c> quando o canal não aceita a mudança por regra dele (preço automatizado, promoção do canal ativa, faixa da categoria): a base
+    /// guarda como "Recusado pelo canal", sem nova tentativa (CA 18). <c>NotFound</c> quando o anúncio não existe mais. Canal que ainda não recebe preço devolve a
+    /// recusa abaixo.
+    /// </summary>
+    Task<ConnectorResult<ChannelPriceWrite>> SetPriceAsync(ChannelCall call, string listingId, string? variationId, decimal price, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<ChannelPriceWrite>.Fail(ConnectorError.Rejected("price_not_supported", "Este canal ainda não recebe preço.")));
 
     // -- autorização, parte 2 (MKT-00b2)
 

@@ -49,14 +49,14 @@ public class PublishBreakerTests(TenancyFixture tenancy) : IClassFixture<Tenancy
 
         // Entre a retenção e a aprovação o saldo subiu: a aprovação vale até o alvo que a pessoa viu (20); acima dele, retém de novo (revisão M1).
         await _h.ReceiveAsync(A, item, 3m);
-        (await JsonAsync(await owner.PostAsJsonAsync($"{Account(account)}/stock-held/approve", new { linkIds = new[] { link } }))).GetProperty("count").GetInt32().Should().Be(1);
+        (await JsonAsync(await owner.PostAsJsonAsync($"{Account(account)}/stock-held/approve", await _h.StockHeldAsync(A, link)))).GetProperty("count").GetInt32().Should().Be(1);
         await _h.RunAsync(A, account);
         script.SetCalls.Should().Be(0, "23 passa do aprovado (20)");
         var again = (await _h.StateAsync(A, link))!;
         (again.StockStatus, again.StockTarget, again.IsApproved).Should().Be((PublishedStockStatus.Held, (decimal?)23m, false));
 
         // Aprovado de novo, com o 23 à vista: sai o valor do momento.
-        (await JsonAsync(await owner.PostAsJsonAsync($"{Account(account)}/stock-held/approve", new { linkIds = new[] { link } }))).GetProperty("count").GetInt32().Should().Be(1);
+        (await JsonAsync(await owner.PostAsJsonAsync($"{Account(account)}/stock-held/approve", await _h.StockHeldAsync(A, link)))).GetProperty("count").GetInt32().Should().Be(1);
         await _h.RunAsync(A, account);
         script.Writes.Should().Equal(new[] { (external, 23) });
         (await _h.StateAsync(A, link))!.StockStatus.Should().Be(PublishedStockStatus.InSync);
@@ -99,7 +99,7 @@ public class PublishBreakerTests(TenancyFixture tenancy) : IClassFixture<Tenancy
         var owner = await _h.OwnerAsync(A);
         (await JsonAsync(await owner.GetAsync($"/api/v1/marketplaces/stock-held?accountId={account}"))).GetProperty("total").GetInt32().Should().Be(5);
         var discarded = links[0].Link;
-        (await JsonAsync(await owner.PostAsJsonAsync($"{Account(account)}/stock-held/discard", new { linkIds = new[] { discarded } }))).GetProperty("count").GetInt32().Should().Be(1);
+        (await JsonAsync(await owner.PostAsJsonAsync($"{Account(account)}/stock-held/discard", await _h.StockHeldAsync(A, discarded)))).GetProperty("count").GetInt32().Should().Be(1);
         (await _h.StateAsync(A, discarded))!.StockStatus.Should().Be(PublishedStockStatus.Skipped);
         (await _h.WithDbAsync(A, db => db.ListingLinks.AsNoTracking().SingleAsync(k => k.Id == discarded))).PublishStock.Should().BeFalse("descartar tira o vínculo do envio");
 
@@ -142,7 +142,7 @@ public class PublishBreakerTests(TenancyFixture tenancy) : IClassFixture<Tenancy
 
         var editor = await _h.ClientAsync(A, ["marketplaces.view", "marketplaces.edit"]);
         (await JsonAsync(await editor.GetAsync("/api/v1/marketplaces/stock-held"))).GetProperty("canApprove").GetBoolean().Should().BeFalse();
-        (await editor.PostAsJsonAsync($"{Account(account)}/stock-held/approve", new { linkIds = new[] { link } })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await editor.PostAsJsonAsync($"{Account(account)}/stock-held/approve", await _h.StockHeldAsync(A, link))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await editor.PostAsJsonAsync($"{Account(account)}/stock-held/discard", new { all = true })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await editor.PutAsJsonAsync($"{Account(account)}/stock-breaker", new { stockRiseLimitUnits = 10, stockRiseLimitFactor = 2m, publishBatchLimit = 10, version = 0u }))
             .StatusCode.Should().Be(HttpStatusCode.Forbidden);
@@ -151,11 +151,11 @@ public class PublishBreakerTests(TenancyFixture tenancy) : IClassFixture<Tenancy
 
         // Conta, vínculo e anúncio de outra empresa ou de outra conta: 404.
         var other = await _h.OwnerAsync(B);
-        (await other.PostAsJsonAsync($"{Account(account)}/stock-held/approve", new { linkIds = new[] { link } })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await other.PostAsJsonAsync($"{Account(account)}/stock-held/approve", await _h.StockHeldAsync(A, link))).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await other.GetAsync($"{Account(account)}/listings/{listing}/stock-history")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         var owner = await _h.OwnerAsync(A);
         var (otherAccount, _) = await _h.AccountAsync(A);
-        (await owner.PostAsJsonAsync($"{Account(otherAccount)}/stock-held/approve", new { linkIds = new[] { link } })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await owner.PostAsJsonAsync($"{Account(otherAccount)}/stock-held/approve", await _h.StockHeldAsync(A, link))).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await owner.GetAsync($"{Account(otherAccount)}/listings/{listing}/stock-history")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await owner.PostAsJsonAsync($"{Account(account)}/stock-held/approve", new { })).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
 
