@@ -176,15 +176,24 @@ public sealed class ChannelOrderNeedsActionConsumer(IMarketplacesDb db, INotific
     public const string NotificationType = "marketplaces.order_needs_action";
     public const string Link = "/app/canais/pendencias";
 
+    /// <summary>MKT-00k1: ocorrências e tarefas levam à lista de Ocorrências.</summary>
+    public const string IncidentsLink = "/app/canais/ocorrencias";
+
     public async Task HandleAsync(ChannelOrderNeedsAction integrationEvent, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
-        if (!ChannelOrderPendingKinds.IsKnown(integrationEvent.Kind) || tenant.Resolved?.IsReleased(ConnectorResolver.BaseModule) != true)
+        var kind = integrationEvent.Kind;
+        var incident = !ChannelOrderPendingKinds.IsKnown(kind) && ChannelIncidentKinds.IsKnown(kind);
+        if ((!ChannelOrderPendingKinds.IsKnown(kind) && !incident) || tenant.Resolved?.IsReleased(ConnectorResolver.BaseModule) != true)
         {
             return;
         }
 
-        var count = await db.ChannelOrderPendings.AsNoTracking().CountAsync(p => p.Kind == integrationEvent.Kind && p.ResolvedAt == null, cancellationToken);
+        // MKT-00k1 CA 18: ocorrência conta as abertas (e a devolução por receber); a tarefa da nota vai só a quem tem fiscal.approve (revisão §7).
+        var count = incident
+            ? await db.ChannelOrderIncidents.AsNoTracking().CountAsync(i => i.Kind == kind
+                && (i.Status == ChannelIncidentStatus.Open || (i.TaskKind == ChannelIncidentTask.ReceiveReturn && i.TaskDoneAt == null)), cancellationToken)
+            : await db.ChannelOrderPendings.AsNoTracking().CountAsync(p => p.Kind == kind && p.ResolvedAt == null, cancellationToken);
         if (count == 0)
         {
             return;
@@ -192,11 +201,26 @@ public sealed class ChannelOrderNeedsActionConsumer(IMarketplacesDb db, INotific
 
         var title = Title(integrationEvent.Kind, count);
         var key = "mkt-pending:" + integrationEvent.Kind + ":" + clock.GetUtcNow().UtcDateTime.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
-        foreach (var user in await users.UsersWithPermissionAsync("marketplaces.edit", cancellationToken))
+        var link = incident || IncidentKinds.Contains(kind) ? IncidentsLink : Link;
+        IEnumerable<Guid> targets = await users.UsersWithPermissionAsync("marketplaces.edit", cancellationToken);
+        if (ChannelOrderPendingKinds.FiscalOnly.Contains(kind))
         {
-            await notifications.NotifyGroupedAsync(user, NotificationType, title, Link, key, cancellationToken);
+            // Revisão B2: a tarefa da nota vai a quem cuida do fiscal e também abre a tela (fiscal.approve e marketplaces.view).
+            var viewers = (await users.UsersWithPermissionAsync("marketplaces.view", cancellationToken)).ToHashSet();
+            targets = (await users.UsersWithPermissionAsync("fiscal.approve", cancellationToken)).Where(viewers.Contains);
+        }
+
+        foreach (var user in targets)
+        {
+            await notifications.NotifyGroupedAsync(user, NotificationType, title, link, key, cancellationToken);
         }
     }
+
+    /// <summary>Tarefas que ficam na lista de Ocorrências (MKT-00k1).</summary>
+    public static readonly IReadOnlySet<string> IncidentKinds = new HashSet<string>(StringComparer.Ordinal)
+    {
+        ChannelOrderPendingKinds.CancelOrReturnInvoice, ChannelOrderPendingKinds.PartialCancellation, ChannelOrderPendingKinds.ConfirmCancellation,
+    };
 
     public static string Title(string kind, int count)
     {
@@ -208,6 +232,14 @@ public sealed class ChannelOrderNeedsActionConsumer(IMarketplacesDb db, INotific
             ChannelOrderPendingKinds.SoldBelowMinimum => one ? "1 pedido vendido abaixo do mínimo" : count + " pedidos vendidos abaixo do mínimo",
             ChannelOrderPendingKinds.BuyerDataMissing => one ? "1 pedido com o comprador sem documento" : count + " pedidos com o comprador sem documento",
             ChannelOrderPendingKinds.CartChanged => one ? "1 carrinho mudou no canal" : count + " carrinhos mudaram no canal",
+            ChannelOrderPendingKinds.CancelOrReturnInvoice => one ? "1 nota a cancelar ou devolver" : count + " notas a cancelar ou devolver",
+            ChannelOrderPendingKinds.PartialCancellation => one ? "1 pedido com cancelamento parcial no canal" : count + " pedidos com cancelamento parcial no canal",
+            ChannelOrderPendingKinds.ConfirmCancellation => one ? "1 cancelamento a confirmar" : count + " cancelamentos a confirmar",
+            ChannelOrderPendingKinds.CancelInChannel => one ? "1 pedido a cancelar no canal" : count + " pedidos a cancelar no canal",
+            ChannelIncidentKinds.Claim => one ? "1 reclamação aberta no canal" : count + " reclamações abertas no canal",
+            ChannelIncidentKinds.Mediation => one ? "1 mediação aberta no canal" : count + " mediações abertas no canal",
+            ChannelIncidentKinds.Return => one ? "1 devolução no canal" : count + " devoluções no canal",
+            ChannelIncidentKinds.Chargeback => one ? "1 estorno no canal" : count + " estornos no canal",
             _ => one ? "1 pedido do canal com pendência" : count + " pedidos do canal com pendência",
         };
     }

@@ -75,7 +75,7 @@ describe('menu de Canais de venda (MKT-00a CA 7)', () => {
     const nav = buildNavigation(modules(['view', 'edit']), true)
     const store = nav.areas.find((a) => a.key === 'Loja')
     expect(store?.modules.map((m) => m.code)).toContain('marketplaces')
-    expect(nav.all.find((m) => m.code === 'marketplaces')?.tabs.map((t) => t.label)).toEqual(['Visão geral', 'Contas', 'Anúncios', 'Pedidos', 'Pendências', 'Resultado', 'Saúde'])
+    expect(nav.all.find((m) => m.code === 'marketplaces')?.tabs.map((t) => t.label)).toEqual(['Visão geral', 'Contas', 'Anúncios', 'Pedidos', 'Pendências', 'Ocorrências', 'Resultado', 'Saúde'])
   })
 
   it('fora de todos os perfis e sem liberação: oculto no menu e na busca, mas a rota conhece o módulo com cadeado', async () => {

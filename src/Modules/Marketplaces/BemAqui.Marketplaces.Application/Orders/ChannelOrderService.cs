@@ -20,7 +20,13 @@ public sealed record ChannelOrderLineView(int LineNumber, string ListingExternal
     decimal LineTotal, Guid? ProductId, int? UnitsPerSale, bool IsGeneric);
 
 public sealed record ChannelOrderPendingView(
-    Guid Id, string Kind, string Reason, string? Detail, decimal? Amount, DateTimeOffset OpenedAt, DateTimeOffset? ResolvedAt, bool AwaitingChannel, DateTimeOffset? SeenAt);
+    Guid Id, string Kind, string Reason, string? Detail, decimal? Amount, DateTimeOffset OpenedAt, DateTimeOffset? ResolvedAt, bool AwaitingChannel, DateTimeOffset? SeenAt)
+{
+    /// <summary>MKT-00k1, revisão B1: a pendência da nota vista por quem não tem <c>fiscal.approve</c> mostra só o aviso, sem detalhe nem valor.</summary>
+    public ChannelOrderPendingView MaskFiscal(bool canFiscal) => canFiscal || !ChannelOrderPendingKinds.FiscalOnly.Contains(Kind)
+        ? this
+        : this with { Reason = ChannelIncidentService.RestrictedNotice, Detail = null, Amount = null };
+}
 
 /// <summary>Detalhe do espelho (somente leitura): o pedido como veio do canal, as linhas, as pendências e o pedido de venda, se houver.</summary>
 public sealed record ChannelOrderDetail(
@@ -44,7 +50,9 @@ public sealed record ChannelOrderFilter(Guid? AccountId = null, string? ImportSt
 /// Casos de uso da tela "Pedidos do canal" (MKT-00j1 CA 2, 17 e 20). O banco é por tenant: id de outra empresa nem chega aqui (404). Id de pedido ou de conta
 /// que não existe e de outra conta respondem o mesmo 404. "Buscar pedido" só pede a releitura com a credencial da conta da rota (o executor relê pela fila).
 /// </summary>
-public sealed class ChannelOrderService(IMarketplacesDb db, ConnectorResolver connectors, ISyncQueue queue, IChannelHealth health, ICurrentUser currentUser, TimeProvider clock)
+public sealed class ChannelOrderService(
+    IMarketplacesDb db, ConnectorResolver connectors, ISyncQueue queue, IChannelHealth health, ICurrentUser currentUser,
+    BemAqui.BuildingBlocks.Authorization.IPermissionChecker permissions, TimeProvider clock)
 {
     public async Task<PagedList<ChannelOrderListItem>> ListAsync(ChannelOrderFilter filter, PageRequest page, CancellationToken cancellationToken = default)
     {
@@ -255,6 +263,7 @@ public sealed class ChannelOrderService(IMarketplacesDb db, ConnectorResolver co
     private async Task<ChannelOrderDetail> ToDetailAsync(ChannelOrder o, CancellationToken cancellationToken)
     {
         var names = await AccountNamesAsync([o.AccountId], cancellationToken);
+        var canFiscal = !o.Pendings.Any(p => ChannelOrderPendingKinds.FiscalOnly.Contains(p.Kind)) || await permissions.HasPermissionAsync("fiscal", "approve", cancellationToken);
         return new ChannelOrderDetail(
             o.Id, o.AccountId, names.GetValueOrDefault(o.AccountId, "Conta"), o.Channel, connectors.NameOf(o.Channel), o.ExternalId, o.Status.ToString(), o.Fulfillment.ToString(),
             o.IsPaid, o.ItemsTotal, o.ShippingAmount, o.Total, o.OrderedAt, o.PaidAt, o.ShipBy, o.ImportState.ToString(), Reasons(o), o.SalesOrderId,
@@ -262,7 +271,7 @@ public sealed class ChannelOrderService(IMarketplacesDb db, ConnectorResolver co
             [.. o.Lines.OrderBy(l => l.LineNumber).Select(l => new ChannelOrderLineView(
                 l.LineNumber, l.ListingExternalId, l.VariationExternalId, l.Title, l.Quantity, l.UnitPrice, l.LineTotal, l.ProductId, l.UnitsPerSale, l.IsGeneric))],
             [.. o.Pendings.OrderBy(p => p.OpenedAt).Select(p => new ChannelOrderPendingView(
-                p.Id, p.Kind, ChannelOrderPendingKinds.Describe(p.Kind), p.Detail, p.Amount, p.OpenedAt, p.ResolvedAt, p.AwaitingChannel, p.SeenAt))],
+                p.Id, p.Kind, ChannelOrderPendingKinds.Describe(p.Kind), p.Detail, p.Amount, p.OpenedAt, p.ResolvedAt, p.AwaitingChannel, p.SeenAt).MaskFiscal(canFiscal))],
             Math.Max(1, o.Members.Count), [.. o.Members.Select(m => m.ExternalId).Order(StringComparer.Ordinal)], o.BuyerAddressCity, o.BuyerAddressState,
             o.BuyerDiffersFromRegistry, o.BuyerDocument is not null,
             [.. o.Shortages.OrderBy(s => s.Description, StringComparer.CurrentCulture).Select(s => new ChannelShortageView(s.ItemId, s.Description, s.Requested, s.Reserved, s.Missing))],

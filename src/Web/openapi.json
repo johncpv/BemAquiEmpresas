@@ -62454,6 +62454,45 @@
         }
       }
     },
+    "/api/v1/marketplaces/orders/{id}/incidents": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelOrderIncidents",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "accountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelOrderIncidentsView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/marketplaces/buyer-data-retention": {
       "get": {
         "tags": [
@@ -62645,6 +62684,184 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ChannelPendingItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/incidents": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ListChannelIncidents",
+        "parameters": [
+          {
+            "name": "view",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "accountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "channelOrderId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelIncidentsPageDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/incidents/{id}/complete": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "CompleteChannelIncidentTask",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "accountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelIncidentActionResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/incidents/tasks/{id}/complete": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "CompleteChannelOrderTask",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "accountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelIncidentActionResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/incidents/tasks/{id}/confirm-cancel": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ConfirmChannelOrderCancellation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "accountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelIncidentActionResult"
                 }
               }
             }
@@ -78474,6 +78691,210 @@
         },
         "additionalProperties": false
       },
+      "ChannelIncidentActionResult": {
+        "required": [
+          "row",
+          "nextStep"
+        ],
+        "type": "object",
+        "properties": {
+          "row": {
+            "$ref": "#/components/schemas/ChannelIncidentRow"
+          },
+          "nextStep": {
+            "type": "string"
+          }
+        }
+      },
+      "ChannelIncidentRow": {
+        "required": [
+          "id",
+          "source",
+          "channelOrderId",
+          "accountId",
+          "accountName",
+          "channel",
+          "channelName",
+          "externalOrderId",
+          "salesOrderId",
+          "kind",
+          "title",
+          "open",
+          "awaitingYou",
+          "awaitingChannel",
+          "deadline",
+          "deadlineState",
+          "deadlineText",
+          "amount",
+          "reasonCode",
+          "outcome",
+          "openedAt",
+          "doneAt",
+          "panelUrl",
+          "invoiceId",
+          "restricted",
+          "notice",
+          "actions"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "type": "string"
+          },
+          "channelOrderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "channelName": {
+            "type": "string"
+          },
+          "externalOrderId": {
+            "type": "string"
+          },
+          "salesOrderId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "open": {
+            "type": "boolean"
+          },
+          "awaitingYou": {
+            "type": "boolean"
+          },
+          "awaitingChannel": {
+            "type": "boolean"
+          },
+          "deadline": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "deadlineState": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "deadlineText": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "amount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "reasonCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "outcome": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "openedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "doneAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "panelUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "invoiceId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "restricted": {
+            "type": "boolean"
+          },
+          "notice": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ChannelIncidentsPageDto": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelIncidentRow"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "ChannelNoticeItem": {
         "required": [
           "id",
@@ -78959,6 +79380,32 @@
           },
           "queued": {
             "type": "boolean"
+          }
+        }
+      },
+      "ChannelOrderIncidentsView": {
+        "required": [
+          "channelOrderId",
+          "systemActions",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "channelOrderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "systemActions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelIncidentRow"
+            }
           }
         }
       },

@@ -43,7 +43,19 @@ public sealed record ChannelOrderData(
     string? CartId = null,
     IReadOnlyList<string>? CartMembers = null,
     string? ShipmentMode = null,
-    string? ShipmentStatus = null);
+    string? ShipmentStatus = null,
+    ChannelCancelOrigin? CancelOrigin = null,
+    DateTimeOffset? CancelledAt = null,
+    IReadOnlyList<ChannelIncidentData>? Incidents = null);
+
+/// <summary>
+/// Ocorrência do pedido em tipo neutro (MKT-00k1 CA 13): tipo (<c>Claim</c>, <c>Return</c>, <c>Mediation</c>, <c>Chargeback</c>, <c>PartialCancellation</c>), id no
+/// canal, situação (<c>Open</c>/<c>Closed</c>), resultado e motivo em código, valor, datas e prazo de resposta. O conector nunca traz o texto do comprador; a base
+/// confere tudo como não confiável (CA 20) e descarta o que não passa.
+/// </summary>
+public sealed record ChannelIncidentData(
+    string? Kind, string? ExternalId, string? Status, string? Outcome, decimal? Amount, DateTimeOffset? OpenedAt, DateTimeOffset? ClosedAt = null,
+    DateTimeOffset? RespondBy = null, string? ReasonCode = null, bool ReturnApproved = false);
 
 /// <summary>Uma página de ids de pedido (varredura); <c>NextCursor</c> nulo ou vazio é a última.</summary>
 public sealed record ChannelOrderPage(IReadOnlyList<string> OrderIds, string? NextCursor);

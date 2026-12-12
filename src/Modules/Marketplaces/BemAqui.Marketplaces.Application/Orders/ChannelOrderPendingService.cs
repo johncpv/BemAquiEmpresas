@@ -494,18 +494,21 @@ public sealed class ChannelOrderPendingService(
         var genericOn = settings is { GenericProductEnabled: true, GenericProductId: not null };
         var warning = TimeSpan.FromHours(settings?.DeadlineWarningHours ?? ChannelOrderSettings.DefaultDeadlineWarningHours);
         var now = clock.GetUtcNow();
+        // MKT-00k1 CA 19 (revisão §7): "Cancelar ou devolver a nota" só é vista por quem tem fiscal.approve; quem não tem vê o aviso, sem valor nem ações.
+        var canFiscal = !pendings.Any(p => ChannelOrderPendingKinds.FiscalOnly.Contains(p.Kind)) || await permissions.HasPermissionAsync("fiscal", "approve", cancellationToken);
         return [.. pendings.Select(p =>
         {
             var order = orders[p.ChannelOrderId];
             var account = accounts[order.AccountId];
             var critical = p.Kind == ChannelOrderPendingKinds.SoldWithoutStock
                 || (p.Kind == ChannelOrderPendingKinds.AwaitingLink && order.ShipBy is { } due && due - now <= warning);
+            var masked = !canFiscal && ChannelOrderPendingKinds.FiscalOnly.Contains(p.Kind);
             return new ChannelPendingItem(
                 p.Id, order.Id, order.AccountId, account.DisplayName, order.Channel, connectors.NameOf(order.Channel), order.ExternalId, order.Total, p.OpenedAt,
-                order.ShipBy, p.Kind, Title(p.Kind), Effect(p.Kind), p.Detail, p.Amount, p.AwaitingChannel, p.DoneAt, critical, order.SalesOrderId,
+                order.ShipBy, p.Kind, Title(p.Kind), masked ? ChannelIncidentService.RestrictedNotice + "." : Effect(p.Kind), masked ? null : p.Detail, masked ? null : p.Amount, p.AwaitingChannel, p.DoneAt, critical, order.SalesOrderId,
                 ChannelOrderPendingKinds.ChannelExit.Contains(p.Kind) ? connectors.OrderPanelUrlOf(order.Channel, order.FetchKey()) : null, account.StockLocationId,
                 [.. order.Shortages.OrderBy(s => s.Description, StringComparer.CurrentCulture).Select(s => new ChannelShortageView(s.ItemId, s.Description, s.Requested, s.Reserved, s.Missing))],
-                Actions(p.Kind, genericOn, order.SalesOrderId is not null));
+                masked ? [] : Actions(p.Kind, genericOn, order.SalesOrderId is not null));
         })];
     }
 
@@ -525,7 +528,11 @@ public sealed class ChannelOrderPendingService(
         ChannelOrderPendingKinds.MixedFulfillment => "Carrinho com envio misto",
         ChannelOrderPendingKinds.GenericLine => "Linha com produto genérico",
         ChannelOrderPendingKinds.FeesChangedAfterSettlement => "Tarifa mudou depois da baixa",
-        ChannelOrderPendingKinds.CancelledAfterSettlement => "Cancelado com o título já baixado",
+        ChannelOrderPendingKinds.CancelledAfterSettlement => "Repasse a acertar",
+        ChannelOrderPendingKinds.CancelOrReturnInvoice => "Cancelar ou devolver a nota",
+        ChannelOrderPendingKinds.PartialCancellation => "Cancelamento parcial no canal",
+        ChannelOrderPendingKinds.CancelInChannel => "Cancelar no canal",
+        ChannelOrderPendingKinds.ConfirmCancellation => "Confirmar cancelamento / receber a devolução",
         _ => "Pendência",
     };
 
@@ -542,6 +549,11 @@ public sealed class ChannelOrderPendingService(
         ChannelOrderPendingKinds.GenericLine => "O estoque do produto real não foi baixado e a nota fica bloqueada até trocar o produto genérico pelo real.",
         ChannelOrderPendingKinds.CancelledInChannel => "O pedido de venda continua aberto até você decidir.",
         ChannelOrderPendingKinds.FeesChangedAfterSettlement or ChannelOrderPendingKinds.CancelledAfterSettlement => "O título contra o canal já foi baixado: o repasse resolve a diferença.",
+        ChannelOrderPendingKinds.CancelOrReturnInvoice => "O canal cancelou o pedido depois da nota: o pedido de venda fica como está até a nota ser cancelada ou devolvida no Fiscal.",
+        ChannelOrderPendingKinds.PartialCancellation => "O pedido de venda não foi editado: decida o que fazer com a parte cancelada. O efeito no dinheiro aparece no próximo repasse.",
+        ChannelOrderPendingKinds.CancelInChannel => "O pedido de venda foi cancelado aqui, mas o pedido continua ativo no canal: cancele no painel do canal.",
+        ChannelOrderPendingKinds.ConfirmCancellation =>
+            "O pedido já tinha saído quando o canal o cancelou ou devolveu: a venda continua de pé até você confirmar o cancelamento. Confirmado, a venda é estornada e a mercadoria volta ao estoque pelo estorno.",
         _ => "O pedido ficou só no espelho, sem pedido de venda.",
     };
 
@@ -556,6 +568,9 @@ public sealed class ChannelOrderPendingService(
         ChannelOrderPendingKinds.GenericLine => ["adjust_stock", "view_order"],
         ChannelOrderPendingKinds.CancelledInChannel when hasSalesOrder => ["view_order"],
         ChannelOrderPendingKinds.FeesChangedAfterSettlement or ChannelOrderPendingKinds.CancelledAfterSettlement => ["view_order"],
+        ChannelOrderPendingKinds.CancelOrReturnInvoice or ChannelOrderPendingKinds.PartialCancellation => ["view_incidents", "view_order"],
+        ChannelOrderPendingKinds.ConfirmCancellation => ["view_incidents", "view_order"],
+        ChannelOrderPendingKinds.CancelInChannel => ["cancel_in_channel", "done", "view_order"],
         _ => ["retry"],
     };
 

@@ -551,16 +551,33 @@ public sealed class ChannelOrderImporter(
                 }
             }
 
-            // Revisão A1: o pedido do carrinho cancelado depois do pedido de venda não edita o pedido de venda em silêncio; abre "Cancelado no canal" com alerta.
+            // Revisão A1 e MKT-00k1 CA 11: o pedido do carrinho cancelado depois do pedido de venda não edita o pedido de venda; vira "Cancelamento parcial no canal"
+            // (com a ocorrência e o valor de cada pedido cancelado) e o alerta, para a pessoa decidir.
             var cancelledMembers = order.ApplyMemberStates(snapshot.MemberStates);
             string? memberCancelAlert = null;
-            if (!created && order.SalesOrderId is not null && cancelledMembers.Count > 0 && order.Status is not (ChannelOrderStatus.Cancelled or ChannelOrderStatus.Returned))
+            // Revisão M1: nunca com o pedido de venda já cancelado, e a pendência que uma pessoa já resolveu não volta.
+            if (!created && order.SalesOrderId is { } partialSalesId && cancelledMembers.Count > 0 && order.Status is not (ChannelOrderStatus.Cancelled or ChannelOrderStatus.Returned)
+                && (await salesLookup.FindAsync(partialSalesId, cancellationToken))?.Status is { } partialSalesStatus && partialSalesStatus != SalesOrderStatus.Cancelled)
             {
                 var list = string.Join(", ", cancelledMembers);
-                Open(order, ChannelOrderPendingKinds.CancelledInChannel,
+                var partialAmount = (snapshot.MemberStates ?? []).Where(m => cancelledMembers.Contains(m.ExternalId) && m.Total is not null).Sum(m => m.Total);
+                if (order.OpenPendingUnlessDecided(ChannelOrderPendingKinds.PartialCancellation,
                     "Pedido " + list + " do carrinho cancelado no canal. O pedido de venda não foi alterado: confira com o cliente e com o canal o que ficou.",
-                    null, now);
+                    partialAmount is > 0 ? partialAmount : null, now) is not null)
+                {
+                    events.Publish(new ChannelOrderNeedsAction(order.Id, order.SalesOrderId, ChannelOrderPendingKinds.PartialCancellation));
+                }
+
                 memberCancelAlert = "Pedido " + list + " do carrinho " + order.ExternalId + " cancelado no canal: o pedido de venda não foi alterado.";
+                foreach (var member in snapshot.MemberStates ?? [])
+                {
+                    if (cancelledMembers.Contains(member.ExternalId)
+                        && !await db.ChannelOrderIncidents.AnyAsync(i => i.ChannelOrderId == order.Id && i.Kind == ChannelIncidentKinds.PartialCancellation
+                            && i.ExternalId == member.ExternalId, cancellationToken))
+                    {
+                        db.ChannelOrderIncidents.Add(ChannelOrderIncident.CartMember(order.Id, account.Id, member.ExternalId, member.Total, now));
+                    }
+                }
             }
 
             // Revisão M1: a falha entre o pedido de venda e o espelho importado deixa o pedido de venda gravado. A releitura o adota pela chave, antes de rotear.
@@ -570,18 +587,15 @@ public sealed class ChannelOrderImporter(
                 order.MarkImported(existing.Id, existing.SaleId, now, IsPaidStatus(existing.Status));
             }
 
-            string? cancelAlert = null;
+            // MKT-00k1: o cancelamento do pedido que já é pedido de venda é do ChannelOrderCancellation, depois desta gravação (CA 3 a 9).
             var stock = MirrorStock.None;
-            if (order.ImportState == ChannelOrderImportState.Imported)
-            {
-                cancelAlert = await CancelledAfterImportAsync(order, now, cancellationToken);
-            }
-            else if (order.ImportState != ChannelOrderImportState.BeforeImport)
+            if (order.ImportState is not (ChannelOrderImportState.Imported or ChannelOrderImportState.BeforeImport or ChannelOrderImportState.Cancelled))
             {
                 stock = await RouteAsync(account, order, key, now, cancellationToken);
             }
 
-            var settled = order.ImportState is ChannelOrderImportState.MirrorOnly or ChannelOrderImportState.BeforeImport or ChannelOrderImportState.Imported;
+            var settled = order.ImportState is ChannelOrderImportState.MirrorOnly or ChannelOrderImportState.BeforeImport or ChannelOrderImportState.Imported
+                or ChannelOrderImportState.Cancelled;
             var after = order.OpenPendingKinds();
             if (settled && (created || !before.OrderBy(k => k, StringComparer.Ordinal).SequenceEqual(after.OrderBy(k => k, StringComparer.Ordinal))))
             {
@@ -607,7 +621,7 @@ public sealed class ChannelOrderImporter(
             }
 
             await transaction.CommitAsync(cancellationToken);
-            if ((cancelAlert ?? memberCancelAlert) is { } alert)
+            if (memberCancelAlert is { } alert)
             {
                 await health.RecordAsync(account.Id, HealthKinds.OrderCancelledInChannel, order.ExternalId, HealthSeverity.Critical, alert, cancellationToken);
             }
@@ -616,6 +630,14 @@ public sealed class ChannelOrderImporter(
             {
                 await health.RecordAsync(account.Id, HealthKinds.CartChanged, order.ExternalId, HealthSeverity.Warning,
                     "O carrinho " + order.ExternalId + " mudou no canal depois do pedido de venda.", cancellationToken);
+            }
+
+            if (order.ImportState == ChannelOrderImportState.Cancelled)
+            {
+                // MKT-00k1 CA 2: cancelado antes de virar pedido de venda; nada a importar, os alertas do espelho saem.
+                await health.ResolveAsync(account.Id, HealthKinds.UnlinkedOrderLine, order.ExternalId, cancellationToken);
+                await health.ResolveAsync(account.Id, HealthKinds.ShippingDeadline, order.ExternalId, cancellationToken);
+                return null;
             }
 
             if (order.ImportState is ChannelOrderImportState.MirrorOnly or ChannelOrderImportState.BeforeImport)
@@ -686,41 +708,20 @@ public sealed class ChannelOrderImporter(
     }
 
     /// <summary>
-    /// Revisão M2: o pedido já é pedido de venda e foi cancelado ou devolvido no canal. O sistema não cancela sozinho (efeito de estoque exige confirmação): abre a
-    /// pendência "cancelado no canal" com o que fazer e devolve o texto do alerta. Pedido de venda já cancelado não pede nada.
-    /// </summary>
-    private async Task<string?> CancelledAfterImportAsync(ChannelOrder order, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        if (order.Status is not (ChannelOrderStatus.Cancelled or ChannelOrderStatus.Returned)
-            || order.Pendings.Any(p => p.Kind == ChannelOrderPendingKinds.CancelledInChannel && p.ResolvedAt is null))
-        {
-            return null;
-        }
-
-        var sales = await salesLookup.FindAsync(order.SalesOrderId!.Value, cancellationToken);
-        if (sales is null || sales.Status == SalesOrderStatus.Cancelled)
-        {
-            return null;
-        }
-
-        var detail = order.SalesOrderPaid
-            ? "Cancelado ou devolvido no canal depois de pago. Cancele o pedido de venda e estorne a venda."
-            : "Cancelado no canal. Cancele o pedido de venda para liberar a reserva do estoque.";
-        Open(order, ChannelOrderPendingKinds.CancelledInChannel, detail, null, now);
-        return ChannelOrderMessages.CancelledInChannel(order.ExternalId);
-    }
-
-    /// <summary>
     /// Decide se o pedido vai ao Vendas ou fica só no espelho, com a pendência que diz o motivo. Desde a MKT-00j2, carrinho e centro do canal vão ao Vendas; só
     /// cancelado, chave longa e linha sem vínculo seguram. Devolve o que fazer com a reserva do espelho.
     /// </summary>
     private async Task<MirrorStock> RouteAsync(ChannelOrderAccount account, ChannelOrder order, string key, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var reasons = new List<(string Kind, string? Detail)>();
+        // MKT-00k1 CA 2: cancelado no canal antes de virar pedido de venda (só o espelho): as pendências fecham, a reserva do espelho sai e o espelho fica
+        // "Cancelado", sem pedido de venda. O canal é a verdade do cancelamento; esta é a reconsulta com a credencial da conta dona.
         if (order.Status is ChannelOrderStatus.Cancelled or ChannelOrderStatus.Returned)
         {
-            reasons.Add((ChannelOrderPendingKinds.CancelledInChannel, null));
+            order.MarkCancelledBeforeImport(now);
+            return MirrorStock.Release;
         }
+
+        var reasons = new List<(string Kind, string? Detail)>();
 
         if (!ChannelOrderKey.Fits(key))
         {

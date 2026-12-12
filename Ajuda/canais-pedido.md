@@ -13,7 +13,10 @@ Mostra os pedidos que chegaram do canal de venda e o que aconteceu com cada um a
 - A lista só recebe pedidos com **Importar pedidos** ligada na conta (Canais de venda → Contas → a conta → Parâmetros). A chave nasce desligada.
 - Cada linha mostra o número do pedido no canal, a data, a situação lá (por exemplo, "Pago", com **Pago no canal**), o valor e a situação da importação, sempre com ícone e texto:
   - **Importado**: virou pedido de venda. Use **Abrir o pedido**.
-  - **Importado, cancelado no canal**: o pedido foi cancelado ou devolvido no canal depois de virar pedido de venda. O sistema não cancela sozinho, porque isso mexe no estoque e no financeiro: use **Cancelar o pedido de venda**, confira e confirme.
+  - **Cancelado no canal**: o pedido foi cancelado no canal antes de virar pedido de venda. Fica só o espelho; a reserva que ele segurava foi liberada e as pendências fecharam.
+  - **Importado** com o pedido de venda **Cancelado**: o canal cancelou depois. Sem nota autorizada e antes do envio, o sistema cancela o pedido de venda sozinho, libera a reserva, estorna a venda (o estoque volta) e cancela o título contra o canal sem baixa. Nenhum dinheiro é movimentado: o reembolso ao comprador é do canal.
+  - **Importado, cancelado no canal**: o canal cancelou, mas o pedido de venda já tem **nota autorizada**. Nada muda sozinho: nasce a tarefa **Cancelar ou devolver a nota** em Canais de venda → Ocorrências, para quem cuida do fiscal.
+  - **Importado, cancelado no canal** depois do envio (ou devolvido): a venda continua de pé até alguém usar **Confirmar cancelamento** na tarefa **Confirmar cancelamento / receber a devolução**, em Ocorrências. O estoque e o título só mudam com a confirmação.
   - **Só no espelho: Recusado: {motivo}**: a resposta do canal não fecha (por exemplo, total zero ou valor acima do limite). Fica só o número, a situação e o valor, sem itens nem comprador. Não adianta tentar de novo: resolva no canal.
   - **Só no espelho: Recusado pelo pedido de venda: {motivo}**: o pedido de venda não aceitou o pedido (por exemplo, produto inativo). Resolva o motivo e use **Tentar de novo**.
   - **Aguardando vínculo**: uma linha é de anúncio sem vínculo com produto. O pedido ainda não virou pedido de venda; as linhas vinculadas já seguram o estoque. Use **Vincular agora** (ou **Usar produto genérico**, quando ligado) em Pendências.
@@ -32,6 +35,10 @@ Mostra os pedidos que chegaram do canal de venda e o que aconteceu com cada um a
 - **Prazo de eliminação:** depois do cancelamento, da entrega ou da devolução, o sistema elimina o dado do comprador no prazo que a empresa escolheu (Configurações → Integrações → Canais de venda; padrão 90 dias). O pedido enviado e nunca dado como entregue conta como encerrado 90 dias depois do envio; o pedido parado, 180 dias depois do último movimento. Pedido com ocorrência aberta (cancelado no canal depois do pedido de venda, estorno ou tarifa mudada depois da baixa, nota bloqueada pelo produto genérico) espera a ocorrência fechar. O pedido fica com **Dados do comprador eliminados em {data}**.
 
 ## Perguntas frequentes
+**O pedido foi cancelado no canal. O que o sistema fez?** Veja a aba **Ocorrências** do pedido de venda: ela mostra o que o sistema fez sozinho (por exemplo, "Cancelado pelo comprador no canal. Reserva liberada.") e o que ainda é com você.
+
+**Cancelei o pedido de venda aqui. O canal fica sabendo?** Não. O sistema não cancela venda no canal: aparece a pendência **Cancelar no canal**, com o link do painel do canal. Depois de cancelar lá, use **Já fiz**; a próxima leitura confere.
+
 **O pedido do canal pode ser recusado?** Não. Ele já foi vendido no canal. Quando algo impede o pedido de venda (por exemplo, anúncio sem vínculo), ele fica **Aguardando vínculo** ou **Só no espelho** com o motivo, e nada some.
 
 **O pedido veio com cupom do canal. O valor bate?** Sim. O desconto do cupom (itens + frete − total) entra como desconto do pedido de venda, e o total fica igual ao do canal.

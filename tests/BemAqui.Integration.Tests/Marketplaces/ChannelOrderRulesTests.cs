@@ -18,6 +18,22 @@ public class ChannelOrderRulesTests
             At, At, null, null, null, null, null);
     }
 
+    // ---- MKT-00k1, revisão B4: origem desconhecida vira "sem origem"; datas do canal não ficam antes do pedido (nem o prazo antes da abertura).
+
+    [Fact]
+    public void Cancelamento_e_ocorrencia_saneiam_origem_e_datas()
+    {
+        var cancelled = Raw() with { Status = ChannelOrderStatus.Cancelled, CancelOrigin = (ChannelCancelOrigin)99, CancelledAt = At.AddDays(-3) };
+        var (snapshot, _) = ChannelOrderInput.Sanitize(cancelled, "123");
+        (snapshot!.CancelOrigin, snapshot.CancelledAt).Should().Be(((ChannelCancelOrigin?)null, (DateTimeOffset?)At), "origem fora do enum é nula e a data não fica antes do pedido");
+        ChannelOrderInput.Sanitize(cancelled with { CancelOrigin = ChannelCancelOrigin.Buyer, CancelledAt = At.AddHours(1) }, "123").Snapshot!.CancelledAt.Should().Be(At.AddHours(1));
+
+        var (incident, _) = ChannelIncidentInput.Sanitize(new ChannelIncidentRaw(ChannelIncidentKinds.Claim, "R1", "Open", null, null, At.AddDays(-5), null, At.AddDays(-6), null), At);
+        (incident!.OpenedAt, incident.RespondBy).Should().Be((At, (DateTimeOffset?)At), "abertura não antes do pedido; prazo não antes da abertura");
+        var (closed, _) = ChannelIncidentInput.Sanitize(new ChannelIncidentRaw(ChannelIncidentKinds.Claim, "R2", "Closed", null, null, At.AddHours(2), At.AddHours(1), null, null), At);
+        closed!.ClosedAt.Should().Be(At.AddHours(2));
+    }
+
     [Fact]
     public void Caixa_de_6_multiplica_a_quantidade_e_divide_o_preco_com_a_sobra_do_centavo_no_desconto()
     {
@@ -138,9 +154,11 @@ public class ChannelOrderRulesTests
     {
         // Revisão M3: só o abaixo do mínimo some com "Marcar como visto"; carrinho mudou e diferença do pedido de venda fecham com o pedido de venda cancelado.
         ChannelOrderPendingKinds.Informative.Should().BeEquivalentTo([ChannelOrderPendingKinds.SoldBelowMinimum]);
-        ChannelOrderPendingKinds.ClosedBySalesCancel.Should().BeEquivalentTo([ChannelOrderPendingKinds.CartChanged, ChannelOrderPendingKinds.SalesDiverged, ChannelOrderPendingKinds.CancelledInChannel]);
+        ChannelOrderPendingKinds.ClosedBySalesCancel.Should().Contain([ChannelOrderPendingKinds.CartChanged, ChannelOrderPendingKinds.SalesDiverged, ChannelOrderPendingKinds.CancelledInChannel,
+            ChannelOrderPendingKinds.PartialCancellation, ChannelOrderPendingKinds.CancelOrReturnInvoice]);
+        ChannelOrderPendingKinds.ClosedBySalesCancel.Should().NotContain(ChannelOrderPendingKinds.CancelInChannel, "MKT-00k1 CA 12: cancelar no ERP abre a tarefa, não a fecha");
         ChannelOrderPendingKinds.MirrorOnly.Should().Contain(ChannelOrderPendingKinds.MixedFulfillment);
-        ChannelOrderPendingKinds.ChannelExit.Should().BeEquivalentTo([ChannelOrderPendingKinds.SoldWithoutStock]);
+        ChannelOrderPendingKinds.ChannelExit.Should().BeEquivalentTo([ChannelOrderPendingKinds.SoldWithoutStock, ChannelOrderPendingKinds.CancelInChannel]);
         ChannelOrderPendingKinds.MirrorOnly.Should().NotContain([ChannelOrderPendingKinds.SoldWithoutStock, ChannelOrderPendingKinds.BuyerDataMissing]);
     }
 
@@ -167,7 +185,7 @@ public class ChannelOrderRulesTests
         var live = ChannelOrderCart.Merge("C1", [Member("1", ChannelOrderStatus.Paid), Member("2", ChannelOrderStatus.Paid)]);
         var oneCancelled = ChannelOrderCart.Merge("C1", [Member("1", ChannelOrderStatus.Paid), Member("2", ChannelOrderStatus.Cancelled)]);
         (oneCancelled.Lines.Count, oneCancelled.ItemsTotal, oneCancelled.Total, oneCancelled.Status).Should().Be((1, 100m, 115m, ChannelOrderStatus.Paid));
-        oneCancelled.MemberStates.Should().ContainEquivalentOf(new ChannelCartMemberState("2", ChannelOrderStatus.Cancelled));
+        oneCancelled.MemberStates.Should().ContainEquivalentOf(new ChannelCartMemberState("2", ChannelOrderStatus.Cancelled, 115m));
         oneCancelled.Hash().Should().NotBe(live.Hash());
         ChannelOrderCart.Merge("C1", [Member("1", ChannelOrderStatus.Cancelled), Member("2", ChannelOrderStatus.Cancelled)]).Status.Should().Be(ChannelOrderStatus.Cancelled);
 
