@@ -104,6 +104,19 @@ public sealed partial class SalesOrderTests
         return await act(scope.ServiceProvider.GetRequiredService<ISalesOrderInvoicing>());
     }
 
+    /// <summary>
+    /// A prévia como a pessoa a vê depois de abrir os rascunhos: a primeira cria o rascunho de cada pedido; a alíquota do IPI da TIPI (que a nota de venda não
+    /// traz sozinha) é digitada no rascunho, e a prévia é pedida de novo.
+    /// </summary>
+    private async Task<SalesInvoicePreview> PreviewTypedAsync(IReadOnlyList<Guid> orders)
+    {
+        var first = await InvoicingAsync(i => i.PreviewAsync(orders));
+        var drafts = first.Items.Where(i => i.InvoiceId is not null).Select(i => i.InvoiceId!.Value).ToList();
+        await fixture.QueryAsync(db => db.OutgoingInvoiceItems.Where(i => drafts.Contains(i.InvoiceId) && i.IpiRate == null)
+            .ExecuteUpdateAsync(u => u.SetProperty(i => i.IpiRate, (decimal?)5m)));
+        return await InvoicingAsync(i => i.PreviewAsync(orders));
+    }
+
     [Fact]
     public async Task Conjunto_tem_previa_sem_emitir_cada_nota_com_o_seu_resultado_e_para_quando_o_emissor_nao_responde()
     {
@@ -116,7 +129,7 @@ public sealed partial class SalesOrderTests
         var sent = fake.Requests.Count;
 
         // CA 5: a prévia não emite nada; o pedido não separado vem à parte, com o motivo e a ação.
-        var preview = await InvoicingAsync(i => i.PreviewAsync([a, b, c, notPicked]));
+        var preview = await PreviewTypedAsync([a, b, c, notPicked]);
         fake.Requests.Count.Should().Be(sent, "a prévia não vai ao Emissor");
         preview.Stopped.Should().BeFalse(preview.StopReason);
         preview.Items.Where(i => i.SalesOrderId != notPicked).Should().OnlyContain(i => i.Ok, string.Join(" | ", preview.Items.Select(i => i.Reason)));
@@ -141,9 +154,9 @@ public sealed partial class SalesOrderTests
         fake.Requests.Count.Should().Be(before);
 
         // Emissor sem resposta: a nota fica em processamento (mesma chave depois) e o conjunto para; a seguinte não é tentada.
-        var fresh = await InvoicingAsync(i => i.PreviewAsync([c, notPicked]));
+        var fresh = await PreviewTypedAsync([c, notPicked]);
         var other = await SaleOrderAsync(s);
-        var otherPreview = await InvoicingAsync(i => i.PreviewAsync([other]));
+        var otherPreview = await PreviewTypedAsync([other]);
         fake.Next = FakeIssue.CrashAfterCreate;
         var crash = await InvoicingAsync(i => i.IssueAsync([
             new SalesInvoiceIssueItem(c, fresh.Items[0].InvoiceId!.Value, fresh.Items[0].Version),
@@ -169,20 +182,20 @@ public sealed partial class SalesOrderTests
         await fixture.QueryAsync(db => db.SalesOrders.Where(o => o.Id == order).ExecuteUpdateAsync(u => u.SetProperty(o => o.Origin, SalesOrderOrigin.Marketplace)));
 
         // Sem o intermediador, a nota de marketplace não sai (NT 2020.006).
-        var without = (await InvoicingAsync(i => i.PreviewAsync([order]))).Items.Single();
+        var without = (await PreviewTypedAsync([order])).Items.Single();
         (without.Ok, without.Reason, without.Action).Should().Be((false, SaleInvoiceRules.MarketplaceIntermediaryMessage, "Informar o intermediador na conta do canal"));
 
         // Quem vendeu no canal segura a nota (revisão M5 da MKT-00j2): o motivo vem do canal, na prévia e na emissão uma a uma.
         TestSaleIntermediaries.Intermediaries[order] = new SaleIntermediary(IntermediaryCnpj, "LOJA-TESTE");
         TestSaleIntermediaries.Refusals[order] = "Troque o produto genérico pelo real antes de emitir a nota.";
-        var held = (await InvoicingAsync(i => i.PreviewAsync([order]))).Items.Single();
+        var held = (await PreviewTypedAsync([order])).Items.Single();
         (held.Ok, held.Reason, held.Action).Should().Be((false, "Troque o produto genérico pelo real antes de emitir a nota.", "Trocar o produto genérico pelo real"));
         var single = await InvoicingAsync(i => i.IssueAsync([new SalesInvoiceIssueItem(order, held.InvoiceId!.Value, held.Version)]));
         single.Items.Single().Message.Should().Be("Troque o produto genérico pelo real antes de emitir a nota.");
 
         // Trocado o produto, a nota sai com o grupo infIntermed.
         TestSaleIntermediaries.Refusals.TryRemove(order, out _);
-        var ready = (await InvoicingAsync(i => i.PreviewAsync([order]))).Items.Single();
+        var ready = (await PreviewTypedAsync([order])).Items.Single();
         ready.Ok.Should().BeTrue(ready.Reason);
         var issued = await InvoicingAsync(i => i.IssueAsync([new SalesInvoiceIssueItem(order, ready.InvoiceId!.Value, ready.Version)]));
         issued.Items.Single().Outcome.Should().Be(SalesInvoiceIssueOutcome.Authorized);
