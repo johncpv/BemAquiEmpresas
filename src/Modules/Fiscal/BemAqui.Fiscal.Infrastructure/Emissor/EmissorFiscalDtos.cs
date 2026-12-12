@@ -22,7 +22,11 @@ internal sealed record EfNfeRequest(
     string? InformacoesFisco,
     IReadOnlyList<string> NotasReferenciadas,
     DateTimeOffset? DataEmissao,
-    int? IndicadorIntermediador = null);
+    int? IndicadorIntermediador = null,
+    EfIntermediador? Intermediador = null);
+
+/// <summary>MKT-00p: grupo <c>infIntermed</c> (NT 2020.006): CNPJ do intermediador e a identificação do vendedor lá (<c>idCadIntTran</c>).</summary>
+internal sealed record EfIntermediador(string Cnpj, string Identificador);
 
 internal sealed record EfDestinatario(string? Cnpj, string? Cpf, string RazaoSocial, int IndicadorInscricaoEstadual, string? InscricaoEstadual, string? Email, EfEndereco Endereco);
 
@@ -141,7 +145,8 @@ internal static class EmissorFiscalMapping
         r.TaxAuthorityInformation,
         r.ReferencedAccessKeys ?? [],
         r.IssuedAt,
-        Intermediary(r.Presence));
+        r.Intermediary is null ? Intermediary(r.Presence) : 1,
+        r.Intermediary is { } i ? new EfIntermediador(i.Cnpj, i.SellerId) : null);
 
     /// <summary>
     /// <c>indIntermed</c> (NT 2020.006): obrigatório com <c>indPres</c> 1, 2, 3, 4 ou 9 (sem ele a SEFAZ rejeita com 434) e proibido com 0 ou 5.

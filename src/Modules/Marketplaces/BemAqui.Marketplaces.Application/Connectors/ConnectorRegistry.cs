@@ -148,6 +148,9 @@ public sealed class ConnectorResolver(ConnectorRegistry registry, TenantContextH
     public bool IsValidSetting(string channel, string key, string value) => registry.Find(channel)?.IsValidSetting(key, value) == true;
 
     /// <summary>Nome do canal para a tela; sem conector registrado, o próprio código.</summary>
+    /// <summary>MKT-00p: o canal recebe o XML da nota (capability <c>InvoiceUpload</c>)? Sem ela, a nota do pedido fica "não precisa".</summary>
+    public bool ReceivesInvoice(string channel) => registry.Find(channel)?.Capabilities.HasFlag(ConnectorCapabilities.InvoiceUpload) == true;
+
     public string NameOf(string channel) => registry.Find(channel)?.DisplayName ?? channel;
 
     /// <summary>Endereços do canal para links (S-11); vazio se o canal não tem conector.</summary>
