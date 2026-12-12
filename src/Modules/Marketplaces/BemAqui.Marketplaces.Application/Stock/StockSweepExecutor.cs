@@ -101,13 +101,16 @@ public sealed class StockSweepExecutor(
         foreach (var line in lines.Where(l => l.ExcludedReason is null))
         {
             var state = states.GetValueOrDefault(line.LinkId);
-            if (state?.StockStatus == PublishedStockStatus.RejectedByChannel && state.StockRejectedHash == line.ListingHash)
+            if (StockRejection.Holds(state, line.ListingHash, account.ConnectorSettings))
             {
                 continue;
             }
 
             var from = state?.StockPublished ?? line.ChannelQuantity ?? 0m;
-            if (line.Target!.Value != from)
+            // MKT-01d (revisão M1): no estoque por origem, a quantidade lida do anúncio é a soma das origens, não a da origem que recebe o envio. Sem envio aceito
+            // ("Em dia") e fora da retenção, o envio confere a origem no canal antes de decidir.
+            var originUnknown = line.StockByOrigin && state?.StockStatus is not (PublishedStockStatus.InSync or PublishedStockStatus.Held);
+            if (line.Target!.Value != from || originUnknown)
             {
                 changes.Add((line, from, state));
             }

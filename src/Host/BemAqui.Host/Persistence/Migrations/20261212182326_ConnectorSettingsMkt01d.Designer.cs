@@ -13,8 +13,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BemAqui.Host.Persistence.Migrations
 {
     [DbContext(typeof(TenantDbContext))]
-    [Migration("20261212220212_ChannelAutoInvoiceMkt00p2")]
-    partial class ChannelAutoInvoiceMkt00p2
+    [Migration("20261212182326_ConnectorSettingsMkt01d")]
+    partial class ConnectorSettingsMkt01d
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -13606,16 +13606,6 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("installation_order_number");
 
-                    b.Property<string>("IntermediaryCnpj")
-                        .HasMaxLength(14)
-                        .HasColumnType("character varying(14)")
-                        .HasColumnName("intermediary_cnpj");
-
-                    b.Property<string>("IntermediarySellerId")
-                        .HasMaxLength(60)
-                        .HasColumnType("character varying(60)")
-                        .HasColumnName("intermediary_seller_id");
-
                     b.Property<decimal?>("IssTyped")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
@@ -21126,68 +21116,6 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
-                    b.Property<bool>("AutoInvoice")
-                        .HasColumnType("boolean")
-                        .HasColumnName("auto_invoice");
-
-                    b.Property<DateTimeOffset?>("AutoInvoiceAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("auto_invoice_at");
-
-                    b.Property<Guid?>("AutoInvoiceBy")
-                        .HasColumnType("uuid")
-                        .HasColumnName("auto_invoice_by");
-
-                    b.Property<decimal>("AutoInvoiceDailyAmount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)")
-                        .HasColumnName("auto_invoice_daily_amount");
-
-                    b.Property<int>("AutoInvoiceDailyCount")
-                        .HasColumnType("integer")
-                        .HasColumnName("auto_invoice_daily_count");
-
-                    b.Property<string>("AutoInvoiceEndReason")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)")
-                        .HasColumnName("auto_invoice_end_reason");
-
-                    b.Property<DateTimeOffset?>("AutoInvoiceEndedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("auto_invoice_ended_at");
-
-                    b.Property<Guid?>("AutoInvoiceEndedBy")
-                        .HasColumnType("uuid")
-                        .HasColumnName("auto_invoice_ended_by");
-
-                    b.Property<int>("AutoInvoiceFailureLimit")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(3)
-                        .HasColumnName("auto_invoice_failure_limit");
-
-                    b.Property<int>("AutoInvoiceFailures")
-                        .HasColumnType("integer")
-                        .HasColumnName("auto_invoice_failures");
-
-                    b.Property<string>("AutoInvoicePauseReason")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)")
-                        .HasColumnName("auto_invoice_pause_reason");
-
-                    b.Property<DateTimeOffset?>("AutoInvoicePausedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("auto_invoice_paused_at");
-
-                    b.Property<Guid?>("AutoInvoicePausedBy")
-                        .HasColumnType("uuid")
-                        .HasColumnName("auto_invoice_paused_by");
-
-                    b.Property<string>("AutoInvoiceTerms")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)")
-                        .HasColumnName("auto_invoice_terms");
-
                     b.Property<string>("Channel")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -21201,6 +21129,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<Guid?>("ConnectedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("connected_by");
+
+                    b.Property<string>("ConnectorSettings")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("connector_settings");
 
                     b.Property<Guid?>("CostCenterId")
                         .HasColumnType("uuid")
@@ -21254,19 +21186,6 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<Guid?>("ImportOrdersEnabledBy")
                         .HasColumnType("uuid")
                         .HasColumnName("import_orders_enabled_by");
-
-                    b.Property<string>("IntermediaryCnpj")
-                        .HasMaxLength(14)
-                        .HasColumnType("character varying(14)")
-                        .HasColumnName("intermediary_cnpj");
-
-                    b.Property<string>("InvoiceFrom")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasDefaultValue("Paid")
-                        .HasColumnName("invoice_from");
 
                     b.Property<string>("Label")
                         .HasMaxLength(80)
@@ -21555,24 +21474,6 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("account_id");
 
-                    b.Property<decimal?>("AutoInvoiceAmount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)")
-                        .HasColumnName("auto_invoice_amount");
-
-                    b.Property<DateTimeOffset?>("AutoInvoiceCheckedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("auto_invoice_checked_at");
-
-                    b.Property<DateTimeOffset?>("AutoInvoiceClaimedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("auto_invoice_claimed_at");
-
-                    b.Property<string>("AutoInvoiceResult")
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasColumnName("auto_invoice_result");
-
                     b.Property<string>("BuyerAddressCity")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
@@ -21740,33 +21641,6 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("imported_at");
 
-                    b.Property<DateTimeOffset?>("InvoiceAcceptedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("invoice_accepted_at");
-
-                    b.Property<string>("InvoiceAccessKey")
-                        .HasMaxLength(44)
-                        .HasColumnType("character varying(44)")
-                        .HasColumnName("invoice_access_key");
-
-                    b.Property<Guid?>("InvoiceId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("invoice_id");
-
-                    b.Property<string>("InvoiceSendError")
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)")
-                        .HasColumnName("invoice_send_error");
-
-                    b.Property<string>("InvoiceSendStatus")
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasColumnName("invoice_send_status");
-
-                    b.Property<DateTimeOffset?>("InvoiceSentAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("invoice_sent_at");
-
                     b.Property<decimal>("ItemsTotal")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
@@ -21877,10 +21751,6 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.HasIndex("SalesOrderId")
                         .HasDatabaseName("ix_channel_orders_sales_order")
                         .HasFilter("sales_order_id IS NOT NULL");
-
-                    b.HasIndex("AccountId", "AutoInvoiceClaimedAt")
-                        .HasDatabaseName("ix_channel_orders_auto_invoice_claimed")
-                        .HasFilter("auto_invoice_claimed_at IS NOT NULL");
 
                     b.HasIndex("AccountId", "ExternalId")
                         .IsUnique()
@@ -22142,14 +22012,6 @@ namespace BemAqui.Host.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
-
-                    b.Property<DateTimeOffset?>("AutoInvoicePausedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("auto_invoice_paused_at");
-
-                    b.Property<Guid?>("AutoInvoicePausedBy")
-                        .HasColumnType("uuid")
-                        .HasColumnName("auto_invoice_paused_by");
 
                     b.Property<int>("BuyerDataRetentionDays")
                         .ValueGeneratedOnAdd()

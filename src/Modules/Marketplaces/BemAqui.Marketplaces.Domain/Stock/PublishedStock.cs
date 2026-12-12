@@ -74,6 +74,9 @@ public sealed partial class PublishedState : Entity, IConcurrencyVersioned
     /// <summary>Impressão do anúncio quando o canal recusou o envio (CA 18): enquanto o anúncio não mudar, não se tenta de novo.</summary>
     public string? StockRejectedHash { get; private set; }
 
+    /// <summary>Código neutro da recusa do canal (MKT-01d, revisão B1): diz se a recusa deixa de valer quando a origem do estoque escolhida na conta muda.</summary>
+    public string? StockRejectCode { get; private set; }
+
     /// <summary>Quem aprovou o envio retido (CA 17): vale para a próxima execução, que recalcula o alvo na hora e passa pelo disjuntor uma vez.</summary>
     public Guid? StockApprovedBy { get; private set; }
 
@@ -164,6 +167,7 @@ public sealed partial class PublishedState : Entity, IConcurrencyVersioned
         StockSkipReason = null;
         StockMessage = null;
         StockRejectedHash = null;
+        StockRejectCode = null;
         ClearHold();
     }
 
@@ -212,12 +216,13 @@ public sealed partial class PublishedState : Entity, IConcurrencyVersioned
     }
 
     /// <summary>O canal recusou o anúncio (pausado, encerrado, em revisão): não repete enquanto o anúncio não mudar (CA 18).</summary>
-    public void Reject(string message, string listingHash)
+    public void Reject(string message, string listingHash, string? code = null)
     {
         ArgumentNullException.ThrowIfNull(listingHash);
         StockStatus = PublishedStockStatus.RejectedByChannel;
         StockMessage = Clip(message);
         StockRejectedHash = listingHash.Length <= 128 ? listingHash : listingHash[..128];
+        StockRejectCode = code is { Length: > 0 and <= ChannelValues.ErrorCodeMax } && ChannelValues.IsExternalId(code) ? code : null;
         ClearApproval();
     }
 
@@ -227,6 +232,7 @@ public sealed partial class PublishedState : Entity, IConcurrencyVersioned
         StockStatus = PublishedStockStatus.Pending;
         StockMessage = null;
         StockRejectedHash = null;
+        StockRejectCode = null;
         ClearApproval();
     }
 

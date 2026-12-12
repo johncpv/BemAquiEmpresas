@@ -229,4 +229,46 @@ public class StockSendReviewTests(TenancyFixture tenancy) : IClassFixture<Tenanc
         var again = (await JsonAsync(await owner.GetAsync($"/api/v1/marketplaces/stock-held?accountId={account}"))).GetProperty("latestHeldAt").GetDateTimeOffset();
         (await JsonAsync(await owner.PostAsJsonAsync($"{Account(account)}/stock-held/approve", new { all = true, heldUntil = again }))).GetProperty("count").GetInt32().Should().Be(2);
     }
+
+    [Fact]
+    public async Task Estoque_por_origem_compara_com_a_quantidade_da_origem_escolhida_e_sem_ela_trata_como_alta()
+    {
+        // MKT-01d, revisão M1. O anúncio mostra 30 (a soma das origens); a comparação usa a origem escolhida.
+        const string byOrigin = "{\"stock_by_origin\":true}";
+
+        // A = 0 (escolhida), B = 30. Alvo 20 é alta de 0 para 20, acima do limite de 10: retido (pela soma, iria como queda de 30 para 20).
+        var (held, heldScript) = await _h.AccountAsync(A, riseUnits: 10);
+        var (heldProduct, heldItem) = await _h.ProductAsync(A, 20m);
+        var (_, heldLink, heldExternal) = await _h.LinkAsync(A, held, heldScript, heldProduct, 30m, byOrigin);
+        heldScript.OriginQuantities[heldExternal] = 0m;
+
+        // A = 25 (escolhida), B = 5. Alvo 30: pela soma estaria "Em dia"; pela origem, sobe 5 e grava.
+        var (sent, sentScript) = await _h.AccountAsync(A);
+        var (sentProduct, sentItem) = await _h.ProductAsync(A, 30m);
+        var (_, sentLink, sentExternal) = await _h.LinkAsync(A, sent, sentScript, sentProduct, 30m, byOrigin);
+        sentScript.OriginQuantities[sentExternal] = 25m;
+
+        // O canal não informou a quantidade da origem: nada de "Em dia" pela soma; tratado como alta (de zero), retido.
+        var (unknown, unknownScript) = await _h.AccountAsync(A);
+        var (unknownProduct, unknownItem) = await _h.ProductAsync(A, 30m);
+        var (_, unknownLink, unknownExternal) = await _h.LinkAsync(A, unknown, unknownScript, unknownProduct, 30m, byOrigin);
+        unknownScript.OriginQuantities[unknownExternal] = null;
+
+        foreach (var (account, item) in new[] { (held, heldItem), (sent, sentItem), (unknown, unknownItem) })
+        {
+            await _h.IndexAsync(A, account);
+            await _h.MovedAsync(A, item);
+            await _h.RunAsync(A, account);
+        }
+
+        (await _h.StateAsync(A, heldLink))!.StockStatus.Should().Be(PublishedStockStatus.Held);
+        heldScript.Calls.Should().Contain("origin:" + heldExternal);
+        heldScript.Writes.Should().BeEmpty();
+
+        sentScript.Writes.Should().Equal(new[] { (sentExternal, 30) });
+        (await _h.StateAsync(A, sentLink))!.StockStatus.Should().Be(PublishedStockStatus.InSync);
+
+        (await _h.StateAsync(A, unknownLink))!.StockStatus.Should().Be(PublishedStockStatus.Held);
+        unknownScript.Writes.Should().BeEmpty();
+    }
 }

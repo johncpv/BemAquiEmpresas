@@ -60854,6 +60854,47 @@
         }
       }
     },
+    "/api/v1/marketplaces/accounts/{id}/stock-origin": {
+      "put": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "UpdateChannelAccountStockOrigin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelAccountStockOriginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelAccountDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/marketplaces/accounts/{id}/pause": {
       "post": {
         "tags": [
@@ -78168,6 +78209,20 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "stockOriginSupported": {
+            "type": "boolean",
+            "default": false
+          },
+          "hasStockByOrigin": {
+            "type": "boolean",
+            "default": false
+          },
+          "stockOriginId": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -78273,6 +78328,25 @@
           }
         },
         "additionalProperties": false
+      },
+      "ChannelAccountStockOriginRequest": {
+        "required": [
+          "stockOriginId",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "stockOriginId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
       },
       "ChannelAccountSummary": {
         "required": [
@@ -139402,6 +139476,12 @@
             "format": "double"
           },
           "heldCause": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rejectCode": {
             "type": [
               "null",
               "string"
