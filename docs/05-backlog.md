@@ -1424,5 +1424,63 @@ Pedido do PO de 02/12/2026 ([plano](produto/configurador/00-plano.md), [benchmar
 
 ---
 
+## Pós-go-live: Assinatura de documentos (aguardando início, depois dos Marketplaces)
+
+Pedido do PO de 12/12/2026 ([plano](assinatura/00-plano.md), [perguntas ao PO](assinatura/perguntas-po.md), [ADR 0062](adr/0062-assinatura-digital-de-documentos.md), **proposta**). Módulo `signature` ("Assinatura de documentos", ligável por cliente): enviar para assinar por link os documentos que o ERP gera (orçamento, contrato, aditivo, termos de aceite, OS, pedido de compra, romaneio e outros) e PDFs de fora, com ou sem vínculo a projeto e derivados. Motor próprio para a assinatura simples e a avançada, com trilha, hash, página de assinaturas e verificação pública; porta `IDocumentSigner` para provedor externo nos níveis com selfie, biometria e ICP-Brasil. Não confundir com o módulo "Assinaturas" (planos mensais, ADR 0056).
+
+**Situação: aguardando início, depois dos Marketplaces.** **Antes de codar:** ADR 0062 aceita e as perguntas P1, P2, P3 e P14 respondidas; revisão jurídica (P16) antes de produção. **Não repetir teste de padrão.** **E2E só nas SIG-E1, SIG-E2 e SIG-E3.**
+
+| Entrega | Ordem | Resultado |
+|---|---|---|
+| 1 — Núcleo (13 stories) | SIG-00 → SIG-01 → SIG-02 → SIG-03 → SIG-04 → SIG-05 → SIG-06 → SIG-07 → SIG-08 → SIG-09 → SIG-10 → SIG-11 → SIG-E1 | PDF de fora, orçamento, contrato e aditivo assinados por link, com código por e-mail, trilha, PDF com página de assinaturas e verificação pública; o sistema sugere o próximo passo |
+| 2 — Demais documentos, canais e gestão (10 stories) | SIG-12 a SIG-20 (independentes entre si depois da SIG-09), SIG-E2 | Termos de aceite, compras, expedição, manutenção, qualidade, pedido de venda e RH; WhatsApp pelo Conecta; modelos, lote e presencial; avisos de saída e API; LGPD; consumo |
+| 3 — Níveis superiores (6 stories) | SIG-21 → SIG-22, SIG-23; SIG-24; SIG-25; SIG-E3 | Provedor externo, ICP-Brasil, selfie e biometria, carimbo do tempo e assinatura pelo Portal do cliente |
+
+### Entrega 1
+
+- **SIG-00 [ ] Spike: PDF (manifesto, selo e normalização) e cotação de provedores (P)** — [story](stories/SIG-00-spike-pdf-selo-e-cotacao.md)
+- **SIG-01 [ ] Módulo `signature`: catálogo, permissões, perfis e Configurações (M)** — depende da ADR 0062 aceita — [story](stories/SIG-01-modulo-signature-e-configuracoes.md)
+- **SIG-02 [ ] Envelope em rascunho com PDF externo e vínculos (M)** — depende de SIG-00 e SIG-01 — [story](stories/SIG-02-envelope-com-pdf-externo.md)
+- **SIG-03 [ ] Signatários, ordem, papéis e envio por e-mail (M)** — depende de SIG-02 — [story](stories/SIG-03-signatarios-ordem-e-envio.md)
+- **SIG-04 [ ] Página do signatário: sessão por link, código, assinar e recusar (G)** — depende de SIG-03; adendo à ADR 0009 — [story](stories/SIG-04-pagina-do-signatario.md)
+- **SIG-05 [ ] Trilha encadeada, conclusão e PDF assinado com manifesto e selo (G)** — depende de SIG-00 e SIG-04 — [story](stories/SIG-05-trilha-conclusao-e-pdf-assinado.md)
+- **SIG-06 [ ] Verificação pública por código, QR code e hash (M)** — depende de SIG-05 — [story](stories/SIG-06-verificacao-publica.md)
+- **SIG-07 [ ] Lista e detalhe de envelopes: reenviar, trocar signatário e cancelar (M)** — depende de SIG-03 — [story](stories/SIG-07-lista-e-detalhe-de-envelopes.md)
+- **SIG-08 [ ] Lembretes, prazo e expiração (P)** — depende de SIG-03 — [story](stories/SIG-08-lembretes-prazo-e-expiracao.md)
+- **SIG-09 [ ] Documentos do ERP: orçamento, contrato e aditivo, com congelamento e invalidação (G)** — depende de SIG-05 — [story](stories/SIG-09-documentos-do-erp-orcamento-contrato-aditivo.md)
+- **SIG-10 [ ] Efeitos propositivos no Comercial (M)** — depende de SIG-09 — [story](stories/SIG-10-efeitos-propositivos-comercial.md)
+- **SIG-11 [ ] Assinatura de usuário interno e do representante da empresa (M)** — depende de SIG-05 — [story](stories/SIG-11-assinatura-interna-e-representante.md)
+- **SIG-E1 [ ] Fechamento da Entrega 1 (P)** — [story](stories/SIG-E1-fechamento-da-entrega-1.md)
+
+### Entrega 2
+
+- **SIG-12 [ ] Termos de aceite: instalação e projeto de serviço (M)** — [story](stories/SIG-12-termos-de-aceite.md)
+- **SIG-13 [ ] Pedido de compra, romaneio, OS de manutenção e qualidade (M)** — [story](stories/SIG-13-compras-expedicao-manutencao-qualidade.md)
+- **SIG-14 [ ] Pedido de venda: PDF do pedido e assinatura (M)** — [story](stories/SIG-14-pedido-de-venda.md)
+- **SIG-15 [ ] Convite e código por WhatsApp (Conecta) (M)** — adendo à ADR 0041 — [story](stories/SIG-15-whatsapp-pelo-conecta.md)
+- **SIG-16 [ ] Modelos de envelope, envio em lote e assinatura presencial (M)** — [story](stories/SIG-16-modelos-lote-e-presencial.md)
+- **SIG-17 [ ] Avisos de saída (webhooks) e API de integração (M)** — [story](stories/SIG-17-avisos-de-saida-e-api.md)
+- **SIG-18 [ ] LGPD: retenção, exportação e eliminação (M)** — adendo às ADR 0018 e 0037 — [story](stories/SIG-18-lgpd-retencao-e-titular.md)
+- **SIG-19 [ ] Consumo por envelope e limites (M)** — [story](stories/SIG-19-consumo-e-limites.md)
+- **SIG-20 [ ] Documentos do RH (M)** — depende de SIG-11 e SIG-16 — [story](stories/SIG-20-documentos-do-rh.md)
+- **SIG-E2 [ ] Fechamento da Entrega 2 (P)** — [story](stories/SIG-E2-fechamento-da-entrega-2.md)
+
+### Entrega 3
+
+- **SIG-21 [ ] Provedor externo atrás do `IDocumentSigner` (G)** — depende da cotação (SIG-00) e da decisão P7 — [story](stories/SIG-21-provedor-externo.md)
+- **SIG-22 [ ] Assinatura qualificada ICP-Brasil (G)** — depende de SIG-21 — [story](stories/SIG-22-assinatura-qualificada-icp-brasil.md)
+- **SIG-23 [ ] Selfie com documento e biometria (M)** — depende de SIG-21 — [story](stories/SIG-23-selfie-e-biometria.md)
+- **SIG-24 [ ] Carimbo do tempo de autoridade (P)** — [story](stories/SIG-24-carimbo-do-tempo.md)
+- **SIG-25 [ ] Assinar pelo Portal do cliente (P)** — depende do Portal (POR-01) — [story](stories/SIG-25-assinar-pelo-portal-do-cliente.md)
+- **SIG-E3 [ ] Fechamento da Entrega 3 (P)** — [story](stories/SIG-E3-fechamento-da-entrega-3.md)
+
+---
+
+## Pós-go-live: termos e cadastros base por perfil de negócio (aguardando as respostas do PO)
+
+Pedido do PO de 12/12/2026 ([revisão](perfis/revisao-termos-por-perfil.md)). Cliente de Comércio, Serviços ou E-commerce ainda vê termos e cadastros base de fábrica nos módulos comuns: o vocabulário tem 1 chave de 30 e os dados iniciais básicos não olham o perfil. A revisão lista 33 achados com arquivo e linha, a matriz perfil × termo e cadastro, 10 chaves novas de vocabulário e as stories **PERF-10 a PERF-19** (10 stories: 4 P, 5 M, 1 G), que são detalhadas depois das respostas T1 a T9. Regra de todas: a Konebras (perfil Fábrica) não percebe nenhuma mudança.
+
+---
+
 ## Fase 9 — Evolução
 Ponto como registro oficial (REP-P / Portaria 671; P-26, depois do MVP) · Depreciação · Retalhos de corte · Etapas terceirizadas · SSO · Contratos de manutenção recorrente (se validado).
