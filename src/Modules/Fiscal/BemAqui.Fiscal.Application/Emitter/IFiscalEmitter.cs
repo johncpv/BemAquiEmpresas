@@ -156,7 +156,14 @@ public sealed record NfeIssueRequest(
     string? AdditionalInformation = null,
     string? TaxAuthorityInformation = null,
     IReadOnlyList<string>? ReferencedAccessKeys = null,
-    DateTimeOffset? IssuedAt = null);
+    DateTimeOffset? IssuedAt = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] NfeIntermediary? Intermediary = null);
+
+/// <summary>
+/// MKT-00p: o intermediador da venda (NT 2020.006, <c>infIntermed</c>): CNPJ e a identificação do vendedor no cadastro dele. Fora do JSON canônico quando nulo,
+/// para o hash das notas antigas não mudar.
+/// </summary>
+public sealed record NfeIntermediary(string Cnpj, string SellerId);
 
 public sealed record NfeRecipient(string? Cnpj, string? Cpf, string Name, NfeStateRegistration StateRegistrationIndicator, string? StateRegistration, string? Email, NfeAddress Address);
 

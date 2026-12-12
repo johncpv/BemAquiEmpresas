@@ -75,7 +75,8 @@ public sealed class OutgoingNfePayloads(IFiscalDb db, IFiscalSettings settings, 
             invoice.GrossWeight, invoice.VolumeSpecies, carrierName);
         return new NfeIssueRequest(issuerDocument, series, NfeTextRules.Clean((invoice.NatureOfOperation ?? "Venda de produção do estabelecimento").ToUpperInvariant()) ?? "VENDA", NfeOperationType.Outbound, NfePurpose.Normal,
             invoice.FinalConsumer, Presence(invoice), Enum.IsDefined((NfeFreightMode)invoice.FreightMode) ? (NfeFreightMode)invoice.FreightMode : NfeFreightMode.Issuer, recipient, nfeItems,
-            payments is { Count: > 0 } ? payments : [new NfePayment(NfePaymentMethod.NoPayment, 0m)], complementary);
+            payments is { Count: > 0 } ? payments : [new NfePayment(NfePaymentMethod.NoPayment, 0m)], complementary,
+            Intermediary: invoice.IntermediaryCnpj is { } cnpj && invoice.IntermediarySellerId is { } seller ? new NfeIntermediary(cnpj, seller) : null);
     }
 
     /// <summary>

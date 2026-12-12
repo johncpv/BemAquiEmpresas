@@ -131,6 +131,10 @@ public static class MarketplacesInfrastructure
         services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelOrderFeesQueries>();
         services.TryAddScoped<BemAqui.Marketplaces.Application.ChannelFeeAccountService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Orders.FetchFeesExecutor>());
+        // MKT-00p: a nota do pedido do canal (etapas, "Emitir todas", entrega ao canal) e o intermediador para o Fiscal (contrato dele, mão única).
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelInvoiceService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.Fiscal.Contracts.ISaleIntermediaries, BemAqui.Marketplaces.Application.Orders.ChannelSaleIntermediaries>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Orders.SendInvoiceExecutor>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Privacy.IPersonalDataProvider, BemAqui.Marketplaces.Application.Orders.MarketplacesPersonalDataProvider>());
         services.AddAuditableEntity<ChannelOrder>("marketplaces");
         // MKT-00j2: pendências e saídas, o acompanhamento (saldo que entra e prazo) e os parâmetros dos pedidos.

@@ -46,6 +46,9 @@ public sealed class BillingSlipFixture : IAsyncLifetime
 
     public CapturingJobClient Jobs { get; } = new();
 
+    /// <summary>MKT-00p: o Emissor Fiscal em memória por tenant.</summary>
+    public BemAqui.Integration.Tests.Fiscal.FakeFiscalEmitterFactory Emitters { get; } = new();
+
     public MemorySink Logs { get; } = new();
 
     public Tenant TenantA => Tenancy.TenantA;
@@ -64,6 +67,10 @@ public sealed class BillingSlipFixture : IAsyncLifetime
                 s.RemoveAll<IBackgroundJobClient>();
                 s.AddSingleton<IBackgroundJobClient>(Jobs);
                 s.AddSingleton<ILogEventSink>(Logs);
+                // MKT-00p: o Emissor em memória (sem integração configurada, nada muda para os outros testes) e o intermediador de teste.
+                s.RemoveAll<BemAqui.Fiscal.Application.Emitter.IFiscalEmitterFactory>();
+                s.AddSingleton<BemAqui.Fiscal.Application.Emitter.IFiscalEmitterFactory>(Emitters);
+                s.AddScoped<BemAqui.Fiscal.Contracts.ISaleIntermediaries, BemAqui.Integration.Tests.Sales.TestSaleIntermediaries>();
             });
         });
         _ = Factory.Server;

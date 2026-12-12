@@ -89,6 +89,24 @@ public sealed partial class OutgoingInvoice : Entity, IAuditable, IConcurrencyVe
     /// <summary>VND-02b-2 (M4): tentativa da nota sobre a venda (1 na primeira; "Nova nota" depois da cancelada soma 1).</summary>
     public int SaleAttempt { get; init; } = 1;
 
+    /// <summary>
+    /// MKT-00p: CNPJ do intermediador da venda (marketplace, NT 2020.006 <c>infIntermed/CNPJ</c>), gravado na emissão do pedido de canal; vai ao Emissor com
+    /// <c>indIntermed</c> = 1. Nulo na venda direta (<c>indIntermed</c> = 0).
+    /// </summary>
+    public string? IntermediaryCnpj { get; private set; }
+
+    /// <summary>MKT-00p: identificação do vendedor no cadastro do intermediador (<c>infIntermed/idCadIntTran</c>, de 2 a 60 caracteres).</summary>
+    public string? IntermediarySellerId { get; private set; }
+
+    public const int IntermediarySellerIdMax = 60;
+
+    /// <summary>MKT-00p: grava o intermediador no rascunho que vai ser emitido (as novas tentativas com a mesma chave levam o mesmo dado).</summary>
+    public void SetIntermediary(string? cnpj, string? sellerId)
+    {
+        IntermediaryCnpj = cnpj;
+        IntermediarySellerId = cnpj is null ? null : sellerId;
+    }
+
     /// <summary>VND-02b-2 CA 17: nota emitida fora do sistema e só registrada aqui (número, série, chave e data); nunca vai ao Emissor.</summary>
     public bool IssuedOutside { get; private set; }
 
@@ -724,4 +742,7 @@ public static class FiscalErrorCodes
     public const string NotIssuedOutside = "fiscal_not_issued_outside";
     public const string InvalidAccessKey = "fiscal_invalid_access_key";
     public const string MarketplaceIntermediary = "fiscal_marketplace_intermediary";
+
+    /// <summary>MKT-00p: quem vendeu no canal segura a nota (ex.: linha com produto genérico).</summary>
+    public const string SaleChannelRefused = "fiscal_sale_channel_refused";
 }

@@ -5,7 +5,7 @@
 | ID | MKT-00p |
 | Título | Na lista de pedidos, a única fila do auxiliar, a pessoa emite as notas uma a uma ou todas de uma vez ("Emitir todas (12)", com uma confirmação); a nota autorizada é entregue ao canal sozinha, com o estado "Aguardando o canal aceitar a nota"; enquanto o sistema não emite com DIFAL, o lojista envia o XML emitido por fora e o ERP confere e encaminha; a conta pode ganhar, por consentimento permanente, a emissão sem clique |
 | Tamanho | M |
-| Status | Ready (revisada em 03/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Em revisão (00p1 em PR, 09/12/2026); 00p2 e 00p3 na fila |
 | Requisitos | [Revisão independente](../integracoes/marketplaces/05-revisao.md) §2.1, §2.2 (VND-02b em três), §4 (A-12, A-13), §5 (U-7, U-8, U-9), §7 e §8 (itens 2 e 5) · [Plano de marketplaces](../integracoes/marketplaces/00-plano.md) §2.2 (princípio 5), §5 (Nota), §7 e §8.1 · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §2.4, §5.6, §6 e §10 (pontos 11 e 18) · [fluxos](../integracoes/marketplaces/03-fluxos.md) §1.2 e §10 · [telas](../integracoes/marketplaces/04-telas.md) §7.2, §8 e §17 (itens 6 e 7) · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §9 · ADR 0008 (adendo do 2FA no ato) · [dúvidas](../integracoes/marketplaces/duvidas.md) D-03 e D-06 · FIS-03a, FIS-03b, FIS-02b CA 8 · ADR 0042 · P-27 |
 | Dependências | MKT-000 (preparação) · MKT-00j1 (pedido importado) · MKT-00i2 (entrega e frete do pedido) · **VND-02b-2** (nota da venda, arquivo da nota e nota informada por fora) · **VND-02b-3** (frete na venda e na nota) · MKT-00a (varredura "módulo desligado, nada muda"). **Portão de entrada da entrega: DIFAL** (D-03); sem ele, vale o XML do lojista (U-8) |
 | Bloqueia | MKT-01f, MKT-01g |
@@ -100,6 +100,27 @@ Como **auxiliar que despacha os pedidos do canal**, quero **emitir de uma vez as
 - **Arquitetura:** `Marketplaces` não referencia `Fiscal.Application`.
 - **Vitest:** etapas, barra de ações, prévia, confirmação única, resultado em `aria-live`, consentimento, versão do celular.
 
+## Entrega em partes (09/12/2026)
+A história é grande para um PR só. Ela foi dividida em três, na ordem abaixo; os CAs não mudam de texto.
+
+| Parte | CAs | O que entra |
+|---|---|---|
+| **00p1** (este PR) | 1 a 9, 13 a 16, 17 (só a pendência `InvoiceBlocked` com o texto do Fiscal e o tenant sem `fiscal`), 21 e 22 (sem "Enviar o XML da nota") | Etapas na lista e "Emitir a nota a partir de"; intermediador da NT 2020.006 (CNPJ nos Parâmetros da conta, identificação do vendedor = apelido da conta); prévia e emissão em conjunto **no Fiscal** (contrato `ISalesOrderInvoicing`, teto 50); bloqueio pela linha com produto genérico (revisão M5 da MKT-00j2) na emissão uma a uma e no conjunto; entrega do XML ao canal pela fila (`orders.invoice`), "Reenviar nota", cancelada depois de entregue. |
+| **00p2** | 10 a 12 | Emissão sem clique por consentimento permanente (2FA, `fiscal.approve`, teto diário e pausa). O CA 10 já vale em 00p1: não existe job nem consumidor que emita. |
+| **00p3** | 17 ("Enviar o XML da nota"), 18 a 20 | O XML emitido por fora pelo lojista, como entrada não confiável, conferido e encaminhado. |
+
+**Desvios de 00p1 em relação ao texto dos CAs (para o PO):**
+- **CA 4 × Fiscal.** O Fiscal exige o pedido **separado** para emitir a nota de venda (VND-02b-2 M2). Com "pago no canal" (o padrão), o pedido aparece em "Emitir nota", mas a prévia o recusa com "Separe o pedido antes de emitir a nota." e a ação "Separar o pedido". Decisão do PO: (a) trocar o padrão para "separado", ou (b) aceitar a nota antes da separação no pedido de canal (muda a regra do Fiscal).
+- **CA 5:** o teto do conjunto é fixo (50), não configurável.
+- **CA 9:** a tarefa de nota rejeitada ou recusada pelo canal ainda **não** notifica quem tem `fiscal.approve`; a falha fica na pendência do pedido (`InvoiceNotSent`) e no resultado do conjunto.
+- **CA 13:** `coalesce_key` é a chave do pedido no canal (a fila coalesce por tipo + chave). Os conectores reais ainda não declaram `InvoiceUpload` (formato do XML de cada canal é a MKT-01f): até lá, a nota do pedido fica "não precisa".
+- **CA 16:** o pedido não volta de etapa por esta história (o cancelamento da nota no Vendas é da VND-02b-2); abre o alerta com "Já fiz".
+- **Presença do comprador com intermediador:** a nota de pedido de marketplace sai com `indPres = 2` (operação não presencial, pela internet) e `indIntermed = 1`. **Confirmar com a contadora.**
+- **Revisão (12/12/2026):** a nota não é emitida com o pedido cancelado ou devolvido no canal ("O pedido foi cancelado no canal: a nota não é emitida."), conferido de novo na confirmação; com dois espelhos do mesmo pedido, vale o vigente (conta conectada, depois o lido por último); mudar o CNPJ do intermediador pede também `fiscal.edit`. O aviso de CNPJ igual ao do emitente ficou para depois (o contrato do Fiscal não expõe o CNPJ da empresa).
+- **Produto genérico:** o bloqueio vale até a troca pelo produto real, que ainda não tem fluxo (história própria); enquanto isso, a saída é "Nota informada por fora".
+
+**Dependências de 00p1:** MKT-00o (#440, na main: documento gravado usa o dado inteiro; a nota usa `FiscalInfoAsync`). O MKT-00k1 (#439, cancelamento) não é pré-requisito; quando entrar, a tarefa "Cancelar ou devolver a nota" passa a conviver com o alerta `InvoiceCancelled` deste PR.
+
 ## Fora do escopo
 - Cálculo ou emissão com DIFAL: pendência do Fiscal e do EmissorFiscal (D-03, P-27).
 - Formato de entrega do XML ao Mercado Livre: **MKT-01f**.
@@ -127,3 +148,5 @@ Como **auxiliar que despacha os pedidos do canal**, quero **emitir de uma vez as
 | 03/12/2026 | 0.1 | História escrita a partir do plano de marketplaces (marco M4), com o Contexto conferido no código e a lista do que falta na VND-02b. | Claude |
 | 03/12/2026 | 0.2 | Revisão independente (segurança, UX, arquitetura): U-7 (uma fila só, a lista de pedidos; "Emitir todas (N)" com uma confirmação; estado "Aguardando o canal aceitar a nota"); U-8 (sem DIFAL, o lojista envia o XML emitido por fora, tratado como entrada não confiável, e o ERP confere e encaminha); U-9 (consentimento permanente por conta, com 2FA e `fiscal.approve`, desligado por padrão); emitir a partir de pago no canal, por parâmetro; dependências VND-02b-2 e VND-02b-3 e ids novos; caso na varredura da MKT-00a (A-13). | Claude |
 | 09/12/2026 | 0.3 | Revisão de segurança da MKT-00j2 (M5): nota bloqueada enquanto o pedido tiver linha com produto genérico, até a troca pelo produto real. | Claude |
+| 09/12/2026 | 0.4 | Dividida em 00p1, 00p2 e 00p3. 00p1 implementada: etapas e parâmetro da conta, intermediador (NT 2020.006) na NF-e de marketplace, prévia e emissão em conjunto no Fiscal, bloqueio do genérico, entrega do XML ao canal pela fila e reenvio; desvios listados em "Entrega em partes". | Claude |
+| 12/12/2026 | 0.5 | Correções da revisão do PR #447: pedido cancelado no canal segura a nota, espelho vigente, conjunto sem repetição de pedido ou nota, nota cancelada com a entrega pendente abre o alerta, conflito de versão depois do envio recarrega e reaplica, `fiscal.edit` para o CNPJ do intermediador, erro de um item não derruba o lote, limite de taxa na prévia. | Claude |

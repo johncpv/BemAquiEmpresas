@@ -812,7 +812,7 @@ Decisões do PO de 26/11/2026 ([ADR 0052](adr/0052-integracoes-conecta-e-marketp
   - **M2 — Pedidos e resultado previsto:** MKT-00i1 [x] → 00i2 [x] → 00j1 [x] → 00j2 [x] → 00k1 → 00o [x] → 00l0 [x] → 00l [x] → 00n [x] · MKT-01e → 01i (depende da VND-02b-1)
   - **M3 — Estoque e preço:** MKT-00f [x] → 00g1 [x] → 00g2 [x] → 00h · MKT-01d
     - **Requisitos da MKT-00g2 vindos da revisão da MKT-00f:** chamar `IStockAvailabilityInterestCache.Invalidate()` depois do commit (`IAfterCommit`) que muda o vínculo; o cache é por processo, então a varredura de conferência cobre o atraso de até a validade (60 s) nos outros processos; consulta de interesse indexada pelo item; responder vazio sem consultar quando o módulo não está liberado; importação por linha não gera o evento de volume.
-  - **M4 — Nota e envio:** MKT-00p → 00k2 · MKT-01f → 01g (depende da VND-02b-2 (frete absorvido) e do DIFAL)
+  - **M4 — Nota e envio:** MKT-00p1 (em PR) → 00p2 → 00p3 → 00k2 · MKT-01f → 01g (depende da VND-02b-2 (frete absorvido) e do DIFAL)
   - **M5 — Repasse:** MKT-00m1 → 00m2 · MKT-01h
   - **M6 — Publicar anúncio (obrigatória, decisão do PO D-05 de 03/12/2026):** épico MKT-06 (CAT de marca, peso, dimensões, descrição e fotos → MKT-06a → 06b → 06c → 06d → 06e → 06f → 06z); histórias detalhadas e revisadas antes de começar; a frente C não fecha sem ela
   - **Fechamento:** MKT-01z

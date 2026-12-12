@@ -107,6 +107,7 @@ internal static class MarketplacesEndpoints
         api.MapMarketplacesAuthorizationEndpoints();
         api.MapMarketplacesLinkEndpoints();
         api.MapMarketplacesOrderEndpoints();
+        api.MapMarketplacesInvoiceEndpoints();
         api.MapMarketplacesStockEndpoints();
         api.MapMarketplacesStockSendEndpoints();
         api.MapMarketplacesPriceEndpoints();
