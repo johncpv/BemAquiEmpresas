@@ -1,0 +1,86 @@
+import { formatMoney } from '@/lib/format'
+
+/** Textos da nota do pedido do canal (MKT-00p). "Emitir nota", "Emitir todas (N)" e "Aguardando o canal aceitar a nota"; nunca o código do canal. */
+export const STAGES = [
+  { id: 'ToPick', label: 'A separar', key: 'toPick' },
+  { id: 'ToInvoice', label: 'Emitir nota', key: 'toInvoice' },
+  { id: 'AwaitingChannel', label: 'Aguardando o canal aceitar a nota', key: 'awaitingChannel' },
+  { id: 'ToLabel', label: 'Imprimir etiqueta', key: 'toLabel' },
+] as const
+
+export type StageId = (typeof STAGES)[number]['id']
+
+export const ALL_STAGES = 'Todos'
+export const STAGE_EMPTY = 'Nada nesta etapa agora.'
+export const INVOICE_EMPTY = 'Nada para emitir agora.'
+export const STAGES_ERROR = 'Não foi possível carregar as etapas'
+export const PREVIEW_ERROR = 'Não foi possível montar a prévia. Tente de novo.'
+export const DESKTOP_ONLY = 'Disponível no computador'
+export const RESEND = 'Reenviar nota'
+
+export const INVOICE_DICAS = {
+  aguardando: 'A nota foi autorizada e enviada ao canal. Falta o canal confirmar que aceitou; depois disso o pedido passa a "Imprimir etiqueta".',
+  apartir: 'Quando o pedido entra em "Emitir nota": assim que é pago no canal, ou só depois de separado. Vale para os pedidos que ainda não têm nota.',
+  intermediador: 'A SEFAZ exige, na nota de pedido de marketplace, o CNPJ do canal (o intermediador) e a identificação da sua conta nele. A identificação vai sozinha; informe só o CNPJ.',
+} as const
+
+/** "Emitir todas (12)" ou, com linhas marcadas, "Emitir selecionadas (3)". O número vem sempre da lista ou da seleção. */
+export function issueAllLabel(count: number, selected: boolean): string {
+  return selected ? `Emitir selecionadas (${count})` : `Emitir todas (${count})`
+}
+
+/** O botão final repete o número: "Emitir 1 nota" / "Emitir 12 notas". */
+export function issueVerb(count: number): string {
+  return count === 1 ? 'Emitir 1 nota' : `Emitir ${count} notas`
+}
+
+/** O efeito, dito antes de confirmar (CA 6). */
+export function issueEffect(count: number, total: number): string {
+  const what = count === 1 ? 'Será emitida 1 nota fiscal de saída' : `Serão emitidas ${count} notas fiscais de saída`
+  return `${what}, no valor total de ${formatMoney(total)}. Isso não pode ser desfeito; só pode ser cancelado dentro do prazo da SEFAZ.`
+}
+
+/** O resultado anunciado (CA 8): "10 notas emitidas. 2 com problema: ver abaixo." */
+export function issueSummary(authorized: number, processing: number, failed: number, stopped: boolean, stopReason?: string | null): string {
+  const parts = [authorized === 1 ? '1 nota emitida.' : `${authorized} notas emitidas.`]
+  if (processing > 0) parts.push(processing === 1 ? '1 em processamento.' : `${processing} em processamento.`)
+  if (failed > 0) parts.push(failed === 1 ? '1 com problema: veja abaixo.' : `${failed} com problema: veja abaixo.`)
+  if (stopped) parts.push(`A emissão parou: ${stopReason ?? 'o emissor não respondeu'}.`)
+  return parts.join(' ')
+}
+
+const OUTCOMES: Record<string, string> = {
+  Authorized: 'Emitida',
+  Processing: 'Em processamento',
+  Rejected: 'Rejeitada',
+  Failed: 'Não emitida',
+  NotTried: 'Não tentada',
+}
+
+export function outcomeLabel(outcome: string): string {
+  return OUTCOMES[outcome] ?? outcome
+}
+
+const SEND_STATUS: Record<string, { label: string; tone: 'ok' | 'warn' | 'crit' | 'info' | 'neutral' }> = {
+  Pending: { label: 'Enviando ao canal', tone: 'info' },
+  Sent: { label: 'Aguardando o canal aceitar a nota', tone: 'warn' },
+  Accepted: { label: 'Nota aceita pelo canal', tone: 'ok' },
+  Failed: { label: 'Nota não entregue ao canal', tone: 'crit' },
+  NotRequired: { label: 'Não precisa enviar', tone: 'neutral' },
+  Cancelled: { label: 'Nota cancelada', tone: 'neutral' },
+}
+
+/** Situação da entrega da nota ao canal, sempre com texto. */
+export function sendStatusLook(status: string) {
+  return SEND_STATUS[status] ?? { label: status, tone: 'neutral' as const }
+}
+
+export const INVOICE_FROM = [
+  { value: 'Paid', label: 'Pago no canal' },
+  { value: 'Picked', label: 'Separado' },
+] as const
+
+/** CNPJ só com dígitos (a pessoa pode colar com pontos e barra). */
+export function cnpjDigits(value: string): string {
+  return value.replace(/\D/g, '')
+}

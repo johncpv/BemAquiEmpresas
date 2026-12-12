@@ -31,6 +31,17 @@ Mostra os pedidos que chegaram do canal de venda e o que aconteceu com cada um a
 
 - **Prazo de eliminação:** depois do cancelamento, da entrega ou da devolução, o sistema elimina o dado do comprador no prazo que a empresa escolheu (Configurações → Integrações → Canais de venda; padrão 90 dias). O pedido enviado e nunca dado como entregue conta como encerrado 90 dias depois do envio; o pedido parado, 180 dias depois do último movimento. Pedido com ocorrência aberta (cancelado no canal depois do pedido de venda, estorno ou tarifa mudada depois da baixa, nota bloqueada pelo produto genérico) espera a ocorrência fechar. O pedido fica com **Dados do comprador eliminados em {data}**.
 
+## Etapas e nota fiscal
+- Acima da lista ficam as **etapas** do trabalho, cada uma com quantos pedidos tem: **A separar**, **Emitir nota**, **Aguardando o canal aceitar a nota** e **Imprimir etiqueta**. Os pedidos de cada etapa vêm pelo prazo de despacho ("Despachar até"), o mais urgente primeiro. **Todos** volta à lista completa.
+- Quando o pedido entra em **Emitir nota** depende do parâmetro **Emitir a nota a partir de** da conta: **pago no canal** (o padrão) ou **separado**.
+- Em **Emitir nota**, marque os pedidos (ou nenhum, para todos os da página) e use **Emitir todas (N)**. Antes de emitir, o sistema mostra a **prévia**: quantas notas vão sair, o valor total e, separadas, as que não vão, cada uma com o motivo e o que fazer (por exemplo, "Separe o pedido antes de emitir a nota", "Troque o produto genérico pelo real antes de emitir a nota" ou o que falta no cadastro). Nada é emitido na prévia.
+- A confirmação é uma só para o conjunto e diz o efeito: as notas são emitidas e não podem ser desfeitas, só canceladas dentro do prazo da SEFAZ. O botão repete o número: **Emitir N notas**. Até 50 pedidos de cada vez.
+- No fim, cada nota tem o seu resultado (emitida, em processamento, rejeitada ou não tentada). Se o emissor ou a SEFAZ não responder, a emissão **para** e as que faltam continuam na lista; a que ficou sem resposta é conferida sozinha, sem nova numeração.
+- Emitir notas exige poder emitir no Fiscal, além de ver os Canais de venda. Sem isso, o botão não aparece. No celular, **Emitir todas** fica no computador.
+- **Pedido de marketplace leva o intermediador** na nota (exigência da SEFAZ): o CNPJ do canal, informado em Contas → a conta → Parâmetros, e a identificação da sua conta no canal. Sem o CNPJ, a nota não sai por aqui.
+- Autorizada a nota de produção, ela vai **sozinha** ao canal. Enquanto o canal não confirma, o pedido fica em **Aguardando o canal aceitar a nota**. Se o canal recusar, o pedido ganha a pendência **Nota não entregue ao canal** e, na aba Canal do pedido de venda, **Reenviar nota**. Nota de homologação nunca é enviada. Canal que ainda não recebe a nota por aqui fica como **Não precisa enviar**.
+- Nota cancelada depois de enviada abre o alerta **A nota foi cancelada: confira o pedido no canal**. O sistema não retira nada do canal sozinho; confira lá e use **Já fiz**.
+
 ## Perguntas frequentes
 **O pedido do canal pode ser recusado?** Não. Ele já foi vendido no canal. Quando algo impede o pedido de venda (por exemplo, anúncio sem vínculo), ele fica **Aguardando vínculo** ou **Só no espelho** com o motivo, e nada some.
 
@@ -41,5 +52,11 @@ Mostra os pedidos que chegaram do canal de venda e o que aconteceu com cada um a
 **O comprador vira cliente em Cadastros?** Vira um cliente com origem no canal. Em Cadastros, ele aparece com o nome e o documento mascarados para quem não tem **Ver dados do comprador**, e não pode ser editado por essa pessoa. O cliente que já existia antes continua como sempre.
 
 **Nenhum pedido do canal ainda.** Ligue **Importar pedidos** na conta para começar. Os pedidos novos chegam sozinhos a partir daí.
+
+**O pedido está em "Emitir nota", mas a prévia diz "Separe o pedido antes de emitir a nota".** A nota de venda só sai do pedido separado. Separe o pedido no Vendas e emita de novo, ou mude **Emitir a nota a partir de** para **separado** na conta.
+
+**"Pedido de marketplace sem o intermediador".** Informe o CNPJ do intermediador nos Parâmetros da conta do canal. Confira o CNPJ com o canal ou com a sua contadora.
+
+**"Troque o produto genérico pelo real antes de emitir a nota."** O pedido tem uma linha com o produto genérico. A nota com ele não sai; até existir a troca, use **Nota informada por fora** no pedido de venda.
 
 **Apareceu "Não foi possível carregar os pedidos do canal".** Tente de novo; se continuar, veja a Saúde da integração.

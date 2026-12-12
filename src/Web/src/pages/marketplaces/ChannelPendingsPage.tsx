@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useState } from 'react'
 import {
   applyGenericProductToChannelOrder, getGetChannelPendingsSummaryQueryKey, getListChannelOrdersQueryKey, getListChannelPendingsQueryKey, markChannelPendingDone,
-  markChannelPendingSeen, retryChannelOrder, useListChannelPendings,
+  markChannelPendingSeen, resendChannelOrderInvoice, retryChannelOrder, useListChannelPendings,
 } from '@/api/generated/bemaqui'
 import type { ChannelPendingItem } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
@@ -227,6 +227,8 @@ export function PendingActions({ pending, onDone }: { pending: ChannelPendingIte
             return canEdit ? <button key={action} type="button" className={cls} onClick={() => setBuyer(true)}>{label}</button> : null
           case 'retry':
             return canEdit ? <button key={action} type="button" className={cls} disabled={busy} onClick={() => void run(() => retryChannelOrder(pending.channelOrderId), 'Nova tentativa pedida')}>{label}</button> : null
+          case 'resend_invoice':
+            return canEdit ? <button key={action} type="button" className={cls} disabled={busy} onClick={() => void run(() => resendChannelOrderInvoice(pending.channelOrderId), 'Nota reenviada ao canal')}>{label}</button> : null
           case 'view_order':
             return pending.salesOrderId
               ? <Link key={action} to="/app/loja/pedidos/$id" params={{ id: pending.salesOrderId }} className={cls}>{label}</Link>
