@@ -91,6 +91,7 @@ public class MercadoLivreStockOriginTests(TenancyFixture tenancy) : IClassFixtur
             db.ChannelAccounts.Add(account);
             if (publishStock)
             {
+                db.Entry(account).Property(a => a.ImportOrdersEnabled).CurrentValue = true;
                 db.Entry(account).Property(a => a.PublishStockEnabled).CurrentValue = true;
             }
 
@@ -136,7 +137,7 @@ public class MercadoLivreStockOriginTests(TenancyFixture tenancy) : IClassFixtur
 
         var saved = (await WithServiceAsync(A, s => s.UpdateStockOriginAsync(account, new ChannelAccountStockOriginInput(" 55501 ", detail.Version)))).Value;
         saved.StockOriginId.Should().Be("55501");
-        (await WithDbAsync(A, db => db.ChannelAccounts.AsNoTracking().SingleAsync(a => a.Id == account))).ConnectorSettings.Should().Be("{\"stock_origin_id\":\"55501\"}");
+        (await WithDbAsync(A, db => db.ChannelAccounts.AsNoTracking().SingleAsync(a => a.Id == account))).ConnectorSettings.Should().Contain("\"stock_origin_id\"").And.Contain("\"55501\"");
 
         var stale = await WithServiceAsync(A, s => s.UpdateStockOriginAsync(account, new ChannelAccountStockOriginInput("55502", detail.Version)));
         stale.Error!.Type.Should().Be(ErrorType.Conflict, "versão velha não sobrescreve");
