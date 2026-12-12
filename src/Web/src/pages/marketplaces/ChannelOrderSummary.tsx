@@ -7,6 +7,7 @@ import { ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { formatDateTime, formatMoney } from '@/lib/format'
 import { ChannelOrderFees } from './ChannelOrderFees'
+import { ChannelOrderInvoice } from './ChannelOrderInvoice'
 import { ChannelOrderResult } from './ChannelOrderResult'
 import { channelStatusLabel, importLook, PAID_IN_CHANNEL } from './orders'
 import { PendingActions } from './ChannelPendingsPage'
@@ -70,6 +71,11 @@ export function ChannelOrderSummary({ salesOrderId }: { salesOrderId: string }) 
           ))}
         </ul>
       ) : null}
+      {/* MKT-00p: a nota no canal (enviada, aceita ou recusada, com "Reenviar nota"). */}
+      <ChannelOrderInvoice channelOrderId={o.id} invoice={o.invoice} onDone={async () => {
+        await client.invalidateQueries({ queryKey: getGetChannelOrderBySalesOrderQueryKey(salesOrderId) })
+        await client.invalidateQueries({ queryKey: getListChannelPendingsQueryKey().slice(0, 1) })
+      }} />
       {/* MKT-00l: tarifas do canal e o título contra o canal, com carregando, vazio e erro próprios. */}
       <ChannelOrderFees channelOrderId={o.id} />
       {/* MKT-00n: quanto sobrou neste pedido (receita − custo − tarifas − imposto). */}

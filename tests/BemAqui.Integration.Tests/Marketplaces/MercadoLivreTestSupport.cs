@@ -55,6 +55,12 @@ internal sealed class FakeMercadoLivre
     /// <summary>Revisão de segurança M2: o canal recusa a lista de perdidos com o token do vendedor (403).</summary>
     public bool MissedRefused { get; set; }
 
+    /// <summary>MKT-01b2: prefixo do acesso do dono do aplicativo (fictício). A lista de perdidos só é lida com ele; o token do vendedor recebe 403.</summary>
+    public const string OwnerPrefix = "APP_USR-EXEMPLO-DONO-";
+
+    /// <summary>MKT-01b2: o canal recusa a credencial do aplicativo no pedido de acesso do dono.</summary>
+    public bool AppAccessRefused { get; set; }
+
     /// <summary>MKT-01c: anúncios montados por vendedor, na ordem da busca (cada item é o JSON do anúncio, com ids fictícios).</summary>
     public ConcurrentDictionary<string, List<JsonObject>> Listings { get; } = new(StringComparer.Ordinal);
 
@@ -185,11 +191,11 @@ internal sealed class FakeMercadoLivre
             ["received"] = sent,
         }.ToJsonString();
 
-    private HttpResponseMessage MissedFeeds(Uri uri)
+    private HttpResponseMessage MissedFeeds(Uri uri, string? authorization)
     {
         var query = Form(uri.Query.TrimStart('?'));
         var topic = query.GetValueOrDefault("topic") ?? string.Empty;
-        if (MissedRefused)
+        if (MissedRefused || !(authorization ?? string.Empty).StartsWith("Bearer " + OwnerPrefix, StringComparison.Ordinal))
         {
             return Json(HttpStatusCode.Forbidden, """{"message":"forbidden","error":"forbidden","status":403,"cause":[]}""");
         }
@@ -240,7 +246,7 @@ internal sealed class FakeMercadoLivre
 
         if (request.Method == HttpMethod.Get && path == "/missed_feeds")
         {
-            return MissedFeeds(request.RequestUri!);
+            return MissedFeeds(request.RequestUri!, request.Headers.Authorization?.ToString());
         }
 
         if (request.Method == HttpMethod.Get && path.StartsWith("/users/", StringComparison.Ordinal) && path.EndsWith("/items/search", StringComparison.Ordinal))
@@ -269,6 +275,13 @@ internal sealed class FakeMercadoLivre
 
     private HttpResponseMessage Token(IReadOnlyDictionary<string, string> form)
     {
+        if (form.GetValueOrDefault("grant_type") == "client_credentials")
+        {
+            return AppAccessRefused || string.IsNullOrEmpty(form.GetValueOrDefault("client_secret"))
+                ? Json(HttpStatusCode.BadRequest, MercadoLivreSamples.Read("erro-invalid-client.json"))
+                : Json(HttpStatusCode.OK, "{\"access_token\":\"" + OwnerPrefix + Guid.NewGuid().ToString("N") + "\",\"token_type\":\"bearer\",\"expires_in\":21600,\"scope\":\"read\",\"user_id\":111111111}");
+        }
+
         if (form.GetValueOrDefault("grant_type") == "refresh_token")
         {
             var refresh = form.GetValueOrDefault("refresh_token") ?? string.Empty;

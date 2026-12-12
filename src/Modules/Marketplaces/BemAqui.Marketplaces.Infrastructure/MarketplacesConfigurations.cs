@@ -42,6 +42,10 @@ internal sealed class ChannelAccountConfiguration : IEntityTypeConfiguration<Cha
         b.Property(e => e.EmailSoldWithoutStock).HasDefaultValue(true).HasSentinel(true);
         b.Property(e => e.EmailShippingDeadline).HasDefaultValue(true).HasSentinel(true);
         b.Property(e => e.EstimatedTaxPercent).HasPrecision(5, 2); // MKT-00n CA 11
+        b.Property(e => e.ConnectorSettings).HasColumnType("jsonb"); // MKT-01d: parâmetros do conector (a origem do estoque no canal)
+        // MKT-00p CA 4: "Emitir a nota a partir de" (padrão pago no canal) e o CNPJ do intermediador.
+        b.Property(e => e.InvoiceFrom).HasConversion<string>().HasMaxLength(16).HasDefaultValue(ChannelInvoiceFrom.Paid).HasSentinel(ChannelInvoiceFrom.Paid);
+        b.Property(e => e.IntermediaryCnpj).HasMaxLength(14);
         // MKT-00h: a tabela da conta (só o id, ADR 0006) e o limite de queda do preço, com padrão para as contas existentes.
         b.Property(e => e.PriceDropLimitPercent).HasDefaultValue(PriceBreaker.DefaultDropPercent).HasSentinel(PriceBreaker.DefaultDropPercent);
         b.HasIndex(e => new { e.Channel, e.SellerId }).IsUnique().HasFilter("status <> 'Disconnected'").HasDatabaseName(ChannelAccount.SellerIndex);
@@ -235,6 +239,7 @@ internal sealed class PublishedStateConfiguration : IEntityTypeConfiguration<Pub
         b.Property(e => e.StockHeldCause).HasMaxLength(StockCauses.Max);
         b.Property(e => e.StockMessage).HasMaxLength(PublishedState.MessageMax);
         b.Property(e => e.StockRejectedHash).HasMaxLength(128);
+        b.Property(e => e.StockRejectCode).HasMaxLength(ChannelValues.ErrorCodeMax);
         b.Property(e => e.StockFixedFrom).HasPrecision(18, 4);
         b.Property(e => e.StockFixedTo).HasPrecision(18, 4);
         b.Property(e => e.StockApprovedTarget).HasPrecision(18, 4);
@@ -341,6 +346,10 @@ internal sealed class ChannelOrderConfiguration : IEntityTypeConfiguration<Chann
         b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
         b.Property(e => e.Fulfillment).HasConversion<string>().HasMaxLength(16);
         b.Property(e => e.ImportState).HasConversion<string>().HasMaxLength(16);
+        // MKT-00p CA 13: a nota do pedido (só id e chave) e a entrega ao canal.
+        b.Property(e => e.InvoiceAccessKey).HasMaxLength(44);
+        b.Property(e => e.InvoiceSendStatus).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.InvoiceSendError).HasMaxLength(ChannelOrder.InvoiceErrorMax);
         b.Property(e => e.BuyerExternalId).HasMaxLength(ChannelValues.ExternalIdMax);
         b.Property(e => e.BuyerNickname).HasMaxLength(ChannelOrder.NicknameMax);
         b.Property(e => e.CartId).HasMaxLength(ChannelOrder.CartIdMax);

@@ -33,10 +33,9 @@ public sealed class ChannelQueueOptions
     public int DeniedResourceMinutes { get; set; } = 10;
 
     /// <summary>
-    /// Liga a conferência dos avisos perdidos por conta (MKT-01b CA 9; variável <c>Marketplaces__Queue__MissedNoticesEnabled</c>). <b>Desligada por padrão</b>
-    /// (revisão de segurança M1): a lista de perdidos do canal é do aplicativo inteiro, e lê-la uma vez por conta custa O(contas). Desligada, o recorrente não
-    /// enfileira <c>notices.missed</c>, o executor não chama o canal e a causa <c>webhook_gap</c> não nasce. O desenho definitivo é uma conferência por
-    /// aplicativo (MKT-01b2), que só liga depois de a MKT-000b confirmar quem pode ler a lista.
+    /// Liga a conferência dos avisos perdidos (MKT-01b2; variável <c>Marketplaces__Queue__MissedNoticesEnabled</c>): uma por aplicativo, num job de plataforma
+    /// com o acesso do dono do aplicativo. <b>Desligada por padrão</b>: só liga depois de a MKT-000b confirmar, com usuário de teste, quem pode ler a lista de
+    /// perdidos do canal. Desligada, o job não pede acesso, não chama o canal e não grava nada.
     /// </summary>
     public bool MissedNoticesEnabled { get; set; }
 

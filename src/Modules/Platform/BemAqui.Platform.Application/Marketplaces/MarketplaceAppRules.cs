@@ -112,6 +112,9 @@ public interface IMarketplaceCatalogDb
 
     DbSet<MarketplaceNoticeInboxEntry> MarketplaceNoticeInbox { get; }
 
+    /// <summary>Conferência dos avisos perdidos, uma linha por aplicativo (MKT-01b2).</summary>
+    DbSet<MarketplaceMissedNoticeRun> MarketplaceMissedNoticeRuns { get; }
+
     /// <summary>Origens confiáveis dos avisos por canal (MKT-00c3).</summary>
     DbSet<MarketplaceNoticeSourceList> MarketplaceNoticeSources { get; }
 

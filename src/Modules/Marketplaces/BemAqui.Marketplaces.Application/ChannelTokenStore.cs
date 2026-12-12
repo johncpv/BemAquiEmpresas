@@ -57,6 +57,9 @@ public sealed class ChannelTokenStore(IMarketplacesDb db, ISecretProtector secre
         return secret is null ? null : new ChannelApp(app.ClientId, app.RedirectUri, new AppCredential(app.ClientId, secret));
     }
 
+    /// <summary>A credencial do aplicativo para quem monta o <see cref="ChannelApp"/> neste arquivo (o acesso do dono do aplicativo, MKT-01b2).</summary>
+    internal static IChannelAppAuthenticator AppCredentialFor(string clientId, Secret secret) => new AppCredential(clientId, secret);
+
     /// <summary>Autenticador com os tokens recém-obtidos, só em memória (ler o vendedor e, se preciso, revogar antes de gravar).</summary>
     public static IChannelAuthenticator ForFreshTokens(ChannelTokens tokens)
     {
@@ -341,6 +344,25 @@ public sealed class ChannelTokenStore(IMarketplacesDb db, ISecretProtector secre
 
         public ValueTask ApplyAsync(HttpRequestMessage request, AppCredentialPlacement placement, CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("A credencial do aplicativo não está disponível para montar a URL de autorização.");
+    }
+}
+
+/// <summary>
+/// O acesso do dono do aplicativo (MKT-01b2), para a conferência dos avisos perdidos, que é uma por aplicativo e roda fora de empresa. Fica no arquivo do serviço
+/// de tokens porque é a única peça que lê o segredo do aplicativo (teste de arquitetura). Decifra o segredo e devolve o aplicativo com o autenticador da
+/// credencial; quem pede o acesso ao conector é a conferência. O token fica em memória, nunca é gravado nem vai a log, e vale só para a conferência que o pediu.
+/// </summary>
+public sealed class ChannelAppOwnerAccess(IMarketplaceAppCredentials appCredentials)
+{
+    /// <summary>Código do erro quando o segredo do aplicativo não está configurado.</summary>
+    public const string SecretMissingCode = "app_secret_missing";
+
+    /// <summary>O aplicativo com a credencial decifrada agora, para pedir o acesso do dono; nulo se o segredo não está configurado.</summary>
+    public async Task<ChannelApp?> AppAsync(MarketplaceAppInfo app, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        var secret = await appCredentials.RevealSecretAsync(app.Channel, cancellationToken);
+        return secret is null ? null : new ChannelApp(app.ClientId, app.RedirectUri, ChannelTokenStore.AppCredentialFor(app.ClientId, secret));
     }
 }
 

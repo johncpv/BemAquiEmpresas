@@ -137,7 +137,7 @@ public sealed class PublishedStockService(
                 f?.OnHand, f?.Reserved, seesStock ? f?.Available : null, e.Safety, e.Link?.UnitsPerSale ?? 1, e.Target, e.ChannelQuantity, StockPreviewGroups.IsReadable(e.ChannelQuantity),
                 state, message ?? (e.Link?.PublishStock == false && e.Link.PublishStockOffReason is { } off ? off : e.ExcludedReason), f?.LimitingCode, f?.LimitingName, f?.LimitingAvailable,
                 e.Link?.PublishStock ?? true, exercised, row?.StockPublished, row?.StockPublishedAt, row?.StockFixedAt, row?.StockFixedFrom, row?.StockFixedTo,
-                state == "Held" ? StockCauses.Label(row?.StockHeldCause) : null);
+                state == "Held" ? StockCauses.Label(row?.StockHeldCause) : null, state == "Rejected" ? row?.StockRejectCode : null);
         });
     }
 
@@ -157,7 +157,7 @@ public sealed class PublishedStockService(
             var listing = byId[e.ListingId];
             var variation = e.VariationId is { } v ? listing.Variations.FirstOrDefault(x => x.Id == v)?.ExternalId : null;
             return new StockTargetLine(e.Link!.Id, e.ListingId, e.VariationId, e.ExternalId, variation, e.Target, e.ExcludedReason, e.ChannelQuantity, listing.RawHash,
-                e.Link.ProductId, e.Title, e.Variation);
+                e.Link.ProductId, e.Title, e.Variation, ListingConnectorDataKeys.IsStockByOrigin(listing.ConnectorData));
         }).ToList();
     }
 
