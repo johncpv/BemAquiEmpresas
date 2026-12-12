@@ -6,7 +6,7 @@
 | Título | O conector do Mercado Livre envia o estoque publicado e o preço publicado pelos dois caminhos do canal (anúncio comum e anúncio com estoque por origem) e trata o preço que o canal recusa como um **estado visível**, e não como falha a repetir |
 | Tamanho | P |
 | Marco | M2 — Estoque e preço |
-| Status | Draft (a revisar) |
+| Status | Em revisão (implementada em 12/12/2026 contra respostas montadas, PR aberto; caminhos e códigos do canal a confirmar na documentação logada, D-01, e na MKT-01z) |
 | Requisitos | [Plano](../integracoes/marketplaces/00-plano.md) §2.2 (princípios 6 e 10), §6 e §8.2 · [benchmark](../integracoes/marketplaces/01-benchmark.md) §3 (itens 4 e 5) e §4 (linhas Estoque, Preço e Limite de taxa) · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §1, §2.2, §2.3, §5.1 e §8 · [fluxos](../integracoes/marketplaces/03-fluxos.md) §6 e §7 · [telas](../integracoes/marketplaces/04-telas.md) §5, §6 e §12 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §2 e §6 · [duvidas](../integracoes/marketplaces/duvidas.md) D-01, D-15 |
 | Dependências | MKT-00g, MKT-00h, MKT-01c (anúncios do Mercado Livre) |
 | Bloqueia | MKT-01z |
@@ -104,3 +104,4 @@ Como **lojista que vende no Mercado Livre**, quero **que o estoque e o preço do
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 03/12/2026 | 0.1 | História escrita a partir do plano de marketplaces (marco M2) e do benchmark. | Claude |
+| 12/12/2026 | 1.0 | Implementada: escrita do conector (anúncio, variação e estoque por origem com x-version; preço pelo campo do anúncio ou pela API de preços, por configuração), recusa por motivo, parâmetro "Origem do estoque" (connector_settings), reenvio dos recusados ao escolher a origem, "Abrir o anúncio no {canal}". `RejectedByChannel` do preço e do estoque já vieram da MKT-00h/00g2: esta história não mexe no CHECK. Recusa de estoque fica "Recusado pelo canal" (como na 00g2), não `Skipped`. | Claude |

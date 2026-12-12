@@ -1,5 +1,6 @@
 using BemAqui.Marketplaces.Application.Connectors;
 using BemAqui.Marketplaces.Infrastructure.Connectors.MercadoLivre;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -23,6 +24,10 @@ public static class ChannelConnectors
         services.AddHttpClient(HttpClientName, client => client.Timeout = TimeSpan.FromMinutes(1))
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
             .RemoveAllLoggers();
+        // MKT-01d: o caminho do preço do canal é configuração (trocável sem código quando o canal desligar o campo antigo).
+        // Sem configuração (teste do registro), vale o padrão.
+        services.AddOptions<MercadoLivreOptions>().Configure<IServiceProvider>((o, sp) =>
+            sp.GetService<Microsoft.Extensions.Configuration.IConfiguration>()?.GetSection(MercadoLivreOptions.Section).Bind(o));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IMarketplaceConnector, MercadoLivreConnector>());
         return services;
     }

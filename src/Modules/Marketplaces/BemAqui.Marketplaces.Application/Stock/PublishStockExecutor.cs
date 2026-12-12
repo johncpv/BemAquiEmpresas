@@ -27,9 +27,10 @@ public sealed class PublishStockExecutor(
     public IReadOnlyCollection<string> PayloadKeys => [StockSyncKinds.CauseKey, StockSyncKinds.SinceKey, StockSyncKinds.VerifyKey];
 
     /// <summary>A releitura do anúncio (conferência) e a gravação: até duas chamadas.</summary>
-    public int CallCost(IMarketplaceConnector connector) => CallsDeclared;
+    public int CallCost(IMarketplaceConnector connector) => Declared(connector);
 
-    private const int CallsDeclared = 2;
+    /// <summary>A releitura (uma chamada) e a gravação (as chamadas que o conector declara, MKT-01d).</summary>
+    private static int Declared(IMarketplaceConnector? connector) => 1 + Math.Max(1, connector?.SetStockCalls ?? 1);
 
     private PublishedStockOptions Options => options.Value;
 
@@ -102,7 +103,7 @@ public sealed class PublishStockExecutor(
                 if (error is ConnectorError.NotFoundError)
                 {
                     await RejectAsync(account, state, line, "O anúncio não existe mais no canal.", cause, cancellationToken);
-                    return Done(made);
+                    return Done(context.Connector, made);
                 }
 
                 await store.SaveAsync(cancellationToken);
@@ -118,7 +119,7 @@ public sealed class PublishStockExecutor(
                 await store.SaveAsync(cancellationToken);
                 await health.RecordAsync(accountId, HealthKinds.StockUnreadable, linkId.ToString("N"), HealthSeverity.Warning,
                     "O canal devolveu uma quantidade fora da forma para um anúncio: ele não foi corrigido nesta rodada.", cancellationToken);
-                return Done(made);
+                return Done(context.Connector, made);
             }
 
             channel = quantity;
@@ -141,7 +142,7 @@ public sealed class PublishStockExecutor(
                 await support.HeldChangedAsync(account, cancellationToken);
             }
 
-            return Done(made);
+            return Done(context.Connector, made);
         }
 
         // Subir é a direção perigosa (S-4). Baixar nunca é retido, nem a zero, nem em rajada (revisão A2): a venda que esgota o produto vai ao canal na hora. Um
@@ -152,7 +153,7 @@ public sealed class PublishStockExecutor(
             {
                 // CA 17: a alta retida só sai por aprovação; nenhum outro pedido a envia.
                 await store.SaveAsync(cancellationToken);
-                return Done(made);
+                return Done(context.Connector, made);
             }
 
             if (await support.OrdersBehindAsync(account, cancellationToken))
@@ -161,7 +162,7 @@ public sealed class PublishStockExecutor(
                 // próxima conferência ou o pedido importado (revisão M3), nunca um reenfileiramento a cada minuto.
                 state.Wait(StockSendSupport.WaitingOrders);
                 await store.SaveAsync(cancellationToken);
-                return Done(made);
+                return Done(context.Connector, made);
             }
 
             var held = state.IsApproved
@@ -176,13 +177,16 @@ public sealed class PublishStockExecutor(
                 db.StockSendLogs.Add(StockSendLog.Of(accountId, linkId, now, StockSendOutcomes.Held, held, baseline, target));
                 await store.SaveAsync(cancellationToken);
                 await support.HeldChangedAsync(account, cancellationToken);
-                return Done(made);
+                return Done(context.Connector, made);
             }
         }
 
         var approvedBy = state.StockApprovedBy;
-        made++;
-        var result = await context.Connector.SetStockAsync(context.Call, line.ListingExternalId, line.VariationExternalId, (int)target, cancellationToken);
+        // MKT-01d: o conector escolhe o caminho (anúncio, variação ou estoque por origem) pelos dados guardados do anúncio e pelos parâmetros desta conta.
+        var write = new ChannelWriteTarget(line.ListingExternalId, line.VariationExternalId, listing.ConnectorData,
+            line.VariationId is { } variationRowId ? listing.Variations.FirstOrDefault(x => x.Id == variationRowId)?.ConnectorData : null, account.ConnectorSettings);
+        var result = await context.Connector.SetStockAsync(context.Call, write, (int)target, cancellationToken);
+        made += write.Meter.Made;
         if (result is null || !result.IsSuccess)
         {
             var error = ConnectorGuard.CheckError(result?.Error);
@@ -208,7 +212,7 @@ public sealed class PublishStockExecutor(
                 await support.HeldChangedAsync(account, cancellationToken);
             }
 
-            return Done(made);
+            return Done(context.Connector, made);
         }
 
         var previous = state.StockPublished;
@@ -247,11 +251,11 @@ public sealed class PublishStockExecutor(
             await support.LatencyRecordedAsync(accountId, cancellationToken);
         }
 
-        return Done(made);
+        return Done(context.Connector, made);
     }
 
     /// <summary>Devolve ao orçamento as chamadas declaradas e não feitas (revisão M3): a releitura e a gravação custam uma cada.</summary>
-    private static SyncExecution Done(int made) => SyncExecution.Unused(CallsDeclared - made);
+    private static SyncExecution Done(IMarketplaceConnector connector, int made) => SyncExecution.Unused(Math.Max(0, Declared(connector) - made));
 
     /// <summary>Esgotou as tentativas (CA 18): "Erro" com "Reenviar estoque" (o alerta agrupado e o evento de saúde são da fila).</summary>
     public async Task OnDeadLetteredAsync(Guid accountId, string key, CancellationToken cancellationToken)

@@ -14,7 +14,7 @@ namespace BemAqui.Marketplaces.Infrastructure.Connectors.MercadoLivre;
 /// <see cref="IChannelAppAuthenticator"/>. Só <c>https</c> nos hosts fixos do canal, sem seguir redirecionamento, com tempo limite próprio; corpo de resposta
 /// nunca vai para mensagem nem log. PKCE <c>S256</c> sempre (S-5).
 /// </summary>
-public sealed class MercadoLivreConnector(IHttpClientFactory httpClients) : IMarketplaceConnector
+public sealed partial class MercadoLivreConnector(IHttpClientFactory httpClients, Microsoft.Extensions.Options.IOptions<MercadoLivreOptions>? options = null) : IMarketplaceConnector
 {
     public const string ChannelCode = "mercadolivre";
     public const string Name = "Mercado Livre";
@@ -43,7 +43,7 @@ public sealed class MercadoLivreConnector(IHttpClientFactory httpClients) : IMar
     /// variações e anúncio no centro do canal (Full) (MKT-01c).
     /// </summary>
     public ConnectorCapabilities Capabilities => ConnectorCapabilities.Pkce | ConnectorCapabilities.RefreshRotates | ConnectorCapabilities.MissedNotifications
-        | ConnectorCapabilities.Variations | ConnectorCapabilities.ChannelFulfillment;
+        | ConnectorCapabilities.Variations | ConnectorCapabilities.ChannelFulfillment | ConnectorCapabilities.StockByOrigin;
 
     public ConnectorLimits Limits => MercadoLivreLimits.Defaults;
 

@@ -22,6 +22,9 @@ public sealed class PublishPriceExecutor(IMarketplacesDb db, PublishedStateStore
 
     public IReadOnlyCollection<string> PayloadKeys => [PriceSyncKinds.CauseKey];
 
+    /// <summary>As chamadas que o conector declara para gravar um preço (MKT-01d); as não feitas voltam ao orçamento.</summary>
+    public int CallCost(IMarketplaceConnector connector) => Math.Max(1, connector?.SetPriceCalls ?? 1);
+
     public async Task<SyncExecution> ExecuteAsync(SyncContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -122,7 +125,12 @@ public sealed class PublishPriceExecutor(IMarketplacesDb db, PublishedStateStore
         }
 
         var approvedBy = state.PriceApprovedBy;
-        var result = await context.Connector.SetPriceAsync(context.Call, line.ListingExternalId, line.VariationExternalId, target, cancellationToken);
+        // MKT-01d: o conector escolhe o caminho pelos dados guardados do anúncio (só da conta da chamada) e pelos parâmetros desta conta.
+        var listing = await db.Listings.AsNoTracking().Include(l => l.Variations)
+            .FirstOrDefaultAsync(l => l.Id == line.ListingId && l.AccountId == accountId, cancellationToken);
+        var write = new ChannelWriteTarget(line.ListingExternalId, line.VariationExternalId, listing?.ConnectorData,
+            line.VariationId is { } variationRowId ? listing?.Variations.FirstOrDefault(x => x.Id == variationRowId)?.ConnectorData : null, account.ConnectorSettings);
+        var result = await context.Connector.SetPriceAsync(context.Call, write, target, cancellationToken);
         if (result is null || !result.IsSuccess)
         {
             var error = ConnectorGuard.CheckError(result?.Error);
@@ -145,7 +153,7 @@ public sealed class PublishPriceExecutor(IMarketplacesDb db, PublishedStateStore
             }
 
             await SaveAsync(account, state, before, wasHeld, cancellationToken);
-            return SyncExecution.Ok;
+            return SyncExecution.Unused(CallCost(context.Connector) - write.Meter.Made);
         }
 
         if (result.Value?.Price is { } echoed && !PublishedPriceMath.IsReadable(echoed))
@@ -158,7 +166,7 @@ public sealed class PublishPriceExecutor(IMarketplacesDb db, PublishedStateStore
         state.PricePublishedAs(target, now);
         db.StockSendLogs.Add(StockSendLog.OfPrice(accountId, linkId, now, StockSendOutcomes.Sent, cause, baseline, target, approvedBy));
         await SaveAsync(account, state, before, wasHeld, cancellationToken);
-        return SyncExecution.Ok;
+        return SyncExecution.Unused(CallCost(context.Connector) - write.Meter.Made);
     }
 
     /// <summary>

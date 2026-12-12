@@ -21127,6 +21127,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("connected_by");
 
+                    b.Property<string>("ConnectorSettings")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("connector_settings");
+
                     b.Property<Guid?>("CostCenterId")
                         .HasColumnType("uuid")
                         .HasColumnName("cost_center_id");
