@@ -4,10 +4,11 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { HeldDecisionItem } from './heldDecisionItem';
 
 export interface HeldStockDecisionRequest {
   /** @nullable */
-  linkIds: string[] | null;
+  items: HeldDecisionItem[] | null;
   all?: boolean;
   /** @nullable */
   heldUntil?: string | null;

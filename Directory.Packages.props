@@ -38,7 +38,7 @@
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
     <PackageVersion Include="Serilog" Version="4.4.0" />
     <PackageVersion Include="Serilog.AspNetCore" Version="10.0.0" />
-    <!-- GHSA-jhxf-6qff-p2jg (CVE-2026-128145): a 10.0.2, transitiva, derruba o restore com NU1903; fixa a corrigida. -->
+    <!-- Fixa a versão transitiva: a 10.0.2 tem alerta alto (GHSA-jhxf-6qff-p2jg) e o NuGetAudit trava o restore. -->
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup Label="Testes">

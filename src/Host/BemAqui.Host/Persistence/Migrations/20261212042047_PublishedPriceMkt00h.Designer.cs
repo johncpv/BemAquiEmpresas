@@ -13,8 +13,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BemAqui.Host.Persistence.Migrations
 {
     [DbContext(typeof(TenantDbContext))]
-    [Migration("20261212042512_ChannelCancellationMkt00k1")]
-    partial class ChannelCancellationMkt00k1
+    [Migration("20261212042047_PublishedPriceMkt00h")]
+    partial class PublishedPriceMkt00h
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -21216,6 +21216,16 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("payout_days_after_delivery");
 
+                    b.Property<int>("PriceDropLimitPercent")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(20)
+                        .HasColumnName("price_drop_limit_percent");
+
+                    b.Property<Guid?>("PriceListId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_list_id");
+
                     b.Property<int>("PublishBatchLimit")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
@@ -21556,15 +21566,6 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("buyer_party_id");
 
-                    b.Property<string>("CancelOrigin")
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasColumnName("cancel_origin");
-
-                    b.Property<DateTimeOffset?>("CancelledAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("cancelled_at");
-
                     b.Property<string>("CartId")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
@@ -21822,110 +21823,6 @@ namespace BemAqui.Host.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_channel_order_fees_amount", "amount >= 0");
                         });
-                });
-
-            modelBuilder.Entity("BemAqui.Marketplaces.Domain.ChannelOrderIncident", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<Guid>("AccountId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("account_id");
-
-                    b.Property<decimal?>("Amount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)")
-                        .HasColumnName("amount");
-
-                    b.Property<Guid>("ChannelOrderId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("channel_order_id");
-
-                    b.Property<DateTimeOffset?>("ClosedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("closed_at");
-
-                    b.Property<string>("ExternalId")
-                        .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)")
-                        .HasColumnName("external_id");
-
-                    b.Property<DateTimeOffset>("FirstSeenAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("first_seen_at");
-
-                    b.Property<string>("Kind")
-                        .IsRequired()
-                        .HasMaxLength(24)
-                        .HasColumnType("character varying(24)")
-                        .HasColumnName("kind");
-
-                    b.Property<DateTimeOffset>("OpenedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("opened_at");
-
-                    b.Property<string>("Outcome")
-                        .HasMaxLength(80)
-                        .HasColumnType("character varying(80)")
-                        .HasColumnName("outcome");
-
-                    b.Property<string>("ReasonCode")
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)")
-                        .HasColumnName("reason_code");
-
-                    b.Property<DateTimeOffset?>("RespondBy")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("respond_by");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasColumnName("status");
-
-                    b.Property<DateTimeOffset?>("TaskDoneAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("task_done_at");
-
-                    b.Property<Guid?>("TaskDoneBy")
-                        .HasColumnType("uuid")
-                        .HasColumnName("task_done_by");
-
-                    b.Property<string>("TaskKind")
-                        .IsRequired()
-                        .HasMaxLength(24)
-                        .HasColumnType("character varying(24)")
-                        .HasColumnName("task");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("updated_at");
-
-                    b.Property<uint>("Version")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id")
-                        .HasName("pk_channel_order_incidents");
-
-                    b.HasIndex("RespondBy")
-                        .HasDatabaseName("ix_channel_order_incidents_respond_by")
-                        .HasFilter("status = 'Open' AND respond_by IS NOT NULL");
-
-                    b.HasIndex("AccountId", "Status")
-                        .HasDatabaseName("ix_channel_order_incidents_account_status");
-
-                    b.HasIndex("ChannelOrderId", "Kind", "ExternalId")
-                        .IsUnique()
-                        .HasDatabaseName("ux_channel_order_incidents_order_kind_external");
-
-                    b.ToTable("channel_order_incidents", "marketplaces");
                 });
 
             modelBuilder.Entity("BemAqui.Marketplaces.Domain.ChannelOrderLine", b =>
@@ -22793,6 +22690,93 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("link_id");
 
+                    b.Property<DateTimeOffset?>("PriceApprovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("price_approved_at");
+
+                    b.Property<Guid?>("PriceApprovedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_approved_by");
+
+                    b.Property<decimal?>("PriceApprovedTarget")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("price_approved_target");
+
+                    b.Property<DateTimeOffset?>("PriceCalculatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("price_calculated_at");
+
+                    b.Property<bool>("PriceFromPromotion")
+                        .HasColumnType("boolean")
+                        .HasColumnName("price_from_promotion");
+
+                    b.Property<DateTimeOffset?>("PriceHeldAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("price_held_at");
+
+                    b.Property<string>("PriceHeldCause")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("price_held_cause");
+
+                    b.Property<string>("PriceHeldKind")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("price_held_kind");
+
+                    b.Property<long?>("PriceListVersion")
+                        .HasColumnType("bigint")
+                        .HasColumnName("price_list_version");
+
+                    b.Property<string>("PriceMessage")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("price_message");
+
+                    b.Property<decimal?>("PriceMinimum")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("price_minimum");
+
+                    b.Property<decimal?>("PricePublished")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("price_published");
+
+                    b.Property<DateTimeOffset?>("PricePublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("price_published_at");
+
+                    b.Property<string>("PriceRejectCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("price_reject_code");
+
+                    b.Property<DateTimeOffset?>("PriceRejectedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("price_rejected_at");
+
+                    b.Property<string>("PriceRejectedHash")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("price_rejected_hash");
+
+                    b.Property<string>("PriceSkipReason")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("price_skip_reason");
+
+                    b.Property<string>("PriceStatus")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("price_status");
+
+                    b.Property<decimal?>("PriceTarget")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("price_target");
+
                     b.Property<DateTimeOffset?>("SendingSince")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("sending_since");
@@ -22885,6 +22869,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_published_states_link");
 
+                    b.HasIndex("PriceStatus")
+                        .HasDatabaseName("ix_published_states_price_held")
+                        .HasFilter("price_status = 'Held'");
+
                     b.HasIndex("StockStatus")
                         .HasDatabaseName("ix_published_states_held")
                         .HasFilter("stock_status = 'Held'");
@@ -22953,6 +22941,14 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)")
                         .HasColumnName("from_quantity");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasDefaultValue("stock")
+                        .HasColumnName("kind");
 
                     b.Property<int?>("LatencyMs")
                         .HasColumnType("integer")
@@ -32118,23 +32114,6 @@ namespace BemAqui.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_channel_order_fees_channel_orders_channel_order_id");
-                });
-
-            modelBuilder.Entity("BemAqui.Marketplaces.Domain.ChannelOrderIncident", b =>
-                {
-                    b.HasOne("BemAqui.Marketplaces.Domain.ChannelAccount", null)
-                        .WithMany()
-                        .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_channel_order_incidents_channel_accounts_account_id");
-
-                    b.HasOne("BemAqui.Marketplaces.Domain.ChannelOrder", null)
-                        .WithMany()
-                        .HasForeignKey("ChannelOrderId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_channel_order_incidents_channel_orders_channel_order_id");
                 });
 
             modelBuilder.Entity("BemAqui.Marketplaces.Domain.ChannelOrderLine", b =>

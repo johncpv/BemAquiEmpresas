@@ -1,9 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import {
   addPriceListCustomer, applyPriceListCostPrices, createPriceList, getListPriceListCustomersQueryKey, getListPriceListItemsQueryKey, getListPriceListsQueryKey,
   inactivatePriceList, lookupCatalog, previewPriceListCostPrices, reactivatePriceList, removePriceListCustomer, removePriceListItem, resolveProductPrice,
-  searchPriceListCustomers, setPriceListItem, updatePriceList, useGetPriceListOptions, useListPriceListCustomers, useListPriceListItems, useListPriceLists,
+  searchPriceListCustomers, setPriceListItem, updatePriceList, useGetPriceListOptions, useListChannelAccountsByPriceList, useListPriceListCustomers, useListPriceListItems, useListPriceLists,
 } from '@/api/generated/bemaqui'
 import type { CostPricePreview, PriceListInput, PriceListView, PriceResolutionView } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
@@ -23,7 +24,7 @@ import { Can } from '@/pages/ModuleGate'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import {
-  CHANNEL_CHOICES, CHANNEL_LABELS, KIND_LABELS, ORIGIN_LABELS, PRICE_LIST_DICAS, ROUNDING_LABELS, businessToday, ruleLabel, scopeLabel, statusOf, validityLabel,
+  CHANNEL_CHOICES, CHANNEL_LABELS, channelChoices, KIND_LABELS, ORIGIN_LABELS, PRICE_LIST_DICAS, ROUNDING_LABELS, businessToday, ruleLabel, scopeLabel, statusOf, validityLabel,
 } from './price-lists'
 
 const button = 'rounded-md border border-border px-3 py-2 text-sm font-semibold'
@@ -123,6 +124,8 @@ function PriceListPanel({ list, lists, onClose, onSaved }: { list: PriceListView
   const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch })
   const bases = (options.data?.baseLists ?? []).filter((b) => b.id !== list?.id)
   const isDefault = list?.isDefault ?? false
+  const canChannels = useCan('marketplaces.view')
+  const navigate = useNavigate()
 
   const save = async () => {
     if (!draft.name.trim()) { setError('Informe o nome da tabela.'); return false }
@@ -161,8 +164,10 @@ function PriceListPanel({ list, lists, onClose, onSaved }: { list: PriceListView
         {created && list ? (
           <NextSteps onDismiss={() => setCreated(false)} steps={[
             { label: list.kind === 'Customer' ? 'Vincular clientes' : 'Adicionar produtos', onSelect: () => document.getElementById(list.kind === 'Customer' ? 'tabela-clientes' : 'tabela-produtos')?.scrollIntoView() },
+            ...(list.channel === 'Marketplace' && canChannels ? [{ label: 'Escolher esta tabela na conta', onSelect: () => void navigate({ to: '/app/canais/contas' }) }] : []),
           ]} />
         ) : null}
+        {list && canChannels && (list.channel === 'Marketplace' || list.isDefault) ? <UsedBy listId={list.id} /> : null}
         <fieldset disabled={!canWrite} className="space-y-3">
           <FormError message={error ?? undefined} />
           <FormGrid>
@@ -185,7 +190,7 @@ function PriceListPanel({ list, lists, onClose, onSaved }: { list: PriceListView
                   <Field label="Canal" size="md">
                     {(p) => (
                       <select {...p} value={draft.channel} onChange={(e) => set({ channel: e.target.value })} className={inputClass}>
-                        {CHANNEL_CHOICES.map((c) => <option key={c} value={c}>{CHANNEL_LABELS[c]}</option>)}
+                        {channelChoices(options.data?.marketplaceAvailable, list?.channel).map((c) => <option key={c} value={c}>{CHANNEL_LABELS[c]}</option>)}
                       </select>
                     )}
                   </Field>
@@ -510,5 +515,17 @@ function Simulator() {
         </p>
       ) : null}
     </section>
+  )
+}
+
+/** "Usada por: {contas}" (MKT-00h): as contas de canal que publicam o preço desta tabela. Sem a permissão de canais ou com erro, some. */
+function UsedBy({ listId }: { listId: string }) {
+  const query = useListChannelAccountsByPriceList(listId, { query: { retry: false } })
+  if (!query.data || query.data.length === 0) return null
+  return (
+    <p className="text-sm">
+      <span className="text-muted-foreground">Usada por: </span>
+      {query.data.map((a) => (a.publishPriceEnabled ? a.name : `${a.name} (envio de preço desligado)`)).join(', ')}
+    </p>
   )
 }

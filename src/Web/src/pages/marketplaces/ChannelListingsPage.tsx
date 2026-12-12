@@ -17,6 +17,7 @@ import { accountTitle } from './channels'
 import { LinkBatchPanel } from './LinkBatchPanel'
 import { LinkPanel, type LinkTarget } from './LinkPanel'
 import { LinkSheetPanel } from './LinkSheetPanel'
+import { PriceChip } from './PublishedPrice'
 import { StockCell } from './PublishedStock'
 import { STOCK, STOCK_DICAS } from './stock'
 import {
@@ -416,7 +417,7 @@ function ListingRows({ listing, channelName, sales, canLink, onLink, accountId }
         {sales ? <td className="py-2 pr-3 text-right tabular-nums">{quantity(listing.soldUnits30d)}</td> : null}
         <td className="py-2 pr-3 text-right tabular-nums">{listing.hasVariations ? '' : quantity(listing.channelQuantity)}</td>
         <td className="py-2 pr-3 text-right">{listing.hasVariations ? '' : <StockCell line={listing.stock} accountId={accountId} listingId={listing.id} />}</td>
-        <td className="py-2 text-right tabular-nums">{listing.hasVariations ? '' : money(listing.channelPrice)}</td>
+        <td className="py-2 text-right tabular-nums">{listing.hasVariations ? '' : <>{money(listing.channelPrice)}{listing.price ? <span className="mt-1 block"><PriceChip state={listing.price.state} /></span> : null}</>}</td>
       </tr>
       {open || (!listing.hasVariations && variations.length > 0) ? variations.map((v) => (
         <tr key={v.id} className="border-b border-border bg-muted/40 align-top">
@@ -427,7 +428,7 @@ function ListingRows({ listing, channelName, sales, canLink, onLink, accountId }
           {sales ? <td className="py-2 pr-3" /> : null}
           <td className="py-2 pr-3 text-right tabular-nums">{v.removed ? '' : quantity(v.channelQuantity)}</td>
           <td className="py-2 pr-3 text-right">{v.removed ? '' : <StockCell line={v.stock} accountId={accountId} listingId={listing.id} />}</td>
-          <td className="py-2 text-right tabular-nums">{v.removed ? '' : money(v.channelPrice)}</td>
+          <td className="py-2 text-right tabular-nums">{v.removed ? '' : <>{money(v.channelPrice)}{v.price ? <span className="mt-1 block"><PriceChip state={v.price.state} /></span> : null}</>}</td>
         </tr>
       )) : null}
     </>
@@ -456,7 +457,7 @@ function ListingCard({ listing, channelName, canLink, onLink, accountId }: { lis
       <dl className="grid grid-cols-3 gap-2 text-sm">
         <div><dt className="text-xs text-muted-foreground">SKU</dt><dd>{listing.sellerSku ?? '—'}</dd></div>
         <div><dt className="text-xs text-muted-foreground">Quantidade</dt><dd className="tabular-nums">{listing.hasVariations ? '' : quantity(listing.channelQuantity)}</dd></div>
-        <div><dt className="text-xs text-muted-foreground">Preço</dt><dd className="tabular-nums">{listing.hasVariations ? '' : money(listing.channelPrice)}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">Preço</dt><dd className="tabular-nums">{listing.hasVariations ? '' : money(listing.channelPrice)}</dd>{!listing.hasVariations && listing.price ? <dd className="mt-1"><PriceChip state={listing.price.state} /></dd> : null}</div>
       </dl>
       {listing.hasVariations ? null : <div className="text-sm"><span className="block text-xs text-muted-foreground">{STOCK.published}</span><StockCell line={listing.stock} accountId={accountId} listingId={listing.id} /></div>}
       {listing.soldUnits30d !== null && listing.soldUnits30d !== undefined ? <p className="text-xs text-muted-foreground">Vendidos em 30 dias: <span className="tabular-nums">{quantity(listing.soldUnits30d)}</span></p> : null}
@@ -473,6 +474,7 @@ function ListingCard({ listing, channelName, canLink, onLink, accountId }: { lis
               <VariationName variation={v} />
               <span className="block text-xs text-muted-foreground">SKU {v.sellerSku ?? '—'}{v.removed ? null : <> · <span className="tabular-nums">{quantity(v.channelQuantity)}</span> · <span className="tabular-nums">{money(v.channelPrice)}</span></>}</span>
               {v.removed ? null : <StockCell line={v.stock} accountId={accountId} listingId={listing.id} />}
+              {!v.removed && v.price ? <PriceChip state={v.price.state} /> : null}
               <LinkCell link={v.link} title={`${listing.title} (${variationLabel(v)})`} canLink={canLink} onLink={() => onLink({ listing, variation: v })} />
             </li>
           ))}

@@ -101,6 +101,30 @@ public static class HealthKinds
     /// <summary>A fila da conta encheu durante a conferência do estoque (MKT-00g2, revisão B4): o resto fica para a próxima. Referência: <c>sweep</c>.</summary>
     public const string StockSweepQueueFull = "stock_sweep_queue_full";
 
+    /// <summary>Preços da tabela abaixo do mínimo (MKT-00h CA 10): o canal não foi atualizado. Agrupado por conta ("N anúncios"). Referência: <c>below_minimum</c>.</summary>
+    public const string PriceBelowMinimum = "price_below_minimum";
+
+    /// <summary>Anúncios cujo produto não tem preço mínimo (MKT-00h CA 11, S-4): o preço não é publicado. Agrupado por conta. Referência: <c>no_minimum</c>.</summary>
+    public const string PriceWithoutMinimum = "price_without_minimum";
+
+    /// <summary>Anúncios cujo produto não tem preço em tabela alguma (MKT-00h CA 12). Agrupado por conta. Referência: <c>no_price</c>.</summary>
+    public const string PriceWithoutList = "price_without_list";
+
+    /// <summary>Envios de preço retidos pelo disjuntor (MKT-00h CA 16 e 17): "N preços retidos: confira antes de publicar". Referência: <c>held</c>.</summary>
+    public const string PricePublishHeld = "price_publish_held";
+
+    /// <summary>A tabela de preço da conta foi desativada (MKT-00h CA 5): "Enviar preço" desligou sozinha. Referência: a tabela.</summary>
+    public const string PriceListDeactivated = "price_list_deactivated";
+
+    /// <summary>O canal devolveu um preço fora da forma (MKT-00h CA 20): descartado com registro. Referência: o vínculo.</summary>
+    public const string PriceUnreadable = "price_unreadable";
+
+    /// <summary>MKT-00h, revisão M4: o preço que está no canal (publicado ou lido) ficou abaixo do mínimo, mesmo com "Enviar preço" desligada.</summary>
+    public const string PricePublishedBelowMinimum = "price_published_below_minimum";
+
+    /// <summary>MKT-00h, revisão M5: anúncios com o preço recusado pelo canal (informativo, agrupado); a recusa vale 24 h e depois tenta de novo.</summary>
+    public const string PriceRejected = "price_rejected";
+
     /// <summary>
     /// A conferência dos avisos perdidos recuperou avisos que o canal não conseguiu entregar (MKT-01b CA 10). A mensagem traz a contagem; a linha fecha na
     /// conferência seguinte que não recuperar nada. Informativo: não é falha da integração (o que faltava já foi pedido de novo), não muda o chip da conta.

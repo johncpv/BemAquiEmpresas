@@ -17,7 +17,7 @@ namespace BemAqui.Marketplaces.Application.Listings;
 /// </summary>
 public sealed class ListingService(
     IMarketplacesDb db, ConnectorResolver connectors, SyncQueueService queue, LinkCatalog catalog, IListingSalesSource sales, IOptions<ListingLinkOptions> linkOptions,
-    Stock.PublishedStockService stock)
+    Stock.PublishedStockService stock, Price.PublishedPriceService price)
 {
     public const int SearchMax = 80;
 
@@ -89,8 +89,9 @@ public sealed class ListingService(
         var described = await ListingLinkService.DescribeAsync(db, catalog, pageLinks, cancellationToken);
         var linkOf = pageLinks.GroupBy(k => (k.ListingId, k.VariationId)).ToDictionary(g => g.Key, g => described[g.First().Id]);
         var stockOf = await stock.LinesAsync(account, rows, cancellationToken);
+        var priceOf = await PricesAsync(account, pageLinks, cancellationToken);
         return new ListingsPageDto(
-            rows.Select(l => ToDto(l, hosts, linkOf, soldBy.TryGetValue(l.Id, out var s) ? s : null, stockOf)).ToList(), request.Page, request.PageSize, total,
+            rows.Select(l => ToDto(l, hosts, linkOf, soldBy.TryGetValue(l.Id, out var s) ? s : null, stockOf, priceOf)).ToList(), request.Page, request.PageSize, total,
             await HeaderAsync(account, soldBy, cancellationToken));
     }
 
@@ -107,7 +108,8 @@ public sealed class ListingService(
         var described = await ListingLinkService.DescribeAsync(db, catalog, links, cancellationToken);
         var linkOf = links.GroupBy(k => (k.ListingId, k.VariationId)).ToDictionary(g => g.Key, g => described[g.First().Id]);
         var sold = (await sales.Last30DaysAsync(accountId, cancellationToken)).GetValueOrDefault(listingId);
-        return ToDto(listing, connectors.ChannelHostsOf(account.Channel), linkOf, sold, await stock.LinesAsync(account, [listing], cancellationToken));
+        return ToDto(listing, connectors.ChannelHostsOf(account.Channel), linkOf, sold, await stock.LinesAsync(account, [listing], cancellationToken),
+            await PricesAsync(account, links, cancellationToken));
     }
 
     /// <summary>"Importar anúncios" (<c>marketplaces.edit</c>): só com a conta conectada e o canal liberado; o pedido é um por conta e a fila faz o resto.</summary>
@@ -196,15 +198,25 @@ public sealed class ListingService(
 
     private static ListingDto ToDto(
         Listing l, IReadOnlyCollection<string> hosts, IReadOnlyDictionary<(Guid, Guid?), ListingLinkDto> links, ListingSales? sold,
-        IReadOnlyDictionary<(Guid ListingId, Guid? VariationId), Stock.PublishedStockLineDto> stockOf) => new(
+        IReadOnlyDictionary<(Guid ListingId, Guid? VariationId), Stock.PublishedStockLineDto> stockOf,
+        IReadOnlyDictionary<(Guid ListingId, Guid? VariationId), Price.PublishedPriceChipDto> priceOf) => new(
         l.Id, l.ExternalId, l.Title, l.SellerSku, l.Barcode, l.Status.ToString(), l.Fulfillment.ToString(), l.IsCatalog, l.HasVariations, l.ChannelPrice, l.ChannelQuantity,
         ListingText.SafeLink(l.Permalink, hosts), l.IsNew && l.RemovedAt is null, l.RemovedAt is not null, l.RemovedAt,
         l.Variations.OrderBy(v => v.ExternalId, StringComparer.Ordinal).Select(v => new ListingVariationDto(
             v.Id, v.ExternalId, v.SellerSku, v.Barcode, ReadAttributes(v.Attributes), v.ChannelPrice, v.ChannelQuantity, v.RemovedAt is not null,
-            links.GetValueOrDefault((l.Id, v.Id)), stockOf.GetValueOrDefault((l.Id, v.Id)))).ToList(),
+            links.GetValueOrDefault((l.Id, v.Id)), stockOf.GetValueOrDefault((l.Id, v.Id)), priceOf.GetValueOrDefault((l.Id, v.Id)))).ToList(),
         links.GetValueOrDefault((l.Id, null)), sold?.Units, sold?.Amount, ListingConnectorDataKeys.IsStockByOrigin(l.ConnectorData),
-        l.HasVariations ? null : stockOf.GetValueOrDefault((l.Id, null)));
+        l.HasVariations ? null : stockOf.GetValueOrDefault((l.Id, null)), l.HasVariations ? null : priceOf.GetValueOrDefault((l.Id, null)));
 
+
+    /// <summary>O chip do preço publicado por anúncio ou variação (MKT-00h CA 21), do estado gravado dos vínculos confirmados.</summary>
+    private async Task<IReadOnlyDictionary<(Guid ListingId, Guid? VariationId), Price.PublishedPriceChipDto>> PricesAsync(
+        ChannelAccount account, IReadOnlyCollection<ListingLink> links, CancellationToken cancellationToken)
+    {
+        var confirmed = links.Where(k => k.Status == ListingLinkStatus.Confirmed).ToList();
+        var chips = await price.ChipsAsync(account, confirmed.Select(k => k.Id).ToList(), cancellationToken);
+        return confirmed.Where(k => chips.ContainsKey(k.Id)).GroupBy(k => (k.ListingId, k.VariationId)).ToDictionary(g => g.Key, g => chips[g.First().Id]);
+    }
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
 
     private static List<ListingAttributeDto> ReadAttributes(string json)

@@ -21,6 +21,7 @@ vi.mock('@/api/generated/bemaqui', async (original) => ({
   useListChannelAccounts: vi.fn(),
   useGetChannelAccount: vi.fn(),
   useChannelAccountOptions: vi.fn(),
+  useGetChannelAccountPrice: vi.fn(() => ({ isPending: false, isError: false, data: { priceListId: null, priceListName: null, priceListMissing: false, options: [], publishPriceEnabled: false, priceDropLimitPercent: 20, priceDropLimitCeiling: 90, publishBatchLimit: 200, canApprove: false, version: 1 }, refetch: vi.fn() })),
   updateChannelAccountParameters: vi.fn(),
   pauseChannelAccount: vi.fn(),
   resumeChannelAccount: vi.fn(),

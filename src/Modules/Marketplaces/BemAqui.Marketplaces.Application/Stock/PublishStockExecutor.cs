@@ -17,7 +17,7 @@ namespace BemAqui.Marketplaces.Application.Stock;
 /// anúncio mudar; falha passageira volta para a fila, que tenta de novo e, esgotada, marca "Erro" com "Reenviar estoque".
 /// </summary>
 public sealed class PublishStockExecutor(
-    IMarketplacesDb db, PublishedStockService stock, StockSendSupport support, IChannelHealth health, IServiceProvider services, IOptions<PublishedStockOptions> options,
+    IMarketplacesDb db, PublishedStateStore store, PublishedStockService stock, StockSendSupport support, IChannelHealth health, IServiceProvider services, IOptions<PublishedStockOptions> options,
     TimeProvider clock) : ISyncExecutor
 {
     public string Kind => StockSyncKinds.Publish;
@@ -78,8 +78,7 @@ public sealed class PublishStockExecutor(
         var state = await db.PublishedStates.FirstOrDefaultAsync(x => x.LinkId == linkId, cancellationToken);
         if (state is null)
         {
-            state = PublishedState.For(linkId);
-            db.PublishedStates.Add(state);
+            state = await store.EnsureAsync(linkId, cancellationToken);
             state.SetStock(target, PublishedStockStatus.Pending, null, now);
         }
 
@@ -87,7 +86,7 @@ public sealed class PublishStockExecutor(
         if (state.StockStatus == PublishedStockStatus.RejectedByChannel && state.StockRejectedHash == line.ListingHash && cause != StockCauses.Manual)
         {
             // CA 18: o canal recusou este anúncio e ele não mudou desde então: não repete.
-            await db.SaveChangesAsync(cancellationToken);
+            await store.SaveAsync(cancellationToken);
             return SyncExecution.NoCall;
         }
 
@@ -106,7 +105,7 @@ public sealed class PublishStockExecutor(
                     return Done(made);
                 }
 
-                await db.SaveChangesAsync(cancellationToken);
+                await store.SaveAsync(cancellationToken);
                 return SyncExecution.Fail(error);
             }
 
@@ -116,7 +115,7 @@ public sealed class PublishStockExecutor(
             if (!StockPreviewGroups.IsReadable(quantity))
             {
                 // CA 20: número fora de faixa, negativo ou não inteiro: descartado com registro; o anúncio não é corrigido nesta rodada.
-                await db.SaveChangesAsync(cancellationToken);
+                await store.SaveAsync(cancellationToken);
                 await health.RecordAsync(accountId, HealthKinds.StockUnreadable, linkId.ToString("N"), HealthSeverity.Warning,
                     "O canal devolveu uma quantidade fora da forma para um anúncio: ele não foi corrigido nesta rodada.", cancellationToken);
                 return Done(made);
@@ -136,7 +135,7 @@ public sealed class PublishStockExecutor(
         {
             // CA 6: igual ao que o canal tem: "Em dia", sem chamada. Um retido cujo alvo voltou ao publicado deixa de estar retido.
             state.Published(target, now);
-            await db.SaveChangesAsync(cancellationToken);
+            await store.SaveAsync(cancellationToken);
             if (wasHeld)
             {
                 await support.HeldChangedAsync(account, cancellationToken);
@@ -152,7 +151,7 @@ public sealed class PublishStockExecutor(
             if (wasHeld)
             {
                 // CA 17: a alta retida só sai por aprovação; nenhum outro pedido a envia.
-                await db.SaveChangesAsync(cancellationToken);
+                await store.SaveAsync(cancellationToken);
                 return Done(made);
             }
 
@@ -161,7 +160,7 @@ public sealed class PublishStockExecutor(
                 // CA 12: subir com pedido por importar pode devolver ao canal uma unidade vendida lá. Espera, inclusive o aprovado (revisão M1); quem retoma é a
                 // próxima conferência ou o pedido importado (revisão M3), nunca um reenfileiramento a cada minuto.
                 state.Wait(StockSendSupport.WaitingOrders);
-                await db.SaveChangesAsync(cancellationToken);
+                await store.SaveAsync(cancellationToken);
                 return Done(made);
             }
 
@@ -175,7 +174,7 @@ public sealed class PublishStockExecutor(
                 // CA 15: alta acima do limite (ou acima do que foi aprovado, revisão M1), e a rajada de altas acima do lote, fica retida; nenhuma chamada sai.
                 state.Hold(held, now);
                 db.StockSendLogs.Add(StockSendLog.Of(accountId, linkId, now, StockSendOutcomes.Held, held, baseline, target));
-                await db.SaveChangesAsync(cancellationToken);
+                await store.SaveAsync(cancellationToken);
                 await support.HeldChangedAsync(account, cancellationToken);
                 return Done(made);
             }
@@ -200,7 +199,7 @@ public sealed class PublishStockExecutor(
                     break;
                 default:
                     // Passageira, limite, acesso: a fila decide a espera e a nova tentativa (MKT-00d1); esgotada, OnDeadLetteredAsync marca "Erro".
-                    await db.SaveChangesAsync(cancellationToken);
+                    await store.SaveAsync(cancellationToken);
                     return SyncExecution.Fail(error);
             }
 
@@ -230,7 +229,7 @@ public sealed class PublishStockExecutor(
             db.StockSendLogs.Add(StockSendLog.Of(accountId, linkId, now, StockSendOutcomes.Sent, cause, baseline, target, approvedBy, latency));
         }
 
-        await db.SaveChangesAsync(cancellationToken);
+        await store.SaveAsync(cancellationToken);
         if (wasHeld)
         {
             await support.HeldChangedAsync(account, cancellationToken);
@@ -270,14 +269,14 @@ public sealed class PublishStockExecutor(
 
         state.Fail("O canal não respondeu depois de várias tentativas.");
         db.StockSendLogs.Add(StockSendLog.Of(accountId, linkId, clock.GetUtcNow(), StockSendOutcomes.Failed, StockCauses.Event, state.StockPublished, state.StockTarget));
-        await db.SaveChangesAsync(cancellationToken);
+        await store.SaveAsync(cancellationToken);
     }
 
     private async Task RejectAsync(ChannelAccount account, PublishedState state, StockTargetLine line, string message, string cause, CancellationToken cancellationToken)
     {
         state.Reject(StockSendSupport.SafeText(message), line.ListingHash);
         db.StockSendLogs.Add(StockSendLog.Of(account.Id, line.LinkId, clock.GetUtcNow(), StockSendOutcomes.Rejected, cause, state.StockPublished, state.StockTarget));
-        await db.SaveChangesAsync(cancellationToken);
+        await store.SaveAsync(cancellationToken);
     }
 
     /// <summary>
