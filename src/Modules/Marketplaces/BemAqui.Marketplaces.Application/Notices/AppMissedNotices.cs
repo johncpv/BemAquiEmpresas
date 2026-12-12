@@ -1,0 +1,265 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using BemAqui.BuildingBlocks.Jobs;
+using BemAqui.Marketplaces.Application.Connectors;
+using BemAqui.Marketplaces.Application.Queue;
+using BemAqui.Marketplaces.Domain;
+using BemAqui.Platform.Contracts;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace BemAqui.Marketplaces.Application.Notices;
+
+/// <summary>Resultado de uma conferência dos avisos perdidos de um aplicativo (para o log e o teste): só o canal, o código da situação e contagens.</summary>
+public sealed record MissedNoticeRunResult(string Channel, string Outcome, int Pages = 0, int Queued = 0, int Duplicate = 0, int AlreadyReceived = 0, int Ignored = 0)
+{
+    public const string Done = "done";
+    public const string NotDue = "not_due";
+    public const string AppUnavailable = "app_unavailable";
+    public const string Disabled = "disabled";
+}
+
+/// <summary>
+/// A conferência dos avisos perdidos <b>por aplicativo</b> (MKT-01b2, revisão de segurança M1 da MKT-01b). A lista de perdidos do canal é do aplicativo inteiro:
+/// lê-la uma vez por conta custava O(contas). Agora é <b>uma</b> conferência por canal, num job de plataforma, com o acesso do <b>dono do aplicativo</b>
+/// (<see cref="ChannelAppOwnerAccess"/>, só em memória). Cada aviso passa pela mesma conferência da rota (formato do recurso por tópico, nosso aplicativo,
+/// janela do canal) e vai para a <b>caixa de entrada do catálogo</b> com os mesmos quatro campos e a impressão digital; a partir daí o caminho é o do aviso
+/// que chegou pela rota: o job de entrega acha a empresa dona <b>só pelo índice de vendedores</b> (vendedor desconhecido é descartado e contado, sem tocar em
+/// banco de empresa) e entrega com o <c>tenantId</c>; na empresa, módulo desligado ou conta fora de "Conectada" deixam o aviso "Ignorado". Nada nasce do aviso:
+/// ele só pede a reconsulta, com o token da conta dona. Desligada por padrão (<see cref="ChannelQueueOptions.MissedNoticesEnabled"/>) até a MKT-000b
+/// confirmar quem pode ler a lista.
+/// </summary>
+public sealed partial class AppMissedNoticesConference(
+    ConnectorRegistry registry, ChannelNoticeReader reader, IMarketplaceDirectory directory, ChannelAppOwnerAccess access,
+    IOptions<ChannelQueueOptions> options, TimeProvider clock, ILogger<AppMissedNoticesConference> logger)
+{
+    /// <summary>Reserva da conferência: se o trabalhador morrer no meio, outro pode conferir depois disso.</summary>
+    public static readonly TimeSpan Lease = TimeSpan.FromMinutes(10);
+
+    /// <summary>Confere todos os canais com lista de perdidos. Com a conferência desligada, não chama o canal nem toca no catálogo.</summary>
+    public async Task<IReadOnlyList<MissedNoticeRunResult>> RunAsync(CancellationToken cancellationToken = default)
+    {
+        var results = new List<MissedNoticeRunResult>();
+        foreach (var connector in registry.Connectors.Where(c => c.Capabilities.HasFlag(ConnectorCapabilities.MissedNotifications)).OrderBy(c => c.Channel, StringComparer.Ordinal))
+        {
+            results.Add(await RunChannelAsync(connector, cancellationToken));
+        }
+
+        return results;
+    }
+
+    public async Task<MissedNoticeRunResult> RunChannelAsync(IMarketplaceConnector connector, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connector);
+        var channel = connector.Channel;
+        if (!options.Value.MissedNoticesEnabled)
+        {
+            return new MissedNoticeRunResult(channel, MissedNoticeRunResult.Disabled);
+        }
+
+        var now = clock.GetUtcNow();
+        // Aplicativo sem cadastro, fora de "Ativo"/"Em teste" ou pausado pela plataforma (definitivo ou temporário): não chama o canal.
+        if (await directory.AppAsync(channel, cancellationToken) is not { ClientId.Length: > 0 } app || app.Status is not ("Active" or "Testing") || app.Paused
+            || await directory.AppPausedUntilAsync(channel, now, cancellationToken) is not null)
+        {
+            return new MissedNoticeRunResult(channel, MissedNoticeRunResult.AppUnavailable);
+        }
+
+        var limits = connector.Limits;
+        if (await directory.ClaimMissedNoticeRunAsync(channel, limits.MissedNoticeInterval, Lease, now, cancellationToken) is not { } claim)
+        {
+            return new MissedNoticeRunResult(channel, MissedNoticeRunResult.NotDue);
+        }
+
+        try
+        {
+            return await ConferAsync(connector, app, claim, now, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            // Só o tipo do erro vai ao log: nunca o token, a resposta do canal ou o vendedor.
+            LogFailed(logger, channel, ex.GetType().Name);
+            await directory.FailMissedNoticeRunAsync(channel, "error", false, clock.GetUtcNow(), CancellationToken.None);
+            return new MissedNoticeRunResult(channel, "error");
+        }
+    }
+
+    private async Task<MissedNoticeRunResult> ConferAsync(IMarketplaceConnector connector, MarketplaceAppInfo app, MissedNoticeRunClaim claim, DateTimeOffset startedAt, CancellationToken cancellationToken)
+    {
+        var channel = connector.Channel;
+        var limits = connector.Limits;
+        var auth = await access.AuthenticateAsync(app, connector, cancellationToken);
+        if (!auth.IsSuccess)
+        {
+            return await FailAsync(channel, auth.Error!, false, cancellationToken);
+        }
+
+        // A conferência não é de conta nenhuma: a chamada leva só o acesso do dono do aplicativo e os limites do canal.
+        var call = new ChannelCall(new ChannelAccountRef(Guid.Empty, string.Empty), auth.Value, limits);
+        var cursor = claim.Cursor;
+        var result = new MissedNoticeRunResult(channel, MissedNoticeRunResult.Done);
+        var maxPages = Math.Max(1, limits.MissedNoticeMaxPages);
+        string? resume;
+        while (true)
+        {
+            var now = clock.GetUtcNow();
+            if (limits.CallsPerMinutePerApp is { } appLimit
+                && await directory.ReserveQuotaAsync(channel, appLimit, 1, SyncPolicy.WindowOf(now), now, cancellationToken) <= 0)
+            {
+                // Cota do aplicativo esgotada (ou aplicativo pausado): o que já foi lido fica; a próxima conferência continua daqui.
+                if (result.Pages == 0)
+                {
+                    return await FailAsync(channel, ConnectorError.RateLimited(ConnectorScope.App), false, cancellationToken);
+                }
+
+                resume = cursor;
+                break;
+            }
+
+            var page = await connector.ListMissedNoticesAsync(call, app.ClientId, cursor, cancellationToken);
+            if (page is null || (page.IsSuccess && page.Value?.Notices is null))
+            {
+                return await FailAsync(channel, ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage), false, cancellationToken);
+            }
+
+            if (!page.IsSuccess)
+            {
+                // Posição gravada recusada pelo conector (fora da forma): a próxima recomeça do início da lista (revisão de segurança B4 da MKT-01b).
+                var badCursor = cursor is not null && page.Error is ConnectorError.RejectedError { Code: ConnectorGuard.InvalidValueCode };
+                return await FailAsync(channel, page.Error!, badCursor, cancellationToken);
+            }
+
+            result = await RouteAsync(channel, app.ClientId, limits.MissedNoticeWindow, page.Value.Notices, result with { Pages = result.Pages + 1 }, cancellationToken);
+            var next = page.Value.NextCursor;
+            if (string.IsNullOrEmpty(next) || next.Length > MissedNoticeKeys.CursorMax || next == cursor)
+            {
+                resume = null;
+                break;
+            }
+
+            cursor = next;
+            if (result.Pages >= maxPages)
+            {
+                // Teto de páginas (revisão de segurança M1 da MKT-01b): a posição fica guardada e a próxima conferência continua dali.
+                resume = cursor;
+                break;
+            }
+        }
+
+        await directory.FinishMissedNoticeRunAsync(channel, resume, result.Queued, startedAt, clock.GetUtcNow(), cancellationToken);
+        LogDone(logger, channel, result.Pages, result.Queued, result.Duplicate, result.AlreadyReceived, result.Ignored);
+        return result;
+    }
+
+    /// <summary>
+    /// Cada aviso: a mesma conferência da rota (formato do recurso por tópico, nosso aplicativo) e a janela do canal; depois, a caixa de entrada com a impressão
+    /// digital. Nada aqui consulta o índice de vendedores nem abre banco de empresa: a empresa é decidida pelo job de entrega.
+    /// </summary>
+    private async Task<MissedNoticeRunResult> RouteAsync(
+        string channel, string appId, TimeSpan window, IReadOnlyList<ChannelNotice> notices, MissedNoticeRunResult result, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        var oldest = now - window;
+        var foundOn = DateOnly.FromDateTime(now.UtcDateTime);
+        foreach (var notice in notices)
+        {
+            if (!reader.IsValid(channel, notice) || (notice.AppId is not null && !string.Equals(notice.AppId, appId, StringComparison.Ordinal))
+                || (notice.SentAt is { } sent && sent < oldest))
+            {
+                result = result with { Ignored = result.Ignored + 1 };
+                continue;
+            }
+
+            var key = MissedNoticeKeys.Fingerprint(channel, notice, foundOn);
+            var since = notice.SentAt is { } at && at <= now ? at : oldest;
+            result = await directory.EnqueueMissedNoticeAsync(channel, notice.SellerId, notice.Topic, notice.ResourceId, key, since, now, cancellationToken) switch
+            {
+                MissedNoticeOutcome.Queued => result with { Queued = result.Queued + 1 },
+                MissedNoticeOutcome.AlreadyReceived => result with { AlreadyReceived = result.AlreadyReceived + 1 },
+                _ => result with { Duplicate = result.Duplicate + 1 },
+            };
+        }
+
+        return result;
+    }
+
+    private async Task<MissedNoticeRunResult> FailAsync(string channel, ConnectorError error, bool resetCursor, CancellationToken cancellationToken)
+    {
+        var code = ErrorCode(error);
+        LogFailed(logger, channel, code);
+        await directory.FailMissedNoticeRunAsync(channel, code, resetCursor, clock.GetUtcNow(), cancellationToken);
+        return new MissedNoticeRunResult(channel, code);
+    }
+
+    /// <summary>O código do erro que vai ao catálogo e ao log: de uma lista fixa, nunca texto do canal.</summary>
+    public static string ErrorCode(ConnectorError? error) => error switch
+    {
+        ConnectorError.AppUnauthorizedError => "app_unauthorized",
+        ConnectorError.UnauthorizedError => "unauthorized",
+        ConnectorError.RateLimitedError => "rate_limited",
+        ConnectorError.NotFoundError => "not_found",
+        ConnectorError.TransientError => "transient",
+        ConnectorError.RejectedError { Code: ChannelAppOwnerAccess.SecretMissingCode } => ChannelAppOwnerAccess.SecretMissingCode,
+        ConnectorError.RejectedError { Code: ConnectorGuard.InvalidValueCode } => "invalid_response",
+        _ => "refused",
+    };
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Avisos perdidos do canal {Channel}: {Pages} páginas, {Queued} na caixa de entrada, {Duplicate} repetidos, {AlreadyReceived} já recebidos, {Ignored} fora da conferência")]
+    private static partial void LogDone(ILogger logger, string channel, int pages, int queued, int duplicate, int alreadyReceived, int ignored);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Avisos perdidos do canal {Channel}: conferência não concluída ({Code})")]
+    private static partial void LogFailed(ILogger logger, string channel, string code);
+}
+
+/// <summary>Regras puras da conferência dos perdidos (testadas em unidade).</summary>
+public static class MissedNoticeKeys
+{
+    /// <summary>Tamanho máximo da posição na lista que se guarda (o que passar disso é tratado como fim da lista).</summary>
+    public const int CursorMax = 80;
+
+    /// <summary>
+    /// Impressão digital do aviso perdido (revisão de segurança B1 da MKT-01b): canal, vendedor, tópico neutro, id do recurso e o que separa um aviso de outro do
+    /// mesmo recurso — o id do aviso no canal, quando vem; senão o instante de envio; sem nenhum dos dois, o dia (UTC) em que a conferência achou o aviso. O
+    /// mesmo aviso visto em duas conferências dá a mesma impressão digital, e a caixa de entrada guarda uma linha só.
+    /// </summary>
+    public static string Fingerprint(string channel, ChannelNotice notice, DateOnly foundOn)
+    {
+        ArgumentNullException.ThrowIfNull(notice);
+        var distinct = ChannelValues.IsExternalId(notice.NoticeId) ? "id:" + notice.NoticeId
+            : notice.SentAt is { } sent ? "sent:" + sent.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)
+            : "found:" + foundOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var text = string.Join('|', channel, notice.SellerId, notice.Topic, notice.ResourceId, distinct);
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..32];
+    }
+}
+
+/// <summary>
+/// O tipo de pedido <c>notices.missed</c> da conferência por conta, substituída pela conferência por aplicativo (MKT-01b2). Fica registrado só para que um
+/// pedido que tenha sobrado na fila conclua sem chamar o canal.
+/// </summary>
+public sealed class RetiredMissedNoticesExecutor : ISyncExecutor
+{
+    public string Kind => NoticeSyncKinds.Missed;
+
+    public SyncPriority Priority => SyncPriority.Sweep;
+
+    public IReadOnlyCollection<string> PayloadKeys => [];
+
+    public Task<SyncExecution> ExecuteAsync(SyncContext context, CancellationToken cancellationToken) => Task.FromResult(SyncExecution.Ok);
+}
+
+public sealed record AppMissedNoticesArgs;
+
+/// <summary>
+/// Job de plataforma da conferência dos avisos perdidos (MKT-01b2), a cada 10 minutos: uma conferência por aplicativo, quando o intervalo do conector venceu.
+/// Não abre banco de empresa: só lê o canal e grava na caixa de entrada do catálogo; quem leva cada aviso à empresa, com o <c>tenantId</c>, é o job de entrega.
+/// </summary>
+public sealed class AppMissedNoticesJob(AppMissedNoticesConference conference) : PlatformJob<AppMissedNoticesArgs>
+{
+    /// <summary>O mesmo id do recorrente da conferência por conta: o registro na subida troca o antigo por este.</summary>
+    public const string Id = "marketplaces-missed-notices";
+    public const string Cron = "*/10 * * * *";
+
+    public override Task ExecuteAsync(AppMissedNoticesArgs args, CancellationToken cancellationToken) => conference.RunAsync(cancellationToken);
+}

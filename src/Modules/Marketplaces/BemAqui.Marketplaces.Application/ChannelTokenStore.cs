@@ -57,6 +57,9 @@ public sealed class ChannelTokenStore(IMarketplacesDb db, ISecretProtector secre
         return secret is null ? null : new ChannelApp(app.ClientId, app.RedirectUri, new AppCredential(app.ClientId, secret));
     }
 
+    /// <summary>A credencial do aplicativo para quem monta o <see cref="ChannelApp"/> neste arquivo (o acesso do dono do aplicativo, MKT-01b2).</summary>
+    internal static IChannelAppAuthenticator AppCredentialFor(string clientId, Secret secret) => new AppCredential(clientId, secret);
+
     /// <summary>Autenticador com os tokens recém-obtidos, só em memória (ler o vendedor e, se preciso, revogar antes de gravar).</summary>
     public static IChannelAuthenticator ForFreshTokens(ChannelTokens tokens)
     {
@@ -341,6 +344,35 @@ public sealed class ChannelTokenStore(IMarketplacesDb db, ISecretProtector secre
 
         public ValueTask ApplyAsync(HttpRequestMessage request, AppCredentialPlacement placement, CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("A credencial do aplicativo não está disponível para montar a URL de autorização.");
+    }
+}
+
+/// <summary>
+/// O acesso do dono do aplicativo (MKT-01b2), para a conferência dos avisos perdidos, que é uma por aplicativo e roda fora de empresa. Fica no arquivo do serviço
+/// de tokens porque é a única peça que lê o segredo do aplicativo (teste de arquitetura). Decifra o segredo, pede o acesso ao conector e devolve só o
+/// autenticador: o token fica em memória, nunca é gravado nem vai a log, e vale só para a conferência que o pediu.
+/// </summary>
+public sealed class ChannelAppOwnerAccess(IMarketplaceAppCredentials appCredentials)
+{
+    /// <summary>Código do erro quando o segredo do aplicativo não está configurado.</summary>
+    public const string SecretMissingCode = "app_secret_missing";
+
+    public async Task<ConnectorResult<IChannelAuthenticator>> AuthenticateAsync(MarketplaceAppInfo app, IMarketplaceConnector connector, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        ArgumentNullException.ThrowIfNull(connector);
+        var secret = await appCredentials.RevealSecretAsync(app.Channel, cancellationToken);
+        if (secret is null)
+        {
+            return ConnectorResult<IChannelAuthenticator>.Fail(ConnectorError.Rejected(SecretMissingCode, "O segredo do aplicativo não está configurado."));
+        }
+
+        var channelApp = new ChannelApp(app.ClientId, app.RedirectUri, ChannelTokenStore.AppCredentialFor(app.ClientId, secret));
+        var maxAccess = app.MaxAccessLifetimeSeconds is { } a ? TimeSpan.FromSeconds(a) : connector.Limits.MaxAccessLifetime;
+        var checkedTokens = ConnectorGuard.CheckTokens(await connector.RequestAppAccessAsync(channelApp, cancellationToken), maxAccess, connector.Limits.MaxRefreshLifetime, requireRefresh: false);
+        return checkedTokens.IsSuccess
+            ? ConnectorResult<IChannelAuthenticator>.Ok(ChannelTokenStore.ForFreshTokens(checkedTokens.Value))
+            : ConnectorResult<IChannelAuthenticator>.Fail(checkedTokens.Error!);
     }
 }
 
