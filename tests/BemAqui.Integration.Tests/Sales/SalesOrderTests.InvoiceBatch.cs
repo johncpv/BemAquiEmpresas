@@ -113,7 +113,7 @@ public sealed partial class SalesOrderTests
         var first = await InvoicingAsync(i => i.PreviewAsync(orders));
         var drafts = first.Items.Where(i => i.InvoiceId is not null).Select(i => i.InvoiceId!.Value).ToList();
         await fixture.QueryAsync(db => db.OutgoingInvoiceItems.Where(i => drafts.Contains(i.InvoiceId) && i.IpiRate == null)
-            .ExecuteUpdateAsync(u => u.SetProperty(i => i.IpiRate, (decimal?)5m)));
+            .ExecuteUpdateAsync(u => u.SetProperty(i => i.IpiRate, (decimal?)0m)));
         return await InvoicingAsync(i => i.PreviewAsync(orders));
     }
 
