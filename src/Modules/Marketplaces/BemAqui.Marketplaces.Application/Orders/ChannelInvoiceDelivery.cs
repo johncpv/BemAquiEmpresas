@@ -27,18 +27,34 @@ public sealed class ChannelSaleIntermediaries(IMarketplacesDb db, TenantContextH
         }
 
         // Revisão B7 da MKT-00j1: com dois espelhos do mesmo pedido de venda, vale o da conta conectada, depois o mais recente.
-        var account = await db.ChannelOrders.AsNoTracking().Where(o => o.SalesOrderId == salesOrderId)
-            .Join(db.ChannelAccounts.AsNoTracking(), o => o.AccountId, a => a.Id, (o, a) => new { Account = a, o.LastFetchedAt })
-            .OrderByDescending(x => x.Account.Status == ChannelAccountStatus.Connected).ThenByDescending(x => x.LastFetchedAt)
-            .Select(x => x.Account).FirstOrDefaultAsync(cancellationToken);
+        var mirror = await ChannelMirrors.Current(db, db.ChannelOrders.AsNoTracking().Where(o => o.SalesOrderId == salesOrderId)).FirstOrDefaultAsync(cancellationToken);
+        var account = mirror is null ? null : await db.ChannelAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == mirror.AccountId, cancellationToken);
         return account?.IntermediaryCnpj is { } cnpj ? new SaleIntermediary(cnpj, SellerIdOf(account)) : null;
     }
 
-    public async Task<string?> InvoiceRefusalAsync(Guid salesOrderId, CancellationToken cancellationToken = default) =>
-        Released && await db.ChannelOrders.AsNoTracking().AnyAsync(o => o.SalesOrderId == salesOrderId
+    /// <summary>
+    /// O que o canal segura (revisão): pedido cancelado ou devolvido no canal (no espelho vigente) e linha com produto genérico (em qualquer espelho do pedido).
+    /// Conferido de novo a cada emissão: o cancelamento entre a prévia e a confirmação segura a nota.
+    /// </summary>
+    public async Task<string?> InvoiceRefusalAsync(Guid salesOrderId, CancellationToken cancellationToken = default)
+    {
+        if (!Released)
+        {
+            return null;
+        }
+
+        var current = await ChannelMirrors.Current(db, db.ChannelOrders.AsNoTracking().Include(o => o.Pendings).Where(o => o.SalesOrderId == salesOrderId))
+            .FirstOrDefaultAsync(cancellationToken);
+        if (current?.CancelledInChannel == true)
+        {
+            return ChannelInvoiceService.CancelledRefusal;
+        }
+
+        return await db.ChannelOrders.AsNoTracking().AnyAsync(o => o.SalesOrderId == salesOrderId
             && (o.Lines.Any(l => l.IsGeneric) || o.Pendings.Any(p => p.Kind == ChannelOrderPendingKinds.GenericLine && p.ResolvedAt == null)), cancellationToken)
             ? ChannelInvoiceService.GenericLineRefusal
             : null;
+    }
 
     /// <summary>A identificação do vendedor no canal (<c>idCadIntTran</c>): o apelido da conta, de 2 a 60 caracteres; curto demais, o id do vendedor.</summary>
     public static string SellerIdOf(ChannelAccount account)
@@ -71,7 +87,7 @@ public sealed class ChannelInvoiceConsumer(IMarketplacesDb db, IOutgoingInvoices
             return;
         }
 
-        var order = await db.ChannelOrders.FirstOrDefaultAsync(o => o.SalesOrderId == integrationEvent.OrderId, cancellationToken);
+        var order = await ChannelMirrors.Current(db, db.ChannelOrders.Where(o => o.SalesOrderId == integrationEvent.OrderId)).FirstOrDefaultAsync(cancellationToken);
         var invoice = order is null ? null : await invoices.ForSalesOrderAsync(integrationEvent.OrderId, cancellationToken);
         if (order is null || invoice is null || invoice.Status != Authorized || invoice.Environment != Production || invoice.AccessKey is null)
         {
@@ -96,10 +112,10 @@ public sealed class ChannelInvoiceConsumer(IMarketplacesDb db, IOutgoingInvoices
             return;
         }
 
-        var order = await db.ChannelOrders.Include(o => o.Pendings).FirstOrDefaultAsync(o => o.SaleId == saleId, cancellationToken);
+        var order = await ChannelMirrors.Current(db, db.ChannelOrders.Include(o => o.Pendings).Where(o => o.SaleId == saleId)).FirstOrDefaultAsync(cancellationToken);
         if (order is null && await sales.FindAsync(saleId, cancellationToken) is { SourceType: "SalesOrder", SourceId: { } salesOrderId })
         {
-            order = await db.ChannelOrders.Include(o => o.Pendings).FirstOrDefaultAsync(o => o.SalesOrderId == salesOrderId, cancellationToken);
+            order = await ChannelMirrors.Current(db, db.ChannelOrders.Include(o => o.Pendings).Where(o => o.SalesOrderId == salesOrderId)).FirstOrDefaultAsync(cancellationToken);
         }
 
         if (order is null || order.InvoiceId != integrationEvent.InvoiceId)
@@ -190,18 +206,68 @@ public sealed class SendInvoiceExecutor(IMarketplacesDb db, IServiceProvider ser
     private Task<ChannelOrder?> LoadAsync(Guid accountId, string key, CancellationToken ct) =>
         db.ChannelOrders.Include(o => o.Pendings).FirstOrDefaultAsync(o => o.AccountId == accountId && o.ExternalId == key, ct);
 
-    private async Task DeliveredAsync(ChannelOrder order, bool accepted, CancellationToken ct)
+    /// <summary>
+    /// A entrega já saiu: grava o desfecho. Se o espelho mudou no meio (a nota foi cancelada enquanto ia ao canal), recarrega e reaplica; cancelada nesse meio
+    /// tempo, a nota chegou ao canal e o alerta "A nota foi cancelada: confira o pedido no canal" abre.
+    /// </summary>
+    private Task DeliveredAsync(ChannelOrder order, bool accepted, CancellationToken ct) => SaveReappliedAsync(order, o =>
     {
         var now = clock.GetUtcNow();
-        order.MarkInvoiceDelivered(accepted, now);
-        order.ResolvePendings(kind => kind != ChannelOrderPendingKinds.InvoiceNotSent, now);
-        await db.SaveChangesAsync(ct);
-    }
+        if (o.InvoiceSendStatus == ChannelInvoiceSendStatus.Cancelled)
+        {
+            o.OpenPending(ChannelOrderPendingKinds.InvoiceCancelled, CancelledAfterSend, null, now);
+            return;
+        }
 
-    private async Task FailAsync(ChannelOrder order, string message, CancellationToken ct)
+        o.MarkInvoiceDelivered(accepted, now);
+        o.ResolvePendings(kind => kind != ChannelOrderPendingKinds.InvoiceNotSent, now);
+    }, ct);
+
+    private Task FailAsync(ChannelOrder order, string message, CancellationToken ct) => SaveReappliedAsync(order, o =>
     {
-        order.MarkInvoiceFailed(message);
-        order.OpenPending(ChannelOrderPendingKinds.InvoiceNotSent, order.InvoiceSendError, null, clock.GetUtcNow());
-        await db.SaveChangesAsync(ct);
+        if (o.InvoiceSendStatus != ChannelInvoiceSendStatus.Pending)
+        {
+            return; // cancelada ou já resolvida por outro caminho: nada a marcar.
+        }
+
+        o.MarkInvoiceFailed(message);
+        o.OpenPending(ChannelOrderPendingKinds.InvoiceNotSent, o.InvoiceSendError, null, clock.GetUtcNow());
+    }, ct);
+
+    public const string CancelledAfterSend = "A nota foi cancelada enquanto ia ao canal: confira o pedido no canal (abre em outra aba).";
+
+    private async Task SaveReappliedAsync(ChannelOrder order, Action<ChannelOrder> apply, CancellationToken ct)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            apply(order);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                return;
+            }
+            catch (DbUpdateConcurrencyException) when (attempt < 2)
+            {
+                // Só este espelho sai do rastreamento (a fila tem as linhas dela no mesmo contexto).
+                foreach (var pending in order.Pendings.ToList())
+                {
+                    db.Entry(pending).State = EntityState.Detached;
+                }
+
+                db.Entry(order).State = EntityState.Detached;
+                order = await db.ChannelOrders.Include(o => o.Pendings).FirstAsync(o => o.Id == order.Id, ct);
+            }
+        }
     }
+}
+
+/// <summary>
+/// O espelho vigente de um pedido de venda (revisão B7 da MKT-00j1 e revisão da MKT-00p): com dois espelhos do mesmo pedido, vale o da conta conectada e, depois,
+/// o lido por último.
+/// </summary>
+internal static class ChannelMirrors
+{
+    public static IOrderedQueryable<ChannelOrder> Current(IMarketplacesDb db, IQueryable<ChannelOrder> mirrors) =>
+        mirrors.OrderByDescending(o => db.ChannelAccounts.Any(a => a.Id == o.AccountId && a.Status == ChannelAccountStatus.Connected))
+            .ThenByDescending(o => o.LastFetchedAt).ThenByDescending(o => o.Id);
 }

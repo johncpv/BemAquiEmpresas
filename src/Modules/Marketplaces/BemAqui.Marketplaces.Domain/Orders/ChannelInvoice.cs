@@ -139,6 +139,10 @@ public sealed partial class ChannelOrder
     /// <summary>O conector não recebe a nota (sem a capability): "não precisa".</summary>
     public void MarkInvoiceNotRequired() => InvoiceSendStatus = ChannelInvoiceSendStatus.NotRequired;
 
+    /// <summary>Revisão: o pedido foi cancelado ou devolvido no canal (situação lá ou alerta aberto); a nota não é emitida.</summary>
+    public bool CancelledInChannel => Status is ChannelOrderStatus.Cancelled or ChannelOrderStatus.Returned
+        || Pendings.Any(p => p.ResolvedAt is null && p.Kind == ChannelOrderPendingKinds.CancelledInChannel);
+
     /// <summary>"Reenviar nota" (CA 14): só a que falhou volta a pendente.</summary>
     public bool RetryInvoice()
     {
@@ -152,7 +156,10 @@ public sealed partial class ChannelOrder
         return true;
     }
 
-    /// <summary>CA 16: a nota foi cancelada. Devolve se ela já tinha sido entregue ao canal (então o alerta "confira o pedido no canal" abre).</summary>
+    /// <summary>
+    /// CA 16: a nota foi cancelada. Devolve se ela pode ter chegado ao canal (então o alerta "confira o pedido no canal" abre). <c>Pending</c> conta como
+    /// entregue (revisão): o envio pode estar em voo ou ter saído sem a resposta gravada.
+    /// </summary>
     public bool CancelInvoice(Guid invoiceId)
     {
         if (InvoiceId != invoiceId)
@@ -160,7 +167,7 @@ public sealed partial class ChannelOrder
             return false;
         }
 
-        var delivered = InvoiceSendStatus is ChannelInvoiceSendStatus.Sent or ChannelInvoiceSendStatus.Accepted;
+        var delivered = InvoiceSendStatus is ChannelInvoiceSendStatus.Pending or ChannelInvoiceSendStatus.Sent or ChannelInvoiceSendStatus.Accepted;
         InvoiceSendStatus = ChannelInvoiceSendStatus.Cancelled;
         return delivered;
     }

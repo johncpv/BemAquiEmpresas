@@ -163,6 +163,13 @@ public class ChannelInvoiceTests(TenancyFixture tenancy) : IClassFixture<Tenancy
         (await viewer.PutAsJsonAsync($"/api/v1/marketplaces/accounts/{account}/invoice-parameters", new { invoiceFrom = "Picked", intermediaryCnpj = ValidCnpj, version }))
             .StatusCode.Should().Be(HttpStatusCode.Forbidden, "mudar a regra da nota é marketplaces.edit");
 
+        // Revisão: o CNPJ vai na NF-e; mudá-lo pede também fiscal.edit (a regra "a partir de" não).
+        var channelEditor = await _h.UserAsync(A, "marketplaces.view,marketplaces.edit");
+        (await channelEditor.PutAsJsonAsync($"/api/v1/marketplaces/accounts/{account}/invoice-parameters", new { invoiceFrom = "Paid", intermediaryCnpj = ValidCnpj, version }))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await ChannelOrderHarness.JsonAsync(await channelEditor.GetAsync($"/api/v1/marketplaces/accounts/{account}/invoice-parameters")))
+            .GetProperty("canEditIntermediary").GetBoolean().Should().BeFalse();
+
         var saved = await ChannelOrderHarness.JsonAsync(await owner.PutAsJsonAsync($"/api/v1/marketplaces/accounts/{account}/invoice-parameters",
             new { invoiceFrom = "Picked", intermediaryCnpj = "11.222.333/0001-81", version }));
         (saved.GetProperty("invoiceFrom").GetString(), saved.GetProperty("intermediaryCnpj").GetString()).Should().Be(("Picked", ValidCnpj));
@@ -224,6 +231,11 @@ public class ChannelInvoiceTests(TenancyFixture tenancy) : IClassFixture<Tenancy
         (await RefusedAsync(new { orderIds = Enumerable.Range(0, 51).Select(_ => Guid.NewGuid()).ToArray() }, HttpStatusCode.UnprocessableEntity))
             .GetProperty("code").GetString().Should().Be("invoice_batch_too_large");
         await RefusedAsync(new { orderIds = new[] { normal.Id, Guid.NewGuid() } }, HttpStatusCode.NotFound);
+        var sameInvoice = Guid.NewGuid();
+        (await owner.PostAsJsonAsync("/api/v1/marketplaces/orders/invoices/issue", new { items = new[]
+        {
+            new { orderId = normal.Id, invoiceId = sameInvoice, version = 1u }, new { orderId = generic.Id, invoiceId = sameInvoice, version = 1u },
+        } })).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, "a mesma nota duas vezes");
 
         var viewer = await _h.UserAsync(A, "marketplaces.view");
         (await viewer.PostAsJsonAsync("/api/v1/marketplaces/orders/invoices/preview", new { orderIds = new[] { normal.Id } }))
@@ -316,5 +328,40 @@ public class ChannelInvoiceTests(TenancyFixture tenancy) : IClassFixture<Tenancy
         await ConsumeAsync(A, Summary(outside.InvoiceId, outside.Key, outside: true), c => c.HandleAsync(Invoiced(mirror), CancellationToken.None));
         (await _h.MirrorAsync(A, account, id))!.InvoiceSendStatus.Should().Be(ChannelInvoiceSendStatus.NotRequired, "a nota informada por fora não tem o XML do ERP");
         (await _h.RequestsAsync(A, account)).Should().NotContain(r => r.Kind == OrderSyncKinds.Invoice);
+    }
+
+    // ---- Revisão: cancelado no canal entre a prévia e a confirmação segura a nota; nota cancelada com a entrega pendente abre o alerta.
+
+    [Fact]
+    public async Task Cancelado_no_canal_depois_da_previa_nao_emite_e_cancelada_com_entrega_pendente_avisa()
+    {
+        var (account, _, id, mirror) = await ImportedAsync(A);
+        var (_, _, owner) = await _h.ReadyAsync(A);
+        var preview = await ChannelOrderHarness.JsonAsync(await owner.PostAsJsonAsync("/api/v1/marketplaces/orders/invoices/preview", new { orderIds = new[] { mirror.Id } }));
+        preview.GetProperty("items")[0].GetProperty("ok").GetBoolean().Should().BeTrue();
+
+        await _h.WithDbAsync(A, db => db.ChannelOrders.Where(o => o.Id == mirror.Id).ExecuteUpdateAsync(u => u.SetProperty(o => o.Status, ChannelOrderStatus.Cancelled)));
+        var issued = await ChannelOrderHarness.JsonAsync(await owner.PostAsJsonAsync("/api/v1/marketplaces/orders/invoices/issue",
+            new { items = new[] { new { orderId = mirror.Id, invoiceId = preview.GetProperty("items")[0].GetProperty("invoiceId").GetGuid(), version = 1u } } }));
+        (issued.GetProperty("items")[0].GetProperty("outcome").GetString(), issued.GetProperty("items")[0].GetProperty("message").GetString())
+            .Should().Be(("Failed", ChannelInvoiceService.CancelledRefusal));
+        Fiscal.Issued.Should().NotContain(mirror.SalesOrderId!.Value);
+        await using (var scope = await _h.ScopeAsync(A))
+        {
+            var provider = scope.ServiceProvider.GetServices<ISaleIntermediaries>().OfType<ChannelSaleIntermediaries>().Single();
+            (await provider.InvoiceRefusalAsync(mirror.SalesOrderId!.Value)).Should().Be(ChannelInvoiceService.CancelledRefusal, "a emissão uma a uma também segura");
+        }
+
+        // A nota que ia ao canal (entrega pendente) e foi cancelada pode ter chegado lá: o alerta abre.
+        await _h.WithDbAsync(A, db => db.ChannelOrders.Where(o => o.Id == mirror.Id).ExecuteUpdateAsync(u => u.SetProperty(o => o.Status, ChannelOrderStatus.Paid)));
+        var (invoiceId, key) = AuthorizedXml(mirror);
+        await ConsumeAsync(A, Summary(invoiceId, key), c => c.HandleAsync(Invoiced(mirror), CancellationToken.None));
+        var pending = (await _h.MirrorAsync(A, account, id))!;
+        pending.InvoiceSendStatus.Should().Be(ChannelInvoiceSendStatus.Pending);
+        await ConsumeAsync(A, null, c => c.HandleAsync(new InvoiceCancelled(invoiceId, InvoiceType.NFe, null, null, DateOnly.FromDateTime(DateTime.UtcNow), 0m, 300m, false,
+            pending.SaleId), CancellationToken.None));
+        var cancelled = (await _h.MirrorAsync(A, account, id))!;
+        cancelled.InvoiceSendStatus.Should().Be(ChannelInvoiceSendStatus.Cancelled);
+        cancelled.OpenPendingKinds().Should().Contain(ChannelOrderPendingKinds.InvoiceCancelled);
     }
 }

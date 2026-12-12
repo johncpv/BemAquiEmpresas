@@ -65,8 +65,8 @@ export function InvoiceParametersForm({ accountId, params, editable }: { account
         )}
       </Field>
       <Field label="CNPJ do intermediador" dica={INVOICE_DICAS.intermediador} error={problem}
-        hint={`Identificação da conta no canal, que vai junto: ${params.sellerId}. Sem o CNPJ, a nota do pedido do canal não sai por aqui.`}>
-        {(p) => <input {...p} inputMode="numeric" autoComplete="off" value={cnpj} disabled={!editable} placeholder="00.000.000/0000-00" onChange={(e) => setCnpj(e.target.value)} className={input} />}
+        hint={`Identificação da conta no canal, que vai junto: ${params.sellerId}. Sem o CNPJ, a nota do pedido do canal não sai por aqui.${params.canEditIntermediary ? '' : ' Mudar o CNPJ exige também poder editar o Fiscal.'}`}>
+        {(p) => <input {...p} inputMode="numeric" autoComplete="off" value={cnpj} disabled={!editable || !params.canEditIntermediary} placeholder="00.000.000/0000-00" onChange={(e) => setCnpj(e.target.value)} className={input} />}
       </Field>
       {editable ? <button type="submit" disabled={saving || !dirty} className={primary}>Salvar nota fiscal dos pedidos</button> : null}
     </form>

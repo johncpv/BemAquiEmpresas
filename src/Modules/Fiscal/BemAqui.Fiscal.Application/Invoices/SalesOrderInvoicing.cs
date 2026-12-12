@@ -5,6 +5,7 @@ using BemAqui.Fiscal.Domain;
 using BemAqui.Sales.Contracts;
 using BemAqui.SharedKernel;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace BemAqui.Fiscal.Application.Invoices;
 
@@ -14,8 +15,9 @@ namespace BemAqui.Fiscal.Application.Invoices;
 /// uma, com a versão do rascunho que a tela abriu: a falha de uma não impede as outras; a que já saiu não sai de novo (a versão mudou); emissor ou SEFAZ sem
 /// resposta param o conjunto e as restantes ficam como "não tentadas" (a sem resposta segue a regra da FIS-03a, nunca vira chave nova).
 /// </summary>
-public sealed class SalesOrderInvoicing(
-    IFiscalDb db, OutgoingInvoiceService invoices, ISalesOrderLookup orders, AttachmentService attachments, IFileStorage storage) : ISalesOrderInvoicing
+public sealed partial class SalesOrderInvoicing(
+    IFiscalDb db, OutgoingInvoiceService invoices, ISalesOrderLookup orders, AttachmentService attachments, IFileStorage storage, ILogger<SalesOrderInvoicing> logger)
+    : ISalesOrderInvoicing
 {
     /// <summary>Pré-condições que não são do pedido: sem elas, nenhuma nota do conjunto sai (a emissão para).</summary>
     public static readonly IReadOnlySet<string> Systemic = new HashSet<string>(StringComparer.Ordinal) { "integration", "settings", "certificate" };
@@ -30,9 +32,19 @@ public sealed class SalesOrderInvoicing(
         string? stop = null;
         foreach (var orderId in salesOrderIds.Distinct().Take(ISalesOrderInvoicing.MaxBatch))
         {
-            var (item, systemic) = await PreviewOneAsync(orderId, cancellationToken);
-            items.Add(item);
-            stop ??= systemic;
+            try
+            {
+                var (item, systemic) = await PreviewOneAsync(orderId, cancellationToken);
+                items.Add(item);
+                stop ??= systemic;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Revisão: um pedido com erro não derruba a prévia do conjunto; só ele fica de fora, com o motivo genérico (nada do erro vai à tela).
+                LogPreviewFailed(logger, ex, orderId);
+                db.ChangeTracker.Clear();
+                items.Add(Refused(orderId, null, null, 0, 0m, "Não foi possível conferir a nota deste pedido. Tente de novo.", null, null));
+            }
         }
 
         var ready = items.Where(i => i.Ok).ToList();
@@ -134,7 +146,23 @@ public sealed class SalesOrderInvoicing(
                 continue;
             }
 
-            var issued = await invoices.IssueAsync(item.InvoiceId, new OutgoingInvoiceVersionRequest(item.Version), cancellationToken);
+            Result<IssueResultView> issued;
+            try
+            {
+                issued = await invoices.IssueAsync(item.InvoiceId, new OutgoingInvoiceVersionRequest(item.Version), cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Revisão: o erro de uma nota não derruba o lote. A situação dela fica incerta (pode ter ido ao Emissor): o resto não é tentado e a pessoa
+                // confere a nota antes de tentar de novo; a conferência de pendentes da FIS-03a resolve a que ficou em processamento.
+                LogIssueFailed(logger, ex, item.InvoiceId, item.SalesOrderId);
+                db.ChangeTracker.Clear();
+                results.Add(new SalesInvoiceIssueResult(item.SalesOrderId, item.InvoiceId, SalesInvoiceIssueOutcome.Failed, null,
+                    "Não foi possível concluir esta nota. Abra a nota e confira antes de tentar de novo."));
+                stop = "A emissão parou: houve um erro inesperado numa nota.";
+                continue;
+            }
+
             if (issued.IsFailure)
             {
                 var error = issued.Error!;
@@ -204,4 +232,10 @@ public sealed class SalesOrderInvoicing(
             ? new AuthorizedInvoiceXml(invoice.Id, invoice.AccessKey, content)
             : null;
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Prévia da nota do pedido {OrderId} falhou.")]
+    private static partial void LogPreviewFailed(ILogger logger, Exception exception, Guid orderId);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Emissão da nota {InvoiceId} do pedido {OrderId} falhou.")]
+    private static partial void LogIssueFailed(ILogger logger, Exception exception, Guid invoiceId, Guid orderId);
 }

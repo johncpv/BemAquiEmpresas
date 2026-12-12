@@ -59,4 +59,6 @@ Mostra os pedidos que chegaram do canal de venda e o que aconteceu com cada um a
 
 **"Troque o produto genérico pelo real antes de emitir a nota."** O pedido tem uma linha com o produto genérico. A nota com ele não sai; até existir a troca, use **Nota informada por fora** no pedido de venda.
 
+**"O pedido foi cancelado no canal: a nota não é emitida."** O pedido foi cancelado ou devolvido no canal, mesmo que depois da prévia. A nota não sai; cancele o pedido de venda.
+
 **Apareceu "Não foi possível carregar os pedidos do canal".** Tente de novo; se continuar, veja a Saúde da integração.

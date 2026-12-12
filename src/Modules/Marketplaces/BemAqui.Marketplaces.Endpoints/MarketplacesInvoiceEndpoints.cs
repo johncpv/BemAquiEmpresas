@@ -58,7 +58,7 @@ internal static class MarketplacesInvoiceEndpoints
             .RequirePermission("marketplaces.view").WithName("ListChannelOrdersByStage").Produces<ChannelOrdersPageDto>();
         group.MapPost("/invoices/preview", async (ChannelInvoicePreviewRequest request, ChannelInvoiceService invoices, CancellationToken ct) =>
                 (await invoices.PreviewAsync(request.OrderIds ?? [], ct)).ToHttpResult())
-            .RequirePermission("marketplaces.view").RequirePermission("fiscal.create").WithName("PreviewChannelOrderInvoices").Produces<ChannelInvoicePreview>();
+            .RequirePermission("marketplaces.view").RequirePermission("fiscal.create").RequireRateLimiting(MarketplacesRetryPolicy.Name).WithName("PreviewChannelOrderInvoices").Produces<ChannelInvoicePreview>();
         group.MapPost("/invoices/issue", async (ChannelInvoiceIssueRequest request, ChannelInvoiceService invoices, CancellationToken ct) =>
                 (await invoices.IssueAsync([.. (request.Items ?? []).Select(i => new ChannelInvoiceIssueLine(i.OrderId, i.InvoiceId, i.Version))], ct)).ToHttpResult())
             .RequirePermission("marketplaces.view").RequirePermission("fiscal.create").RequireRateLimiting(MarketplacesRetryPolicy.Name)

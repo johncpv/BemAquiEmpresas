@@ -30,7 +30,7 @@ public sealed record ChannelInvoiceIssueOutcome(Guid ChannelOrderId, string Exte
 public sealed record ChannelInvoiceIssueResult(IReadOnlyList<ChannelInvoiceIssueOutcome> Items, int Authorized, int Processing, int Failed, bool Stopped, string? StopReason);
 
 /// <summary>Parâmetros da nota da conta (CA 4 e intermediador).</summary>
-public sealed record ChannelInvoiceParameters(string InvoiceFrom, string? IntermediaryCnpj, string SellerId, uint Version);
+public sealed record ChannelInvoiceParameters(string InvoiceFrom, string? IntermediaryCnpj, string SellerId, uint Version, bool CanEditIntermediary);
 
 public sealed record ChannelInvoiceParametersInput(string InvoiceFrom, string? IntermediaryCnpj, uint Version);
 
@@ -42,7 +42,7 @@ public sealed record ChannelInvoiceParametersInput(string InvoiceFrom, string? I
 /// </summary>
 public sealed class ChannelInvoiceService(
     IMarketplacesDb db, ISalesOrderLookup salesOrders, IServiceProvider services, ConnectorResolver connectors, ISyncQueue queue,
-    TenantContextHolder tenant, TimeProvider clock)
+    TenantContextHolder tenant, TimeProvider clock, BemAqui.BuildingBlocks.Authorization.IPermissionChecker permissions)
 {
     public const string FiscalModule = "fiscal";
 
@@ -52,6 +52,12 @@ public sealed class ChannelInvoiceService(
     public const string GenericLineRefusal = "Troque o produto genérico pelo real antes de emitir a nota.";
 
     public const string ChannelFulfillmentRefusal = "Pedido despachado pelo centro do canal: a nota é do canal.";
+
+    public const string CancelledRefusal = "O pedido foi cancelado no canal: a nota não é emitida.";
+
+    public const string DuplicateSalesOrderRefusal = "O mesmo pedido de venda já está neste conjunto.";
+
+    public const string NotCurrentRefusal = "Há um espelho mais recente deste pedido (de outra conta): emita pelo pedido da conta conectada.";
 
     public const string NoFiscalRefusal = "O módulo fiscal não está liberado: emita a nota por fora e informe no pedido de venda.";
 
@@ -94,8 +100,9 @@ public sealed class ChannelInvoiceService(
         var orders = await query.OrderBy(o => o.ShipBy == null).ThenBy(o => o.ShipBy).ThenBy(o => o.Id).Take(StageScanMax)
             .Include(o => o.Pendings).Include(o => o.Members).Include(o => o.Lines).AsSplitQuery().ToListAsync(ct);
         var froms = await db.ChannelAccounts.AsNoTracking().Select(a => new { a.Id, a.InvoiceFrom }).ToDictionaryAsync(a => a.Id, a => a.InvoiceFrom, ct);
+        var current = await CurrentMirrorsAsync([.. orders.Select(o => o.SalesOrderId!.Value)], ct);
         var staged = new List<(ChannelOrder, ChannelOrderStage)>(orders.Count);
-        foreach (var order in orders)
+        foreach (var order in orders.Where(o => current.GetValueOrDefault(o.SalesOrderId!.Value) == o.Id))
         {
             var sales = await salesOrders.FindAsync(order.SalesOrderId!.Value, ct);
             if (StageOf(order, sales?.Status, froms.GetValueOrDefault(order.AccountId)) is { } stage)
@@ -148,9 +155,11 @@ public sealed class ChannelInvoiceService(
         var lines = new Dictionary<Guid, ChannelInvoicePreviewLine>();
         var toFiscal = new List<ChannelOrder>();
         var now = clock.GetUtcNow();
-        foreach (var order in orders)
+        var current = await CurrentMirrorsAsync([.. orders.Where(o => o.SalesOrderId is not null).Select(o => o.SalesOrderId!.Value)], cancellationToken);
+        var seen = new HashSet<Guid>();
+        foreach (var order in channelOrderIds.Select(id => orders.Single(o => o.Id == id)))
         {
-            if (ChannelRefusal(order) is { } refusal)
+            if ((ChannelRefusal(order) ?? SetRefusal(order, current, seen)) is { } refusal)
             {
                 lines[order.Id] = Refused(order, refusal);
                 if (refusal == NoFiscalRefusal)
@@ -168,10 +177,11 @@ public sealed class ChannelInvoiceService(
         if (toFiscal.Count > 0)
         {
             preview = await Fiscal().PreviewAsync([.. toFiscal.Select(o => o.SalesOrderId!.Value)], cancellationToken);
-            var bySales = preview.Items.ToDictionary(i => i.SalesOrderId);
-            foreach (var order in toFiscal)
+            // Um resultado por pedido, na mesma ordem (o conjunto não repete pedido de venda: SetRefusal tirou o repetido).
+            for (var index = 0; index < toFiscal.Count; index++)
             {
-                var item = bySales.GetValueOrDefault(order.SalesOrderId!.Value);
+                var order = toFiscal[index];
+                var item = index < preview.Items.Count && preview.Items[index].SalesOrderId == order.SalesOrderId ? preview.Items[index] : null;
                 lines[order.Id] = item is null ? Refused(order, "Pedido não encontrado.")
                     : new ChannelInvoicePreviewLine(order.Id, order.ExternalId, item.InvoiceId, item.Version, item.Total, item.Ok && !preview.Stopped, item.Reason, item.Action, item.Link);
                 // CA 17: o bloqueio do Fiscal (DIFAL) vira pendência com o texto dele; liberado, a pendência fecha e o pedido volta a "Emitir nota".
@@ -210,19 +220,28 @@ public sealed class ChannelInvoiceService(
             return NotFound();
         }
 
+        if (lines.Select(l => l.InvoiceId).Distinct().Count() != lines.Count)
+        {
+            return Error.Validation(Error.Codes.Validation, "A mesma nota aparece duas vezes.", new Dictionary<string, string[]> { ["items"] = ["A mesma nota aparece duas vezes."] });
+        }
+
         var byId = orders.ToDictionary(o => o.Id);
         var outcomes = new Dictionary<Guid, ChannelInvoiceIssueOutcome>();
         var toFiscal = new List<SalesInvoiceIssueItem>();
+        var fiscalOrders = new List<ChannelOrder>();
+        var current = await CurrentMirrorsAsync([.. orders.Where(o => o.SalesOrderId is not null).Select(o => o.SalesOrderId!.Value)], cancellationToken);
+        var seen = new HashSet<Guid>();
         foreach (var line in lines)
         {
             var order = byId[line.ChannelOrderId];
-            if (ChannelRefusal(order) is { } refusal)
+            if ((ChannelRefusal(order) ?? SetRefusal(order, current, seen)) is { } refusal)
             {
                 outcomes[order.Id] = new ChannelInvoiceIssueOutcome(order.Id, order.ExternalId, nameof(SalesInvoiceIssueOutcome.Failed), null, refusal);
             }
             else
             {
                 toFiscal.Add(new SalesInvoiceIssueItem(order.SalesOrderId!.Value, line.InvoiceId, line.Version));
+                fiscalOrders.Add(order);
             }
         }
 
@@ -230,10 +249,11 @@ public sealed class ChannelInvoiceService(
         if (toFiscal.Count > 0)
         {
             batch = await Fiscal().IssueAsync(toFiscal, cancellationToken);
-            var bySales = orders.Where(o => o.SalesOrderId is not null).ToDictionary(o => o.SalesOrderId!.Value);
-            foreach (var result in batch.Items)
+            // Um resultado por item, na ordem enviada (sem dicionário por pedido de venda: nada se perde nem quebra com chave repetida).
+            for (var index = 0; index < fiscalOrders.Count && index < batch.Items.Count; index++)
             {
-                var order = bySales[result.SalesOrderId];
+                var order = fiscalOrders[index];
+                var result = batch.Items[index];
                 outcomes[order.Id] = new ChannelInvoiceIssueOutcome(order.Id, order.ExternalId, result.Outcome.ToString(), result.Label, result.Message);
             }
         }
@@ -273,7 +293,7 @@ public sealed class ChannelInvoiceService(
     public async Task<Result<ChannelInvoiceParameters>> GetParametersAsync(Guid accountId, CancellationToken cancellationToken = default)
     {
         var account = await db.ChannelAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId, cancellationToken);
-        return account is null ? Error.NotFound(Error.Codes.NotFound, "Conta do canal não encontrada.") : Parameters(account);
+        return account is null ? Error.NotFound(Error.Codes.NotFound, "Conta do canal não encontrada.") : Parameters(account, await CanEditIntermediaryAsync(cancellationToken));
     }
 
     /// <summary>"Emitir a nota a partir de" e o CNPJ do intermediador (CA 4): <c>marketplaces.edit</c> na rota, auditado pela conta; vale para os pedidos sem nota.</summary>
@@ -302,6 +322,14 @@ public sealed class ChannelInvoiceService(
             return Error.Validation(Error.Codes.Validation, Message, new Dictionary<string, string[]> { ["invoiceFrom"] = [Message] });
         }
 
+        // Revisão: o CNPJ do intermediador vai na NF-e; mudá-lo exige também fiscal.edit.
+        var digits = new string((input.IntermediaryCnpj ?? string.Empty).Where(char.IsAsciiDigit).ToArray());
+        var canEditIntermediary = await CanEditIntermediaryAsync(cancellationToken);
+        if (!string.Equals(digits.Length == 0 ? null : digits, account.IntermediaryCnpj, StringComparison.Ordinal) && !canEditIntermediary)
+        {
+            return Error.Forbidden(Error.Codes.Forbidden, "Você precisa da permissão de editar o Fiscal para mudar o CNPJ do intermediador.");
+        }
+
         var set = account.SetInvoiceParameters(from, input.IntermediaryCnpj, BrazilianDocuments.IsValidCnpj);
         if (set.IsFailure)
         {
@@ -310,10 +338,13 @@ public sealed class ChannelInvoiceService(
 
         db.Entry(account).Property(a => a.Version).OriginalValue = input.Version;
         await db.SaveChangesAsync(cancellationToken);
-        return Parameters(account);
+        return Parameters(account, canEditIntermediary);
     }
 
-    private static ChannelInvoiceParameters Parameters(ChannelAccount a) => new(a.InvoiceFrom.ToString(), a.IntermediaryCnpj, ChannelSaleIntermediaries.SellerIdOf(a), a.Version);
+    private async Task<bool> CanEditIntermediaryAsync(CancellationToken ct) => await permissions.HasPermissionAsync("fiscal", "edit", ct);
+
+    private static ChannelInvoiceParameters Parameters(ChannelAccount a, bool canEditIntermediary) =>
+        new(a.InvoiceFrom.ToString(), a.IntermediaryCnpj, ChannelSaleIntermediaries.SellerIdOf(a), a.Version, canEditIntermediary);
 
     /// <summary>O que o canal segura antes do Fiscal: centro do canal, linha com produto genérico (revisão M5) e tenant sem o módulo fiscal.</summary>
     private string? ChannelRefusal(ChannelOrder order)
@@ -328,12 +359,49 @@ public sealed class ChannelInvoiceService(
             return ChannelFulfillmentRefusal;
         }
 
+        if (order.CancelledInChannel)
+        {
+            return CancelledRefusal;
+        }
+
         if (order.Lines.Any(l => l.IsGeneric) || order.Pendings.Any(p => p.ResolvedAt == null && p.Kind == ChannelOrderPendingKinds.GenericLine))
         {
             return GenericLineRefusal;
         }
 
         return FiscalReleased ? null : NoFiscalRefusal;
+    }
+
+    /// <summary>O que o conjunto segura: espelho que não é o vigente do pedido de venda e o mesmo pedido de venda duas vezes.</summary>
+    private static string? SetRefusal(ChannelOrder order, IReadOnlyDictionary<Guid, Guid> current, HashSet<Guid> seen)
+    {
+        var sales = order.SalesOrderId!.Value;
+        if (current.GetValueOrDefault(sales) != order.Id)
+        {
+            return NotCurrentRefusal;
+        }
+
+        return seen.Add(sales) ? null : DuplicateSalesOrderRefusal;
+    }
+
+    /// <summary>O espelho vigente de cada pedido de venda (conta conectada primeiro, depois o lido por último).</summary>
+    private async Task<IReadOnlyDictionary<Guid, Guid>> CurrentMirrorsAsync(IReadOnlyCollection<Guid> salesOrderIds, CancellationToken ct)
+    {
+        if (salesOrderIds.Count == 0)
+        {
+            return new Dictionary<Guid, Guid>();
+        }
+
+        var ids = salesOrderIds.Distinct().ToList();
+        var rows = await ChannelMirrors.Current(db, db.ChannelOrders.AsNoTracking().Where(o => o.SalesOrderId != null && ids.Contains(o.SalesOrderId.Value)))
+            .Select(o => new { SalesOrderId = o.SalesOrderId!.Value, o.Id }).ToListAsync(ct);
+        var current = new Dictionary<Guid, Guid>();
+        foreach (var row in rows)
+        {
+            current.TryAdd(row.SalesOrderId, row.Id);
+        }
+
+        return current;
     }
 
     private static ChannelInvoicePreviewLine Refused(ChannelOrder order, string reason) =>
