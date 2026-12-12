@@ -32,6 +32,7 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                     last_error = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: true),
                     last_recovered = table.Column<int>(type: "integer", nullable: false),
                     running_until = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    run_token = table.Column<Guid>(type: "uuid", nullable: true),
                     updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>

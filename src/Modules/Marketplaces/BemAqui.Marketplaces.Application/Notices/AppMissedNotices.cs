@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using BemAqui.BuildingBlocks.Jobs;
+using BemAqui.BuildingBlocks.Observability;
 using BemAqui.Marketplaces.Application.Connectors;
 using BemAqui.Marketplaces.Application.Queue;
 using BemAqui.Marketplaces.Domain;
@@ -32,9 +33,12 @@ public sealed record MissedNoticeRunResult(string Channel, string Outcome, int P
 /// </summary>
 public sealed partial class AppMissedNoticesConference(
     ConnectorRegistry registry, ChannelNoticeReader reader, IMarketplaceDirectory directory, ChannelAppOwnerAccess access,
-    IOptions<ChannelQueueOptions> options, TimeProvider clock, ILogger<AppMissedNoticesConference> logger)
+    IOptions<ChannelQueueOptions> options, IAlertSink alerts, TimeProvider clock, ILogger<AppMissedNoticesConference> logger)
 {
-    /// <summary>Reserva da conferência: se o trabalhador morrer no meio, outro pode conferir depois disso.</summary>
+    /// <summary>
+    /// Reserva da conferência: se o trabalhador morrer no meio, outro pode conferir depois disso. A conferência para e guarda a posição na metade da reserva, e o
+    /// fechamento só vale com o token da própria reserva.
+    /// </summary>
     public static readonly TimeSpan Lease = TimeSpan.FromMinutes(10);
 
     /// <summary>Confere todos os canais com lista de perdidos. Com a conferência desligada, não chama o canal nem toca no catálogo.</summary>
@@ -72,70 +76,100 @@ public sealed partial class AppMissedNoticesConference(
             return new MissedNoticeRunResult(channel, MissedNoticeRunResult.NotDue);
         }
 
+        var run = new RunContext(connector, app, claim, now);
         try
         {
-            return await ConferAsync(connector, app, claim, now, cancellationToken);
+            return await ConferAsync(run, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             // Só o tipo do erro vai ao log: nunca o token, a resposta do canal ou o vendedor.
             LogFailed(logger, channel, ex.GetType().Name);
-            await directory.FailMissedNoticeRunAsync(channel, "error", false, clock.GetUtcNow(), CancellationToken.None);
+            await directory.FailMissedNoticeRunAsync(channel, claim.Token, "error", false, clock.GetUtcNow(), CancellationToken.None);
             return new MissedNoticeRunResult(channel, "error");
         }
     }
 
-    private async Task<MissedNoticeRunResult> ConferAsync(IMarketplaceConnector connector, MarketplaceAppInfo app, MissedNoticeRunClaim claim, DateTimeOffset startedAt, CancellationToken cancellationToken)
+    /// <summary>A conferência em andamento: o conector, o aplicativo, a reserva (com o token que fecha só a própria conferência) e o início.</summary>
+    private sealed record RunContext(IMarketplaceConnector Connector, MarketplaceAppInfo App, MissedNoticeRunClaim Claim, DateTimeOffset StartedAt)
     {
-        var channel = connector.Channel;
+        public string Channel => Connector.Channel;
+    }
+
+    /// <summary>Uma chamada da cota do aplicativo (revisão do PR #448, B2): toda chamada ao canal, inclusive o pedido do acesso do dono, gasta da mesma cota.</summary>
+    private async Task<bool> ReserveAsync(RunContext run, CancellationToken cancellationToken)
+    {
+        if (run.Connector.Limits.CallsPerMinutePerApp is not { } appLimit)
+        {
+            return true;
+        }
+
+        var now = clock.GetUtcNow();
+        return await directory.ReserveQuotaAsync(run.Channel, appLimit, 1, SyncPolicy.WindowOf(now), now, cancellationToken) > 0;
+    }
+
+    private async Task<MissedNoticeRunResult> ConferAsync(RunContext run, CancellationToken cancellationToken)
+    {
+        var channel = run.Channel;
+        var connector = run.Connector;
+        var app = run.App;
         var limits = connector.Limits;
         if (await access.AppAsync(app, cancellationToken) is not { } channelApp)
         {
-            return await FailAsync(channel, ConnectorError.Rejected(ChannelAppOwnerAccess.SecretMissingCode, "O segredo do aplicativo não está configurado."), false, cancellationToken);
+            return await FailAsync(run, ConnectorError.Rejected(ChannelAppOwnerAccess.SecretMissingCode, "O segredo do aplicativo não está configurado."), false, cancellationToken);
+        }
+
+        if (!await ReserveAsync(run, cancellationToken))
+        {
+            return await FailAsync(run, ConnectorError.RateLimited(ConnectorScope.App), false, cancellationToken, pauseApp: false);
         }
 
         var maxAccess = app.MaxAccessLifetimeSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : limits.MaxAccessLifetime;
         var tokens = ConnectorGuard.CheckTokens(await connector.RequestAppAccessAsync(channelApp, cancellationToken), maxAccess, limits.MaxRefreshLifetime, requireRefresh: false);
         if (!tokens.IsSuccess)
         {
-            return await FailAsync(channel, tokens.Error!, false, cancellationToken);
+            return await FailAsync(run, tokens.Error!, false, cancellationToken);
         }
 
         // A conferência não é de conta nenhuma: a chamada leva só o acesso do dono do aplicativo (em memória) e os limites do canal.
         var call = new ChannelCall(new ChannelAccountRef(Guid.Empty, string.Empty), ChannelTokenStore.ForFreshTokens(tokens.Value), limits);
-        var cursor = claim.Cursor;
+        var cursor = run.Claim.Cursor;
+        // Posição da última página lida: ao parar no meio, a próxima conferência relê essa página (revisão do PR #448, B4). A lista é por deslocamento e encolhe
+        // quando o canal tira avisos; recuar uma página evita pular o que mudou de lugar, e a impressão digital absorve o que for relido.
+        var lastRead = cursor;
         var result = new MissedNoticeRunResult(channel, MissedNoticeRunResult.Done);
         var maxPages = Math.Max(1, limits.MissedNoticeMaxPages);
         string? resume;
         while (true)
         {
-            var now = clock.GetUtcNow();
-            if (limits.CallsPerMinutePerApp is { } appLimit
-                && await directory.ReserveQuotaAsync(channel, appLimit, 1, SyncPolicy.WindowOf(now), now, cancellationToken) <= 0)
+            // Perto do fim da reserva (revisão do PR #448, B1): para e guarda a posição, para outro trabalhador nunca conferir ao mesmo tempo.
+            if (result.Pages > 0 && clock.GetUtcNow() - run.StartedAt >= Lease / 2)
+            {
+                resume = lastRead;
+                break;
+            }
+
+            if (!await ReserveAsync(run, cancellationToken))
             {
                 // Cota do aplicativo esgotada (ou aplicativo pausado): o que já foi lido fica; a próxima conferência continua daqui.
-                if (result.Pages == 0)
-                {
-                    return await FailAsync(channel, ConnectorError.RateLimited(ConnectorScope.App), false, cancellationToken);
-                }
-
-                resume = cursor;
+                resume = result.Pages == 0 ? cursor : lastRead;
                 break;
             }
 
             var page = await connector.ListMissedNoticesAsync(call, app.ClientId, cursor, cancellationToken);
             if (page is null || (page.IsSuccess && page.Value?.Notices is null))
             {
-                return await FailAsync(channel, ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage), false, cancellationToken);
+                return await FailAsync(run, ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage), false, cancellationToken);
             }
 
             if (!page.IsSuccess)
             {
                 // Posição gravada recusada pelo conector (fora da forma): a próxima recomeça do início da lista (revisão de segurança B4 da MKT-01b).
                 var badCursor = cursor is not null && page.Error is ConnectorError.RejectedError { Code: ConnectorGuard.InvalidValueCode };
-                return await FailAsync(channel, page.Error!, badCursor, cancellationToken);
+                return await FailAsync(run, page.Error!, badCursor, cancellationToken);
             }
 
+            lastRead = cursor;
             result = await RouteAsync(channel, app.ClientId, limits.MissedNoticeWindow, page.Value.Notices, result with { Pages = result.Pages + 1 }, cancellationToken);
             var next = page.Value.NextCursor;
             if (string.IsNullOrEmpty(next) || next.Length > MissedNoticeKeys.CursorMax || next == cursor)
@@ -147,13 +181,18 @@ public sealed partial class AppMissedNoticesConference(
             cursor = next;
             if (result.Pages >= maxPages)
             {
-                // Teto de páginas (revisão de segurança M1 da MKT-01b): a posição fica guardada e a próxima conferência continua dali.
-                resume = cursor;
+                // Teto de páginas (revisão de segurança M1 da MKT-01b): a posição fica guardada e a próxima conferência continua dali, relendo a última página.
+                resume = lastRead;
                 break;
             }
         }
 
-        await directory.FinishMissedNoticeRunAsync(channel, resume, result.Queued, startedAt, clock.GetUtcNow(), cancellationToken);
+        if (!await directory.FinishMissedNoticeRunAsync(channel, run.Claim.Token, resume, result.Queued, run.StartedAt, clock.GetUtcNow(), cancellationToken))
+        {
+            // A reserva venceu e outro trabalhador a pegou: o que foi gravado na caixa de entrada vale (a impressão digital junta); a marca fica com o outro.
+            LogLeaseLost(logger, channel);
+        }
+
         LogDone(logger, channel, result.Pages, result.Queued, result.Duplicate, result.AlreadyReceived, result.Ignored);
         return result;
     }
@@ -190,11 +229,33 @@ public sealed partial class AppMissedNoticesConference(
         return result;
     }
 
-    private async Task<MissedNoticeRunResult> FailAsync(string channel, ConnectorError error, bool resetCursor, CancellationToken cancellationToken)
+    private async Task<MissedNoticeRunResult> FailAsync(RunContext run, ConnectorError error, bool resetCursor, CancellationToken cancellationToken, bool pauseApp = true)
     {
+        var channel = run.Channel;
         var code = ErrorCode(error);
         LogFailed(logger, channel, code);
-        await directory.FailMissedNoticeRunAsync(channel, code, resetCursor, clock.GetUtcNow(), cancellationToken);
+        await directory.FailMissedNoticeRunAsync(channel, run.Claim.Token, code, resetCursor, clock.GetUtcNow(), cancellationToken);
+        var now = clock.GetUtcNow();
+        switch (error)
+        {
+            case ConnectorError.RateLimitedError { Scope: ConnectorScope.App } limited when pauseApp:
+            {
+                // Limite do aplicativo (revisão do PR #448, B2): pausa o aplicativo para todas as empresas pelo tempo pedido, dentro do piso e do teto, como a fila.
+                var settings = options.Value;
+                var wait = SyncPolicy.ClampRetryAfter(limited.RetryAfter, TimeSpan.FromSeconds(settings.RetryAfterFloorSeconds), TimeSpan.FromSeconds(settings.RetryAfterCeilingSeconds),
+                    TimeSpan.FromSeconds(settings.RetryAfterCeilingSeconds));
+                await directory.PauseAppAsync(channel, now + wait, "rate_limited", SyncPolicy.WindowOf(now), run.Connector.Limits.CallsPerMinutePerApp ?? 0, cancellationToken);
+                break;
+            }
+
+            case ConnectorError.AppUnauthorizedError:
+            case ConnectorError.RejectedError { Code: ChannelAppOwnerAccess.SecretMissingCode }:
+                // Credencial do aplicativo recusada ou ausente (revisão do PR #448, B2): alerta de plataforma, um por canal (o mesmo da MKT-00b1). Sem token, sem segredo.
+                await alerts.RaiseAsync(new Alert(AlertKinds.MarketplaceApp, "canal:" + channel,
+                    "A conferência dos avisos perdidos do canal " + channel + " não conseguiu o acesso do dono do aplicativo (" + code + ").", "canal=" + channel + "; codigo=" + code), cancellationToken);
+                break;
+        }
+
         return new MissedNoticeRunResult(channel, code);
     }
 
@@ -213,6 +274,9 @@ public sealed partial class AppMissedNoticesConference(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Avisos perdidos do canal {Channel}: {Pages} páginas, {Queued} na caixa de entrada, {Duplicate} repetidos, {AlreadyReceived} já recebidos, {Ignored} fora da conferência")]
     private static partial void LogDone(ILogger logger, string channel, int pages, int queued, int duplicate, int alreadyReceived, int ignored);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Avisos perdidos do canal {Channel}: a reserva da conferência venceu antes do fim; a marca fica com quem a pegou")]
+    private static partial void LogLeaseLost(ILogger logger, string channel);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Avisos perdidos do canal {Channel}: conferência não concluída ({Code})")]
     private static partial void LogFailed(ILogger logger, string channel, string code);

@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
 {
     [DbContext(typeof(CatalogDbContext))]
-    [Migration("20261212182451_MarketplacesMkt01b2MissedNotices")]
+    [Migration("20261212204916_MarketplacesMkt01b2MissedNotices")]
     partial class MarketplacesMkt01b2MissedNotices
     {
         /// <inheritdoc />
@@ -491,6 +491,10 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                     b.Property<int>("LastRecovered")
                         .HasColumnType("integer")
                         .HasColumnName("last_recovered");
+
+                    b.Property<Guid?>("RunToken")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_token");
 
                     b.Property<DateTimeOffset?>("RunningUntil")
                         .HasColumnType("timestamp with time zone")

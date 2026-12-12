@@ -34,5 +34,8 @@ public sealed class MarketplaceMissedNoticeRun : Entity
     /// <summary>Reserva de quem está conferindo agora: dois trabalhadores nunca conferem o mesmo aplicativo ao mesmo tempo; vencida, a linha volta a valer.</summary>
     public DateTimeOffset? RunningUntil { get; set; }
 
+    /// <summary>Token da reserva em andamento: só quem a reservou fecha a conferência (a reserva vencida e pega por outro não é fechada por quem a perdeu).</summary>
+    public Guid? RunToken { get; set; }
+
     public DateTimeOffset UpdatedAt { get; set; }
 }

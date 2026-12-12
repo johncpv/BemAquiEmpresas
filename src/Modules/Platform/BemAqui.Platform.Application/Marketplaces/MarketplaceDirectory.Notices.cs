@@ -62,9 +62,10 @@ public sealed partial class MarketplaceDirectory
                ON CONFLICT (channel) DO NOTHING", cancellationToken);
         var dueBefore = now - interval;
         var until = now + lease;
-        // Comparar e trocar numa escrita só: devida (nem conferência nem falha dentro do intervalo) e sem reserva válida.
+        var token = Guid.CreateVersion7();
+        // Comparar e trocar numa escrita só: devida (nem conferência nem falha dentro do intervalo) e sem reserva válida. O token novo marca esta reserva.
         var claimed = await db.Database.ExecuteSqlAsync(
-            $@"UPDATE catalog.marketplace_missed_notice_runs SET running_until = {until}, updated_at = {now}
+            $@"UPDATE catalog.marketplace_missed_notice_runs SET running_until = {until}, run_token = {token}, updated_at = {now}
                WHERE channel = {channel} AND (running_until IS NULL OR running_until <= {now})
                  AND (checked_at IS NULL OR checked_at <= {dueBefore}) AND (attempt_at IS NULL OR attempt_at <= {dueBefore})", cancellationToken);
         if (claimed != 1)
@@ -73,23 +74,25 @@ public sealed partial class MarketplaceDirectory
         }
 
         var cursor = await db.MarketplaceMissedNoticeRuns.AsNoTracking().Where(r => r.Channel == channel).Select(r => r.Cursor).FirstOrDefaultAsync(cancellationToken);
-        return new MissedNoticeRunClaim(cursor);
+        return new MissedNoticeRunClaim(cursor, token);
     }
 
-    public Task FinishMissedNoticeRunAsync(string channel, string? cursor, int recovered, DateTimeOffset startedAt, DateTimeOffset now, CancellationToken cancellationToken = default)
+    public async Task<bool> FinishMissedNoticeRunAsync(string channel, Guid token, string? cursor, int recovered, DateTimeOffset startedAt, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
         var position = cursor is { Length: > 0 and <= MarketplaceMissedNoticeRun.CursorMax } ? cursor : null;
-        return db.MarketplaceMissedNoticeRuns.Where(r => r.Channel == channel).ExecuteUpdateAsync(u => u
+        // Só a própria reserva (revisão do PR #448, B1): quem perdeu a reserva vencida não fecha a conferência de outro.
+        return await db.MarketplaceMissedNoticeRuns.Where(r => r.Channel == channel && r.RunToken == token).ExecuteUpdateAsync(u => u
             .SetProperty(r => r.Cursor, position).SetProperty(r => r.CheckedAt, startedAt).SetProperty(r => r.LastRecovered, Math.Max(0, recovered))
-            .SetProperty(r => r.LastError, (string?)null).SetProperty(r => r.RunningUntil, (DateTimeOffset?)null).SetProperty(r => r.UpdatedAt, now), cancellationToken);
+            .SetProperty(r => r.LastError, (string?)null).SetProperty(r => r.RunningUntil, (DateTimeOffset?)null).SetProperty(r => r.RunToken, (Guid?)null)
+            .SetProperty(r => r.UpdatedAt, now), cancellationToken) == 1;
     }
 
-    public Task FailMissedNoticeRunAsync(string channel, string errorCode, bool resetCursor, DateTimeOffset now, CancellationToken cancellationToken = default)
+    public async Task<bool> FailMissedNoticeRunAsync(string channel, Guid token, string errorCode, bool resetCursor, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
         var code = string.IsNullOrEmpty(errorCode) ? "error" : errorCode.Length > MarketplaceMissedNoticeRun.ErrorMax ? errorCode[..MarketplaceMissedNoticeRun.ErrorMax] : errorCode;
-        return db.MarketplaceMissedNoticeRuns.Where(r => r.Channel == channel).ExecuteUpdateAsync(u => u
+        return await db.MarketplaceMissedNoticeRuns.Where(r => r.Channel == channel && r.RunToken == token).ExecuteUpdateAsync(u => u
             .SetProperty(r => r.AttemptAt, now).SetProperty(r => r.LastError, code).SetProperty(r => r.Cursor, r => resetCursor ? null : r.Cursor)
-            .SetProperty(r => r.RunningUntil, (DateTimeOffset?)null).SetProperty(r => r.UpdatedAt, now), cancellationToken);
+            .SetProperty(r => r.RunningUntil, (DateTimeOffset?)null).SetProperty(r => r.RunToken, (Guid?)null).SetProperty(r => r.UpdatedAt, now), cancellationToken) == 1;
     }
 
     public async Task<MissedNoticeOutcome> EnqueueMissedNoticeAsync(
@@ -111,15 +114,20 @@ public sealed partial class MarketplaceDirectory
             return MissedNoticeOutcome.Duplicate;
         }
 
-        // A rota (ou outra conferência) já trouxe o mesmo recurso depois do envio: a reconsulta pedida então já leu o recurso como ficou depois deste aviso.
+        // A rota (ou outra conferência) já trouxe o mesmo recurso depois do envio e ele foi ou será entregue: a reconsulta pedida então lê o recurso como ficou
+        // depois deste aviso. Linha descartada (tentativas esgotadas, empresa inativa, vendedor desconhecido) não conta: não pediu reconsulta nenhuma (revisão do
+        // PR #448, M1).
         if (await db.MarketplaceNoticeInbox.AsNoTracking().AnyAsync(e => e.Channel == channel && e.SellerId == sellerId && e.ResourceId == resourceId && e.Topic == topic
-            && e.ReceivedAt >= since, cancellationToken))
+            && e.ReceivedAt >= since && (e.Status == MarketplaceNoticeStatus.Pending || e.Status == MarketplaceNoticeStatus.Delivered), cancellationToken))
         {
             return MissedNoticeOutcome.AlreadyReceived;
         }
 
         var id = Guid.CreateVersion7();
-        // Sem alvo no ON CONFLICT: vale para a impressão digital repetida e para o mesmo recurso que já espera a entrega.
+        // Sem alvo no ON CONFLICT: vale para os dois únicos parciais da caixa (revisão do PR #448, B6; o teste de AppMissedNoticesTests confere que são estes):
+        // ux_marketplace_notice_inbox_missed (channel, missed_key) WHERE missed_key IS NOT NULL, a impressão digital repetida; e
+        // ux_marketplace_notice_inbox_pending (channel, seller_id, topic, resource_id) WHERE status = Pending, o mesmo recurso que já espera a entrega.
+        // Um único novo na tabela entraria aqui sem aviso: por isso a lista está fixada no teste.
         var rows = await db.Database.ExecuteSqlAsync(
             $@"INSERT INTO catalog.marketplace_notice_inbox (id, channel, seller_id, topic, resource_id, received_at, status, attempts, next_attempt_at, missed_key)
                VALUES ({id}, {channel}, {sellerId}, {topic}, {resourceId}, {now}, 'Pending', 0, {now}, {missedKey})

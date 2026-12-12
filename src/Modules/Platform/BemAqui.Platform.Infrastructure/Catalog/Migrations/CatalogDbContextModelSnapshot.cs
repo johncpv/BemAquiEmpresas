@@ -489,6 +489,10 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("last_recovered");
 
+                    b.Property<Guid?>("RunToken")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_token");
+
                     b.Property<DateTimeOffset?>("RunningUntil")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("running_until");

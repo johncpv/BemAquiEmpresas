@@ -39,6 +39,9 @@ internal static partial class MarketplacesRules
     /// <summary>A única peça do módulo que lê segredo (MKT-00b1 CA 7, A-3): o serviço de tokens.</summary>
     public const string TokenStoreFile = "BemAqui.Marketplaces.Application/ChannelTokenStore.cs";
 
+    /// <summary>A conferência dos avisos perdidos por aplicativo (MKT-01b2): chama o conector fora da fila de contas, porque não é de conta nenhuma.</summary>
+    public const string AppMissedNoticesFile = "BemAqui.Marketplaces.Application/Notices/AppMissedNotices.cs";
+
     private static readonly string[] SecretReaders = ["ISecretProtector", "IMarketplaceAppCredentials", "SecretKind.MarketplaceToken", "SecretKind.MarketplaceRefreshToken", "SecretKind.MarketplaceAppCredentials"];
 
     /// <summary>Segredo lido fora do serviço de tokens: <c>ISecretProtector</c>, o segredo do aplicativo ou o tipo de segredo do token em outro arquivo do módulo.</summary>
@@ -144,8 +147,9 @@ internal static partial class MarketplacesRules
             return false;
         }
 
-        // AppMissedNotices.cs (MKT-01b2): a conferência dos avisos perdidos é do aplicativo, não de conta, e por isso não passa pela fila de contas.
-        return path.Contains("/Connectors/", StringComparison.Ordinal) || name is "SyncRunner.cs" or "QueueContracts.cs" or "MarketplacesInfrastructure.cs" or "AppMissedNotices.cs"
+        // AppMissedNoticesFile (MKT-01b2): pelo caminho completo, como o TokenStoreFile; outro arquivo com o mesmo nome não ganha a exceção.
+        return path.Contains("/Connectors/", StringComparison.Ordinal) || name is "SyncRunner.cs" or "QueueContracts.cs" or "MarketplacesInfrastructure.cs"
+            || path.EndsWith(AppMissedNoticesFile, StringComparison.Ordinal)
             || name.EndsWith("Executor.cs", StringComparison.Ordinal) || name.Contains("Authorization", StringComparison.Ordinal) || path.Contains("/Authorization/", StringComparison.Ordinal);
     }
 

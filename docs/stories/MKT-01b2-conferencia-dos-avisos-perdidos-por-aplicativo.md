@@ -72,9 +72,14 @@ Como **dono de uma empresa que vende no canal**, quero **que os avisos que o can
 | 2 | Idempotência | Impressão digital (`missed_key`) com único parcial; recurso já trazido depois do envio do aviso perdido (`received_at >= sent`) não entra; o mesmo recurso esperando a entrega junta. Sem envio, vale a janela do canal. |
 | 3 | Vendedor desconhecido | Descartado na entrega com `unknown_seller`; a linha recuperada fica os dias de retenção (não a hora da linha forjada), para não voltar a cada conferência. |
 | 4 | Estado da conferência | Tabela própria no catálogo, uma linha por canal, com reserva (comparar e trocar), marca, tentativa, posição e o código do último erro. |
-| 5 | Cota | Uma chamada da cota do aplicativo por página; esgotada na primeira página, conta como falha; depois, fecha com a posição guardada. |
+| 5 | Cota | Uma chamada da cota do aplicativo por página e uma pelo acesso do dono; esgotada antes da primeira página, conta como falha; depois, fecha com a posição guardada. |
+| 6 | Revisão do PR #448 (M1) | "Já recebido" só conta linha da rota pendente ou entregue: linha descartada (tentativas, empresa inativa) não pediu reconsulta e não segura a recuperação. |
+| 7 | Revisão do PR #448 (B1) | A reserva leva um token (`run_token`); fechar e registrar falha exigem o token. A conferência para na metade da reserva e guarda a posição. |
+| 8 | Revisão do PR #448 (B2) | 429 com escopo do aplicativo pausa o aplicativo pelo tempo pedido, dentro do piso e do teto da fila; credencial do aplicativo recusada ou ausente levanta o alerta de plataforma `marketplace_app`. |
+| 9 | Revisão do PR #448 (B4, B5, B6) | Ao parar no meio, a posição guardada é a da última página lida (relê uma página; a impressão digital absorve). A linha recuperada fica o maior entre os dias de retenção e 2 dias. Os únicos parciais da caixa estão fixados num teste. |
 
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 12/12/2026 | 1.0 | História escrita a partir do backlog e implementada. | Claude |
+| 12/12/2026 | 1.1 | Revisão do PR #448: M1 e B1 a B6 (decisões 6 a 9). | Claude |

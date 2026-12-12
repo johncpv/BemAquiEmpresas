@@ -114,14 +114,17 @@ public interface IMarketplaceDirectory
     /// </summary>
     Task<MissedNoticeRunClaim?> ClaimMissedNoticeRunAsync(string channel, TimeSpan interval, TimeSpan lease, DateTimeOffset now, CancellationToken cancellationToken = default);
 
-    /// <summary>Fecha a conferência: a marca anda para <paramref name="startedAt"/>, a posição fica em <paramref name="cursor"/> (nulo: a próxima recomeça do início) e a reserva sai.</summary>
-    Task FinishMissedNoticeRunAsync(string channel, string? cursor, int recovered, DateTimeOffset startedAt, DateTimeOffset now, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Fecha a conferência: a marca anda para <paramref name="startedAt"/>, a posição fica em <paramref name="cursor"/> (nulo: a próxima recomeça do início) e a
+    /// reserva sai. Só vale com o <paramref name="token"/> da própria reserva: reserva vencida e pega por outro trabalhador não é fechada por quem a perdeu (falso).
+    /// </summary>
+    Task<bool> FinishMissedNoticeRunAsync(string channel, Guid token, string? cursor, int recovered, DateTimeOffset startedAt, DateTimeOffset now, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Registra a falha da conferência (código de lista fixa): conta como tentativa para o intervalo e a reserva sai. A posição não muda, salvo com
-    /// <paramref name="resetCursor"/> (posição recusada pelo conector): a próxima recomeça do início da lista.
+    /// <paramref name="resetCursor"/> (posição recusada pelo conector): a próxima recomeça do início da lista. Só vale com o <paramref name="token"/> da reserva.
     /// </summary>
-    Task FailMissedNoticeRunAsync(string channel, string errorCode, bool resetCursor, DateTimeOffset now, CancellationToken cancellationToken = default);
+    Task<bool> FailMissedNoticeRunAsync(string channel, Guid token, string errorCode, bool resetCursor, DateTimeOffset now, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Leva um aviso recuperado da lista de perdidos à caixa de entrada (MKT-01b2), com os mesmos quatro campos da rota e a impressão digital
@@ -133,8 +136,8 @@ public interface IMarketplaceDirectory
         string channel, string sellerId, string topic, string resourceId, string missedKey, DateTimeOffset since, DateTimeOffset now, CancellationToken cancellationToken = default);
 }
 
-/// <summary>A conferência reservada (MKT-01b2): onde continuar na lista de perdidos do aplicativo.</summary>
-public sealed record MissedNoticeRunClaim(string? Cursor);
+/// <summary>A conferência reservada (MKT-01b2): onde continuar na lista de perdidos do aplicativo e o token da reserva, exigido para fechá-la.</summary>
+public sealed record MissedNoticeRunClaim(string? Cursor, Guid Token);
 
 /// <summary>O que aconteceu com um aviso recuperado da lista de perdidos (MKT-01b2).</summary>
 public enum MissedNoticeOutcome
@@ -145,6 +148,6 @@ public enum MissedNoticeOutcome
     /// <summary>O mesmo aviso já tinha sido levado por outra conferência (mesma impressão digital), ou o mesmo recurso já esperava a entrega.</summary>
     Duplicate,
 
-    /// <summary>A rota (ou outra conferência) já trouxe o mesmo recurso depois do envio deste aviso: a reconsulta já foi pedida.</summary>
+    /// <summary>A rota (ou outra conferência) já trouxe o mesmo recurso depois do envio deste aviso, e ele foi ou será entregue: a reconsulta já foi pedida.</summary>
     AlreadyReceived,
 }

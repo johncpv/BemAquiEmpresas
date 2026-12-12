@@ -293,14 +293,25 @@ public sealed partial class MarketplaceNoticeDelivery(
     /// </summary>
     public static readonly TimeSpan UnknownSellerRetention = TimeSpan.FromHours(1);
 
+    /// <summary>
+    /// Piso da retenção da linha recuperada pela conferência dos perdidos (MKT-01b2, revisão do PR #448, B5): a permanência do aviso na lista do canal (2 dias).
+    /// Vale o maior entre este piso e os dias de retenção configurados.
+    /// </summary>
+    public static readonly TimeSpan MissedRetentionFloor = TimeSpan.FromDays(2);
+
     /// <summary>Expurgo (CA 19, de hora em hora): apaga as linhas entregues ou descartadas há mais que o prazo configurado, e as de vendedor desconhecido há mais de 1 hora. As pendentes nunca saem por aqui.</summary>
     public async Task<int> PurgeAsync(CancellationToken cancellationToken = default)
     {
         var limit = clock.GetUtcNow() - TimeSpan.FromDays(Math.Max(1, options.Value.Notices.RetentionDays));
         var unknownSellerLimit = clock.GetUtcNow() - UnknownSellerRetention;
+        // Recuperada pela conferência (revisão do PR #448, B5): nunca sai antes de a lista do canal soltar o aviso, para a impressão digital segurar a repetição.
+        var missedLimit = clock.GetUtcNow() - (TimeSpan.FromDays(Math.Max(1, options.Value.Notices.RetentionDays)) > MissedRetentionFloor
+            ? TimeSpan.FromDays(Math.Max(1, options.Value.Notices.RetentionDays)) : MissedRetentionFloor);
         return await db.MarketplaceNoticeInbox
             .Where(e => e.Status != MarketplaceNoticeStatus.Pending && e.ProcessedAt != null
-                && (e.ProcessedAt < limit || (e.Status == MarketplaceNoticeStatus.Discarded && e.Reason == NoticeDiscardReasons.UnknownSeller && e.MissedKey == null && e.ProcessedAt < unknownSellerLimit)))
+                && (e.MissedKey == null
+                    ? e.ProcessedAt < limit || (e.Status == MarketplaceNoticeStatus.Discarded && e.Reason == NoticeDiscardReasons.UnknownSeller && e.ProcessedAt < unknownSellerLimit)
+                    : e.ProcessedAt < missedLimit))
             .ExecuteDeleteAsync(cancellationToken);
     }
 

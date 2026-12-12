@@ -242,13 +242,29 @@ public class AppMissedNoticesTests(TenancyFixture tenancy) : IClassFixture<Tenan
         }
 
         await DeliverAsync();
-        Fake.Missed["items"] = [Missed("items", "/items/" + early, seller, ago: TimeSpan.FromMinutes(30)), Missed("items", "/items/" + late, seller, ago: TimeSpan.FromMinutes(30))];
+
+        // Revisão do PR #448, M1: linha da rota descartada (tentativas esgotadas) depois do envio não pediu reconsulta nenhuma e não segura a recuperação.
+        var dropped = Listing();
+        await using (var scope = _h.Factory.Services.CreateAsyncScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<IMarketplaceDirectory>().EnqueueNoticeAsync(Channel, seller, ChannelNoticeTopics.Listing, dropped, DateTimeOffset.UtcNow.AddMinutes(-5)))
+                .Should().BeTrue();
+        }
+
+        await _h.WithCatalogAsync(db => db.MarketplaceNoticeInbox.Where(e => e.Channel == Channel && e.ResourceId == dropped).ExecuteUpdateAsync(u => u
+            .SetProperty(e => e.Status, MarketplaceNoticeStatus.Discarded).SetProperty(e => e.Reason, NoticeDiscardReasons.MaxAttempts).SetProperty(e => e.ProcessedAt, DateTimeOffset.UtcNow)));
+        Fake.Missed["items"] =
+        [
+            Missed("items", "/items/" + early, seller, ago: TimeSpan.FromMinutes(30)),
+            Missed("items", "/items/" + late, seller, ago: TimeSpan.FromMinutes(30)),
+            Missed("items", "/items/" + dropped, seller, ago: TimeSpan.FromMinutes(30)),
+        ];
 
         var run = await ConferAsync();
 
         run.AlreadyReceived.Should().Be(1, "a rota trouxe o anúncio depois do envio do aviso perdido: a reconsulta já foi pedida");
-        run.Queued.Should().Be(1, "a rota trouxe o outro antes do envio: o aviso perdido é novidade");
-        (await InboxAsync(seller)).Where(e => e.MissedKey != null).Should().ContainSingle().Which.ResourceId.Should().Be(early);
+        run.Queued.Should().Be(2, "a rota trouxe um antes do envio, e o outro foi descartado: os dois avisos perdidos são novidade");
+        (await InboxAsync(seller)).Where(e => e.MissedKey != null).Select(e => e.ResourceId).Should().BeEquivalentTo([early, dropped]);
     }
 
     // ---- CA 6: módulo desligado e conta pausada deixam o aviso "Ignorado".
@@ -358,8 +374,22 @@ public class AppMissedNoticesTests(TenancyFixture tenancy) : IClassFixture<Tenan
         }));
         claims.Count(c => c is not null).Should().Be(1);
 
-        // Reserva vencida (o trabalhador morreu): outro pode conferir.
-        (await directory.ClaimMissedNoticeRunAsync(Channel, interval, AppMissedNoticesConference.Lease, now + AppMissedNoticesConference.Lease + TimeSpan.FromSeconds(1))).Should().NotBeNull();
+        var first = claims.Single(c => c is not null)!;
+
+        // Reserva vencida (o trabalhador morreu): outro pode conferir, e quem perdeu a reserva não fecha a conferência do outro (revisão do PR #448, B1).
+        var later = now + AppMissedNoticesConference.Lease + TimeSpan.FromSeconds(1);
+        var second = await directory.ClaimMissedNoticeRunAsync(Channel, interval, AppMissedNoticesConference.Lease, later);
+        second.Should().NotBeNull();
+        (await directory.FinishMissedNoticeRunAsync(Channel, first.Token, null, 0, now, later)).Should().BeFalse();
+        (await directory.FailMissedNoticeRunAsync(Channel, first.Token, "error", true, later)).Should().BeFalse();
+        (await RunRowAsync()).RunToken.Should().Be(second!.Token);
+        (await directory.FinishMissedNoticeRunAsync(Channel, second.Token, null, 0, later, later)).Should().BeTrue();
+        (await RunRowAsync()).RunToken.Should().BeNull();
+
+        // Revisão do PR #448, B6: o INSERT ... ON CONFLICT DO NOTHING da conferência vale para estes únicos da caixa, e só para eles.
+        var unique = await _h.WithCatalogAsync(db => db.Database.SqlQuery<string>($@"SELECT indexname AS ""Value"" FROM pg_indexes
+            WHERE schemaname = {"catalog"} AND tablename = {"marketplace_notice_inbox"} AND indexdef LIKE {"CREATE UNIQUE%"}").ToListAsync());
+        unique.Should().BeEquivalentTo(["pk_marketplace_notice_inbox", MarketplaceNoticeInboxEntry.PendingIndex, MarketplaceNoticeInboxEntry.MissedIndex]);
         MarketplaceNoticeDelivery.MissedExternalIdPrefix.Should().Be(NoticeSyncKinds.MissedExternalIdPrefix, "a Saúde da empresa conta o recuperado pelo mesmo prefixo");
     }
 }
