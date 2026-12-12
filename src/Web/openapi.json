@@ -138466,6 +138466,12 @@
               "null",
               "string"
             ]
+          },
+          "rejectCode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

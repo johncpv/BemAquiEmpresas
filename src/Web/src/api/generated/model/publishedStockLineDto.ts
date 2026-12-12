@@ -58,4 +58,6 @@ export interface PublishedStockLineDto {
   fixedTo?: number | null;
   /** @nullable */
   heldCause?: string | null;
+  /** @nullable */
+  rejectCode?: string | null;
 }
