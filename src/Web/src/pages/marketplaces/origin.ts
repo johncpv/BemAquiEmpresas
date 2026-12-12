@@ -7,11 +7,14 @@ export const STOCK_ORIGIN = {
     `Alguns anúncios do ${channel} guardam o estoque num depósito (origem) e não no anúncio. Com duas origens, por exemplo 55501 (São Paulo) e 55502 (Campinas), o sistema só envia o estoque depois de você dizer qual delas recebe: com 55501, o saldo do sistema vai para São Paulo e Campinas fica como está.`,
   empty: 'Nenhuma origem escolhida. Com mais de uma origem no canal, o estoque desses anúncios não é enviado até você escolher.',
   save: 'Salvar origem',
-  saved: 'Origem salva: os anúncios recusados por falta dela voltam para a fila',
+  saved: 'Origem salva: a conferência da conta reenvia os anúncios recusados por falta dela',
   cleared: 'Origem retirada',
   chooseOrigin: 'Escolher a origem do estoque',
   openListing: (channel: string) => `Abrir o anúncio no ${channel}`,
 } as const
+
+/** Código neutro da recusa de estoque por falta da origem (o mesmo do servidor): só ele mostra a faixa "Escolher a origem do estoque" no anúncio. */
+export const ORIGIN_REQUIRED_CODE = 'stock_origin_required'
 
 /** Origem digitada: vazio (tira a escolha) ou só dígitos, até 20. A forma final é conferida pelo servidor. */
 export function originError(text: string): string | null {

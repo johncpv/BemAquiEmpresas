@@ -38,8 +38,9 @@ public static class MercadoLivreWrites
     public const string ListingUnderReviewCode = "listing_under_review";
     public const string NotAccountListingCode = "not_account_listing";
     public const string StockRefusedCode = "stock_refused";
-    public const string StockOriginRequiredCode = "stock_origin_required";
-    public const string StockOriginNotFoundCode = "stock_origin_not_found";
+    public const string StockOriginRequiredCode = ConnectorStockCodes.OriginRequired;
+    public const string StockOriginNotFoundCode = ConnectorStockCodes.OriginNotFound;
+    public const string StockPathChangedCode = "stock_by_origin_changed";
     public const string StockOriginUnknownCode = "stock_origin_unknown";
     public const string PriceAutomationCode = "price_automation_active";
     public const string ChannelPromotionCode = "channel_promotion_active";
@@ -59,6 +60,7 @@ public static class MercadoLivreWrites
         [StockOriginRequiredCode] = "Escolha a origem do estoque no Mercado Livre.",
         [StockOriginNotFoundCode] = "A origem do estoque escolhida na conta não está neste anúncio. Confira a origem nos parâmetros da conta.",
         [StockOriginUnknownCode] = "O Mercado Livre não informou onde fica o estoque deste anúncio. Importe os anúncios de novo.",
+        [StockPathChangedCode] = "O anúncio passou a ter estoque por origem no Mercado Livre: o envio volta depois da próxima importação dos anúncios.",
         [PriceAutomationCode] = "O Mercado Livre controla o preço deste anúncio. Desligue a automatização de preço lá para o sistema voltar a atualizar.",
         [ChannelPromotionCode] = "O anúncio está numa promoção do Mercado Livre: o preço só muda por aqui quando a promoção terminar.",
         [PriceOutOfRangeCode] = "O Mercado Livre não aceita este preço para a categoria do anúncio. Confira a faixa de preço da categoria lá.",
@@ -81,7 +83,6 @@ public static class MercadoLivreWrites
         ("price.range", PriceOutOfRangeCode),
         ("price.min", PriceOutOfRangeCode),
         ("price.max", PriceOutOfRangeCode),
-        ("price.invalid", PriceOutOfRangeCode),
         ("status", PriceListingNotEditableCode),
         ("closed", PriceListingNotEditableCode),
         ("under_review", PriceListingNotEditableCode),
@@ -201,17 +202,19 @@ public static class MercadoLivreWrites
         }
     }
 
-    /// <summary>O User Product do anúncio ou da variação lido no anúncio relido (<c>GET /items/{id}</c>), pelos dados próprios do conector.</summary>
+    /// <summary>
+    /// O User Product do anúncio ou da variação lido no anúncio relido (<c>GET /items/{id}</c>), pelos dados próprios do conector. Com variação, só o da variação
+    /// (revisão M2): o do anúncio gravaria o estoque de outra variação.
+    /// </summary>
     public static string? UserProductOf(ListingData listing, string? variationId)
     {
         ArgumentNullException.ThrowIfNull(listing);
-        if (variationId is not null && listing.Variations.FirstOrDefault(v => v.ExternalId == variationId) is { } variation
-            && ReadStored(variation.ConnectorData).UserProduct is { } fromVariation)
+        if (variationId is null)
         {
-            return fromVariation;
+            return ReadStored(listing.ConnectorData).UserProduct;
         }
 
-        return ReadStored(listing.ConnectorData).UserProduct;
+        return listing.Variations.FirstOrDefault(v => v.ExternalId == variationId) is { } variation ? ReadStored(variation.ConnectorData).UserProduct : null;
     }
 
     // ---- estoque por origem (/user-products/{id}/stock, F10 a F12; a confirmar)
@@ -224,8 +227,8 @@ public static class MercadoLivreWrites
     /// <summary>Cabeçalho da versão do estoque: lido no GET e obrigatório na escrita (400 sem ele, 409 se defasado).</summary>
     public const string VersionHeader = "x-version";
 
-    /// <summary>Uma localização: tipo e, para o depósito do vendedor, o id da origem (<c>store_id</c>).</summary>
-    public sealed record Location(string Type, string? StoreId);
+    /// <summary>Uma localização: tipo, o id da origem no depósito do vendedor (<c>store_id</c>) e a quantidade dela (nula fora da forma).</summary>
+    public sealed record Location(string Type, string? StoreId, int? Quantity = null);
 
     /// <summary>O estoque do User Product: o dono (se informado) e as localizações conhecidas.</summary>
     public sealed record OriginStock(string? Owner, IReadOnlyList<Location> Locations);
@@ -282,7 +285,7 @@ public static class MercadoLivreWrites
                     store = id;
                 }
 
-                locations.Add(new Location(kind, store));
+                locations.Add(new Location(kind, store, QuantityOf(item)));
             }
 
             return new OriginStock(owner, locations);
@@ -355,6 +358,10 @@ public static class MercadoLivreWrites
             return null;
         }
     }
+
+    /// <summary>A quantidade da localização: inteiro de 0 a 99.999.999; qualquer outro caso é nulo (a base trata como "não sabe").</summary>
+    private static int? QuantityOf(JsonElement item) =>
+        item.TryGetProperty("quantity", out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var n) && n is >= 0 and <= 99_999_999 ? n : null;
 
     private static string? DigitsOf(JsonElement value) => value.ValueKind switch
     {

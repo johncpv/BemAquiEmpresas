@@ -149,54 +149,16 @@ public sealed class ChannelAccountService(
 
         db.Entry(account).Property(a => a.Version).OriginalValue = input.Version;
         await db.SaveChangesAsync(cancellationToken);
-        if (!string.IsNullOrEmpty(value) && value != before)
+        if (!string.IsNullOrEmpty(value) && value != before && account.PublishStockEnabled)
         {
-            await ResendOriginRefusalsAsync(account, cancellationToken);
+            // Propositivo (CA 5; revisões M3 e M4): a recusa por falta da origem vale só enquanto a origem não muda (StockRejection), então a conferência da conta,
+            // pela fila e dentro do orçamento, reenvia esses anúncios. Nada é gravado neles agora. Com "Enviar estoque" desligada, a conferência que vem ao ligar a
+            // chave (CA 14) faz o mesmo.
+            await queue.EnqueueAsync(new Queue.SyncEnqueueRequest(account.Id, Stock.StockSyncKinds.Sweep, Stock.StockSyncKinds.SweepKey, SyncRequestOrigin.System,
+                new Dictionary<string, string> { [Stock.StockSyncKinds.CauseKey] = StockCauses.Sweep }), cancellationToken);
         }
 
         return await ToDetailAsync(account, cancellationToken);
-    }
-
-    /// <summary>Teto de anúncios reenviados de uma vez quando a origem muda (os demais seguem pela conferência ou por "Reenviar estoque").</summary>
-    public const int OriginResendMax = 500;
-
-    /// <summary>
-    /// Propositivo (CA 5): escolhida a origem, o estoque dos anúncios com estoque por origem que o canal recusou volta para a fila, como o "Reenviar estoque" de cada
-    /// um (só com "Enviar estoque" ligada na conta e no vínculo; retido continua retido). Sem isso a recusa só sairia quando o anúncio mudasse no canal.
-    /// </summary>
-    private async Task ResendOriginRefusalsAsync(ChannelAccount account, CancellationToken cancellationToken)
-    {
-        if (!account.PublishStockEnabled)
-        {
-            return;
-        }
-
-        var marker = "{\"" + ListingConnectorDataKeys.StockByOrigin + "\":true}";
-        var states = await (
-            from state in db.PublishedStates
-            join link in db.ListingLinks on state.LinkId equals link.Id
-            join listing in db.Listings on link.ListingId equals listing.Id
-            where link.AccountId == account.Id && link.Status == ListingLinkStatus.Confirmed && link.PublishStock && listing.AccountId == account.Id
-                && state.StockStatus == PublishedStockStatus.RejectedByChannel && listing.ConnectorData != null && EF.Functions.JsonContains(listing.ConnectorData, marker)
-            select state).Take(OriginResendMax).ToListAsync(cancellationToken);
-        if (states.Count == 0)
-        {
-            return;
-        }
-
-        var now = clock.GetUtcNow();
-        foreach (var state in states)
-        {
-            state.Resend();
-            db.StockSendLogs.Add(StockSendLog.Of(account.Id, state.LinkId, now, StockSendOutcomes.Resent, StockCauses.Manual, state.StockPublished, state.StockTarget, currentUser.UserId));
-        }
-
-        await db.SaveChangesAsync(cancellationToken);
-        foreach (var state in states)
-        {
-            await queue.EnqueueAsync(new Queue.SyncEnqueueRequest(account.Id, Stock.StockSyncKinds.Publish, Stock.StockSyncKinds.KeyOf(state.LinkId), SyncRequestOrigin.Manual,
-                new Dictionary<string, string> { [Stock.StockSyncKinds.CauseKey] = StockCauses.Manual, [Stock.StockSyncKinds.VerifyKey] = "1" }), cancellationToken);
-        }
     }
 
     /// <summary>"Pausar" (CA 16): pausa de pessoa. A auditoria guarda quem e quando; o outbox recebe <see cref="ChannelAccountStatusChanged"/> só com ids.</summary>

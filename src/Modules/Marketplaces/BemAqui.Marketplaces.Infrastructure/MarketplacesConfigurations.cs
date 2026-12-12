@@ -236,6 +236,7 @@ internal sealed class PublishedStateConfiguration : IEntityTypeConfiguration<Pub
         b.Property(e => e.StockHeldCause).HasMaxLength(StockCauses.Max);
         b.Property(e => e.StockMessage).HasMaxLength(PublishedState.MessageMax);
         b.Property(e => e.StockRejectedHash).HasMaxLength(128);
+        b.Property(e => e.StockRejectCode).HasMaxLength(ChannelValues.ErrorCodeMax);
         b.Property(e => e.StockFixedFrom).HasPrecision(18, 4);
         b.Property(e => e.StockFixedTo).HasPrecision(18, 4);
         b.Property(e => e.StockApprovedTarget).HasPrecision(18, 4);

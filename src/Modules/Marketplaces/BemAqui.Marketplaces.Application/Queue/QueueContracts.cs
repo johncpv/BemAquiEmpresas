@@ -40,6 +40,9 @@ public sealed record SyncExecution(ConnectorError? Error)
 
     public static SyncExecution Fail(ConnectorError error) => new(error ?? throw new ArgumentNullException(nameof(error)));
 
+    /// <summary>Falhou sem usar <paramref name="unused"/> das chamadas declaradas: a fila devolve ao orçamento também na falha (MKT-01d, revisão B3).</summary>
+    public static SyncExecution Fail(ConnectorError error, int unused) => Fail(error) with { CallsUnused = Math.Max(0, unused) };
+
     /// <summary>
     /// Chamadas do custo declarado (<see cref="ISyncExecutor.CallCost"/>) que a execução <b>não</b> fez: a fila devolve ao orçamento da conta (revisão M3 da MKT-00g2).
     /// A execução que decide "sem chamada" (em dia, retido, esperando pedidos) não gasta a janela de quem precisa chamar.

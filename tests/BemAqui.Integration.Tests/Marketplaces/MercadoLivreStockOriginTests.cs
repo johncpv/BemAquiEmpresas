@@ -26,7 +26,7 @@ public sealed class MercadoLivreStockOriginState
 
 /// <summary>
 /// MKT-01d com o banco real: o parâmetro "Origem do estoque" da conta (CA 5 e 14). Aparece só com anúncio de estoque por origem; a forma é conferida pelo conector;
-/// vazio tira; versão velha é 409; canal desligado é só leitura; escolher a origem devolve à fila o estoque recusado desses anúncios (e só deles).
+/// vazio tira; versão velha é 409; canal desligado é só leitura; escolher a origem pede a conferência da conta e solta só a recusa por falta da origem.
 /// </summary>
 public class MercadoLivreStockOriginTests(TenancyFixture tenancy) : IClassFixture<TenancyFixture>
 {
@@ -100,8 +100,11 @@ public class MercadoLivreStockOriginTests(TenancyFixture tenancy) : IClassFixtur
         });
     }
 
-    /// <summary>Anúncio vinculado com o estoque recusado pelo canal; <paramref name="byOrigin"/> marca o estoque por origem (como a importação grava).</summary>
-    private Task<Guid> RejectedLinkAsync(Tenant tenant, Guid accountId, bool byOrigin) => WithDbAsync(tenant, async db =>
+    /// <summary>
+    /// Anúncio vinculado com o estoque recusado pelo canal com <paramref name="code"/> (falta da origem, por padrão); <paramref name="byOrigin"/> marca o estoque por
+    /// origem (como a importação grava).
+    /// </summary>
+    private Task<Guid> RejectedLinkAsync(Tenant tenant, Guid accountId, bool byOrigin, string code = MercadoLivreWrites.StockOriginRequiredCode) => WithDbAsync(tenant, async db =>
     {
         var now = DateTimeOffset.UtcNow;
         var external = FakeMercadoLivre.NewListingId();
@@ -112,7 +115,7 @@ public class MercadoLivreStockOriginTests(TenancyFixture tenancy) : IClassFixtur
         var link = ListingLink.Confirm(accountId, listing.Id, null, Guid.NewGuid(), 1, ListingLinkSource.Manual, Guid.NewGuid(), now);
         db.ListingLinks.Add(link);
         var state = PublishedState.For(link.Id);
-        state.Reject(MercadoLivreWrites.Messages[MercadoLivreWrites.StockOriginRequiredCode], "h" + external);
+        state.Reject(MercadoLivreWrites.Messages[code], StockRejection.Hash("h" + external, code, null), code);
         db.PublishedStates.Add(state);
         await db.SaveChangesAsync();
         return link.Id;
@@ -160,19 +163,35 @@ public class MercadoLivreStockOriginTests(TenancyFixture tenancy) : IClassFixtur
     }
 
     [Fact]
-    public async Task Escolher_a_origem_devolve_a_fila_so_o_estoque_recusado_dos_anuncios_de_estoque_por_origem()
+    public async Task Escolher_a_origem_pede_a_conferencia_e_solta_so_a_recusa_por_falta_da_origem()
     {
         var account = await AccountAsync(A, publishStock: true);
-        var byOrigin = await RejectedLinkAsync(A, account, byOrigin: true);
-        var common = await RejectedLinkAsync(A, account, byOrigin: false);
-        var version = (await WithDbAsync(A, db => db.ChannelAccounts.AsNoTracking().SingleAsync(a => a.Id == account))).Version;
+        var missing = await RejectedLinkAsync(A, account, byOrigin: true);
+        var refused = await RejectedLinkAsync(A, account, byOrigin: true, MercadoLivreWrites.StockRefusedCode);
+        var off = await AccountAsync(A);
+        await RejectedLinkAsync(A, off, byOrigin: true);
 
-        (await WithServiceAsync(A, s => s.UpdateStockOriginAsync(account, new ChannelAccountStockOriginInput("55501", version)))).IsSuccess.Should().BeTrue();
+        foreach (var id in new[] { account, off })
+        {
+            var version = (await WithDbAsync(A, db => db.ChannelAccounts.AsNoTracking().SingleAsync(a => a.Id == id))).Version;
+            (await WithServiceAsync(A, s => s.UpdateStockOriginAsync(id, new ChannelAccountStockOriginInput("55501", version)))).IsSuccess.Should().BeTrue();
+        }
 
-        var states = await WithDbAsync(A, db => db.PublishedStates.AsNoTracking().Where(s => s.LinkId == byOrigin || s.LinkId == common).ToListAsync());
-        states.Single(s => s.LinkId == byOrigin).StockStatus.Should().NotBe(PublishedStockStatus.RejectedByChannel);
-        states.Single(s => s.LinkId == common).StockStatus.Should().Be(PublishedStockStatus.RejectedByChannel, "recusa de outro motivo não é reenviada");
-        var queued = await WithDbAsync(A, db => db.SyncRequests.AsNoTracking().Where(r => r.AccountId == account && r.Kind == StockSyncKinds.Publish).Select(r => r.Key).ToListAsync());
-        queued.Should().Equal(StockSyncKinds.KeyOf(byOrigin));
+        // Revisão M4: nada é gravado nos anúncios na hora; a conferência da conta (pela fila) reenvia. Com "Enviar estoque" desligada, nada vai para a fila (B2).
+        var requests = await WithDbAsync(A, db => db.SyncRequests.AsNoTracking().Where(r => r.AccountId == account || r.AccountId == off).ToListAsync());
+        requests.Should().Contain(r => r.AccountId == account && r.Kind == StockSyncKinds.Sweep);
+        requests.Should().NotContain(r => r.AccountId == off || r.Kind == StockSyncKinds.Publish);
+
+        // Revisão B1: a recusa por falta da origem deixa de valer com a origem nova; a recusa por outro motivo continua até o anúncio mudar.
+        var settings = (await WithDbAsync(A, db => db.ChannelAccounts.AsNoTracking().SingleAsync(a => a.Id == account))).ConnectorSettings;
+        var rows = await WithDbAsync(A, db => (
+            from state in db.PublishedStates.AsNoTracking()
+            join link in db.ListingLinks on state.LinkId equals link.Id
+            join listing in db.Listings on link.ListingId equals listing.Id
+            where state.LinkId == missing || state.LinkId == refused
+            select new { state, listing.RawHash }).ToListAsync());
+        rows.Should().OnlyContain(r => r.state.StockStatus == PublishedStockStatus.RejectedByChannel);
+        StockRejection.Holds(rows.Single(r => r.state.LinkId == missing).state, rows.Single(r => r.state.LinkId == missing).RawHash, settings).Should().BeFalse();
+        StockRejection.Holds(rows.Single(r => r.state.LinkId == refused).state, rows.Single(r => r.state.LinkId == refused).RawHash, settings).Should().BeTrue();
     }
 }

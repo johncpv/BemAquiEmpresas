@@ -145,11 +145,11 @@ public sealed class PublishPriceExecutor(IMarketplacesDb db, PublishedStateStore
                 case ConnectorError.ConflictError:
                     // Revisão M5: conflito do canal é passageiro (outra escrita no anúncio ao mesmo tempo): a fila tenta de novo.
                     await store.SaveAsync(cancellationToken);
-                    return SyncExecution.Fail(ConnectorError.Transient());
+                    return SyncExecution.Fail(ConnectorError.Transient(), CallCost(context.Connector) - write.Meter.Made);
                 default:
                     // Passageira, limite, acesso: a fila decide a espera e a nova tentativa; esgotada, OnDeadLetteredAsync marca "Erro".
                     await store.SaveAsync(cancellationToken);
-                    return SyncExecution.Fail(error);
+                    return SyncExecution.Fail(error, CallCost(context.Connector) - write.Meter.Made);
             }
 
             await SaveAsync(account, state, before, wasHeld, cancellationToken);

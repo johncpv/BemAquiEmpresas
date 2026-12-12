@@ -22836,6 +22836,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("stock_published_at");
 
+                    b.Property<string>("StockRejectCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("stock_reject_code");
+
                     b.Property<string>("StockRejectedHash")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)")

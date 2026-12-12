@@ -154,7 +154,7 @@ public class MercadoLivreStockPriceConnectorTests
     }
 
     [Fact]
-    public async Task Troca_de_tipo_o_canal_recusa_o_caminho_comum_o_conector_rele_o_anuncio_e_grava_por_origem()
+    public async Task Troca_de_tipo_o_canal_recusa_o_caminho_comum_o_conector_rele_o_anuncio_e_nao_grava_sem_a_base_comparar_a_origem()
     {
         var reread = FakeMercadoLivre.Item(Listing, Seller);
         reread["tags"] = new JsonArray("warehouse_management");
@@ -170,10 +170,10 @@ public class MercadoLivreStockPriceConnectorTests
 
         var result = await Connector(handler).SetStockAsync(Call(), target, 6);
 
-        result.IsSuccess.Should().BeTrue();
-        handler.Requests.Select(r => r.Method.Method).Should().Equal("PUT", "GET", "GET", "PUT");
-        handler.Requests.Last().Uri.Should().EndWith("/user-products/" + UserProduct + "/stock/type/seller_warehouse");
-        target.Meter.Made.Should().Be(MercadoLivreLimits.SetStockCalls, "o teto declarado cobre o pior caminho");
+        // Revisão M1: a base comparou com a soma das origens; nada é gravado até a importação guardar a marca e a base ler a origem antes.
+        Rejected(result.Error).Code.Should().Be(MercadoLivreWrites.StockPathChangedCode);
+        handler.Requests.Select(r => r.Method.Method).Should().Equal("PUT", "GET");
+        target.Meter.Made.Should().Be(2);
     }
 
     // ---- CA 6: Full, encerrado, pausado, em revisão
@@ -249,6 +249,7 @@ public class MercadoLivreStockPriceConnectorTests
     [InlineData("item.price.automatic_pricing_active", MercadoLivreWrites.PriceAutomationCode)]
     [InlineData("item.price.not_modifiable.promotion", MercadoLivreWrites.ChannelPromotionCode)]
     [InlineData("item.price.range.invalid", MercadoLivreWrites.PriceOutOfRangeCode)]
+    [InlineData("item.price.invalid", MercadoLivreWrites.PriceRefusedCode)]
     [InlineData("item.status.closed", MercadoLivreWrites.PriceListingNotEditableCode)]
     [InlineData("codigo.novo", MercadoLivreWrites.PriceRefusedCode)]
     public async Task Recusa_de_preco_vira_Rejected_com_o_codigo_do_motivo_e_a_mensagem_fixa(string cause, string code)
@@ -383,8 +384,18 @@ public class MercadoLivreStockPriceConnectorTests
     [Fact]
     public async Task Corpo_acima_do_teto_e_eco_sem_sentido_nao_derrubam_nada()
     {
-        var big = new Recorder(_ => Ok("{\"price\":1,\"pad\":\"" + new string('x', MercadoLivreLimits.MaxResponseBytes) + "\"}"));
-        Rejected((await Connector(big).SetPriceAsync(Call(), new ChannelWriteTarget(Listing, null), 1m)).Error).Code.Should().Be(ConnectorGuard.InvalidValueCode);
+        // Revisão A1: a escrita aceita (2xx) com o anúncio inteiro acima do teto vale pelo status, sem eco; nunca vira recusa.
+        var pad = new string('x', MercadoLivreLimits.MaxListingResponseBytes);
+        var big = new Recorder(_ => Ok("{\"price\":1,\"available_quantity\":2,\"pad\":\"" + pad + "\"}"));
+        var price = await Connector(big).SetPriceAsync(Call(), new ChannelWriteTarget(Listing, null), 1m);
+        price.IsSuccess.Should().BeTrue();
+        price.Value.Price.Should().BeNull();
+        var stock = await Connector(big).SetStockAsync(Call(), new ChannelWriteTarget(Listing, null), 2);
+        stock.IsSuccess.Should().BeTrue();
+        stock.Value.Quantity.Should().BeNull();
+        var bigRead = new Recorder(_ => Ok("{\"locations\":[],\"pad\":\"" + pad + "\"}", "1"));
+        Rejected((await Connector(bigRead).ReadStockAsync(Call(), new ChannelWriteTarget(Listing, null, OriginData)))!.Error).Code
+            .Should().Be(ConnectorGuard.InvalidValueCode, "só a leitura acima do teto é recusada");
 
         foreach (var echo in new[] { "{\"price\":-5}", "{\"price\":\"10\"}", "{\"price\":1e30}", "[1]", "{}" })
         {
@@ -395,6 +406,58 @@ public class MercadoLivreStockPriceConnectorTests
 
         var fraction = await Connector(new Recorder(_ => Ok("{\"available_quantity\":2.5}"))).SetStockAsync(Call(), new ChannelWriteTarget(Listing, null), 2);
         fraction.Value.Quantity.Should().BeNull("quantidade fracionada não tem sentido");
+    }
+
+    // ---- revisões M1, M2 e M3: leitura da origem antes, User Product da variação, limite próprio da leitura
+
+    [Fact]
+    public async Task Leitura_antes_devolve_a_quantidade_da_origem_escolhida_e_a_gravacao_usa_a_mesma_leitura()
+    {
+        var stock = "{\"user_id\":" + Seller + ",\"locations\":[{\"type\":\"seller_warehouse\",\"store_id\":\"55501\",\"quantity\":0},"
+            + "{\"type\":\"seller_warehouse\",\"store_id\":\"55502\",\"quantity\":30}]}";
+        var handler = new Recorder(r => r.Method == HttpMethod.Get ? Ok(stock, "21") : Ok("{}"));
+        var connector = (IMarketplaceConnector)Connector(handler);
+        var target = new ChannelWriteTarget(Listing, null, OriginData, null, Settings("55501"));
+
+        var read = (await connector.ReadStockAsync(Call(), target))!;
+        read.Value.Quantity.Should().Be(0m, "a quantidade da origem escolhida, não a soma");
+        var write = await connector.SetStockAsync(Call(), target with { Read = read.Value }, 20);
+
+        write.IsSuccess.Should().BeTrue();
+        handler.Requests.Select(r => r.Method.Method).Should().Equal("GET", "PUT");
+        handler.Requests[1].Version.Should().Be("21");
+        handler.Requests[1].Body.Should().Be("{\"locations\":[{\"store_id\":\"55501\",\"quantity\":20}]}");
+        (await connector.ReadStockAsync(Call(), new ChannelWriteTarget(Listing, null, "{\"logistic_type\":\"drop_off\"}"))).Should().BeNull("anúncio comum não lê antes");
+    }
+
+    [Fact]
+    public async Task Variacao_sem_User_Product_rele_o_anuncio_e_sem_ele_na_variacao_recusa_sem_usar_o_do_anuncio()
+    {
+        var reread = FakeMercadoLivre.Item(Listing, Seller);
+        reread["tags"] = new JsonArray("warehouse_management");
+        reread["user_product_id"] = UserProduct;
+        reread["variations"] = new JsonArray(FakeMercadoLivre.Variation(333, "Azul", "M", "SKU-A"));
+        var handler = new Recorder(r => r.Method == HttpMethod.Get && r.RequestUri!.AbsolutePath == "/items/" + Listing
+            ? Ok(reread.ToJsonString())
+            : throw new InvalidOperationException("não lê nem grava o estoque do anúncio"));
+        var target = new ChannelWriteTarget(Listing, "333", OriginData, null);
+
+        var result = await Connector(handler).SetStockAsync(Call(), target, 2);
+
+        Rejected(result.Error).Code.Should().Be(MercadoLivreWrites.StockOriginUnknownCode);
+        handler.Requests.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Limite_da_leitura_do_estoque_por_origem_adia_so_o_pedido()
+    {
+        var handler = new Recorder(_ => FakeMercadoLivre.Json(HttpStatusCode.TooManyRequests, "{}"));
+
+        var read = await ((IMarketplaceConnector)Connector(handler)).ReadStockAsync(Call(), new ChannelWriteTarget(Listing, null, OriginData));
+
+        read!.Error.Should().BeOfType<ConnectorError.RateLimitedError>().Which.Scope.Should().Be(ConnectorScope.Resource);
+        var common = await Connector(handler).SetStockAsync(Call(), new ChannelWriteTarget(Listing, null), 2);
+        common.Error.Should().BeOfType<ConnectorError.RateLimitedError>().Which.Scope.Should().Be(ConnectorScope.App, "o resto do canal segue o escopo do aplicativo");
     }
 
     // ---- parâmetro da conta e importação
@@ -425,7 +488,7 @@ public class MercadoLivreStockPriceConnectorTests
 
         MercadoLivreWrites.ReadStored(data.ConnectorData).Should().Be(new MercadoLivreWrites.Stored("drop_off", true, UserProduct));
         MercadoLivreWrites.UserProductOf(data, "555").Should().Be("MLBU2000000555");
-        MercadoLivreWrites.UserProductOf(data, "556").Should().Be(UserProduct, "variação sem User Product válido usa o do anúncio");
+        MercadoLivreWrites.UserProductOf(data, "556").Should().BeNull("revisão M2: variação sem User Product válido nunca usa o do anúncio");
         data.Variations.Single(v => v.ExternalId == "556").ConnectorData.Should().BeNull();
     }
 
@@ -434,7 +497,8 @@ public class MercadoLivreStockPriceConnectorTests
     {
         var connector = Connector(new Recorder(_ => throw new InvalidOperationException()));
         connector.Capabilities.Should().HaveFlag(ConnectorCapabilities.Variations).And.HaveFlag(ConnectorCapabilities.StockByOrigin);
-        ((IMarketplaceConnector)connector).SetStockCalls.Should().Be(4);
+        ((IMarketplaceConnector)connector).SetStockCalls.Should().Be(3);
+        ((IMarketplaceConnector)connector).StockReadsPerMinutePerApp.Should().Be(90);
         ((IMarketplaceConnector)connector).SetPriceCalls.Should().Be(1);
     }
 

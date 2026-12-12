@@ -129,6 +129,12 @@ public enum ConnectorScope
 {
     Account,
     App,
+
+    /// <summary>
+    /// Limite de um recurso do canal (MKT-01d: a leitura do estoque por origem tem limite próprio por aplicativo). A fila adia só o pedido, sem tentativa, sem pausar a
+    /// conta nem o aplicativo: as outras chamadas seguem.
+    /// </summary>
+    Resource,
 }
 
 /// <summary>Erros neutros do conector (modelo §5.1). <c>safeMessage</c> nunca leva dado do comprador.</summary>
@@ -273,6 +279,31 @@ public sealed record ChannelPriceWrite(decimal? Price);
 public sealed record ChannelWriteTarget(string ListingId, string? VariationId, string? ListingData = null, string? VariationData = null, string? AccountSettings = null)
 {
     public ChannelCallMeter Meter { get; init; } = new();
+
+    /// <summary>A leitura feita antes da gravação (<see cref="IMarketplaceConnector.ReadStockAsync"/>): o conector grava com ela, sem ler de novo.</summary>
+    public ChannelStockRead? Read { get; init; }
+}
+
+/// <summary>
+/// O estoque que a gravação vai substituir, lido no canal antes de gravar (MKT-01d, revisão M1): no anúncio com estoque por origem, a quantidade <b>da origem que
+/// recebe o envio</b>, não a soma do anúncio. Nula: o canal não informou (o núcleo trata como alta). <see cref="State"/> é do conector (o que ele precisa para gravar
+/// sem reler); a base não o lê, não o guarda e não o mostra.
+/// </summary>
+public sealed record ChannelStockRead(decimal? Quantity)
+{
+    public object? State { get; init; }
+}
+
+/// <summary>
+/// Códigos neutros de recusa de estoque que a base trata de forma própria (MKT-01d): a recusa por falta da origem (ou por origem que não está no anúncio) deixa de
+/// valer quando a origem escolhida na conta muda; as outras, só quando o anúncio muda.
+/// </summary>
+public static class ConnectorStockCodes
+{
+    public const string OriginRequired = "stock_origin_required";
+    public const string OriginNotFound = "stock_origin_not_found";
+
+    public static bool IsOriginRefusal(string? code) => code is OriginRequired or OriginNotFound;
 }
 
 /// <summary>Contador de chamadas ao canal de uma escrita (MKT-01d): o conector soma uma a cada requisição que sai.</summary>
@@ -451,6 +482,19 @@ public interface IMarketplaceConnector
 
     /// <summary>Quantas chamadas uma gravação de estoque faz, no máximo (a fila desconta antes e devolve o que não foi usado). Padrão: uma.</summary>
     int SetStockCalls => 1;
+
+    /// <summary>
+    /// Lê o estoque que a gravação vai substituir, no anúncio com estoque por origem (MKT-01d, revisão M1): a quantidade da origem que recebe o envio. Conta as
+    /// chamadas no medidor do alvo e cabe no <see cref="SetStockCalls"/> junto com a gravação. Nulo: o conector não lê antes (a base trata como alta).
+    /// </summary>
+    Task<ConnectorResult<ChannelStockRead>?> ReadStockAsync(ChannelCall call, ChannelWriteTarget target, CancellationToken cancellationToken = default) =>
+        Task.FromResult<ConnectorResult<ChannelStockRead>?>(null);
+
+    /// <summary>
+    /// Limite próprio, por minuto e por aplicativo (todas as empresas), da leitura do estoque por origem (MKT-01d, revisão M3). Zero: sem limite próprio. A fila
+    /// reserva uma leitura antes de chamar <see cref="ReadStockAsync"/>.
+    /// </summary>
+    int StockReadsPerMinutePerApp => 0;
 
     /// <summary>Confere a forma de um parâmetro do conector na conta (<see cref="ConnectorSettingKeys"/>) antes de gravar. Padrão: o canal não tem parâmetro.</summary>
     bool IsValidSetting(string key, string value) => false;

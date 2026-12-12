@@ -146,10 +146,16 @@ public static class MercadoLivreLimits
     // ---- estoque e preço (MKT-01d)
 
     /// <summary>
-    /// Teto de chamadas de uma gravação de estoque (regra do ERP): a escrita comum, a releitura do anúncio quando o canal recusa, a leitura da versão do estoque por
-    /// origem e a escrita dele. A fila desconta antes e devolve o que não foi usado.
+    /// Teto de chamadas de uma gravação de estoque (regra do ERP): no anúncio comum, a escrita e a releitura quando o canal recusa; no estoque por origem, a releitura
+    /// do anúncio importado sem o User Product, a leitura do estoque (com a versão) e a escrita. A fila desconta antes e devolve o que não foi usado.
     /// </summary>
-    public const int SetStockCalls = 4;
+    public const int SetStockCalls = 3;
+
+    /// <summary>
+    /// Leituras de <c>/user-products/{id}/stock</c> por minuto, somadas de todas as empresas (revisão M3): 90 das 100 do canal (F12), com folga. A fila reserva uma
+    /// antes de cada leitura; 429 dessa leitura adia só o pedido (escopo do recurso), sem pausar o aplicativo.
+    /// </summary>
+    public const int StockReadsPerMinutePerApp = 90;
 
     /// <summary>A tabela de configuração: um item por número usado pelo conector, com a fonte e a data.</summary>
     public static IReadOnlyList<MercadoLivreLimit> Table { get; } =
@@ -208,11 +214,12 @@ public static class MercadoLivreLimits
         new("StockByOriginPath", "GET /user-products/{id}/stock devolve as localizações e o cabeçalho x-version; PUT /user-products/{id}/stock/type/seller_warehouse (locations: store_id e quantity) ou /type/selling_address (quantity), com x-version; 400 sem a versão, 409 com a versão defasada (passageiro); meli_facility (Full) não é editável (" + ToConfirm + ")", F10F11 + "; " + F17 + "; " + ToConfirm, ReadOn),
         new("StockOriginId", "store_id numérico do depósito do vendedor, escolhido na conta quando há mais de um (" + ToConfirm + ")", F10F11 + "; " + ToConfirm, ReadOn),
         new("StockByOriginReadLimit", "100 leituras por minuto de /user-products/{id}/stock", "F12 https://developers.mercadolivre.com.br/pt_br/convivencia-full-e-flex (atualizada em 15/05/2026)", ReadOn),
-        new(nameof(SetStockCalls), "4 chamadas por gravação de estoque, no máximo; as não usadas voltam ao orçamento", Erp, ReadOn),
+        new(nameof(SetStockCalls), "3 chamadas por gravação de estoque, no máximo; as não usadas voltam ao orçamento (também na falha)", Erp, ReadOn),
+        new(nameof(StockReadsPerMinutePerApp), "90 leituras do estoque por origem por minuto, somadas de todas as empresas (folga sobre as 100 do canal); 429 dessa leitura adia só o pedido", Erp + " sobre F12", ReadOn),
         new("PriceItem", "PUT /items/{id} ou /items/{id}/variations/{variação} com price em reais, 2 casas (caminho padrão, Marketplaces:MercadoLivre:PricePath = item) (" + ToConfirm + ")", Benchmark + "; " + ToConfirm, ReadOn),
         new("PricesApi", "POST /items/{id}/prices/standard com amount e currency_id (Marketplaces:MercadoLivre:PricePath = prices_api); o canal anunciou a troca do campo de preço por esta API (" + ToConfirm + ")", Benchmark + "; " + ToConfirm, ReadOn),
-        new("PriceRefusal", "anúncio com automatização de preço recusa a edição por API: 400/403/422 com código de causa; automat → automatização, promotion/deal/campaign → promoção, price.range/min/max/invalid → faixa, status/closed/under_review → anúncio sem edição; o resto, recusa genérica (todos estado, nunca nova tentativa) (" + ToConfirm + ")", Benchmark + "; " + ToConfirm, ReadOn),
-        new("RateLimitScope", "429 é principalmente por aplicativo (Client ID): a fila pausa o aplicativo; sem cabeçalho de espera documentado", F3, ReadOn),
+        new("PriceRefusal", "anúncio com automatização de preço recusa a edição por API: 400/403/422 com código de causa; automat → automatização, promotion/deal/campaign → promoção, price.range/min/max → faixa, status/closed/under_review → anúncio sem edição; o resto, recusa genérica (todos estado, nunca nova tentativa) (" + ToConfirm + ")", Benchmark + "; " + ToConfirm, ReadOn),
+        new("RateLimitScope", "429 é principalmente por aplicativo (Client ID): a fila pausa o aplicativo; sem cabeçalho de espera documentado. Exceção: 429 de /user-products/*/stock tem limite próprio e adia só o pedido", F3, ReadOn),
     ];
 
     /// <summary>Os limites que o núcleo lê (<see cref="IMarketplaceConnector.Limits"/>).</summary>
