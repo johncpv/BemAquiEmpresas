@@ -29,4 +29,6 @@ export interface HeldPriceDto {
   /** @nullable */
   kind?: string | null;
   fromPromotion?: boolean;
+  /** @nullable */
+  peakPublished?: number | null;
 }
