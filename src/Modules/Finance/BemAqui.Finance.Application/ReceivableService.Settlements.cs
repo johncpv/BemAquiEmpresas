@@ -11,7 +11,11 @@ public sealed partial class ReceivableService
     /// Baixa (CA 8 a 10, 13 a 15, 24): baixa, transação de entrada e título na mesma gravação; o xmin do título barra a
     /// segunda baixa simultânea.
     /// </summary>
-    public async Task<Result<ReceivableDetail>> SettleAsync(Guid id, SettlementInput input, CancellationToken cancellationToken = default)
+    public Task<Result<ReceivableDetail>> SettleAsync(Guid id, SettlementInput input, CancellationToken cancellationToken = default) =>
+        SettleAsync(id, input, SettlementSource.Manual, cancellationToken);
+
+    /// <summary>A baixa com a origem dada: <see cref="SettlementSource.Channel"/> só pela confirmação do repasse (MKT-00m2).</summary>
+    internal async Task<Result<ReceivableDetail>> SettleAsync(Guid id, SettlementInput input, SettlementSource source, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
         var receivable = await db.Receivables.FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
@@ -94,7 +98,7 @@ public sealed partial class ReceivableService
         var settlement = new ReceivableSettlement
         {
             ReceivableId = receivable.Id, BankAccountId = account.Id, Date = input.Date, Principal = input.Principal, Interest = input.Interest, Fine = input.Fine,
-            Discount = input.Discount, Total = total, BalanceBefore = receivable.Balance, Kind = SettlementKind.Settlement, BackdateReason = input.BackdateReason?.Trim(),
+            Discount = input.Discount, Total = total, BalanceBefore = receivable.Balance, Kind = SettlementKind.Settlement, Source = source, BackdateReason = input.BackdateReason?.Trim(),
             CreatedAt = clock.GetUtcNow(), CreatedBy = currentUser.UserId,
         };
         var transaction = new FinancialTransaction
@@ -167,7 +171,19 @@ public sealed partial class ReceivableService
 
     public const string BankSettlementRequiresApproval = "bank_settlement_requires_approval";
 
-    public async Task<Result<ReceivableDetail>> ReverseAsync(Guid id, Guid settlementId, ReasonInput input, bool bankReversal, CancellationToken cancellationToken = default)
+    public Task<Result<ReceivableDetail>> ReverseAsync(Guid id, Guid settlementId, ReasonInput input, bool bankReversal, CancellationToken cancellationToken = default) =>
+        ReverseCoreAsync(id, settlementId, input, bankReversal, channel: false, cancellationToken);
+
+    public const string ChannelSettlementCode = "settlement_from_channel_payout";
+
+    /// <summary>Estorno da baixa feita pela confirmação do repasse (MKT-00m2): só pelo "Desfazer a confirmação", com a versão atual do título.</summary>
+    internal async Task<Result<ReceivableDetail>> ReverseFromChannelAsync(Guid id, Guid settlementId, string reason, CancellationToken cancellationToken)
+    {
+        var version = await db.Receivables.Where(r => r.Id == id).Select(r => (uint?)r.Version).FirstOrDefaultAsync(cancellationToken);
+        return await ReverseCoreAsync(id, settlementId, new ReasonInput(reason, version ?? 0), bankReversal: false, channel: true, cancellationToken);
+    }
+
+    private async Task<Result<ReceivableDetail>> ReverseCoreAsync(Guid id, Guid settlementId, ReasonInput input, bool bankReversal, bool channel, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
         var receivable = await db.Receivables.FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
@@ -194,6 +210,12 @@ public sealed partial class ReceivableService
         if (settlement.Source == SettlementSource.Pos)
         {
             return Error.Conflict("settlement_from_cash_closing", "Esta baixa vem do fechamento do caixa. Para desfazer, reabra o caixa.");
+        }
+
+        // MKT-00m2: a baixa do repasse sai só junto com o repasse (baixas, despesas e conciliação), nunca sozinha.
+        if ((settlement.Source == SettlementSource.Channel) != channel)
+        {
+            return Error.Conflict(ChannelSettlementCode, "Esta baixa vem da confirmação do repasse do canal. Para desfazer, use Desfazer a confirmação no repasse.");
         }
 
         if (!requiresApproval && bankReversal)

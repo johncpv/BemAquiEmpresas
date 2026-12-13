@@ -25,7 +25,7 @@ public sealed record PayoutWeekRow(DateOnly WeekStart, DateOnly WeekEnd, Guid Ac
 
 /// <summary>Um repasse na lista (CA 7, 13 e 15). <c>UploadedByName</c> é o selo "arquivo enviado por {pessoa}" (só quando a origem é arquivo).</summary>
 public sealed record PayoutListRow(Guid Id, string Number, Guid AccountId, string AccountName, DateOnly PeriodFrom, DateOnly PeriodTo, string Source, string? UploadedByName,
-    decimal Expected, decimal Released, decimal Difference, string Situation, int Lines, int LateMovements, DateTimeOffset ImportedAt);
+    decimal Expected, decimal Released, decimal Difference, string Situation, int Lines, int LateMovements, DateTimeOffset ImportedAt, uint Version);
 
 public sealed record PayoutListPage(IReadOnlyList<PayoutListRow> Items, int Page, int PageSize, int Total);
 
@@ -67,7 +67,13 @@ public sealed record PayoutDetailDto(
     DateTimeOffset? AttachmentPurgedAt,
     int LateMovements,
     DateTimeOffset ImportedAt,
-    DateTimeOffset? ConfirmedAt);
+    DateTimeOffset? ConfirmedAt,
+    uint Version,
+    string? ConfirmedByName,
+    bool SelfConfirmed,
+    DateTimeOffset? UndoneAt,
+    string? UndoReason,
+    bool CanApprove);
 
 /// <summary>Uma data da Previsão (CA 3): os títulos contra o canal ainda em aberto que o canal deve repassar naquele dia.</summary>
 public sealed record PayoutForecastRow(DateOnly Date, Guid AccountId, string AccountName, int Orders, decimal Net, bool ToConfirm);
@@ -177,7 +183,7 @@ public sealed class ChannelPayoutQueries(
         {
             var f = figures[i.Id];
             return new PayoutListRow(i.Id, i.Number, i.AccountId, names.GetValueOrDefault(i.AccountId) ?? string.Empty, i.PeriodFrom, i.PeriodTo, i.Source.ToString(),
-                Uploader(i, uploaders), f.Expected, f.Released, f.Difference, f.Situation.ToString(), i.Lines, i.LateMovements, i.ImportedAt);
+                Uploader(i, uploaders), f.Expected, f.Released, f.Difference, f.Situation.ToString(), i.Lines, i.LateMovements, i.ImportedAt, i.Version);
         }).ToList();
         return new PayoutListPage(rows, page.Page, page.PageSize, filtered.Count);
     }
@@ -223,7 +229,8 @@ public sealed class ChannelPayoutQueries(
             import.Source == PayoutSource.File ? uploader ?? UnknownUploader : null, import.RequiresStatement, figures.Situation.ToString(), figures.Expected, figures.Released,
             figures.Difference, import.TotalIn, import.TotalOut, import.TotalNet, import.TolerancePerOrder, orders, withoutOrder, expenses, line,
             seesFinance && account.ReceivingAccountId is not null && figures.Withdrawn > 0, seesFile ? import.FileAttachmentId : null, import.AttachmentPurgedAt,
-            import.LateMovements, import.ImportedAt, import.ConfirmedAt);
+            import.LateMovements, import.ImportedAt, import.ConfirmedAt, import.Version, import.ConfirmedBy is { } confirmer ? await users.DisplayNameAsync(confirmer, cancellationToken) ?? UnknownUploader : null,
+            import.SelfConfirmed, import.UndoneAt, import.UndoReason, FinanceReleased && await permissions.HasPermissionAsync("marketplaces", "approve", cancellationToken));
     }
 
     /// <summary>Selo do arquivo enviado por pessoa cujo usuário não existe mais (nunca some: o selo não é retirado).</summary>

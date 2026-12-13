@@ -1,5 +1,5 @@
 import type { StatusTone } from '@/components/ui/status-chip'
-import { formatMoney } from '@/lib/format'
+import { formatDate, formatMoney } from '@/lib/format'
 
 /**
  * Textos e regras de tela dos Repasses (MKT-00m1). Vocabulário da revisão §6: a aba é "Repasses" ("liberação" só no detalhe, como termo do canal), a conta de
@@ -26,7 +26,6 @@ export const RECEIVING = 'Onde o dinheiro cai'
 export const TOLERANCE = 'Tolerância por pedido'
 export const CHOOSE_ACCOUNT_FOR = (label: string) => `Escolha a conta para lançar ${label}`
 export const NEXT_STEP_CONFIRM = (n: number) => `Confirmar ${n} ${n === 1 ? 'repasse' : 'repasses'} sem diferença`
-export const NEXT_STEP_SOON = 'A confirmação dos repasses chega na próxima etapa.'
 
 export const PAYOUT_DICAS = {
   repasse: 'O dinheiro que o canal entrega numa data para a conta "Onde o dinheiro cai". Reúne várias movimentações do canal (liberações): pedidos, tarifas, estornos e saques.',
@@ -94,4 +93,58 @@ export function outcomeMessage(outcome: string, number: string): string {
     case 'AfterConfirmation': return `O repasse ${number} já estava confirmado: a movimentação nova ficou como pendência`
     default: return `Repasse ${number} importado`
   }
+}
+
+// ---- MKT-00m2: confirmar o repasse (baixa contra o canal e despesas), em conjunto ou um a um, e desfazer.
+
+export const CONFIRM = 'Confirmar repasse'
+export const CONFIRMED = 'Repasse confirmado'
+export const CONFIRM_NONE = 'Nenhum repasse para confirmar'
+export const CONFIRM_ERROR = 'Não foi possível confirmar: nada foi baixado.'
+export const UNDO = 'Desfazer a confirmação'
+export const UNDONE = 'Confirmação desfeita'
+export const SEE_RESULT = 'Ver o resultado do canal'
+export const SELF_CONFIRMED = 'Autoconfirmado'
+export const FEE_SEAL = 'A confirmar com a contadora'
+export const SELECT_NO_DIFFERENCE = 'Selecionar para confirmar'
+export const LINE_CHOICE = 'Linha do extrato do saque'
+
+export const CONFIRM_DICAS = {
+  confirmar: 'Baixa os títulos contra o canal pela linha do extrato da conta "Onde o dinheiro cai" e lança as tarifas como despesa, nas contas de "Onde lançar cada tarifa". A receita não muda (ela vem da venda). Exige a verificação em duas etapas; quem enviou o arquivo do repasse não confirma.',
+  semDiferenca: 'Todos os pedidos do repasse batem com o esperado (ou ficam dentro da tolerância) e não há movimentação sem pedido. Só esses entram em "Confirmar N repasses sem diferença"; os outros são confirmados um a um, com a decisão da diferença.',
+  linha: 'Há mais de uma linha pendente no extrato com o valor deste repasse, perto da data do saque. Escolha a que corresponde a ele; a primeira é a da data do saque. A outra fica pendente para o repasse dela.',
+  contadora: 'As contas de "Onde lançar cada tarifa" foram sugeridas pelo sistema e ainda não foram conferidas pela contadora. A confirmação segue; quem confere marca como conferido na conta do canal.',
+} as const
+
+export const DIFFERENCE_DECISIONS = [
+  { value: 'AcceptAsFee', label: 'Aceitar como tarifa' },
+  { value: 'Adjust', label: 'Lançar ajuste' },
+  { value: 'LeaveOpen', label: 'Deixar em aberto' },
+] as const
+
+export const NO_ORDER_DECISIONS = [
+  { value: 'Adjust', label: 'Lançar como ajuste' },
+  { value: 'LeaveOut', label: 'Deixar fora deste repasse' },
+] as const
+
+export type DifferenceDecision = (typeof DIFFERENCE_DECISIONS)[number]['value']
+export type NoOrderDecision = (typeof NO_ORDER_DECISIONS)[number]['value']
+
+/** Revisão M4: a linha candidata no seletor, "13/12/2026 · R$ 240,00". */
+export function statementLineText(line: { date: string; amount: number }): string {
+  return `${formatDate(line.date)} · ${formatMoney(line.amount)}`
+}
+
+/** CA 7: "Serão baixados N títulos contra o canal, no valor de R$ X, e lançadas despesas de R$ Y. Diferença aceita: R$ Z." */
+export function effectText(effect: { titles: number; cash: number; expenses: number; acceptedDifference: number; leftOpen?: number }): string {
+  const titles = effect.titles === 1 ? '1 título' : `${effect.titles} títulos`
+  const verb = effect.titles === 1 ? 'Será baixado' : 'Serão baixados'
+  const open = effect.leftOpen ? ` Fica em aberto: ${formatMoney(effect.leftOpen)}.` : ''
+  return `${verb} ${titles} contra o canal, no valor de ${formatMoney(effect.cash)}, e lançadas despesas de ${formatMoney(effect.expenses)}. Diferença aceita: ${formatMoney(effect.acceptedDifference)}.${open}`
+}
+
+/** CA 8: "7 repasses confirmados. 1 com problema: ver". */
+export function manyResultText(confirmed: number, failed: number): string {
+  const ok = confirmed === 1 ? '1 repasse confirmado.' : `${confirmed} repasses confirmados.`
+  return failed > 0 ? `${ok} ${failed} com problema: ver` : ok
 }

@@ -146,6 +146,8 @@ public static class HostEvents
             .AddHandler<BemAqui.Marketplaces.Contracts.ChannelAccountConnected, BemAqui.Marketplaces.Application.Listings.ListingImportConsumer>()
             // MKT-00m1 CA 11: o repasse importado (só ids e valor); a confirmação e a baixa são da MKT-00m2.
             .AddEvent<BemAqui.Marketplaces.Contracts.ChannelPayoutImported>()
+            .AddEvent<BemAqui.Marketplaces.Contracts.ChannelPayoutConfirmed>()
+            .AddEvent<BemAqui.Marketplaces.Contracts.ChannelPayoutUnconfirmed>()
             // MKT-00e2 CA 18: produto desativado, excluído ou reativado abre ou fecha a pendência do vínculo do anúncio (só com o módulo liberado).
             .AddHandler<BemAqui.Catalog.Contracts.ProductChanged, BemAqui.Marketplaces.Application.Links.ProductLinkConsumer>()
             // MKT-00n CA 13: o imposto da nota autorizada em produção vai ao pedido do canal; a nota cancelada devolve o pedido ao imposto estimado.

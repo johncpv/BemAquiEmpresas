@@ -382,10 +382,29 @@ public sealed class PayoutImport : Entity, IAuditable, IConcurrencyVersioned
 
     public DateTimeOffset? LateMovementsAt { get; private set; }
 
-    /// <summary>Confirmação (MKT-00m2): baixa dos títulos e despesas. Nesta história é só lida.</summary>
+    /// <summary>Confirmação (MKT-00m2): baixa dos títulos e despesas, por pessoa com <c>marketplaces.approve</c> e 2FA. Desfeita, volta a nula.</summary>
     public DateTimeOffset? ConfirmedAt { get; private set; }
 
     public Guid? ConfirmedBy { get; private set; }
+
+    /// <summary>Confirmado por quem importou o extrato, dentro do parâmetro de autoconfirmação da conciliação (FIN-10b); só repasse lido pelo sistema.</summary>
+    public bool SelfConfirmed { get; private set; }
+
+    /// <summary>A linha do extrato da conta "Onde o dinheiro cai" conciliada com o repasse.</summary>
+    public Guid? StatementLineId { get; private set; }
+
+    /// <summary>Justificativa da diferença aceita na confirmação (obrigatória com diferença total diferente de zero, CA 10).</summary>
+    public string? ConfirmJustification { get; private set; }
+
+    /// <summary>As escolhas de cada diferença e das movimentações sem pedido, em JSON (auditadas com a confirmação, CA 19).</summary>
+    public string? ConfirmDecisions { get; private set; }
+
+    /// <summary>Última vez que a confirmação foi desfeita: quem, quando e o motivo (CA 18). Não some numa confirmação nova.</summary>
+    public DateTimeOffset? UndoneAt { get; private set; }
+
+    public Guid? UndoneBy { get; private set; }
+
+    public string? UndoReason { get; private set; }
 
     public uint Version { get; set; }
 
@@ -505,11 +524,37 @@ public sealed class PayoutImport : Entity, IAuditable, IConcurrencyVersioned
         LateMovementsAt = at;
     }
 
-    /// <summary>Marca o repasse como confirmado (o efeito financeiro e as regras de quem pode são da MKT-00m2).</summary>
-    public void Confirm(Guid by, DateTimeOffset at)
+    /// <summary>Marca o repasse como confirmado, depois que o Financeiro baixou os títulos e lançou as despesas na mesma transação (MKT-00m2 CA 12).</summary>
+    public void MarkConfirmed(Guid by, DateTimeOffset at, bool selfConfirmed, Guid statementLineId, string? justification, string decisions)
     {
-        ConfirmedAt ??= at;
-        ConfirmedBy ??= by;
+        if (IsConfirmed)
+        {
+            throw new InvalidOperationException("Repasse já confirmado.");
+        }
+
+        ConfirmedAt = at;
+        ConfirmedBy = by;
+        SelfConfirmed = selfConfirmed;
+        StatementLineId = statementLineId;
+        ConfirmJustification = string.IsNullOrWhiteSpace(justification) ? null : justification.Trim();
+        ConfirmDecisions = decisions;
+    }
+
+    /// <summary>"Desfazer a confirmação" (CA 18): o repasse volta a conferido; as tarifas finais e o "Realizado" ficam, porque vêm da importação.</summary>
+    public void Unconfirm(Guid by, DateTimeOffset at, string reason)
+    {
+        if (!IsConfirmed)
+        {
+            throw new InvalidOperationException("Repasse não confirmado.");
+        }
+
+        ConfirmedAt = null;
+        ConfirmedBy = null;
+        SelfConfirmed = false;
+        StatementLineId = null;
+        UndoneAt = at;
+        UndoneBy = by;
+        UndoReason = reason;
     }
 
     private void SetTotals(PayoutReport report)

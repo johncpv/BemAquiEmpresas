@@ -251,6 +251,7 @@ public static class MarketplacesInfrastructure
         services.TryAddScoped<BemAqui.Marketplaces.Application.Payouts.ChannelPayoutImporter>();
         services.TryAddScoped<BemAqui.Marketplaces.Application.Payouts.ChannelPayoutUploads>();
         services.TryAddScoped<BemAqui.Marketplaces.Application.Payouts.ChannelPayoutQueries>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Payouts.ChannelPayoutConfirmation>(); // MKT-00m2
         services.TryAddScoped<BemAqui.Marketplaces.Application.Payouts.PayoutAttachmentPurger>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Payouts.ImportPayoutsExecutor>());
         services.AddAuditableEntity<PayoutImport>("marketplaces");

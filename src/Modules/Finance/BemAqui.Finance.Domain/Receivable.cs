@@ -154,6 +154,11 @@ public enum SettlementSource
     /// Recebimento informado pelo aplicativo parceiro (INT-08b, título já liquidado pela API): como a do banco, só se estorna com <c>finance.approve</c> e o 2FA de novo.
     /// </summary>
     PartnerApp,
+
+    /// <summary>
+    /// Baixa da confirmação do repasse do canal (MKT-00m2): só sai por "Desfazer a confirmação" no repasse, que estorna tudo junto (baixas, despesas e conciliação).
+    /// </summary>
+    Channel,
 }
 
 /// <summary>

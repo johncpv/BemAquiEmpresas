@@ -70,6 +70,14 @@ public interface IFinanceDb
     /// <summary>Lançamentos dos fechamentos aceitos (INT-09b): fonte do DRE e do resultado do contrato.</summary>
     DbSet<PartnerClosingEntry> PartnerClosingEntries { get; }
 
+    /// <summary>Despesas do canal sem ordem de pagamento (MKT-00m2): só resultado, sem mexer no saldo.</summary>
+    DbSet<ChannelExpense> ChannelExpenses { get; }
+
+    /// <summary>Confirmações de repasse do canal (MKT-00m2) e os títulos de cada uma.</summary>
+    DbSet<ChannelSettlement> ChannelSettlements { get; }
+
+    DbSet<ChannelSettlementItem> ChannelSettlementItems { get; }
+
     /// <summary>Saldos de adiantamentos anteriores à integração (INT-09b).</summary>
     DbSet<PartnerAdvanceOpening> PartnerAdvanceOpenings { get; }
 

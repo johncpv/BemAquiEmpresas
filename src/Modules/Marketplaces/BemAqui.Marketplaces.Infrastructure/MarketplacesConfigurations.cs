@@ -585,6 +585,9 @@ internal sealed class PayoutImportConfiguration : IEntityTypeConfiguration<Payou
         b.Property(e => e.TotalOut).HasPrecision(18, 2);
         b.Property(e => e.TotalNet).HasPrecision(18, 2);
         b.Property(e => e.TolerancePerOrder).HasPrecision(18, 2);
+        b.Property(e => e.ConfirmJustification).HasMaxLength(500);
+        b.Property(e => e.ConfirmDecisions).HasMaxLength(8000);
+        b.Property(e => e.UndoReason).HasMaxLength(200);
         b.Ignore(e => e.RequiresStatement);
         b.Ignore(e => e.IsConfirmed);
         b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
