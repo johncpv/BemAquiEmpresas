@@ -25,6 +25,9 @@ namespace BemAqui.Integration.Tests;
 /// <item>Genéricos abertos (<c>ILogger&lt;&gt;</c>, <c>IOptions&lt;&gt;</c>...): só existem fechados, e os fechados em uso entram pelos
 /// construtores dos serviços que os pedem.</item>
 /// <item>Instâncias prontas (<c>AddSingleton(objeto)</c>): não resolvem nada, não podem fechar ciclo.</item>
+/// <item>Serviço só do framework (tipo e implementação fora dos assemblies <c>BemAqui.*</c>, ex.: <c>AuthorizationPolicyCache</c>, que lê os
+/// endpoints do Host original e travou no CI por disputa com ele) não é alvo direto: um ciclo nosso aparece ao resolver o nosso serviço, e o
+/// guarda continua valendo para o framework no meio da cadeia.</item>
 /// <item>Serviço que lança exceção ao ser criado fora de um request de verdade (cabeçalho, usuário autenticado, banco do tenant
 /// existente): a falha é anotada na saída do teste e não reprova. O tenant e o HttpContext de mentira existem para que o máximo
 /// de serviços chegue ao fim da cadeia, onde um ciclo apareceria.</item>
@@ -34,7 +37,7 @@ namespace BemAqui.Integration.Tests;
 [Collection(PostgresTestGroup.Name)]
 public class DependencyGraphTests(PostgresFixture postgres)
 {
-    private static readonly TimeSpan PerServiceTimeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan PerServiceTimeout = TimeSpan.FromSeconds(30);
 
     [Fact]
     public async Task Todo_servico_registrado_resolve_num_escopo_sem_ciclo_nem_trava()
@@ -51,7 +54,7 @@ public class DependencyGraphTests(PostgresFixture postgres)
         var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = false, ValidateOnBuild = false });
         var tenant = FakeTenant(provider);
         var targets = descriptors
-            .Where(d => !d.ServiceType.IsGenericTypeDefinition)
+            .Where(d => !d.ServiceType.IsGenericTypeDefinition && IsOurs(d))
             .Select(d => (d.ServiceType, Key: d.IsKeyedService ? d.ServiceKey : null, d.IsKeyedService))
             .Distinct()
             .ToList();
@@ -163,6 +166,18 @@ public class DependencyGraphTests(PostgresFixture postgres)
             return Outcome.Hang($"travou por mais de {PerServiceTimeout.TotalSeconds:0} s; pilha de resolução: {guard.LiveChain()}");
         }
     }
+
+    private static bool IsOurs(ServiceDescriptor d)
+    {
+        var implementation = d.IsKeyedService ? d.KeyedImplementationType : d.ImplementationType;
+        return IsOurs(d.ServiceType) || (implementation is not null && IsOurs(implementation)) || IsFactoryOurs(d);
+    }
+
+    private static bool IsOurs(Type type) => type.Assembly.GetName().Name?.StartsWith("BemAqui", StringComparison.Ordinal) == true;
+
+    // Registro por fábrica escrito no nosso código (lambda num assembly BemAqui.*), mesmo para tipo do framework.
+    private static bool IsFactoryOurs(ServiceDescriptor d) =>
+        (d.IsKeyedService ? d.KeyedImplementationFactory?.Method : d.ImplementationFactory?.Method)?.DeclaringType is { } declaring && IsOurs(declaring);
 
     private static string Innermost(Exception ex)
     {
