@@ -46,6 +46,9 @@ public sealed record ChannelPendingsPageDto(IReadOnlyList<ChannelPendingItem> It
 /// <summary>Página da lista "Pedidos do canal".</summary>
 public sealed record ChannelOrdersPageDto(IReadOnlyList<ChannelOrderListItem> Items, int Page, int PageSize, int Total);
 
+/// <summary>Página das Ocorrências (MKT-00k1 CA 22).</summary>
+public sealed record ChannelIncidentsPageDto(IReadOnlyList<ChannelIncidentRow> Items, int Page, int PageSize, int Total);
+
 /// <summary>
 /// Rotas dos pedidos do canal (MKT-00j1 CA 17 e 20), com as três camadas: ver com <c>marketplaces.view</c>; "Buscar pedido", "Tentar de novo" e a chave
 /// "Importar pedidos" com <c>marketplaces.edit</c>. Pedido e conta vêm do id da URL, no banco do tenant: de outra empresa, de outra conta ou inexistente, 404.
@@ -142,6 +145,28 @@ internal static class MarketplacesOrderEndpoints
             .RequirePermission("marketplaces.edit").WithName("MarkChannelPendingSeen").Produces<ChannelPendingItem>();
         pendingGroup.MapPost("/{id:guid}/done", async (Guid id, ChannelOrderPendingService pendings, CancellationToken ct) => (await pendings.MarkDoneAsync(id, ct)).ToHttpResult())
             .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesRetryPolicy.Name).WithName("MarkChannelPendingDone").Produces<ChannelPendingItem>();
+
+        // MKT-00k1 CA 13 a 17, 19 e 22: as Ocorrências (do canal e tarefas do pedido). Tudo pelo id: outra conta ou outra empresa = 404.
+        var incidentGroup = api.MapGroup("/marketplaces/incidents").WithTags("Canais de venda").RequireModule("marketplaces");
+        incidentGroup.MapGet(string.Empty, async (string? view, Guid? accountId, Guid? channelOrderId, int? page, int? pageSize, ChannelIncidentService incidents, CancellationToken ct) =>
+            {
+                var list = await incidents.ListAsync(new ChannelIncidentFilter(view, accountId, channelOrderId), new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize), ct);
+                return Results.Ok(new ChannelIncidentsPageDto(list.Items, list.Page, list.PageSize, list.Total));
+            })
+            .RequirePermission("marketplaces.view").WithName("ListChannelIncidents").Produces<ChannelIncidentsPageDto>();
+        incidentGroup.MapPost("/{id:guid}/complete", async (Guid id, Guid? accountId, ChannelIncidentService incidents, CancellationToken ct) =>
+                (await incidents.CompleteIncidentAsync(id, accountId, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesRetryPolicy.Name).WithName("CompleteChannelIncidentTask").Produces<ChannelIncidentActionResult>();
+        incidentGroup.MapPost("/tasks/{id:guid}/complete", async (Guid id, Guid? accountId, ChannelIncidentService incidents, CancellationToken ct) =>
+                (await incidents.CompleteTaskAsync(id, accountId, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesRetryPolicy.Name).WithName("CompleteChannelOrderTask").Produces<ChannelIncidentActionResult>();
+        // Revisão A1 e A2: o clique da pessoa que estorna a venda do pedido cancelado ou devolvido no canal depois do envio.
+        incidentGroup.MapPost("/tasks/{id:guid}/confirm-cancel", async (Guid id, Guid? accountId, ChannelIncidentService incidents, CancellationToken ct) =>
+                (await incidents.ConfirmCancellationAsync(id, accountId, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesRetryPolicy.Name).WithName("ConfirmChannelOrderCancellation").Produces<ChannelIncidentActionResult>();
+        group.MapGet("/{id:guid}/incidents", async (Guid id, Guid? accountId, ChannelIncidentService incidents, CancellationToken ct) =>
+                (await incidents.ForOrderAsync(id, accountId, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.view").WithName("GetChannelOrderIncidents").Produces<ChannelOrderIncidentsView>();
 
         var settings = api.MapGroup("/marketplaces/order-settings").WithTags("Canais de venda").RequireModule("marketplaces");
         settings.MapGet(string.Empty, async (ChannelOrderPendingService pendings, CancellationToken ct) => Results.Ok(await pendings.GetSettingsAsync(ct)))

@@ -43,6 +43,19 @@ public sealed partial class MarketplaceNoticeDelivery(
 
     public const string ExternalIdPrefix = "inbox:";
 
+    /// <summary>
+    /// Prefixo do id da entrega do aviso recuperado pela conferência dos perdidos do aplicativo (MKT-01b2). É o mesmo que a Saúde da empresa conta como
+    /// "recuperado" (<c>NoticeSyncKinds.MissedExternalIdPrefix</c> do módulo Canais de venda; o teste confere que são iguais).
+    /// </summary>
+    public const string MissedExternalIdPrefix = "missed:";
+
+    /// <summary>O id da entrega no banco da empresa: o id da linha, com o prefixo do caminho por onde o aviso veio.</summary>
+    public static string ExternalIdOf(MarketplaceNoticeInboxEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return (entry.MissedKey is null ? ExternalIdPrefix : MissedExternalIdPrefix) + entry.Id.ToString("N");
+    }
+
     /// <summary>Espera antes da próxima tentativa: 30 s, 1 min, 2 min... até <see cref="MaxBackoff"/>.</summary>
     public static TimeSpan Backoff(int attempts)
     {
@@ -222,7 +235,7 @@ public sealed partial class MarketplaceNoticeDelivery(
             limit.CancelAfter(DeliveryTimeout);
             await using var scope = await scopes.CreateScopeAsync(tenant.Tenant, limit.Token);
             await scope.ServiceProvider.GetRequiredService<WebhookReceiver>()
-                .ReceiveRoutedAsync(provider, ExternalIdPrefix + row.Id.ToString("N"), row.Topic, owner.AccountId, Payload(row), row.ReceivedAt, limit.Token);
+                .ReceiveRoutedAsync(provider, ExternalIdOf(row), row.Topic, owner.AccountId, Payload(row), row.ReceivedAt, limit.Token);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -273,17 +286,32 @@ public sealed partial class MarketplaceNoticeDelivery(
         return MarketplaceNoticeStatus.Pending;
     }
 
-    /// <summary>Linhas descartadas por vendedor desconhecido (lixo de quem forja avisos) saem em 1 hora, não nos dias de retenção (revisão de segurança M2).</summary>
+    /// <summary>
+    /// Linhas descartadas por vendedor desconhecido (lixo de quem forja avisos) saem em 1 hora, não nos dias de retenção (revisão de segurança M2). As recuperadas
+    /// pela conferência dos perdidos (MKT-01b2) não são forjadas e ficam os dias de retenção: a impressão digital guardada impede que a próxima conferência traga
+    /// o mesmo aviso de novo enquanto ele está na lista do canal.
+    /// </summary>
     public static readonly TimeSpan UnknownSellerRetention = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// Piso da retenção da linha recuperada pela conferência dos perdidos (MKT-01b2, revisão do PR #448, B5): a permanência do aviso na lista do canal (2 dias).
+    /// Vale o maior entre este piso e os dias de retenção configurados.
+    /// </summary>
+    public static readonly TimeSpan MissedRetentionFloor = TimeSpan.FromDays(2);
 
     /// <summary>Expurgo (CA 19, de hora em hora): apaga as linhas entregues ou descartadas há mais que o prazo configurado, e as de vendedor desconhecido há mais de 1 hora. As pendentes nunca saem por aqui.</summary>
     public async Task<int> PurgeAsync(CancellationToken cancellationToken = default)
     {
         var limit = clock.GetUtcNow() - TimeSpan.FromDays(Math.Max(1, options.Value.Notices.RetentionDays));
         var unknownSellerLimit = clock.GetUtcNow() - UnknownSellerRetention;
+        // Recuperada pela conferência (revisão do PR #448, B5): nunca sai antes de a lista do canal soltar o aviso, para a impressão digital segurar a repetição.
+        var missedLimit = clock.GetUtcNow() - (TimeSpan.FromDays(Math.Max(1, options.Value.Notices.RetentionDays)) > MissedRetentionFloor
+            ? TimeSpan.FromDays(Math.Max(1, options.Value.Notices.RetentionDays)) : MissedRetentionFloor);
         return await db.MarketplaceNoticeInbox
             .Where(e => e.Status != MarketplaceNoticeStatus.Pending && e.ProcessedAt != null
-                && (e.ProcessedAt < limit || (e.Status == MarketplaceNoticeStatus.Discarded && e.Reason == NoticeDiscardReasons.UnknownSeller && e.ProcessedAt < unknownSellerLimit)))
+                && (e.MissedKey == null
+                    ? e.ProcessedAt < limit || (e.Status == MarketplaceNoticeStatus.Discarded && e.Reason == NoticeDiscardReasons.UnknownSeller && e.ProcessedAt < unknownSellerLimit)
+                    : e.ProcessedAt < missedLimit))
             .ExecuteDeleteAsync(cancellationToken);
     }
 

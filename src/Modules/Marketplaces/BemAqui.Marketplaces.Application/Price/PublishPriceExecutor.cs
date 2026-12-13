@@ -3,6 +3,7 @@ using BemAqui.Marketplaces.Application.Queue;
 using BemAqui.Marketplaces.Application.Stock;
 using BemAqui.Marketplaces.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace BemAqui.Marketplaces.Application.Price;
 
@@ -11,9 +12,12 @@ namespace BemAqui.Marketplaces.Application.Price;
 /// <b>valor absoluto</b> e só chama o canal quando o alvo difere do publicado. Nunca abaixo do mínimo e nunca sem mínimo (S-4): nesses casos o canal não é
 /// chamado e o anúncio fica com o preço que tinha. Queda acima do limite da conta fica <b>retida</b> até alguém com <c>marketplaces.approve</c> aprovar; alta nunca
 /// é retida. Recusa do canal é estado ("Recusado pelo canal"), não falha: não repete até o alvo ou o anúncio mudar, ou "Reenviar preço". Falha passageira volta à
-/// fila; esgotada, "Erro".
+/// fila; esgotada, "Erro". A queda é medida contra o maior publicado das últimas 24 h, e as quedas por aviso de produto passam pelo lote da conta numa janela
+/// curta (MKT-00h2).
 /// </summary>
-public sealed class PublishPriceExecutor(IMarketplacesDb db, PublishedStateStore store, PublishedPriceCalculator calculator, PriceSendSupport support, IChannelHealth health, TimeProvider clock)
+public sealed class PublishPriceExecutor(
+    IMarketplacesDb db, PublishedStateStore store, PublishedPriceCalculator calculator, PriceSendSupport support, IChannelHealth health, ChannelBudget budget,
+    IOptions<PublishedStockOptions> options, TimeProvider clock)
     : ISyncExecutor
 {
     public string Kind => PriceSyncKinds.Publish;
@@ -21,6 +25,9 @@ public sealed class PublishPriceExecutor(IMarketplacesDb db, PublishedStateStore
     public SyncPriority Priority => SyncPriority.Price;
 
     public IReadOnlyCollection<string> PayloadKeys => [PriceSyncKinds.CauseKey];
+
+    /// <summary>As chamadas que o conector declara para gravar um preço (MKT-01d); as não feitas voltam ao orçamento.</summary>
+    public int CallCost(IMarketplaceConnector connector) => Math.Max(1, connector?.SetPriceCalls ?? 1);
 
     public async Task<SyncExecution> ExecuteAsync(SyncContext context, CancellationToken cancellationToken)
     {
@@ -105,60 +112,89 @@ public sealed class PublishPriceExecutor(IMarketplacesDb db, PublishedStateStore
             return SyncExecution.NoCall;
         }
 
-        // Revisão M3: a queda é medida contra o maior entre o publicado e o lido; sem base nenhuma (nunca publicado e leitura fora da forma), retém.
-        decimal? reference = published is { } p && read is { } r ? Math.Max(p, r) : published ?? read;
+        // Revisão M3 e MKT-00h2 CA 1: a queda é medida contra o maior entre o publicado, o lido e o maior publicado das últimas 24 h (quedas fatiadas somam);
+        // sem base nenhuma (nunca publicado e leitura fora da forma), retém.
+        var reference = state.PriceReference(read, now);
         if (wasHeld || ShouldHold(state, account, cause, reference, target))
         {
             // CA 16 e revisões A2 e M1: queda acima do limite, abaixo do alvo aprovado, sem base, ou causada por parâmetro sem aprovação fica retida; o que já
             // estava retido continua retido, qualquer que seja a causa nova. Alta nunca é retida por aqui.
-            state.PriceHold(cause, PriceHeldKinds.Drop, now);
-            if (!wasHeld)
-            {
-                db.StockSendLogs.Add(StockSendLog.OfPrice(accountId, linkId, now, StockSendOutcomes.Held, cause, reference, target));
-            }
-
-            await SaveAsync(account, state, before, wasHeld, cancellationToken, heldNow: true);
-            return SyncExecution.NoCall;
+            return await HoldAsync(account, state, before, wasHeld, cause, PriceHeldKinds.Drop, reference, target, now, cancellationToken);
         }
 
-        var approvedBy = state.PriceApprovedBy;
-        var result = await context.Connector.SetPriceAsync(context.Call, line.ListingExternalId, line.VariationExternalId, target, cancellationToken);
-        if (result is null || !result.IsSuccess)
+        DateTimeOffset? reserved = null;
+        if (CountsForBatch(state, cause, reference, target))
         {
-            var error = ConnectorGuard.CheckError(result?.Error);
-            switch (error)
+            // MKT-00h2 CA 2 e revisão M3: toda queda sem aprovação que não veio da conferência (aviso do produto, reenvio) passa pelo lote da conta numa janela
+            // curta (reserva atômica); acima dele, retida como lote.
+            reserved = await budget.TryReservePriceDropAsync(accountId, now, BatchWindow, account.PublishBatchLimit, cancellationToken);
+            if (reserved is null)
             {
-                case ConnectorError.RejectedError rejected:
-                    Reject(accountId, state, line, rejected.Code, rejected.SafeMessage, cause, baseline, target);
-                    break;
-                case ConnectorError.NotFoundError:
-                    Reject(accountId, state, line, "not_found", "O anúncio não existe mais no canal.", cause, baseline, target);
-                    break;
-                case ConnectorError.ConflictError:
-                    // Revisão M5: conflito do canal é passageiro (outra escrita no anúncio ao mesmo tempo): a fila tenta de novo.
-                    await store.SaveAsync(cancellationToken);
-                    return SyncExecution.Fail(ConnectorError.Transient());
-                default:
-                    // Passageira, limite, acesso: a fila decide a espera e a nova tentativa; esgotada, OnDeadLetteredAsync marca "Erro".
-                    await store.SaveAsync(cancellationToken);
-                    return SyncExecution.Fail(error);
+                return await HoldAsync(account, state, before, wasHeld, cause, PriceHeldKinds.Batch, reference, target, now, cancellationToken);
+            }
+        }
+
+        var sent = false;
+        try
+        {
+            var approvedBy = state.PriceApprovedBy;
+            // Revisões M1 e M2: só a queda (abaixo do que está no canal) coberta por aprovação recomeça a memória do disjuntor; alta ou "sem leitura" aprovadas
+            // não mexem nela.
+            decimal? shown = published is { } p0 && read is { } r0 ? Math.Max(p0, r0) : published ?? read;
+            var approvedDrop = state.PriceApprovalCovers(target) && shown is { } s0 && target < s0;
+            // MKT-01d: o conector escolhe o caminho pelos dados guardados do anúncio (só da conta da chamada) e pelos parâmetros desta conta.
+            var listing = await db.Listings.AsNoTracking().Include(l => l.Variations)
+                .FirstOrDefaultAsync(l => l.Id == line.ListingId && l.AccountId == accountId, cancellationToken);
+            var write = new ChannelWriteTarget(line.ListingExternalId, line.VariationExternalId, listing?.ConnectorData,
+                line.VariationId is { } variationRowId ? listing?.Variations.FirstOrDefault(x => x.Id == variationRowId)?.ConnectorData : null, account.ConnectorSettings);
+            var result = await context.Connector.SetPriceAsync(context.Call, write, target, cancellationToken);
+            if (result is null || !result.IsSuccess)
+            {
+                var error = ConnectorGuard.CheckError(result?.Error);
+                switch (error)
+                {
+                    case ConnectorError.RejectedError rejected:
+                        Reject(accountId, state, line, rejected.Code, rejected.SafeMessage, cause, reference, target);
+                        break;
+                    case ConnectorError.NotFoundError:
+                        Reject(accountId, state, line, "not_found", "O anúncio não existe mais no canal.", cause, reference, target);
+                        break;
+                    case ConnectorError.ConflictError:
+                        // Revisão M5: conflito do canal é passageiro (outra escrita no anúncio ao mesmo tempo): a fila tenta de novo.
+                        await store.SaveAsync(cancellationToken);
+                        return SyncExecution.Fail(ConnectorError.Transient(), CallCost(context.Connector) - write.Meter.Made);
+                    default:
+                        // Passageira, limite, acesso: a fila decide a espera e a nova tentativa; esgotada, OnDeadLetteredAsync marca "Erro".
+                        await store.SaveAsync(cancellationToken);
+                        return SyncExecution.Fail(error, CallCost(context.Connector) - write.Meter.Made);
+                }
+
+                await SaveAsync(account, state, before, wasHeld, cancellationToken);
+                return SyncExecution.Unused(CallCost(context.Connector) - write.Meter.Made);
             }
 
+            sent = true;
+            if (result.Value?.Price is { } echoed && !PublishedPriceMath.IsReadable(echoed))
+            {
+                // CA 20: o que o canal devolve não é confiável: fora da forma, descartado com registro (vale o valor enviado e aceito).
+                await health.RecordAsync(accountId, HealthKinds.PriceUnreadable, linkId.ToString("N"), HealthSeverity.Warning,
+                    "O canal devolveu um preço fora da forma para um anúncio: o valor foi descartado.", cancellationToken);
+            }
+
+            state.PricePublishedAs(target, now, approvedDrop);
+            // Revisão B4: o histórico grava a mesma base que o disjuntor mediu (com o maior publicado das 24 h).
+            db.StockSendLogs.Add(StockSendLog.OfPrice(accountId, linkId, now, StockSendOutcomes.Sent, cause, reference, target, approvedBy));
             await SaveAsync(account, state, before, wasHeld, cancellationToken);
-            return SyncExecution.Ok;
+            return SyncExecution.Unused(CallCost(context.Connector) - write.Meter.Made);
         }
-
-        if (result.Value?.Price is { } echoed && !PublishedPriceMath.IsReadable(echoed))
+        finally
         {
-            // CA 20: o que o canal devolve não é confiável: fora da forma, descartado com registro (vale o valor enviado e aceito).
-            await health.RecordAsync(accountId, HealthKinds.PriceUnreadable, linkId.ToString("N"), HealthSeverity.Warning,
-                "O canal devolveu um preço fora da forma para um anúncio: o valor foi descartado.", cancellationToken);
+            if (!sent && reserved is { } window)
+            {
+                // Revisão B3: nada chegou ao canal (falha, recusa ou exceção): devolve o lugar no lote (a nova tentativa reserva de novo).
+                await budget.ReleasePriceDropAsync(accountId, window, CancellationToken.None);
+            }
         }
-
-        state.PricePublishedAs(target, now);
-        db.StockSendLogs.Add(StockSendLog.OfPrice(accountId, linkId, now, StockSendOutcomes.Sent, cause, baseline, target, approvedBy));
-        await SaveAsync(account, state, before, wasHeld, cancellationToken);
-        return SyncExecution.Ok;
     }
 
     /// <summary>
@@ -179,6 +215,35 @@ public sealed class PublishPriceExecutor(IMarketplacesDb db, PublishedStateStore
         }
 
         return target < from && (PriceBreaker.IsDropHeld(from, target, account.PriceDropLimitPercent) || cause == PriceCauses.Parameters || state?.IsPriceApproved == true);
+    }
+
+    /// <summary>
+    /// Conta para o lote do envio (MKT-00h2 CA 2, revisão M3)? Toda queda não coberta por aprovação, qualquer que seja a causa gravada no pedido (um "Reenviar
+    /// preço" pendente absorve os avisos seguintes), exceto as que vieram da conferência (<c>PriceSweep</c>, <c>Repriced</c>, <c>PriceParams</c>): essas já
+    /// passaram pelo lote dela e o consumiram. Alta nunca conta.
+    /// </summary>
+    public static bool CountsForBatch(PublishedState state, string cause, decimal? reference, decimal target)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return cause is not (PriceCauses.Sweep or PriceCauses.Repriced or PriceCauses.Parameters) && reference is { } from && target < from
+            && !state.PriceApprovalCovers(target);
+    }
+
+    /// <summary>A janela do lote do envio (a mesma da rajada do estoque, <c>BurstWindowMinutes</c>).</summary>
+    private TimeSpan BatchWindow => TimeSpan.FromMinutes(Math.Max(1, options.Value.BurstWindowMinutes));
+
+    private async Task<SyncExecution> HoldAsync(
+        ChannelAccount account, PublishedState state, (PublishedPriceStatus? Status, string? Reason) before, bool wasHeld, string cause, string kind, decimal? reference,
+        decimal target, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        state.PriceHold(cause, kind, now);
+        if (!wasHeld)
+        {
+            db.StockSendLogs.Add(StockSendLog.OfPrice(account.Id, state.LinkId, now, StockSendOutcomes.Held, cause, reference, target));
+        }
+
+        await SaveAsync(account, state, before, wasHeld, cancellationToken, heldNow: true);
+        return SyncExecution.NoCall;
     }
 
     private void Reject(Guid accountId, PublishedState state, PriceTargetLine line, string code, string message, string cause, decimal? from, decimal to)

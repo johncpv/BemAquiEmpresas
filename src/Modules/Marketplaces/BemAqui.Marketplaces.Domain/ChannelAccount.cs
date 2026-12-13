@@ -22,7 +22,7 @@ public enum ChannelAccountStatus
 /// estoque). "Enviar preço" chega com a MKT-00h.
 /// </summary>
 [DocumentName("Conta do canal")]
-public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
+public sealed partial class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
 {
     public const string SellerIndex = "ux_channel_accounts_seller";
 
@@ -179,9 +179,52 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
     /// <summary>Ambiente em que a conta nasceu (S-6): cópia do banco em outro ambiente não usa o token (MKT-00b2 pausa). Nulo nas contas anteriores à MKT-00b1.</summary>
     public string? OriginEnvironment { get; private set; }
 
+    /// <summary>
+    /// MKT-01d: parâmetros próprios do conector nesta conta (<c>connector_settings</c>, objeto JSON de texto curto por chave, como a origem do estoque no canal).
+    /// A forma de cada valor é conferida pelo conector antes de chegar aqui; a conta é <c>IAuditable</c>, então a troca tem antes e depois.
+    /// </summary>
+    public string? ConnectorSettings { get; private set; }
+
+    public const int ConnectorSettingsMax = 1000;
+
     public uint Version { get; set; }
 
-    /// <summary>Nome na lista: "{Canal} — {apelido}" é montado pela tela; aqui o apelido que vale (o do ERP, senão o do canal).</summary>
+    /// <summary>
+    /// Grava (ou, com valor vazio, tira) um parâmetro do conector (MKT-01d). Chave no formato de id; valor já conferido pelo conector. O resto do objeto fica como está.
+    /// </summary>
+    public Result SetConnectorSetting(string key, string? value)
+    {
+        if (string.IsNullOrEmpty(key) || key.Length > 40 || !key.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '_'))
+        {
+            return Error.Validation(Error.Codes.Validation, "Parâmetro do canal inválido.");
+        }
+
+        var data = new System.Text.Json.Nodes.JsonObject();
+        if (!string.IsNullOrEmpty(ConnectorSettings) && System.Text.Json.Nodes.JsonNode.Parse(ConnectorSettings) is System.Text.Json.Nodes.JsonObject current)
+        {
+            data = current;
+        }
+
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            data.Remove(key);
+        }
+        else
+        {
+            data[key] = value.Trim();
+        }
+
+        var json = data.Count == 0 ? null : data.ToJsonString();
+        if (json is { Length: > ConnectorSettingsMax })
+        {
+            return Error.Validation(Error.Codes.Validation, "Parâmetro do canal inválido.");
+        }
+
+        ConnectorSettings = json;
+        return Result.Success();
+    }
+
+    /// <summary>Nome na lista:"{Canal} — {apelido}" é montado pela tela; aqui o apelido que vale (o do ERP, senão o do canal).</summary>
     public string DisplayName => string.IsNullOrWhiteSpace(Label) ? Nickname : Label;
 
     /// <summary>Conta nova, já conectada (a autorização da MKT-00b1 chama; aqui os valores do canal são conferidos como entrada não confiável).</summary>
@@ -228,6 +271,7 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
         StatusReason = "Liberada pela plataforma do BemAqui.";
         DisconnectedAt = at;
         DisconnectedBy = null;
+        EndAutoInvoice(null, at, ChannelAutoInvoiceRules.FellDisconnected);
         return true;
     }
 
@@ -267,7 +311,7 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
     }
 
     /// <summary>A única transição automática: o acesso não renova mais. Nunca por erro do aplicativo, nunca por módulo desligado.</summary>
-    public Result MarkAccessExpired(string? reason)
+    public Result MarkAccessExpired(string? reason, DateTimeOffset? at = null)
     {
         if (Status != ChannelAccountStatus.Connected)
         {
@@ -282,6 +326,7 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
 
         Status = ChannelAccountStatus.AccessExpired;
         StatusReason = clean;
+        EndAutoInvoice(null, at, ChannelAutoInvoiceRules.FellAccessExpired); // MKT-00p2 CA 11: o consentimento cai sozinho.
         return Result.Success();
     }
 
@@ -313,6 +358,7 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
         StatusReason = EnvironmentPauseReason;
         PausedAt = at;
         PausedBy = null;
+        EndAutoInvoice(null, at, ChannelAutoInvoiceRules.FellOtherEnvironment); // MKT-00p2 (revisão M1): a cópia nunca emite sem clique.
         return true;
     }
 
@@ -326,6 +372,10 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
         {
             return Refuse("Só uma conta conectada, com o acesso vencido ou copiada de outro ambiente pode ser reautorizada.");
         }
+
+        // MKT-00p2 (revisão M1): reautorizar sempre encerra a emissão sem clique (a cópia de outro ambiente, principalmente); religar é autorizar de novo, com 2FA.
+        EndAutoInvoice(null, null, IsPausedByEnvironment || (originEnvironment is { Length: > 0 } current && OriginEnvironment is not null
+            && !string.Equals(OriginEnvironment, current, StringComparison.Ordinal)) ? ChannelAutoInvoiceRules.FellOtherEnvironment : ChannelAutoInvoiceRules.FellReauthorized);
 
         Status = ChannelAccountStatus.Connected;
         StatusReason = null;
@@ -343,7 +393,7 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
     /// Saída da empresa (CA 19): o token foi apagado e o vendedor liberado; a conta, conectada ou pausada, passa a "Acesso vencido" (religado o módulo, aparece
     /// assim). Conta desconectada ou já vencida não muda.
     /// </summary>
-    public bool EndAccessOnExit()
+    public bool EndAccessOnExit(DateTimeOffset? at = null)
     {
         if (Status is not (ChannelAccountStatus.Connected or ChannelAccountStatus.Paused))
         {
@@ -354,6 +404,7 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
         StatusReason = ExitReason;
         PausedAt = null;
         PausedBy = null;
+        EndAutoInvoice(null, at, ChannelAutoInvoiceRules.FellAccessExpired);
         return true;
     }
 
@@ -372,6 +423,7 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
         // MKT-00g1 (revisão): conta desconectada não fica com "Enviar estoque" nem com o pedido de aprovação; MKT-00h: nem com "Enviar preço".
         TurnOffPublishStock();
         TurnOffPublishPrice();
+        EndAutoInvoice(by, at, ChannelAutoInvoiceRules.FellDisconnected); // MKT-00p2 CA 11: o consentimento cai sozinho.
         return Result.Success();
     }
 
@@ -414,6 +466,34 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
 
         PayoutDaysAfterDelivery = payoutDaysAfterDelivery;
         CostCenterId = costCenterId;
+        return Result.Success();
+    }
+
+    /// <summary>MKT-00m1: "Onde o dinheiro cai", a conta financeira em que o canal libera o dinheiro (só o id; o Financeiro confere). Sem ela, não há conferência de repasse.</summary>
+    public Guid? ReceivingAccountId { get; private set; }
+
+    /// <summary>MKT-00m1 CA 10 (U-6): "Tolerância por pedido", em R$ (padrão zero). Só decide o grupo do repasse; a diferença continua visível.</summary>
+    public decimal PayoutTolerancePerOrder { get; private set; }
+
+    /// <summary>
+    /// "Onde o dinheiro cai" e "Tolerância por pedido" (MKT-00m1 CA 3 e 10): a tolerância vai de zero ao teto da plataforma, em centavos. Conta desconectada não muda.
+    /// A tolerância nova só vale para os repasses importados depois (a importação guarda a da hora).
+    /// </summary>
+    public Result SetPayoutSettings(Guid? receivingAccountId, decimal tolerance, decimal ceiling)
+    {
+        if (Status == ChannelAccountStatus.Disconnected)
+        {
+            return Refuse("Conta desconectada não tem parâmetros para editar.");
+        }
+
+        if (tolerance < 0 || tolerance > ceiling || decimal.Round(tolerance, 2) != tolerance)
+        {
+            var message = string.Create(System.Globalization.CultureInfo.GetCultureInfo("pt-BR"), $"Informe uma tolerância de R$ 0,00 a {ceiling:C}, em centavos.");
+            return Error.Validation(Error.Codes.Validation, message, new Dictionary<string, string[]> { ["tolerancePerOrder"] = [message] });
+        }
+
+        ReceivingAccountId = receivingAccountId;
+        PayoutTolerancePerOrder = tolerance;
         return Result.Success();
     }
 

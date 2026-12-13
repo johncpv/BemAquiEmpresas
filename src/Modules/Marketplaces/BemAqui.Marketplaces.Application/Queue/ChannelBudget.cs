@@ -60,6 +60,55 @@ public sealed class ChannelBudget(IMarketplacesDb db)
             cancellationToken);
     }
 
+    /// <summary>
+    /// Reserva uma queda de preço no lote da conta (MKT-00h2 CA 2): um <c>UPDATE</c> atômico condicionado ao limite, então trabalhadores ao mesmo tempo nunca passam
+    /// dele. Revisão B1: a contagem é deslizante, por duas janelas alinhadas de <paramref name="span"/> ponderadas (a anterior pesa o que falta dela dentro da
+    /// janela móvel), então a virada da janela não deixa passar o dobro do lote. Devolve o início da janela usada (para <see cref="ReleasePriceDropAsync"/>) ou
+    /// nulo: o lote está cheio, a queda fica retida.
+    /// </summary>
+    public Task<DateTimeOffset?> TryReservePriceDropAsync(Guid accountId, DateTimeOffset now, TimeSpan span, int limit, CancellationToken cancellationToken = default) =>
+        AddPriceDropsAsync(accountId, now, span, 1, limit, cancellationToken);
+
+    /// <summary>A conferência consome do mesmo lote as quedas que manda (revisão B2), sem limite: o lote dela já foi conferido por quem aprova.</summary>
+    public async Task ConsumePriceDropsAsync(Guid accountId, DateTimeOffset now, TimeSpan span, int count, CancellationToken cancellationToken = default)
+    {
+        if (count > 0)
+        {
+            await AddPriceDropsAsync(accountId, now, span, count, null, cancellationToken);
+        }
+    }
+
+    private async Task<DateTimeOffset?> AddPriceDropsAsync(Guid accountId, DateTimeOffset now, TimeSpan span, int count, int? limit, CancellationToken cancellationToken)
+    {
+        // A linha nasce com a janela de chamadas no passado, para o orçamento virar a janela na primeira chamada (nunca prende a janela de chamadas).
+        await EnsureAsync(accountId, DateTimeOffset.UnixEpoch, cancellationToken);
+        var ticks = Math.Max(TimeSpan.TicksPerMinute, span.Ticks);
+        var offset = (now.UtcTicks - DateTimeOffset.UnixEpoch.UtcTicks) % ticks;
+        var current = new DateTimeOffset(now.UtcTicks - offset, TimeSpan.Zero);
+        var previous = current.AddTicks(-ticks);
+        var weight = Math.Round(1m - (decimal)offset / ticks, 6);
+        var force = limit is null;
+        var cap = limit ?? 0;
+        var rows = await db.Database.SqlQuery<DateTimeOffset>($"""
+            UPDATE marketplaces.channel_throttle
+            SET price_drops_prev_window = CASE WHEN price_drop_window_start = {current} THEN price_drops_prev_window
+                                               WHEN price_drop_window_start = {previous} THEN price_drops_in_window ELSE 0 END,
+                price_drops_in_window = CASE WHEN price_drop_window_start = {current} THEN price_drops_in_window + {count} ELSE {count} END,
+                price_drop_window_start = {current}
+            WHERE account_id = {accountId}
+              AND ({force} OR (CASE WHEN price_drop_window_start = {current} THEN price_drops_prev_window * {weight} + price_drops_in_window
+                                    WHEN price_drop_window_start = {previous} THEN price_drops_in_window * {weight} ELSE 0 END) + {count} <= {cap})
+            RETURNING price_drop_window_start AS "Value"
+            """).ToListAsync(cancellationToken);
+        return rows.Count == 1 ? rows[0] : null;
+    }
+
+    /// <summary>Devolve a queda reservada e não enviada: nunca abaixo de zero e só na mesma janela (virou a janela, não há o que devolver).</summary>
+    public async Task ReleasePriceDropAsync(Guid accountId, DateTimeOffset windowStart, CancellationToken cancellationToken = default) =>
+        await db.Database.ExecuteSqlAsync(
+            $"UPDATE marketplaces.channel_throttle SET price_drops_in_window = GREATEST(price_drops_in_window - 1, 0) WHERE account_id = {accountId} AND price_drop_window_start = {windowStart}",
+            cancellationToken);
+
     /// <summary>Pausa só a conta (CA 12) até <paramref name="until"/>; nunca encurta uma pausa que já vai mais longe.</summary>
     public async Task PauseAsync(Guid accountId, DateTimeOffset window, DateTimeOffset until, CancellationToken cancellationToken = default)
     {

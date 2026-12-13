@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, Clock, History, Layers, Link2, type LucideIcon } from 'lucide-react'
+import { CircleAlert, CircleCheck, CircleX, Clock, History, Layers, Link2, type LucideIcon } from 'lucide-react'
 import type { StatusTone } from '@/components/ui/status-chip'
 
 /** Textos da importação de pedidos (MKT-00j1). Diz-se "Pedido do canal", "Importar pedidos" e "Só no espelho"; nunca o código do canal. */
@@ -39,6 +39,8 @@ export function importLook(state: string, reasons: readonly string[], pendingKin
     case 'Imported': return { tone: 'ok', label: 'Importado', Icon: CircleCheck }
     case 'MirrorOnly': return { tone: 'warn', label: `Só no espelho: ${reasons[0] ?? 'pendência'}`, Icon: Layers }
     case 'BeforeImport': return { tone: 'neutral', label: 'Anterior à importação', Icon: History }
+    // MKT-00k1 CA 2: cancelado no canal antes de virar pedido de venda (só o espelho; a reserva foi liberada).
+    case 'Cancelled': return { tone: 'neutral', label: 'Cancelado no canal', Icon: CircleX }
     case 'Failed': return { tone: 'crit', label: 'Não foi possível importar', Icon: CircleAlert }
     default: return { tone: 'info', label: 'Importando', Icon: Clock }
   }
@@ -65,6 +67,7 @@ export const IMPORT_FILTERS: { value: string; label: string }[] = [
   { value: 'Imported', label: 'Importado' },
   { value: 'MirrorOnly', label: 'Só no espelho' },
   { value: 'BeforeImport', label: 'Anterior à importação' },
+  { value: 'Cancelled', label: 'Cancelado no canal' },
   { value: 'Failed', label: 'Não foi possível importar' },
 ]
 

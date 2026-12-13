@@ -161,6 +161,12 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<PartnerClosingEntry> PartnerClosingEntries => Set<PartnerClosingEntry>();
 
+    public DbSet<ChannelExpense> ChannelExpenses => Set<ChannelExpense>();
+
+    public DbSet<ChannelSettlement> ChannelSettlements => Set<ChannelSettlement>();
+
+    public DbSet<ChannelSettlementItem> ChannelSettlementItems => Set<ChannelSettlementItem>();
+
     public DbSet<PartnerAdvanceOpening> PartnerAdvanceOpenings => Set<PartnerAdvanceOpening>();
 
     public DbSet<PartnerAccountRule> PartnerAccountRules => Set<PartnerAccountRule>();
@@ -467,6 +473,8 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<BemAqui.Marketplaces.Domain.ChannelOrderMember> ChannelOrderMembers => Set<BemAqui.Marketplaces.Domain.ChannelOrderMember>();
 
+    public DbSet<BemAqui.Marketplaces.Domain.ChannelOrderIncident> ChannelOrderIncidents => Set<BemAqui.Marketplaces.Domain.ChannelOrderIncident>();
+
     public DbSet<BemAqui.Marketplaces.Domain.ChannelShipment> ChannelShipments => Set<BemAqui.Marketplaces.Domain.ChannelShipment>();
 
     public DbSet<BemAqui.Marketplaces.Domain.ChannelOrderShortage> ChannelOrderShortages => Set<BemAqui.Marketplaces.Domain.ChannelOrderShortage>();
@@ -484,6 +492,10 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
     public DbSet<BemAqui.Marketplaces.Domain.ChannelOrderFee> ChannelOrderFees => Set<BemAqui.Marketplaces.Domain.ChannelOrderFee>();
 
     public DbSet<BemAqui.Marketplaces.Domain.ChannelFeeAccount> ChannelFeeAccounts => Set<BemAqui.Marketplaces.Domain.ChannelFeeAccount>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.PayoutImport> PayoutImports => Set<BemAqui.Marketplaces.Domain.PayoutImport>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.PayoutRelease> PayoutReleases => Set<BemAqui.Marketplaces.Domain.PayoutRelease>();
 
     public DbSet<BemAqui.Purchasing.Domain.PurchaseRequest> PurchaseRequests => Set<BemAqui.Purchasing.Domain.PurchaseRequest>();
 

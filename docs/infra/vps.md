@@ -39,6 +39,7 @@ Antes ficava no `CLAUDE.md` do antigo projeto Konebras UI (Dolibarr), já desati
 
 - **ERP:** `scripts/deploy-saas.sh` (SaaS) e `scripts/deploy-homolog.sh` (Konebras).
   - Ambos fazem `pg_dump` antes, em `predeploy-dumps/`, e rodam a fumaça no fim.
+  - Com a fumaça ok, `scripts/vps-limpar-imagens.sh` apaga na VPS as versões antigas de `bemaqui-empresas-api/-web/-backup`, mantendo as `BQE_KEEP_IMAGES` (padrão 10) mais recentes e nunca as de contêiner; só `docker image prune -f`, sem tocar em volumes.
   - Use `BQE_SSH_KEY=~/.ssh/hostinger_vps_novo`.
   - Só PR verde e mergeado: todo deploy é produção.
 - **Conecta:** fluxo da skill `maintainer`.

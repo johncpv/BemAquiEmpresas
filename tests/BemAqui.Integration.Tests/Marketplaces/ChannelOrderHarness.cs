@@ -42,6 +42,16 @@ internal sealed class OrderScript
     public Func<string, ConnectorError?>? FeesFail { get; set; }
 
     public int FeesCalls;
+
+    /// <summary>MKT-00p: as notas que o "canal" recebeu (pedido, chave e tamanho do XML; o conteúdo não fica guardado) e a resposta injetada na entrega.</summary>
+    public ConcurrentQueue<(string OrderId, string AccessKey, int Length)> InvoicesSent { get; } = new();
+
+    public Func<string, ConnectorResult<ChannelInvoiceReceipt>?>? InvoiceResponse { get; set; }
+
+    /// <summary>MKT-00m1: o relatório de repasses de cada dia (sem a chave, o canal devolve um relatório vazio) e quantas leituras houve.</summary>
+    public ConcurrentDictionary<DateOnly, PayoutReportRaw> Payouts { get; } = new();
+
+    public int PayoutCalls;
 }
 
 /// <summary>Conector de teste dos pedidos: só lê o que o roteiro do vendedor manda; nunca cancela, fatura nem muda nada.</summary>
@@ -55,7 +65,10 @@ internal sealed class OrderTestConnector(string channel) : IMarketplaceConnector
 
     public string RequiredModule => "partner_apps";
 
-    public ConnectorCapabilities Capabilities => ConnectorCapabilities.Variations;
+    /// <summary>MKT-00p: só o canal principal recebe a nota (<c>InvoiceUpload</c>); o segundo fica "não precisa".</summary>
+    public ConnectorCapabilities Capabilities => Channel == ChannelOrderHarness.Channel
+        ? ConnectorCapabilities.Variations | ConnectorCapabilities.InvoiceUpload | ConnectorCapabilities.PayoutReport
+        : ConnectorCapabilities.Variations;
 
     public ConnectorLimits Limits { get; } = new(1000, null, TimeSpan.FromHours(6), TimeSpan.FromSeconds(5), TimeSpan.FromDays(2), 50, "teste: valores montados");
 
@@ -106,12 +119,53 @@ internal sealed class OrderTestConnector(string channel) : IMarketplaceConnector
             : ConnectorResult<ChannelFeesData>.Fail(ConnectorError.Rejected("fees_not_supported", "Este canal ainda não informa as tarifas do pedido."));
     }
 
+    public async Task<ConnectorResult<ChannelInvoiceReceipt>> SendInvoiceAsync(ChannelCall call, string orderId, ReadOnlyMemory<byte> xml, string accessKey,
+        CancellationToken cancellationToken = default)
+    {
+        await call.Authenticator.ApplyAsync(new HttpRequestMessage(), cancellationToken);
+        var script = Scripts.GetOrAdd(call.Account.SellerId, _ => new OrderScript());
+        if (script.InvoiceResponse?.Invoke(orderId) is { } response)
+        {
+            return response;
+        }
+
+        script.InvoicesSent.Enqueue((orderId, accessKey, xml.Length));
+        return ConnectorResult<ChannelInvoiceReceipt>.Ok(new ChannelInvoiceReceipt(true));
+    }
+
     public async Task<ConnectorResult<ChannelOrderPage>> ListOrdersAsync(ChannelCall call, DateTimeOffset since, string? cursor, CancellationToken cancellationToken = default)
     {
         await call.Authenticator.ApplyAsync(new HttpRequestMessage(), cancellationToken);
         var script = Scripts.GetOrAdd(call.Account.SellerId, _ => new OrderScript());
         Interlocked.Increment(ref script.ListCalls);
         return ConnectorResult<ChannelOrderPage>.Ok(new ChannelOrderPage([.. script.ListIds], null));
+    }
+
+    public async Task<ConnectorResult<PayoutReportRaw>> GetPayoutReportAsync(ChannelCall call, DateOnly from, DateOnly to, CancellationToken cancellationToken = default)
+    {
+        await call.Authenticator.ApplyAsync(new HttpRequestMessage(), cancellationToken);
+        var script = Scripts.GetOrAdd(call.Account.SellerId, _ => new OrderScript());
+        Interlocked.Increment(ref script.PayoutCalls);
+        return ConnectorResult<PayoutReportRaw>.Ok(script.Payouts.TryGetValue(from, out var report) ? report : new PayoutReportRaw(call.Account.SellerId, "BRL", from, to, []));
+    }
+
+    /// <summary>
+    /// Layout de teste do relatório (texto): <c>#repasses;vendedor;moeda;de;até</c> e uma linha por liberação <c>ref;tipo;tarifa;pedido;bruto;tarifa;líquido;data</c>.
+    /// Outro começo é layout desconhecido (nulo); número ou data inválida derruba a leitura (o leitor do núcleo trata como ilegível).
+    /// </summary>
+    public PayoutReportRaw? ParsePayoutFile(ReadOnlyMemory<byte> content)
+    {
+        var lines = System.Text.Encoding.UTF8.GetString(content.Span).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (lines.Length == 0 || !lines[0].StartsWith("#repasses;", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var head = lines[0].Split(';');
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        var rows = lines.Skip(1).Select(l => l.Split(';')).Select(c => new PayoutLineRaw(c[0], c[1], c[2].Length == 0 ? null : c[2], c[3].Length == 0 ? null : c[3],
+            decimal.Parse(c[4], inv), decimal.Parse(c[5], inv), decimal.Parse(c[6], inv), DateOnly.Parse(c[7], inv))).ToList();
+        return new PayoutReportRaw(head[1], head[2], DateOnly.Parse(head[3], inv), DateOnly.Parse(head[4], inv), rows);
     }
 }
 
@@ -171,6 +225,7 @@ internal sealed class ChannelOrderHarness(TenancyFixture tenancy)
         s.AddSingleton<IMarketplaceConnector>(new OrderTestConnector(Channel));
         s.AddSingleton<IMarketplaceConnector>(new OrderTestConnector(OtherChannel));
         s.AddSingleton<TimeProvider>(Clock);
+        s.AddSingleton<BemAqui.BuildingBlocks.Attachments.IVirusScanner>(new BemAqui.Integration.Tests.Attachments.FakeScanner());
         s.AddScoped<IChannelTokens, QueueTokens>();
         s.AddSingleton<IChannelQueueDispatcher>(tenancy.State<QueueHarness.QueueDispatcherHolder>().Dispatcher);
         s.AddSingleton(Checkpoint);
@@ -178,6 +233,11 @@ internal sealed class ChannelOrderHarness(TenancyFixture tenancy)
         s.AddSingleton(PurgeCheckpoint);
         s.AddScoped<IBuyerDataPurgeCheckpoint>(sp => sp.GetRequiredService<FailingPurgeCheckpoint>());
         s.Configure<ChannelQueueOptions>(o => { o.BatchSize = 50; o.MaxRunSeconds = 20; o.MaxAttempts = 3; });
+        // MKT-00p: a emissão em conjunto e o XML da nota vêm de um Fiscal de teste (o fluxo real está nos testes do Vendas).
+        s.AddSingleton<ScriptedSalesOrderInvoicing>();
+        s.AddScoped<BemAqui.Fiscal.Contracts.ISalesOrderInvoicing>(sp => sp.GetRequiredService<ScriptedSalesOrderInvoicing>());
+        // MKT-00p3: o XML da nota de fora é assinado no teste pela raiz de teste (no lugar da cadeia ICP-Brasil).
+        s.AddSingleton<BemAqui.Fiscal.Application.Incoming.INfeTrustAnchors>(BemAqui.Integration.Tests.Fiscal.NfeSamples.Anchors);
     }));
 
     public async Task<(Guid Location, Guid OwnerId, HttpClient Owner)> ReadyAsync(Tenant tenant)
@@ -340,7 +400,7 @@ internal sealed class ChannelOrderHarness(TenancyFixture tenancy)
     }
 
     public Task<ChannelOrder?> MirrorAsync(Tenant tenant, Guid accountId, string orderId) => WithDbAsync(tenant, db => db.ChannelOrders.AsNoTracking()
-        .Include(o => o.Lines).Include(o => o.Pendings).Include(o => o.Members).AsSplitQuery().SingleOrDefaultAsync(o => o.AccountId == accountId && o.ExternalId == orderId));
+        .Include(o => o.Lines).Include(o => o.Pendings).Include(o => o.Members).Include(o => o.Fees).AsSplitQuery().SingleOrDefaultAsync(o => o.AccountId == accountId && o.ExternalId == orderId));
 
     /// <summary>Produto de serviço (sem estoque), para o produto genérico (MKT-00j2 CA 9).</summary>
     public async Task<Guid> ServiceProductAsync(Tenant tenant)
@@ -385,7 +445,7 @@ internal sealed class ChannelOrderHarness(TenancyFixture tenancy)
         WithDbAsync(tenant, db => db.StockPositions.AsNoTracking().Where(p => p.ItemId == item && p.LocationId == location).Select(p => p.QuantityReserved).FirstOrDefaultAsync());
 
     /// <summary>Usuário do tenant no grupo Proprietário, com o cliente HTTP do host derivado.</summary>
-    public async Task<(Guid UserId, HttpClient Client)> OwnerAsync(Tenant tenant)
+    public async Task<(Guid UserId, HttpClient Client)> OwnerAsync(Tenant tenant, bool recentTwoFactor = false)
     {
         var host = tenant.Domains.First().Host;
         var (id, stamp) = await tenancy.SeedUserAsync(tenant, "o" + Guid.NewGuid().ToString("N")[..10] + "@teste.com");
@@ -399,12 +459,12 @@ internal sealed class ChannelOrderHarness(TenancyFixture tenancy)
 
         var client = Factory.CreateClient();
         client.DefaultRequestHeaders.Host = host;
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenant.Id, host, userId: id, stamp: stamp));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenant.Id, host, userId: id, stamp: stamp, otpAt: recentTwoFactor ? Clock.GetUtcNow() : null));
         return (id, client);
     }
 
     /// <summary>Usuário num grupo novo só com as ações dadas (<c>modulo.acao,modulo.acao</c>), com o cliente HTTP do host derivado.</summary>
-    public async Task<HttpClient> UserAsync(Tenant tenant, string grants)
+    public async Task<HttpClient> UserAsync(Tenant tenant, string grants, bool recentTwoFactor = false)
     {
         var host = tenant.Domains.First().Host;
         var (id, stamp) = await tenancy.SeedUserAsync(tenant, "u" + Guid.NewGuid().ToString("N")[..10] + "@teste.com");
@@ -423,7 +483,7 @@ internal sealed class ChannelOrderHarness(TenancyFixture tenancy)
 
         var client = Factory.CreateClient();
         client.DefaultRequestHeaders.Host = host;
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenant.Id, host, userId: id, stamp: stamp));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenant.Id, host, userId: id, stamp: stamp, otpAt: recentTwoFactor ? Clock.GetUtcNow() : null));
         return client;
     }
 

@@ -144,11 +144,22 @@ public static class HostEvents
             .AddHandler<BemAqui.Marketplaces.Contracts.ChannelOrderNeedsAction, BemAqui.Marketplaces.Application.Orders.ChannelOrderNeedsActionConsumer>()
             // MKT-00e1 CA 3: a conta conectada pede a primeira importação de anúncios (só enfileira; a fila chama o canal).
             .AddHandler<BemAqui.Marketplaces.Contracts.ChannelAccountConnected, BemAqui.Marketplaces.Application.Listings.ListingImportConsumer>()
+            // MKT-00m1 CA 11: o repasse importado (só ids e valor); a confirmação e a baixa são da MKT-00m2.
+            .AddEvent<BemAqui.Marketplaces.Contracts.ChannelPayoutImported>()
+            .AddEvent<BemAqui.Marketplaces.Contracts.ChannelPayoutConfirmed>()
+            .AddEvent<BemAqui.Marketplaces.Contracts.ChannelPayoutUnconfirmed>()
             // MKT-00e2 CA 18: produto desativado, excluído ou reativado abre ou fecha a pendência do vínculo do anúncio (só com o módulo liberado).
             .AddHandler<BemAqui.Catalog.Contracts.ProductChanged, BemAqui.Marketplaces.Application.Links.ProductLinkConsumer>()
             // MKT-00n CA 13: o imposto da nota autorizada em produção vai ao pedido do canal; a nota cancelada devolve o pedido ao imposto estimado.
             .AddHandler<BemAqui.Fiscal.Contracts.InvoiceAuthorized, BemAqui.Marketplaces.Application.Results.ChannelInvoiceTaxConsumer>()
             .AddHandler<BemAqui.Fiscal.Contracts.InvoiceCancelled, BemAqui.Marketplaces.Application.Results.ChannelInvoiceTaxConsumer>()
+            // MKT-00k1 CA 9 e 12: a nota cancelada fecha a tarefa "Cancelar ou devolver a nota" e relê o pedido; o pedido de venda cancelado fecha as pendências e,
+            // se o canal ainda mostra o pedido ativo, abre "Cancelar no canal".
+            .AddHandler<BemAqui.Fiscal.Contracts.InvoiceCancelled, BemAqui.Marketplaces.Application.Orders.ChannelOrderInvoiceCancelledConsumer>()
+            .AddHandler<BemAqui.Sales.Contracts.OrderCancelled, BemAqui.Marketplaces.Application.Orders.ChannelOrderCancelledConsumer>()
+            // MKT-00p CA 13 e 16: a nota autorizada do pedido do canal entra na fila de entrega ao canal; a cancelada depois de entregue abre o alerta.
+            .AddHandler<BemAqui.Sales.Contracts.OrderInvoiced, BemAqui.Marketplaces.Application.Orders.ChannelInvoiceConsumer>()
+            .AddHandler<BemAqui.Fiscal.Contracts.InvoiceCancelled, BemAqui.Marketplaces.Application.Orders.ChannelInvoiceConsumer>()
             // ENG-02 CA 8 e 13 e EST-02 CA 1 e 2: BOM liberada e revisada; o Inventory reconcilia as reservas a partir do IBoms (ADR 0023 §6).
             .AddHandler<BemAqui.Engineering.Contracts.BomReleased, BemAqui.Inventory.Application.ReservationConsumers>()
             .AddHandler<BemAqui.Engineering.Contracts.BomRevised, BemAqui.Inventory.Application.ReservationConsumers>()

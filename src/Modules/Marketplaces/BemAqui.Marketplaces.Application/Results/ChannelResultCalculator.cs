@@ -72,7 +72,7 @@ internal static class ChannelResultCalculator
         }
 
         var feesExpected = ChannelResultRules.Fees(order.Fees, ChannelFeeStage.Expected);
-        var feesFinal = ChannelResultRules.Fees(order.Fees, ChannelFeeStage.Final);
+        var feesFinal = ChannelResultRules.Fees(order.Fees, ChannelFeeStage.Final) ?? order.FeesFinal; // MKT-00m1 B2: repasse sem tarifa realiza zero
         // M3: o imposto estimado é sobre a receita líquida das devoluções.
         var (tax, state) = ChannelResultRules.Tax(revenue, order.TaxAmount, order.TaxSource, estimatedPercent);
         return new OrderFigure(order, sale, true, date, sale.Revenue, revenue, returns, returnedCost, periodReturns, sale.Lines.Sum(l => l.Quantity), cost, margin,

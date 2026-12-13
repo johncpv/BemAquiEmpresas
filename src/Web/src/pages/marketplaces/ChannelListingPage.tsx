@@ -1,10 +1,11 @@
 import { Link, useParams, useSearch } from '@tanstack/react-router'
-import { useGetChannelListing } from '@/api/generated/bemaqui'
+import { useGetChannelAccount, useGetChannelListing, useGetChannelListingPublishedStock } from '@/api/generated/bemaqui'
 import { ApiError } from '@/api/http'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { PageHeading } from '@/shell/PageHeading'
 import { listingLook } from './listings'
+import { needsOriginChoice, STOCK_ORIGIN } from './origin'
 import { PublishedPriceBlock } from './PublishedPrice'
 import { PublishedStockBlock, StockHistory } from './PublishedStock'
 
@@ -16,6 +17,10 @@ export function ChannelListingPage() {
   const { id } = useParams({ strict: false }) as { id: string }
   const { conta } = useSearch({ strict: false }) as { conta?: string }
   const query = useGetChannelListing(conta ?? '', id, { query: { enabled: !!conta } })
+  // MKT-01d: o nome do canal ("Abrir o anúncio no {canal}") e a origem do estoque da conta vêm da conta, nunca escritos na tela.
+  const account = useGetChannelAccount(conta ?? '', { query: { enabled: !!conta } })
+  // A mesma consulta do bloco do estoque (cache compartilhado): a faixa da origem só aparece quando o canal recusou o estoque por falta dela.
+  const stock = useGetChannelListingPublishedStock(conta ?? '', id, { query: { enabled: !!conta } })
   if (!conta) return <ErrorState title="Anúncio não encontrado." message="Abra o anúncio pela lista de anúncios da conta." />
   if (query.isPending) return <div className="space-y-3" aria-busy="true"><Skeleton className="h-10 w-2/3" /><Skeleton className="h-40" /></div>
   if (query.isError || !query.data) {
@@ -26,6 +31,8 @@ export function ChannelListingPage() {
   }
   const listing = query.data
   const { tone, label, Icon } = listingLook(listing.status)
+  const channelName = account.data?.channelName
+  const needsOrigin = needsOriginChoice(stock.data)
   return (
     <>
       <PageHeading title={listing.title}
@@ -37,8 +44,14 @@ export function ChannelListingPage() {
         </span>}
         actions={<Link to="/app/canais/anuncios" search={{ conta } as never} className="inline-flex min-h-11 items-center text-sm font-semibold text-primary">Voltar aos anúncios</Link>} />
       <div className="space-y-6">
+        {needsOrigin && channelName ? (
+          <p className="flex flex-wrap items-center gap-2 text-sm">
+            <span>{STOCK_ORIGIN.empty}</span>
+            <Link to="/app/canais/contas/$id" params={{ id: conta }} search={{ aba: 'parametros' }} className="inline-flex min-h-11 items-center font-semibold text-primary">{STOCK_ORIGIN.chooseOrigin}</Link>
+          </p>
+        ) : null}
         <PublishedStockBlock accountId={conta} listingId={listing.id} />
-        <PublishedPriceBlock accountId={conta} listingId={listing.id} />
+        <PublishedPriceBlock accountId={conta} listingId={listing.id} channelUrl={listing.url} channelName={channelName} />
         <StockHistory accountId={conta} listingId={listing.id} />
       </div>
     </>

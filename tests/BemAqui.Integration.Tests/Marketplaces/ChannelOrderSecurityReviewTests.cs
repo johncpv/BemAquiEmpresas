@@ -40,11 +40,11 @@ public class ChannelOrderSecurityReviewTests(TenancyFixture tenancy) : IClassFix
         return page.GetProperty("items").EnumerateArray().Single(p => p.GetProperty("kind").GetString() == kind);
     }
 
-    // ---- A1 e M3: o pedido cancelado antes da importação sai das linhas e dos valores; cancelado depois, abre "Cancelado no canal" sem editar o pedido de venda,
+    // ---- A1 e M3: o pedido cancelado antes da importação sai das linhas e dos valores; cancelado depois, abre "Cancelamento parcial no canal" (MKT-00k1 CA 11) sem editar o pedido de venda,
     // a pendência pede ação (não aceita "visto") e fecha quando o pedido de venda é cancelado.
 
     [Fact]
-    public async Task Pedido_do_carrinho_cancelado_antes_sai_do_pedido_de_venda_e_depois_abre_cancelado_no_canal_sem_editar()
+    public async Task Pedido_do_carrinho_cancelado_antes_sai_do_pedido_de_venda_e_depois_abre_cancelamento_parcial_sem_editar()
     {
         var (account, seller, script) = await _h.AccountAsync(A);
         var (product, _) = await _h.ProductAsync(A, 30);
@@ -75,8 +75,12 @@ public class ChannelOrderSecurityReviewTests(TenancyFixture tenancy) : IClassFix
 
         var after = (await _h.MirrorAsync(A, account, cart))!;
         after.RawHash.Should().NotBe(hashBefore, "a situação de cada pedido do carrinho entra no hash");
-        after.OpenPendingKinds().Should().Contain(ChannelOrderPendingKinds.CancelledInChannel);
-        after.Pendings.Single(p => p.Kind == ChannelOrderPendingKinds.CancelledInChannel && p.ResolvedAt is null).Detail.Should().Contain(ids[1]);
+        after.OpenPendingKinds().Should().Contain(ChannelOrderPendingKinds.PartialCancellation);
+        var partial = after.Pendings.Single(p => p.Kind == ChannelOrderPendingKinds.PartialCancellation && p.ResolvedAt is null);
+        partial.Detail.Should().Contain(ids[1]);
+        partial.Amount.Should().Be(100m, "o valor do pedido cancelado do carrinho");
+        (await _h.WithDbAsync(A, db => db.ChannelOrderIncidents.AsNoTracking().CountAsync(i => i.ChannelOrderId == mirror.Id && i.Kind == ChannelIncidentKinds.PartialCancellation)))
+            .Should().Be(1, "vira ocorrência com o valor");
         (await LinesAsync(order.Id)).Should().Be(2, "o pedido de venda não é editado");
         (await _h.SalesOrderAsync(A, Key(seller, cart)))!.Total.Should().Be(200m);
         (await _h.WithDbAsync(A, db => db.HealthEvents.AsNoTracking().AnyAsync(e => e.AccountId == account && e.Kind == HealthKinds.OrderCancelledInChannel
@@ -84,8 +88,8 @@ public class ChannelOrderSecurityReviewTests(TenancyFixture tenancy) : IClassFix
 
         // M3: pede ação; "Marcar como visto" não fecha.
         var (_, owner) = await _h.OwnerAsync(A);
-        var pending = await PendingAsync(owner, mirror.Id, ChannelOrderPendingKinds.CancelledInChannel);
-        pending.GetProperty("actions").EnumerateArray().Select(a => a.GetString()).Should().Equal("view_order");
+        var pending = await PendingAsync(owner, mirror.Id, ChannelOrderPendingKinds.PartialCancellation);
+        pending.GetProperty("actions").EnumerateArray().Select(a => a.GetString()).Should().Equal("view_incidents", "view_order");
         var seen = await owner.PostAsync($"/api/v1/marketplaces/pendings/{pending.GetProperty("id").GetGuid()}/seen", null);
         seen.StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await seen.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("pending_needs_action");
@@ -96,10 +100,10 @@ public class ChannelOrderSecurityReviewTests(TenancyFixture tenancy) : IClassFix
         var refused = await owner.PostAsJsonAsync($"/api/v1/sales/orders/{current.Id}/cancel", new { reason = "Cancelado no canal", version = current.Version });
         refused.StatusCode.Should().Be(HttpStatusCode.Conflict, "pedido de canal só é cancelado pelo canal");
         await FollowUpAsync(f => f.SettleCancelledSalesAsync());
-        (await _h.MirrorAsync(A, account, cart))!.OpenPendingKinds().Should().Contain(ChannelOrderPendingKinds.CancelledInChannel, "o pedido de venda segue aberto");
+        (await _h.MirrorAsync(A, account, cart))!.OpenPendingKinds().Should().Contain(ChannelOrderPendingKinds.PartialCancellation, "o pedido de venda segue aberto");
         await _h.WithDbAsync(A, db => db.SalesOrders.Where(o => o.Id == current.Id).ExecuteUpdateAsync(u => u.SetProperty(o => o.Status, BemAqui.Sales.Contracts.SalesOrderStatus.Cancelled)));
         await FollowUpAsync(f => f.SettleCancelledSalesAsync());
-        (await _h.MirrorAsync(A, account, cart))!.OpenPendingKinds().Should().NotContain(ChannelOrderPendingKinds.CancelledInChannel);
+        (await _h.MirrorAsync(A, account, cart))!.OpenPendingKinds().Should().NotContain(ChannelOrderPendingKinds.PartialCancellation);
     }
 
     // ---- M1: as tarifas do carrinho são lidas por pedido e somadas; duas comissões não viram "tarifa repetida".

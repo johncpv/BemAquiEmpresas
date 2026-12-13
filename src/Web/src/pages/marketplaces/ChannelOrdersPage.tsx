@@ -13,6 +13,8 @@ import { formatDateTime, formatMoney } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { accountTitle } from './channels'
+import { StageBar, StageOrders } from './ChannelOrderStages'
+import { STAGES, type StageId } from './invoices'
 import { CHANNEL_FULFILLMENT_EFFECT, GENERIC_LINE } from './pendings'
 import {
   CANCEL_SALES_ORDER, CANCELLED_IN_CHANNEL, channelStatusLabel, EMPTY_ACTION, EMPTY_ORDERS, FETCH_ORDER, IMPORT_FILTERS, importLook, ORDER_DICAS, ORDERS_ERROR, ORDERS_TITLE, PAGE_SIZE, PAID_IN_CHANNEL, RETRY,
@@ -22,7 +24,7 @@ const secondary = 'inline-flex min-h-11 items-center rounded-md border border-bo
 const primary = 'inline-flex min-h-11 items-center rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60'
 const input = 'min-h-11 rounded-md border border-input bg-card px-3 py-2 text-sm'
 
-type Search = { conta?: string; situacao?: string; pagina?: number }
+type Search = { conta?: string; situacao?: string; pagina?: number; etapa?: string }
 
 /**
  * Canais de venda → Pedidos (MKT-00j1 CA 14 e 20): o que veio do canal (número, situação lá, valor, "Pago no canal") e a situação da importação com texto e ícone,
@@ -47,20 +49,25 @@ export function ChannelOrdersPage() {
   }
 
   const chosen = accounts.data.find((a) => a.id === search.conta) ?? accounts.data.find((a) => a.status === 'Connected') ?? accounts.data[0]
+  // MKT-00p CA 3: a etapa (A separar, Emitir nota, Aguardando o canal, Imprimir etiqueta) filtra a mesma lista; sem etapa, a lista da importação.
+  const stage = STAGES.find((s) => s.id === search.etapa)?.id as StageId | undefined
   return (
     <>
       <PageHeading title={ORDERS_TITLE}
         description={<span className="inline-flex items-center">Os pedidos que chegaram do canal de venda e o que aconteceu com cada um aqui.<Dica nome="Só no espelho" texto={ORDER_DICAS.espelho} /></span>} />
       <div className="mb-3 flex flex-wrap items-end gap-3">
         <AccountPicker accounts={accounts.data} value={chosen.id} onChange={(id) => go({ conta: id, pagina: undefined })} />
-        <label className="flex flex-col gap-1 text-sm font-semibold">
+        {stage ? null : <label className="flex flex-col gap-1 text-sm font-semibold">
           Situação da importação
           <select value={search.situacao ?? ''} onChange={(e) => go({ situacao: e.target.value || undefined, pagina: undefined })} className={input}>
             {IMPORT_FILTERS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
           </select>
-        </label>
+        </label>}
       </div>
-      <OrdersView key={chosen.id} account={chosen} state={search.situacao ?? ''} page={search.pagina ?? 1} onPage={(p) => go({ pagina: p > 1 ? p : undefined })} />
+      <StageBar accountId={chosen.id} value={stage} onChange={(next) => go({ etapa: next, pagina: undefined, situacao: undefined })} />
+      {stage
+        ? <StageOrders key={chosen.id + stage} accountId={chosen.id} stage={stage} page={search.pagina ?? 1} onPage={(p) => go({ pagina: p > 1 ? p : undefined })} />
+        : <OrdersView key={chosen.id} account={chosen} state={search.situacao ?? ''} page={search.pagina ?? 1} onPage={(p) => go({ pagina: p > 1 ? p : undefined })} />}
     </>
   )
 }

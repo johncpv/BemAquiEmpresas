@@ -17,6 +17,7 @@ vi.mock('@/api/generated/bemaqui', async (original) => ({
   ...(await original<typeof import('@/api/generated/bemaqui')>()),
   useListChannelAccounts: vi.fn(),
   useListChannelOrders: vi.fn(),
+  useGetChannelOrderStages: () => ({ isPending: false, isError: false, data: { toPick: 0, toInvoice: 0, awaitingChannel: 0, toLabel: 0, blocked: 0, max: 50 }, refetch: () => undefined }),
   fetchChannelOrder: vi.fn(),
   retryChannelOrder: vi.fn(),
   setChannelAccountImportOrders: vi.fn(),

@@ -16,7 +16,9 @@ import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
 import { useCan } from '@/pages/use-can'
-import { DROP_LIMIT_MAX, heldKindLabel, heldPhrase, money, parseDropLimit, PRICE, PRICE_DICAS, priceActions, priceLook, signedPercent } from './price'
+import { safeChannelUrl } from './listings'
+import { STOCK_ORIGIN } from './origin'
+import { DROP_LIMIT_MAX, heldKindLabel, heldPeakNote, heldPhrase, money, parseDropLimit, PRICE, PRICE_DICAS, previewPeakNote, priceActions, priceLook, signedPercent } from './price'
 import { heldItem, SEND, STOCK, SWITCH_LINES } from './stock'
 
 const input = 'w-full rounded-md border border-input bg-card px-3 py-2 text-sm disabled:opacity-70 aria-[invalid=true]:border-crit'
@@ -55,7 +57,7 @@ export function PriceCell({ chip }: { chip: PublishedPriceChipDto | null | undef
  * Bloco "Preço publicado" do detalhe do anúncio (CA 21): **Publicado**, **Tabela da conta** e **Mínimo** lado a lado (a 400 px, empilhados), o chip, a frase do caso,
  * "Reenviar preço" e os atalhos para a tabela e o mínimo. Estados de carregando, vazio (sem tabela, com "Criar tabela desta conta") e erro.
  */
-export function PublishedPriceBlock({ accountId, listingId }: { accountId: string; listingId: string }) {
+export function PublishedPriceBlock({ accountId, listingId, channelUrl, channelName }: { accountId: string; listingId: string; channelUrl?: string | null; channelName?: string }) {
   const query = useGetChannelListingPublishedPrice(accountId, listingId)
   const title = <h2 className="font-semibold">{PRICE.block}</h2>
   if (query.isPending) return <section aria-busy="true" className="space-y-2">{title}<Skeleton className="h-6 w-2/3" /><Skeleton className="h-16" /></section>
@@ -78,13 +80,13 @@ export function PublishedPriceBlock({ accountId, listingId }: { accountId: strin
     <section className="space-y-3">
       {title}
       <ul className="space-y-3">
-        {lines.map((line) => <PriceLine key={`${line.listingId}-${line.variationId ?? ''}`} line={line} accountId={accountId} onChanged={() => void query.refetch()} />)}
+        {lines.map((line) => <PriceLine key={`${line.listingId}-${line.variationId ?? ''}`} line={line} accountId={accountId} channelUrl={channelUrl} channelName={channelName} onChanged={() => void query.refetch()} />)}
       </ul>
     </section>
   )
 }
 
-function PriceLine({ line, accountId, onChanged }: { line: PublishedPriceLineDto; accountId: string; onChanged: () => void }) {
+function PriceLine({ line, accountId, onChanged, channelUrl, channelName }: { line: PublishedPriceLineDto; accountId: string; onChanged: () => void; channelUrl?: string | null; channelName?: string }) {
   const canEdit = useCan('marketplaces.edit')
   const canPricing = useCan('pricing.edit')
   const [busy, setBusy] = useState(false)
@@ -135,6 +137,9 @@ function PriceLine({ line, accountId, onChanged }: { line: PublishedPriceLineDto
       <div className="flex flex-wrap gap-2">
         {canEdit && line.linkId && (line.state === 'Failed' || line.state === 'Rejected') ? (
           <button type="button" className={secondary} disabled={busy} onClick={() => void resend()}>{PRICE.resend}</button>
+        ) : null}
+        {line.state === 'Rejected' && channelName && safeChannelUrl(channelUrl) ? (
+          <a href={safeChannelUrl(channelUrl)!} target="_blank" rel="noopener noreferrer" className={secondary}>{STOCK_ORIGIN.openListing(channelName)}</a>
         ) : null}
         {actions.seeList ? <Link to="/app/catalogo/tabelas-de-preco" className={secondary}>{PRICE.seeList}</Link> : null}
         {actions.minimum && canPricing ? <Link to="/app/precificacao/politica" className={secondary}>{actions.minimum === 'set' ? PRICE.setMinimum : PRICE.adjustMinimum}</Link> : null}
@@ -332,7 +337,8 @@ export function PricePreview({ accountId, priceListId, onPreview }: { accountId:
               </span>
               <span className="text-xs md:text-sm"><span className="text-muted-foreground">No canal </span><span className="tabular-nums">{l.channelPrice === null ? 'Não lido' : money(l.channelPrice)}</span></span>
               <span className="text-xs md:text-sm"><span className="text-muted-foreground">Seria publicado </span><b className="tabular-nums">{money(l.target)}</b>
-                {l.changePercent !== null && l.changePercent !== 0 ? <span className="ml-1 tabular-nums text-muted-foreground">({signedPercent(l.changePercent)})</span> : null}</span>
+                {l.changePercent !== null && l.changePercent !== 0 ? <span className="ml-1 tabular-nums text-muted-foreground">({signedPercent(l.changePercent)})</span> : null}
+                {previewPeakNote(l.peakPublished) ? <span className="block text-xs tabular-nums text-muted-foreground">{previewPeakNote(l.peakPublished)}</span> : null}</span>
               <span className="text-xs md:text-sm"><span className="text-muted-foreground">{PRICE.minimum} </span><span className="tabular-nums">{money(l.minimum)}</span></span>
             </li>
           ))}
@@ -444,7 +450,10 @@ export function HeldPricesSection() {
                       <Link to="/app/canais/anuncios/$id" params={{ id: row.listingId }} search={{ conta: row.accountId } as never} className="font-semibold text-primary hover:underline">{row.title}</Link>
                       <p className="text-xs text-muted-foreground"><span className="tabular-nums">{row.externalId}</span> · {row.causeLabel}{heldKindLabel(row.kind) ? ` · ${heldKindLabel(row.kind)}` : ''}{row.fromPromotion ? <PromotionSeal /> : null}</p>
                     </div>
-                    <p className="font-semibold tabular-nums">{heldPhrase(row.published, row.target, row.changePercent)}</p>
+                    <div>
+                      <p className="font-semibold tabular-nums">{heldPhrase(row.peakPublished ?? row.published, row.target, row.changePercent)}</p>
+                      {heldPeakNote(row.peakPublished, row.published) ? <p className="text-xs text-muted-foreground tabular-nums">{heldPeakNote(row.peakPublished, row.published)}</p> : null}
+                    </div>
                     <p className="text-xs"><span className="text-muted-foreground">{PRICE.minimum} </span><span className="tabular-nums">{money(row.minimum)}</span></p>
                     {canApprove ? (
                       <div className="flex flex-wrap gap-2">

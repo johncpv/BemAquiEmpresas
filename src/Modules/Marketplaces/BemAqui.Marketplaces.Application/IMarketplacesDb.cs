@@ -43,6 +43,9 @@ public interface IMarketplacesDb
 
     DbSet<ChannelOrderMember> ChannelOrderMembers { get; }
 
+    /// <summary>Ocorrências do pedido do canal (MKT-00k1): reclamação, devolução, mediação, estorno e cancelamento parcial.</summary>
+    DbSet<ChannelOrderIncident> ChannelOrderIncidents { get; }
+
     DbSet<ChannelShipment> ChannelShipments { get; }
 
     /// <summary>Faltas por produto do "Vendido sem saldo" (MKT-00j2 CA 11).</summary>
@@ -68,6 +71,12 @@ public interface IMarketplacesDb
 
     /// <summary>"Onde lançar cada tarifa" (MKT-00l): por conta do canal e tipo; auditada.</summary>
     DbSet<ChannelFeeAccount> ChannelFeeAccounts { get; }
+
+    /// <summary>Repasses importados (MKT-00m1): um por conta e período; auditados.</summary>
+    DbSet<PayoutImport> PayoutImports { get; }
+
+    /// <summary>Liberações do repasse (MKT-00m1): únicas por (conta, referência no canal); sem dado pessoal.</summary>
+    DbSet<PayoutRelease> PayoutReleases { get; }
 
     /// <summary>Acesso ao banco do tenant para as escritas atômicas da fila (<c>ON CONFLICT</c>, <c>FOR UPDATE SKIP LOCKED</c>).</summary>
     DatabaseFacade Database { get; }

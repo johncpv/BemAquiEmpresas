@@ -14,13 +14,20 @@ namespace BemAqui.Marketplaces.Application.Orders;
 public sealed record ChannelOrderListItem(
     Guid Id, Guid AccountId, string AccountName, string Channel, string ChannelName, string ExternalId, string Status, bool PaidInChannel, decimal Total,
     DateTimeOffset OrderedAt, string ImportState, IReadOnlyList<string> Reasons, Guid? SalesOrderId, string? Buyer, IReadOnlyList<string> PendingKinds, bool SalesOrderPaid,
-    bool CanRetry, string Fulfillment, DateTimeOffset? ShipBy, int CartSize, string? BuyerCity, string? BuyerState, bool HasGenericLine, bool Critical);
+    bool CanRetry, string Fulfillment, DateTimeOffset? ShipBy, int CartSize, string? BuyerCity, string? BuyerState, bool HasGenericLine, bool Critical,
+    string? Stage = null, string? InvoiceSendStatus = null, DateTimeOffset? InvoiceSentAt = null);
 
 public sealed record ChannelOrderLineView(int LineNumber, string ListingExternalId, string? VariationExternalId, string? Title, decimal Quantity, decimal UnitPrice,
     decimal LineTotal, Guid? ProductId, int? UnitsPerSale, bool IsGeneric);
 
 public sealed record ChannelOrderPendingView(
-    Guid Id, string Kind, string Reason, string? Detail, decimal? Amount, DateTimeOffset OpenedAt, DateTimeOffset? ResolvedAt, bool AwaitingChannel, DateTimeOffset? SeenAt);
+    Guid Id, string Kind, string Reason, string? Detail, decimal? Amount, DateTimeOffset OpenedAt, DateTimeOffset? ResolvedAt, bool AwaitingChannel, DateTimeOffset? SeenAt)
+{
+    /// <summary>MKT-00k1, revisão B1: a pendência da nota vista por quem não tem <c>fiscal.approve</c> mostra só o aviso, sem detalhe nem valor.</summary>
+    public ChannelOrderPendingView MaskFiscal(bool canFiscal) => canFiscal || !ChannelOrderPendingKinds.FiscalOnly.Contains(Kind)
+        ? this
+        : this with { Reason = ChannelIncidentService.RestrictedNotice, Detail = null, Amount = null };
+}
 
 /// <summary>Detalhe do espelho (somente leitura): o pedido como veio do canal, as linhas, as pendências e o pedido de venda, se houver.</summary>
 public sealed record ChannelOrderDetail(
@@ -29,7 +36,15 @@ public sealed record ChannelOrderDetail(
     IReadOnlyList<string> Reasons, Guid? SalesOrderId, string? Buyer, string? ShipmentMode, string? ShipmentStatus, DateTimeOffset LastFetchedAt,
     IReadOnlyList<ChannelOrderLineView> Lines, IReadOnlyList<ChannelOrderPendingView> Pendings, int CartSize, IReadOnlyList<string> CartMembers, string? BuyerCity,
     string? BuyerState, bool BuyerDiffersFromRegistry, bool HasBuyerDocument, IReadOnlyList<ChannelShortageView> Shortages, string? PanelUrl,
-    DateTimeOffset? GenericProductAt, DateTimeOffset? BuyerDataPurgedAt = null, bool BuyerDataFiscalKept = false, DateOnly? BuyerDataPurgeAfter = null);
+    DateTimeOffset? GenericProductAt, DateTimeOffset? BuyerDataPurgedAt = null, bool BuyerDataFiscalKept = false, DateOnly? BuyerDataPurgeAfter = null,
+    ChannelOrderInvoiceView? Invoice = null);
+
+/// <summary>Aba Nota do pedido do canal (MKT-00p): a nota (só id e chave) e a entrega ao canal, com a mensagem segura do conector quando falhou.</summary>
+/// <remarks>MKT-00p3: <c>External</c> diz que a nota é a emitida por fora (o XML que o lojista enviou), com quando; <c>CanSendExternal</c>, se o pedido aceita "Enviar o
+/// XML da nota" agora (sem nota do sistema, não aceita pelo canal, pedido vivo no canal e despachado pela loja). O XML nunca sai por aqui.</remarks>
+public sealed record ChannelOrderInvoiceView(
+    Guid? InvoiceId, string? AccessKey, string? SendStatus, DateTimeOffset? SentAt, DateTimeOffset? AcceptedAt, string? SendError, bool ReceivesInvoice,
+    bool External = false, DateTimeOffset? ExternalAt = null, bool CanSendExternal = false);
 
 public sealed record ChannelOrderFetchInput(Guid AccountId, string Number);
 
@@ -44,7 +59,9 @@ public sealed record ChannelOrderFilter(Guid? AccountId = null, string? ImportSt
 /// Casos de uso da tela "Pedidos do canal" (MKT-00j1 CA 2, 17 e 20). O banco é por tenant: id de outra empresa nem chega aqui (404). Id de pedido ou de conta
 /// que não existe e de outra conta respondem o mesmo 404. "Buscar pedido" só pede a releitura com a credencial da conta da rota (o executor relê pela fila).
 /// </summary>
-public sealed class ChannelOrderService(IMarketplacesDb db, ConnectorResolver connectors, ISyncQueue queue, IChannelHealth health, ICurrentUser currentUser, TimeProvider clock)
+public sealed class ChannelOrderService(
+    IMarketplacesDb db, ConnectorResolver connectors, ISyncQueue queue, IChannelHealth health, ICurrentUser currentUser,
+    BemAqui.BuildingBlocks.Authorization.IPermissionChecker permissions, TimeProvider clock)
 {
     public async Task<PagedList<ChannelOrderListItem>> ListAsync(ChannelOrderFilter filter, PageRequest page, CancellationToken cancellationToken = default)
     {
@@ -76,6 +93,15 @@ public sealed class ChannelOrderService(IMarketplacesDb db, ConnectorResolver co
         var total = await query.CountAsync(cancellationToken);
         var orders = await query.OrderByDescending(o => o.OrderedAt).ThenBy(o => o.Id).Skip(request.Skip).Take(request.PageSize)
             .Include(o => o.Pendings).Include(o => o.Members).Include(o => o.Lines).AsSplitQuery().ToListAsync(cancellationToken);
+        return new PagedList<ChannelOrderListItem>(await ItemsAsync([.. orders.Select(o => (o, (ChannelOrderStage?)null))], cancellationToken), request.Page, request.PageSize, total);
+    }
+
+    /// <summary>As linhas da lista (MKT-00p: também a etapa e a entrega da nota, na lista por etapa).</summary>
+    public async Task<IReadOnlyList<ChannelOrderListItem>> ItemsAsync(IReadOnlyList<(ChannelOrder Order, ChannelOrderStage? Stage)> rows, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var orders = rows.Select(r => r.Order).ToList();
+        var stages = rows.ToDictionary(r => r.Order.Id, r => r.Stage);
         var names = await AccountNamesAsync(orders.Select(o => o.AccountId), cancellationToken);
         var warning = TimeSpan.FromHours(await db.ChannelOrderSettings.AsNoTracking().Select(x => (int?)x.DeadlineWarningHours).FirstOrDefaultAsync(cancellationToken)
             ?? ChannelOrderSettings.DefaultDeadlineWarningHours);
@@ -83,8 +109,9 @@ public sealed class ChannelOrderService(IMarketplacesDb db, ConnectorResolver co
         var items = orders.Select(o => new ChannelOrderListItem(
             o.Id, o.AccountId, names.GetValueOrDefault(o.AccountId, "Conta"), o.Channel, connectors.NameOf(o.Channel), o.ExternalId, o.Status.ToString(), o.IsPaid, o.Total,
             o.OrderedAt, o.ImportState.ToString(), Reasons(o), o.SalesOrderId, MaskNickname(o.BuyerNickname), o.OpenPendingKinds(), o.SalesOrderPaid, CanRetry(o),
-            o.Fulfillment.ToString(), o.ShipBy, Math.Max(1, o.Members.Count), o.BuyerAddressCity, o.BuyerAddressState, o.Lines.Any(l => l.IsGeneric), IsCritical(o, now, warning))).ToList();
-        return new PagedList<ChannelOrderListItem>(items, request.Page, request.PageSize, total);
+            o.Fulfillment.ToString(), o.ShipBy, Math.Max(1, o.Members.Count), o.BuyerAddressCity, o.BuyerAddressState, o.Lines.Any(l => l.IsGeneric), IsCritical(o, now, warning),
+            stages[o.Id]?.ToString(), o.InvoiceSendStatus?.ToString(), o.InvoiceSentAt)).ToList();
+        return items;
     }
 
     public async Task<Result<ChannelOrderDetail>> GetAsync(Guid id, CancellationToken cancellationToken = default)
@@ -255,6 +282,7 @@ public sealed class ChannelOrderService(IMarketplacesDb db, ConnectorResolver co
     private async Task<ChannelOrderDetail> ToDetailAsync(ChannelOrder o, CancellationToken cancellationToken)
     {
         var names = await AccountNamesAsync([o.AccountId], cancellationToken);
+        var canFiscal = !o.Pendings.Any(p => ChannelOrderPendingKinds.FiscalOnly.Contains(p.Kind)) || await permissions.HasPermissionAsync("fiscal", "approve", cancellationToken);
         return new ChannelOrderDetail(
             o.Id, o.AccountId, names.GetValueOrDefault(o.AccountId, "Conta"), o.Channel, connectors.NameOf(o.Channel), o.ExternalId, o.Status.ToString(), o.Fulfillment.ToString(),
             o.IsPaid, o.ItemsTotal, o.ShippingAmount, o.Total, o.OrderedAt, o.PaidAt, o.ShipBy, o.ImportState.ToString(), Reasons(o), o.SalesOrderId,
@@ -262,11 +290,15 @@ public sealed class ChannelOrderService(IMarketplacesDb db, ConnectorResolver co
             [.. o.Lines.OrderBy(l => l.LineNumber).Select(l => new ChannelOrderLineView(
                 l.LineNumber, l.ListingExternalId, l.VariationExternalId, l.Title, l.Quantity, l.UnitPrice, l.LineTotal, l.ProductId, l.UnitsPerSale, l.IsGeneric))],
             [.. o.Pendings.OrderBy(p => p.OpenedAt).Select(p => new ChannelOrderPendingView(
-                p.Id, p.Kind, ChannelOrderPendingKinds.Describe(p.Kind), p.Detail, p.Amount, p.OpenedAt, p.ResolvedAt, p.AwaitingChannel, p.SeenAt))],
+                p.Id, p.Kind, ChannelOrderPendingKinds.Describe(p.Kind), p.Detail, p.Amount, p.OpenedAt, p.ResolvedAt, p.AwaitingChannel, p.SeenAt).MaskFiscal(canFiscal))],
             Math.Max(1, o.Members.Count), [.. o.Members.Select(m => m.ExternalId).Order(StringComparer.Ordinal)], o.BuyerAddressCity, o.BuyerAddressState,
             o.BuyerDiffersFromRegistry, o.BuyerDocument is not null,
             [.. o.Shortages.OrderBy(s => s.Description, StringComparer.CurrentCulture).Select(s => new ChannelShortageView(s.ItemId, s.Description, s.Requested, s.Reserved, s.Missing))],
-            connectors.OrderPanelUrlOf(o.Channel, o.FetchKey()), o.GenericProductAt, o.BuyerDataPurgedAt, o.BuyerDataFiscalKept, o.BuyerDataPurgeAfter);
+            connectors.OrderPanelUrlOf(o.Channel, o.FetchKey()), o.GenericProductAt, o.BuyerDataPurgedAt, o.BuyerDataFiscalKept, o.BuyerDataPurgeAfter,
+            new ChannelOrderInvoiceView(o.InvoiceId, o.InvoiceAccessKey, o.InvoiceSendStatus?.ToString(), o.InvoiceSentAt, o.InvoiceAcceptedAt, o.InvoiceSendError,
+                connectors.ReceivesInvoice(o.Channel), o.HasExternalInvoice, o.ExternalInvoiceAt,
+                o.ImportState == ChannelOrderImportState.Imported && o.SalesOrderId is not null && o.Fulfillment == ChannelOrderFulfillment.Seller && !o.CancelledInChannel
+                && !o.HasSystemInvoice && o.InvoiceSendStatus != ChannelInvoiceSendStatus.Accepted));
     }
 
     private static Error NotFound() => Error.NotFound(Error.Codes.NotFound, "Pedido do canal não encontrado.");

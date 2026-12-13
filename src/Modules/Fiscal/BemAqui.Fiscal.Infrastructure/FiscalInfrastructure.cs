@@ -52,6 +52,10 @@ public static class FiscalInfrastructure
         services.TryAddScoped<OutgoingInvoiceCalculator>();
         services.TryAddScoped<OutgoingInvoiceService>();
         services.TryAddScoped<BemAqui.Fiscal.Contracts.IOutgoingInvoices, OutgoingInvoicesContract>();
+        // MKT-00p: a emissão em conjunto das notas de pedido de venda (genérica) e o XML autorizado para a entrega ao canal.
+        services.TryAddScoped<BemAqui.Fiscal.Contracts.ISalesOrderInvoicing, SalesOrderInvoicing>();
+        // MKT-00p3: a leitura conferida do XML da nota emitida por fora (o lojista envia pelo pedido do canal); só lê, com ou sem o módulo fiscal liberado.
+        services.TryAddScoped<BemAqui.Fiscal.Contracts.IOutsideInvoiceReader, BemAqui.Fiscal.Application.Incoming.OutsideInvoiceReader>();
         // MKT-00o (revisão M3): nota na guarda fiscal segura o terceiro (não é excluído nem minimizado).
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.Parties.Contracts.IPartyUsageProvider, FiscalPartyUsage>());
         // VND-02b-2: o rascunho da nota do pedido sai do caminho no cancelamento e no "Enviar sem nota".

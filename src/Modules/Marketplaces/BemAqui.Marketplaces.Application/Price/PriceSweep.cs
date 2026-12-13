@@ -10,6 +10,7 @@ using Hangfire;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace BemAqui.Marketplaces.Application.Price;
 
@@ -105,7 +106,8 @@ public sealed class PriceSweepExecutor(
                 continue;
             }
 
-            decimal? reference = published is { } p && read is { } r ? Math.Max(p, r) : published ?? read;
+            // MKT-00h2 CA 1: a base é a mesma do envio (publicado, lido e o maior publicado das últimas 24 h).
+            var reference = state.PriceReference(read, now);
             if (PublishPriceExecutor.ShouldHold(state, account, cause, reference, target))
             {
                 state.PriceHold(cause, PriceHeldKinds.Drop, now);
@@ -118,6 +120,7 @@ public sealed class PriceSweepExecutor(
         }
 
         var send = new List<PriceTargetLine>();
+        var drops = 0;
         var overBatch = changes.Count > account.PublishBatchLimit;
         foreach (var (line, from, state) in changes)
         {
@@ -129,6 +132,11 @@ public sealed class PriceSweepExecutor(
                 db.StockSendLogs.Add(StockSendLog.OfPrice(account.Id, line.LinkId, now, StockSendOutcomes.Held, cause, from, target));
                 heldNow++;
                 continue;
+            }
+
+            if (from is { } f2 && target < f2 && !state.PriceApprovalCovers(target))
+            {
+                drops++;
             }
 
             if (state.PriceStatus is null or PublishedPriceStatus.Skipped or PublishedPriceStatus.BelowMinimum or PublishedPriceStatus.RejectedByChannel)
@@ -154,6 +162,9 @@ public sealed class PriceSweepExecutor(
             return SyncExecution.NoCall;
         }
 
+        // Revisão B2: as quedas que a conferência manda consomem o mesmo lote do envio por aviso, para avisos logo depois não somarem por fora.
+        await services.GetRequiredService<ChannelBudget>().ConsumePriceDropsAsync(account.Id, now,
+            TimeSpan.FromMinutes(Math.Max(1, services.GetRequiredService<IOptions<PublishedStockOptions>>().Value.BurstWindowMinutes)), drops, cancellationToken);
         var queue = services.GetRequiredService<ISyncQueue>();
         foreach (var line in send)
         {
@@ -169,7 +180,6 @@ public sealed class PriceSweepExecutor(
         return SyncExecution.NoCall;
     }
 }
-
 
 /// <summary>Enfileira a conferência de preço de uma conta (com a causa) e os envios de um produto. Só enfileira: quem calcula é o executor.</summary>
 public sealed class PriceSignals(IMarketplacesDb db, IServiceProvider services)

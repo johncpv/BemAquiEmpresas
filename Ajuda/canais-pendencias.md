@@ -40,7 +40,11 @@ Linha do tempo do pedido 2000001:
 - **Vendido abaixo do mínimo:** a venda entrou com preço abaixo do mínimo; nada é bloqueado. **Marcar como visto** guarda quem e quando e tira a pendência da fila.
 - **Comprador sem documento:** o canal não informou um CPF ou CNPJ válido. Use **Completar o cadastro do comprador**: só vale para o cadastro criado pelo canal, nunca para um cliente que você já tinha.
 - **Carrinho mudou no canal** e **Diferente do pedido de venda:** o pedido de venda não é editado. Confira os pedidos do carrinho com o canal em **Ver o pedido**. A pendência fica na lista até o pedido de venda ser cancelado.
-- **Cancelado no canal** num carrinho: um dos pedidos do carrinho foi cancelado depois do pedido de venda. O pedido de venda não muda sozinho: confira com o cliente e com o canal o que ficou. Pedido do carrinho cancelado antes de virar pedido de venda já fica de fora das linhas e do total.
+- **Cancelamento parcial no canal:** um item ou um dos pedidos do carrinho foi cancelado depois do pedido de venda. O pedido de venda não é editado; a pendência mostra o valor e leva às **Ocorrências**. Pedido do carrinho cancelado antes de virar pedido de venda já fica de fora das linhas e do total.
+- **Cancelar ou devolver a nota:** o canal cancelou o pedido depois da nota autorizada. Só quem cuida do fiscal vê o prazo e as ações (em Ocorrências); os outros veem o aviso para chamar essa pessoa.
+- **Confirmar cancelamento / receber a devolução:** o canal cancelou o pedido depois do envio, ou o comprador devolveu. A venda continua de pé até você usar **Confirmar cancelamento** em Ocorrências; a mercadoria volta ao estoque pelo estorno.
+- **Cancelar no canal:** o pedido de venda foi cancelado aqui e o canal ainda mostra o pedido ativo. Use **Cancelar no {canal} (abre em outra aba)** e depois **Já fiz**.
+- **Repasse a acertar:** o canal cancelou um pedido cujo título já tinha baixa. A baixa não é estornada; a diferença se acerta no repasse.
 - **Carrinho com envio misto:** parte do carrinho sai do centro do canal e parte do seu estoque. O sistema não escolhe por você: use **Lançar pedido de venda** e lance à mão só o que sai do seu estoque.
 - **Linha com produto genérico:** o pedido entrou com o produto genérico. O estoque do produto real não foi baixado e a nota fiscal com essa linha fica bloqueada até a troca pelo produto real. Use **Ajustar estoque** para acertar o saldo.
 - Carrinho com mais de 200 linhas não é importado: fica como **Recusado** com o motivo.

@@ -6,7 +6,7 @@
 # VPS por "docker save | ssh docker load" (sem GHCR); (3) na VPS: pg_dump -Fc do catalog e do tenant_konebras em predeploy-dumps/
 # (0600), conferidos com pg_restore -l; (4) compose e deploy.sh do commit instalados, com cópia .bak-<carimbo>; (5) IMAGE_TAG novo no
 # .env e migrator; falhou, volta a tag e o compose; (6) up --wait de fiscal-pdf-reader, api e web; sem saúde, volta e sobe a anterior;
-# (7) fumaça de fora em app.konebras.com.br.
+# (7) fumaça de fora em app.konebras.com.br; (8) só com a fumaça ok, limpeza das imagens antigas na VPS (scripts/vps-limpar-imagens.sh).
 #
 # Uso (Git Bash ou Linux, com Docker local):
 #   BQE_SSH_KEY=~/.ssh/<chave da VPS> sh scripts/deploy-homolog.sh
@@ -18,6 +18,7 @@
 #   BQE_LOG_DIR       onde ficam os logs do build (padrão: diretório temporário)
 #   BQE_IMAGES        ci (padrão): imagens montadas no GitHub (workflow images.yml, scripts/images-from-ci.sh; precisa do gh logado);
 #                     local: build nesta máquina, como antes
+#   BQE_KEEP_IMAGES   quantas versões de cada imagem própria (api, web, backup) ficam na VPS após a fumaça ok (padrão 10; passo 8)
 #   BQE_YES=1         não pergunta antes de publicar
 #   SMOKE_*           repassadas ao scripts/smoke.sh (ex.: SMOKE_PLATFORM_HOST, só de um IP fora da allowlist)
 # Voltar o BANCO é manual, pelo dump do passo 3 (restauracao.md), só com o PO.
@@ -114,4 +115,9 @@ REMOTE
 
 # 7. Fumaça de fora (smoke.sh do commit publicado).
 SMOKE_REDIRECT_HOST="${SMOKE_REDIRECT_HOST:-homolog.konebras.com.br}" sh scripts/smoke.sh "$TENANT_HOST"
+
+# 8. Limpeza de imagens antigas na VPS (só com a fumaça ok; falha vira aviso). Mantém as BQE_KEEP_IMAGES (padrão 10) mais recentes de
+# bemaqui-empresas-api/-web/-backup, nunca apaga imagem de contêiner e roda só "docker image prune -f"; volumes e outros projetos intactos.
+$SSH sh -s -- "$R" "${BQE_KEEP_IMAGES:-10}" < "$ROOT/scripts/vps-limpar-imagens.sh" \
+  || echo "AVISO: limpeza de imagens antigas falhou (o deploy está ok)" >&2
 echo "deploy $SHA ok"

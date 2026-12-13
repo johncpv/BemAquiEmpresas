@@ -26,6 +26,7 @@ public partial class ReceivableOriginRulesTests
         new("BemAqui.Finance.Application/CashSessionReceivables.cs", DocumentOrigin.CardSettlement, 1, Creates),
         new("BemAqui.Finance.Application/CashSessionReceivables.cs", DocumentOrigin.Sale, 3, Creates),
         new("BemAqui.Finance.Application/ChannelReceivableWriter.cs", DocumentOrigin.MarketplaceOrder, 1, "MKT-00l: " + Creates + "; " + FindsByDocument),
+        new("BemAqui.Finance.Application/ChannelPayoutReads.cs", DocumentOrigin.MarketplaceOrder, 1, "MKT-00m1: a leitura do repasse só devolve os títulos contra o canal pelos ids (" + FindsByDocument + ")"),
         new("BemAqui.Finance.Application/Collection/CollectionEligibility.cs", DocumentOrigin.PartnerApp, 1, FindsByDocument),
         new("BemAqui.Finance.Application/Collection/CollectionEligibility.cs", DocumentOrigin.Subscription, 1, FindsByDocument),
         new("BemAqui.Finance.Application/ContractAmendedConsumer.cs", DocumentOrigin.Contract, 1, FindsByDocument),

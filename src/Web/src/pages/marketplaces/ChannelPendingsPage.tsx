@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useState } from 'react'
 import {
   applyGenericProductToChannelOrder, getGetChannelPendingsSummaryQueryKey, getListChannelOrdersQueryKey, getListChannelPendingsQueryKey, markChannelPendingDone,
-  markChannelPendingSeen, retryChannelOrder, useListChannelPendings,
+  markChannelPendingSeen, resendChannelOrderInvoice, retryChannelOrder, useListChannelPendings,
 } from '@/api/generated/bemaqui'
 import type { ChannelPendingItem } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
@@ -221,12 +221,21 @@ export function PendingActions({ pending, onDone }: { pending: ChannelPendingIte
               : null
           case 'mark_seen':
             return canEdit ? <button key={action} type="button" className={cls} disabled={busy} onClick={() => void run(() => markChannelPendingSeen(pending.id), 'Marcada como vista')}>{label}</button> : null
+          case 'view_incidents':
+            return <Link key={action} to={'/app/canais/ocorrencias' as never} className={cls}>{label}</Link>
           case 'price_table':
             return <Link key={action} to={'/app/precificacao/politica' as never} className={cls}>{label}</Link>
           case 'complete_buyer':
             return canEdit ? <button key={action} type="button" className={cls} onClick={() => setBuyer(true)}>{label}</button> : null
           case 'retry':
             return canEdit ? <button key={action} type="button" className={cls} disabled={busy} onClick={() => void run(() => retryChannelOrder(pending.channelOrderId), 'Nova tentativa pedida')}>{label}</button> : null
+          case 'resend_invoice':
+            return canEdit ? <button key={action} type="button" className={cls} disabled={busy} onClick={() => void run(() => resendChannelOrderInvoice(pending.channelOrderId), 'Nota reenviada ao canal')}>{label}</button> : null
+          case 'send_external_invoice':
+            // MKT-00p3: a nota bloqueada (DIFAL ou sem o módulo fiscal) sai por fora; o XML é enviado na aba Canal do pedido de venda.
+            return canEdit && pending.salesOrderId
+              ? <Link key={action} to="/app/loja/pedidos/$id" params={{ id: pending.salesOrderId }} search={{ aba: 'canal' } as never} className={cls}>{label}</Link>
+              : null
           case 'view_order':
             return pending.salesOrderId
               ? <Link key={action} to="/app/loja/pedidos/$id" params={{ id: pending.salesOrderId }} className={cls}>{label}</Link>

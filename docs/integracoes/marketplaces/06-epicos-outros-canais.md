@@ -259,17 +259,20 @@ A nota no Brasil (o que o canal exige e o que o aviso de situação significa); 
 - Decisão do PO sobre o escopo (D-05): só Mercado Livre primeiro; anúncio de catálogo do canal dentro ou fora.
 - Regras de publicação do canal conferidas na documentação oficial (títulos, fotos, categorias com restrição).
 
-**Histórias previstas**
+**Histórias (detalhadas e revisadas em 12/12/2026)** — [plano do M6](09-publicar-anuncio.md), com as perguntas P6-01 a P6-12 e a revisão adversarial; leitura pública da publicação no Mercado Livre em [08](08-achados-publicacao-mercado-livre.md)
 
-- CAT-xx Produto: marca, peso, dimensões e descrição longa (M)
-- CAT-xx Produto: galeria de fotos (M)
-- MKT-06a Categorias e atributos do canal: leitura, cache e validação (M)
-- MKT-06b Ficha do anúncio por conta do canal (M)
-- MKT-06c Publicar anúncio: prévia, confirmação e acompanhamento da revisão do canal (M)
-- MKT-06d Editar, pausar e encerrar anúncio publicado (M)
-- MKT-06e Publicar em lote a partir de uma seleção de produtos (M)
-- MKT-06f Publicar anúncio no Mercado Livre (M)
-- MKT-06z Homologação, E2E e implantação (P)
+- CAT-10a Produto: marca, peso e medidas da embalagem, prazo de fabricação e descrição de venda (M)
+- CAT-10b Produto: galeria de fotos com envio seguro (M)
+- MKT-06a Ficha do anúncio: rascunho neutro por conta, contrato de publicação e permissão (M)
+- MKT-06b Categoria e atributos obrigatórios do canal (M)
+- MKT-06c Fotos e descrição enviadas (M)
+- MKT-06d Publicar e acompanhar a moderação (M)
+- MKT-06e Variações (M)
+- MKT-06f Editar, pausar, reativar e encerrar (M)
+- MKT-06g Publicar em lote (M)
+- MKT-06h1 Mercado Livre: categorias, atributos, tipos de anúncio, fotos e descrição (M)
+- MKT-06h2 Mercado Livre: validar, criar, conferir sem duplicar, moderação, custo de vender, editar e encerrar (M)
+- MKT-06z Fechamento do M6: homologação, E2E e implantação (P)
 
 **Riscos**
 
@@ -349,7 +352,7 @@ A documentação oficial do intermediador (só fontes de terceiros foram lidas):
 | MKT-03 Amazon | 11 (2 P, 9 M), em duas etapas | Canal com exigência de segurança | Revisão de segurança e lacunas da plataforma |
 | MKT-04 Magalu | 7 (2 P, 5 M) | Cauda, direto | Resposta do canal sobre ERP fora do programa de parceiros |
 | MKT-05 TikTok Shop | 7 (3 P, 4 M) | Cauda, sob demanda | Cliente do segmento |
-| MKT-06 Publicar anúncio | 9 (1 P, 8 M) | Paridade com o piso de mercado | Decisão do PO (D-05) |
+| MKT-06 Publicar anúncio | 12 (1 P, 11 M), detalhadas em 12/12/2026 | Paridade com o piso de mercado e quanto sobra antes de publicar | Usuários de teste do canal, um habilitado no modelo novo (D-01) |
 | FRT-01 Frete fora do canal | 8 (4 P, 4 M) | Pedido sem envio do canal e loja própria | Documentação oficial do intermediador |
 
 Nenhuma história prevista é maior que M. As contagens são estimativa de épico e mudam depois da pesquisa de cada um.

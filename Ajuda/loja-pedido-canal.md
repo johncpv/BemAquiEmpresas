@@ -12,7 +12,8 @@ Mostra o resumo do que veio do canal de venda para este pedido: a conta, o núme
 ## Como usar
 - A situação da importação aparece no topo, com ícone e texto.
 - As pendências abertas (por exemplo, **Vendido sem saldo** ou **Vendido abaixo do mínimo**) aparecem embaixo, com o detalhe.
-- **Cancelado no canal**: o pedido foi cancelado ou devolvido no canal depois de importado. O sistema não cancela sozinho; cancele este pedido de venda para liberar a reserva (ou estornar, se já pago).
+- **Cancelado no canal**: o canal cancelou o pedido. Sem nota autorizada e antes do envio, o sistema já cancelou este pedido de venda, liberou a reserva e, se havia venda, estornou a venda e cancelou o título contra o canal sem baixa. Com nota autorizada, nada muda sozinho: a tarefa **Cancelar ou devolver a nota** fica na aba **Ocorrências**. Depois do envio (ou devolvido no canal), a venda continua de pé até alguém usar **Confirmar cancelamento** na tarefa **Confirmar cancelamento / receber a devolução**, na aba **Ocorrências**.
+- **Cancelamento parcial no canal**: o canal cancelou só um item ou um pedido do carrinho. O pedido de venda não é editado; decida o que fazer na aba **Ocorrências**.
 - **Diferente do pedido de venda**: o canal mandou de novo um pedido que já existia aqui com outros itens ou valores. Confira as linhas e ajuste o pedido de venda.
 - Com cupom do canal, o desconto aparece no pedido de venda e o total é o mesmo do canal.
 - O comprador aparece mascarado no resumo: apelido, cidade e UF. O resto é **Dado protegido**.
@@ -39,7 +40,7 @@ Mostra o resumo do que veio do canal de venda para este pedido: a conta, o núme
 - Quando o pedido é pago no canal, o sistema grava **um título a receber contra o canal** (não contra o comprador), pelo **líquido esperado**, com o vencimento na data prevista do repasse. O título guarda o bruto, a tarifa e o líquido.
 - O título não é cobrado do comprador e não entra na régua de cobrança, no atraso, nos vencidos da Agenda nem na inadimplência: quem paga é o canal, no repasse. A receita do pedido entra no resultado uma vez só, pela venda.
 - Se as tarifas mudarem, o título passa a valer o novo líquido. Depois de uma baixa, o título não muda mais: a diferença aparece como pendência do pedido e é acertada no repasse.
-- Pedido cancelado ou devolvido no canal cancela o título, se ele não tiver baixa. Com baixa, o título fica e o pedido ganha a pendência que o repasse resolve.
+- Pedido cancelado ou devolvido no canal cancela o título, se ele não tiver baixa, depois que a venda é estornada (depois do envio ou na devolução, só depois de **Confirmar cancelamento**). Com baixa, o título fica e o pedido ganha a pendência **Repasse a acertar**, que o repasse resolve.
 - **Repasse atrasado**: a data prevista do repasse passou e o título continua aberto.
 - Sem permissão de ver o Financeiro, o bloco mostra as tarifas e o líquido, sem o título.
 - O próximo passo é **Ver quanto sobra neste pedido**, que abre o bloco **Quanto sobrou**.
@@ -53,6 +54,13 @@ Mostra o resumo do que veio do canal de venda para este pedido: a conta, o núme
 - **Tarifas a confirmar**: o canal ainda não informou as tarifas; a sobra fica em "—" até elas chegarem.
 - As devoluções do pedido, de qualquer data, já aparecem descontadas da receita; o custo do item que voltou ao estoque sai do custo.
 - Só aparece para quem tem a permissão de custo e margem. **Ver o resultado do canal** abre a tela com todos os pedidos.
+- **Nota no canal**: depois da nota autorizada, mostra se ela já foi ao canal (**Enviando ao canal**, **Aguardando o canal aceitar a nota**, **Nota aceita pelo canal**, **Não precisa enviar** ou **Nota não entregue ao canal**, com o motivo). Na recusa, **Reenviar nota** manda de novo (exige poder editar os Canais de venda).
+- **Enviar o XML da nota**: quando a nota foi emitida fora do sistema (outro emissor, a contadora), envie o XML autorizado (arquivo .xml de até 2 MB, o que tem o protocolo da SEFAZ). O sistema confere antes de aceitar: assinatura digital válida, CNPJ do emitente igual ao da empresa, chave de acesso válida, nota de produção (homologação é recusada) e autorizada (com protocolo). Depois confere com o pedido: o documento do destinatário, o total e a quantidade de itens. Aceito, o pedido fica com **Nota emitida por fora** e a nota vai sozinha ao canal (ou **Não precisa enviar**, se o canal não recebe nota por aqui). Exige poder editar os Canais de venda e, com o Fiscal liberado, poder emitir no Fiscal. No celular, fica no computador.
+- Se o XML não bate com o pedido, o sistema lista as diferenças e não encaminha. Quem pode emitir no Fiscal pode usar **Encaminhar mesmo assim**, com o motivo, que fica no histórico.
+- **Trocar o XML da nota**: enquanto o canal não aceitou a nota, dá para enviar outro XML, com o motivo. O XML anterior é apagado. Enviar o mesmo arquivo de novo não muda nada nem reenvia.
+- O sistema não consulta a chave na SEFAZ nem confere a assinatura do protocolo: ele confia no protocolo que vem no arquivo. Uma nota cancelada na SEFAZ passa na conferência; se a nota for cancelada, confira no canal.
+- Pedido com o dado do comprador já eliminado não recebe XML.
+- Se o sistema também autorizar uma nota para o pedido que já tem o XML de fora, o pedido ganha a pendência **Nota do sistema a cancelar**: cancele a nota do sistema no Fiscal e use **Marcar como visto**.
 
 ## Perguntas frequentes
 **Por que não vejo o nome nem o endereço do comprador?** São dado pessoal: só quem tem **Ver dados do comprador** vê o dado inteiro, e a expedição vê só a entrega. Peça a quem administra o grupo Proprietário.
@@ -66,5 +74,11 @@ Mostra o resumo do que veio do canal de venda para este pedido: a conta, o núme
 **O título do pedido do canal pode ser cancelado ou ter o valor mudado no Financeiro?** Não. Ele muda pelo pedido: pelas tarifas e pelo repasse. No Financeiro só a descrição muda, e a baixa aceita só o valor recebido (sem desconto, juros nem multa): a diferença se acerta no repasse.
 
 **Apareceu "Não foi possível carregar as tarifas".** Use **Tentar de novo**. O resto do pedido continua funcionando.
+
+**Emiti a nota em outro sistema. Como ela chega ao canal?** Use **Enviar o XML da nota** na aba Canal. A nota emitida pelo sistema e o XML enviado não convivem: com uma, a outra é recusada com o motivo.
+
+**O XML foi recusado. Por quê?** A mensagem diz o que faltou: XML inválido, sem o protocolo da SEFAZ, de homologação, de outro CNPJ, com a assinatura inválida, com a chave de acesso errada ou já usado em outro pedido. Pedido cancelado ou devolvido no canal não recebe XML.
+
+**Quanto tempo o XML fica guardado?** Até a eliminação do dado do comprador do pedido (no prazo da empresa). Cada leitura do XML fica registrada.
 
 **Apareceu "Não foi possível carregar o pedido do canal".** Tente de novo; se continuar, veja a Saúde da integração.
