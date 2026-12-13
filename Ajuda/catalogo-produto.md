@@ -7,10 +7,16 @@ modulo: catalog
 ---
 
 ## Para que serve
-Ver e ajustar um produto: dados, variações (grade), códigos de barras, preço, kit, foto, custo e margem.
+Ver e ajustar um produto: dados, marca, embalagem para envio, prazo de fabricação, descrição de venda, variações (grade), códigos de barras, preço, kit, foto, custo e margem.
 
 ## Como usar
 - **Dados**: ajuste o nome de venda, a categoria, o PLU e onde o produto vende, e clique em **Salvar produto**. No produto pai, nome e categoria descem para as variações.
+- **Marca**: fica ao lado do nome de venda. Digite um trecho (sem se preocupar com acento) e escolha na lista; se a marca ainda não existe, clique em **Criar a marca "…"**. Produto sem marca? Escolha **Sem marca**: os canais pedem essa escolha explícita. Se a marca já existe com outra grafia ("FERRAX" e "Ferrax"), o sistema mostra a existente e oferece **Usar esta**. As marcas ficam em Catálogo → Marcas. Na variação, a marca é a do produto principal.
+- **Embalagem para envio** (seção recolhida): peso bruto e altura, largura e comprimento **da caixa em que você despacha**, não do produto. Informe os quatro ou nenhum. O peso aceita gramas ou quilos (a tela mostra "1,25 kg = 1250 g" e grava em gramas). Se a caixa parecer pequena demais para o peso, aparece um aviso: confira, mas o sistema não impede de salvar. No kit, informe a caixa do conjunto (o sistema não soma os componentes). Na variação, deixe vazio para usar a do produto principal ("Igual ao produto principal") ou preencha quando a caixa muda (tamanho P e GG, por exemplo).
+- **Prazo de fabricação**: quantos dias da venda até o produto ficar pronto para despachar (0 = pronto na hora). Vazio quer dizer "não informado". Cada canal tem o seu teto (no Mercado Livre, até 60 dias): quem confere é a ficha do anúncio, na hora de publicar.
+- **Descrição de venda** (seção recolhida): o texto que o comprador lê, em **texto simples**, até 5.000 caracteres (o contador mostra quanto falta). As quebras de linha ficam; formatação e HTML não: o que você digitar aparece como texto. Na variação, vale a do produto principal.
+- **Avisos de contato**: se o nome de venda ou a descrição têm telefone, e-mail ou link, a tela avisa ("A descrição tem um telefone…"). Os canais costumam moderar anúncio com contato. É só um aviso: o produto salva assim mesmo.
+- Nada disso é obrigatório no cadastro: peso, medidas e marca só são cobrados quando você for publicar um anúncio. Com tudo preenchido e os canais de venda liberados, o próximo passo oferecido é **Publicar este produto**.
 - **Variações**: clique em **Gerar grade**, informe os atributos (ex.: Cor: Azul, Preto; Tamanho: P, M, G) e veja quantas variações saem. Cada combinação ganha item no estoque, código de barras e preço próprios. Combinações que já existem ficam como estão.
 - **Códigos de barras**: clique em **Adicionar código**. A caixa ou o fardo têm código próprio: informe em **Quantidade da embalagem** quantas unidades vêm nele.
 - **Preço**: **Alterar preço** só aparece para quem tem essa permissão. No produto pai, marque **Aplicar a todas as variações** para usar o mesmo preço em toda a grade. O histórico mostra o preço anterior, o novo, a versão da tabela, quem mudou e quando.
@@ -43,3 +49,11 @@ Ver e ajustar um produto: dados, variações (grade), códigos de barras, preço
 **A nota fiscal sai com o kit ou com os componentes?** Com os componentes (cada um com o NCM e a tributação dele), com o valor do kit rateado entre eles.
 
 **Por que não há sugerido?** O item ainda não tem custo de referência: sem entrada no estoque ou sem custo nas linhas da ficha. Complete a ficha de custo.
+
+**Por que a embalagem é da caixa e não do produto?** O frete e os canais cobram pela caixa que viaja. Uma panela de 2 kg numa caixa de 30 × 20 × 15 cm: informe 30, 20 e 15, e o peso com a caixa.
+
+**Por que o aviso "a embalagem parece pequena para esse peso"?** O peso dividido pelo volume da caixa ficou maior que o de qualquer material real (mais de 20 g por cm³), ou um lado tem menos de 1 cm com mais de 30 kg. Geralmente é o peso em quilos digitado como gramas, ou a medida em metros. Confira e salve.
+
+**Por que a descrição não aceita negrito ou lista?** Os canais recebem só texto simples. Use quebras de linha e frases curtas; o que você digitar aparece exatamente como texto.
+
+**Marca é obrigatória?** Não no cadastro. Os canais exigem marca (ou "Sem marca") para publicar: a ficha do anúncio avisa e leva até aqui.

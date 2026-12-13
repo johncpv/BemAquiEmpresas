@@ -94,6 +94,30 @@ public sealed class Product : Entity, IAuditable, ISoftDeletable, IConcurrencyVe
     /// </summary>
     public bool IsKit { get; set; }
 
+    /// <summary>Marca (CAT-10a, P6-09): da tabela de marcas; null com <see cref="BrandNone"/> falso = não informada. Na variação, vale a do pai.</summary>
+    public Guid? BrandId { get; set; }
+
+    /// <summary>"Sem marca" escolhido de propósito (não é marca cadastrada).</summary>
+    public bool BrandNone { get; set; }
+
+    /// <summary>Peso bruto da embalagem para envio, em gramas inteiros (CAT-10a). Os quatro campos da embalagem vêm juntos ou nenhum.</summary>
+    public int? PackageWeightG { get; set; }
+
+    /// <summary>Altura da embalagem em cm (<c>numeric(7,1)</c>).</summary>
+    public decimal? PackageHeightCm { get; set; }
+
+    /// <summary>Largura da embalagem em cm (<c>numeric(7,1)</c>).</summary>
+    public decimal? PackageWidthCm { get; set; }
+
+    /// <summary>Comprimento da embalagem em cm (<c>numeric(7,1)</c>).</summary>
+    public decimal? PackageLengthCm { get; set; }
+
+    /// <summary>Prazo de fabricação em dias (0 = pronto na hora; <c>smallint</c>); null = não informado.</summary>
+    public short? ManufacturingDays { get; set; }
+
+    /// <summary>Descrição de venda em texto simples (até 5.000 caracteres), nunca interpretada como HTML. Na variação, vale a do pai.</summary>
+    public string? SaleDescription { get; set; }
+
     public bool IsActive { get; set; } = true;
 
     public DateTimeOffset CreatedAt { get; init; }
@@ -112,6 +136,40 @@ public sealed class Product : Entity, IAuditable, ISoftDeletable, IConcurrencyVe
     }
 
     private string BuildSearch() => BemAqui.SharedKernel.SearchText.Normalize(_saleName + (_plu is null ? string.Empty : " " + _plu));
+}
+
+/// <summary>
+/// Marca (<c>catalog_products.brands</c>, CAT-10a, P6-09): tabela simples por empresa, criada no próprio campo do produto. Nome único entre as não
+/// excluídas sem diferença de maiúsculas, acentos e espaços (<see cref="NormalizedName"/>). Com produto, não é excluída, só desativada; desativada
+/// não aparece para escolha nova, mas continua nos produtos.
+/// </summary>
+[DocumentName("Marca")]
+public sealed class Brand : Entity, IAuditable, ISoftDeletable
+{
+    private string _name = string.Empty;
+
+    public string Name
+    {
+        get => _name;
+        set { _name = value; NormalizedName = BrandRules.Normalize(value); }
+    }
+
+    public string NormalizedName { get; private set; } = string.Empty;
+
+    public bool IsActive { get; set; } = true;
+
+    public DateTimeOffset CreatedAt { get; init; }
+
+    public bool IsDeleted { get; private set; }
+
+    public DateTimeOffset? DeletedAt { get; private set; }
+
+    public void MarkDeleted(DateTimeOffset at)
+    {
+        IsDeleted = true;
+        DeletedAt = at;
+        IsActive = false;
+    }
 }
 
 /// <summary>

@@ -24,6 +24,7 @@ public static class CatalogInfrastructure
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddScoped<CatalogDefaults>();
         services.TryAddScoped<CategoryService>();
+        services.TryAddScoped<BrandService>();
         services.TryAddScoped<PriceListPrices>(); // CAT-03a: preço efetivo (derivada)
         services.TryAddScoped<PriceService>();
         services.TryAddScoped<PriceListService>(); // CAT-03a: tabelas por canal, cliente e promoção

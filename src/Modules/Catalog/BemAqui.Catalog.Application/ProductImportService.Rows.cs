@@ -29,12 +29,16 @@ public sealed partial class ProductImportService
         public Dictionary<string, UnitChoice> Units { get; } = new(StringComparer.Ordinal);
 
         public Dictionary<string, CategoryInfo> Categories { get; } = new(StringComparer.Ordinal);
+
+        public Dictionary<string, CategoryInfo> Brands { get; } = new(StringComparer.Ordinal);
     }
 
     /// <summary>Decisão sobre uma linha: cria ou atualiza, o item e o produto achados, a unidade do produto novo, ou o erro em português.</summary>
     private sealed record Plan(ProductImportAction Action, string? Error, ItemSummary? Item, ProductInfo? Product, Guid? UnitId);
 
     private static string CategoryKey(string text) => SearchText.Normalize(text);
+
+    private static string BrandKey(string text) => BrandRules.Normalize(text);
 
     private static string UnitKey(string text) => text.Trim().ToUpperInvariant();
 
@@ -93,6 +97,11 @@ public sealed partial class ProductImportService
         foreach (var category in await db.ProductCategories.AsNoTracking().Select(c => new CategoryInfo(c.Id, c.Name, c.IsActive)).ToListAsync(ct))
         {
             found.Categories.TryAdd(CategoryKey(category.Name), category);
+        }
+
+        foreach (var brand in await db.ProductBrands.AsNoTracking().Select(b => new CategoryInfo(b.Id, b.Name, b.IsActive)).ToListAsync(ct))
+        {
+            found.Brands.TryAdd(BrandKey(brand.Name), brand);
         }
 
         return found;
@@ -167,6 +176,20 @@ public sealed partial class ProductImportService
             return Fail($"Linha {line}: a categoria {category.Name} está desativada. Reative-a ou use outra.");
         }
 
+        // CAT-10a CA 12: marca desativada não entra; a variação não tem marca própria (vem do pai).
+        if (ProductImportRules.Cell(cells, ProductImportColumns.Brand) is { } brandText)
+        {
+            if (product is { VariantOfProductId: not null })
+            {
+                return Fail($"Linha {line}: a marca da variação vem do produto pai. Tire a marca da linha ou altere-a no produto principal.");
+            }
+
+            if (!ProductImportRules.IsBrandNone(brandText) && found.Brands.TryGetValue(BrandKey(brandText), out var brand) && !brand.IsActive)
+            {
+                return Fail($"Linha {line}: a marca {brand.Name} está desativada. Reative-a em Catálogo → Marcas ou use outra.");
+            }
+        }
+
         if (ProductImportRules.Stock(cells) is not null)
         {
             var stockItem = item ?? (product is null ? null : found.ItemsById.GetValueOrDefault(product.ItemId));
@@ -177,6 +200,43 @@ public sealed partial class ProductImportService
         }
 
         return new Plan(product is null ? ProductImportAction.Create : ProductImportAction.Update, null, item, product, unitId);
+    }
+
+    /// <summary>CAT-10a CA 12: as marcas da planilha que ainda não existem nascem antes das linhas, com a mesma regra de nome ("Sem marca" não é marca).</summary>
+    private async Task<Dictionary<string, Guid>> EnsureBrandsAsync(List<ProductImportRow> rows, CancellationToken ct)
+    {
+        var wanted = rows.Select(r => ProductImportRules.Cell(r.Cells, ProductImportColumns.Brand)).OfType<string>().Where(b => !ProductImportRules.IsBrandNone(b))
+            .GroupBy(BrandKey, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        var ids = new Dictionary<string, Guid>(StringComparer.Ordinal);
+        if (wanted.Count == 0)
+        {
+            return ids;
+        }
+
+        var existing = (await db.ProductBrands.AsNoTracking().Select(b => new CategoryInfo(b.Id, b.Name, b.IsActive)).ToListAsync(ct))
+            .GroupBy(b => BrandKey(b.Name), StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        foreach (var (key, name) in wanted)
+        {
+            if (existing.TryGetValue(key, out var brand))
+            {
+                if (brand.IsActive)
+                {
+                    ids[key] = brand.Id;
+                }
+
+                continue;
+            }
+
+            var created = await brands.CreateAsync(new BrandInput(name), ct);
+            if (created.IsSuccess)
+            {
+                ids[key] = created.Value.Id;
+            }
+
+            db.ChangeTracker.Clear();
+        }
+
+        return ids;
     }
 
     /// <summary>As categorias da planilha que ainda não existem nascem antes das linhas (padrão propositivo: nada digitado duas vezes).</summary>
@@ -216,7 +276,8 @@ public sealed partial class ProductImportService
     /// serviços do Catálogo; o preço só com a permissão de quem confirmou (CA 5); o saldo inicial pelo motor do Estoque, com o produto como
     /// origem: a segunda vez devolve o movimento já lançado e não lança de novo (CA 6). Devolve o motivo quando a linha não entra.
     /// </summary>
-    private async Task<string?> ApplyRowAsync(ProductImportRun run, ProductImportRow row, Lookups found, Dictionary<string, Guid> categoryIds, Counters counters, CancellationToken ct)
+    private async Task<string?> ApplyRowAsync(
+        ProductImportRun run, ProductImportRow row, Lookups found, Dictionary<string, Guid> categoryIds, Dictionary<string, Guid> brandIds, Counters counters, CancellationToken ct)
     {
         var plan = Resolve(row.Line, row.Cells, found, !run.ApplyPrices);
         if (plan.Error is not null)
@@ -276,6 +337,15 @@ public sealed partial class ProductImportService
                         return Failed(added.Error!);
                     }
                 }
+            }
+
+            // CAT-10a CA 12: marca, embalagem e prazo só quando a coluna veio preenchida (a descrição fica fora da planilha).
+            var brandText = ProductImportRules.Cell(cells, ProductImportColumns.Brand);
+            var brandNone = brandText is not null && ProductImportRules.IsBrandNone(brandText);
+            Guid? brandId = brandText is not null && !brandNone && brandIds.TryGetValue(BrandKey(brandText), out var bid) ? bid : null;
+            if (await products.ImportSaleDataAsync(productId, brandId, brandNone, ProductImportRules.Package(cells), ProductImportRules.ManufacturingDays(cells), ct) is { } badSale)
+            {
+                return Failed(badSale);
             }
 
             if (run.ApplyPrices && ProductImportRules.Price(cells) is { } price)
