@@ -23,13 +23,20 @@ public partial class ChannelCancellationTests
 {
     private const string SalesOrders = "/api/v1/sales/orders";
 
-    /// <summary>Separa e envia o pedido de venda pelo Vendas (sem nota, com o motivo).</summary>
-    private static async Task ShipAsync(HttpClient owner, Guid salesOrderId)
+    /// <summary>
+    /// Separa o pedido de venda pelo Vendas e o deixa enviado. Pedido de canal não envia sem nota (VND-02b-2) e, com a nota autorizada, o cancelamento vira
+    /// tarefa do Fiscal; o enviado sem nota ativa é o pedido cuja nota foi cancelada depois do envio (o envio não volta o pedido). O envio não mexe no estoque
+    /// (a baixa é da venda), então gravar o estado direto é fiel ao caminho real.
+    /// </summary>
+    private async Task ShipAsync(HttpClient owner, Guid salesOrderId)
     {
         var order = await ChannelOrderHarness.JsonAsync(await owner.GetAsync($"{SalesOrders}/{salesOrderId}"));
-        var picked = await ChannelOrderHarness.JsonAsync(await owner.PostAsJsonAsync($"{SalesOrders}/{salesOrderId}/pick", new { version = order.GetProperty("version").GetUInt32() }));
-        await ChannelOrderHarness.JsonAsync(await owner.PostAsJsonAsync($"{SalesOrders}/{salesOrderId}/ship",
-            new { version = picked.GetProperty("version").GetUInt32(), shippingMethod = "Carrier", trackingCode = "BR123456789", withoutInvoiceReason = "Nota sai depois" }));
+        await ChannelOrderHarness.JsonAsync(await owner.PostAsJsonAsync($"{SalesOrders}/{salesOrderId}/pick", new { version = order.GetProperty("version").GetUInt32() }));
+        var now = _h.Clock.GetUtcNow();
+        (await _h.WithDbAsync(A, db => db.SalesOrders.Where(o => o.Id == salesOrderId && o.Status == SalesOrderStatus.Picked).ExecuteUpdateAsync(u => u
+            .SetProperty(o => o.Status, SalesOrderStatus.Shipped).SetProperty(o => o.ShippedAt, (DateTimeOffset?)now)
+            .SetProperty(o => o.ShippingMethod, (SalesOrderShippingMethod?)SalesOrderShippingMethod.Carrier).SetProperty(o => o.TrackingCode, "BR123456789"))))
+            .Should().Be(1);
     }
 
     private static async Task<System.Text.Json.JsonElement> RowOfKindAsync(HttpClient client, Guid channelOrderId, string kind)

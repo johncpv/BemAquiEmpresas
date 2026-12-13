@@ -8,6 +8,7 @@ using BemAqui.Marketplaces.Domain;
 using BemAqui.Sales.Contracts;
 using BemAqui.SharedKernel;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BemAqui.Marketplaces.Application.Orders;
 
@@ -30,7 +31,9 @@ public sealed class ChannelOrderCancellation(
     IChannelHealth health,
     IEventPublisher events,
     ConnectorResolver connectors,
-    ISyncQueue queue,
+    // A fila é resolvida na hora (como no FetchOrderExecutor): ISyncQueue -> SyncKindCatalog -> executores -> FetchOrderExecutor -> esta classe fecharia um
+    // ciclo que o contêiner não detecta (a fila é registrada por fábrica) e trava a resolução.
+    IServiceProvider services,
     TimeProvider clock)
 {
     /// <summary>Nota em processamento na SEFAZ: a reconsulta volta depois deste tempo (CA 9).</summary>
@@ -149,7 +152,7 @@ public sealed class ChannelOrderCancellation(
         if (result.InvoiceProcessing)
         {
             // CA 9: a nota está na SEFAZ; a releitura volta depois e decide de novo com a resposta.
-            await queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, OrderSyncKinds.Fetch, order.FetchKey(), SyncRequestOrigin.System, NotBefore: now + ProcessingRecheck),
+            await services.GetRequiredService<ISyncQueue>().EnqueueAsync(new SyncEnqueueRequest(account.Id, OrderSyncKinds.Fetch, order.FetchKey(), SyncRequestOrigin.System, NotBefore: now + ProcessingRecheck),
                 cancellationToken);
             return;
         }

@@ -309,7 +309,8 @@ public class BuyerDataTests(TenancyFixture tenancy) : IClassFixture<TenancyFixtu
         var cancelled = await ImportAsync(A, ctx, Buyer("B" + ChannelOrderHarness.Number(), CanaryName(), BuyerDocs.Cpf()));
         var paid = await ImportAsync(A, ctx, Buyer("B" + ChannelOrderHarness.Number(), CanaryName(), BuyerDocs.Cpf()));
         await StatusAsync(A, ctx, delivered.ExternalId, ChannelOrderStatus.Delivered);
-        await StatusAsync(A, ctx, cancelled.ExternalId, ChannelOrderStatus.Cancelled);
+        // MKT-00k1: o devolvido no canal com o pedido de venda pago abre "Confirmar cancelamento" (a pessoa confere a devolução); a tarefa aberta suspende.
+        await StatusAsync(A, ctx, cancelled.ExternalId, ChannelOrderStatus.Returned);
 
         await PurgeAsync(A);
         var d = (await _h.MirrorAsync(A, ctx.Account, delivered.ExternalId))!;
@@ -320,8 +321,8 @@ public class BuyerDataTests(TenancyFixture tenancy) : IClassFixture<TenancyFixtu
             "pedido parado conta como encerrado 180 dias depois do último movimento (revisão M5)");
 
         var c = (await _h.MirrorAsync(A, ctx.Account, cancelled.ExternalId))!;
-        c.Pendings.Should().Contain(p => p.Kind == ChannelOrderPendingKinds.CancelledInChannel && p.ResolvedAt == null);
-        c.BuyerDataPurgeAfter.Should().BeNull("cancelado no canal depois do pedido de venda: a ocorrência aberta suspende");
+        c.Pendings.Should().Contain(p => p.Kind == ChannelOrderPendingKinds.ConfirmCancellation && p.ResolvedAt == null);
+        c.BuyerDataPurgeAfter.Should().BeNull("devolvido no canal depois do pedido de venda: a tarefa aberta suspende");
         await DueAsync(A, c.Id);
         await PurgeAsync(A);
         (await _h.MirrorAsync(A, ctx.Account, cancelled.ExternalId))!.BuyerDataPurgedAt.Should().BeNull("a ocorrência continua aberta");

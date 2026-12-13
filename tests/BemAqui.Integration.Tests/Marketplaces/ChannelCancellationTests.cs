@@ -49,6 +49,10 @@ public partial class ChannelCancellationTests(TenancyFixture tenancy) : IClassFi
         return new Paid(account, seller, script, id, item, (await _h.ReadyAsync(tenant)).Location);
     }
 
+    /// <summary>Avisos OrderCancelled do pedido na outbox (o payload é jsonb: o filtro pelo id é feito em memória).</summary>
+    private async Task<int> CancelledEventsAsync(Guid salesOrderId) => (await _h.WithDbAsync(A, db => db.OutboxMessages.AsNoTracking()
+        .Where(m => m.Type.Contains(nameof(OrderCancelled))).Select(m => m.Payload).ToListAsync())).Count(p => p.Contains(salesOrderId.ToString(), StringComparison.Ordinal));
+
     private void CancelInChannel(Paid p, ChannelCancelOrigin origin = ChannelCancelOrigin.Buyer) =>
         p.Script.Orders[p.Id] = p.Script.Orders[p.Id] with { Status = ChannelOrderStatus.Cancelled, CancelOrigin = origin, CancelledAt = _h.Clock.GetUtcNow().AddMinutes(-1) };
 
@@ -150,7 +154,7 @@ public partial class ChannelCancellationTests(TenancyFixture tenancy) : IClassFi
         var transition = (await SourceCancelsAsync(A, order.Id)).Should().ContainSingle().Subject;
         (transition.Reason, transition.ActorLabel, transition.ActorId).Should().Be(("Cancelado pelo comprador no canal", "Integração Canal de teste de pedidos (conta " + nickname + ")", (Guid?)null));
         (await _h.ReservedAsync(A, p.Item, p.Location)).Should().Be(0m, "a reserva sai na mesma transação");
-        (await _h.WithDbAsync(A, db => db.OutboxMessages.AsNoTracking().CountAsync(m => m.Type.Contains(nameof(OrderCancelled)) && m.Payload.Contains(order.Id.ToString()))))
+        (await CancelledEventsAsync(order.Id))
             .Should().Be(1);
         var mirror = (await _h.MirrorAsync(A, p.Account, p.Id))!;
         (mirror.CancelOrigin, mirror.CancelledAt is not null).Should().Be((ChannelCancelOrigin.Buyer, true));
@@ -159,7 +163,7 @@ public partial class ChannelCancellationTests(TenancyFixture tenancy) : IClassFi
         await _h.FetchAsync(A, p.Account, p.Id);
         await _h.FetchAsync(A, p.Account, p.Id);
         (await SourceCancelsAsync(A, order.Id)).Should().HaveCount(1);
-        (await _h.WithDbAsync(A, db => db.OutboxMessages.AsNoTracking().CountAsync(m => m.Type.Contains(nameof(OrderCancelled)) && m.Payload.Contains(order.Id.ToString()))))
+        (await CancelledEventsAsync(order.Id))
             .Should().Be(1, "cancelar pedido já cancelado não publica de novo");
     }
 

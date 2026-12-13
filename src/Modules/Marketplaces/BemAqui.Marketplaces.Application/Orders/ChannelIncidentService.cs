@@ -58,6 +58,9 @@ public sealed class ChannelIncidentService(
         ChannelOrderPendingKinds.ConfirmCancellation,
     };
 
+
+    /// <summary>Os mesmos tipos em array, para as consultas (o EF não traduz IReadOnlySet.Contains).</summary>
+    private static readonly string[] TaskKindList = [.. TaskKinds];
     private const int MaxRows = 1000;
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
     private static readonly TimeZoneInfo SaoPaulo = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
@@ -172,7 +175,7 @@ public sealed class ChannelIncidentService(
         }
 
         var pending = await db.ChannelOrderPendings
-            .FirstOrDefaultAsync(p => p.Id == pendingId && TaskKinds.Contains(p.Kind)
+            .FirstOrDefaultAsync(p => p.Id == pendingId && TaskKindList.Contains(p.Kind)
                 && db.ChannelOrders.Any(o => o.Id == p.ChannelOrderId && (accountId == null || o.AccountId == accountId)), cancellationToken);
         if (pending is null)
         {
@@ -320,7 +323,7 @@ public sealed class ChannelIncidentService(
     private (IQueryable<ChannelOrderIncident> Incidents, IQueryable<ChannelOrderPending> Pendings) Sources(ChannelIncidentFilter filter)
     {
         var incidents = db.ChannelOrderIncidents.AsNoTracking();
-        var pendings = db.ChannelOrderPendings.AsNoTracking().Where(p => TaskKinds.Contains(p.Kind));
+        var pendings = db.ChannelOrderPendings.AsNoTracking().Where(p => TaskKindList.Contains(p.Kind));
         if (filter.ChannelOrderId is { } orderId)
         {
             incidents = incidents.Where(i => i.ChannelOrderId == orderId);

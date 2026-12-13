@@ -35,8 +35,10 @@ public sealed partial class SalesOrderService
         }
 
         var source = Plain(input.ExternalSource, ExternalSourceMax);
+        // O EF não traduz IReadOnlySet.Contains; a lista vai como parâmetro (array).
+        var origins = ExternalOrigins.ToArray();
         var found = await db.SalesOrders.AsNoTracking()
-            .Where(o => o.Id == orderId && ExternalOrigins.Contains(o.Origin) && o.SourceAppId == null && o.ExternalSource != null && o.ExternalSource == source
+            .Where(o => o.Id == orderId && origins.Contains(o.Origin) && o.SourceAppId == null && o.ExternalSource != null && o.ExternalSource == source
                 && o.ExternalAccountRef == input.ExternalAccountRef)
             .Select(o => o.Id).FirstOrDefaultAsync(cancellationToken);
         if (found == Guid.Empty)

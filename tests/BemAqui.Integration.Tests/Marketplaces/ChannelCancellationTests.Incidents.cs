@@ -122,7 +122,8 @@ public partial class ChannelCancellationTests
         });
         var (other, _, _) = await _h.AccountAsync(A);
 
-        // Outra empresa: os mesmos ids respondem 404.
+        // Outra empresa (com o módulo liberado, para o 404 ser o do isolamento e não o 403 do módulo): os mesmos ids respondem 404.
+        await _h.ReadyAsync(B);
         var (_, ownerB) = await _h.OwnerAsync(B);
         (await ownerB.GetAsync($"/api/v1/marketplaces/orders/{mirror.Id}/incidents")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await ownerB.PostAsync($"/api/v1/marketplaces/incidents/{incident.Id}/complete", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
