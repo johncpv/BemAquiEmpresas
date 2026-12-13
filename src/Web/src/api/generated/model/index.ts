@@ -1419,6 +1419,7 @@ export * from './mixedSaleMode';
 export * from './moduleRelease';
 export * from './moduleReleaseChange';
 export * from './moduleSummary';
+export * from './moveListingDraftRequest';
 export * from './movementDetail';
 export * from './movementRow';
 export * from './mrrCard';
