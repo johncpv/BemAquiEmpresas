@@ -24,12 +24,17 @@ public sealed class MarketplacesStockInterest(IMarketplacesDb db, TenantContextH
         }
 
         var ids = itemIds.Distinct().ToList();
-        return await (from i in db.LinkStockItems.AsNoTracking()
+        var linked = await (from i in db.LinkStockItems.AsNoTracking()
                       join k in db.ListingLinks.AsNoTracking() on i.LinkId equals k.Id
                       join a in db.ChannelAccounts.AsNoTracking() on k.AccountId equals a.Id
                       where ids.Contains(i.ItemId) && k.Status == ListingLinkStatus.Confirmed && k.PublishStock
                             && a.Status == ChannelAccountStatus.Connected && a.PublishStockEnabled
                       select i.ItemId).Distinct().ToListAsync(cancellationToken);
+        // MKT-06a CA 8: o item de uma ficha em Rascunho ou Pronta também quer o aviso, para a pendência "Sem estoque para publicar" andar sozinha.
+        var drafted = await db.ListingDrafts.AsNoTracking()
+            .Where(d => ids.Contains(d.ItemId) && !d.IsDeleted && (d.Status == ListingDraftStatus.Draft || d.Status == ListingDraftStatus.Ready))
+            .Select(d => d.ItemId).Distinct().ToListAsync(cancellationToken);
+        return linked.Union(drafted).ToList();
     }
 }
 

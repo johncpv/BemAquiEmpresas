@@ -189,6 +189,28 @@ public sealed partial class ChannelAccount : Entity, IAuditable, IConcurrencyVer
 
     public uint Version { get; set; }
 
+    /// <summary>Perfil de publicação lido do canal (MKT-06a CA 10), coluna <c>publish_profile</c>: jsonb pequeno e conferido; nulo = ainda não lido.</summary>
+    public string? PublishProfileJson { get; private set; }
+
+    public DateTimeOffset? PublishProfileReadAt { get; private set; }
+
+    /// <summary>O perfil guardado, lido de novo e conferido; nulo = não lido ou fora da forma.</summary>
+    public PublishProfile? ReadPublishProfile() => PublishProfile.Parse(PublishProfileJson);
+
+    /// <summary>Guarda o perfil lido agora. Perfil fora da forma não é gravado.</summary>
+    public bool SetPublishProfile(PublishProfile profile, DateTimeOffset at)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        if (!profile.IsValid)
+        {
+            return false;
+        }
+
+        PublishProfileJson = profile.ToJson();
+        PublishProfileReadAt = at;
+        return true;
+    }
+
     /// <summary>
     /// Grava (ou, com valor vazio, tira) um parâmetro do conector (MKT-01d). Chave no formato de id; valor já conferido pelo conector. O resto do objeto fica como está.
     /// </summary>

@@ -78,6 +78,8 @@ public partial class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IC
         ["nota_do_pedido_do_canal_ausente"] = (s, factory, retail) => s.ChannelInvoiceAbsentAsync(factory, retail),
         // MKT-00m1 CA 1: sem o módulo, nenhum job de repasse enfileira nem importa; contas a receber, conciliação e DRE seguem como hoje.
         ["repasse_sem_importacao"] = (s, factory, retail) => s.PayoutAbsentAsync(factory, retail),
+        // MKT-06a CA 2: sem o módulo, os avisos de produto, preço e disponível não recalculam ficha, o item da ficha não quer aviso e o anúncio importado fica como está.
+        ["ficha_do_anuncio_sem_recalculo"] = (s, factory, retail) => s.ListingDraftDoesNothingAsync(factory, retail),
     };
 
     /// <summary>

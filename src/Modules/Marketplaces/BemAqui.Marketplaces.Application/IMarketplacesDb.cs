@@ -33,6 +33,12 @@ public interface IMarketplacesDb
     /// <summary>Pendências do vínculo (MKT-00e2, A-10): uma linha por pendência, não coluna jsonb.</summary>
     DbSet<ListingLinkIssue> ListingLinkIssues { get; }
 
+    /// <summary>Fichas do anúncio (MKT-06a): o que o ERP quer publicar numa conta; auditadas; exclusão lógica só antes de publicar.</summary>
+    DbSet<ListingDraft> ListingDrafts { get; }
+
+    /// <summary>Pendências calculadas da ficha (MKT-06a CA 7): trocadas a cada recálculo.</summary>
+    DbSet<ListingDraftIssue> ListingDraftIssues { get; }
+
     /// <summary>Espelho dos pedidos do canal (MKT-00j1): único por (conta, id no canal); auditado; nunca apagado.</summary>
     DbSet<ChannelOrder> ChannelOrders { get; }
 

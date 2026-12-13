@@ -115,6 +115,7 @@ internal static class MarketplacesEndpoints
             .RequirePermission("marketplaces.view").WithName("GetChannelHealthNotices").Produces<IReadOnlyList<HealthNoticesItem>>();
         api.MapMarketplacesAuthorizationEndpoints();
         api.MapMarketplacesLinkEndpoints();
+        api.MapMarketplacesDraftEndpoints();
         api.MapMarketplacesOrderEndpoints();
         api.MapMarketplacesInvoiceEndpoints();
         api.MapMarketplacesAutoInvoiceEndpoints();

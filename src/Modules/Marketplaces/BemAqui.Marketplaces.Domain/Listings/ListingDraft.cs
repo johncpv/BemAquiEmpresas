@@ -1,0 +1,523 @@
+using System.Globalization;
+using System.Text;
+using BemAqui.SharedKernel;
+
+namespace BemAqui.Marketplaces.Domain;
+
+/// <summary>
+/// Situação da ficha do anúncio (MKT-06a CA 6). Gravada como texto, conferida aqui, sem <c>CHECK</c> fechado no banco (A-10). Texto de tela: "Rascunho",
+/// "Pronta para publicar", "Publicando", "Conferindo no canal", "Em revisão no canal", "Publicado", "Reprovado pelo canal", "Não publicado: erro" e "Encerrado".
+/// </summary>
+public enum ListingDraftStatus
+{
+    Draft,
+    Ready,
+    Publishing,
+    Checking,
+    UnderReview,
+    Published,
+    Rejected,
+    Failed,
+    Closed,
+}
+
+/// <summary>Condição do produto anunciado. A ficha nasce "Novo".</summary>
+public enum ListingCondition
+{
+    New,
+    Used,
+    Refurbished,
+}
+
+/// <summary>De onde veio o anúncio guardado (MKT-06a): importado do canal (todos os de hoje) ou publicado pelo sistema a partir de uma ficha (MKT-06d).</summary>
+public enum ListingOrigin
+{
+    Imported,
+    PublishedBySystem,
+}
+
+/// <summary>Como a conta aceita variações hoje (08 §8): todas num anúncio, ou um anúncio por variação agrupado pela família.</summary>
+public enum VariationShape
+{
+    InListing,
+    ListingPerVariation,
+}
+
+/// <summary>
+/// Perfil de publicação da conta (MKT-06a CA 9 e 10), lido do canal pelo conector, por conta: o formato das variações, se o canal monta o título e o teto do
+/// título que o canal declara. Guardado na conta com a hora da leitura (<c>channel_accounts.publish_profile</c>, jsonb pequeno e conferido) e relido com mais de
+/// 24 h antes de publicar (R-19).
+/// </summary>
+public sealed record PublishProfile(VariationShape VariationShape, bool ChannelAssignsTitle, int? MaxTitleLength)
+{
+    /// <summary>Perfil com mais disto é relido antes de publicar (R-19).</summary>
+    public static readonly TimeSpan MaxAge = TimeSpan.FromHours(24);
+
+    /// <summary>Maior teto de título aceito do canal (entrada não confiável): fora de 1 a este valor, o perfil é recusado.</summary>
+    public const int MaxTitleCeiling = 1000;
+
+    public const int JsonMax = 200;
+
+    public bool IsValid => Enum.IsDefined(VariationShape) && MaxTitleLength is null or (> 0 and <= MaxTitleCeiling);
+
+    /// <summary>Texto curto e fechado para a coluna jsonb (só os três campos).</summary>
+    public string ToJson() =>
+        "{\"variationShape\":\"" + VariationShape + "\",\"channelAssignsTitle\":" + (ChannelAssignsTitle ? "true" : "false") + ",\"maxTitleLength\":"
+        + (MaxTitleLength?.ToString(CultureInfo.InvariantCulture) ?? "null") + "}";
+
+    /// <summary>Lê o que foi gravado; ilegível ou fora da forma = nulo (relido na próxima abertura).</summary>
+    public static PublishProfile? Parse(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json) || json.Length > JsonMax)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+            var root = document.RootElement;
+            if (!root.TryGetProperty("variationShape", out var shapeElement) || !Enum.TryParse<VariationShape>(shapeElement.GetString(), false, out var shape)
+                || !root.TryGetProperty("channelAssignsTitle", out var assigns) || assigns.ValueKind is not (System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False))
+            {
+                return null;
+            }
+
+            int? max = root.TryGetProperty("maxTitleLength", out var m) && m.ValueKind == System.Text.Json.JsonValueKind.Number && m.TryGetInt32(out var value) ? value : null;
+            var profile = new PublishProfile(shape, assigns.GetBoolean(), max);
+            return profile.IsValid ? profile : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    public static bool IsStale(DateTimeOffset? readAt, DateTimeOffset now) => readAt is null || now - readAt.Value > MaxAge;
+}
+
+/// <summary>Limites neutros dos textos da ficha (MKT-06a CA 13): o limite de cada canal é conferido na 06b.</summary>
+public static class ListingDraftLimits
+{
+    public const int TitleMax = 200;
+    public const int DescriptionMax = 5000;
+    public const int AttributeValueMax = 255;
+    public const int SkuMax = ListingLimits.SkuMax;
+    public const int ListingTypeMax = 40;
+    public const int CategoryMax = 40;
+    public const int WarrantyMonthsMax = 120;
+    public const int ManufacturingDaysMax = 365;
+}
+
+/// <summary>
+/// Limpeza dos textos da ficha (MKT-06a CA 13): sem caractere de controle nem invisível de formatação (U+202E, U+200B), espaços repetidos juntados e cortado no
+/// limite sem partir par substituto. A descrição guarda as quebras de linha (texto simples, P6-11); o título, não. Vazio vira <c>null</c>.
+/// </summary>
+public static class ListingDraftText
+{
+    public static string? Line(string? value, int max) => Clean(value, max, keepLines: false);
+
+    public static string? Multiline(string? value, int max) => Clean(value, max, keepLines: true);
+
+    private static string? Clean(string? value, int max, bool keepLines)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return null;
+        }
+
+        var text = value.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+        var builder = new StringBuilder(Math.Min(text.Length, max + 2));
+        var lastSpace = true;
+        var newlines = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (rune.Value == '\n' && keepLines)
+            {
+                // Até uma linha em branco seguida; espaço antes da quebra sai.
+                while (builder.Length > 0 && builder[^1] == ' ')
+                {
+                    builder.Length--;
+                }
+
+                if (newlines < 2 && builder.Length > 0)
+                {
+                    builder.Append('\n');
+                }
+
+                newlines++;
+                lastSpace = true;
+                continue;
+            }
+
+            var category = Rune.GetUnicodeCategory(rune);
+            if (category is UnicodeCategory.Format or UnicodeCategory.Surrogate or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned)
+            {
+                continue;
+            }
+
+            if (Rune.IsControl(rune) || Rune.IsWhiteSpace(rune))
+            {
+                if (!lastSpace)
+                {
+                    builder.Append(' ');
+                    lastSpace = true;
+                }
+
+                continue;
+            }
+
+            if (builder.Length + rune.Utf16SequenceLength > max)
+            {
+                break;
+            }
+
+            builder.Append(rune.ToString());
+            lastSpace = false;
+            newlines = 0;
+        }
+
+        var result = builder.ToString().Trim();
+        return result.Length == 0 ? null : result.Length > max ? result[..max].Trim() : result;
+    }
+}
+
+/// <summary>
+/// Ficha do anúncio (<c>marketplaces.listing_drafts</c>, MKT-06a): o que o ERP quer publicar numa conta de canal. Uma por (conta, produto, tipo de anúncio) enquanto
+/// não "Encerrado" (P6-04). <b>Sem preço nem quantidade</b> (R-11): os dois são calculados na hora de publicar (06d). Auditada; excluir o rascunho é exclusão
+/// lógica e só vale antes de "Publicando" (CA 14). O produto é só um id (ADR 0006), conferido pelo contrato do Catálogo.
+/// </summary>
+[DocumentName("Ficha do anúncio")]
+public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, ISoftDeletable
+{
+    public const string OpenIndex = "ux_listing_drafts_open";
+
+    public const string InvalidTransitionCode = "invalid_transition";
+
+    public Guid AccountId { get; private set; }
+
+    public Guid ProductId { get; private set; }
+
+    /// <summary>Item de estoque do produto (para o aviso de disponível chegar à ficha).</summary>
+    public Guid ItemId { get; private set; }
+
+    /// <summary>Tipo de anúncio no canal (id do conector, ex.: o do Clássico); nulo = ainda não escolhido.</summary>
+    public string? ListingType { get; private set; }
+
+    public ListingDraftStatus Status { get; private set; } = ListingDraftStatus.Draft;
+
+    public string? Title { get; private set; }
+
+    /// <summary>Nome do grupo, quando o canal monta o título (perfil com <c>ChannelAssignsTitle</c>).</summary>
+    public string? GroupName { get; private set; }
+
+    public ListingCondition Condition { get; private set; } = ListingCondition.New;
+
+    public int? WarrantyMonths { get; private set; }
+
+    public int? ManufacturingDays { get; private set; }
+
+    public string Sku { get; private set; } = string.Empty;
+
+    public string? Description { get; private set; }
+
+    /// <summary>Categoria do canal (06b).</summary>
+    public string? CategoryId { get; private set; }
+
+    /// <summary>Já passou por "Publicando": não é mais excluída, só encerrada (06f).</summary>
+    public bool PublishStarted { get; private set; }
+
+    public Guid? CreatedBy { get; private set; }
+
+    public DateTimeOffset CreatedAt { get; private set; }
+
+    public DateTimeOffset UpdatedAt { get; private set; }
+
+    public DateTimeOffset? IssuesAt { get; private set; }
+
+    public bool IsDeleted { get; private set; }
+
+    public DateTimeOffset? DeletedAt { get; private set; }
+
+    public uint Version { get; set; }
+
+    public bool IsEditable => Status is ListingDraftStatus.Draft or ListingDraftStatus.Ready;
+
+    public bool IsOpen => Status != ListingDraftStatus.Closed;
+
+    /// <summary>Nasce em Rascunho, com o que o produto já sabe (CA 3): título = nome de venda, prazo, descrição, garantia do item e SKU = código do produto.</summary>
+    public static ListingDraft Create(
+        Guid accountId, Guid productId, Guid itemId, string? listingType, string? title, int? manufacturingDays, string? description, int? warrantyMonths, string sku,
+        Guid? by, DateTimeOffset at) => new()
+        {
+            AccountId = accountId,
+            ProductId = productId,
+            ItemId = itemId,
+            ListingType = ListingDraftText.Line(listingType, ListingDraftLimits.ListingTypeMax),
+            Title = ListingDraftText.Line(title, ListingDraftLimits.TitleMax),
+            ManufacturingDays = manufacturingDays is >= 0 and <= ListingDraftLimits.ManufacturingDaysMax ? manufacturingDays : null,
+            Description = ListingDraftText.Multiline(description, ListingDraftLimits.DescriptionMax),
+            WarrantyMonths = warrantyMonths is > 0 and <= ListingDraftLimits.WarrantyMonthsMax ? warrantyMonths : null,
+            Sku = ListingDraftText.Line(sku, ListingDraftLimits.SkuMax) ?? string.Empty,
+            CreatedBy = by,
+            CreatedAt = at,
+            UpdatedAt = at,
+        };
+
+    /// <summary>Salvar a ficha (CA 7): só em Rascunho ou Pronta; os textos são limpos e cortados aqui (CA 13).</summary>
+    public Result Edit(
+        string? title, string? groupName, ListingCondition condition, int? warrantyMonths, int? manufacturingDays, string? listingType, string? description, DateTimeOffset at)
+    {
+        if (!IsEditable)
+        {
+            return Error.Conflict(InvalidTransitionCode, "A ficha só pode ser alterada em Rascunho ou Pronta para publicar.");
+        }
+
+        var fields = new Dictionary<string, string[]>();
+        if (!Enum.IsDefined(condition))
+        {
+            fields["condition"] = ["Escolha a condição."];
+        }
+
+        if (warrantyMonths is < 0 or > ListingDraftLimits.WarrantyMonthsMax)
+        {
+            fields["warrantyMonths"] = [$"Informe de 0 a {ListingDraftLimits.WarrantyMonthsMax} meses, ou deixe vazio."];
+        }
+
+        if (manufacturingDays is < 0 or > ListingDraftLimits.ManufacturingDaysMax)
+        {
+            fields["manufacturingDays"] = [$"Informe de 0 a {ListingDraftLimits.ManufacturingDaysMax} dias, ou deixe vazio."];
+        }
+
+        var type = ListingDraftText.Line(listingType, ListingDraftLimits.ListingTypeMax);
+        if (type is not null && !ChannelValues.IsExternalId(type))
+        {
+            fields["listingType"] = ["Escolha um tipo de anúncio da lista."];
+        }
+
+        if (fields.Count > 0)
+        {
+            return Error.Validation(Error.Codes.Validation, "Confira os campos da ficha.", fields);
+        }
+
+        Title = ListingDraftText.Line(title, ListingDraftLimits.TitleMax);
+        GroupName = ListingDraftText.Line(groupName, ListingDraftLimits.TitleMax);
+        Condition = condition;
+        WarrantyMonths = warrantyMonths is 0 ? null : warrantyMonths;
+        ManufacturingDays = manufacturingDays;
+        ListingType = type;
+        Description = ListingDraftText.Multiline(description, ListingDraftLimits.DescriptionMax);
+        UpdatedAt = at;
+        return Result.Success();
+    }
+
+    /// <summary>Rascunho ⇄ Pronta é calculada pelas pendências (CA 7): sem pendência, Pronta; com, Rascunho. Fora dessas duas, nada muda.</summary>
+    public bool ApplyIssues(int openIssues, DateTimeOffset at)
+    {
+        IssuesAt = at;
+        if (!IsEditable)
+        {
+            return false;
+        }
+
+        var next = openIssues == 0 ? ListingDraftStatus.Ready : ListingDraftStatus.Draft;
+        if (next == Status)
+        {
+            return false;
+        }
+
+        Status = next;
+        return true;
+    }
+
+    /// <summary>Transição pedida pelas histórias de publicar (06d, 06f); a que não está na máquina dá 409 <c>invalid_transition</c> (CA 6).</summary>
+    public Result TransitionTo(ListingDraftStatus next, DateTimeOffset at)
+    {
+        if (!ListingDraftTransitions.IsAllowed(Status, next))
+        {
+            return Error.Conflict(InvalidTransitionCode, $"A ficha não pode ir de \"{ListingDraftTransitions.Label(Status)}\" para \"{ListingDraftTransitions.Label(next)}\".");
+        }
+
+        Status = next;
+        PublishStarted |= next == ListingDraftStatus.Publishing;
+        UpdatedAt = at;
+        return Result.Success();
+    }
+
+    /// <summary>Excluir o rascunho (CA 14): ficha que já passou por "Publicando" não é excluída, só encerrada (06f).</summary>
+    public bool CanDelete => !PublishStarted && IsEditable;
+
+    public void MarkDeleted(DateTimeOffset at)
+    {
+        IsDeleted = true;
+        DeletedAt = at;
+    }
+}
+
+/// <summary>A máquina de estados da ficha (MKT-06a CA 6), no domínio. Rascunho ⇄ Pronta é calculada pelas pendências, não pedida.</summary>
+public static class ListingDraftTransitions
+{
+    private static readonly (ListingDraftStatus From, ListingDraftStatus To)[] Allowed =
+    [
+        (ListingDraftStatus.Draft, ListingDraftStatus.Ready),
+        (ListingDraftStatus.Ready, ListingDraftStatus.Draft),
+        (ListingDraftStatus.Ready, ListingDraftStatus.Publishing),
+        (ListingDraftStatus.Publishing, ListingDraftStatus.Checking),
+        (ListingDraftStatus.Publishing, ListingDraftStatus.UnderReview),
+        (ListingDraftStatus.Publishing, ListingDraftStatus.Published),
+        (ListingDraftStatus.Publishing, ListingDraftStatus.Failed),
+        // "Conferindo no canal" termina como a publicação terminaria (achou o anúncio, em revisão, ou não achou).
+        (ListingDraftStatus.Checking, ListingDraftStatus.UnderReview),
+        (ListingDraftStatus.Checking, ListingDraftStatus.Published),
+        (ListingDraftStatus.Checking, ListingDraftStatus.Failed),
+        (ListingDraftStatus.UnderReview, ListingDraftStatus.Published),
+        (ListingDraftStatus.UnderReview, ListingDraftStatus.Rejected),
+        (ListingDraftStatus.Published, ListingDraftStatus.Closed),
+    ];
+
+    public static bool IsAllowed(ListingDraftStatus from, ListingDraftStatus to) => Allowed.Contains((from, to));
+
+    public static string Label(ListingDraftStatus status) => status switch
+    {
+        ListingDraftStatus.Draft => "Rascunho",
+        ListingDraftStatus.Ready => "Pronta para publicar",
+        ListingDraftStatus.Publishing => "Publicando",
+        ListingDraftStatus.Checking => "Conferindo no canal",
+        ListingDraftStatus.UnderReview => "Em revisão no canal",
+        ListingDraftStatus.Published => "Publicado",
+        ListingDraftStatus.Rejected => "Reprovado pelo canal",
+        ListingDraftStatus.Failed => "Não publicado: erro",
+        ListingDraftStatus.Closed => "Encerrado",
+        _ => status.ToString(),
+    };
+}
+
+/// <summary>
+/// Pendência da ficha (<c>marketplaces.listing_draft_issues</c>, MKT-06a CA 7): o que impede publicar, com o campo, o código, a mensagem e a ação que leva ao
+/// lugar de corrigir. Calculada: a cada recálculo as linhas da ficha são trocadas.
+/// </summary>
+public sealed class ListingDraftIssue : Entity
+{
+    public Guid DraftId { get; private set; }
+
+    public string Field { get; private set; } = string.Empty;
+
+    public string Code { get; private set; } = string.Empty;
+
+    public string Message { get; private set; } = string.Empty;
+
+    public string Action { get; private set; } = string.Empty;
+
+    public string ActionLabel { get; private set; } = string.Empty;
+
+    public DateTimeOffset CreatedAt { get; private set; }
+
+    public static ListingDraftIssue From(Guid draftId, DraftIssue issue, DateTimeOffset at)
+    {
+        ArgumentNullException.ThrowIfNull(issue);
+        return new ListingDraftIssue
+        {
+            DraftId = draftId, Field = issue.Field, Code = issue.Code, Message = issue.Message, Action = issue.Action, ActionLabel = issue.ActionLabel, CreatedAt = at,
+        };
+    }
+}
+
+/// <summary>Uma pendência calculada: campo, código, mensagem e a ação (código e rótulo).</summary>
+public sealed record DraftIssue(string Field, string Code, string Message, string Action, string ActionLabel);
+
+/// <summary>
+/// O que as regras do núcleo precisam saber da ficha, do produto e da conta (MKT-06a CA 7). Preço e mínimo da tabela da conta; o estoque publicado é o disponível
+/// menos a reserva de segurança (nulo sem local de estoque).
+/// </summary>
+public sealed record DraftFacts(
+    string? Title, string? GroupName, bool ChannelAssignsTitle, bool ProductActive, bool HasPriceList, bool PriceListAvailable, decimal? Price, decimal? Minimum,
+    bool HasStockLocation, decimal? PublishedStock, bool ImportOrders, bool PublishStock);
+
+/// <summary>As pendências do núcleo (MKT-06a CA 7, P6-02). Categoria, atributos, fotos e descrição entram com 06b e 06c pelo mesmo mecanismo.</summary>
+public static class ListingDraftRules
+{
+    public const int FieldMax = 40;
+    public const int CodeMax = 40;
+    public const int MessageMax = 200;
+    public const int ActionMax = 40;
+    public const int ActionLabelMax = 80;
+
+    public static class Actions
+    {
+        public const string EditTitle = "edit_title";
+        public const string OpenProduct = "open_product";
+        public const string OpenAccount = "open_account";
+        public const string OpenPriceList = "open_price_list";
+        public const string OpenStock = "open_stock";
+        public const string OpenPricing = "open_pricing";
+    }
+
+    public static IReadOnlyList<DraftIssue> Core(DraftFacts facts)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        var issues = new List<DraftIssue>();
+        if (facts.ChannelAssignsTitle ? string.IsNullOrWhiteSpace(facts.GroupName) : string.IsNullOrWhiteSpace(facts.Title))
+        {
+            issues.Add(facts.ChannelAssignsTitle
+                ? new DraftIssue("groupName", "group_name_missing", "Falta o nome do grupo.", Actions.EditTitle, "Preencher o nome do grupo")
+                : new DraftIssue("title", "title_missing", "Falta o título.", Actions.EditTitle, "Preencher o título"));
+        }
+
+        if (!facts.ProductActive)
+        {
+            issues.Add(new DraftIssue("product", "product_inactive", "O produto está inativo ou foi excluído.", Actions.OpenProduct, "Abrir o produto"));
+        }
+
+        if (!facts.HasPriceList || !facts.PriceListAvailable)
+        {
+            issues.Add(new DraftIssue("price", "price_list_missing", facts.HasPriceList ? "A tabela de preço da conta não vale hoje." : "A conta não tem tabela de preço.",
+                Actions.OpenAccount, "Escolher a tabela da conta"));
+        }
+        else if (facts.Price is null)
+        {
+            issues.Add(new DraftIssue("price", "price_missing", "O produto não tem preço na tabela da conta.", Actions.OpenPriceList, "Definir o preço"));
+        }
+
+        if (facts.Minimum is null)
+        {
+            issues.Add(new DraftIssue("price", "minimum_missing", "O produto não tem preço mínimo: nada é publicado sem mínimo.", Actions.OpenPricing, "Definir o mínimo"));
+        }
+        else if (facts.Price is { } price && price < facts.Minimum.Value)
+        {
+            issues.Add(new DraftIssue("price", "below_minimum", "O preço da tabela da conta está abaixo do mínimo.", Actions.OpenPriceList, "Ver tabela de preço"));
+        }
+
+        if (!facts.HasStockLocation)
+        {
+            issues.Add(new DraftIssue("stock", "stock_location_missing", "A conta não tem local de estoque.", Actions.OpenAccount, "Escolher o local da conta"));
+        }
+        else if (facts.PublishedStock is not > 0)
+        {
+            issues.Add(new DraftIssue("stock", "stock_missing", "Sem estoque para publicar: o disponível, menos a reserva de segurança, é zero.", Actions.OpenStock, "Ver estoque"));
+        }
+
+        if (!facts.ImportOrders)
+        {
+            issues.Add(new DraftIssue("account", "orders_import_off", "Ligue \"Importar pedidos\" nesta conta: sem isso o canal vende o que o sistema não reservou.",
+                Actions.OpenAccount, "Abrir a conta"));
+        }
+
+        if (!facts.PublishStock)
+        {
+            issues.Add(new DraftIssue("account", "stock_publish_off", "Ligue \"Enviar estoque\" nesta conta: sem isso o anúncio vende além do disponível.",
+                Actions.OpenAccount, "Abrir a conta"));
+        }
+
+        return issues;
+    }
+
+    /// <summary>A seção da ficha em que a pendência aparece (CA 15): Produto, Categoria e ficha técnica, Fotos e descrição, Tipo de anúncio e condições, Prévia.</summary>
+    public static string SectionOf(string field) => field switch
+    {
+        "title" or "groupName" or "product" => "product",
+        "category" or "attributes" => "category",
+        "pictures" or "description" => "media",
+        "listingType" or "condition" or "warranty" => "terms",
+        _ => "preview",
+    };
+}

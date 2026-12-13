@@ -92,7 +92,7 @@ export function ProductPage() {
             <KitSection productId={product.id} onSaved={reload} onCheckPrice={() => { setSuggested(null); setPriceOpen(true) }} />
           )}
           {/* MKT-00e2 CA 19: "Copiar o código para o SKU do anúncio", só com o módulo de canais liberado. */}
-          {canChannels && !product.hasVariants && product.isActive ? <ProductChannelHint productId={product.id} code={product.itemCode} /> : null}
+          {canChannels && !product.hasVariants && product.isActive ? <ProductChannelHint productId={product.id} code={product.itemCode} allowPublish={!product.variantOfProductId} /> : null}
           {/* PRC-02: a ficha de custo é do item (decisão do PO); o produto mostra a do item ligado. */}
           {pricing.configured && pricing.canView ? (
             <section id="custo-e-preco" aria-labelledby="custo-e-preco-titulo" className="space-y-2">

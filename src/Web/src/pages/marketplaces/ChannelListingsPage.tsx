@@ -14,6 +14,8 @@ import { formatDateTime, formatMoney } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { accountTitle } from './channels'
+import { DRAFTS_TAB } from './drafts'
+import { DraftsView } from './DraftsView'
 import { LinkBatchPanel } from './LinkBatchPanel'
 import { LinkPanel, type LinkTarget } from './LinkPanel'
 import { LinkSheetPanel } from './LinkSheetPanel'
@@ -70,15 +72,29 @@ export function ChannelListingsPage() {
   }
 
   const chosen = accounts.data.find((a) => a.id === search.conta) ?? accounts.data.find((a) => a.status === 'Connected') ?? accounts.data[0]
-  const filters: ListingFilters = { q: search.q ?? '', novos: search.novos === '1', status: search.situacao ?? '', page: search.pagina ?? 1, tab: search.vinculo ?? '' }
+  const filters: ListingFilters = { q: search.q ?? '', novos: search.novos === '1', status: search.situacao ?? '', page: search.pagina ?? 1, tab: search.vinculo === DRAFTS_TAB && !chosen.canPublish ? '' : (search.vinculo ?? '') }
   return (
     <>
       <PageHeading title="Anúncios"
         description={<span className="inline-flex items-center">Os anúncios que a sua conta já tem no canal de venda e o vínculo de cada um a um produto.<Dica nome="Vínculo" texto={LINK_DICAS.vinculo} /></span>} />
       <AccountPicker accounts={accounts.data} value={chosen.id} onChange={(id) => go({ conta: id, q: '', novos: false, status: '', page: 1, tab: '' })} />
-      <ListingsView key={chosen.id} accountId={chosen.id} filters={filters}
-        onFilters={(f) => go({ conta: chosen.id, q: f.q, novos: f.novos, status: f.status, page: f.page, tab: f.tab ?? '' })} />
+      {chosen.canPublish ? <PublishSwitch drafts={filters.tab === DRAFTS_TAB} onChoose={(drafts) => go({ conta: chosen.id, q: '', novos: false, status: '', page: 1, tab: drafts ? DRAFTS_TAB : '' })} /> : null}
+      {chosen.canPublish && filters.tab === DRAFTS_TAB ? <DraftsView key={chosen.id} accountId={chosen.id} /> : (
+        <ListingsView key={chosen.id} accountId={chosen.id} filters={filters}
+          onFilters={(f) => go({ conta: chosen.id, q: f.q, novos: f.novos, status: f.status, page: f.page, tab: f.tab ?? '' })} />
+      )}
     </>
+  )
+}
+
+/** MKT-06a CA 15: "Anúncios do canal" ou "A publicar" (as fichas), só quando a conta publica pelo sistema. A escolha fica na URL (`vinculo=publicar`). */
+function PublishSwitch({ drafts, onChoose }: { drafts: boolean; onChoose: (drafts: boolean) => void }) {
+  const tab = (active: boolean) => `inline-flex min-h-11 items-center border-b-2 px-3 text-sm font-semibold ${active ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground'}`
+  return (
+    <div role="tablist" aria-label="Anúncios" className="mb-3 flex gap-1 border-b border-border">
+      <button type="button" role="tab" aria-selected={!drafts} className={tab(!drafts)} onClick={() => onChoose(false)}>Anúncios do canal</button>
+      <button type="button" role="tab" aria-selected={drafts} className={tab(drafts)} onClick={() => onChoose(true)}>A publicar</button>
+    </div>
   )
 }
 

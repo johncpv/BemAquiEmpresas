@@ -13,7 +13,8 @@ public sealed record ChannelAccountSummary(
     string Status,
     string? StatusReason,
     bool ChannelReleased,
-    DateTimeOffset ConnectedAt);
+    DateTimeOffset ConnectedAt,
+    bool CanPublish = false);
 
 /// <summary>
 /// Detalhe da conta: cabeçalho, as três chaves (MKT-00g1: reserva de segurança em unidades, "Aguardando aprovação" e a resposta sobre o outro sistema), os parâmetros e a versão para a concorrência otimista. MKT-00b2:

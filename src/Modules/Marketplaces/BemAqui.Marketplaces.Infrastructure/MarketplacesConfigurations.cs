@@ -44,6 +44,8 @@ internal sealed class ChannelAccountConfiguration : IEntityTypeConfiguration<Cha
         b.Property(e => e.EstimatedTaxPercent).HasPrecision(5, 2); // MKT-00n CA 11
         b.Property(e => e.PayoutTolerancePerOrder).HasPrecision(18, 2).HasDefaultValue(0m); // MKT-00m1 CA 10
         b.Property(e => e.ConnectorSettings).HasColumnType("jsonb"); // MKT-01d: parâmetros do conector (a origem do estoque no canal)
+        // MKT-06a CA 10: o perfil de publicação lido do canal (jsonb pequeno, conferido no domínio) e a hora da leitura.
+        b.Property(e => e.PublishProfileJson).HasColumnName("publish_profile").HasColumnType("jsonb");
         // MKT-00p CA 4: "Emitir a nota a partir de" (padrão pago no canal) e o CNPJ do intermediador.
         b.Property(e => e.InvoiceFrom).HasConversion<string>().HasMaxLength(16).HasDefaultValue(ChannelInvoiceFrom.Paid).HasSentinel(ChannelInvoiceFrom.Paid);
         b.Property(e => e.IntermediaryCnpj).HasMaxLength(14);
@@ -177,6 +179,8 @@ internal sealed class ListingConfiguration : IEntityTypeConfiguration<Listing>
         b.Property(e => e.Permalink).HasMaxLength(ListingLimits.PermalinkMax);
         b.Property(e => e.ConnectorData).HasColumnType("jsonb");
         b.Property(e => e.RawHash).HasMaxLength(64);
+        // MKT-06a: a origem (todos os de hoje são importados) e a ficha que publicou.
+        b.Property(e => e.Origin).HasConversion<string>().HasMaxLength(24).HasDefaultValue(ListingOrigin.Imported).HasSentinel(ListingOrigin.Imported);
         b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
         b.HasMany(e => e.Variations).WithOne().HasForeignKey(v => v.ListingId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => new { e.AccountId, e.ExternalId }).IsUnique().HasDatabaseName(Listing.AccountExternalIndex);
@@ -618,5 +622,47 @@ internal sealed class PayoutReleaseConfiguration : IEntityTypeConfiguration<Payo
         b.HasIndex(e => new { e.AccountId, e.ExternalRef }).IsUnique().HasDatabaseName(PayoutRelease.ExternalIndex);
         b.HasIndex(e => e.ImportId).HasDatabaseName("ix_payout_releases_import");
         b.HasIndex(e => e.ChannelOrderId).HasFilter("channel_order_id IS NOT NULL").HasDatabaseName("ix_payout_releases_order");
+    }
+}
+
+/// <summary>
+/// <c>marketplaces.listing_drafts</c> (MKT-06a): a ficha do anúncio, uma por (conta, produto, tipo de anúncio) enquanto não encerrada e não excluída (P6-04).
+/// Situação e condição são texto conferido no domínio, sem <c>CHECK</c> fechado (A-10). O produto e o item são só ids (ADR 0006). Auditada.
+/// </summary>
+internal sealed class ListingDraftConfiguration : IEntityTypeConfiguration<ListingDraft>
+{
+    public void Configure(EntityTypeBuilder<ListingDraft> b)
+    {
+        b.ToTable("listing_drafts", MarketplacesSchema.Name);
+        b.Property(e => e.ListingType).HasMaxLength(ListingDraftLimits.ListingTypeMax);
+        b.Property(e => e.Status).HasConversion<string>().HasMaxLength(24);
+        b.Property(e => e.Condition).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Title).HasMaxLength(ListingDraftLimits.TitleMax);
+        b.Property(e => e.GroupName).HasMaxLength(ListingDraftLimits.TitleMax);
+        b.Property(e => e.Sku).HasMaxLength(ListingDraftLimits.SkuMax);
+        b.Property(e => e.Description).HasMaxLength(ListingDraftLimits.DescriptionMax);
+        b.Property(e => e.CategoryId).HasMaxLength(ListingDraftLimits.CategoryMax);
+        b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.AccountId, e.ProductId, e.ListingType }).IsUnique().AreNullsDistinct(false)
+            .HasFilter("NOT is_deleted AND status <> 'Closed'").HasDatabaseName(ListingDraft.OpenIndex);
+        b.HasIndex(e => new { e.AccountId, e.IsDeleted, e.UpdatedAt }).HasDatabaseName("ix_listing_drafts_account");
+        b.HasIndex(e => e.ProductId).HasDatabaseName("ix_listing_drafts_product");
+        b.HasIndex(e => e.ItemId).HasDatabaseName("ix_listing_drafts_item");
+    }
+}
+
+/// <summary><c>marketplaces.listing_draft_issues</c> (MKT-06a CA 7): pendências calculadas da ficha, uma linha por pendência (A-10), trocadas a cada recálculo.</summary>
+internal sealed class ListingDraftIssueConfiguration : IEntityTypeConfiguration<ListingDraftIssue>
+{
+    public void Configure(EntityTypeBuilder<ListingDraftIssue> b)
+    {
+        b.ToTable("listing_draft_issues", MarketplacesSchema.Name);
+        b.Property(e => e.Field).HasMaxLength(ListingDraftRules.FieldMax);
+        b.Property(e => e.Code).HasMaxLength(ListingDraftRules.CodeMax);
+        b.Property(e => e.Message).HasMaxLength(ListingDraftRules.MessageMax);
+        b.Property(e => e.Action).HasMaxLength(ListingDraftRules.ActionMax);
+        b.Property(e => e.ActionLabel).HasMaxLength(ListingDraftRules.ActionLabelMax);
+        b.HasOne<ListingDraft>().WithMany().HasForeignKey(e => e.DraftId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(e => e.DraftId).HasDatabaseName("ix_listing_draft_issues_draft");
     }
 }
