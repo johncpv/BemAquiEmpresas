@@ -1,3 +1,5 @@
+using BemAqui.BuildingBlocks.Attachments;
+using Microsoft.EntityFrameworkCore;
 using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.Marketplaces.Application;
 using BemAqui.Marketplaces.Application.Connectors;
@@ -139,6 +141,35 @@ public static class MarketplacesInfrastructure
         services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelInvoiceService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.Fiscal.Contracts.ISaleIntermediaries, BemAqui.Marketplaces.Application.Orders.ChannelSaleIntermediaries>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Orders.SendInvoiceExecutor>());
+        // MKT-00p3: o XML da nota emitida por fora (U-8). O anexo tem dado do comprador (S-7): entra só por "Enviar o XML da nota" (marketplaces.edit), nunca pela
+        // rota genérica; não tem rota de leitura (só a fila lê, auditada) e sai com a eliminação do dado do comprador (MKT-00o).
+        if (configuration is not null)
+        {
+            services.Configure<BemAqui.Marketplaces.Application.Orders.ExternalInvoiceOptions>(configuration.GetSection(BemAqui.Marketplaces.Application.Orders.ExternalInvoiceOptions.Section));
+        }
+        else
+        {
+            services.AddOptions<BemAqui.Marketplaces.Application.Orders.ExternalInvoiceOptions>();
+        }
+
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelExternalInvoiceService>();
+        services.AddAttachmentOwner(BemAqui.Marketplaces.Application.Orders.ChannelExternalInvoiceService.AttachmentOwner, new AttachmentOwnerRules("marketplaces", ["application/xml"],
+            BemAqui.Fiscal.Contracts.IOutsideInvoiceReader.MaxBytes, OwnerExists: ChannelOrderExists, ReadAction: "view_buyer_data", WriteAction: "edit", CanAttach: ExternalInvoiceOnly,
+            AuditReads: true, CheckedOnly: true));
+        // MKT-00p2: a emissão sem clique por consentimento da conta (rotas, rodada e jobs; a chave da plataforma em Marketplaces:AutoInvoice).
+        if (configuration is not null)
+        {
+            services.Configure<BemAqui.Marketplaces.Application.Orders.ChannelAutoInvoiceOptions>(configuration.GetSection(BemAqui.Marketplaces.Application.Orders.ChannelAutoInvoiceOptions.Section));
+        }
+        else
+        {
+            services.AddOptions<BemAqui.Marketplaces.Application.Orders.ChannelAutoInvoiceOptions>();
+        }
+
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelAutoInvoiceService>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelAutoInvoiceRunner>();
+        services.TryAddTransient<BemAqui.Marketplaces.Application.Orders.ChannelAutoInvoiceJob>();
+        services.TryAddTransient<BemAqui.Marketplaces.Application.Orders.ChannelAutoInvoiceRecurringJob>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Privacy.IPersonalDataProvider, BemAqui.Marketplaces.Application.Orders.MarketplacesPersonalDataProvider>());
         services.AddAuditableEntity<ChannelOrder>("marketplaces");
         // MKT-00j2: pendências e saídas, o acompanhamento (saldo que entra e prazo) e os parâmetros dos pedidos.
@@ -199,8 +230,42 @@ public static class MarketplacesInfrastructure
 
         services.TryAddScoped<BemAqui.Marketplaces.Application.Results.ChannelResultService>();
         services.TryAddScoped<BemAqui.Marketplaces.Application.Results.ChannelEstimatedTaxService>();
+
+        // MKT-00m1: repasses (importar pela fila ou por arquivo enviado por pessoa, conferir e mostrar). Só leitura no Financeiro; nada é baixado nem lançado aqui.
+        if (configuration is not null)
+        {
+            services.Configure<BemAqui.Marketplaces.Application.Payouts.PayoutOptions>(configuration.GetSection(BemAqui.Marketplaces.Application.Payouts.PayoutOptions.Section));
+        }
+        else
+        {
+            services.AddOptions<BemAqui.Marketplaces.Application.Payouts.PayoutOptions>();
+        }
+
+        services.TryAddScoped<PayoutFileReader>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Payouts.ChannelPayoutImporter>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Payouts.ChannelPayoutUploads>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Payouts.ChannelPayoutQueries>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Payouts.ChannelPayoutConfirmation>(); // MKT-00m2
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Payouts.PayoutAttachmentPurger>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Payouts.ImportPayoutsExecutor>());
+        services.AddAuditableEntity<PayoutImport>("marketplaces");
+        // O relatório bruto tem dado do comprador (S-7): ler exige view_buyer_data e é auditado; só entra pela importação (a rota genérica de anexo recusa).
+        services.AddAttachmentOwner(BemAqui.Marketplaces.Application.Payouts.ChannelPayoutUploads.AttachmentOwner, new AttachmentOwnerRules("marketplaces", ["text/csv"], 5L * 1024 * 1024,
+            OwnerExists: PayoutImportExists, ReadAction: "view_buyer_data", WriteAction: "edit", CanAttach: PayoutImportOnly, AuditReads: true));
         return services;
     }
+
+    private static async Task<bool> PayoutImportExists(IServiceProvider services, Guid id, CancellationToken cancellationToken) =>
+        await services.GetRequiredService<IMarketplacesDb>().PayoutImports.AnyAsync(i => i.Id == id, cancellationToken);
+
+    private static async Task<bool> ChannelOrderExists(IServiceProvider services, Guid id, CancellationToken cancellationToken) =>
+        await services.GetRequiredService<IMarketplacesDb>().ChannelOrders.AnyAsync(o => o.Id == id, cancellationToken);
+
+    private static Task<BemAqui.SharedKernel.Error?> ExternalInvoiceOnly(IServiceProvider services, Guid ownerId, CancellationToken cancellationToken) =>
+        Task.FromResult<BemAqui.SharedKernel.Error?>(BemAqui.SharedKernel.Error.Validation("attachment.system_only", "O XML da nota entra só por \"Enviar o XML da nota\" no pedido."));
+
+    private static Task<BemAqui.SharedKernel.Error?> PayoutImportOnly(IServiceProvider services, Guid ownerId, CancellationToken cancellationToken) =>
+        Task.FromResult<BemAqui.SharedKernel.Error?>(BemAqui.SharedKernel.Error.Validation("attachment.system_only", "O relatório do canal entra só pela tela Repasses."));
 }
 
 /// <summary>Constrói o registro na subida: conector duplicado, código inválido ou módulo do canal inválido derrubam a aplicação com o motivo (CA 10).</summary>

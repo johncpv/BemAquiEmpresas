@@ -21,6 +21,17 @@ public sealed class ChannelThrottle : Entity
 
     public DateTimeOffset? QueuedUntil { get; private set; }
 
+    /// <summary>
+    /// Lote do preço no caminho do evento (MKT-00h2 CA 2): início da janela curta e quantas quedas de preço por aviso de produto já foram reservadas nela, na
+    /// conta. Só a contagem, nenhum valor.
+    /// </summary>
+    public DateTimeOffset? PriceDropWindowStart { get; private set; }
+
+    public int PriceDropsInWindow { get; private set; }
+
+    /// <summary>Quedas reservadas na janela anterior (revisão B1): pesam na contagem deslizante pelo que falta dela dentro da janela móvel.</summary>
+    public int PriceDropsPrevWindow { get; private set; }
+
     public static ChannelThrottle Create(Guid accountId, DateTimeOffset window) => new() { AccountId = accountId, WindowStart = window };
 }
 
@@ -142,6 +153,9 @@ public static class HealthKinds
 
     /// <summary>Pedido que já é pedido de venda foi cancelado ou devolvido no canal (revisão M2): crítico, a pessoa cancela o pedido de venda. Referência: o número no canal.</summary>
     public const string OrderCancelledInChannel = "order_cancelled_in_channel";
+
+    /// <summary>MKT-00p3, revisão B4: o pedido tem o XML de fora e uma nota do sistema autorizada (crítico: cancelar a do sistema). Referência: o número no canal.</summary>
+    public const string OrderDuplicateInvoice = "order_duplicate_invoice";
 
     /// <summary>As tarifas que o canal informou foram recusadas no saneamento (MKT-00l CA 7): o pedido fica com "Tarifas a confirmar". Referência: o número no canal.</summary>
     public const string OrderFeesRejected = "order_fees_rejected";

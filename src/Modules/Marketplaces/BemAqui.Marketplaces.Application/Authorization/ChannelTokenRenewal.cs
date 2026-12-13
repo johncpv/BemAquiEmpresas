@@ -462,7 +462,7 @@ public sealed partial class ChannelTokenRenewal(
             return RenewOutcome.Expired;
         }
 
-        if (account.MarkAccessExpired(AccountErrorReason).IsFailure)
+        if (account.MarkAccessExpired(AccountErrorReason, clock.GetUtcNow()).IsFailure)
         {
             return RenewOutcome.Failed;
         }

@@ -5,7 +5,7 @@
 | ID | MKT-00m1 |
 | Título | Os repasses do canal entram sozinhos (ou por arquivo enviado por uma pessoa), são casados pedido a pedido com o título contra o canal e aparecem por semana, com esperado, repassado e diferença; na importação o resultado do pedido passa a "realizado"; nada é baixado nem lançado aqui |
 | Tamanho | M |
-| Status | Ready (revisada em 03/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Em PR (12/12/2026) |
 | Requisitos | [Revisão independente](../integracoes/marketplaces/05-revisao.md) §2.1, §2.2, §3 (S-7, S-10), §4 (A-7, A-13), §5 (U-6) e §6 · [Plano de marketplaces](../integracoes/marketplaces/00-plano.md) §5 (Repasse), §7 e §8.1 · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §2.5, §5.5, §7 e §9 · [fluxos](../integracoes/marketplaces/03-fluxos.md) §13 · [telas](../integracoes/marketplaces/04-telas.md) §10 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §10 · [dúvidas](../integracoes/marketplaces/duvidas.md) D-04 e D-13 · FIN-10b, CX-03 |
 | Dependências | MKT-000 (preparação) · MKT-00l (título contra o canal e tarifas esperadas) · MKT-00d1 (fila de chamadas) · MKT-00o (dado do comprador e eliminação) · MKT-00a (varredura "módulo desligado, nada muda"). **Sem dependência de BNK-04 nem de INT-14** (A-7) |
 | Bloqueia | MKT-00m2, MKT-01h; o "realizado" da MKT-00n |
@@ -109,8 +109,44 @@ Como **dono ou financeiro**, quero **ver, sem montar planilha, o que o canal rep
 - **(novo) Semana de qual dia a qual dia.** Premissa: segunda a domingo, pela data do repasse.
 - **(novo) Tolerância por pedido [PO].** Premissa: padrão zero, com teto da plataforma.
 
+## Implementação (12/12/2026)
+
+### Premissas de PO (opção mais conservadora, sem pergunta)
+- **D-04 (lote de liquidação):** decidido pela A-7: não há lote. Repasse = uma linha de `payout_imports` por conta e período (o job lê um dia por vez), com número `REP-AAAA-NNNN`.
+- **D-13 (tolerância por pedido):** padrão R$ 0,00, teto da plataforma `Marketplaces:Payouts:MaxTolerancePerOrder` = R$ 50,00. A tolerância é copiada para o repasse na importação (só vale para os importados depois da mudança).
+- **Limites (configuração `Marketplaces:Payouts`):** arquivo até 5 MB, até 5.000 linhas, janela de 120 dias para trás, só CSV (tipo conferido pelo conteúdo e antivírus), linha do extrato procurada até 5 dias depois do repasse.
+- **Semana:** segunda a domingo, pela data final do repasse (`period_to`), em `America/Sao_Paulo`.
+- **Cobertura ("62% já confirmado pelo repasse"):** dos títulos contra o canal com data prevista na semana, a parte do líquido cujo pedido já apareceu num repasse.
+- **Esperado × repassado:** esperado = líquido do título de cada pedido casado (uma vez por pedido); repassado = o que o canal moveu, menos os saques. O saque é o dinheiro que sai para "Onde o dinheiro cai" e é o valor procurado no extrato.
+- **Pedido ainda sem título** (espelho que não virou venda): a liberação fica "Repasse ainda não conferido" (`Pending`), e o repasse também.
+- **Tarifa de tipo desconhecido** no relatório vira "Outras tarifas".
+- **Movimentação depois da confirmação:** não altera o repasse; conta em `late_movements` e aparece como "Movimentação depois da confirmação" (a confirmação e a pendência formal são da MKT-00m2).
+- **Estorno e contestação:** pendência informativa "Estorno no repasse" no pedido (`PayoutRefund`, ações "Marcar como visto" e "Ver o pedido").
+- **Anexo do relatório:** prazo = `BuyerDataRetentionDays` dos parâmetros de pedidos do canal, contado da importação. A eliminação roda dentro do job diário de eliminação do dado do comprador (roda com o módulo desligado e com a empresa suspensa). O relatório substituído por um corrigido é apagado na hora.
+- **"Ler os repasses agora"** enfileira os últimos 7 dias (repasse igual não muda nada).
+
+### Desvios
+- **Colunas além do CA 2:** `channel_accounts.receiving_account_id` ("Onde o dinheiro cai" não existia na MKT-00l) e `channel_orders.fees_final` (CA 11). Migration `PayoutsMkt00m1`, só aditiva (inclui `uploaders` e `stale_attachment_ids` da revisão).
+- **Relatório recusado não é gravado** (CA 5, "nada é gravado"): `Rejected` existe no enum, mas não é persistido. A recusa pela fila vai para a Saúde da integração (`payout_rejected`).
+- **Fora desta entrega:** a exportação da lista de repasses (e a neutralização de `=`, `+`, `-` e `@` que viria com ela) e o item "Repasse com diferença" na Minha pauta. O próximo passo "Confirmar N repasses sem diferença" aparece desabilitado, com "A confirmação dos repasses chega na próxima etapa" (MKT-00m2).
+- **Ajuda:** além de `Ajuda/canais-repasse.md`, há `Ajuda/canais-repasse-detalhe.md` para a rota do detalhe (o teste de cobertura exige ajuda por rota). As dicas ficam na tela (Repasse, Diferença, Tolerância por pedido, arquivo enviado por, Onde o dinheiro cai).
+- **Conector:** só o contrato (`GetPayoutReportAsync`, `ParsePayoutFile`, capacidade `PayoutReport`) e o conector de teste; o do Mercado Livre é da MKT-01h.
+
+### Correções da revisão (12/12/2026)
+- **Quem enviou (decisão para a MKT-00m2):** `uploaded_by` continua sendo o selo (a primeira pessoa que enviou arquivo, nunca muda). A nova coluna `uploaders` (`uuid[]`) guarda todas as pessoas que enviaram arquivo para o repasse, inclusive o relatório corrigido. A 00m2 exige que quem confirma não esteja nesse conjunto (segregação de função).
+- **Anexo do relatório corrigido:** anexar arquivo novo zera `attachment_purged_at` e volta a contar o prazo, então o corrigido enviado depois da eliminação também é eliminado.
+- **Troca do anexo depois do commit:** o anexo substituído vai para `stale_attachment_ids` e só é apagado depois que a importação é gravada (na hora e, se falhar, na eliminação diária). Se a gravação não acontece, o arquivo recém-gravado no storage é removido.
+- **Repasse lido pelo sistema depois de um arquivo:** o hash e o anexo do arquivo saem do repasse, para o mesmo arquivo não ser recusado como "já importado".
+- **Estorno no repasse:** a pendência soma os estornos do pedido. Uma pendência aberta é atualizada; uma já vista só reabre se o total passar do que foi visto.
+- **Tarifa final:** liberação casada sem tarifa grava `fees_final = 0` (não nulo).
+- **Lista e semanas** só mostram contas liberadas, como o resto da tela.
+- **Evento `ChannelPayoutImported`:** sai de novo a cada substituição. O consumidor deve ser idempotente por `ImportId` (documentado no contrato).
+- **Prazo do anexo:** lido por `BuyerDataRetention.PurgeAfter`.
+
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 03/12/2026 | 0.1 | História MKT-00m escrita a partir do plano de marketplaces (marco M5), com o repasse como lote de liquidação da frente A. | Claude |
 | 03/12/2026 | 0.2 | Revisão independente (segurança, UX, arquitetura): a MKT-00m foi dividida (esta é a primeira metade) e reescrita pela A-7: sem lote de liquidação, sem BNK-04 e sem INT-14; conta "Onde o dinheiro cai"; U-6 ("realizado" na importação, visão por semana, tolerância por pedido); S-10 (selo "arquivo enviado por {pessoa}"); S-7 (anexo com prazo contado da importação); vocabulário §6 ("Repasses", "Repasse ainda não conferido"); caso na varredura da MKT-00a (A-13). | Claude |
+| 12/12/2026 | 1.0 | Implementada: importação pela fila e por arquivo, casamento com tolerância, visão por semana, detalhe, parâmetros, eliminação do anexo e testes; premissas e desvios acima. | Claude |
+| 12/12/2026 | 1.1 | Correções da revisão do PR: prazo do anexo corrigido, troca do anexo depois do commit, `uploaders` para a segregação da 00m2, pendência de estorno por soma, `fees_final = 0`, filtro de contas liberadas na lista e nas semanas, hash do arquivo ao ler pelo sistema. | Claude |

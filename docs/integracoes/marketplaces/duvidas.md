@@ -35,18 +35,18 @@ Perguntas das histórias do M6 ([plano do M6](09-publicar-anuncio.md) §6). Nume
 
 | Nº | Dúvida | Para quem | Premissa adotada (recomendação) | O que muda se for diferente | Situação |
 |---|---|---|---|---|---|
-| P6-01 | Publicar ganha ação própria (`marketplaces.publish`) ou cabe em `marketplaces.edit`? | John | Ação própria, só com o Proprietário por padrão (sem seed patch); encerrar com 2FA no ato | MKT-06a, 06d, 06f, 06g; `ModuleCatalog` | Aberta |
-| P6-02 | Publicar exige "Importar pedidos" e "Enviar estoque" ligadas na conta? | John | Sim, as duas; "Enviar preço" desligada só avisa | MKT-06d | Aberta |
-| P6-03 | Anúncio de catálogo do canal entra no M6? | John | Fora; categoria só de catálogo mostra a pendência que aponta o canal. Se a leitura da MKT-06a mostrar que é piso, entra antes de fechar a frente C | MKT-06b, 06d; história nova | Aberta |
-| P6-04 | Dois anúncios do mesmo produto na mesma conta (Clássico e Premium)? | John | Sim, um por tipo de anúncio, com pergunta explícita | MKT-06a, 06d | Aberta |
-| P6-05 | Adotar anúncio importado para editar o conteúdo pelo ERP? | John | Fora do M6; pausar, reativar e encerrar valem para qualquer anúncio. Se for piso, vira a MKT-06i | MKT-06f; história nova | Aberta |
-| P6-06 | A prévia mostra quanto sobra por tipo de anúncio (tarifa estimada pelo canal, custo e imposto estimado)? | John | Sim; custo só com `sales.view_cost`; estimativa nunca vira lançamento | MKT-06d, 06h2 | Aberta |
-| P6-07 | Tetos do lote: por envio e por dia? | John | 50 por envio e 200 por dia por conta, parâmetros; acima do limite de lote, retido para `marketplaces.approve`; resumo diário aos Proprietários | MKT-06g | Aberta |
-| P6-08 | Produto sem estoque ou sob encomenda pode ser publicado? | John | Não no M6 (estoque publicado ≥ 1); "vender sob encomenda" fica como pendência | MKT-06d; pendência em `docs/06` | Aberta |
-| P6-09 | Marca em tabela ou texto livre? | John | Tabela simples por empresa, com criação no campo e "Sem marca" explícito | CAT-10a | Aberta |
-| P6-10 | Peso e medidas obrigatórios no cadastro? | John | Não; obrigatórios só para publicar | CAT-10a, MKT-06b | Aberta |
-| P6-11 | Descrição de venda só em texto simples? | John | Sim, até 5.000 caracteres nesta fase | CAT-10a, MKT-06c | Aberta |
-| P6-12 | Encerrar anúncio pede 2FA no ato? | John | Sim (definitivo no canal) | MKT-06f | Aberta |
+| P6-01 | Publicar ganha ação própria (`marketplaces.publish`) ou cabe em `marketplaces.edit`? | John | Ação própria, só com o Proprietário por padrão (sem seed patch); encerrar com 2FA no ato | MKT-06a, 06d, 06f, 06g; `ModuleCatalog` | Decidida em 13/12/2026: recomendação aceita pelo PO |
+| P6-02 | Publicar exige "Importar pedidos" e "Enviar estoque" ligadas na conta? | John | Sim, as duas; "Enviar preço" desligada só avisa | MKT-06d | Decidida em 13/12/2026: recomendação aceita pelo PO |
+| P6-03 | Anúncio de catálogo do canal entra no M6? | John | Fora; categoria só de catálogo mostra a pendência que aponta o canal. Se a leitura da MKT-06a mostrar que é piso, entra antes de fechar a frente C | MKT-06b, 06d; história nova | Decidida em 13/12/2026: recomendação aceita pelo PO |
+| P6-04 | Dois anúncios do mesmo produto na mesma conta (Clássico e Premium)? | John | Sim, um por tipo de anúncio, com pergunta explícita | MKT-06a, 06d | Decidida em 13/12/2026: recomendação aceita pelo PO |
+| P6-05 | Adotar anúncio importado para editar o conteúdo pelo ERP? | John | Fora do M6; pausar, reativar e encerrar valem para qualquer anúncio. Se for piso, vira a MKT-06i | MKT-06f; história nova | Decidida em 13/12/2026: recomendação aceita pelo PO |
+| P6-06 | A prévia mostra quanto sobra por tipo de anúncio (tarifa estimada pelo canal, custo e imposto estimado)? | John | Sim; custo só com `sales.view_cost`; estimativa nunca vira lançamento | MKT-06d, 06h2 | Decidida em 13/12/2026: recomendação aceita pelo PO |
+| P6-07 | Tetos do lote: por envio e por dia? | John | 50 por envio e 200 por dia por conta, parâmetros; acima do limite de lote, retido para `marketplaces.approve`; resumo diário aos Proprietários | MKT-06g | Decidida em 13/12/2026: recomendação aceita pelo PO |
+| P6-08 | Produto sem estoque ou sob encomenda pode ser publicado? | John | Não no M6 (estoque publicado ≥ 1); "vender sob encomenda" fica como pendência | MKT-06d; pendência em `docs/06` | Decidida em 13/12/2026: recomendação aceita pelo PO |
+| P6-09 | Marca em tabela ou texto livre? | John | Tabela simples por empresa, com criação no campo e "Sem marca" explícito | CAT-10a | Decidida em 13/12/2026: recomendação aceita pelo PO |
+| P6-10 | Peso e medidas obrigatórios no cadastro? | John | Não; obrigatórios só para publicar | CAT-10a, MKT-06b | Decidida em 13/12/2026: recomendação aceita pelo PO |
+| P6-11 | Descrição de venda só em texto simples? | John | Sim, até 5.000 caracteres nesta fase | CAT-10a, MKT-06c | Decidida em 13/12/2026: recomendação aceita pelo PO |
+| P6-12 | Encerrar anúncio pede 2FA no ato? | John | Sim (definitivo no canal) | MKT-06f | Decidida em 13/12/2026: recomendação aceita pelo PO |
 
 ## Decisões tomadas sem o PO (a opção mais segura), para confirmar
 

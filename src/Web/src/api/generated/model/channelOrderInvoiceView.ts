@@ -19,4 +19,8 @@ export interface ChannelOrderInvoiceView {
   /** @nullable */
   sendError: string | null;
   receivesInvoice: boolean;
+  external?: boolean;
+  /** @nullable */
+  externalAt?: string | null;
+  canSendExternal?: boolean;
 }

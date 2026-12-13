@@ -84,3 +84,34 @@ export const INVOICE_FROM = [
 export function cnpjDigits(value: string): string {
   return value.replace(/\D/g, '')
 }
+
+/** MKT-00p2: a emissão sem clique por consentimento da conta (U-9). */
+export const AUTO_INVOICE = {
+  title: 'Emitir a nota sem clique',
+  start: 'Autorizar a emissão sem clique',
+  loadError: 'Não foi possível carregar a emissão sem clique.',
+  off: 'Desligada: as notas desta conta saem só pelo botão Emitir nota.',
+  effect: 'As notas dos pedidos pagos desta conta serão emitidas sem ninguém clicar. Você pode desligar quando quiser.',
+  dica: 'Com a autorização, o sistema emite sozinho, a cada 10 minutos, as notas dos pedidos pagos depois de autorizar, pela mesma prévia do botão Emitir nota, até o teto do dia. O pedido que a prévia recusa fica na lista com o motivo.',
+} as const
+
+/** MKT-00p3 (U-8): o XML da nota emitida por fora pelo lojista. */
+export const EXTERNAL = {
+  send: 'Enviar o XML da nota',
+  replace: 'Trocar o XML da nota',
+  done: 'XML da nota enviado',
+  confirm: 'Encaminhar mesmo assim',
+  label: 'Nota emitida por fora',
+  file: 'Arquivo XML da nota (até 2 MB)',
+  reason: 'Motivo',
+  reasonHint: 'De 10 a 300 caracteres. Fica no histórico do pedido.',
+  differs: 'A nota não confere com o pedido',
+  noConfirm: 'Só quem pode emitir notas no Fiscal encaminha uma nota diferente do pedido. Corrija a nota e envie de novo.',
+  error: 'Não foi possível enviar o XML. Tente de novo.',
+  dica: 'Quando a nota não sai pelo sistema (por exemplo, venda a outro estado para pessoa física, com DIFAL), emita a nota no seu emissor e envie aqui o XML autorizado. O sistema confere o arquivo (assinatura, CNPJ da empresa, chave, produção e protocolo de autorização) e o compara com o pedido antes de mandar ao canal. A situação da nota na SEFAZ não é consultada: a nota cancelada depois é responsabilidade de quem a emitiu.',
+} as const
+
+/** Diferenças da nota de fora com o pedido (422 `external_invoice_differs`): o texto já vem seguro do servidor. */
+export function externalDifferences(fields: Record<string, string[]>): string[] {
+  return fields.differences ?? []
+}

@@ -62916,6 +62916,47 @@
         }
       }
     },
+    "/api/v1/marketplaces/orders/{id}/invoice/external": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "SendChannelOrderExternalInvoice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalInvoiceForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelOrderDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/marketplaces/accounts/{id}/invoice-parameters": {
       "get": {
         "tags": [
@@ -62979,6 +63020,198 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ChannelInvoiceParameters"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/auto-invoice": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelAutoInvoice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelAutoInvoiceView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "AuthorizeChannelAutoInvoice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelAutoInvoiceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelAutoInvoiceView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/auto-invoice/pause": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "PauseChannelAutoInvoice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelAutoInvoiceView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/auto-invoice/revoke": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "RevokeChannelAutoInvoice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelAutoInvoiceView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/auto-invoice": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelAutoInvoiceGeneral",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelAutoInvoiceGeneralView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/auto-invoice/pause": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "PauseAllChannelAutoInvoice",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelAutoInvoiceGeneralView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/auto-invoice/resume": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ResumeAllChannelAutoInvoice",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelAutoInvoiceGeneralView"
                 }
               }
             }
@@ -64773,6 +65006,558 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ChannelEstimatedTaxDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/payouts/overview": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelPayoutOverview",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutOverviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/payouts/weeks": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ListChannelPayoutWeeks",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "accountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PayoutWeekRow"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/payouts": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ListChannelPayouts",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "week",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "situation",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutListPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/payouts/forecast": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ListChannelPayoutForecast",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "accountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PayoutForecastRow"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/payouts/{id}": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelPayout",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutDetailDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/payouts/{id}/confirmation-preview": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "PreviewChannelPayoutConfirmation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PayoutDecisionsRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutConfirmationPreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/payouts/confirmation-preview": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "PreviewChannelPayoutConfirmations",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayoutIdsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PayoutConfirmationPreview"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/payouts/{id}/confirm": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ConfirmChannelPayout",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayoutConfirmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutConfirmedDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/payouts/confirm": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ConfirmChannelPayouts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayoutConfirmManyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutConfirmManyResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/payouts/{id}/undo": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "UndoChannelPayoutConfirmation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayoutUndoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutConfirmedDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/payouts/file": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "UploadChannelPayoutFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "file"
+                ],
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "$ref": "#/components/schemas/IFormFile"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutImportResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/payouts/import": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ImportChannelPayouts",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutImportRequestedDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/payout-settings": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelPayoutSettings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutSettingsDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "SaveChannelPayoutSettings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayoutSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutSettingsDto"
                 }
               }
             }
@@ -78217,6 +79002,201 @@
         },
         "additionalProperties": false
       },
+      "ChannelAutoInvoiceGeneralView": {
+        "required": [
+          "pausedAt",
+          "pausedBy",
+          "canPause",
+          "canResume"
+        ],
+        "type": "object",
+        "properties": {
+          "pausedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "pausedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "canPause": {
+            "type": "boolean"
+          },
+          "canResume": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ChannelAutoInvoiceRequest": {
+        "required": [
+          "dailyCount",
+          "dailyAmount",
+          "failureLimit",
+          "accepted",
+          "termsHash",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "dailyCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dailyAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "failureLimit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "accepted": {
+            "type": "boolean"
+          },
+          "termsHash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChannelAutoInvoiceView": {
+        "required": [
+          "enabled",
+          "authorizedBy",
+          "authorizedAt",
+          "terms",
+          "termsHash",
+          "acceptedTerms",
+          "dailyCount",
+          "dailyAmount",
+          "failureLimit",
+          "failures",
+          "pausedAt",
+          "pauseReason",
+          "endedAt",
+          "endReason",
+          "todayCount",
+          "todayAmount",
+          "generalPausedAt",
+          "accountStatus",
+          "version",
+          "canAuthorize",
+          "canPause"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "authorizedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "authorizedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "terms": {
+            "type": "string"
+          },
+          "termsHash": {
+            "type": "string"
+          },
+          "acceptedTerms": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "dailyCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dailyAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "failureLimit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failures": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pausedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "pauseReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "endedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "endReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "todayCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "todayAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "generalPausedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "accountStatus": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "canAuthorize": {
+            "type": "boolean"
+          },
+          "canPause": {
+            "type": "boolean"
+          }
+        }
+      },
       "ChannelBuyerAddressView": {
         "required": [
           "zip",
@@ -79622,6 +80602,21 @@
           },
           "receivesInvoice": {
             "type": "boolean"
+          },
+          "external": {
+            "type": "boolean",
+            "default": false
+          },
+          "externalAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "canSendExternal": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -90518,6 +91513,30 @@
           }
         }
       },
+      "ExternalInvoiceForm": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IFormFile"
+              }
+            ]
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "FabricationBatchInput": {
         "required": [
           "projectItemIds"
@@ -95690,6 +96709,13 @@
           "fromPromotion": {
             "type": "boolean",
             "default": false
+          },
+          "peakPublished": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
@@ -124604,6 +125630,1277 @@
           }
         }
       },
+      "PayoutAccountOption": {
+        "required": [
+          "id",
+          "name",
+          "isActive"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PayoutAccountState": {
+        "required": [
+          "accountId",
+          "name",
+          "channel",
+          "ready",
+          "notReadyMessage",
+          "readsByApi",
+          "acceptsFile"
+        ],
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "notReadyMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "readsByApi": {
+            "type": "boolean"
+          },
+          "acceptsFile": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PayoutBlock": {
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "orderExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PayoutConfirmationPreview": {
+        "required": [
+          "id",
+          "number",
+          "version",
+          "canConfirm",
+          "noDifference",
+          "titles",
+          "cash",
+          "expenses",
+          "acceptedDifference",
+          "leftOpen",
+          "expenseLines",
+          "differences",
+          "noOrderCount",
+          "noOrderTotal",
+          "blocks",
+          "requiresStatement",
+          "statementLine",
+          "feeAccountsToConfirm",
+          "selfConfirmAllowed",
+          "statementLines"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "canConfirm": {
+            "type": "boolean"
+          },
+          "noDifference": {
+            "type": "boolean"
+          },
+          "titles": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cash": {
+            "type": "number",
+            "format": "double"
+          },
+          "expenses": {
+            "type": "number",
+            "format": "double"
+          },
+          "acceptedDifference": {
+            "type": "number",
+            "format": "double"
+          },
+          "leftOpen": {
+            "type": "number",
+            "format": "double"
+          },
+          "expenseLines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutEffectExpense"
+            }
+          },
+          "differences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutDifference"
+            }
+          },
+          "noOrderCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "noOrderTotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutBlock"
+            }
+          },
+          "requiresStatement": {
+            "type": "boolean"
+          },
+          "statementLine": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PayoutStatementLine"
+              }
+            ]
+          },
+          "feeAccountsToConfirm": {
+            "type": "boolean"
+          },
+          "selfConfirmAllowed": {
+            "type": "boolean"
+          },
+          "statementLines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutStatementLine"
+            }
+          }
+        }
+      },
+      "PayoutConfirmedDto": {
+        "required": [
+          "id",
+          "number",
+          "situation",
+          "titles",
+          "cash",
+          "expenses",
+          "selfConfirmed"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "situation": {
+            "type": "string"
+          },
+          "titles": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cash": {
+            "type": "number",
+            "format": "double"
+          },
+          "expenses": {
+            "type": "number",
+            "format": "double"
+          },
+          "selfConfirmed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PayoutConfirmManyRequest": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PayoutRefRequest"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "PayoutConfirmManyResult": {
+        "required": [
+          "confirmed",
+          "failed",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "confirmed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutConfirmOutcome"
+            }
+          }
+        }
+      },
+      "PayoutConfirmOutcome": {
+        "required": [
+          "id",
+          "number",
+          "confirmed",
+          "code",
+          "message",
+          "action"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "confirmed": {
+            "type": "boolean"
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "action": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PayoutConfirmRequest": {
+        "required": [
+          "version",
+          "decisions"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "decisions": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PayoutDecisionsRequest"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PayoutDecisionsRequest": {
+        "required": [
+          "orders",
+          "noOrder",
+          "justification"
+        ],
+        "type": "object",
+        "properties": {
+          "orders": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PayoutOrderDecisionRequest"
+            }
+          },
+          "noOrder": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PayoutNoOrderDecision"
+              }
+            ]
+          },
+          "justification": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "statementLineId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PayoutDetailDto": {
+        "required": [
+          "id",
+          "number",
+          "accountId",
+          "accountName",
+          "periodFrom",
+          "periodTo",
+          "source",
+          "uploadedByName",
+          "requiresStatement",
+          "situation",
+          "expected",
+          "released",
+          "difference",
+          "totalIn",
+          "totalOut",
+          "totalNet",
+          "tolerancePerOrder",
+          "orders",
+          "withoutOrder",
+          "expenses",
+          "statementLine",
+          "statementSearched",
+          "fileAttachmentId",
+          "attachmentPurgedAt",
+          "lateMovements",
+          "importedAt",
+          "confirmedAt",
+          "version",
+          "confirmedByName",
+          "selfConfirmed",
+          "undoneAt",
+          "undoReason",
+          "canApprove"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "periodFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "periodTo": {
+            "type": "string",
+            "format": "date"
+          },
+          "source": {
+            "type": "string"
+          },
+          "uploadedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "requiresStatement": {
+            "type": "boolean"
+          },
+          "situation": {
+            "type": "string"
+          },
+          "expected": {
+            "type": "number",
+            "format": "double"
+          },
+          "released": {
+            "type": "number",
+            "format": "double"
+          },
+          "difference": {
+            "type": "number",
+            "format": "double"
+          },
+          "totalIn": {
+            "type": "number",
+            "format": "double"
+          },
+          "totalOut": {
+            "type": "number",
+            "format": "double"
+          },
+          "totalNet": {
+            "type": "number",
+            "format": "double"
+          },
+          "tolerancePerOrder": {
+            "type": "number",
+            "format": "double"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutOrderRow"
+            }
+          },
+          "withoutOrder": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutReleaseRow"
+            }
+          },
+          "expenses": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PayoutExpenseRow"
+            }
+          },
+          "statementLine": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PayoutStatementLine"
+              }
+            ]
+          },
+          "statementSearched": {
+            "type": "boolean"
+          },
+          "fileAttachmentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "attachmentPurgedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lateMovements": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "importedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "confirmedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "confirmedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "selfConfirmed": {
+            "type": "boolean"
+          },
+          "undoneAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "undoReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "canApprove": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PayoutDifference": {
+        "required": [
+          "orderExternalId",
+          "difference",
+          "decision"
+        ],
+        "type": "object",
+        "properties": {
+          "orderExternalId": {
+            "type": "string"
+          },
+          "difference": {
+            "type": "number",
+            "format": "double"
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PayoutDifferenceDecision"
+              }
+            ]
+          }
+        }
+      },
+      "PayoutDifferenceDecision": {
+        "enum": [
+          "AcceptAsFee",
+          "Adjust",
+          "LeaveOpen",
+          null
+        ]
+      },
+      "PayoutEffectExpense": {
+        "required": [
+          "feeKind",
+          "label",
+          "ledgerAccountName",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "feeKind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "ledgerAccountName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "PayoutExpenseRow": {
+        "required": [
+          "feeKind",
+          "label",
+          "ledgerAccountName",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "feeKind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "ledgerAccountName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "PayoutForecastRow": {
+        "required": [
+          "date",
+          "accountId",
+          "accountName",
+          "orders",
+          "net",
+          "toConfirm"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "orders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "net": {
+            "type": "number",
+            "format": "double"
+          },
+          "toConfirm": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PayoutIdsRequest": {
+        "required": [
+          "ids"
+        ],
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "PayoutImportRequestedDto": {
+        "required": [
+          "days"
+        ],
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PayoutImportResult": {
+        "required": [
+          "importId",
+          "number",
+          "outcome",
+          "lines",
+          "totalNet",
+          "situation",
+          "lateMovements"
+        ],
+        "type": "object",
+        "properties": {
+          "importId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalNet": {
+            "type": "number",
+            "format": "double"
+          },
+          "situation": {
+            "type": "string"
+          },
+          "lateMovements": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PayoutListPage": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutListRow"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PayoutListRow": {
+        "required": [
+          "id",
+          "number",
+          "accountId",
+          "accountName",
+          "periodFrom",
+          "periodTo",
+          "source",
+          "uploadedByName",
+          "expected",
+          "released",
+          "difference",
+          "situation",
+          "lines",
+          "lateMovements",
+          "importedAt",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "periodFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "periodTo": {
+            "type": "string",
+            "format": "date"
+          },
+          "source": {
+            "type": "string"
+          },
+          "uploadedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expected": {
+            "type": "number",
+            "format": "double"
+          },
+          "released": {
+            "type": "number",
+            "format": "double"
+          },
+          "difference": {
+            "type": "number",
+            "format": "double"
+          },
+          "situation": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lateMovements": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "importedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
+      "PayoutNoOrderDecision": {
+        "enum": [
+          "Adjust",
+          "LeaveOut",
+          null
+        ]
+      },
+      "PayoutOrderDecisionRequest": {
+        "required": [
+          "orderExternalId",
+          "decision"
+        ],
+        "type": "object",
+        "properties": {
+          "orderExternalId": {
+            "type": "string"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/PayoutDifferenceDecision"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PayoutOrderRow": {
+        "required": [
+          "channelOrderId",
+          "externalOrderId",
+          "expected",
+          "released",
+          "difference",
+          "match",
+          "differenceText",
+          "releases"
+        ],
+        "type": "object",
+        "properties": {
+          "channelOrderId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "externalOrderId": {
+            "type": "string"
+          },
+          "expected": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "released": {
+            "type": "number",
+            "format": "double"
+          },
+          "difference": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "match": {
+            "type": "string"
+          },
+          "differenceText": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "releases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutReleaseRow"
+            }
+          }
+        }
+      },
+      "PayoutOverviewDto": {
+        "required": [
+          "accounts",
+          "financeReleased",
+          "anyReady",
+          "canImport",
+          "maxFileBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutAccountState"
+            }
+          },
+          "financeReleased": {
+            "type": "boolean"
+          },
+          "anyReady": {
+            "type": "boolean"
+          },
+          "canImport": {
+            "type": "boolean"
+          },
+          "maxFileBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PayoutRefRequest": {
+        "required": [
+          "id",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PayoutReleaseRow": {
+        "required": [
+          "externalRef",
+          "kind",
+          "kindLabel",
+          "feeKind",
+          "feeKindLabel",
+          "gross",
+          "fee",
+          "net",
+          "releasedOn"
+        ],
+        "type": "object",
+        "properties": {
+          "externalRef": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "kindLabel": {
+            "type": "string"
+          },
+          "feeKind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "feeKindLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "gross": {
+            "type": "number",
+            "format": "double"
+          },
+          "fee": {
+            "type": "number",
+            "format": "double"
+          },
+          "net": {
+            "type": "number",
+            "format": "double"
+          },
+          "releasedOn": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "PayoutSettingsDto": {
+        "required": [
+          "accountId",
+          "receivingAccountId",
+          "receivingAccountName",
+          "tolerancePerOrder",
+          "maxTolerancePerOrder",
+          "retentionDays",
+          "accounts",
+          "financeReleased",
+          "canEdit",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "receivingAccountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "receivingAccountName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "tolerancePerOrder": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxTolerancePerOrder": {
+            "type": "number",
+            "format": "double"
+          },
+          "retentionDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutAccountOption"
+            }
+          },
+          "financeReleased": {
+            "type": "boolean"
+          },
+          "canEdit": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
+      "PayoutSettingsRequest": {
+        "required": [
+          "receivingAccountId",
+          "tolerancePerOrder",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "receivingAccountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "tolerancePerOrder": {
+            "type": "number",
+            "format": "double"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PayoutStatementLine": {
+        "required": [
+          "id",
+          "date",
+          "amount",
+          "reconciled"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "reconciled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PayoutUndoRequest": {
+        "required": [
+          "version",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PayoutWeekRow": {
+        "required": [
+          "weekStart",
+          "weekEnd",
+          "accountId",
+          "accountName",
+          "expected",
+          "released",
+          "difference",
+          "payouts",
+          "noDifference",
+          "confirmedPercent"
+        ],
+        "type": "object",
+        "properties": {
+          "weekStart": {
+            "type": "string",
+            "format": "date"
+          },
+          "weekEnd": {
+            "type": "string",
+            "format": "date"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "expected": {
+            "type": "number",
+            "format": "double"
+          },
+          "released": {
+            "type": "number",
+            "format": "double"
+          },
+          "difference": {
+            "type": "number",
+            "format": "double"
+          },
+          "payouts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "noDifference": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "confirmedPercent": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "PayrollCalcEmployeeIssue": {
         "required": [
           "employeeId",
@@ -132106,6 +134403,13 @@
           "fromPromotion": {
             "type": "boolean",
             "default": false
+          },
+          "peakPublished": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
@@ -157160,7 +159464,8 @@
           "Manual",
           "Bank",
           "Pos",
-          "PartnerApp"
+          "PartnerApp",
+          "Channel"
         ],
         "default": "Manual"
       },
