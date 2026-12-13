@@ -6,7 +6,7 @@
 | Título | O produto do Catálogo ganha **marca** (de uma tabela simples), **peso e medidas da embalagem**, **prazo de fabricação** e **descrição de venda** em texto simples: opcionais no cadastro, conferidos só quando alguém publica anúncio, e úteis também ao frete e à loja própria |
 | Tamanho | M |
 | Entrega | M6 — Publicar anúncio (pré-requisito; anda já, sem depender do MKT-01) |
-| Status | Draft (revisada em 12/12/2026; aguarda P6-09, P6-10 e P6-11) |
+| Status | Done (13/12/2026; P6-09, P6-10 e P6-11 aceitas pelo PO como recomendado) |
 | Requisitos | [M6](../integracoes/marketplaces/09-publicar-anuncio.md) §1, §3, §6 e §7 (R-16) · [achados de publicação](../integracoes/marketplaces/08-achados-publicacao-mercado-livre.md) §1 e §3 · [plano](../integracoes/marketplaces/00-plano.md) §1.3 (lacuna 14) · [épico MKT-06](../integracoes/marketplaces/06-epicos-outros-canais.md) · ADR 0047 (um produto por item) · CAT-01 (CA 16, variação herda do pai) · CAT-09 (kit) |
 | Dependências | CAT-01, CAT-09 |
 | Bloqueia | MKT-06a (preenche a ficha), MKT-06b (atributos de marca, peso e medidas), MKT-06c (descrição) |
@@ -101,3 +101,4 @@ Como **dono de uma loja que vende em marketplace**, quero **cadastrar uma vez no
 |---|---|---|---|
 | 12/12/2026 | 0.1 | História escrita a partir do épico MKT-06 e da leitura pública de publicação do Mercado Livre, com o contexto conferido no código. | Claude |
 | 12/12/2026 | 0.2 | Revisão adversarial do M6 (09 §7): aviso de contato na descrição e no nome de venda (R-16); descrição nunca devolvida como HTML; marca auditada e com IDOR testado (R-06); unidades fixas no banco (R-18). | Claude |
+| 13/12/2026 | 1.0 | Implementada: tabela `brands`, colunas no produto, `/api/v1/catalog/brands`, campos na ficha, tela Catálogo → Marcas, colunas na importação, contrato `SellableProduct` estendido. "Publicar este produto" leva a Canais → Anúncios até a ficha do MKT-06a existir. | Claude |

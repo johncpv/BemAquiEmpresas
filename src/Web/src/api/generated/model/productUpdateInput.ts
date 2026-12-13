@@ -4,6 +4,7 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { ProductSaleDataInput } from './productSaleDataInput';
 
 export interface ProductUpdateInput {
   saleName: string;
@@ -17,4 +18,5 @@ export interface ProductUpdateInput {
   /** @nullable */
   price: number | null;
   version: number;
+  saleData?: null | ProductSaleDataInput;
 }

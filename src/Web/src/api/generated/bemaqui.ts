@@ -174,6 +174,8 @@ import type {
   BomReleasePreview,
   BomUpdate,
   BomVersionInput,
+  BrandInput,
+  BrandView,
   BusinessProfileView,
   BuyerDataRetentionRequest,
   BuyerDataRetentionView,
@@ -490,6 +492,7 @@ import type {
   ForgotPasswordRequest,
   FormulaReference,
   FoundLineInput,
+  GalleryOrderInput,
   GanttCentersView,
   GanttProjectsView,
   GenerateCompetenceInput,
@@ -760,6 +763,7 @@ import type {
   ListBomItemOptionsParams,
   ListBomMemorialLinksParams,
   ListBomsParams,
+  ListBrandsParams,
   ListCalendarExceptionsParams,
   ListCardReceivablesToSettleParams,
   ListCashSessionsParams,
@@ -1225,6 +1229,7 @@ import type {
   PayslipTimesheetHours,
   PendingFabricationPage,
   PersonalDataSubjectMatch,
+  PhotoVariantInput,
   PickingRow,
   PinLoginRequest,
   PinSessionResponse,
@@ -1318,9 +1323,11 @@ import type {
   ProductCategoryInput,
   ProductCreateInput,
   ProductDetail,
+  ProductGalleryView,
   ProductImportConfirmInput,
   ProductImportView,
   ProductLinksDto,
+  ProductPhotoUploaded,
   ProductPriceSuggestionView,
   ProductUpdateInput,
   ProductionBoard,
@@ -142439,20 +142446,115 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getCreateProductVariantsMutationOptions(options), queryClient);
     }
 
+export const getGetProductGalleryUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/catalog/products/${id}/photos`
+}
+
+export const getProductGallery = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ProductGalleryView> => {
+
+  return apiFetch<ProductGalleryView>(getGetProductGalleryUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetProductGalleryQueryKey = (id: string,) => {
+    return [
+    `/api/v1/catalog/products/${id}/photos`
+    ] as const;
+    }
+
+
+export const getGetProductGalleryQueryOptions = <TData = Awaited<ReturnType<typeof getProductGallery>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProductGallery>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetProductGalleryQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getProductGallery>>> = ({ signal }) => getProductGallery(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getProductGallery>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetProductGalleryQueryResult = NonNullable<Awaited<ReturnType<typeof getProductGallery>>>
+export type GetProductGalleryQueryError = unknown
+
+
+export function useGetProductGallery<TData = Awaited<ReturnType<typeof getProductGallery>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProductGallery>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProductGallery>>,
+          TError,
+          Awaited<ReturnType<typeof getProductGallery>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetProductGallery<TData = Awaited<ReturnType<typeof getProductGallery>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProductGallery>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProductGallery>>,
+          TError,
+          Awaited<ReturnType<typeof getProductGallery>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetProductGallery<TData = Awaited<ReturnType<typeof getProductGallery>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProductGallery>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetProductGallery<TData = Awaited<ReturnType<typeof getProductGallery>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProductGallery>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetProductGalleryQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getUploadProductPhotoUrl = (id: string,) => {
 
 
 
 
-  return `/api/v1/catalog/products/${id}/photo`
+  return `/api/v1/catalog/products/${id}/photos`
 }
 
 export const uploadProductPhoto = async (id: string,
-    uploadProductPhotoBody: UploadProductPhotoBody, options?: Parameters<typeof apiFetch>[1]): Promise<AttachmentDto> => {
+    uploadProductPhotoBody: UploadProductPhotoBody, options?: Parameters<typeof apiFetch>[1]): Promise<ProductPhotoUploaded> => {
     const formData = new FormData();
 formData.append(`file`, uploadProductPhotoBody.file);
 
-  return apiFetch<AttachmentDto>(getUploadProductPhotoUrl(id),
+  return apiFetch<ProductPhotoUploaded>(getUploadProductPhotoUrl(id),
   {
     ...options,
     method: 'POST'
@@ -142508,6 +142610,244 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUploadProductPhotoMutationOptions(options), queryClient);
+    }
+
+export const getReorderProductPhotosUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/catalog/products/${id}/photos/order`
+}
+
+export const reorderProductPhotos = async (id: string,
+    galleryOrderInput: GalleryOrderInput, options?: Parameters<typeof apiFetch>[1]): Promise<ProductGalleryView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ProductGalleryView>(getReorderProductPhotosUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(galleryOrderInput)
+  }
+);}
+
+
+
+
+
+export const getReorderProductPhotosMutationKey = () => ['reorderProductPhotos'] as const;
+
+export const getReorderProductPhotosMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reorderProductPhotos>>, TError,ReorderProductPhotosMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reorderProductPhotos>>, TError,ReorderProductPhotosMutationVariables, TContext> => {
+
+const mutationKey = getReorderProductPhotosMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reorderProductPhotos>>, ReorderProductPhotosMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  reorderProductPhotos(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReorderProductPhotosMutationResult = NonNullable<Awaited<ReturnType<typeof reorderProductPhotos>>>
+    export type ReorderProductPhotosMutationBody = GalleryOrderInput
+    export type ReorderProductPhotosMutationError = unknown
+    export type ReorderProductPhotosMutationVariables = {id: string;data: GalleryOrderInput}
+
+    export const useReorderProductPhotos = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reorderProductPhotos>>, TError,ReorderProductPhotosMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reorderProductPhotos>>,
+        TError,
+        ReorderProductPhotosMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReorderProductPhotosMutationOptions(options), queryClient);
+    }
+
+export const getSetProductPhotoVariantUrl = (id: string,
+    photoId: string,) => {
+
+
+
+
+  return `/api/v1/catalog/products/${id}/photos/${photoId}/variant`
+}
+
+export const setProductPhotoVariant = async (id: string,
+    photoId: string,
+    photoVariantInput: PhotoVariantInput, options?: Parameters<typeof apiFetch>[1]): Promise<ProductGalleryView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ProductGalleryView>(getSetProductPhotoVariantUrl(id,photoId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(photoVariantInput)
+  }
+);}
+
+
+
+
+
+export const getSetProductPhotoVariantMutationKey = () => ['setProductPhotoVariant'] as const;
+
+export const getSetProductPhotoVariantMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setProductPhotoVariant>>, TError,SetProductPhotoVariantMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setProductPhotoVariant>>, TError,SetProductPhotoVariantMutationVariables, TContext> => {
+
+const mutationKey = getSetProductPhotoVariantMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setProductPhotoVariant>>, SetProductPhotoVariantMutationVariables> = (props) => {
+          const {id,photoId,data} = props ?? {};
+
+          return  setProductPhotoVariant(id,photoId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetProductPhotoVariantMutationResult = NonNullable<Awaited<ReturnType<typeof setProductPhotoVariant>>>
+    export type SetProductPhotoVariantMutationBody = PhotoVariantInput
+    export type SetProductPhotoVariantMutationError = unknown
+    export type SetProductPhotoVariantMutationVariables = {id: string;photoId: string;data: PhotoVariantInput}
+
+    export const useSetProductPhotoVariant = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setProductPhotoVariant>>, TError,SetProductPhotoVariantMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setProductPhotoVariant>>,
+        TError,
+        SetProductPhotoVariantMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetProductPhotoVariantMutationOptions(options), queryClient);
+    }
+
+export const getDeleteProductPhotoUrl = (id: string,
+    photoId: string,) => {
+
+
+
+
+  return `/api/v1/catalog/products/${id}/photos/${photoId}`
+}
+
+export const deleteProductPhoto = async (id: string,
+    photoId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getDeleteProductPhotoUrl(id,photoId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteProductPhotoMutationKey = () => ['deleteProductPhoto'] as const;
+
+export const getDeleteProductPhotoMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteProductPhoto>>, TError,DeleteProductPhotoMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteProductPhoto>>, TError,DeleteProductPhotoMutationVariables, TContext> => {
+
+const mutationKey = getDeleteProductPhotoMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteProductPhoto>>, DeleteProductPhotoMutationVariables> = (props) => {
+          const {id,photoId} = props ?? {};
+
+          return  deleteProductPhoto(id,photoId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteProductPhotoMutationResult = NonNullable<Awaited<ReturnType<typeof deleteProductPhoto>>>
+
+    export type DeleteProductPhotoMutationError = unknown
+    export type DeleteProductPhotoMutationVariables = {id: string;photoId: string}
+
+    export const useDeleteProductPhoto = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteProductPhoto>>, TError,DeleteProductPhotoMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteProductPhoto>>,
+        TError,
+        DeleteProductPhotoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteProductPhotoMutationOptions(options), queryClient);
     }
 
 export const getDownloadProductPhotoUrl = (id: string,
@@ -143082,6 +143422,572 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getReactivateProductCategoryMutationOptions(options), queryClient);
+    }
+
+export const getListBrandsUrl = (params?: ListBrandsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/catalog/brands?${stringifiedParams}` : `/api/v1/catalog/brands`
+}
+
+export const listBrands = async (params?: ListBrandsParams, options?: Parameters<typeof apiFetch>[1]): Promise<BrandView[]> => {
+
+  return apiFetch<BrandView[]>(getListBrandsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListBrandsQueryKey = (params?: ListBrandsParams,) => {
+    return [
+    `/api/v1/catalog/brands`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListBrandsQueryOptions = <TData = Awaited<ReturnType<typeof listBrands>>, TError = unknown>(params?: ListBrandsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBrands>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListBrandsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listBrands>>> = ({ signal }) => listBrands(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listBrands>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListBrandsQueryResult = NonNullable<Awaited<ReturnType<typeof listBrands>>>
+export type ListBrandsQueryError = unknown
+
+
+export function useListBrands<TData = Awaited<ReturnType<typeof listBrands>>, TError = unknown>(
+ params: undefined |  ListBrandsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBrands>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listBrands>>,
+          TError,
+          Awaited<ReturnType<typeof listBrands>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListBrands<TData = Awaited<ReturnType<typeof listBrands>>, TError = unknown>(
+ params?: ListBrandsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBrands>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listBrands>>,
+          TError,
+          Awaited<ReturnType<typeof listBrands>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListBrands<TData = Awaited<ReturnType<typeof listBrands>>, TError = unknown>(
+ params?: ListBrandsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBrands>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListBrands<TData = Awaited<ReturnType<typeof listBrands>>, TError = unknown>(
+ params?: ListBrandsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBrands>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListBrandsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateBrandUrl = () => {
+
+
+
+
+  return `/api/v1/catalog/brands`
+}
+
+export const createBrand = async (brandInput: BrandInput, options?: Parameters<typeof apiFetch>[1]): Promise<BrandView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<BrandView>(getCreateBrandUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(brandInput)
+  }
+);}
+
+
+
+
+
+export const getCreateBrandMutationKey = () => ['createBrand'] as const;
+
+export const getCreateBrandMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createBrand>>, TError,CreateBrandMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createBrand>>, TError,CreateBrandMutationVariables, TContext> => {
+
+const mutationKey = getCreateBrandMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createBrand>>, CreateBrandMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createBrand(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateBrandMutationResult = NonNullable<Awaited<ReturnType<typeof createBrand>>>
+    export type CreateBrandMutationBody = BrandInput
+    export type CreateBrandMutationError = unknown
+    export type CreateBrandMutationVariables = {data: BrandInput}
+
+    export const useCreateBrand = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createBrand>>, TError,CreateBrandMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createBrand>>,
+        TError,
+        CreateBrandMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateBrandMutationOptions(options), queryClient);
+    }
+
+export const getGetBrandUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/catalog/brands/${id}`
+}
+
+export const getBrand = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<BrandView> => {
+
+  return apiFetch<BrandView>(getGetBrandUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBrandQueryKey = (id: string,) => {
+    return [
+    `/api/v1/catalog/brands/${id}`
+    ] as const;
+    }
+
+
+export const getGetBrandQueryOptions = <TData = Awaited<ReturnType<typeof getBrand>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBrand>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBrandQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBrand>>> = ({ signal }) => getBrand(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBrand>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetBrandQueryResult = NonNullable<Awaited<ReturnType<typeof getBrand>>>
+export type GetBrandQueryError = unknown
+
+
+export function useGetBrand<TData = Awaited<ReturnType<typeof getBrand>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBrand>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getBrand>>,
+          TError,
+          Awaited<ReturnType<typeof getBrand>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetBrand<TData = Awaited<ReturnType<typeof getBrand>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBrand>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getBrand>>,
+          TError,
+          Awaited<ReturnType<typeof getBrand>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetBrand<TData = Awaited<ReturnType<typeof getBrand>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBrand>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetBrand<TData = Awaited<ReturnType<typeof getBrand>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBrand>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetBrandQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRenameBrandUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/catalog/brands/${id}`
+}
+
+export const renameBrand = async (id: string,
+    brandInput: BrandInput, options?: Parameters<typeof apiFetch>[1]): Promise<BrandView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<BrandView>(getRenameBrandUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(brandInput)
+  }
+);}
+
+
+
+
+
+export const getRenameBrandMutationKey = () => ['renameBrand'] as const;
+
+export const getRenameBrandMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof renameBrand>>, TError,RenameBrandMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof renameBrand>>, TError,RenameBrandMutationVariables, TContext> => {
+
+const mutationKey = getRenameBrandMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof renameBrand>>, RenameBrandMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  renameBrand(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RenameBrandMutationResult = NonNullable<Awaited<ReturnType<typeof renameBrand>>>
+    export type RenameBrandMutationBody = BrandInput
+    export type RenameBrandMutationError = unknown
+    export type RenameBrandMutationVariables = {id: string;data: BrandInput}
+
+    export const useRenameBrand = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof renameBrand>>, TError,RenameBrandMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof renameBrand>>,
+        TError,
+        RenameBrandMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRenameBrandMutationOptions(options), queryClient);
+    }
+
+export const getDeleteBrandUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/catalog/brands/${id}`
+}
+
+export const deleteBrand = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getDeleteBrandUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteBrandMutationKey = () => ['deleteBrand'] as const;
+
+export const getDeleteBrandMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteBrand>>, TError,DeleteBrandMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteBrand>>, TError,DeleteBrandMutationVariables, TContext> => {
+
+const mutationKey = getDeleteBrandMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteBrand>>, DeleteBrandMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteBrand(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteBrandMutationResult = NonNullable<Awaited<ReturnType<typeof deleteBrand>>>
+
+    export type DeleteBrandMutationError = unknown
+    export type DeleteBrandMutationVariables = {id: string}
+
+    export const useDeleteBrand = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteBrand>>, TError,DeleteBrandMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteBrand>>,
+        TError,
+        DeleteBrandMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteBrandMutationOptions(options), queryClient);
+    }
+
+export const getInactivateBrandUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/catalog/brands/${id}/inactivate`
+}
+
+export const inactivateBrand = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<BrandView> => {
+
+  return apiFetch<BrandView>(getInactivateBrandUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getInactivateBrandMutationKey = () => ['inactivateBrand'] as const;
+
+export const getInactivateBrandMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof inactivateBrand>>, TError,InactivateBrandMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof inactivateBrand>>, TError,InactivateBrandMutationVariables, TContext> => {
+
+const mutationKey = getInactivateBrandMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof inactivateBrand>>, InactivateBrandMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  inactivateBrand(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type InactivateBrandMutationResult = NonNullable<Awaited<ReturnType<typeof inactivateBrand>>>
+
+    export type InactivateBrandMutationError = unknown
+    export type InactivateBrandMutationVariables = {id: string}
+
+    export const useInactivateBrand = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof inactivateBrand>>, TError,InactivateBrandMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof inactivateBrand>>,
+        TError,
+        InactivateBrandMutationVariables,
+        TContext
+      > => {
+      return useMutation(getInactivateBrandMutationOptions(options), queryClient);
+    }
+
+export const getReactivateBrandUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/catalog/brands/${id}/reactivate`
+}
+
+export const reactivateBrand = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<BrandView> => {
+
+  return apiFetch<BrandView>(getReactivateBrandUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getReactivateBrandMutationKey = () => ['reactivateBrand'] as const;
+
+export const getReactivateBrandMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reactivateBrand>>, TError,ReactivateBrandMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reactivateBrand>>, TError,ReactivateBrandMutationVariables, TContext> => {
+
+const mutationKey = getReactivateBrandMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reactivateBrand>>, ReactivateBrandMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  reactivateBrand(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReactivateBrandMutationResult = NonNullable<Awaited<ReturnType<typeof reactivateBrand>>>
+
+    export type ReactivateBrandMutationError = unknown
+    export type ReactivateBrandMutationVariables = {id: string}
+
+    export const useReactivateBrand = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reactivateBrand>>, TError,ReactivateBrandMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reactivateBrand>>,
+        TError,
+        ReactivateBrandMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReactivateBrandMutationOptions(options), queryClient);
     }
 
 export const getDownloadProductImportTemplateUrl = () => {

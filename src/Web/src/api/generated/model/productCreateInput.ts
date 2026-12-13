@@ -6,6 +6,7 @@
  */
 import type { BarcodeInput } from './barcodeInput';
 import type { NewItemInput } from './newItemInput';
+import type { ProductSaleDataInput } from './productSaleDataInput';
 
 export interface ProductCreateInput {
   saleName: string;
@@ -23,4 +24,5 @@ export interface ProductCreateInput {
   price: number | null;
   /** @nullable */
   barcodes: BarcodeInput[] | null;
+  saleData?: null | ProductSaleDataInput;
 }

@@ -14,8 +14,14 @@ public interface ICatalogDb
 
     DbSet<ProductBarcode> ProductBarcodes { get; }
 
+    /// <summary>Marcas (CAT-10a): tabela simples por empresa.</summary>
+    DbSet<Brand> ProductBrands { get; }
+
     /// <summary>Componentes dos kits (CAT-09).</summary>
     DbSet<KitComponent> KitComponents { get; }
+
+    /// <summary>Galeria de fotos do produto raiz (CAT-10b): ordem, principal e marca de variação.</summary>
+    DbSet<ProductPhoto> ProductPhotos { get; }
 
     DbSet<PriceList> PriceLists { get; }
 

@@ -2071,6 +2071,52 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.ToTable("whatsapp_settings", "shared");
                 });
 
+            modelBuilder.Entity("BemAqui.Catalog.Domain.Brand", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("normalized_name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_brands");
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique()
+                        .HasDatabaseName("ix_brands_normalized_name")
+                        .HasFilter("NOT is_deleted");
+
+                    b.ToTable("brands", "catalog_products");
+                });
+
             modelBuilder.Entity("BemAqui.Catalog.Domain.CustomerPriceList", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2365,6 +2411,14 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("BrandId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("brand_id");
+
+                    b.Property<bool>("BrandNone")
+                        .HasColumnType("boolean")
+                        .HasColumnName("brand_none");
+
                     b.Property<Guid>("CategoryId")
                         .HasColumnType("uuid")
                         .HasColumnName("category_id");
@@ -2401,10 +2455,37 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("item_id");
 
+                    b.Property<short?>("ManufacturingDays")
+                        .HasColumnType("smallint")
+                        .HasColumnName("manufacturing_days");
+
+                    b.Property<decimal?>("PackageHeightCm")
+                        .HasPrecision(7, 1)
+                        .HasColumnType("numeric(7,1)")
+                        .HasColumnName("package_height_cm");
+
+                    b.Property<decimal?>("PackageLengthCm")
+                        .HasPrecision(7, 1)
+                        .HasColumnType("numeric(7,1)")
+                        .HasColumnName("package_length_cm");
+
+                    b.Property<int?>("PackageWeightG")
+                        .HasColumnType("integer")
+                        .HasColumnName("package_weight_g");
+
+                    b.Property<decimal?>("PackageWidthCm")
+                        .HasPrecision(7, 1)
+                        .HasColumnType("numeric(7,1)")
+                        .HasColumnName("package_width_cm");
+
                     b.Property<string>("Plu")
                         .HasMaxLength(6)
                         .HasColumnType("character varying(6)")
                         .HasColumnName("plu");
+
+                    b.Property<string>("SaleDescription")
+                        .HasColumnType("text")
+                        .HasColumnName("sale_description");
 
                     b.Property<string>("SaleName")
                         .IsRequired()
@@ -2443,6 +2524,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_products");
 
+                    b.HasIndex("BrandId")
+                        .HasDatabaseName("ix_products_brand_id")
+                        .HasFilter("brand_id IS NOT NULL");
+
                     b.HasIndex("CategoryId")
                         .HasDatabaseName("ix_products_category_id");
 
@@ -2466,7 +2551,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasDatabaseName("ix_products_variant_of_product_id")
                         .HasFilter("variant_of_product_id IS NOT NULL");
 
-                    b.ToTable("products", "catalog_products");
+                    b.ToTable("products", "catalog_products", t =>
+                        {
+                            t.HasCheckConstraint("ck_products_sale_description_length", "char_length(sale_description) <= 5000");
+                        });
                 });
 
             modelBuilder.Entity("BemAqui.Catalog.Domain.ProductBarcode", b =>
@@ -2699,6 +2787,78 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasDatabaseName("ix_product_import_runs_created_at");
 
                     b.ToTable("import_runs", "catalog_products");
+                });
+
+            modelBuilder.Entity("BemAqui.Catalog.Domain.ProductPhoto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AttachmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("attachment_id");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("content_type");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("file_name");
+
+                    b.Property<int?>("Height")
+                        .HasColumnType("integer")
+                        .HasColumnName("height");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("sha256");
+
+                    b.Property<string>("VariantAttribute")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("variant_attribute");
+
+                    b.Property<string>("VariantValue")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("variant_value");
+
+                    b.Property<int?>("Width")
+                        .HasColumnType("integer")
+                        .HasColumnName("width");
+
+                    b.HasKey("Id")
+                        .HasName("pk_product_photos");
+
+                    b.HasIndex("AttachmentId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_product_photos_attachment_id");
+
+                    b.HasIndex("ProductId", "Position")
+                        .HasDatabaseName("ix_product_photos_product_position");
+
+                    b.ToTable("product_photos", "catalog_products");
                 });
 
             modelBuilder.Entity("BemAqui.Commercial.Domain.CommercialParameter", b =>
@@ -31239,6 +31399,12 @@ namespace BemAqui.Host.Persistence.Migrations
 
             modelBuilder.Entity("BemAqui.Catalog.Domain.Product", b =>
                 {
+                    b.HasOne("BemAqui.Catalog.Domain.Brand", null)
+                        .WithMany()
+                        .HasForeignKey("BrandId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_products_brands_brand_id");
+
                     b.HasOne("BemAqui.Catalog.Domain.ProductCategory", null)
                         .WithMany()
                         .HasForeignKey("CategoryId")
@@ -31270,6 +31436,16 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasForeignKey("ParentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_categories_categories_parent_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Catalog.Domain.ProductPhoto", b =>
+                {
+                    b.HasOne("BemAqui.Catalog.Domain.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_product_photos_products_product_id");
                 });
 
             modelBuilder.Entity("BemAqui.Commercial.Domain.Contract", b =>
