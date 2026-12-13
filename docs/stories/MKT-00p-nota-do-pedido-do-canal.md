@@ -5,7 +5,7 @@
 | ID | MKT-00p |
 | Título | Na lista de pedidos, a única fila do auxiliar, a pessoa emite as notas uma a uma ou todas de uma vez ("Emitir todas (12)", com uma confirmação); a nota autorizada é entregue ao canal sozinha, com o estado "Aguardando o canal aceitar a nota"; enquanto o sistema não emite com DIFAL, o lojista envia o XML emitido por fora e o ERP confere e encaminha; a conta pode ganhar, por consentimento permanente, a emissão sem clique |
 | Tamanho | M |
-| Status | 00p1 na main (#447); 00p2 em revisão (PR, 12/12/2026); 00p3 na fila |
+| Status | 00p1 na main (#447); 00p2 na main (#452); 00p3 em revisão (PR, 13/12/2026) |
 | Requisitos | [Revisão independente](../integracoes/marketplaces/05-revisao.md) §2.1, §2.2 (VND-02b em três), §4 (A-12, A-13), §5 (U-7, U-8, U-9), §7 e §8 (itens 2 e 5) · [Plano de marketplaces](../integracoes/marketplaces/00-plano.md) §2.2 (princípio 5), §5 (Nota), §7 e §8.1 · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §2.4, §5.6, §6 e §10 (pontos 11 e 18) · [fluxos](../integracoes/marketplaces/03-fluxos.md) §1.2 e §10 · [telas](../integracoes/marketplaces/04-telas.md) §7.2, §8 e §17 (itens 6 e 7) · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §9 · ADR 0008 (adendo do 2FA no ato) · [dúvidas](../integracoes/marketplaces/duvidas.md) D-03 e D-06 · FIS-03a, FIS-03b, FIS-02b CA 8 · ADR 0042 · P-27 |
 | Dependências | MKT-000 (preparação) · MKT-00j1 (pedido importado) · MKT-00i2 (entrega e frete do pedido) · **VND-02b-2** (nota da venda, arquivo da nota e nota informada por fora) · **VND-02b-3** (frete na venda e na nota) · MKT-00a (varredura "módulo desligado, nada muda"). **Portão de entrada da entrega: DIFAL** (D-03); sem ele, vale o XML do lojista (U-8) |
 | Bloqueia | MKT-01f, MKT-01g |
@@ -152,6 +152,36 @@ A história é grande para um PR só. Ela foi dividida em três, na ordem abaixo
 
 **Dependências de 00p1:** MKT-00o (#440, na main: documento gravado usa o dado inteiro; a nota usa `FiscalInfoAsync`). O MKT-00k1 (#439, cancelamento) não é pré-requisito; quando entrar, a tarefa "Cancelar ou devolver a nota" passa a conviver com o alerta `InvoiceCancelled` deste PR.
 
+**00p3 (13/12/2026): o que entrou.**
+- **Rota:** `POST /marketplaces/orders/{id}/invoice/external` (multipart, um arquivo), com `marketplaces.edit` e, com o Fiscal liberado, `fiscal.create`; limite de taxa das planilhas; corpo até 2 MB + 64 KB.
+- **Leitura no Fiscal** (contrato `IOutsideInvoiceReader`, Marketplaces não enxerga o Fiscal por dentro): a mesma leitura segura da nota de entrada (`NfeXmlReader`: DTD proibido, sem resolvedor de URL, profundidade 32, 2 MB), o XSD da NF-e, `nfeProc` com `protNFe` e cStat 100 ou 150, chave com DV e igual à do protocolo, modelo 55, produção (no `tpAmb` da nota e do protocolo), CNPJ do emitente e da chave iguais ao da empresa (do catálogo), assinatura com a cadeia ICP-Brasil sem rede e o CNPJ do certificado igual ao do emitente. A chave de uma nota emitida pelo próprio sistema é recusada. As mensagens são fixas: nada do arquivo volta.
+- **Anexo:** dono `ChannelExternalInvoice` (só XML, 2 MB, antivírus antes de gravar e falha fechada, leitura com `view_buyer_data` e auditada, só verificado); o arquivo é baixado de novo só pela fila de envio, que confere o SHA-256 gravado. Não há rota de download. O conteúdo sai com a eliminação do dado do comprador (MKT-00o) e quando o XML é trocado.
+- **Pedido:** colunas `external_invoice_*` (quem, quando, anexo, SHA-256, impostos em jsonb, motivo) e índice único da chave entre os XML de fora. Os impostos lidos (ICMS, ST, FCP, DIFAL, IPI, PIS, COFINS) alimentam o Resultado do canal com a origem `ExternalXml`.
+- **Idempotência:** o mesmo arquivo (hash) de novo não muda nada nem reenvia; a chave já usada em outro pedido é recusada; a nota do sistema (em processamento, autorizada ou em contingência) recusa o XML de fora, e o XML de fora recusa a emissão do sistema (prévia e Fiscal), cada um com a mensagem.
+- **Recusas do pedido:** não importado, cancelado ou devolvido no canal, entregue pelo canal (fulfillment), espelho que não é o vigente, pedido de venda cancelado. Nada é gravado.
+- **Pendências:** o XML aceito resolve `InvoiceBlocked` e `InvoiceNotSent`; a pendência `InvoiceBlocked` ganha a ação "Enviar o XML da nota", que abre a aba Canal do pedido de venda.
+
+**Desvios de 00p3 em relação ao texto dos CAs:**
+- **CA 19, `invoice_send_status = External`:** a origem por fora fica nas colunas `external_invoice_*` (chip "Nota emitida por fora"); o estado de envio segue Pendente, Enviada, Aceita, Falhou ou Não precisa, como a nota do sistema, para o envio e a etapa usarem o mesmo caminho.
+- **CA 19, itens:** além de destinatário e total, compara a soma das quantidades (unidades por venda quando há); pedido sem documento do comprador conta como diferença.
+- **CA 20, "segue para enviado e entregue pela VND-02b-2":** o pedido com XML aceito vai para "Imprimir etiqueta" na lista; o avanço do pedido de venda continua com a VND-02b-2.
+
+**Premissas para o PO (00p3), escolhidas pela opção mais conservadora:**
+- Confirmar diferença pede `fiscal.create` mesmo em tenant sem o Fiscal liberado (sem ele, ninguém confirma; a saída é corrigir o pedido ou o XML). Tolerância do total: R$ 0,01 (`Marketplaces:ExternalInvoice:TotalTolerance`).
+- Trocar o XML pede motivo (10 a 300 caracteres) e só vale antes de o canal aceitar.
+- CNPJ da empresa = o do cadastro da empresa (catálogo); nota de filial com outro CNPJ é recusada.
+- A situação da chave na SEFAZ não é consultada (ponto em aberto já registrado); a ajuda diz isso.
+- O XML de fora sai com a eliminação do dado do comprador, mesmo com a nota na guarda fiscal: a guarda é do sistema que emitiu.
+
+**Revisão do PR #456 (13/12/2026):**
+- **M1:** pedido com o dado do comprador já eliminado recusa o XML (`external_invoice_purged`); a eliminação, também no pedido já eliminado, apaga o conteúdo de todo anexo `ChannelExternalInvoice` do pedido.
+- **M2:** a eliminação usa a remoção em massa por dono e pedido; a troca apaga o XML anterior sem depender do cancelamento da requisição.
+- **B1:** `ScreenAsync` continua fechado para dono só verificado; `ScreenCheckedAsync` (acesso conferido por quem chama, só dono `CheckedOnly`) é o usado no envio do XML.
+- **B2 (risco aceito):** a assinatura da SEFAZ no `protNFe` (opcional no leiaute e ausente na maioria das autorizadoras) não é conferida, e a chave não é consultada na SEFAZ: uma nota cancelada na SEFAZ passa. Conferir a assinatura do protocolo não resolveria o cancelamento posterior; a consulta da situação fica para quando o EmissorFiscal oferecer. Dito na ajuda.
+- **B3:** a entrega ao canal confere de novo o pedido cancelado ou devolvido no canal e o pedido de venda cancelado; nesses casos a nota fica como "não precisa" e o canal não é chamado.
+- **B4:** se a nota do sistema for autorizada para o pedido que já tem o XML de fora (corrida entre o envio e a emissão), ela não entra por cima: abre a pendência "Nota do sistema a cancelar" e o alerta crítico `order_duplicate_invoice` na Saúde. A reserva do pedido antes de emitir não entrou (a recusa do Fiscal pelo `InvoiceRefusalAsync` cobre o caso comum).
+- **B5:** a quantidade compara com as unidades quando alguma linha tem unidades por venda; sem nenhuma, com a quantidade vendida.
+
 ## Fora do escopo
 - Cálculo ou emissão com DIFAL: pendência do Fiscal e do EmissorFiscal (D-03, P-27).
 - Formato de entrega do XML ao Mercado Livre: **MKT-01f**.
@@ -182,4 +212,6 @@ A história é grande para um PR só. Ela foi dividida em três, na ordem abaixo
 | 09/12/2026 | 0.4 | Dividida em 00p1, 00p2 e 00p3. 00p1 implementada: etapas e parâmetro da conta, intermediador (NT 2020.006) na NF-e de marketplace, prévia e emissão em conjunto no Fiscal, bloqueio do genérico, entrega do XML ao canal pela fila e reenvio; desvios listados em "Entrega em partes". | Claude |
 | 12/12/2026 | 0.5 | Correções da revisão do PR #447: pedido cancelado no canal segura a nota, espelho vigente, conjunto sem repetição de pedido ou nota, nota cancelada com a entrega pendente abre o alerta, conflito de versão depois do envio recarrega e reaplica, `fiscal.edit` para o CNPJ do intermediador, erro de um item não derruba o lote, limite de taxa na prévia. | Claude |
 | 12/12/2026 | 0.7 | Correções da revisão do PR #452 (M1 a M3, B1 a B7 e o aviso de quem parou). | Claude |
+| 13/12/2026 | 0.9 | Correções da revisão do PR #456 (M1, M2, B1 a B5; B2 como risco aceito). | Claude |
+| 13/12/2026 | 0.8 | 00p3 implementada: "Enviar o XML da nota" com a leitura segura no Fiscal, anexo verificado, conferência com o pedido e confirmação com motivo, troca com motivo, idempotência pelo hash e pela chave, entrega pela fila; desvios e premissas em "Entrega em partes". | Claude |
 | 12/12/2026 | 0.6 | 00p2 implementada: consentimento por conta com `fiscal.approve`, `marketplaces.edit` e 2FA, quedas sozinhas, pausa da conta e geral, rodada por tenant com teto diário (notas e valor) sob trava da conta, uma nota por pedido, falhas seguidas e ator na auditoria; desvios e premissas em "Entrega em partes". | Claude |

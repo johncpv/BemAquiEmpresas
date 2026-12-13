@@ -154,6 +154,9 @@ public static class HealthKinds
     /// <summary>Pedido que já é pedido de venda foi cancelado ou devolvido no canal (revisão M2): crítico, a pessoa cancela o pedido de venda. Referência: o número no canal.</summary>
     public const string OrderCancelledInChannel = "order_cancelled_in_channel";
 
+    /// <summary>MKT-00p3, revisão B4: o pedido tem o XML de fora e uma nota do sistema autorizada (crítico: cancelar a do sistema). Referência: o número no canal.</summary>
+    public const string OrderDuplicateInvoice = "order_duplicate_invoice";
+
     /// <summary>As tarifas que o canal informou foram recusadas no saneamento (MKT-00l CA 7): o pedido fica com "Tarifas a confirmar". Referência: o número no canal.</summary>
     public const string OrderFeesRejected = "order_fees_rejected";
 

@@ -229,6 +229,11 @@ export function PendingActions({ pending, onDone }: { pending: ChannelPendingIte
             return canEdit ? <button key={action} type="button" className={cls} disabled={busy} onClick={() => void run(() => retryChannelOrder(pending.channelOrderId), 'Nova tentativa pedida')}>{label}</button> : null
           case 'resend_invoice':
             return canEdit ? <button key={action} type="button" className={cls} disabled={busy} onClick={() => void run(() => resendChannelOrderInvoice(pending.channelOrderId), 'Nota reenviada ao canal')}>{label}</button> : null
+          case 'send_external_invoice':
+            // MKT-00p3: a nota bloqueada (DIFAL ou sem o módulo fiscal) sai por fora; o XML é enviado na aba Canal do pedido de venda.
+            return canEdit && pending.salesOrderId
+              ? <Link key={action} to="/app/loja/pedidos/$id" params={{ id: pending.salesOrderId }} search={{ aba: 'canal' } as never} className={cls}>{label}</Link>
+              : null
           case 'view_order':
             return pending.salesOrderId
               ? <Link key={action} to="/app/loja/pedidos/$id" params={{ id: pending.salesOrderId }} className={cls}>{label}</Link>

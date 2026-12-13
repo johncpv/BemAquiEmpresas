@@ -691,6 +691,7 @@ export * from './exportSupervisorApprovalsParams';
 export * from './exportSyncDivergencesParams';
 export * from './exportTimesheetOverviewParams';
 export * from './extendValidityInput';
+export * from './externalInvoiceForm';
 export * from './fabricationBatchInput';
 export * from './fabricationBatchResult';
 export * from './fabricationBatchSkip';

@@ -141,6 +141,21 @@ public static class MarketplacesInfrastructure
         services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelInvoiceService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.Fiscal.Contracts.ISaleIntermediaries, BemAqui.Marketplaces.Application.Orders.ChannelSaleIntermediaries>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Orders.SendInvoiceExecutor>());
+        // MKT-00p3: o XML da nota emitida por fora (U-8). O anexo tem dado do comprador (S-7): entra só por "Enviar o XML da nota" (marketplaces.edit), nunca pela
+        // rota genérica; não tem rota de leitura (só a fila lê, auditada) e sai com a eliminação do dado do comprador (MKT-00o).
+        if (configuration is not null)
+        {
+            services.Configure<BemAqui.Marketplaces.Application.Orders.ExternalInvoiceOptions>(configuration.GetSection(BemAqui.Marketplaces.Application.Orders.ExternalInvoiceOptions.Section));
+        }
+        else
+        {
+            services.AddOptions<BemAqui.Marketplaces.Application.Orders.ExternalInvoiceOptions>();
+        }
+
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelExternalInvoiceService>();
+        services.AddAttachmentOwner(BemAqui.Marketplaces.Application.Orders.ChannelExternalInvoiceService.AttachmentOwner, new AttachmentOwnerRules("marketplaces", ["application/xml"],
+            BemAqui.Fiscal.Contracts.IOutsideInvoiceReader.MaxBytes, OwnerExists: ChannelOrderExists, ReadAction: "view_buyer_data", WriteAction: "edit", CanAttach: ExternalInvoiceOnly,
+            AuditReads: true, CheckedOnly: true));
         // MKT-00p2: a emissão sem clique por consentimento da conta (rotas, rodada e jobs; a chave da plataforma em Marketplaces:AutoInvoice).
         if (configuration is not null)
         {
@@ -241,6 +256,12 @@ public static class MarketplacesInfrastructure
 
     private static async Task<bool> PayoutImportExists(IServiceProvider services, Guid id, CancellationToken cancellationToken) =>
         await services.GetRequiredService<IMarketplacesDb>().PayoutImports.AnyAsync(i => i.Id == id, cancellationToken);
+
+    private static async Task<bool> ChannelOrderExists(IServiceProvider services, Guid id, CancellationToken cancellationToken) =>
+        await services.GetRequiredService<IMarketplacesDb>().ChannelOrders.AnyAsync(o => o.Id == id, cancellationToken);
+
+    private static Task<BemAqui.SharedKernel.Error?> ExternalInvoiceOnly(IServiceProvider services, Guid ownerId, CancellationToken cancellationToken) =>
+        Task.FromResult<BemAqui.SharedKernel.Error?>(BemAqui.SharedKernel.Error.Validation("attachment.system_only", "O XML da nota entra só por \"Enviar o XML da nota\" no pedido."));
 
     private static Task<BemAqui.SharedKernel.Error?> PayoutImportOnly(IServiceProvider services, Guid ownerId, CancellationToken cancellationToken) =>
         Task.FromResult<BemAqui.SharedKernel.Error?>(BemAqui.SharedKernel.Error.Validation("attachment.system_only", "O relatório do canal entra só pela tela Repasses."));
