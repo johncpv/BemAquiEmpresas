@@ -38,6 +38,15 @@ try
 {
     var builder = WebApplication.CreateBuilder(args);
     builder.Configuration.AddSecretFiles();
+    // Em Development a subida valida o grafo inteiro: dependência ausente, ciclo por construtor e serviço com escopo preso num singleton
+    // derrubam o Host na hora (o padrão do ASP.NET Core, aqui explícito para ninguém desligar sem ver). Fora de Development fica
+    // desligado: o DependencyGraphTests roda a mesma validação no CI, e o ciclo via fábrica, que ela não vê, tem teste próprio (ADR 0009).
+    builder.Host.UseDefaultServiceProvider((context, options) =>
+    {
+        var development = context.HostingEnvironment.IsDevelopment();
+        options.ValidateOnBuild = development;
+        options.ValidateScopes = development;
+    });
 
     builder.Services.AddSerilog((sp, lc) =>
     {
