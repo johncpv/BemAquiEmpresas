@@ -12,6 +12,7 @@ import { notifySuccess } from '@/components/ui/messages'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
+import { formatBrDecimal, parseBrDecimal } from '@/lib/decimal'
 import { formatDateTime, formatMoney } from '@/lib/format'
 import { AUTO_INVOICE } from './invoices'
 
@@ -83,7 +84,7 @@ export function AutoInvoicePanel({ accountId, view, general }: { accountId: stri
 
 function GrantForm({ accountId, view, onDone, onCancel }: { accountId: string; view: ChannelAutoInvoiceView; onDone: () => Promise<void>; onCancel: () => void }) {
   const [count, setCount] = useState(view.dailyCount > 0 ? String(view.dailyCount) : '')
-  const [amount, setAmount] = useState(view.dailyAmount > 0 ? String(view.dailyAmount) : '')
+  const [amount, setAmount] = useState(view.dailyAmount > 0 ? formatBrDecimal(String(view.dailyAmount), 2) : '')
   const [failures, setFailures] = useState(String(view.failureLimit || 3))
   const [accepted, setAccepted] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -96,16 +97,21 @@ function GrantForm({ accountId, view, onDone, onCancel }: { accountId: string; v
       setFields({ accepted: 'Marque que você autoriza a emissão sem clique.' })
       return
     }
+    const parsedAmount = parseBrDecimal(amount, 2)
+    if (parsedAmount === null) {
+      setFields({ dailyAmount: 'Informe o valor máximo por dia, em reais e centavos.' })
+      return
+    }
     setSaving(true)
     try {
       await authorizeChannelAutoInvoice(accountId, {
-        dailyCount: Number(count), dailyAmount: Number(amount.replace(',', '.')), failureLimit: Number(failures), accepted, version: view.version,
+        dailyCount: Number(count), dailyAmount: Number(parsedAmount), failureLimit: Number(failures), accepted, termsHash: view.termsHash, version: view.version,
       })
       notifySuccess('Autorizada')
       await onDone()
     } catch (e) {
       if (e instanceof ApiError && e.status === 422) setFields(Object.fromEntries(Object.entries(e.fields).map(([k, v]) => [k, v.join(' ')])))
-      else if (e instanceof ApiError && e.code === 'concurrency_conflict') setError('Outra pessoa alterou esta conta. Recarregue a página e refaça a autorização.')
+      else if (e instanceof ApiError && (e.code === 'concurrency_conflict' || e.code === 'auto_invoice_terms_changed')) setError(e.code === 'auto_invoice_terms_changed' ? e.message : 'Outra pessoa alterou esta conta. Recarregue a página e refaça a autorização.')
       else setError(e instanceof ApiError ? e.message : 'Não foi possível autorizar. Tente de novo.')
     } finally {
       setSaving(false)
@@ -126,7 +132,7 @@ function GrantForm({ accountId, view, onDone, onCancel }: { accountId: string; v
       </Field>
       <label className="flex min-h-11 items-start gap-2 text-sm">
         <input type="checkbox" className="mt-1 size-4" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} aria-invalid={fields.accepted ? true : undefined} />
-        <span>{AUTO_INVOICE.consent}</span>
+        <span>{view.terms}</span>
       </label>
       {fields.accepted ? <p className="text-sm text-crit-ink" role="alert">{fields.accepted}</p> : null}
       <p className="text-xs text-muted-foreground">Pede o código da verificação em duas etapas.</p>

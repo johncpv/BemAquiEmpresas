@@ -34,7 +34,7 @@ async function renderUi(ui: () => ReactNode) {
 const query = (data: unknown, over: Record<string, unknown> = {}) => ({ isPending: false, isError: false, data, refetch: vi.fn(), ...over }) as never
 
 const view = (over: Partial<ChannelAutoInvoiceView> = {}): ChannelAutoInvoiceView => ({
-  enabled: false, authorizedBy: null, authorizedAt: null, terms: 'texto', dailyCount: 0, dailyAmount: 0, failureLimit: 3, failures: 0, pausedAt: null, pauseReason: null,
+  enabled: false, authorizedBy: null, authorizedAt: null, terms: 'Autorizo emitir sozinho as notas dos pedidos pagos deste canal.', termsHash: 'h1', acceptedTerms: null, dailyCount: 0, dailyAmount: 0, failureLimit: 3, failures: 0, pausedAt: null, pauseReason: null,
   endedAt: null, endReason: null, todayCount: 0, todayAmount: 0, generalPausedAt: null, accountStatus: 'Connected', version: 7, canAuthorize: true, canPause: true, ...over,
 } as ChannelAutoInvoiceView)
 
@@ -61,14 +61,14 @@ describe('Emitir a nota sem clique (MKT-00p2 CA 11)', () => {
     fireEvent.click(screen.getByRole('button', { name: AUTO_INVOICE.start }))
     expect(screen.getByText(AUTO_INVOICE.effect)).toBeTruthy()
     fireEvent.change(screen.getByLabelText(/Teto do dia em notas/), { target: { value: '10' } })
-    fireEvent.change(screen.getByLabelText(/Teto do dia em valor/), { target: { value: '5000' } })
+    fireEvent.change(screen.getByLabelText(/Teto do dia em valor/), { target: { value: '5.000,50' } })
     fireEvent.click(screen.getByRole('button', { name: 'Autorizar' }))
     expect(await screen.findByText('Marque que você autoriza a emissão sem clique.')).toBeTruthy()
     expect(api.authorizeChannelAutoInvoice).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('checkbox', { name: AUTO_INVOICE.consent }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Autorizo emitir sozinho as notas dos pedidos pagos deste canal.' }))
     fireEvent.click(screen.getByRole('button', { name: 'Autorizar' }))
     await waitFor(() => expect(api.authorizeChannelAutoInvoice).toHaveBeenCalledWith('acc-1',
-      { dailyCount: 10, dailyAmount: 5000, failureLimit: 3, accepted: true, version: 7 }))
+      { dailyCount: 10, dailyAmount: 5000.5, failureLimit: 3, accepted: true, termsHash: 'h1', version: 7 }))
   })
 
   it('sem fiscal.approve não oferece autorizar; ligada mostra o teto, o uso de hoje, Pausar e Desligar', async () => {

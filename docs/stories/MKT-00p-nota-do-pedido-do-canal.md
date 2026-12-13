@@ -129,6 +129,14 @@ A história é grande para um PR só. Ela foi dividida em três, na ordem abaixo
 - **Homologação:** a rodada emite também em homologação (é como se testa), mas a nota de homologação nunca sai do ERP (regra da 00p1, `ChannelInvoiceConsumer` e `AuthorizedXmlAsync`).
 - **Tela:** "Emitir a nota sem clique" na Conta do canal → Parâmetros, com carregando, erro e o estado desligado; ajuda em `Ajuda/canais-conta.md`.
 
+**Revisão do PR #452 (12/12/2026):**
+- **M1:** a conta pausada por cópia de outro ambiente e a reautorização (qualquer uma) encerram o consentimento; religar é autorizar de novo, com 2FA.
+- **M2:** a reserva do teto só sai quando é certo que nada foi criado: não tentada, recusada antes do Fiscal, ou falha com a nota ainda em rascunho, lida na fonte (`IOutgoingInvoices.ForSalesOrderAsync`). Na dúvida (parada, erro depois do envio), a reserva fica e conta no teto.
+- **M3:** a tela mostra o texto vigente vindo do servidor e envia o hash dele (SHA-256); se o texto mudou, o servidor recusa com 409 (`auto_invoice_terms_changed`).
+- **B1:** a parada do Emissor ou da SEFAZ não conta falha. **B2:** a queda por permissão não leva o ator da integração. **B3:** o consentimento e as pausas são lidos de novo logo antes de emitir. **B5:** a chave `Enabled` vale sem reiniciar (`IOptionsMonitor`). **B6:** a prévia em falha também espera os 30 minutos. **B7:** o teto em valor aceita "1.000,50".
+- **B4 (mantido):** o 2FA no ato usa a janela de 15 minutos do padrão da plataforma (`RecentTwoFactorEndpoints.Window`, BNK-01a), não os 5 minutos do texto do ADR 0008.
+- Quem autorizou e os Proprietários são avisados quando outra pessoa pausa ou desliga (por conta ou em todas as contas).
+
 **Desvios de 00p2 em relação ao texto dos CAs:**
 - **CA 12, "quando um pedido entra em Emitir nota":** a rodada é periódica (10 min), não um consumidor do pagamento; o atraso máximo é o intervalo.
 - **CA 12, pedidos anteriores:** só os pagos depois do consentimento são emitidos sozinhos (o acumulado fica para "Emitir todas"). Premissa conservadora; ver abaixo.
@@ -173,4 +181,5 @@ A história é grande para um PR só. Ela foi dividida em três, na ordem abaixo
 | 09/12/2026 | 0.3 | Revisão de segurança da MKT-00j2 (M5): nota bloqueada enquanto o pedido tiver linha com produto genérico, até a troca pelo produto real. | Claude |
 | 09/12/2026 | 0.4 | Dividida em 00p1, 00p2 e 00p3. 00p1 implementada: etapas e parâmetro da conta, intermediador (NT 2020.006) na NF-e de marketplace, prévia e emissão em conjunto no Fiscal, bloqueio do genérico, entrega do XML ao canal pela fila e reenvio; desvios listados em "Entrega em partes". | Claude |
 | 12/12/2026 | 0.5 | Correções da revisão do PR #447: pedido cancelado no canal segura a nota, espelho vigente, conjunto sem repetição de pedido ou nota, nota cancelada com a entrega pendente abre o alerta, conflito de versão depois do envio recarrega e reaplica, `fiscal.edit` para o CNPJ do intermediador, erro de um item não derruba o lote, limite de taxa na prévia. | Claude |
+| 12/12/2026 | 0.7 | Correções da revisão do PR #452 (M1 a M3, B1 a B7 e o aviso de quem parou). | Claude |
 | 12/12/2026 | 0.6 | 00p2 implementada: consentimento por conta com `fiscal.approve`, `marketplaces.edit` e 2FA, quedas sozinhas, pausa da conta e geral, rodada por tenant com teto diário (notas e valor) sob trava da conta, uma nota por pedido, falhas seguidas e ator na auditoria; desvios e premissas em "Entrega em partes". | Claude |

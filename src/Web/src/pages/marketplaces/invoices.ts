@@ -92,6 +92,5 @@ export const AUTO_INVOICE = {
   loadError: 'Não foi possível carregar a emissão sem clique.',
   off: 'Desligada: as notas desta conta saem só pelo botão Emitir nota.',
   effect: 'As notas dos pedidos pagos desta conta serão emitidas sem ninguém clicar. Você pode desligar quando quiser.',
-  consent: 'Autorizo emitir sozinho as notas dos pedidos pagos deste canal',
   dica: 'Com a autorização, o sistema emite sozinho, a cada 10 minutos, as notas dos pedidos pagos depois de autorizar, pela mesma prévia do botão Emitir nota, até o teto do dia. O pedido que a prévia recusa fica na lista com o motivo.',
 } as const
