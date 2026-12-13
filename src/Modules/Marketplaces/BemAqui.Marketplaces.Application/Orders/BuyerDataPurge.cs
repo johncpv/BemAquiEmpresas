@@ -319,8 +319,13 @@ public sealed class BuyerDataPurgeJob(ITenantDirectory directory, ITenantScopeFa
     /// </summary>
     protected override bool RunsWhenSuspended => true;
 
-    protected override async Task RunAsync(IServiceProvider services, TenantInfo tenant, BuyerDataPurgeArgs args, CancellationToken cancellationToken) =>
+    protected override async Task RunAsync(IServiceProvider services, TenantInfo tenant, BuyerDataPurgeArgs args, CancellationToken cancellationToken)
+    {
         await services.GetRequiredService<BuyerDataPurger>().RunAsync(cancellationToken);
+
+        // MKT-00m1 CA 17: o relatório bruto do repasse enviado por arquivo (tem dado do comprador) sai no mesmo dia de rotina, com o módulo desligado também.
+        await services.GetRequiredService<BemAqui.Marketplaces.Application.Payouts.PayoutAttachmentPurger>().RunAsync(cancellationToken);
+    }
 }
 
 /// <summary>Recorrente global diário (fila de manutenção): um job por tenant ativo, com o id do tenant. Não filtra pelo módulo (CA 11; ver <see cref="BuyerDataPurgeJob"/>).</summary>

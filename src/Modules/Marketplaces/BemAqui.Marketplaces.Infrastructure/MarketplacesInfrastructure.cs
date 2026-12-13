@@ -1,3 +1,5 @@
+using BemAqui.BuildingBlocks.Attachments;
+using Microsoft.EntityFrameworkCore;
 using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.Marketplaces.Application;
 using BemAqui.Marketplaces.Application.Connectors;
@@ -213,8 +215,35 @@ public static class MarketplacesInfrastructure
 
         services.TryAddScoped<BemAqui.Marketplaces.Application.Results.ChannelResultService>();
         services.TryAddScoped<BemAqui.Marketplaces.Application.Results.ChannelEstimatedTaxService>();
+
+        // MKT-00m1: repasses (importar pela fila ou por arquivo enviado por pessoa, conferir e mostrar). Só leitura no Financeiro; nada é baixado nem lançado aqui.
+        if (configuration is not null)
+        {
+            services.Configure<BemAqui.Marketplaces.Application.Payouts.PayoutOptions>(configuration.GetSection(BemAqui.Marketplaces.Application.Payouts.PayoutOptions.Section));
+        }
+        else
+        {
+            services.AddOptions<BemAqui.Marketplaces.Application.Payouts.PayoutOptions>();
+        }
+
+        services.TryAddScoped<PayoutFileReader>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Payouts.ChannelPayoutImporter>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Payouts.ChannelPayoutUploads>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Payouts.ChannelPayoutQueries>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Payouts.PayoutAttachmentPurger>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Payouts.ImportPayoutsExecutor>());
+        services.AddAuditableEntity<PayoutImport>("marketplaces");
+        // O relatório bruto tem dado do comprador (S-7): ler exige view_buyer_data e é auditado; só entra pela importação (a rota genérica de anexo recusa).
+        services.AddAttachmentOwner(BemAqui.Marketplaces.Application.Payouts.ChannelPayoutUploads.AttachmentOwner, new AttachmentOwnerRules("marketplaces", ["text/csv"], 5L * 1024 * 1024,
+            OwnerExists: PayoutImportExists, ReadAction: "view_buyer_data", WriteAction: "edit", CanAttach: PayoutImportOnly, AuditReads: true));
         return services;
     }
+
+    private static async Task<bool> PayoutImportExists(IServiceProvider services, Guid id, CancellationToken cancellationToken) =>
+        await services.GetRequiredService<IMarketplacesDb>().PayoutImports.AnyAsync(i => i.Id == id, cancellationToken);
+
+    private static Task<BemAqui.SharedKernel.Error?> PayoutImportOnly(IServiceProvider services, Guid ownerId, CancellationToken cancellationToken) =>
+        Task.FromResult<BemAqui.SharedKernel.Error?>(BemAqui.SharedKernel.Error.Validation("attachment.system_only", "O relatório do canal entra só pela tela Repasses."));
 }
 
 /// <summary>Constrói o registro na subida: conector duplicado, código inválido ou módulo do canal inválido derrubam a aplicação com o motivo (CA 10).</summary>

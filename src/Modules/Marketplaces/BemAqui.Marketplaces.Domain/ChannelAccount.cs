@@ -469,6 +469,34 @@ public sealed partial class ChannelAccount : Entity, IAuditable, IConcurrencyVer
         return Result.Success();
     }
 
+    /// <summary>MKT-00m1: "Onde o dinheiro cai", a conta financeira em que o canal libera o dinheiro (só o id; o Financeiro confere). Sem ela, não há conferência de repasse.</summary>
+    public Guid? ReceivingAccountId { get; private set; }
+
+    /// <summary>MKT-00m1 CA 10 (U-6): "Tolerância por pedido", em R$ (padrão zero). Só decide o grupo do repasse; a diferença continua visível.</summary>
+    public decimal PayoutTolerancePerOrder { get; private set; }
+
+    /// <summary>
+    /// "Onde o dinheiro cai" e "Tolerância por pedido" (MKT-00m1 CA 3 e 10): a tolerância vai de zero ao teto da plataforma, em centavos. Conta desconectada não muda.
+    /// A tolerância nova só vale para os repasses importados depois (a importação guarda a da hora).
+    /// </summary>
+    public Result SetPayoutSettings(Guid? receivingAccountId, decimal tolerance, decimal ceiling)
+    {
+        if (Status == ChannelAccountStatus.Disconnected)
+        {
+            return Refuse("Conta desconectada não tem parâmetros para editar.");
+        }
+
+        if (tolerance < 0 || tolerance > ceiling || decimal.Round(tolerance, 2) != tolerance)
+        {
+            var message = string.Create(System.Globalization.CultureInfo.GetCultureInfo("pt-BR"), $"Informe uma tolerância de R$ 0,00 a {ceiling:C}, em centavos.");
+            return Error.Validation(Error.Codes.Validation, message, new Dictionary<string, string[]> { ["tolerancePerOrder"] = [message] });
+        }
+
+        ReceivingAccountId = receivingAccountId;
+        PayoutTolerancePerOrder = tolerance;
+        return Result.Success();
+    }
+
     /// <summary>
     /// "Imposto estimado sobre a venda (%)" (MKT-00n CA 11): de 0 ao teto da plataforma (<paramref name="max"/>), com até 2 casas; vazio apaga (volta a "Sem imposto:
     /// falta a nota"). Conta desconectada não muda. Devolve <c>true</c> quando o valor mudou.

@@ -761,6 +761,9 @@ import type {
   ListChannelListingsParams,
   ListChannelOrdersByStageParams,
   ListChannelOrdersParams,
+  ListChannelPayoutForecastParams,
+  ListChannelPayoutWeeksParams,
+  ListChannelPayoutsParams,
   ListChannelPendingsParams,
   ListChannelResultAccountsParams,
   ListChannelResultOrdersParams,
@@ -1131,6 +1134,15 @@ import type {
   PaymentTermDetail,
   PaymentTermInput,
   PaymentTermOption,
+  PayoutDetailDto,
+  PayoutForecastRow,
+  PayoutImportRequestedDto,
+  PayoutImportResult,
+  PayoutListPage,
+  PayoutOverviewDto,
+  PayoutSettingsDto,
+  PayoutSettingsRequest,
+  PayoutWeekRow,
   PayrollCalculationEntry,
   PayrollCalculationStart,
   PayrollCalculationStatus,
@@ -1775,6 +1787,7 @@ import type {
   UploadAssetDocumentBody,
   UploadAssetPhotoBody,
   UploadAttachmentBody,
+  UploadChannelPayoutFileBody,
   UploadCompanyLogoBody,
   UploadMaintenanceOrderFileBody,
   UploadNonConformityAttachmentBody,
@@ -159911,6 +159924,819 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getSaveChannelEstimatedTaxMutationOptions(options), queryClient);
+    }
+
+export const getGetChannelPayoutOverviewUrl = () => {
+
+
+
+
+  return `/api/v1/marketplaces/payouts/overview`
+}
+
+export const getChannelPayoutOverview = async ( options?: Parameters<typeof apiFetch>[1]): Promise<PayoutOverviewDto> => {
+
+  return apiFetch<PayoutOverviewDto>(getGetChannelPayoutOverviewUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetChannelPayoutOverviewQueryKey = () => {
+    return [
+    `/api/v1/marketplaces/payouts/overview`
+    ] as const;
+    }
+
+
+export const getGetChannelPayoutOverviewQueryOptions = <TData = Awaited<ReturnType<typeof getChannelPayoutOverview>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelPayoutOverview>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetChannelPayoutOverviewQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getChannelPayoutOverview>>> = ({ signal }) => getChannelPayoutOverview({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getChannelPayoutOverview>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetChannelPayoutOverviewQueryResult = NonNullable<Awaited<ReturnType<typeof getChannelPayoutOverview>>>
+export type GetChannelPayoutOverviewQueryError = unknown
+
+
+export function useGetChannelPayoutOverview<TData = Awaited<ReturnType<typeof getChannelPayoutOverview>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelPayoutOverview>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelPayoutOverview>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelPayoutOverview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelPayoutOverview<TData = Awaited<ReturnType<typeof getChannelPayoutOverview>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelPayoutOverview>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelPayoutOverview>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelPayoutOverview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelPayoutOverview<TData = Awaited<ReturnType<typeof getChannelPayoutOverview>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelPayoutOverview>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetChannelPayoutOverview<TData = Awaited<ReturnType<typeof getChannelPayoutOverview>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelPayoutOverview>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetChannelPayoutOverviewQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListChannelPayoutWeeksUrl = (params?: ListChannelPayoutWeeksParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/marketplaces/payouts/weeks?${stringifiedParams}` : `/api/v1/marketplaces/payouts/weeks`
+}
+
+export const listChannelPayoutWeeks = async (params?: ListChannelPayoutWeeksParams, options?: Parameters<typeof apiFetch>[1]): Promise<PayoutWeekRow[]> => {
+
+  return apiFetch<PayoutWeekRow[]>(getListChannelPayoutWeeksUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListChannelPayoutWeeksQueryKey = (params?: ListChannelPayoutWeeksParams,) => {
+    return [
+    `/api/v1/marketplaces/payouts/weeks`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListChannelPayoutWeeksQueryOptions = <TData = Awaited<ReturnType<typeof listChannelPayoutWeeks>>, TError = unknown>(params?: ListChannelPayoutWeeksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelPayoutWeeks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListChannelPayoutWeeksQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listChannelPayoutWeeks>>> = ({ signal }) => listChannelPayoutWeeks(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listChannelPayoutWeeks>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListChannelPayoutWeeksQueryResult = NonNullable<Awaited<ReturnType<typeof listChannelPayoutWeeks>>>
+export type ListChannelPayoutWeeksQueryError = unknown
+
+
+export function useListChannelPayoutWeeks<TData = Awaited<ReturnType<typeof listChannelPayoutWeeks>>, TError = unknown>(
+ params: undefined |  ListChannelPayoutWeeksParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelPayoutWeeks>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listChannelPayoutWeeks>>,
+          TError,
+          Awaited<ReturnType<typeof listChannelPayoutWeeks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListChannelPayoutWeeks<TData = Awaited<ReturnType<typeof listChannelPayoutWeeks>>, TError = unknown>(
+ params?: ListChannelPayoutWeeksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelPayoutWeeks>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listChannelPayoutWeeks>>,
+          TError,
+          Awaited<ReturnType<typeof listChannelPayoutWeeks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListChannelPayoutWeeks<TData = Awaited<ReturnType<typeof listChannelPayoutWeeks>>, TError = unknown>(
+ params?: ListChannelPayoutWeeksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelPayoutWeeks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListChannelPayoutWeeks<TData = Awaited<ReturnType<typeof listChannelPayoutWeeks>>, TError = unknown>(
+ params?: ListChannelPayoutWeeksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelPayoutWeeks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListChannelPayoutWeeksQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListChannelPayoutsUrl = (params?: ListChannelPayoutsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/marketplaces/payouts?${stringifiedParams}` : `/api/v1/marketplaces/payouts`
+}
+
+export const listChannelPayouts = async (params?: ListChannelPayoutsParams, options?: Parameters<typeof apiFetch>[1]): Promise<PayoutListPage> => {
+
+  return apiFetch<PayoutListPage>(getListChannelPayoutsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListChannelPayoutsQueryKey = (params?: ListChannelPayoutsParams,) => {
+    return [
+    `/api/v1/marketplaces/payouts`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListChannelPayoutsQueryOptions = <TData = Awaited<ReturnType<typeof listChannelPayouts>>, TError = unknown>(params?: ListChannelPayoutsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelPayouts>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListChannelPayoutsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listChannelPayouts>>> = ({ signal }) => listChannelPayouts(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listChannelPayouts>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListChannelPayoutsQueryResult = NonNullable<Awaited<ReturnType<typeof listChannelPayouts>>>
+export type ListChannelPayoutsQueryError = unknown
+
+
+export function useListChannelPayouts<TData = Awaited<ReturnType<typeof listChannelPayouts>>, TError = unknown>(
+ params: undefined |  ListChannelPayoutsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelPayouts>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listChannelPayouts>>,
+          TError,
+          Awaited<ReturnType<typeof listChannelPayouts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListChannelPayouts<TData = Awaited<ReturnType<typeof listChannelPayouts>>, TError = unknown>(
+ params?: ListChannelPayoutsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelPayouts>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listChannelPayouts>>,
+          TError,
+          Awaited<ReturnType<typeof listChannelPayouts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListChannelPayouts<TData = Awaited<ReturnType<typeof listChannelPayouts>>, TError = unknown>(
+ params?: ListChannelPayoutsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelPayouts>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListChannelPayouts<TData = Awaited<ReturnType<typeof listChannelPayouts>>, TError = unknown>(
+ params?: ListChannelPayoutsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelPayouts>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListChannelPayoutsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListChannelPayoutForecastUrl = (params?: ListChannelPayoutForecastParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/marketplaces/payouts/forecast?${stringifiedParams}` : `/api/v1/marketplaces/payouts/forecast`
+}
+
+export const listChannelPayoutForecast = async (params?: ListChannelPayoutForecastParams, options?: Parameters<typeof apiFetch>[1]): Promise<PayoutForecastRow[]> => {
+
+  return apiFetch<PayoutForecastRow[]>(getListChannelPayoutForecastUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListChannelPayoutForecastQueryKey = (params?: ListChannelPayoutForecastParams,) => {
+    return [
+    `/api/v1/marketplaces/payouts/forecast`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListChannelPayoutForecastQueryOptions = <TData = Awaited<ReturnType<typeof listChannelPayoutForecast>>, TError = unknown>(params?: ListChannelPayoutForecastParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelPayoutForecast>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListChannelPayoutForecastQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listChannelPayoutForecast>>> = ({ signal }) => listChannelPayoutForecast(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listChannelPayoutForecast>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListChannelPayoutForecastQueryResult = NonNullable<Awaited<ReturnType<typeof listChannelPayoutForecast>>>
+export type ListChannelPayoutForecastQueryError = unknown
+
+
+export function useListChannelPayoutForecast<TData = Awaited<ReturnType<typeof listChannelPayoutForecast>>, TError = unknown>(
+ params: undefined |  ListChannelPayoutForecastParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelPayoutForecast>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listChannelPayoutForecast>>,
+          TError,
+          Awaited<ReturnType<typeof listChannelPayoutForecast>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListChannelPayoutForecast<TData = Awaited<ReturnType<typeof listChannelPayoutForecast>>, TError = unknown>(
+ params?: ListChannelPayoutForecastParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelPayoutForecast>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listChannelPayoutForecast>>,
+          TError,
+          Awaited<ReturnType<typeof listChannelPayoutForecast>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListChannelPayoutForecast<TData = Awaited<ReturnType<typeof listChannelPayoutForecast>>, TError = unknown>(
+ params?: ListChannelPayoutForecastParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelPayoutForecast>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListChannelPayoutForecast<TData = Awaited<ReturnType<typeof listChannelPayoutForecast>>, TError = unknown>(
+ params?: ListChannelPayoutForecastParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelPayoutForecast>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListChannelPayoutForecastQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetChannelPayoutUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/payouts/${id}`
+}
+
+export const getChannelPayout = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<PayoutDetailDto> => {
+
+  return apiFetch<PayoutDetailDto>(getGetChannelPayoutUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetChannelPayoutQueryKey = (id: string,) => {
+    return [
+    `/api/v1/marketplaces/payouts/${id}`
+    ] as const;
+    }
+
+
+export const getGetChannelPayoutQueryOptions = <TData = Awaited<ReturnType<typeof getChannelPayout>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelPayout>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetChannelPayoutQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getChannelPayout>>> = ({ signal }) => getChannelPayout(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getChannelPayout>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetChannelPayoutQueryResult = NonNullable<Awaited<ReturnType<typeof getChannelPayout>>>
+export type GetChannelPayoutQueryError = unknown
+
+
+export function useGetChannelPayout<TData = Awaited<ReturnType<typeof getChannelPayout>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelPayout>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelPayout>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelPayout>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelPayout<TData = Awaited<ReturnType<typeof getChannelPayout>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelPayout>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelPayout>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelPayout>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelPayout<TData = Awaited<ReturnType<typeof getChannelPayout>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelPayout>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetChannelPayout<TData = Awaited<ReturnType<typeof getChannelPayout>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelPayout>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetChannelPayoutQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUploadChannelPayoutFileUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/payouts/file`
+}
+
+export const uploadChannelPayoutFile = async (id: string,
+    uploadChannelPayoutFileBody: UploadChannelPayoutFileBody, options?: Parameters<typeof apiFetch>[1]): Promise<PayoutImportResult> => {
+    const formData = new FormData();
+formData.append(`file`, uploadChannelPayoutFileBody.file);
+
+  return apiFetch<PayoutImportResult>(getUploadChannelPayoutFileUrl(id),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+);}
+
+
+
+
+
+export const getUploadChannelPayoutFileMutationKey = () => ['uploadChannelPayoutFile'] as const;
+
+export const getUploadChannelPayoutFileMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadChannelPayoutFile>>, TError,UploadChannelPayoutFileMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof uploadChannelPayoutFile>>, TError,UploadChannelPayoutFileMutationVariables, TContext> => {
+
+const mutationKey = getUploadChannelPayoutFileMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof uploadChannelPayoutFile>>, UploadChannelPayoutFileMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  uploadChannelPayoutFile(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UploadChannelPayoutFileMutationResult = NonNullable<Awaited<ReturnType<typeof uploadChannelPayoutFile>>>
+    export type UploadChannelPayoutFileMutationBody = UploadChannelPayoutFileBody
+    export type UploadChannelPayoutFileMutationError = unknown
+    export type UploadChannelPayoutFileMutationVariables = {id: string;data: UploadChannelPayoutFileBody}
+
+    export const useUploadChannelPayoutFile = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadChannelPayoutFile>>, TError,UploadChannelPayoutFileMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof uploadChannelPayoutFile>>,
+        TError,
+        UploadChannelPayoutFileMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUploadChannelPayoutFileMutationOptions(options), queryClient);
+    }
+
+export const getImportChannelPayoutsUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/payouts/import`
+}
+
+export const importChannelPayouts = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<PayoutImportRequestedDto> => {
+
+  return apiFetch<PayoutImportRequestedDto>(getImportChannelPayoutsUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getImportChannelPayoutsMutationKey = () => ['importChannelPayouts'] as const;
+
+export const getImportChannelPayoutsMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importChannelPayouts>>, TError,ImportChannelPayoutsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof importChannelPayouts>>, TError,ImportChannelPayoutsMutationVariables, TContext> => {
+
+const mutationKey = getImportChannelPayoutsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof importChannelPayouts>>, ImportChannelPayoutsMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  importChannelPayouts(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ImportChannelPayoutsMutationResult = NonNullable<Awaited<ReturnType<typeof importChannelPayouts>>>
+
+    export type ImportChannelPayoutsMutationError = unknown
+    export type ImportChannelPayoutsMutationVariables = {id: string}
+
+    export const useImportChannelPayouts = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importChannelPayouts>>, TError,ImportChannelPayoutsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof importChannelPayouts>>,
+        TError,
+        ImportChannelPayoutsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getImportChannelPayoutsMutationOptions(options), queryClient);
+    }
+
+export const getGetChannelPayoutSettingsUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/payout-settings`
+}
+
+export const getChannelPayoutSettings = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<PayoutSettingsDto> => {
+
+  return apiFetch<PayoutSettingsDto>(getGetChannelPayoutSettingsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetChannelPayoutSettingsQueryKey = (id: string,) => {
+    return [
+    `/api/v1/marketplaces/accounts/${id}/payout-settings`
+    ] as const;
+    }
+
+
+export const getGetChannelPayoutSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getChannelPayoutSettings>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelPayoutSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetChannelPayoutSettingsQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getChannelPayoutSettings>>> = ({ signal }) => getChannelPayoutSettings(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getChannelPayoutSettings>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetChannelPayoutSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getChannelPayoutSettings>>>
+export type GetChannelPayoutSettingsQueryError = unknown
+
+
+export function useGetChannelPayoutSettings<TData = Awaited<ReturnType<typeof getChannelPayoutSettings>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelPayoutSettings>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelPayoutSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelPayoutSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelPayoutSettings<TData = Awaited<ReturnType<typeof getChannelPayoutSettings>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelPayoutSettings>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelPayoutSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelPayoutSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelPayoutSettings<TData = Awaited<ReturnType<typeof getChannelPayoutSettings>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelPayoutSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetChannelPayoutSettings<TData = Awaited<ReturnType<typeof getChannelPayoutSettings>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelPayoutSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetChannelPayoutSettingsQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSaveChannelPayoutSettingsUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/payout-settings`
+}
+
+export const saveChannelPayoutSettings = async (id: string,
+    payoutSettingsRequest: PayoutSettingsRequest, options?: Parameters<typeof apiFetch>[1]): Promise<PayoutSettingsDto> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PayoutSettingsDto>(getSaveChannelPayoutSettingsUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(payoutSettingsRequest)
+  }
+);}
+
+
+
+
+
+export const getSaveChannelPayoutSettingsMutationKey = () => ['saveChannelPayoutSettings'] as const;
+
+export const getSaveChannelPayoutSettingsMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveChannelPayoutSettings>>, TError,SaveChannelPayoutSettingsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveChannelPayoutSettings>>, TError,SaveChannelPayoutSettingsMutationVariables, TContext> => {
+
+const mutationKey = getSaveChannelPayoutSettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveChannelPayoutSettings>>, SaveChannelPayoutSettingsMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  saveChannelPayoutSettings(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveChannelPayoutSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof saveChannelPayoutSettings>>>
+    export type SaveChannelPayoutSettingsMutationBody = PayoutSettingsRequest
+    export type SaveChannelPayoutSettingsMutationError = unknown
+    export type SaveChannelPayoutSettingsMutationVariables = {id: string;data: PayoutSettingsRequest}
+
+    export const useSaveChannelPayoutSettings = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveChannelPayoutSettings>>, TError,SaveChannelPayoutSettingsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof saveChannelPayoutSettings>>,
+        TError,
+        SaveChannelPayoutSettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveChannelPayoutSettingsMutationOptions(options), queryClient);
     }
 
 export const getListImportRunsUrl = (params?: ListImportRunsParams,) => {

@@ -106,4 +106,18 @@ public sealed partial class AttachmentService
         db.Attachments.Add(attachment);
         return attachment;
     }
+
+    /// <summary>
+    /// Desfaz um <see cref="StoreScreenedAsync(string, Guid, ScreenedFile, CancellationToken)"/> cuja unidade de trabalho não chegou ao commit (MKT-00m1, revisão M1):
+    /// apaga o arquivo do storage e tira a linha do contexto, para não sobrar conteúdo órfão (o anexo pode ter dado pessoal). Idempotente.
+    /// </summary>
+    public async Task DiscardUncommittedAsync(Attachment attachment, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(attachment);
+        await storage.DeleteAsync(attachment.StoragePath, cancellationToken);
+        if (db.Entry(attachment).State == Microsoft.EntityFrameworkCore.EntityState.Added)
+        {
+            db.Entry(attachment).State = Microsoft.EntityFrameworkCore.EntityState.Detached;
+        }
+    }
 }
