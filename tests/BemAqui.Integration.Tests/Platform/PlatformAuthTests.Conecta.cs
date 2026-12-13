@@ -227,12 +227,13 @@ public partial class PlatformAuthTests
         command.Parameters.AddWithValue("e", admin.Email.ToLowerInvariant());
         await using var reader = await command.ExecuteReaderAsync();
         var row = await reader.ReadAsync()
-            ? $"last_step={(reader.IsDBNull(0) ? "null" : reader.GetInt64(0))} failed={reader.GetInt32(1)} lockout={(reader.IsDBNull(2) ? "null" : reader.GetValue(2))} enabled={reader.GetBoolean(3)} cipher={reader.GetBoolean(4)}"
+            ? FormattableString.Invariant($"last_step={(reader.IsDBNull(0) ? "null" : reader.GetInt64(0).ToString(System.Globalization.CultureInfo.InvariantCulture))} failed={reader.GetInt32(1)} lockout={(reader.IsDBNull(2) ? "null" : reader.GetValue(2).ToString())} enabled={reader.GetBoolean(3)} cipher={reader.GetBoolean(4)}")
             : "admin sem linha";
         await reader.DisposeAsync();
         var now = DateTimeOffset.UtcNow;
         var retry = await PlatformClient(admin.Cookie).PostAsJsonAsync("/api/v1/platform/conecta/registrations", new { host = TenantHost, code = "WXYZ-2345-6789", totpCode = Code(admin) });
-        return $"\n[diagnostico 2FA] {row}; passo_local={Totp.StepAt(now)} casa_local={Totp.Match(admin.Secret, code, now)?.ToString() ?? "nao"}; 2a_tentativa={(int)retry.StatusCode}";
+        var local = Totp.Match(admin.Secret, code, now);
+        return FormattableString.Invariant($"\n[diagnostico 2FA] {row}; passo_local={Totp.StepAt(now)} casa_local={(local is null ? "nao" : local.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))}; 2a_tentativa={(int)retry.StatusCode}");
     }
 
     [Fact]
