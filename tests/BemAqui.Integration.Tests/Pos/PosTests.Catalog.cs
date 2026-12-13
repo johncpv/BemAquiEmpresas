@@ -167,7 +167,7 @@ public partial class PosTests
             await db.SaveChangesAsync();
             return list.Id;
         });
-        var codeB = Unique("S", 5);
+        var codeB = StoreCode();
         var storeB = (await OkAsync(await owner.PostAsJsonAsync("/api/v1/pos/stores", new { code = codeB, name = "Loja " + codeB, stockLocationId = location, defaultPriceListId = listB }), HttpStatusCode.Created))
             .GetProperty("id").GetGuid();
         var registerB = (await OkAsync(await owner.PostAsJsonAsync($"/api/v1/pos/stores/{storeB}/registers", new { number = 1, cashAccountId = cash, uiMode = "Keyboard" }), HttpStatusCode.Created))

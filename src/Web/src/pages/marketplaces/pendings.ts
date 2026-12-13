@@ -41,6 +41,7 @@ export function actionLabel(action: string, channelName: string): string {
     case 'retry': return RETRY
     case 'view_order': return VIEW_ORDER
     case 'new_sales_order': return 'Lançar pedido de venda'
+    case 'view_incidents': return 'Ver ocorrências'
     case 'resend_invoice': return 'Reenviar nota'
     case 'send_external_invoice': return 'Enviar o XML da nota'
     default: return action

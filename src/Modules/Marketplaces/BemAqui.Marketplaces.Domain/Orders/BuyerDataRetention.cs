@@ -31,6 +31,8 @@ public static class BuyerDataRetention
     {
         ChannelOrderPendingKinds.CancelledInChannel, ChannelOrderPendingKinds.CancelledAfterSettlement, ChannelOrderPendingKinds.FeesChangedAfterSettlement,
         ChannelOrderPendingKinds.GenericLine,
+        // MKT-00k1: as tarefas que substituem o "cancelado no canal" (confirmar a devolução, cancelar ou devolver a nota, cancelamento parcial).
+        ChannelOrderPendingKinds.ConfirmCancellation, ChannelOrderPendingKinds.CancelOrReturnInvoice, ChannelOrderPendingKinds.PartialCancellation,
     };
 
     public static bool IsValidDays(int days) => days is >= MinDays and <= MaxDays;

@@ -143,7 +143,8 @@ public sealed class ChannelInvoiceConsumer(IMarketplacesDb db, IOutgoingInvoices
             return;
         }
 
-        if (order.CancelInvoice(integrationEvent.InvoiceId))
+        // MKT-00k1: o pedido já cancelado ou devolvido no canal não pede conferência lá (a nota cancelada é o fim esperado da tarefa da nota).
+        if (order.CancelInvoice(integrationEvent.InvoiceId) && order.Status is not (ChannelOrderStatus.Cancelled or ChannelOrderStatus.Returned))
         {
             order.OpenPending(ChannelOrderPendingKinds.InvoiceCancelled, $"A nota foi cancelada: confira o pedido no {connectors.NameOf(order.Channel)} (abre em outra aba).", null,
                 clock.GetUtcNow());

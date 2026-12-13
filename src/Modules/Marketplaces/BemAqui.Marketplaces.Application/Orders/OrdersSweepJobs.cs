@@ -58,6 +58,8 @@ public sealed class OrdersSweepJob(ITenantDirectory directory, ITenantScopeFacto
         // Revisão M3 e M4: pendências que o cancelamento do pedido de venda resolve e reserva do espelho presa.
         await followUp.SettleCancelledSalesAsync(cancellationToken);
         await followUp.ReleaseStrandedAsync(cancellationToken);
+        // MKT-00k1 CA 18: reclamação e mediação perto do prazo de resposta avisam quem responde.
+        await services.GetRequiredService<ChannelIncidentRecorder>().DeadlinesAsync(cancellationToken);
     }
 }
 

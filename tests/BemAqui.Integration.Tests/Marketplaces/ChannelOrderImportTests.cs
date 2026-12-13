@@ -143,7 +143,10 @@ public class ChannelOrderImportTests(TenancyFixture tenancy) : IClassFixture<Ten
         }
 
         Add(ChannelOrderPendingKinds.AwaitingLink, id => _h.Order(id, seller, [ChannelOrderHarness.Line("L" + ChannelOrderHarness.Number(), 1m, 100m)]));
-        Add(ChannelOrderPendingKinds.CancelledInChannel, id => _h.Order(id, seller, [ChannelOrderHarness.Line(linked, 1m, 100m)], ChannelOrderStatus.Cancelled));
+        // MKT-00k1 CA 2: o cancelado antes da importação fica "Cancelado" (só no espelho, sem pendência).
+        var cancelled = ChannelOrderHarness.Number();
+        script.Orders[cancelled] = _h.Order(cancelled, seller, [ChannelOrderHarness.Line(linked, 1m, 100m)], ChannelOrderStatus.Cancelled);
+        await _h.FetchAsync(A, account, cancelled);
         foreach (var id in cases.Keys)
         {
             await _h.FetchAsync(A, account, id);
@@ -159,6 +162,9 @@ public class ChannelOrderImportTests(TenancyFixture tenancy) : IClassFixture<Ten
             items[id].GetProperty("reasons").EnumerateArray().Select(r => r.GetString()).Should().Contain(ChannelOrderPendingKinds.Describe(kind));
             items[id].GetProperty("salesOrderId").ValueKind.Should().Be(System.Text.Json.JsonValueKind.Null);
         }
+
+        items[cancelled].GetProperty("importState").GetString().Should().Be("Cancelled");
+        items[cancelled].GetProperty("salesOrderId").ValueKind.Should().Be(System.Text.Json.JsonValueKind.Null);
 
         (await _h.WithDbAsync(A, db => db.SalesOrders.CountAsync(o => o.ExternalAccountRef == account))).Should().Be(0);
     }

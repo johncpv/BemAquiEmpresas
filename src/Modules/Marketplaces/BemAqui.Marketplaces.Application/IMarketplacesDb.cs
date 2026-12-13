@@ -43,6 +43,9 @@ public interface IMarketplacesDb
 
     DbSet<ChannelOrderMember> ChannelOrderMembers { get; }
 
+    /// <summary>Ocorrências do pedido do canal (MKT-00k1): reclamação, devolução, mediação, estorno e cancelamento parcial.</summary>
+    DbSet<ChannelOrderIncident> ChannelOrderIncidents { get; }
+
     DbSet<ChannelShipment> ChannelShipments { get; }
 
     /// <summary>Faltas por produto do "Vendido sem saldo" (MKT-00j2 CA 11).</summary>
