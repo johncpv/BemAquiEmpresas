@@ -138165,6 +138165,33 @@
           }
         }
       },
+      "ProductPackageView": {
+        "required": [
+          "weightG",
+          "heightCm",
+          "widthCm",
+          "lengthCm"
+        ],
+        "type": "object",
+        "properties": {
+          "weightG": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "heightCm": {
+            "type": "number",
+            "format": "double"
+          },
+          "widthCm": {
+            "type": "number",
+            "format": "double"
+          },
+          "lengthCm": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "ProductPhotoUploaded": {
         "required": [
           "photo",
@@ -138261,33 +138288,6 @@
           },
           "variantValueMissing": {
             "type": "boolean"
-          }
-        }
-      },
-      "ProductPackageView": {
-        "required": [
-          "weightG",
-          "heightCm",
-          "widthCm",
-          "lengthCm"
-        ],
-        "type": "object",
-        "properties": {
-          "weightG": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "heightCm": {
-            "type": "number",
-            "format": "double"
-          },
-          "widthCm": {
-            "type": "number",
-            "format": "double"
-          },
-          "lengthCm": {
-            "type": "number",
-            "format": "double"
           }
         }
       },
