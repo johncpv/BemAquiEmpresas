@@ -59,7 +59,10 @@ public sealed class ChannelInvoiceService(
 
     public const string NotCurrentRefusal = "Há um espelho mais recente deste pedido (de outra conta): emita pelo pedido da conta conectada.";
 
-    public const string NoFiscalRefusal = "O módulo fiscal não está liberado: emita a nota por fora e informe no pedido de venda.";
+    public const string NoFiscalRefusal = "O módulo fiscal não está liberado: emita a nota por fora e envie o XML da nota no pedido.";
+
+    /// <summary>MKT-00p3: o pedido já tem o XML da nota emitida por fora; o sistema não emite outra.</summary>
+    public const string ExternalInvoiceRefusal = "O XML da nota emitida por fora já foi enviado neste pedido: o sistema não emite outra nota.";
 
     private bool FiscalReleased => tenant.Resolved?.IsReleased(FiscalModule) == true;
 
@@ -76,7 +79,8 @@ public sealed class ChannelInvoiceService(
         return order.InvoiceSendStatus switch
         {
             ChannelInvoiceSendStatus.Pending or ChannelInvoiceSendStatus.Sent or ChannelInvoiceSendStatus.Failed => ChannelOrderStage.AwaitingChannel,
-            ChannelInvoiceSendStatus.Accepted or ChannelInvoiceSendStatus.NotRequired when sales is SalesOrderStatus.Invoiced => ChannelOrderStage.ToLabel,
+            // MKT-00p3: com o XML de fora aceito (ou sem precisar), o pedido segue para a etiqueta sem nota do sistema (o pedido de venda não passa a faturado).
+            ChannelInvoiceSendStatus.Accepted or ChannelInvoiceSendStatus.NotRequired when sales is SalesOrderStatus.Invoiced || order.HasExternalInvoice => ChannelOrderStage.ToLabel,
             _ => sales switch
             {
                 SalesOrderStatus.Paid => from == ChannelInvoiceFrom.Picked ? ChannelOrderStage.ToPick : ChannelOrderStage.ToInvoice,
@@ -362,6 +366,11 @@ public sealed class ChannelInvoiceService(
         if (order.CancelledInChannel)
         {
             return CancelledRefusal;
+        }
+
+        if (order.HasExternalInvoice)
+        {
+            return ExternalInvoiceRefusal;
         }
 
         if (order.Lines.Any(l => l.IsGeneric) || order.Pendings.Any(p => p.ResolvedAt == null && p.Kind == ChannelOrderPendingKinds.GenericLine))

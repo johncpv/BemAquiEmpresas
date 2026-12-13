@@ -236,6 +236,8 @@ internal sealed class ChannelOrderHarness(TenancyFixture tenancy)
         // MKT-00p: a emissão em conjunto e o XML da nota vêm de um Fiscal de teste (o fluxo real está nos testes do Vendas).
         s.AddSingleton<ScriptedSalesOrderInvoicing>();
         s.AddScoped<BemAqui.Fiscal.Contracts.ISalesOrderInvoicing>(sp => sp.GetRequiredService<ScriptedSalesOrderInvoicing>());
+        // MKT-00p3: o XML da nota de fora é assinado no teste pela raiz de teste (no lugar da cadeia ICP-Brasil).
+        s.AddSingleton<BemAqui.Fiscal.Application.Incoming.INfeTrustAnchors>(BemAqui.Integration.Tests.Fiscal.NfeSamples.Anchors);
     }));
 
     public async Task<(Guid Location, Guid OwnerId, HttpClient Owner)> ReadyAsync(Tenant tenant)

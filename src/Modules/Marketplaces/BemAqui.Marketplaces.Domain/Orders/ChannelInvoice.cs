@@ -99,6 +99,11 @@ public sealed partial class ChannelOrder
     /// </summary>
     public bool RecordInvoice(Guid invoiceId, string accessKey, bool deliver)
     {
+        if (HasExternalInvoice)
+        {
+            return false; // MKT-00p3: a nota do pedido é a que o lojista enviou; a do sistema não entra por cima (e a emissão já é recusada).
+        }
+
         if (InvoiceId == invoiceId && InvoiceSendStatus is not null and not ChannelInvoiceSendStatus.Cancelled)
         {
             return InvoiceSendStatus == ChannelInvoiceSendStatus.Pending;
@@ -146,7 +151,7 @@ public sealed partial class ChannelOrder
     /// <summary>"Reenviar nota" (CA 14): só a que falhou volta a pendente.</summary>
     public bool RetryInvoice()
     {
-        if (InvoiceSendStatus != ChannelInvoiceSendStatus.Failed || InvoiceId is null)
+        if (InvoiceSendStatus != ChannelInvoiceSendStatus.Failed || (InvoiceId is null && !HasExternalInvoice))
         {
             return false;
         }

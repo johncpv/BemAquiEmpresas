@@ -50,6 +50,12 @@ public sealed class ChannelSaleIntermediaries(IMarketplacesDb db, TenantContextH
             return ChannelInvoiceService.CancelledRefusal;
         }
 
+        // MKT-00p3: o lojista já enviou o XML da nota emitida por fora; o sistema não emite outra para o mesmo pedido.
+        if (await db.ChannelOrders.AsNoTracking().AnyAsync(o => o.SalesOrderId == salesOrderId && o.ExternalInvoiceAt != null, cancellationToken))
+        {
+            return ChannelInvoiceService.ExternalInvoiceRefusal;
+        }
+
         return await db.ChannelOrders.AsNoTracking().AnyAsync(o => o.SalesOrderId == salesOrderId
             && (o.Lines.Any(l => l.IsGeneric) || o.Pendings.Any(p => p.Kind == ChannelOrderPendingKinds.GenericLine && p.ResolvedAt == null)), cancellationToken)
             ? ChannelInvoiceService.GenericLineRefusal
@@ -152,7 +158,8 @@ public sealed class SendInvoiceExecutor(IMarketplacesDb db, IServiceProvider ser
     {
         ArgumentNullException.ThrowIfNull(context);
         var order = ChannelValues.IsExternalId(context.Key) ? await LoadAsync(context.Call.Account.AccountId, context.Key, cancellationToken) : null;
-        if (order is null || order.InvoiceSendStatus != ChannelInvoiceSendStatus.Pending || order.InvoiceId is not { } invoiceId || order.SalesOrderId is not { } salesOrderId)
+        if (order is null || order.InvoiceSendStatus != ChannelInvoiceSendStatus.Pending || order.SalesOrderId is not { } salesOrderId
+            || (order.InvoiceId is null && !order.HasExternalInvoice))
         {
             return SyncExecution.NoCall;
         }
@@ -164,7 +171,9 @@ public sealed class SendInvoiceExecutor(IMarketplacesDb db, IServiceProvider ser
             return SyncExecution.NoCall;
         }
 
-        var xml = await services.GetRequiredService<ISalesOrderInvoicing>().AuthorizedXmlAsync(salesOrderId, invoiceId, cancellationToken);
+        // MKT-00p3: o XML de fora vem do anexo do pedido (leitura auditada), conferido pelo hash gravado; a nota do sistema, do contrato do Fiscal.
+        var xml = order.HasExternalInvoice ? await ExternalXmlAsync(order, cancellationToken)
+            : await services.GetRequiredService<ISalesOrderInvoicing>().AuthorizedXmlAsync(salesOrderId, order.InvoiceId!.Value, cancellationToken);
         if (xml is null || !string.Equals(xml.AccessKey, order.InvoiceAccessKey, StringComparison.Ordinal))
         {
             await FailAsync(order, "A nota não está autorizada em produção para este pedido, ou o arquivo dela não confere.", cancellationToken);
@@ -201,6 +210,36 @@ public sealed class SendInvoiceExecutor(IMarketplacesDb db, IServiceProvider ser
         {
             await FailAsync(order, "O canal ficou fora do ar até esgotar as tentativas. Reenvie a nota.", cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// O XML de fora (MKT-00p3): o anexo do próprio pedido, limpo no antivírus, com o hash igual ao gravado no espelho. Só em memória; qualquer diferença: null (a
+    /// entrega falha com a mensagem fixa, sem o conteúdo).
+    /// </summary>
+    private async Task<AuthorizedInvoiceXml?> ExternalXmlAsync(ChannelOrder order, CancellationToken ct)
+    {
+        if (order.ExternalInvoiceAttachmentId is not { } attachmentId || order.InvoiceAccessKey is not { } key)
+        {
+            return null;
+        }
+
+        var file = await services.GetRequiredService<BemAqui.BuildingBlocks.Attachments.AttachmentService>()
+            .DownloadCheckedAsync(ChannelExternalInvoiceService.AttachmentOwner, order.Id, attachmentId, ct);
+        if (file.IsFailure)
+        {
+            return null;
+        }
+
+        byte[] content;
+        await using (var stream = file.Value.Content)
+        {
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer, ct);
+            content = buffer.ToArray();
+        }
+
+        var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(content));
+        return string.Equals(hash, order.ExternalInvoiceSha256, StringComparison.Ordinal) ? new AuthorizedInvoiceXml(attachmentId, key, content) : null;
     }
 
     private Task<ChannelOrder?> LoadAsync(Guid accountId, string key, CancellationToken ct) =>

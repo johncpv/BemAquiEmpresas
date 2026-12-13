@@ -21702,6 +21702,32 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("external_id");
 
+                    b.Property<DateTimeOffset?>("ExternalInvoiceAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("external_invoice_at");
+
+                    b.Property<Guid?>("ExternalInvoiceAttachmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("external_invoice_attachment_id");
+
+                    b.Property<Guid?>("ExternalInvoiceBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("external_invoice_by");
+
+                    b.Property<string>("ExternalInvoiceReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("external_invoice_reason");
+
+                    b.Property<string>("ExternalInvoiceSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("external_invoice_sha256");
+
+                    b.Property<string>("ExternalInvoiceTaxes")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("external_invoice_taxes");
+
                     b.Property<decimal?>("FeesExpected")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
@@ -21886,6 +21912,11 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.HasIndex("BuyerPartyId")
                         .HasDatabaseName("ix_channel_orders_buyer_party")
                         .HasFilter("buyer_party_id IS NOT NULL");
+
+                    b.HasIndex("InvoiceAccessKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_channel_orders_external_invoice_key")
+                        .HasFilter("external_invoice_at IS NOT NULL");
 
                     b.HasIndex("SaleId")
                         .HasDatabaseName("ix_channel_orders_sale")

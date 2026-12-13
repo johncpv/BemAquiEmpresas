@@ -47,7 +47,8 @@ public sealed partial class BuyerDataPurger(
     IChannelHealth health,
     IBuyerDataPurgeCheckpoint checkpoint,
     TimeProvider clock,
-    ILogger<BuyerDataPurger> logger)
+    ILogger<BuyerDataPurger> logger,
+    BemAqui.BuildingBlocks.Attachments.AttachmentService attachments)
 {
     public const string PurgedAction = "BuyerDataPurged";
     public const string CustodyEndedAction = "BuyerFiscalDataPurged";
@@ -209,6 +210,13 @@ public sealed partial class BuyerDataPurger(
         if (keepFiscalOverride != false && await invoices.AuthorizedIssuedOnAsync(order.SalesOrderId, order.SaleId, cancellationToken) is { } issuedOn)
         {
             keptUntil = FiscalCustody.Until(issuedOn);
+        }
+
+        // MKT-00p3: o XML da nota emitida por fora tem nome, documento e endereço do comprador e sai junto, mesmo com a guarda fiscal do pedido: a guarda desse
+        // XML é do sistema que emitiu a nota (premissa registrada na story). A linha do anexo fica com o marcador.
+        if (order.ExternalInvoiceAttachmentId is { } externalXml)
+        {
+            await attachments.RemoveContentAsync(ChannelExternalInvoiceService.AttachmentOwner, order.Id, externalXml, ChannelExternalInvoiceService.PurgedMarker, cancellationToken);
         }
 
         order.PurgeBuyerData(keptUntil, clock.GetUtcNow());
