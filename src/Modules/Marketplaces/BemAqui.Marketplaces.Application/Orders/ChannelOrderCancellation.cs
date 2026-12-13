@@ -313,8 +313,18 @@ public sealed class ChannelOrderInvoiceCancelledConsumer(
         var now = clock.GetUtcNow();
         await queue.EnqueueAsync(new SyncEnqueueRequest(order.AccountId, OrderSyncKinds.Fetch, key, SyncRequestOrigin.System), cancellationToken);
         // A releitura agendada para depois (nota em processamento) passa para agora: a resposta da SEFAZ já veio.
-        await db.SyncRequests.Where(r => r.AccountId == order.AccountId && r.Kind == OrderSyncKinds.Fetch && r.Key == key && r.Status == SyncRequestStatus.Pending
-                && r.NotBefore > now)
-            .ExecuteUpdateAsync(u => u.SetProperty(r => r.NotBefore, now), cancellationToken);
+        // Pela entidade rastreada (sem escrita em massa): é uma reconsulta só, a da chave do pedido.
+        var scheduled = await db.SyncRequests.Where(r => r.AccountId == order.AccountId && r.Kind == OrderSyncKinds.Fetch && r.Key == key
+                && r.Status == SyncRequestStatus.Pending && r.NotBefore > now)
+            .ToListAsync(cancellationToken);
+        foreach (var request in scheduled)
+        {
+            request.Defer(now, now, countAttempt: false);
+        }
+
+        if (scheduled.Count > 0)
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
     }
 }
