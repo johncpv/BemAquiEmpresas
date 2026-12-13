@@ -20,11 +20,19 @@ internal static class CatalogPhotoEndpoints
             .RequirePermission("catalog.view").WithName("GetProductGallery").Produces<ProductGalleryView>();
         products.MapPost("/{id:guid}/photos", async (Guid id, IFormFile file, ProductPhotoService photos, CancellationToken ct) =>
             {
+                // Revisão B3: recusa pelo tamanho declarado antes de ler o arquivo para a memória (o corpo já tem teto pelo RequestSizeLimit).
+                if (file.Length > ProductPhotoService.MaxBytes)
+                {
+                    return ProductPhotoService.TooBig().ToProblem();
+                }
+
                 await using var content = file.OpenReadStream();
                 return (await photos.UploadAsync(id, file.FileName, content, ct))
                     .ToHttpResult(saved => Results.Created($"/api/v1/catalog/products/{id}/photo/{saved.Photo.AttachmentId}", saved));
             })
-            .RequirePermission("catalog.edit").DisableAntiforgery().WithName("UploadProductPhoto").Produces<ProductPhotoUploaded>(StatusCodes.Status201Created);
+            .RequirePermission("catalog.edit").DisableAntiforgery().WithName("UploadProductPhoto").Produces<ProductPhotoUploaded>(StatusCodes.Status201Created)
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(ProductPhotoService.MaxRequestBytes),
+                new Microsoft.AspNetCore.Mvc.RequestFormLimitsAttribute { MultipartBodyLengthLimit = ProductPhotoService.MaxRequestBytes });
         products.MapPut("/{id:guid}/photos/order", async (Guid id, GalleryOrderInput input, ProductPhotoService photos, CancellationToken ct) =>
                 (await photos.ReorderAsync(id, input, ct)).ToHttpResult())
             .RequirePermission("catalog.edit").WithName("ReorderProductPhotos").Produces<ProductGalleryView>()

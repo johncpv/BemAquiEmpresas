@@ -104,10 +104,11 @@ public sealed partial class AttachmentService
 
     /// <summary>
     /// Exclusão de um anexo enviado pelo usuário, com o arquivo (CAT-10b CA 4: a foto excluída sai do sistema, não só da tela), para quem já conferiu o
-    /// acesso pelo dono. Tira a linha do contexto (o chamador salva; a auditoria do anexo guarda nome e hash, nunca o conteúdo) e devolve a remoção do
-    /// arquivo, para rodar só depois do commit (se o commit falhar, o arquivo continua lá e a linha também). Anexo de outro dono: nulo.
+    /// acesso pelo dono. A linha fica, marcada como conteúdo removido e com o nome trocado por <paramref name="marker"/>, para o envio continuar contando no
+    /// limite por hora (revisão de segurança M1: enviar e excluir em loop não zera o limite) e para o hash ficar na auditoria; o chamador salva. Devolve a
+    /// remoção do arquivo, para rodar só depois do commit (se o commit falhar, o arquivo e a linha continuam como estavam). Anexo de outro dono: nulo.
     /// </summary>
-    public async Task<Func<CancellationToken, Task>?> RemoveCheckedAsync(string ownerType, Guid ownerId, Guid attachmentId, CancellationToken cancellationToken = default)
+    public async Task<Func<CancellationToken, Task>?> RemoveCheckedAsync(string ownerType, Guid ownerId, Guid attachmentId, string marker, CancellationToken cancellationToken = default)
     {
         var attachment = await db.Attachments.FirstOrDefaultAsync(a => a.Id == attachmentId && a.OwnerType == ownerType && a.OwnerId == ownerId, cancellationToken);
         if (attachment is null)
@@ -115,8 +116,9 @@ public sealed partial class AttachmentService
             return null;
         }
 
-        var path = attachment.ContentRemovedAt is null ? attachment.StoragePath : null;
-        db.Attachments.Remove(attachment);
+        var path = attachment.ContentRemovedAt is null && !string.IsNullOrEmpty(attachment.StoragePath) ? attachment.StoragePath : null;
+        db.Entry(attachment).Property(a => a.FileName).CurrentValue = SafeDisplayName(marker);
+        attachment.ContentRemovedAt ??= clock.GetUtcNow();
         return path is null ? _ => Task.CompletedTask : ct => storage.DeleteAsync(path, ct);
     }
 

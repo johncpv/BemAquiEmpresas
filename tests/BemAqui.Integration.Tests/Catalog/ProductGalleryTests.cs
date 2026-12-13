@@ -197,7 +197,9 @@ public sealed class ProductGalleryTests(TenancyFixture tenancy) : IClassFixture<
 
         await using var scope = await ScopeAsync();
         var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
-        (await db.Attachments.AnyAsync(a => a.Id == third.GetProperty("attachmentId").GetGuid())).Should().BeFalse("o anexo é excluído, não só escondido");
+        var removed = await db.Attachments.AsNoTracking().SingleAsync(a => a.Id == third.GetProperty("attachmentId").GetGuid());
+        removed.ContentRemovedAt.Should().NotBeNull("o arquivo sai; a linha fica marcada para o limite por hora");
+        removed.FileName.Should().Be("Foto excluída");
         var deleted = await db.AuditEntries.AsNoTracking().SingleAsync(a => a.Entity == "ProductPhoto" && a.EntityId == third.GetProperty("id").GetGuid().ToString() && a.Action == "Deleted");
         deleted.Changes.Should().Contain("costas.png").And.MatchRegex("[0-9a-f]{64}", "a auditoria guarda o hash");
     }
@@ -220,11 +222,12 @@ public sealed class ProductGalleryTests(TenancyFixture tenancy) : IClassFixture<
         Guid Variant(string color) => variants.Single(v => v.GetProperty("saleName").GetString()!.EndsWith(color + " P", StringComparison.Ordinal)).GetProperty("id").GetGuid();
         var (azul, preto) = (Variant("Azul"), Variant("Preto"));
 
-        var cover = (await UploadAsync(owner, id, "capa.png", Png(800, 800))).GetProperty("photo");
         var blue = (await UploadAsync(owner, id, "azul.png", Png(800, 800))).GetProperty("photo");
         (await owner.PutAsJsonAsync($"{Products}/{id}/photos/{blue.GetProperty("id").GetGuid()}/variant", new { attribute = "Cor", value = "Verde" }))
             .StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, "valor que não existe na grade");
         await JsonAsync(await owner.PutAsJsonAsync($"{Products}/{id}/photos/{blue.GetProperty("id").GetGuid()}/variant", new { attribute = "Cor", value = "Azul" }));
+        PhotoId(await owner.GetFromJsonAsync<JsonElement>($"{Products}/{preto}")).Should().BeNull("a principal é de outra cor: a variação fica sem foto (revisão B4)");
+        var cover = (await UploadAsync(owner, id, "capa.png", Png(800, 800))).GetProperty("photo");
 
         PhotoId(await owner.GetFromJsonAsync<JsonElement>($"{Products}/{azul}")).Should().Be(blue.GetProperty("attachmentId").GetGuid(), "a variação Azul mostra a foto dela primeiro");
         PhotoId(await owner.GetFromJsonAsync<JsonElement>($"{Products}/{preto}")).Should().Be(cover.GetProperty("attachmentId").GetGuid(), "sem foto do valor, a sem marca");
@@ -244,6 +247,8 @@ public sealed class ProductGalleryTests(TenancyFixture tenancy) : IClassFixture<
             channel.Select(p => p.AttachmentId).Should().Equal(blue.GetProperty("attachmentId").GetGuid(), cover.GetProperty("attachmentId").GetGuid());
             channel.Should().OnlyContain(p => p.Width == 800 && !p.TooSmall);
             (await scope.ServiceProvider.GetRequiredService<IProductPhotos>().PhotosForChannelAsync(id, Guid.NewGuid())).Should().BeEmpty("variação de outro pai");
+            (await scope.ServiceProvider.GetRequiredService<IProductPhotos>().PhotosForChannelAsync(azul, null)).Select(p => p.AttachmentId)
+                .Should().Equal([blue.GetProperty("attachmentId").GetGuid(), cover.GetProperty("attachmentId").GetGuid()], "a variação pedida direto usa a ordem dela (revisão B5)");
 
             var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
             var marked = await db.ProductPhotos.SingleAsync(p => p.Id == blue.GetProperty("id").GetGuid());
@@ -283,6 +288,9 @@ public sealed class ProductGalleryTests(TenancyFixture tenancy) : IClassFixture<
             refused.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, name);
             (await CodeAsync(refused)).Should().Be(code, name);
         }
+
+        byte[] tooBig = [.. Png(600, 600), .. new byte[5 * 1024 * 1024]];
+        (await CodeAsync(await owner.PostAsync($"{Products}/{id}/photos", File("grande.png", tooBig, "image/png")))).Should().Be("attachment.size", "recusada antes de ler (revisão B3)");
 
         _scanner.Verdict = ScanVerdict.Infected;
         (await CodeAsync(await owner.PostAsync($"{Products}/{id}/photos", File("virus.png", Png(600, 600), "image/png")))).Should().Be("attachment.infected");
@@ -328,7 +336,9 @@ public sealed class ProductGalleryTests(TenancyFixture tenancy) : IClassFixture<
         (await owner.DeleteAsync($"{Products}/{b}/photos/{photoId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await owner.PutAsJsonAsync($"{Products}/{b}/photos/order", new { photoIds = new[] { photoId }, version })).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, "a foto não é deste produto");
         (await owner.PostAsync($"/api/v1/attachments/ProductPhoto/{a}", File("a.png", Png(600, 600), "image/png"))).StatusCode
-            .Should().Be(HttpStatusCode.UnprocessableEntity, "só pela rota do produto");
+            .Should().Be(HttpStatusCode.Forbidden, "só pela rota do produto (CheckedOnly)");
+        (await owner.GetAsync($"/api/v1/attachments/ProductPhoto/{a}")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "a lista genérica também recusa");
+        (await owner.GetAsync($"/api/v1/attachments/{attachmentId}/content")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "o download genérico também recusa");
 
         var (_, otherCompany) = await ActorAsync("owner", tenancy.TenantB);
         (await otherCompany.GetAsync($"{Products}/{a}/photos")).StatusCode.Should().Be(HttpStatusCode.NotFound, "outra empresa");
@@ -344,7 +354,7 @@ public sealed class ProductGalleryTests(TenancyFixture tenancy) : IClassFixture<
         {
             var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
             var now = DateTimeOffset.UtcNow;
-            db.Attachments.AddRange(Enumerable.Range(0, 29).Select(i => new Attachment
+            db.Attachments.AddRange(Enumerable.Range(0, 28).Select(i => new Attachment
             {
                 OwnerType = "Teste", OwnerId = Guid.NewGuid(), FileName = "x.png", ContentType = "image/png", Sha256 = new string('0', 64), StoragePath = "x/" + i,
                 ScanStatus = ScanStatus.Clean, CreatedAt = now, UploadedBy = editorId,
@@ -352,10 +362,56 @@ public sealed class ProductGalleryTests(TenancyFixture tenancy) : IClassFixture<
             await db.SaveChangesAsync();
         }
 
-        (await GalleryAsync(editor, b)).GetProperty("uploadsLeftThisHour").GetInt32().Should().Be(1, "a tela avisa antes do lote");
-        await UploadAsync(editor, b, "b.png", Png(600, 600));
+        (await GalleryAsync(editor, b)).GetProperty("uploadsLeftThisHour").GetInt32().Should().Be(2, "a tela avisa antes do lote");
+        // Revisão M1: enviar e excluir em loop não devolve o envio ao limite (a linha do anexo excluído continua contando).
+        for (var i = 0; i < 2; i++)
+        {
+            var sent = (await UploadAsync(editor, b, $"b{i}.png", Png(600, 600))).GetProperty("photo").GetProperty("id").GetGuid();
+            (await editor.DeleteAsync($"{Products}/{b}/photos/{sent}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        }
+
+        (await GalleryAsync(editor, b)).GetProperty("uploadsLeftThisHour").GetInt32().Should().Be(0, "os excluídos continuam contando");
         var limited = await editor.PostAsync($"{Products}/{b}/photos", File("c.png", Png(600, 600), "image/png"));
         limited.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+    }
+
+    /// <summary>
+    /// Revisão M2: foto infectada na nova varredura (ou com o conteúdo removido) some da galeria, não conta no teto nem trava a ordem; a seguinte vira a
+    /// principal e a linha sai na próxima mudança.
+    /// </summary>
+    [Fact]
+    public async Task Foto_recusada_depois_sai_da_galeria_sem_travar_a_ordem()
+    {
+        _scanner.Verdict = ScanVerdict.Clean;
+        var (_, owner) = await ActorAsync("owner");
+        var id = await ProductAsync(owner);
+        var first = (await UploadAsync(owner, id, "um.png", Png(600, 600))).GetProperty("photo");
+        var second = (await UploadAsync(owner, id, "dois.png", Png(600, 600))).GetProperty("photo");
+        var third = (await UploadAsync(owner, id, "tres.png", Png(600, 600))).GetProperty("photo");
+        await using (var scope = await ScopeAsync())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
+            (await db.Attachments.SingleAsync(a => a.Id == first.GetProperty("attachmentId").GetGuid())).ScanStatus = ScanStatus.Infected;
+            (await db.Attachments.SingleAsync(a => a.Id == third.GetProperty("attachmentId").GetGuid())).ContentRemovedAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync();
+        }
+
+        var gallery = await GalleryAsync(owner, id);
+        var photos = gallery.GetProperty("photos").EnumerateArray().ToList();
+        photos.Should().ContainSingle().Which.GetProperty("id").GetGuid().Should().Be(second.GetProperty("id").GetGuid());
+        photos[0].GetProperty("isPrincipal").GetBoolean().Should().BeTrue("a seguinte vira a principal");
+        PhotoId(await owner.GetFromJsonAsync<JsonElement>($"{Products}/{id}")).Should().Be(second.GetProperty("attachmentId").GetGuid());
+
+        var ordered = await JsonAsync(await owner.PutAsJsonAsync($"{Products}/{id}/photos/order",
+            new { photoIds = new[] { second.GetProperty("id").GetGuid() }, version = gallery.GetProperty("version").GetString() }));
+        ordered.GetProperty("photos")[0].GetProperty("position").GetInt32().Should().Be(0);
+        await UploadAsync(owner, id, "quatro.png", Png(600, 600));
+        await UploadAsync(owner, id, "cinco.png", Png(600, 600)); // teto 3: as recusadas não contam
+
+        await using var check = await ScopeAsync();
+        var rows = await check.ServiceProvider.GetRequiredService<TenantDbContext>().ProductPhotos.AsNoTracking().Where(p => p.ProductId == id).OrderBy(p => p.Position).ToListAsync();
+        rows.Select(p => p.Position).Should().Equal(0, 1, 2);
+        rows.Select(p => p.FileName).Should().Equal("dois.png", "quatro.png", "cinco.png");
     }
 
     /// <summary>CA 1: a migration leva a foto de hoje (a limpa mais recente, sem copiar o arquivo) para a posição 0; o produto continua com a mesma foto.</summary>

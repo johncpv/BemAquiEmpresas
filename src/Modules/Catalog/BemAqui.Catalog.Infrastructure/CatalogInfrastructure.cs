@@ -58,7 +58,8 @@ public static class CatalogInfrastructure
         services.AddAuditableEntity<PriceListItem>(ProductService.Module);
         services.AddAuditableEntity<CustomerPriceList>(ProductService.Module);
         services.AddAttachmentOwner(ProductPhotoService.Owner, new AttachmentOwnerRules(ProductService.Module, ["image/png", "image/jpeg", "image/webp"], 5 * 1024 * 1024,
-            AttachmentImageLimits.PhotoMaxSide, OwnerExists: ProductExists, CanAttach: ByProductOnly, StripImageMetadata: true, MaxImagePixels: AttachmentImageLimits.PhotoMaxPixels));
+            AttachmentImageLimits.PhotoMaxSide, OwnerExists: ProductExists, CanAttach: ByProductOnly, StripImageMetadata: true, MaxImagePixels: AttachmentImageLimits.PhotoMaxPixels,
+            CheckedOnly: true)); // CAT-10b B1: as rotas genéricas de anexos recusam sempre; leitura e escrita só pela rota do produto
         return services;
     }
 
