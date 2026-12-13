@@ -249,10 +249,13 @@ public sealed partial class ReconciliationService
         // Revisão M2: uma confirmação posterior que mexeu num dos mesmos títulos guardou o estado depois desta; desfazer esta primeiro restauraria tarifa e saldo
         // errados. Desfaz em ordem inversa.
         var mine = db.ChannelSettlementItems.Where(i => i.ChannelSettlementId == settlement.Id).Select(i => i.ReceivableId);
-        var later = await db.ChannelSettlementItems.AsNoTracking()
-            .Where(i => i.ChannelSettlementId != settlement.Id && mine.Contains(i.ReceivableId))
-            .Join(db.ChannelSettlements.Where(s => s.UndoneAt == null && s.CreatedAt > settlement.CreatedAt), i => i.ChannelSettlementId, s => s.Id, (_, s) => s.SourceNumber)
-            .Distinct().ToListAsync(ct);
+        // Ordem pela hora da confirmação; no mesmo instante, pelo id (Guid v7, crescente no tempo).
+        var later = (await db.ChannelSettlementItems.AsNoTracking()
+                .Where(i => i.ChannelSettlementId != settlement.Id && mine.Contains(i.ReceivableId))
+                .Join(db.ChannelSettlements.Where(s => s.UndoneAt == null && s.CreatedAt >= settlement.CreatedAt), i => i.ChannelSettlementId, s => s.Id, (_, s) => new { s.Id, s.CreatedAt, s.SourceNumber })
+                .Distinct().ToListAsync(ct))
+            .Where(s => s.CreatedAt > settlement.CreatedAt || s.Id.CompareTo(settlement.Id) > 0)
+            .Select(s => s.SourceNumber).Distinct().ToList();
         if (later.Count > 0)
         {
             return Error.Conflict(ChannelUndoOrderCode,

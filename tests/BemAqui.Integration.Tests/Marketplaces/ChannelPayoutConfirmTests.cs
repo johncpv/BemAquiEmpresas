@@ -234,7 +234,7 @@ public class ChannelPayoutConfirmTests(TenancyFixture tenancy) : IClassFixture<T
     {
         var (_, import, receivable, near) = await ImportedAsync(A);
         var bank = await BankOfAsync(A, near);
-        var far = await StatementLineAsync(A, bank, 240m, Day.AddDays(2));
+        var far = await StatementLineAsync(A, bank, 240m, Today); // hoje: baixa no futuro é recusada
         var (_, owner) = await _h.OwnerAsync(A, recentTwoFactor: true);
 
         var preview = await ChannelOrderHarness.JsonAsync(await owner.PostAsJsonAsync($"{Base}/{import}/confirmation-preview", new { }));
