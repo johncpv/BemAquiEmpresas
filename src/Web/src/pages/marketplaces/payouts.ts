@@ -1,5 +1,5 @@
 import type { StatusTone } from '@/components/ui/status-chip'
-import { formatMoney } from '@/lib/format'
+import { formatDate, formatMoney } from '@/lib/format'
 
 /**
  * Textos e regras de tela dos Repasses (MKT-00m1). Vocabulário da revisão §6: a aba é "Repasses" ("liberação" só no detalhe, como termo do canal), a conta de
@@ -107,10 +107,12 @@ export const SEE_RESULT = 'Ver o resultado do canal'
 export const SELF_CONFIRMED = 'Autoconfirmado'
 export const FEE_SEAL = 'A confirmar com a contadora'
 export const SELECT_NO_DIFFERENCE = 'Selecionar para confirmar'
+export const LINE_CHOICE = 'Linha do extrato do saque'
 
 export const CONFIRM_DICAS = {
   confirmar: 'Baixa os títulos contra o canal pela linha do extrato da conta "Onde o dinheiro cai" e lança as tarifas como despesa, nas contas de "Onde lançar cada tarifa". A receita não muda (ela vem da venda). Exige a verificação em duas etapas; quem enviou o arquivo do repasse não confirma.',
   semDiferenca: 'Todos os pedidos do repasse batem com o esperado (ou ficam dentro da tolerância) e não há movimentação sem pedido. Só esses entram em "Confirmar N repasses sem diferença"; os outros são confirmados um a um, com a decisão da diferença.',
+  linha: 'Há mais de uma linha pendente no extrato com o valor deste repasse, perto da data do saque. Escolha a que corresponde a ele; a primeira é a da data do saque. A outra fica pendente para o repasse dela.',
   contadora: 'As contas de "Onde lançar cada tarifa" foram sugeridas pelo sistema e ainda não foram conferidas pela contadora. A confirmação segue; quem confere marca como conferido na conta do canal.',
 } as const
 
@@ -127,6 +129,11 @@ export const NO_ORDER_DECISIONS = [
 
 export type DifferenceDecision = (typeof DIFFERENCE_DECISIONS)[number]['value']
 export type NoOrderDecision = (typeof NO_ORDER_DECISIONS)[number]['value']
+
+/** Revisão M4: a linha candidata no seletor, "13/12/2026 · R$ 240,00". */
+export function statementLineText(line: { date: string; amount: number }): string {
+  return `${formatDate(line.date)} · ${formatMoney(line.amount)}`
+}
 
 /** CA 7: "Serão baixados N títulos contra o canal, no valor de R$ X, e lançadas despesas de R$ Y. Diferença aceita: R$ Z." */
 export function effectText(effect: { titles: number; cash: number; expenses: number; acceptedDifference: number; leftOpen?: number }): string {

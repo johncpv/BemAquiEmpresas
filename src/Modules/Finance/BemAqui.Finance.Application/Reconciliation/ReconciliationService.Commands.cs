@@ -160,9 +160,22 @@ public sealed partial class ReconciliationService
     /// lançamento sem OP e a baixa criados pela conciliação continuam (saem só pelo estorno da FIN-04 ou da FIN-01). No período fechado,
     /// exige <c>finance.approve</c> e avisa o Proprietário (CA 11).
     /// </summary>
-    public async Task<Result<ReconcileResult>> UndoAsync(Guid accountId, Guid reconciliationId, UndoReconciliationInput input, CancellationToken cancellationToken = default)
+    public Task<Result<ReconcileResult>> UndoAsync(Guid accountId, Guid reconciliationId, UndoReconciliationInput input, CancellationToken cancellationToken = default) =>
+        UndoCoreAsync(accountId, reconciliationId, input, fromChannel: false, cancellationToken);
+
+    /// <summary>
+    /// <paramref name="fromChannel"/>: só a "Desfazer a confirmação" do repasse (MKT-00m2) desfaz a conciliação de um repasse do canal; pelo caminho comum, a baixa e a
+    /// despesa ficariam sem a linha (revisão M1), então recusa com <c>reconciliation_from_channel_payout</c>.
+    /// </summary>
+    internal async Task<Result<ReconcileResult>> UndoCoreAsync(Guid accountId, Guid reconciliationId, UndoReconciliationInput input, bool fromChannel,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
+        if (!fromChannel && await db.ChannelSettlements.AsNoTracking().AnyAsync(s => s.ReconciliationId == reconciliationId && s.UndoneAt == null, cancellationToken))
+        {
+            return Error.Conflict(ChannelReconciliationCode, "Esta conciliação é de um repasse do canal confirmado. Use \"Desfazer a confirmação\" no repasse, em Canais de venda.");
+        }
+
         var reconciliation = await db.BankReconciliations.FirstOrDefaultAsync(r => r.Id == reconciliationId && r.BankAccountId == accountId, cancellationToken);
         if (reconciliation is null)
         {

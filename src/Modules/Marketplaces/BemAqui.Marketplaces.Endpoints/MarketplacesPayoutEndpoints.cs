@@ -25,11 +25,12 @@ public sealed record PayoutSettingsRequest(Guid? ReceivingAccountId, decimal Tol
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record PayoutOrderDecisionRequest(string OrderExternalId, PayoutDifferenceDecision Decision);
 
-/// <summary>As escolhas da confirmação: por pedido, para as movimentações sem pedido e a justificativa (obrigatória com diferença).</summary>
+/// <summary>As escolhas da confirmação: por pedido, para as movimentações sem pedido, a justificativa (obrigatória com diferença) e a linha do extrato mostrada na prévia.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record PayoutDecisionsRequest(IReadOnlyList<PayoutOrderDecisionRequest>? Orders, PayoutNoOrderDecision? NoOrder, string? Justification)
+public sealed record PayoutDecisionsRequest(IReadOnlyList<PayoutOrderDecisionRequest>? Orders, PayoutNoOrderDecision? NoOrder, string? Justification, Guid? StatementLineId = null)
 {
-    internal PayoutDecisionsInput ToInput() => new((Orders ?? []).Select(o => new PayoutOrderDecisionInput(o.OrderExternalId, o.Decision)).ToList(), NoOrder, Justification);
+    internal PayoutDecisionsInput ToInput() =>
+        new((Orders ?? []).Select(o => new PayoutOrderDecisionInput(o.OrderExternalId, o.Decision)).ToList(), NoOrder, Justification, StatementLineId);
 }
 
 /// <summary>"Confirmar repasse": a versão do repasse que a tela abriu e as escolhas.</summary>

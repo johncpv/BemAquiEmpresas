@@ -13,6 +13,8 @@ public sealed partial class ReconciliationService
 
     public const string ChannelConfirmedCode = "channel_payout_confirmed";
     public const string ChannelLineMismatchCode = "channel_line_mismatch";
+    public const string ChannelUndoOrderCode = "channel_payout_undo_order";
+    public const string ChannelReconciliationCode = "reconciliation_from_channel_payout";
     public const string ChannelFileSegregationMessage = "Este repasse veio de arquivo enviado por pessoa: quem importou o extrato da conta não confirma. Peça a outra pessoa.";
 
     /// <summary>
@@ -65,12 +67,6 @@ public sealed partial class ReconciliationService
             return ChannelExpenseService.ClosedPeriod(await period.ClosedUntilAsync(request.BankAccountId, ct));
         }
 
-        var self = await ChannelSelfConfirmAsync(line, request.AllowSelfConfirm, ct);
-        if (self.Error is { } segregation)
-        {
-            return segregation;
-        }
-
         var ids = itemIds.Concat(link).ToList();
         var titles = await db.Receivables.Where(r => ids.Contains(r.Id)).ToListAsync(ct);
         if (titles.Count != ids.Count || titles.Any(r => ReceivableOriginTraits.For(r.Origin).ManualEdit != ManualEditRule.ByChannel))
@@ -117,6 +113,12 @@ public sealed partial class ReconciliationService
         {
             var message = $"A linha do extrato ({ReceivableService.Money(line.Amount)}) não fecha com o repasse ({ReceivableService.Money(total)}). Confira no canal.";
             return Error.Validation(ChannelLineMismatchCode, message, new Dictionary<string, string[]> { ["items"] = [message] });
+        }
+
+        var self = await ChannelSelfConfirmAsync(line, request.AllowSelfConfirm, linked, ct);
+        if (self.Error is { } segregation)
+        {
+            return segregation;
         }
 
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
@@ -198,6 +200,11 @@ public sealed partial class ReconciliationService
         {
             await db.SaveChangesAsync(ct);
         }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Revisão B2: título ou linha mudou entre a leitura e a gravação; vira resultado (no "confirmar vários", o do item).
+            return Error.Conflict("concurrency_conflict", "Um título ou a linha do extrato mudou agora. Recarregue.");
+        }
         catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, ChannelSettlement.ActiveIndex) || DbErrors.IsUniqueViolation(ex, ChannelExpense.ActiveIndex))
         {
             return Error.Conflict("concurrency_conflict", "Outra pessoa confirmou este repasse agora. Recarregue.");
@@ -239,11 +246,24 @@ public sealed partial class ReconciliationService
             return ChannelExpenseService.ClosedPeriod(await period.ClosedUntilAsync(settlement.BankAccountId, ct));
         }
 
+        // Revisão M2: uma confirmação posterior que mexeu num dos mesmos títulos guardou o estado depois desta; desfazer esta primeiro restauraria tarifa e saldo
+        // errados. Desfaz em ordem inversa.
+        var mine = db.ChannelSettlementItems.Where(i => i.ChannelSettlementId == settlement.Id).Select(i => i.ReceivableId);
+        var later = await db.ChannelSettlementItems.AsNoTracking()
+            .Where(i => i.ChannelSettlementId != settlement.Id && mine.Contains(i.ReceivableId))
+            .Join(db.ChannelSettlements.Where(s => s.UndoneAt == null && s.CreatedAt > settlement.CreatedAt), i => i.ChannelSettlementId, s => s.Id, (_, s) => s.SourceNumber)
+            .Distinct().ToListAsync(ct);
+        if (later.Count > 0)
+        {
+            return Error.Conflict(ChannelUndoOrderCode,
+                $"O repasse {string.Join(", ", later.Order(StringComparer.Ordinal))}, confirmado depois, também baixou um título deste. Desfaça antes a confirmação dele.");
+        }
+
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
         var reconciliation = await db.BankReconciliations.AsNoTracking().FirstOrDefaultAsync(r => r.Id == settlement.ReconciliationId, ct);
         if (reconciliation is { IsUndone: false })
         {
-            var undone = await UndoAsync(settlement.BankAccountId, reconciliation.Id, new UndoReconciliationInput(text, reconciliation.Version), ct);
+            var undone = await UndoCoreAsync(settlement.BankAccountId, reconciliation.Id, new UndoReconciliationInput(text, reconciliation.Version), fromChannel: true, ct);
             if (undone.IsFailure)
             {
                 return undone.Error!;
@@ -308,7 +328,8 @@ public sealed partial class ReconciliationService
     /// Segregação da confirmação (CA 16 e 17): quem importou o extrato da linha só confirma o repasse lido pelo sistema, e só dentro do parâmetro de autoconfirmação
     /// da conciliação (FIN-10b: modo, Proprietário, aprovação, teto por par e por dia, linha sem autoconfirmação desfeita); o de arquivo enviado por pessoa, nunca.
     /// </summary>
-    private async Task<(Error? Error, SelfApprovalMode? Mode)> ChannelSelfConfirmAsync(BankStatementLine line, bool allowSelf, CancellationToken ct)
+    private async Task<(Error? Error, SelfApprovalMode? Mode)> ChannelSelfConfirmAsync(BankStatementLine line, bool allowSelf, IReadOnlyCollection<FinancialTransaction> linked,
+        CancellationToken ct)
     {
         if (!await ImportedByMeAsync([line], ct))
         {
@@ -321,8 +342,22 @@ public sealed partial class ReconciliationService
         }
 
         var context = await SelfContextAsync(ct);
+        if (context.Mode == SelfApprovalMode.Never)
+        {
+            return (Error.Forbidden(SegregationCode, SelfConfirmRules.Refusal(context.Mode, context.IsOwner, context.CanApprove, context.Cap, null) ?? SegregationMessage), null);
+        }
+
+        // Revisão M3, na dúvida não autoconfirma: segunda pessoa (quem lançou à mão um recebimento ligado não confirma) e par único (nenhuma outra linha pendente
+        // do mesmo valor perto da data; com outra, a escolha da linha precisa de outra pessoa).
+        var authored = await AuthoredByMeAsync(linked, ct);
+        var window = ReconciliationSuggester.WindowDays;
+        var (from, to) = (line.Date.AddDays(-window), line.Date.AddDays(window));
+        var sameLines = await db.BankStatementLines.AsNoTracking()
+            .CountAsync(l => l.BankAccountId == line.BankAccountId && l.Status == StatementLineStatus.Pending && l.Amount == line.Amount && l.Date >= from && l.Date <= to, ct);
+        var unique = sameLines == 1;
         var undone = await UndoneSelfConfirmedAsync([line.Id], ct);
-        var pair = new SelfConfirmPair(1, 1, line.Amount, HighSuggestion: true, Unique: true, OriginAllowed: true, AuthoredByMe: false, UndoneBefore: undone.Contains(line.Id));
+        var pair = new SelfConfirmPair(1, 1, line.Amount, HighSuggestion: unique, Unique: unique, OriginAllowed: true, AuthoredByMe: authored.Count > 0,
+            UndoneBefore: undone.Contains(line.Id));
         var refusal = SelfConfirmRules.Refusal(context.Mode, context.IsOwner, context.CanApprove, context.Cap, pair)
             ?? SelfConfirmRules.DailyRefusal(await SelfConfirmedTodayAsync(ct), line.Amount, context.DailyCap);
         return refusal is null ? (null, context.Mode) : (Error.Forbidden(SegregationCode, refusal), null);
@@ -361,10 +396,15 @@ public sealed class ChannelSettlements(IFinanceDb db, ReconciliationService reco
         return rows.GroupBy(r => r.ReceivableId!.Value).ToDictionary(g => g.Key, g => g.Sum(r => r.Amount));
     }
 
-    public Task<ChannelLineState?> PendingLineAsync(Guid bankAccountId, DateOnly from, DateOnly to, decimal amount, CancellationToken cancellationToken = default) =>
-        db.BankStatementLines.AsNoTracking()
-            .Where(l => l.BankAccountId == bankAccountId && l.Date >= from && l.Date <= to && l.Amount == amount && l.Status == StatementLineStatus.Pending)
-            .OrderBy(l => l.Date).ThenBy(l => l.Sequence).Select(l => new ChannelLineState(l.Id, l.Date, l.Amount)).FirstOrDefaultAsync(cancellationToken);
+    public async Task<IReadOnlyList<ChannelLineState>> PendingLinesAsync(Guid bankAccountId, DateOnly from, DateOnly to, decimal amount, DateOnly preferred,
+        CancellationToken cancellationToken = default)
+    {
+        var rows = await db.BankStatementLines.AsNoTracking()
+            .Where(l => l.BankAccountId == bankAccountId && l.Date >= from && l.Date <= to && l.Amount == amount && amount > 0 && l.Status == StatementLineStatus.Pending)
+            .OrderBy(l => l.Date).ThenBy(l => l.Sequence).Take(50).Select(l => new { l.Id, l.Date, l.Amount, l.Sequence }).ToListAsync(cancellationToken);
+        return rows.OrderBy(l => Math.Abs(l.Date.DayNumber - preferred.DayNumber)).ThenBy(l => l.Date).ThenBy(l => l.Sequence).Take(10)
+            .Select(l => new ChannelLineState(l.Id, l.Date, l.Amount)).ToList();
+    }
 
     public Task<bool> IsClosedAsync(Guid bankAccountId, DateOnly date, CancellationToken cancellationToken = default) => period.IsClosedAsync(bankAccountId, date, cancellationToken);
 

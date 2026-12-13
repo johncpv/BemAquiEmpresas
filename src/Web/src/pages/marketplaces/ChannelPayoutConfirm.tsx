@@ -13,20 +13,23 @@ import { Dica } from '@/help/Dica'
 import { MOBILE, useMediaQuery } from '@/hooks/useMediaQuery'
 import { formatDateTime, formatMoney } from '@/lib/format'
 import {
-  CONFIRM, CONFIRM_DICAS, CONFIRM_ERROR, CONFIRMED, DESKTOP_ONLY, DIFFERENCE_DECISIONS, type DifferenceDecision, effectText, FEE_SEAL, manyResultText, NEXT_STEP_CONFIRM,
-  NO_ORDER_DECISIONS, type NoOrderDecision, RETRY, SEE_RESULT, SELF_CONFIRMED, signedMoney, UNDO, UNDONE,
+  CONFIRM, CONFIRM_DICAS, CONFIRM_ERROR, CONFIRMED, DESKTOP_ONLY, DIFFERENCE_DECISIONS, type DifferenceDecision, effectText, FEE_SEAL, LINE_CHOICE, manyResultText, NEXT_STEP_CONFIRM,
+  NO_ORDER_DECISIONS, type NoOrderDecision, RETRY, SEE_RESULT, SELF_CONFIRMED, signedMoney, statementLineText, UNDO, UNDONE,
 } from './payouts'
 
 const primary = 'inline-flex min-h-11 items-center rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60'
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-60'
 const field = 'min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm'
 
-type Decisions = { orders: Record<string, DifferenceDecision>; noOrder?: NoOrderDecision; justification: string }
+type Decisions = { orders: Record<string, DifferenceDecision>; noOrder?: NoOrderDecision; justification: string; line?: string }
+
+const EMPTY: Decisions = { orders: {}, justification: '' }
 
 const toRequest = (d: Decisions): PayoutDecisionsRequest => ({
   orders: Object.entries(d.orders).map(([orderExternalId, decision]) => ({ orderExternalId, decision })),
   noOrder: d.noOrder ?? null,
   justification: d.justification.trim() || null,
+  statementLineId: d.line ?? null,
 })
 
 const errorText = (e: unknown) => (e instanceof ApiError ? e.message : CONFIRM_ERROR)
@@ -89,7 +92,7 @@ export function PayoutConfirmActions({ payout }: { payout: PayoutDetailDto }) {
 
 function ConfirmOneDialog({ payout, onDone }: { payout: PayoutDetailDto; onDone: () => Promise<void> }) {
   const [open, setOpen] = useState(false)
-  const [decisions, setDecisions] = useState<Decisions>({ orders: {}, justification: '' })
+  const [decisions, setDecisions] = useState<Decisions>(EMPTY)
   // A prévia é relida no servidor a cada decisão (nunca calculada na tela).
   const justificationId = useId()
   const request = toRequest(decisions)
@@ -107,7 +110,7 @@ function ConfirmOneDialog({ payout, onDone }: { payout: PayoutDetailDto; onDone:
   const preconditions = preview ? blocks.map((b) => ({ ok: false, text: b.message })) : [{ ok: false, text: loadError ?? 'Calculando o efeito da confirmação…' }]
   return (
     <ConfirmDialog verb={CONFIRM} done={CONFIRMED} title={`${CONFIRM} ${payout.number}`} size="lg" open={open} onOpenChange={setOpen}
-      onOpen={() => setDecisions({ orders: {}, justification: '' })}
+      onOpen={() => setDecisions(EMPTY)}
       trigger={<button type="button" className={primary}>{CONFIRM}</button>}
       description={<span className="inline-flex items-center">Baixa os títulos contra o canal pela linha do extrato e lança as tarifas como despesa.<Dica nome={CONFIRM} texto={CONFIRM_DICAS.confirmar} /></span>}
       preconditions={preconditions}
@@ -116,6 +119,15 @@ function ConfirmOneDialog({ payout, onDone }: { payout: PayoutDetailDto; onDone:
         await confirmChannelPayout(payout.id, { version: preview?.version ?? payout.version, decisions: toRequest(decisions) })
         await onDone()
       }}>
+      {preview && preview.statementLines.length > 1 ? (
+        <label className="flex flex-col gap-1 text-sm font-semibold">
+          <span className="inline-flex items-center">{LINE_CHOICE}<Dica nome={LINE_CHOICE} texto={CONFIRM_DICAS.linha} /></span>
+          <select className={field} value={decisions.line ?? ''} onChange={(e) => setDecisions((s) => ({ ...s, line: e.target.value || undefined }))}>
+            <option value="">Escolha a linha do saque</option>
+            {preview.statementLines.map((l) => <option key={l.id} value={l.id}>{statementLineText(l)}</option>)}
+          </select>
+        </label>
+      ) : null}
       {preview && preview.differences.length > 0 ? (
         <fieldset className="space-y-2">
           <legend className="font-semibold">Diferenças por pedido</legend>

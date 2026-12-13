@@ -54,8 +54,11 @@ public interface IChannelSettlements
     /// <summary>Recebimentos à mão, ativos e não conciliados, dos títulos na conta: o que a linha do extrato pode ligar além das baixas novas.</summary>
     Task<IReadOnlyDictionary<Guid, decimal>> LinkableReceiptsAsync(Guid bankAccountId, IReadOnlyCollection<Guid> receivableIds, CancellationToken cancellationToken = default);
 
-    /// <summary>A primeira linha de entrada pendente da conta entre as datas, com o valor exato; nula quando não há.</summary>
-    Task<ChannelLineState?> PendingLineAsync(Guid bankAccountId, DateOnly from, DateOnly to, decimal amount, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// As linhas de entrada pendentes da conta entre as datas, com o valor exato (até 10), da mais perto de <paramref name="preferred"/> para a mais longe: as
+    /// candidatas da confirmação. Com mais de uma, a pessoa escolhe (MKT-00m2, revisão M4).
+    /// </summary>
+    Task<IReadOnlyList<ChannelLineState>> PendingLinesAsync(Guid bankAccountId, DateOnly from, DateOnly to, decimal amount, DateOnly preferred, CancellationToken cancellationToken = default);
 
     /// <summary>A conciliação desta linha está em período fechado?</summary>
     Task<bool> IsClosedAsync(Guid bankAccountId, DateOnly date, CancellationToken cancellationToken = default);
@@ -63,7 +66,11 @@ public interface IChannelSettlements
     /// <summary>Baixa, ajusta as tarifas, concilia e lança as despesas, numa transação (a de quem chama, se houver).</summary>
     Task<Result<ChannelSettlementResult>> SettleAsync(ChannelSettlementRequest request, CancellationToken cancellationToken = default);
 
-    /// <summary>Desfaz a confirmação ativa da origem: estorna as baixas e as despesas, volta as tarifas e desfaz a conciliação (nunca apaga). Período fechado: recusa.</summary>
+    /// <summary>
+    /// Desfaz a confirmação ativa da origem: estorna as baixas e as despesas, volta as tarifas e desfaz a conciliação (nunca apaga). Período fechado: recusa. Recusa
+    /// também quando uma confirmação posterior mexeu num dos mesmos títulos (desfazer em ordem inversa). <b>Só a "Desfazer a confirmação" do repasse chama</b>: o
+    /// "Desfazer conciliação" comum recusa a conciliação de um repasse (<c>reconciliation_from_channel_payout</c>).
+    /// </summary>
     Task<Result<ChannelUndoResult>> UndoAsync(Guid sourceId, string reason, CancellationToken cancellationToken = default);
 }
 
@@ -71,12 +78,9 @@ public interface IChannelSettlements
 /// Despesa sem ordem de pagamento do canal (MKT-00m2 CA 4 e 5): uma por origem e tipo, na conta e no centro de custo pedidos, na data da origem. Lançamento só de
 /// resultado: entra no DRE e <b>não</b> muda o saldo de conta nenhuma. A mesma chave chamada de novo devolve a existente. Recusa conta inexistente, inativa, sintética,
 /// de receita bruta ou Fora da DRE, valor zero ou negativo, data em período de conciliação fechado da conta e chamada fora de uma requisição de pessoa (job,
-/// consumidor de evento, aplicativo conectado). O autor é a pessoa da requisição. Nunca apagada: <see cref="ReverseAsync"/> estorna com motivo.
+/// consumidor de evento, aplicativo conectado). O autor é a pessoa da requisição. Nunca apagada: o estorno é interno ao Financeiro e só sai pelo <see cref="IChannelSettlements.UndoAsync"/>.
 /// </summary>
 public interface IChannelExpenses
 {
     Task<Result<IReadOnlyList<ChannelExpenseRef>>> PostAsync(ChannelExpensePost post, CancellationToken cancellationToken = default);
-
-    /// <summary>Estorna as despesas ativas da origem; devolve quantas.</summary>
-    Task<Result<int>> ReverseAsync(Guid sourceId, string reason, CancellationToken cancellationToken = default);
 }

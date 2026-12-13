@@ -48,17 +48,6 @@ public sealed class ChannelExpenseService(IFinanceDb db, ICurrentUser currentUse
         }
     }
 
-    public async Task<Result<int>> ReverseAsync(Guid sourceId, string reason, CancellationToken cancellationToken = default)
-    {
-        var reversed = await ReverseCoreAsync(sourceId, reason, cancellationToken);
-        if (reversed.IsSuccess)
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-
-        return reversed;
-    }
-
     /// <summary>Recusa a chamada fora de uma requisição de pessoa (job, consumidor de evento) e a de aplicativo conectado (CA 5).</summary>
     internal Error? UserRefusal() =>
         currentUser.UserId is null || currentUser.ConnectionId is not null

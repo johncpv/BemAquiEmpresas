@@ -1,3 +1,4 @@
+using BemAqui.BuildingBlocks.Authorization;
 using System.Text.Json;
 using BemAqui.BuildingBlocks.Identity;
 using BemAqui.BuildingBlocks.Messaging;
@@ -15,8 +16,8 @@ namespace BemAqui.Marketplaces.Application.Payouts;
 /// <summary>A escolha de um pedido na tela: o id do pedido no canal e a decisão.</summary>
 public sealed record PayoutOrderDecisionInput(string OrderExternalId, PayoutDifferenceDecision Decision);
 
-/// <summary>O que a pessoa decidiu para confirmar (CA 10 e 11). Nenhum valor nem id de título vem da tela: tudo é relido na fonte (CA 19).</summary>
-public sealed record PayoutDecisionsInput(IReadOnlyList<PayoutOrderDecisionInput>? Orders, PayoutNoOrderDecision? NoOrder, string? Justification)
+/// <summary>O que a pessoa decidiu para confirmar (CA 10 e 11). A linha do extrato é a que a prévia mostrou: o servidor confere que ainda é candidata (revisão M4). Nenhum valor nem id de título vem da tela: tudo é relido na fonte (CA 19).</summary>
+public sealed record PayoutDecisionsInput(IReadOnlyList<PayoutOrderDecisionInput>? Orders, PayoutNoOrderDecision? NoOrder, string? Justification, Guid? StatementLineId = null)
 {
     public static readonly PayoutDecisionsInput Empty = new(null, null, null);
 }
@@ -53,7 +54,8 @@ public sealed record PayoutConfirmationPreview(
     bool RequiresStatement,
     PayoutStatementLine? StatementLine,
     bool FeeAccountsToConfirm,
-    bool SelfConfirmAllowed);
+    bool SelfConfirmAllowed,
+    IReadOnlyList<PayoutStatementLine> StatementLines);
 
 /// <summary>Resultado de um repasse no conjunto (CA 8): confirmado ou o motivo, com a ação.</summary>
 public sealed record PayoutConfirmOutcome(Guid Id, string? Number, bool Confirmed, string? Code, string? Message, string? Action);
@@ -74,6 +76,7 @@ public sealed class ChannelPayoutConfirmation(
     IChannelSettlements settlements,
     IChartOfAccounts chart,
     ICurrentUser currentUser,
+    IPermissionChecker permissions,
     IEventPublisher events,
     ConnectorResolver connectors,
     TenantContextHolder tenant,
@@ -84,6 +87,8 @@ public sealed class ChannelPayoutConfirmation(
     public const string SegregationCode = "segregation_required";
     public const string UploaderMessage = "Você enviou o arquivo deste repasse: outra pessoa com permissão confirma (segregação de função).";
     public const string AlreadyConfirmedCode = "payout_already_confirmed";
+    public const string LineChoiceCode = "payout_statement_line_choice";
+    public const string LineGoneCode = "payout_statement_line_changed";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -98,6 +103,13 @@ public sealed class ChannelPayoutConfirmation(
         }
 
         var (import, account) = loaded.Value;
+        if (IsUploader(import))
+        {
+            // Revisão B1: quem enviou o arquivo recebe o bloqueio da segregação antes de qualquer leitura do Financeiro.
+            return new PayoutConfirmationPreview(import.Id, import.Number, import.Version, false, false, 0, 0m, 0m, 0m, 0m, [], [], 0, 0m,
+                [new PayoutBlock(SegregationCode, UploaderMessage)], import.RequiresStatement, null, false, false, []);
+        }
+
         var built = await BuildAsync(import, account, decisions ?? PayoutDecisionsInput.Empty, cancellationToken);
         if (built.IsFailure)
         {
@@ -167,7 +179,7 @@ public sealed class ChannelPayoutConfirmation(
             return Error.Conflict(BemAqui.BuildingBlocks.Web.ConcurrencyExceptionHandler.Code, "O repasse mudou desde que você abriu. Recarregue.");
         }
 
-        if (import.Uploaders.Contains(me.Value) || (import.Source == PayoutSource.File && import.ImportedBy == me))
+        if (IsUploader(import))
         {
             return Error.Forbidden(SegregationCode, UploaderMessage);
         }
@@ -178,7 +190,7 @@ public sealed class ChannelPayoutConfirmation(
             return built.Error!;
         }
 
-        var (plan, line, mapping) = built.Value;
+        var (plan, line, _, mapping) = built.Value;
         if (!plan.CanConfirm)
         {
             var block = plan.Blocks[0];
@@ -328,7 +340,7 @@ public sealed class ChannelPayoutConfirmation(
         return new PayoutConfirmedDto(import.Id, import.Number, nameof(PayoutSituation.WithDifference), undone.Value!.Settlements, 0m, 0m, false);
     }
 
-    private sealed record Built(PayoutPlan Plan, ChannelLineState? Line, IReadOnlyDictionary<string, Guid> Mapping);
+    private sealed record Built(PayoutPlan Plan, ChannelLineState? Line, IReadOnlyList<ChannelLineState> Candidates, IReadOnlyDictionary<string, Guid> Mapping);
 
     /// <summary>Relê tudo na fonte e monta a confirmação (CA 19).</summary>
     private async Task<Result<Built>> BuildAsync(PayoutImport import, ChannelAccount account, PayoutDecisionsInput input, CancellationToken ct)
@@ -377,11 +389,38 @@ public sealed class ChannelPayoutConfirmation(
         var mapping = (await db.ChannelFeeAccounts.AsNoTracking().Where(m => m.AccountId == account.Id && m.LedgerAccountId != null).ToListAsync(ct))
             .ToDictionary(m => m.FeeKind, m => m.LedgerAccountId!.Value, StringComparer.Ordinal);
         var withdrawn = -releases.Where(r => r.Kind == PayoutReleaseKinds.Withdrawal).Sum(r => r.NetAmount);
-        var line = withdrawn > 0
-            ? await settlements.PendingLineAsync(bank, import.PeriodTo, import.PeriodTo.AddDays(options.Value.StatementSearchDays), withdrawn, ct)
-            : null;
+        // Revisão M4: as linhas candidatas (pendentes, do valor do saque, na janela), da mais perto da data do saque; a escolhida vem da prévia e é conferida aqui.
+        var withdrawnOn = releases.Where(r => r.Kind == PayoutReleaseKinds.Withdrawal).Select(r => (DateOnly?)r.ReleasedOn).Max() ?? import.PeriodTo;
+        IReadOnlyList<ChannelLineState> candidates = withdrawn > 0
+            ? await settlements.PendingLinesAsync(bank, import.PeriodTo, import.PeriodTo.AddDays(options.Value.StatementSearchDays), withdrawn, withdrawnOn, ct)
+            : [];
+        var lineBlocks = new List<PayoutBlock>();
+        ChannelLineState? line;
+        if (input.StatementLineId is { } chosen)
+        {
+            line = candidates.FirstOrDefault(c => c.Id == chosen);
+            if (line is null)
+            {
+                lineBlocks.Add(new PayoutBlock(LineGoneCode, "A linha do extrato escolhida não está mais pendente com o valor do repasse. Recarregue e escolha de novo.", "Escolher a linha do extrato"));
+                line = candidates.Count > 0 ? candidates[0] : null;
+            }
+        }
+        else
+        {
+            line = candidates.Count > 0 ? candidates[0] : null;
+            if (candidates.Count > 1)
+            {
+                lineBlocks.Add(new PayoutBlock(LineChoiceCode, $"Há {candidates.Count} linhas do extrato com o valor do repasse. Escolha a linha do saque.", "Escolher a linha do extrato"));
+            }
+        }
+
         var decisions = new PayoutDecisions(orderDecisions, input.NoOrder, input.Justification);
         var plan = PayoutConfirmationPlanner.Plan(releases, titles, finalFees, linkable, mapping.Keys.ToHashSet(StringComparer.Ordinal), line?.Amount, decisions);
+        if (lineBlocks.Count > 0)
+        {
+            plan = plan with { Blocks = [.. lineBlocks, .. plan.Blocks] };
+        }
+
         if (line is not null && await settlements.IsClosedAsync(bank, line.Date, ct))
         {
             plan = plan with { Blocks = [.. plan.Blocks, new PayoutBlock("reconciliation_period_closed", "A conciliação da conta está fechada na data deste repasse.", "Ver a conciliação")] };
@@ -392,7 +431,7 @@ public sealed class ChannelPayoutConfirmation(
             plan = plan with { Blocks = [.. plan.Blocks, new PayoutBlock("payout_too_many_titles", $"Repasse com mais de {MaxTitles} títulos: confirme pelo Financeiro.")] };
         }
 
-        return new Built(plan, line, mapping);
+        return new Built(plan, line, candidates, mapping);
     }
 
     /// <summary>Teto de títulos por confirmação (o do Financeiro).</summary>
@@ -402,26 +441,28 @@ public sealed class ChannelPayoutConfirmation(
     {
         var plan = built.Plan;
         var ledgerIds = built.Mapping.Values.Distinct().ToList();
-        var ledger = ledgerIds.Count == 0 ? new Dictionary<Guid, AccountOption>() : (await chart.FindAsync(ledgerIds, ct)).ToDictionary(a => a.Id);
+        // Revisão B1: a linha do extrato e as contas contábeis só saem para quem vê o Financeiro.
+        var seesFinance = await permissions.HasPermissionAsync("finance", "view", ct);
+        var ledger = ledgerIds.Count == 0 || !seesFinance ? new Dictionary<Guid, AccountOption>() : (await chart.FindAsync(ledgerIds, ct)).ToDictionary(a => a.Id);
         var lines = plan.Expenses.Select(e => new PayoutEffectExpense(e.Kind, ChannelFeeKinds.Label(e.Kind),
             built.Mapping.TryGetValue(e.Kind, out var id) && ledger.TryGetValue(id, out var a) ? a.Code + " " + a.Name : null, e.Amount)).ToList();
         var kinds = plan.Expenses.Select(e => e.Kind).ToList();
         var toConfirm = await db.ChannelFeeAccounts.AsNoTracking().AnyAsync(m => m.AccountId == account.Id && kinds.Contains(m.FeeKind) && !m.Confirmed, ct);
-        var me = currentUser.UserId;
         var blocks = plan.Blocks.ToList();
         if (import.IsConfirmed)
         {
             blocks.Insert(0, new PayoutBlock(AlreadyConfirmedCode, "Este repasse já foi confirmado."));
         }
-        else if (me is { } user && (import.Uploaders.Contains(user) || (import.Source == PayoutSource.File && import.ImportedBy == user)))
+        else if (IsUploader(import))
         {
             blocks.Insert(0, new PayoutBlock(SegregationCode, UploaderMessage));
         }
 
-        var line = built.Line is { } l ? new PayoutStatementLine(l.Id, l.Date, l.Amount, false) : null;
+        var line = seesFinance && built.Line is { } l ? new PayoutStatementLine(l.Id, l.Date, l.Amount, false) : null;
+        var candidates = seesFinance ? built.Candidates.Select(c => new PayoutStatementLine(c.Id, c.Date, c.Amount, false)).ToList() : [];
         return new PayoutConfirmationPreview(import.Id, import.Number, import.Version, blocks.Count == 0, blocks.Count == 0 && !plan.NeedsDecision, plan.Items.Count + plan.Linked.Count,
             plan.Cash, plan.ExpenseTotal, plan.AcceptedDifference, plan.LeftOpen, lines, plan.Differences, plan.NoOrderCount, plan.NoOrderTotal, blocks, import.RequiresStatement, line,
-            toConfirm, !import.RequiresStatement);
+            toConfirm, !import.RequiresStatement, candidates);
     }
 
     private async Task<Result<(PayoutImport Import, ChannelAccount Account)>> LoadAsync(Guid id, bool tracked, CancellationToken ct)
@@ -436,6 +477,10 @@ public sealed class ChannelPayoutConfirmation(
 
         return (import, account);
     }
+
+    /// <summary>Quem enviou arquivo para o repasse (S-10): nunca confirma.</summary>
+    private bool IsUploader(PayoutImport import) =>
+        currentUser.UserId is { } me && (import.Uploaders.Contains(me) || (import.Source == PayoutSource.File && import.ImportedBy == me));
 
     private static Error Invalid(string field, string message) =>
         Error.Validation(Error.Codes.Validation, message, new Dictionary<string, string[]> { [field] = [message] });

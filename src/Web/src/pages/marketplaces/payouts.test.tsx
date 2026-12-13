@@ -12,7 +12,7 @@ import { ThemeProvider } from '@/theme/ThemeProvider'
 import { PayoutDetail } from './ChannelPayoutPage'
 import { ChannelPayoutsPage, PayoutCard, PayoutList, WeekCard } from './ChannelPayoutsPage'
 import {
-  CONFIRM, coveragePhrase, DESKTOP_ONLY, effectText, FEE_SEAL, manyResultText, NEXT_STEP_CONFIRM, SEE_RESULT, SELF_CONFIRMED, UNDO, FORECAST_TAB, NO_STATEMENT, NOT_READY, PAYOUTS_EMPTY, PAYOUTS_ERROR, PAYOUTS_TAB, SEND_FILE, signedMoney, situationLook, uploadedSeal, weekLabel,
+  CONFIRM, coveragePhrase, LINE_CHOICE, statementLineText, DESKTOP_ONLY, effectText, FEE_SEAL, manyResultText, NEXT_STEP_CONFIRM, SEE_RESULT, SELF_CONFIRMED, UNDO, FORECAST_TAB, NO_STATEMENT, NOT_READY, PAYOUTS_EMPTY, PAYOUTS_ERROR, PAYOUTS_TAB, SEND_FILE, signedMoney, situationLook, uploadedSeal, weekLabel,
 } from './payouts'
 
 vi.mock('@/api/generated/bemaqui', async (original) => ({
@@ -163,7 +163,7 @@ const baseDetail = (over: Partial<PayoutDetailDto> = {}): PayoutDetailDto => ({
 const preview = (over: Partial<PayoutConfirmationPreview> = {}): PayoutConfirmationPreview => ({
   id: 'p-1', number: 'REP-2026-0001', version: 3, canConfirm: true, noDifference: true, titles: 1, cash: 240, expenses: 60, acceptedDifference: 0, leftOpen: 0,
   expenseLines: [{ feeKind: 'Commission', label: 'Comissão', ledgerAccountName: '4.1 Tarifas', amount: 60 }], differences: [], noOrderCount: 0, noOrderTotal: 0, blocks: [],
-  requiresStatement: false, statementLine: { id: 'l-1', date: '2026-12-09', amount: 240, reconciled: false }, feeAccountsToConfirm: true, selfConfirmAllowed: false, ...over,
+  requiresStatement: false, statementLine: { id: 'l-1', date: '2026-12-09', amount: 240, reconciled: false }, feeAccountsToConfirm: true, selfConfirmAllowed: false, statementLines: [], ...over,
 } as PayoutConfirmationPreview)
 
 describe('Repasses: confirmar (MKT-00m2 CA 7, 8, 9, 18 e 20)', () => {
@@ -185,6 +185,21 @@ describe('Repasses: confirmar (MKT-00m2 CA 7, 8, 9, 18 e 20)', () => {
     const buttons = screen.getAllByRole('button', { name: CONFIRM })
     fireEvent.click(buttons[buttons.length - 1])
     await waitFor(() => expect(api.confirmChannelPayout).toHaveBeenCalledWith('p-1', expect.objectContaining({ version: 3 })))
+  })
+
+  it('detalhe: com duas linhas do mesmo valor, a pessoa escolhe a do saque e a escolha vai na confirmação (revisão M4)', async () => {
+    expect(nb(statementLineText({ date: '2026-12-09', amount: 240 }))).toBe('09/12/2026 · R$ 240,00')
+    const lines = [{ id: 'l-1', date: '2026-12-09', amount: 240, reconciled: false }, { id: 'l-2', date: '2026-12-11', amount: 240, reconciled: false }]
+    vi.mocked(api.previewChannelPayoutConfirmation).mockResolvedValue(preview({ statementLines: lines }))
+    vi.mocked(api.confirmChannelPayout).mockResolvedValue({ id: 'p-1', number: 'REP-2026-0001', situation: 'Confirmed', titles: 1, cash: 240, expenses: 60, selfConfirmed: false })
+    await renderUi(() => <PayoutDetail payout={baseDetail()} />)
+    fireEvent.click(screen.getByRole('button', { name: CONFIRM }))
+    const select = await screen.findByLabelText(new RegExp(LINE_CHOICE))
+    fireEvent.change(select, { target: { value: 'l-2' } })
+    await waitFor(() => expect(api.previewChannelPayoutConfirmation).toHaveBeenLastCalledWith('p-1', expect.objectContaining({ statementLineId: 'l-2' })))
+    const buttons = screen.getAllByRole('button', { name: CONFIRM })
+    fireEvent.click(buttons[buttons.length - 1])
+    await waitFor(() => expect(api.confirmChannelPayout).toHaveBeenCalledWith('p-1', expect.objectContaining({ decisions: expect.objectContaining({ statementLineId: 'l-2' }) })))
   })
 
   it('detalhe: sem a permissão não há ação; no celular, só leitura; confirmado oferece desfazer e o resultado', async () => {
