@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { ProductSaleDataView } from '@/api/generated/model'
-import { SaleDataBlocks, saleDraft, saleInput } from './ProductSaleData'
+import { SaleDataBlocks } from './ProductSaleData'
+import { saleDraft, saleInput } from './sale-draft'
 
 vi.mock('@/api/generated/bemaqui', () => ({ createBrand: vi.fn(), useListBrands: () => ({ data: [], isPending: false, isError: false, isSuccess: true }) }))
 vi.mock('@/pages/use-can', () => ({ useCan: () => true }))

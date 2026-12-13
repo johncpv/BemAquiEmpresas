@@ -29,7 +29,8 @@ import { PriceSuggestionPanel } from './PriceSuggestionPanel'
 import { KitSection } from './KitSection'
 import { ProductChannelHint } from '@/pages/marketplaces/ProductChannelHint'
 import { BarcodesSection, PriceSection, VariantsSection } from './ProductSections'
-import { BrandField, SaleDataBlocks, saleDraft, saleInput } from './ProductSaleData'
+import { BrandField, SaleDataBlocks } from './ProductSaleData'
+import { saleDraft, saleInput } from './sale-draft'
 import { readyToPublish } from './sale-data'
 
 /**
