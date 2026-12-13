@@ -28,6 +28,7 @@ internal static class CatalogEndpoints
             });
         MapProducts(root.MapGroup("/products"));
         MapCategories(root.MapGroup("/categories"));
+        MapBrands(root.MapGroup("/brands"));
         MapImport(root.MapGroup("/import"));
         MapPriceLists(root.MapGroup("/price-lists"));
         root.MapGet("/price-resolution", async (Guid productId, SalesChannel? channel, Guid? customerId, Guid? appId, PriceListService service, CancellationToken ct) =>
@@ -214,6 +215,29 @@ internal static class CatalogEndpoints
         lists.MapPost("/{id:guid}/cost-apply", async (Guid id, CostPriceApplyInput input, PriceListService service, CancellationToken ct) =>
                 (await service.ApplyCostAsync(id, input, ct)).ToHttpResult())
             .RequirePermission("catalog.edit_price").WithName("ApplyPriceListCostPrices").Produces<CostPriceApplyResult>();
+    }
+
+    /// <summary>
+    /// Marcas (CAT-10a, P6-09): listar com <c>catalog.view</c>; criar (também no campo do produto), renomear, desativar e reativar com
+    /// <c>catalog.edit</c>; excluir (só sem produto) com <c>catalog.delete</c>.
+    /// </summary>
+    private static void MapBrands(RouteGroupBuilder brands)
+    {
+        brands.MapGet(string.Empty, async (string? q, bool? includeInactive, BrandService service, CancellationToken ct) => Results.Ok(await service.ListAsync(q, includeInactive == true, ct)))
+            .RequirePermission("catalog.view").WithName("ListBrands").Produces<IReadOnlyList<BrandView>>();
+        brands.MapGet("/{id:guid}", async (Guid id, BrandService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())
+            .RequirePermission("catalog.view").WithName("GetBrand").Produces<BrandView>();
+        brands.MapPost(string.Empty, async (BrandInput input, BrandService service, CancellationToken ct) =>
+                (await service.CreateAsync(input, ct)).ToHttpResult(saved => Results.Created("/api/v1/catalog/brands/" + saved.Id, saved)))
+            .RequirePermission("catalog.edit").WithName("CreateBrand").Produces<BrandView>(StatusCodes.Status201Created);
+        brands.MapPut("/{id:guid}", async (Guid id, BrandInput input, BrandService service, CancellationToken ct) => (await service.RenameAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("catalog.edit").WithName("RenameBrand").Produces<BrandView>();
+        brands.MapPost("/{id:guid}/inactivate", async (Guid id, BrandService service, CancellationToken ct) => (await service.SetActiveAsync(id, false, ct)).ToHttpResult())
+            .RequirePermission("catalog.edit").WithName("InactivateBrand").Produces<BrandView>();
+        brands.MapPost("/{id:guid}/reactivate", async (Guid id, BrandService service, CancellationToken ct) => (await service.SetActiveAsync(id, true, ct)).ToHttpResult())
+            .RequirePermission("catalog.edit").WithName("ReactivateBrand").Produces<BrandView>();
+        brands.MapDelete("/{id:guid}", async (Guid id, BrandService service, CancellationToken ct) => (await service.DeleteAsync(id, ct)).ToHttpResult())
+            .RequirePermission("catalog.delete").WithName("DeleteBrand");
     }
 
     private static void MapCategories(RouteGroupBuilder categories)

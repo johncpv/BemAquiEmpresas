@@ -57573,6 +57573,227 @@
         }
       }
     },
+    "/api/v1/catalog/brands": {
+      "get": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "ListBrands",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "includeInactive",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BrandView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "CreateBrand",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/brands/{id}": {
+      "get": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "GetBrand",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "RenameBrand",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "DeleteBrand",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/brands/{id}/inactivate": {
+      "post": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "InactivateBrand",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/brands/{id}/reactivate": {
+      "post": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "ReactivateBrand",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/catalog/import/template": {
       "get": {
         "tags": [
@@ -76468,6 +76689,42 @@
           }
         },
         "additionalProperties": false
+      },
+      "BrandInput": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "BrandView": {
+        "required": [
+          "id",
+          "name",
+          "isActive",
+          "productCount"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "productCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "BusinessProfileView": {
         "required": [
@@ -137011,6 +137268,16 @@
             "items": {
               "$ref": "#/components/schemas/BarcodeInput"
             }
+          },
+          "saleData": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProductSaleDataInput"
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -137190,6 +137457,25 @@
           "isKit": {
             "type": "boolean",
             "default": false
+          },
+          "saleData": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProductSaleDataView"
+              }
+            ]
+          },
+          "warnings": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ProductWarning"
+            }
           }
         }
       },
@@ -137978,6 +138264,33 @@
           }
         }
       },
+      "ProductPackageView": {
+        "required": [
+          "weightG",
+          "heightCm",
+          "widthCm",
+          "lengthCm"
+        ],
+        "type": "object",
+        "properties": {
+          "weightG": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "heightCm": {
+            "type": "number",
+            "format": "double"
+          },
+          "widthCm": {
+            "type": "number",
+            "format": "double"
+          },
+          "lengthCm": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "ProductPriceSuggestionView": {
         "required": [
           "productId",
@@ -138136,6 +138449,143 @@
           }
         }
       },
+      "ProductSaleDataInput": {
+        "required": [
+          "brandId",
+          "brandNone",
+          "packageWeightG",
+          "packageHeightCm",
+          "packageWidthCm",
+          "packageLengthCm",
+          "manufacturingDays",
+          "saleDescription"
+        ],
+        "type": "object",
+        "properties": {
+          "brandId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "brandNone": {
+            "type": "boolean"
+          },
+          "packageWeightG": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "packageHeightCm": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "packageWidthCm": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "packageLengthCm": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "manufacturingDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "saleDescription": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ProductSaleDataView": {
+        "required": [
+          "brandId",
+          "brandName",
+          "brandNone",
+          "package",
+          "effectivePackage",
+          "manufacturingDays",
+          "effectiveManufacturingDays",
+          "saleDescription"
+        ],
+        "type": "object",
+        "properties": {
+          "brandId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "brandName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "brandNone": {
+            "type": "boolean"
+          },
+          "package": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProductPackageView"
+              }
+            ]
+          },
+          "effectivePackage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProductPackageView"
+              }
+            ]
+          },
+          "manufacturingDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "effectiveManufacturingDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "saleDescription": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ProductUpdateInput": {
         "required": [
           "saleName",
@@ -138184,9 +138634,38 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          },
+          "saleData": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProductSaleDataInput"
+              }
+            ]
           }
         },
         "additionalProperties": false
+      },
+      "ProductWarning": {
+        "required": [
+          "code",
+          "field",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
       },
       "ProfileChoice": {
         "required": [

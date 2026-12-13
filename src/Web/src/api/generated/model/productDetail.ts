@@ -7,6 +7,8 @@
 import type { BarcodeView } from './barcodeView';
 import type { ProductCostView } from './productCostView';
 import type { ProductDetailVariantAttributes } from './productDetailVariantAttributes';
+import type { ProductSaleDataView } from './productSaleDataView';
+import type { ProductWarning } from './productWarning';
 import type { VariantView } from './variantView';
 
 export interface ProductDetail {
@@ -48,4 +50,7 @@ export interface ProductDetail {
   photoId: string | null;
   cost: null | ProductCostView;
   isKit?: boolean;
+  saleData?: null | ProductSaleDataView;
+  /** @nullable */
+  warnings?: ProductWarning[] | null;
 }

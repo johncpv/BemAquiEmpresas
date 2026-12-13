@@ -57,6 +57,30 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         b.HasIndex(e => e.SearchText).HasDatabaseName("ix_products_search_text_trgm").HasMethod("gin").HasOperators("gin_trgm_ops");
         b.HasIndex(e => e.VariantOfProductId).HasFilter("variant_of_product_id IS NOT NULL").HasDatabaseName("ix_products_variant_of_product_id");
         b.HasIndex(e => e.CategoryId).HasDatabaseName("ix_products_category_id");
+
+        // CAT-10a: marca, embalagem (gramas e cm fixos), prazo e descrição de venda; tudo anulável (a migration não muda produto existente).
+        b.Property(e => e.PackageHeightCm).HasPrecision(7, 1);
+        b.Property(e => e.PackageWidthCm).HasPrecision(7, 1);
+        b.Property(e => e.PackageLengthCm).HasPrecision(7, 1);
+        b.Property(e => e.SaleDescription).HasColumnType("text");
+        b.ToTable(t => t.HasCheckConstraint("ck_products_sale_description_length", "char_length(sale_description) <= 5000"));
+        b.HasOne<Brand>().WithMany().HasForeignKey(e => e.BrandId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => e.BrandId).HasFilter("brand_id IS NOT NULL").HasDatabaseName("ix_products_brand_id");
+    }
+}
+
+/// <summary>
+/// <c>catalog_products.brands</c> (CAT-10a, P6-09): nome normalizado (sem maiúscula, acento e espaço sobrando) único entre as não excluídas;
+/// <see cref="BrandService.NameIndex"/> segura a criação simultânea.
+/// </summary>
+internal sealed class BrandConfiguration : IEntityTypeConfiguration<Brand>
+{
+    public void Configure(EntityTypeBuilder<Brand> b)
+    {
+        b.ToTable("brands", CatalogSchema.Name);
+        b.Property(e => e.Name).HasMaxLength(BrandRules.NameMax);
+        b.Property(e => e.NormalizedName).HasMaxLength(BrandRules.NameMax);
+        b.HasIndex(e => e.NormalizedName).IsUnique().HasFilter("NOT is_deleted").HasDatabaseName(BrandService.NameIndex);
     }
 }
 

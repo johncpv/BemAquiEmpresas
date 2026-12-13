@@ -659,6 +659,9 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<BemAqui.Catalog.Domain.ProductBarcode> ProductBarcodes => Set<BemAqui.Catalog.Domain.ProductBarcode>();
 
+    // CAT-10a: marcas.
+    public DbSet<BemAqui.Catalog.Domain.Brand> ProductBrands => Set<BemAqui.Catalog.Domain.Brand>();
+
     public DbSet<BemAqui.Catalog.Domain.KitComponent> KitComponents => Set<BemAqui.Catalog.Domain.KitComponent>();
 
     public DbSet<BemAqui.Catalog.Domain.ProductPhoto> ProductPhotos => Set<BemAqui.Catalog.Domain.ProductPhoto>();

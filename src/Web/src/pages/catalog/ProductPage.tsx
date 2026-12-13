@@ -28,6 +28,9 @@ import { KitSection } from './KitSection'
 import { ProductGallery } from './ProductGallery'
 import { ProductChannelHint } from '@/pages/marketplaces/ProductChannelHint'
 import { BarcodesSection, PriceSection, VariantsSection } from './ProductSections'
+import { BrandField, SaleDataBlocks } from './ProductSaleData'
+import { saleDraft, saleInput } from './sale-draft'
+import { readyToPublish } from './sale-data'
 
 /**
  * Ficha do produto (CAT-01, padrão da ADR 0044): Dados (com a categoria), Fotos (galeria, CAT-10b), Variações, Códigos de barras e Preço, mais o painel de
@@ -41,6 +44,7 @@ export function ProductPage() {
   const search = useSearch({ strict: false }) as Record<string, unknown>
   const [steps, setSteps] = useState(search.novo === 'sim')
   const [priceOpen, setPriceOpen] = useState(false)
+  const [publish, setPublish] = useState(false)
   const [suggested, setSuggested] = useState<number | null>(null)
   const canPrice = useCan('catalog.edit_price')
   const canChannels = useCan('marketplaces.view')
@@ -76,7 +80,8 @@ export function ProductPage() {
       {steps ? <div className="mb-4"><NextSteps steps={nextSteps} onDismiss={() => setSteps(false)} /></div> : null}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="min-w-0 space-y-8">
-          <DataSection key={product.version} product={product} onSaved={refresh} />
+          {publish ? <NextSteps steps={[{ label: 'Publicar este produto', onSelect: () => void navigate({ to: '/app/canais/anuncios' } as never) }]} onDismiss={() => setPublish(false)} /> : null}
+          <DataSection key={product.version} product={product} onSaved={refresh} onReadyToPublish={setPublish} />
           {/* CAT-10b: galeria de fotos (a primeira é a principal). */}
           <ProductGallery product={product} canChannels={canChannels} onChanged={reload} />
           <VariantsSection product={product} onChange={refresh} canPrice={canPrice} />
@@ -130,11 +135,15 @@ export function ProductPage() {
   )
 }
 
-/** Dados (CA 14 e 16): nome de venda, categoria, PLU e onde vende. Na variação, nome e categoria vêm do pai. */
-function DataSection({ product, onSaved }: { product: ProductDetail; onSaved: (p: ProductDetail) => void }) {
+/**
+ * Dados (CA 14 e 16): nome de venda, marca, categoria, PLU e onde vende; embalagem para envio, prazo de fabricação e descrição de venda (CAT-10a),
+ * recolhidos e opcionais. Na variação, nome, categoria, marca e descrição vêm do pai.
+ */
+function DataSection({ product, onSaved, onReadyToPublish }: { product: ProductDetail; onSaved: (p: ProductDetail) => void; onReadyToPublish: (ready: boolean) => void }) {
   const categories = useListProductCategories({})
   const canEdit = useCan('catalog.edit')
-  const initial = { saleName: product.saleName, categoryId: product.categoryId, plu: product.plu ?? '', weighable: product.isWeighable, pos: product.sellablePos }
+  const canChannels = useCan('marketplaces.view')
+  const initial = { saleName: product.saleName, categoryId: product.categoryId, plu: product.plu ?? '', weighable: product.isWeighable, pos: product.sellablePos, sale: saleDraft(product.saleData) }
   const [draft, setDraft] = useState(initial)
   const [error, setError] = useState<string | null>(null)
   const variant = !!product.variantOfProductId
@@ -143,13 +152,18 @@ function DataSection({ product, onSaved }: { product: ProductDetail; onSaved: (p
 
   const save = async () => {
     if (!draft.saleName.trim()) { setError('Informe o nome de venda.'); return false }
+    const sale = saleInput(draft.sale)
+    if (sale.error) { setError(sale.error); return false }
     try {
-      onSaved(await updateProduct(product.id, {
+      const saved = await updateProduct(product.id, {
         saleName: draft.saleName.trim(), categoryId: draft.categoryId, plu: draft.plu || null, isWeighable: draft.weighable, sellablePos: draft.pos,
-        sellableOnline: product.sellableOnline, price: null, version: product.version,
-      }))
+        sellableOnline: product.sellableOnline, price: null, version: product.version, saleData: sale.input,
+      })
+      onSaved(saved)
       notifySuccess('Produto salvo')
       setError(null)
+      // CA 15: com tudo preenchido e os canais liberados, o próximo passo é publicar.
+      onReadyToPublish(canChannels && readyToPublish(saved.saleData))
       return true
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Não foi possível salvar o produto.')
@@ -168,6 +182,8 @@ function DataSection({ product, onSaved }: { product: ProductDetail; onSaved: (p
             <Field label="Nome de venda" required size="lg" hint={variant ? 'Vem do produto pai, com os atributos da variação.' : product.hasVariants ? 'As variações recebem o nome novo.' : undefined}>
               {(p) => <input {...p} value={draft.saleName} disabled={variant} maxLength={150} onChange={(e) => setDraft({ ...draft, saleName: e.target.value })} className={inputClass} />}
             </Field>
+            {/* CA 4: a variação não tem marca própria; o campo não aparece. */}
+            {variant ? null : <BrandField draft={draft.sale} disabled={!canEdit} onChange={(b) => setDraft({ ...draft, sale: { ...draft.sale, ...b } })} />}
             <Field label="Categoria" size="md">
               {(p) => (
                 <select {...p} value={draft.categoryId} disabled={variant} onChange={(e) => setDraft({ ...draft, categoryId: e.target.value })} className={inputClass}>
@@ -187,6 +203,8 @@ function DataSection({ product, onSaved }: { product: ProductDetail; onSaved: (p
             Item do estoque: <Link to="/app/estoque/itens/$id" params={{ id: product.itemId }} className="font-semibold text-primary">{product.itemCode}</Link>
             {' '}· unidade {product.unitCode}{product.ncm ? ` · NCM ${product.ncm}` : ' · sem NCM'}
           </p>
+          <SaleDataBlocks draft={draft.sale} onChange={(sale) => setDraft({ ...draft, sale })} sale={product.saleData} variant={variant} kit={product.isKit ?? false}
+            saleName={draft.saleName} disabled={!canEdit} />
           {canEdit ? <button type="submit" className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Salvar produto</button> : null}
         </fieldset>
       </form>
