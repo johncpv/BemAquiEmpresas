@@ -1,4 +1,5 @@
 import type { ListingDraftIssueDto } from '@/api/generated/model'
+import { ApiError } from '@/api/http'
 
 /**
  * Textos e regras de tela da ficha do anúncio (MKT-06a). Na lista ela é "Anúncio a publicar"; no detalhe, "Ficha do anúncio". Nunca "draft", "item" ou "listing".
@@ -77,4 +78,20 @@ export function issueTarget(issue: ListingDraftIssueDto, productId: string, acco
     case 'open_stock': return { kind: 'route', to: `/app/canais/contas/${accountId}`, search: { aba: 'parametros' } }
     default: return { kind: 'field', field: issue.field }
   }
+}
+
+/** O que o servidor respondeu ao criar e a tela precisa perguntar (CA 4 e 5). */
+export type CreateConflict =
+  | { kind: 'exists'; draftId: string; message: string }
+  | { kind: 'otherType'; draftId: string; listingType: string; message: string }
+  | { kind: 'linked'; listingId: string; message: string }
+
+/** Lê o 409 da criação: `draft_exists`, `other_type_exists` ou `already_linked`; outro erro, nulo. */
+export function readConflict(error: unknown): CreateConflict | null {
+  if (!(error instanceof ApiError) || error.status !== 409) return null
+  const text = (key: string) => (typeof error.data[key] === 'string' ? (error.data[key] as string) : '')
+  if (error.code === 'draft_exists') return { kind: 'exists', draftId: text('draftId'), message: error.message }
+  if (error.code === 'other_type_exists') return { kind: 'otherType', draftId: text('draftId'), listingType: text('listingType'), message: error.message }
+  if (error.code === 'already_linked') return { kind: 'linked', listingId: text('listingId'), message: error.message }
+  return null
 }

@@ -10,8 +10,8 @@ import { NavigationContext, type NavigationValue } from '@/navigation/navigation
 import { renderWithRouter } from '@/test-utils'
 import { ThemeProvider } from '@/theme/ThemeProvider'
 import { DraftsView } from './DraftsView'
-import { DRAFT_DICAS, EMPTY_DRAFTS_TITLE, issuesBySection, issuesLabel, issueTarget } from './drafts'
-import { ListingDraftNewPage, readConflict } from './ListingDraftNewPage'
+import { DRAFT_DICAS, EMPTY_DRAFTS_TITLE, issuesBySection, issuesLabel, issueTarget, readConflict } from './drafts'
+import { ListingDraftNewPage } from './ListingDraftNewPage'
 import { ListingDraftPage } from './ListingDraftPage'
 import { ProductChannelHint } from './ProductChannelHint'
 
@@ -155,7 +155,7 @@ describe('Ficha do anúncio (CA 7, 10 e 15)', () => {
     fireEvent.change(screen.getByLabelText('Título'), { target: { value: 'Mesa de jantar 6 lugares' } })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar ficha' }))
     await waitFor(() => expect(api.saveChannelListingDraft).toHaveBeenCalled())
-    const body = vi.mocked(api.saveChannelListingDraft).mock.calls[0][2] as Record<string, unknown>
+    const body = vi.mocked(api.saveChannelListingDraft).mock.calls[0][2] as unknown as Record<string, unknown>
     expect(body).toMatchObject({ title: 'Mesa de jantar 6 lugares', version: 1, warrantyMonths: 12 })
     expect(body).not.toHaveProperty('price')
     expect(body).not.toHaveProperty('quantity')

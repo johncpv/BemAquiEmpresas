@@ -9,27 +9,11 @@ import { Dica } from '@/help/Dica'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { accountTitle } from './channels'
-import { DRAFT_DICAS, listingTypeLabel } from './drafts'
+import { type CreateConflict, DRAFT_DICAS, listingTypeLabel, readConflict } from './drafts'
 
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-60'
 const primary = 'inline-flex min-h-11 items-center rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60'
 const input = 'min-h-11 w-full rounded-md border border-input bg-card px-3 py-2 text-sm'
-
-/** O que o servidor respondeu ao criar e a tela precisa perguntar (CA 4 e 5). */
-export type CreateConflict =
-  | { kind: 'exists'; draftId: string; message: string }
-  | { kind: 'otherType'; draftId: string; listingType: string; message: string }
-  | { kind: 'linked'; listingId: string; message: string }
-
-/** Lê o 409 da criação: `draft_exists`, `other_type_exists` ou `already_linked`; outro erro, nulo. */
-export function readConflict(error: unknown): CreateConflict | null {
-  if (!(error instanceof ApiError) || error.status !== 409) return null
-  const text = (key: string) => (typeof error.data[key] === 'string' ? (error.data[key] as string) : '')
-  if (error.code === 'draft_exists') return { kind: 'exists', draftId: text('draftId'), message: error.message }
-  if (error.code === 'other_type_exists') return { kind: 'otherType', draftId: text('draftId'), listingType: text('listingType'), message: error.message }
-  if (error.code === 'already_linked') return { kind: 'linked', listingId: text('listingId'), message: error.message }
-  return null
-}
 
 /**
  * Canais de venda → Novo anúncio (MKT-06a CA 3 a 5): escolhe a conta que publica e cria a ficha do produto (vindo de "Publicar este produto" no cadastro ou de
