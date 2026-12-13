@@ -47,6 +47,7 @@ export function incidentActionLabel(action: string, channelName: string): string
     case 'respond_in_channel': return `Responder no ${channelName} (abre em outra aba)`
     case 'cancel_in_channel': return `Cancelar no ${channelName} (abre em outra aba)`
     case 'done': return 'Já fiz'
+    case 'register_return': return 'Registrar a devolução'
     case 'mark_received': return 'Marcar como recebida'
     case 'mark_resolved': return 'Marcar como resolvida'
     case 'confirm_cancel': return 'Confirmar cancelamento'

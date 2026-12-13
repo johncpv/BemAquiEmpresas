@@ -6,7 +6,7 @@
 | Título | O módulo Vendas ganha a devolução da venda de um pedido pago fora, pelo backoffice, que hoje só existe para o caixa do PDV: a pessoa confere o que voltou, escolhe o que retorna ao estoque e confirma a entrada; a tarefa "Receber a devolução" do pedido do canal passa a levar a essa tela, e nenhum dinheiro é movimentado |
 | Tamanho | M |
 | Entrega | M4 — Nota e envio |
-| Status | Ready (revisada em 03/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Done (13/12/2026; PR aberto, aguardando merge) |
 | Requisitos | [Revisão](../integracoes/marketplaces/05-revisao.md) §2.1 e §2.2 (linha "MKT-00k1 · 00k2": a devolução só existe para o caixa), A-5, A-6 e U-10 · [Plano](../integracoes/marketplaces/00-plano.md) §2.2 (princípios 4 e 5) e §5 · [fluxos](../integracoes/marketplaces/03-fluxos.md) §9.2 · [telas](../integracoes/marketplaces/04-telas.md) §9 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §8 · PDV-06 (devolução no caixa) · ADR 0023 (motor de estoque) · VND-02b-1 e VND-02b-2 |
 | Dependências | MKT-000, MKT-00i1 e MKT-00i2 (pedido pago fora e venda sem movimento de estoque), MKT-00k1 (tarefa "Receber a devolução"), VND-02b-1 (estados depois de `Paid`). A nota de devolução depende da VND-02b-2 e da MKT-00p, da mesma entrega |
 | Bloqueia | MKT-01z |
@@ -117,3 +117,4 @@ Como **dono ou auxiliar de uma loja que vende em marketplace**, quero **registra
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 03/12/2026 | 0.2 | Revisão independente (segurança, UX, arquitetura): história nova, nascida da divisão da MKT-00k; cria a devolução de venda fora do caixa, que só existia para o PDV, com entrada no estoque por confirmação; entrega M4; sem dinheiro (o reembolso é do canal); pedido do centro do canal sem entrada (A-6); sem nome de canal no Vendas (A-5); um caso a mais na varredura única da MKT-00a (A-13). | Claude |
+| 13/12/2026 | 1.0 | Implementada. Premissas: `sales.approve` para registrar, dar entrada e descartar (sem ação nova); entrada no estoque e nota como dois atos independentes; redução da receita na data da devolução; "não volta" como perda da devolução (entra e sai na mesma hora, como no caixa); uma devolução em registro por venda de cada vez (índice único parcial), com "Descartar"; vinda da tarefa, a tela marca o que ainda pode voltar (a ocorrência do canal não traz as linhas); a tarefa "Receber a devolução" fecha para todas as ocorrências de devolução abertas do pedido; "Marcar como recebida" segue como ação secundária. | Claude |
