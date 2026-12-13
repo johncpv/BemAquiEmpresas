@@ -70,7 +70,8 @@ public partial class CatalogTests
         await using (var scope = await ScopeAsync())
         {
             var db = scope.ServiceProvider.GetRequiredService<BemAquiDbContext>();
-            var changed = await db.OutboxMessages.AsNoTracking().Where(m => m.Type.EndsWith(nameof(ProductChanged)) && m.Payload.Contains(productId.ToString())).CountAsync();
+            var changed = (await db.OutboxMessages.AsNoTracking().Where(m => m.Type.EndsWith(nameof(ProductChanged))).Select(m => m.Payload).ToListAsync())
+                .Count(p => p.Contains(productId.ToString(), StringComparison.Ordinal));
             changed.Should().BeGreaterThanOrEqualTo(3, "criar, gravar a marca e renomear a marca publicam ProductChanged");
             (await db.AuditEntries.AsNoTracking().CountAsync(a => a.Entity == nameof(Brand) && a.EntityId == brandId.ToString())).Should().BeGreaterThanOrEqualTo(2, "criar e renomear são auditados");
         }
