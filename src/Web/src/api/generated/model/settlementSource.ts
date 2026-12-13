@@ -13,4 +13,5 @@ export const SettlementSource = {
   Bank: 'Bank',
   Pos: 'Pos',
   PartnerApp: 'PartnerApp',
+  Channel: 'Channel',
 } as const;

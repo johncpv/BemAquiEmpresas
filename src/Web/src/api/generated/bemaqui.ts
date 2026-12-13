@@ -1131,14 +1131,22 @@ import type {
   PaymentTermDetail,
   PaymentTermInput,
   PaymentTermOption,
+  PayoutConfirmManyRequest,
+  PayoutConfirmManyResult,
+  PayoutConfirmRequest,
+  PayoutConfirmationPreview,
+  PayoutConfirmedDto,
+  PayoutDecisionsRequest,
   PayoutDetailDto,
   PayoutForecastRow,
+  PayoutIdsRequest,
   PayoutImportRequestedDto,
   PayoutImportResult,
   PayoutListPage,
   PayoutOverviewDto,
   PayoutSettingsDto,
   PayoutSettingsRequest,
+  PayoutUndoRequest,
   PayoutWeekRow,
   PayrollCalculationEntry,
   PayrollCalculationStart,
@@ -159873,6 +159881,419 @@ export function useGetChannelPayout<TData = Awaited<ReturnType<typeof getChannel
 
 
 
+
+export const getPreviewChannelPayoutConfirmationUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/payouts/${id}/confirmation-preview`
+}
+
+export const previewChannelPayoutConfirmation = async (id: string,
+    nullPayoutDecisionsRequest?: null | PayoutDecisionsRequest, options?: Parameters<typeof apiFetch>[1]): Promise<PayoutConfirmationPreview> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PayoutConfirmationPreview>(getPreviewChannelPayoutConfirmationUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(nullPayoutDecisionsRequest)
+  }
+);}
+
+
+
+
+
+export const getPreviewChannelPayoutConfirmationMutationKey = () => ['previewChannelPayoutConfirmation'] as const;
+
+export const getPreviewChannelPayoutConfirmationMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewChannelPayoutConfirmation>>, TError,PreviewChannelPayoutConfirmationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof previewChannelPayoutConfirmation>>, TError,PreviewChannelPayoutConfirmationMutationVariables, TContext> => {
+
+const mutationKey = getPreviewChannelPayoutConfirmationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof previewChannelPayoutConfirmation>>, PreviewChannelPayoutConfirmationMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  previewChannelPayoutConfirmation(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PreviewChannelPayoutConfirmationMutationResult = NonNullable<Awaited<ReturnType<typeof previewChannelPayoutConfirmation>>>
+    export type PreviewChannelPayoutConfirmationMutationBody = null | PayoutDecisionsRequest | undefined
+    export type PreviewChannelPayoutConfirmationMutationError = unknown
+    export type PreviewChannelPayoutConfirmationMutationVariables = {id: string;data?: null | PayoutDecisionsRequest}
+
+    export const usePreviewChannelPayoutConfirmation = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewChannelPayoutConfirmation>>, TError,PreviewChannelPayoutConfirmationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof previewChannelPayoutConfirmation>>,
+        TError,
+        PreviewChannelPayoutConfirmationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPreviewChannelPayoutConfirmationMutationOptions(options), queryClient);
+    }
+
+export const getPreviewChannelPayoutConfirmationsUrl = () => {
+
+
+
+
+  return `/api/v1/marketplaces/payouts/confirmation-preview`
+}
+
+export const previewChannelPayoutConfirmations = async (payoutIdsRequest: PayoutIdsRequest, options?: Parameters<typeof apiFetch>[1]): Promise<PayoutConfirmationPreview[]> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PayoutConfirmationPreview[]>(getPreviewChannelPayoutConfirmationsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(payoutIdsRequest)
+  }
+);}
+
+
+
+
+
+export const getPreviewChannelPayoutConfirmationsMutationKey = () => ['previewChannelPayoutConfirmations'] as const;
+
+export const getPreviewChannelPayoutConfirmationsMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewChannelPayoutConfirmations>>, TError,PreviewChannelPayoutConfirmationsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof previewChannelPayoutConfirmations>>, TError,PreviewChannelPayoutConfirmationsMutationVariables, TContext> => {
+
+const mutationKey = getPreviewChannelPayoutConfirmationsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof previewChannelPayoutConfirmations>>, PreviewChannelPayoutConfirmationsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  previewChannelPayoutConfirmations(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PreviewChannelPayoutConfirmationsMutationResult = NonNullable<Awaited<ReturnType<typeof previewChannelPayoutConfirmations>>>
+    export type PreviewChannelPayoutConfirmationsMutationBody = PayoutIdsRequest
+    export type PreviewChannelPayoutConfirmationsMutationError = unknown
+    export type PreviewChannelPayoutConfirmationsMutationVariables = {data: PayoutIdsRequest}
+
+    export const usePreviewChannelPayoutConfirmations = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewChannelPayoutConfirmations>>, TError,PreviewChannelPayoutConfirmationsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof previewChannelPayoutConfirmations>>,
+        TError,
+        PreviewChannelPayoutConfirmationsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPreviewChannelPayoutConfirmationsMutationOptions(options), queryClient);
+    }
+
+export const getConfirmChannelPayoutUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/payouts/${id}/confirm`
+}
+
+export const confirmChannelPayout = async (id: string,
+    payoutConfirmRequest: PayoutConfirmRequest, options?: Parameters<typeof apiFetch>[1]): Promise<PayoutConfirmedDto> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PayoutConfirmedDto>(getConfirmChannelPayoutUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(payoutConfirmRequest)
+  }
+);}
+
+
+
+
+
+export const getConfirmChannelPayoutMutationKey = () => ['confirmChannelPayout'] as const;
+
+export const getConfirmChannelPayoutMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmChannelPayout>>, TError,ConfirmChannelPayoutMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof confirmChannelPayout>>, TError,ConfirmChannelPayoutMutationVariables, TContext> => {
+
+const mutationKey = getConfirmChannelPayoutMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof confirmChannelPayout>>, ConfirmChannelPayoutMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  confirmChannelPayout(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConfirmChannelPayoutMutationResult = NonNullable<Awaited<ReturnType<typeof confirmChannelPayout>>>
+    export type ConfirmChannelPayoutMutationBody = PayoutConfirmRequest
+    export type ConfirmChannelPayoutMutationError = unknown
+    export type ConfirmChannelPayoutMutationVariables = {id: string;data: PayoutConfirmRequest}
+
+    export const useConfirmChannelPayout = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmChannelPayout>>, TError,ConfirmChannelPayoutMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof confirmChannelPayout>>,
+        TError,
+        ConfirmChannelPayoutMutationVariables,
+        TContext
+      > => {
+      return useMutation(getConfirmChannelPayoutMutationOptions(options), queryClient);
+    }
+
+export const getConfirmChannelPayoutsUrl = () => {
+
+
+
+
+  return `/api/v1/marketplaces/payouts/confirm`
+}
+
+export const confirmChannelPayouts = async (payoutConfirmManyRequest: PayoutConfirmManyRequest, options?: Parameters<typeof apiFetch>[1]): Promise<PayoutConfirmManyResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PayoutConfirmManyResult>(getConfirmChannelPayoutsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(payoutConfirmManyRequest)
+  }
+);}
+
+
+
+
+
+export const getConfirmChannelPayoutsMutationKey = () => ['confirmChannelPayouts'] as const;
+
+export const getConfirmChannelPayoutsMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmChannelPayouts>>, TError,ConfirmChannelPayoutsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof confirmChannelPayouts>>, TError,ConfirmChannelPayoutsMutationVariables, TContext> => {
+
+const mutationKey = getConfirmChannelPayoutsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof confirmChannelPayouts>>, ConfirmChannelPayoutsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  confirmChannelPayouts(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConfirmChannelPayoutsMutationResult = NonNullable<Awaited<ReturnType<typeof confirmChannelPayouts>>>
+    export type ConfirmChannelPayoutsMutationBody = PayoutConfirmManyRequest
+    export type ConfirmChannelPayoutsMutationError = unknown
+    export type ConfirmChannelPayoutsMutationVariables = {data: PayoutConfirmManyRequest}
+
+    export const useConfirmChannelPayouts = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmChannelPayouts>>, TError,ConfirmChannelPayoutsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof confirmChannelPayouts>>,
+        TError,
+        ConfirmChannelPayoutsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getConfirmChannelPayoutsMutationOptions(options), queryClient);
+    }
+
+export const getUndoChannelPayoutConfirmationUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/payouts/${id}/undo`
+}
+
+export const undoChannelPayoutConfirmation = async (id: string,
+    payoutUndoRequest: PayoutUndoRequest, options?: Parameters<typeof apiFetch>[1]): Promise<PayoutConfirmedDto> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PayoutConfirmedDto>(getUndoChannelPayoutConfirmationUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(payoutUndoRequest)
+  }
+);}
+
+
+
+
+
+export const getUndoChannelPayoutConfirmationMutationKey = () => ['undoChannelPayoutConfirmation'] as const;
+
+export const getUndoChannelPayoutConfirmationMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof undoChannelPayoutConfirmation>>, TError,UndoChannelPayoutConfirmationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof undoChannelPayoutConfirmation>>, TError,UndoChannelPayoutConfirmationMutationVariables, TContext> => {
+
+const mutationKey = getUndoChannelPayoutConfirmationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof undoChannelPayoutConfirmation>>, UndoChannelPayoutConfirmationMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  undoChannelPayoutConfirmation(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UndoChannelPayoutConfirmationMutationResult = NonNullable<Awaited<ReturnType<typeof undoChannelPayoutConfirmation>>>
+    export type UndoChannelPayoutConfirmationMutationBody = PayoutUndoRequest
+    export type UndoChannelPayoutConfirmationMutationError = unknown
+    export type UndoChannelPayoutConfirmationMutationVariables = {id: string;data: PayoutUndoRequest}
+
+    export const useUndoChannelPayoutConfirmation = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof undoChannelPayoutConfirmation>>, TError,UndoChannelPayoutConfirmationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof undoChannelPayoutConfirmation>>,
+        TError,
+        UndoChannelPayoutConfirmationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUndoChannelPayoutConfirmationMutationOptions(options), queryClient);
+    }
 
 export const getUploadChannelPayoutFileUrl = (id: string,) => {
 

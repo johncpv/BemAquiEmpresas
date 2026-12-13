@@ -22,4 +22,5 @@ export interface PayoutListRow {
   lines: number;
   lateMovements: number;
   importedAt: string;
+  version: number;
 }
