@@ -57,7 +57,9 @@ Mostra o resumo do que veio do canal de venda para este pedido: a conta, o núme
 - **Enviar o XML da nota**: quando a nota foi emitida fora do sistema (outro emissor, a contadora), envie o XML autorizado (arquivo .xml de até 2 MB, o que tem o protocolo da SEFAZ). O sistema confere antes de aceitar: assinatura digital válida, CNPJ do emitente igual ao da empresa, chave de acesso válida, nota de produção (homologação é recusada) e autorizada (com protocolo). Depois confere com o pedido: o documento do destinatário, o total e a quantidade de itens. Aceito, o pedido fica com **Nota emitida por fora** e a nota vai sozinha ao canal (ou **Não precisa enviar**, se o canal não recebe nota por aqui). Exige poder editar os Canais de venda e, com o Fiscal liberado, poder emitir no Fiscal. No celular, fica no computador.
 - Se o XML não bate com o pedido, o sistema lista as diferenças e não encaminha. Quem pode emitir no Fiscal pode usar **Encaminhar mesmo assim**, com o motivo, que fica no histórico.
 - **Trocar o XML da nota**: enquanto o canal não aceitou a nota, dá para enviar outro XML, com o motivo. O XML anterior é apagado. Enviar o mesmo arquivo de novo não muda nada nem reenvia.
-- O sistema não consulta a nota na SEFAZ: se ela for cancelada depois, confira no canal.
+- O sistema não consulta a chave na SEFAZ nem confere a assinatura do protocolo: ele confia no protocolo que vem no arquivo. Uma nota cancelada na SEFAZ passa na conferência; se a nota for cancelada, confira no canal.
+- Pedido com o dado do comprador já eliminado não recebe XML.
+- Se o sistema também autorizar uma nota para o pedido que já tem o XML de fora, o pedido ganha a pendência **Nota do sistema a cancelar**: cancele a nota do sistema no Fiscal e use **Marcar como visto**.
 
 ## Perguntas frequentes
 **Por que não vejo o nome nem o endereço do comprador?** São dado pessoal: só quem tem **Ver dados do comprador** vê o dado inteiro, e a expedição vê só a entrega. Peça a quem administra o grupo Proprietário.

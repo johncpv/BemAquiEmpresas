@@ -538,6 +538,7 @@ public sealed class ChannelOrderPendingService(
         ChannelOrderPendingKinds.InvoiceNotSent => "Nota não entregue ao canal",
         ChannelOrderPendingKinds.InvoiceCancelled => "Nota cancelada depois de entregue",
         ChannelOrderPendingKinds.PayoutRefund => "Estorno no repasse",
+        ChannelOrderPendingKinds.DuplicateInvoice => "Nota do sistema a cancelar",
         _ => "Pendência",
     };
 
@@ -557,6 +558,7 @@ public sealed class ChannelOrderPendingService(
         ChannelOrderPendingKinds.InvoiceBlocked => "A nota deste pedido não sai pelo sistema: emita por fora e envie o XML da nota no pedido.",
         ChannelOrderPendingKinds.InvoiceNotSent => "Sem a nota, o canal pode não liberar a etiqueta: reenvie a nota.",
         ChannelOrderPendingKinds.InvoiceCancelled => "A nota foi cancelada: confira o pedido no canal. O ERP não retira nada do canal sozinho.",
+        ChannelOrderPendingKinds.DuplicateInvoice => "O pedido tem duas notas autorizadas: a enviada por XML vale no canal. Cancele a nota do sistema no Fiscal e marque como visto.",
         ChannelOrderPendingKinds.PayoutRefund => "O canal estornou valor deste pedido no repasse. A venda não foi estornada e o título não mudou: confira o pedido.",
         _ => "O pedido ficou só no espelho, sem pedido de venda.",
     };
@@ -575,7 +577,7 @@ public sealed class ChannelOrderPendingService(
         ChannelOrderPendingKinds.InvoiceBlocked => ["send_external_invoice", "view_order"],
         ChannelOrderPendingKinds.InvoiceNotSent => ["resend_invoice", "view_order"],
         ChannelOrderPendingKinds.InvoiceCancelled => ["done", "view_order"],
-        ChannelOrderPendingKinds.PayoutRefund => ["mark_seen", "view_order"],
+        ChannelOrderPendingKinds.PayoutRefund or ChannelOrderPendingKinds.DuplicateInvoice => ["mark_seen", "view_order"],
         _ => ["retry"],
     };
 

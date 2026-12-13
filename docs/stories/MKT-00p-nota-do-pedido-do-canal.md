@@ -173,6 +173,15 @@ A história é grande para um PR só. Ela foi dividida em três, na ordem abaixo
 - A situação da chave na SEFAZ não é consultada (ponto em aberto já registrado); a ajuda diz isso.
 - O XML de fora sai com a eliminação do dado do comprador, mesmo com a nota na guarda fiscal: a guarda é do sistema que emitiu.
 
+**Revisão do PR #456 (13/12/2026):**
+- **M1:** pedido com o dado do comprador já eliminado recusa o XML (`external_invoice_purged`); a eliminação, também no pedido já eliminado, apaga o conteúdo de todo anexo `ChannelExternalInvoice` do pedido.
+- **M2:** a eliminação usa a remoção em massa por dono e pedido; a troca apaga o XML anterior sem depender do cancelamento da requisição.
+- **B1:** `ScreenAsync` continua fechado para dono só verificado; `ScreenCheckedAsync` (acesso conferido por quem chama, só dono `CheckedOnly`) é o usado no envio do XML.
+- **B2 (risco aceito):** a assinatura da SEFAZ no `protNFe` (opcional no leiaute e ausente na maioria das autorizadoras) não é conferida, e a chave não é consultada na SEFAZ: uma nota cancelada na SEFAZ passa. Conferir a assinatura do protocolo não resolveria o cancelamento posterior; a consulta da situação fica para quando o EmissorFiscal oferecer. Dito na ajuda.
+- **B3:** a entrega ao canal confere de novo o pedido cancelado ou devolvido no canal e o pedido de venda cancelado; nesses casos a nota fica como "não precisa" e o canal não é chamado.
+- **B4:** se a nota do sistema for autorizada para o pedido que já tem o XML de fora (corrida entre o envio e a emissão), ela não entra por cima: abre a pendência "Nota do sistema a cancelar" e o alerta crítico `order_duplicate_invoice` na Saúde. A reserva do pedido antes de emitir não entrou (a recusa do Fiscal pelo `InvoiceRefusalAsync` cobre o caso comum).
+- **B5:** a quantidade compara com as unidades quando alguma linha tem unidades por venda; sem nenhuma, com a quantidade vendida.
+
 ## Fora do escopo
 - Cálculo ou emissão com DIFAL: pendência do Fiscal e do EmissorFiscal (D-03, P-27).
 - Formato de entrega do XML ao Mercado Livre: **MKT-01f**.
@@ -203,5 +212,6 @@ A história é grande para um PR só. Ela foi dividida em três, na ordem abaixo
 | 09/12/2026 | 0.4 | Dividida em 00p1, 00p2 e 00p3. 00p1 implementada: etapas e parâmetro da conta, intermediador (NT 2020.006) na NF-e de marketplace, prévia e emissão em conjunto no Fiscal, bloqueio do genérico, entrega do XML ao canal pela fila e reenvio; desvios listados em "Entrega em partes". | Claude |
 | 12/12/2026 | 0.5 | Correções da revisão do PR #447: pedido cancelado no canal segura a nota, espelho vigente, conjunto sem repetição de pedido ou nota, nota cancelada com a entrega pendente abre o alerta, conflito de versão depois do envio recarrega e reaplica, `fiscal.edit` para o CNPJ do intermediador, erro de um item não derruba o lote, limite de taxa na prévia. | Claude |
 | 12/12/2026 | 0.7 | Correções da revisão do PR #452 (M1 a M3, B1 a B7 e o aviso de quem parou). | Claude |
+| 13/12/2026 | 0.9 | Correções da revisão do PR #456 (M1, M2, B1 a B5; B2 como risco aceito). | Claude |
 | 13/12/2026 | 0.8 | 00p3 implementada: "Enviar o XML da nota" com a leitura segura no Fiscal, anexo verificado, conferência com o pedido e confirmação com motivo, troca com motivo, idempotência pelo hash e pela chave, entrega pela fila; desvios e premissas em "Entrega em partes". | Claude |
 | 12/12/2026 | 0.6 | 00p2 implementada: consentimento por conta com `fiscal.approve`, `marketplaces.edit` e 2FA, quedas sozinhas, pausa da conta e geral, rodada por tenant com teto diário (notas e valor) sob trava da conta, uma nota por pedido, falhas seguidas e ator na auditoria; desvios e premissas em "Entrega em partes". | Claude |

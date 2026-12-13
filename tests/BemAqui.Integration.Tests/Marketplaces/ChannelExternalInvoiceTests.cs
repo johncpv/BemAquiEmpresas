@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Reflection;
 using BemAqui.BuildingBlocks.Tenancy;
+using BemAqui.Fiscal.Contracts;
 using BemAqui.Integration.Tests.Fiscal;
 using BemAqui.Integration.Tests.Tenancy;
 using BemAqui.Marketplaces.Application.Connectors;
@@ -8,6 +10,7 @@ using BemAqui.Marketplaces.Application.Orders;
 using BemAqui.Marketplaces.Domain;
 using BemAqui.Platform.Domain;
 using BemAqui.Platform.Infrastructure.Catalog;
+using BemAqui.Sales.Contracts;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -168,5 +171,53 @@ public class ChannelExternalInvoiceTests(TenancyFixture tenancy) : IClassFixture
         (after.HasExternalInvoice, after.InvoiceSendStatus).Should().Be((false, null));
         (await AttachmentsAsync(mirror.Id)).Should().Be(0);
         (await SendAsync(owner, Guid.NewGuid(), NfeSamples.Authorized(Sale(company)))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    // ---- Revisão M1 do PR #456: a eliminação apaga o XML e o pedido eliminado não recebe outro.
+
+    [Fact]
+    public async Task Pedido_eliminado_apaga_o_xml_e_recusa_novo_envio()
+    {
+        var company = await CompanyAsync();
+        var (_, _, _, mirror) = await ImportedAsync();
+        var (_, _, owner) = await _h.ReadyAsync(A);
+        await ChannelOrderHarness.JsonAsync(await SendAsync(owner, mirror.Id, NfeSamples.Authorized(Sale(company))));
+
+        await using (var scope = await _h.ScopeAsync(A))
+        {
+            await scope.ServiceProvider.GetRequiredService<BuyerDataPurger>().PurgeAsync(mirror.Id, force: true, keepFiscalOverride: null);
+        }
+
+        (await _h.WithDbAsync(A, db => db.Attachments.AsNoTracking().Where(a => a.OwnerType == ChannelExternalInvoiceService.AttachmentOwner && a.OwnerId == mirror.Id)
+            .Select(a => a.ContentRemovedAt).ToListAsync())).Should().ContainSingle().Which.Should().NotBeNull();
+        var refused = await ChannelOrderHarness.JsonAsync(await SendAsync(owner, mirror.Id, NfeSamples.Authorized(Sale(company))), HttpStatusCode.UnprocessableEntity);
+        refused.GetProperty("code").GetString().Should().Be("external_invoice_purged");
+    }
+
+    // ---- Revisão B4 do PR #456: a nota do sistema autorizada depois do XML de fora não entra por cima; abre a pendência e o alerta.
+
+    [Fact]
+    public async Task Nota_do_sistema_depois_do_xml_abre_pendencia_e_alerta()
+    {
+        var company = await CompanyAsync();
+        var (account, _, id, mirror) = await ImportedAsync();
+        var (_, _, owner) = await _h.ReadyAsync(A);
+        var sample = Sale(company);
+        await ChannelOrderHarness.JsonAsync(await SendAsync(owner, mirror.Id, NfeSamples.Authorized(sample)));
+
+        await using (var scope = await _h.ScopeAsync(A))
+        {
+            var invoices = DispatchProxy.Create<IOutgoingInvoices, ChannelInvoiceTests.OrderInvoices>();
+            ((ChannelInvoiceTests.OrderInvoices)(object)invoices).Summary = new OutgoingInvoiceSummary(Guid.NewGuid(), InvoiceType.NFe, "Authorized", 1, 9, new string('7', 44),
+                null, null, null, DateOnly.FromDateTime(DateTime.UtcNow), 300m, "Production", "/x");
+            await ActivatorUtilities.CreateInstance<ChannelInvoiceConsumer>(scope.ServiceProvider, invoices).HandleAsync(
+                new OrderInvoiced(mirror.SalesOrderId!.Value, "PV-1", SalesOrderOrigin.Marketplace, null, null, SalesOrderStatus.Invoiced, 300m, DateTimeOffset.UtcNow), CancellationToken.None);
+        }
+
+        var saved = (await _h.MirrorAsync(A, account, id))!;
+        (saved.InvoiceId, saved.InvoiceAccessKey).Should().Be(((Guid?)null, NfeSamples.AccessKey(sample)));
+        saved.Pendings.Should().ContainSingle(p => p.Kind == ChannelOrderPendingKinds.DuplicateInvoice && p.ResolvedAt == null);
+        (await _h.WithDbAsync(A, db => db.HealthEvents.AsNoTracking().AnyAsync(e => e.AccountId == account && e.Kind == HealthKinds.OrderDuplicateInvoice && e.Reference == id)))
+            .Should().BeTrue();
     }
 }

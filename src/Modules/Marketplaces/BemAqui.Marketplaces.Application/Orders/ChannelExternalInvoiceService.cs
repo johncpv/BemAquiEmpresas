@@ -52,6 +52,7 @@ public sealed class ChannelExternalInvoiceService(
     public const string NotImportedRefusal = "O pedido ainda não virou pedido de venda.";
     public const string SalesCancelledRefusal = "O pedido de venda foi cancelado: a nota não é enviada.";
     public const string SystemInvoiceRefusal = "Este pedido já tem nota emitida pelo sistema: o XML de fora não é aceito. Cancele a nota do sistema antes, se for o caso.";
+    public const string PurgedRefusal = "O dado do comprador deste pedido já foi eliminado: o XML da nota não é mais aceito.";
     public const string OtherOrderRefusal = "Esta nota já foi enviada em outro pedido.";
     public const string DiffersMessage = "A nota não confere com o pedido. Confira as diferenças; para encaminhar mesmo assim, confirme com o motivo.";
     public const string ConfirmForbidden = "Só quem pode emitir notas no Fiscal confirma uma nota diferente do pedido. Corrija a nota e envie de novo.";
@@ -90,7 +91,7 @@ public sealed class ChannelExternalInvoiceService(
         }
 
         // 1. Triagem do anexo antes de qualquer leitura (tipo pelo conteúdo, antivírus com falha fechada, teto, permissão de gravar do dono).
-        var screened = await attachments.ScreenAsync(AttachmentOwner, input.FileName, input.Content, cancellationToken);
+        var screened = await attachments.ScreenCheckedAsync(AttachmentOwner, input.FileName, input.Content, cancellationToken);
         if (screened.IsFailure)
         {
             return screened.Error!;
@@ -177,9 +178,9 @@ public sealed class ChannelExternalInvoiceService(
         }
 
         // O XML substituído é dado pessoal sem uso: sai do storage depois do commit (a linha fica com o marcador).
-        if (previousAttachment is { } previous && await attachments.RemoveContentAsync(AttachmentOwner, order.Id, previous, ReplacedMarker, cancellationToken))
+        if (previousAttachment is { } previous && await attachments.RemoveContentAsync(AttachmentOwner, order.Id, previous, ReplacedMarker, CancellationToken.None))
         {
-            await db.SaveChangesAsync(cancellationToken);
+            await db.SaveChangesAsync(CancellationToken.None);
         }
 
         if (deliver)
@@ -205,6 +206,12 @@ public sealed class ChannelExternalInvoiceService(
         if (order.CancelledInChannel)
         {
             return Refused("external_invoice_cancelled", CancelledRefusal);
+        }
+
+        // Revisão M1: depois da eliminação do dado do comprador, o XML (que tem nome, documento e endereço) ficaria guardado sem prazo.
+        if (order.BuyerDataPurgedAt is not null)
+        {
+            return Refused("external_invoice_purged", PurgedRefusal);
         }
 
         if (order.Fulfillment != ChannelOrderFulfillment.Seller)
@@ -257,11 +264,11 @@ public sealed class ChannelExternalInvoiceService(
             differences.Add($"O valor da nota ({Money(nfe.Total)}) é diferente do total do pedido ({Money(order.Total)}).");
         }
 
-        var units = order.Lines.Sum(l => l.Quantity * (l.UnitsPerSale ?? 1));
-        var quantity = order.Lines.Sum(l => l.Quantity);
-        if (order.Lines.Count > 0 && nfe.ItemsQuantity != units && nfe.ItemsQuantity != quantity)
+        // Revisão B5: com unidades por venda em alguma linha, a nota fala em unidades; sem nenhuma, na quantidade vendida.
+        var expected = order.Lines.Any(l => l.UnitsPerSale is not null) ? order.Lines.Sum(l => l.Quantity * (l.UnitsPerSale ?? 1)) : order.Lines.Sum(l => l.Quantity);
+        if (order.Lines.Count > 0 && nfe.ItemsQuantity != expected)
         {
-            differences.Add($"A nota tem {Number(nfe.ItemsQuantity)} unidades nos itens e o pedido, {Number(quantity)}.");
+            differences.Add($"A nota tem {Number(nfe.ItemsQuantity)} unidades nos itens e o pedido, {Number(expected)}.");
         }
 
         return differences;

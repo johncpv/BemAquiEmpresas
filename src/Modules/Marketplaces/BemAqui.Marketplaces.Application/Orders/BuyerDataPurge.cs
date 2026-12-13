@@ -178,6 +178,9 @@ public sealed partial class BuyerDataPurger(
 
         if (order.BuyerDataPurgedAt is not null)
         {
+            // Revisão M1: defesa extra; nenhum XML de fora fica com o conteúdo depois da eliminação.
+            await attachments.RemoveContentAsync(ChannelExternalInvoiceService.AttachmentOwner, [order.Id], ChannelExternalInvoiceService.PurgedMarker, cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
             if (force)
             {
                 if (order.SalesOrderId is { } done)
@@ -214,10 +217,8 @@ public sealed partial class BuyerDataPurger(
 
         // MKT-00p3: o XML da nota emitida por fora tem nome, documento e endereço do comprador e sai junto, mesmo com a guarda fiscal do pedido: a guarda desse
         // XML é do sistema que emitiu a nota (premissa registrada na story). A linha do anexo fica com o marcador.
-        if (order.ExternalInvoiceAttachmentId is { } externalXml)
-        {
-            await attachments.RemoveContentAsync(ChannelExternalInvoiceService.AttachmentOwner, order.Id, externalXml, ChannelExternalInvoiceService.PurgedMarker, cancellationToken);
-        }
+        // Revisão M2: todos os anexos do dono deste pedido (o vigente e qualquer um que a troca não tenha apagado).
+        await attachments.RemoveContentAsync(ChannelExternalInvoiceService.AttachmentOwner, [order.Id], ChannelExternalInvoiceService.PurgedMarker, cancellationToken);
 
         order.PurgeBuyerData(keptUntil, clock.GetUtcNow());
         // B5: o espelho e a linha de auditoria gravam juntos (o RecordEventAsync grava o que está pendente no contexto).
