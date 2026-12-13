@@ -76,6 +76,9 @@ public class ChannelPayoutConfirmTests(TenancyFixture tenancy) : IClassFixture<T
     private PayoutLineRaw Release(string order, decimal net = 240m) =>
         new("R" + order, PayoutReleaseKinds.OrderRelease, ChannelFeeKinds.Commission, order, net + 60m, 60m, net, Day);
 
+    /// <summary>O saque do canal para "Onde o dinheiro cai": é o valor que a linha do extrato tem.</summary>
+    private PayoutLineRaw Withdrawal(string order, decimal net) => new("W" + order, PayoutReleaseKinds.Withdrawal, null, null, 0m, 0m, net, Day);
+
     /// <summary>Linha do extrato (API do banco) na conta, no dia do repasse.</summary>
     private Task<Guid> StatementLineAsync(Tenant tenant, Guid bank, decimal amount) => _h.WithDbAsync(tenant, async db =>
     {
@@ -111,7 +114,7 @@ public class ChannelPayoutConfirmTests(TenancyFixture tenancy) : IClassFixture<T
     private async Task<(Guid Account, Guid Import, Guid Receivable, Guid Line)> ImportedAsync(Tenant tenant, decimal net = 240m)
     {
         var (account, seller, script, id, receivable, bank) = await ReadyAsync(tenant);
-        script.Payouts[Day] = new PayoutReportRaw(seller, "BRL", Day, Day, [Release(id, net)]);
+        script.Payouts[Day] = new PayoutReportRaw(seller, "BRL", Day, Day, [Release(id, net), Withdrawal(id, net)]);
         await _h.EnqueueAsync(tenant, account, PayoutSyncKinds.Import, PayoutSyncKinds.Key(Day));
         await _h.RunAsync(tenant, account);
         var import = await _h.WithDbAsync(tenant, db => db.PayoutImports.Where(i => i.AccountId == account).Select(i => i.Id).SingleAsync());
@@ -180,7 +183,8 @@ public class ChannelPayoutConfirmTests(TenancyFixture tenancy) : IClassFixture<T
         var (_, uploader) = await _h.OwnerAsync(A, recentTwoFactor: true);
         var content = string.Join('\n',
             $"#repasses;{seller};BRL;{Day.ToString("yyyy-MM-dd", Inv)};{Day.ToString("yyyy-MM-dd", Inv)}",
-            string.Join(';', "R" + id, PayoutReleaseKinds.OrderRelease, ChannelFeeKinds.Commission, id, "300", "60", "240", Day.ToString("yyyy-MM-dd", Inv)));
+            string.Join(';', "R" + id, PayoutReleaseKinds.OrderRelease, ChannelFeeKinds.Commission, id, "300", "60", "240", Day.ToString("yyyy-MM-dd", Inv)),
+            string.Join(';', "W" + id, PayoutReleaseKinds.Withdrawal, string.Empty, string.Empty, "0", "0", "240", Day.ToString("yyyy-MM-dd", Inv)));
         (await uploader.PostAsync($"/api/v1/marketplaces/accounts/{account}/payouts/file",
             new MultipartFormDataContent { { new ByteArrayContent(Encoding.UTF8.GetBytes(content)), "file", "repasses.csv" } })).StatusCode.Should().Be(HttpStatusCode.OK);
         var import = await _h.WithDbAsync(A, db => db.PayoutImports.Where(i => i.AccountId == account).Select(i => i.Id).SingleAsync());
