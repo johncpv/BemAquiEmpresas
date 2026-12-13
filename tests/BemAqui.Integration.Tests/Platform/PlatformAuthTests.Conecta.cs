@@ -218,6 +218,23 @@ public partial class PlatformAuthTests
         (await TokenErrorAsync(conecta.Secret)).Should().Be("invalid_client", "revogado, o segredo deixa de valer na hora nesta instância");
     }
 
+    /// <summary>Diagnóstico para o log quando o 2FA do admin é recusado (a causa da recusa ainda não está provada): estado do anti-replay no banco, passo local e uma 2ª tentativa com código novo.</summary>
+    private async Task<string> TotpDiagnosisAsync(Admin admin, string code)
+    {
+        await using var connection = new NpgsqlConnection(tenancy.CatalogConnection);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand("SELECT totp_last_step, access_failed_count, lockout_end, totp_enabled, totp_secret_cipher IS NOT NULL FROM catalog.platform_admins WHERE normalized_email = @e", connection);
+        command.Parameters.AddWithValue("e", admin.Email.ToLowerInvariant());
+        await using var reader = await command.ExecuteReaderAsync();
+        var row = await reader.ReadAsync()
+            ? $"last_step={(reader.IsDBNull(0) ? "null" : reader.GetInt64(0))} failed={reader.GetInt32(1)} lockout={(reader.IsDBNull(2) ? "null" : reader.GetValue(2))} enabled={reader.GetBoolean(3)} cipher={reader.GetBoolean(4)}"
+            : "admin sem linha";
+        await reader.DisposeAsync();
+        var now = DateTimeOffset.UtcNow;
+        var retry = await PlatformClient(admin.Cookie).PostAsJsonAsync("/api/v1/platform/conecta/registrations", new { host = TenantHost, code = "WXYZ-2345-6789", totpCode = Code(admin) });
+        return $"\n[diagnostico 2FA] {row}; passo_local={Totp.StepAt(now)} casa_local={Totp.Match(admin.Secret, code, now)?.ToString() ?? "nao"}; 2a_tentativa={(int)retry.StatusCode}";
+    }
+
     [Fact]
     public async Task Confirmacao_perdida_aceita_o_pendente_e_confirmar_de_novo_ativa()
     {
@@ -228,8 +245,10 @@ public partial class PlatformAuthTests
         conecta.NewSecret();
         conecta.ConfirmDown = true;
 
-        var registered = await PlatformClient(admin.Cookie).PostAsJsonAsync("/api/v1/platform/conecta/registrations", new { host = TenantHost, code = "WXYZ-2345-6789", totpCode = Code(admin) });
-        registered.StatusCode.Should().Be(HttpStatusCode.OK, await registered.Content.ReadAsStringAsync());
+        var totp = Code(admin);
+        var registered = await PlatformClient(admin.Cookie).PostAsJsonAsync("/api/v1/platform/conecta/registrations", new { host = TenantHost, code = "WXYZ-2345-6789", totpCode = totp });
+        var body = await registered.Content.ReadAsStringAsync();
+        registered.StatusCode.Should().Be(HttpStatusCode.OK, registered.IsSuccessStatusCode ? body : body + await TotpDiagnosisAsync(admin, totp));
         var row = await JsonAsync(registered);
         row.GetProperty("status").GetString().Should().Be("Pending");
         (await TokenErrorAsync(conecta.Secret)).Should().NotBe("invalid_client", "o pendente já vale: o Conecta pode ter trocado (CA 16)");
