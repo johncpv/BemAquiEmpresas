@@ -113,8 +113,8 @@ public class ChannelPayoutImportTests(TenancyFixture tenancy) : IClassFixture<Te
         var mirror = (await _h.MirrorAsync(A, account, id))!;
         mirror.FeesFinal.Should().Be(60m);
         mirror.Fees.Should().Contain(f => f.Stage == ChannelFeeStage.Final && f.Kind == ChannelFeeKinds.Commission && f.Amount == 60m);
-        (await _h.WithDbAsync(A, db => db.OutboxMessages.AsNoTracking().CountAsync(m => m.Type.Contains("ChannelPayoutImported") && m.Payload.Contains(import.Id.ToString()))))
-            .Should().Be(1);
+        (await _h.WithDbAsync(A, db => db.OutboxMessages.AsNoTracking().Where(m => m.Type.Contains("ChannelPayoutImported")).Select(m => m.Payload).ToListAsync()))
+            .Count(p => p.Contains(import.Id.ToString(), StringComparison.Ordinal)).Should().Be(1);
 
         // CA 12: o título não muda (nada baixado), nenhum lançamento.
         var receivableAfter = await _h.WithDbAsync(A, db => db.Receivables.AsNoTracking().SingleAsync(r => r.Id == receivableBefore.Id));
