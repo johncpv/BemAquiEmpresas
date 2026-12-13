@@ -94,16 +94,18 @@ public partial class PlatformAuthTests
     }
 
     /// <summary>O anti-replay do 2FA não aceita o mesmo passo duas vezes: entre duas ações do mesmo teste, zera o último passo aceito.</summary>
-    private async Task ResetTotpStepAsync(string email)
+    private async Task ResetTotpStepAsync(Admin admin)
     {
         await using var connection = new NpgsqlConnection(tenancy.CatalogConnection);
         await connection.OpenAsync();
         await using var command = new NpgsqlCommand("UPDATE catalog.platform_admins SET totp_last_step = NULL WHERE normalized_email = @e", connection);
-        command.Parameters.AddWithValue("e", email.ToLowerInvariant());
+        command.Parameters.AddWithValue("e", admin.Email.ToLowerInvariant());
         await command.ExecuteNonQueryAsync();
+        admin.Authenticator.Forget();
     }
 
-    private static string Code(byte[] secret) => Totp.Code(secret, Totp.StepAt(DateTimeOffset.UtcNow) + 1);
+    /// <summary>Próximo código do 2FA do admin: passo maior que o último usado e dentro da janela do servidor, longe da virada de 30 s (ver <see cref="TestAuthenticator"/>).</summary>
+    private static string Code(Admin admin) => admin.Authenticator.Next();
 
     /// <summary>Resposta do <c>/oauth/token</c> com o <c>client_secret_basic</c> informado: <c>invalid_client</c> = segredo recusado.</summary>
     private async Task<string?> TokenErrorAsync(string secret)
@@ -195,7 +197,7 @@ public partial class PlatformAuthTests
         wrong.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
         conecta.RegisterCalls.Should().Be(calls);
 
-        var registered = await PlatformClient(admin.Cookie).PostAsJsonAsync("/api/v1/platform/conecta/registrations", new { host = TenantHost, code = "abcd-efgh-jkmn", totpCode = Code(admin.Secret) });
+        var registered = await PlatformClient(admin.Cookie).PostAsJsonAsync("/api/v1/platform/conecta/registrations", new { host = TenantHost, code = "abcd-efgh-jkmn", totpCode = Code(admin) });
         registered.StatusCode.Should().Be(HttpStatusCode.OK, await registered.Content.ReadAsStringAsync());
         var row = await JsonAsync(registered);
         row.GetProperty("status").GetString().Should().Be("Active");
@@ -209,9 +211,9 @@ public partial class PlatformAuthTests
         page.GetProperty("registered").GetBoolean().Should().BeTrue();
         page.GetRawText().Should().NotContain(conecta.Secret).And.NotContain("token-");
 
-        await ResetTotpStepAsync(admin.Email);
+        await ResetTotpStepAsync(admin);
         var id = row.GetProperty("id").GetGuid();
-        var revoked = await PlatformClient(admin.Cookie).PostAsJsonAsync($"/api/v1/platform/conecta/registrations/{id}/revoke", new { totpCode = Code(admin.Secret) });
+        var revoked = await PlatformClient(admin.Cookie).PostAsJsonAsync($"/api/v1/platform/conecta/registrations/{id}/revoke", new { totpCode = Code(admin) });
         revoked.StatusCode.Should().Be(HttpStatusCode.OK);
         (await TokenErrorAsync(conecta.Secret)).Should().Be("invalid_client", "revogado, o segredo deixa de valer na hora nesta instância");
     }
@@ -226,7 +228,7 @@ public partial class PlatformAuthTests
         conecta.NewSecret();
         conecta.ConfirmDown = true;
 
-        var registered = await PlatformClient(admin.Cookie).PostAsJsonAsync("/api/v1/platform/conecta/registrations", new { host = TenantHost, code = "WXYZ-2345-6789", totpCode = Code(admin.Secret) });
+        var registered = await PlatformClient(admin.Cookie).PostAsJsonAsync("/api/v1/platform/conecta/registrations", new { host = TenantHost, code = "WXYZ-2345-6789", totpCode = Code(admin) });
         registered.StatusCode.Should().Be(HttpStatusCode.OK, await registered.Content.ReadAsStringAsync());
         var row = await JsonAsync(registered);
         row.GetProperty("status").GetString().Should().Be("Pending");
