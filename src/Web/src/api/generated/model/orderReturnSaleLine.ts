@@ -16,4 +16,5 @@ export interface OrderReturnSaleLine {
   unitAmount: number;
   /** @nullable */
   kit: OrderReturnKitPart[] | null;
+  stockHandling: string;
 }

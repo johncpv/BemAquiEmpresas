@@ -9,4 +9,5 @@ export interface OrderReturnKitPart {
   itemId: string;
   description: string;
   quantityPerKit: number;
+  stockHandling: string;
 }

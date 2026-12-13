@@ -116002,7 +116002,8 @@
         "required": [
           "itemId",
           "description",
-          "quantityPerKit"
+          "quantityPerKit",
+          "stockHandling"
         ],
         "type": "object",
         "properties": {
@@ -116016,6 +116017,9 @@
           "quantityPerKit": {
             "type": "number",
             "format": "double"
+          },
+          "stockHandling": {
+            "type": "string"
           }
         }
       },
@@ -116195,7 +116199,8 @@
           "returned",
           "returnable",
           "unitAmount",
-          "kit"
+          "kit",
+          "stockHandling"
         ],
         "type": "object",
         "properties": {
@@ -116233,6 +116238,9 @@
             "items": {
               "$ref": "#/components/schemas/OrderReturnKitPart"
             }
+          },
+          "stockHandling": {
+            "type": "string"
           }
         }
       },
