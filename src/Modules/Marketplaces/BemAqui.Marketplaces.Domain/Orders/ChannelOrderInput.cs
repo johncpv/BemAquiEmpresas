@@ -26,7 +26,9 @@ public sealed record ChannelOrderRaw(
     IReadOnlyList<string>? CartMembers,
     string? ShipmentMode,
     string? ShipmentStatus,
-    ChannelBuyerSnapshot? Buyer = null)
+    ChannelBuyerSnapshot? Buyer = null,
+    ChannelCancelOrigin? CancelOrigin = null,
+    DateTimeOffset? CancelledAt = null)
 {
     /// <summary>Sem o comprador (id e apelido são dado pessoal): o objeto pode ir para log sem vazar.</summary>
     public override string ToString() =>
@@ -130,7 +132,10 @@ public static partial class ChannelOrderInput
             ChannelValues.IsExternalId(raw.ShipmentStatus) ? raw.ShipmentStatus : null,
             clean,
             discount,
-            buyerId is null ? null : Buyer(raw.Buyer));
+            buyerId is null ? null : Buyer(raw.Buyer),
+            // Revisão B4: origem fora do enum vira "sem origem"; a data do cancelamento nunca fica antes da data do pedido.
+            CancelOrigin: raw.Status == ChannelOrderStatus.Cancelled && raw.CancelOrigin is { } origin && Enum.IsDefined(origin) ? origin : null,
+            CancelledAt: raw.Status == ChannelOrderStatus.Cancelled && raw.CancelledAt is { } cancelledAt ? (cancelledAt < raw.OrderedAt ? raw.OrderedAt : cancelledAt) : null);
         return (snapshot, null);
     }
 
@@ -237,7 +242,9 @@ public static class ChannelOrderCart
             lines,
             discount,
             buyer.Buyer,
-            [.. ordered.Select(m => new ChannelCartMemberState(m.ExternalId, m.Status))]);
+            [.. ordered.Select(m => new ChannelCartMemberState(m.ExternalId, m.Status, m.Total))],
+            live.Count == 0 ? ordered.Select(m => m.CancelOrigin).FirstOrDefault(o => o is not null) : null,
+            live.Count == 0 ? ordered.Select(m => m.CancelledAt).Where(a => a is not null).Max() : null);
     }
 
     private static List<ChannelOrderSnapshot> Live(IEnumerable<ChannelOrderSnapshot> members) =>

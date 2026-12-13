@@ -1,6 +1,6 @@
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { ArrowLeft, Copy, Share2 } from 'lucide-react'
-import { useState } from 'react'
+import { useState, Suspense } from 'react'
 import { approveSalesOrderPriceFloor, getGetSalesOrderQueryKey, requestSalesOrderPriceFloorApproval, useGetSalesOrder } from '@/api/generated/bemaqui'
 import type { SalesOrderDetail } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
@@ -21,6 +21,7 @@ import { cancelsWithRefund, externalBadge, externalPriceNotes, externalPrimary, 
 import { OrderInvoiceTab } from './OrderInvoiceTab'
 import { SalesOrderTermsTab } from '@/components/terms/DocumentTermsTabs'
 import { ChannelOrderSummary } from '@/pages/marketplaces/ChannelOrderSummary'
+import { ChannelOrderIncidents } from '@/pages/marketplaces/lazy'
 
 const STAGES = ['Rascunho', 'Aberto', 'Aguardando pagamento', 'Pago', 'Separado', 'Faturado', 'Enviado', 'Entregue']
 const STAGE_INDEX: Record<string, number> = { Draft: 0, Open: 1, AwaitingPayment: 2, Paid: 3, Picked: 4, Invoiced: 5, Shipped: 6, Delivered: 7, Cancelled: 0 }
@@ -315,6 +316,8 @@ export function OrderPage() {
         { id: 'entrega', label: 'Entrega', content: <Delivery order={o} canEdit={canEdit} onPick={() => setDialog('pick')} /> },
         // MKT-00j1: o Resumo do que veio do canal, só no pedido importado de um canal de venda.
         ...(o.origin === 'Marketplace' && canSeeChannel ? [{ id: 'canal', label: 'Canal', content: <ChannelOrderSummary salesOrderId={o.id} /> }] : []),
+        // MKT-00k1: ocorrências e tarefas do pedido do canal (reclamação, devolução, nota a cancelar ou devolver) e o que o sistema fez sozinho.
+        ...(o.origin === 'Marketplace' && canSeeChannel ? [{ id: 'ocorrencias', label: 'Ocorrências', content: <Suspense fallback={null}><ChannelOrderIncidents salesOrderId={o.id} /></Suspense> }] : []),
         // COM-10b: termos do pedido (editáveis no rascunho; congelados na confirmação).
         { id: 'termos', label: 'Termos', content: <SalesOrderTermsTab orderId={o.id} onSaved={() => client.invalidateQueries({ queryKey: getGetSalesOrderQueryKey(o.id) })} /> },
         { id: 'linha-do-tempo', label: 'Linha do tempo', content: <Timeline order={o} /> },

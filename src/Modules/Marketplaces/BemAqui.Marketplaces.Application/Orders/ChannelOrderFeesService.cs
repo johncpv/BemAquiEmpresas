@@ -108,9 +108,16 @@ public sealed class ChannelOrderFeesService(
             return;
         }
 
-        if (order.Status is ChannelOrderStatus.Cancelled or ChannelOrderStatus.Returned || sales.Status == SalesOrderStatus.Cancelled)
+        // MKT-00k1 (revisão A2): o título só é cancelado depois que o pedido de venda o for (venda estornada). Cancelado ou devolvido no canal com o pedido de
+        // venda ainda de pé (nota autorizada, enviado, devolvido), o título fica como está até a pessoa decidir.
+        if (sales.Status == SalesOrderStatus.Cancelled)
         {
             await CancelReceivableAsync(order, cancellationToken);
+            return;
+        }
+
+        if (order.Status is ChannelOrderStatus.Cancelled or ChannelOrderStatus.Returned)
+        {
             return;
         }
 
@@ -175,6 +182,12 @@ public sealed class ChannelOrderFeesService(
             return;
         }
 
+        // Revisão M1 (00k1): no caminho repetido, o título já cancelado não é pedido de novo.
+        if (await receivables.FindAsync(salesOrderId, cancellationToken) is not { } current || current.Status == ReceivableStatus.Cancelled)
+        {
+            return;
+        }
+
         var cancelled = await receivables.CancelAsync(salesOrderId, cancellationToken);
         if (!cancelled.IsSuccess)
         {
@@ -194,7 +207,7 @@ public sealed class ChannelOrderFeesService(
                 order.SetReceivable(write.ReceivableId);
                 if (write.Outcome == ChannelReceivableOutcome.AlreadySettled)
                 {
-                    order.OpenPending(ChannelOrderPendingKinds.CancelledAfterSettlement, "Pedido cancelado com o título já baixado: o repasse traz a linha de estorno.", write.Net,
+                    order.OpenPendingUnlessDecided(ChannelOrderPendingKinds.CancelledAfterSettlement, "Pedido cancelado com o título já baixado: o repasse traz a linha de estorno.", write.Net,
                         clock.GetUtcNow());
                 }
             }, cancellationToken);

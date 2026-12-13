@@ -11,3 +11,5 @@ export const ChannelPayoutPage = lazy(() => import('./ChannelPayoutPage').then((
 export const ChannelPayoutsPage = lazy(() => import('./ChannelPayoutsPage').then((m) => ({ default: m.ChannelPayoutsPage })))
 export const ChannelPendingsPage = lazy(() => import('./ChannelPendingsPage').then((m) => ({ default: m.ChannelPendingsPage })))
 export const ChannelResultPage = lazy(() => import('./ChannelResultPage').then((m) => ({ default: m.ChannelResultPage })))
+export const ChannelIncidentsPage = lazy(() => import('./ChannelIncidentsPage').then((m) => ({ default: m.ChannelIncidentsPage })))
+export const ChannelOrderIncidents = lazy(() => import('./ChannelOrderIncidents').then((m) => ({ default: m.ChannelOrderIncidents })))

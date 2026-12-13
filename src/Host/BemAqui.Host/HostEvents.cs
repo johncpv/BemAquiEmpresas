@@ -153,6 +153,10 @@ public static class HostEvents
             // MKT-00n CA 13: o imposto da nota autorizada em produção vai ao pedido do canal; a nota cancelada devolve o pedido ao imposto estimado.
             .AddHandler<BemAqui.Fiscal.Contracts.InvoiceAuthorized, BemAqui.Marketplaces.Application.Results.ChannelInvoiceTaxConsumer>()
             .AddHandler<BemAqui.Fiscal.Contracts.InvoiceCancelled, BemAqui.Marketplaces.Application.Results.ChannelInvoiceTaxConsumer>()
+            // MKT-00k1 CA 9 e 12: a nota cancelada fecha a tarefa "Cancelar ou devolver a nota" e relê o pedido; o pedido de venda cancelado fecha as pendências e,
+            // se o canal ainda mostra o pedido ativo, abre "Cancelar no canal".
+            .AddHandler<BemAqui.Fiscal.Contracts.InvoiceCancelled, BemAqui.Marketplaces.Application.Orders.ChannelOrderInvoiceCancelledConsumer>()
+            .AddHandler<BemAqui.Sales.Contracts.OrderCancelled, BemAqui.Marketplaces.Application.Orders.ChannelOrderCancelledConsumer>()
             // MKT-00p CA 13 e 16: a nota autorizada do pedido do canal entra na fila de entrega ao canal; a cancelada depois de entregue abre o alerta.
             .AddHandler<BemAqui.Sales.Contracts.OrderInvoiced, BemAqui.Marketplaces.Application.Orders.ChannelInvoiceConsumer>()
             .AddHandler<BemAqui.Fiscal.Contracts.InvoiceCancelled, BemAqui.Marketplaces.Application.Orders.ChannelInvoiceConsumer>()
