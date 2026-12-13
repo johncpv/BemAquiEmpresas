@@ -21,6 +21,17 @@ public sealed class ChannelThrottle : Entity
 
     public DateTimeOffset? QueuedUntil { get; private set; }
 
+    /// <summary>
+    /// Lote do preço no caminho do evento (MKT-00h2 CA 2): início da janela curta e quantas quedas de preço por aviso de produto já foram reservadas nela, na
+    /// conta. Só a contagem, nenhum valor.
+    /// </summary>
+    public DateTimeOffset? PriceDropWindowStart { get; private set; }
+
+    public int PriceDropsInWindow { get; private set; }
+
+    /// <summary>Quedas reservadas na janela anterior (revisão B1): pesam na contagem deslizante pelo que falta dela dentro da janela móvel.</summary>
+    public int PriceDropsPrevWindow { get; private set; }
+
     public static ChannelThrottle Create(Guid accountId, DateTimeOffset window) => new() { AccountId = accountId, WindowStart = window };
 }
 
