@@ -20,3 +20,11 @@ O [plano](00-plano.md) e a [ADR 0062](../adr/0062-assinatura-digital-de-document
 | P14 | **Links em andamento quando o módulo é desligado.** | (a) continuam valendo até o prazo · (b) param na hora | **(a)**: o signatário externo não pode ser prejudicado por uma mudança de plano | (b) simplifica, mas deixa o cliente do cliente com link quebrado |
 | P15 | **Documentos do RH** (espelho de ponto, holerite, férias, rescisão). | (a) na Entrega 2 · (b) depois, com avaliação trabalhista | **(a)**, com a contadora validando o texto de "ciente" antes | (b) tira a SIG-20 da Entrega 2 |
 | P16 | **Revisão jurídica** do termo de uso, do aviso de privacidade e da cláusula de aceite do meio eletrônico. | (a) contratar antes de a Entrega 1 ir para produção · (b) seguir sem | **(a)**: a BemAqui vira provedor de assinatura | Sem a revisão, a recomendação é não liberar para cliente pagante |
+
+## Decisões do PO (13/12/2026)
+
+- **Aceitas como recomendado:** P1, P2, P3, P4, P5, P9, P10, P11, P12, P13, P14 e P15.
+- **P8:** aceita a recomendação (a), não guardar o A1 da empresa. Fica ligada à resposta da P6.
+- **P6, em discussão:** o John não quer burocratizar o processo, mas pede respaldo jurídico mínimo. Também perguntou se o gov.br pode ser uma opção. A resposta está na conversa de 13/12 e a decisão final vem a seguir.
+- **P7, em discussão:** o John pediu explicação do que é o "provedor externo".
+- **P16:** revisão jurídica aceita. O John pede que o texto seja configurável. Proposta: o texto base da plataforma fica fixo, e cada empresa acrescenta a sua própria cláusula. Falta a confirmação.
