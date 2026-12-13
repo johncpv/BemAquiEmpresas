@@ -29,6 +29,25 @@ Cada dúvida tem a **premissa adotada** (a opção mais segura) para o plano seg
 | D-23 | O aplicativo do Mercado Livre é cadastrado **com PKCE ativado**? É opcional por aplicativo e, ativado, passa a ser obrigatório em toda autorização ([07](07-achados-mercado-livre.md) §1) | John | Sim, com `S256`: é mais seguro e o canal aceita; o conector envia `code_challenge` e `code_verifier` sempre | Cadastro (D-01) e MKT-00b1 | Aberta |
 | D-24 | O aviso do Mercado Livre **não traz assinatura**, e o canal publica 92 endereços de origem ([07](07-achados-mercado-livre.md) §2). Filtrar por esses endereços no roteador, além da reconsulta com o token da conta? | John | Reconsulta é a defesa obrigatória (S-2). O filtro por endereço entra como **parâmetro**, desligado por padrão, porque a lista pode mudar sem aviso e derrubar avisos legítimos; a lista fica como configuração do conector | MKT-00c2, MKT-01b e MKT-00c3 | Fechada em 07/12/2026: tela de origens confiáveis por canal na plataforma ([MKT-00c3](../../stories/MKT-00c3-origens-confiaveis-por-canal.md)); a recepção do canal em produção só liga com a lista |
 
+## M6 — Publicar anúncio (12/12/2026)
+
+Perguntas das histórias do M6 ([plano do M6](09-publicar-anuncio.md) §6). Numeração própria (P6-nn) para não colidir com a série D. A recomendação é a premissa adotada nas histórias até a resposta: a opção mais conservadora que não fica abaixo do piso de mercado.
+
+| Nº | Dúvida | Para quem | Premissa adotada (recomendação) | O que muda se for diferente | Situação |
+|---|---|---|---|---|---|
+| P6-01 | Publicar ganha ação própria (`marketplaces.publish`) ou cabe em `marketplaces.edit`? | John | Ação própria, só com o Proprietário por padrão (sem seed patch); encerrar com 2FA no ato | MKT-06a, 06d, 06f, 06g; `ModuleCatalog` | Aberta |
+| P6-02 | Publicar exige "Importar pedidos" e "Enviar estoque" ligadas na conta? | John | Sim, as duas; "Enviar preço" desligada só avisa | MKT-06d | Aberta |
+| P6-03 | Anúncio de catálogo do canal entra no M6? | John | Fora; categoria só de catálogo mostra a pendência que aponta o canal. Se a leitura da MKT-06a mostrar que é piso, entra antes de fechar a frente C | MKT-06b, 06d; história nova | Aberta |
+| P6-04 | Dois anúncios do mesmo produto na mesma conta (Clássico e Premium)? | John | Sim, um por tipo de anúncio, com pergunta explícita | MKT-06a, 06d | Aberta |
+| P6-05 | Adotar anúncio importado para editar o conteúdo pelo ERP? | John | Fora do M6; pausar, reativar e encerrar valem para qualquer anúncio. Se for piso, vira a MKT-06i | MKT-06f; história nova | Aberta |
+| P6-06 | A prévia mostra quanto sobra por tipo de anúncio (tarifa estimada pelo canal, custo e imposto estimado)? | John | Sim; custo só com `sales.view_cost`; estimativa nunca vira lançamento | MKT-06d, 06h2 | Aberta |
+| P6-07 | Tetos do lote: por envio e por dia? | John | 50 por envio e 200 por dia por conta, parâmetros; acima do limite de lote, retido para `marketplaces.approve`; resumo diário aos Proprietários | MKT-06g | Aberta |
+| P6-08 | Produto sem estoque ou sob encomenda pode ser publicado? | John | Não no M6 (estoque publicado ≥ 1); "vender sob encomenda" fica como pendência | MKT-06d; pendência em `docs/06` | Aberta |
+| P6-09 | Marca em tabela ou texto livre? | John | Tabela simples por empresa, com criação no campo e "Sem marca" explícito | CAT-10a | Aberta |
+| P6-10 | Peso e medidas obrigatórios no cadastro? | John | Não; obrigatórios só para publicar | CAT-10a, MKT-06b | Aberta |
+| P6-11 | Descrição de venda só em texto simples? | John | Sim, até 5.000 caracteres nesta fase | CAT-10a, MKT-06c | Aberta |
+| P6-12 | Encerrar anúncio pede 2FA no ato? | John | Sim (definitivo no canal) | MKT-06f | Aberta |
+
 ## Decisões tomadas sem o PO (a opção mais segura), para confirmar
 
 1. Aviso de canal nunca é verdade: só dispara a reconsulta com o token da conta dona.
