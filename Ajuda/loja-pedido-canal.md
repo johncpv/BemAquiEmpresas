@@ -54,6 +54,10 @@ Mostra o resumo do que veio do canal de venda para este pedido: a conta, o núme
 - As devoluções do pedido, de qualquer data, já aparecem descontadas da receita; o custo do item que voltou ao estoque sai do custo.
 - Só aparece para quem tem a permissão de custo e margem. **Ver o resultado do canal** abre a tela com todos os pedidos.
 - **Nota no canal**: depois da nota autorizada, mostra se ela já foi ao canal (**Enviando ao canal**, **Aguardando o canal aceitar a nota**, **Nota aceita pelo canal**, **Não precisa enviar** ou **Nota não entregue ao canal**, com o motivo). Na recusa, **Reenviar nota** manda de novo (exige poder editar os Canais de venda).
+- **Enviar o XML da nota**: quando a nota foi emitida fora do sistema (outro emissor, a contadora), envie o XML autorizado (arquivo .xml de até 2 MB, o que tem o protocolo da SEFAZ). O sistema confere antes de aceitar: assinatura digital válida, CNPJ do emitente igual ao da empresa, chave de acesso válida, nota de produção (homologação é recusada) e autorizada (com protocolo). Depois confere com o pedido: o documento do destinatário, o total e a quantidade de itens. Aceito, o pedido fica com **Nota emitida por fora** e a nota vai sozinha ao canal (ou **Não precisa enviar**, se o canal não recebe nota por aqui). Exige poder editar os Canais de venda e, com o Fiscal liberado, poder emitir no Fiscal. No celular, fica no computador.
+- Se o XML não bate com o pedido, o sistema lista as diferenças e não encaminha. Quem pode emitir no Fiscal pode usar **Encaminhar mesmo assim**, com o motivo, que fica no histórico.
+- **Trocar o XML da nota**: enquanto o canal não aceitou a nota, dá para enviar outro XML, com o motivo. O XML anterior é apagado. Enviar o mesmo arquivo de novo não muda nada nem reenvia.
+- O sistema não consulta a nota na SEFAZ: se ela for cancelada depois, confira no canal.
 
 ## Perguntas frequentes
 **Por que não vejo o nome nem o endereço do comprador?** São dado pessoal: só quem tem **Ver dados do comprador** vê o dado inteiro, e a expedição vê só a entrega. Peça a quem administra o grupo Proprietário.
@@ -67,5 +71,11 @@ Mostra o resumo do que veio do canal de venda para este pedido: a conta, o núme
 **O título do pedido do canal pode ser cancelado ou ter o valor mudado no Financeiro?** Não. Ele muda pelo pedido: pelas tarifas e pelo repasse. No Financeiro só a descrição muda, e a baixa aceita só o valor recebido (sem desconto, juros nem multa): a diferença se acerta no repasse.
 
 **Apareceu "Não foi possível carregar as tarifas".** Use **Tentar de novo**. O resto do pedido continua funcionando.
+
+**Emiti a nota em outro sistema. Como ela chega ao canal?** Use **Enviar o XML da nota** na aba Canal. A nota emitida pelo sistema e o XML enviado não convivem: com uma, a outra é recusada com o motivo.
+
+**O XML foi recusado. Por quê?** A mensagem diz o que faltou: XML inválido, sem o protocolo da SEFAZ, de homologação, de outro CNPJ, com a assinatura inválida, com a chave de acesso errada ou já usado em outro pedido. Pedido cancelado ou devolvido no canal não recebe XML.
+
+**Quanto tempo o XML fica guardado?** Até a eliminação do dado do comprador do pedido (no prazo da empresa). Cada leitura do XML fica registrada.
 
 **Apareceu "Não foi possível carregar o pedido do canal".** Tente de novo; se continuar, veja a Saúde da integração.
