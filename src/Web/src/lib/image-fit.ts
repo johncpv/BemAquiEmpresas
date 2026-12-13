@@ -4,7 +4,8 @@
  * nunca envia SVG). As funções puras (caixa de conteúdo, tamanho alvo, plano de compressão) são testadas sem canvas.
  */
 
-export type ImagePreset = 'logo' | 'photo'
+/** `showcase` (CAT-10b): foto de vitrine da galeria do produto, sempre JPEG (os canais aceitam JPG e PNG), com fundo branco onde era transparente. */
+export type ImagePreset = 'logo' | 'photo' | 'showcase'
 
 export interface PresetRules {
   maxSide: number
@@ -15,6 +16,7 @@ export interface PresetRules {
 export const IMAGE_PRESETS: Record<ImagePreset, PresetRules> = {
   logo: { maxSide: 1024, maxBytes: 1024 * 1024, trim: true },
   photo: { maxSide: 2048, maxBytes: 5 * 1024 * 1024, trim: false },
+  showcase: { maxSide: 2048, maxBytes: 5 * 1024 * 1024, trim: false },
 }
 
 export const ACCEPTED_IMAGES = '.png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml'
@@ -69,8 +71,9 @@ export interface EncodeStep {
   quality?: number
 }
 
-/** Ordem das tentativas de compressão em cada tamanho: logo começa sem perda (PNG); foto, com perda. */
+/** Ordem das tentativas de compressão em cada tamanho: logo começa sem perda (PNG); foto, com perda; vitrine, só JPEG (0,85 e depois 0,7). */
 export function encodePlan(preset: ImagePreset): EncodeStep[] {
+  if (preset === 'showcase') return [{ type: 'image/jpeg', quality: 0.85 }, { type: 'image/jpeg', quality: 0.7 }]
   return preset === 'logo'
     ? [{ type: 'image/png' }, { type: 'image/webp', quality: 0.92 }, { type: 'image/webp', quality: 0.8 }, { type: 'image/webp', quality: 0.65 }, { type: 'image/webp', quality: 0.5 }]
     : [{ type: 'image/webp', quality: 0.85 }, { type: 'image/jpeg', quality: 0.85 }, { type: 'image/webp', quality: 0.7 }, { type: 'image/jpeg', quality: 0.7 }, { type: 'image/webp', quality: 0.55 }, { type: 'image/jpeg', quality: 0.55 }]
@@ -147,7 +150,7 @@ export async function fitImage(file: File, preset: ImagePreset): Promise<FittedI
     for (let round = 0; round < 12; round++) {
       const target = fitSize(box.width, box.height, side)
       const out = canvas(target.width, target.height)
-      if (preset === 'photo') {
+      if (preset !== 'logo') {
         // Foto sem transparência: fundo branco, para o JPEG não ficar preto onde era transparente.
         out.ctx.fillStyle = 'white'
         out.ctx.fillRect(0, 0, target.width, target.height)

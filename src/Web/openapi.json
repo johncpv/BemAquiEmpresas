@@ -57153,7 +57153,36 @@
         }
       }
     },
-    "/api/v1/catalog/products/{id}/photo": {
+    "/api/v1/catalog/products/{id}/photos": {
+      "get": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "GetProductGallery",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductGalleryView"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "Cat\u00E1logo"
@@ -57194,10 +57223,134 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AttachmentDto"
+                  "$ref": "#/components/schemas/ProductPhotoUploaded"
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/products/{id}/photos/order": {
+      "put": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "ReorderProductPhotos",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GalleryOrderInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductGalleryView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/products/{id}/photos/{photoId}/variant": {
+      "put": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "SetProductPhotoVariant",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "photoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoVariantInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductGalleryView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/products/{id}/photos/{photoId}": {
+      "delete": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "DeleteProductPhoto",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "photoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
           }
         }
       }
@@ -95260,6 +95413,49 @@
           }
         }
       },
+      "GalleryAttributeView": {
+        "required": [
+          "name",
+          "values"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "GalleryOrderInput": {
+        "required": [
+          "photoIds",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "photoIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "GanttCenterBar": {
         "required": [
           "stepId",
@@ -132079,6 +132275,27 @@
           }
         }
       },
+      "PhotoVariantInput": {
+        "required": [
+          "attribute",
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "attribute": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "value": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "PickingRow": {
         "required": [
           "productionOrderId",
@@ -137262,6 +137479,53 @@
           }
         }
       },
+      "ProductGalleryView": {
+        "required": [
+          "productId",
+          "fromParent",
+          "version",
+          "maxPhotos",
+          "uploadsLeftThisHour",
+          "photos",
+          "attributes"
+        ],
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromParent": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          },
+          "maxPhotos": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "uploadsLeftThisHour": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductPhotoView"
+            }
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GalleryAttributeView"
+            }
+          }
+        }
+      },
       "ProductImportConfirmInput": {
         "required": [
           "launchInitialStock",
@@ -137925,6 +138189,105 @@
           "lengthCm": {
             "type": "number",
             "format": "double"
+          }
+        }
+      },
+      "ProductPhotoUploaded": {
+        "required": [
+          "photo",
+          "savedOnParent",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "photo": {
+            "$ref": "#/components/schemas/ProductPhotoView"
+          },
+          "savedOnParent": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ProductPhotoView": {
+        "required": [
+          "id",
+          "attachmentId",
+          "position",
+          "isPrincipal",
+          "fileName",
+          "contentType",
+          "width",
+          "height",
+          "pending",
+          "tooSmallForChannels",
+          "formatNotAcceptedByChannels",
+          "variantAttribute",
+          "variantValue",
+          "variantValueMissing"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "attachmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isPrincipal": {
+            "type": "boolean"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "width": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "height": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "pending": {
+            "type": "boolean"
+          },
+          "tooSmallForChannels": {
+            "type": "boolean"
+          },
+          "formatNotAcceptedByChannels": {
+            "type": "boolean"
+          },
+          "variantAttribute": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "variantValue": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "variantValueMissing": {
+            "type": "boolean"
           }
         }
       },

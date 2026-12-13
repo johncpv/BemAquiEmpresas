@@ -20,6 +20,9 @@ public interface ICatalogDb
     /// <summary>Componentes dos kits (CAT-09).</summary>
     DbSet<KitComponent> KitComponents { get; }
 
+    /// <summary>Galeria de fotos do produto raiz (CAT-10b): ordem, principal e marca de variação.</summary>
+    DbSet<ProductPhoto> ProductPhotos { get; }
+
     DbSet<PriceList> PriceLists { get; }
 
     DbSet<PriceListItem> PriceListItems { get; }

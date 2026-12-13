@@ -7,7 +7,7 @@ modulo: catalog
 ---
 
 ## Para que serve
-Ver e ajustar um produto: dados, marca, embalagem para envio, prazo de fabricação, descrição de venda, variações (grade), códigos de barras, preço, kit, foto, custo e margem.
+Ver e ajustar um produto: dados, marca, embalagem para envio, prazo de fabricação, descrição de venda, variações (grade), códigos de barras, preço, kit, galeria de fotos, custo e margem.
 
 ## Como usar
 - **Dados**: ajuste o nome de venda, a categoria, o PLU e onde o produto vende, e clique em **Salvar produto**. No produto pai, nome e categoria descem para as variações.
@@ -20,9 +20,16 @@ Ver e ajustar um produto: dados, marca, embalagem para envio, prazo de fabricaç
 - **Variações**: clique em **Gerar grade**, informe os atributos (ex.: Cor: Azul, Preto; Tamanho: P, M, G) e veja quantas variações saem. Cada combinação ganha item no estoque, código de barras e preço próprios. Combinações que já existem ficam como estão.
 - **Códigos de barras**: clique em **Adicionar código**. A caixa ou o fardo têm código próprio: informe em **Quantidade da embalagem** quantas unidades vêm nele.
 - **Preço**: **Alterar preço** só aparece para quem tem essa permissão. No produto pai, marque **Aplicar a todas as variações** para usar o mesmo preço em toda a grade. O histórico mostra o preço anterior, o novo, a versão da tabela, quem mudou e quando.
-- **Foto**: clique em **Enviar foto** e escolha qualquer foto (PNG, JPG, WebP ou SVG): o sistema reduz, comprime e mostra a prévia antes de salvar. As variações usam a foto do pai.
+- **Fotos**: a galeria do produto, com até 20 fotos. A primeira é a **principal**: aparece na lista de produtos, no caixa e como capa do anúncio.
+  - **Enviar fotos**: escolha várias de uma vez ou arraste para o bloco. O sistema reduz, grava em JPEG (o formato que os canais aceitam), tira os dados de localização da câmera e mostra a prévia de cada uma antes de enviar. Cada foto mostra o próprio progresso e o próprio erro (ex.: "praia.heic: tipo não aceito"). Se nem todas couberem (galeria cheia ou muitos envios nesta hora), o aviso aparece antes de começar, com quantas ficam para depois.
+  - **Pôr em ordem**: arraste a foto pela alça ou use as setas **Mover para a esquerda** e **Mover para a direita** (dá para usar só o teclado). **Tornar principal** leva a foto para o começo. A ordem grava na hora; se outra pessoa mudou as fotos ao mesmo tempo, o sistema avisa e recarrega.
+  - **Foto da variação**: no produto com grade, em **Esta foto é de**, escolha o valor (ex.: Cor = Azul). As variações azuis mostram essa foto primeiro e depois as fotos sem marca. Enviar foto pela ficha de uma variação grava no produto pai, já marcada com a cor da variação.
+  - **Excluir foto**: a foto sai do produto e o arquivo é apagado do sistema. Anúncios já publicados com ela continuam com a cópia do canal. Se era a principal, a seguinte vira a principal.
+  - Os avisos de cada foto: **Em verificação** (o antivírus ainda não liberou; ela não aparece em lugar nenhum até ficar limpa), **Pequena para os canais (mínimo 500 px)** e **Formato não aceito por alguns canais** (foto em WebP enviada por fora da tela: reenvie pela tela).
+  - Depois de enviar, o sistema sugere **Pôr em ordem** e, com os canais de venda liberados, **Publicar este produto**.
+  - Não envie foto com pessoa identificável sem a autorização dela. Não há envio por link: só arquivos do seu computador ou celular.
 - **Custo e margem**: para quem tem "Ver custo e margem", o painel mostra o custo médio do item, a margem e o markup. Enquanto a política de preço não está configurada, se a categoria tem margem padrão, aparece o preço sugerido, com **Usar este preço**. Com a política configurada, o sugerido passa a vir só da **Formação de preço**.
-- **Formação de preço**: com a política de preço configurada, quem pode ver a Precificação vê, ao lado da foto, o preço na tabela, o custo de referência, o preço sugerido, o mínimo e a **margem atual** (quanto sobra do preço da tabela depois do custo e das despesas). A margem fica vermelha abaixo do mínimo e âmbar abaixo do sugerido. Com mais de uma tabela, escolha a tabela no topo do bloco.
+- **Formação de preço**: com a política de preço configurada, quem pode ver a Precificação vê, na coluna ao lado, o preço na tabela, o custo de referência, o preço sugerido, o mínimo e a **margem atual** (quanto sobra do preço da tabela depois do custo e das despesas). A margem fica vermelha abaixo do mínimo e âmbar abaixo do sugerido. Com mais de uma tabela, escolha a tabela no topo do bloco.
 - **Aplicar sugerido**: para quem também pode alterar preço. A confirmação mostra o preço atual e o novo, a diferença em reais e a margem antes e depois. Ao confirmar, a versão da tabela sobe e o histórico do preço guarda a mudança. Se o sugerido mudou enquanto a prévia estava aberta (custo, ficha ou política), nada é gravado e a prévia é recarregada: confira e aplique de novo.
 - **Custo e preço**: a ficha de custo do item ligado ao produto (a mesma da aba "Custo e preço" do item): linhas de custo, custo de referência, preço sugerido, mínimo e margem. Sem custo de referência, a Formação de preço oferece **Completar a ficha de custo**, que traz você até aqui. Salvar a ficha atualiza a Formação de preço.
 - **Kit**: um produto que vende vários itens juntos (ex.: "Kit portão": motor, dois controles e a instalação) com um preço só. Clique em **Transformar em kit**, busque cada componente pelo código ou nome, informe a **quantidade por kit** (na unidade do estoque do componente) e clique em **Salvar kit**. Depois, confira o preço do kit na tabela: o preço não é a soma dos componentes.
@@ -57,3 +64,13 @@ Ver e ajustar um produto: dados, marca, embalagem para envio, prazo de fabricaç
 **Por que a descrição não aceita negrito ou lista?** Os canais recebem só texto simples. Use quebras de linha e frases curtas; o que você digitar aparece exatamente como texto.
 
 **Marca é obrigatória?** Não no cadastro. Os canais exigem marca (ou "Sem marca") para publicar: a ficha do anúncio avisa e leva até aqui.
+
+**Qual foto aparece no caixa e na lista?** A principal: a primeira da galeria. Para trocar, use **Tornar principal**.
+
+**Por que a variação mostra outra foto?** Porque há uma foto marcada com o valor dela (ex.: Cor = Azul). A variação mostra primeiro as fotos do valor dela e depois as sem marca.
+
+**Excluí uma foto por engano. Dá para recuperar?** Não: o arquivo é apagado do sistema. Envie a foto de novo. O histórico guarda quem excluiu e quando.
+
+**Por que a foto aparece "Em verificação"?** O antivírus ainda não liberou o arquivo. Ela não aparece no caixa nem nos anúncios até ficar limpa; confira em alguns minutos.
+
+**A foto leva a localização de onde foi tirada?** Não. Os dados da câmera (incluindo GPS) são apagados antes de a foto ser guardada.

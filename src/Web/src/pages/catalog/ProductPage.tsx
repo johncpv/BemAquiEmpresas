@@ -1,19 +1,17 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import { ImageOff, Package } from 'lucide-react'
 import { useState } from 'react'
 import {
-  deleteProduct, getDownloadProductPhotoUrl, getGetProductQueryKey, getListProductsQueryKey, inactivateProduct, reactivateProduct, updateProduct,
-  uploadProductPhoto, useGetProduct, useListProductCategories,
+  deleteProduct, getGetProductQueryKey, getListProductsQueryKey, inactivateProduct, reactivateProduct, updateProduct,
+  useGetProduct, useListProductCategories,
 } from '@/api/generated/bemaqui'
 import type { ProductDetail } from '@/api/generated/model'
-import { ApiError, apiBlobUrl } from '@/api/http'
+import { ApiError } from '@/api/http'
 import { Field, FormError, FormGrid } from '@/components/form/form'
 import { inputClass } from '@/components/form/form-utils'
 import { UnsavedChangesGuard } from '@/components/form/UnsavedChangesGuard'
 import { RecordHistory } from '@/components/history/RecordHistory'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { ImageUpload } from '@/components/ui/image-upload'
 import { notifySuccess } from '@/components/ui/messages'
 import { NextSteps } from '@/components/ui/next-steps'
 import { ErrorState, Skeleton } from '@/components/ui/states'
@@ -27,6 +25,7 @@ import { ItemCostSheet } from '@/pages/pricing/ItemCostSheet'
 import { usePricingState } from '@/pages/pricing/pricing'
 import { PriceSuggestionPanel } from './PriceSuggestionPanel'
 import { KitSection } from './KitSection'
+import { ProductGallery } from './ProductGallery'
 import { ProductChannelHint } from '@/pages/marketplaces/ProductChannelHint'
 import { BarcodesSection, PriceSection, VariantsSection } from './ProductSections'
 import { BrandField, SaleDataBlocks } from './ProductSaleData'
@@ -34,7 +33,7 @@ import { saleDraft, saleInput } from './sale-draft'
 import { readyToPublish } from './sale-data'
 
 /**
- * Ficha do produto (CAT-01, padrão da ADR 0044): Dados (com a categoria e a foto), Variações, Códigos de barras e Preço, mais o painel de
+ * Ficha do produto (CAT-01, padrão da ADR 0044): Dados (com a categoria), Fotos (galeria, CAT-10b), Variações, Códigos de barras e Preço, mais o painel de
  * custo e margem só com catalog.view_cost e a formação de preço (CAT-08) só com a política configurada e pricing.view. Depois de criar (?novo=sim), os próximos passos: gerar grade, adicionar código, definir preço.
  */
 export function ProductPage() {
@@ -83,6 +82,8 @@ export function ProductPage() {
         <div className="min-w-0 space-y-8">
           {publish ? <NextSteps steps={[{ label: 'Publicar este produto', onSelect: () => void navigate({ to: '/app/canais/anuncios' } as never) }]} onDismiss={() => setPublish(false)} /> : null}
           <DataSection key={product.version} product={product} onSaved={refresh} onReadyToPublish={setPublish} />
+          {/* CAT-10b: galeria de fotos (a primeira é a principal). */}
+          <ProductGallery product={product} canChannels={canChannels} onChanged={reload} />
           <VariantsSection product={product} onChange={refresh} canPrice={canPrice} />
           <BarcodesSection product={product} onChange={reload} />
           <PriceSection product={product} onChange={refresh} open={priceOpen} onOpenChange={setPriceOpen} initial={suggested} />
@@ -123,7 +124,6 @@ export function ProductPage() {
           </section>
         </div>
         <div className="space-y-4">
-          <ProductPhoto product={product} onUploaded={reload} />
           {/* CAT-08: a formação de preço vem da Precificação (só com a política configurada e pricing.view); sem ela, tudo como antes. */}
           {pricing.configured && pricing.canView ? (
             <PriceSuggestionPanel product={product} onApplied={refresh} onCompleteSheet={() => scrollTo('custo-e-preco')} />
@@ -208,38 +208,6 @@ function DataSection({ product, onSaved, onReadyToPublish }: { product: ProductD
           {canEdit ? <button type="submit" className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Salvar produto</button> : null}
         </fieldset>
       </form>
-    </section>
-  )
-}
-
-/** Foto (CA 16): só a limpa, lida pela rota do produto; a variação mostra a do pai. Envio com catalog.edit. */
-function ProductPhoto({ product, onUploaded }: { product: ProductDetail; onUploaded: () => void }) {
-  const photo = useQuery({
-    queryKey: ['product-photo', product.id, product.photoId],
-    queryFn: () => apiBlobUrl(getDownloadProductPhotoUrl(product.id, product.photoId!)),
-    enabled: !!product.photoId,
-    staleTime: Infinity,
-  })
-  const send = async (file: File) => {
-    await uploadProductPhoto(product.id, { file })
-    notifySuccess('Foto salva')
-    onUploaded()
-  }
-  return (
-    <section aria-labelledby="foto" className="space-y-2 rounded-md border border-border bg-card p-4">
-      <h2 id="foto" className="text-base font-semibold">Foto</h2>
-      {product.photoId && photo.data ? <img src={photo.data} alt={`Foto de ${product.saleName}`} className="aspect-square w-full rounded-md border border-border object-cover" /> : (
-        <span className="grid aspect-square w-full place-items-center rounded-md border border-border bg-muted text-muted-foreground">
-          {photo.isError ? <ImageOff aria-hidden="true" className="size-8" /> : <Package aria-hidden="true" className="size-8" />}
-          <span className="sr-only">{photo.isError ? 'Não foi possível carregar a foto.' : 'Sem foto.'}</span>
-        </span>
-      )}
-      {product.variantOfProductId ? <p className="text-xs text-muted-foreground">A foto vem do produto pai.</p> : (
-        <Can perm="catalog.edit">
-          <ImageUpload preset="photo" noun="foto" canEdit showCurrent={false} currentUrl={photo.data ?? null} currentAlt={`Foto de ${product.saleName}`} onUpload={send}
-            hint="Qualquer foto: o sistema reduz, comprime e mostra a prévia antes de salvar. As variações usam a mesma foto." />
-        </Can>
-      )}
     </section>
   )
 }
