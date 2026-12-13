@@ -28,6 +28,7 @@ jobs:
     # Rascunho não gasta minutos; os outros jobs dependem deste e são pulados junto.
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 20 || 120 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Actions fixadas por SHA
@@ -36,6 +37,8 @@ jobs:
   backend:
     name: Backend (.NET) — ${{ matrix.chunk.name }}
     runs-on: ubuntu-latest
+    # Teste preso falha em 40 min no PR (e não em 6 h); "resto" leva 60 (levou ~41 min). Rodada completa (carga): 120.
+    timeout-minutes: ${{ github.event_name == 'pull_request' && (matrix.chunk.timeout || 40) || 120 }}
     needs: supply-chain
     # A suíte inteira num processo só acumula memória do test host. Em blocos por namespace (como o suite-chunks local)
     # roda em paralelo e cada máquina fica leve. O bloco "resto" pega tudo que os outros excluem, inclusive unidade e
@@ -101,6 +104,7 @@ jobs:
           - name: canais
             filter: --filter-namespace "BemAqui.Integration.Tests.Marketplaces*"
           - name: resto
+            timeout: 60
             vuln: true
             filter: >-
               --filter-not-namespace "BemAqui.Integration.Tests.Finance*"
@@ -144,6 +148,7 @@ jobs:
   frontend:
     name: Frontend (Web)
     runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 20 || 120 }}
     needs: supply-chain
     defaults:
       run:
@@ -180,6 +185,7 @@ jobs:
   infra:
     name: Infra (compose, nginx e imagens)
     runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 20 || 120 }}
     needs: supply-chain
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
