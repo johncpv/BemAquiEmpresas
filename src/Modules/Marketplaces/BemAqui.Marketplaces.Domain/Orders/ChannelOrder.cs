@@ -1138,6 +1138,9 @@ public static class ChannelOrderPendingKinds
     /// <summary>MKT-00p CA 16: a nota entregue ao canal foi cancelada; a pessoa confere o pedido no canal ("Já fiz"). O ERP não retira nada do canal sozinho.</summary>
     public const string InvoiceCancelled = "InvoiceCancelled";
 
+    /// <summary>MKT-00p3, revisão B4: o pedido tem o XML de fora e uma nota do sistema autorizada; a do sistema precisa ser cancelada no Fiscal ("Marcar como visto").</summary>
+    public const string DuplicateInvoice = "DuplicateInvoice";
+
     /// <summary>MKT-00m1 CA 16: estorno ou contestação no repasse do canal. A venda não é estornada sozinha e o título não muda (MKT-00k2 e MKT-00m2).</summary>
     public const string PayoutRefund = "PayoutRefund";
 
@@ -1145,7 +1148,7 @@ public static class ChannelOrderPendingKinds
     {
         AwaitingLink, Cart, ChannelFulfillment, SoldWithoutStock, SoldBelowMinimum, CancelledInChannel, ExternalKeyTooLong, InputRejected, SalesRejected, SalesDiverged,
         BuyerDataMissing, CartChanged, FeesChangedAfterSettlement, CancelledAfterSettlement, MixedFulfillment, GenericLine, InvoiceBlocked, InvoiceNotSent, InvoiceCancelled,
-        PayoutRefund,
+        PayoutRefund, DuplicateInvoice,
     };
 
     /// <summary>Pendências que seguram o pedido no espelho (a rota as reavalia a cada reconsulta). Carrinho e centro do canal saíram na MKT-00j2.</summary>
@@ -1158,7 +1161,7 @@ public static class ChannelOrderPendingKinds
     /// Pendências que só informam: a saída é "Marcar como visto" (U-10, CA 12). Revisão M3: só o abaixo do mínimo; carrinho mudou e diferença do pedido de venda
     /// continuam à vista até o pedido de venda ser cancelado (o problema é real).
     /// </summary>
-    public static readonly IReadOnlySet<string> Informative = new HashSet<string>(StringComparer.Ordinal) { SoldBelowMinimum, PayoutRefund };
+    public static readonly IReadOnlySet<string> Informative = new HashSet<string>(StringComparer.Ordinal) { SoldBelowMinimum, PayoutRefund, DuplicateInvoice };
 
     /// <summary>Revisão M3: fecham quando o pedido de venda é cancelado (a varredura confere).</summary>
     public static readonly IReadOnlySet<string> ClosedBySalesCancel = new HashSet<string>(StringComparer.Ordinal) { CartChanged, SalesDiverged, CancelledInChannel };
@@ -1191,6 +1194,7 @@ public static class ChannelOrderPendingKinds
         InvoiceNotSent => "nota não entregue ao canal",
         InvoiceCancelled => "nota cancelada depois de entregue",
         PayoutRefund => "estorno no repasse",
+        DuplicateInvoice => "nota do sistema a cancelar",
         _ => "pendência",
     };
 

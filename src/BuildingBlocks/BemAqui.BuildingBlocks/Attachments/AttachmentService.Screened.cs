@@ -18,7 +18,17 @@ public sealed partial class AttachmentService
     /// permissão de gravar do dono, limite de envios, tamanho, tipo (com os <see cref="AttachmentOwnerRules.ExtraTypes"/>) e a varredura.
     /// Antivírus indisponível recusa (falha fechada: o arquivo não pode ser lido sem a varredura). Nada é gravado aqui.
     /// </summary>
-    public async Task<Result<ScreenedFile>> ScreenAsync(string ownerType, string fileName, byte[] content, CancellationToken cancellationToken = default)
+    public Task<Result<ScreenedFile>> ScreenAsync(string ownerType, string fileName, byte[] content, CancellationToken cancellationToken = default) =>
+        ScreenCoreAsync(ownerType, fileName, content, checkedByCaller: false, cancellationToken);
+
+    /// <summary>
+    /// A mesma triagem para um dono só verificado (<see cref="AttachmentOwnerRules.CheckedOnly"/>), cujo acesso quem chama já conferiu pela regra do módulo
+    /// (padrão de <see cref="UploadCheckedAsync"/>; MKT-00p3: o XML da nota emitida por fora). Sem a permissão do dono; o resto vale igual.
+    /// </summary>
+    public Task<Result<ScreenedFile>> ScreenCheckedAsync(string ownerType, string fileName, byte[] content, CancellationToken cancellationToken = default) =>
+        ScreenCoreAsync(ownerType, fileName, content, checkedByCaller: true, cancellationToken);
+
+    private async Task<Result<ScreenedFile>> ScreenCoreAsync(string ownerType, string fileName, byte[] content, bool checkedByCaller, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(content);
         var rules = owners.RulesOf(ownerType);
@@ -27,7 +37,8 @@ public sealed partial class AttachmentService
             return Error.NotFound(Error.Codes.NotFound, "Este tipo de documento não aceita anexos.");
         }
 
-        if (!await AllowedAsync(rules, rules.WriteAction, cancellationToken))
+        // A triagem sem permissão vale só para dono só verificado; o dono comum passa pela permissão dele.
+        if (checkedByCaller ? !rules.CheckedOnly : !await AllowedAsync(rules, rules.WriteAction, cancellationToken))
         {
             return Forbidden();
         }

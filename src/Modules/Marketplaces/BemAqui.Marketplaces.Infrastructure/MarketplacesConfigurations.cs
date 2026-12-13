@@ -357,6 +357,12 @@ internal sealed class ChannelOrderConfiguration : IEntityTypeConfiguration<Chann
         b.Property(e => e.InvoiceAccessKey).HasMaxLength(44);
         b.Property(e => e.InvoiceSendStatus).HasConversion<string>().HasMaxLength(16);
         b.Property(e => e.InvoiceSendError).HasMaxLength(ChannelOrder.InvoiceErrorMax);
+        // MKT-00p3: o XML da nota emitida por fora (anexo, hash, tributos lidos e o motivo da troca). A chave de fora é única entre os pedidos (a mesma nota não
+        // vai a dois pedidos, nem por duas requisições ao mesmo tempo).
+        b.Property(e => e.ExternalInvoiceSha256).HasMaxLength(64);
+        b.Property(e => e.ExternalInvoiceTaxes).HasColumnType("jsonb");
+        b.Property(e => e.ExternalInvoiceReason).HasMaxLength(ChannelOrder.ExternalInvoiceReasonMax);
+        b.HasIndex(e => e.InvoiceAccessKey).IsUnique().HasFilter("external_invoice_at IS NOT NULL").HasDatabaseName(ChannelOrder.ExternalInvoiceKeyIndex);
         // MKT-00p2: a reserva da emissão sem clique (teto do dia por conta) e o último resultado.
         b.Property(e => e.AutoInvoiceAmount).HasPrecision(18, 2);
         b.Property(e => e.AutoInvoiceResult).HasMaxLength(ChannelOrder.AutoInvoiceResultMax);

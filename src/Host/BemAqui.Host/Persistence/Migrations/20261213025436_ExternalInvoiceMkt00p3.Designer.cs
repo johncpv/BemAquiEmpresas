@@ -13,8 +13,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BemAqui.Host.Persistence.Migrations
 {
     [DbContext(typeof(TenantDbContext))]
-    [Migration("20261213022027_PayoutConfirmMkt00m2")]
-    partial class PayoutConfirmMkt00m2
+    [Migration("20261213025436_ExternalInvoiceMkt00p3")]
+    partial class ExternalInvoiceMkt00p3
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -8648,251 +8648,6 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasDatabaseName("ux_billing_slips_account_reference");
 
                     b.ToTable("billing_slips", "finance");
-                });
-
-            modelBuilder.Entity("BemAqui.Finance.Domain.ChannelExpense", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<Guid>("AccountId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("account_id");
-
-                    b.Property<decimal>("Amount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)")
-                        .HasColumnName("amount");
-
-                    b.Property<Guid>("BankAccountId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("bank_account_id");
-
-                    b.Property<Guid?>("CostCenterId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("cost_center_id");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<Guid?>("CreatedBy")
-                        .HasColumnType("uuid")
-                        .HasColumnName("created_by");
-
-                    b.Property<DateOnly>("Date")
-                        .HasColumnType("date")
-                        .HasColumnName("date");
-
-                    b.Property<string>("Description")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)")
-                        .HasColumnName("description");
-
-                    b.Property<string>("Kind")
-                        .IsRequired()
-                        .HasMaxLength(24)
-                        .HasColumnType("character varying(24)")
-                        .HasColumnName("kind");
-
-                    b.Property<string>("ReversalReason")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)")
-                        .HasColumnName("reversal_reason");
-
-                    b.Property<DateTimeOffset?>("ReversedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("reversed_at");
-
-                    b.Property<Guid?>("ReversedBy")
-                        .HasColumnType("uuid")
-                        .HasColumnName("reversed_by");
-
-                    b.Property<Guid>("SourceId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("source_id");
-
-                    b.Property<string>("SourceNumber")
-                        .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)")
-                        .HasColumnName("source_number");
-
-                    b.HasKey("Id")
-                        .HasName("pk_channel_expenses");
-
-                    b.HasIndex("AccountId")
-                        .HasDatabaseName("ix_channel_expenses_account_id");
-
-                    b.HasIndex("BankAccountId")
-                        .HasDatabaseName("ix_channel_expenses_bank_account_id");
-
-                    b.HasIndex("CostCenterId")
-                        .HasDatabaseName("ix_channel_expenses_cost_center_id");
-
-                    b.HasIndex("Date", "AccountId")
-                        .HasDatabaseName("ix_channel_expenses_date_account_id");
-
-                    b.HasIndex("SourceId", "Kind")
-                        .IsUnique()
-                        .HasDatabaseName("ux_channel_expenses_source_kind")
-                        .HasFilter("reversed_at IS NULL");
-
-                    b.ToTable("channel_expenses", "finance");
-                });
-
-            modelBuilder.Entity("BemAqui.Finance.Domain.ChannelSettlement", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<Guid>("BankAccountId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("bank_account_id");
-
-                    b.Property<decimal>("Cash")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)")
-                        .HasColumnName("cash");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<Guid?>("CreatedBy")
-                        .HasColumnType("uuid")
-                        .HasColumnName("created_by");
-
-                    b.Property<DateOnly>("Date")
-                        .HasColumnType("date")
-                        .HasColumnName("date");
-
-                    b.Property<decimal>("Expenses")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)")
-                        .HasColumnName("expenses");
-
-                    b.Property<Guid>("ReconciliationId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("reconciliation_id");
-
-                    b.Property<bool>("SelfConfirmed")
-                        .HasColumnType("boolean")
-                        .HasColumnName("self_confirmed");
-
-                    b.Property<Guid>("SourceId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("source_id");
-
-                    b.Property<string>("SourceNumber")
-                        .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)")
-                        .HasColumnName("source_number");
-
-                    b.Property<Guid>("StatementLineId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("statement_line_id");
-
-                    b.Property<string>("UndoReason")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)")
-                        .HasColumnName("undo_reason");
-
-                    b.Property<DateTimeOffset?>("UndoneAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("undone_at");
-
-                    b.Property<Guid?>("UndoneBy")
-                        .HasColumnType("uuid")
-                        .HasColumnName("undone_by");
-
-                    b.Property<uint>("Version")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id")
-                        .HasName("pk_channel_settlements");
-
-                    b.HasIndex("BankAccountId")
-                        .HasDatabaseName("ix_channel_settlements_bank_account_id");
-
-                    b.HasIndex("SourceId")
-                        .IsUnique()
-                        .HasDatabaseName("ux_channel_settlements_source")
-                        .HasFilter("undone_at IS NULL");
-
-                    b.HasIndex("StatementLineId")
-                        .HasDatabaseName("ix_channel_settlements_statement_line_id");
-
-                    b.ToTable("channel_settlements", "finance");
-                });
-
-            modelBuilder.Entity("BemAqui.Finance.Domain.ChannelSettlementItem", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<decimal>("Cash")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)")
-                        .HasColumnName("cash");
-
-                    b.Property<Guid>("ChannelSettlementId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("channel_settlement_id");
-
-                    b.Property<decimal>("ExpectedFee")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)")
-                        .HasColumnName("expected_fee");
-
-                    b.Property<bool>("LinkedOnly")
-                        .HasColumnType("boolean")
-                        .HasColumnName("linked_only");
-
-                    b.Property<decimal>("PreviousAmount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)")
-                        .HasColumnName("previous_amount");
-
-                    b.Property<decimal?>("PreviousExpectedFee")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)")
-                        .HasColumnName("previous_expected_fee");
-
-                    b.Property<decimal?>("PreviousNet")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)")
-                        .HasColumnName("previous_net");
-
-                    b.Property<Guid>("ReceivableId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("receivable_id");
-
-                    b.Property<Guid?>("SettlementId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("settlement_id");
-
-                    b.HasKey("Id")
-                        .HasName("pk_channel_settlement_items");
-
-                    b.HasIndex("ChannelSettlementId")
-                        .HasDatabaseName("ix_channel_settlement_items_channel_settlement_id");
-
-                    b.HasIndex("ReceivableId")
-                        .HasDatabaseName("ix_channel_settlement_items_receivable_id");
-
-                    b.ToTable("channel_settlement_items", "finance");
                 });
 
             modelBuilder.Entity("BemAqui.Finance.Domain.CollectionNotice", b =>
@@ -21371,6 +21126,68 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("AutoInvoice")
+                        .HasColumnType("boolean")
+                        .HasColumnName("auto_invoice");
+
+                    b.Property<DateTimeOffset?>("AutoInvoiceAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("auto_invoice_at");
+
+                    b.Property<Guid?>("AutoInvoiceBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("auto_invoice_by");
+
+                    b.Property<decimal>("AutoInvoiceDailyAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("auto_invoice_daily_amount");
+
+                    b.Property<int>("AutoInvoiceDailyCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("auto_invoice_daily_count");
+
+                    b.Property<string>("AutoInvoiceEndReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("auto_invoice_end_reason");
+
+                    b.Property<DateTimeOffset?>("AutoInvoiceEndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("auto_invoice_ended_at");
+
+                    b.Property<Guid?>("AutoInvoiceEndedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("auto_invoice_ended_by");
+
+                    b.Property<int>("AutoInvoiceFailureLimit")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(3)
+                        .HasColumnName("auto_invoice_failure_limit");
+
+                    b.Property<int>("AutoInvoiceFailures")
+                        .HasColumnType("integer")
+                        .HasColumnName("auto_invoice_failures");
+
+                    b.Property<string>("AutoInvoicePauseReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("auto_invoice_pause_reason");
+
+                    b.Property<DateTimeOffset?>("AutoInvoicePausedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("auto_invoice_paused_at");
+
+                    b.Property<Guid?>("AutoInvoicePausedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("auto_invoice_paused_by");
+
+                    b.Property<string>("AutoInvoiceTerms")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("auto_invoice_terms");
+
                     b.Property<string>("Channel")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -21753,6 +21570,24 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("account_id");
 
+                    b.Property<decimal?>("AutoInvoiceAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("auto_invoice_amount");
+
+                    b.Property<DateTimeOffset?>("AutoInvoiceCheckedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("auto_invoice_checked_at");
+
+                    b.Property<DateTimeOffset?>("AutoInvoiceClaimedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("auto_invoice_claimed_at");
+
+                    b.Property<string>("AutoInvoiceResult")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("auto_invoice_result");
+
                     b.Property<string>("BuyerAddressCity")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
@@ -21869,6 +21704,32 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
                         .HasColumnName("external_id");
+
+                    b.Property<DateTimeOffset?>("ExternalInvoiceAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("external_invoice_at");
+
+                    b.Property<Guid?>("ExternalInvoiceAttachmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("external_invoice_attachment_id");
+
+                    b.Property<Guid?>("ExternalInvoiceBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("external_invoice_by");
+
+                    b.Property<string>("ExternalInvoiceReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("external_invoice_reason");
+
+                    b.Property<string>("ExternalInvoiceSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("external_invoice_sha256");
+
+                    b.Property<string>("ExternalInvoiceTaxes")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("external_invoice_taxes");
 
                     b.Property<decimal?>("FeesExpected")
                         .HasPrecision(18, 2)
@@ -22055,6 +21916,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasDatabaseName("ix_channel_orders_buyer_party")
                         .HasFilter("buyer_party_id IS NOT NULL");
 
+                    b.HasIndex("InvoiceAccessKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_channel_orders_external_invoice_key")
+                        .HasFilter("external_invoice_at IS NOT NULL");
+
                     b.HasIndex("SaleId")
                         .HasDatabaseName("ix_channel_orders_sale")
                         .HasFilter("sale_id IS NOT NULL");
@@ -22062,6 +21928,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.HasIndex("SalesOrderId")
                         .HasDatabaseName("ix_channel_orders_sales_order")
                         .HasFilter("sales_order_id IS NOT NULL");
+
+                    b.HasIndex("AccountId", "AutoInvoiceClaimedAt")
+                        .HasDatabaseName("ix_channel_orders_auto_invoice_claimed")
+                        .HasFilter("auto_invoice_claimed_at IS NOT NULL");
 
                     b.HasIndex("AccountId", "ExternalId")
                         .IsUnique()
@@ -22323,6 +22193,14 @@ namespace BemAqui.Host.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("AutoInvoicePausedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("auto_invoice_paused_at");
+
+                    b.Property<Guid?>("AutoInvoicePausedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("auto_invoice_paused_by");
 
                     b.Property<int>("BuyerDataRetentionDays")
                         .ValueGeneratedOnAdd()
@@ -23025,16 +22903,6 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("attachment_purged_at");
 
-                    b.Property<string>("ConfirmDecisions")
-                        .HasMaxLength(8000)
-                        .HasColumnType("character varying(8000)")
-                        .HasColumnName("confirm_decisions");
-
-                    b.Property<string>("ConfirmJustification")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)")
-                        .HasColumnName("confirm_justification");
-
                     b.Property<DateTimeOffset?>("ConfirmedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("confirmed_at");
@@ -23090,10 +22958,6 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("date")
                         .HasColumnName("period_to");
 
-                    b.Property<bool>("SelfConfirmed")
-                        .HasColumnType("boolean")
-                        .HasColumnName("self_confirmed");
-
                     b.Property<string>("Source")
                         .IsRequired()
                         .HasMaxLength(8)
@@ -23104,10 +22968,6 @@ namespace BemAqui.Host.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("uuid[]")
                         .HasColumnName("stale_attachment_ids");
-
-                    b.Property<Guid?>("StatementLineId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("statement_line_id");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -23134,19 +22994,6 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("total_out");
-
-                    b.Property<string>("UndoReason")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)")
-                        .HasColumnName("undo_reason");
-
-                    b.Property<DateTimeOffset?>("UndoneAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("undone_at");
-
-                    b.Property<Guid?>("UndoneBy")
-                        .HasColumnType("uuid")
-                        .HasColumnName("undone_by");
 
                     b.Property<Guid?>("UploadedBy")
                         .HasColumnType("uuid")
@@ -31636,56 +31483,6 @@ namespace BemAqui.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_billing_slips_receivables_receivable_id");
-                });
-
-            modelBuilder.Entity("BemAqui.Finance.Domain.ChannelExpense", b =>
-                {
-                    b.HasOne("BemAqui.Finance.Domain.Account", null)
-                        .WithMany()
-                        .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_channel_expenses_chart_of_accounts_account_id");
-
-                    b.HasOne("BemAqui.Finance.Domain.BankAccount", null)
-                        .WithMany()
-                        .HasForeignKey("BankAccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_channel_expenses_bank_accounts_bank_account_id");
-
-                    b.HasOne("BemAqui.Finance.Domain.CostCenter", null)
-                        .WithMany()
-                        .HasForeignKey("CostCenterId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("fk_channel_expenses_cost_centers_cost_center_id");
-                });
-
-            modelBuilder.Entity("BemAqui.Finance.Domain.ChannelSettlement", b =>
-                {
-                    b.HasOne("BemAqui.Finance.Domain.BankAccount", null)
-                        .WithMany()
-                        .HasForeignKey("BankAccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_channel_settlements_bank_accounts_bank_account_id");
-                });
-
-            modelBuilder.Entity("BemAqui.Finance.Domain.ChannelSettlementItem", b =>
-                {
-                    b.HasOne("BemAqui.Finance.Domain.ChannelSettlement", null)
-                        .WithMany()
-                        .HasForeignKey("ChannelSettlementId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_channel_settlement_items_channel_settlements_channel_settle");
-
-                    b.HasOne("BemAqui.Finance.Domain.Receivable", null)
-                        .WithMany()
-                        .HasForeignKey("ReceivableId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_channel_settlement_items_receivables_receivable_id");
                 });
 
             modelBuilder.Entity("BemAqui.Finance.Domain.CollectionNotice", b =>
