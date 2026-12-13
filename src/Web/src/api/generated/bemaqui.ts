@@ -214,6 +214,9 @@ import type {
   ChannelAccountStockOriginRequest,
   ChannelAccountSummary,
   ChannelAccountVersionRequest,
+  ChannelAutoInvoiceGeneralView,
+  ChannelAutoInvoiceRequest,
+  ChannelAutoInvoiceView,
   ChannelBuyerCompleteRequest,
   ChannelBuyerFullView,
   ChannelDeliveryRequest,
@@ -155579,6 +155582,551 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getSaveChannelInvoiceParametersMutationOptions(options), queryClient);
+    }
+
+export const getGetChannelAutoInvoiceUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/auto-invoice`
+}
+
+export const getChannelAutoInvoice = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ChannelAutoInvoiceView> => {
+
+  return apiFetch<ChannelAutoInvoiceView>(getGetChannelAutoInvoiceUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetChannelAutoInvoiceQueryKey = (id: string,) => {
+    return [
+    `/api/v1/marketplaces/accounts/${id}/auto-invoice`
+    ] as const;
+    }
+
+
+export const getGetChannelAutoInvoiceQueryOptions = <TData = Awaited<ReturnType<typeof getChannelAutoInvoice>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelAutoInvoice>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetChannelAutoInvoiceQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getChannelAutoInvoice>>> = ({ signal }) => getChannelAutoInvoice(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getChannelAutoInvoice>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetChannelAutoInvoiceQueryResult = NonNullable<Awaited<ReturnType<typeof getChannelAutoInvoice>>>
+export type GetChannelAutoInvoiceQueryError = unknown
+
+
+export function useGetChannelAutoInvoice<TData = Awaited<ReturnType<typeof getChannelAutoInvoice>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelAutoInvoice>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelAutoInvoice>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelAutoInvoice>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelAutoInvoice<TData = Awaited<ReturnType<typeof getChannelAutoInvoice>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelAutoInvoice>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelAutoInvoice>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelAutoInvoice>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelAutoInvoice<TData = Awaited<ReturnType<typeof getChannelAutoInvoice>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelAutoInvoice>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetChannelAutoInvoice<TData = Awaited<ReturnType<typeof getChannelAutoInvoice>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelAutoInvoice>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetChannelAutoInvoiceQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAuthorizeChannelAutoInvoiceUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/auto-invoice`
+}
+
+export const authorizeChannelAutoInvoice = async (id: string,
+    channelAutoInvoiceRequest: ChannelAutoInvoiceRequest, options?: Parameters<typeof apiFetch>[1]): Promise<ChannelAutoInvoiceView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ChannelAutoInvoiceView>(getAuthorizeChannelAutoInvoiceUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(channelAutoInvoiceRequest)
+  }
+);}
+
+
+
+
+
+export const getAuthorizeChannelAutoInvoiceMutationKey = () => ['authorizeChannelAutoInvoice'] as const;
+
+export const getAuthorizeChannelAutoInvoiceMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof authorizeChannelAutoInvoice>>, TError,AuthorizeChannelAutoInvoiceMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof authorizeChannelAutoInvoice>>, TError,AuthorizeChannelAutoInvoiceMutationVariables, TContext> => {
+
+const mutationKey = getAuthorizeChannelAutoInvoiceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof authorizeChannelAutoInvoice>>, AuthorizeChannelAutoInvoiceMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  authorizeChannelAutoInvoice(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AuthorizeChannelAutoInvoiceMutationResult = NonNullable<Awaited<ReturnType<typeof authorizeChannelAutoInvoice>>>
+    export type AuthorizeChannelAutoInvoiceMutationBody = ChannelAutoInvoiceRequest
+    export type AuthorizeChannelAutoInvoiceMutationError = unknown
+    export type AuthorizeChannelAutoInvoiceMutationVariables = {id: string;data: ChannelAutoInvoiceRequest}
+
+    export const useAuthorizeChannelAutoInvoice = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof authorizeChannelAutoInvoice>>, TError,AuthorizeChannelAutoInvoiceMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof authorizeChannelAutoInvoice>>,
+        TError,
+        AuthorizeChannelAutoInvoiceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAuthorizeChannelAutoInvoiceMutationOptions(options), queryClient);
+    }
+
+export const getPauseChannelAutoInvoiceUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/auto-invoice/pause`
+}
+
+export const pauseChannelAutoInvoice = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ChannelAutoInvoiceView> => {
+
+  return apiFetch<ChannelAutoInvoiceView>(getPauseChannelAutoInvoiceUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getPauseChannelAutoInvoiceMutationKey = () => ['pauseChannelAutoInvoice'] as const;
+
+export const getPauseChannelAutoInvoiceMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pauseChannelAutoInvoice>>, TError,PauseChannelAutoInvoiceMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof pauseChannelAutoInvoice>>, TError,PauseChannelAutoInvoiceMutationVariables, TContext> => {
+
+const mutationKey = getPauseChannelAutoInvoiceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof pauseChannelAutoInvoice>>, PauseChannelAutoInvoiceMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  pauseChannelAutoInvoice(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PauseChannelAutoInvoiceMutationResult = NonNullable<Awaited<ReturnType<typeof pauseChannelAutoInvoice>>>
+
+    export type PauseChannelAutoInvoiceMutationError = unknown
+    export type PauseChannelAutoInvoiceMutationVariables = {id: string}
+
+    export const usePauseChannelAutoInvoice = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pauseChannelAutoInvoice>>, TError,PauseChannelAutoInvoiceMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof pauseChannelAutoInvoice>>,
+        TError,
+        PauseChannelAutoInvoiceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPauseChannelAutoInvoiceMutationOptions(options), queryClient);
+    }
+
+export const getRevokeChannelAutoInvoiceUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/auto-invoice/revoke`
+}
+
+export const revokeChannelAutoInvoice = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ChannelAutoInvoiceView> => {
+
+  return apiFetch<ChannelAutoInvoiceView>(getRevokeChannelAutoInvoiceUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRevokeChannelAutoInvoiceMutationKey = () => ['revokeChannelAutoInvoice'] as const;
+
+export const getRevokeChannelAutoInvoiceMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeChannelAutoInvoice>>, TError,RevokeChannelAutoInvoiceMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof revokeChannelAutoInvoice>>, TError,RevokeChannelAutoInvoiceMutationVariables, TContext> => {
+
+const mutationKey = getRevokeChannelAutoInvoiceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof revokeChannelAutoInvoice>>, RevokeChannelAutoInvoiceMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  revokeChannelAutoInvoice(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RevokeChannelAutoInvoiceMutationResult = NonNullable<Awaited<ReturnType<typeof revokeChannelAutoInvoice>>>
+
+    export type RevokeChannelAutoInvoiceMutationError = unknown
+    export type RevokeChannelAutoInvoiceMutationVariables = {id: string}
+
+    export const useRevokeChannelAutoInvoice = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeChannelAutoInvoice>>, TError,RevokeChannelAutoInvoiceMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof revokeChannelAutoInvoice>>,
+        TError,
+        RevokeChannelAutoInvoiceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRevokeChannelAutoInvoiceMutationOptions(options), queryClient);
+    }
+
+export const getGetChannelAutoInvoiceGeneralUrl = () => {
+
+
+
+
+  return `/api/v1/marketplaces/auto-invoice`
+}
+
+export const getChannelAutoInvoiceGeneral = async ( options?: Parameters<typeof apiFetch>[1]): Promise<ChannelAutoInvoiceGeneralView> => {
+
+  return apiFetch<ChannelAutoInvoiceGeneralView>(getGetChannelAutoInvoiceGeneralUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetChannelAutoInvoiceGeneralQueryKey = () => {
+    return [
+    `/api/v1/marketplaces/auto-invoice`
+    ] as const;
+    }
+
+
+export const getGetChannelAutoInvoiceGeneralQueryOptions = <TData = Awaited<ReturnType<typeof getChannelAutoInvoiceGeneral>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelAutoInvoiceGeneral>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetChannelAutoInvoiceGeneralQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getChannelAutoInvoiceGeneral>>> = ({ signal }) => getChannelAutoInvoiceGeneral({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getChannelAutoInvoiceGeneral>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetChannelAutoInvoiceGeneralQueryResult = NonNullable<Awaited<ReturnType<typeof getChannelAutoInvoiceGeneral>>>
+export type GetChannelAutoInvoiceGeneralQueryError = unknown
+
+
+export function useGetChannelAutoInvoiceGeneral<TData = Awaited<ReturnType<typeof getChannelAutoInvoiceGeneral>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelAutoInvoiceGeneral>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelAutoInvoiceGeneral>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelAutoInvoiceGeneral>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelAutoInvoiceGeneral<TData = Awaited<ReturnType<typeof getChannelAutoInvoiceGeneral>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelAutoInvoiceGeneral>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelAutoInvoiceGeneral>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelAutoInvoiceGeneral>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelAutoInvoiceGeneral<TData = Awaited<ReturnType<typeof getChannelAutoInvoiceGeneral>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelAutoInvoiceGeneral>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetChannelAutoInvoiceGeneral<TData = Awaited<ReturnType<typeof getChannelAutoInvoiceGeneral>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelAutoInvoiceGeneral>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetChannelAutoInvoiceGeneralQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPauseAllChannelAutoInvoiceUrl = () => {
+
+
+
+
+  return `/api/v1/marketplaces/auto-invoice/pause`
+}
+
+export const pauseAllChannelAutoInvoice = async ( options?: Parameters<typeof apiFetch>[1]): Promise<ChannelAutoInvoiceGeneralView> => {
+
+  return apiFetch<ChannelAutoInvoiceGeneralView>(getPauseAllChannelAutoInvoiceUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getPauseAllChannelAutoInvoiceMutationKey = () => ['pauseAllChannelAutoInvoice'] as const;
+
+export const getPauseAllChannelAutoInvoiceMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pauseAllChannelAutoInvoice>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof pauseAllChannelAutoInvoice>>, TError,void, TContext> => {
+
+const mutationKey = getPauseAllChannelAutoInvoiceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof pauseAllChannelAutoInvoice>>, void> = () => {
+
+
+          return  pauseAllChannelAutoInvoice(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PauseAllChannelAutoInvoiceMutationResult = NonNullable<Awaited<ReturnType<typeof pauseAllChannelAutoInvoice>>>
+
+    export type PauseAllChannelAutoInvoiceMutationError = unknown
+
+
+    export const usePauseAllChannelAutoInvoice = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pauseAllChannelAutoInvoice>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof pauseAllChannelAutoInvoice>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getPauseAllChannelAutoInvoiceMutationOptions(options), queryClient);
+    }
+
+export const getResumeAllChannelAutoInvoiceUrl = () => {
+
+
+
+
+  return `/api/v1/marketplaces/auto-invoice/resume`
+}
+
+export const resumeAllChannelAutoInvoice = async ( options?: Parameters<typeof apiFetch>[1]): Promise<ChannelAutoInvoiceGeneralView> => {
+
+  return apiFetch<ChannelAutoInvoiceGeneralView>(getResumeAllChannelAutoInvoiceUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getResumeAllChannelAutoInvoiceMutationKey = () => ['resumeAllChannelAutoInvoice'] as const;
+
+export const getResumeAllChannelAutoInvoiceMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resumeAllChannelAutoInvoice>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resumeAllChannelAutoInvoice>>, TError,void, TContext> => {
+
+const mutationKey = getResumeAllChannelAutoInvoiceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resumeAllChannelAutoInvoice>>, void> = () => {
+
+
+          return  resumeAllChannelAutoInvoice(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResumeAllChannelAutoInvoiceMutationResult = NonNullable<Awaited<ReturnType<typeof resumeAllChannelAutoInvoice>>>
+
+    export type ResumeAllChannelAutoInvoiceMutationError = unknown
+
+
+    export const useResumeAllChannelAutoInvoice = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resumeAllChannelAutoInvoice>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof resumeAllChannelAutoInvoice>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getResumeAllChannelAutoInvoiceMutationOptions(options), queryClient);
     }
 
 export const getGetChannelStockPreviewUrl = (id: string,

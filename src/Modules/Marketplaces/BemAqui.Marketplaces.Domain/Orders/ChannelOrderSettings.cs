@@ -8,7 +8,7 @@ namespace BemAqui.Marketplaces.Domain;
 /// O aviso de prazo diz quantas horas antes do "Despachar até" o pedido "Aguardando vínculo" vira alerta crítico. Auditado com antes e depois.
 /// </summary>
 [DocumentName("Parâmetros dos pedidos dos canais")]
-public sealed class ChannelOrderSettings : Entity, IAuditable, IConcurrencyVersioned
+public sealed partial class ChannelOrderSettings : Entity, IAuditable, IConcurrencyVersioned
 {
     public const string SingletonKey = "default";
     public const int DefaultDeadlineWarningHours = 24;
