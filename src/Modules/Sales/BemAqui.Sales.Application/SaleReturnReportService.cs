@@ -26,6 +26,7 @@ public sealed class SaleReturnReportService(ISalesDb db, IPosRegisters registers
         RefundKind.StoreCredit => "Vale-troca",
         RefundKind.Cash => "Dinheiro",
         RefundKind.CardReversal => "Estorno no cartão",
+        RefundKind.External => "Reembolso de fora",
         _ => kind.ToString(),
     };
 
@@ -38,7 +39,7 @@ public sealed class SaleReturnReportService(ISalesDb db, IPosRegisters registers
         }
 
         var query = db.SaleReturns.AsNoTracking()
-            .Where(r => r.Status == SaleReturnStatus.Completed && r.BusinessDate >= filter.From && r.BusinessDate <= filter.To);
+            .Where(r => r.Status == SaleReturnStatus.Completed && r.Origin == SaleReturnOrigin.Register && r.BusinessDate >= filter.From && r.BusinessDate <= filter.To);
         if (filter.StoreId is { } store)
         {
             query = query.Where(r => r.StoreId == store);
@@ -58,7 +59,7 @@ public sealed class SaleReturnReportService(ISalesDb db, IPosRegisters registers
         }
 
         var rows = page.Select(p => new SaleReturnReportRow(
-            p.Return.Id, p.Return.Number, p.Return.CompletedAt!.Value, p.Return.StoreId, stores.GetValueOrDefault(p.Return.StoreId, "Loja removida"), p.Return.OperatorId,
+            p.Return.Id, p.Return.Number, p.Return.CompletedAt!.Value, p.Return.StoreId ?? Guid.Empty, stores.GetValueOrDefault(p.Return.StoreId ?? Guid.Empty, "Loja removida"), p.Return.OperatorId,
             names[p.Return.OperatorId], p.SaleNumber, p.Return.RefundKind, RefundLabel(p.Return.RefundKind),
             string.Join("; ", lines.Where(l => l.ReturnId == p.Return.Id).Select(l => l.Reason).Distinct()), p.Return.Total, p.Return.IsExchange)).ToList();
         var byReason = lines.GroupBy(l => l.Reason.Trim().ToLowerInvariant())

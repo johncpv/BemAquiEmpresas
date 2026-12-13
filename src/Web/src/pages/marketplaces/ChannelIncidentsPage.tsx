@@ -218,6 +218,9 @@ export function IncidentActions({ row, onDone }: { row: ChannelIncidentRow; onDo
             return row.source === 'task'
               ? <button key={action} type="button" className={cls} disabled={busy} onClick={() => void run(async () => { await markChannelPendingDone(row.id); return undefined }, 'Anotado: aguardando o canal confirmar')}>{label}</button>
               : <button key={action} type="button" className={cls} disabled={busy} onClick={() => void run(complete, 'Anotado: quem e quando ficam gravados')}>{label}</button>
+          case 'register_return':
+            // MKT-00k2: leva à devolução de venda do pedido, com as linhas marcadas; a tarefa fecha sozinha quando a devolução é concluída.
+            return row.salesOrderId ? <Link key={action} to={'/app/loja/pedidos/$id/devolucao' as never} params={{ id: row.salesOrderId } as never} search={{ ocorrencia: row.id } as never} className={cls}>{label}</Link> : null
           case 'mark_received':
             return canEdit ? <button key={action} type="button" className={cls} disabled={busy} onClick={() => void run(complete, 'Devolução marcada como recebida')}>{label}</button> : null
           case 'mark_resolved':

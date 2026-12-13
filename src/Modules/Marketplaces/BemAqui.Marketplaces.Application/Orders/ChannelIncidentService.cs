@@ -12,7 +12,7 @@ namespace BemAqui.Marketplaces.Application.Orders;
 /// <summary>
 /// Uma linha das Ocorrências (MKT-00k1 CA 22): ocorrência do canal (<c>Source = incident</c>) ou tarefa do pedido (<c>Source = task</c>: "Cancelar ou devolver a
 /// nota", "Cancelamento parcial no canal" e "Cancelar no canal"). Tipo, situação, prazo, valor e a saída. Nada do comprador. <c>Actions</c>: <c>cancel_invoice</c>,
-/// <c>return_invoice</c>, <c>respond_in_channel</c>, <c>cancel_in_channel</c>, <c>done</c>, <c>mark_received</c>, <c>mark_resolved</c>, <c>view_order</c>.
+/// <c>return_invoice</c>, <c>respond_in_channel</c>, <c>cancel_in_channel</c>, <c>done</c>, <c>register_return</c> (MKT-00k2), <c>mark_received</c>, <c>mark_resolved</c>, <c>view_order</c>.
 /// <c>Restricted</c>: a tarefa da nota vista por quem não tem <c>fiscal.approve</c> (só o aviso, sem prazo, nota nem ações).
 /// </summary>
 public sealed record ChannelIncidentRow(
@@ -46,7 +46,8 @@ public sealed class ChannelIncidentService(
 {
     public const string RestrictedNotice = "Há uma nota a cancelar ou devolver: avise quem cuida do fiscal";
     public const string MoneyNotice = "O efeito no dinheiro aparece no próximo repasse";
-    public const string ReturnStockNotice = "A entrada no estoque é feita pelo ajuste de estoque, por enquanto";
+    /// <summary>MKT-00k2: a mercadoria devolvida entra pela devolução de venda do pedido ("Registrar a devolução"), com a confirmação de estoque.</summary>
+    public const string ReturnStockNotice = "A entrada no estoque é feita em \"Registrar a devolução\", com a sua confirmação";
     public const string ConfirmNotice = "Confirmado o cancelamento, a venda é estornada e a mercadoria volta ao estoque pelo estorno";
     public const string Source = "incident";
     public const string TaskSource = "task";
@@ -410,6 +411,13 @@ public sealed class ChannelIncidentService(
         string? notice = incident.Amount is > 0 ? MoneyNotice : null;
         if (incident.TaskKind == ChannelIncidentTask.ReceiveReturn && incident.TaskDoneAt is null)
         {
+            // MKT-00k2 CA 14: a ação principal leva à devolução de venda do pedido (a tarefa fecha sozinha quando ela é concluída); "Marcar como recebida" fica
+            // para o caso sem mercadoria a dar entrada. No pedido com "Confirmar cancelamento", a mercadoria volta pelo estorno.
+            if (!stockByReversal && order.SalesOrderId is not null)
+            {
+                actions.Add("register_return");
+            }
+
             actions.Add("mark_received");
             notice = (stockByReversal ? ConfirmNotice : ReturnStockNotice) + (incident.Amount is > 0 ? ". " + MoneyNotice : string.Empty);
         }

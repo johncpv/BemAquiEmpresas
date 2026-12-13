@@ -72,6 +72,8 @@ public partial class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IC
         ["resultado_do_canal_fora_do_dre_e_do_painel"] = (s, factory, retail) => s.ChannelResultAbsentAsync(factory, retail),
         // MKT-00k1 CA 1: sem o módulo, o cancelamento de hoje segue igual; nada do cancelamento vindo do canal acontece.
         ["cancelamento_de_hoje"] = (s, factory, retail) => s.ChannelCancellationAsTodayAsync(factory, retail),
+        // MKT-00k2 CA 1: sem o módulo, a devolução do caixa segue igual; nada fecha tarefa e nenhuma devolução fora do caixa existe.
+        ["devolucao_do_caixa"] = (s, factory, retail) => s.CashReturnAsTodayAsync(factory, retail),
         // MKT-00o CA 1: sem o módulo, nenhum terceiro que não veio de canal é mascarado (detalhe, lista, busca, exportação e opções do pedido).
         ["terceiro_comum_sem_mascara"] = (s, factory, retail) => s.CommonPartyUnmaskedAsync(factory, retail),
         // MKT-00p CA 1: sem o módulo, nenhum intermediador nem bloqueio vem do canal, e a nota autorizada não vai a pedido do canal nem à fila.

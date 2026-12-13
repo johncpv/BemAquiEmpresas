@@ -30249,9 +30249,14 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("date")
                         .HasColumnName("deadline");
 
-                    b.Property<Guid>("DeviceId")
+                    b.Property<Guid?>("DeviceId")
                         .HasColumnType("uuid")
                         .HasColumnName("device_id");
+
+                    b.Property<string>("EffectSummary")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("effect_summary");
 
                     b.Property<Guid?>("ExchangeSaleId")
                         .HasColumnType("uuid")
@@ -30280,13 +30285,19 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("operator_id");
 
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("origin");
+
                     b.Property<string>("RefundKind")
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("refund_kind");
 
-                    b.Property<Guid>("RegisterId")
+                    b.Property<Guid?>("RegisterId")
                         .HasColumnType("uuid")
                         .HasColumnName("register_id");
 
@@ -30298,17 +30309,25 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("sale_id");
 
+                    b.Property<Guid?>("SalesOrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sales_order_id");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("status");
 
+                    b.Property<Guid?>("StockLocationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("stock_location_id");
+
                     b.Property<Guid?>("StoreCreditId")
                         .HasColumnType("uuid")
                         .HasColumnName("store_credit_id");
 
-                    b.Property<Guid>("StoreId")
+                    b.Property<Guid?>("StoreId")
                         .HasColumnType("uuid")
                         .HasColumnName("store_id");
 
@@ -30341,15 +30360,24 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.HasIndex("SaleId")
                         .HasDatabaseName("ix_sale_returns_sale_id");
 
+                    b.HasIndex("SalesOrderId")
+                        .HasDatabaseName("ix_sale_returns_sales_order_id")
+                        .HasFilter("sales_order_id IS NOT NULL");
+
                     b.HasIndex("BusinessDate", "StoreId")
                         .HasDatabaseName("ix_sale_returns_business_date_store_id")
                         .HasFilter("status = 'Completed'");
+
+                    b.HasIndex(new[] { "SaleId" }, "ux_sale_returns_open_order_return")
+                        .IsUnique()
+                        .HasDatabaseName("ux_sale_returns_open_order_return")
+                        .HasFilter("status = 'Requested' AND origin = 'Order'");
 
                     b.ToTable("sale_returns", "sales", t =>
                         {
                             t.HasCheckConstraint("ck_sale_returns_card", "refund_kind <> 'CardReversal' OR (card_payment_id IS NOT NULL AND card_nsu IS NOT NULL)");
 
-                            t.HasCheckConstraint("ck_sale_returns_total", "total > 0");
+                            t.HasCheckConstraint("ck_sale_returns_total", "total > 0 OR (origin = 'Order' AND total >= 0)");
                         });
                 });
 
@@ -30363,6 +30391,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("amount");
+
+                    b.Property<string>("ComponentOutcomes")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("component_outcomes");
 
                     b.Property<string>("Description")
                         .IsRequired()
@@ -30384,6 +30416,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("loss_movement_id");
 
+                    b.Property<string>("LossReason")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("loss_reason");
+
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uuid")
                         .HasColumnName("product_id");
@@ -30398,6 +30435,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasMaxLength(140)
                         .HasColumnType("character varying(140)")
                         .HasColumnName("reason");
+
+                    b.Property<decimal?>("RestockedCost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("restocked_cost");
 
                     b.Property<Guid>("ReturnId")
                         .HasColumnType("uuid")

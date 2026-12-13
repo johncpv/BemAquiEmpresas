@@ -19,6 +19,7 @@ import { PageHeading } from '@/shell/PageHeading'
 import { CancelOrderDialog, ChargeDialog, ConfirmOrderDialog, DeliverDialog, PaymentDialog, PickDialog, PickingList, RefundDialog, ReopenDialog, SaleLink, ShipDialog } from './OrderDialogs'
 import { cancelsWithRefund, externalBadge, externalPriceNotes, externalPrimary, fulfillmentAction, ORDER_DICAS, ORIGIN_LABEL, orderShortages, PROBLEMS, SHIPPING_METHOD, shipByState, statusChip, timelineLabel } from './orders'
 import { OrderInvoiceTab } from './OrderInvoiceTab'
+import { OrderReturnsTab } from './OrderReturnsTab'
 import { SalesOrderTermsTab } from '@/components/terms/DocumentTermsTabs'
 import { ChannelOrderSummary } from '@/pages/marketplaces/ChannelOrderSummary'
 import { ChannelOrderIncidents } from '@/pages/marketplaces/lazy'
@@ -307,6 +308,8 @@ export function OrderPage() {
         {(o.status === 'Invoiced' && canEdit) || (o.status === 'Picked' && canEdit && o.invoice?.canShipWithoutInvoice) ? <button type="button" onClick={() => setDialog('counter')} className="min-h-11 rounded-md border border-border px-3 text-sm font-semibold">{o.status === 'Picked' ? 'Entregar sem nota' : 'Entregar no balcão'}</button> : null}
         {o.status === 'Picked' && primary?.dialog === 'invoice' && canEdit && o.invoice?.canShipWithoutInvoice ? <button type="button" onClick={() => setDialog('ship')} className="min-h-11 rounded-md border border-border px-3 text-sm font-semibold">Enviar sem nota</button> : null}
         {o.status === 'Open' && canApprove && !external && primary?.dialog !== 'pay' ? <button type="button" onClick={() => setDialog('pay')} className="min-h-11 rounded-md border border-border px-3 text-sm font-semibold">Registrar pagamento</button> : null}
+        {/* MKT-00k2: devolução de venda do pedido pago fora e enviado (sem caixa e sem dinheiro); o não enviado se cancela (revisão A1). */}
+        {external && o.saleId && canApprove && (o.status === 'Shipped' || o.status === 'Delivered' || (o.delivery?.withoutStockMovement && o.status !== 'Cancelled')) ? <Link to={'/app/loja/pedidos/$id/devolucao' as never} params={{ id: o.id } as never} className="inline-flex min-h-11 items-center rounded-md border border-border px-3 text-sm font-semibold">Registrar devolução</Link> : null}
         {canCancel ? <button type="button" onClick={() => setDialog('cancel')} className="min-h-11 rounded-md border border-border px-3 text-sm font-semibold text-crit-ink">{refund ? 'Cancelar pedido e estornar venda' : 'Cancelar pedido'}</button> : null}
       </div>
       <UrlTabs label="Seções do pedido" fallback="itens" tabs={[
@@ -318,6 +321,8 @@ export function OrderPage() {
         ...(o.origin === 'Marketplace' && canSeeChannel ? [{ id: 'canal', label: 'Canal', content: <ChannelOrderSummary salesOrderId={o.id} /> }] : []),
         // MKT-00k1: ocorrências e tarefas do pedido do canal (reclamação, devolução, nota a cancelar ou devolver) e o que o sistema fez sozinho.
         ...(o.origin === 'Marketplace' && canSeeChannel ? [{ id: 'ocorrencias', label: 'Ocorrências', content: <Suspense fallback={null}><ChannelOrderIncidents salesOrderId={o.id} /></Suspense> }] : []),
+        // MKT-00k2: devoluções do pedido pago fora (as concluídas e a em registro).
+        ...(external ? [{ id: 'devolucoes', label: 'Devoluções', content: <OrderReturnsTab orderId={o.id} /> }] : []),
         // COM-10b: termos do pedido (editáveis no rascunho; congelados na confirmação).
         { id: 'termos', label: 'Termos', content: <SalesOrderTermsTab orderId={o.id} onSaved={() => client.invalidateQueries({ queryKey: getGetSalesOrderQueryKey(o.id) })} /> },
         { id: 'linha-do-tempo', label: 'Linha do tempo', content: <Timeline order={o} /> },
