@@ -339,6 +339,7 @@ import type {
   CostSheetInput,
   CostSheetView,
   CountLineInput,
+  CreateMarketplaceTestUserRequest,
   CreateNfseRequest,
   CreateOperationUserRequest,
   CreateOutgoingInvoiceRequest,
@@ -935,6 +936,9 @@ import type {
   MarketplaceAppStepUpRequest,
   MarketplaceSellerLookup,
   MarketplaceSellerReleaseResult,
+  MarketplaceTestUserCreatedResponse,
+  MarketplaceTestUserStartResponse,
+  MarketplaceTestUsersView,
   MaterialCost,
   MessageResponse,
   MeterReadingInput,
@@ -11793,6 +11797,337 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getSaveMarketplaceNoticeSourcesMutationOptions(options), queryClient);
+    }
+
+export const getGetMarketplaceTestUsersUrl = (channel: string,) => {
+
+
+
+
+  return `/api/v1/platform/marketplaces/apps/${channel}/test-users`
+}
+
+export const getMarketplaceTestUsers = async (channel: string, options?: Parameters<typeof apiFetch>[1]): Promise<MarketplaceTestUsersView> => {
+
+  return apiFetch<MarketplaceTestUsersView>(getGetMarketplaceTestUsersUrl(channel),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMarketplaceTestUsersQueryKey = (channel: string,) => {
+    return [
+    `/api/v1/platform/marketplaces/apps/${channel}/test-users`
+    ] as const;
+    }
+
+
+export const getGetMarketplaceTestUsersQueryOptions = <TData = Awaited<ReturnType<typeof getMarketplaceTestUsers>>, TError = unknown>(channel: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMarketplaceTestUsers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMarketplaceTestUsersQueryKey(channel);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMarketplaceTestUsers>>> = ({ signal }) => getMarketplaceTestUsers(channel, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: channel !== null && channel !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMarketplaceTestUsers>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMarketplaceTestUsersQueryResult = NonNullable<Awaited<ReturnType<typeof getMarketplaceTestUsers>>>
+export type GetMarketplaceTestUsersQueryError = unknown
+
+
+export function useGetMarketplaceTestUsers<TData = Awaited<ReturnType<typeof getMarketplaceTestUsers>>, TError = unknown>(
+ channel: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMarketplaceTestUsers>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMarketplaceTestUsers>>,
+          TError,
+          Awaited<ReturnType<typeof getMarketplaceTestUsers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMarketplaceTestUsers<TData = Awaited<ReturnType<typeof getMarketplaceTestUsers>>, TError = unknown>(
+ channel: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMarketplaceTestUsers>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMarketplaceTestUsers>>,
+          TError,
+          Awaited<ReturnType<typeof getMarketplaceTestUsers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMarketplaceTestUsers<TData = Awaited<ReturnType<typeof getMarketplaceTestUsers>>, TError = unknown>(
+ channel: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMarketplaceTestUsers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetMarketplaceTestUsers<TData = Awaited<ReturnType<typeof getMarketplaceTestUsers>>, TError = unknown>(
+ channel: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMarketplaceTestUsers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMarketplaceTestUsersQueryOptions(channel,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateMarketplaceTestUserUrl = (channel: string,) => {
+
+
+
+
+  return `/api/v1/platform/marketplaces/apps/${channel}/test-users`
+}
+
+export const createMarketplaceTestUser = async (channel: string,
+    createMarketplaceTestUserRequest: CreateMarketplaceTestUserRequest, options?: Parameters<typeof apiFetch>[1]): Promise<MarketplaceTestUserCreatedResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<MarketplaceTestUserCreatedResponse>(getCreateMarketplaceTestUserUrl(channel),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(createMarketplaceTestUserRequest)
+  }
+);}
+
+
+
+
+
+export const getCreateMarketplaceTestUserMutationKey = () => ['createMarketplaceTestUser'] as const;
+
+export const getCreateMarketplaceTestUserMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createMarketplaceTestUser>>, TError,CreateMarketplaceTestUserMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createMarketplaceTestUser>>, TError,CreateMarketplaceTestUserMutationVariables, TContext> => {
+
+const mutationKey = getCreateMarketplaceTestUserMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createMarketplaceTestUser>>, CreateMarketplaceTestUserMutationVariables> = (props) => {
+          const {channel,data} = props ?? {};
+
+          return  createMarketplaceTestUser(channel,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateMarketplaceTestUserMutationResult = NonNullable<Awaited<ReturnType<typeof createMarketplaceTestUser>>>
+    export type CreateMarketplaceTestUserMutationBody = CreateMarketplaceTestUserRequest
+    export type CreateMarketplaceTestUserMutationError = unknown
+    export type CreateMarketplaceTestUserMutationVariables = {channel: string;data: CreateMarketplaceTestUserRequest}
+
+    export const useCreateMarketplaceTestUser = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createMarketplaceTestUser>>, TError,CreateMarketplaceTestUserMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createMarketplaceTestUser>>,
+        TError,
+        CreateMarketplaceTestUserMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateMarketplaceTestUserMutationOptions(options), queryClient);
+    }
+
+export const getAuthorizeMarketplaceTestUserUrl = (channel: string,) => {
+
+
+
+
+  return `/api/v1/platform/marketplaces/apps/${channel}/test-users/authorize`
+}
+
+export const authorizeMarketplaceTestUser = async (channel: string, options?: Parameters<typeof apiFetch>[1]): Promise<MarketplaceTestUserStartResponse> => {
+
+  return apiFetch<MarketplaceTestUserStartResponse>(getAuthorizeMarketplaceTestUserUrl(channel),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getAuthorizeMarketplaceTestUserMutationKey = () => ['authorizeMarketplaceTestUser'] as const;
+
+export const getAuthorizeMarketplaceTestUserMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof authorizeMarketplaceTestUser>>, TError,AuthorizeMarketplaceTestUserMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof authorizeMarketplaceTestUser>>, TError,AuthorizeMarketplaceTestUserMutationVariables, TContext> => {
+
+const mutationKey = getAuthorizeMarketplaceTestUserMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof authorizeMarketplaceTestUser>>, AuthorizeMarketplaceTestUserMutationVariables> = (props) => {
+          const {channel} = props ?? {};
+
+          return  authorizeMarketplaceTestUser(channel,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AuthorizeMarketplaceTestUserMutationResult = NonNullable<Awaited<ReturnType<typeof authorizeMarketplaceTestUser>>>
+
+    export type AuthorizeMarketplaceTestUserMutationError = unknown
+    export type AuthorizeMarketplaceTestUserMutationVariables = {channel: string}
+
+    export const useAuthorizeMarketplaceTestUser = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof authorizeMarketplaceTestUser>>, TError,AuthorizeMarketplaceTestUserMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof authorizeMarketplaceTestUser>>,
+        TError,
+        AuthorizeMarketplaceTestUserMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAuthorizeMarketplaceTestUserMutationOptions(options), queryClient);
+    }
+
+export const getRemoveMarketplaceTestUserUrl = (channel: string,
+    id: string,) => {
+
+
+
+
+  return `/api/v1/platform/marketplaces/apps/${channel}/test-users/${id}/remove`
+}
+
+export const removeMarketplaceTestUser = async (channel: string,
+    id: string,
+    marketplaceAppStepUpRequest: MarketplaceAppStepUpRequest, options?: Parameters<typeof apiFetch>[1]): Promise<MarketplaceTestUsersView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<MarketplaceTestUsersView>(getRemoveMarketplaceTestUserUrl(channel,id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(marketplaceAppStepUpRequest)
+  }
+);}
+
+
+
+
+
+export const getRemoveMarketplaceTestUserMutationKey = () => ['removeMarketplaceTestUser'] as const;
+
+export const getRemoveMarketplaceTestUserMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeMarketplaceTestUser>>, TError,RemoveMarketplaceTestUserMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removeMarketplaceTestUser>>, TError,RemoveMarketplaceTestUserMutationVariables, TContext> => {
+
+const mutationKey = getRemoveMarketplaceTestUserMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeMarketplaceTestUser>>, RemoveMarketplaceTestUserMutationVariables> = (props) => {
+          const {channel,id,data} = props ?? {};
+
+          return  removeMarketplaceTestUser(channel,id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemoveMarketplaceTestUserMutationResult = NonNullable<Awaited<ReturnType<typeof removeMarketplaceTestUser>>>
+    export type RemoveMarketplaceTestUserMutationBody = MarketplaceAppStepUpRequest
+    export type RemoveMarketplaceTestUserMutationError = unknown
+    export type RemoveMarketplaceTestUserMutationVariables = {channel: string;id: string;data: MarketplaceAppStepUpRequest}
+
+    export const useRemoveMarketplaceTestUser = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeMarketplaceTestUser>>, TError,RemoveMarketplaceTestUserMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof removeMarketplaceTestUser>>,
+        TError,
+        RemoveMarketplaceTestUserMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemoveMarketplaceTestUserMutationOptions(options), queryClient);
     }
 
 export const getLoginUrl = () => {
