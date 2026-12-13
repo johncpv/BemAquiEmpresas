@@ -26,6 +26,10 @@ public sealed record SaveListingDraftRequest(
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record DeleteListingDraftRequest(uint Version);
 
+/// <summary>"Corrigir" ou "Encerrar" a ficha reprovada pelo canal ou com erro ao publicar: a versão da ficha lida pela tela.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record MoveListingDraftRequest(uint Version);
+
 /// <summary>
 /// Rotas da ficha do anúncio (MKT-06a), com as três camadas: ler com <c>marketplaces.view</c>; criar, salvar e excluir o rascunho com <c>marketplaces.edit</c>
 /// (publicar, com <c>marketplaces.publish</c>, entra na 06d). A conta e a ficha vêm do id da URL, no banco do tenant: de outra conta ou de outra empresa, 404
@@ -53,6 +57,14 @@ internal static class MarketplacesDraftEndpoints
         drafts.MapPost("/{draftId:guid}/delete", async (Guid id, Guid draftId, DeleteListingDraftRequest request, ListingDraftService service, CancellationToken ct) =>
                 (await service.DeleteAsync(id, draftId, request.Version, ct)).ToHttpResult())
             .RequirePermission("marketplaces.edit").WithName("DeleteChannelListingDraft");
+
+        drafts.MapPost("/{draftId:guid}/reopen", async (Guid id, Guid draftId, MoveListingDraftRequest request, ListingDraftService service, CancellationToken ct) =>
+                (await service.ReopenAsync(id, draftId, request.Version, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.edit").WithName("ReopenChannelListingDraft").Produces<ListingDraftDto>();
+
+        drafts.MapPost("/{draftId:guid}/close", async (Guid id, Guid draftId, MoveListingDraftRequest request, ListingDraftService service, CancellationToken ct) =>
+                (await service.CloseAsync(id, draftId, request.Version, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.edit").WithName("CloseChannelListingDraft").Produces<ListingDraftDto>();
         return api;
     }
 }

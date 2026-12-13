@@ -98,6 +98,9 @@ Como **dono de uma loja que vende em marketplace**, quero **começar o anúncio 
 - **Criar exige um conector com `ListingPublish`.** Nenhum canal real tem a capacidade ainda (entra na 06h1); em produção, a aba e o botão "Publicar este produto" só aparecem quando a conta pode publicar.
 - **`marketplaces.publish` vai para a lista de ações nunca concedidas a aplicativo conectado** (ADR 0008), mas não para as reservadas ao PIN; se o PO quiser PIN para publicar, entra na 06d.
 - Sem `CHECK` na situação: texto conferido no domínio (A-10).
+- **Saída da ficha presa (revisão de segurança, M3):** "Reprovado pelo canal" e "Não publicado: erro" vão para Rascunho ("Corrigir", que recalcula as pendências) ou Encerrado ("Encerrar", sem chamar o canal), e podem ser excluídas; senão o índice único prenderia o produto. Rotas `POST .../drafts/{draftId}/reopen` e `.../close`, com `marketplaces.edit`.
+- **Leitura não grava (M2):** abrir a ficha calcula as pendências em memória; quem grava são os consumidores, a conferência de hora em hora e o salvar. O recálculo só mexe na ficha quando a lista ou a situação muda (M1); a marca do recálculo e a hora do perfil ficam fora da auditoria.
+- **Kit:** o aviso de disponível de um componente recalcula as fichas dos kits que o usam.
 
 ## Riscos
 - Contrato desenhado só sobre um canal: mitigado pelo perfil por conta e pela leitura do 08; a rodada em papel da Shopee (ADR 0060 anexo A) ganha a linha "publicar" no PR desta história.
@@ -113,3 +116,4 @@ Como **dono de uma loja que vende em marketplace**, quero **começar o anúncio 
 | 12/12/2026 | 0.1 | História escrita a partir do épico MKT-06, do plano do M6 e da leitura pública de publicação do Mercado Livre, com o contexto conferido no código. | Claude |
 | 12/12/2026 | 0.2 | Revisão adversarial do M6 (09 §7): ficha sem preço nem quantidade (R-11), fila só com ids e texto fora do log (R-17), IDOR entre contas (R-06), perfil relido antes de publicar (R-19), caso na varredura "módulo desligado" (R-10), jobs com `tenantId` (R-09); critério 1 de leitura do piso antes de codar. | Claude |
 | 13/12/2026 | 0.3 | Implementação: piso reconferido (01-benchmark §7), ficha, pendências do núcleo, perfil por conta pela fila, contrato do conector, ação `marketplaces.publish`, telas e ajuda; premissas registradas. | Claude |
+| 13/12/2026 | 0.4 | Revisão de segurança do PR: recálculo sem mudança não grava (M1), leitura sem gravar (M2), saída de Reprovado e Não publicado (M3), conferência de hora em hora que anda pela lista (B1), corrida do salvar com `draft_exists` (B2), kit pelo componente (B3), título no máximo de 200 (B4) e hora do perfil fora da auditoria (B5). | Claude |

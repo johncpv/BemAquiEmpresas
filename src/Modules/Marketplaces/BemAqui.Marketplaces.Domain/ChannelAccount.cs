@@ -192,6 +192,7 @@ public sealed partial class ChannelAccount : Entity, IAuditable, IConcurrencyVer
     /// <summary>Perfil de publicação lido do canal (MKT-06a CA 10), coluna <c>publish_profile</c>: jsonb pequeno e conferido; nulo = ainda não lido.</summary>
     public string? PublishProfileJson { get; private set; }
 
+    [NotAudited]
     public DateTimeOffset? PublishProfileReadAt { get; private set; }
 
     /// <summary>O perfil guardado, lido de novo e conferido; nulo = não lido ou fora da forma.</summary>
@@ -206,7 +207,12 @@ public sealed partial class ChannelAccount : Entity, IAuditable, IConcurrencyVer
             return false;
         }
 
-        PublishProfileJson = profile.ToJson();
+        // O jsonb volta reformatado do banco: compara o perfil, não o texto, para não regravar (nem auditar) o mesmo perfil a cada leitura.
+        if (ReadPublishProfile() != profile)
+        {
+            PublishProfileJson = profile.ToJson();
+        }
+
         PublishProfileReadAt = at;
         return true;
     }

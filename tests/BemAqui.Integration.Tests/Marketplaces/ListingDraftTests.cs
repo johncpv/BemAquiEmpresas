@@ -242,4 +242,72 @@ public class ListingDraftTests(TenancyFixture tenancy) : IClassFixture<TenancyFi
         var editor = await _h.ClientAsync(A, ["marketplaces.view", "marketplaces.edit"]);
         (await editor.PostAsJsonAsync(Drafts(account), new { productId = product })).StatusCode.Should().Be(HttpStatusCode.OK, "criar e editar a ficha seguem com edit; publish é da 06d");
     }
+
+    [Fact]
+    public async Task Recalculo_sem_mudanca_nao_grava_e_leituras_simultaneas_nao_dao_conflito()
+    {
+        var (account, _, product, _, _, _) = await ReadyScenarioAsync();
+        var client = await _h.ClientAsync(A);
+        var id = (await JsonAsync(await client.PostAsJsonAsync(Drafts(account), new { productId = product }))).GetProperty("id").GetGuid();
+        var before = await _h.DraftAsync(A, id);
+        var audits = await _h.WithDbAsync(A, db => db.AuditEntries.AsNoTracking().CountAsync(e => e.Entity == nameof(ListingDraft) && e.EntityId == id.ToString()));
+
+        // M1: a conferência e o evento sem mudança não mexem na ficha (versão, auditoria e marca do recálculo iguais).
+        await using (var scope = await _h.ScopeAsync(A))
+        {
+            var calculator = scope.ServiceProvider.GetRequiredService<ListingDraftIssueCalculator>();
+            await calculator.RecalculateForAccountsAsync(null);
+            await calculator.RecalculateForProductsAsync([product]);
+        }
+
+        var after = await _h.DraftAsync(A, id);
+        after.Version.Should().Be(before.Version);
+        after.IssuesAt.Should().Be(before.IssuesAt);
+        (await _h.WithDbAsync(A, db => db.AuditEntries.AsNoTracking().CountAsync(e => e.Entity == nameof(ListingDraft) && e.EntityId == id.ToString()))).Should().Be(audits);
+
+        // M2: a leitura calcula em memória e não grava: duas ao mesmo tempo, nenhum 409, e a versão não muda.
+        var reads = await Task.WhenAll(client.GetAsync(Drafts(account) + "/" + id), client.GetAsync(Drafts(account) + "/" + id + "/issues"), client.GetAsync(Drafts(account) + "/" + id));
+        reads.Select(r => r.StatusCode).Should().AllBeEquivalentTo(HttpStatusCode.OK);
+        (await _h.DraftAsync(A, id)).Version.Should().Be(before.Version);
+    }
+
+    [Fact]
+    public async Task Ficha_reprovada_ou_com_erro_tem_saida_corrigir_encerrar_ou_excluir()
+    {
+        var (account, _, product, _, _, _) = await ReadyScenarioAsync();
+        var client = await _h.ClientAsync(A);
+        var id = (await JsonAsync(await client.PostAsJsonAsync(Drafts(account), new { productId = product }))).GetProperty("id").GetGuid();
+        await MoveAsync(id, ListingDraftStatus.Publishing, ListingDraftStatus.UnderReview, ListingDraftStatus.Rejected);
+
+        // Corrigir: volta a Rascunho e as pendências são recalculadas (sem pendência, Pronta).
+        var reopened = await JsonAsync(await client.PostAsJsonAsync(Drafts(account) + "/" + id + "/reopen", new { version = (await _h.DraftAsync(A, id)).Version }));
+        reopened.GetProperty("statusLabel").GetString().Should().Be("Pronta para publicar");
+
+        // Encerrar a ficha com erro: Encerrado, e o produto fica livre para uma ficha nova.
+        await MoveAsync(id, ListingDraftStatus.Publishing, ListingDraftStatus.Failed);
+        var closed = await JsonAsync(await client.PostAsJsonAsync(Drafts(account) + "/" + id + "/close", new { version = (await _h.DraftAsync(A, id)).Version }));
+        closed.GetProperty("statusLabel").GetString().Should().Be("Encerrado");
+        (await client.PostAsJsonAsync(Drafts(account), new { productId = product })).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Encerrar só vale para a reprovada ou com erro.
+        var open = (await _h.WithDbAsync(A, db => db.ListingDrafts.AsNoTracking().Where(d => d.ProductId == product && d.Status != ListingDraftStatus.Closed).Select(d => new { d.Id, d.Version }).SingleAsync()));
+        (await client.PostAsJsonAsync(Drafts(account) + "/" + open.Id + "/close", new { version = open.Version })).StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        // Excluir a reprovada: permitido.
+        await MoveAsync(open.Id, ListingDraftStatus.Publishing, ListingDraftStatus.Failed);
+        (await client.PostAsJsonAsync(Drafts(account) + "/" + open.Id + "/delete", new { version = (await _h.DraftAsync(A, open.Id)).Version })).IsSuccessStatusCode.Should().BeTrue();
+    }
+
+    /// <summary>Leva a ficha pelas transições das histórias de publicar (06d), direto no domínio.</summary>
+    private Task MoveAsync(Guid id, params ListingDraftStatus[] steps) => _h.WithDbAsync(A, async db =>
+    {
+        var draft = await db.ListingDrafts.SingleAsync(d => d.Id == id);
+        foreach (var step in steps)
+        {
+            draft.TransitionTo(step, DateTimeOffset.UtcNow).IsSuccess.Should().BeTrue();
+        }
+
+        await db.SaveChangesAsync();
+        return true;
+    });
 }

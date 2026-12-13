@@ -47,7 +47,8 @@ public sealed class ListingDraftIssueCalculator(
             {
                 var issues = computed[draft.Id];
                 var existing = current.GetValueOrDefault(draft.Id) ?? [];
-                if (!Same(existing, issues))
+                var changed = !Same(existing, issues);
+                if (changed)
                 {
                     foreach (var old in existing)
                     {
@@ -60,11 +61,28 @@ public sealed class ListingDraftIssueCalculator(
                     }
                 }
 
-                draft.ApplyIssues(issues.Count, now);
+                draft.ApplyIssues(issues.Count, changed, now);
             }
         }
 
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// As pendências de uma ficha calculadas em memória, sem gravar nada (a leitura da ficha, com <c>marketplaces.view</c>, não escreve no banco). Fora de Rascunho e
+    /// Pronta, lista vazia.
+    /// </summary>
+    public async Task<IReadOnlyList<DraftIssue>> PreviewAsync(ChannelAccount account, ListingDraft draft, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(draft);
+        if (!draft.IsEditable || draft.IsDeleted)
+        {
+            return [];
+        }
+
+        var computed = await ComputeAsync(account, [draft], cancellationToken);
+        return computed[draft.Id];
     }
 
     /// <summary>As fichas abertas (Rascunho ou Pronta) dos produtos, recalculadas (CA 8): produto, preço ou estoque mudou.</summary>
@@ -92,7 +110,18 @@ public sealed class ListingDraftIssueCalculator(
             query = query.Where(d => ids.Contains(d.AccountId));
         }
 
-        var drafts = await query.OrderBy(d => d.Id).Take(MaxPerRun).ToListAsync(cancellationToken);
+        // A conferência de hora em hora (sem conta) anda pela lista: começa pelas nunca conferidas e pelas de mudança mais antiga e, a cada hora, pula para o
+        // próximo bloco de 500, para não reler sempre as mesmas.
+        var ordered = query.OrderBy(d => d.IssuesAt != null).ThenBy(d => d.IssuesAt).ThenBy(d => d.Id);
+        var skip = 0;
+        if (accountIds is null)
+        {
+            var total = await query.CountAsync(cancellationToken);
+            var hour = clock.GetUtcNow().ToUnixTimeSeconds() / 3600;
+            skip = total <= MaxPerRun ? 0 : (int)(hour * MaxPerRun % total);
+        }
+
+        var drafts = await ordered.Skip(skip).Take(MaxPerRun).ToListAsync(cancellationToken);
         await RecalculateAsync(drafts, cancellationToken);
     }
 

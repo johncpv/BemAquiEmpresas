@@ -51,6 +51,12 @@ Em algumas contas o canal monta o título sozinho, a partir do nome do grupo e d
 ## Excluir rascunho
 **Excluir rascunho** tira a ficha da lista. Fica registrado na auditoria. Ficha que já foi publicada não é excluída: o anúncio é encerrado.
 
+## Ficha reprovada pelo canal ou com erro ao publicar
+A ficha em **Reprovado pelo canal** ou **Não publicado: erro** tem três saídas:
+- **Corrigir** volta a ficha para Rascunho e confere de novo o que falta. Ajuste e publique de novo.
+- **Encerrar** tira a ficha da lista sem chamar o canal (nada ficou no ar) e libera o produto para uma ficha nova.
+- **Excluir ficha** apaga a ficha da lista (exclusão lógica, registrada na auditoria).
+
 ## Perguntas frequentes
 **Por que a ficha não tem preço?** Para nunca publicar um preço fora da tabela da conta nem abaixo do mínimo. O preço vem da tabela na hora de publicar.
 

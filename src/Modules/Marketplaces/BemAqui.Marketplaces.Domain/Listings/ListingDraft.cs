@@ -233,6 +233,8 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
 
     public DateTimeOffset UpdatedAt { get; private set; }
 
+    /// <summary>Quando a lista de pendências ou a situação mudou pela última vez. Fora da auditoria: é marca técnica do recálculo.</summary>
+    [NotAudited]
     public DateTimeOffset? IssuesAt { get; private set; }
 
     public bool IsDeleted { get; private set; }
@@ -311,24 +313,45 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
         return Result.Success();
     }
 
-    /// <summary>Rascunho ⇄ Pronta é calculada pelas pendências (CA 7): sem pendência, Pronta; com, Rascunho. Fora dessas duas, nada muda.</summary>
-    public bool ApplyIssues(int openIssues, DateTimeOffset at)
+    /// <summary>
+    /// Rascunho ⇄ Pronta é calculada pelas pendências (CA 7): sem pendência, Pronta; com, Rascunho. Fora dessas duas, nada muda. Só mexe na ficha quando a lista
+    /// de pendências (<paramref name="listChanged"/>) ou a situação muda: recálculo sem mudança não grava, não troca a versão e não gera auditoria.
+    /// </summary>
+    public bool ApplyIssues(int openIssues, bool listChanged, DateTimeOffset at)
     {
-        IssuesAt = at;
-        if (!IsEditable)
-        {
-            return false;
-        }
-
-        var next = openIssues == 0 ? ListingDraftStatus.Ready : ListingDraftStatus.Draft;
-        if (next == Status)
+        var next = ComputedStatus(openIssues);
+        var statusChanged = next != Status;
+        if (!listChanged && !statusChanged)
         {
             return false;
         }
 
         Status = next;
-        return true;
+        IssuesAt = at;
+        return statusChanged;
     }
+
+    /// <summary>A situação que a ficha teria com estas pendências, sem mudar nada (a leitura da ficha calcula em memória).</summary>
+    public ListingDraftStatus ComputedStatus(int openIssues) =>
+        !IsEditable ? Status : openIssues == 0 ? ListingDraftStatus.Ready : ListingDraftStatus.Draft;
+
+    /// <summary>
+    /// "Corrigir" (Reprovado pelo canal ou Não publicado: erro): a ficha volta a Rascunho para ser corrigida; as pendências são recalculadas em seguida.
+    /// </summary>
+    public Result Reopen(DateTimeOffset at)
+    {
+        if (!IsStuck)
+        {
+            return Error.Conflict(InvalidTransitionCode, $"A ficha não pode ir de "{ListingDraftTransitions.Label(Status)}" para "{ListingDraftTransitions.Label(ListingDraftStatus.Draft)}".");
+        }
+
+        Status = ListingDraftStatus.Draft;
+        UpdatedAt = at;
+        return Result.Success();
+    }
+
+    /// <summary>Reprovada pelo canal ou com erro ao publicar: precisa de uma saída (Corrigir, Encerrar ou Excluir), senão prende o produto no índice único.</summary>
+    public bool IsStuck => Status is ListingDraftStatus.Rejected or ListingDraftStatus.Failed;
 
     /// <summary>Transição pedida pelas histórias de publicar (06d, 06f); a que não está na máquina dá 409 <c>invalid_transition</c> (CA 6).</summary>
     public Result TransitionTo(ListingDraftStatus next, DateTimeOffset at)
@@ -344,8 +367,10 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
         return Result.Success();
     }
 
-    /// <summary>Excluir o rascunho (CA 14): ficha que já passou por "Publicando" não é excluída, só encerrada (06f).</summary>
-    public bool CanDelete => !PublishStarted && IsEditable;
+    /// <summary>
+    /// Excluir (CA 14): Rascunho ou Pronta que nunca passou por "Publicando", ou ficha reprovada ou com erro ao publicar (nada ficou no ar). A publicada é encerrada (06f).
+    /// </summary>
+    public bool CanDelete => (!PublishStarted && IsEditable) || IsStuck;
 
     public void MarkDeleted(DateTimeOffset at)
     {
@@ -373,6 +398,10 @@ public static class ListingDraftTransitions
         (ListingDraftStatus.UnderReview, ListingDraftStatus.Published),
         (ListingDraftStatus.UnderReview, ListingDraftStatus.Rejected),
         (ListingDraftStatus.Published, ListingDraftStatus.Closed),
+        (ListingDraftStatus.Failed, ListingDraftStatus.Draft),
+        (ListingDraftStatus.Failed, ListingDraftStatus.Closed),
+        (ListingDraftStatus.Rejected, ListingDraftStatus.Draft),
+        (ListingDraftStatus.Rejected, ListingDraftStatus.Closed),
     ];
 
     public static bool IsAllowed(ListingDraftStatus from, ListingDraftStatus to) => Allowed.Contains((from, to));

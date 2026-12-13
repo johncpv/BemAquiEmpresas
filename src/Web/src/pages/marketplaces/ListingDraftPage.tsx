@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
-import { deleteChannelListingDraft, getGetChannelListingDraftQueryKey, getListChannelListingDraftsQueryKey, saveChannelListingDraft, useGetChannelListingDraft } from '@/api/generated/bemaqui'
+import { closeChannelListingDraft, deleteChannelListingDraft, getGetChannelListingDraftQueryKey, reopenChannelListingDraft, getListChannelListingDraftsQueryKey, saveChannelListingDraft, useGetChannelListingDraft } from '@/api/generated/bemaqui'
 import type { ListingDraftDto, ListingDraftIssueDto } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { notifyError, notifySuccess } from '@/components/ui/messages'
@@ -102,6 +102,19 @@ function DraftForm({ draft }: { draft: ListingDraftDto }) {
     }
   }
 
+  // M3: reprovada pelo canal ou com erro ao publicar tem saída: Corrigir (volta a Rascunho) ou Encerrar (libera o produto para uma ficha nova).
+  const stuck = draft.status === 'Rejected' || draft.status === 'Failed'
+  const move = async (kind: 'reopen' | 'close') => {
+    if (kind === 'close' && !window.confirm('Encerrar esta ficha? Ela sai da lista e o produto fica livre para uma ficha nova.')) return
+    try {
+      await (kind === 'reopen' ? reopenChannelListingDraft : closeChannelListingDraft)(draft.accountId, draft.id, { version: draft.version })
+      notifySuccess(kind === 'reopen' ? 'Ficha de volta ao rascunho' : 'Ficha encerrada')
+      await refresh()
+    } catch (e) {
+      notifyError(e instanceof ApiError ? e.message : 'Não foi possível concluir. Tente de novo.')
+    }
+  }
+
   const goToIssue = (issue: ListingDraftIssueDto) => {
     const target = issueTarget(issue, draft.product.id, draft.accountId)
     if (target.kind === 'route') { void navigate({ to: target.to, search: target.search as never }); return }
@@ -125,7 +138,7 @@ function DraftForm({ draft }: { draft: ListingDraftDto }) {
           </Field>
         ) : (
           <Field id="title" label="Título" error={errors.title}>
-            <input id="ficha-title" className={input} value={form.title} maxLength={draft.profile?.maxTitleLength ?? 200} disabled={!editable} onChange={(e) => set('title')(e.target.value)} />
+            <input id="ficha-title" className={input} value={form.title} maxLength={Math.min(draft.profile?.maxTitleLength ?? 200, 200)} disabled={!editable} onChange={(e) => set('title')(e.target.value)} />
           </Field>
         )}
       </div>
@@ -209,7 +222,9 @@ function DraftForm({ draft }: { draft: ListingDraftDto }) {
         {mobile && step > 0 ? <button type="button" className={secondary} onClick={() => setStep(step - 1)}>Anterior</button> : null}
         {mobile && step < DRAFT_SECTIONS.length - 1 ? <button type="button" className={secondary} onClick={() => setStep(step + 1)}>Próximo</button> : null}
         {editable ? <button type="button" className={primary} disabled={saving} onClick={() => void save()}>{saving ? 'Salvando…' : 'Salvar ficha'}</button> : null}
-        {canEdit && draft.canDelete ? <button type="button" className={secondary} onClick={() => void remove()}>Excluir rascunho</button> : null}
+        {canEdit && stuck ? <button type="button" className={primary} onClick={() => void move('reopen')}>Corrigir</button> : null}
+        {canEdit && stuck ? <button type="button" className={secondary} onClick={() => void move('close')}>Encerrar</button> : null}
+        {canEdit && draft.canDelete ? <button type="button" className={secondary} onClick={() => void remove()}>{stuck ? 'Excluir ficha' : 'Excluir rascunho'}</button> : null}
         <Link to="/app/canais/anuncios" search={{ conta: draft.accountId, vinculo: DRAFTS_TAB } as never} className={linkButton}>Voltar aos anúncios a publicar</Link>
       </div>
     </>

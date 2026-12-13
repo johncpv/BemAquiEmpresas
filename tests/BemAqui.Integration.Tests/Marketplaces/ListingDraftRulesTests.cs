@@ -35,18 +35,44 @@ public class ListingDraftRulesTests
     {
         var draft = Draft();
         draft.TransitionTo(ListingDraftStatus.Publishing, Now).Error!.Code.Should().Be(ListingDraft.InvalidTransitionCode, "Rascunho não publica");
-        draft.ApplyIssues(0, Now).Should().BeTrue();
+        draft.ApplyIssues(0, listChanged: false, Now).Should().BeTrue();
         draft.Status.Should().Be(ListingDraftStatus.Ready);
-        draft.ApplyIssues(2, Now).Should().BeTrue();
+        draft.IssuesAt.Should().Be(Now);
+        var later = Now.AddHours(1);
+        draft.ApplyIssues(0, listChanged: false, later).Should().BeFalse();
+        draft.IssuesAt.Should().Be(Now, "recálculo sem mudança não mexe na ficha");
+        draft.ApplyIssues(2, listChanged: true, later).Should().BeTrue();
         draft.Status.Should().Be(ListingDraftStatus.Draft);
-        draft.ApplyIssues(0, Now);
+        draft.ApplyIssues(1, listChanged: true, later).Should().BeFalse("a lista mudou, a situação não");
+        draft.IssuesAt.Should().Be(later);
+        draft.ComputedStatus(0).Should().Be(ListingDraftStatus.Ready);
+        draft.ApplyIssues(0, listChanged: true, Now);
         draft.TransitionTo(ListingDraftStatus.Publishing, Now).IsSuccess.Should().BeTrue();
         draft.CanDelete.Should().BeFalse("já passou por Publicando");
-        draft.ApplyIssues(3, Now).Should().BeFalse("fora de Rascunho e Pronta, as pendências não mudam a situação");
+        draft.ApplyIssues(3, listChanged: true, Now).Should().BeFalse("fora de Rascunho e Pronta, as pendências não mudam a situação");
         draft.TransitionTo(ListingDraftStatus.Closed, Now).IsFailure.Should().BeTrue();
         draft.TransitionTo(ListingDraftStatus.UnderReview, Now).IsSuccess.Should().BeTrue();
         draft.TransitionTo(ListingDraftStatus.Rejected, Now).IsSuccess.Should().BeTrue();
         draft.Edit("x", null, ListingCondition.New, null, null, null, null, Now).Error!.Code.Should().Be(ListingDraft.InvalidTransitionCode);
+
+        // M3: reprovada pelo canal ou com erro ao publicar tem saída: Corrigir (volta a Rascunho), Encerrar ou Excluir; senão prende o produto no índice único.
+        draft.IsStuck.Should().BeTrue();
+        draft.CanDelete.Should().BeTrue("reprovada: nada ficou no ar");
+        draft.Reopen(Now).IsSuccess.Should().BeTrue();
+        draft.Status.Should().Be(ListingDraftStatus.Draft);
+        draft.Reopen(Now).Error!.Code.Should().Be(ListingDraft.InvalidTransitionCode, "só a reprovada ou com erro volta por Corrigir");
+        draft.ApplyIssues(0, listChanged: true, Now);
+        draft.TransitionTo(ListingDraftStatus.Publishing, Now).IsSuccess.Should().BeTrue();
+        draft.TransitionTo(ListingDraftStatus.Failed, Now).IsSuccess.Should().BeTrue();
+        draft.CanDelete.Should().BeTrue("não publicada por erro");
+        draft.TransitionTo(ListingDraftStatus.Closed, Now).IsSuccess.Should().BeTrue();
+        draft.IsOpen.Should().BeFalse();
+        foreach (var stuck in new[] { ListingDraftStatus.Failed, ListingDraftStatus.Rejected })
+        {
+            ListingDraftTransitions.IsAllowed(stuck, ListingDraftStatus.Draft).Should().BeTrue();
+            ListingDraftTransitions.IsAllowed(stuck, ListingDraftStatus.Closed).Should().BeTrue();
+            ListingDraftTransitions.IsAllowed(stuck, ListingDraftStatus.Publishing).Should().BeFalse();
+        }
 
         ListingDraftTransitions.IsAllowed(ListingDraftStatus.Published, ListingDraftStatus.Closed).Should().BeTrue();
         ListingDraftTransitions.IsAllowed(ListingDraftStatus.Closed, ListingDraftStatus.Draft).Should().BeFalse();

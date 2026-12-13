@@ -205,18 +205,19 @@ public sealed class ListingDraftService(
             return AccountNotFound();
         }
 
-        var draft = await db.ListingDrafts.FirstOrDefaultAsync(d => d.Id == draftId && d.AccountId == accountId && !d.IsDeleted, cancellationToken);
+        var draft = await db.ListingDrafts.AsNoTracking().FirstOrDefaultAsync(d => d.Id == draftId && d.AccountId == accountId && !d.IsDeleted, cancellationToken);
         if (draft is null)
         {
             return DraftNotFound();
         }
 
-        // CA 7: a lista "O que falta" é conferida de novo ao abrir (a conta pode ter mudado a tabela, o local ou as chaves desde o último recálculo).
-        await issues.RecalculateAsync([draft], cancellationToken);
+        // CA 7: a lista "O que falta" é conferida de novo ao abrir, em memória: a leitura (marketplaces.view) não grava a ficha. Quem grava são os consumidores
+        // de evento, a conferência de hora em hora e o salvar.
+        var preview = await issues.PreviewAsync(account, draft, cancellationToken);
 
-        // CA 10: a ficha abre e o perfil da conta é lido pela fila, se não houver ou tiver mais de 24 h.
+        // CA 10: a ficha abre e o perfil da conta é lido pela fila, se não houver ou tiver mais de 24 h (só o pedido na fila; a ficha não é gravada).
         await EnsureProfileAsync(account, cancellationToken);
-        return await DtoAsync(account, draft, cancellationToken);
+        return await DtoAsync(account, draft, cancellationToken, preview);
     }
 
     public async Task<Result<ListingDraftDto>> SaveAsync(Guid accountId, Guid draftId, SaveListingDraftInput input, CancellationToken cancellationToken = default)
@@ -262,7 +263,20 @@ public sealed class ListingDraftService(
         }
 
         db.Entry(draft).Property(d => d.Version).OriginalValue = input.Version;
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException e) when (e.InnerException?.Message.Contains(ListingDraft.OpenIndex, StringComparison.Ordinal) == true)
+        {
+            // Duas fichas trocando para o mesmo tipo ao mesmo tempo: o índice único decide, como na criação.
+            db.ChangeTracker.Clear();
+            var existing = await db.ListingDrafts.AsNoTracking()
+                .Where(d => d.Id != draftId && d.AccountId == accountId && d.ProductId == draft.ProductId && d.ListingType == type && !d.IsDeleted && d.Status != ListingDraftStatus.Closed)
+                .Select(d => d.Id).FirstOrDefaultAsync(cancellationToken);
+            return DraftExists(existing);
+        }
+
         await issues.RecalculateAsync([draft], cancellationToken);
         return await DtoAsync(account, draft, cancellationToken);
     }
@@ -292,6 +306,56 @@ public sealed class ListingDraftService(
         return Result.Success();
     }
 
+    /// <summary>
+    /// "Corrigir" (M3): ficha Reprovada pelo canal ou Não publicada por erro volta a Rascunho e as pendências são recalculadas. Com <c>marketplaces.edit</c>.
+    /// </summary>
+    public async Task<Result<ListingDraftDto>> ReopenAsync(Guid accountId, Guid draftId, uint version, CancellationToken cancellationToken = default) =>
+        await MoveAsync(accountId, draftId, version, d => d.Reopen(clock.GetUtcNow()), recalculate: true, cancellationToken);
+
+    /// <summary>
+    /// "Encerrar" (M3) a ficha Reprovada pelo canal ou Não publicada por erro: vai para Encerrado, sem chamar o canal (nada ficou no ar), e libera o produto para
+    /// uma ficha nova. Encerrar anúncio publicado é a 06f, com <c>marketplaces.publish</c>.
+    /// </summary>
+    public async Task<Result<ListingDraftDto>> CloseAsync(Guid accountId, Guid draftId, uint version, CancellationToken cancellationToken = default) =>
+        await MoveAsync(accountId, draftId, version, d => d.IsStuck ? d.TransitionTo(ListingDraftStatus.Closed, clock.GetUtcNow())
+            : Error.Conflict(ListingDraft.InvalidTransitionCode, "Só a ficha reprovada pelo canal ou com erro ao publicar é encerrada aqui."), recalculate: false, cancellationToken);
+
+    private async Task<Result<ListingDraftDto>> MoveAsync(
+        Guid accountId, Guid draftId, uint version, Func<ListingDraft, Result> move, bool recalculate, CancellationToken cancellationToken)
+    {
+        var account = await db.ChannelAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId, cancellationToken);
+        if (account is null)
+        {
+            return AccountNotFound();
+        }
+
+        var draft = await db.ListingDrafts.FirstOrDefaultAsync(d => d.Id == draftId && d.AccountId == accountId && !d.IsDeleted, cancellationToken);
+        if (draft is null)
+        {
+            return DraftNotFound();
+        }
+
+        if (draft.Version != version)
+        {
+            return Changed();
+        }
+
+        var moved = move(draft);
+        if (moved.IsFailure)
+        {
+            return moved.Error!;
+        }
+
+        db.Entry(draft).Property(d => d.Version).OriginalValue = version;
+        await db.SaveChangesAsync(cancellationToken);
+        if (recalculate)
+        {
+            await issues.RecalculateAsync([draft], cancellationToken);
+        }
+
+        return await DtoAsync(account, draft, cancellationToken);
+    }
+
     /// <summary>Pede a leitura do perfil da conta (só ids no pedido) quando não há perfil ou ele tem mais de 24 h (R-19). Conta não conectada: nada.</summary>
     private async Task EnsureProfileAsync(ChannelAccount account, CancellationToken cancellationToken)
     {
@@ -304,7 +368,7 @@ public sealed class ListingDraftService(
         await queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, ListingDraftSyncKinds.Profile, ListingDraftSyncKinds.ProfileKey, SyncRequestOrigin.System), cancellationToken);
     }
 
-    private async Task<ListingDraftDto> DtoAsync(ChannelAccount account, ListingDraft draft, CancellationToken cancellationToken)
+    private async Task<ListingDraftDto> DtoAsync(ChannelAccount account, ListingDraft draft, CancellationToken cancellationToken, IReadOnlyList<DraftIssue>? preview = null)
     {
         var sellableProduct = await sellable.FindAsync(draft.ProductId, cancellationToken);
         var described = (await catalog.FindAsync([draft.ProductId], cancellationToken)).GetValueOrDefault(draft.ProductId);
@@ -314,12 +378,15 @@ public sealed class ListingDraftService(
         var profile = account.ReadPublishProfile() is { } read && account.PublishProfileReadAt is { } readAt
             ? new ListingDraftProfileDto(read.VariationShape.ToString(), read.ChannelAssignsTitle, read.MaxTitleLength, readAt, PublishProfile.IsStale(readAt, clock.GetUtcNow()))
             : null;
-        var draftIssues = draft.IsEditable
-            ? await db.ListingDraftIssues.AsNoTracking().Where(i => i.DraftId == draft.Id).OrderBy(i => i.Field).ThenBy(i => i.Code)
-                .Select(i => new ListingDraftIssueDto(i.Field, ListingDraftRules.SectionOf(i.Field), i.Code, i.Message, i.Action, i.ActionLabel)).ToListAsync(cancellationToken)
-            : [];
-        return new ListingDraftDto(draft.Id, account.Id, account.DisplayName, connectors.NameOf(account.Channel), draft.Status.ToString(),
-            ListingDraftTransitions.Label(draft.Status), draft.Title, draft.GroupName, draft.Condition.ToString(), draft.WarrantyMonths, draft.ManufacturingDays, draft.Sku,
+        var draftIssues = !draft.IsEditable ? []
+            : preview is not null
+            ? preview.OrderBy(i => i.Field, StringComparer.Ordinal).ThenBy(i => i.Code, StringComparer.Ordinal)
+                .Select(i => new ListingDraftIssueDto(i.Field, ListingDraftRules.SectionOf(i.Field), i.Code, i.Message, i.Action, i.ActionLabel)).ToList()
+            : await db.ListingDraftIssues.AsNoTracking().Where(i => i.DraftId == draft.Id).OrderBy(i => i.Field).ThenBy(i => i.Code)
+                .Select(i => new ListingDraftIssueDto(i.Field, ListingDraftRules.SectionOf(i.Field), i.Code, i.Message, i.Action, i.ActionLabel)).ToListAsync(cancellationToken);
+        var status = preview is not null ? draft.ComputedStatus(preview.Count) : draft.Status;
+        return new ListingDraftDto(draft.Id, account.Id, account.DisplayName, connectors.NameOf(account.Channel), status.ToString(),
+            ListingDraftTransitions.Label(status), draft.Title, draft.GroupName, draft.Condition.ToString(), draft.WarrantyMonths, draft.ManufacturingDays, draft.Sku,
             draft.Description, draft.ListingType, draft.CategoryId, draft.IsEditable, draft.CanDelete, draft.Version, draft.CreatedAt, draft.UpdatedAt, product, profile,
             draftIssues, FirstNextStep);
     }

@@ -1,11 +1,13 @@
 using BemAqui.BuildingBlocks.Messaging;
 using BemAqui.BuildingBlocks.Tenancy;
+using BemAqui.Catalog.Contracts;
 using BemAqui.Inventory.Contracts;
 using BemAqui.Marketplaces.Application.Connectors;
 using BemAqui.Marketplaces.Application.Queue;
 using BemAqui.Marketplaces.Contracts;
 using BemAqui.Marketplaces.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BemAqui.Marketplaces.Application.Stock;
 
@@ -13,7 +15,7 @@ namespace BemAqui.Marketplaces.Application.Stock;
 /// Interesse no aviso de disponível (MKT-00g2 CA 3, A-2): devolve só os itens que estão em <c>link_stock_items</c> de vínculo confirmado, com o envio de estoque
 /// ligado, em conta "Conectada" com "Enviar estoque" ligada. Sem o módulo <c>marketplaces</c> liberado, lista vazia (CA 1): o Estoque não publica nada.
 /// </summary>
-public sealed class MarketplacesStockInterest(IMarketplacesDb db, TenantContextHolder tenant) : IStockAvailabilityInterest
+public sealed class MarketplacesStockInterest(IMarketplacesDb db, IServiceProvider services, TenantContextHolder tenant) : IStockAvailabilityInterest
 {
     public async Task<IReadOnlyCollection<Guid>> WantsAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default)
     {
@@ -30,11 +32,17 @@ public sealed class MarketplacesStockInterest(IMarketplacesDb db, TenantContextH
                       where ids.Contains(i.ItemId) && k.Status == ListingLinkStatus.Confirmed && k.PublishStock
                             && a.Status == ChannelAccountStatus.Connected && a.PublishStockEnabled
                       select i.ItemId).Distinct().ToListAsync(cancellationToken);
-        // MKT-06a CA 8: o item de uma ficha em Rascunho ou Pronta também quer o aviso, para a pendência "Sem estoque para publicar" andar sozinha.
+        // MKT-06a CA 8: o item de uma ficha em Rascunho ou Pronta também quer o aviso, para a pendência "Sem estoque para publicar" andar sozinha; o kit não tem
+        // estoque próprio, então o componente de um kit com ficha aberta também quer.
+        // IKits resolvido na hora: o Estoque monta este interessado, e o contrato de kits lê saldos do Estoque (sem ciclo no grafo de DI).
+        var usedBy = await services.GetRequiredService<IKits>().UsingComponentsAsync(ids, cancellationToken);
+        var kitItems = usedBy.Select(k => k.ItemId).Distinct().ToArray();
+        var candidates = ids.Concat(kitItems).Distinct().ToArray();
         var drafted = await db.ListingDrafts.AsNoTracking()
-            .Where(d => ids.Contains(d.ItemId) && !d.IsDeleted && (d.Status == ListingDraftStatus.Draft || d.Status == ListingDraftStatus.Ready))
+            .Where(d => candidates.Contains(d.ItemId) && !d.IsDeleted && (d.Status == ListingDraftStatus.Draft || d.Status == ListingDraftStatus.Ready))
             .Select(d => d.ItemId).Distinct().ToListAsync(cancellationToken);
-        return linked.Union(drafted).ToList();
+        var draftedComponents = usedBy.Where(k => drafted.Contains(k.ItemId)).SelectMany(k => k.Components).Select(c => c.ItemId).Where(ids.Contains);
+        return linked.Union(drafted.Where(ids.Contains)).Union(draftedComponents).ToList();
     }
 }
 

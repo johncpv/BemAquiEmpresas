@@ -26,6 +26,8 @@ vi.mock('@/api/generated/bemaqui', async (original) => ({
   createChannelListingDraft: vi.fn(),
   saveChannelListingDraft: vi.fn(),
   deleteChannelListingDraft: vi.fn(),
+  reopenChannelListingDraft: vi.fn(),
+  closeChannelListingDraft: vi.fn(),
   useGetTenantPublicContext: () => ({ data: { name: 'Empresa A' } }),
 }))
 vi.mock('@tanstack/react-router', async (original) => ({
@@ -226,5 +228,18 @@ describe('cadastro do produto (CA 15)', () => {
     await render(() => <ProductChannelHint productId="p-1" code="P-001" />)
     expect(screen.queryByRole('link', { name: 'Publicar este produto' })).toBeNull()
     expect(screen.getByRole('button', { name: /Copiar o código/ })).toBeTruthy()
+  })
+})
+
+describe('ficha reprovada ou com erro (M3)', () => {
+  it('oferece Corrigir, Encerrar e Excluir; Corrigir manda a versão lida', async () => {
+    search.value = { conta: 'acc-1' }
+    vi.mocked(api.useGetChannelListingDraft).mockReturnValue(query(draft({ status: 'Rejected', statusLabel: 'Reprovado pelo canal', editable: false, canDelete: true, issues: [], version: 7 })))
+    vi.mocked(api.reopenChannelListingDraft).mockResolvedValue(draft() as never)
+    await render(() => <ListingDraftPage />)
+    expect(screen.getByRole('button', { name: 'Encerrar' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Excluir ficha' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Corrigir' }))
+    await waitFor(() => expect(api.reopenChannelListingDraft).toHaveBeenCalledWith('acc-1', 'd-1', { version: 7 }))
   })
 })

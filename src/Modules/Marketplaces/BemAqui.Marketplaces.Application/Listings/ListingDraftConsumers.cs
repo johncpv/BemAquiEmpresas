@@ -13,7 +13,7 @@ namespace BemAqui.Marketplaces.Application.Listings;
 /// custo): a conferência de hora em hora do preço recalcula as fichas abertas. Sem o módulo <c>marketplaces</c> liberado, nada.
 /// </summary>
 public sealed class ListingDraftConsumers(
-    IMarketplacesDb db, ListingDraftIssueCalculator calculator, ISellableProducts sellable, TenantContextHolder tenant)
+    IMarketplacesDb db, ListingDraftIssueCalculator calculator, ISellableProducts sellable, IKits kits, TenantContextHolder tenant)
     : IIntegrationEventConsumer<ProductChanged>, IIntegrationEventConsumer<PriceChanged>, IIntegrationEventConsumer<PriceListRepriced>,
         IIntegrationEventConsumer<StockAvailabilityChanged>
 {
@@ -62,7 +62,9 @@ public sealed class ListingDraftConsumers(
             return;
         }
 
+        // O produto do item e, quando o item é componente, os kits que o usam (o kit não tem estoque próprio).
         var products = await sellable.ItemLinksAsync(null, [integrationEvent.ItemId], cancellationToken);
-        await calculator.RecalculateForProductsAsync(products.Select(p => p.ProductId).ToArray(), cancellationToken);
+        var usedBy = await kits.UsingComponentsAsync([integrationEvent.ItemId], cancellationToken);
+        await calculator.RecalculateForProductsAsync(products.Select(p => p.ProductId).Concat(usedBy.Select(k => k.ProductId)).Distinct().ToArray(), cancellationToken);
     }
 }
