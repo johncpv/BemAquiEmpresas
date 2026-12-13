@@ -1,57 +1,482 @@
+using System.Security.Cryptography;
+using System.Text;
 using BemAqui.BuildingBlocks.Attachments;
 using BemAqui.BuildingBlocks.Messaging;
 using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.Catalog.Contracts;
+using BemAqui.Catalog.Domain;
 using BemAqui.SharedKernel;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace BemAqui.Catalog.Application;
 
+/// <summary>Parâmetro da galeria (seção <c>Catalog:Photos</c>): fotos por produto, padrão 20, teto 30.</summary>
+public sealed class ProductPhotoOptions
+{
+    public const string Section = "Catalog:Photos";
+
+    public int MaxPhotos { get; set; } = ProductPhotoRules.DefaultMaxPhotos;
+}
+
+/// <summary>Foto da galeria na tela (CAT-10b CA 14): estado do antivírus, chips de canal e a marca de variação.</summary>
+public sealed record ProductPhotoView(
+    Guid Id,
+    Guid AttachmentId,
+    int Position,
+    bool IsPrincipal,
+    string FileName,
+    string ContentType,
+    int? Width,
+    int? Height,
+    bool Pending,
+    bool TooSmallForChannels,
+    bool FormatNotAcceptedByChannels,
+    string? VariantAttribute,
+    string? VariantValue,
+    bool VariantValueMissing);
+
+/// <summary>Atributo da grade e os valores que existem nas variações (para "Esta foto é de").</summary>
+public sealed record GalleryAttributeView(string Name, IReadOnlyList<string> Values);
+
 /// <summary>
-/// Foto do produto (CA 16): dono <c>ProductPhoto</c> (PNG, JPG, WebP até 5 MB, sem EXIF/GPS), sempre no produto raiz. A variação usa a foto do
-/// pai: enviar pela variação grava no pai, e todas as variações passam a mostrar a nova. Escrita com <c>catalog.edit</c>, leitura com
-/// <c>catalog.view</c>, só pela rota do produto (anexo de outro produto = 404).
+/// Galeria (CAT-10b): produto raiz, se a leitura veio pela variação (<c>FromParent</c>, só leitura; a lista é a que a variação mostra), a versão
+/// (muda a cada envio, ordem, marca ou exclusão; o "salvar ordem" manda a que leu), o teto, quantos envios ainda cabem nesta hora e os atributos da grade.
 /// </summary>
-public sealed class ProductPhotoService(ICatalogDb db, AttachmentService attachments, ITenantContext tenant, IEventPublisher events)
+public sealed record ProductGalleryView(
+    Guid ProductId,
+    bool FromParent,
+    string Version,
+    int MaxPhotos,
+    int? UploadsLeftThisHour,
+    IReadOnlyList<ProductPhotoView> Photos,
+    IReadOnlyList<GalleryAttributeView> Attributes);
+
+/// <summary>Foto enviada; <c>SavedOnParent</c>: veio pela variação e foi gravada no pai, marcada com o valor dela (CA 9).</summary>
+public sealed record ProductPhotoUploaded(ProductPhotoView Photo, bool SavedOnParent, string Message);
+
+/// <summary>Ordem inteira da galeria (a primeira vira a principal) e a versão lida.</summary>
+public sealed record GalleryOrderInput(IReadOnlyList<Guid>? PhotoIds, string? Version);
+
+/// <summary>Marca de variação da foto: atributo e valor juntos, ou os dois vazios para tirar a marca.</summary>
+public sealed record PhotoVariantInput(string? Attribute, string? Value);
+
+/// <summary>
+/// Galeria de fotos do produto (CAT-10b; antes, uma foto por produto, CAT-01 CA 16). Um dono só, <c>ProductPhoto</c>: o arquivo passa pelo
+/// <see cref="AttachmentService"/> (tipo pelo conteúdo, SVG recusado, limite de pixels e bytes, metadados regravados antes do hash e do armazenamento,
+/// antivírus, limite de envios por hora); aqui ficam a ordem, a principal (posição 0) e a marca de variação, sempre no produto raiz. A variação usa as
+/// fotos do pai: enviar pela variação grava no pai, já marcada. Escrita com <c>catalog.edit</c>, leitura com <c>catalog.view</c>, só pela rota do
+/// produto: foto de outro produto responde 404 igual ao de inexistente. Mudanças na galeria travam a linha do produto (<c>FOR UPDATE</c>), sem mudar a
+/// versão dele (a ficha aberta não ganha 409 por causa das fotos).
+/// </summary>
+public sealed class ProductPhotoService(
+    ICatalogDb db, AttachmentService attachments, ITenantContext tenant, IEventPublisher events, IOptions<ProductPhotoOptions> options) : IProductPhotos
 {
     public const string Owner = "ProductPhoto";
 
-    public async Task<Result<AttachmentDto>> UploadAsync(Guid id, string fileName, Stream content, CancellationToken cancellationToken = default)
+    private const int HeaderBytes = 64 * 1024;
+
+    /// <summary>Teto da galeria: o parâmetro, entre 1 e 30.</summary>
+    public int MaxPhotos => Math.Clamp(options.Value.MaxPhotos, 1, ProductPhotoRules.MaxPhotosCeiling);
+
+    public async Task<Result<ProductGalleryView>> GalleryAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        if (await RootAsync(id, cancellationToken) is not { } root)
+        if (await TargetAsync(id, cancellationToken) is not { } target)
         {
             return NotFound();
         }
 
-        var uploaded = await attachments.UploadCheckedAsync(Owner, root, fileName, content, (tenant.Tenant?.Id ?? Guid.Empty).ToString("N"), cancellationToken);
-        if (uploaded.IsSuccess)
-        {
-            events.Publish(new ProductChanged(root));
-            foreach (var variant in await db.Products.Where(v => v.VariantOfProductId == root).Select(v => v.Id).ToListAsync(cancellationToken))
-            {
-                events.Publish(new ProductChanged(variant));
-            }
-
-            await db.SaveChangesAsync(cancellationToken);
-        }
-
-        return uploaded;
+        return await ViewAsync(target, cancellationToken);
     }
 
-    public async Task<Result<AttachmentContent>> DownloadAsync(Guid id, Guid attachmentId, CancellationToken cancellationToken = default) =>
-        await RootAsync(id, cancellationToken) is { } root ? await attachments.DownloadCheckedAsync(Owner, root, attachmentId, cancellationToken) : NotFound();
+    /// <summary>
+    /// Envio de uma foto (CA 2): entra no fim da galeria. Acima do teto, 422 antes de gravar; a conferência se repete sob a trava do produto e, se outro
+    /// envio ocupou a última vaga, o anexo recém-gravado sai com o arquivo.
+    /// </summary>
+    public async Task<Result<ProductPhotoUploaded>> UploadAsync(Guid id, string fileName, Stream content, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        if (await TargetAsync(id, cancellationToken) is not { } target)
+        {
+            return NotFound();
+        }
 
-    /// <summary>A foto limpa mais recente de cada produto (a da variação é a do pai).</summary>
+        var max = MaxPhotos;
+        if (await db.ProductPhotos.CountAsync(p => p.ProductId == target.Root, cancellationToken) >= max)
+        {
+            return Full(max);
+        }
+
+        await using var buffer = new MemoryStream();
+        await content.CopyToAsync(buffer, cancellationToken);
+        var size = ImageInfo.TryGetSize(buffer.GetBuffer().AsSpan(0, (int)Math.Min(buffer.Length, HeaderBytes)));
+        buffer.Position = 0;
+        var uploaded = await attachments.UploadCheckedAsync(Owner, target.Root, fileName, buffer, (tenant.Tenant?.Id ?? Guid.Empty).ToString("N"), cancellationToken);
+        if (uploaded.IsFailure)
+        {
+            return uploaded.Error!;
+        }
+
+        var attachment = (await attachments.FindAsync(uploaded.Value.Id, cancellationToken))!;
+        var mark = target.Attributes?.FirstOrDefault();
+        ProductPhoto photo;
+        await using (var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null)
+        {
+            await LockAsync(target.Root, cancellationToken);
+            var positions = await db.ProductPhotos.Where(p => p.ProductId == target.Root).Select(p => p.Position).ToListAsync(cancellationToken);
+            if (positions.Count >= max)
+            {
+                var removeFile = await attachments.RemoveCheckedAsync(Owner, target.Root, attachment.Id, cancellationToken);
+                await db.SaveChangesAsync(cancellationToken);
+                if (transaction is not null)
+                {
+                    await transaction.CommitAsync(cancellationToken);
+                }
+
+                await (removeFile?.Invoke(CancellationToken.None) ?? Task.CompletedTask);
+                return Full(max);
+            }
+
+            photo = new ProductPhoto
+            {
+                ProductId = target.Root, AttachmentId = attachment.Id, Position = positions.Count == 0 ? 0 : positions.Max() + 1, ContentType = attachment.ContentType,
+                Width = size?.Width, Height = size?.Height, FileName = attachment.FileName, Sha256 = attachment.Sha256, CreatedAt = attachment.CreatedAt,
+                VariantAttribute = target.IsVariant ? mark?.Key : null, VariantValue = target.IsVariant ? mark?.Value : null,
+            };
+            db.ProductPhotos.Add(photo);
+            await PublishChangedAsync(target.Root, cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
+        }
+
+        var view = ToView(photo, attachment.ScanStatus == ScanStatus.Clean, await VariantValuesAsync(target.Root, cancellationToken));
+        var message = target.IsVariant
+            ? "Foto gravada no produto pai" + (photo.VariantAttribute is null ? "." : $", marcada como {photo.VariantAttribute}: {photo.VariantValue}.")
+            : "Foto enviada.";
+        return new ProductPhotoUploaded(view, target.IsVariant, message);
+    }
+
+    /// <summary>Ordem inteira numa chamada (CA 3), com a versão lida: outra pessoa mudou a galeria, 409. Tornar principal é pôr a foto em primeiro.</summary>
+    public async Task<Result<ProductGalleryView>> ReorderAsync(Guid id, GalleryOrderInput input, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (await TargetAsync(id, cancellationToken) is not { } target)
+        {
+            return NotFound();
+        }
+
+        var order = input.PhotoIds ?? [];
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        await LockAsync(target.Root, cancellationToken);
+        var photos = await db.ProductPhotos.Where(p => p.ProductId == target.Root).OrderBy(p => p.Position).ToListAsync(cancellationToken);
+        if (!string.Equals(Version(photos), input.Version, StringComparison.Ordinal))
+        {
+            return Error.Conflict("photo_gallery_changed", "As fotos deste produto mudaram enquanto você editava. Recarregue e tente de novo.");
+        }
+
+        if (order.Count != photos.Count || order.Distinct().Count() != order.Count || !order.All(o => photos.Any(p => p.Id == o)))
+        {
+            return Error.Validation("photo_order_incomplete", "Envie a ordem com todas as fotos do produto, uma vez cada.");
+        }
+
+        for (var i = 0; i < order.Count; i++)
+        {
+            var photo = photos.Single(p => p.Id == order[i]);
+            if (photo.Position != i)
+            {
+                photo.Position = i;
+            }
+        }
+
+        await PublishChangedAsync(target.Root, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        return await ViewAsync(target, cancellationToken);
+    }
+
+    /// <summary>
+    /// Marca de variação (CA 8): um atributo e um valor que existem nas variações do produto (um atributo por foto); os dois vazios tiram a marca. Valor
+    /// que depois sai da grade fica guardado e aparece com o chip "Valor não existe mais na grade".
+    /// </summary>
+    public async Task<Result<ProductGalleryView>> SetVariantAsync(Guid id, Guid photoId, PhotoVariantInput input, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (await TargetAsync(id, cancellationToken) is not { } target)
+        {
+            return NotFound();
+        }
+
+        var photo = await db.ProductPhotos.FirstOrDefaultAsync(p => p.Id == photoId && p.ProductId == target.Root, cancellationToken);
+        if (photo is null)
+        {
+            return PhotoNotFound();
+        }
+
+        var attribute = string.IsNullOrWhiteSpace(input.Attribute) ? null : input.Attribute.Trim();
+        var value = string.IsNullOrWhiteSpace(input.Value) ? null : input.Value.Trim();
+        if ((attribute is null) != (value is null))
+        {
+            return Error.Validation("photo_variant_incomplete", "Escolha o atributo e o valor da variação, ou deixe os dois vazios.");
+        }
+
+        if (attribute is not null && !(await VariantValuesAsync(target.Root, cancellationToken)).Any(a => a.Name == attribute && a.Values.Contains(value!)))
+        {
+            return Error.Validation("photo_variant_value_unknown", "Escolha um valor que exista nas variações deste produto.");
+        }
+
+        photo.VariantAttribute = attribute;
+        photo.VariantValue = value;
+        await PublishChangedAsync(target.Root, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        return await ViewAsync(target, cancellationToken);
+    }
+
+    /// <summary>
+    /// Exclusão (CA 4): a foto sai da galeria e o anexo é apagado com o arquivo (depois do commit); a ordem fecha o buraco (a seguinte vira a principal).
+    /// A auditoria da foto guarda quem, quando, o nome e o hash, nunca a imagem.
+    /// </summary>
+    public async Task<Result> DeleteAsync(Guid id, Guid photoId, CancellationToken cancellationToken = default)
+    {
+        if (await TargetAsync(id, cancellationToken) is not { } target)
+        {
+            return NotFound();
+        }
+
+        Func<CancellationToken, Task>? removeFile;
+        await using (var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null)
+        {
+            await LockAsync(target.Root, cancellationToken);
+            var photos = await db.ProductPhotos.Where(p => p.ProductId == target.Root).OrderBy(p => p.Position).ToListAsync(cancellationToken);
+            if (photos.FirstOrDefault(p => p.Id == photoId) is not { } photo)
+            {
+                return PhotoNotFound();
+            }
+
+            db.ProductPhotos.Remove(photo);
+            var position = 0;
+            foreach (var rest in photos.Where(p => p.Id != photoId))
+            {
+                if (rest.Position != position)
+                {
+                    rest.Position = position;
+                }
+
+                position++;
+            }
+
+            removeFile = await attachments.RemoveCheckedAsync(Owner, target.Root, photo.AttachmentId, cancellationToken);
+            await PublishChangedAsync(target.Root, cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
+        }
+
+        if (removeFile is not null)
+        {
+            await removeFile(CancellationToken.None);
+        }
+
+        return Result.Success();
+    }
+
+    /// <summary>Arquivo da foto, só se o anexo está na galeria do produto (ou do pai da variação) e limpo.</summary>
+    public async Task<Result<AttachmentContent>> DownloadAsync(Guid id, Guid attachmentId, CancellationToken cancellationToken = default)
+    {
+        if (await RootAsync(id, cancellationToken) is not { } root || !await db.ProductPhotos.AnyAsync(p => p.ProductId == root && p.AttachmentId == attachmentId, cancellationToken))
+        {
+            return NotFound();
+        }
+
+        return await attachments.DownloadCheckedAsync(Owner, root, attachmentId, cancellationToken);
+    }
+
+    /// <summary>
+    /// A foto de cada produto (CAT-10b: a principal, não mais a mais recente): a primeira limpa na ordem da galeria; na variação, a primeira limpa
+    /// marcada com um valor dela, senão a primeira limpa sem marca, senão a principal do pai. Uma consulta para as fotos e uma para os atributos.
+    /// </summary>
     public async Task<IReadOnlyDictionary<Guid, Guid>> PhotosAsync(IReadOnlyCollection<(Guid ProductId, Guid? ParentId)> products, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(products);
-        var roots = products.Select(p => p.ParentId ?? p.ProductId).Distinct().ToList();
-        var latest = roots.Count == 0 ? new Dictionary<Guid, Guid>() : await attachments.LatestCleanAsync(Owner, roots, cancellationToken);
-        return products.Where(p => latest.ContainsKey(p.ParentId ?? p.ProductId)).ToDictionary(p => p.ProductId, p => latest[p.ParentId ?? p.ProductId]);
+        var roots = products.Select(p => p.ParentId ?? p.ProductId).Distinct().ToArray();
+        if (roots.Length == 0)
+        {
+            return new Dictionary<Guid, Guid>();
+        }
+
+        var rows = await db.ProductPhotos.AsNoTracking().Where(p => roots.Contains(p.ProductId))
+            .Select(p => new { p.ProductId, p.AttachmentId, p.Position, p.VariantAttribute, p.VariantValue }).ToListAsync(cancellationToken);
+        var clean = await attachments.ScanStatesAsync(Owner, rows.Select(r => r.AttachmentId).ToArray(), cancellationToken);
+        var usable = rows.Where(r => clean.GetValueOrDefault(r.AttachmentId)).ToList();
+        var variantIds = products.Where(p => p.ParentId is not null).Select(p => p.ProductId).Distinct().ToArray();
+        var attributes = variantIds.Length == 0
+            ? []
+            : (await db.Products.AsNoTracking().Where(p => variantIds.Contains(p.Id)).Select(p => new { p.Id, p.VariantAttributes }).ToListAsync(cancellationToken))
+                .ToDictionary(p => p.Id, p => p.VariantAttributes);
+        var result = new Dictionary<Guid, Guid>();
+        foreach (var (productId, parentId) in products)
+        {
+            var mine = usable.Where(r => r.ProductId == (parentId ?? productId)).ToList();
+            var ordered = ProductPhotoRules.ForVariant(mine, r => (r.Position, r.VariantAttribute, r.VariantValue), attributes.GetValueOrDefault(productId));
+            var first = ordered.Count > 0 ? ordered[0] : mine.OrderBy(r => r.Position).FirstOrDefault();
+            if (first is not null)
+            {
+                result[productId] = first.AttachmentId;
+            }
+        }
+
+        return result;
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ChannelPhoto>> PhotosForChannelAsync(Guid productId, Guid? variationProductId, CancellationToken cancellationToken = default)
+    {
+        if (await TargetAsync(productId, cancellationToken) is not { } target)
+        {
+            return [];
+        }
+
+        IReadOnlyDictionary<string, string>? attributes = null;
+        if (variationProductId is { } variation)
+        {
+            if (await TargetAsync(variation, cancellationToken) is not { IsVariant: true } v || v.Root != target.Root)
+            {
+                return [];
+            }
+
+            attributes = v.Attributes;
+        }
+
+        var photos = await db.ProductPhotos.AsNoTracking().Where(p => p.ProductId == target.Root).ToListAsync(cancellationToken);
+        var clean = await attachments.ScanStatesAsync(Owner, photos.Select(p => p.AttachmentId).ToArray(), cancellationToken);
+        var ordered = ProductPhotoRules.ForVariant(photos.Where(p => clean.GetValueOrDefault(p.AttachmentId) && ProductPhotoRules.ChannelFormat(p.ContentType)),
+            p => (p.Position, p.VariantAttribute, p.VariantValue), attributes);
+        var result = new List<ChannelPhoto>();
+        foreach (var photo in ordered)
+        {
+            var (width, height) = await SizeAsync(photo, cancellationToken);
+            result.Add(new ChannelPhoto(photo.AttachmentId, photo.ContentType, width, height, result.Count, ProductPhotoRules.TooSmall(width, height)));
+        }
+
+        return result;
+    }
+
+    private async Task<ProductGalleryView> ViewAsync(Target target, CancellationToken ct)
+    {
+        var photos = await db.ProductPhotos.AsNoTracking().Where(p => p.ProductId == target.Root).OrderBy(p => p.Position).ToListAsync(ct);
+        var states = await attachments.ScanStatesAsync(Owner, photos.Select(p => p.AttachmentId).ToArray(), ct);
+        var version = Version(photos);
+        var values = await VariantValuesAsync(target.Root, ct);
+        // Infectada na nova varredura (ou apagada): some da tela; a linha fica para a exclusão.
+        IEnumerable<ProductPhoto> shown = photos.Where(p => states.ContainsKey(p.AttachmentId));
+        if (target.IsVariant)
+        {
+            shown = ProductPhotoRules.ForVariant(shown, p => (p.Position, p.VariantAttribute, p.VariantValue), target.Attributes);
+        }
+
+        var views = new List<ProductPhotoView>();
+        foreach (var photo in shown)
+        {
+            if (photo.Width is null && states[photo.AttachmentId])
+            {
+                (photo.Width, photo.Height) = await SizeAsync(photo, ct);
+            }
+
+            views.Add(ToView(photo, states[photo.AttachmentId], values));
+        }
+
+        return new ProductGalleryView(target.Root, target.IsVariant, version, MaxPhotos, await attachments.RemainingUploadsAsync(ct), views, values);
+    }
+
+    private static ProductPhotoView ToView(ProductPhoto p, bool clean, IReadOnlyList<GalleryAttributeView> values) => new(
+        p.Id, p.AttachmentId, p.Position, p.Position == 0, p.FileName, p.ContentType, p.Width, p.Height, !clean, ProductPhotoRules.TooSmall(p.Width, p.Height),
+        !ProductPhotoRules.ChannelFormat(p.ContentType), p.VariantAttribute, p.VariantValue,
+        p.VariantAttribute is { } a && !values.Any(v => v.Name == a && v.Values.Contains(p.VariantValue ?? string.Empty)));
+
+    /// <summary>Dimensões guardadas ou, na foto de antes da galeria, lidas do cabeçalho do arquivo limpo (sem decodificar e sem gravar).</summary>
+    private async Task<(int? Width, int? Height)> SizeAsync(ProductPhoto photo, CancellationToken ct)
+    {
+        if (photo.Width is not null)
+        {
+            return (photo.Width, photo.Height);
+        }
+
+        try
+        {
+            var content = await attachments.DownloadCheckedAsync(Owner, photo.ProductId, photo.AttachmentId, ct);
+            if (content.IsFailure)
+            {
+                return (null, null);
+            }
+
+            await using var stream = content.Value.Content;
+            var head = new byte[HeaderBytes];
+            var read = await stream.ReadAtLeastAsync(head, HeaderBytes, throwOnEndOfStream: false, ct);
+            return ImageInfo.TryGetSize(head.AsSpan(0, read)) is { } size ? (size.Width, size.Height) : (null, null);
+        }
+        catch (IOException)
+        {
+            return (null, null); // arquivo fora do armazenamento: a tela mostra sem as dimensões, sem quebrar a galeria
+        }
+    }
+
+    /// <summary>Atributos e valores que existem nas variações não excluídas (lidos na memória: o jsonb não é filtrado no SQL).</summary>
+    private async Task<IReadOnlyList<GalleryAttributeView>> VariantValuesAsync(Guid root, CancellationToken ct)
+    {
+        var variants = await db.Products.AsNoTracking().Where(p => p.VariantOfProductId == root).Select(p => p.VariantAttributes).ToListAsync(ct);
+        return variants.Where(v => v is not null).SelectMany(v => v!)
+            .GroupBy(kv => kv.Key, StringComparer.Ordinal)
+            .Select(g => new GalleryAttributeView(g.Key, g.Select(kv => kv.Value).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList()))
+            .ToList();
+    }
+
+    /// <summary>Versão da galeria: resumo da ordem e das marcas (muda a cada envio, ordem, marca ou exclusão), sem tocar na versão do produto.</summary>
+    private static string Version(IEnumerable<ProductPhoto> photos)
+    {
+        var text = new StringBuilder();
+        foreach (var p in photos.OrderBy(p => p.Position))
+        {
+            text.Append(p.Id.ToString("N")).Append(':').Append(p.Position).Append(':').Append(p.VariantAttribute).Append('=').Append(p.VariantValue).Append(';');
+        }
+
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())))[..16];
+    }
+
+    private async Task PublishChangedAsync(Guid root, CancellationToken ct)
+    {
+        events.Publish(new ProductChanged(root));
+        foreach (var variant in await db.Products.Where(v => v.VariantOfProductId == root).Select(v => v.Id).ToListAsync(ct))
+        {
+            events.Publish(new ProductChanged(variant));
+        }
+    }
+
+    /// <summary>Trava a linha do produto raiz: envios, ordem e exclusão da mesma galeria passam um de cada vez (teto e posições sem corrida).</summary>
+    private async Task LockAsync(Guid root, CancellationToken ct) =>
+        await db.Products.FromSql($"SELECT * FROM catalog_products.products WHERE id = {root} FOR UPDATE").IgnoreQueryFilters().AsNoTracking().Select(p => p.Id).ToListAsync(ct);
+
+    private sealed record Target(Guid Root, bool IsVariant, IReadOnlyDictionary<string, string>? Attributes);
+
+    private async Task<Target?> TargetAsync(Guid id, CancellationToken ct)
+    {
+        var product = await db.Products.AsNoTracking().Where(p => p.Id == id).Select(p => new { p.Id, p.VariantOfProductId, p.VariantAttributes }).FirstOrDefaultAsync(ct);
+        return product is null ? null : new Target(product.VariantOfProductId ?? product.Id, product.VariantOfProductId is not null, product.VariantOfProductId is null ? null : product.VariantAttributes);
     }
 
     private async Task<Guid?> RootAsync(Guid id, CancellationToken ct) =>
         await db.Products.Where(p => p.Id == id).Select(p => (Guid?)(p.VariantOfProductId ?? p.Id)).FirstOrDefaultAsync(ct);
 
     private static Error NotFound() => Error.NotFound("product_not_found", "Produto não encontrado.");
+
+    private static Error PhotoNotFound() => Error.NotFound("photo_not_found", "Foto não encontrada.");
+
+    private static Error Full(int max) => Error.Validation("photo_gallery_full", $"A galeria aceita até {max} fotos.");
 }

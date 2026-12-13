@@ -6,7 +6,7 @@
 | Título | A foto única do produto vira uma **galeria ordenada** (até 20 fotos, a primeira é a principal), com **fotos da variação** por valor de atributo (a cor Azul), gravadas em **JPEG** com o tamanho que os canais aceitam, pelo mesmo caminho seguro de hoje: tipo pelo conteúdo, SVG recusado, metadados regravados, antivírus e limite de pixels |
 | Tamanho | M |
 | Entrega | M6 — Publicar anúncio (pré-requisito; anda já) |
-| Status | Draft (revisada em 12/12/2026) |
+| Status | Done (13/12/2026) |
 | Requisitos | [M6](../integracoes/marketplaces/09-publicar-anuncio.md) §1, §3 e §7 (R-01, R-02, R-15) · [achados de publicação](../integracoes/marketplaces/08-achados-publicacao-mercado-livre.md) §5 · ADR 0019 §7 (anexos) · UX-01 CA 8 (componente de envio de imagem) · PAT-01a CA 8 (metadados) · CAT-01 CA 16 (foto do pai) |
 | Dependências | UX-01 (componente de imagem), CAT-10a só pela tela (as seções ficam juntas) |
 | Bloqueia | MKT-06c |
@@ -94,3 +94,4 @@ Como **dono de uma loja**, quero **subir várias fotos do produto, escolher a pr
 |---|---|---|---|
 | 12/12/2026 | 0.1 | História escrita a partir do épico MKT-06 e da leitura pública de publicação do Mercado Livre, com o contexto conferido no código. | Claude |
 | 12/12/2026 | 0.2 | Revisão adversarial do M6 (09 §7): pendente de antivírus nunca usado (R-01), sem URL em nenhum sentido (R-02), excluir apaga o arquivo e a auditoria guarda só o hash (R-15), IDOR por produto (R-06), limite de envios por hora antes do lote. | Claude |
+| 13/12/2026 | 1.0 | Implementada. Premissas: a versão da galeria é um resumo da ordem e das marcas (não um campo no produto), para a ficha aberta não ganhar 409 por causa das fotos; o envio pela variação marca a foto com o primeiro atributo da variação; a variação não mostra as fotos marcadas com outro valor; a migration leva só a foto limpa mais recente (fotos antigas substituídas continuam como anexos fora da galeria e não são servidas pela rota do produto); "Publicar este produto" leva à aba Anúncios até a MKT-06d. | Claude |

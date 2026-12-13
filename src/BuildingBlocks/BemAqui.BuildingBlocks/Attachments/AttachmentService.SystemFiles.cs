@@ -102,6 +102,41 @@ public sealed partial class AttachmentService
         return true;
     }
 
+    /// <summary>
+    /// Exclusão de um anexo enviado pelo usuário, com o arquivo (CAT-10b CA 4: a foto excluída sai do sistema, não só da tela), para quem já conferiu o
+    /// acesso pelo dono. Tira a linha do contexto (o chamador salva; a auditoria do anexo guarda nome e hash, nunca o conteúdo) e devolve a remoção do
+    /// arquivo, para rodar só depois do commit (se o commit falhar, o arquivo continua lá e a linha também). Anexo de outro dono: nulo.
+    /// </summary>
+    public async Task<Func<CancellationToken, Task>?> RemoveCheckedAsync(string ownerType, Guid ownerId, Guid attachmentId, CancellationToken cancellationToken = default)
+    {
+        var attachment = await db.Attachments.FirstOrDefaultAsync(a => a.Id == attachmentId && a.OwnerType == ownerType && a.OwnerId == ownerId, cancellationToken);
+        if (attachment is null)
+        {
+            return null;
+        }
+
+        var path = attachment.ContentRemovedAt is null ? attachment.StoragePath : null;
+        db.Attachments.Remove(attachment);
+        return path is null ? _ => Task.CompletedTask : ct => storage.DeleteAsync(path, ct);
+    }
+
+    /// <summary>
+    /// Quantos envios o usuário ainda pode fazer nesta hora (<c>attachments.max_uploads_per_hour</c>, CAT-10b CA 13: a tela avisa antes do lote);
+    /// nulo quando não há limite.
+    /// </summary>
+    public async Task<int?> RemainingUploadsAsync(CancellationToken cancellationToken = default)
+    {
+        var limit = (services.GetService(typeof(Microsoft.Extensions.Options.IOptions<AttachmentOptions>)) as Microsoft.Extensions.Options.IOptions<AttachmentOptions>)?.Value.MaxUploadsPerHour ?? 30;
+        if (limit <= 0 || currentUser.UserId is not { } user)
+        {
+            return null;
+        }
+
+        var since = clock.GetUtcNow().AddHours(-1);
+        var used = await db.Attachments.CountAsync(a => a.UploadedBy == user && a.Origin == AttachmentOrigin.User && a.CreatedAt > since, cancellationToken);
+        return Math.Max(0, limit - used);
+    }
+
     /// <summary>Quantos anexos o dono tem (prévia da anonimização, CA 7).</summary>
     public Task<int> CountAsync(string ownerType, IReadOnlyCollection<Guid> ownerIds, CancellationToken cancellationToken = default) =>
         ownerIds is { Count: > 0 } ? db.Attachments.CountAsync(a => a.OwnerType == ownerType && ownerIds.Contains(a.OwnerId), cancellationToken) : Task.FromResult(0);

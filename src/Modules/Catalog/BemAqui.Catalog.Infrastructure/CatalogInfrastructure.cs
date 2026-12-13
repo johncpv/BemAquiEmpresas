@@ -36,6 +36,8 @@ public static class CatalogInfrastructure
         services.TryAddScoped<IItemListPrices, ItemListPricesContract>(); // PRC-05: "Preços a revisar" lê e aplica na tabela padrão
         services.TryAddScoped<IItemListPriceReader, ItemListPricesContract>(); // PRC-05 (M5): o recálculo só lê
         services.TryAddScoped<ProductPhotoService>();
+        services.TryAddScoped<IProductPhotos>(sp => sp.GetRequiredService<ProductPhotoService>()); // CAT-10b: galeria para o módulo de canais
+        services.AddAuditableEntity<ProductPhoto>(ProductService.Module);
         services.TryAddScoped<ProductService>();
         services.TryAddScoped<ProductExportService>();
         services.TryAddScoped<ProductImportService>();

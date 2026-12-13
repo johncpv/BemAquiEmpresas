@@ -111,25 +111,8 @@ internal static class CatalogEndpoints
         products.MapPost("/{id:guid}/variants", async (Guid id, VariantsInput input, ProductService service, CancellationToken ct) => (await service.CreateVariantsAsync(id, input, ct)).ToHttpResult())
             .RequirePermission("catalog.create").WithName("CreateProductVariants").Produces<ProductDetail>();
 
-        // Foto (CA 16): no produto raiz; a variação mostra a do pai.
-        products.MapPost("/{id:guid}/photo", async (Guid id, IFormFile file, ProductPhotoService photos, CancellationToken ct) =>
-            {
-                await using var content = file.OpenReadStream();
-                return (await photos.UploadAsync(id, file.FileName, content, ct)).ToHttpResult(dto => Results.Created($"/api/v1/catalog/products/{id}/photo/{dto.Id}", dto));
-            })
-            .RequirePermission("catalog.edit").DisableAntiforgery().WithName("UploadProductPhoto").Produces<AttachmentDto>(StatusCodes.Status201Created);
-        products.MapGet("/{id:guid}/photo/{attachmentId:guid}", async (Guid id, Guid attachmentId, ProductPhotoService photos, HttpContext http, CancellationToken ct) =>
-            {
-                var result = await photos.DownloadAsync(id, attachmentId, ct);
-                if (result.IsFailure)
-                {
-                    return result.Error!.ToProblem();
-                }
-
-                AttachmentEndpoints.ApplyDownloadHeaders(http.Response);
-                return Results.File(result.Value.Content, result.Value.ContentType, result.Value.FileName);
-            })
-            .RequirePermission("catalog.view").WithName("DownloadProductPhoto");
+        // Fotos (CAT-10b): galeria no produto raiz; a variação mostra a do pai.
+        products.MapProductPhotos();
     }
 
     /// <summary>
