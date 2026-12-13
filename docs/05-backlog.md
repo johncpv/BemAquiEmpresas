@@ -1434,7 +1434,7 @@ Pedido do PO de 12/12/2026 ([plano](assinatura/00-plano.md), [perguntas ao PO](a
 |---|---|---|
 | 1 — Núcleo (13 stories) | SIG-00 → SIG-01 → SIG-02 → SIG-03 → SIG-04 → SIG-05 → SIG-06 → SIG-07 → SIG-08 → SIG-09 → SIG-10 → SIG-11 → SIG-E1 | PDF de fora, orçamento, contrato e aditivo assinados por link, com código por e-mail, trilha, PDF com página de assinaturas e verificação pública; o sistema sugere o próximo passo |
 | 2 — Demais documentos, canais e gestão (10 stories) | SIG-12 a SIG-20 (independentes entre si depois da SIG-09), SIG-E2 | Termos de aceite, compras, expedição, manutenção, qualidade, pedido de venda e RH; WhatsApp pelo Conecta; modelos, lote e presencial; avisos de saída e API; LGPD; consumo |
-| 3 — Níveis superiores (6 stories) | SIG-21 → SIG-22, SIG-23; SIG-24; SIG-25; SIG-E3 | Provedor externo, ICP-Brasil, selfie e biometria, carimbo do tempo e assinatura pelo Portal do cliente |
+| 3 — Níveis superiores (3 stories; SIG-21 a 23 fora por decisão do PO de 13/12/2026) | SIG-24; SIG-25; SIG-E3 | Provedor externo, ICP-Brasil, selfie e biometria, carimbo do tempo e assinatura pelo Portal do cliente |
 
 ### Entrega 1
 
@@ -1467,9 +1467,9 @@ Pedido do PO de 12/12/2026 ([plano](assinatura/00-plano.md), [perguntas ao PO](a
 
 ### Entrega 3
 
-- **SIG-21 [ ] Provedor externo atrás do `IDocumentSigner` (G)** — depende da cotação (SIG-00) e da decisão P7 — [story](stories/SIG-21-provedor-externo.md)
-- **SIG-22 [ ] Assinatura qualificada ICP-Brasil (G)** — depende de SIG-21 — [story](stories/SIG-22-assinatura-qualificada-icp-brasil.md)
-- **SIG-23 [ ] Selfie com documento e biometria (M)** — depende de SIG-21 — [story](stories/SIG-23-selfie-e-biometria.md)
+- **SIG-21 [ ] Provedor externo atrás do `IDocumentSigner` (G)** — depende da cotação (SIG-00) e da decisão P7 — [story](stories/SIG-21-provedor-externo.md) — **fora do plano (decisão do PO de 13/12/2026: sem provedor externo; opção futura)**
+- **SIG-22 [ ] Assinatura qualificada ICP-Brasil (G)** — depende de SIG-21 — [story](stories/SIG-22-assinatura-qualificada-icp-brasil.md) — **fora do plano (decisão do PO de 13/12/2026: sem provedor externo; opção futura)**
+- **SIG-23 [ ] Selfie com documento e biometria (M)** — depende de SIG-21 — [story](stories/SIG-23-selfie-e-biometria.md) — **fora do plano (decisão do PO de 13/12/2026: sem provedor externo; opção futura)**
 - **SIG-24 [ ] Carimbo do tempo de autoridade (P)** — [story](stories/SIG-24-carimbo-do-tempo.md)
 - **SIG-25 [ ] Assinar pelo Portal do cliente (P)** — depende do Portal (POR-01) — [story](stories/SIG-25-assinar-pelo-portal-do-cliente.md)
 - **SIG-E3 [ ] Fechamento da Entrega 3 (P)** — [story](stories/SIG-E3-fechamento-da-entrega-3.md)

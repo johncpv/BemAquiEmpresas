@@ -25,6 +25,6 @@ O [plano](00-plano.md) e a [ADR 0062](../adr/0062-assinatura-digital-de-document
 
 - **Aceitas como recomendado:** P1, P2, P3, P4, P5, P9, P10, P11, P12, P13, P14 e P15.
 - **P8:** aceita a recomendação (a), não guardar o A1 da empresa. Fica ligada à resposta da P6.
-- **P6:** decidida. O nível padrão é a assinatura **avançada**, e quem assina não precisa de certificado. Selo com e-CNPJ no PDF final, conforme recomendado. **Gov.br:** continuar a pesquisa. A API oficial é voltada a órgãos e serviços públicos e não é liberada para setores com concorrência de mercado. Se a integração for simples e possível, entra como opção extra. A alternativa sem API é aceitar o PDF assinado no portal gov.br e conferi-lo no verificador do ITI.
-- **P7:** em decisão. O John prefere não usar provedor externo. Impacto: não teremos assinatura qualificada (ICP) feita dentro do sistema nem selfie com documento. As stories do provedor (SIG-22/23) ficam fora ou para o futuro. Falta a confirmação.
+- **P6:** decidida. O nível padrão é a assinatura **avançada**, sem certificado para quem assina, com selo e-CNPJ no PDF final. **Gov.br fica fora**, tanto a API quanto a devolução do PDF assinado no portal (decisão do John em 13/12).
+- **P7:** decidida. **Sem provedor externo.** O motor próprio cobre a assinatura simples e a avançada. As stories SIG-21, SIG-22 e SIG-23 saem do plano e ficam como opção futura. Não haverá assinatura qualificada ICP dentro do sistema nem selfie com documento.
 - **P16:** decidida. A revisão jurídica será feita. O texto base da plataforma fica fixo, e cada empresa acrescenta a própria cláusula de aceite.

@@ -4,6 +4,8 @@
 - **Decisão técnica:** [ADR 0062 (proposta)](../adr/0062-assinatura-digital-de-documentos.md) · **Dúvidas para o PO:** [perguntas-po.md](perguntas-po.md) · **Stories:** `docs/stories/SIG-*.md`
 - **Premissas:** este plano segue a recomendação de cada pergunta ao PO, marcada como **[premissa Pn]**. Se a resposta for outra, o trecho marcado muda.
 
+> **Decisões do PO de 13/12/2026:** sem provedor externo e sem gov.br. O motor próprio faz a assinatura simples e a avançada (padrão), com selo e-CNPJ no PDF final. Os níveis 3 e 4, o provedor externo, a assinatura ICP-Brasil e a selfie (SIG-21 a 23) ficam como opção futura. Respostas completas em [perguntas-po.md](perguntas-po.md).
+
 ## 1. Resumo
 
 O ERP já gera mais de 30 PDFs, e vários têm linha em branco para assinar. Hoje o cliente imprime, assina, escaneia e alguém anexa. O módulo **Assinatura de documentos** (`signature`) troca isso por um envelope: o usuário escolhe o documento (do ERP ou um PDF de fora), indica quem assina e em que ordem, e cada pessoa assina por um link, sem criar conta. O ERP guarda o PDF assinado com a página de assinaturas, a trilha de evidências e um código de verificação pública.
