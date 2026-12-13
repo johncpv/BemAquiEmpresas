@@ -182,6 +182,9 @@ internal sealed class RecurringJobsRegistrar(IRecurringJobManager recurring, ICo
         // Varredura periódica de pedidos (MKT-00j1 revisão M6, a cada 30 minutos): um job por tenant; enfileira orders.sweep nas contas com "Importar pedidos" ligada.
         recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Orders.OrdersSweepRecurringJob>(BemAqui.Marketplaces.Application.Orders.OrdersSweepRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
             BemAqui.Marketplaces.Application.Orders.OrdersSweepRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        // MKT-00p2: emissão sem clique por consentimento da conta (a cada 10 minutos), um job por tenant ativo, fora do sandbox, com marketplaces e fiscal liberados.
+        recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Orders.ChannelAutoInvoiceRecurringJob>(BemAqui.Marketplaces.Application.Orders.ChannelAutoInvoiceRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
+            BemAqui.Marketplaces.Application.Orders.ChannelAutoInvoiceRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
         // MKT-00o: eliminação do dado do comprador, diária; a única que roda com o módulo desligado (ADR 0060 §1).
         recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Orders.BuyerDataPurgeRecurringJob>(BemAqui.Marketplaces.Application.Orders.BuyerDataPurgeRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
             BemAqui.Marketplaces.Application.Orders.BuyerDataPurgeRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });

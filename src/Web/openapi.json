@@ -62986,6 +62986,198 @@
         }
       }
     },
+    "/api/v1/marketplaces/accounts/{id}/auto-invoice": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelAutoInvoice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelAutoInvoiceView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "AuthorizeChannelAutoInvoice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelAutoInvoiceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelAutoInvoiceView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/auto-invoice/pause": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "PauseChannelAutoInvoice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelAutoInvoiceView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/auto-invoice/revoke": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "RevokeChannelAutoInvoice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelAutoInvoiceView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/auto-invoice": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelAutoInvoiceGeneral",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelAutoInvoiceGeneralView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/auto-invoice/pause": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "PauseAllChannelAutoInvoice",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelAutoInvoiceGeneralView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/auto-invoice/resume": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ResumeAllChannelAutoInvoice",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelAutoInvoiceGeneralView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/marketplaces/accounts/{id}/stock-preview": {
       "get": {
         "tags": [
@@ -78768,6 +78960,201 @@
           }
         },
         "additionalProperties": false
+      },
+      "ChannelAutoInvoiceGeneralView": {
+        "required": [
+          "pausedAt",
+          "pausedBy",
+          "canPause",
+          "canResume"
+        ],
+        "type": "object",
+        "properties": {
+          "pausedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "pausedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "canPause": {
+            "type": "boolean"
+          },
+          "canResume": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ChannelAutoInvoiceRequest": {
+        "required": [
+          "dailyCount",
+          "dailyAmount",
+          "failureLimit",
+          "accepted",
+          "termsHash",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "dailyCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dailyAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "failureLimit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "accepted": {
+            "type": "boolean"
+          },
+          "termsHash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChannelAutoInvoiceView": {
+        "required": [
+          "enabled",
+          "authorizedBy",
+          "authorizedAt",
+          "terms",
+          "termsHash",
+          "acceptedTerms",
+          "dailyCount",
+          "dailyAmount",
+          "failureLimit",
+          "failures",
+          "pausedAt",
+          "pauseReason",
+          "endedAt",
+          "endReason",
+          "todayCount",
+          "todayAmount",
+          "generalPausedAt",
+          "accountStatus",
+          "version",
+          "canAuthorize",
+          "canPause"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "authorizedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "authorizedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "terms": {
+            "type": "string"
+          },
+          "termsHash": {
+            "type": "string"
+          },
+          "acceptedTerms": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "dailyCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dailyAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "failureLimit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failures": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pausedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "pauseReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "endedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "endReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "todayCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "todayAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "generalPausedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "accountStatus": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "canAuthorize": {
+            "type": "boolean"
+          },
+          "canPause": {
+            "type": "boolean"
+          }
+        }
       },
       "ChannelBuyerAddressView": {
         "required": [

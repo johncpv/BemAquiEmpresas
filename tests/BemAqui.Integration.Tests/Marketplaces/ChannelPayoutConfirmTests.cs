@@ -125,7 +125,7 @@ public class ChannelPayoutConfirmTests(TenancyFixture tenancy) : IClassFixture<T
     public async Task Confirmar_baixa_o_titulo_lanca_as_despesas_e_nao_duplica()
     {
         var (_, import, receivable, line) = await ImportedAsync(A);
-        var (_, owner) = await _h.OwnerAsync(A, otp: true);
+        var (_, owner) = await _h.OwnerAsync(A, recentTwoFactor: true);
 
         var preview = await ChannelOrderHarness.JsonAsync(await owner.PostAsJsonAsync($"{Base}/{import}/confirmation-preview", new { }));
         (preview.GetProperty("canConfirm").GetBoolean(), preview.GetProperty("noDifference").GetBoolean(), preview.GetProperty("titles").GetInt32(),
@@ -138,11 +138,11 @@ public class ChannelPayoutConfirmTests(TenancyFixture tenancy) : IClassFixture<T
         var refused = await ConfirmAsync(noOtp, import, version);
         refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await CodeAsync(refused)).Should().Be("two_factor_required");
-        (await ConfirmAsync(await _h.UserAsync(A, "marketplaces.view", otp: true), import, version)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await ConfirmAsync(await _h.UserAsync(A, "marketplaces.view", recentTwoFactor: true), import, version)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await PostingsAsync(A, import)).Should().Be((0, 0, 0m));
 
         // Duas confirmações ao mesmo tempo (réplicas): uma baixa, a outra recebe conflito.
-        var (_, other) = await _h.OwnerAsync(A, otp: true);
+        var (_, other) = await _h.OwnerAsync(A, recentTwoFactor: true);
         var both = await Task.WhenAll(ConfirmAsync(owner, import, version), ConfirmAsync(other, import, version));
         both.Count(r => r.StatusCode == HttpStatusCode.OK).Should().Be(1);
         both.Single(r => r.StatusCode != HttpStatusCode.OK).StatusCode.Should().Be(HttpStatusCode.Conflict);
@@ -177,7 +177,7 @@ public class ChannelPayoutConfirmTests(TenancyFixture tenancy) : IClassFixture<T
     public async Task Quem_enviou_o_arquivo_nao_confirma()
     {
         var (account, seller, _, id, receivable, bank) = await ReadyAsync(A);
-        var (_, uploader) = await _h.OwnerAsync(A, otp: true);
+        var (_, uploader) = await _h.OwnerAsync(A, recentTwoFactor: true);
         var content = string.Join('\n',
             $"#repasses;{seller};BRL;{Day.ToString("yyyy-MM-dd", Inv)};{Day.ToString("yyyy-MM-dd", Inv)}",
             string.Join(';', "R" + id, PayoutReleaseKinds.OrderRelease, ChannelFeeKinds.Commission, id, "300", "60", "240", Day.ToString("yyyy-MM-dd", Inv)));
@@ -192,7 +192,7 @@ public class ChannelPayoutConfirmTests(TenancyFixture tenancy) : IClassFixture<T
         (await CodeAsync(refused)).Should().Be(ChannelPayoutConfirmation.SegregationCode);
         (await PostingsAsync(A, import)).Should().Be((0, 0, 0m));
 
-        var approver = await _h.UserAsync(A, "marketplaces.view,marketplaces.approve", otp: true);
+        var approver = await _h.UserAsync(A, "marketplaces.view,marketplaces.approve", recentTwoFactor: true);
         (await ConfirmAsync(approver, import, version)).StatusCode.Should().Be(HttpStatusCode.OK);
         (await _h.WithDbAsync(A, db => db.Receivables.AsNoTracking().SingleAsync(r => r.Id == receivable))).Status.Should().Be(ReceivableStatus.Paid);
         (await _h.WithDbAsync(A, db => db.PayoutImports.AsNoTracking().SingleAsync(i => i.Id == import))).SelfConfirmed.Should().BeFalse();
@@ -204,7 +204,7 @@ public class ChannelPayoutConfirmTests(TenancyFixture tenancy) : IClassFixture<T
     public async Task Diferenca_acima_da_tolerancia_exige_decisao()
     {
         var (_, import, receivable, _) = await ImportedAsync(A, net: 230m);
-        var (_, owner) = await _h.OwnerAsync(A, otp: true);
+        var (_, owner) = await _h.OwnerAsync(A, recentTwoFactor: true);
 
         var preview = await ChannelOrderHarness.JsonAsync(await owner.PostAsJsonAsync($"{Base}/{import}/confirmation-preview", new { }));
         (preview.GetProperty("canConfirm").GetBoolean(), preview.GetProperty("noDifference").GetBoolean()).Should().Be((false, false));
@@ -239,7 +239,7 @@ public class ChannelPayoutConfirmTests(TenancyFixture tenancy) : IClassFixture<T
     public async Task Desfazer_estorna_a_baixa_e_a_despesa_e_permite_confirmar_de_novo()
     {
         var (_, import, receivable, line) = await ImportedAsync(A);
-        var (_, owner) = await _h.OwnerAsync(A, otp: true);
+        var (_, owner) = await _h.OwnerAsync(A, recentTwoFactor: true);
         (await ConfirmAsync(owner, import, await VersionAsync(owner, import))).StatusCode.Should().Be(HttpStatusCode.OK);
 
         var version = await VersionAsync(owner, import);
@@ -290,7 +290,7 @@ public class ChannelPayoutConfirmTests(TenancyFixture tenancy) : IClassFixture<T
     {
         await _h.ReadyAsync(B);
         var (_, import, _, _) = await ImportedAsync(A);
-        var (_, ownerB) = await _h.OwnerAsync(B, otp: true);
+        var (_, ownerB) = await _h.OwnerAsync(B, recentTwoFactor: true);
 
         (await ownerB.PostAsJsonAsync($"{Base}/{import}/confirmation-preview", new { })).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await ConfirmAsync(ownerB, import, 1)).StatusCode.Should().Be(HttpStatusCode.NotFound);

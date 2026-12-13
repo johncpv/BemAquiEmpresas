@@ -114,7 +114,7 @@ public sealed partial class ChannelAccountDisconnection(
 
         await TryRevokeAsync(account);
         await tokens.DeleteAsync(account.Id, CancellationToken.None);
-        var changed = account.EndAccessOnExit();
+        var changed = account.EndAccessOnExit(clock.GetUtcNow());
         if (changed)
         {
             events.Publish(new ChannelAccountStatusChanged(account.Id, account.Channel, account.Status.ToString()));
