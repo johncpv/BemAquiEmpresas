@@ -95,6 +95,7 @@ function ConfirmOneDialog({ payout, onDone }: { payout: PayoutDetailDto; onDone:
   const [decisions, setDecisions] = useState<Decisions>(EMPTY)
   // A prévia é relida no servidor a cada decisão (nunca calculada na tela).
   const justificationId = useId()
+  const lineId = useId()
   const request = toRequest(decisions)
   const previewQuery = useQuery({
     queryKey: ['payout-confirmation-preview', payout.id, request],
@@ -120,13 +121,13 @@ function ConfirmOneDialog({ payout, onDone }: { payout: PayoutDetailDto; onDone:
         await onDone()
       }}>
       {preview && preview.statementLines.length > 1 ? (
-        <label className="flex flex-col gap-1 text-sm font-semibold">
-          <span className="inline-flex items-center">{LINE_CHOICE}<Dica nome={LINE_CHOICE} texto={CONFIRM_DICAS.linha} /></span>
-          <select className={field} value={decisions.line ?? ''} onChange={(e) => setDecisions((s) => ({ ...s, line: e.target.value || undefined }))}>
+        <div className="flex flex-col gap-1 text-sm">
+          <span className="inline-flex items-center"><label htmlFor={lineId} className="font-semibold">{LINE_CHOICE}</label><Dica nome={LINE_CHOICE} texto={CONFIRM_DICAS.linha} /></span>
+          <select id={lineId} className={field} value={decisions.line ?? ''} onChange={(e) => setDecisions((s) => ({ ...s, line: e.target.value || undefined }))}>
             <option value="">Escolha a linha do saque</option>
             {preview.statementLines.map((l) => <option key={l.id} value={l.id}>{statementLineText(l)}</option>)}
           </select>
-        </label>
+        </div>
       ) : null}
       {preview && preview.differences.length > 0 ? (
         <fieldset className="space-y-2">

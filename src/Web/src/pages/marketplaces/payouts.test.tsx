@@ -194,7 +194,7 @@ describe('Repasses: confirmar (MKT-00m2 CA 7, 8, 9, 18 e 20)', () => {
     vi.mocked(api.confirmChannelPayout).mockResolvedValue({ id: 'p-1', number: 'REP-2026-0001', situation: 'Confirmed', titles: 1, cash: 240, expenses: 60, selfConfirmed: false })
     await renderUi(() => <PayoutDetail payout={baseDetail()} />)
     fireEvent.click(screen.getByRole('button', { name: CONFIRM }))
-    const select = await screen.findByLabelText(new RegExp(LINE_CHOICE))
+    const select = await screen.findByRole('combobox', { name: new RegExp(LINE_CHOICE) })
     fireEvent.change(select, { target: { value: 'l-2' } })
     await waitFor(() => expect(api.previewChannelPayoutConfirmation).toHaveBeenLastCalledWith('p-1', expect.objectContaining({ statementLineId: 'l-2' })))
     const buttons = screen.getAllByRole('button', { name: CONFIRM })
