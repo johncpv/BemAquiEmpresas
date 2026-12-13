@@ -452,6 +452,7 @@ import type {
   ExportSyncDivergencesParams,
   ExportTimesheetOverviewParams,
   ExtendValidityInput,
+  ExternalInvoiceForm,
   FabricationBatchInput,
   FabricationBatchResult,
   FabricationCancelInput,
@@ -155404,6 +155405,85 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getResendChannelOrderInvoiceMutationOptions(options), queryClient);
+    }
+
+export const getSendChannelOrderExternalInvoiceUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/orders/${id}/invoice/external`
+}
+
+export const sendChannelOrderExternalInvoice = async (id: string,
+    externalInvoiceForm: ExternalInvoiceForm, options?: Parameters<typeof apiFetch>[1]): Promise<ChannelOrderDetail> => {
+    const formData = new FormData();
+if(externalInvoiceForm.file !== undefined && externalInvoiceForm.file !== null) {
+ formData.append(`file`, externalInvoiceForm.file);
+ }
+if(externalInvoiceForm.confirm !== undefined) {
+ formData.append(`confirm`, externalInvoiceForm.confirm.toString())
+ }
+if(externalInvoiceForm.reason !== undefined && externalInvoiceForm.reason !== null) {
+ formData.append(`reason`, externalInvoiceForm.reason);
+ }
+
+  return apiFetch<ChannelOrderDetail>(getSendChannelOrderExternalInvoiceUrl(id),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+);}
+
+
+
+
+
+export const getSendChannelOrderExternalInvoiceMutationKey = () => ['sendChannelOrderExternalInvoice'] as const;
+
+export const getSendChannelOrderExternalInvoiceMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendChannelOrderExternalInvoice>>, TError,SendChannelOrderExternalInvoiceMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendChannelOrderExternalInvoice>>, TError,SendChannelOrderExternalInvoiceMutationVariables, TContext> => {
+
+const mutationKey = getSendChannelOrderExternalInvoiceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendChannelOrderExternalInvoice>>, SendChannelOrderExternalInvoiceMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  sendChannelOrderExternalInvoice(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendChannelOrderExternalInvoiceMutationResult = NonNullable<Awaited<ReturnType<typeof sendChannelOrderExternalInvoice>>>
+    export type SendChannelOrderExternalInvoiceMutationBody = ExternalInvoiceForm
+    export type SendChannelOrderExternalInvoiceMutationError = unknown
+    export type SendChannelOrderExternalInvoiceMutationVariables = {id: string;data: ExternalInvoiceForm}
+
+    export const useSendChannelOrderExternalInvoice = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendChannelOrderExternalInvoice>>, TError,SendChannelOrderExternalInvoiceMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof sendChannelOrderExternalInvoice>>,
+        TError,
+        SendChannelOrderExternalInvoiceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSendChannelOrderExternalInvoiceMutationOptions(options), queryClient);
     }
 
 export const getGetChannelInvoiceParametersUrl = (id: string,) => {

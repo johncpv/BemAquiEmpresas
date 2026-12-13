@@ -62916,6 +62916,47 @@
         }
       }
     },
+    "/api/v1/marketplaces/orders/{id}/invoice/external": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "SendChannelOrderExternalInvoice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalInvoiceForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelOrderDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/marketplaces/accounts/{id}/invoice-parameters": {
       "get": {
         "tags": [
@@ -80369,6 +80410,21 @@
           },
           "receivesInvoice": {
             "type": "boolean"
+          },
+          "external": {
+            "type": "boolean",
+            "default": false
+          },
+          "externalAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "canSendExternal": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -91262,6 +91318,30 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          }
+        }
+      },
+      "ExternalInvoiceForm": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IFormFile"
+              }
+            ]
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
