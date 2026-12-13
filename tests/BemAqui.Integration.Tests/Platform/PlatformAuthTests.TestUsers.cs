@@ -58,9 +58,21 @@ public partial class PlatformAuthTests
         await db.MarketplaceApps.Where(a => channels.Contains(a.Channel)).ExecuteDeleteAsync();
     }
 
-    private async Task<uint> SaveTestUserAppAsync(HttpClient client, Admin admin, string channel, string status, uint version) =>
-        (await OkAsync(await client.PutAsJsonAsync(MarketplaceApps + "/apps/" + channel, AppInput(channel, status, version, totp: await FreshCodeAsync(admin)))))
-            .GetProperty("version").GetUInt32();
+    /// <summary>
+    /// Salva o aplicativo com um código de 2FA novo. O código vale cerca de 60 s; no CI, a primeira requisição ao host
+    /// compartilhado pode passar disso (subida e migrations), então um código vencido é gerado de novo uma vez.
+    /// </summary>
+    private async Task<uint> SaveTestUserAppAsync(HttpClient client, Admin admin, string channel, string status, uint version)
+    {
+        var response = await client.PutAsJsonAsync(MarketplaceApps + "/apps/" + channel, AppInput(channel, status, version, totp: await FreshCodeAsync(admin)));
+        if (response.StatusCode == HttpStatusCode.UnprocessableEntity && (await response.Content.ReadAsStringAsync()).Contains("auth.2fa_invalid_code", StringComparison.Ordinal))
+        {
+            await ResetStepUpFailuresAsync(admin.Email);
+            response = await client.PutAsJsonAsync(MarketplaceApps + "/apps/" + channel, AppInput(channel, status, version, totp: await FreshCodeAsync(admin)));
+        }
+
+        return (await OkAsync(response)).GetProperty("version").GetUInt32();
+    }
 
     /// <summary>"Autorizar no canal": a URL e o cookie de início (o valor, para mandar de volta na criação).</summary>
     private static async Task<(Uri Url, string State, string Cookie)> AuthorizeTestUserAsync(HttpClient client, string channel)
