@@ -71,6 +71,11 @@ public static class PriceBreaker
     /// <summary>Teto do limite de queda (revisão B4): nunca acima de 90%, qualquer que seja a configuração.</summary>
     public const int MaxDropPercent = 90;
 
+    /// <summary>
+    /// A janela da memória do disjuntor (MKT-00h2): a queda é medida contra o maior preço publicado nas últimas 24 h, então quedas pequenas seguidas somam.
+    /// </summary>
+    public static readonly TimeSpan PeakWindow = TimeSpan.FromHours(24);
+
     /// <summary>Por quanto tempo a recusa do canal vale antes de tentar de novo (revisão M5).</summary>
     public static readonly TimeSpan RejectionHolds = TimeSpan.FromHours(24);
 
@@ -171,7 +176,36 @@ public sealed partial class PublishedState
     /// <summary>Impressão do anúncio na recusa: enquanto o anúncio e o alvo não mudarem, não se tenta de novo (CA 18).</summary>
     public string? PriceRejectedHash { get; private set; }
 
+    /// <summary>
+    /// A memória do disjuntor (MKT-00h2): o maior preço publicado antes das quedas recentes e a hora da <b>última queda</b> (revisão A1): vale por 24 h
+    /// (<see cref="PriceBreaker.PeakWindow"/>) depois da última queda, não depois de o maior ter saído. Só isso, nenhum histórico de valores.
+    /// </summary>
+    public decimal? PricePeak { get; private set; }
+
+    /// <summary>A hora da última queda publicada (ou da última alta, quando ela virou o maior).</summary>
+    public DateTimeOffset? PricePeakAt { get; private set; }
+
     public bool IsPriceApproved => PriceApprovedAt is not null;
+
+    /// <summary>O maior publicado da janela, se ainda vale em <paramref name="now"/> (MKT-00h2 CA 1).</summary>
+    public decimal? PricePeakAsOf(DateTimeOffset now) => PricePeak is { } peak && PricePeakAt is { } at && now - at < PriceBreaker.PeakWindow ? peak : null;
+
+    /// <summary>
+    /// A base da queda (revisão M3 e MKT-00h2 CA 1): o maior entre o publicado, o lido no canal e o maior publicado nas últimas 24 h. Nulo = sem base nenhuma.
+    /// </summary>
+    public decimal? PriceReference(decimal? channelRead, DateTimeOffset now)
+    {
+        decimal? reference = null;
+        foreach (var value in new[] { PricePublished, channelRead, PricePeakAsOf(now) })
+        {
+            if (value is { } v && (reference is null || v > reference))
+            {
+                reference = v;
+            }
+        }
+
+        return reference;
+    }
 
     /// <summary>Grava o que foi calculado agora: alvo, mínimo e versão da tabela.</summary>
     public void PriceCalculated(decimal? target, decimal? minimum, long? listVersion, DateTimeOffset at, bool fromPromotion = false)
@@ -224,9 +258,13 @@ public sealed partial class PublishedState
         ClearPriceHold();
     }
 
-    /// <summary>O canal aceitou o valor (ou já mostrava o alvo): "Em dia".</summary>
-    public void PricePublishedAs(decimal value, DateTimeOffset at)
+    /// <summary>
+    /// O canal aceitou o valor (ou já mostrava o alvo): "Em dia". <paramref name="approvedDrop"/> (revisão M1): o valor era uma queda contra a base e uma aprovação
+    /// o cobria; só aí a memória do disjuntor recomeça no valor publicado (quem aprovou assumiu a queda).
+    /// </summary>
+    public void PricePublishedAs(decimal value, DateTimeOffset at, bool approvedDrop = false)
     {
+        RememberPeak(value, at, approvedDrop);
         PricePublished = value;
         PricePublishedAt = at;
         PriceStatus = PublishedPriceStatus.InSync;
@@ -311,6 +349,49 @@ public sealed partial class PublishedState
         PriceRejectedHash = null;
         PriceRejectedAt = null;
         ClearPriceApproval();
+    }
+
+    /// <summary>
+    /// Atualiza a memória do disjuntor com o valor publicado agora (MKT-00h2, revisão A1). Em toda queda (abaixo do publicado ou do maior ainda válido), a memória
+    /// guarda o maior entre os dois e a hora <b>desta</b> queda: o publicado substituído nunca sai da memória, e ela vence 24 h depois da última queda. Assim um
+    /// preço estável há dias (ou de linha anterior à MKT-00h2) ainda conta quando cai duas vezes seguidas. Alta (ou igual) vira o novo maior. Queda coberta por
+    /// aprovação (<paramref name="approvedDrop"/>, revisão M1) recomeça a memória no valor publicado.
+    /// </summary>
+    private void RememberPeak(decimal value, DateTimeOffset at, bool approvedDrop)
+    {
+        if (approvedDrop)
+        {
+            PricePeak = value;
+            PricePeakAt = at;
+            return;
+        }
+
+        if (PricePublished == value)
+        {
+            // Nada mudou no canal: a memória não se renova (senão uma releitura igual a cada hora a prenderia para sempre).
+            return;
+        }
+
+        var top = PricePeakAsOf(at);
+        if (PricePublished is { } previous && (top is null || previous > top))
+        {
+            top = previous;
+        }
+
+        if (top is not { } t || value >= t)
+        {
+            // Alta acima do maior (ou sem memória): o valor novo é o maior.
+            PricePeak = value;
+            PricePeakAt = at;
+        }
+        else if (PricePublished is not { } published || value < published)
+        {
+            // Queda: guarda o maior e renova a hora (vence 24 h depois desta queda).
+            PricePeak = t;
+            PricePeakAt = at;
+        }
+
+        // Alta que fica abaixo do maior ainda válido: a memória segue como estava (a hora é a da última queda).
     }
 
     private void ClearPriceHold()

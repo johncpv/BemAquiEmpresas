@@ -96050,6 +96050,13 @@
           "fromPromotion": {
             "type": "boolean",
             "default": false
+          },
+          "peakPublished": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
@@ -133224,6 +133231,13 @@
           "fromPromotion": {
             "type": "boolean",
             "default": false
+          },
+          "peakPublished": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },

@@ -32,10 +32,13 @@ public sealed record PriceBreakerInput(int PriceDropLimitPercent, uint Version);
 /// <summary>Um grupo da prévia de preço (CA 7): <c>Drop</c>, <c>Rise</c>, <c>Unread</c>, <c>BelowMinimum</c>, <c>NoMinimum</c>, <c>NoPrice</c>, <c>Same</c>, <c>Excluded</c>.</summary>
 public sealed record PricePreviewGroupDto(string Key, string Label, int Count);
 
-/// <summary>Uma linha da prévia de preço: "No canal" (o publicado, ou a última leitura do canal), "Seria publicado" (o alvo), o mínimo e a variação em %.</summary>
+/// <summary>
+/// Uma linha da prévia de preço: "No canal" (o publicado, ou a última leitura do canal), "Seria publicado" (o alvo), o mínimo e a variação em %. Na queda, a
+/// variação é medida contra o maior publicado das 24 h (<c>PeakPublished</c>, só quando passa do que está no canal; MKT-00h2).
+/// </summary>
 public sealed record PricePreviewLineDto(
     Guid ListingId, Guid? VariationId, Guid LinkId, string ExternalId, string Title, string? Variation, string? ProductCode, string? ProductName, decimal? ChannelPrice,
-    decimal? Target, decimal? Minimum, string Group, decimal? ChangePercent, bool FromPromotion = false);
+    decimal? Target, decimal? Minimum, string Group, decimal? ChangePercent, bool FromPromotion = false, decimal? PeakPublished = null);
 
 /// <summary>
 /// A prévia completa e agrupada de "Enviar preço" (CA 7). <c>PreviewId</c> é o identificador que a confirmação leva (409 <c>preview_stale</c> se mudou).
@@ -59,10 +62,14 @@ public sealed record PublishedPriceLineDto(
 /// <summary>O chip do preço na lista de anúncios (CA 21): a situação gravada e os três valores. Sem custo nem margem.</summary>
 public sealed record PublishedPriceChipDto(string State, decimal? Published, decimal? Target, decimal? Minimum);
 
-/// <summary>Um preço retido (CA 17): "De R$ 89,90 para R$ 61,00 (−32%)", o mínimo e a causa.</summary>
+/// <summary>
+/// Um preço retido (CA 17): "De R$ 89,90 para R$ 61,00 (−32%)", o mínimo e a causa. <c>PeakPublished</c> (MKT-00h2): o maior publicado das últimas 24 h, só quando
+/// passa do publicado agora; aí a variação é medida contra ele (quedas seguidas somam).
+/// </summary>
 public sealed record HeldPriceDto(
     Guid AccountId, string AccountName, Guid LinkId, Guid ListingId, Guid? VariationId, string ExternalId, string Title, decimal? Published, decimal? Target,
-    decimal? ChangePercent, decimal? Minimum, string Cause, string CauseLabel, DateTimeOffset? HeldAt, string? Kind = null, bool FromPromotion = false);
+    decimal? ChangePercent, decimal? Minimum, string Cause, string CauseLabel, DateTimeOffset? HeldAt, string? Kind = null, bool FromPromotion = false,
+    decimal? PeakPublished = null);
 
 public sealed record HeldPricePageDto(IReadOnlyList<HeldPriceDto> Items, int Total, bool CanApprove, DateTimeOffset? LatestHeldAt);
 
@@ -323,14 +330,19 @@ public sealed class PublishedPriceService(
         var size = Math.Clamp(pageSize <= 0 ? 50 : pageSize, 1, Options.MaxPageSize);
         var inGroup = built.Entries.Where(e => e.Group == open).ToList();
         var items = inGroup.Skip((Math.Max(1, page) - 1) * size).Take(size).Select(e => new PricePreviewLineDto(e.Line.ListingId, e.Line.VariationId, e.Line.LinkId,
-            e.Line.ListingExternalId, e.Line.Title, e.Line.Variation, e.Line.ProductCode, e.Line.ProductName, e.From, e.Line.Target,
-            e.Line.Minimum is { } m ? PublishedPriceMath.MinimumShown(m) : null, e.Group, PublishedPriceMath.ChangePercent(e.From, e.Line.Target), e.Line.FromPromotion)).ToList();
+            e.Line.ListingExternalId, e.Line.Title, e.Line.Variation, e.Line.ProductCode, e.Line.ProductName, e.Shown, e.Line.Target,
+            e.Line.Minimum is { } m ? PublishedPriceMath.MinimumShown(m) : null, e.Group, PublishedPriceMath.ChangePercent(e.From, e.Line.Target), e.Line.FromPromotion,
+            e.Peak)).ToList();
         var drops = built.Entries.Count(e => e.Group == Groups.Drop && PriceBreaker.IsDropHeld(e.From!.Value, e.Line.Target!.Value, account.PriceDropLimitPercent));
         return new PricePreviewDto(built.Token, groups, open, items, Math.Max(1, page), size, inGroup.Count, built.Changed, account.PublishBatchLimit, drops,
             await CanApproveAsync(cancellationToken));
     }
 
-    private sealed record Entry(PriceTargetLine Line, decimal? From, string Group);
+    /// <summary>
+    /// Uma linha da prévia: <c>From</c> é a base da variação (para queda, o maior entre o publicado, o lido e o maior publicado das 24 h, revisão M4 da MKT-00h2),
+    /// <c>Shown</c> o que está no canal (o maior entre o publicado e o lido) e <c>Peak</c> o maior publicado das 24 h quando passa do que está no canal.
+    /// </summary>
+    private sealed record Entry(PriceTargetLine Line, decimal? From, string Group, decimal? Shown = null, decimal? Peak = null);
 
     private sealed record Built(Guid AccountId, IReadOnlyList<Entry> Entries, string Token, int Changed);
 
@@ -338,13 +350,16 @@ public sealed class PublishedPriceService(
     {
         var lines = await calculator.TargetsAsync(account, null, priceListId, cancellationToken);
         var ids = lines.Select(l => l.LinkId).ToList();
-        var published = await db.PublishedStates.AsNoTracking().Where(s => ids.Contains(s.LinkId) && s.PricePublished != null)
-            .ToDictionaryAsync(s => s.LinkId, s => s.PricePublished, cancellationToken);
+        var states = await db.PublishedStates.AsNoTracking().Where(s => ids.Contains(s.LinkId)).ToDictionaryAsync(s => s.LinkId, cancellationToken);
+        var now = clock.GetUtcNow();
         var entries = lines.Select(l =>
         {
-            // Revisão M3: a variação é medida contra o maior entre o publicado e o lido.
-            var mine = published.GetValueOrDefault(l.LinkId);
-            decimal? from = mine is { } p && l.ChannelPriceRead is { } r ? Math.Max(p, r) : mine ?? l.ChannelPriceRead;
+            // Revisão M3: "No canal" é o maior entre o publicado e o lido. MKT-00h2 (revisão M4): a queda é medida como no envio, com o maior publicado das 24 h.
+            var state = states.GetValueOrDefault(l.LinkId);
+            var mine = state?.PricePublished;
+            decimal? shown = mine is { } p && l.ChannelPriceRead is { } r ? Math.Max(p, r) : mine ?? l.ChannelPriceRead;
+            var reference = state?.PriceReference(l.ChannelPriceRead, now) ?? shown;
+            decimal? peak = reference is { } rf && (shown is not { } sh || rf > sh) ? rf : null;
             var group = l.Outcome switch
             {
                 PriceLineOutcome.BelowMinimum => Groups.BelowMinimum,
@@ -354,9 +369,9 @@ public sealed class PublishedPriceService(
                     PriceSkipReasons.NoPrice => Groups.NoPrice,
                     _ => Groups.Excluded,
                 },
-                _ => from is null ? Groups.Unread : l.Target == from ? Groups.Same : l.Target < from ? Groups.Drop : Groups.Rise,
+                _ => shown is null ? Groups.Unread : l.Target == shown ? Groups.Same : l.Target < shown ? Groups.Drop : Groups.Rise,
             };
-            return new Entry(l, from, group);
+            return new Entry(l, group == Groups.Drop ? reference : shown, group, shown, group == Groups.Drop ? peak : null);
         }).ToList();
         var token = StockPreviewGroups.Token(account.Id, "price|" + (priceListId ?? account.PriceListId)?.ToString("N"),
             entries.Select(e => (e.Line.LinkId.ToString("N"), e.Group, e.Line.Target, e.From)));
@@ -544,9 +559,21 @@ public sealed class PublishedPriceService(
         var latest = total == 0 ? null : await query.MaxAsync(x => x.s.PriceHeldAt, cancellationToken);
         var size = Math.Clamp(pageSize <= 0 ? 50 : pageSize, 1, Options.MaxPageSize);
         var rows = await query.OrderBy(x => x.s.PriceHeldAt).ThenBy(x => x.s.LinkId).Skip((Math.Max(1, page) - 1) * size).Take(size).ToListAsync(cancellationToken);
-        var items = rows.Select(x => new HeldPriceDto(x.a.Id, x.a.DisplayName, x.k.Id, x.l.Id, x.k.VariationId, x.l.ExternalId, x.l.Title, x.s.PricePublished, x.s.PriceTarget,
-            PublishedPriceMath.ChangePercent(x.s.PricePublished, x.s.PriceTarget), x.s.PriceMinimum, x.s.PriceHeldCause ?? PriceCauses.Event,
-            PriceCauses.Label(x.s.PriceHeldCause), x.s.PriceHeldAt, x.s.PriceHeldKind, x.s.PriceFromPromotion)).ToList();
+        // Revisão B4: a base é a que o disjuntor gravou no histórico ao reter (com o maior publicado das 24 h), não recalculada depois que a memória venceu.
+        var pageLinks = rows.Select(x => x.k.Id).ToList();
+        var heldLogs = await db.StockSendLogs.AsNoTracking()
+            .Where(l => pageLinks.Contains(l.LinkId) && l.Kind == SendLogKinds.Price && l.Outcome == StockSendOutcomes.Held)
+            .Select(l => new { l.LinkId, l.At, l.FromQuantity }).ToListAsync(cancellationToken);
+        var heldFrom = heldLogs.GroupBy(l => l.LinkId).ToDictionary(g => g.Key, g => g.OrderByDescending(l => l.At).First().FromQuantity);
+        var items = rows.Select(x =>
+        {
+            // MKT-00h2: com quedas seguidas nas últimas 24 h, a variação mostrada é a somada (contra o maior publicado da janela), a mesma que o disjuntor mediu.
+            var from = heldFrom.GetValueOrDefault(x.k.Id) ?? x.s.PricePublished;
+            var peak = from is { } f && (x.s.PricePublished is not { } pub || f > pub) ? f : (decimal?)null;
+            return new HeldPriceDto(x.a.Id, x.a.DisplayName, x.k.Id, x.l.Id, x.k.VariationId, x.l.ExternalId, x.l.Title, x.s.PricePublished, x.s.PriceTarget,
+                PublishedPriceMath.ChangePercent(peak ?? x.s.PricePublished, x.s.PriceTarget), x.s.PriceMinimum, x.s.PriceHeldCause ?? PriceCauses.Event,
+                PriceCauses.Label(x.s.PriceHeldCause), x.s.PriceHeldAt, x.s.PriceHeldKind, x.s.PriceFromPromotion, peak);
+        }).ToList();
         return new HeldPricePageDto(items, total, await CanApproveAsync(cancellationToken), latest);
     }
 
