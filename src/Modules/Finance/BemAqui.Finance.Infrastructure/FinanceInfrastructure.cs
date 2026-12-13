@@ -63,6 +63,7 @@ public static class FinanceInfrastructure
         services.TryAddScoped<ISaleReceivables>(sp => sp.GetRequiredService<SaleReceivableWriter>());
         // MKT-00l: o título contra o canal, um por pedido de venda (só o módulo de canais chama).
         services.TryAddScoped<IChannelReceivables, ChannelReceivableWriter>();
+        services.TryAddScoped<IChannelPayoutReads, ChannelPayoutReads>(); // MKT-00m1: leituras da conferência do repasse
         // CX-03: o fechamento de caixa no Financeiro (seção "No financeiro" da sessão e a trava da reabertura).
         services.TryAddScoped<CashSessionFinanceService>();
         services.TryAddScoped<ICashSessionFinance>(sp => sp.GetRequiredService<CashSessionFinanceService>());

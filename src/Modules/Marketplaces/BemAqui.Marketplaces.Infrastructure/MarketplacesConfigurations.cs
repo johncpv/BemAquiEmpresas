@@ -42,6 +42,7 @@ internal sealed class ChannelAccountConfiguration : IEntityTypeConfiguration<Cha
         b.Property(e => e.EmailSoldWithoutStock).HasDefaultValue(true).HasSentinel(true);
         b.Property(e => e.EmailShippingDeadline).HasDefaultValue(true).HasSentinel(true);
         b.Property(e => e.EstimatedTaxPercent).HasPrecision(5, 2); // MKT-00n CA 11
+        b.Property(e => e.PayoutTolerancePerOrder).HasPrecision(18, 2).HasDefaultValue(0m); // MKT-00m1 CA 10
         b.Property(e => e.ConnectorSettings).HasColumnType("jsonb"); // MKT-01d: parâmetros do conector (a origem do estoque no canal)
         // MKT-00p CA 4: "Emitir a nota a partir de" (padrão pago no canal) e o CNPJ do intermediador.
         b.Property(e => e.InvoiceFrom).HasConversion<string>().HasMaxLength(16).HasDefaultValue(ChannelInvoiceFrom.Paid).HasSentinel(ChannelInvoiceFrom.Paid);
@@ -380,6 +381,7 @@ internal sealed class ChannelOrderConfiguration : IEntityTypeConfiguration<Chann
         b.Property(e => e.FeesState).HasConversion<string>().HasMaxLength(16).HasDefaultValue(ChannelOrderFeesState.NotInformed).HasSentinel(ChannelOrderFeesState.NotInformed);
         b.Property(e => e.FeesExpected).HasPrecision(18, 2);
         b.Property(e => e.GrossExpected).HasPrecision(18, 2);
+        b.Property(e => e.FeesFinal).HasPrecision(18, 2); // MKT-00m1 CA 11
         b.Ignore(e => e.NetExpected);
         // MKT-00n CA 13: o imposto da nota copiado do evento do Fiscal (colunas anuláveis).
         b.Property(e => e.TaxAmount).HasPrecision(18, 2);
@@ -518,5 +520,55 @@ internal sealed class ChannelFeeAccountConfiguration : IEntityTypeConfiguration<
         b.Property(e => e.FeeKind).HasMaxLength(ChannelFeeKinds.KindMax);
         b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => new { e.AccountId, e.FeeKind }).IsUnique().HasDatabaseName(ChannelFeeAccount.UniqueIndex);
+    }
+}
+
+/// <summary>
+/// <c>marketplaces.payout_imports</c> (modelo §2.5, MKT-00m1): um repasse por (conta, período) enquanto não recusado e no máximo um por (conta, SHA-256 do arquivo).
+/// Origem, situação e valores conferidos no domínio, sem <c>CHECK</c> fechado (A-10); o anexo é só o id.
+/// </summary>
+internal sealed class PayoutImportConfiguration : IEntityTypeConfiguration<PayoutImport>
+{
+    public void Configure(EntityTypeBuilder<PayoutImport> b)
+    {
+        b.ToTable("payout_imports", MarketplacesSchema.Name);
+        b.Property(e => e.Number).HasMaxLength(30);
+        b.Property(e => e.Source).HasConversion<string>().HasMaxLength(8);
+        b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.FileSha256).HasMaxLength(64);
+        b.Property(e => e.TotalIn).HasPrecision(18, 2);
+        b.Property(e => e.TotalOut).HasPrecision(18, 2);
+        b.Property(e => e.TotalNet).HasPrecision(18, 2);
+        b.Property(e => e.TolerancePerOrder).HasPrecision(18, 2);
+        b.Ignore(e => e.RequiresStatement);
+        b.Ignore(e => e.IsConfirmed);
+        b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.AccountId, e.PeriodFrom, e.PeriodTo }).IsUnique().HasFilter("status <> 'Rejected'").HasDatabaseName(PayoutImport.PeriodIndex);
+        b.HasIndex(e => new { e.AccountId, e.FileSha256 }).IsUnique().HasFilter("file_sha256 IS NOT NULL").HasDatabaseName(PayoutImport.FileIndex);
+        b.HasIndex(e => e.PeriodTo).HasDatabaseName("ix_payout_imports_period_to");
+        b.HasIndex(e => e.AttachmentPurgeAfter).HasFilter("attachment_purged_at IS NULL AND file_attachment_id IS NOT NULL").HasDatabaseName("ix_payout_imports_purge");
+    }
+}
+
+/// <summary><c>marketplaces.payout_releases</c> (modelo §2.5): única por (conta, referência no canal), para reimportar sem duplicar. Pedido e título são só ids. Sem dado pessoal.</summary>
+internal sealed class PayoutReleaseConfiguration : IEntityTypeConfiguration<PayoutRelease>
+{
+    public void Configure(EntityTypeBuilder<PayoutRelease> b)
+    {
+        b.ToTable("payout_releases", MarketplacesSchema.Name);
+        b.Property(e => e.ExternalRef).HasMaxLength(PayoutInput.ExternalRefMax);
+        b.Property(e => e.Kind).HasMaxLength(PayoutReleaseKinds.KindMax);
+        b.Property(e => e.FeeKind).HasMaxLength(ChannelFeeKinds.KindMax);
+        b.Property(e => e.ChannelOrderExternalId).HasMaxLength(ChannelValues.ExternalIdMax);
+        b.Property(e => e.Match).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.GrossAmount).HasPrecision(18, 2);
+        b.Property(e => e.FeeAmount).HasPrecision(18, 2);
+        b.Property(e => e.NetAmount).HasPrecision(18, 2);
+        b.Property(e => e.ExpectedNet).HasPrecision(18, 2);
+        b.Property(e => e.Difference).HasPrecision(18, 2);
+        b.HasOne<PayoutImport>().WithMany().HasForeignKey(e => e.ImportId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.AccountId, e.ExternalRef }).IsUnique().HasDatabaseName(PayoutRelease.ExternalIndex);
+        b.HasIndex(e => e.ImportId).HasDatabaseName("ix_payout_releases_import");
+        b.HasIndex(e => e.ChannelOrderId).HasFilter("channel_order_id IS NOT NULL").HasDatabaseName("ix_payout_releases_order");
     }
 }

@@ -468,6 +468,22 @@ public interface IMarketplaceConnector
     Task<ConnectorResult<ChannelFeesData>> GetOrderFeesAsync(ChannelCall call, string orderId, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<ChannelFeesData>.Fail(ConnectorError.Rejected("fees_not_supported", "Este canal ainda não informa as tarifas do pedido.")));
 
+    // -- repasse (MKT-00m1)
+
+    /// <summary>
+    /// As liberações da conta no período (MKT-00m1 CA 4), para canais com <see cref="ConnectorCapabilities.PayoutReport"/>: o vendedor dono do relatório, a moeda, as
+    /// linhas em tipo neutro e, quando houver, o total declarado. Nenhum campo do comprador entra no tipo neutro. Só lê. Canal que ainda não lê o relatório devolve a
+    /// recusa abaixo (a pessoa envia o arquivo do canal).
+    /// </summary>
+    Task<ConnectorResult<PayoutReportRaw>> GetPayoutReportAsync(ChannelCall call, DateOnly from, DateOnly to, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<PayoutReportRaw>.Fail(ConnectorError.Rejected("payouts_not_supported", "Este canal ainda não informa os repasses: envie o arquivo do canal.")));
+
+    /// <summary>
+    /// Lê o arquivo do relatório de repasses enviado por uma pessoa (MKT-00m1 CA 5), já triado pelo antivírus e pela lista de tipos: o mesmo tipo neutro, com o vendedor
+    /// dono do relatório (a base confere com a conta). Função pura: não chama o canal, não grava, não loga. Nulo (ou exceção): ilegível ou de layout desconhecido.
+    /// </summary>
+    PayoutReportRaw? ParsePayoutFile(ReadOnlyMemory<byte> content) => null;
+
     // -- estoque publicado (MKT-00g2)
 
     /// <summary>

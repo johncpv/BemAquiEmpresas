@@ -557,6 +557,57 @@ public sealed partial class ChannelOrder : Entity, IAuditable, IConcurrencyVersi
 
     public void SetReceivable(Guid receivableId) => ReceivableId = receivableId;
 
+    /// <summary>MKT-00m1 CA 11: tarifas finais (do repasse importado), cobranças menos créditos. Nulo até o repasse do pedido ser importado: o resultado passa a "Realizado".</summary>
+    public decimal? FeesFinal { get; private set; }
+
+    /// <summary>
+    /// Regrava as tarifas finais do repasse (MKT-00m1 CA 11): as <c>Final</c> anteriores saem e entram as do relatório; as <c>Expected</c> nunca são tocadas. Devolve as
+    /// que saíram, para quem grava removê-las do contexto. <paramref name="realized"/>: o pedido tem liberação casada em algum repasse (revisão B2: sem tarifa, o
+    /// realizado é zero, não "sem repasse"); sem liberação, volta a nulo.
+    /// </summary>
+    public IReadOnlyList<ChannelOrderFee> ReplaceFinalFees(IReadOnlyList<ChannelFeeLine> lines, bool realized, DateTimeOffset at)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        var removed = Fees.Where(f => f.Stage == ChannelFeeStage.Final).ToList();
+        foreach (var fee in removed)
+        {
+            Fees.Remove(fee);
+        }
+
+        foreach (var line in lines)
+        {
+            Fees.Add(ChannelOrderFee.Final(Id, line, at));
+        }
+
+        FeesFinal = realized || lines.Count > 0 ? lines.Sum(l => l.SignedAmount) : null;
+        return removed;
+    }
+
+    /// <summary>
+    /// "Estorno no repasse" (MKT-00m1 CA 16, revisão B1): uma pendência pelo total estornado do pedido em todos os repasses. Aberta, o valor e o texto acompanham o
+    /// total; já vista (ou resolvida) com o mesmo total ou mais, nada reabre; só um estorno novo, que aumenta o total, abre outra.
+    /// </summary>
+    public void NotePayoutReversals(decimal total, string detail, DateTimeOffset at)
+    {
+        if (total <= 0)
+        {
+            return;
+        }
+
+        var kind = ChannelOrderPendingKinds.PayoutRefund;
+        if (Pendings.FirstOrDefault(p => p.Kind == kind && p.ResolvedAt is null) is { } open)
+        {
+            open.Restate(detail, total);
+            return;
+        }
+
+        var handled = Pendings.Where(p => p.Kind == kind).Select(p => p.Amount ?? 0m).DefaultIfEmpty(0m).Max();
+        if (total > handled)
+        {
+            OpenPending(kind, detail, total, at);
+        }
+    }
+
     public bool IsPaid => Status is not (ChannelOrderStatus.PendingPayment or ChannelOrderStatus.Cancelled);
 
     /// <summary>Estado final: a reconsulta com o mesmo hash não faz nada.</summary>
@@ -945,6 +996,13 @@ public sealed class ChannelOrderPending : Entity, IAuditable
         };
     }
 
+    /// <summary>A pendência aberta passa a dizer o valor atual (ex.: o total estornado no repasse cresceu antes de alguém ver).</summary>
+    public void Restate(string? detail, decimal? amount)
+    {
+        Detail = ListingText.Clean(detail, DetailMax);
+        Amount = amount;
+    }
+
     public void Resolve(DateTimeOffset at, Guid? by = null)
     {
         if (ResolvedAt is null)
@@ -1080,10 +1138,14 @@ public static class ChannelOrderPendingKinds
     /// <summary>MKT-00p CA 16: a nota entregue ao canal foi cancelada; a pessoa confere o pedido no canal ("Já fiz"). O ERP não retira nada do canal sozinho.</summary>
     public const string InvoiceCancelled = "InvoiceCancelled";
 
+    /// <summary>MKT-00m1 CA 16: estorno ou contestação no repasse do canal. A venda não é estornada sozinha e o título não muda (MKT-00k2 e MKT-00m2).</summary>
+    public const string PayoutRefund = "PayoutRefund";
+
     private static readonly HashSet<string> Known = new(StringComparer.Ordinal)
     {
         AwaitingLink, Cart, ChannelFulfillment, SoldWithoutStock, SoldBelowMinimum, CancelledInChannel, ExternalKeyTooLong, InputRejected, SalesRejected, SalesDiverged,
         BuyerDataMissing, CartChanged, FeesChangedAfterSettlement, CancelledAfterSettlement, MixedFulfillment, GenericLine, InvoiceBlocked, InvoiceNotSent, InvoiceCancelled,
+        PayoutRefund,
     };
 
     /// <summary>Pendências que seguram o pedido no espelho (a rota as reavalia a cada reconsulta). Carrinho e centro do canal saíram na MKT-00j2.</summary>
@@ -1096,7 +1158,7 @@ public static class ChannelOrderPendingKinds
     /// Pendências que só informam: a saída é "Marcar como visto" (U-10, CA 12). Revisão M3: só o abaixo do mínimo; carrinho mudou e diferença do pedido de venda
     /// continuam à vista até o pedido de venda ser cancelado (o problema é real).
     /// </summary>
-    public static readonly IReadOnlySet<string> Informative = new HashSet<string>(StringComparer.Ordinal) { SoldBelowMinimum };
+    public static readonly IReadOnlySet<string> Informative = new HashSet<string>(StringComparer.Ordinal) { SoldBelowMinimum, PayoutRefund };
 
     /// <summary>Revisão M3: fecham quando o pedido de venda é cancelado (a varredura confere).</summary>
     public static readonly IReadOnlySet<string> ClosedBySalesCancel = new HashSet<string>(StringComparer.Ordinal) { CartChanged, SalesDiverged, CancelledInChannel };
@@ -1128,6 +1190,7 @@ public static class ChannelOrderPendingKinds
         InvoiceBlocked => "nota bloqueada",
         InvoiceNotSent => "nota não entregue ao canal",
         InvoiceCancelled => "nota cancelada depois de entregue",
+        PayoutRefund => "estorno no repasse",
         _ => "pendência",
     };
 
