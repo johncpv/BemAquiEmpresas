@@ -74,7 +74,7 @@ export function PayoutPendingNote() {
     <p className="flex flex-wrap items-center gap-2">
       <StatusChip tone="warn">{PAYOUT_PENDING}</StatusChip><Dica nome={PAYOUT_PENDING} texto={RESULT_DICAS.repasse} />
       <span>{PAYOUT_PENDING_TEXT}</span>
-      <span className="font-semibold text-muted-foreground" aria-disabled="true" title={SOON}>{SEE_PAYOUTS}</span>
+      <Link to="/app/canais/repasses" className="font-semibold text-primary">{SEE_PAYOUTS}</Link>
     </p>
   )
 }

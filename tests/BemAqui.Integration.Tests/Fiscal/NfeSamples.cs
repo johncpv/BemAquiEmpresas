@@ -21,6 +21,9 @@ public sealed record NfeSample
 
     public string RecipientCnpj { get; init; } = NfeSamples.TenantCnpj;
 
+    /// <summary>MKT-00p3: destinatário pessoa física (o comprador do canal); com ele, o <c>dest</c> sai com o CPF, sem IE.</summary>
+    public string? RecipientCpf { get; init; }
+
     public long Number { get; init; } = Random.Shared.Next(1, 999_999_999);
 
     public int Series { get; init; } = 1;
@@ -136,8 +139,9 @@ public static class NfeSamples
             .Append("<indFinal>0</indFinal><indPres>0</indPres><procEmi>0</procEmi><verProc>TESTE 1.0</verProc></ide>")
             .Append(CultureInfo.InvariantCulture, $"<emit><CNPJ>{s.IssuerCnpj}</CNPJ><xNome>{s.IssuerName}</xNome><xFant>FORNECEDOR</xFant><enderEmit><xLgr>RUA DAS INDUSTRIAS</xLgr><nro>100</nro>")
             .Append("<xBairro>DISTRITO INDUSTRIAL</xBairro><cMun>3550308</cMun><xMun>SAO PAULO</xMun><UF>SP</UF><CEP>01001000</CEP><cPais>1058</cPais><xPais>BRASIL</xPais></enderEmit><IE>110042490114</IE><CRT>3</CRT></emit>")
-            .Append(CultureInfo.InvariantCulture, $"<dest><CNPJ>{s.RecipientCnpj}</CNPJ><xNome>KONEBRAS ELEVADORES LTDA</xNome><enderDest><xLgr>AVENIDA BRASIL</xLgr><nro>200</nro><xBairro>CENTRO</xBairro>")
-            .Append("<cMun>3550308</cMun><xMun>SAO PAULO</xMun><UF>SP</UF><CEP>01002000</CEP><cPais>1058</cPais><xPais>BRASIL</xPais></enderDest><indIEDest>1</indIEDest><IE>110042490115</IE></dest>")
+            .Append(CultureInfo.InvariantCulture, $"<dest>{(s.RecipientCpf is null ? $"<CNPJ>{s.RecipientCnpj}</CNPJ>" : $"<CPF>{s.RecipientCpf}</CPF>")}<xNome>KONEBRAS ELEVADORES LTDA</xNome><enderDest><xLgr>AVENIDA BRASIL</xLgr><nro>200</nro><xBairro>CENTRO</xBairro>")
+            .Append("<cMun>3550308</cMun><xMun>SAO PAULO</xMun><UF>SP</UF><CEP>01002000</CEP><cPais>1058</cPais><xPais>BRASIL</xPais></enderDest>")
+            .Append(s.RecipientCpf is null ? "<indIEDest>1</indIEDest><IE>110042490115</IE></dest>" : "<indIEDest>9</indIEDest></dest>")
             .Append(det)
             .Append(CultureInfo.InvariantCulture, $"<total><ICMSTot><vBC>{D(products)}</vBC><vICMS>{D(icms)}</vICMS><vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST>")
             .Append(CultureInfo.InvariantCulture, $"<vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>{D(products)}</vProd><vFrete>{D(s.Freight)}</vFrete><vSeg>0.00</vSeg><vDesc>0.00</vDesc><vII>0.00</vII>")

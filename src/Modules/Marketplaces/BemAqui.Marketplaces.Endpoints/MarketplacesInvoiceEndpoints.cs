@@ -1,10 +1,13 @@
 using System.Text.Json.Serialization;
 using BemAqui.BuildingBlocks.Paging;
 using BemAqui.BuildingBlocks.Web;
+using BemAqui.Fiscal.Contracts;
 using BemAqui.Marketplaces.Application.Orders;
 using BemAqui.Marketplaces.Domain;
+using BemAqui.SharedKernel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 
 namespace BemAqui.Marketplaces.Endpoints;
@@ -69,6 +72,27 @@ internal static class MarketplacesInvoiceEndpoints
                 return resent.IsFailure ? resent.ToHttpResult() : (await orders.GetAsync(id, ct)).ToHttpResult();
             })
             .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesRetryPolicy.Name).WithName("ResendChannelOrderInvoice").Produces<ChannelOrderDetail>();
+        // MKT-00p3: "Enviar o XML da nota" emitida por fora. marketplaces.edit na rota; fiscal.create (com o módulo fiscal liberado) no serviço. Teto do corpo no
+        // servidor (2 MB + o envelope); o arquivo é lido em memória até o teto e só então vai à triagem e à conferência.
+        group.MapPost("/{id:guid}/invoice/external", async (Guid id, [FromForm] ExternalInvoiceForm form, ChannelExternalInvoiceService external, ChannelOrderService orders,
+                CancellationToken ct) =>
+            {
+                if (form.File is not { Length: > 0 } file)
+                {
+                    return Error.Validation("external_invoice_file", "Escolha o arquivo XML da nota.", new Dictionary<string, string[]> { ["file"] = ["Escolha o arquivo XML da nota."] }).ToProblem();
+                }
+
+                if (await ReadFileAsync(file, IOutsideInvoiceReader.MaxBytes, ct) is not { } content)
+                {
+                    return Error.Validation("external_invoice_size", "O arquivo precisa ter até 2 MB.", new Dictionary<string, string[]> { ["file"] = ["O arquivo precisa ter até 2 MB."] }).ToProblem();
+                }
+
+                var sent = await external.SubmitAsync(id, new ChannelExternalInvoiceInput(file.FileName, content, form.Confirm, form.Reason), ct);
+                return sent.IsFailure ? sent.ToHttpResult() : (await orders.GetAsync(id, ct)).ToHttpResult();
+            })
+            .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesSheetPolicy.Name).DisableAntiforgery().Accepts<ExternalInvoiceForm>("multipart/form-data")
+            .WithMetadata(new RequestSizeLimitAttribute(UploadLimit), new RequestFormLimitsAttribute { MultipartBodyLengthLimit = UploadLimit, ValueCountLimit = 8, MultipartHeadersLengthLimit = 8192 })
+            .WithName("SendChannelOrderExternalInvoice").Produces<ChannelOrderDetail>();
 
         var accounts = api.MapGroup("/marketplaces/accounts").WithTags("Canais de venda").RequireModule("marketplaces");
         accounts.MapGet("/{id:guid}/invoice-parameters", async (Guid id, ChannelInvoiceService invoices, CancellationToken ct) =>
@@ -79,4 +103,50 @@ internal static class MarketplacesInvoiceEndpoints
             .RequirePermission("marketplaces.edit").WithName("SaveChannelInvoiceParameters").Produces<ChannelInvoiceParameters>();
         return api;
     }
+
+    /// <summary>Teto do corpo do envio do XML: o teto do arquivo mais o envelope do multipart.</summary>
+    private const long UploadLimit = IOutsideInvoiceReader.MaxBytes + 64 * 1024;
+
+    /// <summary>Lê o arquivo em memória até o teto; passou, nulo (o nome só vira o nome do anexo, já limpo pela triagem).</summary>
+    private static async Task<byte[]?> ReadFileAsync(IFormFile file, long max, CancellationToken ct)
+    {
+        if (file.Length > max)
+        {
+            return null;
+        }
+
+        await using var stream = file.OpenReadStream();
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        int read;
+        while ((read = await stream.ReadAsync(chunk, ct)) > 0)
+        {
+            if (buffer.Length + read > max)
+            {
+                return null;
+            }
+
+            buffer.Write(chunk, 0, read);
+        }
+
+        return buffer.ToArray();
+    }
+}
+
+/// <summary>
+/// "Enviar o XML da nota" (<c>multipart/form-data</c>, MKT-00p3): o arquivo, a confirmação de que a nota vai mesmo com diferença do pedido e o motivo (exigido na
+/// confirmação e na troca do XML antes de o canal aceitar).
+/// </summary>
+public sealed class ExternalInvoiceForm
+{
+    [FromForm(Name = "file")]
+    public IFormFile? File { get; set; }
+
+    [FromForm(Name = "confirm")]
+    public bool Confirm { get; set; }
+
+    [FromForm(Name = "reason")]
+    public string? Reason { get; set; }
+
+    public override string ToString() => "ExternalInvoiceForm(***)";
 }

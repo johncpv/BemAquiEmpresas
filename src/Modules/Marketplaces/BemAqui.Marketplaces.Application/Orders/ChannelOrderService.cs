@@ -40,8 +40,11 @@ public sealed record ChannelOrderDetail(
     ChannelOrderInvoiceView? Invoice = null);
 
 /// <summary>Aba Nota do pedido do canal (MKT-00p): a nota (só id e chave) e a entrega ao canal, com a mensagem segura do conector quando falhou.</summary>
+/// <remarks>MKT-00p3: <c>External</c> diz que a nota é a emitida por fora (o XML que o lojista enviou), com quando; <c>CanSendExternal</c>, se o pedido aceita "Enviar o
+/// XML da nota" agora (sem nota do sistema, não aceita pelo canal, pedido vivo no canal e despachado pela loja). O XML nunca sai por aqui.</remarks>
 public sealed record ChannelOrderInvoiceView(
-    Guid? InvoiceId, string? AccessKey, string? SendStatus, DateTimeOffset? SentAt, DateTimeOffset? AcceptedAt, string? SendError, bool ReceivesInvoice);
+    Guid? InvoiceId, string? AccessKey, string? SendStatus, DateTimeOffset? SentAt, DateTimeOffset? AcceptedAt, string? SendError, bool ReceivesInvoice,
+    bool External = false, DateTimeOffset? ExternalAt = null, bool CanSendExternal = false);
 
 public sealed record ChannelOrderFetchInput(Guid AccountId, string Number);
 
@@ -293,7 +296,9 @@ public sealed class ChannelOrderService(
             [.. o.Shortages.OrderBy(s => s.Description, StringComparer.CurrentCulture).Select(s => new ChannelShortageView(s.ItemId, s.Description, s.Requested, s.Reserved, s.Missing))],
             connectors.OrderPanelUrlOf(o.Channel, o.FetchKey()), o.GenericProductAt, o.BuyerDataPurgedAt, o.BuyerDataFiscalKept, o.BuyerDataPurgeAfter,
             new ChannelOrderInvoiceView(o.InvoiceId, o.InvoiceAccessKey, o.InvoiceSendStatus?.ToString(), o.InvoiceSentAt, o.InvoiceAcceptedAt, o.InvoiceSendError,
-                connectors.ReceivesInvoice(o.Channel)));
+                connectors.ReceivesInvoice(o.Channel), o.HasExternalInvoice, o.ExternalInvoiceAt,
+                o.ImportState == ChannelOrderImportState.Imported && o.SalesOrderId is not null && o.Fulfillment == ChannelOrderFulfillment.Seller && !o.CancelledInChannel
+                && !o.HasSystemInvoice && o.InvoiceSendStatus != ChannelInvoiceSendStatus.Accepted));
     }
 
     private static Error NotFound() => Error.NotFound(Error.Codes.NotFound, "Pedido do canal não encontrado.");

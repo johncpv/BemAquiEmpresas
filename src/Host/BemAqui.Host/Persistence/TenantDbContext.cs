@@ -487,6 +487,10 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<BemAqui.Marketplaces.Domain.ChannelFeeAccount> ChannelFeeAccounts => Set<BemAqui.Marketplaces.Domain.ChannelFeeAccount>();
 
+    public DbSet<BemAqui.Marketplaces.Domain.PayoutImport> PayoutImports => Set<BemAqui.Marketplaces.Domain.PayoutImport>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.PayoutRelease> PayoutReleases => Set<BemAqui.Marketplaces.Domain.PayoutRelease>();
+
     public DbSet<BemAqui.Purchasing.Domain.PurchaseRequest> PurchaseRequests => Set<BemAqui.Purchasing.Domain.PurchaseRequest>();
 
     public DbSet<BemAqui.Purchasing.Domain.PurchaseRequestLine> PurchaseRequestLines => Set<BemAqui.Purchasing.Domain.PurchaseRequestLine>();

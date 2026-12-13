@@ -30,6 +30,12 @@ internal sealed class ScriptedSalesOrderInvoicing : ISalesOrderInvoicing
 
     public ConcurrentQueue<Guid> Issued { get; } = new();
 
+    /// <summary>MKT-00p2: pedidos de venda que a prévia recusa (com o motivo), como o DIFAL ou a falta de endereço.</summary>
+    public ConcurrentDictionary<Guid, string> Refuse { get; } = new();
+
+    /// <summary>MKT-00p2: pedidos de venda cuja emissão a SEFAZ rejeita.</summary>
+    public ConcurrentDictionary<Guid, bool> Reject { get; } = new();
+
     public Task<SalesInvoicePreview> PreviewAsync(IReadOnlyList<Guid> salesOrderIds, CancellationToken cancellationToken = default)
     {
         foreach (var id in salesOrderIds)
@@ -37,7 +43,9 @@ internal sealed class ScriptedSalesOrderInvoicing : ISalesOrderInvoicing
             Previewed.Enqueue(id);
         }
 
-        var items = salesOrderIds.Select(id => new SalesInvoicePreviewItem(id, "PV-" + id.ToString("N")[..6], Guid.NewGuid(), 1, 300m, true, null, null, null, false)).ToList();
+        var items = salesOrderIds.Select(id => Refuse.TryGetValue(id, out var reason)
+            ? new SalesInvoicePreviewItem(id, "PV-" + id.ToString("N")[..6], Guid.NewGuid(), 1, 300m, false, reason, null, null, false)
+            : new SalesInvoicePreviewItem(id, "PV-" + id.ToString("N")[..6], Guid.NewGuid(), 1, 300m, true, null, null, null, false)).ToList();
         return Task.FromResult(new SalesInvoicePreview(items, items.Count, items.Sum(i => i.Total), false, null));
     }
 
@@ -49,7 +57,9 @@ internal sealed class ScriptedSalesOrderInvoicing : ISalesOrderInvoicing
         }
 
         return Task.FromResult(new SalesInvoiceBatchResult(
-            [.. items.Select(i => new SalesInvoiceIssueResult(i.SalesOrderId, i.InvoiceId, SalesInvoiceIssueOutcome.Authorized, "NF-e 1/1", "Autorizada."))], false, null));
+            [.. items.Select(i => Reject.ContainsKey(i.SalesOrderId)
+                ? new SalesInvoiceIssueResult(i.SalesOrderId, i.InvoiceId, SalesInvoiceIssueOutcome.Rejected, null, "Rejeitada.")
+                : new SalesInvoiceIssueResult(i.SalesOrderId, i.InvoiceId, SalesInvoiceIssueOutcome.Authorized, "NF-e 1/1", "Autorizada."))], false, null));
     }
 
     public Task<AuthorizedInvoiceXml?> AuthorizedXmlAsync(Guid salesOrderId, Guid invoiceId, CancellationToken cancellationToken = default) =>

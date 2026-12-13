@@ -50,6 +50,12 @@ public sealed class ChannelSaleIntermediaries(IMarketplacesDb db, TenantContextH
             return ChannelInvoiceService.CancelledRefusal;
         }
 
+        // MKT-00p3: o lojista já enviou o XML da nota emitida por fora; o sistema não emite outra para o mesmo pedido.
+        if (await db.ChannelOrders.AsNoTracking().AnyAsync(o => o.SalesOrderId == salesOrderId && o.ExternalInvoiceAt != null, cancellationToken))
+        {
+            return ChannelInvoiceService.ExternalInvoiceRefusal;
+        }
+
         return await db.ChannelOrders.AsNoTracking().AnyAsync(o => o.SalesOrderId == salesOrderId
             && (o.Lines.Any(l => l.IsGeneric) || o.Pendings.Any(p => p.Kind == ChannelOrderPendingKinds.GenericLine && p.ResolvedAt == null)), cancellationToken)
             ? ChannelInvoiceService.GenericLineRefusal
@@ -72,10 +78,12 @@ public sealed class ChannelSaleIntermediaries(IMarketplacesDb db, TenantContextH
 /// o canal que não recebe a nota e o pedido do centro do canal ficam "não precisa". A cancelada depois de entregue abre o alerta para a pessoa conferir no canal.
 /// </summary>
 public sealed class ChannelInvoiceConsumer(IMarketplacesDb db, IOutgoingInvoices invoices, ISaleLookup sales, ConnectorResolver connectors, ISyncQueue queue,
-    TenantContextHolder tenant, TimeProvider clock) : IIntegrationEventConsumer<OrderInvoiced>, IIntegrationEventConsumer<InvoiceCancelled>
+    TenantContextHolder tenant, TimeProvider clock, IChannelHealth health) : IIntegrationEventConsumer<OrderInvoiced>, IIntegrationEventConsumer<InvoiceCancelled>
 {
     public const string Authorized = "Authorized";
     public const string Production = "Production";
+
+    public const string DuplicateInvoiceText = "o pedido já tem o XML da nota emitida por fora e o sistema também autorizou uma nota: cancele a nota do sistema no Fiscal.";
 
     private bool Released => tenant.Resolved?.IsReleased(ConnectorResolver.BaseModule) == true;
 
@@ -87,7 +95,8 @@ public sealed class ChannelInvoiceConsumer(IMarketplacesDb db, IOutgoingInvoices
             return;
         }
 
-        var order = await ChannelMirrors.Current(db, db.ChannelOrders.Where(o => o.SalesOrderId == integrationEvent.OrderId)).FirstOrDefaultAsync(cancellationToken);
+        var order = await ChannelMirrors.Current(db, db.ChannelOrders.Include(o => o.Pendings).Where(o => o.SalesOrderId == integrationEvent.OrderId))
+            .FirstOrDefaultAsync(cancellationToken);
         var invoice = order is null ? null : await invoices.ForSalesOrderAsync(integrationEvent.OrderId, cancellationToken);
         if (order is null || invoice is null || invoice.Status != Authorized || invoice.Environment != Production || invoice.AccessKey is null)
         {
@@ -96,6 +105,17 @@ public sealed class ChannelInvoiceConsumer(IMarketplacesDb db, IOutgoingInvoices
 
         var deliver = !invoice.IssuedOutside && order.Fulfillment == ChannelOrderFulfillment.Seller && connectors.IsChannelReleased(order.Channel)
             && connectors.ReceivesInvoice(order.Channel);
+        // Revisão B4: o XML de fora chegou antes e a nota do sistema saiu mesmo assim (corrida entre o envio e a emissão): o pedido fica com duas notas
+        // autorizadas. A do sistema não entra por cima; abre a pendência e o alerta para cancelá-la no Fiscal.
+        if (order.HasExternalInvoice && !string.Equals(order.InvoiceAccessKey, invoice.AccessKey, StringComparison.Ordinal))
+        {
+            order.OpenPending(ChannelOrderPendingKinds.DuplicateInvoice, DuplicateInvoiceText, null, clock.GetUtcNow());
+            await db.SaveChangesAsync(cancellationToken);
+            await health.RecordAsync(order.AccountId, HealthKinds.OrderDuplicateInvoice, order.ExternalId, HealthSeverity.Critical,
+                $"Pedido {order.ExternalId}: {DuplicateInvoiceText}", cancellationToken);
+            return;
+        }
+
         var enqueue = order.RecordInvoice(invoice.Id, invoice.AccessKey, deliver);
         await db.SaveChangesAsync(cancellationToken);
         if (enqueue)
@@ -153,19 +173,24 @@ public sealed class SendInvoiceExecutor(IMarketplacesDb db, IServiceProvider ser
     {
         ArgumentNullException.ThrowIfNull(context);
         var order = ChannelValues.IsExternalId(context.Key) ? await LoadAsync(context.Call.Account.AccountId, context.Key, cancellationToken) : null;
-        if (order is null || order.InvoiceSendStatus != ChannelInvoiceSendStatus.Pending || order.InvoiceId is not { } invoiceId || order.SalesOrderId is not { } salesOrderId)
+        if (order is null || order.InvoiceSendStatus != ChannelInvoiceSendStatus.Pending || order.SalesOrderId is not { } salesOrderId
+            || (order.InvoiceId is null && !order.HasExternalInvoice))
         {
             return SyncExecution.NoCall;
         }
 
-        if (!context.Connector.Capabilities.HasFlag(ConnectorCapabilities.InvoiceUpload))
+        // Revisão B3: o pedido cancelado ou devolvido no canal, ou o pedido de venda cancelado depois do envio do XML, não leva nota ao canal.
+        if (!context.Connector.Capabilities.HasFlag(ConnectorCapabilities.InvoiceUpload) || order.CancelledInChannel
+            || await services.GetRequiredService<ISalesOrderLookup>().FindAsync(salesOrderId, cancellationToken) is null or { Status: SalesOrderStatus.Cancelled })
         {
             order.MarkInvoiceNotRequired();
             await db.SaveChangesAsync(cancellationToken);
             return SyncExecution.NoCall;
         }
 
-        var xml = await services.GetRequiredService<ISalesOrderInvoicing>().AuthorizedXmlAsync(salesOrderId, invoiceId, cancellationToken);
+        // MKT-00p3: o XML de fora vem do anexo do pedido (leitura auditada), conferido pelo hash gravado; a nota do sistema, do contrato do Fiscal.
+        var xml = order.HasExternalInvoice ? await ExternalXmlAsync(order, cancellationToken)
+            : await services.GetRequiredService<ISalesOrderInvoicing>().AuthorizedXmlAsync(salesOrderId, order.InvoiceId!.Value, cancellationToken);
         if (xml is null || !string.Equals(xml.AccessKey, order.InvoiceAccessKey, StringComparison.Ordinal))
         {
             await FailAsync(order, "A nota não está autorizada em produção para este pedido, ou o arquivo dela não confere.", cancellationToken);
@@ -202,6 +227,36 @@ public sealed class SendInvoiceExecutor(IMarketplacesDb db, IServiceProvider ser
         {
             await FailAsync(order, "O canal ficou fora do ar até esgotar as tentativas. Reenvie a nota.", cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// O XML de fora (MKT-00p3): o anexo do próprio pedido, limpo no antivírus, com o hash igual ao gravado no espelho. Só em memória; qualquer diferença: null (a
+    /// entrega falha com a mensagem fixa, sem o conteúdo).
+    /// </summary>
+    private async Task<AuthorizedInvoiceXml?> ExternalXmlAsync(ChannelOrder order, CancellationToken ct)
+    {
+        if (order.ExternalInvoiceAttachmentId is not { } attachmentId || order.InvoiceAccessKey is not { } key)
+        {
+            return null;
+        }
+
+        var file = await services.GetRequiredService<BemAqui.BuildingBlocks.Attachments.AttachmentService>()
+            .DownloadCheckedAsync(ChannelExternalInvoiceService.AttachmentOwner, order.Id, attachmentId, ct);
+        if (file.IsFailure)
+        {
+            return null;
+        }
+
+        byte[] content;
+        await using (var stream = file.Value.Content)
+        {
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer, ct);
+            content = buffer.ToArray();
+        }
+
+        var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(content));
+        return string.Equals(hash, order.ExternalInvoiceSha256, StringComparison.Ordinal) ? new AuthorizedInvoiceXml(attachmentId, key, content) : null;
     }
 
     private Task<ChannelOrder?> LoadAsync(Guid accountId, string key, CancellationToken ct) =>

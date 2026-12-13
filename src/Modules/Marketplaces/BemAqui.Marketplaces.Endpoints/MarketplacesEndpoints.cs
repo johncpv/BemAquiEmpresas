@@ -117,11 +117,13 @@ internal static class MarketplacesEndpoints
         api.MapMarketplacesLinkEndpoints();
         api.MapMarketplacesOrderEndpoints();
         api.MapMarketplacesInvoiceEndpoints();
+        api.MapMarketplacesAutoInvoiceEndpoints();
         api.MapMarketplacesStockEndpoints();
         api.MapMarketplacesStockSendEndpoints();
         api.MapMarketplacesPriceEndpoints();
         api.MapMarketplacesFeeEndpoints();
         api.MapMarketplacesResultEndpoints();
+        api.MapMarketplacesPayoutEndpoints();
         return api;
     }
 }

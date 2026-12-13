@@ -9,7 +9,8 @@ import { renderWithRouter } from '@/test-utils'
 import { ThemeProvider } from '@/theme/ThemeProvider'
 import { ChannelOrderInvoice } from './ChannelOrderInvoice'
 import { IssueAll, StageBar, StageOrders } from './ChannelOrderStages'
-import { DESKTOP_ONLY, issueEffect, issueSummary, issueVerb, RESEND } from './invoices'
+import { ApiError } from '@/api/http'
+import { DESKTOP_ONLY, EXTERNAL, issueEffect, issueSummary, issueVerb, RESEND } from './invoices'
 
 const perms = vi.hoisted(() => ({ granted: new Set<string>() }))
 vi.mock('@/pages/use-can', () => ({ useCan: (p: string) => perms.granted.has(p) }))
@@ -20,6 +21,7 @@ vi.mock('@/api/generated/bemaqui', async (original) => ({
   previewChannelOrderInvoices: vi.fn(),
   issueChannelOrderInvoices: vi.fn(),
   resendChannelOrderInvoice: vi.fn(),
+  sendChannelOrderExternalInvoice: vi.fn(),
 }))
 vi.mock('@/components/ui/messages', async (original) => ({
   ...(await original<typeof import('@/components/ui/messages')>()),
@@ -160,5 +162,51 @@ describe('Nota no canal (MKT-00p CA 14)', () => {
     </div>)
     expect(screen.queryByRole('button', { name: RESEND })).toBeNull()
     expect(container.querySelectorAll('section[aria-label="Nota no canal"]')).toHaveLength(1)
+  })
+})
+
+describe('Enviar o XML da nota (MKT-00p3 CA 17 a 20)', () => {
+  const eligible = { invoiceId: null, accessKey: null, sendStatus: null, sentAt: null, acceptedAt: null, sendError: null, receivesInvoice: true, external: false, externalAt: null, canSendExternal: true }
+  const xml = () => new File(['<nfeProc/>'], 'nota.xml', { type: 'application/xml' })
+
+  it('envia o arquivo e recarrega o pedido', async () => {
+    perms.granted.add('marketplaces.edit')
+    vi.mocked(api.sendChannelOrderExternalInvoice).mockResolvedValue({} as never)
+    const onDone = vi.fn(async () => undefined)
+    await renderUi(() => <ChannelOrderInvoice channelOrderId="o-1" onDone={onDone} invoice={eligible} />)
+    fireEvent.click(screen.getByRole('button', { name: EXTERNAL.send }))
+    const form = screen.getByRole('form', { name: EXTERNAL.send })
+    const file = xml()
+    fireEvent.change(within(form).getByLabelText(EXTERNAL.file), { target: { files: [file] } })
+    fireEvent.click(within(form).getByRole('button', { name: EXTERNAL.send }))
+    await waitFor(() => expect(api.sendChannelOrderExternalInvoice).toHaveBeenCalledWith('o-1', { file, confirm: false, reason: undefined }))
+    expect(onDone).toHaveBeenCalled()
+  })
+
+  it('diferente do pedido: lista as diferenças e, para quem emite notas, encaminha com o motivo', async () => {
+    perms.granted.add('marketplaces.edit')
+    perms.granted.add('fiscal.create')
+    vi.mocked(api.sendChannelOrderExternalInvoice)
+      .mockRejectedValueOnce(new ApiError(422, { code: 'external_invoice_differs', detail: 'A nota não confere com o pedido.', errors: { differences: ['O valor da nota (R$ 90,00) é diferente do total do pedido (R$ 150,00).'] } }))
+      .mockResolvedValueOnce({} as never)
+    await renderUi(() => <ChannelOrderInvoice channelOrderId="o-1" onDone={vi.fn(async () => undefined)} invoice={eligible} />)
+    fireEvent.click(screen.getByRole('button', { name: EXTERNAL.send }))
+    const form = screen.getByRole('form', { name: EXTERNAL.send })
+    const file = xml()
+    fireEvent.change(within(form).getByLabelText(EXTERNAL.file), { target: { files: [file] } })
+    fireEvent.click(within(form).getByRole('button', { name: EXTERNAL.send }))
+    expect(await screen.findByText(/é diferente do total do pedido/)).not.toBeNull()
+    fireEvent.change(within(form).getByLabelText(new RegExp(`^${EXTERNAL.reason}`)), { target: { value: 'Frete cobrado na nota' } })
+    fireEvent.click(within(form).getByRole('button', { name: EXTERNAL.confirm }))
+    await waitFor(() => expect(api.sendChannelOrderExternalInvoice).toHaveBeenLastCalledWith('o-1', { file, confirm: true, reason: 'Frete cobrado na nota' }))
+  })
+
+  it('no celular, fica no computador', async () => {
+    perms.granted.add('marketplaces.edit')
+    vi.mocked(useMediaQuery).mockReturnValue(true)
+    await renderUi(() => <ChannelOrderInvoice channelOrderId="o-1" onDone={vi.fn()} invoice={eligible} />)
+    expect(screen.queryByRole('button', { name: EXTERNAL.send })).toBeNull()
+    expect(screen.getByText(`${EXTERNAL.send}: ${DESKTOP_ONLY}`)).not.toBeNull()
+    vi.mocked(useMediaQuery).mockReturnValue(false)
   })
 })

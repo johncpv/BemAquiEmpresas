@@ -72,6 +72,12 @@ public interface IMarketplacesDb
     /// <summary>"Onde lançar cada tarifa" (MKT-00l): por conta do canal e tipo; auditada.</summary>
     DbSet<ChannelFeeAccount> ChannelFeeAccounts { get; }
 
+    /// <summary>Repasses importados (MKT-00m1): um por conta e período; auditados.</summary>
+    DbSet<PayoutImport> PayoutImports { get; }
+
+    /// <summary>Liberações do repasse (MKT-00m1): únicas por (conta, referência no canal); sem dado pessoal.</summary>
+    DbSet<PayoutRelease> PayoutReleases { get; }
+
     /// <summary>Acesso ao banco do tenant para as escritas atômicas da fila (<c>ON CONFLICT</c>, <c>FOR UPDATE SKIP LOCKED</c>).</summary>
     DatabaseFacade Database { get; }
 

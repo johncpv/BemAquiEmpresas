@@ -152,8 +152,8 @@ public class ChannelOrderRulesTests
     [Fact]
     public void So_informativa_tem_marcar_como_visto_e_so_a_do_canal_tem_ja_fiz()
     {
-        // Revisão M3: só o abaixo do mínimo some com "Marcar como visto"; carrinho mudou e diferença do pedido de venda fecham com o pedido de venda cancelado.
-        ChannelOrderPendingKinds.Informative.Should().BeEquivalentTo([ChannelOrderPendingKinds.SoldBelowMinimum]);
+        // Revisão M3: só o abaixo do mínimo (e o estorno no repasse, MKT-00m1) some com "Marcar como visto"; carrinho mudou e diferença do pedido de venda fecham com o pedido de venda cancelado.
+        ChannelOrderPendingKinds.Informative.Should().BeEquivalentTo([ChannelOrderPendingKinds.SoldBelowMinimum, ChannelOrderPendingKinds.PayoutRefund, ChannelOrderPendingKinds.DuplicateInvoice]);
         ChannelOrderPendingKinds.ClosedBySalesCancel.Should().Contain([ChannelOrderPendingKinds.CartChanged, ChannelOrderPendingKinds.SalesDiverged, ChannelOrderPendingKinds.CancelledInChannel,
             ChannelOrderPendingKinds.PartialCancellation, ChannelOrderPendingKinds.CancelOrReturnInvoice]);
         ChannelOrderPendingKinds.ClosedBySalesCancel.Should().NotContain(ChannelOrderPendingKinds.CancelInChannel, "MKT-00k1 CA 12: cancelar no ERP abre a tarefa, não a fecha");
