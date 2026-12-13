@@ -1,18 +1,18 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as api from '@/api/generated/bemaqui'
-import type { PayoutDetailDto, PayoutListRow, PayoutOverviewDto, PayoutWeekRow } from '@/api/generated/model'
+import type { PayoutConfirmationPreview, PayoutDetailDto, PayoutListRow, PayoutOverviewDto, PayoutWeekRow } from '@/api/generated/model'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { buildNavigation, type PermissionModule } from '@/navigation/modules'
 import { NavigationContext, type NavigationValue } from '@/navigation/navigation-context'
 import { renderWithRouter } from '@/test-utils'
 import { ThemeProvider } from '@/theme/ThemeProvider'
 import { PayoutDetail } from './ChannelPayoutPage'
-import { ChannelPayoutsPage, PayoutCard, WeekCard } from './ChannelPayoutsPage'
+import { ChannelPayoutsPage, PayoutCard, PayoutList, WeekCard } from './ChannelPayoutsPage'
 import {
-  coveragePhrase, DESKTOP_ONLY, FORECAST_TAB, NO_STATEMENT, NOT_READY, PAYOUTS_EMPTY, PAYOUTS_ERROR, PAYOUTS_TAB, SEND_FILE, signedMoney, situationLook, uploadedSeal, weekLabel,
+  CONFIRM, coveragePhrase, DESKTOP_ONLY, effectText, FEE_SEAL, manyResultText, NEXT_STEP_CONFIRM, SEE_RESULT, SELF_CONFIRMED, UNDO, FORECAST_TAB, NO_STATEMENT, NOT_READY, PAYOUTS_EMPTY, PAYOUTS_ERROR, PAYOUTS_TAB, SEND_FILE, signedMoney, situationLook, uploadedSeal, weekLabel,
 } from './payouts'
 
 vi.mock('@/api/generated/bemaqui', async (original) => ({
@@ -21,6 +21,11 @@ vi.mock('@/api/generated/bemaqui', async (original) => ({
   useListChannelPayoutWeeks: vi.fn(),
   useListChannelPayouts: vi.fn(),
   useListChannelPayoutForecast: vi.fn(),
+  previewChannelPayoutConfirmation: vi.fn(),
+  previewChannelPayoutConfirmations: vi.fn(),
+  confirmChannelPayout: vi.fn(),
+  confirmChannelPayouts: vi.fn(),
+  undoChannelPayoutConfirmation: vi.fn(),
   useGetTenantPublicContext: () => ({ data: { name: 'Empresa A' } }),
 }))
 vi.mock('@/hooks/useMediaQuery', async (original) => ({
@@ -33,10 +38,11 @@ const query = (data: unknown, over: Record<string, unknown> = {}) => ({ isPendin
 
 const modules: PermissionModule[] = [{ code: 'marketplaces', name: 'Canais de venda', area: 'Loja', released: true, enabled: true, actions: ['view', 'edit'], hidden: false, description: 'Canais de venda.' }]
 const nav: NavigationValue = { ...buildNavigation(modules, true), tenantName: 'Empresa A', status: 'ready', isOwner: true, retry: () => undefined, vocabulary: {}, areaLabels: {} }
+const approver: NavigationValue = { ...buildNavigation([{ ...modules[0], actions: ['view', 'edit', 'approve'] }], true), tenantName: 'Empresa A', status: 'ready', isOwner: true, retry: () => undefined, vocabulary: {}, areaLabels: {} }
 
-async function renderUi(ui: () => ReactNode) {
+async function renderUi(ui: () => ReactNode, value: NavigationValue = nav) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const rendered = renderWithRouter(() => <QueryClientProvider client={client}><ThemeProvider><NavigationContext.Provider value={nav}>{ui()}</NavigationContext.Provider></ThemeProvider></QueryClientProvider>)
+  const rendered = renderWithRouter(() => <QueryClientProvider client={client}><ThemeProvider><NavigationContext.Provider value={value}>{ui()}</NavigationContext.Provider></ThemeProvider></QueryClientProvider>)
   await waitFor(() => expect(rendered.container.firstElementChild).not.toBeNull())
   return rendered
 }
@@ -48,7 +54,7 @@ const overview = (over: Partial<PayoutOverviewDto> = {}): PayoutOverviewDto => (
 const week: PayoutWeekRow = { weekStart: '2026-12-07', weekEnd: '2026-12-13', accountId: 'acc-1', accountName: 'Loja Teste', expected: 480, released: 479.5, difference: -0.5, payouts: 2, noDifference: 1, confirmedPercent: 62 }
 const row = (over: Partial<PayoutListRow> = {}): PayoutListRow => ({
   id: 'p-1', number: 'REP-2026-0001', accountId: 'acc-1', accountName: 'Loja Teste', periodFrom: '2026-12-09', periodTo: '2026-12-09', source: 'Api', uploadedByName: null,
-  expected: 240, released: 239.5, difference: -0.5, situation: 'WithDifference', lines: 2, lateMovements: 0, importedAt: '2026-12-10T09:00:00Z', ...over,
+  expected: 240, released: 239.5, difference: -0.5, situation: 'WithDifference', lines: 2, lateMovements: 0, importedAt: '2026-12-10T09:00:00Z', version: 1, ...over,
 })
 
 afterEach(() => vi.clearAllMocks())
@@ -135,6 +141,7 @@ describe('Repasses: tela (CA 3, 13, 14, 15 e 19)', () => {
       withoutOrder: [{ externalRef: 'A1', kind: 'Adjustment', kindLabel: 'Ajuste', feeKind: null, feeKindLabel: null, gross: 0, fee: 0, net: 10, releasedOn: '2026-12-09' }],
       expenses: [{ feeKind: 'Commission', label: 'Comissão', ledgerAccountName: null, amount: 60 }],
       statementLine: null, statementSearched: true, fileAttachmentId: null, attachmentPurgedAt: null, lateMovements: 0, importedAt: '2026-12-10T09:00:00Z', confirmedAt: null,
+      version: 3, confirmedByName: null, selfConfirmed: false, undoneAt: null, undoReason: null, canApprove: false,
     }
     await renderUi(() => <PayoutDetail payout={detail} />)
     expect(screen.getByText('Com diferença')).not.toBeNull()
@@ -143,5 +150,77 @@ describe('Repasses: tela (CA 3, 13, 14, 15 e 19)', () => {
     expect(screen.getByText('Movimentações sem pedido')).not.toBeNull()
     expect(screen.getByText('Escolha a conta para lançar comissão')).not.toBeNull()
     expect(screen.getByText(NO_STATEMENT)).not.toBeNull()
+  })
+})
+
+const baseDetail = (over: Partial<PayoutDetailDto> = {}): PayoutDetailDto => ({
+  id: 'p-1', number: 'REP-2026-0001', accountId: 'acc-1', accountName: 'Loja Teste', periodFrom: '2026-12-09', periodTo: '2026-12-09', source: 'Api', uploadedByName: null,
+  requiresStatement: false, situation: 'NoDifference', expected: 240, released: 240, difference: 0, totalIn: 240, totalOut: 0, totalNet: 240, tolerancePerOrder: 0,
+  orders: [], withoutOrder: [], expenses: [], statementLine: null, statementSearched: true, fileAttachmentId: null, attachmentPurgedAt: null, lateMovements: 0,
+  importedAt: '2026-12-10T09:00:00Z', confirmedAt: null, version: 3, confirmedByName: null, selfConfirmed: false, undoneAt: null, undoReason: null, canApprove: true, ...over,
+})
+
+const preview = (over: Partial<PayoutConfirmationPreview> = {}): PayoutConfirmationPreview => ({
+  id: 'p-1', number: 'REP-2026-0001', version: 3, canConfirm: true, noDifference: true, titles: 1, cash: 240, expenses: 60, acceptedDifference: 0, leftOpen: 0,
+  expenseLines: [{ feeKind: 'Commission', label: 'Comissão', ledgerAccountName: '4.1 Tarifas', amount: 60 }], differences: [], noOrderCount: 0, noOrderTotal: 0, blocks: [],
+  requiresStatement: false, statementLine: { id: 'l-1', date: '2026-12-09', amount: 240, reconciled: false }, feeAccountsToConfirm: true, selfConfirmAllowed: false, ...over,
+} as PayoutConfirmationPreview)
+
+describe('Repasses: confirmar (MKT-00m2 CA 7, 8, 9, 18 e 20)', () => {
+  it('textos do efeito e do resultado do conjunto', () => {
+    expect(nb(effectText({ titles: 3, cash: 720, expenses: 180, acceptedDifference: 0 })))
+      .toBe('Serão baixados 3 títulos contra o canal, no valor de R$ 720,00, e lançadas despesas de R$ 180,00. Diferença aceita: R$ 0,00.')
+    expect(nb(effectText({ titles: 1, cash: 240, expenses: 60, acceptedDifference: 10 }))).toMatch(/^Será baixado 1 título/)
+    expect(manyResultText(7, 1)).toBe('7 repasses confirmados. 1 com problema: ver')
+    expect(manyResultText(1, 0)).toBe('1 repasse confirmado.')
+  })
+
+  it('detalhe: quem aprova vê "Confirmar repasse" com o efeito e o selo da contadora; quem não aprova, não', async () => {
+    vi.mocked(api.previewChannelPayoutConfirmation).mockResolvedValue(preview())
+    await renderUi(() => <PayoutDetail payout={baseDetail()} />)
+    fireEvent.click(screen.getByRole('button', { name: CONFIRM }))
+    await waitFor(() => expect(nb(screen.getByText(/Será baixado 1 título/).textContent)).toContain('R$ 240,00'))
+    expect(screen.getByText(FEE_SEAL)).not.toBeNull()
+    vi.mocked(api.confirmChannelPayout).mockResolvedValue({ id: 'p-1', number: 'REP-2026-0001', situation: 'Confirmed', titles: 1, cash: 240, expenses: 60, selfConfirmed: false })
+    const buttons = screen.getAllByRole('button', { name: CONFIRM })
+    fireEvent.click(buttons[buttons.length - 1])
+    await waitFor(() => expect(api.confirmChannelPayout).toHaveBeenCalledWith('p-1', expect.objectContaining({ version: 3 })))
+  })
+
+  it('detalhe: sem a permissão não há ação; no celular, só leitura; confirmado oferece desfazer e o resultado', async () => {
+    const none = await renderUi(() => <PayoutDetail payout={baseDetail({ canApprove: false })} />)
+    expect(screen.queryByRole('button', { name: CONFIRM })).toBeNull()
+    none.unmount()
+
+    vi.mocked(useMediaQuery).mockReturnValue(true)
+    const phone = await renderUi(() => <PayoutDetail payout={baseDetail()} />)
+    expect(screen.getByText(new RegExp(`${CONFIRM}: ${DESKTOP_ONLY}`))).not.toBeNull()
+    phone.unmount()
+    vi.mocked(useMediaQuery).mockReturnValue(false)
+
+    await renderUi(() => <PayoutDetail payout={baseDetail({ situation: 'Confirmed', confirmedAt: '2026-12-10T10:00:00Z', confirmedByName: 'Bia', selfConfirmed: true })} />)
+    expect(screen.getByRole('button', { name: UNDO })).not.toBeNull()
+    expect(screen.getByText(SELF_CONFIRMED)).not.toBeNull()
+    expect(screen.getByRole('link', { name: SEE_RESULT })).not.toBeNull()
+  })
+
+  it('lista: nada vem marcado; só "Sem diferença" é marcável; a barra soma a seleção e o resultado sai em aria-live', async () => {
+    vi.mocked(api.useListChannelPayouts).mockReturnValue(query({ items: [row({ id: 'p-1', situation: 'NoDifference' }), row({ id: 'p-2', number: 'REP-2026-0002' })], total: 2, page: 1, pageSize: 25 }))
+    vi.mocked(api.useGetChannelPayoutOverview).mockReturnValue(query(overview()))
+    vi.mocked(api.useListChannelPayoutForecast).mockReturnValue(query([]))
+    vi.mocked(api.previewChannelPayoutConfirmations).mockResolvedValue([preview()])
+    vi.mocked(api.confirmChannelPayouts).mockResolvedValue({ confirmed: 1, failed: 0, items: [{ id: 'p-1', number: 'REP-2026-0001', confirmed: true, code: null, message: null, action: null }] })
+    await renderUi(() => <PayoutList search={{ visao: 'repasse' }} onPage={vi.fn()} onClearWeek={vi.fn()} onClearSituation={vi.fn()} />, approver)
+    const boxes = screen.getAllByRole('checkbox')
+    expect(boxes).toHaveLength(1)
+    expect((boxes[0] as HTMLInputElement).checked).toBe(false)
+    expect(screen.queryByRole('button', { name: NEXT_STEP_CONFIRM(1) })).toBeNull()
+    fireEvent.click(boxes[0])
+    fireEvent.click(screen.getByRole('button', { name: NEXT_STEP_CONFIRM(1) }))
+    await waitFor(() => expect(nb(screen.getByText(/Será baixado 1 título/).textContent)).toContain('R$ 240,00'))
+    const confirm = screen.getAllByRole('button', { name: NEXT_STEP_CONFIRM(1) })
+    fireEvent.click(confirm[confirm.length - 1])
+    await waitFor(() => expect(screen.getByText('1 repasse confirmado.')).not.toBeNull())
+    expect(api.confirmChannelPayouts).toHaveBeenCalledWith({ items: [{ id: 'p-1', version: 3 }] })
   })
 })

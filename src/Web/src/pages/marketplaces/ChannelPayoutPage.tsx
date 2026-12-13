@@ -7,11 +7,12 @@ import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format'
 import { PageHeading } from '@/shell/PageHeading'
-import { CHOOSE_ACCOUNT_FOR, matchLabel, NO_STATEMENT, PAYOUT_DICAS, PAYOUTS_ERROR, signedMoney, situationLook, TOLERANCE, uploadedSeal } from './payouts'
+import { PayoutConfirmActions } from './ChannelPayoutConfirm'
+import { CHOOSE_ACCOUNT_FOR, CONFIRM_DICAS, matchLabel, NO_STATEMENT, PAYOUT_DICAS, PAYOUTS_ERROR, signedMoney, situationLook, TOLERANCE, uploadedSeal } from './payouts'
 
 /**
  * Detalhe do repasse (MKT-00m1 CA 7, 14 e 15): esperado × repassado × diferença, as liberações por pedido, as movimentações sem pedido, o bloco Despesas (só com
- * o Financeiro) e a linha do extrato da conta "Onde o dinheiro cai". Só leitura.
+ * o Financeiro) e a linha do extrato da conta "Onde o dinheiro cai". MKT-00m2: "Confirmar repasse" e "Desfazer a confirmação" para quem aprova nos canais.
  */
 export function ChannelPayoutPage() {
   const { id } = useParams({ strict: false }) as { id: string }
@@ -33,6 +34,7 @@ export function PayoutDetail({ payout }: { payout: PayoutDetailDto }) {
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           <StatusChip tone={look.tone}>{look.label}</StatusChip>
+          {payout.situation === 'NoDifference' ? <Dica nome="Sem diferença" texto={CONFIRM_DICAS.semDiferenca} /> : null}
           {seal ? <span className="inline-flex items-center"><StatusChip tone="neutral">{seal}</StatusChip><Dica nome="Arquivo enviado por" texto={PAYOUT_DICAS.arquivoEnviado} /></span> : null}
           {payout.lateMovements > 0 ? <StatusChip tone="warn">Movimentação depois da confirmação ({payout.lateMovements})</StatusChip> : null}
           <Link to="/app/canais/repasses" className="text-sm font-semibold text-primary">Voltar aos repasses</Link>
@@ -42,6 +44,7 @@ export function PayoutDetail({ payout }: { payout: PayoutDetailDto }) {
           <div><dt className="text-sm text-muted-foreground">Repassado</dt><dd className="text-lg font-semibold tabular-nums">{formatMoney(payout.released)}</dd></div>
           <div><dt className="inline-flex items-center text-sm text-muted-foreground">Diferença<Dica nome="Diferença" texto={PAYOUT_DICAS.diferenca} /></dt><dd className="text-lg font-semibold tabular-nums">{signedMoney(payout.difference)}</dd></div>
         </dl>
+        <PayoutConfirmActions payout={payout} />
         <p className="inline-flex items-center text-sm text-muted-foreground">{TOLERANCE}: <span className="ml-1 tabular-nums">{formatMoney(payout.tolerancePerOrder)}</span><Dica nome={TOLERANCE} texto={PAYOUT_DICAS.tolerancia} /></p>
 
         <section aria-label="Pedidos" className="space-y-2">

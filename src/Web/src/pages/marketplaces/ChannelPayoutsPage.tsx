@@ -14,21 +14,23 @@ import { UrlTabs } from '@/components/ui/url-tabs'
 import { Dica } from '@/help/Dica'
 import { MOBILE, useMediaQuery } from '@/hooks/useMediaQuery'
 import { formatDate, formatMoney } from '@/lib/format'
+import { useNavigation } from '@/navigation/navigation-context'
 import { PageHeading } from '@/shell/PageHeading'
+import { ConfirmManyBar } from './ChannelPayoutConfirm'
 import {
-  ALREADY_IMPORTED, BY_PAYOUT, BY_WEEK, coveragePhrase, DESKTOP_ONLY, FORECAST_EMPTY, FORECAST_TAB, NEXT_STEP_CONFIRM, NEXT_STEP_SOON, NOT_READY, OPEN_EXISTING, outcomeMessage,
-  PAYOUT_DICAS, PAYOUTS_EMPTY, PAYOUTS_ERROR, PAYOUTS_TAB, PAYOUTS_TITLE, READ_NOW, RETRY, SEND_FILE, SET_RECEIVING, signedMoney, situationLook, uploadedSeal, weekLabel,
+  ALREADY_IMPORTED, BY_PAYOUT, BY_WEEK, coveragePhrase, DESKTOP_ONLY, FORECAST_EMPTY, FORECAST_TAB, CONFIRM_DICAS, CONFIRM_NONE, NEXT_STEP_CONFIRM, NOT_READY, OPEN_EXISTING, outcomeMessage,
+  PAYOUT_DICAS, PAYOUTS_EMPTY, SELECT_NO_DIFFERENCE, PAYOUTS_ERROR, PAYOUTS_TAB, PAYOUTS_TITLE, READ_NOW, RETRY, SEND_FILE, SET_RECEIVING, signedMoney, situationLook, uploadedSeal, weekLabel,
 } from './payouts'
 
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-60'
 const input = 'min-h-11 rounded-md border border-input bg-card px-3 py-2 text-sm'
 const PAGE_SIZE = 25
 
-export type PayoutsSearch = { conta?: string; visao?: string; semana?: string; pagina?: number; aba?: string }
+export type PayoutsSearch = { conta?: string; visao?: string; semana?: string; situacao?: string; pagina?: number; aba?: string }
 
 /**
  * Canais de venda → Repasses (MKT-00m1 CA 3, 13, 15 e 19): a Previsão (títulos contra o canal por data) e os Repasses por semana ou por repasse. Importar e conferir
- * é só leitura: nada é baixado nem lançado. Sem "Onde o dinheiro cai" (ou sem o Financeiro), só a Previsão e o aviso com o link para o parâmetro.
+ * é só leitura; a baixa e as despesas entram só em "Confirmar repasse" (MKT-00m2). Sem "Onde o dinheiro cai" (ou sem o Financeiro), só a Previsão e o aviso com o link para o parâmetro.
  */
 export function ChannelPayoutsPage() {
   const overview = useGetChannelPayoutOverview()
@@ -36,7 +38,7 @@ export function ChannelPayoutsPage() {
   return (
     <>
       <PageHeading title={PAYOUTS_TITLE}
-        description={<span className="inline-flex items-center">O que o canal repassou contra o que você esperava, pedido a pedido. Nada é baixado nem lançado aqui.<Dica nome="Repasse" texto={PAYOUT_DICAS.repasse} /></span>} />
+        description={<span className="inline-flex items-center">O que o canal repassou contra o que você esperava, pedido a pedido. Nada é baixado nem lançado até alguém confirmar o repasse.<Dica nome="Repasse" texto={PAYOUT_DICAS.repasse} /></span>} />
       {overview.isPending ? (
         <div className="space-y-3" aria-busy="true" aria-label="Carregando os repasses"><Skeleton className="h-16" /><Skeleton className="h-48" /></div>
       ) : overview.isError || !data ? (
@@ -186,7 +188,7 @@ function PayoutsTab({ overview }: { overview: PayoutOverviewDto }) {
     <div className="mt-4 space-y-3">
       <div className="flex flex-wrap items-end gap-3">
         <div role="group" aria-label="Visão" className="inline-flex rounded-md border border-border">
-          <button type="button" aria-pressed={!byPayout} className="min-h-11 px-3 text-sm font-semibold aria-pressed:bg-muted" onClick={() => go({ visao: undefined, semana: undefined, pagina: undefined })}>{BY_WEEK}</button>
+          <button type="button" aria-pressed={!byPayout} className="min-h-11 px-3 text-sm font-semibold aria-pressed:bg-muted" onClick={() => go({ visao: undefined, semana: undefined, situacao: undefined, pagina: undefined })}>{BY_WEEK}</button>
           <button type="button" aria-pressed={byPayout} className="min-h-11 px-3 text-sm font-semibold aria-pressed:bg-muted" onClick={() => go({ visao: 'repasse', pagina: undefined })}>{BY_PAYOUT}</button>
         </div>
         {overview.accounts.length > 1 ? (
@@ -198,12 +200,12 @@ function PayoutsTab({ overview }: { overview: PayoutOverviewDto }) {
           </label>
         ) : null}
       </div>
-      {byPayout ? <PayoutList search={search} onPage={(p) => go({ pagina: p })} onClearWeek={() => go({ semana: undefined })} /> : <WeekList account={search.conta} onOpen={(w) => go({ semana: w, visao: 'repasse', pagina: undefined })} />}
+      {byPayout ? <PayoutList search={search} onPage={(p) => go({ pagina: p })} onClearWeek={() => go({ semana: undefined })} onClearSituation={() => go({ situacao: undefined, pagina: undefined })} /> : <WeekList account={search.conta} onOpen={(w) => go({ semana: w, visao: 'repasse', pagina: undefined })} onConfirmView={() => go({ visao: 'repasse', situacao: 'NoDifference', pagina: undefined })} />}
     </div>
   )
 }
 
-function WeekList({ account, onOpen }: { account?: string; onOpen: (weekStart: string) => void }) {
+function WeekList({ account, onOpen, onConfirmView }: { account?: string; onOpen: (weekStart: string) => void; onConfirmView: () => void }) {
   const query = useListChannelPayoutWeeks({ accountId: account })
   if (query.isPending) return <div aria-busy="true" aria-label="Carregando as semanas"><Skeleton className="h-40" /></div>
   if (query.isError || !query.data) return <ErrorState title={PAYOUTS_ERROR} message={RETRY} onRetry={() => void query.refetch()} />
@@ -215,7 +217,11 @@ function WeekList({ account, onOpen }: { account?: string; onOpen: (weekStart: s
         {query.data.map((w) => <WeekCard key={`${w.weekStart}-${w.accountId}`} week={w} onOpen={onOpen} />)}
       </ul>
       {noDifference > 0 ? (
-        <p className="text-sm text-muted-foreground"><span className="font-semibold text-foreground" aria-disabled="true" title={NEXT_STEP_SOON}>{NEXT_STEP_CONFIRM(noDifference)}</span> — {NEXT_STEP_SOON}</p>
+        <p className="inline-flex flex-wrap items-center gap-2 text-sm">
+          <button type="button" className="font-semibold text-primary" onClick={onConfirmView}>{NEXT_STEP_CONFIRM(noDifference)}</button>
+          <span className="text-muted-foreground">Marque-os na visão por repasse.</span>
+          <Dica nome="Sem diferença" texto={CONFIRM_DICAS.semDiferenca} />
+        </p>
       ) : null}
     </>
   )
@@ -240,22 +246,37 @@ export function WeekCard({ week, onOpen }: { week: PayoutWeekRow; onOpen: (weekS
   )
 }
 
-function PayoutList({ search, onPage, onClearWeek }: { search: PayoutsSearch; onPage: (page: number) => void; onClearWeek: () => void }) {
+export function PayoutList({ search, onPage, onClearWeek, onClearSituation }: { search: PayoutsSearch; onPage: (page: number) => void; onClearWeek: () => void; onClearSituation: () => void }) {
   const page = search.pagina ?? 1
-  const query = useListChannelPayouts({ accountId: search.conta, week: search.semana, page, pageSize: PAGE_SIZE })
+  const query = useListChannelPayouts({ accountId: search.conta, week: search.semana, situation: search.situacao, page, pageSize: PAGE_SIZE })
+  const mobile = useMediaQuery(MOBILE)
+  const can = useCanApprove()
+  // CA 8: nada vem marcado ao abrir; só "Sem diferença" pode ser marcado; a 400 px, só leitura.
+  const [selected, setSelected] = useState<Record<string, PayoutListRow>>({})
   if (query.isPending) return <div aria-busy="true" aria-label="Carregando os repasses"><Skeleton className="h-40" /></div>
   if (query.isError || !query.data) return <ErrorState title={PAYOUTS_ERROR} message={RETRY} onRetry={() => void query.refetch()} />
   const data = query.data
+  const selectable = can && !mobile
+  const toggle = (p: PayoutListRow) => setSelected((s) => {
+    const next = { ...s }
+    if (next[p.id]) delete next[p.id]
+    else next[p.id] = p
+    return next
+  })
   return (
     <>
       {search.semana ? (
         <p className="flex flex-wrap items-center gap-2 text-sm">Semana de {formatDate(search.semana)}<button type="button" className="font-semibold text-primary" onClick={onClearWeek}>Ver todas as semanas</button></p>
       ) : null}
-      {data.items.length === 0 ? <EmptyState title={PAYOUTS_EMPTY} /> : (
+      {search.situacao ? (
+        <p className="flex flex-wrap items-center gap-2 text-sm">Só os repasses {situationLook(search.situacao).label.toLowerCase()}<button type="button" className="font-semibold text-primary" onClick={onClearSituation}>Ver todos</button></p>
+      ) : null}
+      {data.items.length === 0 ? <EmptyState title={search.situacao === 'NoDifference' ? CONFIRM_NONE : PAYOUTS_EMPTY} /> : (
         <ul className="space-y-2" aria-label="Repasses">
-          {data.items.map((p) => <PayoutCard key={p.id} payout={p} />)}
+          {data.items.map((p) => <PayoutCard key={p.id} payout={p} selectable={selectable && p.situation === 'NoDifference'} checked={!!selected[p.id]} onToggle={() => toggle(p)} />)}
         </ul>
       )}
+      {selectable ? <ConfirmManyBar selected={Object.values(selected)} onDone={() => setSelected({})} /> : null}
       {data.total > data.pageSize ? (
         <div className="flex items-center gap-2 text-sm">
           <button type="button" className={secondary} disabled={page <= 1} onClick={() => onPage(page - 1)}>Anterior</button>
@@ -267,12 +288,22 @@ function PayoutList({ search, onPage, onClearWeek }: { search: PayoutsSearch; on
   )
 }
 
-export function PayoutCard({ payout }: { payout: PayoutListRow }) {
+/** Quem aprova nos canais (a mesma regra do <Can>): só para mostrar a seleção; o servidor confere de novo. */
+function useCanApprove() {
+  const { all } = useNavigation()
+  const module = all.find((m) => m.code === 'marketplaces')
+  return !!module && !module.locked && module.actions.includes('approve')
+}
+
+export function PayoutCard({ payout, selectable = false, checked = false, onToggle }: { payout: PayoutListRow; selectable?: boolean; checked?: boolean; onToggle?: () => void }) {
   const look = situationLook(payout.situation)
   const seal = uploadedSeal(payout.source, payout.uploadedByName)
   return (
     <li className="rounded-md border border-border bg-card p-4">
       <div className="flex flex-wrap items-center gap-2">
+        {selectable ? (
+          <input type="checkbox" className="size-5" checked={checked} onChange={onToggle} aria-label={`${SELECT_NO_DIFFERENCE}: ${payout.number}`} />
+        ) : null}
         <Link to="/app/canais/repasses/$id" params={{ id: payout.id }} className="font-semibold text-primary tabular-nums">{payout.number}</Link>
         <span className="text-sm tabular-nums">{formatDate(payout.periodTo)}</span>
         <span className="text-sm text-muted-foreground">{payout.accountName}</span>

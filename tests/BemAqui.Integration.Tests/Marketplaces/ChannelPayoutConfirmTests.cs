@@ -13,6 +13,8 @@ using BemAqui.Marketplaces.Domain;
 using BemAqui.Platform.Domain;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using BemAqui.Finance.Application;
 
 namespace BemAqui.Integration.Tests.Marketplaces;
 
@@ -260,6 +262,25 @@ public class ChannelPayoutConfirmTests(TenancyFixture tenancy) : IClassFixture<T
         (await ConfirmAsync(owner, import, await VersionAsync(owner, import))).StatusCode.Should().Be(HttpStatusCode.OK);
         (await PostingsAsync(A, import)).Should().Be((1, 1, 60m));
         (await _h.WithDbAsync(A, db => db.Receivables.AsNoTracking().SingleAsync(r => r.Id == receivable))).Status.Should().Be(ReceivableStatus.Paid);
+    }
+
+    // ---- CA 5: fora de uma requisição de pessoa (job, consumidor), os contratos do Financeiro recusam sem lançar nada.
+
+    [Fact]
+    public async Task Contratos_recusam_fora_de_requisicao_de_pessoa()
+    {
+        var (_, import, receivable, line) = await ImportedAsync(A);
+        var (bank, ledger) = await _h.WithDbAsync(A, async db => (
+            await db.BankStatementLines.Where(l => l.Id == line).Select(l => l.BankAccountId).SingleAsync(),
+            await db.Accounts.Where(a => a.AcceptsEntries && a.IsActive && a.DreGroup != DreGroup.GrossRevenue).Select(a => a.Id).FirstAsync()));
+        await using var scope = await _h.ScopeAsync(A);
+        var expenses = scope.ServiceProvider.GetRequiredService<IChannelExpenses>();
+        var posted = await expenses.PostAsync(new ChannelExpensePost(import, "REP-X", Day, bank, [new ChannelExpenseLine(ChannelFeeKinds.Commission, ledger, null, 60m)]));
+        (posted.IsFailure, posted.Error!.Code).Should().Be((true, ChannelExpenseService.UserRequiredCode));
+        var settled = await scope.ServiceProvider.GetRequiredService<IChannelSettlements>().SettleAsync(new ChannelSettlementRequest(import, "REP-X", bank, line, false,
+            [new ChannelSettlementItemInput(receivable, 1, 60m, 240m)], [], []));
+        settled.IsFailure.Should().BeTrue();
+        (await PostingsAsync(A, import)).Should().Be((0, 0, 0m));
     }
 
     // ---- CA 20: ids de outra empresa respondem 404.

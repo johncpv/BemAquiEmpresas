@@ -5,7 +5,7 @@
 | ID | MKT-00m2 |
 | Título | A pessoa com `marketplaces.approve` confirma os repasses conferidos, um a um ou "Confirmar N repasses sem diferença" com um 2FA; só na confirmação os títulos contra o canal são baixados, pela conciliação de vários títulos para um lançamento que já existe, e as tarifas viram despesa nas contas de "Onde lançar cada tarifa", por um contrato novo de despesa sem ordem de pagamento |
 | Tamanho | M |
-| Status | Ready (revisada em 03/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Concluída (12/12/2026; premissas de PO em "Implementação") |
 | Requisitos | [Revisão independente](../integracoes/marketplaces/05-revisao.md) §2.1, §2.2, §3 (S-10), §4 (A-7, A-12, A-13), §5 (U-6) e §6 · [Plano de marketplaces](../integracoes/marketplaces/00-plano.md) §5 (Repasse), §7 e §8.1 · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §2.5, §5.5 e §7 · [fluxos](../integracoes/marketplaces/03-fluxos.md) §13 · [telas](../integracoes/marketplaces/04-telas.md) §10 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §10 · ADR 0008 (adendo do 2FA no ato) · [dúvidas](../integracoes/marketplaces/duvidas.md) D-04 e D-13 · FIN-10b, CX-03, MKT-00l0 |
 | Dependências | MKT-000 (preparação) · MKT-00m1 (repasses importados e conferidos) · MKT-00l e MKT-00l0 (título contra o canal e a linha da origem) · MKT-00a (varredura "módulo desligado, nada muda"). **Sem dependência de BNK-04 nem de INT-14** (A-7) |
 | Bloqueia | MKT-01h, MKT-01z |
@@ -124,8 +124,33 @@ O contrato novo é criado com **a opção mais segura**: só lança dentro de um
 
 - **Títulos contra o canal baixados à mão (vindo da MKT-00l, revisão M3).** Até esta história, o Financeiro aceita baixar o título contra o canal só pelo principal (sem desconto, juros, multa nem "Quitar o saldo com desconto"). A confirmação do repasse precisa reconhecer essas baixas manuais e reconciliá-las com a linha do repasse **sem lançar a tarifa em dobro**: a tarifa vira despesa uma vez só, pela linha do repasse, e a baixa manual conta como parte do líquido recebido. Ao entregar esta história, reavaliar a trava de desconto na baixa manual.
 
+## Implementação (12/12/2026)
+
+### Premissas de PO (opção mais conservadora, sem pergunta)
+- **Confirmar sem extrato:** **não** permitido. Toda confirmação exige a linha do extrato pendente da conta "Onde o dinheiro cai", com o valor exato do repasse, entre o fim do período e alguns dias depois; sem ela, o bloqueio "Nenhuma linha do extrato…" com a ação "Ver a conciliação". O selo "Sem extrato" não existe (alternativa mais restrita do ponto em aberto).
+- **A linha fecha exata:** dinheiro dos pedidos + recebimentos à mão ligados − saídas sem pedido = valor da linha, ao centavo; senão, "A linha do extrato não fecha com o repasse".
+- **Teto de títulos por confirmação:** 500 (parâmetro do código); acima, o repasse fica bloqueado com a mensagem. Não há blocos retomáveis.
+- **Dentro da tolerância sem decisão:** o que falta fica em aberto no título (nunca resolvido sozinho); a pessoa pode decidir no detalhe.
+- **Entrada sem pedido** (valor positivo) bloqueia: lança-se pelo Financeiro. **Saída sem pedido** pede a decisão "Lançar como ajuste" ou "Deixar fora deste repasse".
+- **Estorno ou contestação maior que o repasse do pedido** bloqueia; o que o estorno deixou de repassar fica em aberto mesmo com "Aceitar como tarifa" (a devolução da MKT-00k2 resolve).
+- **Tarifa do título:** na confirmação, a tarifa prevista do título passa a ser a final do pedido (bruto − tarifa final = líquido), para que receita (pela venda) − despesas (as tarifas) = o que caiu, sem contar nada em dobro. "Desfazer" devolve os valores anteriores.
+- **Motivo de baixa retroativa** automático: "Confirmação do repasse {número}".
+- **Pedido pago à mão** (`AlreadySettled`): ligado à linha só quando a baixa à mão é do mesmo valor, na mesma conta e ainda não conciliada; senão, bloqueia com "Concilie pelo Financeiro". A trava de desconto na baixa manual continua (reavaliação fica para a MKT-01h).
+- **Autoconfirmação (CA 17):** repasse lido pelo sistema segue o parâmetro da FIN-10b (modo, teto por confirmação e por dia, aviso aos Proprietários); repasse de arquivo nunca autoconfirma, e quem enviou o arquivo é recusado (403 `segregation_required`) antes de qualquer leitura do Financeiro.
+
+### Desvios do texto da história
+- **`DepositSettlesMany` não foi ligado para `MarketplaceOrder`.** Ligar mudaria os candidatos da conciliação de cartões e o resumo de vencidos (CA 1 exige cartão idêntico). A baixa contra o canal é um caminho próprio do Financeiro (`ReconciliationService.SettleChannelAsync`), com as mesmas conferências (versão, em aberto, um terceiro só, período fechado, autoconfirmação), exposto por `IChannelSettlements`; títulos de cartão e de canal não se misturam (só entram títulos cuja origem tem `ManualEdit = ByChannel`).
+- **Despesa sem mexer no saldo:** tabela nova `finance.channel_expenses` (lançamento só de resultado, uma linha por repasse e tipo, índice único enquanto não estornada), lida pelo DRE (células, mudanças e razão) e contada no uso de conta e de centro de custo; não é `BankEntry`. A baixa e a conciliação ficam em `finance.channel_settlements` e `finance.channel_settlement_items` (com os valores anteriores do título, para desfazer). No lugar da "marca" de coluna da história.
+- **Fonte da baixa `Channel`** (`SettlementSource`): o estorno pela tela de títulos é recusado (`settlement_from_channel_payout`); só "Desfazer a confirmação" estorna.
+- **Evento extra** `ChannelPayoutUnconfirmed` ao desfazer (só ids).
+- **2FA no ato** pela política de rota `RequireRecentTwoFactor` (confirmar, confirmar vários e desfazer); o diálogo de verificação do front abre sozinho no 403 `two_factor_required`.
+- **"Decidir diferença"** não é rota própria: as decisões vão no corpo de "Confirmar repasse" e da prévia (`confirmation-preview`), relidas e reaplicadas na hora.
+- **Minha pauta** ("Repasses aguardando confirmação") fica para depois.
+- **Testes não escritos nesta entrega** (cobertura parcial do plano): modos e tetos da autoconfirmação, período fechado, DRE nos três momentos, saldo da conta antes e depois e falha no meio do lote. Cobertos: unidade do planejador (diferenças, sem pedido, bloqueios, ligação da baixa à mão, estorno) e integração de confirmar e baixar, de novo e em corrida sem duplicar, 2FA e permissão, segregação do arquivo, diferença acima da tolerância com decisão e justificativa, desfazer com estorno e nova confirmação, recusa dos contratos fora de requisição de pessoa, IDOR e a varredura do módulo desligado.
+
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 03/12/2026 | 0.1 | História MKT-00m escrita a partir do plano de marketplaces (marco M5), com o repasse como lote de liquidação da frente A. | Claude |
 | 03/12/2026 | 0.2 | Revisão independente (segurança, UX, arquitetura): a MKT-00m foi dividida (esta é a segunda metade) e reescrita pela A-7: a baixa usa a conciliação de vários títulos para um lançamento que já existe (`SettleCardsAsync`) e a história cria o contrato de despesa sem ordem de pagamento, pela opção mais segura; U-6 ("Confirmar N repasses sem diferença" com um 2FA; a confirmação não muda o "realizado"; autoconfirmação pelo parâmetro da FIN-10b); S-10 (arquivo enviado por pessoa exige extrato e segregação); vocabulário §6; caso na varredura da MKT-00a (A-13); sem BNK-04 nem INT-14. | Claude |
+| 12/12/2026 | 1.0 | Implementação: confirmar um e vários (2FA), decisões da diferença, baixa contra o canal e despesas pelos contratos do Financeiro, desfazer; premissas e desvios em "Implementação". | Claude |

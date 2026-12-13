@@ -7,7 +7,7 @@ modulo: marketplaces
 ---
 
 ## Para que serve
-Mostra um repasse do canal por inteiro: esperado × repassado × diferença, pedido a pedido. É só leitura: nada é baixado nem lançado aqui.
+Mostra um repasse do canal por inteiro: esperado × repassado × diferença, pedido a pedido. Abrir e conferir é só leitura; nada é baixado nem lançado até alguém **Confirmar repasse**.
 
 ```
 esperado    R$ 480,00   (o líquido dos títulos contra o canal)
@@ -22,10 +22,17 @@ diferença  −R$ 0,50
 - **Movimentações sem pedido:** o que o canal moveu e não aponta para um pedido do sistema (ajuste, tarifa avulsa, saque).
 - **Despesas:** tipo de tarifa → conta de "Onde lançar cada tarifa" → valor. Sem conta escolhida, aparece "Escolha a conta para lançar {tipo}", com o link para a conta do canal. Só para quem vê o Financeiro.
 - **Extrato:** a linha do extrato da conta "Onde o dinheiro cai" com o valor do saque, até alguns dias depois do repasse, ou "Nenhuma linha do extrato encontrada".
+- **Confirmar repasse** (quem aprova nos canais, no computador, com a verificação em duas etapas): mostra antes o efeito, por exemplo "Serão baixados 3 títulos contra o canal, no valor de R$ 720,00, e lançadas despesas de R$ 180,00. Diferença aceita: R$ 0,00.", as decisões que faltam e o que bloqueia, com a ação que resolve. Depois de confirmar, o próximo passo é **Ver o resultado do canal**.
+- **A confirmar com a contadora:** selo do bloco Despesas enquanto "Onde lançar cada tarifa" não foi conferido. Não bloqueia.
+- **Autoconfirmado:** selo quando quem confirmou também está dentro do parâmetro de autoconfirmação da conciliação; os outros Proprietários são avisados.
 - **Relatório do canal:** o arquivo enviado fica disponível até o prazo de guarda do dado do comprador (contado da importação) e só para quem vê o dado do comprador; cada download fica registrado.
 
 ## Perguntas frequentes
-**O repasse está com diferença. O que faço?** Confira o pedido no painel do canal e, se for o caso, conteste lá. A confirmação (baixa dos títulos e lançamento das tarifas) chega na próxima etapa.
+**O repasse está com diferença. O que faço?** Confira o pedido no painel do canal e, se for o caso, conteste lá. Depois, em **Confirmar repasse**, decida a diferença de cada pedido ("Aceitar como tarifa", "Lançar ajuste" ou "Deixar em aberto") e escreva a justificativa. Nenhuma diferença é resolvida sozinha.
+
+**Confirmei errado. E agora?** **Desfazer a confirmação**, com o motivo e a verificação em duas etapas. As baixas e as despesas são estornadas (nada é apagado), a linha do extrato volta para conciliar e o repasse volta a conferido. Com a data num período de conciliação fechado, o Financeiro recusa.
+
+**Por que não consigo confirmar o repasse que eu enviei?** Quem enviou o arquivo do repasse não confirma: outra pessoa com a permissão de aprovar nos canais confirma (segregação de função).
 
 **Por que não vejo o bloco Despesas nem o extrato?** Eles exigem a permissão de ver o Financeiro.
 
