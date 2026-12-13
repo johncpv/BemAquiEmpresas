@@ -38,6 +38,7 @@ public sealed class OrderSaleReturnService(
     public const string NotAvailableCode = "return_not_available";
     public const string NotAvailableMessage = "Esta venda é devolvida pelo caixa ou pelo cancelamento do pedido.";
     public const string CancelledMessage = "A venda foi cancelada: não há o que devolver.";
+    public const string NotShippedMessage = "O pedido ainda não foi enviado: para desfazer a venda, cancele o pedido.";
     public const string RefundNotice = "O reembolso é feito pelo canal. O efeito no dinheiro aparece no próximo repasse.";
     public const string WithoutStockNotice = "Este pedido foi enviado pelo canal: a mercadoria não volta para o seu estoque por aqui.";
     public const string PersonOnlyMessage = "Só uma pessoa registra a devolução, com o login dela.";
@@ -69,13 +70,16 @@ public sealed class OrderSaleReturnService(
             var saleLines = await db.SaleLines.AsNoTracking().Where(l => l.SaleId == sale.Id).OrderBy(l => l.LineNumber).ToListAsync(cancellationToken);
             var returned = await ReturnedAsync(sale.Id, cancellationToken);
             var parts = await PartsAsync(saleLines, cancellationToken);
-            var names = await ItemNamesAsync(parts.Values.Where(p => p is not null).SelectMany(p => p!).Select(p => p.ItemId), cancellationToken);
+            var info = await ItemsAsync(saleLines.Where(l => l.ItemId is not null).Select(l => l.ItemId!.Value)
+                .Concat(parts.Values.Where(p => p is not null).SelectMany(p => p!).Select(p => p.ItemId)), cancellationToken);
             lines = [.. saleLines.Select(l =>
             {
                 var already = returned.GetValueOrDefault(l.Id).Quantity;
-                var kit = parts.GetValueOrDefault(l.Id)?.Select(p => new OrderReturnKitPart(p.ItemId, names.GetValueOrDefault(p.ItemId, "Componente"), p.Quantity)).ToList();
+                var kit = parts.GetValueOrDefault(l.Id)?.Select(p => new OrderReturnKitPart(p.ItemId, info.GetValueOrDefault(p.ItemId)?.Name ?? "Componente", p.Quantity,
+                    Handling(info.GetValueOrDefault(p.ItemId)))).ToList();
+                var handling = kit is not null ? OrderReturnStockHandling.Stock : Handling(l.ItemId is { } itemId ? info.GetValueOrDefault(itemId) : null);
                 return new OrderReturnSaleLine(l.Id, l.Description, l.UnitCode, l.Quantity, already, ReturnRules.Returnable(l.Quantity, already),
-                    l.Quantity > 0 ? SaleRules.Money(l.Total / l.Quantity) : 0m, kit);
+                    l.Quantity > 0 ? SaleRules.Money(l.Total / l.Quantity) : 0m, kit, handling);
             })];
         }
 
@@ -207,6 +211,7 @@ public sealed class OrderSaleReturnService(
             {
                 line.Decide(ReturnDestination.Restock, null, "Enviado pelo canal: sem entrada no estoque", null);
                 line.StockNote = "Enviado pelo canal: sem entrada no estoque.";
+                line.RestockedCost = 0m;
             }
 
             summary = "Pedido enviado pelo canal: nada entrou no seu estoque. A venda foi reduzida em " + request.Total.ToString("C", PtBr) + ".";
@@ -232,20 +237,21 @@ public sealed class OrderSaleReturnService(
             }
 
             locationId = location.Value.Id;
-            var stock = await PostStockAsync(request, lines, saleLines, parts, location.Value.Id, now, cancellationToken);
+            var effects = new List<ReturnEffect>();
+            var stock = await PostStockAsync(request, lines, saleLines, parts, location.Value.Id, now, effects, cancellationToken);
             if (stock is not null)
             {
                 return stock;
             }
 
-            summary = Summary(lines, location.Value.Name);
+            summary = Summary(effects, location.Value.Name);
         }
 
         request.CompleteFromOrder(me, locationId, summary, now, today);
         var after = saleLines.Select(l => (l.Quantity, returned.GetValueOrDefault(l.Id).Quantity + lines.Where(r => r.SaleLineId == l.Id).Sum(r => r.Quantity)));
         sale.MarkReturned(ReturnRules.StatusAfter(after));
         events.Publish(new OrderSaleReturnCompleted(request.Id, sale.Id, order.Id, me, now,
-            [.. lines.Select(l => new OrderSaleReturnLineRef(l.SaleLineId, l.ProductId, l.Quantity, locationId is not null && l.Destination == ReturnDestination.Restock ? l.Quantity : 0m))]));
+            [.. lines.Select(l => new OrderSaleReturnLineRef(l.SaleLineId, l.ProductId, l.Quantity, l.Destination == ReturnDestination.Restock && l.StockMovementId is not null ? l.Quantity : 0m))]));
         await db.SaveChangesAsync(cancellationToken);
         if (transaction is not null)
         {
@@ -289,7 +295,14 @@ public sealed class OrderSaleReturnService(
             return Error.Conflict(NotAvailableCode, NotAvailableMessage);
         }
 
-        return ReturnRules.Done.Contains(sale.Status) ? null : Error.Conflict(NotAvailableCode, CancelledMessage);
+        if (!ReturnRules.Done.Contains(sale.Status))
+        {
+            return Error.Conflict(NotAvailableCode, CancelledMessage);
+        }
+
+        // Revisão A1: só pedido enviado ou entregue. O pago e ainda não enviado se desfaz pelo cancelamento (a devolução bloquearia o cancelamento e o pedido
+        // seguiria para o envio sem baixa). Exceção: o enviado pelo centro do canal, que fica em Pago (sem movimento de estoque).
+        return order.WithoutStockMovement || SalesOrderRules.AlreadyShipped(order.Status) ? null : Error.Conflict(NotAvailableCode, NotShippedMessage);
     }
 
     private Guid? Person() => currentUser.UserId is { } me && currentUser.ConnectionId is null ? me : null;
@@ -354,19 +367,23 @@ public sealed class OrderSaleReturnService(
                 }
             }
 
-            var lineRestock = outcomes is null ? decision.Restock : outcomes.All(o => o.Restock);
+            // Revisão M1: o kit "volta" quando algum componente volta (o que não volta fica por componente, em ComponentOutcomes); "não volta" só se nenhum voltar.
+            var lineRestock = outcomes is null ? decision.Restock : outcomes.Any(o => o.Restock);
             var lineReason = lineRestock ? null : outcomes is null ? decision.LossReason : outcomes.First(o => !o.Restock).LossReason;
             if (!lineRestock && !ReturnLossReasons.IsKnown(lineReason))
             {
                 return SaleReturnService.Field("lines", $"{description}: escolha o motivo de \"Não volta\".");
             }
 
-            if (lineReason == ReturnLossReasons.Other && note is null)
+            var other = outcomes is null ? lineReason == ReturnLossReasons.Other : outcomes.Any(o => !o.Restock && o.LossReason == ReturnLossReasons.Other);
+            if (other && note is null)
             {
                 return SaleReturnService.Field("lines", $"{description}: escreva o motivo de \"Não volta\".");
             }
 
-            var text = lineRestock ? note ?? "Volta ao estoque" : ReturnLossReasons.Label(lineReason) + (note is null ? string.Empty : ": " + note);
+            var mixed = outcomes is not null && lineRestock && outcomes.Any(o => !o.Restock);
+            var text = mixed ? "Volta em parte (componente que não volta)" + (note is null ? string.Empty : ": " + note)
+                : lineRestock ? note ?? "Volta ao estoque" : ReturnLossReasons.Label(lineReason) + (note is null ? string.Empty : ": " + note);
             line.Decide(lineRestock ? ReturnDestination.Restock : ReturnDestination.Damaged, lineReason, Cut(text, SaleReturnLine.MaxReasonLength), outcomes);
         }
 
@@ -378,7 +395,7 @@ public sealed class OrderSaleReturnService(
     /// não volta entra e sai como perda da devolução, com o motivo. Serviço não mexe; item com lote ou série fica para o estoquista. As mesmas pernas do caixa.
     /// </summary>
     private async Task<Error?> PostStockAsync(SaleReturn request, List<SaleReturnLine> lines, List<SaleLine> saleLines, Dictionary<Guid, List<SaleLineKitComponent>?> parts,
-        Guid locationId, DateTimeOffset now, CancellationToken ct)
+        Guid locationId, DateTimeOffset now, List<ReturnEffect> effects, CancellationToken ct)
     {
         var itemIds = lines.Where(l => l.ItemId is not null).Select(l => l.ItemId!.Value)
             .Concat(parts.Values.Where(p => p is not null).SelectMany(p => p!).Select(p => p.ItemId)).Distinct().ToList();
@@ -395,15 +412,24 @@ public sealed class OrderSaleReturnService(
             var line = lines[i];
             if (parts.GetValueOrDefault(line.SaleLineId) is { } kit)
             {
+                var kitCost = 0m;
+                var manual = false;
                 for (var j = 0; j < kit.Count; j++)
                 {
                     var part = kit[j];
-                    if (info.GetValueOrDefault(part.ItemId) is not { } component || component.Type == ItemType.Service || component.TracksLot || component.TracksSerial)
+                    var quantity = SaleRules.Quantity(line.Quantity * part.Quantity);
+                    var handling = Handling(info.GetValueOrDefault(part.ItemId));
+                    if (handling != OrderReturnStockHandling.Stock)
                     {
+                        if (handling == OrderReturnStockHandling.Manual)
+                        {
+                            manual = true;
+                            effects.Add(new ReturnEffect(quantity, ReturnEffectKind.Manual, null));
+                        }
+
                         continue;
                     }
 
-                    var quantity = SaleRules.Quantity(line.Quantity * part.Quantity);
                     var cost = issued.TryGetValue(part.ItemId, out var known) ? known : averages.GetValueOrDefault(part.ItemId);
                     var leg = 100_000 + (i * 1_000) + (j * 2) + 1;
                     entries.Add((line, new StockPosting(StockMovementType.Adjustment, part.ItemId, locationId, null, quantity, cost > 0 ? Math.Round(cost, 6) : null,
@@ -411,22 +437,33 @@ public sealed class OrderSaleReturnService(
                     if (line.ComponentOutcomes?.FirstOrDefault(o => o.ItemId == part.ItemId) is { Restock: false } lost)
                     {
                         losses.Add((line, Loss(request, part.ItemId, locationId, quantity, leg + 1, lost.LossReason, now)));
+                        effects.Add(new ReturnEffect(quantity, ReturnEffectKind.Lost, lost.LossReason));
+                    }
+                    else
+                    {
+                        kitCost += Math.Max(cost, 0m) * quantity;
+                        effects.Add(new ReturnEffect(quantity, ReturnEffectKind.Back, null));
                     }
                 }
 
-                line.StockNote = "Kit: voltam os componentes.";
+                line.RestockedCost = SaleRules.Money(kitCost);
+                line.StockNote = manual ? "Kit: voltam os componentes; o de lote ou série fica para o estoquista." : "Kit: voltam os componentes.";
                 continue;
             }
 
-            if (line.ItemId is not { } itemId || info.GetValueOrDefault(itemId) is not { } item || item.Type == ItemType.Service)
+            if (line.ItemId is not { } itemId || Handling(info.GetValueOrDefault(itemId)) == OrderReturnStockHandling.None)
             {
+                line.RestockedCost = 0m;
                 line.StockNote = "Serviço: sem estoque.";
                 continue;
             }
 
-            if (item.TracksLot || item.TracksSerial)
+            if (Handling(info[itemId]) == OrderReturnStockHandling.Manual)
             {
+                // Revisão M2: nada entra por aqui; não conta como entrada (resumo, quantidade do evento e margem).
+                line.RestockedCost = 0m;
                 line.StockNote = "Item com controle de lote ou série: lance a devolução pelo estoque.";
+                effects.Add(new ReturnEffect(line.Quantity, ReturnEffectKind.Manual, null));
                 continue;
             }
 
@@ -441,6 +478,13 @@ public sealed class OrderSaleReturnService(
             if (line.Destination == ReturnDestination.Damaged)
             {
                 losses.Add((line, Loss(request, itemId, locationId, line.Quantity, lineLeg + 1, line.LossReason, now)));
+                line.RestockedCost = 0m;
+                effects.Add(new ReturnEffect(line.Quantity, ReturnEffectKind.Lost, line.LossReason));
+            }
+            else
+            {
+                line.RestockedCost = SaleRules.Money(Math.Max(unitCost, 0m) * line.Quantity);
+                effects.Add(new ReturnEffect(line.Quantity, ReturnEffectKind.Back, null));
             }
         }
 
@@ -473,31 +517,35 @@ public sealed class OrderSaleReturnService(
         return null;
     }
 
-    /// <summary>"3 unidades voltam ao estoque do Depósito. 1 não volta: avariada." (CA 7 e 18), pelo que a pessoa decidiu.</summary>
-    public static string Summary(IEnumerable<SaleReturnLine> lines, string locationName)
+    /// <summary>
+    /// "3 unidades voltam ao estoque do Depósito. 1 não volta: avariada. 1 fica para o estoquista (lote ou série)." (CA 7 e 18), pelo que de fato entrou: no kit,
+    /// componente a componente (revisão M1); item com lote ou série não conta como entrada (revisão M2); serviço não aparece. O mesmo texto da tela
+    /// (<c>effectSummary</c> em <c>returns.ts</c>).
+    /// </summary>
+    public static string Summary(IEnumerable<ReturnEffect> effects, string locationName)
     {
-        ArgumentNullException.ThrowIfNull(lines);
-        var list = lines.ToList();
-        var back = list.Where(l => l.Destination == ReturnDestination.Restock).Sum(l => l.Quantity);
+        ArgumentNullException.ThrowIfNull(effects);
+        var list = effects.ToList();
         var parts = new List<string>();
+        var back = list.Where(e => e.Kind == ReturnEffectKind.Back).Sum(e => e.Quantity);
         if (back > 0)
         {
             parts.Add($"{Qty(back)} {(back == 1 ? "unidade volta" : "unidades voltam")} ao estoque do {locationName}.");
         }
 
-        foreach (var group in list.Where(l => l.Destination == ReturnDestination.Damaged).GroupBy(l => l.LossReason))
+        foreach (var group in list.Where(e => e.Kind == ReturnEffectKind.Lost).GroupBy(e => e.LossReason))
         {
-            var lost = group.Sum(l => l.Quantity);
+            var lost = group.Sum(e => e.Quantity);
             parts.Add($"{Qty(lost)} não {(lost == 1 ? "volta" : "voltam")}: {ReturnLossReasons.Label(group.Key)}.");
         }
 
-        var partial = list.Count(l => l.Destination == ReturnDestination.Restock && l.ComponentOutcomes?.Any(o => !o.Restock) == true);
-        if (partial > 0)
+        var manual = list.Where(e => e.Kind == ReturnEffectKind.Manual).Sum(e => e.Quantity);
+        if (manual > 0)
         {
-            parts.Add("Kit com componente que não volta.");
+            parts.Add($"{Qty(manual)} {(manual == 1 ? "fica" : "ficam")} para o estoquista lançar (lote ou série).");
         }
 
-        return parts.Count == 0 ? "Nada entrou no estoque." : string.Join(' ', parts);
+        return parts.Count == 0 ? "Nada entra no estoque." : string.Join(' ', parts);
     }
 
     private static string Qty(decimal value) => value.ToString("0.####", PtBr);
@@ -533,7 +581,10 @@ public sealed class OrderSaleReturnService(
         }
 
         var total = SaleRules.Money(result.Sum(r => r.Item3));
-        return total <= 0 ? SaleReturnService.Field("lines", "A devolução precisa de valor maior que zero.") : (result, total);
+        // Revisão B2: total zero vale quando algum item é de estoque (brinde que volta); sem item de estoque, precisa de valor.
+        return total <= 0 && !result.Any(r => r.Item1.ItemId is not null)
+            ? SaleReturnService.Field("lines", "A devolução precisa de valor maior que zero ou de um item de estoque.")
+            : (result, total);
     }
 
     /// <summary>CAT-09: a composição do kit de cada linha (a gravada na venda; sem ela, a atual do Catálogo, só os componentes de estoque). Null fora de kit.</summary>
@@ -547,11 +598,17 @@ public sealed class OrderSaleReturnService(
                 : null));
     }
 
-    private async Task<Dictionary<Guid, string>> ItemNamesAsync(IEnumerable<Guid> ids, CancellationToken ct)
+    private async Task<Dictionary<Guid, ItemSummary>> ItemsAsync(IEnumerable<Guid> ids, CancellationToken ct)
     {
         var list = ids.Distinct().ToList();
-        return list.Count == 0 ? [] : (await items.FindAsync(list, ct)).ToDictionary(i => i.Id, i => i.Name);
+        return list.Count == 0 ? [] : (await items.FindAsync(list, ct)).ToDictionary(i => i.Id);
     }
+
+    /// <summary>Revisão M2: o que o motor faz com o item: entra (<c>Stock</c>), fica para o estoquista (lote ou série) ou não mexe (serviço, item que não é de estoque).</summary>
+    private static string Handling(ItemSummary? item) =>
+        item is null || item.Type == ItemType.Service ? OrderReturnStockHandling.None
+        : item.TracksLot || item.TracksSerial ? OrderReturnStockHandling.Manual
+        : OrderReturnStockHandling.Stock;
 
     /// <summary>Quantidade e valor já devolvidos por linha da venda (só devoluções concluídas, do caixa ou de fora).</summary>
     private async Task<Dictionary<Guid, (decimal Quantity, decimal Amount)>> ReturnedAsync(Guid saleId, CancellationToken ct) =>
@@ -561,7 +618,7 @@ public sealed class OrderSaleReturnService(
             .ToListAsync(ct))
         .ToDictionary(g => g.Key, g => (g.Quantity, g.Amount));
 
-    /// <summary>CA 13: com nota autorizada da venda, o passo "Nota de devolução" ("Falta emitir"; esta história não emite nem cancela nota).</summary>
+    /// <summary>CA 13: com nota autorizada da venda, o passo "Nota de devolução" (só depois da entrada; esta história não emite nem cancela nota).</summary>
     private async Task<OrderReturnInvoiceStep> InvoiceStepAsync(Guid orderId, bool anyCompleted, CancellationToken ct)
     {
         var invoice = await invoices.ForSalesOrderAsync(orderId, ct);
@@ -571,7 +628,10 @@ public sealed class OrderSaleReturnService(
         }
 
         var canIssue = await permissions.HasPermissionAsync("fiscal", "approve", ct);
-        return new OrderReturnInvoiceStep(true, anyCompleted ? "Pending" : "Waiting", "Falta emitir", canIssue ? invoice.Id : null, canIssue);
+        // Revisão M3: o passo só vale depois da entrada; esta história não lê a nota de devolução emitida, então a tela leva ao Fiscal para conferir ou emitir
+        // (a MKT-00p garante uma nota por devolução).
+        return new OrderReturnInvoiceStep(true, anyCompleted ? "Pending" : "Waiting", anyCompleted ? "Emita ou confira no Fiscal" : "Depois da entrada",
+            canIssue ? invoice.Id : null, canIssue);
     }
 
     private async Task<string> NextStepAsync(Guid orderId, CancellationToken ct) =>
@@ -609,3 +669,14 @@ public sealed class OrderSaleReturnService(
 
     private static Error ReturnNotFound() => Error.NotFound(Error.Codes.NotFound, "Devolução não encontrada neste pedido.");
 }
+
+/// <summary>Revisão M1/M2: o efeito de uma linha (ou, no kit, de um componente) no estoque, para o resumo.</summary>
+public enum ReturnEffectKind
+{
+    Back,
+    Lost,
+    Manual,
+}
+
+/// <summary>Quantidade e efeito (volta, não volta com o motivo, ou fica para o estoquista) de uma linha ou componente da devolução.</summary>
+public sealed record ReturnEffect(decimal Quantity, ReturnEffectKind Kind, string? LossReason);

@@ -31,34 +31,67 @@ export interface Decision {
 
 const qty = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 4 })
 
-/** "3 unidades voltam ao estoque do Depósito. 1 não volta: avariada." (o mesmo texto que o servidor grava). */
-export function effectSummary(lines: { saleLineId: string; quantity: number }[], decisions: Record<string, Decision>, locationName: string): string {
-  const back = lines.filter((l) => lineRestocks(decisions[l.saleLineId])).reduce((s, l) => s + l.quantity, 0)
-  const parts: string[] = []
-  if (back > 0) parts.push(`${qty(back)} ${back === 1 ? 'unidade volta' : 'unidades voltam'} ao estoque do ${locationName}.`)
+/** Como o estoque trata o item (o mesmo do servidor): entra pelo motor, fica para o estoquista (lote ou série) ou não mexe (serviço). */
+export type StockHandling = 'Stock' | 'Manual' | 'None'
+
+/** Linha para o resumo: quantidade, como o estoque a trata e, no kit, os componentes (quanto vai por kit). */
+export interface SummaryLine {
+  saleLineId: string
+  description: string
+  quantity: number
+  handling?: string
+  kit?: { itemId: string; description: string; quantityPerKit: number; handling?: string }[] | null
+}
+
+/**
+ * "3 unidades voltam ao estoque do Depósito. 1 não volta: avariada. 1 fica para o estoquista lançar (lote ou série)." O mesmo texto que o servidor grava
+ * (OrderSaleReturnService.Summary): no kit, componente a componente; lote ou série não conta como entrada; serviço não aparece.
+ */
+export function effectSummary(lines: SummaryLine[], decisions: Record<string, Decision>, locationName: string): string {
+  let back = 0
+  let manual = 0
   const lost = new Map<string, number>()
+  const add = (n: number, handling: string | undefined, restock: boolean, reason: string | null) => {
+    if (handling === 'None') return
+    if (handling === 'Manual') { manual += n; return }
+    if (restock) { back += n; return }
+    const key = reason ?? 'Other'
+    lost.set(key, (lost.get(key) ?? 0) + n)
+  }
   for (const l of lines) {
-    const d = decisions[l.saleLineId]
-    if (d && !lineRestocks(d)) {
-      const reason = lineReason(d) ?? 'Other'
-      lost.set(reason, (lost.get(reason) ?? 0) + l.quantity)
+    const d = decisions[l.saleLineId] ?? { restock: true, lossReason: null, note: '' }
+    if (l.kit && l.kit.length > 0) {
+      for (const c of l.kit) {
+        const comp = d.components?.[c.itemId] ?? { restock: true, lossReason: null }
+        add(round4(c.quantityPerKit * l.quantity), c.handling ?? 'Stock', comp.restock, comp.lossReason)
+      }
+    } else {
+      add(l.quantity, l.handling ?? 'Stock', d.restock, d.lossReason)
     }
   }
+  const parts: string[] = []
+  if (back > 0) parts.push(`${qty(back)} ${back === 1 ? 'unidade volta' : 'unidades voltam'} ao estoque do ${locationName}.`)
   for (const [reason, n] of lost) parts.push(`${qty(n)} não ${n === 1 ? 'volta' : 'voltam'}: ${lossLabel(reason)}.`)
-  if (lines.some((l) => { const d = decisions[l.saleLineId]; return d && lineRestocks(d) && Object.values(d.components ?? {}).some((c) => !c.restock) })) parts.push('Kit com componente que não volta.')
+  if (manual > 0) parts.push(`${qty(manual)} ${manual === 1 ? 'fica' : 'ficam'} para o estoquista lançar (lote ou série).`)
   return parts.length === 0 ? 'Nada entra no estoque.' : parts.join(' ')
 }
 
-/** A linha volta quando ela (ou, no kit, todos os componentes) volta. */
-export function lineRestocks(d: Decision | undefined): boolean {
-  if (!d) return true
-  const comps = Object.values(d.components ?? {})
-  return comps.length > 0 ? comps.every((c) => c.restock) : d.restock
+const round4 = (n: number) => Math.round(n * 10000) / 10000
+
+/** Itens (ou componentes do kit) com lote ou série: não entram por aqui; o estoquista lança pelo Estoque. Aviso antes de confirmar. */
+export function manualItems(lines: SummaryLine[]): string[] {
+  const names: string[] = []
+  for (const l of lines) {
+    if (l.kit && l.kit.length > 0) {
+      for (const c of l.kit) if (c.handling === 'Manual') names.push(`${c.description} (${l.description})`)
+    } else if (l.handling === 'Manual') names.push(l.description)
+  }
+  return names
 }
 
-function lineReason(d: Decision): string | null {
+function needsNote(d: Decision): boolean {
   const comps = Object.values(d.components ?? {})
-  return comps.length > 0 ? comps.find((c) => !c.restock)?.lossReason ?? null : d.lossReason
+  return comps.length > 0 ? comps.some((c) => !c.restock && c.lossReason === 'Other') : !d.restock && d.lossReason === 'Other'
 }
 
 /** O que falta para "Dar entrada": cada linha que não volta precisa do motivo ("Outro motivo" pede o texto). Nulo quando pode confirmar. */
@@ -69,7 +102,7 @@ export function missingReason(lines: { saleLineId: string; description: string }
     const comps = Object.values(d.components ?? {})
     const lacking = comps.length > 0 ? comps.some((c) => !c.restock && !c.lossReason) : !d.restock && !d.lossReason
     if (lacking) return `${l.description}: escolha o motivo de "Não volta".`
-    if (!lineRestocks(d) && lineReason(d) === 'Other' && !d.note.trim()) return `${l.description}: escreva o motivo de "Não volta".`
+    if (needsNote(d) && !d.note.trim()) return `${l.description}: escreva o motivo de "Não volta".`
     if (/[<>]/.test(d.note)) return `${l.description}: o motivo não pode ter < nem >.`
   }
   return null
@@ -83,7 +116,8 @@ export function completeBody(locationId: string | null, lines: { saleLineId: str
       const d = decisions[l.saleLineId] ?? { restock: true, lossReason: null, note: '' }
       const comps = Object.entries(d.components ?? {})
       return {
-        saleLineId: l.saleLineId, restock: lineRestocks(d), lossReason: lineRestocks(d) ? null : lineReason(d), note: d.note.trim() || null,
+        // No kit, o componente sem escolha volta (como a tela mostra); o destino da linha sai dos componentes no servidor.
+        saleLineId: l.saleLineId, restock: comps.length > 0 ? true : d.restock, lossReason: comps.length > 0 || d.restock ? null : d.lossReason, note: d.note.trim() || null,
         components: comps.length > 0 ? comps.map(([itemId, c]) => ({ itemId, restock: c.restock, lossReason: c.restock ? null : c.lossReason })) : null,
       }
     }),

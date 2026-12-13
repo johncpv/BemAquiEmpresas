@@ -14,7 +14,7 @@ import { Dica } from '@/help/Dica'
 import { cn } from '@/lib/utils'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
-import { completeBody, type Decision, effectSummary, LOSS_REASONS, type LossReason, missingReason, RETURN_DICAS, RETURNS_ERROR, returnNextStepLabel } from './returns'
+import { completeBody, type Decision, effectSummary, LOSS_REASONS, type LossReason, manualItems, missingReason, RETURN_DICAS, RETURNS_ERROR, returnNextStepLabel, type SummaryLine } from './returns'
 
 const qty = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 4 })
 const primary = 'min-h-11 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50'
@@ -99,7 +99,14 @@ function Choice({ label, restock, reason, onChange }: { label: string; restock: 
 /** Passo 2 "Estoque": destino por linha (e por componente no kit), local de destino e o resumo antes de "Dar entrada" (CA 7 a 10). */
 export function StockStep({ view, open, onDone }: { view: OrderReturnsView; open: OrderReturnView; onDone: (r: OrderReturnCompleted) => void }) {
   const byLine = useMemo(() => new Map(view.lines.map((l) => [l.saleLineId, l])), [view.lines])
-  const lines = open.lines.map((l) => ({ saleLineId: l.saleLineId, description: l.description, quantity: Number(l.quantity) }))
+  const lines: SummaryLine[] = open.lines.map((l) => {
+    const sale = byLine.get(l.saleLineId) as OrderReturnSaleLine | undefined
+    return {
+      saleLineId: l.saleLineId, description: l.description, quantity: Number(l.quantity), handling: sale?.stockHandling,
+      kit: sale?.kit?.map((c) => ({ itemId: c.itemId, description: c.description, quantityPerKit: Number(c.quantityPerKit), handling: c.stockHandling })) ?? null,
+    }
+  })
+  const manual = view.withoutStockMovement ? [] : manualItems(lines)
   const [decisions, setDecisions] = useState<Record<string, Decision>>(() => Object.fromEntries(lines.map((l) => [l.saleLineId, { restock: true, lossReason: null, note: '' }])))
   const [locationId, setLocationId] = useState<string>(view.defaultLocationId ?? '')
   const location = view.locations.find((l) => l.id === locationId)
@@ -124,7 +131,7 @@ export function StockStep({ view, open, onDone }: { view: OrderReturnsView; open
           <ul className="space-y-2">
             {lines.map((l) => {
               const d = decisions[l.saleLineId]
-              const kit = (byLine.get(l.saleLineId) as OrderReturnSaleLine | undefined)?.kit ?? null
+              const kit = l.kit ?? null
               return (
                 <li key={l.saleLineId} className="space-y-2 rounded-md border border-border p-3">
                   <b className="block">{l.description} <span className="font-normal tabular-nums">({qty(l.quantity)})</span></b>
@@ -153,6 +160,11 @@ export function StockStep({ view, open, onDone }: { view: OrderReturnsView; open
           </ul>
         </>
       )}
+      {manual.length > 0 ? (
+        <p role="note" className="mt-3 rounded-md bg-warn-soft px-3 py-2 text-warn-ink">
+          Ficam para o estoquista lançar pelo Estoque (lote ou série): {manual.join(', ')}. Esta devolução não dá entrada neles.
+        </p>
+      ) : null}
       <p role="status" className="mt-3 rounded-md border border-border bg-muted px-3 py-2 font-semibold">{summary}</p>
       <p className="mt-2 text-muted-foreground">Reembolso pelo canal<Dica nome="Reembolso pelo canal" texto={RETURN_DICAS.reembolso} />: {view.refundNotice}</p>
       {missing ? <p className="mt-2 text-warn-ink">{missing}</p> : null}
@@ -178,15 +190,15 @@ function DiscardButton({ orderId, returnId }: { orderId: string; returnId: strin
   )
 }
 
-/** Passo 3 "Nota de devolução" (CA 13): só com nota autorizada; leva ao Fiscal, nunca emite aqui. */
+/** Passo 3 "Nota de devolução" (CA 13): só com nota autorizada e depois de uma entrada concluída; leva ao Fiscal, nunca emite aqui. */
 export function InvoiceStep({ view }: { view: OrderReturnsView }) {
-  if (!view.invoice.required) return null
+  if (!view.invoice.required || view.returns.length === 0) return null
   return (
     <Step n={3} title="Nota de devolução">
       <p className="mb-2 flex items-center gap-2"><FileText aria-hidden="true" className="size-4" /><StatusChip tone="warn">{view.invoice.label}</StatusChip></p>
-      <p className="mb-3 text-muted-foreground">A venda tem nota autorizada. A nota de devolução é emitida no Fiscal, à parte da entrada no estoque.</p>
+      <p className="mb-3 text-muted-foreground">A venda tem nota autorizada. A nota de devolução é emitida no Fiscal, à parte da entrada no estoque: confira lá se ela já foi emitida.</p>
       {view.invoice.canIssue && view.invoice.saleInvoiceId
-        ? <Link to={'/app/fiscal/saida/$id' as never} params={{ id: view.invoice.saleInvoiceId } as never} className={secondary + ' inline-flex items-center'}>Emitir nota de devolução</Link>
+        ? <Link to={'/app/fiscal/saida/$id' as never} params={{ id: view.invoice.saleInvoiceId } as never} className={secondary + ' inline-flex items-center'}>Abrir no Fiscal</Link>
         : <p className="text-muted-foreground">Avise quem cuida do fiscal para emitir a nota de devolução.</p>}
     </Step>
   )

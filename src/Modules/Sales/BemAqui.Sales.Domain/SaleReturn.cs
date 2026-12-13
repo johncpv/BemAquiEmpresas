@@ -175,7 +175,7 @@ public enum ReturnDestination
 /// Linha da devolução (<c>sales.sale_return_lines</c>): a linha da venda, a quantidade (<c>numeric(18,4)</c>), o valor devolvido (<c>numeric(18,2)</c>),
 /// o destino com o motivo, e o movimento de estoque (entrada de devolução; na perda, a entrada e a baixa de perda).
 /// </summary>
-public sealed class SaleReturnLine : Entity
+public sealed class SaleReturnLine : Entity, IAuditable
 {
     public const int MaxReasonLength = 140;
 
@@ -209,6 +209,12 @@ public sealed class SaleReturnLine : Entity
 
     /// <summary>MKT-00k2 CA 9: na linha de kit, o que volta e o que não volta, componente a componente (jsonb); nulo fora de kit.</summary>
     public List<ReturnComponentOutcome>? ComponentOutcomes { get; private set; }
+
+    /// <summary>
+    /// MKT-00k2 (revisão M1/M2): o custo do que de fato entrou e ficou no estoque (<c>numeric(18,2)</c>): no kit, só os componentes que voltaram; item com lote ou
+    /// série, serviço ou o que não volta não somam. Nulo na devolução do caixa (a margem usa o custo da linha da venda).
+    /// </summary>
+    public decimal? RestockedCost { get; set; }
 
     /// <summary>MKT-00k2: o destino escolhido na confirmação (a linha nasce no registro como "volta", sem efeito até "Dar entrada").</summary>
     public void Decide(ReturnDestination destination, string? lossReason, string reason, List<ReturnComponentOutcome>? components)

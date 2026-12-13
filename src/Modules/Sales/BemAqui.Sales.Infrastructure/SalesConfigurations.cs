@@ -170,7 +170,7 @@ internal sealed class SaleReturnConfiguration : IEntityTypeConfiguration<SaleRet
     {
         b.ToTable("sale_returns", SalesSchema.Name, t =>
         {
-            t.HasCheckConstraint("ck_sale_returns_total", "total > 0");
+            t.HasCheckConstraint("ck_sale_returns_total", "total > 0 OR (origin = 'Order' AND total >= 0)");
             t.HasCheckConstraint("ck_sale_returns_card", "refund_kind <> 'CardReversal' OR (card_payment_id IS NOT NULL AND card_nsu IS NOT NULL)");
         });
         b.Property(e => e.Id).ValueGeneratedNever();
@@ -188,7 +188,7 @@ internal sealed class SaleReturnConfiguration : IEntityTypeConfiguration<SaleRet
         b.HasIndex(e => e.Number).IsUnique();
         b.HasIndex(e => e.SaleId);
         // MKT-00k2 CA 5: uma devolução fora do caixa em registro por venda de cada vez (a segunda pede para continuar a que existe).
-        b.HasIndex(e => e.SaleId, "ux_sale_returns_open_order_return").IsUnique().HasFilter("status = 'Requested' AND origin = 'Order'");
+        b.HasIndex(e => e.SaleId, "ux_sale_returns_open_order_return").HasDatabaseName("ux_sale_returns_open_order_return").IsUnique().HasFilter("status = 'Requested' AND origin = 'Order'");
         b.HasIndex(e => e.SalesOrderId).HasFilter("sales_order_id IS NOT NULL");
         b.HasIndex(e => e.CardPaymentId).HasFilter("card_payment_id IS NOT NULL");
         b.HasIndex(e => new { e.BusinessDate, e.StoreId }).HasFilter("status = 'Completed'");
@@ -212,6 +212,7 @@ internal sealed class SaleReturnLineConfiguration : IEntityTypeConfiguration<Sal
         b.Property(e => e.StockNote).HasMaxLength(200);
         // MKT-00k2: o motivo de "Não volta" (lista fixa) e, no kit, o destino por componente (jsonb, nunca filtrado no banco).
         b.Property(e => e.LossReason).HasMaxLength(16);
+        b.Property(e => e.RestockedCost).HasPrecision(18, 2);
         b.Property(e => e.ComponentOutcomes).HasColumnType("jsonb").HasConversion(
             v => v == null ? null : JsonSerializer.Serialize(v, OutcomeJson),
             s => s == null ? null : JsonSerializer.Deserialize<List<ReturnComponentOutcome>>(s, OutcomeJson),

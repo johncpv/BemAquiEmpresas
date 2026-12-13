@@ -11,6 +11,11 @@ namespace BemAqui.Host.Persistence.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropCheckConstraint(
+                name: "ck_sale_returns_total",
+                schema: "sales",
+                table: "sale_returns");
+
             migrationBuilder.AlterColumn<Guid>(
                 name: "store_id",
                 schema: "sales",
@@ -84,13 +89,14 @@ namespace BemAqui.Host.Persistence.Migrations
                 maxLength: 16,
                 nullable: true);
 
-            migrationBuilder.CreateIndex(
-                name: "ix_sale_returns_sale_id1",
+            migrationBuilder.AddColumn<decimal>(
+                name: "restocked_cost",
                 schema: "sales",
-                table: "sale_returns",
-                column: "sale_id",
-                unique: true,
-                filter: "status = 'Requested' AND origin = 'Order'");
+                table: "sale_return_lines",
+                type: "numeric(18,2)",
+                precision: 18,
+                scale: 2,
+                nullable: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_sale_returns_sales_order_id",
@@ -98,18 +104,37 @@ namespace BemAqui.Host.Persistence.Migrations
                 table: "sale_returns",
                 column: "sales_order_id",
                 filter: "sales_order_id IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "ux_sale_returns_open_order_return",
+                schema: "sales",
+                table: "sale_returns",
+                column: "sale_id",
+                unique: true,
+                filter: "status = 'Requested' AND origin = 'Order'");
+
+            migrationBuilder.AddCheckConstraint(
+                name: "ck_sale_returns_total",
+                schema: "sales",
+                table: "sale_returns",
+                sql: "total > 0 OR (origin = 'Order' AND total >= 0)");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropIndex(
-                name: "ix_sale_returns_sale_id1",
+                name: "ix_sale_returns_sales_order_id",
                 schema: "sales",
                 table: "sale_returns");
 
             migrationBuilder.DropIndex(
-                name: "ix_sale_returns_sales_order_id",
+                name: "ux_sale_returns_open_order_return",
+                schema: "sales",
+                table: "sale_returns");
+
+            migrationBuilder.DropCheckConstraint(
+                name: "ck_sale_returns_total",
                 schema: "sales",
                 table: "sale_returns");
 
@@ -143,6 +168,16 @@ namespace BemAqui.Host.Persistence.Migrations
                 schema: "sales",
                 table: "sale_return_lines");
 
+            migrationBuilder.DropColumn(
+                name: "restocked_cost",
+                schema: "sales",
+                table: "sale_return_lines");
+
+            // Revisão B3: a devolução fora do caixa não tem loja, caixa nem aparelho; preenche os nulos antes de voltar a NOT NULL (nunca apaga a devolução).
+            migrationBuilder.Sql("UPDATE sales.sale_returns SET store_id = '00000000-0000-0000-0000-000000000000' WHERE store_id IS NULL;");
+            migrationBuilder.Sql("UPDATE sales.sale_returns SET register_id = '00000000-0000-0000-0000-000000000000' WHERE register_id IS NULL;");
+            migrationBuilder.Sql("UPDATE sales.sale_returns SET device_id = '00000000-0000-0000-0000-000000000000' WHERE device_id IS NULL;");
+
             migrationBuilder.AlterColumn<Guid>(
                 name: "store_id",
                 schema: "sales",
@@ -175,6 +210,9 @@ namespace BemAqui.Host.Persistence.Migrations
                 oldClrType: typeof(Guid),
                 oldType: "uuid",
                 oldNullable: true);
+
+            // A devolução fora do caixa de total zero (brinde) continua; a regra antiga vale só para as novas linhas.
+            migrationBuilder.Sql("ALTER TABLE sales.sale_returns ADD CONSTRAINT ck_sale_returns_total CHECK (total > 0) NOT VALID;");
         }
     }
 }

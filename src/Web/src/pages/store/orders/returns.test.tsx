@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { OrderReturnsView, OrderReturnView } from '@/api/generated/model'
 import { InvoiceStep, StockStep, WhatCameBack } from './OrderReturnPage'
 import { OrderReturnsTab } from './OrderReturnsTab'
-import { completeBody, effectSummary, missingReason, RETURNS_EMPTY, RETURNS_ERROR, returnNextStepLabel } from './returns'
+import { completeBody, effectSummary, manualItems, missingReason, RETURNS_EMPTY, RETURNS_ERROR, returnNextStepLabel } from './returns'
 
 const api = vi.hoisted(() => ({
   registerSalesOrderReturn: vi.fn(async () => ({ id: 'r1' })),
@@ -25,8 +25,8 @@ const view = (over: Partial<OrderReturnsView> = {}): OrderReturnsView => ({
   salesOrderId: 'o1', orderNumber: 'PV-2026-0042', saleId: 's1', saleNumber: 'V-1', available: true, unavailableReason: null, withoutStockMovement: false, withoutStockNotice: null,
   defaultLocationId: 'loc1', locations: [{ id: 'loc1', name: 'Depósito', isOrderLocation: true }, { id: 'loc2', name: 'Loja', isOrderLocation: false }],
   lines: [
-    { saleLineId: 'l1', description: 'Luminária', unitCode: 'UN', sold: 3, returned: 0, returnable: 3, unitAmount: 60, kit: null },
-    { saleLineId: 'l2', description: 'Kit mesa', unitCode: 'UN', sold: 1, returned: 0, returnable: 1, unitAmount: 300, kit: [{ itemId: 'c1', description: 'Tampo', quantityPerKit: 1 }, { itemId: 'c2', description: 'Pé', quantityPerKit: 4 }] },
+    { saleLineId: 'l1', description: 'Luminária', unitCode: 'UN', sold: 3, returned: 0, returnable: 3, unitAmount: 60, kit: null, stockHandling: 'Stock' },
+    { saleLineId: 'l2', description: 'Kit mesa', unitCode: 'UN', sold: 1, returned: 0, returnable: 1, unitAmount: 300, kit: [{ itemId: 'c1', description: 'Tampo', quantityPerKit: 1, stockHandling: 'Stock' }, { itemId: 'c2', description: 'Pé', quantityPerKit: 4, stockHandling: 'Stock' }], stockHandling: 'Stock' },
   ],
   invoice: { required: false, status: 'NotRequired', label: 'Sem nota', saleInvoiceId: null, canIssue: false }, open: null, returns: [],
   refundNotice: 'O reembolso é feito pelo canal. O efeito no dinheiro aparece no próximo repasse.', ...over,
@@ -49,9 +49,16 @@ describe('devolução fora do caixa (MKT-00k2)', () => {
     expect(missingReason(lines, decisions)).toBeNull()
     const kit = { l2: { restock: true, lossReason: null, note: '', components: { c1: { restock: true, lossReason: null }, c2: { restock: false, lossReason: 'Incomplete' as const } } } }
     expect(completeBody('loc1', [{ saleLineId: 'l2' }], kit).lines[0]).toEqual({
-      saleLineId: 'l2', restock: false, lossReason: 'Incomplete', note: null,
+      saleLineId: 'l2', restock: true, lossReason: null, note: null,
       components: [{ itemId: 'c1', restock: true, lossReason: null }, { itemId: 'c2', restock: false, lossReason: 'Incomplete' }],
     })
+    // Revisão M1: no kit, o resumo é por componente (1 tampo volta, 4 pés não voltam); M2: lote ou série fica para o estoquista e não conta como entrada.
+    const kitLines = [{ saleLineId: 'l2', description: 'Kit mesa', quantity: 1, kit: [{ itemId: 'c1', description: 'Tampo', quantityPerKit: 1, handling: 'Stock' }, { itemId: 'c2', description: 'Pé', quantityPerKit: 4, handling: 'Stock' }] }]
+    expect(effectSummary(kitLines, kit, 'Depósito')).toBe('1 unidade volta ao estoque do Depósito. 4 não voltam: incompleta.')
+    const lot = [...lines, { saleLineId: 'l4', description: 'Vinho safra', quantity: 2, handling: 'Manual' }, { saleLineId: 'l5', description: 'Montagem', quantity: 1, handling: 'None' }]
+    expect(effectSummary(lot, decisions, 'Depósito')).toBe('3 unidades voltam ao estoque do Depósito. 1 não volta: avariada. 2 ficam para o estoquista lançar (lote ou série).')
+    expect(manualItems(lot)).toEqual(['Vinho safra'])
+    expect(effectSummary([{ saleLineId: 'l5', description: 'Montagem', quantity: 1, handling: 'None' }], {}, 'Depósito')).toBe('Nada entra no estoque.')
     expect([returnNextStepLabel('issue_return_invoice'), returnNextStepLabel('view_payouts')]).toEqual(['Emitir nota de devolução', 'Ver repasses'])
   })
 
@@ -101,12 +108,16 @@ describe('devolução fora do caixa (MKT-00k2)', () => {
     expect(screen.getByRole('button', { name: 'Concluir devolução' })).toBeTruthy()
   })
 
-  it('"Nota de devolução" aparece só com nota autorizada e leva ao Fiscal', () => {
+  it('"Nota de devolução" aparece só com nota autorizada e depois da entrada, e leva ao Fiscal', () => {
     const { container } = render(<InvoiceStep view={view()} />)
     expect(container.textContent).toBe('')
-    render(<InvoiceStep view={view({ invoice: { required: true, status: 'Waiting', label: 'Falta emitir', saleInvoiceId: 'nf1', canIssue: true } })} />)
-    expect(screen.getByText('Falta emitir')).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Emitir nota de devolução' }).getAttribute('href')).toBe('/app/fiscal/saida/nf1')
+    const invoice = { required: true, status: 'Pending', label: 'Emita ou confira no Fiscal', saleInvoiceId: 'nf1', canIssue: true }
+    const before = render(<InvoiceStep view={view({ invoice: { ...invoice, status: 'Waiting', label: 'Depois da entrada' } })} />)
+    expect(before.container.textContent).toBe('')
+    const done = { ...open([{ saleLineId: 'l1', description: 'Luminária', quantity: 1 }]), status: 'Completed' } as OrderReturnView
+    render(<InvoiceStep view={view({ invoice, returns: [done] })} />)
+    expect(screen.getByText('Emita ou confira no Fiscal')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Abrir no Fiscal' }).getAttribute('href')).toBe('/app/fiscal/saida/nf1')
   })
 
   it('aba Devoluções: carregando, vazio com "Registrar devolução", erro com "Tentar de novo" e a lista', () => {

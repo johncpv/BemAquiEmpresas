@@ -69,7 +69,11 @@ public sealed class SaleMarginsContract(ISalesDb db) : ISaleMargins
                 var items = returnLines[r.Id].Select(l =>
                 {
                     var line = unitCosts.GetValueOrDefault(l.SaleLineId);
-                    var cost = SaleMarginRules.ReturnedCost(figures.Cost is not null, l.ItemId, line?.UnitCost, l.Quantity, l.Destination == ReturnDestination.Restock);
+                    // MKT-00k2 (revisão M1/M2): a devolução fora do caixa grava o custo do que de fato entrou (no kit, só os componentes que voltaram; lote, série e
+                    // serviço não somam); a do caixa segue o custo da linha da venda.
+                    var cost = figures.Cost is not null && l.RestockedCost is { } restocked
+                        ? restocked
+                        : SaleMarginRules.ReturnedCost(figures.Cost is not null, l.ItemId, line?.UnitCost, l.Quantity, l.Destination == ReturnDestination.Restock);
                     return new SaleReturnLineAmount(l.SaleLineId, l.ProductId, l.Quantity, l.Amount, cost);
                 }).ToList();
                 decimal? returnedCost = figures.Cost is null ? null : items.Sum(i => i.Cost ?? 0m);

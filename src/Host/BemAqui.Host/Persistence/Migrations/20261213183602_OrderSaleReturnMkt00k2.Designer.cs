@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BemAqui.Host.Persistence.Migrations
 {
     [DbContext(typeof(TenantDbContext))]
-    [Migration("20261213172132_OrderSaleReturnMkt00k2")]
+    [Migration("20261213183602_OrderSaleReturnMkt00k2")]
     partial class OrderSaleReturnMkt00k2
     {
         /// <inheritdoc />
@@ -30213,14 +30213,14 @@ namespace BemAqui.Host.Persistence.Migrations
 
                     b.HasIndex(new[] { "SaleId" }, "ux_sale_returns_open_order_return")
                         .IsUnique()
-                        .HasDatabaseName("ix_sale_returns_sale_id1")
+                        .HasDatabaseName("ux_sale_returns_open_order_return")
                         .HasFilter("status = 'Requested' AND origin = 'Order'");
 
                     b.ToTable("sale_returns", "sales", t =>
                         {
                             t.HasCheckConstraint("ck_sale_returns_card", "refund_kind <> 'CardReversal' OR (card_payment_id IS NOT NULL AND card_nsu IS NOT NULL)");
 
-                            t.HasCheckConstraint("ck_sale_returns_total", "total > 0");
+                            t.HasCheckConstraint("ck_sale_returns_total", "total > 0 OR (origin = 'Order' AND total >= 0)");
                         });
                 });
 
@@ -30278,6 +30278,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasMaxLength(140)
                         .HasColumnType("character varying(140)")
                         .HasColumnName("reason");
+
+                    b.Property<decimal?>("RestockedCost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("restocked_cost");
 
                     b.Property<Guid>("ReturnId")
                         .HasColumnType("uuid")

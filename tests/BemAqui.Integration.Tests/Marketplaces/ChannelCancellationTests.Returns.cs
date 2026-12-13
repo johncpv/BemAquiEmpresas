@@ -23,13 +23,19 @@ public partial class ChannelCancellationTests
 {
     private sealed record Returning(Paid Paid, Guid OrderId, Guid SaleId, Guid SaleLineId, HttpClient Owner, Guid OwnerId);
 
-    private async Task<Returning> ReturningAsync(ChannelOrderFulfillment fulfillment = ChannelOrderFulfillment.Seller)
+    /// <summary>Revisão A1: a devolução é do pedido enviado (o pago e não enviado se cancela); o enviado pelo canal fica em Pago e vale como está.</summary>
+    private async Task<Returning> ReturningAsync(ChannelOrderFulfillment fulfillment = ChannelOrderFulfillment.Seller, bool ship = true)
     {
         var p = await PaidAsync(A, fulfillment: fulfillment);
         await DrainAsync(A);
         var order = (await _h.SalesOrderAsync(A, Key(p.Seller, p.Id)))!;
         var line = await _h.WithDbAsync(A, db => db.SaleLines.AsNoTracking().Where(l => l.SaleId == order.SaleId).Select(l => l.Id).SingleAsync());
         var (ownerId, owner) = await _h.OwnerAsync(A);
+        if (ship && fulfillment == ChannelOrderFulfillment.Seller)
+        {
+            await ShipAsync(owner, order.Id);
+        }
+
         return new Returning(p, order.Id, order.SaleId!.Value, line, owner, ownerId);
     }
 
@@ -173,11 +179,12 @@ public partial class ChannelCancellationTests
         (await OnHandAsync(A, motor, location), await OnHandAsync(A, controle, location)).Should().Be((9m, 8m));
         var order = (await _h.SalesOrderAsync(A, Key(seller, id)))!;
         var line = await _h.WithDbAsync(A, db => db.SaleLines.AsNoTracking().Where(l => l.SaleId == order.SaleId).Select(l => l.Id).SingleAsync());
+        await ShipAsync(owner, order.Id);
 
         var view = await ChannelOrderHarness.JsonAsync(await owner.GetAsync(ReturnsUrl(order.Id)));
         view.GetProperty("lines")[0].GetProperty("kit").GetArrayLength().Should().Be(2);
         var registered = await ChannelOrderHarness.JsonAsync(await RegisterAsync(owner, order.Id, line, 1m));
-        await ChannelOrderHarness.JsonAsync(await CompleteAsync(owner, order.Id, registered.GetProperty("id").GetGuid(), new
+        var done = await ChannelOrderHarness.JsonAsync(await CompleteAsync(owner, order.Id, registered.GetProperty("id").GetGuid(), new
         {
             lines = new[]
             {
@@ -185,6 +192,14 @@ public partial class ChannelCancellationTests
             },
         }));
         (await OnHandAsync(A, motor, location), await OnHandAsync(A, controle, location)).Should().Be((10m, 8m), "o motor volta; os 2 controles entram e saem como perda");
+
+        // Revisão M1: o resumo é por componente, a linha conta como "volta" e o custo devolvido (margem) é só o do motor.
+        var summary = done.GetProperty("return").GetProperty("effectSummary").GetString();
+        summary.Should().StartWith("1 unidade volta ao estoque do").And.Contain("2 não voltam: incompleta.");
+        var returned = await _h.WithDbAsync(A, db => db.SaleReturnLines.AsNoTracking().SingleAsync(l => l.SaleLineId == line));
+        returned.Destination.Should().Be(BemAqui.Sales.Domain.ReturnDestination.Restock);
+        var motorCost = await _h.WithDbAsync(A, db => db.SaleStockPostings.AsNoTracking().Where(x => x.SaleId == order.SaleId && x.ItemId == motor).Select(x => x.UnitCost).SingleAsync());
+        returned.RestockedCost.Should().Be(Math.Round(motorCost ?? 0m, 2));
     }
 
     // ---- CA 13: venda com nota autorizada: o passo da nota aparece e nenhuma nota nasce.
@@ -196,7 +211,7 @@ public partial class ChannelCancellationTests
         await InvoiceAsync(A, r.OrderId, OutgoingInvoiceStatus.Authorized, _h.Clock.GetUtcNow());
         var invoices = await _h.WithDbAsync(A, db => db.OutgoingInvoices.AsNoTracking().CountAsync());
         var view = await ChannelOrderHarness.JsonAsync(await r.Owner.GetAsync(ReturnsUrl(r.OrderId)));
-        (view.GetProperty("invoice").GetProperty("required").GetBoolean(), view.GetProperty("invoice").GetProperty("label").GetString()).Should().Be((true, "Falta emitir"));
+        (view.GetProperty("invoice").GetProperty("required").GetBoolean(), view.GetProperty("invoice").GetProperty("status").GetString()).Should().Be((true, "Waiting"));
         var registered = await ChannelOrderHarness.JsonAsync(await RegisterAsync(r.Owner, r.OrderId, r.SaleLineId, 1m));
         var done = await ChannelOrderHarness.JsonAsync(await CompleteAsync(r.Owner, r.OrderId, registered.GetProperty("id").GetGuid(), Restock(r.SaleLineId)));
         done.GetProperty("nextStep").GetString().Should().Be(OrderSaleReturnService.IssueInvoiceStep);
@@ -259,12 +274,20 @@ public partial class ChannelCancellationTests
         (await viewer.GetAsync(ReturnsUrl(r.OrderId))).StatusCode.Should().Be(HttpStatusCode.OK);
         (await CompleteAsync(viewer, r.OrderId, returnId, Restock(r.SaleLineId))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
-        // Venda cancelada (cancelada no canal): 409 com o texto da história.
         (await r.Owner.PostAsync($"{ReturnsUrl(r.OrderId)}/{returnId}/discard", null)).StatusCode.Should().Be(HttpStatusCode.OK);
-        CancelInChannel(r.Paid, ChannelCancelOrigin.Channel);
-        await _h.FetchAsync(A, r.Paid.Account, r.Paid.Id);
+
+        // Revisão A1: pedido pago e ainda não enviado: 409, a venda se desfaz pelo cancelamento.
+        var paid = await ReturningAsync(ship: false);
+        var notShipped = await ChannelOrderHarness.JsonAsync(await RegisterAsync(paid.Owner, paid.OrderId, paid.SaleLineId, 1m), HttpStatusCode.Conflict);
+        (notShipped.GetProperty("code").GetString(), notShipped.GetProperty("detail").GetString())
+            .Should().Be((OrderSaleReturnService.NotAvailableCode, OrderSaleReturnService.NotShippedMessage));
+        (await ChannelOrderHarness.JsonAsync(await paid.Owner.GetAsync(ReturnsUrl(paid.OrderId)))).GetProperty("available").GetBoolean().Should().BeFalse();
+
+        // Venda cancelada (cancelada no canal, antes do envio): 409 com o texto da história.
+        CancelInChannel(paid.Paid, ChannelCancelOrigin.Channel);
+        await _h.FetchAsync(A, paid.Paid.Account, paid.Paid.Id);
         await DrainAsync(A);
-        var refused = await ChannelOrderHarness.JsonAsync(await RegisterAsync(r.Owner, r.OrderId, r.SaleLineId, 1m), HttpStatusCode.Conflict);
+        var refused = await ChannelOrderHarness.JsonAsync(await RegisterAsync(paid.Owner, paid.OrderId, paid.SaleLineId, 1m), HttpStatusCode.Conflict);
         (refused.GetProperty("code").GetString(), refused.GetProperty("detail").GetString())
             .Should().Be((OrderSaleReturnService.NotAvailableCode, OrderSaleReturnService.CancelledMessage));
     }

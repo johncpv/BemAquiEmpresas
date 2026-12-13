@@ -3,12 +3,25 @@ using BemAqui.Sales.Domain;
 
 namespace BemAqui.Sales.Application;
 
-/// <summary>Um componente do kit na tela de devolução (CA 9): o item, o nome e quanto vai por kit (composição gravada na venda).</summary>
-public sealed record OrderReturnKitPart(Guid ItemId, string Description, decimal QuantityPerKit);
+/// <summary>
+/// Como o estoque trata o item na devolução (revisão M2): <c>Stock</c> entra pelo motor; <c>Manual</c> (lote ou série) fica para o estoquista lançar pelo Estoque;
+/// <c>None</c> (serviço ou item fora do estoque) não mexe no estoque.
+/// </summary>
+public static class OrderReturnStockHandling
+{
+    public const string Stock = "Stock";
+    public const string Manual = "Manual";
+    public const string None = "None";
+}
 
-/// <summary>Linha da venda na tela de devolução (CA 3): vendido, já devolvido e o que ainda pode voltar; kit traz os componentes.</summary>
+/// <summary>Um componente do kit na tela de devolução (CA 9): o item, o nome, quanto vai por kit (composição gravada na venda) e como o estoque o trata.</summary>
+public sealed record OrderReturnKitPart(Guid ItemId, string Description, decimal QuantityPerKit, string StockHandling);
+
+/// <summary>Linha da venda na tela de devolução (CA 3): vendido, já devolvido e o que ainda pode voltar; kit traz os componentes; <c>StockHandling</c> diz se
+/// a linha entra pelo motor, fica para o estoquista (lote ou série) ou não mexe no estoque.</summary>
 public sealed record OrderReturnSaleLine(
-    Guid SaleLineId, string Description, string UnitCode, decimal Sold, decimal Returned, decimal Returnable, decimal UnitAmount, IReadOnlyList<OrderReturnKitPart>? Kit);
+    Guid SaleLineId, string Description, string UnitCode, decimal Sold, decimal Returned, decimal Returnable, decimal UnitAmount, IReadOnlyList<OrderReturnKitPart>? Kit,
+    string StockHandling);
 
 /// <summary>Linha de uma devolução fora do caixa: o que voltou, o valor, o destino ("Volta ao estoque" ou "Não volta", com o motivo) e a nota de estoque.</summary>
 public sealed record OrderReturnLineView(
