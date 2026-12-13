@@ -13,6 +13,9 @@ public static class ChannelAutoInvoiceRules
         + "Você pode desligar quando quiser.";
 
     public const int TermsMax = 500;
+
+    /// <summary>Revisão M3: o hash (SHA-256, hex minúsculo) do texto vigente. A tela devolve o hash do texto que mostrou; diferente, o servidor recusa (409).</summary>
+    public static string TermsHash { get; } = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Terms)));
     public const int ReasonMax = 200;
     public const int MaxDailyCount = 500;
     public const decimal MaxDailyAmount = 10_000_000m;
@@ -28,6 +31,8 @@ public static class ChannelAutoInvoiceRules
     public const string FellAccessExpired = "O acesso à conta venceu.";
     public const string FellPermission = "Quem autorizou não tem mais a permissão de aprovar no Fiscal e de editar os canais.";
     public const string Revoked = "Desligada por pessoa.";
+    public const string FellOtherEnvironment = "Conta copiada de outro ambiente.";
+    public const string FellReauthorized = "A conta foi reautorizada: autorize de novo a emissão sem clique.";
 
     /// <summary>O que segura a emissão sem clique da conta agora (conferido na hora de emitir); null quando nada segura.</summary>
     public static string? Blocker(ChannelAccount account, DateTimeOffset? generalPausedAt)

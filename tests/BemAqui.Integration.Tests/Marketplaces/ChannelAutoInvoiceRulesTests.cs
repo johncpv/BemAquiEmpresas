@@ -65,6 +65,21 @@ public class ChannelAutoInvoiceRulesTests
     }
 
     [Fact]
+    public void Copia_de_outro_ambiente_e_reautorizar_encerram_o_consentimento()
+    {
+        var account = ChannelAccount.Connect("test", "S-1", "Loja Teste", Person, At, originEnvironment: "prod").Value;
+        account.GrantAutoInvoice(Person, At, 10, 1000m, 3).IsSuccess.Should().BeTrue();
+        account.PauseIfFromOtherEnvironment("copia", At).Should().BeTrue();
+        (account.AutoInvoice, account.AutoInvoiceEndReason).Should().Be((false, ChannelAutoInvoiceRules.FellOtherEnvironment));
+        account.Reauthorize("copia").IsSuccess.Should().BeTrue();
+        account.AutoInvoice.Should().BeFalse("revisão M1: reautorizar a cópia não religa a emissão sem clique");
+
+        var same = Consented();
+        same.Reauthorize().IsSuccess.Should().BeTrue();
+        (same.AutoInvoice, same.AutoInvoiceEndReason).Should().Be((false, ChannelAutoInvoiceRules.FellReauthorized));
+    }
+
+    [Fact]
     public void Revogado_nao_emite_e_pausa_da_conta_ou_geral_segura_na_hora()
     {
         var account = Consented();

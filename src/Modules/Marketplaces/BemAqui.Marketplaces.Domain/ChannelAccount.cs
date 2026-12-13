@@ -358,6 +358,7 @@ public sealed partial class ChannelAccount : Entity, IAuditable, IConcurrencyVer
         StatusReason = EnvironmentPauseReason;
         PausedAt = at;
         PausedBy = null;
+        EndAutoInvoice(null, at, ChannelAutoInvoiceRules.FellOtherEnvironment); // MKT-00p2 (revisão M1): a cópia nunca emite sem clique.
         return true;
     }
 
@@ -371,6 +372,10 @@ public sealed partial class ChannelAccount : Entity, IAuditable, IConcurrencyVer
         {
             return Refuse("Só uma conta conectada, com o acesso vencido ou copiada de outro ambiente pode ser reautorizada.");
         }
+
+        // MKT-00p2 (revisão M1): reautorizar sempre encerra a emissão sem clique (a cópia de outro ambiente, principalmente); religar é autorizar de novo, com 2FA.
+        EndAutoInvoice(null, null, IsPausedByEnvironment || (originEnvironment is { Length: > 0 } current && OriginEnvironment is not null
+            && !string.Equals(OriginEnvironment, current, StringComparison.Ordinal)) ? ChannelAutoInvoiceRules.FellOtherEnvironment : ChannelAutoInvoiceRules.FellReauthorized);
 
         Status = ChannelAccountStatus.Connected;
         StatusReason = null;

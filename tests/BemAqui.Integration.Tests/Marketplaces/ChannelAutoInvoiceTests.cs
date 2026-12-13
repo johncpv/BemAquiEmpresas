@@ -52,7 +52,7 @@ public class ChannelAutoInvoiceTests(TenancyFixture tenancy) : IClassFixture<Ten
     {
         var view = await ChannelOrderHarness.JsonAsync(await client.GetAsync(Url(account)));
         return await ChannelOrderHarness.JsonAsync(await client.PutAsJsonAsync(Url(account),
-            new { dailyCount = count, dailyAmount = amount, failureLimit = failures, accepted = true, version = view.GetProperty("version").GetUInt32() }));
+            new { dailyCount = count, dailyAmount = amount, failureLimit = failures, accepted = true, termsHash = ChannelAutoInvoiceRules.TermsHash, version = view.GetProperty("version").GetUInt32() }));
     }
 
     private async Task<ChannelAutoInvoiceRun> RunAsync()
@@ -91,13 +91,14 @@ public class ChannelAutoInvoiceTests(TenancyFixture tenancy) : IClassFixture<Ten
         var (ownerId, owner) = await _h.OwnerAsync(A, recentTwoFactor: true);
         var editor = await _h.UserAsync(A, "marketplaces.view,marketplaces.edit", recentTwoFactor: true);
         var version = (await ChannelOrderHarness.JsonAsync(await owner.GetAsync(Url(a.Account)))).GetProperty("version").GetUInt32();
-        object Body(bool accepted = true) => new { dailyCount = 5, dailyAmount = 1000m, failureLimit = 3, accepted, version };
+        object Body(bool accepted = true, string? hash = null) => new { dailyCount = 5, dailyAmount = 1000m, failureLimit = 3, accepted, termsHash = hash ?? ChannelAutoInvoiceRules.TermsHash, version };
 
         (await editor.PutAsJsonAsync(Url(a.Account), Body())).StatusCode.Should().Be(HttpStatusCode.Forbidden, "sem fiscal.approve");
         var noProof = await ownerNoProof.PutAsJsonAsync(Url(a.Account), Body());
         noProof.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await ChannelOrderHarness.JsonAsync(noProof, HttpStatusCode.Forbidden)).GetProperty("code").GetString().Should().Be("two_factor_required");
         (await owner.PutAsJsonAsync(Url(a.Account), Body(accepted: false))).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, "o texto tem de ser aceito");
+        (await owner.PutAsJsonAsync(Url(a.Account), Body(hash: "0000"))).StatusCode.Should().Be(HttpStatusCode.Conflict, "revisão M3: só o texto vigente, o que a tela mostrou");
         (await owner.PutAsJsonAsync($"/api/v1/marketplaces/accounts/{Guid.CreateVersion7()}/auto-invoice", Body())).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         var on = await ChannelOrderHarness.JsonAsync(await owner.PutAsJsonAsync(Url(a.Account), Body()));

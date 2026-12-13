@@ -12,12 +12,12 @@ namespace BemAqui.Marketplaces.Application.Orders;
 
 /// <summary>A emissão sem clique da conta (MKT-00p2): o consentimento, os tetos, o uso de hoje, a pausa e o que a pessoa pode fazer. Sem dado do comprador.</summary>
 public sealed record ChannelAutoInvoiceView(
-    bool Enabled, string? AuthorizedBy, DateTimeOffset? AuthorizedAt, string Terms, int DailyCount, decimal DailyAmount, int FailureLimit, int Failures,
+    bool Enabled, string? AuthorizedBy, DateTimeOffset? AuthorizedAt, string Terms, string TermsHash, string? AcceptedTerms, int DailyCount, decimal DailyAmount, int FailureLimit, int Failures,
     DateTimeOffset? PausedAt, string? PauseReason, DateTimeOffset? EndedAt, string? EndReason, int TodayCount, decimal TodayAmount, DateTimeOffset? GeneralPausedAt,
     string AccountStatus, uint Version, bool CanAuthorize, bool CanPause);
 
 /// <summary>Autorizar (ou renovar, com novos limites): os tetos do dia, as falhas seguidas que pausam e o aceite do texto.</summary>
-public sealed record ChannelAutoInvoiceInput(int DailyCount, decimal DailyAmount, int FailureLimit, bool Accepted, uint Version);
+public sealed record ChannelAutoInvoiceInput(int DailyCount, decimal DailyAmount, int FailureLimit, bool Accepted, string? TermsHash, uint Version);
 
 /// <summary>A pausa geral (todas as contas da empresa).</summary>
 public sealed record ChannelAutoInvoiceGeneralView(DateTimeOffset? PausedAt, string? PausedBy, bool CanPause, bool CanResume);
@@ -32,6 +32,7 @@ public sealed class ChannelAutoInvoiceService(
     TimeProvider clock)
 {
     public const string AuthorizedNotification = "marketplaces.auto_invoice_on";
+    public const string StoppedNotification = "marketplaces.auto_invoice_stopped";
     public const string AccountLink = "/app/canais/contas/";
 
     public async Task<Result<ChannelAutoInvoiceView>> GetAsync(Guid accountId, CancellationToken cancellationToken = default)
@@ -69,6 +70,12 @@ public sealed class ChannelAutoInvoiceService(
         {
             const string Message = "Marque que você autoriza a emissão sem clique.";
             return Error.Validation(Error.Codes.Validation, Message, new Dictionary<string, string[]> { ["accepted"] = [Message] });
+        }
+
+        // Revisão M3: o aceite vale só para o texto vigente, o que a tela mostrou.
+        if (!string.Equals(input.TermsHash, ChannelAutoInvoiceRules.TermsHash, StringComparison.Ordinal))
+        {
+            return Error.Conflict("auto_invoice_terms_changed", "O texto da autorização mudou. Recarregue a página, leia o texto novo e autorize de novo.");
         }
 
         var now = clock.GetUtcNow();
@@ -113,6 +120,8 @@ public sealed class ChannelAutoInvoiceService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        await NotifyStopAsync(me, account.AutoInvoiceBy is { } consenter ? [consenter] : [], $"pausou a emissão sem clique da conta {account.DisplayName}.",
+            AccountLink + account.Id, "pause:" + account.Id.ToString("N"), cancellationToken);
         return await ViewAsync(account, cancellationToken);
     }
 
@@ -130,9 +139,12 @@ public sealed class ChannelAutoInvoiceService(
             return NotFound();
         }
 
+        var consenterBefore = account.AutoInvoiceBy;
         if (account.EndAutoInvoice(me, clock.GetUtcNow(), ChannelAutoInvoiceRules.Revoked))
         {
             await db.SaveChangesAsync(cancellationToken);
+            await NotifyStopAsync(me, consenterBefore is { } consenter ? [consenter] : [], $"desligou a emissão sem clique da conta {account.DisplayName}.",
+                AccountLink + account.Id, "revoke:" + account.Id.ToString("N"), cancellationToken);
         }
 
         return await ViewAsync(account, cancellationToken);
@@ -171,9 +183,28 @@ public sealed class ChannelAutoInvoiceService(
         if (pause ? settings.PauseAutoInvoice(me, now) : settings.ResumeAutoInvoice(me, now))
         {
             await db.SaveChangesAsync(ct);
+            if (pause)
+            {
+                var consenters = await db.ChannelAccounts.AsNoTracking().Where(a => a.AutoInvoice && a.AutoInvoiceBy != null).Select(a => a.AutoInvoiceBy!.Value).Distinct().ToListAsync(ct);
+                await NotifyStopAsync(me, consenters, "pausou a emissão sem clique em todas as contas.", "/app/canais/contas", "pause-all", ct);
+            }
         }
 
         return await GeneralAsync(ct);
+    }
+
+    /// <summary>
+    /// Revisão: quem autorizou e os Proprietários sabem quando outra pessoa para a emissão sem clique (pausa ou desligamento). Quem fez a ação não é avisado;
+    /// o texto leva só o nome de quem parou e o da conta.
+    /// </summary>
+    private async Task NotifyStopAsync(Guid me, IReadOnlyCollection<Guid> consenters, string what, string link, string key, CancellationToken ct)
+    {
+        var who = await users.DisplayNameAsync(me, ct) ?? "Uma pessoa";
+        var at = clock.GetUtcNow().ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
+        foreach (var user in (await users.OwnerIdsAsync(ct)).Concat(consenters).Distinct().Where(u => u != me))
+        {
+            await notifications.NotifyOnceAsync(user, StoppedNotification, who + " " + what, link, "mkt-auto-invoice-" + key + ":" + user.ToString("N") + ":" + at, ct);
+        }
     }
 
     private async Task<ChannelAutoInvoiceView> ViewAsync(ChannelAccount a, CancellationToken ct)
@@ -185,7 +216,7 @@ public sealed class ChannelAutoInvoiceService(
         var by = a.AutoInvoiceBy is { } id ? await users.DisplayNameAsync(id, ct) : null;
         var edit = await permissions.HasPermissionAsync("marketplaces", "edit", ct);
         var approve = await permissions.HasPermissionAsync("fiscal", "approve", ct);
-        return new ChannelAutoInvoiceView(a.AutoInvoice, by, a.AutoInvoiceAt, a.AutoInvoiceTerms ?? ChannelAutoInvoiceRules.Terms, a.AutoInvoiceDailyCount, a.AutoInvoiceDailyAmount,
+        return new ChannelAutoInvoiceView(a.AutoInvoice, by, a.AutoInvoiceAt, ChannelAutoInvoiceRules.Terms, ChannelAutoInvoiceRules.TermsHash, a.AutoInvoiceTerms, a.AutoInvoiceDailyCount, a.AutoInvoiceDailyAmount,
             a.AutoInvoiceFailureLimit, a.AutoInvoiceFailures, a.AutoInvoicePausedAt, a.AutoInvoicePauseReason, a.AutoInvoiceEndedAt, a.AutoInvoiceEndReason,
             today.Count, today.Amount, general, a.Status.ToString(), a.Version, edit && approve && a.Status == ChannelAccountStatus.Connected, edit);
     }

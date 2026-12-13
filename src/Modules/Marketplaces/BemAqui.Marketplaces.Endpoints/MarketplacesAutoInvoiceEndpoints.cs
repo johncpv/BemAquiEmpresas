@@ -9,7 +9,7 @@ namespace BemAqui.Marketplaces.Endpoints;
 
 /// <summary>Autorizar (ou renovar e retomar) a emissão sem clique da conta: os tetos do dia, as falhas seguidas que pausam, o aceite e a versão aberta.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record ChannelAutoInvoiceRequest(int DailyCount, decimal DailyAmount, int FailureLimit, bool Accepted, uint Version);
+public sealed record ChannelAutoInvoiceRequest(int DailyCount, decimal DailyAmount, int FailureLimit, bool Accepted, string? TermsHash, uint Version);
 
 /// <summary>
 /// Rotas da emissão sem clique por consentimento (MKT-00p2, U-9). Ver com <c>marketplaces.view</c>. Autorizar e retomar a pausa geral exigem <c>marketplaces.edit</c>,
@@ -24,7 +24,7 @@ internal static class MarketplacesAutoInvoiceEndpoints
         accounts.MapGet("/{id:guid}/auto-invoice", async (Guid id, ChannelAutoInvoiceService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())
             .RequirePermission("marketplaces.view").WithName("GetChannelAutoInvoice").Produces<ChannelAutoInvoiceView>();
         accounts.MapPut("/{id:guid}/auto-invoice", async (Guid id, ChannelAutoInvoiceRequest request, ChannelAutoInvoiceService service, CancellationToken ct) =>
-                (await service.GrantAsync(id, new ChannelAutoInvoiceInput(request.DailyCount, request.DailyAmount, request.FailureLimit, request.Accepted, request.Version), ct))
+                (await service.GrantAsync(id, new ChannelAutoInvoiceInput(request.DailyCount, request.DailyAmount, request.FailureLimit, request.Accepted, request.TermsHash, request.Version), ct))
                 .ToHttpResult())
             .RequirePermission("marketplaces.edit").RequirePermission("fiscal.approve").RequireRecentTwoFactor()
             .WithName("AuthorizeChannelAutoInvoice").Produces<ChannelAutoInvoiceView>();

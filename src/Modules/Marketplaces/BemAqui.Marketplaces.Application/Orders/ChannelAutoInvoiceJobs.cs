@@ -44,8 +44,9 @@ public sealed record ChannelAutoInvoiceRun(int Issued, int Refused, int Failed, 
 /// o ator "Integração {canal}, autorizada por {pessoa} em {data}". N falhas seguidas pausam a conta e avisam quem autorizou; o teto avisa uma vez por dia.
 /// </summary>
 public sealed partial class ChannelAutoInvoiceRunner(
-    IMarketplacesDb db, ChannelInvoiceService invoices, ConnectorResolver connectors, IUserDirectory users, INotificationService notifications, AuditOrigin origin,
-    TenantContextHolder tenant, IOptions<ChannelAutoInvoiceOptions> options, TimeProvider clock, ILogger<ChannelAutoInvoiceRunner> logger)
+    IMarketplacesDb db, ChannelInvoiceService invoices, IOutgoingInvoices fiscalInvoices, ConnectorResolver connectors, IUserDirectory users,
+    INotificationService notifications, AuditOrigin origin, TenantContextHolder tenant, IOptionsMonitor<ChannelAutoInvoiceOptions> options, TimeProvider clock,
+    ILogger<ChannelAutoInvoiceRunner> logger)
 {
     public const string PausedNotification = "marketplaces.auto_invoice_paused";
     public const string CapNotification = "marketplaces.auto_invoice_cap";
@@ -70,7 +71,7 @@ public sealed partial class ChannelAutoInvoiceRunner(
     {
         // O job confere tudo de novo na hora: empresa de teste, módulos e a chave da plataforma.
         if (tenant.Resolved is not { } resolved || resolved.IsSandbox || !resolved.IsReleased(ConnectorResolver.BaseModule)
-            || !resolved.IsReleased(ChannelInvoiceService.FiscalModule) || !options.Value.Enabled)
+            || !resolved.IsReleased(ChannelInvoiceService.FiscalModule) || !options.CurrentValue.Enabled)
         {
             return Result(null);
         }
@@ -115,24 +116,27 @@ public sealed partial class ChannelAutoInvoiceRunner(
         var now = clock.GetUtcNow();
         if (!approvers.Contains(by) || !editors.Contains(by))
         {
+            origin.Label = null; // Revisão B2: a queda é do sistema, não da integração autorizada por esta pessoa (nem de outra conta da rodada).
             await FallAsync(accountId, by, ct);
             return null;
         }
 
         var name = await users.DisplayNameAsync(by, ct) ?? "pessoa";
         origin.Label = Actor(connectors.NameOf(account.Channel), name, since);
-        var recheck = now.AddMinutes(-Math.Max(1, options.Value.RecheckMinutes));
+        var recheck = now.AddMinutes(-Math.Max(1, options.CurrentValue.RecheckMinutes));
         var candidates = (await invoices.StagedAsync(accountId, ct))
             .Where(x => x.Stage == ChannelOrderStage.ToInvoice).Select(x => x.Order)
             .Where(o => o.AutoInvoiceClaimedAt is null && (o.PaidAt ?? o.ImportedAt) >= since && !o.CancelledInChannel
                 && (o.AutoInvoiceCheckedAt is null || o.AutoInvoiceCheckedAt < recheck)
                 && !o.Pendings.Any(p => p.ResolvedAt is null && p.Kind is ChannelOrderPendingKinds.InvoiceBlocked or ChannelOrderPendingKinds.GenericLine))
-            .Take(Math.Max(1, options.Value.PerAccountPerRun)).Select(o => o.Id).ToList();
+            .Take(Math.Max(1, options.CurrentValue.PerAccountPerRun)).Select(o => o.Id).ToList();
         foreach (var orderId in candidates)
         {
             var preview = await invoices.PreviewAsync([orderId], ct);
             if (preview.IsFailure)
             {
+                // Revisão B6: a prévia em falha também espera o RecheckMinutes antes de olhar de novo.
+                await MarkAsync(orderId, "Refused", release: false, ct);
                 continue;
             }
 
@@ -163,12 +167,25 @@ public sealed partial class ChannelAutoInvoiceRunner(
                     return null;
             }
 
+            // Revisão B3: a pausa ou a revogação entre a reserva e a emissão vale na hora; a reserva sai (nada foi ao Fiscal).
+            if (await BlockedNowAsync(accountId, ct))
+            {
+                await MarkAsync(orderId, "Refused", release: true, ct);
+                return null;
+            }
+
             var issued = await invoices.IssueAsync([new ChannelInvoiceIssueLine(orderId, invoiceId, line.Version)], ct);
             var item = issued.IsSuccess && issued.Value.Items.Count > 0 ? issued.Value.Items[0] : null;
             var outcome = item?.Outcome ?? nameof(SalesInvoiceIssueOutcome.Failed);
-            var refused = outcome == nameof(SalesInvoiceIssueOutcome.Failed) && item is not null && ChannelRefusals.Contains(item.Message);
-            var release = outcome is nameof(SalesInvoiceIssueOutcome.Failed) or nameof(SalesInvoiceIssueOutcome.NotTried);
-            var failed = !refused && outcome is nameof(SalesInvoiceIssueOutcome.Failed) or nameof(SalesInvoiceIssueOutcome.Rejected);
+            var stopped = issued.IsSuccess && issued.Value.Stopped;
+            // Recusa antes do Fiscal: a do canal (o pedido mudou entre a prévia e a emissão) e a da rota (pedido não encontrado, conjunto inválido).
+            var refused = issued.IsFailure || (outcome == nameof(SalesInvoiceIssueOutcome.Failed) && item is not null && ChannelRefusals.Contains(item.Message));
+            // Revisão M2: a reserva só sai quando é certo que nada foi criado: não tentada, recusada antes do Fiscal, ou falha com a nota ainda em rascunho (ou sem
+            // nota). Na dúvida (parada, erro depois do envio), a reserva fica e conta no teto; a conferência de pendentes da FIS-03a resolve a nota.
+            var release = outcome == nameof(SalesInvoiceIssueOutcome.NotTried) || refused
+                || (outcome == nameof(SalesInvoiceIssueOutcome.Failed) && !stopped && await NothingCreatedAsync(orderId, ct));
+            // Revisão B1: emissor ou SEFAZ fora do ar (parada sistêmica) param a rodada sem contar falha da conta.
+            var failed = !refused && (outcome == nameof(SalesInvoiceIssueOutcome.Rejected) || (outcome == nameof(SalesInvoiceIssueOutcome.Failed) && !stopped));
             if (outcome is nameof(SalesInvoiceIssueOutcome.Authorized) or nameof(SalesInvoiceIssueOutcome.Processing))
             {
                 _issued++;
@@ -182,7 +199,7 @@ public sealed partial class ChannelAutoInvoiceRunner(
                 _failed++;
             }
 
-            var paused = await RecordAsync(accountId, orderId, refused ? "Refused" : outcome, release, failed, counts: outcome != nameof(SalesInvoiceIssueOutcome.NotTried) && !refused, ct);
+            var paused = await RecordAsync(accountId, orderId, refused ? "Refused" : outcome, release, failed, counts: failed || outcome is nameof(SalesInvoiceIssueOutcome.Authorized) or nameof(SalesInvoiceIssueOutcome.Processing), ct);
             if (paused)
             {
                 _paused++;
@@ -199,6 +216,30 @@ public sealed partial class ChannelAutoInvoiceRunner(
 
         return null;
     }
+
+    /// <summary>A conta ainda pode emitir agora (consentimento, situação e pausas lidos de novo, sem a trava)?</summary>
+    private async Task<bool> BlockedNowAsync(Guid accountId, CancellationToken ct)
+    {
+        var account = await db.ChannelAccounts.AsNoTracking().FirstAsync(a => a.Id == accountId, ct);
+        var general = await db.ChannelOrderSettings.AsNoTracking().Select(s => s.AutoInvoicePausedAt).FirstOrDefaultAsync(ct);
+        return ChannelAutoInvoiceRules.Blocker(account, general) is not null;
+    }
+
+    /// <summary>Revisão M2: a nota do pedido, lida na fonte, ainda é rascunho (ou não existe)? Só então soltar a reserva é seguro.</summary>
+    private async Task<bool> NothingCreatedAsync(Guid orderId, CancellationToken ct)
+    {
+        var salesOrderId = await db.ChannelOrders.AsNoTracking().Where(o => o.Id == orderId).Select(o => o.SalesOrderId).FirstOrDefaultAsync(ct);
+        if (salesOrderId is not { } id)
+        {
+            return true;
+        }
+
+        var invoice = await fiscalInvoices.ForSalesOrderAsync(id, includeHomologation: true, ct);
+        return invoice is null || invoice.Status == DraftStatus;
+    }
+
+    /// <summary>A situação do rascunho no contrato do Fiscal (texto).</summary>
+    public const string DraftStatus = "Draft";
 
     private enum Claim
     {
@@ -332,7 +373,7 @@ public sealed class ChannelAutoInvoiceJob(ITenantDirectory directory, ITenantSco
 }
 
 /// <summary>Recorrente global (a cada 10 minutos): um job por tenant ativo, fora do sandbox, com <c>marketplaces</c> e <c>fiscal</c> liberados, na fila fiscal.</summary>
-public sealed class ChannelAutoInvoiceRecurringJob(ITenantDirectory directory, IBackgroundJobClient jobs, ITenantResolver resolver, IOptions<ChannelAutoInvoiceOptions> options)
+public sealed class ChannelAutoInvoiceRecurringJob(ITenantDirectory directory, IBackgroundJobClient jobs, ITenantResolver resolver, IOptionsMonitor<ChannelAutoInvoiceOptions> options)
     : GlobalRecurringJob<ChannelAutoInvoiceJob, ChannelAutoInvoiceArgs>(directory, jobs)
 {
     public const string Id = "marketplaces-auto-invoice";
@@ -345,7 +386,7 @@ public sealed class ChannelAutoInvoiceRecurringJob(ITenantDirectory directory, I
     protected override async Task<bool> ShouldEnqueueAsync(TenantInfo tenant, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(tenant);
-        if (!options.Value.Enabled)
+        if (!options.CurrentValue.Enabled)
         {
             return false;
         }
