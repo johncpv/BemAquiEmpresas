@@ -159,7 +159,8 @@ public class ChannelPayoutConfirmTests(TenancyFixture tenancy) : IClassFixture<T
         (confirmed.ConfirmedAt is not null, confirmed.ConfirmedBy is not null, confirmed.StatementLineId is not null).Should().Be((true, true, true));
         // A linha usada é uma linha pendente de 240 do caixa (o tenant de teste é compartilhado: pode ser a de outro caso, a mais antiga).
         (await _h.WithDbAsync(A, db => db.BankStatementLines.AsNoTracking().SingleAsync(l => l.Id == confirmed.StatementLineId))).Status.Should().Be(StatementLineStatus.Reconciled);
-        (await _h.WithDbAsync(A, db => db.OutboxMessages.AsNoTracking().CountAsync(m => m.Type.Contains("ChannelPayoutConfirmed") && m.Payload.Contains(import.ToString()))))
+        (await _h.WithDbAsync(A, db => db.OutboxMessages.AsNoTracking().Where(m => m.Type.Contains("ChannelPayoutConfirmed")).Select(m => m.Payload).ToListAsync()))
+            .Count(p => p.Contains(import.ToString(), StringComparison.Ordinal))
             .Should().Be(1);
         var expenseId = await _h.WithDbAsync(A, db => db.ChannelExpenses.Where(e => e.SourceId == import).Select(e => e.Id.ToString()).SingleAsync());
         (await _h.WithDbAsync(A, db => db.AuditEntries.CountAsync(a => a.EntityId == expenseId))).Should().BeGreaterThan(0, "a despesa é auditada");
