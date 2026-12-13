@@ -8,7 +8,7 @@ const day = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.s
 export interface ReturnReceiptData {
   number: string
   saleNumber: string
-  refundKind: 'StoreCredit' | 'Cash' | 'CardReversal'
+  refundKind: 'StoreCredit' | 'Cash' | 'CardReversal' | 'External'
   total: number | string
   cardNsu?: string | null
   completedAt?: string | null
@@ -16,7 +16,7 @@ export interface ReturnReceiptData {
   storeCredit?: { code?: string | null; codeLast4: string; amount: number | string; expiresOn: string } | null
 }
 
-export const REFUND_LABEL: Record<ReturnReceiptData['refundKind'], string> = { StoreCredit: 'Vale-troca', Cash: 'Dinheiro', CardReversal: 'Estorno no cartão' }
+export const REFUND_LABEL: Record<ReturnReceiptData['refundKind'], string> = { StoreCredit: 'Vale-troca', Cash: 'Dinheiro', CardReversal: 'Estorno no cartão', External: 'Reembolso de fora' }
 
 const cents = (value: number | string): Cents => toCents(String(value))
 

@@ -48779,6 +48779,166 @@
         }
       }
     },
+    "/api/v1/sales/orders/{id}/returns": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "operationId": "GetSalesOrderReturns",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderReturnsView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "operationId": "RegisterSalesOrderReturn",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderReturnRegisterInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderReturnView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sales/orders/{id}/returns/{returnId}/complete": {
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "operationId": "CompleteSalesOrderReturn",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "returnId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderReturnCompleteInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderReturnCompleted"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sales/orders/{id}/returns/{returnId}/discard": {
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "operationId": "DiscardSalesOrderReturn",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "returnId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderReturnView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/integration/orders": {
       "post": {
         "tags": [
@@ -116940,6 +117100,518 @@
           }
         }
       },
+      "OrderReturnCompleted": {
+        "required": [
+          "return",
+          "message",
+          "nextStep"
+        ],
+        "type": "object",
+        "properties": {
+          "return": {
+            "$ref": "#/components/schemas/OrderReturnView"
+          },
+          "message": {
+            "type": "string"
+          },
+          "nextStep": {
+            "type": "string"
+          }
+        }
+      },
+      "OrderReturnCompleteInput": {
+        "required": [
+          "locationId",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "locationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "lines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/OrderReturnLineDecision"
+            }
+          }
+        }
+      },
+      "OrderReturnComponentDecision": {
+        "required": [
+          "itemId",
+          "restock",
+          "lossReason"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "restock": {
+            "type": "boolean"
+          },
+          "lossReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "OrderReturnInvoiceStep": {
+        "required": [
+          "required",
+          "status",
+          "label",
+          "saleInvoiceId",
+          "canIssue"
+        ],
+        "type": "object",
+        "properties": {
+          "required": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "saleInvoiceId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "canIssue": {
+            "type": "boolean"
+          }
+        }
+      },
+      "OrderReturnKitPart": {
+        "required": [
+          "itemId",
+          "description",
+          "quantityPerKit",
+          "stockHandling"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string"
+          },
+          "quantityPerKit": {
+            "type": "number",
+            "format": "double"
+          },
+          "stockHandling": {
+            "type": "string"
+          }
+        }
+      },
+      "OrderReturnLineDecision": {
+        "required": [
+          "saleLineId",
+          "restock",
+          "lossReason",
+          "note",
+          "components"
+        ],
+        "type": "object",
+        "properties": {
+          "saleLineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "restock": {
+            "type": "boolean"
+          },
+          "lossReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "components": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/OrderReturnComponentDecision"
+            }
+          }
+        }
+      },
+      "OrderReturnLineInput": {
+        "required": [
+          "saleLineId",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "saleLineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "OrderReturnLineView": {
+        "required": [
+          "id",
+          "saleLineId",
+          "description",
+          "quantity",
+          "amount",
+          "destination",
+          "lossReason",
+          "lossLabel",
+          "note",
+          "stockNote",
+          "components"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "saleLineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number",
+            "format": "double"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/ReturnDestination"
+          },
+          "lossReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lossLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "stockNote": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "components": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ReturnComponentOutcome"
+            }
+          }
+        }
+      },
+      "OrderReturnLocationOption": {
+        "required": [
+          "id",
+          "name",
+          "isOrderLocation"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isOrderLocation": {
+            "type": "boolean"
+          }
+        }
+      },
+      "OrderReturnRegisterInput": {
+        "required": [
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/OrderReturnLineInput"
+            }
+          }
+        }
+      },
+      "OrderReturnSaleLine": {
+        "required": [
+          "saleLineId",
+          "description",
+          "unitCode",
+          "sold",
+          "returned",
+          "returnable",
+          "unitAmount",
+          "kit",
+          "stockHandling"
+        ],
+        "type": "object",
+        "properties": {
+          "saleLineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string"
+          },
+          "unitCode": {
+            "type": "string"
+          },
+          "sold": {
+            "type": "number",
+            "format": "double"
+          },
+          "returned": {
+            "type": "number",
+            "format": "double"
+          },
+          "returnable": {
+            "type": "number",
+            "format": "double"
+          },
+          "unitAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "kit": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/OrderReturnKitPart"
+            }
+          },
+          "stockHandling": {
+            "type": "string"
+          }
+        }
+      },
+      "OrderReturnsView": {
+        "required": [
+          "salesOrderId",
+          "orderNumber",
+          "saleId",
+          "saleNumber",
+          "available",
+          "unavailableReason",
+          "withoutStockMovement",
+          "withoutStockNotice",
+          "defaultLocationId",
+          "locations",
+          "lines",
+          "invoice",
+          "open",
+          "returns",
+          "refundNotice"
+        ],
+        "type": "object",
+        "properties": {
+          "salesOrderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "saleId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "saleNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "unavailableReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "withoutStockMovement": {
+            "type": "boolean"
+          },
+          "withoutStockNotice": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "defaultLocationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderReturnLocationOption"
+            }
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderReturnSaleLine"
+            }
+          },
+          "invoice": {
+            "$ref": "#/components/schemas/OrderReturnInvoiceStep"
+          },
+          "open": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrderReturnView"
+              }
+            ]
+          },
+          "returns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderReturnView"
+            }
+          },
+          "refundNotice": {
+            "type": "string"
+          }
+        }
+      },
+      "OrderReturnView": {
+        "required": [
+          "id",
+          "number",
+          "status",
+          "total",
+          "stockLocationId",
+          "stockLocationName",
+          "effectSummary",
+          "requestedAt",
+          "completedAt",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SaleReturnStatus"
+          },
+          "total": {
+            "type": "number",
+            "format": "double"
+          },
+          "stockLocationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "stockLocationName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "effectSummary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderReturnLineView"
+            }
+          }
+        }
+      },
       "OrderSerialDetail": {
         "required": [
           "serial",
@@ -151788,7 +152460,8 @@
         "enum": [
           "StoreCredit",
           "Cash",
-          "CardReversal"
+          "CardReversal",
+          "External"
         ]
       },
       "RefusedPair": {
@@ -153998,6 +154671,29 @@
           "reversible": {
             "type": "number",
             "format": "double"
+          }
+        }
+      },
+      "ReturnComponentOutcome": {
+        "required": [
+          "itemId",
+          "restock",
+          "lossReason"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "restock": {
+            "type": "boolean"
+          },
+          "lossReason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
