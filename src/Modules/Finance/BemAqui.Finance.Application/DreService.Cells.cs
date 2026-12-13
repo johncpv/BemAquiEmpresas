@@ -104,6 +104,9 @@ public sealed partial class DreService
             .WhereCostCenter(filter, e => e.CostCenterId)
             .Select(e => new { e.Id, e.BankAccountId, e.Date, e.Amount, e.Reason }).ToListAsync(cancellationToken);
         items.AddRange(bank.Select(e => (new DreCellItem("BankEntry", e.Id, null, null, e.Reason, e.Date, e.Amount * factor, $"/app/financeiro/contas/{e.BankAccountId}/extrato", "Lançamento bancário", null, false), (Guid?)null)));
+        var channel = await db.ChannelExpenses.AsNoTracking().Where(e => e.ReversedAt == null && list.Contains(e.AccountId) && e.Date >= start && e.Date <= end)
+            .WhereCostCenter(filter, e => e.CostCenterId).Select(e => new { e.Id, e.Date, e.Amount, e.Description }).ToListAsync(cancellationToken);
+        items.AddRange(channel.Select(e => (new DreCellItem("ChannelExpense", e.Id, null, null, e.Description, e.Date, -e.Amount * factor, null, "Despesa do canal", null, false), (Guid?)null)));
         await AddSettlementsAsync(items, ids, start, end, factor, filter, cancellationToken);
         await AddPartnerClosingsAsync(items, list, start, end, factor, filter, cancellationToken);
 

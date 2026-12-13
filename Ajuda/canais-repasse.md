@@ -9,7 +9,7 @@ modulo: marketplaces
 ## Para que serve
 Mostra, sem montar planilha, o que o canal repassou em cada semana contra o que você esperava, pedido a pedido.
 
-Importar e conferir é só leitura: **nada é baixado nem lançado aqui**. O título contra o canal continua em aberto, o DRE e o saldo da conta não mudam. Quando o repasse de um pedido é importado, o pedido passa a **Realizado** no Resultado do canal, com as tarifas finais.
+Importar e conferir é só leitura: **nada é baixado nem lançado até alguém confirmar**. Antes da confirmação o título contra o canal continua em aberto, o DRE e o saldo da conta não mudam. Quando o repasse de um pedido é importado, o pedido passa a **Realizado** no Resultado do canal, com as tarifas finais.
 
 Exemplo: um pedido de R$ 300,00 com R$ 60,00 de tarifas do canal tem um título de R$ 240,00 contra o canal. O repasse chega assim:
 
@@ -40,7 +40,27 @@ Sem "Onde o dinheiro cai", ou sem o Financeiro liberado, a tela mostra só a aba
 - **Repasse ainda não conferido:** tem pedido que ainda não virou título.
 - **Sem diferença:** todos os pedidos batem (ou estão dentro da tolerância).
 - **Com diferença:** algum pedido passa da tolerância ou há movimentação sem pedido no sistema.
-- **Confirmado:** a baixa foi feita (próxima etapa).
+- **Confirmado:** a baixa foi feita e as tarifas foram lançadas.
+
+### Confirmar o repasse
+Quem aprova nos canais confirma, no computador, com a verificação em duas etapas. A confirmação relê tudo na hora (títulos, contas das tarifas e a linha do extrato) e mostra antes o efeito.
+
+No exemplo acima, sem diferença, a confirmação faz assim:
+
+```
+linha do extrato  09/12  R$ 240,00  (conta "Onde o dinheiro cai")
+  └─ título do pedido 2000001  baixado R$ 240,00  (data do repasse)
+despesas          Comissão R$ 40,00 · Frete R$ 20,00  (contas de "Onde lançar cada tarifa")
+receita           R$ 300,00  (já estava, pela venda; não muda)
+```
+
+O saldo da conta sobe só o que caiu (R$ 240,00); as tarifas entram no DRE como despesa, uma vez.
+
+- **Confirmar N repasses sem diferença:** marque os repasses **Sem diferença** na visão **Por repasse** e confirme todos de uma vez, com uma verificação só. Cada repasse é confirmado separado: o que falhar mostra o motivo e não impede os outros. Nada vem marcado ao abrir.
+- **Com diferença:** abra o repasse e escolha, pedido a pedido, **Aceitar como tarifa** (vira despesa de "Outras tarifas"), **Lançar ajuste** (despesa de "Ajustes") ou **Deixar em aberto** (o título fica com o saldo). Movimentação sem pedido: **Lançar como ajuste** ou **Deixar fora deste repasse**. Com diferença, a justificativa é obrigatória. Diferença dentro da tolerância fica em aberto.
+- **O que bloqueia:** falta a linha do extrato com o valor do repasse, tipo de tarifa sem conta ("Escolha a conta para lançar {tipo}"), pedido ainda sem título, título baixado à mão por outro valor ou em outra conta, ou entrada sem pedido. Cada bloqueio vem com a ação que resolve.
+- **Quem confirma:** quem enviou o arquivo do repasse nunca confirma. Repasse lido pelo sistema segue o parâmetro de autoconfirmação da conciliação.
+- **Desfazer a confirmação:** com o motivo; estorna as baixas e as despesas (nada é apagado) e o repasse volta a conferido.
 
 ### Estorno no repasse
 Estorno ou contestação no repasse abre a pendência **Estorno no repasse** no pedido. A venda não é estornada sozinha e o título não muda.
@@ -48,7 +68,7 @@ Estorno ou contestação no repasse abre a pendência **Estorno no repasse** no 
 ## Perguntas frequentes
 **O arquivo enviado fica guardado?** O arquivo tem dado do comprador. Ele é apagado no prazo de guarda do dado do comprador, contado da importação, confirmado ou não; as liberações ficam. Baixar o arquivo exige a permissão de ver o dado do comprador, e cada leitura fica registrada.
 
-**Importar o repasse baixa o título?** Não. Importar e conferir é só leitura. Depois de uma importação sem diferença, o próximo passo é confirmar os repasses sem diferença (baixa dos títulos e lançamento das tarifas), que chega na próxima etapa.
+**Importar o repasse baixa o título?** Não. Importar e conferir é só leitura. A baixa e as tarifas entram só quando alguém **confirma** o repasse.
 
 **Apareceu "Este repasse já foi importado".** O mesmo arquivo já entrou antes. Abra o repasse pelo link da mensagem.
 

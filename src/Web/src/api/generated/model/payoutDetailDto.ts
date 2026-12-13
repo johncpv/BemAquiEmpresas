@@ -42,4 +42,13 @@ export interface PayoutDetailDto {
   importedAt: string;
   /** @nullable */
   confirmedAt: string | null;
+  version: number;
+  /** @nullable */
+  confirmedByName: string | null;
+  selfConfirmed: boolean;
+  /** @nullable */
+  undoneAt: string | null;
+  /** @nullable */
+  undoReason: string | null;
+  canApprove: boolean;
 }
