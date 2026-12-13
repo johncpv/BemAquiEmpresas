@@ -111,6 +111,21 @@ internal static class SalesOrderEndpoints
         orders.MapPost("/{id:guid}/refund", async (Guid id, SalesOrderVersionInput input, ICurrentUser user, SalesOrderService service, CancellationToken ct) =>
                 (await service.RefundAsync(id, input, SalesOrderActor.Person(user.UserId), ct)).ToHttpResult())
             .RequirePermission("sales.approve").WithName("RefundSalesOrder").Produces<SalesOrderDetail>();
+
+        // MKT-00k2: devolução de venda de pedido pago fora (sem caixa e sem dinheiro). Ver com sales.view; registrar, dar entrada e descartar com sales.approve,
+        // só por pessoa (o serviço recusa aplicativo conectado). Pedido ou devolução de outra empresa: 404 igual ao inexistente.
+        orders.MapGet("/{id:guid}/returns", async (Guid id, OrderSaleReturnService service, CancellationToken ct) =>
+                await service.GetAsync(id, ct) is { } view ? Results.Ok(view) : Error.NotFound(Error.Codes.NotFound, "Pedido não encontrado.").ToProblem())
+            .RequirePermission("sales.view").WithName("GetSalesOrderReturns").Produces<OrderReturnsView>();
+        orders.MapPost("/{id:guid}/returns", async (Guid id, OrderReturnRegisterInput input, OrderSaleReturnService service, CancellationToken ct) =>
+                (await service.RegisterAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("sales.approve").WithName("RegisterSalesOrderReturn").Produces<OrderReturnView>();
+        orders.MapPost("/{id:guid}/returns/{returnId:guid}/complete", async (Guid id, Guid returnId, OrderReturnCompleteInput input, OrderSaleReturnService service, CancellationToken ct) =>
+                (await service.CompleteAsync(id, returnId, input, ct)).ToHttpResult())
+            .RequirePermission("sales.approve").WithName("CompleteSalesOrderReturn").Produces<OrderReturnCompleted>();
+        orders.MapPost("/{id:guid}/returns/{returnId:guid}/discard", async (Guid id, Guid returnId, OrderSaleReturnService service, CancellationToken ct) =>
+                (await service.DiscardAsync(id, returnId, ct)).ToHttpResult())
+            .RequirePermission("sales.approve").WithName("DiscardSalesOrderReturn").Produces<OrderReturnView>();
     }
 
     private static Guid? Key(HttpContext http) => Guid.TryParse(http.Request.Headers[IdempotencyFilter.Header].ToString(), out var key) ? key : null;

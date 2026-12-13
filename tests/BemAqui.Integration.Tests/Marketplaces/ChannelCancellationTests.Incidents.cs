@@ -75,7 +75,7 @@ public partial class ChannelCancellationTests
         claimRow.GetProperty("panelUrl").GetString().Should().StartWith("https://vendas.canal-teste.invalid/");
         claimRow.GetProperty("deadline").ValueKind.Should().NotBe(System.Text.Json.JsonValueKind.Null);
         var returnRow = rows.Single(r => r.GetProperty("kind").GetString() == ChannelIncidentKinds.Return);
-        Actions(returnRow).Should().StartWith("mark_received");
+        Actions(returnRow).Should().StartWith(["register_return", "mark_received"], "MKT-00k2: a ação principal leva à devolução de venda");
         returnRow.GetProperty("notice").GetString().Should().Contain(ChannelIncidentService.ReturnStockNotice).And.Contain(ChannelIncidentService.MoneyNotice);
         rows.Should().NotContain(r => r.GetProperty("kind").GetString() == ChannelIncidentKinds.Chargeback, "fechada e sem tarefa: está nas resolvidas");
         var resolved = await ChannelOrderHarness.JsonAsync(await owner.GetAsync($"/api/v1/marketplaces/incidents?accountId={p.Account}&view=resolved"));

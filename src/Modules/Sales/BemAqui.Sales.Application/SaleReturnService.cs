@@ -110,7 +110,7 @@ public sealed partial class SaleReturnService(
             return Error.NotFound(Error.Codes.NotFound, NotFoundMessage);
         }
 
-        if (!Enum.IsDefined(input.RefundKind))
+        if (!Enum.IsDefined(input.RefundKind) || input.RefundKind == RefundKind.External)
         {
             return Field("refundKind", "Escolha a forma do reembolso.");
         }

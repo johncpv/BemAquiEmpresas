@@ -157,6 +157,8 @@ public static class HostEvents
             // se o canal ainda mostra o pedido ativo, abre "Cancelar no canal".
             .AddHandler<BemAqui.Fiscal.Contracts.InvoiceCancelled, BemAqui.Marketplaces.Application.Orders.ChannelOrderInvoiceCancelledConsumer>()
             .AddHandler<BemAqui.Sales.Contracts.OrderCancelled, BemAqui.Marketplaces.Application.Orders.ChannelOrderCancelledConsumer>()
+            // MKT-00k2 CA 14: a devolução de venda do pedido concluída fecha a tarefa "Receber a devolução" com quem e quando.
+            .AddHandler<BemAqui.Sales.Contracts.OrderSaleReturnCompleted, BemAqui.Marketplaces.Application.Orders.ChannelReturnCompletedConsumer>()
             // MKT-00p CA 13 e 16: a nota autorizada do pedido do canal entra na fila de entrega ao canal; a cancelada depois de entregue abre o alerta.
             .AddHandler<BemAqui.Sales.Contracts.OrderInvoiced, BemAqui.Marketplaces.Application.Orders.ChannelInvoiceConsumer>()
             .AddHandler<BemAqui.Fiscal.Contracts.InvoiceCancelled, BemAqui.Marketplaces.Application.Orders.ChannelInvoiceConsumer>()
