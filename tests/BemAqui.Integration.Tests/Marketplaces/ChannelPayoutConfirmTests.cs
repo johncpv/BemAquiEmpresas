@@ -127,7 +127,7 @@ public class ChannelPayoutConfirmTests(TenancyFixture tenancy) : IClassFixture<T
     [Fact]
     public async Task Confirmar_baixa_o_titulo_lanca_as_despesas_e_nao_duplica()
     {
-        var (_, import, receivable, line) = await ImportedAsync(A);
+        var (_, import, receivable, _) = await ImportedAsync(A);
         var (_, owner) = await _h.OwnerAsync(A, recentTwoFactor: true);
 
         var preview = await ChannelOrderHarness.JsonAsync(await owner.PostAsJsonAsync($"{Base}/{import}/confirmation-preview", new { }));
@@ -154,10 +154,11 @@ public class ChannelPayoutConfirmTests(TenancyFixture tenancy) : IClassFixture<T
         (title.Status, title.PaidAmount, title.ExpectedFee, title.Amount).Should().Be((ReceivableStatus.Paid, 240m, (decimal?)60m, 240m));
         (await _h.WithDbAsync(A, db => db.ReceivableSettlements.AsNoTracking().Where(s => s.ReceivableId == receivable).Select(s => s.Source).ToListAsync()))
             .Should().Equal(SettlementSource.Channel);
-        (await _h.WithDbAsync(A, db => db.BankStatementLines.AsNoTracking().SingleAsync(l => l.Id == line))).Status.Should().Be(StatementLineStatus.Reconciled);
         (await PostingsAsync(A, import)).Should().Be((1, 1, 60m));
         var confirmed = await _h.WithDbAsync(A, db => db.PayoutImports.AsNoTracking().SingleAsync(i => i.Id == import));
-        (confirmed.ConfirmedAt is not null, confirmed.ConfirmedBy is not null, confirmed.StatementLineId).Should().Be((true, true, (Guid?)line));
+        (confirmed.ConfirmedAt is not null, confirmed.ConfirmedBy is not null, confirmed.StatementLineId is not null).Should().Be((true, true, true));
+        // A linha usada é uma linha pendente de 240 do caixa (o tenant de teste é compartilhado: pode ser a de outro caso, a mais antiga).
+        (await _h.WithDbAsync(A, db => db.BankStatementLines.AsNoTracking().SingleAsync(l => l.Id == confirmed.StatementLineId))).Status.Should().Be(StatementLineStatus.Reconciled);
         (await _h.WithDbAsync(A, db => db.OutboxMessages.AsNoTracking().CountAsync(m => m.Type.Contains("ChannelPayoutConfirmed") && m.Payload.Contains(import.ToString()))))
             .Should().Be(1);
         var expenseId = await _h.WithDbAsync(A, db => db.ChannelExpenses.Where(e => e.SourceId == import).Select(e => e.Id.ToString()).SingleAsync());
@@ -222,7 +223,7 @@ public class ChannelPayoutConfirmTests(TenancyFixture tenancy) : IClassFixture<T
         many.GetProperty("confirmed").GetInt32().Should().Be(0, "diferença nunca entra no lote sem diferença");
         (await PostingsAsync(A, import)).Should().Be((0, 0, 0m));
 
-        var order = await _h.WithDbAsync(A, db => db.PayoutReleases.Where(r => r.ImportId == import).Select(r => r.ChannelOrderExternalId).SingleAsync());
+        var order = await _h.WithDbAsync(A, db => db.PayoutReleases.Where(r => r.ImportId == import && r.ChannelOrderExternalId != null).Select(r => r.ChannelOrderExternalId).SingleAsync());
         var noJustification = await ConfirmAsync(owner, import, version, new { orders = new[] { new { orderExternalId = order, decision = "AcceptAsFee" } } });
         (await CodeAsync(noJustification)).Should().Be("payout_justification_required");
 
@@ -242,9 +243,10 @@ public class ChannelPayoutConfirmTests(TenancyFixture tenancy) : IClassFixture<T
     [Fact]
     public async Task Desfazer_estorna_a_baixa_e_a_despesa_e_permite_confirmar_de_novo()
     {
-        var (_, import, receivable, line) = await ImportedAsync(A);
+        var (_, import, receivable, _) = await ImportedAsync(A);
         var (_, owner) = await _h.OwnerAsync(A, recentTwoFactor: true);
         (await ConfirmAsync(owner, import, await VersionAsync(owner, import))).StatusCode.Should().Be(HttpStatusCode.OK);
+        var line = (await _h.WithDbAsync(A, db => db.PayoutImports.AsNoTracking().SingleAsync(i => i.Id == import))).StatementLineId!.Value;
 
         var version = await VersionAsync(owner, import);
         (await owner.PostAsJsonAsync($"{Base}/{import}/undo", new { version, reason = " " })).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
