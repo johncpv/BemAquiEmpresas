@@ -125736,7 +125736,8 @@
           "requiresStatement",
           "statementLine",
           "feeAccountsToConfirm",
-          "selfConfirmAllowed"
+          "selfConfirmAllowed",
+          "statementLines"
         ],
         "type": "object",
         "properties": {
@@ -125821,6 +125822,12 @@
           },
           "selfConfirmAllowed": {
             "type": "boolean"
+          },
+          "statementLines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutStatementLine"
+            }
           }
         }
       },
@@ -126005,6 +126012,13 @@
               "null",
               "string"
             ]
+          },
+          "statementLineId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         },
         "additionalProperties": false

@@ -29,4 +29,5 @@ export interface PayoutConfirmationPreview {
   statementLine: null | PayoutStatementLine;
   feeAccountsToConfirm: boolean;
   selfConfirmAllowed: boolean;
+  statementLines: PayoutStatementLine[];
 }

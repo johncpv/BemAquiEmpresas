@@ -13,4 +13,6 @@ export interface PayoutDecisionsRequest {
   noOrder: null | PayoutNoOrderDecision;
   /** @nullable */
   justification: string | null;
+  /** @nullable */
+  statementLineId?: string | null;
 }
