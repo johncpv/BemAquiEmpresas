@@ -126,11 +126,22 @@ Como **dono ou financeiro**, quero **ver, sem montar planilha, o que o canal rep
 - **"Ler os repasses agora"** enfileira os últimos 7 dias (repasse igual não muda nada).
 
 ### Desvios
-- **Colunas além do CA 2:** `channel_accounts.receiving_account_id` ("Onde o dinheiro cai" não existia na MKT-00l) e `channel_orders.fees_final` (CA 11). Migration `PayoutsMkt00m1`, só aditiva.
+- **Colunas além do CA 2:** `channel_accounts.receiving_account_id` ("Onde o dinheiro cai" não existia na MKT-00l) e `channel_orders.fees_final` (CA 11). Migration `PayoutsMkt00m1`, só aditiva (inclui `uploaders` e `stale_attachment_ids` da revisão).
 - **Relatório recusado não é gravado** (CA 5, "nada é gravado"): `Rejected` existe no enum, mas não é persistido. A recusa pela fila vai para a Saúde da integração (`payout_rejected`).
 - **Fora desta entrega:** a exportação da lista de repasses (e a neutralização de `=`, `+`, `-` e `@` que viria com ela) e o item "Repasse com diferença" na Minha pauta. O próximo passo "Confirmar N repasses sem diferença" aparece desabilitado, com "A confirmação dos repasses chega na próxima etapa" (MKT-00m2).
 - **Ajuda:** além de `Ajuda/canais-repasse.md`, há `Ajuda/canais-repasse-detalhe.md` para a rota do detalhe (o teste de cobertura exige ajuda por rota). As dicas ficam na tela (Repasse, Diferença, Tolerância por pedido, arquivo enviado por, Onde o dinheiro cai).
 - **Conector:** só o contrato (`GetPayoutReportAsync`, `ParsePayoutFile`, capacidade `PayoutReport`) e o conector de teste; o do Mercado Livre é da MKT-01h.
+
+### Correções da revisão (12/12/2026)
+- **Quem enviou (decisão para a MKT-00m2):** `uploaded_by` continua sendo o selo (a primeira pessoa que enviou arquivo, nunca muda). A nova coluna `uploaders` (`uuid[]`) guarda todas as pessoas que enviaram arquivo para o repasse, inclusive o relatório corrigido. A 00m2 exige que quem confirma não esteja nesse conjunto (segregação de função).
+- **Anexo do relatório corrigido:** anexar arquivo novo zera `attachment_purged_at` e volta a contar o prazo, então o corrigido enviado depois da eliminação também é eliminado.
+- **Troca do anexo depois do commit:** o anexo substituído vai para `stale_attachment_ids` e só é apagado depois que a importação é gravada (na hora e, se falhar, na eliminação diária). Se a gravação não acontece, o arquivo recém-gravado no storage é removido.
+- **Repasse lido pelo sistema depois de um arquivo:** o hash e o anexo do arquivo saem do repasse, para o mesmo arquivo não ser recusado como "já importado".
+- **Estorno no repasse:** a pendência soma os estornos do pedido. Uma pendência aberta é atualizada; uma já vista só reabre se o total passar do que foi visto.
+- **Tarifa final:** liberação casada sem tarifa grava `fees_final = 0` (não nulo).
+- **Lista e semanas** só mostram contas liberadas, como o resto da tela.
+- **Evento `ChannelPayoutImported`:** sai de novo a cada substituição. O consumidor deve ser idempotente por `ImportId` (documentado no contrato).
+- **Prazo do anexo:** lido por `BuyerDataRetention.PurgeAfter`.
 
 ## Change Log
 | Data | Versão | Descrição | Autor |
@@ -138,3 +149,4 @@ Como **dono ou financeiro**, quero **ver, sem montar planilha, o que o canal rep
 | 03/12/2026 | 0.1 | História MKT-00m escrita a partir do plano de marketplaces (marco M5), com o repasse como lote de liquidação da frente A. | Claude |
 | 03/12/2026 | 0.2 | Revisão independente (segurança, UX, arquitetura): a MKT-00m foi dividida (esta é a primeira metade) e reescrita pela A-7: sem lote de liquidação, sem BNK-04 e sem INT-14; conta "Onde o dinheiro cai"; U-6 ("realizado" na importação, visão por semana, tolerância por pedido); S-10 (selo "arquivo enviado por {pessoa}"); S-7 (anexo com prazo contado da importação); vocabulário §6 ("Repasses", "Repasse ainda não conferido"); caso na varredura da MKT-00a (A-13). | Claude |
 | 12/12/2026 | 1.0 | Implementada: importação pela fila e por arquivo, casamento com tolerância, visão por semana, detalhe, parâmetros, eliminação do anexo e testes; premissas e desvios acima. | Claude |
+| 12/12/2026 | 1.1 | Correções da revisão do PR: prazo do anexo corrigido, troca do anexo depois do commit, `uploaders` para a segregação da 00m2, pendência de estorno por soma, `fees_final = 0`, filtro de contas liberadas na lista e nas semanas, hash do arquivo ao ler pelo sistema. | Claude |

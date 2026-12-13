@@ -45,8 +45,11 @@ Sem "Onde o dinheiro cai", ou sem o Financeiro liberado, a tela mostra só a aba
 ### Estorno no repasse
 Estorno ou contestação no repasse abre a pendência **Estorno no repasse** no pedido. A venda não é estornada sozinha e o título não muda.
 
-## O relatório do canal e o dado do comprador
-O arquivo enviado tem dado do comprador. Ele é apagado no prazo de guarda do dado do comprador, contado da importação, confirmado ou não; as liberações ficam. Baixar o arquivo exige a permissão de ver o dado do comprador, e cada leitura fica registrada.
+## Perguntas frequentes
+**O arquivo enviado fica guardado?** O arquivo tem dado do comprador. Ele é apagado no prazo de guarda do dado do comprador, contado da importação, confirmado ou não; as liberações ficam. Baixar o arquivo exige a permissão de ver o dado do comprador, e cada leitura fica registrada.
 
-## Próximo passo
-Depois de uma importação sem diferença, o próximo passo é confirmar os repasses sem diferença (baixa dos títulos e lançamento das tarifas), que chega na próxima etapa.
+**Importar o repasse baixa o título?** Não. Importar e conferir é só leitura. Depois de uma importação sem diferença, o próximo passo é confirmar os repasses sem diferença (baixa dos títulos e lançamento das tarifas), que chega na próxima etapa.
+
+**Apareceu "Este repasse já foi importado".** O mesmo arquivo já entrou antes. Abra o repasse pelo link da mensagem.
+
+**Por que só vejo a aba Previsão?** Falta definir "Onde o dinheiro cai" na conta do canal, ou o Financeiro não está liberado.

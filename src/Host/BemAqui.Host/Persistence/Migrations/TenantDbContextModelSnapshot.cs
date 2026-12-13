@@ -22826,6 +22826,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(8)")
                         .HasColumnName("source");
 
+                    b.PrimitiveCollection<List<Guid>>("StaleAttachmentIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("stale_attachment_ids");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -22855,6 +22860,11 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<Guid?>("UploadedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("uploaded_by");
+
+                    b.PrimitiveCollection<List<Guid>>("Uploaders")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("uploaders");
 
                     b.Property<uint>("Version")
                         .IsConcurrencyToken()

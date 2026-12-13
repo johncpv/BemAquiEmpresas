@@ -157,7 +157,7 @@ public sealed class ChannelPayoutImporter(
                 return AlreadyImported(elsewhere[0].ImportId);
             }
 
-            var purgeAfter = source == PayoutSource.File ? today.AddDays(await RetentionDaysAsync(cancellationToken)) : (DateOnly?)null;
+            var purgeAfter = source == PayoutSource.File ? BuyerDataRetention.PurgeAfter(today, await RetentionDaysAsync(cancellationToken)) : (DateOnly?)null;
             PayoutImport import;
             var previousOrders = new List<Guid>();
             if (existing is null)
@@ -171,9 +171,9 @@ public sealed class ChannelPayoutImporter(
                 // CA 8: relatório corrigido de um repasse ainda não confirmado substitui as linhas (o selo do arquivo fica, CA 7).
                 import = existing;
                 var old = await db.PayoutReleases.Where(r => r.ImportId == import.Id).ToListAsync(cancellationToken);
-                if (source == import.Source && storeFile is null && old.All(r => r.Match != PayoutMatch.Pending) && Same(old, fresh.Lines))
+                if (storeFile is null && old.All(r => r.Match != PayoutMatch.Pending) && Same(old, fresh.Lines))
                 {
-                    // A leitura diária do mesmo período sem mudança: nada é regravado.
+                    // A leitura diária do mesmo período sem mudança (inclusive a do repasse que veio de arquivo): nada é regravado, o arquivo e o selo ficam.
                     import.Touch(now);
                     await db.SaveChangesAsync(cancellationToken);
                     await transaction.CommitAsync(cancellationToken);
@@ -264,11 +264,9 @@ public sealed class ChannelPayoutImporter(
             }
 
             ApplyFinalFees(order, all, at);
-            foreach (var reversal in group.Where(r => PayoutReleaseKinds.IsReversal(r.Kind)))
-            {
-                order.OpenPending(ChannelOrderPendingKinds.PayoutRefund,
-                    string.Create(CultureInfo.GetCultureInfo("pt-BR"), $"{PayoutReleaseKinds.Label(reversal.Kind)} de {-reversal.NetAmount:C} no repasse {import.Number}."), -reversal.NetAmount, at);
-            }
+            var reversed = -all.Where(r => PayoutReleaseKinds.IsReversal(r.Kind)).Sum(r => r.NetAmount);
+            order.NotePayoutReversals(reversed,
+                string.Create(CultureInfo.GetCultureInfo("pt-BR"), $"Estorno ou contestação de {reversed:C} no repasse (último: {import.Number})."), at);
         }
 
         // Pedido que estava no relatório anterior e saiu do corrigido: as tarifas finais passam a ser só as dos outros repasses.
@@ -279,11 +277,11 @@ public sealed class ChannelPayoutImporter(
     }
 
     /// <summary>CA 11: as tarifas finais do pedido saem de todas as liberações dele (a já descontada na liberação e as cobradas à parte); a esperada nunca é tocada.</summary>
-    private void ApplyFinalFees(ChannelOrder order, IReadOnlyList<PayoutRelease> releases, DateTimeOffset at)
+    private void ApplyFinalFees(ChannelOrder order, List<PayoutRelease> releases, DateTimeOffset at)
     {
         var lines = releases.Where(r => r.FeeKind is not null && (r.Kind == PayoutReleaseKinds.Fee || (r.Kind == PayoutReleaseKinds.OrderRelease && r.FeeAmount > 0)))
             .Select(r => new ChannelFeeLine(r.FeeKind!, r.FeeAmount, ChannelFeeDirection.Charge, ChannelFeeSource.PayoutReport, r.ExternalRef)).ToList();
-        foreach (var removed in order.ReplaceFinalFees(lines, at))
+        foreach (var removed in order.ReplaceFinalFees(lines, releases.Count > 0, at))
         {
             db.ChannelOrderFees.Remove(removed);
         }

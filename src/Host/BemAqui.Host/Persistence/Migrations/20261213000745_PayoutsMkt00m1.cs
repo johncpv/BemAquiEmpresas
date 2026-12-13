@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -52,6 +53,8 @@ namespace BemAqui.Host.Persistence.Migrations
                     file_attachment_id = table.Column<Guid>(type: "uuid", nullable: true),
                     file_sha256 = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
                     uploaded_by = table.Column<Guid>(type: "uuid", nullable: true),
+                    uploaders = table.Column<List<Guid>>(type: "uuid[]", nullable: false),
+                    stale_attachment_ids = table.Column<List<Guid>>(type: "uuid[]", nullable: false),
                     lines = table.Column<int>(type: "integer", nullable: false),
                     total_in = table.Column<decimal>(type: "numeric(18,2)", precision: 18, scale: 2, nullable: false),
                     total_out = table.Column<decimal>(type: "numeric(18,2)", precision: 18, scale: 2, nullable: false),

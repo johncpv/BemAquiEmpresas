@@ -28,6 +28,7 @@ public sealed class ChannelPayoutUploads(
     AttachmentService attachments,
     ICurrentUser currentUser,
     ConnectorResolver connectors,
+    PayoutAttachmentPurger purger,
     IOptions<PayoutOptions> options)
 {
     /// <summary>Dono do anexo do relatório bruto: leitura com <c>marketplaces.view_buyer_data</c> e auditada; só entra pela importação.</summary>
@@ -73,17 +74,41 @@ public sealed class ChannelPayoutUploads(
             return Error.Validation("payout_unreadable", UnreadableMessage, new Dictionary<string, string[]> { ["file"] = [UnreadableMessage] });
         }
 
+        // Revisão M1: o arquivo novo é gravado no storage dentro da importação; se ela não chega ao commit, o conteúdo recém-gravado sai (não sobra dado do comprador
+        // órfão). O anexo substituído só sai do storage depois do commit (fica em StaleAttachmentIds até lá; a eliminação diária também o tira).
         var file = screened.Value;
-        return await importer.ImportAsync(account, raw, PayoutSource.File, currentUser.UserId, file.Sha256, async import =>
+        Attachment? stored = null;
+        Result<PayoutImportResult> result;
+        try
         {
-            // O relatório substituído (corrigido pelo canal) não fica guardado: o conteúdo sai na hora, a linha do anexo fica marcada.
-            if (import.FileAttachmentId is { } previous && import.AttachmentPurgedAt is null)
+            result = await importer.ImportAsync(account, raw, PayoutSource.File, currentUser.UserId, file.Sha256, async import =>
             {
-                await attachments.RemoveContentAsync(AttachmentOwner, import.Id, previous, PurgedMarker, cancellationToken);
+                stored = await attachments.StoreScreenedAsync(AttachmentOwner, import.Id, file, cancellationToken);
+                return stored.Id;
+            }, cancellationToken);
+        }
+        catch
+        {
+            if (stored is not null)
+            {
+                await attachments.DiscardUncommittedAsync(stored, CancellationToken.None);
             }
 
-            return (await attachments.StoreScreenedAsync(AttachmentOwner, import.Id, file, cancellationToken)).Id;
-        }, cancellationToken);
+            throw;
+        }
+
+        if (!result.IsSuccess)
+        {
+            if (stored is not null)
+            {
+                await attachments.DiscardUncommittedAsync(stored, CancellationToken.None);
+            }
+
+            return result;
+        }
+
+        await purger.RemoveStaleAsync(result.Value.ImportId, cancellationToken);
+        return result;
     }
 }
 
@@ -92,7 +117,7 @@ public sealed class ChannelPayoutUploads(
 /// <see cref="ChannelPayoutImporter"/>. Conta sem conferência pronta (sem "Onde o dinheiro cai" ou sem o Financeiro) não chama o canal. Falha de credencial e
 /// "muitas chamadas" ficam com a fila; o relatório recusado vai para a Saúde da integração, sem nada gravado.
 /// </summary>
-public sealed class ImportPayoutsExecutor(IMarketplacesDb db, ChannelPayoutImporter importer, IChannelHealth health) : ISyncExecutor
+public sealed class ImportPayoutsExecutor(IMarketplacesDb db, ChannelPayoutImporter importer, IChannelHealth health, PayoutAttachmentPurger purger) : ISyncExecutor
 {
     public const string HealthKind = "payout_rejected";
 
@@ -129,6 +154,12 @@ public sealed class ImportPayoutsExecutor(IMarketplacesDb db, ChannelPayoutImpor
         }
 
         var imported = await importer.ImportAsync(account, result.Value!, PayoutSource.Api, null, null, null, cancellationToken);
+        if (imported.IsSuccess)
+        {
+            // A leitura da API que trocou as linhas de um repasse de arquivo deixa o arquivo anterior para eliminar (revisão B4).
+            await purger.RemoveStaleAsync(imported.Value.ImportId, cancellationToken);
+        }
+
         if (!imported.IsSuccess && imported.Error!.Code is not ("payout_empty" or ChannelPayoutImporter.AlreadyImportedCode))
         {
             await health.RecordAsync(account.Id, HealthKind, context.Key, HealthSeverity.Warning, "Repasse de " + context.Key + " recusado: " + imported.Error.Message, cancellationToken);
@@ -193,12 +224,60 @@ public sealed class PayoutImportRecurringJob(ITenantDirectory directory, IBackgr
 /// Eliminação do relatório bruto (MKT-00m1 CA 17, S-7): o anexo (com dado do comprador) sai no dia contado da importação, confirmado ou não; as liberações (sem dado
 /// pessoal) ficam. Roda na rotina diária de eliminação do dado do comprador, que roda <b>mesmo com o módulo desligado</b> e com a empresa suspensa.
 /// </summary>
-public sealed class PayoutAttachmentPurger(IMarketplacesDb db, AttachmentService attachments, TimeProvider clock)
+public sealed partial class PayoutAttachmentPurger(IMarketplacesDb db, AttachmentService attachments, TimeProvider clock, ILogger<PayoutAttachmentPurger> logger)
 {
     public const int BatchSize = 200;
 
+    public const string ReplacedMarker = "Relatório do canal substituído";
+
+    /// <summary>
+    /// Tira do storage os anexos substituídos do repasse (relatório corrigido ou trocado pela leitura da API), depois do commit da importação (revisão M1). Falha aqui
+    /// não desfaz a importação: o anexo continua em <see cref="PayoutImport.StaleAttachmentIds"/> e a eliminação diária tenta de novo.
+    /// </summary>
+    public async Task RemoveStaleAsync(Guid importId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var import = await db.PayoutImports.FirstOrDefaultAsync(i => i.Id == importId, cancellationToken);
+            if (import is null || import.StaleAttachmentIds.Count == 0)
+            {
+                return;
+            }
+
+            await RemoveStaleAsync(import, cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogStaleKept(logger, ex, importId);
+        }
+    }
+
+    private async Task RemoveStaleAsync(PayoutImport import, CancellationToken cancellationToken)
+    {
+        var removed = new List<Guid>();
+        foreach (var id in import.StaleAttachmentIds)
+        {
+            await attachments.RemoveContentAsync(ChannelPayoutUploads.AttachmentOwner, import.Id, id, ReplacedMarker, cancellationToken);
+            removed.Add(id);
+        }
+
+        import.StaleAttachmentsRemoved(removed);
+    }
+
     public async Task<int> RunAsync(CancellationToken cancellationToken = default)
     {
+        var stale = await db.PayoutImports.Where(i => i.StaleAttachmentIds.Count > 0).OrderBy(i => i.Id).Take(BatchSize).ToListAsync(cancellationToken);
+        foreach (var import in stale)
+        {
+            await RemoveStaleAsync(import, cancellationToken);
+        }
+
+        if (stale.Count > 0)
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
         var today = BusinessTime.Today(clock);
         var due = await db.PayoutImports.Where(i => i.FileAttachmentId != null && i.AttachmentPurgedAt == null && i.AttachmentPurgeAfter != null && i.AttachmentPurgeAfter <= today)
             .OrderBy(i => i.AttachmentPurgeAfter).ThenBy(i => i.Id).Take(BatchSize).ToListAsync(cancellationToken);
@@ -214,6 +293,9 @@ public sealed class PayoutAttachmentPurger(IMarketplacesDb db, AttachmentService
             await db.SaveChangesAsync(cancellationToken);
         }
 
-        return due.Count;
+        return due.Count + stale.Count;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Anexo substituído do repasse {ImportId} fica para a eliminação diária")]
+    private static partial void LogStaleKept(ILogger logger, Exception exception, Guid importId);
 }

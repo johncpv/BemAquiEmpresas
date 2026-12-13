@@ -342,8 +342,17 @@ public sealed class PayoutImport : Entity, IAuditable, IConcurrencyVersioned
 
     public string? FileSha256 { get; private set; }
 
-    /// <summary>Quem enviou o arquivo (o selo, S-10). Nulo quando a origem é a API.</summary>
+    /// <summary>Quem enviou o primeiro arquivo (o selo, S-10, que não muda de pessoa). Nulo quando a origem é a API.</summary>
     public Guid? UploadedBy { get; private set; }
+
+    /// <summary>
+    /// Todos que já enviaram arquivo para este repasse (o primeiro e quem enviou cada relatório corrigido), em ordem e sem repetir. A MKT-00m2 exige que quem
+    /// confirma não esteja neste conjunto (segregação, S-10).
+    /// </summary>
+    public List<Guid> Uploaders { get; private set; } = [];
+
+    /// <summary>Anexos substituídos (relatório corrigido, ou trocado pela leitura da API) cujo conteúdo ainda precisa sair do storage: sai depois do commit ou na eliminação diária.</summary>
+    public List<Guid> StaleAttachmentIds { get; private set; } = [];
 
     public int Lines { get; private set; }
 
@@ -395,6 +404,11 @@ public sealed class PayoutImport : Entity, IAuditable, IConcurrencyVersioned
             FileSha256 = sha256, TolerancePerOrder = tolerance, AttachmentPurgeAfter = source == PayoutSource.File ? purgeAfter : null, ImportedAt = at, ImportedBy = importedBy,
             LastReadAt = at,
         };
+        if (import.UploadedBy is { } by)
+        {
+            import.Uploaders.Add(by);
+        }
+
         import.SetTotals(report);
         return import;
     }
@@ -417,17 +431,63 @@ public sealed class PayoutImport : Entity, IAuditable, IConcurrencyVersioned
             UploadedBy = uploadedBy;
         }
 
+        if (source == PayoutSource.File && uploadedBy is { } by && !Uploaders.Contains(by))
+        {
+            Uploaders = [.. Uploaders, by];
+        }
+
         if (source == PayoutSource.File && sha256 is not null)
         {
             FileSha256 = sha256;
             AttachmentPurgeAfter = purgeAfter;
+        }
+        else if (source == PayoutSource.Api && FileSha256 is not null)
+        {
+            // As linhas agora são as da leitura pelo sistema: o arquivo anterior não é mais o relatório deste repasse. O selo fica (S-10); o hash sai, para o mesmo
+            // arquivo não ser recusado como "já importado" por um conteúdo que não está mais aqui, e o anexo vai para a eliminação.
+            FileSha256 = null;
+            DetachFile();
         }
 
         SetTotals(report);
         LastReadAt = at;
     }
 
-    public void AttachFile(Guid attachmentId) => FileAttachmentId = attachmentId;
+    /// <summary>
+    /// O anexo do relatório enviado agora. O anterior (se ainda tem conteúdo) vai para a eliminação; o prazo de guarda e a marca de eliminado passam a ser os do novo
+    /// arquivo (revisão A1: um relatório corrigido enviado depois da eliminação também é eliminado no prazo).
+    /// </summary>
+    public void AttachFile(Guid attachmentId)
+    {
+        if (FileAttachmentId == attachmentId)
+        {
+            return;
+        }
+
+        DetachFile();
+        FileAttachmentId = attachmentId;
+        AttachmentPurgedAt = null;
+    }
+
+    private void DetachFile()
+    {
+        if (FileAttachmentId is { } previous && AttachmentPurgedAt is null && !StaleAttachmentIds.Contains(previous))
+        {
+            StaleAttachmentIds = [.. StaleAttachmentIds, previous];
+        }
+
+        FileAttachmentId = null;
+    }
+
+    /// <summary>Os anexos substituídos cujo conteúdo já saiu do storage.</summary>
+    public void StaleAttachmentsRemoved(IReadOnlyCollection<Guid> removed)
+    {
+        ArgumentNullException.ThrowIfNull(removed);
+        if (removed.Count > 0)
+        {
+            StaleAttachmentIds = [.. StaleAttachmentIds.Where(id => !removed.Contains(id))];
+        }
+    }
 
     public void Touch(DateTimeOffset at) => LastReadAt = at;
 

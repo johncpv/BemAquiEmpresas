@@ -321,6 +321,39 @@ public class ChannelPayoutImportTests(TenancyFixture tenancy) : IClassFixture<Te
         detail.GetProperty("fileAttachmentId").ValueKind.Should().Be(System.Text.Json.JsonValueKind.Null);
     }
 
+    // ---- Revisão: relatório corrigido depois da eliminação volta a ter prazo; o anexo trocado sai depois do commit; quem enviou fica registrado.
+
+    [Fact]
+    public async Task Relatorio_corrigido_apos_a_eliminacao_tambem_e_eliminado_e_guarda_quem_enviou()
+    {
+        var (account, seller, _, id, _, _) = await ReadyOrderAsync(A);
+        var (_, owner) = await _h.OwnerAsync(A);
+        (await UploadAsync(owner, account, File(seller, FileLine(id)))).StatusCode.Should().Be(HttpStatusCode.OK);
+        var first = (await ImportsAsync(A, account)).Single();
+        await ForcePurgeAsync(first.Id);
+        (await ImportsAsync(A, account)).Single().AttachmentPurgedAt.Should().NotBeNull();
+
+        var other = await _h.UserAsync(A, "marketplaces.view,marketplaces.edit");
+        (await UploadAsync(other, account, File(seller, FileLine(id, net: 239m)))).StatusCode.Should().Be(HttpStatusCode.OK);
+        var corrected = (await ImportsAsync(A, account)).Single();
+        corrected.FileAttachmentId.Should().NotBe(first.FileAttachmentId!.Value);
+        corrected.AttachmentPurgedAt.Should().BeNull("o arquivo novo volta a contar o prazo");
+        corrected.Uploaders.Should().HaveCount(2).And.Contain(first.UploadedBy!.Value);
+        corrected.UploadedBy.Should().Be(first.UploadedBy);
+        corrected.StaleAttachmentIds.Should().BeEmpty();
+
+        await ForcePurgeAsync(corrected.Id);
+        (await ImportsAsync(A, account)).Single().AttachmentPurgedAt.Should().NotBeNull();
+        (await _h.WithDbAsync(A, db => db.Attachments.AsNoTracking().SingleAsync(a => a.Id == corrected.FileAttachmentId))).ContentRemovedAt.Should().NotBeNull();
+    }
+
+    private async Task ForcePurgeAsync(Guid importId)
+    {
+        await _h.WithDbAsync(A, db => db.PayoutImports.Where(i => i.Id == importId).ExecuteUpdateAsync(u => u.SetProperty(i => i.AttachmentPurgeAfter, Today)));
+        await using var scope = await _h.ScopeAsync(A);
+        (await scope.ServiceProvider.GetRequiredService<PayoutAttachmentPurger>().RunAsync()).Should().BeGreaterThan(0);
+    }
+
     // ---- CA 18: ids de outro tenant respondem 404; quem só vê não envia arquivo.
 
     [Fact]

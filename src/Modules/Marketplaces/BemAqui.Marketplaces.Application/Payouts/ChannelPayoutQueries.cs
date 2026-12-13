@@ -130,7 +130,7 @@ public sealed class ChannelPayoutQueries(
             return PeriodError();
         }
 
-        var imports = await ImportsQuery(accountId).Where(i => i.PeriodTo >= start && i.PeriodTo <= end).ToListAsync(cancellationToken);
+        var imports = await (await ImportsQueryAsync(accountId, cancellationToken)).Where(i => i.PeriodTo >= start && i.PeriodTo <= end).ToListAsync(cancellationToken);
         var figures = await FiguresAsync(imports, cancellationToken);
         var names = await AccountNamesAsync(cancellationToken);
         var coverage = await CoverageAsync(start, end, accountId, cancellationToken);
@@ -159,7 +159,7 @@ public sealed class ChannelPayoutQueries(
             wanted = parsed;
         }
 
-        var query = ImportsQuery(accountId);
+        var query = await ImportsQueryAsync(accountId, cancellationToken);
         if (weekStart is { } week)
         {
             var monday = PayoutMatcher.WeekStart(week);
@@ -437,10 +437,11 @@ public sealed class ChannelPayoutQueries(
         }).ToList();
     }
 
-    private IQueryable<PayoutImport> ImportsQuery(Guid? accountId)
+    /// <summary>Repasses das contas cujo canal está liberado (revisão B3: conta de canal desligado não aparece na lista nem nas semanas).</summary>
+    private async Task<IQueryable<PayoutImport>> ImportsQueryAsync(Guid? accountId, CancellationToken cancellationToken)
     {
-        var query = db.PayoutImports.AsNoTracking().Where(i => i.Status == PayoutImportStatus.Imported);
-        return accountId is { } id ? query.Where(i => i.AccountId == id) : query;
+        var accounts = await ReleasedAccountIdsAsync(accountId, cancellationToken);
+        return db.PayoutImports.AsNoTracking().Where(i => i.Status == PayoutImportStatus.Imported && accounts.Contains(i.AccountId));
     }
 
     private async Task<List<Guid>> ReleasedAccountIdsAsync(Guid? accountId, CancellationToken cancellationToken)

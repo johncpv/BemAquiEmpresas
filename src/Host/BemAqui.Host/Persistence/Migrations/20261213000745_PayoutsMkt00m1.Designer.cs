@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BemAqui.Host.Persistence.Migrations
 {
     [DbContext(typeof(TenantDbContext))]
-    [Migration("20261212232019_PayoutsMkt00m1")]
+    [Migration("20261213000745_PayoutsMkt00m1")]
     partial class PayoutsMkt00m1
     {
         /// <inheritdoc />
@@ -22829,6 +22829,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(8)")
                         .HasColumnName("source");
 
+                    b.PrimitiveCollection<List<Guid>>("StaleAttachmentIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("stale_attachment_ids");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -22858,6 +22863,11 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<Guid?>("UploadedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("uploaded_by");
+
+                    b.PrimitiveCollection<List<Guid>>("Uploaders")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("uploaders");
 
                     b.Property<uint>("Version")
                         .IsConcurrencyToken()

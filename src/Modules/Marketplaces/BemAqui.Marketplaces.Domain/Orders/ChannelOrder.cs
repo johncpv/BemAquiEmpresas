@@ -562,9 +562,10 @@ public sealed partial class ChannelOrder : Entity, IAuditable, IConcurrencyVersi
 
     /// <summary>
     /// Regrava as tarifas finais do repasse (MKT-00m1 CA 11): as <c>Final</c> anteriores saem e entram as do relatório; as <c>Expected</c> nunca são tocadas. Devolve as
-    /// que saíram, para quem grava removê-las do contexto.
+    /// que saíram, para quem grava removê-las do contexto. <paramref name="realized"/>: o pedido tem liberação casada em algum repasse (revisão B2: sem tarifa, o
+    /// realizado é zero, não "sem repasse"); sem liberação, volta a nulo.
     /// </summary>
-    public IReadOnlyList<ChannelOrderFee> ReplaceFinalFees(IReadOnlyList<ChannelFeeLine> lines, DateTimeOffset at)
+    public IReadOnlyList<ChannelOrderFee> ReplaceFinalFees(IReadOnlyList<ChannelFeeLine> lines, bool realized, DateTimeOffset at)
     {
         ArgumentNullException.ThrowIfNull(lines);
         var removed = Fees.Where(f => f.Stage == ChannelFeeStage.Final).ToList();
@@ -578,8 +579,33 @@ public sealed partial class ChannelOrder : Entity, IAuditable, IConcurrencyVersi
             Fees.Add(ChannelOrderFee.Final(Id, line, at));
         }
 
-        FeesFinal = lines.Count == 0 ? null : lines.Sum(l => l.SignedAmount);
+        FeesFinal = realized || lines.Count > 0 ? lines.Sum(l => l.SignedAmount) : null;
         return removed;
+    }
+
+    /// <summary>
+    /// "Estorno no repasse" (MKT-00m1 CA 16, revisão B1): uma pendência pelo total estornado do pedido em todos os repasses. Aberta, o valor e o texto acompanham o
+    /// total; já vista (ou resolvida) com o mesmo total ou mais, nada reabre; só um estorno novo, que aumenta o total, abre outra.
+    /// </summary>
+    public void NotePayoutReversals(decimal total, string detail, DateTimeOffset at)
+    {
+        if (total <= 0)
+        {
+            return;
+        }
+
+        var kind = ChannelOrderPendingKinds.PayoutRefund;
+        if (Pendings.FirstOrDefault(p => p.Kind == kind && p.ResolvedAt is null) is { } open)
+        {
+            open.Restate(detail, total);
+            return;
+        }
+
+        var handled = Pendings.Where(p => p.Kind == kind).Select(p => p.Amount ?? 0m).DefaultIfEmpty(0m).Max();
+        if (total > handled)
+        {
+            OpenPending(kind, detail, total, at);
+        }
     }
 
     public bool IsPaid => Status is not (ChannelOrderStatus.PendingPayment or ChannelOrderStatus.Cancelled);
@@ -968,6 +994,13 @@ public sealed class ChannelOrderPending : Entity, IAuditable
             Amount = amount,
             OpenedAt = at,
         };
+    }
+
+    /// <summary>A pendência aberta passa a dizer o valor atual (ex.: o total estornado no repasse cresceu antes de alguém ver).</summary>
+    public void Restate(string? detail, decimal? amount)
+    {
+        Detail = ListingText.Clean(detail, DetailMax);
+        Amount = amount;
     }
 
     public void Resolve(DateTimeOffset at, Guid? by = null)
