@@ -24,6 +24,12 @@ public static partial class ChannelCallbackRouter
     /// <summary>A rota de tela que conclui a volta com a sessão (revisão §7). Nunca uma rota da API.</summary>
     public const string ReturnPath = "/app/canais/contas/retorno";
 
+    /// <summary>
+    /// A rota de tela da plataforma que conclui a autorização do dono do aplicativo ("Criar usuário de teste", MKT-000b1). O host é o da plataforma, da
+    /// configuração; nunca da requisição.
+    /// </summary>
+    public const string OwnerReturnPath = "/plataforma/canais-de-venda";
+
     /// <summary>Política de limite de taxa própria do roteador, por IP real.</summary>
     public const string RateLimitPolicy = "marketplaces-callback-router";
 
@@ -77,6 +83,14 @@ public static partial class ChannelCallbackRouter
     public static string ErrorUrl(string host, string channel, string neutralError) =>
         "https://" + host + ReturnPath + "?channel=" + Uri.EscapeDataString(channel) + "&error=" + Uri.EscapeDataString(neutralError);
 
+    /// <summary>Volta da autorização do dono do aplicativo (MKT-000b1): a tela "Canais de venda" da plataforma, com o canal e o <c>code</c> e o <c>state</c> como vieram.</summary>
+    public static string OwnerReturnUrl(string platformHost, string channel, string code, string state) =>
+        "https://" + platformHost + OwnerReturnPath + "?channel=" + Uri.EscapeDataString(channel) + "&code=" + Uri.EscapeDataString(code) + "&state=" + Uri.EscapeDataString(state);
+
+    /// <summary>Volta com erro do canal na autorização do dono: só o canal e o código neutro.</summary>
+    public static string OwnerErrorUrl(string platformHost, string channel, string neutralError) =>
+        "https://" + platformHost + OwnerReturnPath + "?channel=" + Uri.EscapeDataString(channel) + "&error=" + Uri.EscapeDataString(neutralError);
+
     private static string? Normalize(string? host) => string.IsNullOrWhiteSpace(host) ? null : host.Trim().TrimEnd('.').ToLowerInvariant();
 
     public static IEndpointRouteBuilder MapChannelCallbackRouter(this IEndpointRouteBuilder app)
@@ -91,6 +105,7 @@ public static partial class ChannelCallbackRouter
         string channel,
         HttpContext http,
         OAuthStateCodec codec,
+        MarketplaceOwnerStateCodec ownerCodec,
         ITenantDirectory tenants,
         IMarketplaceDirectory directory,
         IOptions<MarketplacePlatformOptions> marketplaces,
@@ -124,14 +139,26 @@ public static partial class ChannelCallbackRouter
             return Refuse(logger, "forma");
         }
 
-        if (codec.Read(state) is not { } payload || !string.Equals(payload.Channel, channel, StringComparison.Ordinal))
-        {
-            return Refuse(logger, "state");
-        }
-
         if (error is null && code is not { Length: > 0 and <= ChannelAuthorizationService.CodeMaxLength })
         {
             return Refuse(logger, "sem código");
+        }
+
+        if (codec.Read(state) is not { } payload)
+        {
+            // "Criar usuário de teste" (MKT-000b1): o state da plataforma, de propósito próprio, volta para a tela da plataforma, no host da configuração.
+            if (ownerCodec.ReadState(state) is { } owner && string.Equals(owner.Channel, channel, StringComparison.Ordinal)
+                && Normalize(platform.Value.Host) is { Length: > 0 } platformHost && !string.Equals(platformHost, Normalize(options.RouterHost), StringComparison.Ordinal))
+            {
+                return Results.Redirect(error is not null ? OwnerErrorUrl(platformHost, channel, NeutralError(error)) : OwnerReturnUrl(platformHost, channel, code!, state!));
+            }
+
+            return Refuse(logger, "state");
+        }
+
+        if (!string.Equals(payload.Channel, channel, StringComparison.Ordinal))
+        {
+            return Refuse(logger, "state");
         }
 
         var tenant = await tenants.FindAsync(payload.TenantId, http.RequestAborted);

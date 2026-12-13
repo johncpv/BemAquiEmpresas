@@ -31,6 +31,9 @@ internal static class MarketplaceCatalogSetup
         services.TryAddSingleton<MarketplaceNoticeSourcePolicy>();
         services.TryAddSingleton<NoticeSourceSyncGuard>();
         services.TryAddScoped<NoticeSourceAdminService>();
+        // MKT-000b1: "Criar usuário de teste" (state e cookie de início da autorização do dono do aplicativo; a lista e a auditoria no catálogo).
+        services.TryAddSingleton<MarketplaceOwnerStateCodec>();
+        services.TryAddScoped<MarketplaceTestUserService>();
         services.TryAddScoped<INoticeSourceFetcher, HttpNoticeSourceFetcher>();
         services.AddHttpClient(HttpNoticeSourceFetcher.HttpClientName, c =>
             {

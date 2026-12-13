@@ -29,6 +29,12 @@ public enum ConnectorCapabilities
     /// parâmetro <see cref="ConnectorSettingKeys.StockOriginId"/> e o conector escolhe o caminho da escrita.
     /// </summary>
     StockByOrigin = 1024,
+
+    /// <summary>
+    /// O canal cria usuários de teste por API para o dono do aplicativo (MKT-000b1): a plataforma pede com o acesso do dono, obtido na hora e descartado. O
+    /// limite de usuários por conta é <see cref="ConnectorLimits.TestUserLimit"/>.
+    /// </summary>
+    TestUsers = 2048,
 }
 
 /// <summary>
@@ -57,6 +63,9 @@ public sealed record ConnectorLimits(
 
     /// <summary>Avisos perdidos por página da consulta (MKT-01b CA 9): o conector usa na chamada; o núcleo só repassa.</summary>
     public int MissedNoticePageSize { get; init; } = 10;
+
+    /// <summary>Usuários de teste por conta do dono do aplicativo (MKT-000b1), com <see cref="ConnectorCapabilities.TestUsers"/>. Zero: o canal não cria.</summary>
+    public int TestUserLimit { get; init; }
 
     /// <summary>De quanto em quanto tempo a conferência dos avisos perdidos roda para cada conta (MKT-01b CA 9).</summary>
     public TimeSpan MissedNoticeInterval { get; init; } = TimeSpan.FromMinutes(30);
@@ -119,6 +128,13 @@ public sealed record ChannelTokens(Secret AccessToken, Secret? RefreshToken, Tim
 {
     /// <summary>Nunca os tokens na representação.</summary>
     public override string ToString() => "ChannelTokens { seller = " + SellerId + " }";
+}
+
+/// <summary>O usuário de teste criado pelo canal (MKT-000b1): id e apelido no canal e a senha, como <see cref="Secret"/>. Entrada não confiável.</summary>
+public sealed record ChannelTestUser(string UserId, string Nickname, Secret Password)
+{
+    /// <summary>Nunca a senha na representação.</summary>
+    public override string ToString() => "ChannelTestUser { user = " + UserId + " }";
 }
 
 /// <summary>Dados do vendedor como o conector devolve; o núcleo trata tudo como entrada não confiável (<see cref="ConnectorGuard"/>).</summary>
@@ -575,6 +591,16 @@ public interface IMarketplaceConnector
     /// </summary>
     Task<ConnectorResult<ChannelTokens>> RequestAppAccessAsync(ChannelApp app, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<ChannelTokens>.Fail(ConnectorError.Rejected("app_access_not_supported", "Este canal não dá acesso ao dono do aplicativo.")));
+
+    // -- usuário de teste (MKT-000b1)
+
+    /// <summary>
+    /// Cria um usuário de teste na conta do <b>dono do aplicativo</b> (MKT-000b1), para canais com <see cref="ConnectorCapabilities.TestUsers"/>. A chamada leva o
+    /// autenticador com o acesso do dono, obtido na hora; o canal devolve o id, o apelido e a senha, uma única vez. A senha volta como <see cref="Secret"/> e
+    /// nunca vai a log nem a mensagem de erro. Canal sem a capacidade devolve a recusa abaixo.
+    /// </summary>
+    Task<ConnectorResult<ChannelTestUser>> CreateTestUserAsync(ChannelCall call, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<ChannelTestUser>.Fail(ConnectorError.Rejected("test_users_not_supported", "Este canal não cria usuário de teste pelo BemAqui.")));
 
     // -- avisos (MKT-00c2)
 

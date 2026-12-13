@@ -43,7 +43,44 @@ internal sealed class TestConnector(string channel, string requiredModule, strin
 
     public ConnectorCapabilities Capabilities =>
         (pkce ? ConnectorCapabilities.Variations | ConnectorCapabilities.Pkce : ConnectorCapabilities.Variations) | (RevokesByToken ? ConnectorCapabilities.RevokesByToken : ConnectorCapabilities.None)
-        | ConnectorCapabilities.RefreshRotates;
+        | ConnectorCapabilities.RefreshRotates | (CreatesTestUsers ? ConnectorCapabilities.TestUsers : ConnectorCapabilities.None);
+
+    // ---- MKT-000b1: usuário de teste na conta do dono do aplicativo.
+
+    /// <summary>Declara <see cref="ConnectorCapabilities.TestUsers"/> (por padrão não: o teste liga).</summary>
+    public bool CreatesTestUsers { get; set; }
+
+    /// <summary>Resposta da criação: <c>ok</c>, <c>refused</c> (regra do canal), <c>unauthorized</c> (acesso do dono recusado) ou <c>netfail</c>.</summary>
+    public string TestUserMode { get; set; } = "ok";
+
+    /// <summary>Cabeçalho de autorização visto em cada criação (o teste confere que é o acesso do dono, recém-obtido).</summary>
+    public ConcurrentQueue<string?> TestUserAuthorizations { get; } = new();
+
+    /// <summary>Senha devolvida pelo canal de teste: o canário que nunca pode aparecer em log, auditoria nem lista.</summary>
+    public const string PasswordCanary = "SENHA-CANARIO-";
+
+    private int _testUsers;
+
+    public async Task<ConnectorResult<ChannelTestUser>> CreateTestUserAsync(ChannelCall call, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.canal-teste.example/users/test_user");
+        await call.Authenticator.ApplyAsync(request, cancellationToken);
+        TestUserAuthorizations.Enqueue(request.Headers.Authorization?.ToString());
+        switch (TestUserMode)
+        {
+            case "refused":
+                return ConnectorResult<ChannelTestUser>.Fail(ConnectorError.Rejected("test_user_limit_reached", "A conta já tem o máximo de usuários de teste."));
+            case "unauthorized":
+                return ConnectorResult<ChannelTestUser>.Fail(ConnectorError.Unauthorized());
+            case "netfail":
+                throw new HttpRequestException("rede caiu na criação do usuário de teste");
+        }
+
+        var n = Interlocked.Increment(ref _testUsers);
+        var id = (900_000 + n).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return ConnectorResult<ChannelTestUser>.Ok(new ChannelTestUser(id, "TESTE" + id, new Secret(PasswordCanary + id)));
+    }
 
     // ---- MKT-00b2: renovação de uso único (como a do levantamento da MKT-000): cada renovação devolve um token de renovação novo e o usado deixa de valer.
 
@@ -140,7 +177,7 @@ internal sealed class TestConnector(string channel, string requiredModule, strin
         MissedNoticeWindow: TimeSpan.FromDays(2),
         BatchSize: 50,
         Source: "teste: valores montados, sem canal real")
-    { MaxAccessLifetime = TimeSpan.FromHours(12), MaxRefreshLifetime = TimeSpan.FromDays(200), NoticeSourcesUrl = OfficialSourcesUrl };
+    { MaxAccessLifetime = TimeSpan.FromHours(12), MaxRefreshLifetime = TimeSpan.FromDays(200), NoticeSourcesUrl = OfficialSourcesUrl, TestUserLimit = 3 };
 
     /// <summary>Página "oficial" de origens do canal de teste (MKT-00c3): o "Sincronizar" nunca a lê de verdade; o teste troca o leitor.</summary>
     public static readonly Uri OfficialSourcesUrl = new("https://canal-teste.example/origens-dos-avisos");

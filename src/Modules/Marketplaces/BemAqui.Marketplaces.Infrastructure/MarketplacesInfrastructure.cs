@@ -34,6 +34,7 @@ public static class MarketplacesInfrastructure
         services.TryAddScoped<BemAqui.Marketplaces.Application.Authorization.ChannelAuthorizationService>();
         services.TryAddScoped<BemAqui.BuildingBlocks.Integration.IMarketplaceTenantOps, BemAqui.Marketplaces.Application.Authorization.MarketplaceTenantOps>();
         services.TryAddSingleton<BemAqui.BuildingBlocks.Integration.IMarketplaceChannelInfo, BemAqui.Marketplaces.Application.Authorization.ConnectorChannelInfo>();
+        services.TryAddScoped<BemAqui.BuildingBlocks.Integration.IMarketplaceTestUsers, BemAqui.Marketplaces.Application.Authorization.AppOwnerTestUsers>();
         services.AddAuditableEntity<ChannelAccount>("marketplaces");
 
         // Fila de chamadas ao canal (MKT-00d1): a configuração, o orçamento, o enfileirador, o executor e as varreduras. Sem conector registrado e sem a porta de

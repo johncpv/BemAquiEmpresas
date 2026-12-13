@@ -200,6 +200,37 @@ public class ChannelCallbackRouterTests(TenancyFixture tenancy) : IClassFixture<
     }
 
     [Fact]
+    public async Task Volta_da_autorizacao_do_dono_do_aplicativo_vai_para_a_tela_da_plataforma()
+    {
+        // MKT-000b1: o state da plataforma ("Criar usuário de teste") volta para Canais de venda no host da plataforma, da configuração; sem abrir banco de tenant.
+        await ReadyAsync();
+        var owner = _h.Factory.Services.GetRequiredService<BemAqui.Platform.Application.Marketplaces.MarketplaceOwnerStateCodec>();
+        var expires = DateTimeOffset.UtcNow.AddMinutes(10);
+        var state = owner.CreateState(Guid.CreateVersion7(), MarketplacesHarness.TestChannel, BemAqui.Platform.Application.Marketplaces.MarketplaceOwnerStateCodec.NewNonce(), expires);
+        var scopes = Counters.Scopes;
+
+        var response = await Router().GetAsync(Callback("code=" + Q("ok:dono") + "&state=" + Q(state)));
+        response.StatusCode.Should().Be(HttpStatusCode.Found);
+        var location = response.Headers.Location!;
+        location.Scheme.Should().Be("https");
+        location.Host.Should().Be("plataforma.bemaquiapp.com.br");
+        location.AbsolutePath.Should().Be(ChannelCallbackRouter.OwnerReturnPath);
+        var query = QueryHelpers.ParseQuery(location.Query);
+        query["code"].ToString().Should().Be("ok:dono");
+        query["state"].ToString().Should().Be(state);
+        Counters.Scopes.Should().Be(scopes, "a volta do dono não abre banco de tenant");
+
+        // Erro do canal: só o código neutro. State do dono de outro canal ou vencido: a página de erro.
+        var denied = await Router().GetAsync(Callback("error=access_denied&error_description=" + Q("<b>x</b>") + "&state=" + Q(state)));
+        denied.Headers.Location!.Query.Should().Contain("error=access_denied").And.NotContain("error_description");
+        var other = owner.CreateState(Guid.CreateVersion7(), MarketplacesHarness.NoPkceChannel, BemAqui.Platform.Application.Marketplaces.MarketplaceOwnerStateCodec.NewNonce(), expires);
+        await ExpectErrorPageAsync(await Router().GetAsync(Callback("code=ok%3AS1&state=" + Q(other))));
+        var expired = owner.CreateState(Guid.CreateVersion7(), MarketplacesHarness.TestChannel, BemAqui.Platform.Application.Marketplaces.MarketplaceOwnerStateCodec.NewNonce(),
+            DateTimeOffset.UtcNow.AddSeconds(-1));
+        await ExpectErrorPageAsync(await Router().GetAsync(Callback("code=ok%3AS1&state=" + Q(expired))));
+    }
+
+    [Fact]
     public async Task Destino_so_do_catalogo_e_sob_o_dominio_da_plataforma()
     {
         await ReadyAsync();

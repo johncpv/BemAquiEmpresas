@@ -710,6 +710,73 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                     b.ToTable("marketplace_seller_index", "catalog");
                 });
 
+            modelBuilder.Entity("BemAqui.Platform.Domain.MarketplaceTestUser", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("channel");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByAdminId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_admin_id");
+
+                    b.Property<string>("ExternalUserId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("external_user_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Nickname")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("nickname");
+
+                    b.Property<DateTimeOffset?>("RemovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("removed_at");
+
+                    b.Property<Guid?>("RemovedByAdminId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("removed_by_admin_id");
+
+                    b.Property<string>("StartHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("start_hash");
+
+                    b.HasKey("Id")
+                        .HasName("pk_marketplace_test_users");
+
+                    b.HasIndex("StartHash")
+                        .IsUnique()
+                        .HasDatabaseName("ux_marketplace_test_users_start");
+
+                    b.HasIndex("Channel", "ExternalUserId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_marketplace_test_users_channel_user");
+
+                    b.ToTable("marketplace_test_users", "catalog");
+                });
+
             modelBuilder.Entity("BemAqui.Platform.Domain.PartnerApp", b =>
                 {
                     b.Property<Guid>("Id")
