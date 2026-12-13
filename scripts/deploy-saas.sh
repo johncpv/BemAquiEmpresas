@@ -9,7 +9,7 @@
 # (0600), conferidos com pg_restore -l; (4) compose e deploy.sh do commit instalados, com cópia .bak-<carimbo>, e conferidos com o
 # .env e os secrets daqui; (5) IMAGE_TAG novo no .env e migrator (o TenantMigrator em todos os tenants); falhou, volta a tag e o compose;
 # (6) up --wait de fiscal-pdf-reader, api e web; sem saúde, volta e sobe a anterior; (7) fumaça de fora no host do ERP do tenant bemaqui
-# e, se informado, no da plataforma.
+# e, se informado, no da plataforma; (8) só com a fumaça ok, limpeza das imagens antigas na VPS (scripts/vps-limpar-imagens.sh).
 #
 # Uso (Git Bash ou Linux, com Docker local):
 #   BQE_SSH_KEY=~/.ssh/<chave da VPS> BQE_SAAS_APP_HOST=<host do ERP> sh scripts/deploy-saas.sh
@@ -23,6 +23,7 @@
 #   BQE_LOG_DIR         onde ficam os logs do build (padrão: diretório temporário)
 #   BQE_IMAGES          ci (padrão): imagens montadas no GitHub pelo workflow images.yml (scripts/images-from-ci.sh, precisa do gh
 #                       logado e não do Docker local); local: build nesta máquina, como antes
+#   BQE_KEEP_IMAGES     quantas versões de cada imagem própria (api, web, backup) ficam na VPS após a fumaça ok (padrão 10; passo 8)
 #   BQE_YES=1           não pergunta antes de publicar
 # Voltar o BANCO é manual, pelo dump do passo 3 (restauracao.md), só com o PO.
 set -eu
@@ -142,4 +143,9 @@ if [ -n "$APP_HOST" ]; then
 else
   echo "AVISO: BQE_SAAS_APP_HOST vazio; fumaça de fora pulada (o tenant bemaqui ainda não existe?). Confira /health/ready à mão." >&2
 fi
+
+# 8. Limpeza de imagens antigas na VPS (só com a fumaça ok; falha vira aviso). Mantém as BQE_KEEP_IMAGES (padrão 10) mais recentes de
+# bemaqui-empresas-api/-web/-backup, nunca apaga imagem de contêiner e roda só "docker image prune -f"; volumes e outros projetos intactos.
+$SSH sh -s -- "$R" "${BQE_KEEP_IMAGES:-10}" < "$ROOT/scripts/vps-limpar-imagens.sh" \
+  || echo "AVISO: limpeza de imagens antigas falhou (o deploy está ok)" >&2
 echo "deploy SaaS $SHA ok. Próximo: o mesmo SHA na Konebras (scripts/deploy-homolog.sh)."
