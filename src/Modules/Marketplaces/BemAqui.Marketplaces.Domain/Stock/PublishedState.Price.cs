@@ -177,12 +177,12 @@ public sealed partial class PublishedState
     public string? PriceRejectedHash { get; private set; }
 
     /// <summary>
-    /// A memória do disjuntor (MKT-00h2): o maior preço publicado na janela de 24 h (<see cref="PriceBreaker.PeakWindow"/>) e quando. Só isso, nenhum histórico de
-    /// valores. Nulo = sem memória (nunca publicado, linha anterior à MKT-00h2 ou zerada pela aprovação).
+    /// A memória do disjuntor (MKT-00h2): o maior preço publicado antes das quedas recentes e a hora da <b>última queda</b> (revisão A1): vale por 24 h
+    /// (<see cref="PriceBreaker.PeakWindow"/>) depois da última queda, não depois de o maior ter saído. Só isso, nenhum histórico de valores.
     /// </summary>
     public decimal? PricePeak { get; private set; }
 
-    /// <summary>Quando o maior publicado saiu; com <see cref="PricePeak"/> nulo, quando a aprovação zerou a memória.</summary>
+    /// <summary>A hora da última queda publicada (ou da última alta, quando ela virou o maior).</summary>
     public DateTimeOffset? PricePeakAt { get; private set; }
 
     public bool IsPriceApproved => PriceApprovedAt is not null;
@@ -258,10 +258,13 @@ public sealed partial class PublishedState
         ClearPriceHold();
     }
 
-    /// <summary>O canal aceitou o valor (ou já mostrava o alvo): "Em dia".</summary>
-    public void PricePublishedAs(decimal value, DateTimeOffset at)
+    /// <summary>
+    /// O canal aceitou o valor (ou já mostrava o alvo): "Em dia". <paramref name="approvedDrop"/> (revisão M1): o valor era uma queda contra a base e uma aprovação
+    /// o cobria; só aí a memória do disjuntor recomeça no valor publicado (quem aprovou assumiu a queda).
+    /// </summary>
+    public void PricePublishedAs(decimal value, DateTimeOffset at, bool approvedDrop = false)
     {
-        RememberPeak(value, at);
+        RememberPeak(value, at, approvedDrop);
         PricePublished = value;
         PricePublishedAt = at;
         PriceStatus = PublishedPriceStatus.InSync;
@@ -297,10 +300,6 @@ public sealed partial class PublishedState
         PriceApprovedAt = at;
         PriceApprovedTarget = target;
         PriceMessage = null;
-
-        // MKT-00h2: quem aprova assume a queda; a memória do disjuntor zera para este vínculo (a hora marca a aprovação) e recomeça no próximo publicado.
-        PricePeak = null;
-        PricePeakAt = at;
     }
 
     /// <summary>A aprovação cobre este alvo? Abaixo do aprovado (ou sem alvo aprovado), não: retém de novo.</summary>
@@ -353,31 +352,46 @@ public sealed partial class PublishedState
     }
 
     /// <summary>
-    /// Atualiza a memória do disjuntor com o valor publicado agora (MKT-00h2): vale o maior entre o novo e a memória ainda válida. Memória vencida não some de uma
-    /// vez: o publicado anterior, se saiu há menos de 24 h, ainda conta (é o mais alto que se sabe da janela); vale também para a linha anterior à MKT-00h2, ainda
-    /// sem memória. Memória zerada pela aprovação (valor nulo com a hora da aprovação) recomeça no valor novo.
+    /// Atualiza a memória do disjuntor com o valor publicado agora (MKT-00h2, revisão A1). Em toda queda (abaixo do publicado ou do maior ainda válido), a memória
+    /// guarda o maior entre os dois e a hora <b>desta</b> queda: o publicado substituído nunca sai da memória, e ela vence 24 h depois da última queda. Assim um
+    /// preço estável há dias (ou de linha anterior à MKT-00h2) ainda conta quando cai duas vezes seguidas. Alta (ou igual) vira o novo maior. Queda coberta por
+    /// aprovação (<paramref name="approvedDrop"/>, revisão M1) recomeça a memória no valor publicado.
     /// </summary>
-    private void RememberPeak(decimal value, DateTimeOffset at)
+    private void RememberPeak(decimal value, DateTimeOffset at, bool approvedDrop)
     {
-        if (PricePeakAsOf(at) is { } peak)
+        if (approvedDrop)
         {
-            if (value >= peak)
-            {
-                PricePeak = value;
-                PricePeakAt = at;
-            }
-
+            PricePeak = value;
+            PricePeakAt = at;
             return;
         }
 
-        var reset = PricePeak is null && PricePeakAt is not null;
-        PricePeak = value;
-        PricePeakAt = at;
-        if (!reset && PricePublished is { } previous && previous > value && PricePublishedAt is { } previousAt && at - previousAt < PriceBreaker.PeakWindow)
+        if (PricePublished == value)
         {
-            PricePeak = previous;
-            PricePeakAt = previousAt;
+            // Nada mudou no canal: a memória não se renova (senão uma releitura igual a cada hora a prenderia para sempre).
+            return;
         }
+
+        var top = PricePeakAsOf(at);
+        if (PricePublished is { } previous && (top is null || previous > top))
+        {
+            top = previous;
+        }
+
+        if (top is not { } t || value >= t)
+        {
+            // Alta acima do maior (ou sem memória): o valor novo é o maior.
+            PricePeak = value;
+            PricePeakAt = at;
+        }
+        else if (PricePublished is not { } published || value < published)
+        {
+            // Queda: guarda o maior e renova a hora (vence 24 h depois desta queda).
+            PricePeak = t;
+            PricePeakAt = at;
+        }
+
+        // Alta que fica abaixo do maior ainda válido: a memória segue como estava (a hora é a da última queda).
     }
 
     private void ClearPriceHold()

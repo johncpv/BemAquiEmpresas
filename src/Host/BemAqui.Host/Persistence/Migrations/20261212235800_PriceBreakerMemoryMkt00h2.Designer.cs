@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BemAqui.Host.Persistence.Migrations
 {
     [DbContext(typeof(TenantDbContext))]
-    [Migration("20261212221937_PriceBreakerMemoryMkt00h2")]
+    [Migration("20261212235800_PriceBreakerMemoryMkt00h2")]
     partial class PriceBreakerMemoryMkt00h2
     {
         /// <inheritdoc />
@@ -22219,6 +22219,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<int>("PriceDropsInWindow")
                         .HasColumnType("integer")
                         .HasColumnName("price_drops_in_window");
+
+                    b.Property<int>("PriceDropsPrevWindow")
+                        .HasColumnType("integer")
+                        .HasColumnName("price_drops_prev_window");
 
                     b.Property<DateTimeOffset?>("QueuedUntil")
                         .HasColumnType("timestamp with time zone")

@@ -22217,6 +22217,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("price_drops_in_window");
 
+                    b.Property<int>("PriceDropsPrevWindow")
+                        .HasColumnType("integer")
+                        .HasColumnName("price_drops_prev_window");
+
                     b.Property<DateTimeOffset?>("QueuedUntil")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("queued_until");

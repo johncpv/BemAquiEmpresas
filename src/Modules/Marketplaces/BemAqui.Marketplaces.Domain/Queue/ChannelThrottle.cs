@@ -29,6 +29,9 @@ public sealed class ChannelThrottle : Entity
 
     public int PriceDropsInWindow { get; private set; }
 
+    /// <summary>Quedas reservadas na janela anterior (revisão B1): pesam na contagem deslizante pelo que falta dela dentro da janela móvel.</summary>
+    public int PriceDropsPrevWindow { get; private set; }
+
     public static ChannelThrottle Create(Guid accountId, DateTimeOffset window) => new() { AccountId = accountId, WindowStart = window };
 }
 

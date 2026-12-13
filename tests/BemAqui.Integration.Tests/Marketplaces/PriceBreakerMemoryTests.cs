@@ -42,6 +42,29 @@ public class PriceBreakerMemoryTests(TenancyFixture tenancy) : IClassFixture<Ten
         _h.Stock.WithDbAsync(A, db => db.Database.ExecuteSqlAsync($"UPDATE marketplaces.listings SET channel_price = {price} WHERE id = {listing}"));
 
     [Fact]
+    public async Task Preco_estavel_ha_mais_de_24_h_ainda_conta_nas_duas_quedas_seguintes()
+    {
+        var product = await ProductAsync();
+        var list = await _h.PriceListAsync(A, new Dictionary<Guid, decimal> { [product] = 100m });
+        var (account, script) = await _h.AccountAsync(A, list, dropLimit: 20);
+        var (listing, link, external) = await _h.LinkAsync(A, account, script, product, channelPrice: 100m);
+        await _h.SweepAsync(A, account);
+        // Publicado há 3 dias (a memória já venceu), sem mexer no relógio da fila.
+        await _h.Stock.WithDbAsync(A, db => db.Database.ExecuteSqlAsync(
+            $"UPDATE marketplaces.published_states SET price_published_at = price_published_at - interval '3 days', price_peak_at = price_peak_at - interval '3 days' WHERE link_id = {link}"));
+
+        await PriceEventAsync(list, product, 85m);
+        await _h.Stock.RunAsync(A, account);
+        await ChannelShowsAsync(listing, 85m);
+        _h.Stock.Clock.Advance(TimeSpan.FromMinutes(5));
+
+        await PriceEventAsync(list, product, 72m);
+        await _h.Stock.RunAsync(A, account);
+        script.PriceWrites.Should().Equal(new[] { (external, 85m) }, "revisão A1: o 100 publicado há 3 dias não sai da memória ao ser substituído");
+        (await _h.Stock.StateAsync(A, link))!.PriceStatus.Should().Be(PublishedPriceStatus.Held);
+    }
+
+    [Fact]
     public async Task Quedas_fatiadas_somam_nas_24_h_e_a_aprovacao_zera_a_memoria()
     {
         var product = await ProductAsync();

@@ -84,31 +84,35 @@ public class PublishedPriceRulesTests
     }
 
     [Fact]
-    public void Memoria_guarda_o_maior_publicado_das_24_h_e_a_aprovacao_zera()
+    public void Memoria_vence_24_h_depois_da_ultima_queda_e_so_a_queda_aprovada_recomeca()
     {
         var t0 = new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
         var state = PublishedState.For(Guid.NewGuid());
         state.PricePublishedAs(100m, t0);
-        state.PricePublishedAs(85m, t0.AddHours(1));
-        state.PriceReference(85m, t0.AddHours(2)).Should().Be(100m, "a queda seguinte é medida contra o maior publicado da janela");
-        state.PriceReference(null, t0.AddHours(25)).Should().Be(85m, "passadas 24 h do maior, vale o publicado");
 
-        state.PricePublishedAs(72m, t0.AddHours(24.5));
-        state.PricePeak.Should().Be(85m, "a memória venceu, mas o publicado anterior saiu há menos de 24 h e ainda conta");
-        state.PricePeakAt.Should().Be(t0.AddHours(1));
+        // Revisão A1: preço estável há dias; a primeira queda guarda o publicado substituído, e a segunda é medida contra ele.
+        state.PricePublishedAs(81m, t0.AddDays(3));
+        state.PriceReference(81m, t0.AddDays(3).AddMinutes(5)).Should().Be(100m, "o 100 substituído não sai da memória");
+        state.PricePublishedAs(70m, t0.AddDays(3).AddHours(20));
+        state.PriceReference(70m, t0.AddDays(4).AddHours(19)).Should().Be(100m, "a memória vence 24 h depois da última queda, não do maior");
+        state.PriceReference(70m, t0.AddDays(4).AddHours(21)).Should().Be(70m);
 
-        state.PricePublishedAs(90m, t0.AddHours(25));
-        (state.PricePeak, state.PricePeakAt).Should().Be((90m, t0.AddHours(25)), "alta vira o novo maior");
+        state.PricePublishedAs(80m, t0.AddDays(3).AddHours(21));
+        (state.PricePeak, state.PricePeakAt).Should().Be((100m, t0.AddDays(3).AddHours(20)), "alta abaixo do maior não renova a hora");
+        state.PricePublishedAs(80m, t0.AddDays(3).AddHours(22));
+        state.PricePeakAt.Should().Be(t0.AddDays(3).AddHours(20), "publicar o mesmo valor não renova a memória");
 
-        state.PriceApprove(Guid.NewGuid(), t0.AddHours(26), 60m);
-        state.PricePeakAsOf(t0.AddHours(26)).Should().BeNull();
-        state.PricePublishedAs(60m, t0.AddHours(27));
-        state.PricePeak.Should().Be(60m, "zerada pela aprovação, a memória recomeça no publicado novo, sem o anterior");
+        // Revisão M1: aprovar não mexe na memória; só a queda publicada com a aprovação a recomeça.
+        state.PriceApprove(Guid.NewGuid(), t0.AddDays(3).AddHours(23), 60m);
+        state.PriceReference(null, t0.AddDays(3).AddHours(23)).Should().Be(100m);
+        state.PricePublishedAs(60m, t0.AddDays(4), approvedDrop: true);
+        state.PriceReference(60m, t0.AddDays(4).AddMinutes(1)).Should().Be(60m);
 
         var account = ChannelAccount.Connect("stk", "S1", "Loja", null, t0).Value;
         PublishPriceExecutor.ShouldHold(state, account, PriceCauses.Event, 100m, 72m).Should().BeTrue();
-        PublishPriceExecutor.CountsForEventBatch(state, PriceCauses.Event, 100m, 95m).Should().BeTrue();
-        PublishPriceExecutor.CountsForEventBatch(state, PriceCauses.Event, 100m, 120m).Should().BeFalse("alta não conta para o lote");
-        PublishPriceExecutor.CountsForEventBatch(state, PriceCauses.Sweep, 100m, 95m).Should().BeFalse("a conferência tem o lote dela");
+        PublishPriceExecutor.CountsForBatch(state, PriceCauses.Event, 100m, 95m).Should().BeTrue();
+        PublishPriceExecutor.CountsForBatch(state, PriceCauses.Manual, 100m, 95m).Should().BeTrue("revisão M3: o reenvio pendente que absorve avisos também conta");
+        PublishPriceExecutor.CountsForBatch(state, PriceCauses.Event, 100m, 120m).Should().BeFalse("alta não conta para o lote");
+        PublishPriceExecutor.CountsForBatch(state, PriceCauses.Repriced, 100m, 95m).Should().BeFalse("a conferência tem o lote dela");
     }
 }

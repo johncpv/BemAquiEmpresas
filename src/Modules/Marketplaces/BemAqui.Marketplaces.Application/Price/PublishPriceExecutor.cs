@@ -123,66 +123,78 @@ public sealed class PublishPriceExecutor(
         }
 
         DateTimeOffset? reserved = null;
-        if (CountsForEventBatch(state, cause, reference, target))
+        if (CountsForBatch(state, cause, reference, target))
         {
-            // MKT-00h2 CA 2: quedas por aviso de produto, na conta, numa janela curta, passam pelo lote da conta (reserva atômica); acima dele, retidas como lote.
-            reserved = await budget.TryReservePriceDropAsync(accountId, now, TimeSpan.FromMinutes(Math.Max(1, options.Value.BurstWindowMinutes)), account.PublishBatchLimit,
-                cancellationToken);
+            // MKT-00h2 CA 2 e revisão M3: toda queda sem aprovação que não veio da conferência (aviso do produto, reenvio) passa pelo lote da conta numa janela
+            // curta (reserva atômica); acima dele, retida como lote.
+            reserved = await budget.TryReservePriceDropAsync(accountId, now, BatchWindow, account.PublishBatchLimit, cancellationToken);
             if (reserved is null)
             {
                 return await HoldAsync(account, state, before, wasHeld, cause, PriceHeldKinds.Batch, reference, target, now, cancellationToken);
             }
         }
 
-        var approvedBy = state.PriceApprovedBy;
-        // MKT-01d: o conector escolhe o caminho pelos dados guardados do anúncio (só da conta da chamada) e pelos parâmetros desta conta.
-        var listing = await db.Listings.AsNoTracking().Include(l => l.Variations)
-            .FirstOrDefaultAsync(l => l.Id == line.ListingId && l.AccountId == accountId, cancellationToken);
-        var write = new ChannelWriteTarget(line.ListingExternalId, line.VariationExternalId, listing?.ConnectorData,
-            line.VariationId is { } variationRowId ? listing?.Variations.FirstOrDefault(x => x.Id == variationRowId)?.ConnectorData : null, account.ConnectorSettings);
-        var result = await context.Connector.SetPriceAsync(context.Call, write, target, cancellationToken);
-        if (result is null || !result.IsSuccess)
+        var sent = false;
+        try
         {
-            if (reserved is { } window)
+            var approvedBy = state.PriceApprovedBy;
+            // Revisões M1 e M2: só a queda (abaixo do que está no canal) coberta por aprovação recomeça a memória do disjuntor; alta ou "sem leitura" aprovadas
+            // não mexem nela.
+            decimal? shown = published is { } p0 && read is { } r0 ? Math.Max(p0, r0) : published ?? read;
+            var approvedDrop = state.PriceApprovalCovers(target) && shown is { } s0 && target < s0;
+            // MKT-01d: o conector escolhe o caminho pelos dados guardados do anúncio (só da conta da chamada) e pelos parâmetros desta conta.
+            var listing = await db.Listings.AsNoTracking().Include(l => l.Variations)
+                .FirstOrDefaultAsync(l => l.Id == line.ListingId && l.AccountId == accountId, cancellationToken);
+            var write = new ChannelWriteTarget(line.ListingExternalId, line.VariationExternalId, listing?.ConnectorData,
+                line.VariationId is { } variationRowId ? listing?.Variations.FirstOrDefault(x => x.Id == variationRowId)?.ConnectorData : null, account.ConnectorSettings);
+            var result = await context.Connector.SetPriceAsync(context.Call, write, target, cancellationToken);
+            if (result is null || !result.IsSuccess)
             {
-                // A queda não chegou ao canal: devolve o lugar no lote da janela (a nova tentativa reserva de novo).
-                await budget.ReleasePriceDropAsync(accountId, window, cancellationToken);
+                var error = ConnectorGuard.CheckError(result?.Error);
+                switch (error)
+                {
+                    case ConnectorError.RejectedError rejected:
+                        Reject(accountId, state, line, rejected.Code, rejected.SafeMessage, cause, reference, target);
+                        break;
+                    case ConnectorError.NotFoundError:
+                        Reject(accountId, state, line, "not_found", "O anúncio não existe mais no canal.", cause, reference, target);
+                        break;
+                    case ConnectorError.ConflictError:
+                        // Revisão M5: conflito do canal é passageiro (outra escrita no anúncio ao mesmo tempo): a fila tenta de novo.
+                        await store.SaveAsync(cancellationToken);
+                        return SyncExecution.Fail(ConnectorError.Transient(), CallCost(context.Connector) - write.Meter.Made);
+                    default:
+                        // Passageira, limite, acesso: a fila decide a espera e a nova tentativa; esgotada, OnDeadLetteredAsync marca "Erro".
+                        await store.SaveAsync(cancellationToken);
+                        return SyncExecution.Fail(error, CallCost(context.Connector) - write.Meter.Made);
+                }
+
+                await SaveAsync(account, state, before, wasHeld, cancellationToken);
+                return SyncExecution.Unused(CallCost(context.Connector) - write.Meter.Made);
             }
 
-            var error = ConnectorGuard.CheckError(result?.Error);
-            switch (error)
+            sent = true;
+            if (result.Value?.Price is { } echoed && !PublishedPriceMath.IsReadable(echoed))
             {
-                case ConnectorError.RejectedError rejected:
-                    Reject(accountId, state, line, rejected.Code, rejected.SafeMessage, cause, baseline, target);
-                    break;
-                case ConnectorError.NotFoundError:
-                    Reject(accountId, state, line, "not_found", "O anúncio não existe mais no canal.", cause, baseline, target);
-                    break;
-                case ConnectorError.ConflictError:
-                    // Revisão M5: conflito do canal é passageiro (outra escrita no anúncio ao mesmo tempo): a fila tenta de novo.
-                    await store.SaveAsync(cancellationToken);
-                    return SyncExecution.Fail(ConnectorError.Transient(), CallCost(context.Connector) - write.Meter.Made);
-                default:
-                    // Passageira, limite, acesso: a fila decide a espera e a nova tentativa; esgotada, OnDeadLetteredAsync marca "Erro".
-                    await store.SaveAsync(cancellationToken);
-                    return SyncExecution.Fail(error, CallCost(context.Connector) - write.Meter.Made);
+                // CA 20: o que o canal devolve não é confiável: fora da forma, descartado com registro (vale o valor enviado e aceito).
+                await health.RecordAsync(accountId, HealthKinds.PriceUnreadable, linkId.ToString("N"), HealthSeverity.Warning,
+                    "O canal devolveu um preço fora da forma para um anúncio: o valor foi descartado.", cancellationToken);
             }
 
+            state.PricePublishedAs(target, now, approvedDrop);
+            // Revisão B4: o histórico grava a mesma base que o disjuntor mediu (com o maior publicado das 24 h).
+            db.StockSendLogs.Add(StockSendLog.OfPrice(accountId, linkId, now, StockSendOutcomes.Sent, cause, reference, target, approvedBy));
             await SaveAsync(account, state, before, wasHeld, cancellationToken);
             return SyncExecution.Unused(CallCost(context.Connector) - write.Meter.Made);
         }
-
-        if (result.Value?.Price is { } echoed && !PublishedPriceMath.IsReadable(echoed))
+        finally
         {
-            // CA 20: o que o canal devolve não é confiável: fora da forma, descartado com registro (vale o valor enviado e aceito).
-            await health.RecordAsync(accountId, HealthKinds.PriceUnreadable, linkId.ToString("N"), HealthSeverity.Warning,
-                "O canal devolveu um preço fora da forma para um anúncio: o valor foi descartado.", cancellationToken);
+            if (!sent && reserved is { } window)
+            {
+                // Revisão B3: nada chegou ao canal (falha, recusa ou exceção): devolve o lugar no lote (a nova tentativa reserva de novo).
+                await budget.ReleasePriceDropAsync(accountId, window, CancellationToken.None);
+            }
         }
-
-        state.PricePublishedAs(target, now);
-        db.StockSendLogs.Add(StockSendLog.OfPrice(accountId, linkId, now, StockSendOutcomes.Sent, cause, baseline, target, approvedBy));
-        await SaveAsync(account, state, before, wasHeld, cancellationToken);
-        return SyncExecution.Unused(CallCost(context.Connector) - write.Meter.Made);
     }
 
     /// <summary>
@@ -206,14 +218,19 @@ public sealed class PublishPriceExecutor(
     }
 
     /// <summary>
-    /// Conta para o lote do caminho do evento (MKT-00h2 CA 2)? Só a queda causada por aviso de preço do produto e não coberta por aprovação: alta nunca, e o que
-    /// veio da conferência já passou pelo lote dela.
+    /// Conta para o lote do envio (MKT-00h2 CA 2, revisão M3)? Toda queda não coberta por aprovação, qualquer que seja a causa gravada no pedido (um "Reenviar
+    /// preço" pendente absorve os avisos seguintes), exceto as que vieram da conferência (<c>PriceSweep</c>, <c>Repriced</c>, <c>PriceParams</c>): essas já
+    /// passaram pelo lote dela e o consumiram. Alta nunca conta.
     /// </summary>
-    public static bool CountsForEventBatch(PublishedState state, string cause, decimal? reference, decimal target)
+    public static bool CountsForBatch(PublishedState state, string cause, decimal? reference, decimal target)
     {
         ArgumentNullException.ThrowIfNull(state);
-        return cause == PriceCauses.Event && reference is { } from && target < from && !state.PriceApprovalCovers(target);
+        return cause is not (PriceCauses.Sweep or PriceCauses.Repriced or PriceCauses.Parameters) && reference is { } from && target < from
+            && !state.PriceApprovalCovers(target);
     }
+
+    /// <summary>A janela do lote do envio (a mesma da rajada do estoque, <c>BurstWindowMinutes</c>).</summary>
+    private TimeSpan BatchWindow => TimeSpan.FromMinutes(Math.Max(1, options.Value.BurstWindowMinutes));
 
     private async Task<SyncExecution> HoldAsync(
         ChannelAccount account, PublishedState state, (PublishedPriceStatus? Status, string? Reason) before, bool wasHeld, string cause, string kind, decimal? reference,

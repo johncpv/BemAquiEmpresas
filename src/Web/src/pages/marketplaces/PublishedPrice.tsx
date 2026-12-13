@@ -18,7 +18,7 @@ import { Dica } from '@/help/Dica'
 import { useCan } from '@/pages/use-can'
 import { safeChannelUrl } from './listings'
 import { STOCK_ORIGIN } from './origin'
-import { DROP_LIMIT_MAX, heldKindLabel, heldPeakNote, heldPhrase, money, parseDropLimit, PRICE, PRICE_DICAS, priceActions, priceLook, signedPercent } from './price'
+import { DROP_LIMIT_MAX, heldKindLabel, heldPeakNote, heldPhrase, money, parseDropLimit, PRICE, PRICE_DICAS, previewPeakNote, priceActions, priceLook, signedPercent } from './price'
 import { heldItem, SEND, STOCK, SWITCH_LINES } from './stock'
 
 const input = 'w-full rounded-md border border-input bg-card px-3 py-2 text-sm disabled:opacity-70 aria-[invalid=true]:border-crit'
@@ -337,7 +337,8 @@ export function PricePreview({ accountId, priceListId, onPreview }: { accountId:
               </span>
               <span className="text-xs md:text-sm"><span className="text-muted-foreground">No canal </span><span className="tabular-nums">{l.channelPrice === null ? 'Não lido' : money(l.channelPrice)}</span></span>
               <span className="text-xs md:text-sm"><span className="text-muted-foreground">Seria publicado </span><b className="tabular-nums">{money(l.target)}</b>
-                {l.changePercent !== null && l.changePercent !== 0 ? <span className="ml-1 tabular-nums text-muted-foreground">({signedPercent(l.changePercent)})</span> : null}</span>
+                {l.changePercent !== null && l.changePercent !== 0 ? <span className="ml-1 tabular-nums text-muted-foreground">({signedPercent(l.changePercent)})</span> : null}
+                {previewPeakNote(l.peakPublished) ? <span className="block text-xs tabular-nums text-muted-foreground">{previewPeakNote(l.peakPublished)}</span> : null}</span>
               <span className="text-xs md:text-sm"><span className="text-muted-foreground">{PRICE.minimum} </span><span className="tabular-nums">{money(l.minimum)}</span></span>
             </li>
           ))}

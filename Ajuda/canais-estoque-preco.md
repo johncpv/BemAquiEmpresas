@@ -34,7 +34,7 @@ Mostra um anúncio da conta do canal, o bloco **O que o canal enxerga** (o **Est
 - **Abaixo do mínimo:** "O preço da tabela (R$ 68,00) está abaixo do mínimo (R$ 72,00). O canal continua com R$ 89,90." O sistema não chama o canal. Use **Ver tabela de preço** para corrigir a tabela ou **Ajustar o mínimo** (Precificação).
 - **Sem preço mínimo:** "Este produto não tem preço mínimo. Defina o mínimo para o sistema publicar o preço." Use **Definir o mínimo**; definido o mínimo, o envio é refeito sozinho na conferência seguinte (a cada hora).
 - **Retido:** uma queda maior que o limite da conta (padrão 20%) espera alguém aprovar em **Retidos**. De R$ 100,00 para R$ 70,00 é 30%: fica retido. Alta nunca fica retida.
-- **Quedas seguidas somam:** a queda é medida contra o **maior preço publicado nas últimas 24 horas**, não só contra o último. Baixar aos poucos não contorna o limite:
+- **Quedas seguidas somam:** a queda é medida contra o **maior preço publicado antes das quedas recentes** (a lembrança dura 24 horas depois da última queda), não só contra o último. Baixar aos poucos não contorna o limite, nem num preço parado há dias:
 
 ```
 09:00  publicado R$ 100,00
@@ -44,7 +44,7 @@ Mostra um anúncio da conta do canal, o bloco **O que o canal enxerga** (o **Est
 11:10  alguém aprova ──► sai R$ 72,00; a conta recomeça de R$ 72,00
 ```
 
-- **Muitas quedas em pouco tempo:** quando o preço de muitos produtos cai um a um (uma planilha importada, por exemplo), só sai, em cada 10 minutos, o número de quedas do **limite de lote** da conta; as outras ficam **Retidas** com o motivo "Lote acima do limite da conta". Altas não contam.
+- **Muitas quedas em pouco tempo:** quando o preço de muitos produtos cai um a um (uma planilha importada, por exemplo), só sai, numa janela móvel de 10 minutos, o número de quedas do **limite de lote** da conta (as da conferência contam junto); as outras ficam **Retidas** com o motivo "Lote acima do limite da conta". Altas não contam.
 - **Recusado pelo canal:** o canal não aceitou o preço por uma regra dele (preço automático, promoção do canal ativa, faixa da categoria). Não é erro do sistema e não conta na Saúde; o sistema só tenta de novo quando o preço ou o anúncio mudar, ou quando você clica em **Reenviar preço**.
 - O motivo da recusa aparece embaixo do chip, em português. No Mercado Livre: "O Mercado Livre controla o preço deste anúncio. Desligue a automatização de preço lá para o sistema voltar a atualizar." (preço automático), "O anúncio está numa promoção do Mercado Livre" (o preço só muda quando a promoção terminar) e "não aceita este preço para a categoria do anúncio" (faixa da categoria). O próximo passo é **Abrir o anúncio no Mercado Livre**, que abre o anúncio no canal em outra aba, para você resolver lá.
 - Na lista de anúncios, o chip do preço aparece embaixo do **Preço no canal**.

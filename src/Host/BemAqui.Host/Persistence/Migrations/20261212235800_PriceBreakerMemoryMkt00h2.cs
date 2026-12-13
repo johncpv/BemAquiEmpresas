@@ -41,6 +41,14 @@ namespace BemAqui.Host.Persistence.Migrations
                 type: "integer",
                 nullable: false,
                 defaultValue: 0);
+
+            migrationBuilder.AddColumn<int>(
+                name: "price_drops_prev_window",
+                schema: "marketplaces",
+                table: "channel_throttle",
+                type: "integer",
+                nullable: false,
+                defaultValue: 0);
         }
 
         /// <inheritdoc />
@@ -63,6 +71,11 @@ namespace BemAqui.Host.Persistence.Migrations
 
             migrationBuilder.DropColumn(
                 name: "price_drops_in_window",
+                schema: "marketplaces",
+                table: "channel_throttle");
+
+            migrationBuilder.DropColumn(
+                name: "price_drops_prev_window",
                 schema: "marketplaces",
                 table: "channel_throttle");
         }
