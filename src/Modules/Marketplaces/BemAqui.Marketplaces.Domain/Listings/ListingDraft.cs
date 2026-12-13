@@ -338,17 +338,9 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
     /// <summary>
     /// "Corrigir" (Reprovado pelo canal ou Não publicado: erro): a ficha volta a Rascunho para ser corrigida; as pendências são recalculadas em seguida.
     /// </summary>
-    public Result Reopen(DateTimeOffset at)
-    {
-        if (!IsStuck)
-        {
-            return Error.Conflict(InvalidTransitionCode, $"A ficha não pode ir de "{ListingDraftTransitions.Label(Status)}" para "{ListingDraftTransitions.Label(ListingDraftStatus.Draft)}".");
-        }
-
-        Status = ListingDraftStatus.Draft;
-        UpdatedAt = at;
-        return Result.Success();
-    }
+    public Result Reopen(DateTimeOffset at) => IsStuck
+        ? TransitionTo(ListingDraftStatus.Draft, at)
+        : Error.Conflict(InvalidTransitionCode, "Só a ficha reprovada pelo canal ou com erro ao publicar volta por Corrigir.");
 
     /// <summary>Reprovada pelo canal ou com erro ao publicar: precisa de uma saída (Corrigir, Encerrar ou Excluir), senão prende o produto no índice único.</summary>
     public bool IsStuck => Status is ListingDraftStatus.Rejected or ListingDraftStatus.Failed;

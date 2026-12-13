@@ -299,7 +299,7 @@ public class ListingDraftTests(TenancyFixture tenancy) : IClassFixture<TenancyFi
     }
 
     /// <summary>Leva a ficha pelas transições das histórias de publicar (06d), direto no domínio.</summary>
-    private Task MoveAsync(Guid id, params ListingDraftStatus[] steps) => _h.WithDbAsync(A, async db =>
+    private Task<bool> MoveAsync(Guid id, params ListingDraftStatus[] steps) => _h.WithDbAsync(A, async db =>
     {
         var draft = await db.ListingDrafts.SingleAsync(d => d.Id == id);
         foreach (var step in steps)
