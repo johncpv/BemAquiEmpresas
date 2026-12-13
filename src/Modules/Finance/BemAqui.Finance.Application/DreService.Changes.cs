@@ -99,6 +99,13 @@ public sealed partial class DreService
             ? new DreChange("BankEntry", e.Id, null, e.Date, DreBuilder.MonthOf(e.Date), "Estornado", -e.Amount, at, $"/app/financeiro/contas/{e.BankAccountId}/extrato")
             : new DreChange("BankEntry", e.Id, null, e.Date, DreBuilder.MonthOf(e.Date), "Lançado", e.Amount, e.CreatedAt, $"/app/financeiro/contas/{e.BankAccountId}/extrato")));
 
+        var channel = await db.ChannelExpenses.AsNoTracking()
+            .Where(e => e.Date >= from && e.Date <= limit && ((e.CreatedAt > since && e.ReversedAt == null) || (e.ReversedAt > since && e.CreatedAt <= since)))
+            .Select(e => new { e.Id, e.Date, e.Amount, e.CreatedAt, e.ReversedAt }).ToListAsync(ct);
+        changes.AddRange(channel.Select(e => e.ReversedAt is { } at
+            ? new DreChange("ChannelExpense", e.Id, null, e.Date, DreBuilder.MonthOf(e.Date), "Estornado", e.Amount, at, null)
+            : new DreChange("ChannelExpense", e.Id, null, e.Date, DreBuilder.MonthOf(e.Date), "Lançado", -e.Amount, e.CreatedAt, null)));
+
         var received = await db.ReceivableSettlements.AsNoTracking()
             .Where(s => s.Date >= from && s.Date <= limit && (s.Interest != 0 || s.Fine != 0 || s.Discount != 0)
                 && ((s.CreatedAt > since && s.ReversedAt == null) || (s.ReversedAt > since && s.CreatedAt <= since)))

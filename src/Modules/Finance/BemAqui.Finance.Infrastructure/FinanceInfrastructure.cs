@@ -3,6 +3,7 @@ using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.BuildingBlocks.Webhooks;
 using BemAqui.Finance.Application;
+using BemAqui.Finance.Application.Reconciliation;
 using BemAqui.Finance.Contracts;
 using BemAqui.Finance.Domain;
 using BemAqui.Parties.Contracts;
@@ -64,6 +65,9 @@ public static class FinanceInfrastructure
         // MKT-00l: o título contra o canal, um por pedido de venda (só o módulo de canais chama).
         services.TryAddScoped<IChannelReceivables, ChannelReceivableWriter>();
         services.TryAddScoped<IChannelPayoutReads, ChannelPayoutReads>(); // MKT-00m1: leituras da conferência do repasse
+        services.TryAddScoped<ChannelExpenseService>(); // MKT-00m2: despesa sem OP do canal e confirmação do repasse
+        services.TryAddScoped<IChannelExpenses>(sp => sp.GetRequiredService<ChannelExpenseService>());
+        services.TryAddScoped<IChannelSettlements, ChannelSettlements>();
         // CX-03: o fechamento de caixa no Financeiro (seção "No financeiro" da sessão e a trava da reabertura).
         services.TryAddScoped<CashSessionFinanceService>();
         services.TryAddScoped<ICashSessionFinance>(sp => sp.GetRequiredService<CashSessionFinanceService>());
@@ -266,6 +270,8 @@ public static class FinanceInfrastructure
         services.TryAddScoped<PartnerClosingDecisionService>();
         services.TryAddScoped<IPartnerPeriodLocks>(sp => sp.GetRequiredService<PartnerClosingDecisionService>());
         services.AddAuditableEntity<PartnerClosingEntry>("finance");
+        services.AddAuditableEntity<ChannelExpense>("finance"); // MKT-00m2
+        services.AddAuditableEntity<ChannelSettlement>("finance");
         services.AddAuditableEntity<PartnerAdvanceOpening>("finance");
         services.AddAuditableEntity<OpeningSetup>("finance");
         services.AddAuditableEntity<OpeningBatch>("finance");

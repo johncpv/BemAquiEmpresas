@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using BemAqui.BuildingBlocks.Paging;
 using BemAqui.BuildingBlocks.Web;
 using BemAqui.Marketplaces.Application.Payouts;
+using BemAqui.Marketplaces.Domain;
 using BemAqui.SharedKernel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -20,6 +21,35 @@ public sealed record PayoutSettingsRequest(Guid? ReceivingAccountId, decimal Tol
 /// parâmetros com <c>marketplaces.edit</c> e <c>finance.edit</c> (decidido no serviço). Ids vêm da rota e são procurados no banco do tenant (404 fora dele). Nenhuma
 /// rota aceita no corpo valor, tipo de liberação ou id de título: o casamento é sempre refeito na fonte (CA 18).
 /// </summary>
+/// <summary>A escolha de um pedido com diferença (CA 10).</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PayoutOrderDecisionRequest(string OrderExternalId, PayoutDifferenceDecision Decision);
+
+/// <summary>As escolhas da confirmação: por pedido, para as movimentações sem pedido e a justificativa (obrigatória com diferença).</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PayoutDecisionsRequest(IReadOnlyList<PayoutOrderDecisionRequest>? Orders, PayoutNoOrderDecision? NoOrder, string? Justification)
+{
+    internal PayoutDecisionsInput ToInput() => new((Orders ?? []).Select(o => new PayoutOrderDecisionInput(o.OrderExternalId, o.Decision)).ToList(), NoOrder, Justification);
+}
+
+/// <summary>"Confirmar repasse": a versão do repasse que a tela abriu e as escolhas.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PayoutConfirmRequest(uint Version, PayoutDecisionsRequest? Decisions);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PayoutRefRequest(Guid Id, uint Version);
+
+/// <summary>"Confirmar N repasses sem diferença": os repasses escolhidos, com a versão de cada um.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PayoutConfirmManyRequest(IReadOnlyList<PayoutRefRequest>? Items);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PayoutIdsRequest(IReadOnlyList<Guid>? Ids);
+
+/// <summary>"Desfazer a confirmação": a versão do repasse e o motivo.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PayoutUndoRequest(uint Version, string Reason);
+
 internal static class MarketplacesPayoutEndpoints
 {
     /// <summary>Teto do corpo do envio: o teto do arquivo da plataforma mais o envelope do multipart.</summary>
@@ -41,6 +71,24 @@ internal static class MarketplacesPayoutEndpoints
             .RequirePermission("marketplaces.view").WithName("ListChannelPayoutForecast").Produces<IReadOnlyList<PayoutForecastRow>>();
         payouts.MapGet("/{id:guid}", async (Guid id, ChannelPayoutQueries queries, CancellationToken ct) => (await queries.GetAsync(id, ct)).ToHttpResult())
             .RequirePermission("marketplaces.view").WithName("GetChannelPayout").Produces<PayoutDetailDto>();
+
+        // MKT-00m2: confirmar, confirmar vários e desfazer pedem marketplaces.approve e o 2FA no ato (adendo à ADR 0008); a prévia só lê. Valor, título e linha do
+        // extrato nunca vêm do corpo: a confirmação relê tudo na fonte.
+        payouts.MapPost("/{id:guid}/confirmation-preview", async (Guid id, PayoutDecisionsRequest? request, ChannelPayoutConfirmation confirmation, CancellationToken ct) =>
+                (await confirmation.PreviewAsync(id, request?.ToInput(), ct)).ToHttpResult())
+            .RequirePermission("marketplaces.approve").WithName("PreviewChannelPayoutConfirmation").Produces<PayoutConfirmationPreview>();
+        payouts.MapPost("/confirmation-preview", async (PayoutIdsRequest request, ChannelPayoutConfirmation confirmation, CancellationToken ct) =>
+                (await confirmation.PreviewManyAsync(request.Ids ?? [], ct)).ToHttpResult())
+            .RequirePermission("marketplaces.approve").WithName("PreviewChannelPayoutConfirmations").Produces<IReadOnlyList<PayoutConfirmationPreview>>();
+        payouts.MapPost("/{id:guid}/confirm", async (Guid id, PayoutConfirmRequest request, ChannelPayoutConfirmation confirmation, CancellationToken ct) =>
+                (await confirmation.ConfirmAsync(id, new PayoutConfirmInput(request.Version, request.Decisions?.ToInput()), ct)).ToHttpResult())
+            .RequirePermission("marketplaces.approve").RequireRecentTwoFactor().WithName("ConfirmChannelPayout").Produces<PayoutConfirmedDto>();
+        payouts.MapPost("/confirm", async (PayoutConfirmManyRequest request, ChannelPayoutConfirmation confirmation, CancellationToken ct) =>
+                (await confirmation.ConfirmManyAsync((request.Items ?? []).Select(i => new PayoutRefInput(i.Id, i.Version)).ToList(), ct)).ToHttpResult())
+            .RequirePermission("marketplaces.approve").RequireRecentTwoFactor().WithName("ConfirmChannelPayouts").Produces<PayoutConfirmManyResult>();
+        payouts.MapPost("/{id:guid}/undo", async (Guid id, PayoutUndoRequest request, ChannelPayoutConfirmation confirmation, CancellationToken ct) =>
+                (await confirmation.UndoAsync(id, new PayoutUndoInput(request.Version, request.Reason), ct)).ToHttpResult())
+            .RequirePermission("marketplaces.approve").RequireRecentTwoFactor().WithName("UndoChannelPayoutConfirmation").Produces<PayoutConfirmedDto>();
 
         var accounts = api.MapGroup("/marketplaces/accounts").WithTags("Canais de venda").RequireModule("marketplaces");
         accounts.MapPost("/{id:guid}/payouts/file", async (Guid id, IFormFile file, ChannelPayoutUploads uploads, IOptions<PayoutOptions> options, CancellationToken ct) =>

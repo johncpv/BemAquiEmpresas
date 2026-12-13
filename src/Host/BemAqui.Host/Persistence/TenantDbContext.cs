@@ -161,6 +161,12 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<PartnerClosingEntry> PartnerClosingEntries => Set<PartnerClosingEntry>();
 
+    public DbSet<ChannelExpense> ChannelExpenses => Set<ChannelExpense>();
+
+    public DbSet<ChannelSettlement> ChannelSettlements => Set<ChannelSettlement>();
+
+    public DbSet<ChannelSettlementItem> ChannelSettlementItems => Set<ChannelSettlementItem>();
+
     public DbSet<PartnerAdvanceOpening> PartnerAdvanceOpenings => Set<PartnerAdvanceOpening>();
 
     public DbSet<PartnerAccountRule> PartnerAccountRules => Set<PartnerAccountRule>();

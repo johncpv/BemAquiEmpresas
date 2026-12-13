@@ -34,3 +34,12 @@ public sealed record ChannelOrderNeedsAction(Guid ChannelOrderId, Guid? SalesOrd
 /// por <c>ImportId</c> e tratar <c>Net</c> como o valor atual do repasse, nunca somar.
 /// </summary>
 public sealed record ChannelPayoutImported(Guid ImportId, Guid AccountId, decimal Net) : IIntegrationEvent;
+
+/// <summary>
+/// Repasse do canal confirmado (MKT-00m2 CA 12): os títulos foram baixados e as tarifas lançadas como despesa, na mesma transação. Só ids e valores (o dinheiro da linha
+/// do extrato e o total das despesas). Sem consumidor por ora; o consumidor deve ser idempotente por <c>ImportId</c> (uma confirmação desfeita pode ser refeita).
+/// </summary>
+public sealed record ChannelPayoutConfirmed(Guid ImportId, Guid AccountId, decimal Cash, decimal Expenses) : IIntegrationEvent;
+
+/// <summary>A confirmação do repasse foi desfeita (MKT-00m2 CA 18): baixas e despesas estornadas no Financeiro. Só ids. Sem consumidor por ora.</summary>
+public sealed record ChannelPayoutUnconfirmed(Guid ImportId, Guid AccountId) : IIntegrationEvent;

@@ -11,7 +11,7 @@ public partial class MarketplacesDisabledSweepTests
 {
     /// <summary>
     /// MKT-00m1 CA 1: sem <c>marketplaces</c>, o job diário de repasses não enfileira <c>payouts.import</c> nem grava repasse, mesmo com a conta pronta ("Onde o dinheiro
-    /// cai" definida); nenhum título contra o canal existe. O Financeiro (títulos, conciliação, DRE) segue como hoje: as suítes dele passam sem alteração.
+    /// cai" definida); nenhum título contra o canal existe. MKT-00m2: nenhuma baixa nem despesa do canal. O Financeiro (títulos, conciliação, DRE) segue como hoje: as suítes dele passam sem alteração.
     /// </summary>
     private async Task PayoutAbsentAsync(Tenant factory, Tenant retail)
     {
@@ -35,6 +35,8 @@ public partial class MarketplacesDisabledSweepTests
                 (await db.PayoutImports.AsNoTracking().CountAsync()).Should().Be(0);
                 (await db.PayoutReleases.AsNoTracking().CountAsync()).Should().Be(0);
                 (await db.Receivables.AsNoTracking().CountAsync(r => r.Origin == DocumentOrigin.MarketplaceOrder)).Should().Be(0);
+                (await db.ChannelSettlements.AsNoTracking().CountAsync()).Should().Be(0, "MKT-00m2: nada baixado contra o canal");
+                (await db.ChannelExpenses.AsNoTracking().CountAsync()).Should().Be(0, "MKT-00m2: nenhuma despesa do canal lançada");
                 return 0;
             });
         }

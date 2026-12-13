@@ -159,6 +159,11 @@ public sealed partial class DreService(
             .GroupBy(e => new { e.AccountId, e.Date, e.CostCenterId }).Select(g => new { g.Key.AccountId, g.Key.Date, g.Key.CostCenterId, Sum = g.Sum(e => e.Amount) }).ToListAsync(ct);
         entries.AddRange(bank.Select(e => new DreLedgerEntry(e.AccountId, e.Date, e.Sum, e.CostCenterId)));
 
+        // MKT-00m2: despesas do canal (tarifas do repasse confirmado), lançamento só de resultado, pela data do repasse; estornadas não entram.
+        var channel = await db.ChannelExpenses.AsNoTracking().Where(e => e.ReversedAt == null && e.Date >= from && e.Date <= to)
+            .GroupBy(e => new { e.AccountId, e.Date, e.CostCenterId }).Select(g => new { g.Key.AccountId, g.Key.Date, g.Key.CostCenterId, Sum = g.Sum(e => e.Amount) }).ToListAsync(ct);
+        entries.AddRange(channel.Select(e => new DreLedgerEntry(e.AccountId, e.Date, -e.Sum, e.CostCenterId)));
+
         // Baixas (CA 8): juros, multa e descontos, no mês da baixa; estornadas não entram. O centro é o do título baixado (FIN-11).
         var accounts = await parameters.SettlementAccountsAsync(ct);
         var received = await db.ReceivableSettlements.AsNoTracking()
