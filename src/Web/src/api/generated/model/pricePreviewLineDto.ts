@@ -28,4 +28,6 @@ export interface PricePreviewLineDto {
   /** @nullable */
   changePercent: number | null;
   fromPromotion?: boolean;
+  /** @nullable */
+  peakPublished?: number | null;
 }

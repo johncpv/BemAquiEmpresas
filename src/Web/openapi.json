@@ -132113,6 +132113,13 @@
           "fromPromotion": {
             "type": "boolean",
             "default": false
+          },
+          "peakPublished": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
