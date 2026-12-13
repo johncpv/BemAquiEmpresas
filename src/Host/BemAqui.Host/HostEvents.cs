@@ -235,7 +235,6 @@ public static class HostEvents
             .AddHandler<BemAqui.Catalog.Contracts.ProductChanged, BemAqui.Marketplaces.Application.Listings.ListingDraftConsumers>()
             .AddHandler<BemAqui.Catalog.Contracts.PriceChanged, BemAqui.Marketplaces.Application.Listings.ListingDraftConsumers>()
             .AddHandler<BemAqui.Catalog.Contracts.PriceListRepriced, BemAqui.Marketplaces.Application.Listings.ListingDraftConsumers>()
-            .AddHandler<BemAqui.Inventory.Contracts.StockAvailabilityChanged, BemAqui.Marketplaces.Application.Listings.ListingDraftConsumers>()
             // CX-01 CA 9: abertura, sangria e suprimento do caixa viram transferência Cofre <-> Caixa do PDV no Financeiro, uma por movimento.
             .AddHandler<BemAqui.Pos.Contracts.CashMovementRecorded, BemAqui.Finance.Application.PosCashMovementConsumer>()
             // CX-03: o caixa fechado vira os títulos da sessão (cartão contra a adquirente, Pix a conciliar, dinheiro baixado na gaveta) e a quebra; a

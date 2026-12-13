@@ -103,7 +103,7 @@ public class ListingDraftTests(TenancyFixture tenancy) : IClassFixture<TenancyFi
                 .PostAsync(new StockPosting(StockMovementType.Receipt, scarceItem, location, null, 5m, 40m, StockSources.GoodsReceipt, Guid.NewGuid()))).IsSuccess.Should().BeTrue();
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
-            await ActivatorUtilities.CreateInstance<ListingDraftConsumers>(scope.ServiceProvider)
+            await ActivatorUtilities.CreateInstance<BemAqui.Marketplaces.Application.Stock.StockAvailabilityConsumer>(scope.ServiceProvider)
                 .HandleAsync(new StockAvailabilityChanged(scarceItem, location), CancellationToken.None);
         }
 
@@ -196,7 +196,7 @@ public class ListingDraftTests(TenancyFixture tenancy) : IClassFixture<TenancyFi
         var id = created.GetProperty("id").GetGuid();
         var version = (await JsonAsync(await client.GetAsync(Drafts(account) + "/" + id))).GetProperty("version").GetUInt32();
 
-        await JsonAsync(await client.PostAsJsonAsync(Drafts(account) + "/" + id + "/delete", new { version }));
+        (await client.PostAsJsonAsync(Drafts(account) + "/" + id + "/delete", new { version })).StatusCode.Should().Be(HttpStatusCode.NoContent);
         (await _h.DraftAsync(A, id)).IsDeleted.Should().BeTrue();
         (await client.GetAsync(Drafts(account) + "/" + id)).StatusCode.Should().Be(HttpStatusCode.NotFound);
 

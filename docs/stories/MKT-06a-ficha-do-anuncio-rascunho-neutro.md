@@ -100,7 +100,7 @@ Como **dono de uma loja que vende em marketplace**, quero **começar o anúncio 
 - Sem `CHECK` na situação: texto conferido no domínio (A-10).
 - **Saída da ficha presa (revisão de segurança, M3):** "Reprovado pelo canal" e "Não publicado: erro" vão para Rascunho ("Corrigir", que recalcula as pendências) ou Encerrado ("Encerrar", sem chamar o canal), e podem ser excluídas; senão o índice único prenderia o produto. Rotas `POST .../drafts/{draftId}/reopen` e `.../close`, com `marketplaces.edit`.
 - **Leitura não grava (M2):** abrir a ficha calcula as pendências em memória; quem grava são os consumidores, a conferência de hora em hora e o salvar. O recálculo só mexe na ficha quando a lista ou a situação muda (M1); a marca do recálculo e a hora do perfil ficam fora da auditoria.
-- **Kit:** o aviso de disponível de um componente recalcula as fichas dos kits que o usam.
+- **Kit e aviso de estoque:** o aviso de disponível de um componente recalcula as fichas dos kits que o usam. O recálculo pelo disponível roda dentro do consumidor único do aviso de estoque (`StockAvailabilityConsumer`), porque o Estoque só admite esse consumidor (e o de pedidos) para o aviso.
 
 ## Riscos
 - Contrato desenhado só sobre um canal: mitigado pelo perfil por conta e pela leitura do 08; a rodada em papel da Shopee (ADR 0060 anexo A) ganha a linha "publicar" no PR desta história.

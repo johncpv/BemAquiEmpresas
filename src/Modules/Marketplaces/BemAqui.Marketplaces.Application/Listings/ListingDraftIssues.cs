@@ -15,7 +15,7 @@ namespace BemAqui.Marketplaces.Application.Listings;
 /// </summary>
 public sealed class ListingDraftIssueCalculator(
     IMarketplacesDb db, LinkCatalog catalog, PublishedPriceCalculator prices, IPriceResolver resolver, IMinimumPrices minimums, PublishedStockCalculator stock,
-    TimeProvider clock)
+    ISellableProducts sellable, IKits kits, TimeProvider clock)
 {
     /// <summary>Teto de fichas por recálculo vindo de evento: o resto fica para a conferência de hora em hora.</summary>
     public const int MaxPerRun = 500;
@@ -83,6 +83,17 @@ public sealed class ListingDraftIssueCalculator(
 
         var computed = await ComputeAsync(account, [draft], cancellationToken);
         return computed[draft.Id];
+    }
+
+    /// <summary>
+    /// O disponível de um item mudou (chamado pelo consumidor do aviso de estoque, o único do aviso): as fichas do produto do item e, quando ele é componente,
+    /// as dos kits que o usam (o kit não tem estoque próprio).
+    /// </summary>
+    public async Task RecalculateForItemAsync(Guid itemId, CancellationToken cancellationToken = default)
+    {
+        var products = await sellable.ItemLinksAsync(null, [itemId], cancellationToken);
+        var usedBy = await kits.UsingComponentsAsync([itemId], cancellationToken);
+        await RecalculateForProductsAsync(products.Select(p => p.ProductId).Concat(usedBy.Select(k => k.ProductId)).Distinct().ToArray(), cancellationToken);
     }
 
     /// <summary>As fichas abertas (Rascunho ou Pronta) dos produtos, recalculadas (CA 8): produto, preço ou estoque mudou.</summary>

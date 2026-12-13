@@ -43,7 +43,8 @@ public partial class MarketplacesDisabledSweepTests
                 var consumers = ActivatorUtilities.CreateInstance<ListingDraftConsumers>(scope.ServiceProvider);
                 await consumers.HandleAsync(new ProductChanged(product), CancellationToken.None);
                 await consumers.HandleAsync(new PriceChanged(Guid.NewGuid(), product, 10m, 12m, 2, DateTimeOffset.UtcNow), CancellationToken.None);
-                await consumers.HandleAsync(new StockAvailabilityChanged(item, Guid.NewGuid()), CancellationToken.None);
+                await ActivatorUtilities.CreateInstance<BemAqui.Marketplaces.Application.Stock.StockAvailabilityConsumer>(scope.ServiceProvider)
+                    .HandleAsync(new StockAvailabilityChanged(item, Guid.NewGuid()), CancellationToken.None);
                 (await ActivatorUtilities.CreateInstance<MarketplacesStockInterest>(scope.ServiceProvider).WantsAsync([item])).Should().BeEmpty();
             }
 

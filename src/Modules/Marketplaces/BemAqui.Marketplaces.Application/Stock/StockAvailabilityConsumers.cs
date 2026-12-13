@@ -3,6 +3,7 @@ using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.Catalog.Contracts;
 using BemAqui.Inventory.Contracts;
 using BemAqui.Marketplaces.Application.Connectors;
+using BemAqui.Marketplaces.Application.Listings;
 using BemAqui.Marketplaces.Application.Queue;
 using BemAqui.Marketplaces.Contracts;
 using BemAqui.Marketplaces.Domain;
@@ -51,7 +52,8 @@ public sealed class MarketplacesStockInterest(IMarketplacesDb db, IServiceProvid
 /// <c>stock.publish</c> com a chave <c>stock:&lt;vínculo&gt;</c>. <b>Não calcula nem chama o canal.</b> O "muitos saldos do local mudaram" enfileira <b>uma</b>
 /// conferência por conta do local, que passa pelo disjuntor de lote. Sem o módulo liberado, nada.
 /// </summary>
-public sealed class StockAvailabilityConsumer(IMarketplacesDb db, ISyncQueue queue, TenantContextHolder tenant, TimeProvider clock)
+public sealed class StockAvailabilityConsumer(
+    IMarketplacesDb db, ISyncQueue queue, ListingDraftIssueCalculator drafts, TenantContextHolder tenant, TimeProvider clock)
     : IIntegrationEventConsumer<StockAvailabilityChanged>, IIntegrationEventConsumer<StockAvailabilityBulkChanged>
 {
     public async Task HandleAsync(StockAvailabilityChanged integrationEvent, CancellationToken cancellationToken)
@@ -75,6 +77,9 @@ public sealed class StockAvailabilityConsumer(IMarketplacesDb db, ISyncQueue que
             await queue.EnqueueAsync(new SyncEnqueueRequest(link.AccountId, StockSyncKinds.Publish, StockSyncKinds.KeyOf(link.Id), SyncRequestOrigin.System,
                 new Dictionary<string, string> { [StockSyncKinds.CauseKey] = StockCauses.Event, [StockSyncKinds.SinceKey] = since }), cancellationToken);
         }
+
+        // MKT-06a CA 8: as pendências das fichas do item (e dos kits que o usam) andam pelo mesmo aviso, sem chamar o canal.
+        await drafts.RecalculateForItemAsync(integrationEvent.ItemId, cancellationToken);
     }
 
     public async Task HandleAsync(StockAvailabilityBulkChanged integrationEvent, CancellationToken cancellationToken)

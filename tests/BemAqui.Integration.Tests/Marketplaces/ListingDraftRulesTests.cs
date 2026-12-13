@@ -85,7 +85,7 @@ public class ListingDraftRulesTests
     {
         ListingDraftRules.Core(Facts()).Should().BeEmpty("tudo certo: Pronta para publicar");
         Codes(Facts(title: " ")).Should().Equal("title_missing");
-        Codes(Facts(title: "Mesa", assigns: true)).Should().Equal("group_name_missing", "com o canal montando o título, vale o nome do grupo");
+        Codes(Facts(title: "Mesa", assigns: true)).Should().Equal(new[] { "group_name_missing" }, "com o canal montando o título, vale o nome do grupo");
         Codes(Facts(active: false)).Should().Equal("product_inactive");
         Codes(Facts(hasList: false, price: null)).Should().Equal("price_list_missing");
         Codes(Facts(listOk: false, price: null)).Should().Equal("price_list_missing");
