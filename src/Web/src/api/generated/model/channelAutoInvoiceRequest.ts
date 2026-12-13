@@ -10,5 +10,7 @@ export interface ChannelAutoInvoiceRequest {
   dailyAmount: number;
   failureLimit: number;
   accepted: boolean;
+  /** @nullable */
+  termsHash: string | null;
   version: number;
 }

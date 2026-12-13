@@ -12,6 +12,9 @@ export interface ChannelAutoInvoiceView {
   /** @nullable */
   authorizedAt: string | null;
   terms: string;
+  termsHash: string;
+  /** @nullable */
+  acceptedTerms: string | null;
   dailyCount: number;
   dailyAmount: number;
   failureLimit: number;

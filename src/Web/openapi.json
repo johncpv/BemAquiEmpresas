@@ -78445,6 +78445,7 @@
           "dailyAmount",
           "failureLimit",
           "accepted",
+          "termsHash",
           "version"
         ],
         "type": "object",
@@ -78464,6 +78465,12 @@
           "accepted": {
             "type": "boolean"
           },
+          "termsHash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "version": {
             "type": "integer",
             "format": "uint32"
@@ -78477,6 +78484,8 @@
           "authorizedBy",
           "authorizedAt",
           "terms",
+          "termsHash",
+          "acceptedTerms",
           "dailyCount",
           "dailyAmount",
           "failureLimit",
@@ -78513,6 +78522,15 @@
           },
           "terms": {
             "type": "string"
+          },
+          "termsHash": {
+            "type": "string"
+          },
+          "acceptedTerms": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "dailyCount": {
             "type": "integer",
