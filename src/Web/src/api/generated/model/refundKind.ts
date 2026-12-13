@@ -12,4 +12,5 @@ export const RefundKind = {
   StoreCredit: 'StoreCredit',
   Cash: 'Cash',
   CardReversal: 'CardReversal',
+  External: 'External',
 } as const;
