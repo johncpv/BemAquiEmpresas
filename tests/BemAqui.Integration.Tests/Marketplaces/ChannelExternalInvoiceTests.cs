@@ -180,7 +180,8 @@ public class ChannelExternalInvoiceTests(TenancyFixture tenancy) : IClassFixture
     {
         var company = await CompanyAsync();
         var (_, _, _, mirror) = await ImportedAsync();
-        var (_, _, owner) = await _h.ReadyAsync(A);
+        await _h.ReadyAsync(A);
+        var (_, owner) = await _h.OwnerAsync(A); // pessoa própria: o limite de envios é por pessoa e a classe divide o Proprietário
         await ChannelOrderHarness.JsonAsync(await SendAsync(owner, mirror.Id, NfeSamples.Authorized(Sale(company))));
 
         await using (var scope = await _h.ScopeAsync(A))
@@ -201,7 +202,8 @@ public class ChannelExternalInvoiceTests(TenancyFixture tenancy) : IClassFixture
     {
         var company = await CompanyAsync();
         var (account, _, id, mirror) = await ImportedAsync();
-        var (_, _, owner) = await _h.ReadyAsync(A);
+        await _h.ReadyAsync(A);
+        var (_, owner) = await _h.OwnerAsync(A); // pessoa própria: o limite de envios é por pessoa e a classe divide o Proprietário
         var sample = Sale(company);
         await ChannelOrderHarness.JsonAsync(await SendAsync(owner, mirror.Id, NfeSamples.Authorized(sample)));
 
