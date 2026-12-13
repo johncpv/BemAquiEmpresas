@@ -15,7 +15,7 @@ public sealed partial class AttachmentService
 
     /// <summary>
     /// Triagem do arquivo que o módulo vai LER antes de gravar o documento (BNK-03a CA 4: o OFX passa pelo antivírus antes do parser):
-    /// permissão de gravar do dono, limite de envios, tamanho, tipo (com os <see cref="AttachmentOwnerRules.ExtraTypes"/>) e a varredura.
+    /// permissão de gravar do dono (no dono só verificado, conferida por quem chama), limite de envios, tamanho, tipo (com os <see cref="AttachmentOwnerRules.ExtraTypes"/>) e a varredura.
     /// Antivírus indisponível recusa (falha fechada: o arquivo não pode ser lido sem a varredura). Nada é gravado aqui.
     /// </summary>
     public async Task<Result<ScreenedFile>> ScreenAsync(string ownerType, string fileName, byte[] content, CancellationToken cancellationToken = default)
@@ -27,7 +27,8 @@ public sealed partial class AttachmentService
             return Error.NotFound(Error.Codes.NotFound, "Este tipo de documento não aceita anexos.");
         }
 
-        if (!await AllowedAsync(rules, rules.WriteAction, cancellationToken))
+        // Dono só verificado (CheckedOnly, MKT-00p3): a rota genérica fica fechada e quem chama já conferiu o acesso, como em UploadCheckedAsync.
+        if (!rules.CheckedOnly && !await AllowedAsync(rules, rules.WriteAction, cancellationToken))
         {
             return Forbidden();
         }
