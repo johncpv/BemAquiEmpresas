@@ -225,6 +225,7 @@ internal sealed class ChannelOrderHarness(TenancyFixture tenancy)
         s.AddSingleton<IMarketplaceConnector>(new OrderTestConnector(Channel));
         s.AddSingleton<IMarketplaceConnector>(new OrderTestConnector(OtherChannel));
         s.AddSingleton<TimeProvider>(Clock);
+        s.AddSingleton<BemAqui.BuildingBlocks.Attachments.IVirusScanner>(new BemAqui.Integration.Tests.Attachments.FakeScanner());
         s.AddScoped<IChannelTokens, QueueTokens>();
         s.AddSingleton<IChannelQueueDispatcher>(tenancy.State<QueueHarness.QueueDispatcherHolder>().Dispatcher);
         s.AddSingleton(Checkpoint);
@@ -397,7 +398,7 @@ internal sealed class ChannelOrderHarness(TenancyFixture tenancy)
     }
 
     public Task<ChannelOrder?> MirrorAsync(Tenant tenant, Guid accountId, string orderId) => WithDbAsync(tenant, db => db.ChannelOrders.AsNoTracking()
-        .Include(o => o.Lines).Include(o => o.Pendings).Include(o => o.Members).AsSplitQuery().SingleOrDefaultAsync(o => o.AccountId == accountId && o.ExternalId == orderId));
+        .Include(o => o.Lines).Include(o => o.Pendings).Include(o => o.Members).Include(o => o.Fees).AsSplitQuery().SingleOrDefaultAsync(o => o.AccountId == accountId && o.ExternalId == orderId));
 
     /// <summary>Produto de serviço (sem estoque), para o produto genérico (MKT-00j2 CA 9).</summary>
     public async Task<Guid> ServiceProductAsync(Tenant tenant)

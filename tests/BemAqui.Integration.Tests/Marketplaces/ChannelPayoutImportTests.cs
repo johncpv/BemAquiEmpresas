@@ -286,7 +286,7 @@ public class ChannelPayoutImportTests(TenancyFixture tenancy) : IClassFixture<Te
         (await onlyChannels.PutAsJsonAsync($"/api/v1/marketplaces/accounts/{account}/payout-settings", new { receivingAccountId = bank, tolerancePerOrder = 1m, version }))
             .StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await owner.PutAsJsonAsync($"/api/v1/marketplaces/accounts/{account}/payout-settings", new { receivingAccountId = bank, tolerancePerOrder = 51m, version }))
-            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            .StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
         (await owner.PutAsJsonAsync($"/api/v1/marketplaces/accounts/{account}/payout-settings", new { receivingAccountId = Guid.NewGuid(), tolerancePerOrder = 1m, version }))
             .StatusCode.Should().Be(HttpStatusCode.NotFound);
 
