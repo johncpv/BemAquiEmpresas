@@ -54,3 +54,6 @@
 ## Alternativas consideradas
 - **Integração por tenant**, com uma credencial para todas as contas: rejeitada; o Inter emite credencial e certificado por conta, e uma credencial comprometida não deve alcançar as outras contas.
 - **mTLS no nginx para o webhook:** rejeitada no MVP; o `stack-nginx` é compartilhado e não faz mTLS por location. O token na URL com reconsulta dá a mesma garantia de efeito.
+
+## Adendo de 14/12/2026 (ADR 0063)
+- A §8 "Produção só na GOL-01b" passa a valer pela tela: o Proprietário pede a liberação da cobrança real em Configurações → Integrações → Banco Inter e o super admin aprova no painel da plataforma ([ADR 0063](0063-liberacao-da-cobranca-real-e-da-emissao-fiscal-pela-tela.md)). O SQL fica só como contingência.
