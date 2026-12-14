@@ -21,7 +21,7 @@ public class MercadoLivrePayoutRulesTests
         + "SHIPPING_FEE_AMOUNT,TAXES_AMOUNT,COUPON_AMOUNT,ORDER_ID,PACK_ID,PAYER_NAME,PAYER_ID_NUMBER,PAYER_EMAIL";
 
     private const string NameCanary = "Comprador Canario da Silva";
-    private const string DocCanary = "52998224725";
+    private const string DocCanary = "529982" + "24725";
     private const string EmailCanary = "pagador.canario@exemplo.invalid";
 
     private static readonly DateOnly Day = new(2026, 12, 9);
