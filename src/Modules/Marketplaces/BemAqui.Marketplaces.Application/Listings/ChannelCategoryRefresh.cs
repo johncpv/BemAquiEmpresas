@@ -91,8 +91,9 @@ public sealed partial class ChannelCategoryRefresh(
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
-                // Só o tipo do erro vai ao log: nunca o token nem a resposta do canal.
+                // Só o tipo do erro vai ao log: nunca o token nem a resposta do canal. B2: o que ficou pela metade no contexto sai antes de gravar a falha.
                 LogFailed(logger, channel, ex.GetType().Name);
+                cache.Discard();
                 await cache.FailAsync(channel, id, "error", clock.GetUtcNow() + RetryAfter, false, CancellationToken.None);
                 result = result with { Failed = result.Failed + 1 };
             }
@@ -111,7 +112,7 @@ public sealed partial class ChannelCategoryRefresh(
             return await FailAsync(channel, null, roots?.Error, result, cancellationToken);
         }
 
-        var (children, discarded) = Children(roots.Value);
+        var (children, discarded) = Children(roots.Value, connector.SpecRules);
         await cache.SaveChildrenAsync(channel, Site(connector), null, string.Empty, children, clock.GetUtcNow(), cancellationToken);
         await cache.DoneAsync(channel, null, cancellationToken);
         return result with { Read = result.Read + 1, Discarded = result.Discarded + discarded };
@@ -131,14 +132,22 @@ public sealed partial class ChannelCategoryRefresh(
             return result with { Gone = result.Gone + 1 };
         }
 
-        if (read is null || !read.IsSuccess || read.Value is not { } category || !string.Equals(category.Id, categoryId, StringComparison.Ordinal))
+        var rules = connector.SpecRules;
+        if (read is null || !read.IsSuccess || read.Value is not { } category || category.Id is null || !string.Equals(rules.CategoryKey(category.Id), categoryId, StringComparison.Ordinal))
         {
             return await FailAsync(channel, categoryId, read?.Error, result, cancellationToken);
         }
 
+        // B1: categoria de outro site do canal não entra no cache deste canal (descartada e contada; o pedido sai).
+        if (!string.IsNullOrEmpty(connector.CategorySite) && category.Site is not null && !string.Equals(category.Site, connector.CategorySite, StringComparison.Ordinal))
+        {
+            await cache.DoneAsync(channel, categoryId, cancellationToken);
+            return result with { Discarded = result.Discarded + 1 };
+        }
+
         if (!category.Enabled || category.MigratedTo is not null)
         {
-            var target = ChannelValues.IsExternalId(category.MigratedTo) ? category.MigratedTo : null;
+            var target = ChannelValues.IsExternalId(category.MigratedTo) ? rules.CategoryKey(category.MigratedTo!) : null;
             await cache.MarkGoneAsync(channel, categoryId, target, now, cancellationToken);
             await cache.DoneAsync(channel, categoryId, cancellationToken);
             return result with { Gone = result.Gone + 1 };
@@ -154,8 +163,8 @@ public sealed partial class ChannelCategoryRefresh(
 
         var pathText = string.Join(" > ", path);
         pathText = pathText.Length > ListingSpecLimits.PathMax ? pathText[^ListingSpecLimits.PathMax..] : pathText;
-        var parent = category.Path.Where(p => p is not null && ChannelValues.IsExternalId(p.Id) && p.Id != categoryId).Select(p => p.Id).LastOrDefault();
-        var (children, discarded) = Children(category.Children ?? []);
+        var parent = category.Path.Where(p => p is not null && ChannelValues.IsExternalId(p.Id)).Select(p => rules.CategoryKey(p.Id)).Where(p => p != categoryId).LastOrDefault();
+        var (children, discarded) = Children(category.Children ?? [], rules);
         var isLeaf = children.Count == 0;
         var attributes = new List<ChannelCategoryAttributeWrite>();
         var truncated = false;
@@ -189,7 +198,7 @@ public sealed partial class ChannelCategoryRefresh(
     }
 
     /// <summary>Filhos da árvore: id na forma conferida (CA 13; fora dela, descartado e contado) e nome limpo.</summary>
-    private static (List<ChannelCategoryChildWrite> Children, int Discarded) Children(IReadOnlyList<ChannelCategoryNodeData> nodes)
+    private static (List<ChannelCategoryChildWrite> Children, int Discarded) Children(IReadOnlyList<ChannelCategoryNodeData> nodes, ListingSpecRules rules)
     {
         var kept = new List<ChannelCategoryChildWrite>();
         var discarded = 0;
@@ -201,7 +210,7 @@ public sealed partial class ChannelCategoryRefresh(
                 continue;
             }
 
-            kept.Add(new ChannelCategoryChildWrite(node.Id, name, node.IsLeaf));
+            kept.Add(new ChannelCategoryChildWrite(rules.CategoryKey(node.Id), name, node.IsLeaf));
         }
 
         return (kept, discarded);
@@ -314,5 +323,7 @@ public sealed class ChannelCategoriesJob(ChannelCategoryRefresh refresh) : Platf
     public const string Id = "marketplaces-channel-categories";
     public const string Cron = "*/2 * * * *";
 
+    /// <summary>B2: uma execução por vez (a reserva com prazo já impede que dois trabalhadores peguem o mesmo pedido; isto evita gastar a cota em dobro).</summary>
+    [Hangfire.DisableConcurrentExecution(timeoutInSeconds: 600)]
     public override Task ExecuteAsync(ChannelCategoriesArgs args, CancellationToken cancellationToken) => refresh.RunAsync(cancellationToken);
 }

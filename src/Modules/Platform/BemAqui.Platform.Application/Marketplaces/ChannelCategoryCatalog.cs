@@ -11,8 +11,11 @@ namespace BemAqui.Platform.Application.Marketplaces;
 /// </summary>
 public sealed class ChannelCategoryCatalog(IMarketplaceCatalogDb db) : IChannelCategoryCatalog
 {
-    /// <summary>Teto global de pedidos pendentes (uma empresa pedindo ids inventados não enche o catálogo).</summary>
+    /// <summary>Teto global de pedidos pendentes.</summary>
     public const int PendingCap = 5000;
+
+    /// <summary>Teto de pedidos pendentes abertos por uma empresa (revisão M1): uma empresa não esgota a fila nem a cota do aplicativo das outras.</summary>
+    public const int TenantPendingCap = 100;
 
     public const int SearchMax = 30;
 
@@ -71,30 +74,45 @@ public sealed class ChannelCategoryCatalog(IMarketplaceCatalogDb db) : IChannelC
                 a.Tags, a.ValueIds.Zip(a.ValueNames, (id, name) => new ChannelAttributeValueInfo(id, name)).ToList())).ToList()), StringComparer.Ordinal);
     }
 
-    public async Task<bool> RequestAsync(string channel, string? categoryId, DateTimeOffset now, CancellationToken cancellationToken = default)
+    public async Task<ChannelCategoryRequestOutcome> RequestAsync(
+        string channel, string? categoryId, Guid? tenantId, bool fromChannel, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(channel);
         var key = categoryId ?? ChannelCategoryRequest.RootKey;
-        if (channel.Length > ChannelCategory.ChannelMax || key.Length > ChannelCategory.IdMax)
+        if (channel.Length > ChannelCategory.ChannelMax || (categoryId is not null && !ChannelCategoryCacheWriter.IsId(categoryId)))
         {
-            return false;
+            return ChannelCategoryRequestOutcome.Unknown;
         }
 
-        var counted = await db.Database.SqlQuery<int>(
-            $"SELECT count(*)::int AS \"Value\" FROM (SELECT 1 FROM catalog.channel_category_requests LIMIT {PendingCap}) AS pending").FirstAsync(cancellationToken);
-        if (counted >= PendingCap)
+        // M1: a empresa só pede leitura do que o cache já conhece (nó visto na árvore) ou da raiz; id novo só vem do canal.
+        if (categoryId is not null && !fromChannel && !await db.ChannelCategories.AsNoTracking().AnyAsync(c => c.Channel == channel && c.CategoryId == categoryId, cancellationToken))
         {
-            return false;
+            return ChannelCategoryRequestOutcome.Unknown;
+        }
+
+        if (await db.ChannelCategoryRequests.AsNoTracking().AnyAsync(r => r.Channel == channel && r.CategoryId == key, cancellationToken))
+        {
+            return ChannelCategoryRequestOutcome.Queued;
+        }
+
+        if (tenantId is { } tenant && await db.ChannelCategoryRequests.AsNoTracking().Where(r => r.TenantId == tenant).Take(TenantPendingCap).CountAsync(cancellationToken) >= TenantPendingCap)
+        {
+            return ChannelCategoryRequestOutcome.TenantLimit;
+        }
+
+        if (await db.ChannelCategoryRequests.AsNoTracking().Take(PendingCap).CountAsync(cancellationToken) >= PendingCap)
+        {
+            return ChannelCategoryRequestOutcome.Full;
         }
 
         var id = Guid.CreateVersion7();
         await db.Database.ExecuteSqlAsync(
-            $@"INSERT INTO catalog.channel_category_requests (id, channel, category_id, requested_at, next_attempt_at, attempts)
-               VALUES ({id}, {channel}, {key}, {now}, {now}, 0)
+            $@"INSERT INTO catalog.channel_category_requests (id, channel, category_id, requested_at, next_attempt_at, attempts, tenant_id)
+               VALUES ({id}, {channel}, {key}, {now}, {now}, 0, {tenantId})
                ON CONFLICT (channel, category_id) DO NOTHING", cancellationToken);
-        return true;
+        return ChannelCategoryRequestOutcome.Queued;
     }
 
     private static ChannelCategoryNode Node(ChannelCategory c) =>
-        new(c.CategoryId, c.Name, c.Path, c.ParentId, c.IsLeaf, c.ListingAllowed, c.CatalogOnly, c.State, c.MigratedTo, c.DetailAt is not null, c.UpdatedAt);
+        new(c.CategoryId, c.Name, c.Path, c.ParentId, c.IsLeaf, c.ListingAllowed, c.CatalogOnly, c.State, c.MigratedTo, c.DetailAt is not null, c.UpdatedAt, c.ListedAt, c.DetailAt);
 }

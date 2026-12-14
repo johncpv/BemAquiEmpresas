@@ -64,11 +64,13 @@ public sealed record SaveDraftAttributesInput(IReadOnlyList<DraftAttributeInput>
 /// </summary>
 public sealed class ListingSpecService(
     IMarketplacesDb db, ConnectorResolver connectors, ListingSpecReader specs, IChannelCategoryCatalog categories, ISyncQueue queue, ListingDraftIssueCalculator issues,
-    ICurrentUser currentUser, TimeProvider clock)
+    ICurrentUser currentUser, BemAqui.BuildingBlocks.Tenancy.ITenantContext tenant, TimeProvider clock)
 {
     public const string CategoryDropsValuesCode = "category_drops_values";
     public const string CategoryNotChoosableCode = "category_not_choosable";
     public const string CategoryLoadingCode = "category_loading";
+    public const string CategoryRequestsLimitCode = "category_requests_limit";
+    public const string CheckBlockedCode = "check_blocked";
     public const string NextStepPictures = "Escolher as fotos";
     public const string NextStepAttributes = "Completar a ficha técnica";
     public const string NextStepCategory = "Escolher a categoria";
@@ -92,13 +94,17 @@ public sealed class ListingSpecService(
             return new ChannelCategoryListDto([], false);
         }
 
+        parentId = parentId is null ? null : rules.CategoryKey(parentId);
         var nodes = await categories.ChildrenAsync(account.Channel, parentId, cancellationToken);
         var now = clock.GetUtcNow();
         var loading = false;
-        if (nodes.Count == 0 || nodes.Any(n => now - n.UpdatedAt > ListingSpecLimits.CacheMaxAge))
+        // B3: só a conta Conectada, com o canal liberado, pede leitura. M2: a idade é a da última vez que o ramo foi visto (ListedAt), não a da última mudança.
+        if ((nodes.Count == 0 || nodes.Any(n => now - n.ListedAt > ListingSpecLimits.CacheMaxAge))
+            && account.Status == ChannelAccountStatus.Connected && connectors.IsChannelReleased(account.Channel))
         {
-            // A árvore (ou o ramo) ainda não chegou ou está velha: pede ao job de plataforma (coalescido) e devolve o que houver.
-            loading = await categories.RequestAsync(account.Channel, parentId, now, cancellationToken) && nodes.Count == 0;
+            // M1: só a raiz ou um nó que o cache já conhece; id inventado não vira pedido.
+            loading = await categories.RequestAsync(account.Channel, parentId, tenant.Tenant?.Id, fromChannel: false, now, cancellationToken) == ChannelCategoryRequestOutcome.Queued
+                && nodes.Count == 0;
         }
 
         return new ChannelCategoryListDto(nodes.Select(Node).ToList(), loading);
@@ -167,10 +173,22 @@ public sealed class ListingSpecService(
                 new Dictionary<string, string[]> { ["categoryId"] = ["Escolha uma categoria da lista."] });
         }
 
-        var category = (await specs.CategoriesAsync(account.Channel, [input.CategoryId], cancellationToken)).GetValueOrDefault(input.CategoryId);
+        var categoryId = rules.CategoryKey(input.CategoryId);
+        // M1: só categoria que o cache já conhece (vista na árvore, na busca ou nas sugestões do canal); id inventado não vira pedido ao canal.
+        if (!(await categories.FindAsync(account.Channel, [categoryId], cancellationToken)).ContainsKey(categoryId))
+        {
+            return Error.Validation(CategoryNotChoosableCode, "Escolha uma categoria da lista.");
+        }
+
+        var category = (await specs.CategoriesAsync(account, [categoryId], cancellationToken)).GetValueOrDefault(categoryId);
         if (category is null || !category.DetailLoaded)
         {
-            return Error.Conflict(CategoryLoadingCode, "Os dados desta categoria ainda estão chegando do canal. Tente de novo em alguns minutos.");
+            var outcome = account.Status == ChannelAccountStatus.Connected && connectors.IsChannelReleased(account.Channel)
+                ? await categories.RequestAsync(account.Channel, categoryId, tenant.Tenant?.Id, fromChannel: false, clock.GetUtcNow(), cancellationToken)
+                : ChannelCategoryRequestOutcome.Queued;
+            return outcome is ChannelCategoryRequestOutcome.TenantLimit or ChannelCategoryRequestOutcome.Full
+                ? Error.Conflict(CategoryRequestsLimitCode, "Muitas categorias pedidas ao canal ao mesmo tempo. Tente de novo em alguns minutos.")
+                : Error.Conflict(CategoryLoadingCode, "Os dados desta categoria ainda estão chegando do canal. Tente de novo em alguns minutos.");
         }
 
         if (!category.Choosable)
@@ -180,7 +198,7 @@ public sealed class ListingSpecService(
 
         var now = clock.GetUtcNow();
         var stored = await db.ListingDraftAttributes.Where(a => a.DraftId == draft.Id).ToListAsync(cancellationToken);
-        var changing = draft.CategoryId is not null && draft.CategoryId != input.CategoryId;
+        var changing = draft.CategoryId is not null && draft.CategoryId != categoryId;
         var keep = category.Attributes.Select(a => a.Id).ToHashSet(StringComparer.Ordinal);
         var dropped = stored.Where(a => !keep.Contains(a.AttributeId)).ToList();
         if (changing && dropped.Count > 0 && !input.ConfirmDrop)
@@ -191,7 +209,7 @@ public sealed class ListingSpecService(
             };
         }
 
-        var set = draft.SetCategory(input.CategoryId, now);
+        var set = draft.SetCategory(categoryId, now);
         if (set.IsFailure)
         {
             return set.Error!;
@@ -209,11 +227,11 @@ public sealed class ListingSpecService(
             var memory = await db.CategoryMemories.FirstOrDefaultAsync(m => m.AccountId == account.Id && m.ErpCategoryId == erpCategory, cancellationToken);
             if (memory is null)
             {
-                db.CategoryMemories.Add(CategoryMemory.Create(account.Id, erpCategory, input.CategoryId, currentUser.UserId, now));
+                db.CategoryMemories.Add(CategoryMemory.Create(account.Id, erpCategory, categoryId, currentUser.UserId, now));
             }
             else
             {
-                memory.Remember(input.CategoryId, currentUser.UserId, now);
+                memory.Remember(categoryId, currentUser.UserId, now);
             }
         }
 
@@ -247,7 +265,7 @@ public sealed class ListingSpecService(
         }
 
         var rules = connectors.SpecRulesOf(account.Channel);
-        var category = draft.CategoryId is { } id ? (await specs.CategoriesAsync(account.Channel, [id], cancellationToken)).GetValueOrDefault(id) : null;
+        var category = draft.CategoryId is { } id ? (await specs.CategoriesAsync(account, [id], cancellationToken)).GetValueOrDefault(id) : null;
         if (category is not { DetailLoaded: true })
         {
             return Error.Conflict(CategoryLoadingCode, "Escolha a categoria antes de preencher a ficha técnica.");
@@ -275,7 +293,8 @@ public sealed class ListingSpecService(
 
             var row = stored.FirstOrDefault(a => a.AttributeId == attribute.Id);
             var valueId = value.ValueId is null ? null : ChannelValues.IsExternalId(value.ValueId) ? value.ValueId : "?";
-            var text = ListingDraftText.Line(value.Value, ListingSpecLimits.ValueMax);
+            // O valor vai ao canal: sem HTML nem link, como o texto que vem dele (CA 13).
+            var text = ChannelText.Clean(value.Value, ListingSpecLimits.ValueMax);
             if (value.Clear || (valueId is null && text is null))
             {
                 if (row is not null)
@@ -339,11 +358,13 @@ public sealed class ListingSpecService(
 
         await issues.RecalculateAsync([draft], cancellationToken);
         var state = await specs.LoadAsync(account, draft, cancellationToken);
-        if (CanCheck(account, draft, state))
+        if (!CanCheck(account, draft, state))
         {
-            await queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, ListingSpecSyncKinds.Validate, draft.Id.ToString(), SyncRequestOrigin.Manual), cancellationToken);
+            // Com pendência local, o canal só repetiria o que a ficha já diz: não gasta a cota.
+            return Error.Conflict(CheckBlockedCode, "Resolva o que falta na ficha antes de conferir com o canal.");
         }
 
+        await queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, ListingSpecSyncKinds.Validate, draft.Id.ToString(), SyncRequestOrigin.Manual), cancellationToken);
         return await DtoAsync(account, draft, state, cancellationToken);
     }
 
@@ -436,7 +457,7 @@ public sealed class ListingSpecService(
             if (state.Product?.CategoryId is { } erpCategory
                 && await db.CategoryMemories.AsNoTracking().FirstOrDefaultAsync(m => m.AccountId == account.Id && m.ErpCategoryId == erpCategory, cancellationToken) is { } memory)
             {
-                var remembered = (await specs.CategoriesAsync(account.Channel, [memory.ChannelCategoryId], cancellationToken)).GetValueOrDefault(memory.ChannelCategoryId);
+                var remembered = (await specs.CategoriesAsync(account, [memory.ChannelCategoryId], cancellationToken)).GetValueOrDefault(memory.ChannelCategoryId);
                 if (remembered is not null)
                 {
                     options.Add(new CategoryOptionDto("memory", "Usada da última vez para " + (state.Product.CategoryName ?? "esta categoria do produto"), remembered.Id,
@@ -444,7 +465,7 @@ public sealed class ListingSpecService(
                 }
             }
 
-            var cached = await specs.CategoriesAsync(account.Channel, state.Suggestions.Select(s => s.Id).ToArray(), cancellationToken);
+            var cached = await specs.CategoriesAsync(account, state.Suggestions.Select(s => s.Id).ToArray(), cancellationToken);
             foreach (var suggestion in state.Suggestions.Where(s => options.All(o => o.Id != s.Id)).Take(3))
             {
                 var known = cached.GetValueOrDefault(suggestion.Id);
@@ -478,7 +499,7 @@ public sealed class ListingSpecService(
             state.ListingTypes?.Select(t => new ListingTypeOptionDto(t.Id, t.Name, t.Note)).ToList(), pendingKinds.Contains(ListingSpecSyncKinds.ListingTypes),
             draft.ListingType, conditions, draft.Condition.ToString(), draft.WarrantyMonths, draft.ManufacturingDays,
             rules.ManufacturingDaysMax > 0 ? rules.ManufacturingDaysMax : null, rules.RefurbishedMinWarrantyDays, warnings, state.CheckedAt,
-            pendingKinds.Contains(ListingSpecSyncKinds.Validate), state.Sheet is not null && connectors.SupportsListingValidate(account.Channel),
+            pendingKinds.Contains(ListingSpecSyncKinds.Validate), CanCheck(account, draft, state),
             draftIssues, state.Category is { CatalogOnly: true } ? connectors.CreateListingUrlOf(account.Channel) : null, nextStep);
     }
 

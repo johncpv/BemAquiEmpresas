@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
 {
     [DbContext(typeof(CatalogDbContext))]
-    [Migration("20261214160837_ChannelCategoriesMkt06b")]
+    [Migration("20261214163358_ChannelCategoriesMkt06b")]
     partial class ChannelCategoriesMkt06b
     {
         /// <inheritdoc />
@@ -313,8 +313,15 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("running_until");
 
+                    b.Property<Guid?>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.HasKey("Id")
                         .HasName("pk_channel_category_requests");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_channel_category_requests_tenant_id");
 
                     b.HasIndex("Channel", "CategoryId")
                         .IsUnique()

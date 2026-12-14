@@ -101,6 +101,9 @@ internal sealed class SpecTestConnector(string channel) : IMarketplaceConnector
 
     public Uri BuildAuthorizationUrl(ChannelApp app, string state, string? pkceChallenge) => throw new NotSupportedException();
 
+    /// <summary>O galho (pai) da folha montada por <see cref="Leaf"/>.</summary>
+    public static string Branch(string leaf) => Categories[leaf].Path[1].Id;
+
     public Task<ConnectorResult<ChannelTokens>> ExchangeCodeAsync(ChannelApp app, Secret code, Secret? pkceVerifier, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 
@@ -204,10 +207,11 @@ internal sealed class ListingSpecsHarness(TenancyFixture tenancy)
         return leaf;
     }
 
+    /// <summary>Pedido de leitura como se o id viesse do canal (uma sugestão): é o único jeito de um id novo entrar no cache (revisão M1).</summary>
     public async Task RequestAsync(string? categoryId)
     {
         await using var scope = Drafts.Factory.Services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<BemAqui.Platform.Contracts.IChannelCategoryCatalog>().RequestAsync(Channel, categoryId, Drafts.Clock.GetUtcNow());
+        await scope.ServiceProvider.GetRequiredService<BemAqui.Platform.Contracts.IChannelCategoryCatalog>().RequestAsync(Channel, categoryId, null, fromChannel: true, Drafts.Clock.GetUtcNow());
     }
 
     public async Task<T> WithCatalogAsync<T>(Func<BemAqui.Platform.Infrastructure.Catalog.CatalogDbContext, Task<T>> action)

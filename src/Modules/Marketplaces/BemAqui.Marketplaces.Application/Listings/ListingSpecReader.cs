@@ -24,7 +24,8 @@ public sealed record DraftSpecState(
 /// plataforma (um pedido por canal e categoria, coalescido entre empresas, CA 2).
 /// </summary>
 public sealed class ListingSpecReader(
-    IMarketplacesDb db, ConnectorResolver connectors, ISellableProducts sellable, IChannelCategoryCatalog categories, TimeProvider clock)
+    IMarketplacesDb db, ConnectorResolver connectors, ISellableProducts sellable, IChannelCategoryCatalog categories, BemAqui.BuildingBlocks.Tenancy.ITenantContext tenant,
+    TimeProvider clock)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -50,7 +51,7 @@ public sealed class ListingSpecReader(
         var draftIds = drafts.Select(d => d.Id).ToArray();
         var products = (await sellable.FindManyAsync(drafts.Select(d => d.ProductId).Distinct().ToArray(), cancellationToken)).ToDictionary(p => p.ProductId);
         var categoryIds = drafts.Where(d => d.CategoryId is not null).Select(d => d.CategoryId!).Distinct(StringComparer.Ordinal).ToArray();
-        var details = await CategoriesAsync(account.Channel, categoryIds, cancellationToken);
+        var details = await CategoriesAsync(account, categoryIds, cancellationToken);
         var stored = (await db.ListingDraftAttributes.AsNoTracking().Where(a => draftIds.Contains(a.DraftId)).ToListAsync(cancellationToken))
             .GroupBy(a => a.DraftId).ToDictionary(g => g.Key, g => g.Select(a => a.ToStored()).ToList());
         var reads = (await db.ListingDraftChannelReads.AsNoTracking().Where(r => draftIds.Contains(r.DraftId)).ToListAsync(cancellationToken))
@@ -84,10 +85,13 @@ public sealed class ListingSpecReader(
 
     /// <summary>
     /// As categorias do cache, já no tipo do núcleo. A ausente ou com mais de 7 dias é pedida ao job de plataforma (coalescido; o que houver é devolvido como está,
-    /// com "atualizado em").
+    /// com "atualizado em"). Revisão M1 e B3: só pede com a conta Conectada e o canal liberado, e só id que o cache já conhece (o resto é ignorado); a idade é a
+    /// da última leitura (<c>DetailAt</c>), não a da última mudança.
     /// </summary>
-    public async Task<IReadOnlyDictionary<string, SpecCategory>> CategoriesAsync(string channel, IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyDictionary<string, SpecCategory>> CategoriesAsync(ChannelAccount account, IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(account);
+        var channel = account.Channel;
         var wanted = ids.Where(ChannelValues.IsExternalId).Distinct(StringComparer.Ordinal).ToArray();
         if (wanted.Length == 0)
         {
@@ -96,9 +100,12 @@ public sealed class ListingSpecReader(
 
         var found = await categories.DetailsAsync(channel, wanted, cancellationToken);
         var now = clock.GetUtcNow();
-        foreach (var id in wanted.Where(i => !found.TryGetValue(i, out var d) || d.DetailAt is null || now - d.DetailAt.Value > ListingSpecLimits.CacheMaxAge))
+        if (account.Status == ChannelAccountStatus.Connected && connectors.IsChannelReleased(channel))
         {
-            await categories.RequestAsync(channel, id, now, cancellationToken);
+            foreach (var id in wanted.Where(i => found.TryGetValue(i, out var d) && (d.DetailAt is null || now - d.DetailAt.Value > ListingSpecLimits.CacheMaxAge)))
+            {
+                await categories.RequestAsync(channel, id, tenant.Tenant?.Id, fromChannel: false, now, cancellationToken);
+            }
         }
 
         return found.ToDictionary(p => p.Key, p => ToSpec(p.Value), StringComparer.Ordinal);
@@ -177,6 +184,6 @@ public sealed class ListingSpecReader(
             Enum.TryParse<ChannelAttributeType>(a.ValueType, false, out var t) ? t : ChannelAttributeType.Text, a.Units, a.MaxLength,
             a.Tags.Where(ChannelAttributeTags.IsKnown).ToList(), a.Values.Select(v => new SpecValue(v.Id, v.Name)).ToList())).ToList();
         return new SpecCategory(node.Id, node.Name, node.Path, node.IsLeaf, node.ListingAllowed, node.CatalogOnly, state, node.MigratedTo, detail.MaxTitleLength, conditions,
-            node.DetailLoaded, node.UpdatedAt, attributes);
+            node.DetailLoaded, node.DetailAt ?? node.ListedAt, attributes);
     }
 }

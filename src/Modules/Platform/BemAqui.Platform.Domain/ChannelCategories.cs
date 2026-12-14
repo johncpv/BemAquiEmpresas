@@ -122,4 +122,10 @@ public sealed class ChannelCategoryRequest : Entity
     public int Attempts { get; set; }
 
     public string? LastError { get; set; }
+
+    /// <summary>
+    /// A empresa que abriu o pedido (revisão M1): só para o teto de pedidos pendentes por empresa, para uma empresa não esgotar a fila e a cota do aplicativo das
+    /// outras. Nulo: pedido vindo do canal (sugestão) ou da plataforma. Nunca é lido pelo job nem vai ao cache.
+    /// </summary>
+    public Guid? TenantId { get; set; }
 }

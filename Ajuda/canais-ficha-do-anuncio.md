@@ -73,10 +73,12 @@ Categoria: Casa > Ferramentas > Furadeiras
 
 Os dados das categorias vêm do canal e são guardados pelo sistema por até 7 dias. Quando uma categoria ainda não foi lida, a tela avisa "chegando do canal": confira de novo em alguns minutos. Se o canal mudar a categoria (migrada ou fechada para anúncios), a ficha avisa e pede para escolher de novo.
 
+Com muitas categorias pedidas ao canal ao mesmo tempo, a tela avisa "Muitas categorias pedidas ao canal ao mesmo tempo": espere alguns minutos e tente de novo.
+
 ## Tipo de anúncio e condições
 O **tipo de anúncio** define a exposição no canal (por exemplo Clássico ou Premium) e é lido do canal para a sua conta, depois de escolher a categoria. A tela mostra também as condições aceitas pela categoria, o prazo de fabricação máximo e a garantia mínima para recondicionado, quando o canal exige.
 
-**Conferir com o canal** manda a ficha para o canal conferir sem publicar. O resultado aparece em alguns minutos: erros entram na lista do que falta e avisos aparecem separados, sem bloquear. A conferência vale para o conteúdo conferido: mudou a ficha, confira de novo. Quando o canal não responde, a ficha continua salva; tente de novo em alguns minutos.
+**Conferir com o canal** manda a ficha para o canal conferir sem publicar. O botão aparece quando a ficha não tem mais nada a resolver por aqui. O resultado aparece em alguns minutos: erros entram na lista do que falta e avisos aparecem separados, sem bloquear. A conferência vale para o conteúdo conferido: mudou a ficha, confira de novo. Quando o canal não responde, a ficha continua salva; tente de novo em alguns minutos.
 
 ## Nome do grupo
 Em algumas contas o canal monta o título sozinho, a partir do nome do grupo e da ficha técnica. Nesse caso o campo **Título** vira **Nome do grupo**. O sistema lê esse formato da conta e confere de novo quando a leitura tem mais de 24 horas.

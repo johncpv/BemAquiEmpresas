@@ -89,6 +89,16 @@ public sealed record ListingSpecRules(
     bool ListingTypeRequired)
 {
     public static ListingSpecRules None { get; } = new(false, [], 0, null, 0, null, 0, new Dictionary<ListingCondition, string>(), false);
+
+    /// <summary>O canal trata o id de categoria sem distinguir maiúscula de minúscula (revisão B4): o núcleo guarda e pede sempre em maiúsculas, sem duplicar.</summary>
+    public bool CategoryIdsIgnoreCase { get; init; }
+
+    /// <summary>O id de categoria como o núcleo guarda: em maiúsculas quando o canal não distingue (B4), senão como veio.</summary>
+    public string CategoryKey(string categoryId)
+    {
+        ArgumentNullException.ThrowIfNull(categoryId);
+        return CategoryIdsIgnoreCase ? categoryId.ToUpperInvariant() : categoryId;
+    }
 }
 
 /// <summary>Valor permitido de um atributo (id e nome do canal, já limpos).</summary>

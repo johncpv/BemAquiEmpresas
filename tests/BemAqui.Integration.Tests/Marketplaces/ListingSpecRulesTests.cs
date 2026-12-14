@@ -102,6 +102,8 @@ public class ListingSpecRulesTests
         SpecConversions.Format(1.2500m).Should().Be("1.25");
         SpecConversions.Normalize("  Aço   INOX ").Should().Be("aco inox");
         SpecConversions.Fingerprint("a").Should().HaveLength(32).And.Be(SpecConversions.Fingerprint("a"));
+        (Rules with { CategoryIdsIgnoreCase = true }).CategoryKey("mlb1234").Should().Be("MLB1234", "canal que não distingue caixa: um id só (B4)");
+        Rules.CategoryKey("mlb1234").Should().Be("mlb1234");
     }
 
     [Fact]

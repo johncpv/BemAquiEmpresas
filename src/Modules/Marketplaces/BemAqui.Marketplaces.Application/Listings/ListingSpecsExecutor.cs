@@ -76,7 +76,8 @@ public abstract class ListingSpecExecutorBase(IMarketplacesDb db, TimeProvider c
 /// <c>listing.category_predict</c> (MKT-06b CA 4b): as sugestões do canal pelo título, com a conta. Os ids são conferidos pela forma (CA 13) e os nomes limpos; as
 /// categorias sugeridas que o cache não tem são pedidas ao job de plataforma (só o id: o nome que a conta recebeu nunca vai ao cache).
 /// </summary>
-public sealed class CategoryPredictExecutor(IMarketplacesDb db, IChannelCategoryCatalog categories, TimeProvider clock) : ListingSpecExecutorBase(db, clock)
+public sealed class CategoryPredictExecutor(
+    IMarketplacesDb db, IChannelCategoryCatalog categories, BemAqui.BuildingBlocks.Tenancy.ITenantContext tenant, TimeProvider clock) : ListingSpecExecutorBase(db, clock)
 {
     public override string Kind => ListingSpecSyncKinds.Predict;
 
@@ -103,13 +104,14 @@ public sealed class CategoryPredictExecutor(IMarketplacesDb db, IChannelCategory
         }
 
         var suggestions = result.Value.Where(p => p is not null && ChannelValues.IsExternalId(p.CategoryId))
-            .Select(p => new SpecSuggestion(p.CategoryId, ChannelText.Clean(p.Name, ListingSpecLimits.NameMax) ?? p.CategoryId, ChannelText.Clean(p.Path, ListingSpecLimits.PathMax)))
+            .Select(p => new SpecSuggestion(connector.SpecRules.CategoryKey(p.CategoryId), ChannelText.Clean(p.Name, ListingSpecLimits.NameMax) ?? p.CategoryId, ChannelText.Clean(p.Path, ListingSpecLimits.PathMax)))
             .DistinctBy(p => p.Id, StringComparer.Ordinal).Take(limit).ToList();
         await SaveReadAsync(found.Draft.Id, ListingDraftReadKind.Suggestions, ListingSpecReader.SuggestionKey(found.Draft), ListingSpecReader.Serialize(suggestions), cancellationToken);
         var known = await categories.FindAsync(found.Account.Channel, suggestions.Select(s => s.Id).ToArray(), cancellationToken);
         foreach (var missing in suggestions.Where(s => !known.TryGetValue(s.Id, out var n) || !n.DetailLoaded))
         {
-            await categories.RequestAsync(found.Account.Channel, missing.Id, Clock.GetUtcNow(), cancellationToken);
+            // M1: o id veio do canal (sugestão), por isso pode entrar no cache sem ter sido visto na árvore; conta no teto de pedidos da empresa.
+            await categories.RequestAsync(found.Account.Channel, missing.Id, tenant.Tenant?.Id, fromChannel: true, Clock.GetUtcNow(), cancellationToken);
         }
 
         return SyncExecution.Ok;

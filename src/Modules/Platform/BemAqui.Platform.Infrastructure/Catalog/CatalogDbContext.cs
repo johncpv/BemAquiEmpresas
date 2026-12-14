@@ -475,6 +475,7 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.Property(e => e.LastError).HasMaxLength(ChannelCategoryRequest.ErrorMax);
             b.HasIndex(e => new { e.Channel, e.CategoryId }).IsUnique().HasDatabaseName(ChannelCategoryRequest.KeyIndex);
             b.HasIndex(e => new { e.Channel, e.NextAttemptAt });
+            b.HasIndex(e => e.TenantId);
         });
 
         modelBuilder.Entity<TenantDomain>(b =>

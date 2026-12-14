@@ -78,7 +78,8 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                     next_attempt_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     running_until = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     attempts = table.Column<int>(type: "integer", nullable: false),
-                    last_error = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: true)
+                    last_error = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: true),
+                    tenant_id = table.Column<Guid>(type: "uuid", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -110,6 +111,12 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                 schema: "catalog",
                 table: "channel_category_requests",
                 columns: new[] { "channel", "next_attempt_at" });
+
+            migrationBuilder.CreateIndex(
+                name: "ix_channel_category_requests_tenant_id",
+                schema: "catalog",
+                table: "channel_category_requests",
+                column: "tenant_id");
 
             migrationBuilder.CreateIndex(
                 name: "ux_channel_category_requests_key",

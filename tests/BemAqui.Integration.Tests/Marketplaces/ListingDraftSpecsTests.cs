@@ -55,13 +55,24 @@ public class ListingDraftSpecsTests(TenancyFixture tenancy) : IClassFixture<Tena
         var draftA = (await JsonAsync(await clientA.PostAsJsonAsync(Drafts(a.Account), new { productId = a.Product }))).GetProperty("id").GetGuid();
         var draftB = (await JsonAsync(await clientB.PostAsJsonAsync(Drafts(b.Account), new { productId = b.Product }))).GetProperty("id").GetGuid();
 
-        // Categoria ainda fora do cache: as duas empresas recebem "chegando" e geram um pedido só (coalescido), sem chamar o canal.
+        // M1: id que o cache não conhece (inventado ou ainda não visto na árvore) não vira pedido: nem pela árvore nem ao escolher.
+        var fake = "FAKE" + Guid.NewGuid().ToString("N")[..8];
+        var children = await JsonAsync(await clientA.GetAsync($"/api/v1/marketplaces/accounts/{a.Account}/categories?parent={fake}"));
+        (children.GetProperty("nodes").GetArrayLength(), children.GetProperty("loading").GetBoolean()).Should().Be((0, false));
+        (await CategoryAsync(clientA, a.Account, draftA, fake, status: HttpStatusCode.BadRequest)).GetProperty("code").GetString().Should().Be(ListingSpecService.CategoryNotChoosableCode);
+        (await CategoryAsync(clientA, a.Account, draftA, leaf, status: HttpStatusCode.BadRequest)).GetProperty("code").GetString().Should().Be(ListingSpecService.CategoryNotChoosableCode);
+        (await _s.WithCatalogAsync(db => db.ChannelCategoryRequests.CountAsync(r => r.Channel == ListingSpecsHarness.Channel && (r.CategoryId == fake || r.CategoryId == leaf)))).Should().Be(0);
+
+        // O canal mostra o galho (como numa sugestão): o job lê e a folha passa a ser conhecida, ainda sem o detalhe.
+        await _s.RequestAsync(SpecTestConnector.Branch(leaf));
+        await _s.RunPlatformJobAsync();
+
+        // Folha conhecida sem detalhe: as duas empresas recebem "chegando" e geram um pedido só (coalescido), sem chamar o canal.
         var callsBefore = SpecTestConnector.CategoryCallers.Count;
         (await CategoryAsync(clientA, a.Account, draftA, leaf, status: HttpStatusCode.Conflict)).GetProperty("code").GetString().Should().Be(ListingSpecService.CategoryLoadingCode);
         await CategoryAsync(clientB, b.Account, draftB, leaf, status: HttpStatusCode.Conflict);
         (await _s.WithCatalogAsync(db => db.ChannelCategoryRequests.CountAsync(r => r.Channel == ListingSpecsHarness.Channel && r.CategoryId == leaf))).Should().Be(1);
         SpecTestConnector.CategoryCallers.Count.Should().Be(callsBefore, "a empresa nunca chama o canal para ler categoria");
-        (await JsonAsync(await clientA.GetAsync($"/api/v1/marketplaces/accounts/{a.Account}/categories"))).GetProperty("nodes").ValueKind.Should().Be(JsonValueKind.Array);
 
         // O job de plataforma lê com o acesso do aplicativo e grava no catálogo (sem dado de empresa); a raiz chega limpa, sem o id malformado.
         (await _s.RunPlatformJobAsync()).Outcome.Should().Be(ChannelCategoryRunResult.Done);
@@ -86,6 +97,53 @@ public class ListingDraftSpecsTests(TenancyFixture tenancy) : IClassFixture<Tena
         var migrated = await JsonAsync(await clientA.GetAsync(Draft(a.Account, draftA) + "/specs"));
         migrated.GetProperty("issues").EnumerateArray().Should().Contain(i => i.GetProperty("code").GetString() == "category_changed"
             && i.GetProperty("message").GetString() == $"A categoria mudou no canal (Migrada para {other}): escolha de novo.");
+
+        // M2: lida há menos de 7 dias (inclusive a marcada como migrada) e ramo sem mudança não são pedidos de novo a cada abertura.
+        var branch = SpecTestConnector.Branch(leaf);
+        await clientA.GetAsync(Draft(a.Account, draftA) + "/specs");
+        var listed = await JsonAsync(await clientA.GetAsync($"/api/v1/marketplaces/accounts/{a.Account}/categories?parent={branch}"));
+        (listed.GetProperty("loading").GetBoolean(), listed.GetProperty("nodes").EnumerateArray().Any(n => n.GetProperty("id").GetString() == leaf)).Should().Be((false, true));
+        (await _s.WithCatalogAsync(db => db.ChannelCategoryRequests.CountAsync(r => r.Channel == ListingSpecsHarness.Channel && (r.CategoryId == leaf || r.CategoryId == branch))))
+            .Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Empresa_com_pedidos_pendentes_demais_nao_pede_mais_e_recebe_a_resposta_clara()
+    {
+        await _s.AppAsync();
+        var leaf = SpecTestConnector.Leaf("Serras");
+        await _s.RequestAsync(SpecTestConnector.Branch(leaf));
+        await _s.RunPlatformJobAsync();
+        var (account, _, product, _) = await _s.ScenarioAsync(A);
+        var client = await H.ClientAsync(A);
+        var draft = (await JsonAsync(await client.PostAsJsonAsync(Drafts(account), new { productId = product }))).GetProperty("id").GetGuid();
+        var prefix = "CAP" + Guid.NewGuid().ToString("N")[..6];
+        await _s.WithCatalogAsync(db =>
+        {
+            var later = DateTimeOffset.UtcNow.AddDays(30);
+            db.ChannelCategoryRequests.AddRange(Enumerable.Range(0, BemAqui.Platform.Application.Marketplaces.ChannelCategoryCatalog.TenantPendingCap).Select(i =>
+                new ChannelCategoryRequest { Channel = ListingSpecsHarness.Channel, CategoryId = prefix + i, RequestedAt = later, NextAttemptAt = later, TenantId = A.Id }));
+            return db.SaveChangesAsync();
+        });
+        try
+        {
+            (await CategoryAsync(client, account, draft, leaf, status: HttpStatusCode.Conflict)).GetProperty("code").GetString().Should().Be(ListingSpecService.CategoryRequestsLimitCode);
+            (await _s.WithCatalogAsync(db => db.ChannelCategoryRequests.AnyAsync(r => r.Channel == ListingSpecsHarness.Channel && r.CategoryId == leaf))).Should().BeFalse();
+
+            // A outra empresa não é afetada pelo teto da primeira.
+            var (accountB, _, productB, _) = await _s.ScenarioAsync(B);
+            var clientB = await H.ClientAsync(B);
+            var draftB = (await JsonAsync(await clientB.PostAsJsonAsync(Drafts(accountB), new { productId = productB }))).GetProperty("id").GetGuid();
+            (await CategoryAsync(clientB, accountB, draftB, leaf, status: HttpStatusCode.Conflict)).GetProperty("code").GetString().Should().Be(ListingSpecService.CategoryLoadingCode);
+        }
+        finally
+        {
+            await _s.WithCatalogAsync(async db =>
+            {
+                db.ChannelCategoryRequests.RemoveRange(await db.ChannelCategoryRequests.Where(r => r.CategoryId.StartsWith(prefix)).ToListAsync());
+                return await db.SaveChangesAsync();
+            });
+        }
     }
 
     [Fact]
@@ -188,7 +246,30 @@ public class ListingDraftSpecsTests(TenancyFixture tenancy) : IClassFixture<Tena
             description = "Texto", version = current.GetProperty("version").GetUInt32(),
         }));
         saved.GetProperty("issues").EnumerateArray().Select(i => i.GetProperty("code").GetString()).Should().Contain("listing_type_unavailable");
+
+        // Com pendência local, o canal não é chamado (só repetiria o que a ficha diz).
+        (await JsonAsync(await client.PostAsJsonAsync(Draft(account, draft) + "/check", new { version = saved.GetProperty("version").GetUInt32() }), HttpStatusCode.Conflict))
+            .GetProperty("code").GetString().Should().Be(ListingSpecService.CheckBlockedCode);
+
+        // Completa a ficha técnica e escolhe o tipo da conta: a ficha fica Pronta e a conferência com o canal é pedida.
+        var sheet = await JsonAsync(await client.GetAsync(Draft(account, draft) + "/specs"));
+        sheet = await JsonAsync(await client.PutAsJsonAsync(Draft(account, draft) + "/attributes", new
+        {
+            values = new object[]
+            {
+                new { attributeId = "BRAND", valueId = "b-ferrax" }, new { attributeId = "MODEL", value = "FX-200" }, new { attributeId = "VOLTAGE", valueId = "v220" },
+                new { attributeId = "PKG_WEIGHT", value = "1200" }, new { attributeId = "PKG_HEIGHT", value = "10", unit = "cm" },
+            },
+            version = sheet.GetProperty("version").GetUInt32(),
+        }));
         SpecTestConnector.Causes[seller] = [new("COLOR", "invalid_value", "<b>Cor</b> inválida para esta categoria", true), new(null, "warning", "Fotos com fundo branco vendem mais", false)];
+        current = await JsonAsync(await client.GetAsync(Draft(account, draft)));
+        saved = await JsonAsync(await client.PutAsJsonAsync(Draft(account, draft), new
+        {
+            title = current.GetProperty("title").GetString(), groupName = (string?)null, condition = "New", warrantyMonths = 12, manufacturingDays = 5, listingType = "gold",
+            description = "Texto", version = current.GetProperty("version").GetUInt32(),
+        }));
+        saved.GetProperty("issues").GetArrayLength().Should().Be(0, saved.GetProperty("issues").ToString());
         var check = await JsonAsync(await client.PostAsJsonAsync(Draft(account, draft) + "/check", new { version = saved.GetProperty("version").GetUInt32() }));
         check.GetProperty("checkPending").GetBoolean().Should().BeTrue();
         await H.RunAsync(A, account);

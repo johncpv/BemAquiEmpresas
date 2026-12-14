@@ -1,9 +1,27 @@
 namespace BemAqui.Platform.Contracts;
 
 /// <summary>Um nó da árvore de categorias de um canal no cache da plataforma (MKT-06b): sem dado de empresa.</summary>
+/// <remarks><c>ListedAt</c>: quando o nó foi visto pela última vez na árvore; <c>DetailAt</c>: quando foi lido por inteiro (ou marcado como sumido). É a idade de
+/// leitura que decide reler, não <c>UpdatedAt</c> (que só muda quando o conteúdo muda).</remarks>
 public sealed record ChannelCategoryNode(
     string Id, string Name, string Path, string? ParentId, bool IsLeaf, bool ListingAllowed, bool CatalogOnly, string State, string? MigratedTo, bool DetailLoaded,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt, DateTimeOffset ListedAt, DateTimeOffset? DetailAt);
+
+/// <summary>Resultado de um pedido de leitura ao job de plataforma (revisão M1).</summary>
+public enum ChannelCategoryRequestOutcome
+{
+    /// <summary>Na fila (novo ou já pedido por alguém: coalescido).</summary>
+    Queued,
+
+    /// <summary>Id que o cache não conhece: a empresa só pede leitura do que já viu na árvore (ou da raiz). Id novo só entra pelo que o canal devolve.</summary>
+    Unknown,
+
+    /// <summary>A empresa já tem pedidos pendentes demais.</summary>
+    TenantLimit,
+
+    /// <summary>A fila global está cheia.</summary>
+    Full,
+}
 
 /// <summary>Valor permitido de um atributo (id e nome).</summary>
 public sealed record ChannelAttributeValueInfo(string Id, string Name);
@@ -36,10 +54,12 @@ public interface IChannelCategoryCatalog
     Task<IReadOnlyDictionary<string, ChannelCategoryDetail>> DetailsAsync(string channel, IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Pede ao job de plataforma a leitura da categoria (<paramref name="categoryId"/> nulo: a raiz). Coalescido: já pedida, nada muda. Com a fila de pedidos
-    /// cheia (teto global), não entra (falso) e a próxima leitura pede de novo.
+    /// Pede ao job de plataforma a leitura da categoria (<paramref name="categoryId"/> nulo: a raiz). Coalescido: já pedida, nada muda. Revisão M1: a empresa
+    /// (<paramref name="tenantId"/>) só pede id que o cache já conhece (visto na árvore) ou a raiz, com teto de pendentes por empresa; id novo só entra com
+    /// <paramref name="fromChannel"/> (o canal o devolveu, como na sugestão). Fila cheia: não entra e a próxima leitura pede de novo.
     /// </summary>
-    Task<bool> RequestAsync(string channel, string? categoryId, DateTimeOffset now, CancellationToken cancellationToken = default);
+    Task<ChannelCategoryRequestOutcome> RequestAsync(
+        string channel, string? categoryId, Guid? tenantId, bool fromChannel, DateTimeOffset now, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Um filho visto na árvore (id, nome e se é folha, quando o canal diz).</summary>
@@ -78,6 +98,9 @@ public interface IChannelCategoryCacheWriter
 
     /// <summary>A categoria sumiu ou deixou de aceitar anúncio no canal: fica "Migrada para {nova}" (<paramref name="migratedTo"/>) ou "Não aceita mais anúncios".</summary>
     Task MarkGoneAsync(string channel, string categoryId, string? migratedTo, DateTimeOffset now, CancellationToken cancellationToken = default);
+
+    /// <summary>Descarta o que ficou pendente no contexto depois de uma falha no meio da gravação (revisão B2), para a gravação seguinte não levar o lixo junto.</summary>
+    void Discard();
 
     /// <summary>O pedido foi atendido: sai da fila.</summary>
     Task DoneAsync(string channel, string? categoryId, CancellationToken cancellationToken = default);

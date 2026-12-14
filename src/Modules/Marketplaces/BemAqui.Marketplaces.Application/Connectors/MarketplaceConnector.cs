@@ -739,11 +739,13 @@ public sealed record ChannelCategoryNodeData(string Id, string Name, bool? IsLea
 
 /// <summary>
 /// A categoria do canal por inteiro (MKT-06b CA 1 e 3), em tipo neutro: o caminho da raiz até ela (inclusive), os filhos, se aceita anúncio, se é só de catálogo,
-/// se está ativa, para qual migrou e os ajustes do canal (tamanho do título, fotos, variações, condições aceitas).
+/// se está ativa, para qual migrou e os ajustes do canal (tamanho do título, fotos, variações, condições aceitas). <c>Site</c>: o site do canal a que a
+/// categoria pertence, quando o canal diz (o job descarta a de outro site, revisão B1).
 /// </summary>
 public sealed record ChannelCategoryData(
     string Id, string Name, IReadOnlyList<ChannelCategoryNodeData> Path, IReadOnlyList<ChannelCategoryNodeData> Children, bool ListingAllowed, bool CatalogOnly, bool Enabled,
-    string? MigratedTo, int? MaxTitleLength, int? MaxPictures, int? MaxPicturesPerVariation, int? MaxVariations, IReadOnlyList<ListingCondition> Conditions);
+    string? MigratedTo, int? MaxTitleLength, int? MaxPictures, int? MaxPicturesPerVariation, int? MaxVariations, IReadOnlyList<ListingCondition> Conditions,
+    string? Site = null);
 
 /// <summary>Valor permitido de um atributo.</summary>
 public sealed record ChannelAttributeValueData(string Id, string Name);

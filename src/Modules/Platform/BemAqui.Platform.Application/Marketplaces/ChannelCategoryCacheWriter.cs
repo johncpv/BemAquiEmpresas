@@ -26,6 +26,15 @@ public sealed class ChannelCategoryCacheWriter(IMarketplaceCatalogDb db) : IChan
 
     public async Task<IReadOnlyList<string?>> ClaimAsync(string channel, int max, TimeSpan lease, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
+        // B2: pedido que já gastou as tentativas sai antes da reserva (não volta a gastar a cota do aplicativo).
+        var exhausted = await db.ChannelCategoryRequests.Where(r => r.Channel == channel && r.Attempts >= MaxAttempts && (r.RunningUntil == null || r.RunningUntil <= now))
+            .Take(100).ToListAsync(cancellationToken);
+        if (exhausted.Count > 0)
+        {
+            db.ChannelCategoryRequests.RemoveRange(exhausted);
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
         var until = now + lease;
         var take = Math.Clamp(max, 1, 100);
         // Reserva numa escrita só, sem esperar trava de outro trabalhador: dois trabalhadores nunca pegam o mesmo pedido.
@@ -143,10 +152,14 @@ public sealed class ChannelCategoryCacheWriter(IMarketplaceCatalogDb db) : IChan
         row.State = target is null ? "Disabled" : "Migrated";
         row.MigratedTo = target;
         row.ListingAllowed = false;
-        row.DetailAt ??= now;
+        // M2: marcar como sumida também é uma leitura (sem isto a categoria seria pedida de novo a cada abertura da ficha).
+        row.DetailAt = now;
+        row.ListedAt = now;
         row.UpdatedAt = now;
         await db.SaveChangesAsync(cancellationToken);
     }
+
+    public void Discard() => db.ChangeTracker.Clear();
 
     public async Task DoneAsync(string channel, string? categoryId, CancellationToken cancellationToken = default)
     {

@@ -133,6 +133,9 @@ public interface IMarketplaceCatalogDb
     /// <summary>Acesso ao catálogo para as escritas atômicas da cota (<c>ON CONFLICT</c>, <c>FOR UPDATE</c>).</summary>
     DatabaseFacade Database { get; }
 
+    /// <summary>Para descartar o que ficou pendente depois de uma falha no meio da gravação do cache de categorias (revisão B2).</summary>
+    Microsoft.EntityFrameworkCore.ChangeTracking.ChangeTracker ChangeTracker { get; }
+
     DbSet<Tenant> Tenants { get; }
 
     DbSet<TenantDomain> TenantDomains { get; }
