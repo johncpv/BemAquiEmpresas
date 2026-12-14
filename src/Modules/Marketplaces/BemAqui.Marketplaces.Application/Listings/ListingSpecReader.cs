@@ -184,6 +184,9 @@ public sealed class ListingSpecReader(
             Enum.TryParse<ChannelAttributeType>(a.ValueType, false, out var t) ? t : ChannelAttributeType.Text, a.Units, a.MaxLength,
             a.Tags.Where(ChannelAttributeTags.IsKnown).ToList(), a.Values.Select(v => new SpecValue(v.Id, v.Name)).ToList())).ToList();
         return new SpecCategory(node.Id, node.Name, node.Path, node.IsLeaf, node.ListingAllowed, node.CatalogOnly, state, node.MigratedTo, detail.MaxTitleLength, conditions,
-            node.DetailLoaded, node.DetailAt ?? node.ListedAt, attributes);
+            node.DetailLoaded, node.DetailAt ?? node.ListedAt, attributes)
+        {
+            MaxPictures = detail.MaxPictures is > 0 ? detail.MaxPictures : null,
+        };
     }
 }

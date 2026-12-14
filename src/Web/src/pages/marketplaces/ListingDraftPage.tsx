@@ -16,6 +16,7 @@ import {
   CONDITIONS, DRAFT_DICAS, DRAFT_ERROR_MESSAGE, DRAFT_ERROR_TITLE, DRAFT_SECTIONS, DRAFTS_TAB, draftStatusTone, issuesBySection, issuesLabel, issueTarget, LISTING_TYPES,
   type DraftSectionKey,
 } from './drafts'
+import { DraftMediaSection } from './ListingDraftMedia'
 import { DraftCategorySection, DraftChannelCheck } from './ListingDraftSpecs'
 import { useDraftSpecs } from './useDraftSpecs'
 
@@ -44,12 +45,12 @@ export function ListingDraftPage() {
   return <DraftForm key={`${query.data.id}-${query.data.version}`} draft={query.data} />
 }
 
-interface FormState { title: string; groupName: string; condition: string; warrantyMonths: string; manufacturingDays: string; listingType: string; description: string }
+interface FormState { title: string; groupName: string; condition: string; warrantyMonths: string; manufacturingDays: string; listingType: string }
 
 function initial(draft: ListingDraftDto): FormState {
   return {
     title: draft.title ?? '', groupName: draft.groupName ?? '', condition: draft.condition, warrantyMonths: draft.warrantyMonths?.toString() ?? '',
-    manufacturingDays: draft.manufacturingDays?.toString() ?? '', listingType: draft.listingType ?? '', description: draft.description ?? '',
+    manufacturingDays: draft.manufacturingDays?.toString() ?? '', listingType: draft.listingType ?? '',
   }
 }
 
@@ -85,7 +86,7 @@ function DraftForm({ draft }: { draft: ListingDraftDto }) {
     try {
       await saveChannelListingDraft(draft.accountId, draft.id, {
         title: form.title, groupName: form.groupName, condition: form.condition, warrantyMonths: whole(form.warrantyMonths), manufacturingDays: whole(form.manufacturingDays),
-        listingType: form.listingType || null, description: form.description, version: draft.version,
+        listingType: form.listingType || null, description: null, version: draft.version,
       })
       notifySuccess('Ficha salva')
       await refresh()
@@ -152,11 +153,8 @@ function DraftForm({ draft }: { draft: ListingDraftDto }) {
       </div>
     ),
     category: <DraftCategorySection accountId={draft.accountId} draftId={draft.id} editable={editable} />,
-    media: (
-      <Field id="description" label="Descrição" error={errors.description}>
-        <textarea id="ficha-description" className={`${input} min-h-32`} value={form.description} maxLength={5000} disabled={!editable} onChange={(e) => set('description')(e.target.value)} />
-      </Field>
-    ),
+    media: <DraftMediaSection accountId={draft.accountId} draftId={draft.id} productId={draft.product.id} editable={editable}
+      onNext={() => { const index = DRAFT_SECTIONS.findIndex((s) => s.key === 'preview'); if (mobile && index >= 0) setStep(index); else document.getElementById('secao-preview')?.scrollIntoView() }} />,
     terms: (
       <div className="grid gap-3 sm:grid-cols-2">
         <Field id="listingType" label={<span className="inline-flex items-center">Tipo de anúncio<Dica nome="Tipo de anúncio" texto={DRAFT_DICAS.tipoDeAnuncio} /></span>} error={errors.listingType}>

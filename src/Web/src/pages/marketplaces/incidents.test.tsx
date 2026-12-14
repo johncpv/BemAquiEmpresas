@@ -123,6 +123,19 @@ describe('ChannelIncidentsPage', () => {
     expect(within(table).getByRole('link', { name: 'Cancelar a nota' }).getAttribute('href')).toContain('/app/fiscal/saida/nf-1')
   })
 
+  it('MKT-01i: motivo e andamento com o nome do canal em português e, sem o nome, o código', async () => {
+    vi.mocked(api.useListChannelIncidents).mockReturnValue(query(page([
+      row({ reasonCode: 'PNR1', reasonName: 'Produto não recebido' }),
+      row({ id: 'i-2', kind: 'Return', title: 'Devolução', reasonCode: 'X9', reasonName: null, outcome: 'return_shipped', outcomeName: 'Mercadoria a caminho', actions: ['register_return'] }),
+    ])))
+    await renderPage(() => <ChannelIncidentsPage />)
+    const table = await screen.findByRole('table')
+    expect(within(table).getByText(/Motivo no canal: Produto não recebido/)).not.toBeNull()
+    expect(within(table).getByText('X9')).not.toBeNull()
+    expect(within(table).getByText(/Andamento: Mercadoria a caminho/)).not.toBeNull()
+    expect(within(table).queryByText('PNR1')).toBeNull()
+  })
+
   it('sem fiscal.approve, a tarefa da nota é só o aviso, sem ações', async () => {
     vi.mocked(api.useListChannelIncidents).mockReturnValue(query(page([invoiceTask({
       restricted: true, notice: 'Há uma nota a cancelar ou devolver: avise quem cuida do fiscal', deadline: null, deadlineState: null, deadlineText: null, invoiceId: null, actions: [],

@@ -63268,6 +63268,196 @@
         }
       }
     },
+    "/api/v1/marketplaces/accounts/{id}/drafts/{draftId}/media": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelListingDraftMedia",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "draftId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingDraftMediaDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/drafts/{draftId}/pictures": {
+      "put": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "SaveChannelListingDraftPictures",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "draftId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveListingDraftPicturesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingDraftMediaDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/drafts/{draftId}/description": {
+      "put": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "SaveChannelListingDraftDescription",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "draftId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveListingDraftDescriptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingDraftMediaDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/drafts/{draftId}/description/resend": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ResendChannelListingDraftDescription",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "draftId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveListingDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingDraftMediaDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/marketplaces/accounts/{id}/categories": {
       "get": {
         "tags": [
@@ -81628,6 +81818,18 @@
             "items": {
               "type": "string"
             }
+          },
+          "reasonName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "outcomeName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -87998,6 +88200,25 @@
           }
         }
       },
+      "ContentWarningDto": {
+        "required": [
+          "field",
+          "code",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
       "ContractCancelInput": {
         "required": [
           "reason",
@@ -91293,6 +91514,141 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          }
+        }
+      },
+      "DraftDescriptionDto": {
+        "required": [
+          "text",
+          "own",
+          "productText",
+          "max",
+          "length",
+          "required",
+          "sentAt",
+          "error",
+          "canResend"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "own": {
+            "type": "boolean"
+          },
+          "productText": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "max": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "length": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "sentAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "canResend": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DraftPictureDto": {
+        "required": [
+          "attachmentId",
+          "galleryPosition",
+          "selected",
+          "position",
+          "principal",
+          "width",
+          "height",
+          "problem",
+          "chip",
+          "chipLabel",
+          "channelReason"
+        ],
+        "type": "object",
+        "properties": {
+          "attachmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "galleryPosition": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "selected": {
+            "type": "boolean"
+          },
+          "position": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "principal": {
+            "type": "boolean"
+          },
+          "width": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "height": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "chip": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "chipLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "channelReason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -109003,6 +109359,89 @@
             "type": "string"
           },
           "actionLabel": {
+            "type": "string"
+          }
+        }
+      },
+      "ListingDraftMediaDto": {
+        "required": [
+          "draftId",
+          "productId",
+          "version",
+          "editable",
+          "usesPictures",
+          "minPictures",
+          "maxPictures",
+          "minSidePx",
+          "selectedCount",
+          "galleryChanged",
+          "pictures",
+          "description",
+          "warnings",
+          "issues",
+          "nextStep"
+        ],
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "usesPictures": {
+            "type": "boolean"
+          },
+          "minPictures": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxPictures": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minSidePx": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "selectedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "galleryChanged": {
+            "type": "boolean"
+          },
+          "pictures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DraftPictureDto"
+            }
+          },
+          "description": {
+            "$ref": "#/components/schemas/DraftDescriptionDto"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContentWarningDto"
+            }
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListingDraftIssueDto"
+            }
+          },
+          "nextStep": {
             "type": "string"
           }
         }
@@ -162199,6 +162638,51 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ListingDraftAttributeValueRequest"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SaveListingDraftDescriptionRequest": {
+        "required": [
+          "text",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "useProduct": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "SaveListingDraftPicturesRequest": {
+        "required": [
+          "attachmentIds",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "attachmentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           "version": {

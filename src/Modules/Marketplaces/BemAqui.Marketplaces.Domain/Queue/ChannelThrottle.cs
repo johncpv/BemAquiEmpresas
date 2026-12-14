@@ -211,6 +211,12 @@ public static class HealthKinds
     /// <summary>MKT-00k1 CA 20: ocorrência do pedido descartada no saneamento (tipo desconhecido, valor negativo, id fora do formato). Referência: o pedido.</summary>
     public const string IncidentRejected = "incident_rejected";
 
+    /// <summary>
+    /// MKT-01i CA 6: o canal informou uma ocorrência de tipo ou situação que o conector não conhece; entrou como reclamação aberta. Informativo. Referência: o
+    /// código do canal (forma de id), nunca dado do comprador.
+    /// </summary>
+    public const string IncidentUnknown = "incident_unknown";
+
     /// <summary>Tipos que não podem esperar a pessoa abrir o sistema: além do sino, saem por e-mail agrupado (MKT-00d2).</summary>
     public static readonly IReadOnlyList<string> Urgent = [SoldWithoutStock, ShippingDeadline];
 

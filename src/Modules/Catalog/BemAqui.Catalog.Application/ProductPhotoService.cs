@@ -367,6 +367,86 @@ public sealed partial class ProductPhotoService(
         return result;
     }
 
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<GalleryPhotoForChannel>> GalleryForChannelAsync(Guid productId, CancellationToken cancellationToken = default)
+    {
+        if (await RootAsync(productId, cancellationToken) is not { } root)
+        {
+            return [];
+        }
+
+        var photos = await db.ProductPhotos.AsNoTracking().Where(p => p.ProductId == root).OrderBy(p => p.Position).ToListAsync(cancellationToken);
+        var hashes = await attachments.HashesAsync(Owner, photos.Select(p => p.AttachmentId).ToArray(), cancellationToken);
+        var result = new List<GalleryPhotoForChannel>();
+        foreach (var photo in photos)
+        {
+            if (!hashes.TryGetValue(photo.AttachmentId, out var file))
+            {
+                continue; // infectada na nova varredura ou com o conteúdo removido: não existe para o canal
+            }
+
+            var (width, height) = file.Clean ? await SizeAsync(photo, cancellationToken) : (photo.Width, photo.Height);
+            result.Add(new GalleryPhotoForChannel(photo.AttachmentId, photo.ContentType, width, height, result.Count, file.Sha256, !file.Clean,
+                ProductPhotoRules.ChannelFormat(photo.ContentType)));
+        }
+
+        return result;
+    }
+
+    /// <inheritdoc />
+    public async Task<ChannelPhotoFile?> ReadForChannelAsync(Guid productId, Guid attachmentId, long maxBytes, CancellationToken cancellationToken = default)
+    {
+        if (maxBytes <= 0 || await RootAsync(productId, cancellationToken) is not { } root)
+        {
+            return null;
+        }
+
+        // Só foto da galeria deste produto, em formato de canal; o anexo precisa ser do dono "foto do produto" deste produto e estar limpo (DownloadChecked).
+        var photo = await db.ProductPhotos.AsNoTracking().FirstOrDefaultAsync(p => p.ProductId == root && p.AttachmentId == attachmentId, cancellationToken);
+        if (photo is null || !ProductPhotoRules.ChannelFormat(photo.ContentType))
+        {
+            return null;
+        }
+
+        var hashes = await attachments.HashesAsync(Owner, [attachmentId], cancellationToken);
+        if (!hashes.TryGetValue(attachmentId, out var stored) || !stored.Clean)
+        {
+            return null;
+        }
+
+        try
+        {
+            var content = await attachments.DownloadCheckedAsync(Owner, root, attachmentId, cancellationToken);
+            if (content.IsFailure)
+            {
+                return null;
+            }
+
+            await using var stream = content.Value.Content;
+            using var buffer = new MemoryStream();
+            var chunk = new byte[81920];
+            int read;
+            while ((read = await stream.ReadAsync(chunk, cancellationToken)) > 0)
+            {
+                if (buffer.Length + read > maxBytes)
+                {
+                    return null; // grande demais para o canal: nem termina de ler
+                }
+
+                buffer.Write(chunk, 0, read);
+            }
+
+            var bytes = buffer.ToArray();
+            // O arquivo no armazenamento precisa ser o que passou pelo antivírus (o hash gravado no envio).
+            var hash = Convert.ToHexStringLower(SHA256.HashData(bytes));
+            return string.Equals(hash, stored.Sha256, StringComparison.OrdinalIgnoreCase) ? new ChannelPhotoFile(bytes, photo.ContentType, hash) : null;
+        }
+        catch (IOException)
+        {
+            return null; // arquivo fora do armazenamento
+        }
+    }
+
     private async Task<ProductGalleryView> ViewAsync(Target target, CancellationToken ct)
     {
         var photos = await LiveAsync(target.Root, track: false, ct);

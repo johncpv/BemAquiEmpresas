@@ -121,6 +121,9 @@ public sealed record SpecCategory(
     /// que aponta o canal (CA 5, P6-03).
     /// </summary>
     public bool Choosable => IsLeaf && (ListingAllowed || CatalogOnly) && State == ChannelCategoryState.Active && DetailLoaded;
+
+    /// <summary>Quantas fotos a categoria aceita por anúncio (MKT-06c CA 1 e 2); nulo: a categoria não diz (vale o padrão do conector).</summary>
+    public int? MaxPictures { get; init; }
 }
 
 /// <summary>O que o produto (e a ficha) sabem para preencher "Do produto" (CA 8): peso em gramas, medidas em cm, garantia em meses e prazo em dias.</summary>
