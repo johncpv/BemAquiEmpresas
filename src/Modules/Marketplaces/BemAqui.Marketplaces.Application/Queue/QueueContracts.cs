@@ -49,6 +49,12 @@ public sealed record SyncExecution(ConnectorError? Error)
     /// </summary>
     public int CallsUnused { get; init; }
 
+    /// <summary>
+    /// Chamadas feitas <b>além</b> do custo declarado, que só se conhecem depois de ler (MKT-01e, revisão M4: os membros do carrinho). A fila cobra do orçamento da
+    /// conta depois da execução, sem barrar (elas já aconteceram).
+    /// </summary>
+    public int CallsExtra { get; init; }
+
     /// <summary>Terminou bem sem usar <paramref name="calls"/> das chamadas declaradas.</summary>
     public static SyncExecution Unused(int calls) => new((ConnectorError?)null) { CallsUnused = Math.Max(0, calls) };
 

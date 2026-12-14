@@ -15,7 +15,7 @@ Mostra o resumo do que veio do canal de venda para este pedido: a conta, o núme
 - **Cancelado no canal**: o canal cancelou o pedido. Sem nota autorizada e antes do envio, o sistema já cancelou este pedido de venda, liberou a reserva e, se havia venda, estornou a venda e cancelou o título contra o canal sem baixa. Com nota autorizada, nada muda sozinho: a tarefa **Cancelar ou devolver a nota** fica na aba **Ocorrências**. Depois do envio (ou devolvido no canal), a venda continua de pé até alguém usar **Confirmar cancelamento** na tarefa **Confirmar cancelamento / receber a devolução**, na aba **Ocorrências**.
 - **Cancelamento parcial no canal**: o canal cancelou só um item ou um pedido do carrinho. O pedido de venda não é editado; decida o que fazer na aba **Ocorrências**.
 - **Diferente do pedido de venda**: o canal mandou de novo um pedido que já existia aqui com outros itens ou valores. Confira as linhas e ajuste o pedido de venda.
-- Com cupom do canal, o desconto aparece no pedido de venda e o total é o mesmo do canal.
+- Com cupom do canal, o desconto aparece no pedido de venda e o total é o mesmo do canal. No Mercado Livre, enquanto não se sabe quem paga o cupom, ele entra como desconto (receita menor) e a Saúde da integração avisa; se for do canal, o repasse corrige.
 - O comprador aparece mascarado no resumo: apelido, cidade e UF. O resto é **Dado protegido**.
 - **Pedido no canal** traz o número com a sigla do canal, como no painel dele (por exemplo, **ML 2000012345678**); no carrinho, o número do pacote. **Envio** mostra a modalidade do frete (por exemplo, **Mercado Envios (agência)** ou **Mercado Envios Full**).
 - **Abrir no {canal}** (por exemplo, **Abrir no Mercado Livre**) abre o pedido no painel do canal, em outra aba.

@@ -2,6 +2,7 @@ using System.Globalization;
 using BemAqui.BuildingBlocks.Modules;
 using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.Integration.Tests.Tenancy;
+using BemAqui.Marketplaces.Application.Orders;
 using BemAqui.Marketplaces.Application.Queue;
 using BemAqui.Marketplaces.Domain;
 using BemAqui.Marketplaces.Infrastructure.Connectors.MercadoLivre;
@@ -177,5 +178,43 @@ public class MercadoLivreOrderTests(TenancyFixture tenancy) : IClassFixture<Tena
         mirror.SalesOrderPaid.Should().BeFalse();
         (await _h.WithDbAsync(A, db => db.HealthEvents.AsNoTracking().CountAsync(e => e.AccountId == account && e.Kind == HealthKinds.OrderUnknownStatus && e.Reference == "situacao_nova")))
             .Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Sem_faturamento_o_pedido_entra_com_a_pendencia_e_o_alerta_e_a_releitura_volta_ate_o_limite()
+    {
+        var (account, seller, listing) = await AccountAsync(A);
+        var id = Order(seller, listing);
+        Fake.Billings.TryRemove(Key(id), out _);
+
+        await _h.FetchAsync(A, account, Key(id));
+
+        var mirror = (await _h.MirrorAsync(A, account, Key(id)))!;
+        mirror.ImportState.Should().Be(ChannelOrderImportState.Imported, "CA 14: a importação não é barrada");
+        mirror.Pendings.Should().Contain(p => p.Kind == ChannelOrderPendingKinds.BuyerDataMissing && p.ResolvedAt == null);
+        (await RetriesAsync(account, id)).Should().Be((1, 1), "o alerta conta a primeira leitura e a releitura fica agendada");
+
+        for (var round = 0; round < FetchOrderExecutor.BillingRetries + 1; round++)
+        {
+            _h.Clock.Advance(FetchOrderExecutor.BillingRetryDelay + TimeSpan.FromMinutes(1));
+            await _h.RunAsync(A, account);
+        }
+
+        (await RetriesAsync(account, id)).Should().Be((FetchOrderExecutor.BillingRetries + 1, 0), "depois do limite, nada mais é agendado");
+
+        Fake.Billings[Key(id)] = FakeMercadoLivre.BillingJson(BuyerDocs.Cpf());
+        await _h.FetchAsync(A, account, Key(id));
+        (await _h.WithDbAsync(A, db => db.HealthEvents.AsNoTracking().AnyAsync(e => e.AccountId == account && e.Kind == HealthKinds.OrderBillingMissing && e.ResolvedAt == null)))
+            .Should().BeFalse("com o faturamento lido, o alerta fecha");
+    }
+
+    /// <summary>Quantas leituras o alerta de faturamento contou e quantas releituras do pedido estão agendadas.</summary>
+    private async Task<(int Occurrences, int Scheduled)> RetriesAsync(Guid account, long id)
+    {
+        var occurrences = await _h.WithDbAsync(A, db => db.HealthEvents.AsNoTracking()
+            .Where(e => e.AccountId == account && e.Kind == HealthKinds.OrderBillingMissing && e.Reference == Key(id) && e.ResolvedAt == null)
+            .Select(e => e.Occurrences).FirstOrDefaultAsync());
+        var scheduled = (await _h.RequestsAsync(A, account)).Count(r => r.Kind == OrderSyncKinds.Fetch && r.Key == Key(id) && r.Status == SyncRequestStatus.Pending);
+        return (occurrences, scheduled);
     }
 }

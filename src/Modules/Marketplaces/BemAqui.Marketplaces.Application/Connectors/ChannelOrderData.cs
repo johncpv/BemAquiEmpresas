@@ -82,6 +82,18 @@ public static class ChannelOrderNoteKinds
 
     /// <summary>O canal não entregou os dados de faturamento do comprador (indisponível, incompleto ou recusado): o pedido segue sem eles (CA 14).</summary>
     public const string BuyerBillingMissing = "buyer_billing_missing";
+
+    /// <summary>Cupom de quem financia desconhecido: entrou como desconto do pedido (receita menor) até a MKT-000b confirmar (revisão M2).</summary>
+    public const string CouponUnconfirmed = "coupon_unconfirmed";
+
+    /// <summary>Pagamento em outra moeda ignorado (revisão B2); <see cref="ChannelOrderNote.Code"/> é o código da moeda.</summary>
+    public const string PaymentOtherCurrency = "payment_other_currency";
+
+    /// <summary>Cancelamento pedido no canal e ainda não decidido: o pedido segue pago (revisão M3).</summary>
+    public const string PendingCancel = "pending_cancel";
+
+    /// <summary>Devolução parcial sem o valor devolvido: o pedido segue pago, sem a ocorrência (revisão M3).</summary>
+    public const string RefundWithoutAmount = "refund_without_amount";
 }
 
 /// <summary>

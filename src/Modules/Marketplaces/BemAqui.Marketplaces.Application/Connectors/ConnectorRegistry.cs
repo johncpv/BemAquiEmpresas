@@ -177,6 +177,16 @@ public sealed class ConnectorResolver(ConnectorRegistry registry, TenantContextH
         return ListingText.SafeLink(template.Replace("{order}", Uri.EscapeDataString(orderId), StringComparison.Ordinal), connector.ChannelHosts ?? []);
     }
 
+    /// <summary>
+    /// MKT-01e (revisão B4): o endereço do pedido do espelho no painel do canal. Quando o conector mostra outro número para o espelho (o carrinho do Mercado Livre
+    /// é o número do pacote), é ele que vai no endereço; senão, o pedido que a releitura usa (<paramref name="fetchKey"/>).
+    /// </summary>
+    public string? OrderPanelUrlOf(string channel, string externalId, string fetchKey)
+    {
+        var number = DisplayOrderNumberOf(channel, externalId);
+        return OrderPanelUrlOf(channel, number != externalId ? number : fetchKey);
+    }
+
     /// <summary>MKT-01e CA 23: a sigla do canal para o selo do pedido (até 8 caracteres, sem controle); nula sem conector ou fora da forma.</summary>
     public string? ShortNameOf(string channel) =>
         registry.Find(channel)?.ShortName is { Length: > 0 and <= 8 } name && ChannelValues.IsLabel(name) ? name : null;

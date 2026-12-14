@@ -77,8 +77,20 @@ public static class MercadoLivreOrders
     /// <summary>Pagamento que conta como aprovado (CA 4). Os demais não pagam nada.</summary>
     public const string ApprovedPayment = "approved";
 
-    /// <summary>Pagamentos que não valem para o frete pago pelo comprador (recusado, cancelado, devolvido).</summary>
-    public static IReadOnlySet<string> VoidPayments { get; } = new HashSet<string>(StringComparer.Ordinal) { "rejected", "cancelled", "refunded", "charged_back" };
+    /// <summary>Pagamento devolvido: no pedido com devolução parcial, ele foi pago e conta como coberto (a devolução vira a ocorrência).</summary>
+    public const string RefundedPayment = "refunded";
+
+    /// <summary>Pagamento estornado pelo comprador no meio de pagamento: vira a ocorrência "Estorno" (revisão M3).</summary>
+    public const string ChargedBackPayment = "charged_back";
+
+    /// <summary>Pedido com devolução parcial (F18): pago, com a parte devolvida como "Cancelamento parcial no canal" (revisão M3).</summary>
+    public const string PartiallyRefunded = "partially_refunded";
+
+    /// <summary>Pedido com cancelamento pedido e ainda não decidido no canal: segue pago, com observação na saúde (revisão M3).</summary>
+    public const string PendingCancel = "pending_cancel";
+
+    /// <summary>Prefixo do id da ocorrência de devolução parcial (uma por pedido; o id do canal é o do pedido).</summary>
+    public const string RefundIncidentPrefix = "refund-";
 
     /// <summary>
     /// Modos de envio (F13; tipo de logística, ou o modo quando não há logística) → nome em português para a tela (CA 23) e tipo neutro (CA 6): etiqueta do canal,
@@ -106,32 +118,51 @@ public static class MercadoLivreOrders
         public const string Pickup = "pickup";
     }
 
-    /// <summary>O pedido do canal lido do corpo, antes de juntar carrinho, envio e faturamento.</summary>
+    /// <summary>
+    /// O pedido do canal lido do corpo, antes de juntar carrinho, envio e faturamento. <see cref="ApprovedShipping"/> é o maior frete entre os pagamentos aprovados
+    /// (nulo sem pagamento aprovado; nunca a soma, revisão M1); <see cref="Coupon"/> é o cupom dos pagamentos aprovados, de quem financia ainda desconhecido
+    /// (revisão M2); <see cref="Covered"/> é o que os pagamentos aprovados cobrem.
+    /// </summary>
     public sealed record OrderBody(
         string Id, string SellerId, string StatusCode, string? Currency, IReadOnlyList<ChannelOrderLineData> Lines, decimal LinesAtSalePrice, decimal ChannelItemsTotal,
-        decimal BuyerShipping, decimal Covered, decimal PaidAmount, DateTimeOffset? PaidAt, DateTimeOffset OrderedAt, DateTimeOffset? ClosedAt, string? PackId,
-        string? ShipmentId, string? BuyerId, string? BuyerNickname, ChannelCancelOrigin? CancelOrigin, DateTimeOffset? CancelledAt)
+        decimal? ApprovedShipping, decimal Coupon, decimal Covered, decimal PaidAmount, DateTimeOffset? PaidAt, DateTimeOffset OrderedAt, DateTimeOffset? ClosedAt,
+        string? PackId, string? ShipmentId, string? BuyerId, string? BuyerNickname, ChannelCancelOrigin? CancelOrigin, DateTimeOffset? CancelledAt,
+        IReadOnlyList<ChannelIncidentData> Incidents, IReadOnlyList<ChannelOrderNote> Notes)
     {
         /// <summary>Sem o comprador.</summary>
         public override string ToString() => "OrderBody { Id = " + Id + ", Status = " + StatusCode + " }";
     }
 
-    /// <summary>O envio lido: situação, tipo de logística (ou modo) e prazo de despacho.</summary>
-    public sealed record ShipmentBody(string? Status, string? Mode, DateTimeOffset? ShipBy);
+    /// <summary>O envio lido: situação, tipo de logística (ou modo), prazo de despacho e o frete cobrado do comprador (<c>shipping_option.cost</c>, a confirmar).</summary>
+    public sealed record ShipmentBody(string? Status, string? Mode, DateTimeOffset? ShipBy, decimal? Cost = null);
 
     // ---- pedido
 
     /// <summary>
     /// Lê <c>/orders/{id}</c> (CA 2, 4, 5 e 7). Linha: anúncio (<c>item.id</c>), variação (<c>item.variation_id</c>), título, quantidade inteira, preço cheio
-    /// (<c>full_unit_price</c>, na falta o <c>unit_price</c>); a diferença para o <c>unit_price</c> é desconto do vendedor e vira desconto do pedido (CA 5). O cupom do
-    /// canal (<c>payments[].coupon_amount</c>) não reduz o preço: conta só como coberto no pagamento. Nulo: resposta fora da forma.
+    /// (<c>full_unit_price</c>, na falta o <c>unit_price</c>); a diferença para o <c>unit_price</c> é desconto do vendedor e vira desconto do pedido (CA 5).
+    /// Pagamentos: só os aprovados pagam e só na moeda do pedido (outra moeda é ignorada, com observação, revisão B2); o frete é o maior entre os aprovados (revisão
+    /// M1); o cupom (<c>coupon_amount</c>) é guardado à parte (revisão M2). Devolução parcial e estorno viram ocorrências neutras (revisão M3). Valor fora da faixa
+    /// ou conta que estoura: nulo, a resposta é recusada sem envenenar a fila (revisão B1). Nulo: resposta fora da forma.
     /// </summary>
     public static OrderBody? ReadOrder(JsonElement root)
+    {
+        try
+        {
+            return Read(root);
+        }
+        catch (OverflowException)
+        {
+            return null;
+        }
+    }
+
+    private static OrderBody? Read(JsonElement root)
     {
         if (root.ValueKind != JsonValueKind.Object || Id(root, "id") is not { } id || Child(root, "seller") is not { } seller || Id(seller, "id") is not { } sellerId
             || Text(root, "status") is not { Length: > 0 and <= 40 } status || Date(root, "date_created") is not { } created
             || !root.TryGetProperty("order_items", out var items) || items.ValueKind != JsonValueKind.Array || items.GetArrayLength() is 0 or > MaxOrderItems
-            || Money(root, "total_amount") is not { } total)
+            || Money(root, "total_amount") is not { } total || !InRange(total, ChannelOrderInput.MaxAmount))
         {
             return null;
         }
@@ -142,7 +173,8 @@ public static class MercadoLivreOrders
         {
             if (entry.ValueKind != JsonValueKind.Object || Child(entry, "item") is not { } item || Text(item, "id") is not { } listing || !MercadoLivreListings.IsListingId(listing)
                 || !entry.TryGetProperty("quantity", out var q) || q.ValueKind != JsonValueKind.Number || !q.TryGetDecimal(out var quantity)
-                || Money(entry, "unit_price") is not { } unit)
+                || quantity <= 0 || quantity > ChannelOrderInput.MaxQuantity || decimal.Truncate(quantity) != quantity
+                || Money(entry, "unit_price") is not { } unit || !InRange(unit, ChannelOrderInput.MaxUnitPrice))
             {
                 return null;
             }
@@ -158,14 +190,19 @@ public static class MercadoLivreOrders
                 variation = variationId.ToString(CultureInfo.InvariantCulture);
             }
 
-            // Preço cheio só quando é maior que o de venda (desconto do vendedor); outro valor vale o de venda.
-            var full = Money(entry, "full_unit_price") is { } f && f > unit ? f : unit;
+            // Preço cheio só quando é maior que o de venda (desconto do vendedor) e está na faixa; outro valor vale o de venda.
+            var full = Money(entry, "full_unit_price") is { } f && f > unit && f <= ChannelOrderInput.MaxUnitPrice ? f : unit;
             lines.Add(new ChannelOrderLineData(listing, variation, Text(item, "title"), quantity, full, full * quantity));
             atSale += unit * quantity;
         }
 
-        decimal shipping = 0m, covered = 0m, paid = 0m;
+        var updated = Date(root, "last_updated") ?? created;
+        var partiallyRefunded = status == PartiallyRefunded;
+        decimal covered = 0m, paid = 0m, coupon = 0m, refunded = 0m;
+        decimal? shipping = null;
         DateTimeOffset? paidAt = null;
+        var incidents = new List<ChannelIncidentData>();
+        var notes = new List<ChannelOrderNote>();
         if (root.TryGetProperty("payments", out var payments) && payments.ValueKind != JsonValueKind.Null)
         {
             if (payments.ValueKind != JsonValueKind.Array || payments.GetArrayLength() > MaxPayments)
@@ -182,22 +219,62 @@ public static class MercadoLivreOrders
 
                 var transaction = Money(payment, "transaction_amount") ?? 0m;
                 var freight = Money(payment, "shipping_cost") ?? 0m;
-                var totalPaid = Money(payment, "total_paid_amount") ?? transaction + freight;
-                if (!VoidPayments.Contains(paymentStatus))
+                var paymentCoupon = Money(payment, "coupon_amount") ?? 0m;
+                var refund = Money(payment, "transaction_amount_refunded") ?? 0m;
+                if (!InRange(transaction, ChannelOrderInput.MaxAmount) || !InRange(freight, ChannelOrderInput.MaxAmount) || !InRange(paymentCoupon, ChannelOrderInput.MaxAmount)
+                    || !InRange(refund, ChannelOrderInput.MaxAmount))
                 {
-                    shipping += freight;
+                    return null;
                 }
 
-                if (paymentStatus == ApprovedPayment)
+                var totalPaid = Money(payment, "total_paid_amount") ?? transaction + freight;
+                if (!InRange(totalPaid, ChannelOrderInput.MaxAmount))
+                {
+                    return null;
+                }
+
+                // Revisão B2: pagamento em outra moeda não paga nada aqui (nem frete, nem cupom); fica a observação com o código da moeda.
+                if (Text(payment, "currency_id") is { } paymentCurrency && paymentCurrency != Currency)
+                {
+                    notes.Add(new ChannelOrderNote(ChannelOrderNoteKinds.PaymentOtherCurrency, paymentCurrency));
+                    continue;
+                }
+
+                if (paymentStatus == ChargedBackPayment && Id(payment, "id") is { } paymentId)
+                {
+                    // Revisão M3: o estorno do meio de pagamento é a ocorrência "Estorno" (nenhum lançamento nasce dela; o efeito aparece no repasse).
+                    incidents.Add(new ChannelIncidentData(ChannelIncidentKinds.Chargeback, paymentId, "Open", null, transaction, Date(payment, "date_last_modified") ?? updated));
+                }
+
+                // Na devolução parcial, o pagamento devolvido foi pago: conta como coberto, e o devolvido vira a ocorrência.
+                if (paymentStatus == ApprovedPayment || (partiallyRefunded && paymentStatus == RefundedPayment))
                 {
                     paid += totalPaid;
-                    covered += totalPaid + (Money(payment, "coupon_amount") ?? 0m);
+                    covered += totalPaid;
+                    coupon += paymentCoupon;
+                    refunded += refund;
+                    shipping = shipping is { } max && max >= freight ? max : freight;
                     if (Date(payment, "date_approved") is { } approvedAt && (paidAt is null || approvedAt > paidAt))
                     {
                         paidAt = approvedAt;
                     }
                 }
             }
+        }
+
+        if (partiallyRefunded && refunded > 0)
+        {
+            // Revisão M3: a parte devolvida abre "Cancelamento parcial no canal" na base (o pedido de venda não é editado).
+            incidents.Add(new ChannelIncidentData(ChannelIncidentKinds.PartialCancellation, RefundIncidentPrefix + id, "Closed", null, refunded, updated, updated));
+        }
+        else if (partiallyRefunded)
+        {
+            notes.Add(new ChannelOrderNote(ChannelOrderNoteKinds.RefundWithoutAmount));
+        }
+
+        if (status == PendingCancel)
+        {
+            notes.Add(new ChannelOrderNote(ChannelOrderNoteKinds.PendingCancel));
         }
 
         ChannelCancelOrigin? origin = null;
@@ -216,10 +293,13 @@ public static class MercadoLivreOrders
 
         var buyer = Child(root, "buyer");
         return new OrderBody(
-            id, sellerId, status, Text(root, "currency_id"), lines, atSale, total, shipping, covered, paid, paidAt, created, Date(root, "date_closed"),
+            id, sellerId, status, Text(root, "currency_id"), lines, atSale, total, shipping, coupon, covered, paid, paidAt, created, Date(root, "date_closed"),
             Id(root, "pack_id"), Child(root, "shipping") is { } ship ? Id(ship, "id") : null,
-            buyer is { } b ? Id(b, "id") : null, buyer is { } n ? Text(n, "nickname") : null, origin, cancelledAt);
+            buyer is { } b ? Id(b, "id") : null, buyer is { } n ? Text(n, "nickname") : null, origin, cancelledAt, incidents, notes);
     }
+
+    /// <summary>Faixa aceita de um valor do canal (revisão B1): de zero ao teto, antes de qualquer conta.</summary>
+    private static bool InRange(decimal value, decimal max) => value >= 0 && value <= max;
 
     // ---- carrinho
 
@@ -266,7 +346,8 @@ public static class MercadoLivreOrders
         var logistic = Child(root, "logistic");
         var mode = Text(root, "logistic_type") ?? (logistic is { } l ? Text(l, "type") : null) ?? Text(root, "mode") ?? (logistic is { } m ? Text(m, "mode") : null);
         var shipBy = Limit(Child(root, "shipping_option")) ?? Limit(Child(root, "lead_time"));
-        return new ShipmentBody(Text(root, "status"), mode, shipBy);
+        var cost = Child(root, "shipping_option") is { } option && Money(option, "cost") is { } c && InRange(c, ChannelOrderInput.MaxAmount) ? c : (decimal?)null;
+        return new ShipmentBody(Text(root, "status"), mode, shipBy, cost);
 
         static DateTimeOffset? Limit(JsonElement? parent) => parent is { } p && Child(p, "estimated_handling_limit") is { } limit ? Date(limit, "date") : null;
     }
@@ -331,20 +412,30 @@ public static class MercadoLivreOrders
     // ---- juntar
 
     /// <summary>
-    /// O pedido neutro (CA 2 a 9): situação pelo mapa, paga só com o aprovado cobrindo o total, refinada pelo envio; frete pago pelo comprador; total = linhas pelo
-    /// preço de venda + frete; carrinho com a chave do tipo e os membros; centro do canal pelo envio. O total do canal (<c>total_amount</c>) precisa fechar com as
-    /// linhas: senão, a recusa neutra (CA 19). Nada de telefone nem e-mail em nenhum campo.
+    /// O pedido neutro (CA 2 a 9): situação pelo mapa, paga só com o aprovado cobrindo o total, refinada pelo envio; frete pago pelo comprador (o maior dos pagamentos
+    /// aprovados; sem pagamento aprovado, o do envio; revisão M1); total = linhas pelo preço de venda − cupom + frete; carrinho com a chave do tipo e os membros;
+    /// centro do canal pelo envio. O cupom, enquanto não se sabe quem o financia (MKT-000b), reduz a receita como desconto do pedido e deixa a observação na saúde
+    /// (revisão M2): se for do canal, a conciliação do repasse corrige. O total do canal (<c>total_amount</c>) precisa fechar com as linhas: senão, a recusa neutra
+    /// (CA 19). <paramref name="member"/>: leitura leve de membro do carrinho (só o pedido, sem envio nem faturamento, revisão M4): leva só a chave do carrinho e
+    /// não reclama o faturamento, que é o do pedido que puxou a leitura. Nada de telefone nem e-mail em nenhum campo.
     /// </summary>
-    public static ConnectorResult<ChannelOrderData> Compose(OrderBody order, IReadOnlyList<string>? packOrders, ShipmentBody? shipment, ChannelBuyerData? billing)
+    public static ConnectorResult<ChannelOrderData> Compose(
+        OrderBody order, IReadOnlyList<string>? packOrders, ShipmentBody? shipment, ChannelBuyerData? billing, bool member = false)
     {
         ArgumentNullException.ThrowIfNull(order);
-        if (decimal.Round(order.LinesAtSalePrice, 2) != decimal.Round(order.ChannelItemsTotal, 2))
+        var shipping = order.ApprovedShipping ?? shipment?.Cost ?? 0m;
+        var total = order.LinesAtSalePrice - order.Coupon + shipping;
+        if (decimal.Round(order.LinesAtSalePrice, 2) != decimal.Round(order.ChannelItemsTotal, 2) || total < 0)
         {
             return ConnectorResult<ChannelOrderData>.Fail(ConnectorError.Rejected(TotalMismatchCode, TotalMismatchMessage));
         }
 
-        var notes = new List<ChannelOrderNote>();
-        var total = order.LinesAtSalePrice + order.BuyerShipping;
+        var notes = new List<ChannelOrderNote>(order.Notes);
+        if (order.Coupon > 0)
+        {
+            notes.Add(new ChannelOrderNote(ChannelOrderNoteKinds.CouponUnconfirmed));
+        }
+
         ChannelOrderStatus status;
         if (!Statuses.TryGetValue(order.StatusCode, out var mapped))
         {
@@ -366,12 +457,24 @@ public static class MercadoLivreOrders
             status = shipped;
         }
 
-        if (billing is null)
+        if (billing is null && !member)
         {
             notes.Add(new ChannelOrderNote(ChannelOrderNoteKinds.BuyerBillingMissing));
         }
 
-        var members = packOrders is { Count: > 1 } && order.PackId is not null && packOrders.Contains(order.Id) ? packOrders : null;
+        string? cartId;
+        IReadOnlyList<string>? members;
+        if (member)
+        {
+            cartId = order.PackId is { } memberPack ? CartKey(memberPack) : null;
+            members = null;
+        }
+        else
+        {
+            members = packOrders is { Count: > 1 } && order.PackId is not null && packOrders.Contains(order.Id) ? packOrders : null;
+            cartId = members is null ? null : CartKey(order.PackId!);
+        }
+
         var paid = status is not (ChannelOrderStatus.PendingPayment or ChannelOrderStatus.Cancelled);
         var data = new ChannelOrderData(
             order.Id,
@@ -381,17 +484,18 @@ public static class MercadoLivreOrders
             order.Currency ?? string.Empty,
             billing ?? new ChannelBuyerData(order.BuyerId, order.BuyerNickname),
             order.Lines,
-            order.BuyerShipping,
+            shipping,
             total,
             order.OrderedAt,
             paid ? order.PaidAt ?? order.ClosedAt ?? order.OrderedAt : null,
             shipment?.ShipBy,
-            members is null ? null : CartKey(order.PackId!),
+            cartId,
             members,
             shipment?.Mode,
             shipment?.Status,
             status == ChannelOrderStatus.Cancelled ? order.CancelOrigin : null,
             status == ChannelOrderStatus.Cancelled ? order.CancelledAt : null,
+            Incidents: order.Incidents.Count == 0 ? null : order.Incidents,
             PaidAmount: order.PaidAmount,
             Notes: notes.Count == 0 ? null : notes);
         return ConnectorResult<ChannelOrderData>.Ok(data);
@@ -403,9 +507,10 @@ public static class MercadoLivreOrders
     // ---- varredura
 
     /// <summary>
-    /// Lê <c>/orders/search</c>: só os ids (<c>results[].id</c>) e o total da busca (<c>paging.total</c>). Página maior que a pedida ou id fora da forma: nulo.
+    /// Lê <c>/orders/search</c>: os ids (<c>results[].id</c>), o total da busca (<c>paging.total</c>) e a data de criação do último resultado (a busca vem pela data
+    /// de criação, crescente: no teto de deslocamento, a varredura estreita a busca a partir dela, revisão M5). Página maior que a pedida ou id fora da forma: nulo.
     /// </summary>
-    public static (IReadOnlyList<string> Ids, long Total)? ReadSearch(JsonElement root, int pageSize)
+    public static (IReadOnlyList<string> Ids, long Total, DateTimeOffset? LastCreated)? ReadSearch(JsonElement root, int pageSize)
     {
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array
             || results.GetArrayLength() > pageSize || Child(root, "paging") is not { } paging
@@ -415,6 +520,7 @@ public static class MercadoLivreOrders
         }
 
         var ids = new List<string>();
+        DateTimeOffset? last = null;
         foreach (var result in results.EnumerateArray())
         {
             if (result.ValueKind != JsonValueKind.Object || Id(result, "id") is not { } id)
@@ -423,26 +529,72 @@ public static class MercadoLivreOrders
             }
 
             ids.Add(id);
+            last = Date(result, "date_created");
         }
 
-        return (ids, total);
+        return (ids, total, last);
     }
 
-    /// <summary>Cursor da varredura: <c>o:{deslocamento}</c>; nulo ou vazio é o começo. Fora da forma ou acima do teto: nulo (a chamada nem sai).</summary>
-    public static int? ParseCursor(string? cursor)
+    /// <summary>Posição da varredura: o piso de criação (nulo: sem piso) e o deslocamento dentro dele.</summary>
+    public readonly record struct SearchPosition(DateTimeOffset? CreatedFrom, int Offset);
+
+    /// <summary>
+    /// Cursor da varredura: <c>o:{deslocamento}</c> ou <c>c:{criação em ms Unix}:o:{deslocamento}</c> (revisão M5); nulo ou vazio é o começo. Fora da forma ou acima
+    /// do teto: nulo (a chamada nem sai).
+    /// </summary>
+    public static SearchPosition? ParseCursor(string? cursor)
     {
         if (string.IsNullOrEmpty(cursor))
         {
-            return 0;
+            return new SearchPosition(null, 0);
         }
 
-        return cursor.StartsWith("o:", StringComparison.Ordinal) && cursor.Length is > 2 and <= 9 && cursor[2..].All(char.IsAsciiDigit)
-            && int.TryParse(cursor[2..], NumberStyles.None, CultureInfo.InvariantCulture, out var offset) && offset < MercadoLivreLimits.OrderSearchMaxOffset
-            ? offset
+        DateTimeOffset? from = null;
+        var rest = cursor;
+        if (cursor.StartsWith("c:", StringComparison.Ordinal))
+        {
+            var cut = cursor.IndexOf(':', 2);
+            if (cut is < 3 or > 18 || !long.TryParse(cursor.AsSpan(2, cut - 2), NumberStyles.None, CultureInfo.InvariantCulture, out var ms)
+                || ms > DateTimeOffset.MaxValue.ToUnixTimeMilliseconds())
+            {
+                return null;
+            }
+
+            from = DateTimeOffset.FromUnixTimeMilliseconds(ms);
+            rest = cursor[(cut + 1)..];
+        }
+
+        return rest.StartsWith("o:", StringComparison.Ordinal) && rest.Length is > 2 and <= 9 && rest[2..].All(char.IsAsciiDigit)
+            && int.TryParse(rest[2..], NumberStyles.None, CultureInfo.InvariantCulture, out var offset) && offset < MercadoLivreLimits.OrderSearchMaxOffset
+            ? new SearchPosition(from, offset)
             : null;
     }
 
     public static string Cursor(int offset) => "o:" + offset.ToString(CultureInfo.InvariantCulture);
+
+    public static string Cursor(DateTimeOffset? createdFrom, int offset) =>
+        createdFrom is { } from ? "c:" + from.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture) + ":" + Cursor(offset) : Cursor(offset);
+
+    /// <summary>
+    /// A próxima posição depois de uma página (revisão M5): fim da busca, nulo; abaixo do teto de deslocamento, o mesmo piso e o deslocamento seguinte; no teto, a
+    /// busca recomeça com o piso de criação no último lido (os de mesma data são lidos de novo, e a releitura junta). Sem data no último ou sem avanço do piso: nulo,
+    /// para não girar em falso.
+    /// </summary>
+    public static string? NextCursor(SearchPosition position, int read, long total, DateTimeOffset? lastCreated)
+    {
+        var after = position.Offset + read;
+        if (read == 0 || after >= total)
+        {
+            return null;
+        }
+
+        if (after < MercadoLivreLimits.OrderSearchMaxOffset)
+        {
+            return Cursor(position.CreatedFrom, after);
+        }
+
+        return lastCreated is { } last && (position.CreatedFrom is not { } from || last > from) ? Cursor(last, 0) : null;
+    }
 
     // ---- leitura de campo
 

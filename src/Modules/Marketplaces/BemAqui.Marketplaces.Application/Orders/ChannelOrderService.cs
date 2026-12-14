@@ -295,7 +295,7 @@ public sealed class ChannelOrderService(
             Math.Max(1, o.Members.Count), [.. o.Members.Select(m => m.ExternalId).Order(StringComparer.Ordinal)], o.BuyerAddressCity, o.BuyerAddressState,
             o.BuyerDiffersFromRegistry, o.BuyerDocument is not null,
             [.. o.Shortages.OrderBy(s => s.Description, StringComparer.CurrentCulture).Select(s => new ChannelShortageView(s.ItemId, s.Description, s.Requested, s.Reserved, s.Missing))],
-            connectors.OrderPanelUrlOf(o.Channel, o.FetchKey()), o.GenericProductAt, o.BuyerDataPurgedAt, o.BuyerDataFiscalKept, o.BuyerDataPurgeAfter,
+            connectors.OrderPanelUrlOf(o.Channel, o.ExternalId, o.FetchKey()), o.GenericProductAt, o.BuyerDataPurgedAt, o.BuyerDataFiscalKept, o.BuyerDataPurgeAfter,
             new ChannelOrderInvoiceView(o.InvoiceId, o.InvoiceAccessKey, o.InvoiceSendStatus?.ToString(), o.InvoiceSentAt, o.InvoiceAcceptedAt, o.InvoiceSendError,
                 connectors.ReceivesInvoice(o.Channel), o.HasExternalInvoice, o.ExternalInvoiceAt,
                 o.ImportState == ChannelOrderImportState.Imported && o.SalesOrderId is not null && o.Fulfillment == ChannelOrderFulfillment.Seller && !o.CancelledInChannel

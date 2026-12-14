@@ -524,6 +524,17 @@ public interface IMarketplaceConnector
     /// </summary>
     int GetOrderCalls => 1;
 
+    /// <summary>
+    /// Leitura leve de um membro do carrinho (MKT-01e, revisão M4): a base relê os outros pedidos do carrinho para juntar as linhas, e o membro só precisa do pedido
+    /// (linhas, pagamento, situação e a chave do carrinho); envio e faturamento são os do pedido que puxou a leitura. <c>NotFound</c>: não existe ou é de outro
+    /// vendedor (a base deixa o membro de fora). Padrão: a leitura completa.
+    /// </summary>
+    Task<ConnectorResult<ChannelOrderData>> GetCartMemberAsync(ChannelCall call, string orderId, CancellationToken cancellationToken = default) =>
+        GetOrderAsync(call, orderId, cancellationToken);
+
+    /// <summary>Quantas chamadas a leitura de um membro do carrinho faz (a fila cobra depois, pelo que foi lido). Padrão: o mesmo da leitura completa.</summary>
+    int CartMemberCalls => GetOrderCalls;
+
     /// <summary>Sigla curta do canal para o selo do pedido na tela ("ML 2000012345678", MKT-01e CA 23). Nula: a tela não mostra o selo.</summary>
     string? ShortName => null;
 

@@ -514,7 +514,7 @@ public sealed class ChannelOrderPendingService(
             return new ChannelPendingItem(
                 p.Id, order.Id, order.AccountId, account.DisplayName, order.Channel, connectors.NameOf(order.Channel), order.ExternalId, order.Total, p.OpenedAt,
                 order.ShipBy, p.Kind, Title(p.Kind), masked ? ChannelIncidentService.RestrictedNotice + "." : Effect(p.Kind), masked ? null : p.Detail, masked ? null : p.Amount, p.AwaitingChannel, p.DoneAt, critical, order.SalesOrderId,
-                ChannelOrderPendingKinds.ChannelExit.Contains(p.Kind) ? connectors.OrderPanelUrlOf(order.Channel, order.FetchKey()) : null, account.StockLocationId,
+                ChannelOrderPendingKinds.ChannelExit.Contains(p.Kind) ? connectors.OrderPanelUrlOf(order.Channel, order.ExternalId, order.FetchKey()) : null, account.StockLocationId,
                 [.. order.Shortages.OrderBy(s => s.Description, StringComparer.CurrentCulture).Select(s => new ChannelShortageView(s.ItemId, s.Description, s.Requested, s.Reserved, s.Missing))],
                 masked ? [] : Actions(p.Kind, genericOn, order.SalesOrderId is not null));
         })];

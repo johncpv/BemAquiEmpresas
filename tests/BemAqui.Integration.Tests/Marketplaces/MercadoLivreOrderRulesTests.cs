@@ -126,18 +126,138 @@ public class MercadoLivreOrderRulesTests
     // ---- CA 5: desconto do vendedor e cupom do canal
 
     [Fact]
-    public async Task Desconto_do_vendedor_vira_desconto_do_pedido_e_o_cupom_do_canal_nao_reduz_o_preco()
+    public async Task Desconto_do_vendedor_vira_desconto_do_pedido_e_o_cupom_sem_financiador_reduz_a_receita_com_aviso()
     {
         // Desconto do vendedor: preço cheio 120, vendido por 100. A linha leva o cheio e o total o de venda (a base lê 20 de desconto).
         var seller = await GetAsync(Order([FakeMercadoLivre.OrderItem("MLB1000000107", 1, 100m, fullPrice: 120m)], shipping: 15m));
         seller.Lines.Single().Should().Be(new ChannelOrderLineData("MLB1000000107", null, "Mesa de exemplo", 1, 120m, 120m));
         (seller.Total, seller.ShippingAmount).Should().Be((115m, 15m));
         (seller.Lines.Sum(l => l.LineTotal) + seller.ShippingAmount - seller.Total).Should().Be(20m, "o desconto do pedido é o do vendedor");
+        seller.Notes.Should().BeNull();
 
-        // Cupom do canal: o comprador paga 90, o canal cobre 10. O preço do pedido continua 100 e o pedido é pago.
-        var channel = await GetAsync(Order([FakeMercadoLivre.OrderItem("MLB1000000108", 1, 100m)], payments: [FakeMercadoLivre.Payment(100m, coupon: 10m)]));
-        (channel.Status, channel.Total, channel.PaidAmount).Should().Be((ChannelOrderStatus.Paid, 100m, 90m));
-        channel.Lines.Single().UnitPrice.Should().Be(100m);
+        // Revisão M2: cupom de 10 sem saber quem financia. O comprador paga 90; o total fica 90 (o cupom é desconto do pedido, receita menor) e o pedido é pago,
+        // com a observação para a saúde. Se for do canal, o repasse corrige.
+        var coupon = await GetAsync(Order([FakeMercadoLivre.OrderItem("MLB1000000108", 1, 100m)], payments: [FakeMercadoLivre.Payment(100m, coupon: 10m)]));
+        (coupon.Status, coupon.Total, coupon.PaidAmount).Should().Be((ChannelOrderStatus.Paid, 90m, 90m));
+        coupon.Lines.Single().UnitPrice.Should().Be(100m);
+        coupon.Notes.Should().ContainSingle(n => n.Kind == ChannelOrderNoteKinds.CouponUnconfirmed);
+    }
+
+    // ---- Revisão M1: frete de mais de um pagamento
+
+    [Fact]
+    public async Task Frete_e_o_maior_dos_pagamentos_aprovados_nunca_a_soma_e_pagamento_pendente_nao_conta()
+    {
+        // Pix pendente com o frete e cartão aprovado com o mesmo frete: o frete é 15, não 30.
+        var pending = await GetAsync(Order([FakeMercadoLivre.OrderItem("MLB1000000130", 1, 100m)],
+            payments: [FakeMercadoLivre.Payment(100m, 15m, status: "pending"), FakeMercadoLivre.Payment(100m, 15m)]));
+        (pending.Status, pending.ShippingAmount, pending.Total).Should().Be((ChannelOrderStatus.Paid, 15m, 115m));
+
+        // Dois aprovados dividindo o pedido, os dois com o frete: o frete é o maior, uma vez.
+        var split = await GetAsync(Order([FakeMercadoLivre.OrderItem("MLB1000000131", 1, 100m)],
+            payments: [FakeMercadoLivre.Payment(60m, 15m), FakeMercadoLivre.Payment(40m, 15m)]));
+        (split.ShippingAmount, split.Total, split.Status).Should().Be((15m, 115m, ChannelOrderStatus.Paid));
+    }
+
+    // ---- Revisão M3: devolução parcial, estorno e cancelamento pedido
+
+    [Fact]
+    public async Task Devolucao_parcial_e_estorno_viram_ocorrencias_e_cancelamento_pedido_vira_aviso()
+    {
+        var refund = FakeMercadoLivre.Payment(100m);
+        refund["transaction_amount_refunded"] = 30m;
+        var partial = Order([FakeMercadoLivre.OrderItem("MLB1000000132", 2, 50m)], status: "partially_refunded", payments: [refund]);
+        var data = await GetAsync(partial);
+        data.Status.Should().Be(ChannelOrderStatus.Paid);
+        data.Incidents.Should().ContainSingle().Which.Should().Match<ChannelIncidentData>(i =>
+            i.Kind == ChannelIncidentKinds.PartialCancellation && i.ExternalId == "refund-" + Key(partial) && i.Amount == 30m && i.Status == "Closed");
+
+        var chargedBack = FakeMercadoLivre.Payment(100m, status: "charged_back");
+        var withChargeback = await GetAsync(Order([FakeMercadoLivre.OrderItem("MLB1000000133", 1, 100m)], payments: [FakeMercadoLivre.Payment(100m), chargedBack]));
+        withChargeback.Incidents.Should().ContainSingle().Which.Should().Match<ChannelIncidentData>(i =>
+            i.Kind == ChannelIncidentKinds.Chargeback && i.ExternalId == chargedBack["id"]!.ToString() && i.Amount == 100m && i.Status == "Open");
+
+        var cancel = await GetAsync(Order([FakeMercadoLivre.OrderItem("MLB1000000134", 1, 100m)], status: "pending_cancel"));
+        cancel.Status.Should().Be(ChannelOrderStatus.Paid);
+        cancel.Notes.Should().Contain(n => n.Kind == ChannelOrderNoteKinds.PendingCancel);
+    }
+
+    // ---- Revisão B1 e B2: valores fora da faixa e pagamento em outra moeda
+
+    [Fact]
+    public async Task Valor_fora_da_faixa_e_recusado_e_pagamento_em_outra_moeda_nao_paga()
+    {
+        foreach (var (field, value) in new (string, JsonNode)[] { ("quantity", 1.5m), ("quantity", 10_000_000), ("unit_price", 79_000_000_000_000_000_000_000_000m) })
+        {
+            var id = Order([FakeMercadoLivre.OrderItem("MLB1000000135", 1, 10m)]);
+            var bad = _fake.Orders[Key(id)].DeepClone().AsObject();
+            bad["order_items"]![0]![field] = value.DeepClone();
+            _fake.Forced["/orders/" + id] = (HttpStatusCode.OK, bad.ToJsonString());
+            (await Connector().GetOrderAsync(Call(), Key(id))).Error.Should().BeOfType<ConnectorError.RejectedError>(field + " fora da faixa");
+        }
+
+        var usd = FakeMercadoLivre.Payment(100m);
+        usd["currency_id"] = "USD";
+        var other = await GetAsync(Order([FakeMercadoLivre.OrderItem("MLB1000000136", 1, 100m)], payments: [usd]));
+        (other.Status, other.PaidAmount).Should().Be((ChannelOrderStatus.PendingPayment, 0m));
+        other.Notes.Should().Contain(new ChannelOrderNote(ChannelOrderNoteKinds.PaymentOtherCurrency, "USD"));
+    }
+
+    // ---- Revisão M4 e M7: leitura leve do membro e 403 fora do pedido
+
+    [Fact]
+    public async Task Membro_do_carrinho_e_lido_so_pelo_pedido_e_403_fora_do_pedido_nao_some_com_ele()
+    {
+        var pack = FakeMercadoLivre.NewOrderId();
+        var member = Order([FakeMercadoLivre.OrderItem("MLB1000000137", 1, 10m)], pack: pack);
+        var before = _fake.Calls.Count;
+        var light = await Connector().GetCartMemberAsync(Call(), Key(member));
+        light.IsSuccess.Should().BeTrue(light.Error?.ToString());
+        (light.Value.CartId, light.Value.Buyer.Document, light.Value.Notes).Should().Be(("pack-" + pack, (string?)null, (IReadOnlyList<ChannelOrderNote>?)null),
+            "o membro leva só a chave do carrinho; o faturamento não é lido");
+        _fake.Calls.Skip(before).Select(c => c.Uri.AbsolutePath).Should().Equal("/orders/" + member);
+        Connector().CartMemberCalls.Should().Be(1);
+
+        var other = FakeMercadoLivre.NewOrderId();
+        _fake.Orders[Key(other)] = FakeMercadoLivre.OrderJson(other, "987654321", [FakeMercadoLivre.OrderItem("MLB1000000137", 1, 10m)]);
+        (await Connector().GetCartMemberAsync(Call(), Key(other))).Error.Should().BeOfType<ConnectorError.NotFoundError>("membro de outro vendedor fica de fora");
+
+        var shipped = Order([FakeMercadoLivre.OrderItem("MLB1000000138", 1, 10m)]);
+        var shipmentId = _fake.Orders[Key(shipped)]["shipping"]!["id"]!.ToString();
+        _fake.Forced["/shipments/" + shipmentId] = (HttpStatusCode.Forbidden, """{"message":"forbidden"}""");
+        (await Connector().GetOrderAsync(Call(), Key(shipped))).Error.Should().BeOfType<ConnectorError.RejectedError>()
+            .Which.Code.Should().Be(MercadoLivreConnector.ForbiddenCode, "403 no envio não vira pedido inexistente");
+    }
+
+    // ---- Revisão M5: teto de deslocamento da varredura
+
+    [Fact]
+    public async Task No_teto_de_deslocamento_a_varredura_estreita_pela_criacao_em_vez_de_parar()
+    {
+        var created = new DateTimeOffset(2026, 12, 10, 13, 0, 0, TimeSpan.Zero);
+        var page = new JsonObject
+        {
+            ["results"] = new JsonArray(Enumerable.Range(0, 50).Select(i => (JsonNode)new JsonObject
+            {
+                ["id"] = 2_000_000_000_000L + i, ["date_created"] = created.AddSeconds(i).ToString("yyyy-MM-dd'T'HH:mm:ss.fffzzz", System.Globalization.CultureInfo.InvariantCulture),
+            }).ToArray()),
+            ["paging"] = new JsonObject { ["total"] = 25_000 },
+        };
+        _fake.Forced["/orders/search"] = (HttpStatusCode.OK, page.ToJsonString());
+        var connector = Connector();
+        var since = created.AddDays(-1);
+        var last = await connector.ListOrdersAsync(Call(), since, MercadoLivreOrders.Cursor(MercadoLivreLimits.OrderSearchMaxOffset - 50));
+        var next = last.Value.NextCursor;
+        next.Should().Be(MercadoLivreOrders.Cursor(created.AddSeconds(49), 0), "no teto, recomeça com o piso de criação no último lido");
+
+        var narrowed = await connector.ListOrdersAsync(Call(), since, next);
+        narrowed.IsSuccess.Should().BeTrue();
+        _fake.Calls.Last().Uri.Query.Should().Contain("order.date_created.from=").And.Contain("offset=0");
+        narrowed.Value.NextCursor.Should().Be(MercadoLivreOrders.Cursor(created.AddSeconds(49), 50));
+
+        MercadoLivreOrders.NextCursor(new MercadoLivreOrders.SearchPosition(created.AddSeconds(49), MercadoLivreLimits.OrderSearchMaxOffset - 50), 50, 25_000, created.AddSeconds(49))
+            .Should().BeNull("sem avanço do piso, não gira em falso");
+        MercadoLivreOrders.ParseCursor("c:abc:o:0").Should().BeNull();
     }
 
     // ---- CA 6: envio por tipo

@@ -23,6 +23,9 @@ public sealed partial class MercadoLivreConnector
     /// <summary>Até quatro chamadas por releitura (pedido, carrinho, envio e faturamento): a fila desconta antes.</summary>
     public int GetOrderCalls => MercadoLivreLimits.GetOrderCalls;
 
+    /// <summary>A leitura leve do membro do carrinho é só o pedido (revisão M4).</summary>
+    public int CartMemberCalls => 1;
+
     public string DisplayOrderNumber(string externalId) => MercadoLivreOrders.DisplayNumber(externalId);
 
     public string? ShipmentModeName(string? mode) => mode is not null && MercadoLivreOrders.ShipmentModes.TryGetValue(mode, out var found) ? found.Name : null;
@@ -41,7 +44,7 @@ public sealed partial class MercadoLivreConnector
             return ConnectorResult<ChannelOrderData>.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
         }
 
-        var order = await GetJsonAsync(call, "/orders/" + orderId, MercadoLivreOrders.ReadOrder, cancellationToken);
+        var order = await GetJsonAsync(call, "/orders/" + orderId, MercadoLivreOrders.ReadOrder, cancellationToken, forbiddenIsNotFound: true);
         if (!order.IsSuccess)
         {
             return ConnectorResult<ChannelOrderData>.Fail(order.Error!);
@@ -90,33 +93,63 @@ public sealed partial class MercadoLivreConnector
     }
 
     /// <summary>
+    /// Leitura leve de um membro do carrinho (revisão M4): só <c>GET /orders/{id}</c>, sem carrinho, envio nem faturamento (o CPF do comprador não é lido à toa).
+    /// Pedido de outro vendedor ou de outro id: <c>NotFound</c> (a base deixa o membro de fora).
+    /// </summary>
+    public async Task<ConnectorResult<ChannelOrderData>> GetCartMemberAsync(ChannelCall call, string orderId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        if (!MercadoLivreOrders.IsNumericId(orderId) || !IsNumericId(call.Account.SellerId))
+        {
+            return ConnectorResult<ChannelOrderData>.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
+        }
+
+        var order = await GetJsonAsync(call, "/orders/" + orderId, MercadoLivreOrders.ReadOrder, cancellationToken, forbiddenIsNotFound: true);
+        if (!order.IsSuccess)
+        {
+            return ConnectorResult<ChannelOrderData>.Fail(order.Error!);
+        }
+
+        return order.Value.Id != orderId || order.Value.SellerId != call.Account.SellerId
+            ? ConnectorResult<ChannelOrderData>.Fail(ConnectorError.NotFound())
+            : MercadoLivreOrders.Compose(order.Value, null, null, null, member: true);
+    }
+
+    /// <summary>
     /// Uma página dos pedidos alterados desde <paramref name="since"/> (CA 16): <c>GET /orders/search?seller=…&amp;order.date_last_updated.from=…&amp;sort=date_asc</c>,
-    /// com <c>limit</c> e <c>offset</c>. Devolve só os ids; o cursor é do conector (<c>o:{deslocamento}</c>) e a base o guarda: depois de uma falha, a mesma página é
-    /// pedida de novo. Acima do teto de deslocamento, a página é a última (a marca anda e a próxima varredura recomeça dela).
+    /// com <c>limit</c> e <c>offset</c>. Devolve só os ids; o cursor é do conector e a base o guarda: depois de uma falha, a mesma página é pedida de novo. No teto
+    /// de deslocamento, a busca continua com o piso de criação no último lido (<c>order.date_created.from</c>, revisão M5): nenhum pedido da janela fica de fora.
     /// </summary>
     public async Task<ConnectorResult<ChannelOrderPage>> ListOrdersAsync(ChannelCall call, DateTimeOffset since, string? cursor, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(call);
-        if (!IsNumericId(call.Account.SellerId) || MercadoLivreOrders.ParseCursor(cursor) is not { } offset)
+        if (!IsNumericId(call.Account.SellerId) || MercadoLivreOrders.ParseCursor(cursor) is not { } position)
         {
             return ConnectorResult<ChannelOrderPage>.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
         }
 
         var size = MercadoLivreLimits.OrderSearchPageSize;
         var query = "seller=" + call.Account.SellerId
-            + "&order.date_last_updated.from=" + Uri.EscapeDataString(since.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture))
-            + "&sort=date_asc&limit=" + size.ToString(CultureInfo.InvariantCulture) + "&offset=" + offset.ToString(CultureInfo.InvariantCulture);
+            + "&order.date_last_updated.from=" + Uri.EscapeDataString(Iso(since))
+            + (position.CreatedFrom is { } createdFrom ? "&order.date_created.from=" + Uri.EscapeDataString(Iso(createdFrom)) : string.Empty)
+            + "&sort=date_asc&limit=" + size.ToString(CultureInfo.InvariantCulture) + "&offset=" + position.Offset.ToString(CultureInfo.InvariantCulture);
         var page = await GetJsonAsync(call, "/orders/search?" + query,
-            root => MercadoLivreOrders.ReadSearch(root, size) is { } found ? new SearchRead(found.Ids, found.Total) : null, cancellationToken);
+            root => MercadoLivreOrders.ReadSearch(root, size) is { } found ? new SearchRead(found.Ids, found.Total, found.LastCreated) : null, cancellationToken);
         if (!page.IsSuccess)
         {
             return ConnectorResult<ChannelOrderPage>.Fail(page.Error!);
         }
 
-        var after = offset + page.Value.Ids.Count;
-        var next = page.Value.Ids.Count == 0 || after >= page.Value.Total || after >= MercadoLivreLimits.OrderSearchMaxOffset ? null : MercadoLivreOrders.Cursor(after);
+        var next = MercadoLivreOrders.NextCursor(position, page.Value.Ids.Count, page.Value.Total, page.Value.LastCreated);
         return ConnectorResult<ChannelOrderPage>.Ok(new ChannelOrderPage(page.Value.Ids, next));
     }
+
+    private static string Iso(DateTimeOffset at) => at.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+
+    /// <summary>Recusa neutra do 403 em recurso que não é o próprio pedido (revisão M7).</summary>
+    public const string ForbiddenCode = "order_resource_forbidden";
+
+    public const string ForbiddenMessage = "O canal negou a leitura de uma parte do pedido (carrinho, envio ou busca).";
 
     private sealed record PackRead(IReadOnlyList<string> Orders);
 
@@ -125,13 +158,14 @@ public sealed partial class MercadoLivreConnector
         public override string ToString() => "BillingRead { dados pessoais omitidos }";
     }
 
-    private sealed record SearchRead(IReadOnlyList<string> Ids, long Total);
+    private sealed record SearchRead(IReadOnlyList<string> Ids, long Total, DateTimeOffset? LastCreated);
 
     /// <summary>
-    /// Um GET de recurso de pedido: host fixo, autenticador da conta, teto de corpo, JSON com profundidade limitada. 403 num recurso de pedido é "não é desta conta"
-    /// (<c>NotFound</c>, CA 18); o resto segue o mapa das APIs de recurso. Corpo fora da forma: a recusa neutra, sem repassar nada do canal.
+    /// Um GET de recurso de pedido: host fixo, autenticador da conta, teto de corpo, JSON com profundidade limitada. 403 no próprio pedido
+    /// (<paramref name="forbiddenIsNotFound"/>) é "não é desta conta" (<c>NotFound</c>, CA 18); em carrinho, envio, faturamento e busca, é a recusa neutra
+    /// (revisão M7: não some com o pedido). O resto segue o mapa das APIs de recurso. Corpo fora da forma: a recusa neutra, sem repassar nada do canal.
     /// </summary>
-    private async Task<ConnectorResult<T>> GetJsonAsync<T>(ChannelCall call, string path, Func<JsonElement, T?> read, CancellationToken cancellationToken)
+    private async Task<ConnectorResult<T>> GetJsonAsync<T>(ChannelCall call, string path, Func<JsonElement, T?> read, CancellationToken cancellationToken, bool forbiddenIsNotFound = false)
         where T : class
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, "https://" + ApiHost + path);
@@ -152,7 +186,8 @@ public sealed partial class MercadoLivreConnector
             }
 
             return ConnectorResult<T>.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
-        }, (status, body, retryAfter) => status == HttpStatusCode.Forbidden ? ConnectorError.NotFound() : MercadoLivreErrors.FromApiResponse(status, body, retryAfter),
+        }, (status, body, retryAfter) => status != HttpStatusCode.Forbidden ? MercadoLivreErrors.FromApiResponse(status, body, retryAfter)
+            : forbiddenIsNotFound ? ConnectorError.NotFound() : ConnectorError.Rejected(ForbiddenCode, ForbiddenMessage),
         cancellationToken, MercadoLivreLimits.MaxOrderResponseBytes);
     }
 }
