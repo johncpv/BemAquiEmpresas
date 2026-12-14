@@ -388,11 +388,11 @@ public class ChannelInvoiceTests(TenancyFixture tenancy) : IClassFixture<Tenancy
         await _h.RunAsync(A, account);
         (await _h.MirrorAsync(A, account, id))!.InvoiceSendStatus.Should().Be(ChannelInvoiceSendStatus.Pending, "esperar o envio ficar pronto não é falha");
         var waiting = (await _h.RequestsAsync(A, account)).Single(r => r.Kind == OrderSyncKinds.Invoice && r.Status == SyncRequestStatus.Pending);
-        (waiting.Payload, waiting.NotBefore > DateTimeOffset.UtcNow.AddMinutes(30)).Should().Be(("{\"waits\":\"1\"}", true));
+        (waiting.Payload, waiting.NotBefore > _h.Clock.GetUtcNow().AddMinutes(30)).Should().Be(("{\"waits\":\"1\"}", true));
         (await _h.WithDbAsync(A, db => db.HealthEvents.AsNoTracking().CountAsync(e => e.AccountId == account && e.Kind == HealthKinds.CallFailed))).Should().Be(0);
 
         // Esgotado o teto de esperas da configuração, a nota fica "não entregue" com "Reenviar nota": nunca em laço.
-        await _h.WithDbAsync(A, db => db.SyncRequests.Where(r => r.Id == waiting.Id).ExecuteUpdateAsync(u => u.SetProperty(r => r.NotBefore, DateTimeOffset.UtcNow.AddMinutes(-1))));
+        await _h.WithDbAsync(A, db => db.SyncRequests.Where(r => r.Id == waiting.Id).ExecuteUpdateAsync(u => u.SetProperty(r => r.NotBefore, _h.Clock.GetUtcNow().AddSeconds(-1))));
         await _h.RunAsync(A, account);
         var gaveUp = (await _h.MirrorAsync(A, account, id))!;
         (gaveUp.InvoiceSendStatus, gaveUp.InvoiceSendError).Should().Be((ChannelInvoiceSendStatus.Failed, SendInvoiceExecutor.NotReadyGaveUp));
