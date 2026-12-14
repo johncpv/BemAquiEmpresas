@@ -173,4 +173,16 @@ public sealed class ConnectorResolver(ConnectorRegistry registry, TenantContextH
 
         return ListingText.SafeLink(template.Replace("{order}", Uri.EscapeDataString(orderId), StringComparison.Ordinal), connector.ChannelHosts ?? []);
     }
+
+    /// <summary>MKT-01e CA 23: a sigla do canal para o selo do pedido (até 8 caracteres, sem controle); nula sem conector ou fora da forma.</summary>
+    public string? ShortNameOf(string channel) =>
+        registry.Find(channel)?.ShortName is { Length: > 0 and <= 8 } name && ChannelValues.IsLabel(name) ? name : null;
+
+    /// <summary>MKT-01e CA 10: o número do pedido como o lojista o vê no canal; sem conector ou com resposta fora da forma, a própria chave.</summary>
+    public string DisplayOrderNumberOf(string channel, string externalId) =>
+        registry.Find(channel)?.DisplayOrderNumber(externalId) is { } number && ChannelValues.IsExternalId(number) ? number : externalId;
+
+    /// <summary>MKT-01e CA 23: o nome do modo de envio em português, pelo conector; nulo sem conector, sem modo ou fora da forma.</summary>
+    public string? ShipmentModeNameOf(string channel, string? mode) =>
+        mode is null ? null : registry.Find(channel)?.ShipmentModeName(mode) is { } name && ChannelValues.IsLabel(name) ? name : null;
 }

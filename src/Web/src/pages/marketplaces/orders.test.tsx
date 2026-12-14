@@ -11,7 +11,7 @@ import { renderWithRouter } from '@/test-utils'
 import { ThemeProvider } from '@/theme/ThemeProvider'
 import { ImportOrdersSwitch } from './ChannelAccountPage'
 import { ChannelOrdersPage } from './ChannelOrdersPage'
-import { CANCEL_SALES_ORDER, EMPTY_ACTION, EMPTY_ORDERS, importLook, NEXT_STEP, ORDERS_ERROR, TURN_ON_EFFECT } from './orders'
+import { CANCEL_SALES_ORDER, channelBadge, EMPTY_ACTION, EMPTY_ORDERS, importLook, NEXT_STEP, openInChannel, ORDERS_ERROR, TURN_ON_EFFECT } from './orders'
 
 vi.mock('@/api/generated/bemaqui', async (original) => ({
   ...(await original<typeof import('@/api/generated/bemaqui')>()),
@@ -174,5 +174,24 @@ describe('chave "Importar pedidos" (CA 2 e 20)', () => {
     await renderPage(() => <dl><ImportOrdersSwitch account={detail()} editable={false} /></dl>)
     expect(screen.queryByRole('switch')).toBeNull()
     expect(screen.getByText('Desligado')).not.toBeNull()
+  })
+})
+
+describe('número do canal (MKT-01e CA 23)', () => {
+  it('mostra o selo com a sigla e o número do pacote, sem a chave interna; sem sigla, só o número', async () => {
+    vi.mocked(useMediaQuery).mockReturnValue(false)
+    const cart = order({ id: 'o-3', channel: 'mercadolivre', channelName: 'Mercado Livre', externalId: 'pack-2000009', channelShortName: 'ML', channelNumber: '2000009', cartSize: 3 })
+    vi.mocked(api.useListChannelOrders).mockReturnValue(query(page([cart, order()])))
+    await renderPage(() => <ChannelOrdersPage />)
+    const table = within(screen.getByRole('table'))
+    expect(table.getByText('ML 2000009')).not.toBeNull()
+    expect(table.queryByText('pack-2000009')).toBeNull()
+    expect(table.getByText('2000001')).not.toBeNull()
+    expect(table.getByText('Carrinho com 3 pedidos')).not.toBeNull()
+  })
+
+  it('o selo e a saída para o painel usam o nome do canal', () => {
+    expect(channelBadge({ externalId: '1', channelName: 'Canal Teste' })).toBeNull()
+    expect(openInChannel('Mercado Livre')).toBe('Abrir no Mercado Livre')
   })
 })

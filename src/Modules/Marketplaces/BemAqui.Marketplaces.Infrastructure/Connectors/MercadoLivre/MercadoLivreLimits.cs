@@ -163,6 +163,27 @@ public static class MercadoLivreLimits
     /// </summary>
     public const int StockReadsPerMinutePerApp = 90;
 
+    // ---- pedidos (MKT-01e)
+
+    /// <summary>Teto do corpo das leituras de pedido, carrinho, envio e faturamento (regra do ERP; um pedido de 200 linhas cabe com folga).</summary>
+    public const int MaxOrderResponseBytes = 1024 * 1024;
+
+    /// <summary>Profundidade máxima do JSON de pedido (regra do ERP, com folga).</summary>
+    public const int OrderJsonDepth = 32;
+
+    /// <summary>Pedidos por página da busca da varredura (F18: o exemplo usa 50; o máximo não é publicado).</summary>
+    public const int OrderSearchPageSize = 50;
+
+    /// <summary>Teto do deslocamento da busca de pedidos (regra do ERP, a confirmar): acima disso a varredura fecha e a próxima recomeça da marca.</summary>
+    public const int OrderSearchMaxOffset = 10_000;
+
+    /// <summary>Chamadas de uma releitura de pedido, no máximo: o pedido, o carrinho, o envio e o faturamento do comprador. Regra do ERP.</summary>
+    public const int GetOrderCalls = 4;
+
+    private const string F15 = "F15 https://developers.mercadolivre.com.br/pt_br/gestao-packs (atualizada em 29/12/2025)";
+
+    private const string F18 = "F18 https://developers.mercadolivre.com.br/pt_br/gerenciamento-de-vendas (atualizada em 21/09/2026)";
+
     /// <summary>A tabela de configuração: um item por número usado pelo conector, com a fonte e a data.</summary>
     public static IReadOnlyList<MercadoLivreLimit> Table { get; } =
     [
@@ -226,6 +247,19 @@ public static class MercadoLivreLimits
         new("PriceItem", "PUT /items/{id} ou /items/{id}/variations/{variação} com price em reais, 2 casas (caminho padrão, Marketplaces:MercadoLivre:PricePath = item) (" + ToConfirm + ")", Benchmark + "; " + ToConfirm, ReadOn),
         new("PricesApi", "POST /items/{id}/prices/standard com amount e currency_id (Marketplaces:MercadoLivre:PricePath = prices_api); o canal anunciou a troca do campo de preço por esta API (" + ToConfirm + ")", Benchmark + "; " + ToConfirm, ReadOn),
         new("PriceRefusal", "anúncio com automatização de preço recusa a edição por API: 400/403/422 com código de causa; automat → automatização, promotion/deal/campaign → promoção, price.range/min/max → faixa, status/closed/under_review → anúncio sem edição; o resto, recusa genérica (todos estado, nunca nova tentativa) (" + ToConfirm + ")", Benchmark + "; " + ToConfirm, ReadOn),
+        // MKT-01e: pedidos. Caminhos, campos e situações a confirmar na documentação logada (D-01) e na homologação (MKT-01z).
+        new("OrderRead", "GET /orders/{id}: id, status, date_created, date_closed, currency_id, total_amount (só as linhas), order_items[] (item.id, item.variation_id, item.title, quantity, unit_price, full_unit_price), payments[] (status, transaction_amount, shipping_cost, total_paid_amount, coupon_amount, date_approved), shipping.id, pack_id, buyer.id, buyer.nickname, seller.id, cancel_detail (" + ToConfirm + ")", F18 + "; " + ToConfirm, ReadOn),
+        new("OrderStatuses", "paid, partially_refunded e pending_cancel → pago só com os aprovados cobrindo o total; confirmed, payment_required, payment_in_process e partially_paid → aguardando pagamento; cancelled e invalid → cancelado; outro → aguardando pagamento com aviso na saúde (" + ToConfirm + ")", F18 + "; " + ToConfirm, ReadOn),
+        new("OrderDiscounts", "full_unit_price − unit_price é desconto do vendedor (vira desconto do pedido); payments[].coupon_amount é cupom do canal (não reduz o preço); campanha com subsídio do canal no unit_price: " + ToConfirm, Benchmark + "; " + ToConfirm, ReadOn),
+        new("OrderPack", "GET /packs/{pack_id}: orders[].id (1 a N pedidos, 0 ou 1 envio); pack_id nulo ou só um pedido = pedido avulso; chave do espelho pack-{id}", F15 + "; " + ToConfirm, ReadOn),
+        new("OrderShipment", "GET /shipments/{id}: status (ready_to_ship, shipped, not_delivered, delivered), logistic_type ou logistic.type (drop_off, xd_drop_off, cross_docking, xd_same_day, self_service, fulfillment) ou mode (me1, custom, not_specified), shipping_option.estimated_handling_limit.date ou lead_time.estimated_handling_limit.date (" + ToConfirm + ")", F13 + "; " + ToConfirm, ReadOn),
+        new("OrderBilling", "GET /orders/{id}/billing_info: billing_info.doc_type, doc_number e additional_info[] (FIRST_NAME, LAST_NAME, BUSINESS_NAME, STREET_NAME, STREET_NUMBER, COMMENT, NEIGHBORHOOD, CITY_NAME, STATE_CODE ou STATE_NAME, ZIP_CODE); telefone, e-mail e o resto nunca são lidos; máscara e retenção: " + NotDocumented + " (" + ToConfirm + ")", Benchmark + "; " + ToConfirm, ReadOn),
+        new("OrderSearch", "GET /orders/search?seller={vendedor}&order.date_last_updated.from={desde}&sort=date_asc&limit=…&offset=… (results[].id, paging.total) (" + ToConfirm + ")", F18 + "; " + ToConfirm, ReadOn),
+        new(nameof(OrderSearchPageSize), "50 pedidos por página (exemplo da página; o máximo não é publicado)", F18, ReadOn),
+        new(nameof(OrderSearchMaxOffset), "10000 (" + NotDocumented + ")", Erp, ReadOn),
+        new(nameof(GetOrderCalls), "4 chamadas por releitura (pedido, carrinho, envio e faturamento), descontadas antes", Erp, ReadOn),
+        new(nameof(MaxOrderResponseBytes), "1 MiB por resposta de pedido", Erp, ReadOn),
+        new("OrderPanel", "https://www.mercadolivre.com.br/vendas/{order}/detalhe (" + ToConfirm + ")", Benchmark + "; " + ToConfirm, ReadOn),
         new("RateLimitScope", "429 é principalmente por aplicativo (Client ID): a fila pausa o aplicativo; sem cabeçalho de espera documentado. Exceção: 429 de /user-products/*/stock tem limite próprio e adia só o pedido", F3, ReadOn),
     ];
 

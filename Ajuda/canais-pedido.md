@@ -24,6 +24,9 @@ Mostra os pedidos que chegaram do canal de venda e o que aconteceu com cada um a
   - **Anterior à importação**: o pedido foi criado no canal antes de a chave ser ligada. Fica só para consulta, para o estoque não ser baixado duas vezes.
   - **Não foi possível importar**: o sistema tentou várias vezes e não conseguiu. Aparece um alerta na Saúde da integração. Use **Tentar de novo**.
 - Os pedidos chegam sozinhos pelos avisos do canal e por uma varredura a cada 30 minutos, que pega o que se perdeu no caminho.
+- **Número do canal:** quando o canal tem sigla, o número aparece com ela, como o lojista vê no painel do canal (por exemplo, **ML 2000012345678** no Mercado Livre). No carrinho, o número é o do pacote do canal.
+- **Abrir no {canal}** (na aba Canal do pedido de venda, por exemplo **Abrir no Mercado Livre**) abre o pedido no painel do canal, em outra aba. A aba também mostra o **Envio**: a modalidade do frete, como **Mercado Envios (agência)**, **Mercado Envios Coleta**, **Mercado Envios Flex** ou **Mercado Envios Full** (enviado pelo canal).
+- **Situação que o sistema não conhece:** quando o canal informa uma situação nova, o pedido entra como não pago, até a situação ser conhecida, e aparece um aviso na Saúde da integração.
 - **Buscar pedido** traz um pedido pelo número que ele tem no canal, quando ele não chegou sozinho. Só relê com a conta escolhida.
 - Escolha a **Conta** (quando houver mais de uma) e filtre pela **Situação da importação**.
 - No celular, as linhas viram cartões, com a situação no topo.

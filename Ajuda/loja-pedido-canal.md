@@ -17,6 +17,8 @@ Mostra o resumo do que veio do canal de venda para este pedido: a conta, o núme
 - **Diferente do pedido de venda**: o canal mandou de novo um pedido que já existia aqui com outros itens ou valores. Confira as linhas e ajuste o pedido de venda.
 - Com cupom do canal, o desconto aparece no pedido de venda e o total é o mesmo do canal.
 - O comprador aparece mascarado no resumo: apelido, cidade e UF. O resto é **Dado protegido**.
+- **Pedido no canal** traz o número com a sigla do canal, como no painel dele (por exemplo, **ML 2000012345678**); no carrinho, o número do pacote. **Envio** mostra a modalidade do frete (por exemplo, **Mercado Envios (agência)** ou **Mercado Envios Full**).
+- **Abrir no {canal}** (por exemplo, **Abrir no Mercado Livre**) abre o pedido no painel do canal, em outra aba.
 - **Ver os pedidos do canal** abre a lista de pedidos da conta.
 
 ### Comprador e Entrega

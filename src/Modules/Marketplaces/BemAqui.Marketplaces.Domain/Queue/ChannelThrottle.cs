@@ -151,6 +151,12 @@ public static class HealthKinds
     /// <summary>O canal devolveu um pedido que não passou no saneamento (MKT-00j1 CA 19): nada foi gravado. Referência: o número no canal.</summary>
     public const string OrderRejected = "order_rejected";
 
+    /// <summary>
+    /// O canal informou uma situação de pedido que o conector não conhece (MKT-01e CA 3): o pedido entrou como não pago. Informativo. Referência: o código da
+    /// situação no canal (forma de id), nunca dado do comprador.
+    /// </summary>
+    public const string OrderUnknownStatus = "order_unknown_status";
+
     /// <summary>Pedido que já é pedido de venda foi cancelado ou devolvido no canal (revisão M2): crítico, a pessoa cancela o pedido de venda. Referência: o número no canal.</summary>
     public const string OrderCancelledInChannel = "order_cancelled_in_channel";
 

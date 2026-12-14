@@ -462,6 +462,24 @@ public interface IMarketplaceConnector
         Task.FromResult(ConnectorResult<ChannelOrderPage>.Fail(ConnectorError.Rejected("orders_not_supported", "Este canal ainda não importa pedidos.")));
 
     /// <summary>
+    /// Quantas chamadas ao canal um <see cref="GetOrderAsync"/> faz, no máximo (MKT-01e: o pedido, o carrinho, o envio e o faturamento do comprador). A releitura do
+    /// pedido desconta isso do orçamento antes de executar. Padrão: uma.
+    /// </summary>
+    int GetOrderCalls => 1;
+
+    /// <summary>Sigla curta do canal para o selo do pedido na tela ("ML 2000012345678", MKT-01e CA 23). Nula: a tela não mostra o selo.</summary>
+    string? ShortName => null;
+
+    /// <summary>
+    /// O número do pedido como o lojista o vê no canal, a partir da chave do espelho (MKT-01e CA 10): no carrinho, a chave leva o tipo para não colidir com um pedido
+    /// de mesmo número, e a tela mostra só o número. Padrão: a própria chave.
+    /// </summary>
+    string DisplayOrderNumber(string externalId) => externalId;
+
+    /// <summary>Nome em português do modo de envio que o conector devolveu em <see cref="ChannelOrderData.ShipmentMode"/> (MKT-01e CA 23). Nulo: a tela não mostra.</summary>
+    string? ShipmentModeName(string? mode) => null;
+
+    /// <summary>
     /// As tarifas que o canal informa para um pedido da conta (MKT-00l CA 3), lidas no pedido e no envio. <c>NotFound</c>: o pedido não existe ou não é deste
     /// vendedor. Só lê. Canal que ainda não informa tarifas devolve a recusa abaixo: o pedido fica com "Tarifas a confirmar" e o título nasce com tarifa zero.
     /// </summary>

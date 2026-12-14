@@ -17,7 +17,8 @@ import { StageBar, StageOrders } from './ChannelOrderStages'
 import { STAGES, type StageId } from './invoices'
 import { CHANNEL_FULFILLMENT_EFFECT, GENERIC_LINE } from './pendings'
 import {
-  CANCEL_SALES_ORDER, CANCELLED_IN_CHANNEL, channelStatusLabel, EMPTY_ACTION, EMPTY_ORDERS, FETCH_ORDER, IMPORT_FILTERS, importLook, ORDER_DICAS, ORDERS_ERROR, ORDERS_TITLE, PAGE_SIZE, PAID_IN_CHANNEL, RETRY,
+  CANCEL_SALES_ORDER, CANCELLED_IN_CHANNEL, channelBadge, channelStatusLabel, EMPTY_ACTION, EMPTY_ORDERS, FETCH_ORDER, IMPORT_FILTERS, importLook, ORDER_DICAS, ORDERS_ERROR, ORDERS_TITLE,
+  orderNumber, PAGE_SIZE, PAID_IN_CHANNEL, RETRY,
 } from './orders'
 
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-60'
@@ -159,6 +160,12 @@ function ImportChip({ order }: { order: ChannelOrderListItem }) {
   )
 }
 
+/** MKT-01e CA 23: o selo do canal com o número ("ML 2000012345678"), que quebra linha a 400 px; sem sigla, só o número. */
+function OrderNumber({ order }: { order: ChannelOrderListItem }) {
+  const badge = channelBadge(order)
+  return badge ? <StatusChip tone="neutral"><span className="break-all tabular-nums">{badge}</span></StatusChip> : <>{orderNumber(order)}</>
+}
+
 function RetryButton({ order, onDone }: { order: ChannelOrderListItem; onDone: () => Promise<void> }) {
   const [busy, setBusy] = useState(false)
   if (!order.canRetry) return null
@@ -201,7 +208,7 @@ function OrdersTable({ items, canEdit, onDone }: { items: ChannelOrderListItem[]
         <tbody>
           {items.map((o) => (
             <tr key={o.id} className="border-t border-border">
-              <td className="px-3 py-2 font-semibold tabular-nums">{o.externalId}</td>
+              <td className="px-3 py-2 font-semibold tabular-nums"><OrderNumber order={o} /></td>
               <td className="px-3 py-2 tabular-nums">{formatDateTime(o.orderedAt)}</td>
               <td className="px-3 py-2">{channelStatusLabel(o.status)}{o.paidInChannel ? <span className="block text-xs text-muted-foreground">{PAID_IN_CHANNEL}</span> : null}</td>
               <td className="px-3 py-2 text-right tabular-nums">{formatMoney(o.total)}</td>
@@ -220,7 +227,7 @@ function OrderCard({ order, canEdit, onDone }: { order: ChannelOrderListItem; ca
     <li className="space-y-2 rounded-md border border-border bg-card p-3">
       <ImportChip order={order} />
       <div className="flex items-baseline justify-between gap-2">
-        <span className="font-semibold tabular-nums">Pedido {order.externalId}</span>
+        <span className="min-w-0 font-semibold tabular-nums">{channelBadge(order) ? <OrderNumber order={order} /> : `Pedido ${orderNumber(order)}`}</span>
         <span className="font-semibold tabular-nums">{formatMoney(order.total)}</span>
       </div>
       <p className="text-sm text-muted-foreground">

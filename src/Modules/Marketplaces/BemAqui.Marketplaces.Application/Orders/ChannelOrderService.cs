@@ -15,7 +15,7 @@ public sealed record ChannelOrderListItem(
     Guid Id, Guid AccountId, string AccountName, string Channel, string ChannelName, string ExternalId, string Status, bool PaidInChannel, decimal Total,
     DateTimeOffset OrderedAt, string ImportState, IReadOnlyList<string> Reasons, Guid? SalesOrderId, string? Buyer, IReadOnlyList<string> PendingKinds, bool SalesOrderPaid,
     bool CanRetry, string Fulfillment, DateTimeOffset? ShipBy, int CartSize, string? BuyerCity, string? BuyerState, bool HasGenericLine, bool Critical,
-    string? Stage = null, string? InvoiceSendStatus = null, DateTimeOffset? InvoiceSentAt = null);
+    string? Stage = null, string? InvoiceSendStatus = null, DateTimeOffset? InvoiceSentAt = null, string? ChannelShortName = null, string? ChannelNumber = null);
 
 public sealed record ChannelOrderLineView(int LineNumber, string ListingExternalId, string? VariationExternalId, string? Title, decimal Quantity, decimal UnitPrice,
     decimal LineTotal, Guid? ProductId, int? UnitsPerSale, bool IsGeneric);
@@ -37,7 +37,7 @@ public sealed record ChannelOrderDetail(
     IReadOnlyList<ChannelOrderLineView> Lines, IReadOnlyList<ChannelOrderPendingView> Pendings, int CartSize, IReadOnlyList<string> CartMembers, string? BuyerCity,
     string? BuyerState, bool BuyerDiffersFromRegistry, bool HasBuyerDocument, IReadOnlyList<ChannelShortageView> Shortages, string? PanelUrl,
     DateTimeOffset? GenericProductAt, DateTimeOffset? BuyerDataPurgedAt = null, bool BuyerDataFiscalKept = false, DateOnly? BuyerDataPurgeAfter = null,
-    ChannelOrderInvoiceView? Invoice = null);
+    ChannelOrderInvoiceView? Invoice = null, string? ChannelShortName = null, string? ChannelNumber = null, string? ShipmentModeName = null);
 
 /// <summary>Aba Nota do pedido do canal (MKT-00p): a nota (só id e chave) e a entrega ao canal, com a mensagem segura do conector quando falhou.</summary>
 /// <remarks>MKT-00p3: <c>External</c> diz que a nota é a emitida por fora (o XML que o lojista enviou), com quando; <c>CanSendExternal</c>, se o pedido aceita "Enviar o
@@ -110,7 +110,8 @@ public sealed class ChannelOrderService(
             o.Id, o.AccountId, names.GetValueOrDefault(o.AccountId, "Conta"), o.Channel, connectors.NameOf(o.Channel), o.ExternalId, o.Status.ToString(), o.IsPaid, o.Total,
             o.OrderedAt, o.ImportState.ToString(), Reasons(o), o.SalesOrderId, MaskNickname(o.BuyerNickname), o.OpenPendingKinds(), o.SalesOrderPaid, CanRetry(o),
             o.Fulfillment.ToString(), o.ShipBy, Math.Max(1, o.Members.Count), o.BuyerAddressCity, o.BuyerAddressState, o.Lines.Any(l => l.IsGeneric), IsCritical(o, now, warning),
-            stages[o.Id]?.ToString(), o.InvoiceSendStatus?.ToString(), o.InvoiceSentAt)).ToList();
+            stages[o.Id]?.ToString(), o.InvoiceSendStatus?.ToString(), o.InvoiceSentAt, connectors.ShortNameOf(o.Channel),
+            connectors.DisplayOrderNumberOf(o.Channel, o.ExternalId))).ToList();
         return items;
     }
 
@@ -298,7 +299,8 @@ public sealed class ChannelOrderService(
             new ChannelOrderInvoiceView(o.InvoiceId, o.InvoiceAccessKey, o.InvoiceSendStatus?.ToString(), o.InvoiceSentAt, o.InvoiceAcceptedAt, o.InvoiceSendError,
                 connectors.ReceivesInvoice(o.Channel), o.HasExternalInvoice, o.ExternalInvoiceAt,
                 o.ImportState == ChannelOrderImportState.Imported && o.SalesOrderId is not null && o.Fulfillment == ChannelOrderFulfillment.Seller && !o.CancelledInChannel
-                && !o.HasSystemInvoice && o.InvoiceSendStatus != ChannelInvoiceSendStatus.Accepted));
+                && !o.HasSystemInvoice && o.InvoiceSendStatus != ChannelInvoiceSendStatus.Accepted),
+            connectors.ShortNameOf(o.Channel), connectors.DisplayOrderNumberOf(o.Channel, o.ExternalId), connectors.ShipmentModeNameOf(o.Channel, o.Shipment?.Mode));
     }
 
     private static Error NotFound() => Error.NotFound(Error.Codes.NotFound, "Pedido do canal não encontrado.");
