@@ -1,13 +1,13 @@
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ArrowLeft, ArrowRight, GripVertical, ImageOff } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   getDownloadProductPhotoUrl, getGetChannelListingDraftMediaQueryKey, getGetChannelListingDraftQueryKey, getListChannelListingDraftsQueryKey,
-  resendChannelListingDraftDescription, saveChannelListingDraftDescription, saveChannelListingDraftPictures, useGetChannelListingDraftMedia,
+  resendChannelListingDraftDescription, retryChannelListingDraftPictures, saveChannelListingDraftDescription, saveChannelListingDraftPictures, useGetChannelListingDraftMedia,
 } from '@/api/generated/bemaqui'
 import type { DraftPictureDto, ListingDraftMediaDto } from '@/api/generated/model'
 import { ApiError, apiBlobUrl } from '@/api/http'
@@ -81,6 +81,9 @@ function MediaForm({ media, accountId, productId, editable, onNext }: { media: L
     'Fotos salvas', 'Não foi possível salvar as fotos. Tente de novo.')
   const saveText = (useProduct: boolean) => run(() => saveChannelListingDraftDescription(accountId, media.draftId, { text: useProduct ? null : text, useProduct, version: media.version }),
     useProduct ? 'Descrição do produto de volta' : 'Descrição salva', 'Não foi possível salvar a descrição. Tente de novo.')
+  const retryPictures = () => run(() => retryChannelListingDraftPictures(accountId, media.draftId, { version: media.version }),
+    'Fotos de novo na fila', 'Não foi possível pedir o novo envio. Tente de novo.')
+  const rejected = media.pictures.some((p) => p.selected && p.chip === 'rejected')
   const resend = () => run(() => resendChannelListingDraftDescription(accountId, media.draftId, { version: media.version }),
     'Reenvio pedido', 'Não foi possível pedir o reenvio. Tente de novo.')
 
@@ -120,6 +123,7 @@ function MediaForm({ media, accountId, productId, editable, onNext }: { media: L
               </DndContext>
               <div className="flex flex-wrap items-center gap-2">
                 {editable ? <button type="button" className={primary} disabled={busy || !picturesChanged} onClick={() => void savePictures()}>Salvar fotos</button> : null}
+                {rejected && canPublish ? <button type="button" className={secondary} disabled={busy} onClick={() => void retryPictures()}>Tentar de novo as fotos recusadas</button> : null}
                 {openGallery}
               </div>
             </>
@@ -159,6 +163,26 @@ function MediaForm({ media, accountId, productId, editable, onNext }: { media: L
   )
 }
 
+/** Baixa a foto num endereço em memória (blob) e o libera (revokeObjectURL) ao trocar de foto ou sair da tela; sem cache entre telas. */
+function usePhotoBlob(url: string | null): { data?: string; failed: boolean } {
+  const [state, setState] = useState<{ data?: string; failed: boolean }>({ failed: false })
+  useEffect(() => {
+    if (!url) return undefined
+    let alive = true
+    let created: string | undefined
+    apiBlobUrl(url).then(
+      (blob) => { if (alive) { created = blob; setState({ data: blob, failed: false }) } else URL.revokeObjectURL(blob) },
+      () => { if (alive) setState({ failed: true }) },
+    )
+    return () => {
+      alive = false
+      if (created) URL.revokeObjectURL(created)
+      setState({ failed: false })
+    }
+  }, [url])
+  return state
+}
+
 function PictureTile({ picture, productId, order, editable, onToggle, onMove, onPrincipal }: {
   picture: DraftPictureDto; productId: string; order: string[]; editable: boolean; onToggle: () => void; onMove: (delta: -1 | 1) => void; onPrincipal: () => void
 }) {
@@ -166,13 +190,8 @@ function PictureTile({ picture, productId, order, editable, onToggle, onMove, on
   const selected = index >= 0
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: picture.attachmentId, disabled: !editable || !selected })
   const pending = picture.chip === 'pending'
-  // Miniatura servida pelo ERP (rota do produto), nunca pelo canal.
-  const image = useQuery({
-    queryKey: ['product-photo', productId, picture.attachmentId],
-    queryFn: () => apiBlobUrl(getDownloadProductPhotoUrl(productId, picture.attachmentId)),
-    enabled: !pending,
-    staleTime: Infinity,
-  })
+  // Miniatura servida pelo ERP (rota do produto), nunca pelo canal. O endereço do arquivo em memória é liberado quando a miniatura sai da tela (achado B6).
+  const image = usePhotoBlob(pending ? null : getDownloadProductPhotoUrl(productId, picture.attachmentId))
   const usable = !picture.problem
   return (
     <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }}
@@ -180,8 +199,8 @@ function PictureTile({ picture, productId, order, editable, onToggle, onMove, on
       <div className="relative">
         {image.data ? <img src={image.data} alt={selected ? `Foto ${index + 1} do anúncio` : 'Foto da galeria fora do anúncio'} className="aspect-square w-full rounded-md object-cover" /> : (
           <span className="grid aspect-square w-full place-items-center rounded-md bg-muted text-muted-foreground">
-            {image.isError ? <ImageOff aria-hidden="true" className="size-6" /> : null}
-            <span className="sr-only">{pending ? 'Em verificação.' : image.isError ? 'Não foi possível carregar a foto.' : 'Carregando a foto.'}</span>
+            {image.failed ? <ImageOff aria-hidden="true" className="size-6" /> : null}
+            <span className="sr-only">{pending ? 'Em verificação.' : image.failed ? 'Não foi possível carregar a foto.' : 'Carregando a foto.'}</span>
           </span>
         )}
         {editable && selected ? (

@@ -5,7 +5,7 @@ import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
 import { formatDateTime } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
-import { DRAFT_DICAS, DRAFT_ERROR_MESSAGE, draftStatusTone, EMPTY_DRAFTS_TITLE, issuesLabel, listingTypeLabel } from './drafts'
+import { DRAFT_DICAS, DRAFT_ERROR_MESSAGE, draftStatusTone, draftStripe, EMPTY_DRAFTS_TITLE, issuesLabel, listingTypeLabel } from './drafts'
 
 const primary = 'inline-flex min-h-11 items-center rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground'
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold'
@@ -27,12 +27,12 @@ export function DraftsView({ accountId }: { accountId: string }) {
   return (
     <section aria-label="Anúncios a publicar" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="inline-flex items-center text-sm text-muted-foreground">Fichas desta conta, antes de publicar.<Dica nome="Ficha do anúncio" texto={DRAFT_DICAS.ficha} /></p>
+        <p className="inline-flex items-center text-sm text-muted-foreground">Fichas desta conta: antes de publicar e acompanhando a publicação.<Dica nome="Ficha do anúncio" texto={DRAFT_DICAS.ficha} /></p>
         {canEdit ? <Link to="/app/canais/anuncios/novo" search={{ conta: accountId } as never} className={secondary}>Novo anúncio</Link> : null}
       </div>
       <ul className="divide-y divide-border rounded-md border border-border bg-card">
         {query.data.map((draft) => (
-          <li key={draft.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+          <li key={draft.id} className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 ${draftStripe(draft.status)}`}>
             <div className="min-w-0">
               <Link to="/app/canais/fichas/$id" params={{ id: draft.id }} search={{ conta: accountId } as never} className="font-semibold text-primary">
                 {draft.title || draft.productName}

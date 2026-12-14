@@ -643,6 +643,14 @@ internal sealed class ListingDraftConfiguration : IEntityTypeConfiguration<Listi
         b.Property(e => e.Description).HasMaxLength(ListingDraftLimits.DescriptionMax);
         b.Property(e => e.DescriptionError).HasMaxLength(ListingMediaLimits.ReasonMax);
         b.Property(e => e.CategoryId).HasMaxLength(ListingDraftLimits.CategoryMax);
+        b.Property(e => e.PreviewVersion).HasMaxLength(64);
+        b.Property(e => e.PreviewPrice).HasPrecision(18, 2);
+        b.Property(e => e.PublishedContentHash).HasMaxLength(64);
+        b.Property(e => e.ModerationReason).HasMaxLength(ListingModerationLimits.TextMax);
+        b.Property(e => e.ModerationRemedy).HasMaxLength(ListingModerationLimits.TextMax);
+        b.Property(e => e.ModerationSection).HasMaxLength(ListingModerationLimits.SectionMax);
+        b.Property(e => e.PublishNote).HasMaxLength(ListingDraftRules.MessageMax);
+        b.HasIndex(e => new { e.Status, e.UpdatedAt }).HasFilter("NOT is_deleted AND status IN ('UnderReview', 'Checking')").HasDatabaseName("ix_listing_drafts_follow_up");
         b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => new { e.AccountId, e.ProductId, e.ListingType }).IsUnique().AreNullsDistinct(false)
             .HasFilter("NOT is_deleted AND status <> 'Closed'").HasDatabaseName(ListingDraft.OpenIndex);

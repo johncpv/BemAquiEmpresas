@@ -163,6 +163,17 @@ public sealed record SpecListingType(string Id, string Name, string? Note);
 public sealed record SpecSuggestion(string Id, string Name, string? Path);
 
 /// <summary>
+/// Endereço em texto (achado B5 da 06c): <c>http(s)://</c>, <c>www.</c> e qualquer domínio (rótulos e um final de 2 a 24 letras, não só <c>.com</c> e <c>.br</c>),
+/// inclusive escrito para escapar do filtro: <c>site[.]com</c>, <c>site (.) com</c>, <c>site[dot]com</c>, <c>site (ponto) com</c>. Sem volta atrás (sem ReDoS).
+/// </summary>
+public static class ChannelLinks
+{
+    private const string Dot = @"(?:\.|\s?[\[\(\{]\s?(?:\.|dot|ponto)\s?[\]\)\}]\s?)";
+
+    public const string Pattern = @"(?i)\b(?:https?://|www" + Dot + @")\S*|\b[a-z0-9][a-z0-9-]*(?:" + Dot + @"[a-z0-9][a-z0-9-]*)*" + Dot + @"[a-z]{2,24}\b(?:/\S*)?";
+}
+
+/// <summary>
 /// Texto vindo do canal (MKT-06b CA 13, R-03): entrada não confiável. Sem HTML (as marcas saem), sem link (endereço vira nada), sem caractere de controle nem
 /// invisível, espaços juntados e cortado no tamanho. Vazio vira <c>null</c>.
 /// </summary>
@@ -185,7 +196,7 @@ public static partial class ChannelText
     [GeneratedRegex("<[^>]*>", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex Tag();
 
-    [GeneratedRegex(@"(?i)\b(?:https?://|www\.)\S*|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|br|io|app|ly|info|biz|me)(?:/\S*)?\b", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(ChannelLinks.Pattern, RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 1000)]
     private static partial Regex Link();
 }
 

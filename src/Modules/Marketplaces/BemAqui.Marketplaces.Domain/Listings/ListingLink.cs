@@ -20,6 +20,9 @@ public enum ListingLinkSource
     SkuNormalized,
     Manual,
     Spreadsheet,
+
+    /// <summary>MKT-06d CA 5: o anúncio nasceu da ficha (publicado pelo sistema) e o vínculo nasce confirmado, com 1 por unidade vendida.</summary>
+    Published,
 }
 
 /// <summary>

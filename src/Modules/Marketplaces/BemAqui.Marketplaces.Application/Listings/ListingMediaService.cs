@@ -44,7 +44,7 @@ public sealed record SaveDraftDescriptionInput(string? Text, bool UseProduct, ui
 /// Pede o envio das fotos da ficha ao canal (MKT-06c CA 4 e 5): um pedido <c>listing.picture</c> por foto escolhida que ainda não está no canal desta conta (nem
 /// foi recusada). Só com a ficha "Pronta" ou "Publicando", a conta Conectada e o canal com <c>PictureUpload</c>. A 06d chama antes de publicar.
 /// </summary>
-public sealed class ListingPictureUploads(IMarketplacesDb db, ListingMediaReader media, ISyncQueue queue, ConnectorResolver connectors)
+public sealed class ListingPictureUploads(IMarketplacesDb db, ListingMediaReader media, ISyncQueue queue, ConnectorResolver connectors, TimeProvider clock)
 {
     public async Task<int> QueueAsync(ChannelAccount account, ListingDraft draft, CancellationToken cancellationToken = default)
     {
@@ -64,7 +64,9 @@ public sealed class ListingPictureUploads(IMarketplacesDb db, ListingMediaReader
 
         var hashes = state.Selection.Selected.Select(p => p.Sha256).Distinct(StringComparer.Ordinal).ToArray();
         var accountId = account.Id;
-        var known = await db.ChannelPictures.AsNoTracking().Where(c => c.AccountId == accountId && hashes.Contains(c.Sha256)).Select(c => c.Sha256).ToListAsync(cancellationToken);
+        var now = clock.GetUtcNow();
+        var known = (await db.ChannelPictures.AsNoTracking().Where(c => c.AccountId == accountId && hashes.Contains(c.Sha256)).ToListAsync(cancellationToken))
+            .Where(c => c.IsLive(now)).Select(c => c.Sha256).ToList();
         var queued = 0;
         foreach (var hash in hashes.Except(known, StringComparer.Ordinal))
         {
@@ -93,6 +95,45 @@ public sealed class ListingMediaService(
     public const string PictureNotUsableCode = "picture_not_usable";
     public const string NotPublishedCode = "listing_not_published";
     public const string NextStepDone = "Ver a prévia";
+    public const string ResendNotNeededCode = "description_already_sent";
+    public const string ResendWaitCode = "description_resend_wait";
+    public const string PictureRetryWaitCode = "picture_retry_wait";
+
+    /// <summary>
+    /// "Tentar de novo" nas fotos recusadas pelo canal (achado B1 da 06c, <c>marketplaces.publish</c>): as recusas das fotos escolhidas saem e as fotos voltam
+    /// à fila. Só depois de 15 minutos da recusa; antes disso, 409.
+    /// </summary>
+    public async Task<Result<ListingDraftMediaDto>> RetryPicturesAsync(Guid accountId, Guid draftId, uint version, CancellationToken cancellationToken = default)
+    {
+        var found = await FindAsync(accountId, draftId, tracked: false, cancellationToken);
+        if (found.IsFailure)
+        {
+            return found.Error!;
+        }
+
+        var (account, draft) = found.Value;
+        if (draft.Version != version)
+        {
+            return Changed();
+        }
+
+        var state = await media.LoadAsync(account, draft, cancellationToken);
+        var hashes = state.Selection.Selected.Select(p => p.Sha256).Distinct(StringComparer.Ordinal).ToArray();
+        var rejected = await db.ChannelPictures.Where(c => c.AccountId == accountId && hashes.Contains(c.Sha256) && c.Status == ChannelPictureStatus.Rejected)
+            .ToListAsync(cancellationToken);
+        var now = clock.GetUtcNow();
+        var ready = rejected.Where(c => c.CanRetry(now)).ToList();
+        if (ready.Count == 0)
+        {
+            return rejected.Count == 0 ? Error.Conflict(PictureRetryWaitCode, "Nenhuma foto desta ficha está recusada pelo canal.")
+                : Error.Conflict(PictureRetryWaitCode, "O canal recusou há pouco. Tente de novo em alguns minutos.");
+        }
+
+        db.ChannelPictures.RemoveRange(ready);
+        await db.SaveChangesAsync(cancellationToken);
+        await AfterChangeAsync(account, draft, cancellationToken);
+        return await DtoAsync(account, draft, cancellationToken);
+    }
 
     public async Task<Result<ListingDraftMediaDto>> GetAsync(Guid accountId, Guid draftId, CancellationToken cancellationToken = default)
     {
@@ -232,6 +273,17 @@ public sealed class ListingMediaService(
             return Error.Conflict(NotPublishedCode, "A descrição só é enviada depois que o anúncio for publicado.");
         }
 
+        // B3: só a descrição recusada volta ao canal, e com espera desde a última resposta (o botão não vira envio em rajada).
+        if (draft.DescriptionError is null)
+        {
+            return Error.Conflict(ResendNotNeededCode, "A descrição já está no canal.");
+        }
+
+        if (!draft.CanResendDescription(clock.GetUtcNow()))
+        {
+            return Error.Conflict(ResendWaitCode, "O canal respondeu há pouco. Tente de novo em alguns minutos.");
+        }
+
         var queued = await queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, ListingMediaSyncKinds.Description, draft.Id.ToString(), SyncRequestOrigin.Manual), cancellationToken);
         return queued.IsFailure ? queued.Error! : await DtoAsync(account, draft, cancellationToken);
     }
@@ -310,7 +362,7 @@ public sealed class ListingMediaService(
         }).ToList();
         var published = !draft.IsEditable && await ListingDescriptionTarget.FindAsync(db, account.Id, draft.Id, cancellationToken) is not null;
         var description = new DraftDescriptionDto(state.Description, draft.DescriptionOwn, state.ProductDescription, rules.DescriptionLimit, state.Description?.Length ?? 0,
-            rules.DescriptionRequired, draft.DescriptionSentAt, draft.DescriptionError, published && connectors.SupportsPublish(account.Channel));
+            rules.DescriptionRequired, draft.DescriptionSentAt, draft.DescriptionError, published && connectors.SupportsPublish(account.Channel) && draft.DescriptionError is not null);
         var mediaIssues = draft.IsEditable
             ? state.Issues.Select(i => new ListingDraftIssueDto(i.Field, ListingDraftRules.SectionOf(i.Field), i.Code, i.Message, i.Action, i.ActionLabel)).ToList()
             : [];

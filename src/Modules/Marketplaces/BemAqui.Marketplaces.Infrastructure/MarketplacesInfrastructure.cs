@@ -133,6 +133,27 @@ public static class MarketplacesInfrastructure
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingPictureExecutor>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingDescriptionExecutor>());
         services.AddAuditableEntity<ListingDraftPicture>("marketplaces");
+        // Publicar e acompanhar a moderação (MKT-06d): a prévia, o serviço, a adoção do anúncio criado, os avisos e os executores da fila (publicar, conferir no
+        // canal antes de recriar, moderação e tarifas). O 2FA na publicação é configuração (Marketplaces:Publish:RequireTwoFactor), desligado até o PO decidir.
+        if (configuration is not null)
+        {
+            services.Configure<ListingPublishOptions>(configuration.GetSection(ListingPublishOptions.Section));
+        }
+        else
+        {
+            services.AddOptions<ListingPublishOptions>();
+        }
+
+        services.TryAddScoped<ListingPublishPlanner>();
+        services.TryAddScoped<ListingPublishAdopter>();
+        services.TryAddScoped<ListingPublishNotices>();
+        services.TryAddScoped<ListingPublishPreviewReader>();
+        services.TryAddScoped<ListingPublishService>();
+        services.TryAddScoped<ListingPublishTracker>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingPublishExecutor>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingCheckExecutor>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingModerationExecutor>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingFeesExecutor>());
 
         // Vínculos (MKT-00e2): sugestões, lote, vínculo à mão, planilha e o consumidor de ProductChanged (registrado no HostEvents). Sem fonte de venda na M1: a aba
         // "Sem vínculo" fica em ordem alfabética até a MKT-01c ou a M2 trocar a implementação.

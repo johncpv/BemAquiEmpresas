@@ -1,5 +1,6 @@
 import type { ListingDraftIssueDto } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
+import { formatMoney } from '@/lib/format'
 
 /**
  * Textos e regras de tela da ficha do anúncio (MKT-06a). Na lista ela é "Anúncio a publicar"; no detalhe, "Ficha do anúncio". Nunca "draft", "item" ou "listing".
@@ -73,12 +74,47 @@ export function issuesBySection(issues: ListingDraftIssueDto[]): Record<DraftSec
   return result
 }
 
-/** O tipo do chip da situação: pronta e publicado em "ok", reprovado e erro em "crítico", o resto informativo. */
+/** O tipo do chip da situação: pronta e publicado em "ok", reprovado e erro em "crítico", rascunho e conferindo no canal em alerta, o resto informativo. */
 export function draftStatusTone(status: string): 'ok' | 'warn' | 'crit' | 'info' {
   if (status === 'Ready' || status === 'Published') return 'ok'
   if (status === 'Rejected' || status === 'Failed') return 'crit'
-  if (status === 'Draft') return 'warn'
+  if (status === 'Draft' || status === 'Checking') return 'warn'
   return 'info'
+}
+
+/** A faixa lateral do cartão da ficha na lista (MKT-06d): vermelha em reprovado ou erro, âmbar conferindo no canal. */
+export function draftStripe(status: string): string {
+  if (status === 'Rejected' || status === 'Failed') return 'border-l-4 border-l-crit'
+  if (status === 'Checking') return 'border-l-4 border-l-warn'
+  return ''
+}
+
+/** Dicas da prévia de publicar (MKT-06d CA 15). */
+export const PUBLISH_DICAS = {
+  sobra: 'Quanto sobra por unidade vendida: preço menos a tarifa estimada do canal, o imposto estimado da conta e o custo do produto. É estimativa: nada é lançado no financeiro.',
+  conferindo: 'O canal não respondeu se criou o anúncio. Antes de tentar de novo, o sistema procura o anúncio no canal, para não criar em dobro.',
+  revisao: 'O canal recebeu o anúncio e está revisando. Quando ele aprovar, o anúncio fica Publicado; se pedir correção, você vê o motivo aqui.',
+} as const
+
+/** "R$ 18,00" ou o texto de quando não há valor. */
+export function moneyOr(value: number | null | undefined, empty: string): string {
+  if (value === null || value === undefined) return empty
+  return formatMoney(value)
+}
+
+/** O texto da tarifa de um tipo de anúncio na prévia. */
+export function feeLabel(fee: number | null | undefined, state: string): string {
+  if (state === 'Loading') return 'Tarifa: lendo do canal…'
+  if (state === 'NotInformed' || fee === null || fee === undefined) return 'Tarifa: o canal não informa antes da venda'
+  return `Tarifa estimada: ${moneyOr(fee, '')}`
+}
+
+/** Lê o 403 de 2FA da publicação: precisa ativar (enrolled falso), precisa do código, ou código inválido. */
+export function twoFactorNeed(error: unknown): 'enroll' | 'code' | 'invalid' | null {
+  if (!(error instanceof ApiError) || error.status !== 403) return null
+  if (error.code === 'two_factor_invalid') return 'invalid'
+  if (error.code !== 'two_factor_required') return null
+  return error.data.enrolled === false ? 'enroll' : 'code'
 }
 
 export function listingTypeLabel(value: string | null | undefined): string {

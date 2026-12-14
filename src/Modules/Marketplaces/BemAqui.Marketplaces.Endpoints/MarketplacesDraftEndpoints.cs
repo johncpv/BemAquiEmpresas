@@ -54,9 +54,17 @@ public sealed record SaveListingDraftPicturesRequest(IReadOnlyList<Guid> Attachm
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SaveListingDraftDescriptionRequest(string? Text, uint Version, bool UseProduct = false);
 
+/// <summary>"Publicar no {canal}" (MKT-06d CA 4): a versão da ficha e a da prévia vistas, e o código do autenticador quando a publicação pede 2FA.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PublishListingDraftRequest(uint Version, string PreviewVersion, string? Code = null);
+
+/// <summary>"Tentar de novo" (MKT-06d CA 8): a versão da ficha lida e o código do autenticador quando a publicação pede 2FA.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record RetryListingDraftRequest(uint Version, string? Code = null);
+
 /// <summary>
 /// Rotas da ficha do anúncio (MKT-06a), com as três camadas: ler com <c>marketplaces.view</c>; criar, salvar e excluir o rascunho com <c>marketplaces.edit</c>
-/// (publicar, com <c>marketplaces.publish</c>, entra na 06d). A conta e a ficha vêm do id da URL, no banco do tenant: de outra conta ou de outra empresa, 404
+/// (publicar e tentar de novo, com <c>marketplaces.publish</c>, na 06d). A conta e a ficha vêm do id da URL, no banco do tenant: de outra conta ou de outra empresa, 404
 /// (IDOR, CA 12). Nada aqui chama o canal.
 /// </summary>
 internal static class MarketplacesDraftEndpoints
@@ -119,6 +127,27 @@ internal static class MarketplacesDraftEndpoints
         drafts.MapPost("/{draftId:guid}/description/resend", async (Guid id, Guid draftId, MoveListingDraftRequest request, ListingMediaService service, CancellationToken ct) =>
                 (await service.ResendDescriptionAsync(id, draftId, request.Version, ct)).ToHttpResult())
             .RequirePermission("marketplaces.publish").WithName("ResendChannelListingDraftDescription").Produces<ListingDraftMediaDto>();
+        drafts.MapPost("/{draftId:guid}/pictures/retry", async (Guid id, Guid draftId, MoveListingDraftRequest request, ListingMediaService service, CancellationToken ct) =>
+                (await service.RetryPicturesAsync(id, draftId, request.Version, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.publish").WithName("RetryChannelListingDraftPictures").Produces<ListingDraftMediaDto>();
+
+        // MKT-06d: publicar e acompanhar a moderação. A prévia (ler, sem gravar) e pedir ao canal as leituras da prévia (tarifas e perfil, pela fila) com
+        // marketplaces.view; publicar e tentar de novo com marketplaces.publish; criar outra ficha a partir da encerrada com marketplaces.edit.
+        drafts.MapGet("/{draftId:guid}/preview", async (Guid id, Guid draftId, ListingPublishService service, CancellationToken ct) =>
+                (await service.PreviewAsync(id, draftId, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.view").WithName("GetChannelListingDraftPreview").Produces<ListingPublishPreviewDto>();
+        drafts.MapPost("/{draftId:guid}/preview/refresh", async (Guid id, Guid draftId, ListingPublishService service, CancellationToken ct) =>
+                (await service.RefreshAsync(id, draftId, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.view").WithName("RefreshChannelListingDraftPreview");
+        drafts.MapPost("/{draftId:guid}/publish", async (Guid id, Guid draftId, PublishListingDraftRequest request, ListingPublishService service, CancellationToken ct) =>
+                (await service.PublishAsync(id, draftId, new PublishListingDraftInput(request.Version, request.PreviewVersion ?? string.Empty, request.Code), ct)).ToHttpResult())
+            .RequirePermission("marketplaces.publish").WithName("PublishChannelListingDraft").Produces<ListingPublishPreviewDto>();
+        drafts.MapPost("/{draftId:guid}/retry", async (Guid id, Guid draftId, RetryListingDraftRequest request, ListingPublishService service, CancellationToken ct) =>
+                (await service.RetryAsync(id, draftId, request.Version, request.Code, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.publish").WithName("RetryChannelListingDraft").Produces<ListingPublishPreviewDto>();
+        drafts.MapPost("/{draftId:guid}/copy", async (Guid id, Guid draftId, ListingPublishService service, CancellationToken ct) =>
+                (await service.CopyAsync(id, draftId, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.edit").WithName("CopyChannelListingDraft").Produces<ListingDraftCopyDto>();
 
         var categories = api.MapGroup("/marketplaces/accounts/{id:guid}/categories").WithTags("Canais de venda").RequireModule("marketplaces");
         categories.MapGet(string.Empty, async (Guid id, string? parent, ListingSpecService service, CancellationToken ct) =>

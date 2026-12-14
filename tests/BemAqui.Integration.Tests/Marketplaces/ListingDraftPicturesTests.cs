@@ -36,6 +36,9 @@ internal sealed class PictureTestConnector(string channel) : IMarketplaceConnect
 
     public static ConcurrentQueue<(string Seller, string ListingId, string Text)> Descriptions { get; } = new();
 
+    /// <summary>Hashes para os quais o canal diz que recebeu, mas devolve um id fora da forma (achado B2).</summary>
+    public static ConcurrentBag<string> InvalidId { get; } = [];
+
     public static ConcurrentDictionary<string, ConnectorError> FailDescription { get; } = new(StringComparer.Ordinal);
 
     public string Channel { get; } = channel;
@@ -73,7 +76,8 @@ internal sealed class PictureTestConnector(string channel) : IMarketplaceConnect
         await call.Authenticator.ApplyAsync(new HttpRequestMessage(), cancellationToken);
         var sha = Convert.ToHexStringLower(SHA256.HashData(content.Span));
         Uploads.Enqueue((call.Account.SellerId, sha, content.Length, contentType));
-        return FailPicture.TryGetValue(sha, out var error) ? ConnectorResult<ChannelPictureData>.Fail(error) : ConnectorResult<ChannelPictureData>.Ok(new("PIC-" + sha[..12]));
+        return FailPicture.TryGetValue(sha, out var error) ? ConnectorResult<ChannelPictureData>.Fail(error)
+            : ConnectorResult<ChannelPictureData>.Ok(new(InvalidId.Contains(sha) ? "id com espaço" : "PIC-" + sha[..12]));
     }
 
     public Task<ConnectorResult<ChannelDescriptionWrite>> SetDescriptionAsync(ChannelCall call, string listingId, string text, CancellationToken cancellationToken = default)
@@ -254,6 +258,25 @@ public class ListingDraftPicturesTests(TenancyFixture tenancy) : IClassFixture<T
         (await PicturesAsync(client, account, draft, flaky.Attachment, refused.Attachment)).EnsureSuccessStatusCode();
         (await _h.RequestsAsync(A, account)).Count(r => r.Key == ListingMediaSyncKinds.PictureKey(account, refused.Sha256)).Should().Be(1, "recusada não volta à fila");
         UploadsOf(seller).Should().Be(before);
+
+        // B1 (06d): "Tentar de novo" só com marketplaces.publish e depois de 15 minutos da recusa; aí a foto volta à fila.
+        var version = (await _h.DraftAsync(A, draft)).Version;
+        var editor = await _h.ClientAsync(A, ["marketplaces.view", "marketplaces.edit"]);
+        (await editor.PostAsJsonAsync(Draft(account, draft) + "/pictures/retry", new { version })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await JsonAsync(await client.PostAsJsonAsync(Draft(account, draft) + "/pictures/retry", new { version }), HttpStatusCode.Conflict))
+            .GetProperty("code").GetString().Should().Be(ListingMediaService.PictureRetryWaitCode);
+        _h.Clock.Advance(TimeSpan.FromMinutes(16));
+        PictureTestConnector.FailPicture.TryRemove(refused.Sha256, out _);
+        PictureTestConnector.InvalidId.Add(refused.Sha256);
+        (await client.PostAsJsonAsync(Draft(account, draft) + "/pictures/retry", new { version })).EnsureSuccessStatusCode();
+        await _h.RunAsync(A, account);
+        UploadsOf(seller).Should().Be(before + 1);
+
+        // B2: o canal disse que recebeu, mas o id veio fora da forma: fica recusada, e salvar a ficha não reenvia.
+        Picture(await MediaAsync(client, account, draft), refused.Attachment).GetProperty("channelReason").GetString().Should().Be(ListingPictureExecutor.InvalidIdReason);
+        (await PicturesAsync(client, account, draft, refused.Attachment, flaky.Attachment)).EnsureSuccessStatusCode();
+        await _h.RunAsync(A, account);
+        UploadsOf(seller).Should().Be(before + 1);
     }
 
     [Fact]
@@ -340,14 +363,26 @@ public class ListingDraftPicturesTests(TenancyFixture tenancy) : IClassFixture<T
         var editor = await _h.ClientAsync(A, ["marketplaces.view", "marketplaces.edit"]);
         (await editor.PostAsJsonAsync(Draft(account, draft) + "/description/resend", new { version })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
+        // A descrição sai com a publicação (06d); sem recusa, não há o que reenviar (achado B3).
+        (await JsonAsync(await client.PostAsJsonAsync(Draft(account, draft) + "/description/resend", new { version }), HttpStatusCode.Conflict))
+            .GetProperty("code").GetString().Should().Be(ListingMediaService.ResendNotNeededCode);
         PictureTestConnector.FailDescription[seller] = ConnectorError.Rejected("bad_text", "Texto <i>proibido</i>");
-        (await client.PostAsJsonAsync(Draft(account, draft) + "/description/resend", new { version })).EnsureSuccessStatusCode();
+        await using (var scope = await _h.ScopeAsync(A))
+        {
+            await scope.ServiceProvider.GetRequiredService<BemAqui.Marketplaces.Application.Queue.ISyncQueue>().EnqueueAsync(new BemAqui.Marketplaces.Application.Queue.SyncEnqueueRequest(
+                account, ListingMediaSyncKinds.Description, draft.ToString(), BemAqui.Marketplaces.Domain.SyncRequestOrigin.System));
+        }
+
         await _h.RunAsync(A, account);
         PictureTestConnector.Descriptions.Where(d => d.Seller == seller).Select(d => (d.ListingId, d.Text)).Should().Equal((external, "Mesa de madeira maciça.\nSeis lugares."));
         (await MediaAsync(client, account, draft)).GetProperty("description").GetProperty("error").GetString().Should().Be("Texto proibido");
 
+        // Recusada: o reenvio espera 10 minutos desde a última resposta do canal.
         PictureTestConnector.FailDescription.TryRemove(seller, out _);
         version = (await _h.DraftAsync(A, draft)).Version;
+        (await JsonAsync(await client.PostAsJsonAsync(Draft(account, draft) + "/description/resend", new { version }), HttpStatusCode.Conflict))
+            .GetProperty("code").GetString().Should().Be(ListingMediaService.ResendWaitCode);
+        _h.Clock.Advance(TimeSpan.FromMinutes(11));
         (await client.PostAsJsonAsync(Draft(account, draft) + "/description/resend", new { version })).EnsureSuccessStatusCode();
         await _h.RunAsync(A, account);
         var sent = (await MediaAsync(client, account, draft)).GetProperty("description");

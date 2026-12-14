@@ -241,11 +241,67 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
     [NotAudited]
     public string? DescriptionError { get; private set; }
 
+    /// <summary>A última resposta do canal sobre a descrição (enviada ou recusada): o freio do "Reenviar descrição" (achado B3 da 06c).</summary>
+    [NotAudited]
+    public DateTimeOffset? DescriptionTriedAt { get; private set; }
+
+    public static readonly TimeSpan DescriptionResendWait = TimeSpan.FromMinutes(10);
+
+    /// <summary>"Reenviar descrição" só quando o canal recusou e depois de <see cref="DescriptionResendWait"/> da última resposta (B3).</summary>
+    public bool CanResendDescription(DateTimeOffset now) => DescriptionError is not null && (DescriptionTriedAt is null || DescriptionTriedAt <= now - DescriptionResendWait);
+
     /// <summary>Categoria do canal (06b).</summary>
     public string? CategoryId { get; private set; }
 
     /// <summary>Já passou por "Publicando": não é mais excluída, só encerrada (06f).</summary>
     public bool PublishStarted { get; private set; }
+
+    /// <summary>
+    /// Chave da tentativa de criar (MKT-06d CA 4, R-05): id único gravado <b>antes</b> da chamada; o conector a leva ao canal quando ele aceita uma referência e a
+    /// procura do "Conferindo no canal" usa para reconhecer o anúncio. "Tentar de novo" troca a chave.
+    /// </summary>
+    public Guid? PublishAttemptKey { get; private set; }
+
+    /// <summary>Quando "Publicar" foi confirmado neste ciclo (a procura só aceita anúncio criado depois disto, CA 7). "Tentar de novo" mantém.</summary>
+    public DateTimeOffset? PublishStartedAt { get; private set; }
+
+    /// <summary>
+    /// A chamada de criar saiu para o canal e a resposta ainda não foi gravada (CA 7). Gravada antes da chamada: uma nova execução que encontra a marca nunca cria
+    /// de novo, vai para "Conferindo no canal". Marca técnica, fora da auditoria.
+    /// </summary>
+    [NotAudited]
+    public DateTimeOffset? CreateSentAt { get; private set; }
+
+    /// <summary>A próxima execução procura o anúncio antes de criar ("Tentar de novo", CA 8). Marca técnica, fora da auditoria.</summary>
+    [NotAudited]
+    public bool PublishSearchFirst { get; private set; }
+
+    /// <summary>A versão da prévia confirmada por quem publicou (CA 3).</summary>
+    public string? PreviewVersion { get; private set; }
+
+    /// <summary>O preço da prévia confirmada (R$ por unidade vendida, 2 casas): a execução nunca publica outro (CA 6).</summary>
+    public decimal? PreviewPrice { get; private set; }
+
+    /// <summary>A quantidade da prévia confirmada: a execução para se o estoque publicado ficou menor (CA 6).</summary>
+    public int? PreviewQuantity { get; private set; }
+
+    /// <summary>Quem confirmou "Publicar" (ou "Tentar de novo"): recebe o aviso da pendência (CA 10) e fica no vínculo nascido (CA 5).</summary>
+    public Guid? PublishedBy { get; private set; }
+
+    /// <summary>Impressão digital do conteúdo publicado (CA 5): a 06f compara para saber o que mudou.</summary>
+    public string? PublishedContentHash { get; private set; }
+
+    /// <summary>Motivo da revisão do canal (CA 10), já limpo: sem HTML, sem link, até 500.</summary>
+    public string? ModerationReason { get; private set; }
+
+    /// <summary>Como corrigir, segundo o canal (CA 10), já limpo.</summary>
+    public string? ModerationRemedy { get; private set; }
+
+    /// <summary>A seção da ficha que o canal apontou (<c>product</c>, <c>category</c>, <c>media</c>), quando ele indica.</summary>
+    public string? ModerationSection { get; private set; }
+
+    /// <summary>Por que a publicação parou ou não terminou (texto do sistema, nunca do canal sem limpeza): "A prévia mudou: confira de novo".</summary>
+    public string? PublishNote { get; private set; }
 
     public Guid? CreatedBy { get; private set; }
 
@@ -422,13 +478,15 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
     public void DescriptionSent(DateTimeOffset at)
     {
         DescriptionSentAt = at;
+        DescriptionTriedAt = at;
         DescriptionError = null;
     }
 
     /// <summary>O canal recusou a descrição (CA 10): o anúncio continua publicado com "Descrição não enviada: {motivo}".</summary>
-    public void DescriptionRejected(string reason)
+    public void DescriptionRejected(string reason, DateTimeOffset at)
     {
         DescriptionSentAt = null;
+        DescriptionTriedAt = at;
         DescriptionError = reason.Length > ListingMediaLimits.ReasonMax ? reason[..ListingMediaLimits.ReasonMax] : reason;
     }
 
@@ -479,6 +537,221 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
     }
 
     /// <summary>
+    /// "Publicar no {canal}" confirmado (MKT-06d CA 4): Pronta → Publicando, com a chave da tentativa, a prévia vista (versão, preço e quantidade) e quem publicou.
+    /// </summary>
+    public Result StartPublish(Guid attemptKey, string previewVersion, decimal price, int quantity, Guid? by, DateTimeOffset at)
+    {
+        var moved = TransitionTo(ListingDraftStatus.Publishing, at);
+        if (moved.IsFailure)
+        {
+            return moved;
+        }
+
+        PublishAttemptKey = attemptKey;
+        PublishStartedAt = at;
+        CreateSentAt = null;
+        PublishSearchFirst = false;
+        PreviewVersion = previewVersion;
+        PreviewPrice = price;
+        PreviewQuantity = quantity;
+        PublishedBy = by;
+        PublishNote = null;
+        ClearModeration();
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// "Tentar de novo" (CA 8): "Não publicado: erro" → Publicando, com <b>nova</b> chave e procura antes de criar. O início do ciclo fica (a procura cobre as
+    /// tentativas anteriores).
+    /// </summary>
+    public Result RetryPublish(Guid attemptKey, Guid? by, DateTimeOffset at)
+    {
+        if (Status != ListingDraftStatus.Failed)
+        {
+            return Error.Conflict(InvalidTransitionCode, "Só a ficha \"Não publicado: erro\" é publicada de novo por Tentar de novo.");
+        }
+
+        var moved = TransitionTo(ListingDraftStatus.Publishing, at);
+        if (moved.IsFailure)
+        {
+            return moved;
+        }
+
+        PublishAttemptKey = attemptKey;
+        PublishStartedAt ??= at;
+        CreateSentAt = null;
+        PublishSearchFirst = true;
+        PublishedBy = by;
+        PublishNote = null;
+        return Result.Success();
+    }
+
+    /// <summary>A chamada de criar vai sair agora (CA 7): a marca é gravada antes dela, com a impressão digital do conteúdo enviado (a conferência usa).</summary>
+    public void MarkCreateSent(string contentHash, DateTimeOffset at)
+    {
+        CreateSentAt = at;
+        PublishedContentHash = contentHash;
+    }
+
+    /// <summary>O erro veio antes do envio (sem acesso, limite de taxa): a criação não saiu e pode ser repetida pela fila (CA 9).</summary>
+    public void CreateNotSent() => CreateSentAt = null;
+
+    /// <summary>A procura antes de criar terminou sem achar: a criação segue.</summary>
+    public void SearchDone() => PublishSearchFirst = false;
+
+    /// <summary>
+    /// A publicação parou antes de chamar o canal (CA 4a e 4c): algo saiu da regra ou o canal apontou o que corrigir. Volta a Rascunho com o motivo (as pendências,
+    /// recalculadas em seguida, fazem a ficha voltar a Pronta quando nada falta). Nada foi criado: a ficha volta a poder ser excluída.
+    /// </summary>
+    public Result StopPublish(string note, DateTimeOffset at)
+    {
+        var moved = TransitionTo(ListingDraftStatus.Draft, at);
+        if (moved.IsFailure)
+        {
+            return moved;
+        }
+
+        PublishNote = Cut(note, ListingDraftRules.MessageMax);
+        PublishStarted = false;
+        PublishAttemptKey = null;
+        PublishStartedAt = null;
+        CreateSentAt = null;
+        PublishSearchFirst = false;
+        PreviewVersion = null;
+        PreviewPrice = null;
+        PreviewQuantity = null;
+        return Result.Success();
+    }
+
+    /// <summary>Sem resposta certa da criação (CA 7): "Conferindo no canal"; a criação não é repetida pela fila.</summary>
+    public Result MarkChecking(DateTimeOffset at) => Status == ListingDraftStatus.Checking ? Result.Success() : TransitionTo(ListingDraftStatus.Checking, at);
+
+    /// <summary>A criação foi aceita, ou a procura achou o anúncio (CA 5): situação lida do canal e a impressão digital do conteúdo publicado.</summary>
+    public Result MarkCreated(bool underReview, string contentHash, DateTimeOffset at)
+    {
+        var moved = TransitionTo(underReview ? ListingDraftStatus.UnderReview : ListingDraftStatus.Published, at);
+        if (moved.IsFailure)
+        {
+            return moved;
+        }
+
+        PublishedContentHash = contentHash;
+        CreateSentAt = null;
+        PublishSearchFirst = false;
+        PublishNote = null;
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// "Reprovado pelo canal" (CA 9 e 10): recusa da criação ou revisão que pede correção, esconde ou cancela. Motivo e como corrigir já limpos. Mesma situação e
+    /// mesmo motivo: nada muda (falso).
+    /// </summary>
+    public Result<bool> MarkRejected(string reason, string? remedy, string? section, DateTimeOffset at)
+    {
+        if (Status == ListingDraftStatus.Rejected && ModerationReason == reason && ModerationRemedy == remedy && ModerationSection == section)
+        {
+            return false;
+        }
+
+        if (Status != ListingDraftStatus.Rejected)
+        {
+            var moved = TransitionTo(ListingDraftStatus.Rejected, at);
+            if (moved.IsFailure)
+            {
+                return moved.Error!;
+            }
+        }
+
+        ModerationReason = Cut(reason, ListingModerationLimits.TextMax);
+        ModerationRemedy = remedy is null ? null : Cut(remedy, ListingModerationLimits.TextMax);
+        ModerationSection = section;
+        CreateSentAt = null;
+        UpdatedAt = at;
+        return true;
+    }
+
+    /// <summary>A revisão do canal: aguardando (Em revisão) ou aprovado (Publicado). Mesma situação: nada muda (falso).</summary>
+    public Result<bool> MarkModeration(bool approved, DateTimeOffset at)
+    {
+        var next = approved ? ListingDraftStatus.Published : ListingDraftStatus.UnderReview;
+        if (Status == next)
+        {
+            return false;
+        }
+
+        var moved = TransitionTo(next, at);
+        if (moved.IsFailure)
+        {
+            return moved.Error!;
+        }
+
+        ClearModeration();
+        return true;
+    }
+
+    /// <summary>"Não publicado: erro" (CA 8): as conferências não acharam o anúncio, ou o canal não respondeu do jeito esperado.</summary>
+    public Result MarkFailed(string note, DateTimeOffset at)
+    {
+        var moved = TransitionTo(ListingDraftStatus.Failed, at);
+        if (moved.IsFailure)
+        {
+            return moved;
+        }
+
+        PublishNote = Cut(note, ListingDraftRules.MessageMax);
+        CreateSentAt = null;
+        PublishSearchFirst = false;
+        return Result.Success();
+    }
+
+    /// <summary>Reprovado sem volta (CA 12): o canal cancelou e não aceita correção. A ficha vai a "Encerrado" com o motivo.</summary>
+    public Result CloseByChannel(string reason, DateTimeOffset at)
+    {
+        var moved = TransitionTo(ListingDraftStatus.Closed, at);
+        if (moved.IsFailure)
+        {
+            return moved;
+        }
+
+        ModerationReason = Cut(reason, ListingModerationLimits.TextMax);
+        ModerationRemedy = null;
+        return Result.Success();
+    }
+
+    private void ClearModeration()
+    {
+        ModerationReason = null;
+        ModerationRemedy = null;
+        ModerationSection = null;
+    }
+
+    private static string Cut(string value, int max) => value.Length > max ? value[..max] : value;
+
+    /// <summary>
+    /// "Criar outra ficha a partir desta" (CA 12): copia tudo da ficha encerrada, sem o id do canal nem nada da publicação. Nasce em Rascunho.
+    /// </summary>
+    public ListingDraft CopyAsNew(Guid? by, DateTimeOffset at) => new()
+    {
+        AccountId = AccountId,
+        ProductId = ProductId,
+        ItemId = ItemId,
+        ListingType = ListingType,
+        Title = Title,
+        GroupName = GroupName,
+        Condition = Condition,
+        WarrantyMonths = WarrantyMonths,
+        ManufacturingDays = ManufacturingDays,
+        Sku = Sku,
+        Description = Description,
+        DescriptionOwn = DescriptionOwn,
+        PicturesChosen = PicturesChosen,
+        CategoryId = CategoryId,
+        CreatedBy = by,
+        CreatedAt = at,
+        UpdatedAt = at,
+    };
+
+    /// <summary>
     /// Excluir (CA 14): Rascunho ou Pronta que nunca passou por "Publicando", ou ficha reprovada ou com erro ao publicar (nada ficou no ar). A publicada é encerrada (06f).
     /// </summary>
     public bool CanDelete => (!PublishStarted && IsEditable) || IsStuck;
@@ -488,6 +761,56 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
         IsDeleted = true;
         DeletedAt = at;
     }
+}
+
+/// <summary>Limites dos textos da revisão do canal (MKT-06d CA 10).</summary>
+public static class ListingModerationLimits
+{
+    public const int TextMax = 500;
+
+    public const int SectionMax = 16;
+}
+
+/// <summary>A parte da ficha que o canal apontou na revisão (MKT-06d CA 10): "Corrigir" abre a ficha nela.</summary>
+public enum ListingModerationSection
+{
+    Pictures,
+    Category,
+    Attributes,
+    Title,
+    Description,
+    Other,
+}
+
+/// <summary>Situação neutra da revisão do canal (MKT-06d CA 10, R-20): o conector traduz as subsituações do canal para estas.</summary>
+public enum ChannelModerationState
+{
+    /// <summary>Aguardando o canal ("Em revisão no canal").</summary>
+    Pending,
+
+    /// <summary>Aprovado: o anúncio está no ar.</summary>
+    Approved,
+
+    /// <summary>O canal pede correção.</summary>
+    NeedsChange,
+
+    /// <summary>O canal escondeu o anúncio.</summary>
+    Hidden,
+
+    /// <summary>O canal cancelou e não aceita correção (sem volta, CA 12).</summary>
+    Cancelled,
+}
+
+/// <summary>Regras puras da revisão do canal (MKT-06d CA 10): a seção da ficha que "Corrigir" abre.</summary>
+public static class ListingModerationRules
+{
+    public static string? SectionOf(ListingModerationSection? section) => section switch
+    {
+        ListingModerationSection.Pictures or ListingModerationSection.Description => "media",
+        ListingModerationSection.Category or ListingModerationSection.Attributes => "category",
+        ListingModerationSection.Title => "product",
+        _ => null,
+    };
 }
 
 /// <summary>A máquina de estados da ficha (MKT-06a CA 6), no domínio. Rascunho ⇄ Pronta é calculada pelas pendências, não pedida.</summary>
@@ -502,13 +825,25 @@ public static class ListingDraftTransitions
         (ListingDraftStatus.Publishing, ListingDraftStatus.UnderReview),
         (ListingDraftStatus.Publishing, ListingDraftStatus.Published),
         (ListingDraftStatus.Publishing, ListingDraftStatus.Failed),
+        // MKT-06d: a publicação para antes de chamar o canal (algo saiu da regra, o canal apontou o que corrigir) ou o canal recusa a criação.
+        (ListingDraftStatus.Publishing, ListingDraftStatus.Draft),
+        (ListingDraftStatus.Publishing, ListingDraftStatus.Rejected),
         // "Conferindo no canal" termina como a publicação terminaria (achou o anúncio, em revisão, ou não achou).
         (ListingDraftStatus.Checking, ListingDraftStatus.UnderReview),
         (ListingDraftStatus.Checking, ListingDraftStatus.Published),
         (ListingDraftStatus.Checking, ListingDraftStatus.Failed),
+        (ListingDraftStatus.Checking, ListingDraftStatus.Rejected),
         (ListingDraftStatus.UnderReview, ListingDraftStatus.Published),
         (ListingDraftStatus.UnderReview, ListingDraftStatus.Rejected),
+        // MKT-06d CA 12: reprovado sem volta (o canal cancelou) vai a Encerrado.
+        (ListingDraftStatus.UnderReview, ListingDraftStatus.Closed),
         (ListingDraftStatus.Published, ListingDraftStatus.Closed),
+        // MKT-06d CA 11: o canal pode pôr o anúncio publicado em revisão de novo, ou reprovar; o reprovado corrigido no canal volta.
+        (ListingDraftStatus.Published, ListingDraftStatus.UnderReview),
+        (ListingDraftStatus.Published, ListingDraftStatus.Rejected),
+        (ListingDraftStatus.Rejected, ListingDraftStatus.UnderReview),
+        (ListingDraftStatus.Rejected, ListingDraftStatus.Published),
+        (ListingDraftStatus.Failed, ListingDraftStatus.Publishing),
         (ListingDraftStatus.Failed, ListingDraftStatus.Draft),
         (ListingDraftStatus.Failed, ListingDraftStatus.Closed),
         (ListingDraftStatus.Rejected, ListingDraftStatus.Draft),
@@ -571,7 +906,7 @@ public sealed record DraftIssue(string Field, string Code, string Message, strin
 /// </summary>
 public sealed record DraftFacts(
     string? Title, string? GroupName, bool ChannelAssignsTitle, bool ProductActive, bool HasPriceList, bool PriceListAvailable, decimal? Price, decimal? Minimum,
-    bool HasStockLocation, decimal? PublishedStock, bool ImportOrders, bool PublishStock);
+    bool HasStockLocation, decimal? PublishedStock, bool ImportOrders, bool PublishStock, decimal? Available = null);
 
 /// <summary>As pendências do núcleo (MKT-06a CA 7, P6-02). Categoria, atributos, fotos e descrição entram com 06b e 06c pelo mesmo mecanismo.</summary>
 public static class ListingDraftRules

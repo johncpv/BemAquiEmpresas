@@ -211,6 +211,18 @@ public static class HealthKinds
     /// <summary>MKT-00k1 CA 20: ocorrência do pedido descartada no saneamento (tipo desconhecido, valor negativo, id fora do formato). Referência: o pedido.</summary>
     public const string IncidentRejected = "incident_rejected";
 
+    /// <summary>MKT-06d CA 7: a criação do anúncio ficou sem resposta certa e o sistema procura o anúncio antes de qualquer nova tentativa. Referência: a ficha.</summary>
+    public const string ListingPublishChecking = "listing_publish_checking";
+
+    /// <summary>
+    /// MKT-06d CA 10: o canal reprovou o anúncio publicado pelo sistema (pediu correção, escondeu ou cancelou). Informativo, fora da contagem de erro. Referência: a
+    /// ficha. (O <c>listing_rejected</c> da importação já existia, para anúncio fora da forma.)
+    /// </summary>
+    public const string ListingChannelRejected = "listing_channel_rejected";
+
+    /// <summary>MKT-06d CA 7: a conferência achou mais de um anúncio criado depois da tentativa: "Pode haver anúncio em dobro: confira no canal". Referência: a ficha.</summary>
+    public const string ListingPossibleDuplicate = "listing_possible_duplicate";
+
     /// <summary>Tipos que não podem esperar a pessoa abrir o sistema: além do sino, saem por e-mail agrupado (MKT-00d2).</summary>
     public static readonly IReadOnlyList<string> Urgent = [SoldWithoutStock, ShippingDeadline];
 

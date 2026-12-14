@@ -17,7 +17,7 @@ public sealed record DraftMediaState(
 /// Leitura de fotos e descrição da ficha (MKT-06c) só pelos contratos: a galeria pelo Catálogo (<see cref="IProductPhotos"/>, sem URL nem conteúdo), a descrição
 /// de venda pelo produto, o teto de fotos pela categoria em cache (06b) e as regras pelo conector. Nunca chama o canal e nunca grava.
 /// </summary>
-public sealed class ListingMediaReader(IMarketplacesDb db, ConnectorResolver connectors, IProductPhotos photos, ISellableProducts sellable, ListingSpecReader specs)
+public sealed class ListingMediaReader(IMarketplacesDb db, ConnectorResolver connectors, IProductPhotos photos, ISellableProducts sellable, ListingSpecReader specs, TimeProvider clock)
 {
     public ListingMediaRules RulesOf(ChannelAccount account)
     {
@@ -76,6 +76,9 @@ public sealed class ListingMediaReader(IMarketplacesDb db, ConnectorResolver con
         var inChannel = hashes.Length == 0 ? new Dictionary<string, ChannelPicture>(StringComparer.Ordinal)
             : await db.ChannelPictures.AsNoTracking().Where(c => c.AccountId == accountId && hashes.Contains(c.Sha256))
                 .ToDictionaryAsync(c => c.Sha256, StringComparer.Ordinal, cancellationToken);
+        var now = clock.GetUtcNow();
+        // B1: a recusa vencida não conta mais (a foto volta a subir).
+        inChannel = inChannel.Where(c => c.Value.IsLive(now)).ToDictionary(c => c.Key, c => c.Value, StringComparer.Ordinal);
 
         foreach (var draft in drafts)
         {

@@ -6,7 +6,7 @@
 | Título | Com a ficha **Pronta**, quem tem `marketplaces.publish` vê a **prévia** (preço da tabela da conta, nunca abaixo do mínimo; estoque publicado; tarifa estimada pelo canal e **quanto sobra** por tipo de anúncio) e confirma **"Publicar"**; o ERP valida no canal, cria o anúncio **sem nunca repetir às cegas** uma criação sem resposta, sobe fotos e descrição, e o anúncio nasce **vinculado**; a revisão do canal aparece como **"Em revisão no canal"** ou **"Reprovado pelo canal"**, com o motivo e como corrigir |
 | Tamanho | M |
 | Entrega | M6 — Publicar anúncio |
-| Status | Draft (revisada em 12/12/2026; aguarda P6-01, P6-02, P6-06 e P6-08) |
+| Status | Ready for Review (implementada em 14/12/2026; P6-01 a P6-12 aceitas pelo PO em 13/12/2026; 2FA na publicação depende da confirmação do PO) |
 | Requisitos | [M6](../integracoes/marketplaces/09-publicar-anuncio.md) §3, §5, §6 e §7 (R-04, R-05, R-08, R-10, R-11, R-12, R-13, R-20) · [achados de publicação](../integracoes/marketplaces/08-achados-publicacao-mercado-livre.md) §1, §4, §7 e §10 · [plano](../integracoes/marketplaces/00-plano.md) §2.2 (princípios 2, 3, 5 e 12) · [revisão](../integracoes/marketplaces/05-revisao.md) S-4, S-11, A-1, U-4 · MKT-00g1, 00g2, 00h, 00n |
 | Dependências | MKT-06b, MKT-06c, MKT-00g2 (estoque publicado e disjuntor), MKT-00h (preço publicado), MKT-00n (margem por venda, para quanto sobra), MKT-01b (aviso `items` já roteado) |
 | Bloqueia | MKT-06e, 06f, 06g, 06h2 |
@@ -98,9 +98,11 @@ Como **dono de uma loja**, quero **publicar o anúncio sabendo antes o preço, a
 - **P6-02** Exigir "Importar pedidos" e "Enviar estoque" ligadas? **Recomendação: sim, as duas.**
 - **P6-06** Quanto sobra na prévia? **Recomendação: sim** (diferencial; custo só com `sales.view_cost`).
 - **P6-08** Estoque zero ou sob encomenda? **Recomendação: não no M6**, pendência registrada.
+- **2FA ao publicar** (em aberto). **Recomendação aplicada: publicar sem 2FA**; o 2FA fica só para encerrar (06f). Ligar é configuração: `Marketplaces:Publish:RequireTwoFactor=true` (a prévia passa a dizer `twoFactorRequired` e a tela pede o código do autenticador em Publicar e Tentar de novo). **Depende da confirmação do PO.**
 
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 12/12/2026 | 0.1 | História escrita a partir do épico MKT-06, do plano do M6 e da leitura pública de publicação do Mercado Livre, com o contexto conferido no código. | Claude |
 | 12/12/2026 | 0.2 | Revisão adversarial do M6 (09 §7): criação nunca repetida às cegas, com procura por SKU e chave da tentativa e alerta de dobro (R-05); preço e estoque relidos na execução e nunca piores que a prévia (R-11, R-13); quanto sobra só estimado e sem lançamento (R-12); menor prioridade e fatia do orçamento (R-08); conferência diária da revisão (R-20); conta parada e módulo desligado (R-10); texto do canal não confiável (R-03). | Claude |
+| 14/12/2026 | 1.0 | Implementada: prévia (sem gravar) com tarifa estimada pela fila e quanto sobra por tipo de anúncio; publicar com a prévia vista (versão da prévia) e relida na execução; marca de criação gravada antes da chamada (re-execução nunca recria: vai para Conferindo no canal, procura pelo SKU e pela chave da tentativa em 1, 5, 15 e 60 min); Tentar de novo procura antes; anúncio, vínculo (fonte Published) e estado publicado numa transação; descrição pela fila; revisão do canal pela fila, pelo aviso do anúncio e pela conferência diária; Criar outra ficha a partir da encerrada. 2FA desligado por configuração (pendente do PO). Achados B1 a B6 da revisão de segurança da 06c: recusa de foto vale 7 dias e Tentar de novo com publish; id de foto fora da forma vira recusa; reenvio da descrição só recusada e com espera; leitura da foto direto no vetor do tamanho do anexo; link em texto com qualquer domínio e formas ofuscadas; miniaturas liberam o blob. | Claude |
