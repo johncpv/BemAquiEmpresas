@@ -16,7 +16,8 @@ import {
   CONDITIONS, DRAFT_DICAS, DRAFT_ERROR_MESSAGE, DRAFT_ERROR_TITLE, DRAFT_SECTIONS, DRAFTS_TAB, draftStatusTone, issuesBySection, issuesLabel, issueTarget, LISTING_TYPES,
   type DraftSectionKey,
 } from './drafts'
-import { DraftCategorySection, DraftChannelCheck, useDraftSpecs } from './ListingDraftSpecs'
+import { DraftCategorySection, DraftChannelCheck } from './ListingDraftSpecs'
+import { useDraftSpecs } from './useDraftSpecs'
 
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-60'
 const primary = 'inline-flex min-h-11 items-center rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60'

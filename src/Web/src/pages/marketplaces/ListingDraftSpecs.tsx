@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import {
   checkChannelListingDraft, getGetChannelListingDraftQueryKey, getGetChannelListingDraftSpecsQueryKey, getListChannelListingDraftsQueryKey,
-  saveChannelListingDraftAttributes, setChannelListingDraftCategory, useGetChannelListingDraftSpecs, useListChannelCategories, useSearchChannelCategories,
+  saveChannelListingDraftAttributes, setChannelListingDraftCategory, useListChannelCategories, useSearchChannelCategories,
 } from '@/api/generated/bemaqui'
 import type { ChannelCategoryNodeDto, ListingDraftSpecsDto, SpecFieldDto } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
@@ -11,6 +11,7 @@ import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
 import { formatDateTime } from '@/lib/format'
+import { useDraftSpecs } from './useDraftSpecs'
 import { DRAFT_DICAS, requiredLabel, SPECS_ERROR_MESSAGE, specOriginTone } from './drafts'
 
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-60'
@@ -19,18 +20,6 @@ const input = 'min-h-11 w-full rounded-md border border-input bg-card px-3 py-2 
 const linkButton = 'inline-flex min-h-11 items-center text-sm font-semibold text-primary'
 
 type Props = { accountId: string; draftId: string; editable: boolean }
-
-/** A leitura da ficha técnica: enquanto há leitura do canal na fila (sugestões, tipos, conferência), confere de novo a cada 5 s. */
-export function useDraftSpecs(accountId: string, draftId: string) {
-  return useGetChannelListingDraftSpecs(accountId, draftId, {
-    query: {
-      refetchInterval: (q) => {
-        const d = q.state.data as ListingDraftSpecsDto | undefined
-        return d && (d.suggestionsPending || d.listingTypesPending || d.checkPending) ? 5000 : false
-      },
-    },
-  })
-}
 
 function useRefresh(accountId: string, draftId: string) {
   const client = useQueryClient()
