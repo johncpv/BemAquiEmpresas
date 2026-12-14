@@ -105,7 +105,7 @@ public sealed class ListingMediaService(
     /// </summary>
     public async Task<Result<ListingDraftMediaDto>> RetryPicturesAsync(Guid accountId, Guid draftId, uint version, CancellationToken cancellationToken = default)
     {
-        var found = await FindAsync(accountId, draftId, tracked: false, cancellationToken);
+        var found = await FindAsync(accountId, draftId, tracked: true, cancellationToken);
         if (found.IsFailure)
         {
             return found.Error!;

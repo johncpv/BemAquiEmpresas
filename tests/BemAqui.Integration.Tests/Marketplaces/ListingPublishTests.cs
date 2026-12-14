@@ -200,7 +200,7 @@ public class ListingPublishTests(TenancyFixture tenancy) : IClassFixture<Tenancy
         var gold = preview.GetProperty("options").EnumerateArray().Single(o => o.GetProperty("listingType").GetString() == "gold");
         gold.GetProperty("fee").GetDecimal().Should().Be(18m);
         preview.GetProperty("options").EnumerateArray().Should().NotContain(o => o.GetProperty("listingType").GetString() == "other");
-        (preview.GetProperty("price").GetDecimal(), preview.GetProperty("quantity").GetInt32()).Should().Be((150m, 10));
+        (preview.GetProperty("price").GetDecimal(), preview.GetProperty("quantity").GetInt32()).Should().Be((150m, 9), "o estoque publicado desconta a reserva de segurança da conta (1)");
 
         // Sem marketplaces.publish, 403; prévia de outra empresa, 404; prévia vencida (versão errada), 409 e nada sai.
         var viewer = await _h.ClientAsync(A, ["marketplaces.view", "marketplaces.edit"]);
