@@ -131,6 +131,12 @@ public partial class PlatformAuthTests
         ConectaFactory.Services.GetRequiredService<ITenantResolver>().Invalidate();
     }
 
+    /// <summary>Aquece o host antes de gerar o código do 2FA: o host de teste sobe a frio (~60 s) no primeiro request e o código (janela de 30 s) vence enquanto espera. Gere o código só depois disto e logo antes do POST.</summary>
+    private async Task WarmUpAsync(Admin admin)
+    {
+        using var warm = await PlatformClient(admin.Cookie).GetAsync("/health/live");
+    }
+
     private HttpClient PlatformClient(string cookie) => WithCookie(Client(factory: ConectaFactory), cookie);
 
     [Fact]
@@ -197,6 +203,7 @@ public partial class PlatformAuthTests
         wrong.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
         conecta.RegisterCalls.Should().Be(calls);
 
+        await WarmUpAsync(admin);
         var registered = await PlatformClient(admin.Cookie).PostAsJsonAsync("/api/v1/platform/conecta/registrations", new { host = TenantHost, code = "abcd-efgh-jkmn", totpCode = Code(admin) });
         registered.StatusCode.Should().Be(HttpStatusCode.OK, await registered.Content.ReadAsStringAsync());
         var row = await JsonAsync(registered);
@@ -246,6 +253,7 @@ public partial class PlatformAuthTests
         conecta.NewSecret();
         conecta.ConfirmDown = true;
 
+        await WarmUpAsync(admin);
         var totp = Code(admin);
         var registered = await PlatformClient(admin.Cookie).PostAsJsonAsync("/api/v1/platform/conecta/registrations", new { host = TenantHost, code = "WXYZ-2345-6789", totpCode = totp });
         var body = await registered.Content.ReadAsStringAsync();

@@ -112,6 +112,12 @@ public sealed class Listing : Entity
 
     public DateTimeOffset? RemovedAt { get; private set; }
 
+    /// <summary>De onde veio (MKT-06a): <c>Imported</c> para todos os de hoje; <c>PublishedBySystem</c> quando nasce de uma ficha (06d).</summary>
+    public ListingOrigin Origin { get; private set; } = ListingOrigin.Imported;
+
+    /// <summary>A ficha que publicou este anúncio (06d); nula no importado.</summary>
+    public Guid? DraftId { get; private set; }
+
     public List<ListingVariation> Variations { get; private set; } = [];
 
     public static Listing Create(Guid accountId, ListingSnapshot snapshot, string hash, bool isNew, DateTimeOffset now)

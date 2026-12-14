@@ -30,11 +30,52 @@ public enum ConnectorCapabilities
     /// </summary>
     StockByOrigin = 1024,
 
+    // -- publicar anúncio (MKT-06a): o núcleo pergunta antes de oferecer; cada operação entra na história que a usa (06b a 06f).
+
+    /// <summary>Cria anúncio a partir da ficha (06d). Sem ela, a tela não oferece "Publicar este produto".</summary>
+    ListingPublish = 2048,
+
+    /// <summary>Envia alterações do anúncio publicado pelo sistema (06f).</summary>
+    ListingEdit = 4096,
+
+    /// <summary>Pausa, reativa e encerra anúncio (06f).</summary>
+    ListingStatus = 8192,
+
+    /// <summary>Envia a foto direto ao canal, sem URL pública (06c).</summary>
+    PictureUpload = 16384,
+
+    /// <summary>Sugere a categoria pelo título (06b).</summary>
+    CategoryPredict = 32768,
+
+    /// <summary>Valida a ficha no canal sem publicar (06d).</summary>
+    ListingValidate = 65536,
+
     /// <summary>
     /// O canal cria usuários de teste por API para o dono do aplicativo (MKT-000b1): a plataforma pede com o acesso do dono, obtido na hora e descartado. O
     /// limite de usuários por conta é <see cref="ConnectorLimits.TestUserLimit"/>.
     /// </summary>
-    TestUsers = 2048,
+    TestUsers = 131072,
+}
+
+/// <summary>Atributo (característica) da ficha técnica como o núcleo o entrega ao conector (06b): id do atributo no canal e o valor (id do valor ou texto até 255).</summary>
+public sealed record ListingDraftFeature(string AttributeId, string? ValueId, string? Value);
+
+/// <summary>Variação a publicar (06e): SKU, atributos, fotos já enviadas, preço e quantidade calculados na hora.</summary>
+public sealed record ListingDraftVariationData(string Sku, IReadOnlyList<ListingDraftFeature> Attributes, IReadOnlyList<string> PictureIds, decimal Price, int Quantity);
+
+/// <summary>
+/// O anúncio a publicar em tipo neutro (MKT-06a CA 9): o núcleo monta a partir da ficha e do produto, o conector traduz para o canal. Título ou nome do grupo
+/// (perfil com <c>ChannelAssignsTitle</c>), categoria, atributos, condição, garantia em meses, prazo de fabricação em dias, tipo de anúncio, ids das fotos já
+/// enviadas ao canal, SKU, preço (da tabela da conta, nunca abaixo do mínimo) e quantidade (o estoque publicado), e as variações. A ficha guardada não tem preço
+/// nem quantidade (R-11): os dois entram aqui só na hora de publicar. Nenhum texto deste tipo vai a log (R-17).
+/// </summary>
+public sealed record ListingDraftData(
+    string? Title, string? GroupName, string? CategoryId, IReadOnlyList<ListingDraftFeature> Attributes, ListingCondition Condition, int? WarrantyMonths,
+    int? ManufacturingDays, string? ListingType, IReadOnlyList<string> PictureIds, string Sku, decimal Price, int Quantity,
+    IReadOnlyList<ListingDraftVariationData> Variations)
+{
+    /// <summary>Nunca o texto da ficha na representação (R-17).</summary>
+    public override string ToString() => "ListingDraftData { sku = " + Sku + " }";
 }
 
 /// <summary>
@@ -625,6 +666,24 @@ public interface IMarketplaceConnector
     /// </summary>
     Task<ConnectorResult<MissedNoticePage>> ListMissedNoticesAsync(ChannelCall call, string appId, string? cursor, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<MissedNoticePage>.Fail(ConnectorError.Rejected("missed_notices_not_supported", "Este canal não guarda avisos perdidos.")));
+
+    // -- publicar anúncio (MKT-06a)
+
+    /// <summary>
+    /// O perfil de publicação da conta hoje (MKT-06a CA 9 e 10): variações num anúncio ou um anúncio por variação, se o canal monta o título e o teto do título.
+    /// O formato muda por vendedor e sem aviso (08 §8): o núcleo lê pela fila (<c>listing.profile</c>), guarda com a hora e relê antes de publicar. Só lê. Canal
+    /// sem <see cref="ConnectorCapabilities.ListingPublish"/> devolve a recusa abaixo.
+    /// </summary>
+    Task<ConnectorResult<PublishProfile>> GetPublishProfileAsync(ChannelCall call, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<PublishProfile>.Fail(ConnectorError.Rejected(PublishSupport.NotSupportedCode, PublishSupport.NotSupportedMessage)));
+}
+
+/// <summary>A recusa padrão das operações de publicar, para canal sem <see cref="ConnectorCapabilities.ListingPublish"/>.</summary>
+public static class PublishSupport
+{
+    public const string NotSupportedCode = "publish_not_supported";
+
+    public const string NotSupportedMessage = "Este canal ainda não publica anúncio pelo sistema.";
 }
 
 /// <summary>

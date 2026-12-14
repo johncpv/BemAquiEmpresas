@@ -66,6 +66,16 @@ public sealed class ProductLinkConsumer(IMarketplacesDb db, ISellableProducts se
             return;
         }
 
+        // MKT-00g2: o produto desativado ou reativado, ou a troca de item (ou da composição do kit), recompõe o índice e a conferência leva o alvo novo ao canal.
+        // Mudança que não mexe no item nem na situação (nome, descrição, preço) não pede nada (revisão B2).
+        var confirmedLinks = links.Where(k => k.IsConfirmed).ToList();
+        if (!statusChanged && !await signals.ItemsChangedAsync(confirmedLinks.Select(k => (k.Id, k.ProductId)).ToList(), cancellationToken))
+        {
+            return;
+        }
+
+        // O alvo só é regravado quando a situação ou o item mudou: o aviso de um produto que não mudou nada disso (o do cadastro, o da edição do nome) não grava
+        // estado publicado (ler não grava alvo; sem isso, o aviso atrasado da criação do produto regravava o alvo de um vínculo recém-feito).
         if (inactive)
         {
             // MKT-00g1 CA 7: produto desativado ou excluído leva o alvo do estoque publicado a zero (nada sai para o canal nesta história).
@@ -75,14 +85,6 @@ public sealed class ProductLinkConsumer(IMarketplacesDb db, ISellableProducts se
         {
             // Revisão, achado 5: produto reativado volta a ter alvo calculado (não fica em zero até a próxima mudança).
             await stock.RecalculateForLinksAsync(links.Where(k => k.IsConfirmed).ToList(), cancellationToken);
-        }
-
-        // MKT-00g2: o produto desativado ou reativado, ou a troca de item (ou da composição do kit), recompõe o índice e a conferência leva o alvo novo ao canal.
-        // Mudança que não mexe no item nem na situação (nome, descrição, preço) não pede nada (revisão B2).
-        var confirmedLinks = links.Where(k => k.IsConfirmed).ToList();
-        if (!statusChanged && !await signals.ItemsChangedAsync(confirmedLinks.Select(k => (k.Id, k.ProductId)).ToList(), cancellationToken))
-        {
-            return;
         }
 
         foreach (var accountId in confirmedLinks.Select(k => k.AccountId).Distinct().ToList())

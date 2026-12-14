@@ -107,6 +107,8 @@ public partial class PlatformAuthTests
     /// <summary>Um código de 2FA que ainda não foi usado (o anti-replay não aceita o mesmo passo duas vezes).</summary>
     private async Task<string> FreshCodeAsync(Admin admin)
     {
+        // Aquece o host antes de gerar o código: no host frio o 1º request demora e o código (janela de 30 s) venceria.
+        using (await PartnerClient(admin).GetAsync("/health/live")) { }
         await ResetTotpStepAsync(admin);
         return Code(admin);
     }

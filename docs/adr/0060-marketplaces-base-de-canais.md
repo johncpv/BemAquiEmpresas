@@ -213,3 +213,9 @@ Pontos que esta ADR abre, além das dúvidas (detalhe em [02-modelo-de-dados.md]
 **O que ficou fora de propósito.** Os tipos neutros de **pedido** e de **repasse** não existem no núcleo. Só serão fixados depois de repetir esta mesma rodada na MKT-00j1 (pedido) e na MKT-00m1 (repasse), com a coluna da Shopee já conferida pela MKT-000b. Nada de nome de canal entrou no `Domain`, no `Application`, no `Contracts` nem nos `Endpoints` do módulo.
 
 **Em resumo:** o autenticador sem token cru continua certo; uma frase do contrato foi corrigida (validade vem da resposta); três pontos seguem "a conferir" na MKT-000b (loja por autorização, aviso e anúncio da Shopee).
+
+### Linha "publicar" (MKT-06a, 13/12/2026)
+
+| Ponto | Pergunta ao núcleo | Resposta |
+|---|---|---|
+| Publicar anúncio (ML: título montado pelo canal em parte das contas e variações num anúncio ou um anúncio por variação, conforme a conta; Shopee, pista: item e modelo como recursos distintos) | O contrato de publicação assume título enviado pelo vendedor ou variações num anúncio só? | **Não.** O formato vem do **perfil de publicação da conta** (`GetPublishProfileAsync`: variações num anúncio ou um por variação, canal monta o título, limite do título), relido a cada 24 h e antes de publicar. Canal sem publicação responde `publish_not_supported` por padrão. Os tipos da ficha (`ListingDraftData`) levam só ids, texto e atributos neutros. **A conferir** com a coluna da Shopee na MKT-000b, antes da MKT-06h1. |

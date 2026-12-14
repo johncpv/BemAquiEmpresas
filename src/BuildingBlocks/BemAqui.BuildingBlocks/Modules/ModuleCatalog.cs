@@ -149,6 +149,8 @@ public static partial class ModuleCatalog
             [
                 new("view_buyer_data", "Ver dados do comprador", "Ver documento, nome completo e endereço do comprador de um pedido de canal; cada leitura fica na auditoria. Sem esta ação, o comprador aparece mascarado."),
                 new("ship", "Imprimir etiqueta e corrigir o endereço de entrega", "Imprimir a etiqueta de envio e corrigir o endereço de entrega de um pedido de canal, com o documento do comprador ainda mascarado."),
+                // MKT-06a (P6-01): publicar é oferta pública com preço. Nasce só com o Proprietário, sem seed patch; nunca vai a aplicativo conectado (ADR 0008).
+                new("publish", "Publicar e encerrar anúncio", "Publicar anúncio a partir da ficha, enviar alterações, pausar, reativar e encerrar anúncio no canal. Criar e editar a ficha seguem com Editar."),
             ], "confirmar o repasse e liberar publicação retida") { ManualOnly = true },
         // MKT-01a (ADR 0060 §1, A-11, D-02): módulo do canal Mercado Livre. Só view e edit (o dono do provedor de avisos exige as duas); fora de todos os perfis e
         // dos planos (ManualOnly), liberado por empresa só por exceção manual. Sem item de menu: as rotas de negócio continuam exigindo as ações do marketplaces.

@@ -109,6 +109,12 @@ public static class MarketplacesInfrastructure
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ImportListingsExecutor>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, FetchListingExecutor>());
 
+        // Ficha do anúncio (MKT-06a): o serviço, o recálculo das pendências, a leitura do perfil da conta pela fila e os consumidores (registrados no HostEvents).
+        services.TryAddScoped<ListingDraftService>();
+        services.TryAddScoped<ListingDraftIssueCalculator>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingProfileExecutor>());
+        services.AddAuditableEntity<ListingDraft>("marketplaces");
+
         // Vínculos (MKT-00e2): sugestões, lote, vínculo à mão, planilha e o consumidor de ProductChanged (registrado no HostEvents). Sem fonte de venda na M1: a aba
         // "Sem vínculo" fica em ordem alfabética até a MKT-01c ou a M2 trocar a implementação.
         if (configuration is not null)

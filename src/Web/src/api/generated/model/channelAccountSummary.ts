@@ -16,4 +16,5 @@ export interface ChannelAccountSummary {
   statusReason: string | null;
   channelReleased: boolean;
   connectedAt: string;
+  canPublish?: boolean;
 }
