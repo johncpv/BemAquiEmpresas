@@ -55,7 +55,7 @@ public sealed record SaveListingDraftInput(
 /// </summary>
 public sealed class ListingDraftService(
     IMarketplacesDb db, ConnectorResolver connectors, ISellableProducts sellable, LinkCatalog catalog, IItems items, ISyncQueue queue, ListingDraftIssueCalculator issues,
-    ICurrentUser currentUser, TimeProvider clock)
+    ListingSpecService specs, ICurrentUser currentUser, TimeProvider clock)
 {
     public const string DraftExistsCode = "draft_exists";
     public const string OtherTypeExistsCode = "other_type_exists";
@@ -277,7 +277,8 @@ public sealed class ListingDraftService(
             return DraftExists(existing);
         }
 
-        await issues.RecalculateAsync([draft], cancellationToken);
+        // MKT-06b CA 12: recalcula e, se a ficha foi a "Pronta", pede a conferência com o canal.
+        await specs.AfterSaveAsync(account, draft, cancellationToken);
         return await DtoAsync(account, draft, cancellationToken);
     }
 

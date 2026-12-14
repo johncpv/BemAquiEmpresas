@@ -314,6 +314,36 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
     }
 
     /// <summary>
+    /// Escolher a categoria do canal (MKT-06b CA 6): só em Rascunho ou Pronta; o id tem a forma conferida (letras, dígitos, <c>_</c> e <c>-</c>, até 40). Quem
+    /// confere que a categoria é folha com publicação permitida é o serviço, pelo cache da plataforma. A mesma de antes não muda nada (falso).
+    /// </summary>
+    public Result<bool> SetCategory(string categoryId, DateTimeOffset at)
+    {
+        if (!IsEditable)
+        {
+            return Error.Conflict(InvalidTransitionCode, "A ficha só pode ser alterada em Rascunho ou Pronta para publicar.");
+        }
+
+        if (!ChannelValues.IsExternalId(categoryId))
+        {
+            return Error.Validation(Error.Codes.Validation, "Escolha uma categoria da lista.",
+                new Dictionary<string, string[]> { ["categoryId"] = ["Escolha uma categoria da lista."] });
+        }
+
+        if (CategoryId == categoryId)
+        {
+            return false;
+        }
+
+        CategoryId = categoryId;
+        UpdatedAt = at;
+        return true;
+    }
+
+    /// <summary>Uma mudança na ficha técnica conta como alteração da ficha (a data de alteração anda).</summary>
+    public void Touch(DateTimeOffset at) => UpdatedAt = at;
+
+    /// <summary>
     /// Rascunho ⇄ Pronta é calculada pelas pendências (CA 7): sem pendência, Pronta; com, Rascunho. Fora dessas duas, nada muda. Só mexe na ficha quando a lista
     /// de pendências (<paramref name="listChanged"/>) ou a situação muda: recálculo sem mudança não grava, não troca a versão e não gera auditoria.
     /// </summary>
@@ -538,7 +568,7 @@ public static class ListingDraftRules
         "title" or "groupName" or "product" => "product",
         "category" or "attributes" => "category",
         "pictures" or "description" => "media",
-        "listingType" or "condition" or "warranty" => "terms",
+        "listingType" or "condition" or "warranty" or "manufacturing" => "terms",
         _ => "preview",
     };
 }

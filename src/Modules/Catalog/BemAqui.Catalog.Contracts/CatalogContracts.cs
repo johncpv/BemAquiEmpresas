@@ -22,6 +22,8 @@ namespace BemAqui.Catalog.Contracts;
 /// <item><c>Package</c>: a embalagem para envio já resolvida (na variação sem a sua, a do pai); null = não informada.</item>
 /// <item><c>ManufacturingDays</c>: prazo de fabricação em dias (0 = pronto); null = não informado. <c>SaleDescription</c>: texto simples, do pai na
 /// variação; nunca HTML.</item>
+/// <item><c>CategoryId</c> e <c>CategoryName</c> (MKT-06b): a categoria do produto no ERP (na variação, a do pai), para a memória de categoria do canal.
+/// <c>Gtin</c> (MKT-06b): o código de barras da unidade (o de embalagem 1, senão o primeiro); null = sem código.</item>
 /// </list>
 /// </summary>
 public sealed record SellableProduct(
@@ -41,7 +43,10 @@ public sealed record SellableProduct(
     bool BrandNone = false,
     SellablePackage? Package = null,
     int? ManufacturingDays = null,
-    string? SaleDescription = null);
+    string? SaleDescription = null,
+    Guid? CategoryId = null,
+    string? CategoryName = null,
+    string? Gtin = null);
 
 /// <summary>Embalagem para envio do produto (CAT-10a): peso bruto em gramas e medidas em cm.</summary>
 public sealed record SellablePackage(int WeightG, decimal HeightCm, decimal WidthCm, decimal LengthCm);

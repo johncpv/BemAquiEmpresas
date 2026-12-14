@@ -1,16 +1,16 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '@/api/generated/bemaqui'
-import type { ChannelAccountSummary, ListingDraftDto, ListingDraftIssueDto } from '@/api/generated/model'
+import type { ChannelAccountSummary, ListingDraftDto, ListingDraftIssueDto, ListingDraftSpecsDto, SpecFieldDto } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { buildNavigation, type PermissionModule } from '@/navigation/modules'
 import { NavigationContext, type NavigationValue } from '@/navigation/navigation-context'
 import { renderWithRouter } from '@/test-utils'
 import { ThemeProvider } from '@/theme/ThemeProvider'
 import { DraftsView } from './DraftsView'
-import { DRAFT_DICAS, EMPTY_DRAFTS_TITLE, issuesBySection, issuesLabel, issueTarget, readConflict } from './drafts'
+import { DRAFT_DICAS, EMPTY_DRAFTS_TITLE, issuesBySection, issuesLabel, issueTarget, readConflict, requiredLabel, specOriginTone } from './drafts'
 import { ListingDraftNewPage } from './ListingDraftNewPage'
 import { ListingDraftPage } from './ListingDraftPage'
 import { ProductChannelHint } from './ProductChannelHint'
@@ -28,6 +28,12 @@ vi.mock('@/api/generated/bemaqui', async (original) => ({
   deleteChannelListingDraft: vi.fn(),
   reopenChannelListingDraft: vi.fn(),
   closeChannelListingDraft: vi.fn(),
+  useGetChannelListingDraftSpecs: vi.fn(),
+  useListChannelCategories: vi.fn(),
+  useSearchChannelCategories: vi.fn(),
+  setChannelListingDraftCategory: vi.fn(),
+  saveChannelListingDraftAttributes: vi.fn(),
+  checkChannelListingDraft: vi.fn(),
   useGetTenantPublicContext: () => ({ data: { name: 'Empresa A' } }),
 }))
 vi.mock('@tanstack/react-router', async (original) => ({
@@ -70,6 +76,23 @@ async function render(ui: () => ReactNode, actions = ['view', 'edit']) {
   return rendered
 }
 
+const field = (over: Partial<SpecFieldDto> = {}): SpecFieldDto => ({
+  id: 'BRAND', name: 'Marca', type: 'List', required: true, locked: false, units: [], maxLength: null, values: [{ id: 'b-1', name: 'Ferrax' }, { id: 'b-2', name: 'Bosch' }],
+  valueId: 'b-1', value: null, unit: null, origin: 'Product', originLabel: 'Do produto', problem: null, fromProduct: true, ...over,
+})
+const specs = (over: Partial<ListingDraftSpecsDto> = {}): ListingDraftSpecsDto => ({
+  draftId: 'd-1', version: 1, editable: true, usesCategories: true, channelName: 'Canal Teste', category: null, suggestions: [], suggestionsPending: false, fields: [],
+  requiredCount: 0, requiredFilled: 0, listingTypes: null, listingTypesPending: false, listingType: null, conditions: [], condition: 'New', warrantyMonths: 12,
+  manufacturingDays: 5, manufacturingDaysMax: null, refurbishedMinWarrantyDays: null, warnings: [], checkedAt: null, checkPending: false, canCheckWithChannel: false,
+  issues: [], catalogOnlyUrl: null, nextStep: 'Escolher a categoria', ...over,
+})
+const chosen = { id: 'C1', name: 'Furadeiras', path: 'Casa > Ferramentas > Furadeiras', state: 'Active', stateLabel: 'Ativa', catalogOnly: false, loaded: true, updatedAt: '2026-12-13T12:00:00Z' }
+
+beforeEach(() => {
+  vi.mocked(api.useGetChannelListingDraftSpecs).mockReturnValue(query(specs()))
+  vi.mocked(api.useListChannelCategories).mockReturnValue(query({ nodes: [], loading: false }))
+  vi.mocked(api.useSearchChannelCategories).mockReturnValue(query({ nodes: [], loading: false }))
+})
 afterEach(() => { vi.clearAllMocks(); search.value = {} })
 
 describe('regras de tela da ficha (MKT-06a)', () => {
@@ -177,6 +200,94 @@ describe('Ficha do anúncio (CA 7, 10 e 15)', () => {
     await render(() => <ListingDraftPage />)
     expect(screen.getByText('Não foi possível carregar a ficha')).toBeTruthy()
     expect(screen.getByRole('button', { name: /Tentar de novo/ })).toBeTruthy()
+  })
+})
+
+describe('Categoria e ficha técnica (MKT-06b)', () => {
+  it('regras de tela: contador e cor da origem', () => {
+    expect(requiredLabel(12, 14)).toBe('12 de 14 obrigatórios')
+    expect(requiredLabel(0, 1)).toBe('0 de 1 obrigatório')
+    expect(specOriginTone('Product')).toBe('ok')
+    expect(specOriginTone('Remembered')).toBe('info')
+    expect(specOriginTone('Typed')).toBe('neutral')
+    expect(issueTarget(issue({ action: 'choose_category', field: 'category' }), 'p', 'a')).toEqual({ kind: 'field', field: 'category' })
+  })
+
+  it('sem categoria: as sugestões e o vazio que convida a escolher', async () => {
+    search.value = { conta: 'acc-1' }
+    vi.mocked(api.useGetChannelListingDraft).mockReturnValue(query(draft()))
+    vi.mocked(api.useGetChannelListingDraftSpecs).mockReturnValue(query(specs({
+      suggestions: [{ source: 'channel', label: 'Sugerida pelo Canal Teste', id: 'C1', name: 'Furadeiras', path: 'Casa > Ferramentas > Furadeiras', choosable: true }],
+    })))
+    vi.mocked(api.setChannelListingDraftCategory).mockResolvedValue(specs() as never)
+    await render(() => <ListingDraftPage />)
+    expect(screen.getByText('Escolha a categoria para ver a ficha técnica.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Escolher' }))
+    await waitFor(() => expect(api.setChannelListingDraftCategory).toHaveBeenCalledWith('acc-1', 'd-1', { categoryId: 'C1', version: 1, confirmDrop: false }))
+  })
+
+  it('trocar a categoria que apaga valores pede confirmação e repete com confirmDrop', async () => {
+    search.value = { conta: 'acc-1' }
+    vi.mocked(api.useGetChannelListingDraft).mockReturnValue(query(draft()))
+    vi.mocked(api.useGetChannelListingDraftSpecs).mockReturnValue(query(specs({
+      category: chosen, suggestions: [{ source: 'memory', label: 'Usada da última vez', id: 'C2', name: 'Lixadeiras', path: null, choosable: true }],
+    })))
+    vi.mocked(api.setChannelListingDraftCategory)
+      .mockRejectedValueOnce(new ApiError(409, { code: 'category_drops_values', detail: 'Trocar a categoria apaga os valores que não existem na nova. Trocar?' }))
+      .mockResolvedValueOnce(specs() as never)
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    await render(() => <ListingDraftPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Escolher' }))
+    await waitFor(() => expect(api.setChannelListingDraftCategory).toHaveBeenCalledTimes(2))
+    expect(confirm).toHaveBeenCalledWith('Trocar a categoria apaga os valores que não existem na nova. Trocar?')
+    expect(vi.mocked(api.setChannelListingDraftCategory).mock.calls[1][2]).toMatchObject({ categoryId: 'C2', confirmDrop: true })
+    confirm.mockRestore()
+  })
+
+  it('ficha técnica: contador, origem, obrigatório, travado e salvar só o que mudou', async () => {
+    search.value = { conta: 'acc-1' }
+    vi.mocked(api.useGetChannelListingDraft).mockReturnValue(query(draft()))
+    vi.mocked(api.useGetChannelListingDraftSpecs).mockReturnValue(query(specs({
+      category: chosen, requiredCount: 2, requiredFilled: 1,
+      fields: [field(), field({ id: 'INF', name: 'Inferido', type: 'Text', locked: true, values: [], valueId: null, origin: null, originLabel: null }),
+        field({ id: 'COLOR', name: 'Cor', required: false, values: [{ id: 'red', name: 'Vermelho' }], valueId: null, origin: null, originLabel: null, fromProduct: false })],
+    })))
+    vi.mocked(api.saveChannelListingDraftAttributes).mockResolvedValue(specs() as never)
+    const { container } = await render(() => <ListingDraftPage />)
+    expect(container.textContent).toContain('1 de 2 obrigatórios')
+    expect(container.textContent).toContain('Do produto')
+    expect(container.textContent).toContain('Obrigatório para o canal')
+    expect(container.textContent).toContain('Preenchido pelo canal.')
+    fireEvent.change(screen.getByLabelText('Cor'), { target: { value: 'red' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar ficha técnica' }))
+    await waitFor(() => expect(api.saveChannelListingDraftAttributes).toHaveBeenCalled())
+    expect(vi.mocked(api.saveChannelListingDraftAttributes).mock.calls[0][2]).toEqual({
+      values: [{ attributeId: 'COLOR', valueId: 'red', value: null, unit: null, clear: false }], version: 1,
+    })
+  })
+
+  it('tipos da conta no formulário, aviso do canal e "Conferir com o canal"', async () => {
+    search.value = { conta: 'acc-1' }
+    vi.mocked(api.useGetChannelListingDraft).mockReturnValue(query(draft()))
+    vi.mocked(api.useGetChannelListingDraftSpecs).mockReturnValue(query(specs({
+      category: chosen, listingTypes: [{ id: 'gold', name: 'Ouro', note: 'Mais exposição' }], canCheckWithChannel: true,
+      warnings: [{ attributeId: null, message: 'Fotos com fundo branco vendem mais' }],
+    })))
+    vi.mocked(api.checkChannelListingDraft).mockResolvedValue(specs() as never)
+    const { container } = await render(() => <ListingDraftPage />)
+    expect(screen.getByRole('option', { name: 'Ouro — Mais exposição' })).toBeTruthy()
+    expect(screen.queryByRole('option', { name: 'Premium' })).toBeNull()
+    expect(container.textContent).toContain('Fotos com fundo branco vendem mais')
+    fireEvent.click(screen.getByRole('button', { name: 'Conferir com o canal' }))
+    await waitFor(() => expect(api.checkChannelListingDraft).toHaveBeenCalledWith('acc-1', 'd-1', { version: 1 }))
+  })
+
+  it('com erro do canal: diz que a ficha continua salva e oferece tentar de novo', async () => {
+    search.value = { conta: 'acc-1' }
+    vi.mocked(api.useGetChannelListingDraft).mockReturnValue(query(draft()))
+    vi.mocked(api.useGetChannelListingDraftSpecs).mockReturnValue(query(undefined, { isError: true }))
+    const { container } = await render(() => <ListingDraftPage />)
+    expect(container.textContent).toContain('O canal não respondeu. A ficha continua salva; tente de novo em alguns minutos.')
   })
 })
 

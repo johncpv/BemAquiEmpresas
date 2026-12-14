@@ -676,7 +676,92 @@ public interface IMarketplaceConnector
     /// </summary>
     Task<ConnectorResult<PublishProfile>> GetPublishProfileAsync(ChannelCall call, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<PublishProfile>.Fail(ConnectorError.Rejected(PublishSupport.NotSupportedCode, PublishSupport.NotSupportedMessage)));
+
+    // -- categoria e ficha técnica (MKT-06b)
+
+    /// <summary>
+    /// As regras de ficha técnica do canal (MKT-06b CA 8, 11 e 15, R-18): o mapa atributo neutro → atributo do canal com as conversões, quantas sugestões
+    /// pedir, a garantia mínima do recondicionado, a faixa do prazo de fabricação, o teto do título, o tamanho do valor e os ids das condições. Padrão: o canal
+    /// não tem categoria (a ficha não ganha essas pendências).
+    /// </summary>
+    ListingSpecRules SpecRules => ListingSpecRules.None;
+
+    /// <summary>O site do canal em que a árvore de categorias vale (ex.: o do país); vazio quando o canal tem uma árvore só.</summary>
+    string CategorySite => string.Empty;
+
+    /// <summary>
+    /// As categorias de topo da árvore (MKT-06b). Chamada pelo job de plataforma com o acesso do aplicativo (<see cref="ChannelCall"/> sem conta), nunca com o
+    /// token de uma conta de empresa (R-07). Só lê.
+    /// </summary>
+    Task<ConnectorResult<IReadOnlyList<ChannelCategoryNodeData>>> ListRootCategoriesAsync(ChannelCall call, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<IReadOnlyList<ChannelCategoryNodeData>>.Fail(ConnectorError.Rejected(SpecSupport.NotSupportedCode, SpecSupport.NotSupportedMessage)));
+
+    /// <summary>
+    /// A categoria por inteiro (MKT-06b CA 1 e 3): caminho, filhos, se aceita anúncio, se é só de catálogo, situação (ativa, migrada para outra, desativada) e os
+    /// ajustes do canal. Só pelo job de plataforma, com o acesso do aplicativo. Categoria que não existe: <see cref="ConnectorError.NotFoundError"/>.
+    /// </summary>
+    Task<ConnectorResult<ChannelCategoryData>> GetCategoryAsync(ChannelCall call, string categoryId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<ChannelCategoryData>.Fail(ConnectorError.Rejected(SpecSupport.NotSupportedCode, SpecSupport.NotSupportedMessage)));
+
+    /// <summary>Os atributos da categoria (MKT-06b CA 1), com o tipo neutro e as etiquetas da lista fechada. Só pelo job de plataforma.</summary>
+    Task<ConnectorResult<IReadOnlyList<ChannelAttributeData>>> GetCategoryAttributesAsync(ChannelCall call, string categoryId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<IReadOnlyList<ChannelAttributeData>>.Fail(ConnectorError.Rejected(SpecSupport.NotSupportedCode, SpecSupport.NotSupportedMessage)));
+
+    /// <summary>
+    /// Sugestões de categoria pelo título (MKT-06b CA 4b, capability <see cref="ConnectorCapabilities.CategoryPredict"/>), com a conta: o resultado vale só para
+    /// a ficha e nunca vai ao cache comum (R-07).
+    /// </summary>
+    Task<ConnectorResult<IReadOnlyList<CategoryPredictionData>>> PredictCategoryAsync(ChannelCall call, string title, int limit, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<IReadOnlyList<CategoryPredictionData>>.Fail(ConnectorError.Rejected(SpecSupport.NotSupportedCode, SpecSupport.NotSupportedMessage)));
+
+    /// <summary>Os tipos de anúncio disponíveis <b>para esta conta</b> na categoria (MKT-06b CA 11): nunca do cache comum.</summary>
+    Task<ConnectorResult<IReadOnlyList<ListingTypeData>>> ListListingTypesAsync(ChannelCall call, string categoryId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<IReadOnlyList<ListingTypeData>>.Fail(ConnectorError.Rejected(SpecSupport.NotSupportedCode, SpecSupport.NotSupportedMessage)));
+
+    /// <summary>
+    /// Confere a ficha no canal <b>sem publicar</b> (MKT-06b CA 12, capability <see cref="ConnectorCapabilities.ListingValidate"/>): os obrigatórios condicionais
+    /// e a ficha inteira. Lista vazia = certo; cada causa diz se bloqueia (erro) ou só avisa.
+    /// </summary>
+    Task<ConnectorResult<IReadOnlyList<ListingCheckCauseData>>> ValidateListingAsync(ChannelCall call, ListingDraftData draft, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<IReadOnlyList<ListingCheckCauseData>>.Fail(ConnectorError.Rejected(SpecSupport.NotSupportedCode, SpecSupport.NotSupportedMessage)));
 }
+
+/// <summary>A recusa padrão das operações de categoria e ficha técnica, para canal que não as tem.</summary>
+public static class SpecSupport
+{
+    public const string NotSupportedCode = "specs_not_supported";
+
+    public const string NotSupportedMessage = "Este canal não tem categorias pelo sistema.";
+}
+
+/// <summary>Um nó da árvore de categorias do canal (MKT-06b): id, nome e se é folha (nulo: o canal não disse).</summary>
+public sealed record ChannelCategoryNodeData(string Id, string Name, bool? IsLeaf);
+
+/// <summary>
+/// A categoria do canal por inteiro (MKT-06b CA 1 e 3), em tipo neutro: o caminho da raiz até ela (inclusive), os filhos, se aceita anúncio, se é só de catálogo,
+/// se está ativa, para qual migrou e os ajustes do canal (tamanho do título, fotos, variações, condições aceitas). <c>Site</c>: o site do canal a que a
+/// categoria pertence, quando o canal diz (o job descarta a de outro site, revisão B1).
+/// </summary>
+public sealed record ChannelCategoryData(
+    string Id, string Name, IReadOnlyList<ChannelCategoryNodeData> Path, IReadOnlyList<ChannelCategoryNodeData> Children, bool ListingAllowed, bool CatalogOnly, bool Enabled,
+    string? MigratedTo, int? MaxTitleLength, int? MaxPictures, int? MaxPicturesPerVariation, int? MaxVariations, IReadOnlyList<ListingCondition> Conditions,
+    string? Site = null);
+
+/// <summary>Valor permitido de um atributo.</summary>
+public sealed record ChannelAttributeValueData(string Id, string Name);
+
+/// <summary>Atributo da categoria (MKT-06b CA 1): tipo neutro, unidades, tamanho máximo, etiquetas (<see cref="ChannelAttributeTags"/>) e valores permitidos.</summary>
+public sealed record ChannelAttributeData(
+    string Id, string Name, ChannelAttributeType Type, IReadOnlyList<string> Units, int? MaxLength, IReadOnlyList<string> Tags, IReadOnlyList<ChannelAttributeValueData> Values);
+
+/// <summary>Uma sugestão de categoria do canal pelo título (MKT-06b CA 4b).</summary>
+public sealed record CategoryPredictionData(string CategoryId, string Name, string? Path);
+
+/// <summary>Um tipo de anúncio da conta (MKT-06b CA 11): id, nome do canal ("Clássico", "Premium") e a nota de exposição.</summary>
+public sealed record ListingTypeData(string Id, string Name, string? Note);
+
+/// <summary>Uma causa da conferência com o canal (MKT-06b CA 12): o atributo (quando o canal diz), o código, a mensagem e se bloqueia.</summary>
+public sealed record ListingCheckCauseData(string? AttributeId, string Code, string Message, bool Blocking);
 
 /// <summary>A recusa padrão das operações de publicar, para canal sem <see cref="ConnectorCapabilities.ListingPublish"/>.</summary>
 public static class PublishSupport

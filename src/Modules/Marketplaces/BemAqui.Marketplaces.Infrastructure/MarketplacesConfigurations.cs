@@ -666,3 +666,45 @@ internal sealed class ListingDraftIssueConfiguration : IEntityTypeConfiguration<
         b.HasIndex(e => e.DraftId).HasDatabaseName("ix_listing_draft_issues_draft");
     }
 }
+
+/// <summary><c>marketplaces.listing_draft_attributes</c> (MKT-06b): valores gravados da ficha técnica, um por (ficha, atributo); "Do produto" não é gravado.</summary>
+internal sealed class ListingDraftAttributeConfiguration : IEntityTypeConfiguration<ListingDraftSpecValue>
+{
+    public void Configure(EntityTypeBuilder<ListingDraftSpecValue> b)
+    {
+        b.ToTable("listing_draft_attributes", MarketplacesSchema.Name);
+        b.Property(e => e.AttributeId).HasMaxLength(ChannelValues.ExternalIdMax);
+        b.Property(e => e.ValueId).HasMaxLength(ChannelValues.ExternalIdMax);
+        b.Property(e => e.Value).HasMaxLength(ListingSpecLimits.ValueMax);
+        b.Property(e => e.Unit).HasMaxLength(ListingSpecLimits.UnitMax);
+        b.Property(e => e.Origin).HasConversion<string>().HasMaxLength(16);
+        b.HasOne<ListingDraft>().WithMany().HasForeignKey(e => e.DraftId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(e => new { e.DraftId, e.AttributeId }).IsUnique().HasDatabaseName(ListingDraftSpecValue.DraftAttributeIndex);
+    }
+}
+
+/// <summary><c>marketplaces.category_memory</c> (MKT-06b CA 6): por conta, a categoria do ERP → a última categoria do canal usada.</summary>
+internal sealed class CategoryMemoryConfiguration : IEntityTypeConfiguration<CategoryMemory>
+{
+    public void Configure(EntityTypeBuilder<CategoryMemory> b)
+    {
+        b.ToTable("category_memory", MarketplacesSchema.Name);
+        b.Property(e => e.ChannelCategoryId).HasMaxLength(ChannelValues.ExternalIdMax);
+        b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.AccountId, e.ErpCategoryId }).IsUnique().HasDatabaseName(CategoryMemory.AccountCategoryIndex);
+    }
+}
+
+/// <summary><c>marketplaces.listing_draft_channel_reads</c> (MKT-06b): leituras por conta do canal para a ficha, uma por (ficha, tipo); nunca no cache comum.</summary>
+internal sealed class ListingDraftChannelReadConfiguration : IEntityTypeConfiguration<ListingDraftChannelRead>
+{
+    public void Configure(EntityTypeBuilder<ListingDraftChannelRead> b)
+    {
+        b.ToTable("listing_draft_channel_reads", MarketplacesSchema.Name);
+        b.Property(e => e.Kind).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.InputKey).HasMaxLength(ListingDraftChannelRead.InputKeyMax);
+        b.Property(e => e.Data).HasMaxLength(ListingDraftChannelRead.DataMax);
+        b.HasOne<ListingDraft>().WithMany().HasForeignKey(e => e.DraftId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(e => new { e.DraftId, e.Kind }).IsUnique().HasDatabaseName(ListingDraftChannelRead.DraftKindIndex);
+    }
+}

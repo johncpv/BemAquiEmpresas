@@ -108,6 +108,17 @@ public class MarketplacesRulesTests
         MarketplacesRules.DirectConnectorUseViolations(Sources(Path.Combine(Solution.RootDirectory, "src"))).Should().BeEmpty();
 
     [Fact]
+    public void Cache_de_categorias_so_e_escrito_pelo_job_de_plataforma_que_nao_abre_banco_de_empresa()
+    {
+        MarketplacesRules.ChannelCategoryCacheViolations(Sources(Path.Combine(Solution.RootDirectory, "src"))).Should().BeEmpty();
+        MarketplacesRules.ChannelCategoryCacheViolations(
+        [
+            ("src/Modules/Marketplaces/BemAqui.Marketplaces.Application/Listings/ListingSpecService.cs", "class S(IChannelCategoryCacheWriter w) {}"),
+            ("src/Modules/Marketplaces/BemAqui.Marketplaces.Application/Listings/ChannelCategoryRefresh.cs", "class R(IChannelCategoryCacheWriter w, IMarketplacesDb db) {}"),
+        ]).Should().HaveCount(2);
+    }
+
+    [Fact]
     public void Regra_da_chamada_direta_acusa_tela_endpoint_e_consumidor()
     {
         MarketplacesRules.DirectConnectorUseViolations(

@@ -114,6 +114,17 @@ public static class MarketplacesInfrastructure
         services.TryAddScoped<ListingDraftIssueCalculator>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingProfileExecutor>());
         services.AddAuditableEntity<ListingDraft>("marketplaces");
+        // Categoria e ficha técnica (MKT-06b): leitura pelo cache da plataforma, o serviço, os executores por conta (sugestões, tipos de anúncio, conferência) e o
+        // job de plataforma que escreve o cache (só ele, R-07).
+        services.TryAddScoped<ListingSpecReader>();
+        services.TryAddScoped<ListingSpecService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, CategoryPredictExecutor>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingTypesExecutor>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingValidateExecutor>());
+        services.TryAddScoped<ChannelCategoryRefresh>();
+        services.TryAddTransient<ChannelCategoriesJob>();
+        services.AddAuditableEntity<ListingDraftSpecValue>("marketplaces");
+        services.AddAuditableEntity<CategoryMemory>("marketplaces");
 
         // Vínculos (MKT-00e2): sugestões, lote, vínculo à mão, planilha e o consumidor de ProductChanged (registrado no HostEvents). Sem fonte de venda na M1: a aba
         // "Sem vínculo" fica em ordem alfabética até a MKT-01c ou a M2 trocar a implementação.

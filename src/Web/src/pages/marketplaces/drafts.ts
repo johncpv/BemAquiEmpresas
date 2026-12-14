@@ -20,7 +20,25 @@ export const DRAFT_DICAS = {
   ficha: 'A ficha do anúncio junta o que o canal pede para publicar: título, categoria, fotos, descrição e condições. Ela nasce preenchida com o cadastro do produto. Preço e quantidade não ficam aqui: vêm da tabela de preço e do estoque da conta.',
   nomeDoGrupo: 'O canal monta o título a partir do nome do grupo e da ficha técnica',
   pronta: 'Sem nenhuma pendência, a ficha fica "Pronta para publicar". Ela volta a "Rascunho" sozinha se o produto, o preço ou o estoque mudar e faltar alguma coisa.',
+  fichaTecnica: 'Os campos que o canal pede para esta categoria: marca, modelo, medidas e outros. O que o produto já sabe vem preenchido.',
+  tipoDeAnuncio: 'Define a exposição do anúncio no canal. As opções são as que o canal libera para esta conta nesta categoria.',
+  obrigatorio: 'Sem este campo o canal não aceita o anúncio.',
 } as const
+
+/** A cor do chip de origem de um valor da ficha técnica (MKT-06b CA 16): do produto em ok, lembrado informativo, digitado neutro. */
+export function specOriginTone(origin: string | null | undefined): 'ok' | 'info' | 'neutral' {
+  if (origin === 'Product') return 'ok'
+  if (origin === 'Remembered') return 'info'
+  return 'neutral'
+}
+
+/** "12 de 14 obrigatórios" (CA 7). */
+export function requiredLabel(filled: number, total: number): string {
+  if (total <= 0) return 'Nenhum campo obrigatório'
+  return `${filled} de ${total} ${total === 1 ? 'obrigatório' : 'obrigatórios'}`
+}
+
+export const SPECS_ERROR_MESSAGE = 'O canal não respondeu. A ficha continua salva; tente de novo em alguns minutos.'
 
 export const CONDITIONS = [
   { value: 'New', label: 'Novo' },
@@ -72,6 +90,10 @@ export function listingTypeLabel(value: string | null | undefined): string {
 export function issueTarget(issue: ListingDraftIssueDto, productId: string, accountId: string): { kind: 'field'; field: string } | { kind: 'route'; to: string; search?: Record<string, string> } {
   switch (issue.action) {
     case 'open_product': return { kind: 'route', to: `/app/catalogo/produtos/${productId}` }
+    case 'choose_category':
+    case 'open_channel': return { kind: 'field', field: 'category' }
+    case 'edit_attributes':
+    case 'check_channel': return { kind: 'field', field: 'attributes' }
     case 'open_account':
     case 'open_price_list':
     case 'open_pricing':

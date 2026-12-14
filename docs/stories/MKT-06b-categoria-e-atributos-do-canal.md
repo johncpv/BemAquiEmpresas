@@ -6,7 +6,7 @@
 | Título | A ficha do anúncio ganha **categoria do canal** (sugerida pelo canal a partir do título, lembrada pela categoria do produto, ou escolhida na árvore), a **ficha técnica** com os atributos da categoria preenchidos a partir do produto, o **tipo de anúncio** disponível para a conta e a validação do que falta; categorias e atributos ficam num **cache da plataforma**, escrito só por job de plataforma |
 | Tamanho | M |
 | Entrega | M6 — Publicar anúncio |
-| Status | Draft (revisada em 12/12/2026; aguarda P6-03 e P6-10) |
+| Status | Done (14/12/2026: núcleo neutro, cache da plataforma e conector simulado; a parte do Mercado Livre é a MKT-06h1) |
 | Requisitos | [M6](../integracoes/marketplaces/09-publicar-anuncio.md) §5 e §7 (R-03, R-07, R-09, R-18) · [achados de publicação](../integracoes/marketplaces/08-achados-publicacao-mercado-livre.md) §2, §3 e §4 · [épico MKT-06](../integracoes/marketplaces/06-epicos-outros-canais.md) · [revisão](../integracoes/marketplaces/05-revisao.md) A-1, A-10 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §2 e §6 |
 | Dependências | MKT-06a, CAT-10a |
 | Bloqueia | MKT-06d, MKT-06h1 |

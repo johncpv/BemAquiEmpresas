@@ -30,6 +30,22 @@ public sealed record DeleteListingDraftRequest(uint Version);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record MoveListingDraftRequest(uint Version);
 
+/// <summary>Escolher ou trocar a categoria do canal (MKT-06b CA 6): a nova, a versão lida e a confirmação de apagar os valores que não existem na nova.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SetListingDraftCategoryRequest(string CategoryId, uint Version, bool ConfirmDrop = false);
+
+/// <summary>Um valor da ficha técnica: <c>Clear</c> volta ao que vem do produto.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record ListingDraftAttributeValueRequest(string AttributeId, string? ValueId = null, string? Value = null, string? Unit = null, bool Clear = false);
+
+/// <summary>Salvar a ficha técnica (MKT-06b CA 8): só os campos mudados e a versão lida.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SaveListingDraftAttributesRequest(IReadOnlyList<ListingDraftAttributeValueRequest> Values, uint Version)
+{
+    internal SaveDraftAttributesInput ToInput() =>
+        new((Values ?? []).Select(v => new DraftAttributeInput(v.AttributeId, v.ValueId, v.Value, v.Unit, v.Clear)).ToList(), Version);
+}
+
 /// <summary>
 /// Rotas da ficha do anúncio (MKT-06a), com as três camadas: ler com <c>marketplaces.view</c>; criar, salvar e excluir o rascunho com <c>marketplaces.edit</c>
 /// (publicar, com <c>marketplaces.publish</c>, entra na 06d). A conta e a ficha vêm do id da URL, no banco do tenant: de outra conta ou de outra empresa, 404
@@ -65,6 +81,29 @@ internal static class MarketplacesDraftEndpoints
         drafts.MapPost("/{draftId:guid}/close", async (Guid id, Guid draftId, MoveListingDraftRequest request, ListingDraftService service, CancellationToken ct) =>
                 (await service.CloseAsync(id, draftId, request.Version, ct)).ToHttpResult())
             .RequirePermission("marketplaces.edit").WithName("CloseChannelListingDraft").Produces<ListingDraftDto>();
+
+        // MKT-06b: categoria e ficha técnica. Ler com marketplaces.view (sem gravar na empresa); escolher a categoria, salvar a ficha técnica e conferir com o canal
+        // com marketplaces.edit. A árvore e a busca leem o cache da plataforma (só leitura).
+        drafts.MapGet("/{draftId:guid}/specs", async (Guid id, Guid draftId, ListingSpecService service, CancellationToken ct) =>
+                (await service.GetAsync(id, draftId, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.view").WithName("GetChannelListingDraftSpecs").Produces<ListingDraftSpecsDto>();
+        drafts.MapPut("/{draftId:guid}/category", async (Guid id, Guid draftId, SetListingDraftCategoryRequest request, ListingSpecService service, CancellationToken ct) =>
+                (await service.SetCategoryAsync(id, draftId, new SetDraftCategoryInput(request.CategoryId, request.Version, request.ConfirmDrop), ct)).ToHttpResult())
+            .RequirePermission("marketplaces.edit").WithName("SetChannelListingDraftCategory").Produces<ListingDraftSpecsDto>();
+        drafts.MapPut("/{draftId:guid}/attributes", async (Guid id, Guid draftId, SaveListingDraftAttributesRequest request, ListingSpecService service, CancellationToken ct) =>
+                (await service.SaveAttributesAsync(id, draftId, request.ToInput(), ct)).ToHttpResult())
+            .RequirePermission("marketplaces.edit").WithName("SaveChannelListingDraftAttributes").Produces<ListingDraftSpecsDto>();
+        drafts.MapPost("/{draftId:guid}/check", async (Guid id, Guid draftId, MoveListingDraftRequest request, ListingSpecService service, CancellationToken ct) =>
+                (await service.CheckAsync(id, draftId, request.Version, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.edit").WithName("CheckChannelListingDraft").Produces<ListingDraftSpecsDto>();
+
+        var categories = api.MapGroup("/marketplaces/accounts/{id:guid}/categories").WithTags("Canais de venda").RequireModule("marketplaces");
+        categories.MapGet(string.Empty, async (Guid id, string? parent, ListingSpecService service, CancellationToken ct) =>
+                (await service.ChildrenAsync(id, parent, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.view").WithName("ListChannelCategories").Produces<ChannelCategoryListDto>();
+        categories.MapGet("/search", async (Guid id, string? q, ListingSpecService service, CancellationToken ct) =>
+                (await service.SearchAsync(id, q, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.view").WithName("SearchChannelCategories").Produces<ChannelCategoryListDto>();
         return api;
     }
 }

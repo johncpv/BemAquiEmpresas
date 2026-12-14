@@ -167,6 +167,14 @@ public sealed class CatalogReadContract(ICatalogDb db, CatalogDefaults defaults,
         var brandIds = products.Concat(parents.Values).Where(p => p.BrandId is not null).Select(p => p.BrandId!.Value).Distinct().ToList();
         var brands = brandIds.Count == 0 ? new Dictionary<Guid, string>()
             : await db.ProductBrands.IgnoreQueryFilters().AsNoTracking().Where(b => brandIds.Contains(b.Id)).ToDictionaryAsync(b => b.Id, b => b.Name, ct);
+        // MKT-06b: a categoria do ERP (na variação, a do pai) e o código de barras da unidade, para a ficha do anúncio do canal.
+        var categoryIds = products.Select(p => CategoryOf(p, parents)).Distinct().ToArray();
+        var categories = await db.ProductCategories.IgnoreQueryFilters().AsNoTracking().Where(c => categoryIds.Contains(c.Id))
+            .ToDictionaryAsync(c => c.Id, c => c.Name, ct);
+        var productIds = ids.ToArray();
+        var gtins = (await db.ProductBarcodes.AsNoTracking().Where(b => productIds.Contains(b.ProductId)).Select(b => new { b.ProductId, b.Gtin, b.PackQuantity }).ToListAsync(ct))
+            .GroupBy(b => b.ProductId)
+            .ToDictionary(g => g.Key, g => g.OrderBy(b => b.PackQuantity == 1m ? 0 : 1).ThenBy(b => b.Gtin, StringComparer.Ordinal).First().Gtin);
         return products.Select(p =>
         {
             var item = found.GetValueOrDefault(p.ItemId);
@@ -177,9 +185,13 @@ public sealed class CatalogReadContract(ICatalogDb db, CatalogDefaults defaults,
                 prices.TryGetValue((list.Id, p.Id), out var price) ? price : null, list.Id, list.Version, p.IsActive && !p.IsDeleted, p.IsWeighable, p.Plu,
                 root.BrandId is { } brandId ? brands.GetValueOrDefault(brandId) : null, root.BrandNone,
                 package is null ? null : new SellablePackage(package.WeightG, package.HeightCm, package.WidthCm, package.LengthCm),
-                SaleDataInheritance.ManufacturingDays(p, parent), root.SaleDescription);
+                SaleDataInheritance.ManufacturingDays(p, parent), root.SaleDescription, CategoryOf(p, parents), categories.GetValueOrDefault(CategoryOf(p, parents)),
+                gtins.GetValueOrDefault(p.Id));
         }).ToList();
     }
+
+    private static Guid CategoryOf(Product product, Dictionary<Guid, Product> parents) =>
+        product.VariantOfProductId is { } parentId && parents.TryGetValue(parentId, out var parent) ? parent.CategoryId : product.CategoryId;
 }
 
 /// <summary>Item com produto no Catálogo não é excluído no Estoque (CA 4: um produto por item; o produto aponta para ele).</summary>
