@@ -25,10 +25,16 @@ public sealed class MarketplaceTestUser : Entity
 
     public required string Channel { get; init; }
 
-    /// <summary>Id do usuário de teste no canal.</summary>
-    public required string ExternalUserId { get; init; }
+    /// <summary>Id do usuário de teste no canal; nulo enquanto a criação está reservada (antes da resposta do canal).</summary>
+    public string? ExternalUserId { get; set; }
 
-    public required string Nickname { get; init; }
+    public string? Nickname { get; set; }
+
+    /// <summary>Id, no canal, da conta dona do aplicativo que criou o usuário: o limite do canal é contado por dona. Nulo só na reserva da primeira criação.</summary>
+    public string? OwnerId { get; set; }
+
+    /// <summary>Quando o canal confirmou a criação; nulo = reservada (a vaga já conta no limite).</summary>
+    public DateTimeOffset? CompletedAt { get; set; }
 
     /// <summary>Vendedor (<see cref="Seller"/>) ou comprador (<see cref="Buyer"/>): escolhido por quem criou; o canal não distingue.</summary>
     public required string Kind { get; init; }

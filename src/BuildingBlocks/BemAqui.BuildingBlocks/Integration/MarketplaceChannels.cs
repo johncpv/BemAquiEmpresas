@@ -59,11 +59,12 @@ public sealed record MarketplaceOwnerAuthorization(Uri AuthorizationUrl, BemAqui
 
 /// <summary>
 /// O usuário de teste que o canal acabou de criar (MKT-000b1): o id e o apelido no canal e a senha, que o canal devolve uma única vez. A senha só passa pela
-/// resposta à pessoa: nunca é gravada, nunca vai a log nem a auditoria, e não aparece na representação.
+/// resposta à pessoa: nunca é gravada, nunca vai a log nem a auditoria, e não aparece na representação. <paramref name="OwnerId"/> é o id, no canal, da
+/// conta que autorizou (a dona do aplicativo, conferida antes da criação).
 /// </summary>
-public sealed record MarketplaceTestUserCreated(string UserId, string Nickname, BemAqui.SharedKernel.Secret Password)
+public sealed record MarketplaceTestUserCreated(string UserId, string Nickname, BemAqui.SharedKernel.Secret Password, string OwnerId)
 {
-    public override string ToString() => "MarketplaceTestUserCreated { user = " + UserId + " }";
+    public override string ToString() => "MarketplaceTestUserCreated { user = " + UserId + ", owner = " + OwnerId + " }";
 }
 
 /// <summary>
@@ -83,9 +84,10 @@ public interface IMarketplaceTestUsers
     Task<BemAqui.SharedKernel.Result<MarketplaceOwnerAuthorization>> AuthorizeOwnerAsync(string channel, string state, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Troca o código pelo acesso do dono do aplicativo (só em memória) e pede ao canal um usuário de teste. O acesso é descartado na saída, com ou sem
-    /// sucesso. Erros com código e mensagem em português, prontos para a tela.
+    /// Troca o código pelo acesso do dono do aplicativo (só em memória), confere que a conta que autorizou é <paramref name="ownerId"/> (a dona registrada; nulo
+    /// = ainda não registrada, aceita a conta que autorizou e a devolve) e só então pede ao canal um usuário de teste. Conta diferente da dona: 409
+    /// <c>not_app_owner</c>, sem chamar a criação. O acesso é descartado na saída, com ou sem sucesso. Erros com código e mensagem em português, prontos para a tela.
     /// </summary>
     Task<BemAqui.SharedKernel.Result<MarketplaceTestUserCreated>> CreateTestUserAsync(string channel, BemAqui.SharedKernel.Secret code, BemAqui.SharedKernel.Secret? pkceVerifier,
-        CancellationToken cancellationToken = default);
+        string? ownerId, CancellationToken cancellationToken = default);
 }

@@ -381,6 +381,7 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.Property(e => e.Channel).HasMaxLength(32);
             b.HasIndex(e => e.Channel).IsUnique();
             b.Property(e => e.ClientId).HasMaxLength(80);
+            b.Property(e => e.OwnerSellerId).HasMaxLength(MarketplaceTestUser.ExternalIdMax);
             b.Property(e => e.CredentialsCipher).HasMaxLength(2048);
             b.Property(e => e.PreviousCredentialsCipher).HasMaxLength(2048);
             b.Property(e => e.PauseReason).HasMaxLength(200);
@@ -408,7 +409,9 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.Property(e => e.Channel).HasMaxLength(32);
             b.Property(e => e.ExternalUserId).HasMaxLength(MarketplaceTestUser.ExternalIdMax);
             b.Property(e => e.Nickname).HasMaxLength(MarketplaceTestUser.NicknameMax);
+            b.Property(e => e.OwnerId).HasMaxLength(MarketplaceTestUser.ExternalIdMax);
             b.Property(e => e.Kind).HasMaxLength(16);
+            b.HasIndex(e => new { e.Channel, e.OwnerId });
             b.HasIndex(e => new { e.Channel, e.ExternalUserId }).IsUnique().HasDatabaseName(MarketplaceTestUser.ChannelUserIndex);
             b.Property(e => e.StartHash).HasMaxLength(64);
             b.HasIndex(e => e.StartHash).IsUnique().HasDatabaseName(MarketplaceTestUser.StartIndex);

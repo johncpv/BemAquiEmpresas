@@ -45,6 +45,8 @@ Criar usuário de teste ─► página do canal (conta dona) ─► volta ─►
 - O sistema guarda só o id, o apelido, o tipo e quem criou. A senha não fica gravada em lugar nenhum, nem na auditoria.
 - O canal remove o usuário de teste que fica **60 dias sem uso**. A contagem é do sistema: quando o canal remover, clique em **Tirar da lista** (com o 2FA) para liberar a vaga.
 - A autorização vale por 10 minutos e cria um usuário só. Para criar outro, clique de novo em **Criar usuário de teste**.
+- **Conta dona registrada.** A primeira criação registra a conta que autorizou como dona do aplicativo, e a janela mostra o id dela (por exemplo, "Conta dona do aplicativo: 99887766"). Daí em diante, só essa conta cria: se você entrar no canal com outra conta (a de um cliente, por exemplo), o sistema recusa **antes** de criar e nada fica gravado. Registrou a conta errada? Clique em **Trocar conta dona** (com o 2FA); a próxima autorização registra a nova, e o limite passa a ser contado para ela.
+- Enquanto o canal responde, a vaga fica reservada e aparece como **Em criação**. Se a lista não puder ser gravada depois que o canal criou, a senha aparece mesmo assim, com um aviso: guarde-a e confira no canal.
 
 ## Liberar vendedor
 Uma conta de vendedor só pode ficar em uma empresa. Quando a empresa antiga não usa mais o sistema, ou a conexão falhou no meio e deixou o vendedor reservado, procure o canal e o vendedor, confira a empresa atual e clique **Liberar vendedor** com o **motivo** e o **2FA**. A conta antiga é desconectada, a permissão guardada é apagada e os Proprietários da empresa antiga recebem um e-mail. O motivo fica só na auditoria da plataforma. Siga o procedimento em `docs/infra/marketplaces-liberar-vendedor.md` antes de liberar.
@@ -56,6 +58,8 @@ Uma conta de vendedor só pode ficar em uma empresa. Quando a empresa antiga nã
 
 **"Quem autorizou não é o titular da conta."** Você entrou no canal com um operador ou colaborador. Saia, entre com a conta dona do aplicativo e comece de novo.
 
-**"Esta autorização não vale mais."** Passaram os 10 minutos, a autorização já criou um usuário ou foi aberta em outro navegador. Clique em **Criar usuário de teste** de novo.
+**"A conta X autorizou, mas a dona do aplicativo é a conta Y."** Você entrou no canal com outra conta. Saia, entre com a conta Y e comece de novo. Nada foi criado. Se a conta dona mudou de verdade, use **Trocar conta dona**.
+
+**"Esta autorização não vale mais."** Passaram os 10 minutos, a autorização já criou um usuário foi aberta em outro navegador ou por outro operador. Clique em **Criar usuário de teste** de novo.
 
 **"Este canal ainda não tem conector nesta versão do sistema."** O aplicativo pode ficar em rascunho, mas só vai a teste ou ativo quando o conector do canal existir.

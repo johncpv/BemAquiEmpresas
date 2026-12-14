@@ -80,11 +80,11 @@ public partial class PlatformAuthTests
         var response = await client.PostAsync(TestUsersApi + channel + "/test-users/authorize", null);
         var body = await OkAsync(response);
         response.Headers.CacheControl!.NoStore.Should().BeTrue();
-        var header = response.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("bq_pa_tu=", StringComparison.Ordinal));
+        var header = response.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("__Secure-bq_pa_tu=", StringComparison.Ordinal));
         header.ToLowerInvariant().Should().Contain("httponly").And.Contain("secure").And.Contain("samesite=strict").And.Contain("path=/api/v1/platform/marketplaces/apps");
         var url = new Uri(body.GetProperty("authorizationUrl").GetString()!);
         var state = QueryHelpers.ParseQuery(url.Query)["state"].ToString();
-        return (url, state, header.Split(';')[0]["bq_pa_tu=".Length..]);
+        return (url, state, header.Split(';')[0]["__Secure-bq_pa_tu=".Length..]);
     }
 
     private static async Task<HttpResponseMessage> CreateTestUserAsync(HttpClient client, Admin admin, string channel, string code, string state, string? cookie, string kind, string? totp)
@@ -96,7 +96,7 @@ public partial class PlatformAuthTests
         if (cookie is not null)
         {
             // O cabeçalho da requisição substitui o padrão do cliente: leva a sessão e o cookie de início juntos.
-            request.Headers.Add("Cookie", "__Host-bq_pa=" + admin.Cookie + "; bq_pa_tu=" + cookie);
+            request.Headers.Add("Cookie", "__Host-bq_pa=" + admin.Cookie + "; __Secure-bq_pa_tu=" + cookie);
         }
 
         return await client.SendAsync(request);
@@ -187,12 +187,14 @@ public partial class PlatformAuthTests
         // Com tudo: o canal cria com o acesso do dono recém-obtido; a senha volta uma vez, sem cache.
         var response = await CreateTestUserAsync(client, admin, TestUserHostState.Channel, "ok:dono", state, cookie, "seller", await FreshCodeAsync(admin));
         response.Headers.CacheControl!.NoStore.Should().BeTrue();
-        response.Headers.GetValues("Set-Cookie").Should().Contain(c => c.StartsWith("bq_pa_tu=;", StringComparison.Ordinal), "o cookie de início sai com a criação");
+        response.Headers.GetValues("Set-Cookie").Should().Contain(c => c.StartsWith("__Secure-bq_pa_tu=;", StringComparison.Ordinal), "o cookie de início sai com a criação");
         var created = await OkAsync(response);
         var password = created.GetProperty("password").GetString()!;
         password.Should().StartWith(TestConnector.PasswordCanary);
         created.GetProperty("kind").GetString().Should().Be("seller");
         created.GetProperty("remaining").GetInt32().Should().Be(2);
+        created.GetProperty("ownerId").GetString().Should().Be("dono", "a primeira criação registra a conta que autorizou como dona do aplicativo");
+        created.GetProperty("warning").ValueKind.Should().Be(JsonValueKind.Null);
         var externalId = created.GetProperty("externalUserId").GetString()!;
         host.Connector.TestUserAuthorizations.Last().Should().Be("Bearer " + TestConnector.AccessCanary + "dono");
         var verifier = host.Connector.Exchanges["ok:dono"].Verifier;
@@ -230,14 +232,14 @@ public partial class PlatformAuthTests
         // Recusa do canal: 409 com a mensagem segura do conector; nada entra na lista.
         host.Connector.TestUserMode = "refused";
         var (_, state2, cookie2) = await AuthorizeTestUserAsync(client, TestUserHostState.Channel);
-        var refusedByChannel = await CreateTestUserAsync(client, admin, TestUserHostState.Channel, "ok:dono2", state2, cookie2, "buyer", await FreshCodeAsync(admin));
+        var refusedByChannel = await CreateTestUserAsync(client, admin, TestUserHostState.Channel, "ok:dono", state2, cookie2, "buyer", await FreshCodeAsync(admin));
         refusedByChannel.StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await ProblemCodeAsync(refusedByChannel)).Should().Be("test_user_refused");
         host.Connector.TestUserMode = "ok";
 
         // Até o limite local (3): "faltam 0" e o início recusa. "Tirar da lista" (2FA) libera a vaga.
-        await CreatedTestUserAsync(client, admin, "ok:dono3", "buyer");
-        await CreatedTestUserAsync(client, admin, "ok:dono4", "buyer");
+        await CreatedTestUserAsync(client, admin, "ok:dono", "buyer");
+        await CreatedTestUserAsync(client, admin, "ok:dono", "buyer");
         var full = await OkAsync(await client.GetAsync(TestUsersApi + TestUserHostState.Channel + "/test-users"));
         full.GetProperty("remaining").GetInt32().Should().Be(0);
         full.GetProperty("canCreate").GetBoolean().Should().BeFalse();
@@ -252,5 +254,75 @@ public partial class PlatformAuthTests
             new { totpCode = await FreshCodeAsync(admin) }));
         afterRemove.GetProperty("remaining").GetInt32().Should().Be(1);
         afterRemove.GetProperty("users").GetArrayLength().Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Usuario_de_teste_so_com_a_conta_dona_do_aplicativo_e_o_inicio_do_mesmo_operador()
+    {
+        var admin = await AdminWithSessionAsync();
+        var other = await AdminWithSessionAsync();
+        var client = WithCookie(Client(factory: TestUsersFactory), admin.Cookie);
+        var otherClient = WithCookie(Client(factory: TestUsersFactory), other.Cookie);
+        var host = TestUserHost;
+        await ResetTestUserChannelsAsync();
+        await SaveTestUserAppAsync(client, admin, TestUserHostState.Channel, "Active", 0);
+
+        // A primeira criação registra a dona ("dono"); o código e o state são canários que nunca vão a log nem a auditoria.
+        const string codeCanary = "codigocanario7x";
+        var (_, firstState, firstCookie) = await AuthorizeTestUserAsync(client, TestUserHostState.Channel);
+        (await OkAsync(await CreateTestUserAsync(client, admin, TestUserHostState.Channel, codeCanary + ":dono", firstState, firstCookie, "seller",
+            await FreshCodeAsync(admin)))).GetProperty("ownerId").GetString().Should().Be("dono");
+        var view = await OkAsync(await client.GetAsync(TestUsersApi + TestUserHostState.Channel + "/test-users"));
+        view.GetProperty("ownerId").GetString().Should().Be("dono");
+
+        // Outra conta (a de um cliente, por exemplo) autoriza: 409 not_app_owner antes da criação no canal, e nada fica gravado.
+        var calls = host.Connector.TestUserAuthorizations.Count;
+        var rows = await TestUserRowsAsync();
+        var (_, state, cookie) = await AuthorizeTestUserAsync(client, TestUserHostState.Channel);
+        var notOwner = await CreateTestUserAsync(client, admin, TestUserHostState.Channel, "ok:cliente", state, cookie, "seller", await FreshCodeAsync(admin));
+        notOwner.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await ProblemCodeAsync(notOwner)).Should().Be("not_app_owner");
+        (await notOwner.Content.ReadAsStringAsync()).Should().Contain("A conta cliente autorizou");
+        host.Connector.TestUserAuthorizations.Count.Should().Be(calls, "a conta que não é a dona não chega à criação no canal");
+        (await TestUserRowsAsync()).Should().Be(rows, "nada é guardado");
+
+        // Troca de operador: o state e o cookie de A com a sessão de B não valem, e o canal não é chamado.
+        var (_, stateA, cookieA) = await AuthorizeTestUserAsync(client, TestUserHostState.Channel);
+        var swapped = await CreateTestUserAsync(otherClient, other, TestUserHostState.Channel, "ok:dono", stateA, cookieA, "seller", await FreshCodeAsync(other));
+        (await ProblemCodeAsync(swapped)).Should().Be("invalid_state");
+
+        // O state do fluxo do tenant (conectar conta) não vale aqui, e o da plataforma não vale no fluxo do tenant.
+        var tenantCodec = TestUsersFactory.Services.GetRequiredService<OAuthStateCodec>();
+        var tenantState = tenantCodec.Create(tenancy.TenantA.Id, Guid.CreateVersion7(), TestUserHostState.Channel, DateTimeOffset.UtcNow.AddMinutes(10));
+        var crossed = await CreateTestUserAsync(client, admin, TestUserHostState.Channel, "ok:dono", tenantState, cookieA, "seller", await FreshCodeAsync(admin));
+        (await ProblemCodeAsync(crossed)).Should().Be("invalid_state");
+        tenantCodec.Read(stateA).Should().BeNull("o state da plataforma tem outro propósito");
+        host.Connector.TestUserAuthorizations.Count.Should().Be(calls);
+
+        // "Trocar conta dona" (2FA): a próxima autorização registra a nova dona.
+        var reset = await OkAsync(await client.PostAsJsonAsync(TestUsersApi + TestUserHostState.Channel + "/test-users/owner/reset", new { totpCode = await FreshCodeAsync(admin) }));
+        reset.GetProperty("ownerId").ValueKind.Should().Be(JsonValueKind.Null);
+        (await OkAsync(await CreateTestUserAsync(client, admin, TestUserHostState.Channel, "ok:cliente", stateA, cookieA, "buyer", await FreshCodeAsync(admin))))
+            .GetProperty("ownerId").GetString().Should().Be("cliente");
+
+        string logs;
+        lock (host.Logs.Events)
+        {
+            logs = string.Join('\n', host.Logs.Events.Select(e => e.RenderMessage(System.Globalization.CultureInfo.InvariantCulture) + " "
+                + string.Join(';', e.Properties.Select(p => p.Key + "=" + p.Value)) + " " + e.Exception));
+        }
+
+        logs.Should().NotContain(codeCanary).And.NotContain(firstState).And.NotContain(state).And.NotContain(cookie);
+        await using var scope = TestUsersFactory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+        var audit = await db.AuditEntries.AsNoTracking().Where(e => e.EntityId.StartsWith(TestUserHostState.Channel + ":")).Select(e => e.Changes).ToListAsync();
+        audit.Should().OnlyContain(c => c == null || (!c.Contains(codeCanary) && !c.Contains(firstState) && !c.Contains(TestConnector.PasswordCanary)));
+        audit.Should().Contain(c => c != null && c.Contains("previousOwnerId") && c.Contains("\"dono\""));
+    }
+
+    private async Task<int> TestUserRowsAsync()
+    {
+        await using var scope = TestUsersFactory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<CatalogDbContext>().MarketplaceTestUsers.CountAsync(u => u.Channel == TestUserHostState.Channel);
     }
 }

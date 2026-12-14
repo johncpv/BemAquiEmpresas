@@ -17,7 +17,7 @@ vi.mock('@/api/generated/bemaqui', async (original) => ({
 const app = { channel: 'mercadolivre', channelName: 'Mercado Livre', status: 'Draft', connectorRegistered: true } as MarketplaceAppRow
 
 const view = (over: Partial<MarketplaceTestUsersView> = {}): MarketplaceTestUsersView => ({
-  channel: 'mercadolivre', channelName: 'Mercado Livre', supported: true, limit: 10, remaining: 10, appStatus: 'Testing', canCreate: true, blockedReason: null, users: [], ...over,
+  channel: 'mercadolivre', channelName: 'Mercado Livre', supported: true, limit: 10, remaining: 10, appStatus: 'Testing', ownerId: null, canCreate: true, blockedReason: null, users: [], ...over,
 }) as MarketplaceTestUsersView
 
 function mockView(data: MarketplaceTestUsersView) {
@@ -42,12 +42,12 @@ describe('usuário de teste do canal (MKT-000b1)', () => {
 
   it('sugere vendedor primeiro e comprador depois', () => {
     expect(suggestedKind([])).toBe('seller')
-    expect(suggestedKind([{ id: '1', externalUserId: '1', nickname: 'A', kind: 'seller', createdAt: '2026-12-13T10:00:00Z' }])).toBe('buyer')
+    expect(suggestedKind([{ id: '1', externalUserId: '1', nickname: 'A', kind: 'seller', createdAt: '2026-12-13T10:00:00Z', pending: false }])).toBe('buyer')
   })
 
   it('aplicativo em Rascunho mostra o motivo e não deixa começar; mostra quantos faltam', () => {
     mockView(view({ canCreate: false, blockedReason: 'O aplicativo do Mercado Livre está em Rascunho.', remaining: 8,
-      users: [{ id: '1', externalUserId: '120506781', nickname: 'TESTE0548', kind: 'seller', createdAt: '2026-12-13T10:00:00Z' }] }))
+      users: [{ id: '1', externalUserId: '120506781', nickname: 'TESTE0548', kind: 'seller', createdAt: '2026-12-13T10:00:00Z', pending: false }] }))
     wrap(<TestUsersDialog row={app} />)
     fireEvent.click(screen.getByRole('button', { name: 'Usuários de teste' }))
     expect(screen.getByText(/Rascunho/)).not.toBeNull()
@@ -55,6 +55,16 @@ describe('usuário de teste do canal (MKT-000b1)', () => {
     expect(document.body.textContent).toContain('Faltam 8 de 10')
     expect(screen.getByText('TESTE0548')).not.toBeNull()
     expect(screen.getByText('Vendedor')).not.toBeNull()
+  })
+
+  it('mostra a conta dona registrada e a reserva em criação', () => {
+    mockView(view({ ownerId: '99887766',
+      users: [{ id: '2', externalUserId: null, nickname: null, kind: 'buyer', createdAt: '2026-12-13T10:00:00Z', pending: true }] }))
+    wrap(<TestUsersDialog row={app} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Usuários de teste' }))
+    expect(document.body.textContent).toContain('Conta dona do aplicativo: 99887766')
+    expect(screen.getByRole('button', { name: 'Trocar conta dona' })).not.toBeNull()
+    expect(screen.getByText('Em criação')).not.toBeNull()
   })
 
   it('conector sem a capacidade diz que o canal não cria', () => {
@@ -68,7 +78,7 @@ describe('usuário de teste do canal (MKT-000b1)', () => {
   it('na volta, pede o tipo e o 2FA e mostra apelido e senha uma única vez, com Copiar e o aviso', async () => {
     mockView(view())
     vi.mocked(api.createMarketplaceTestUser).mockResolvedValue({
-      id: 'x', externalUserId: '120506781', nickname: 'TESTE0548', password: 'senha-de-teste', kind: 'seller', remaining: 9,
+      id: 'x', externalUserId: '120506781', nickname: 'TESTE0548', password: 'senha-de-teste', kind: 'seller', ownerId: '99887766', remaining: 9, warning: null,
     } as never)
     const onClose = vi.fn()
     wrap(<TestUserReturnDialog back={{ channel: 'mercadolivre', code: 'TG-1', state: 'abc' }} channelName="Mercado Livre" onClose={onClose} />)
@@ -84,6 +94,7 @@ describe('usuário de teste do canal (MKT-000b1)', () => {
     expect(screen.getByRole('button', { name: 'Copiar senha' })).not.toBeNull()
     expect(screen.getByRole('button', { name: 'Copiar apelido' })).not.toBeNull()
     expect(document.body.textContent).toContain('crie um comprador')
+    expect(document.body.textContent).toContain('A conta 99887766 autorizou.')
     const done = screen.getByRole('button', { name: 'Concluir' }) as HTMLButtonElement
     expect(done.disabled).toBe(true)
     fireEvent.click(screen.getByLabelText('Guardei a senha'))

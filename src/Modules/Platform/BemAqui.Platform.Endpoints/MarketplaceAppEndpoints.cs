@@ -121,7 +121,7 @@ internal static class MarketplaceAppEndpoints
             .WithName("SaveMarketplaceNoticeSources").Produces<NoticeSourceRow>();
 
         // MKT-000b1: "Criar usuário de teste". Ver a seção não grava; "Autorizar no canal" devolve a URL e põe o cookie de início (sem efeito no canal);
-        // a criação, na volta, pede o 2FA no ato e devolve a senha uma única vez, sem cache. "Tirar da lista" pede o 2FA.
+        // a criação, na volta, pede o 2FA no ato e devolve a senha uma única vez, sem cache. "Tirar da lista" e "Trocar conta dona" pedem o 2FA.
         group.MapGet("/apps/{channel}/test-users", async (string channel, MarketplaceTestUserService service, CancellationToken ct) =>
                 (await service.ViewAsync(channel, ct)).ToHttpResult())
             .WithName("GetMarketplaceTestUsers").Produces<MarketplaceTestUsersView>();
@@ -161,11 +161,16 @@ internal static class MarketplaceAppEndpoints
                 (await service.RemoveAsync(AdminId(user), channel, id, body.TotpCode, Ip(http), ct)).ToHttpResult())
             .WithName("RemoveMarketplaceTestUser").Produces<MarketplaceTestUsersView>();
 
+        group.MapPost("/apps/{channel}/test-users/owner/reset", async (string channel, MarketplaceAppStepUpRequest body, ClaimsPrincipal user, HttpContext http,
+                MarketplaceTestUserService service, CancellationToken ct) =>
+                (await service.ResetOwnerAsync(AdminId(user), channel, body.TotpCode, Ip(http), ct)).ToHttpResult())
+            .WithName("ResetMarketplaceTestUserOwner").Produces<MarketplaceTestUsersView>();
+
         return api;
     }
 
     /// <summary>Cookie de início do "Criar usuário de teste" (MKT-000b1): cifrado, <c>HttpOnly</c>, <c>Secure</c>, <c>SameSite=Strict</c>, só no caminho da API da plataforma.</summary>
-    public const string TestUserCookie = "bq_pa_tu";
+    public const string TestUserCookie = "__Secure-bq_pa_tu";
 
     public const string TestUserCookiePath = "/api/v1/platform/marketplaces/apps";
 

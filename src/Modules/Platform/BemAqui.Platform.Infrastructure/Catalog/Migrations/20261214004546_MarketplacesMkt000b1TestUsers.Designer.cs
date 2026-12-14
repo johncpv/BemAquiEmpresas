@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
 {
     [DbContext(typeof(CatalogDbContext))]
-    [Migration("20261213224914_MarketplacesMkt000b1TestUsers")]
+    [Migration("20261214004546_MarketplacesMkt000b1TestUsers")]
     partial class MarketplacesMkt000b1TestUsers
     {
         /// <inheritdoc />
@@ -315,6 +315,11 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                     b.Property<int?>("MaxRefreshLifetimeSeconds")
                         .HasColumnType("integer")
                         .HasColumnName("max_refresh_lifetime_seconds");
+
+                    b.Property<string>("OwnerSellerId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("owner_seller_id");
 
                     b.Property<string>("PauseReason")
                         .HasMaxLength(200)
@@ -726,6 +731,10 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("channel");
 
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -735,7 +744,6 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         .HasColumnName("created_by_admin_id");
 
                     b.Property<string>("ExternalUserId")
-                        .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
                         .HasColumnName("external_user_id");
@@ -747,10 +755,14 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         .HasColumnName("kind");
 
                     b.Property<string>("Nickname")
-                        .IsRequired()
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
                         .HasColumnName("nickname");
+
+                    b.Property<string>("OwnerId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("owner_id");
 
                     b.Property<DateTimeOffset?>("RemovedAt")
                         .HasColumnType("timestamp with time zone")
@@ -776,6 +788,9 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                     b.HasIndex("Channel", "ExternalUserId")
                         .IsUnique()
                         .HasDatabaseName("ux_marketplace_test_users_channel_user");
+
+                    b.HasIndex("Channel", "OwnerId")
+                        .HasDatabaseName("ix_marketplace_test_users_channel_owner_id");
 
                     b.ToTable("marketplace_test_users", "catalog");
                 });

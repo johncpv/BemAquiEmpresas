@@ -63,7 +63,8 @@ public sealed partial class AppOwnerTestUsers(
         return new MarketplaceOwnerAuthorization(url, verifier);
     }
 
-    public async Task<Result<MarketplaceTestUserCreated>> CreateTestUserAsync(string channel, Secret code, Secret? pkceVerifier, CancellationToken cancellationToken = default)
+    public async Task<Result<MarketplaceTestUserCreated>> CreateTestUserAsync(string channel, Secret code, Secret? pkceVerifier, string? ownerId,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(code);
         if (Supporting(channel) is not { } connector)
@@ -124,9 +125,24 @@ public sealed partial class AppOwnerTestUsers(
             return ExchangeError(name, exchanged.Error!);
         }
 
+        // Só a conta dona do aplicativo cria usuário de teste: um operador logado na conta de um cliente criaria na conta do cliente. A conta vem do próprio
+        // token (o id que o canal devolve na troca); sem ela, ou diferente da dona registrada, recusa antes da criação.
+        var authorizedBy = exchanged.Value.SellerId;
+        if (!ChannelValues.IsExternalId(authorizedBy))
+        {
+            return Error.Unavailable(ConnectorGuard.InvalidValueCode, "O " + name + " não disse qual conta autorizou. Tente de novo em alguns minutos.");
+        }
+
+        if (ownerId is not null && !string.Equals(authorizedBy, ownerId, StringComparison.Ordinal))
+        {
+            LogNotOwner(logger, channel, authorizedBy!);
+            return Error.Conflict("not_app_owner", "A conta " + authorizedBy + " autorizou, mas a dona do aplicativo é a conta " + ownerId + ". Entre no " + name
+                + " com a conta dona e comece de novo. Nada foi criado.");
+        }
+
         // O acesso do dono só existe nesta chamada: o autenticador o aplica na criação e ele some com o método. Nunca é gravado nem revogado (revogar derrubaria
         // a autorização do dono para o aplicativo inteiro em canal cujo consentimento é por usuário e aplicativo).
-        var call = new ChannelCall(new ChannelAccountRef(Guid.Empty, exchanged.Value.SellerId ?? string.Empty), ChannelTokenStore.ForFreshTokens(exchanged.Value), limits);
+        var call = new ChannelCall(new ChannelAccountRef(Guid.Empty, authorizedBy!), ChannelTokenStore.ForFreshTokens(exchanged.Value), limits);
         ConnectorResult<ChannelTestUser> created;
         try
         {
@@ -152,7 +168,7 @@ public sealed partial class AppOwnerTestUsers(
         }
 
         LogCreated(logger, channel, user.UserId);
-        return new MarketplaceTestUserCreated(user.UserId, user.Nickname, user.Password!);
+        return new MarketplaceTestUserCreated(user.UserId, user.Nickname, user.Password!, authorizedBy!);
     }
 
     private IMarketplaceConnector? Supporting(string channel) =>
@@ -204,6 +220,9 @@ public sealed partial class AppOwnerTestUsers(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Usuário de teste: falha de rede com o canal {Canal} ({Tipo})")]
     private static partial void LogChannelCallFailed(ILogger logger, string canal, string tipo);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Usuário de teste: a conta {Conta} autorizou no canal {Canal}, mas não é a dona do aplicativo")]
+    private static partial void LogNotOwner(ILogger logger, string canal, string conta);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Usuário de teste criado no canal {Canal}: {Usuario}")]
     private static partial void LogCreated(ILogger logger, string canal, string usuario);

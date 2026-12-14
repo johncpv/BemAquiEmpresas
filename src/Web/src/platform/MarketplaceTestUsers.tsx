@@ -2,7 +2,8 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import {
-  authorizeMarketplaceTestUser, createMarketplaceTestUser, getGetMarketplaceTestUsersQueryKey, removeMarketplaceTestUser, useGetMarketplaceTestUsers,
+  authorizeMarketplaceTestUser, createMarketplaceTestUser, getGetMarketplaceTestUsersQueryKey, removeMarketplaceTestUser, resetMarketplaceTestUserOwner,
+  useGetMarketplaceTestUsers,
 } from '@/api/generated/bemaqui'
 import type { MarketplaceAppRow, MarketplaceTestUserCreatedResponse, MarketplaceTestUserRow } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
@@ -55,6 +56,40 @@ function RemoveRow({ channel, user, onDone }: { channel: string; user: Marketpla
   )
 }
 
+/** "Trocar conta dona": esquece a conta dona registrada; a próxima autorização registra a nova. Pede o 2FA. */
+function ResetOwner({ channel, owner, onDone }: { channel: string; owner: string; onDone: () => Promise<void> }) {
+  const [open, setOpen] = useState(false)
+  const [totp, setTotp] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  if (!open) return <button type="button" className="text-sm font-semibold text-primary" onClick={() => setOpen(true)}>Trocar conta dona</button>
+  const confirm = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await resetMarketplaceTestUserOwner(channel, { totpCode: totp })
+      notifySuccess('Conta dona esquecida')
+      setOpen(false)
+      await onDone()
+    } catch (e) {
+      setError(message(e, 'Não foi possível trocar a conta dona. Tente de novo.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <form className="flex flex-wrap items-end gap-2" noValidate onSubmit={(e) => { e.preventDefault(); if (/^\d{6}$/.test(totp)) void confirm() }}>
+      <p className="w-full text-sm">A conta {owner} deixa de ser a dona; a próxima autorização registra a nova.</p>
+      <label className="space-y-1 text-sm">Código do 2FA
+        <input value={totp} onChange={(e) => setTotp(e.target.value)} inputMode="numeric" autoComplete="one-time-code" className={`${inputClass} w-28 tabular-nums`} />
+      </label>
+      <button type="submit" className={secondary} disabled={busy || !/^\d{6}$/.test(totp)}>Trocar conta dona</button>
+      <button type="button" className="text-sm" onClick={() => { setOpen(false); setTotp(''); setError(null) }}>Voltar</button>
+      {error ? <p role="alert" className="w-full text-sm text-crit-ink">{error}</p> : null}
+    </form>
+  )
+}
+
 /**
  * "Usuários de teste" do canal (MKT-000b1): quantos faltam, a lista criada (id, apelido, tipo e data; nunca a senha) e "Criar usuário de teste", que leva à
  * página do canal para a conta dona do aplicativo autorizar. Rascunho, conector sem a capacidade e limite cheio mostram o motivo e não deixam começar.
@@ -100,6 +135,17 @@ export function TestUsersDialog({ row }: { row: MarketplaceAppRow }) {
                   Faltam <b className="tabular-nums">{data.remaining}</b> de <span className="tabular-nums">{data.limit}</span>{' '}
                   <Dica nome="Limite de usuários de teste" texto={LIMIT_TIP} />
                 </p>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                  {data.ownerId ? (
+                    <>
+                      <span>Conta dona do aplicativo: <code className="text-xs">{data.ownerId}</code></span>
+                      <ResetOwner channel={row.channel} owner={data.ownerId} onDone={refresh} />
+                    </>
+                  ) : (
+                    <span className="text-muted-foreground">Nenhuma conta dona registrada: a primeira autorização registra a conta que autorizou.</span>
+                  )}
+                  <Dica nome="Conta dona registrada" texto="Só esta conta cria usuário de teste. Se outra conta autorizar (a de um cliente, por exemplo), o BemAqui recusa sem criar nada." />
+                </div>
                 {data.blockedReason ? <p role="status" className="rounded-md border border-border bg-muted p-2 text-sm">{data.blockedReason}</p> : null}
                 <FormError message={error ?? undefined} />
                 <div className="space-y-1">
@@ -117,8 +163,8 @@ export function TestUsersDialog({ row }: { row: MarketplaceAppRow }) {
                   <ul className="divide-y divide-border rounded-md border border-border">
                     {data.users.map((u) => (
                       <li key={u.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 p-2 text-sm">
-                        <b className="font-semibold">{u.nickname}</b>
-                        <code className="text-xs">{u.externalUserId}</code>
+                        <b className="font-semibold">{u.pending ? 'Em criação' : u.nickname}</b>
+                        {u.externalUserId ? <code className="text-xs">{u.externalUserId}</code> : null}
                         <span>{KIND_LABEL[u.kind] ?? u.kind}</span>
                         <span className="tabular-nums text-muted-foreground">{formatDateTime(u.createdAt)}</span>
                         <span className="ml-auto"><RemoveRow channel={row.channel} user={u} onDone={refresh} /></span>
@@ -206,6 +252,8 @@ export function TestUserReturnDialog({ back, channelName, onClose }: { back: Tes
                 <CopyLine label="Senha" value={created.password} />
                 <div><dt className="text-xs text-muted-foreground">Id no canal</dt><dd><code className="text-xs">{created.externalUserId}</code></dd></div>
               </dl>
+              <p className="mt-2 text-sm">A conta <code className="text-xs">{created.ownerId}</code> autorizou.</p>
+              {created.warning ? <p role="alert" className="mt-2 rounded-md border border-border bg-muted p-2 text-sm">{created.warning}</p> : null}
               <p className="mt-2 text-sm">
                 Faltam <b className="tabular-nums">{created.remaining}</b>.{' '}
                 {created.kind === 'seller' ? 'Próximo passo: crie um comprador para testar uma venda entre os dois.' : 'Use este comprador para comprar um anúncio de teste do vendedor de teste.'}
@@ -220,7 +268,10 @@ export function TestUserReturnDialog({ back, channelName, onClose }: { back: Tes
             <>
               <Dialog.Title className="text-base font-semibold">Criar usuário de teste no {channelName}</Dialog.Title>
               <Dialog.Description className="mt-1 text-sm text-muted-foreground">
-                A conta dona do aplicativo autorizou. Escolha o tipo e confirme com o 2FA: o {channelName} cria o usuário e a senha aparece uma única vez.
+                {view.data?.ownerId
+                  ? `Só a conta ${view.data.ownerId} (a dona do aplicativo) cria; outra conta é recusada sem criar nada.`
+                  : 'A conta que autorizou passa a ser a dona do aplicativo.'}{' '}
+                Escolha o tipo e confirme com o 2FA: o {channelName} cria o usuário e a senha aparece uma única vez.
               </Dialog.Description>
               <form className="mt-3 space-y-3" noValidate onSubmit={(e) => { e.preventDefault(); if (/^\d{6}$/.test(totp)) void create() }}>
                 <FormError message={error ?? undefined} />
