@@ -16,7 +16,7 @@ using Microsoft.Extensions.Options;
 namespace BemAqui.Marketplaces.Application.Payouts;
 
 /// <summary>
-/// "Enviar o arquivo do canal" (MKT-00m1 CA 4, 5 e 7, S-10): o arquivo enviado por pessoa é entrada não confiável. Antes de qualquer leitura: conta do tenant (senão
+/// "Enviar o relatório do canal" (MKT-00m1 CA 4, 5 e 7, S-10): o arquivo enviado por pessoa é entrada não confiável. Antes de qualquer leitura: conta do tenant (senão
 /// 404), conferência pronta (CA 3), teto de tamanho e a triagem do anexo (lista de tipos pelo conteúdo e antivírus). Depois o conector do canal lê (função pura) e
 /// o núcleo saneia: relatório de outra conta, ilegível ou de layout desconhecido é recusado e <b>nada é gravado</b>; a mensagem diz o motivo sem repetir o conteúdo.
 /// O repasse aceito leva o selo "arquivo enviado por {pessoa}" e o anexo (dado do comprador) com o prazo de eliminação contado da importação (S-7).
