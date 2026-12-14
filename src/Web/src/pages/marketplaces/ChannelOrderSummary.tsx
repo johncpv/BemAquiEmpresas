@@ -9,7 +9,7 @@ import { formatDateTime, formatMoney } from '@/lib/format'
 import { ChannelOrderFees } from './ChannelOrderFees'
 import { ChannelOrderInvoice } from './ChannelOrderInvoice'
 import { ChannelOrderResult } from './ChannelOrderResult'
-import { channelStatusLabel, importLook, PAID_IN_CHANNEL } from './orders'
+import { channelBadge, channelStatusLabel, importLook, openInChannel, orderNumber, PAID_IN_CHANNEL } from './orders'
 import { PendingActions } from './ChannelPendingsPage'
 import { BUYER_DIFFERS, CHANNEL_FULFILLMENT_EFFECT, GENERIC_LINE, PENDING_DICAS } from './pendings'
 import { BuyerDataBlocks, ProtectedData } from './BuyerDataBlocks'
@@ -34,9 +34,10 @@ export function ChannelOrderSummary({ salesOrderId }: { salesOrderId: string }) 
       <StatusChip tone={look.tone}><look.Icon aria-hidden="true" className="size-4" />{look.label}</StatusChip>
       <dl className="grid gap-2 rounded-md border border-border bg-card p-3 text-sm sm:grid-cols-3">
         <Item label="Conta">{o.channelName} — {o.accountName}</Item>
-        <Item label="Pedido no canal"><span className="tabular-nums">{o.externalId}</span></Item>
+        <Item label="Pedido no canal"><span className="break-all tabular-nums">{channelBadge(o) ?? orderNumber(o)}</span></Item>
         <Item label="Situação no canal">{channelStatusLabel(o.status)}{o.paidInChannel ? ` · ${PAID_IN_CHANNEL}` : ''}</Item>
         <Item label="Data"><span className="tabular-nums">{formatDateTime(o.orderedAt)}</span></Item>
+        {o.shipmentModeName ? <Item label="Envio">{o.shipmentModeName}</Item> : null}
         <Item label="Frete"><span className="tabular-nums">{formatMoney(o.shippingAmount)}</span></Item>
         <Item label="Total"><span className="tabular-nums">{formatMoney(o.total)}</span></Item>
         <Item label="Comprador">
@@ -45,6 +46,8 @@ export function ChannelOrderSummary({ salesOrderId }: { salesOrderId: string }) 
         </Item>
         {o.cartSize > 1 ? <Item label="Carrinho">Carrinho com <span className="tabular-nums">{o.cartSize}</span> pedidos</Item> : null}
       </dl>
+      {/* MKT-01e CA 23: o pedido no painel do canal, em outra aba. */}
+      {o.panelUrl ? <a href={o.panelUrl} target="_blank" rel="noopener noreferrer" className="inline-block text-sm font-semibold text-primary">{openInChannel(o.channelName)}</a> : null}
       {/* MKT-00o: Comprador e Entrega por permissão, cada um com a sua rota e a leitura registrada. */}
       <BuyerDataBlocks channelOrderId={o.id} purgedAt={o.buyerDataPurgedAt} />
       {o.fulfillment === 'Channel' ? <p className="text-sm"><StatusChip tone="info">{CHANNEL_FULFILLMENT_EFFECT}</StatusChip></p> : null}

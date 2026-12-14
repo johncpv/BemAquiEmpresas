@@ -59,4 +59,10 @@ export interface ChannelOrderDetail {
   /** @nullable */
   buyerDataPurgeAfter?: string | null;
   invoice?: null | ChannelOrderInvoiceView;
+  /** @nullable */
+  channelShortName?: string | null;
+  /** @nullable */
+  channelNumber?: string | null;
+  /** @nullable */
+  shipmentModeName?: string | null;
 }

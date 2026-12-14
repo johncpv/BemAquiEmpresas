@@ -224,6 +224,9 @@ internal sealed class ChannelOrderHarness(TenancyFixture tenancy)
     {
         s.AddSingleton<IMarketplaceConnector>(new OrderTestConnector(Channel));
         s.AddSingleton<IMarketplaceConnector>(new OrderTestConnector(OtherChannel));
+        // MKT-01e: o conector real do Mercado Livre (registrado pelo módulo) fala só com o canal falso desta classe.
+        s.AddHttpClient(BemAqui.Marketplaces.Infrastructure.Connectors.ChannelConnectors.HttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => tenancy.State<MercadoLivreOrderHostState>().Channel.Handler());
         s.AddSingleton<TimeProvider>(Clock);
         s.AddSingleton<BemAqui.BuildingBlocks.Attachments.IVirusScanner>(new BemAqui.Integration.Tests.Attachments.FakeScanner());
         s.AddScoped<IChannelTokens, QueueTokens>();

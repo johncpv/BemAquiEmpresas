@@ -151,6 +151,30 @@ public static class HealthKinds
     /// <summary>O canal devolveu um pedido que não passou no saneamento (MKT-00j1 CA 19): nada foi gravado. Referência: o número no canal.</summary>
     public const string OrderRejected = "order_rejected";
 
+    /// <summary>
+    /// O canal informou uma situação de pedido que o conector não conhece (MKT-01e CA 3): o pedido entrou como não pago. Informativo. Referência: o código da
+    /// situação no canal (forma de id), nunca dado do comprador.
+    /// </summary>
+    public const string OrderUnknownStatus = "order_unknown_status";
+
+    /// <summary>MKT-01e (revisão M2): pedido com cupom de quem financia desconhecido; entrou como desconto do pedido. Informativo. Referência: o pedido.</summary>
+    public const string OrderCouponUnconfirmed = "order_coupon_unconfirmed";
+
+    /// <summary>MKT-01e (revisão B2): pagamento em outra moeda ignorado. Referência: o pedido.</summary>
+    public const string OrderPaymentCurrency = "order_payment_currency";
+
+    /// <summary>MKT-01e (revisão M3): cancelamento pedido no canal e ainda não decidido; o pedido segue pago. Informativo. Referência: o pedido.</summary>
+    public const string OrderPendingCancel = "order_pending_cancel";
+
+    /// <summary>MKT-01e (revisão M3): devolução parcial sem o valor devolvido. Referência: o pedido.</summary>
+    public const string OrderRefundWithoutAmount = "order_refund_without_amount";
+
+    /// <summary>
+    /// MKT-01e CA 14 (revisão M6): o canal não entregou o faturamento do comprador; o pedido entrou sem ele e a releitura volta algumas vezes. <c>occurrences</c>
+    /// conta as tentativas. Referência: o pedido.
+    /// </summary>
+    public const string OrderBillingMissing = "order_billing_missing";
+
     /// <summary>Pedido que já é pedido de venda foi cancelado ou devolvido no canal (revisão M2): crítico, a pessoa cancela o pedido de venda. Referência: o número no canal.</summary>
     public const string OrderCancelledInChannel = "order_cancelled_in_channel";
 

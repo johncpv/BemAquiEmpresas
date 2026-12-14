@@ -24,6 +24,10 @@ Mostra os pedidos que chegaram do canal de venda e o que aconteceu com cada um a
   - **Anterior à importação**: o pedido foi criado no canal antes de a chave ser ligada. Fica só para consulta, para o estoque não ser baixado duas vezes.
   - **Não foi possível importar**: o sistema tentou várias vezes e não conseguiu. Aparece um alerta na Saúde da integração. Use **Tentar de novo**.
 - Os pedidos chegam sozinhos pelos avisos do canal e por uma varredura a cada 30 minutos, que pega o que se perdeu no caminho.
+- **Número do canal:** quando o canal tem sigla, o número aparece com ela, como o lojista vê no painel do canal (por exemplo, **ML 2000012345678** no Mercado Livre). No carrinho, o número é o do pacote do canal.
+- **Abrir no {canal}** (na aba Canal do pedido de venda, por exemplo **Abrir no Mercado Livre**) abre o pedido no painel do canal, em outra aba. A aba também mostra o **Envio**: a modalidade do frete, como **Mercado Envios (agência)**, **Mercado Envios Coleta**, **Mercado Envios Flex** ou **Mercado Envios Full** (enviado pelo canal).
+- **Frete:** quando o comprador paga em mais de um pagamento, o frete conta uma vez só (o maior dos pagamentos aprovados). Pagamento em outra moeda não conta e gera aviso na Saúde da integração.
+- **Situação que o sistema não conhece:** quando o canal informa uma situação nova, o pedido entra como não pago, até a situação ser conhecida, e aparece um aviso na Saúde da integração.
 - **Buscar pedido** traz um pedido pelo número que ele tem no canal, quando ele não chegou sozinho. Só relê com a conta escolhida.
 - Escolha a **Conta** (quando houver mais de uma) e filtre pela **Situação da importação**.
 - No celular, as linhas viram cartões, com a situação no topo.
@@ -53,7 +57,11 @@ Mostra os pedidos que chegaram do canal de venda e o que aconteceu com cada um a
 
 **O pedido do canal pode ser recusado?** Não. Ele já foi vendido no canal. Quando algo impede o pedido de venda (por exemplo, anúncio sem vínculo), ele fica **Aguardando vínculo** ou **Só no espelho** com o motivo, e nada some.
 
-**O pedido veio com cupom do canal. O valor bate?** Sim. O desconto do cupom (itens + frete − total) entra como desconto do pedido de venda, e o total fica igual ao do canal.
+**O pedido veio com cupom do canal. O valor bate?** Sim. O desconto do cupom (itens + frete − total) entra como desconto do pedido de venda, e o total fica igual ao do canal. No Mercado Livre, o pedido não diz quem paga o cupom: o sistema lança o cupom como desconto (a receita fica menor) e avisa na Saúde da integração; se o cupom for do canal, o repasse corrige.
+
+**O canal devolveu parte do pedido ou o comprador estornou o pagamento.** O pedido segue pago e ganha a ocorrência **Cancelamento parcial no canal** (com o valor devolvido) ou **Estorno**. O pedido de venda não é editado: decida o que fazer em Ocorrências. O efeito no dinheiro aparece no próximo repasse.
+
+**O canal não mandou os dados de faturamento do comprador.** O pedido entra mesmo assim, com a pendência **Comprador sem documento** e um alerta na Saúde da integração. O sistema tenta ler de novo algumas vezes, de hora em hora; se não vier, complete o cadastro do comprador.
 
 **Vendeu sem saldo ou abaixo do mínimo. E agora?** O pedido de venda é criado mesmo assim, com a pendência em Canais de venda → Pendências. Entrando saldo, a reserva se completa sozinha; no abaixo do mínimo, revise o preço do anúncio e use **Marcar como visto**.
 

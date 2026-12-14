@@ -61,6 +61,23 @@ export function channelStatusLabel(status: string): string {
   return CHANNEL_STATUS[status] ?? status
 }
 
+interface ChannelNumbered { externalId: string; channelNumber?: string | null; channelShortName?: string | null; channelName: string }
+
+/** MKT-01e: o número do pedido como o lojista o vê no canal (no carrinho, o número do pacote, sem o tipo da chave). */
+export function orderNumber(order: ChannelNumbered): string {
+  return order.channelNumber || order.externalId
+}
+
+/** MKT-01e CA 23: o selo do pedido ("ML 2000012345678"), quando o canal tem sigla; senão nulo. */
+export function channelBadge(order: ChannelNumbered): string | null {
+  return order.channelShortName ? `${order.channelShortName} ${orderNumber(order)}` : null
+}
+
+/** MKT-01e CA 23: a saída para o pedido no painel do canal, com o nome do canal. */
+export function openInChannel(channelName: string): string {
+  return `Abrir no ${channelName}`
+}
+
 /** Filtros da lista (situação da importação). */
 export const IMPORT_FILTERS: { value: string; label: string }[] = [
   { value: '', label: 'Todas as situações' },

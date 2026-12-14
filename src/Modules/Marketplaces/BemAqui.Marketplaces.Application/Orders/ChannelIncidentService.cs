@@ -436,7 +436,7 @@ public sealed class ChannelIncidentService(
             incident.Id, Source, order.Id, order.AccountId, accountName, order.Channel, connectors.NameOf(order.Channel), order.ExternalId, order.SalesOrderId,
             incident.Kind, ChannelIncidentKinds.Label(incident.Kind), open, incident.AwaitingYou, respond && incident.TaskDoneAt is not null && incident.Status == ChannelIncidentStatus.Open,
             deadline, DeadlineState(deadline, now), null, incident.Amount, incident.ReasonCode, incident.Outcome, incident.OpenedAt, incident.TaskDoneAt,
-            respond ? connectors.OrderPanelUrlOf(order.Channel, order.FetchKey()) : null, null, false, notice, actions);
+            respond ? connectors.OrderPanelUrlOf(order.Channel, order.ExternalId, order.FetchKey()) : null, null, false, notice, actions);
     }
 
     private ChannelIncidentRow TaskRow(ChannelOrderPending pending, ChannelOrder order, string accountName, bool canFiscal, OutgoingInvoiceSummary? invoice,
@@ -506,7 +506,7 @@ public sealed class ChannelIncidentService(
         }
         else
         {
-            panel = connectors.OrderPanelUrlOf(order.Channel, order.FetchKey());
+            panel = connectors.OrderPanelUrlOf(order.Channel, order.ExternalId, order.FetchKey());
             if (open && !pending.AwaitingChannel)
             {
                 actions.Add("cancel_in_channel");

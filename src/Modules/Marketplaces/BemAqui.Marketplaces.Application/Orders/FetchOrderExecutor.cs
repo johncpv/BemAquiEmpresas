@@ -12,7 +12,8 @@ namespace BemAqui.Marketplaces.Application.Orders;
 /// gravado e o recurso fica lembrado como negado. A resposta do canal é entrada não confiável: o saneamento recusa o pedido inteiro com registro (CA 19).
 /// </summary>
 public sealed class FetchOrderExecutor(
-    ChannelOrderImporter importer, ChannelOrderCancellation cancellation, ChannelIncidentRecorder incidents, IMarketplacesDb db, IChannelHealth health, IServiceProvider services)
+    ChannelOrderImporter importer, ChannelOrderCancellation cancellation, ChannelIncidentRecorder incidents, IMarketplacesDb db, IChannelHealth health, IServiceProvider services,
+    TimeProvider clock)
     : ISyncExecutor
 {
     public string Kind => OrderSyncKinds.Fetch;
@@ -24,20 +25,33 @@ public sealed class FetchOrderExecutor(
     /// <summary>Acima do teto de avisos pendentes, a varredura de pedidos confere tudo de uma vez (S-2).</summary>
     public (string Kind, string Key)? Overflow => (OrderSyncKinds.Sweep, OrderSyncKinds.SweepKey);
 
+    /// <summary>MKT-01e CA 14 (revisão M6): faturamento ausente faz a releitura voltar até este número de vezes, com este intervalo.</summary>
+    public const int BillingRetries = 3;
+
+    public static readonly TimeSpan BillingRetryDelay = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// MKT-01e: a releitura de um pedido custa o que o conector declara (pedido, carrinho, envio e faturamento), de 1 em diante. Os membros do carrinho, que só se
+    /// conhecem depois de ler, são cobrados à parte pelo que foi lido (<see cref="SyncExecution.CallsExtra"/>, revisão M4).
+    /// </summary>
+    public int CallCost(IMarketplaceConnector connector) => Math.Max(1, connector?.GetOrderCalls ?? 1);
+
     public async Task<SyncExecution> ExecuteAsync(SyncContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
         if (!ChannelValues.IsExternalId(context.Key))
         {
-            return SyncExecution.Ok;
+            return SyncExecution.NoCall;
         }
 
         var account = await ChannelOrderAccounts.LoadAsync(db, context.Call.Account.AccountId, cancellationToken);
         if (account is null || !account.ImportOrdersEnabled)
         {
-            return SyncExecution.Ok;
+            return SyncExecution.NoCall;
         }
 
+        var extra = 0;
+        SyncExecution Charged(SyncExecution execution) => extra == 0 ? execution : execution with { CallsExtra = extra };
         var result = await context.Connector.GetOrderAsync(context.Call, context.Key, cancellationToken);
         if (result is null || (result.IsSuccess && result.Value is null))
         {
@@ -68,22 +82,30 @@ public sealed class FetchOrderExecutor(
 
         // MKT-00k1: as ocorrências de cada pedido lido (no carrinho, de todos os membros) e o que um membro cancelado valia.
         var incidentData = new List<ChannelIncidentData>(data.Incidents ?? []);
+        var notes = new List<ChannelOrderNote>(data.Notes ?? []);
         if (snapshot!.CartId is { } cartId)
         {
-            // MKT-00j2 CA 14 (A-10): o carrinho inteiro é lido e vira um espelho só, com a chave do carrinho. Membro que falha faz a execução tentar de novo; membro
-            // de outro vendedor ou de outro carrinho fica de fora; membro recusado no saneamento recusa o carrinho (nada pela metade).
+            // MKT-00j2 CA 14 (A-10): o carrinho inteiro é lido e vira um espelho só, com a chave do carrinho. Cada membro é lido pela leitura leve do conector (só o
+            // pedido, MKT-01e revisão M4). Membro que falha faz a execução tentar de novo; membro que não existe, de outro vendedor ou de outro carrinho fica de fora
+            // (revisão M7); membro recusado no saneamento recusa o carrinho (nada pela metade).
             var members = new List<ChannelOrderSnapshot> { snapshot };
             foreach (var memberId in snapshot.CartMembers.Where(m => m != snapshot.ExternalId).Order(StringComparer.Ordinal))
             {
-                var member = await context.Connector.GetOrderAsync(context.Call, memberId, cancellationToken);
+                var member = await context.Connector.GetCartMemberAsync(context.Call, memberId, cancellationToken);
+                extra += Math.Max(1, context.Connector.CartMemberCalls);
                 if (member is null || (member.IsSuccess && member.Value is null))
                 {
-                    return SyncExecution.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
+                    return Charged(SyncExecution.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage)));
                 }
 
                 if (!member.IsSuccess)
                 {
-                    return SyncExecution.Fail(member.Error!);
+                    if (member.Error is ConnectorError.NotFoundError)
+                    {
+                        continue;
+                    }
+
+                    return Charged(SyncExecution.Fail(member.Error!));
                 }
 
                 if (!string.Equals(member.Value!.SellerId, context.Call.Account.SellerId, StringComparison.Ordinal))
@@ -97,13 +119,14 @@ public sealed class FetchOrderExecutor(
                 {
                     await importer.RejectInputAsync(account, cartId, memberRaw, refused, cancellationToken);
                     await health.RecordAsync(account.Id, HealthKinds.OrderRejected, cartId, HealthSeverity.Warning, refused.Message, cancellationToken);
-                    return SyncExecution.Ok;
+                    return Charged(SyncExecution.Ok);
                 }
 
                 if (clean!.CartId == cartId)
                 {
                     members.Add(clean);
                     incidentData.AddRange(member.Value.Incidents ?? []);
+                    notes.AddRange(member.Value.Notes ?? []);
                 }
             }
 
@@ -112,7 +135,7 @@ public sealed class FetchOrderExecutor(
             {
                 await importer.RejectInputAsync(account, cartId, raw, tooBig, cancellationToken);
                 await health.RecordAsync(account.Id, HealthKinds.OrderRejected, cartId, HealthSeverity.Warning, tooBig.Message, cancellationToken);
-                return SyncExecution.Ok;
+                return Charged(SyncExecution.Ok);
             }
 
             snapshot = ChannelOrderCart.Merge(cartId, members);
@@ -122,6 +145,10 @@ public sealed class FetchOrderExecutor(
         var mirrorKey = snapshot.ExternalId;
         var before = await FeesTriggerAsync(account.Id, mirrorKey, cancellationToken);
         await importer.ImportAsync(account, snapshot, cancellationToken);
+        var display = context.Connector.DisplayOrderNumber(mirrorKey);
+        var number = ChannelValues.IsExternalId(display) ? display : mirrorKey;
+        await ReportNotesAsync(account.Id, mirrorKey, number, notes, cancellationToken);
+        await BillingAsync(account.Id, mirrorKey, number, context.Key, notes, cancellationToken);
 
         // MKT-00k1: o cancelamento só vale depois desta reconsulta, com a credencial da conta dona (nunca pelo corpo do aviso, CA 20); as ocorrências entram depois.
         await cancellation.ApplyAsync(account, mirrorKey, cancellationToken);
@@ -135,7 +162,7 @@ public sealed class FetchOrderExecutor(
 
         await health.ResolveAsync(account.Id, HealthKinds.OrderImportFailed, context.Key, cancellationToken);
         await health.ResolveAsync(account.Id, HealthKinds.OrderRejected, context.Key, cancellationToken);
-        return SyncExecution.Ok;
+        return Charged(SyncExecution.Ok);
     }
 
     /// <summary>
@@ -160,6 +187,67 @@ public sealed class FetchOrderExecutor(
         }
 
         await health.RecordAsync(accountId, HealthKinds.OrderImportFailed, key, HealthSeverity.Critical, message, cancellationToken);
+    }
+
+    /// <summary>
+    /// MKT-01e: as observações do conector viram eventos da saúde. Situação desconhecida (CA 3): uma linha por código (forma de id; senão "desconhecido"), o pedido
+    /// já entrou como não pago. Cupom de quem financia desconhecido (revisão M2), pagamento em outra moeda (B2), cancelamento pedido e devolução sem valor (M3): uma
+    /// linha por pedido. Nunca leva dado do comprador.
+    /// </summary>
+    private async Task ReportNotesAsync(Guid accountId, string mirrorKey, string number, IReadOnlyList<ChannelOrderNote> notes, CancellationToken cancellationToken)
+    {
+        var codes = notes.Where(n => n is { Kind: ChannelOrderNoteKinds.UnknownStatus })
+            .Select(n => ChannelValues.IsExternalId(n.Code) ? n.Code! : "desconhecido").Distinct(StringComparer.Ordinal).Take(5);
+        foreach (var code in codes)
+        {
+            await health.RecordAsync(accountId, HealthKinds.OrderUnknownStatus, code, HealthSeverity.Info,
+                "O canal informou uma situação de pedido que o sistema não conhece (código " + code + "): o pedido ficou como não pago até a situação ser conhecida.",
+                cancellationToken);
+        }
+
+        foreach (var kind in notes.Select(n => n?.Kind).Distinct(StringComparer.Ordinal))
+        {
+            var (healthKind, severity, text) = kind switch
+            {
+                ChannelOrderNoteKinds.CouponUnconfirmed => (HealthKinds.OrderCouponUnconfirmed, HealthSeverity.Info,
+                    ": o pedido tem cupom e ainda não se sabe quem paga por ele. O cupom entrou como desconto do pedido; se for do canal, o repasse corrige."),
+                ChannelOrderNoteKinds.PaymentOtherCurrency => (HealthKinds.OrderPaymentCurrency, HealthSeverity.Warning,
+                    ": um pagamento veio em outra moeda e não foi considerado. Confira o pedido no canal."),
+                ChannelOrderNoteKinds.PendingCancel => (HealthKinds.OrderPendingCancel, HealthSeverity.Info,
+                    ": o cancelamento foi pedido no canal e ainda não foi decidido. O pedido segue pago até o canal decidir."),
+                ChannelOrderNoteKinds.RefundWithoutAmount => (HealthKinds.OrderRefundWithoutAmount, HealthSeverity.Warning,
+                    ": o canal informou uma devolução parcial sem o valor devolvido. Confira o pedido no canal."),
+                _ => ((string?)null, HealthSeverity.Info, (string?)null),
+            };
+            if (healthKind is not null)
+            {
+                await health.RecordAsync(accountId, healthKind, mirrorKey, severity, "Pedido " + number + text, cancellationToken);
+            }
+        }
+    }
+
+    /// <summary>
+    /// MKT-01e CA 14 (revisão M6): sem o faturamento do comprador, o pedido já entrou (com a pendência "Comprador sem documento" da base); fica o alerta na saúde e
+    /// a releitura volta depois, até <see cref="BillingRetries"/> vezes (a contagem é a do próprio alerta). Com o faturamento lido, o alerta fecha.
+    /// </summary>
+    private async Task BillingAsync(Guid accountId, string mirrorKey, string number, string fetchKey, IReadOnlyList<ChannelOrderNote> notes, CancellationToken cancellationToken)
+    {
+        if (!notes.Any(n => n is { Kind: ChannelOrderNoteKinds.BuyerBillingMissing }))
+        {
+            await health.ResolveAsync(accountId, HealthKinds.OrderBillingMissing, mirrorKey, cancellationToken);
+            return;
+        }
+
+        await health.RecordAsync(accountId, HealthKinds.OrderBillingMissing, mirrorKey, HealthSeverity.Warning,
+            "Pedido " + number + ": o canal não entregou os dados de faturamento do comprador. O pedido entrou sem eles e o sistema tenta ler de novo.", cancellationToken);
+        var tries = await db.HealthEvents.AsNoTracking()
+            .Where(e => e.AccountId == accountId && e.Kind == HealthKinds.OrderBillingMissing && e.Reference == mirrorKey && e.ResolvedAt == null)
+            .Select(e => e.Occurrences).FirstOrDefaultAsync(cancellationToken);
+        if (tries is > 0 and <= BillingRetries)
+        {
+            await services.GetRequiredService<ISyncQueue>().EnqueueAsync(
+                new SyncEnqueueRequest(accountId, OrderSyncKinds.Fetch, fetchKey, SyncRequestOrigin.System, NotBefore: clock.GetUtcNow() + BillingRetryDelay), cancellationToken);
+        }
     }
 
     /// <summary>O que, no espelho, faz as tarifas serem lidas de novo (MKT-00l): importação, situação no canal, pagamento e envio.</summary>

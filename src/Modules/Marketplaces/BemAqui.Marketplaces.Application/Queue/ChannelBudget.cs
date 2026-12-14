@@ -45,6 +45,24 @@ public sealed class ChannelBudget(IMarketplacesDb db)
     }
 
     /// <summary>
+    /// Cobra chamadas já feitas além do custo declarado (MKT-01e, revisão M4): soma na janela sem conferir o limite (elas aconteceram); a próxima execução da conta
+    /// espera a janela se passou dele.
+    /// </summary>
+    public async Task ChargeAsync(Guid accountId, DateTimeOffset window, int calls, bool isNotice, CancellationToken cancellationToken = default)
+    {
+        if (calls <= 0)
+        {
+            return;
+        }
+
+        var notice = isNotice ? calls : 0;
+        await EnsureAsync(accountId, window, cancellationToken);
+        await db.Database.ExecuteSqlAsync(
+            $"UPDATE marketplaces.channel_throttle SET calls_used = calls_used + {calls}, notice_calls_used = notice_calls_used + {notice} WHERE account_id = {accountId} AND window_start = {window}",
+            cancellationToken);
+    }
+
+    /// <summary>
     /// Devolve chamadas gastas na janela e não feitas (revisão M3 da MKT-00g2): nunca abaixo de zero e só na mesma janela (virou a janela, não há o que devolver).
     /// </summary>
     public async Task RefundAsync(Guid accountId, DateTimeOffset window, int calls, bool isNotice, CancellationToken cancellationToken = default)

@@ -82252,6 +82252,24 @@
                 "$ref": "#/components/schemas/ChannelOrderInvoiceView"
               }
             ]
+          },
+          "channelShortName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "channelNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "shipmentModeName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -82776,6 +82794,18 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "channelShortName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "channelNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
