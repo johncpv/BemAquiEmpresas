@@ -207,6 +207,8 @@ public class MercadoLivreIncidentTests(TenancyFixture tenancy) : IClassFixture<T
         (await _h.WithDbAsync(B, db => db.ChannelOrderIncidents.CountAsync())).Should().Be(0, "a ocorrência da A nunca aparece na B");
     }
 
+    /// <summary>Movimentos de estoque, títulos e notas fora do rascunho (o rascunho da nota da venda nasce da importação, pela fila do outbox, e não conta).</summary>
     private Task<(int Movements, int Receivables, int Invoices)> EffectsAsync(Tenant tenant) => _h.WithDbAsync(tenant, async db => (
-        await db.StockMovements.AsNoTracking().CountAsync(), await db.Receivables.AsNoTracking().CountAsync(), await db.OutgoingInvoices.AsNoTracking().CountAsync()));
+        await db.StockMovements.AsNoTracking().CountAsync(), await db.Receivables.AsNoTracking().CountAsync(),
+        await db.OutgoingInvoices.AsNoTracking().CountAsync(i => i.Status != BemAqui.Fiscal.Domain.OutgoingInvoiceStatus.Draft)));
 }
