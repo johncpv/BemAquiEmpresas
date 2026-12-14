@@ -39,6 +39,15 @@ public interface IMarketplacesDb
     /// <summary>Pendências calculadas da ficha (MKT-06a CA 7): trocadas a cada recálculo.</summary>
     DbSet<ListingDraftIssue> ListingDraftIssues { get; }
 
+    /// <summary>Valores gravados da ficha técnica (MKT-06b): só "Lembrado" e "Digitado"; auditados.</summary>
+    DbSet<ListingDraftSpecValue> ListingDraftAttributes { get; }
+
+    /// <summary>Memória de categoria por conta (MKT-06b CA 6): categoria do ERP → categoria do canal; auditada.</summary>
+    DbSet<CategoryMemory> CategoryMemories { get; }
+
+    /// <summary>Leituras por conta do canal para a ficha (MKT-06b): sugestões, tipos de anúncio e conferência; nunca no cache comum.</summary>
+    DbSet<ListingDraftChannelRead> ListingDraftChannelReads { get; }
+
     /// <summary>Espelho dos pedidos do canal (MKT-00j1): único por (conta, id no canal); auditado; nunca apagado.</summary>
     DbSet<ChannelOrder> ChannelOrders { get; }
 

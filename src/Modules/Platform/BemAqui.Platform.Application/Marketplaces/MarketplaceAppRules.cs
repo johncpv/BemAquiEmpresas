@@ -121,6 +121,15 @@ public interface IMarketplaceCatalogDb
     /// <summary>Usuários de teste criados na conta do dono do aplicativo (MKT-000b1).</summary>
     DbSet<MarketplaceTestUser> MarketplaceTestUsers { get; }
 
+    /// <summary>Cache de categorias dos canais (MKT-06b, R-07): escrito só pelo job de plataforma.</summary>
+    DbSet<ChannelCategory> ChannelCategories { get; }
+
+    /// <summary>Atributos das categorias em cache (MKT-06b).</summary>
+    DbSet<ChannelCategoryFeature> ChannelCategoryAttributes { get; }
+
+    /// <summary>Pedidos de leitura de categoria ao job de plataforma, um por (canal, categoria) (MKT-06b CA 2).</summary>
+    DbSet<ChannelCategoryRequest> ChannelCategoryRequests { get; }
+
     /// <summary>Acesso ao catálogo para as escritas atômicas da cota (<c>ON CONFLICT</c>, <c>FOR UPDATE</c>).</summary>
     DatabaseFacade Database { get; }
 

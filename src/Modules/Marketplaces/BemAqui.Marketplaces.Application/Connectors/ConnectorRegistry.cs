@@ -147,6 +147,15 @@ public sealed class ConnectorResolver(ConnectorRegistry registry, TenantContextH
     /// <summary>MKT-06a: o canal publica anúncio pelo sistema (capability <c>ListingPublish</c>)? Sem ela, não nasce ficha e a tela não oferece "Publicar".</summary>
     public bool SupportsPublish(string channel) => registry.Find(channel)?.Capabilities.HasFlag(ConnectorCapabilities.ListingPublish) == true;
 
+    /// <summary>MKT-06b: as regras de ficha técnica que o conector declara (sem conector: o canal não tem categoria).</summary>
+    public ListingSpecRules SpecRulesOf(string channel) => registry.Find(channel)?.SpecRules ?? ListingSpecRules.None;
+
+    /// <summary>MKT-06b: o canal sugere a categoria pelo título (capability <c>CategoryPredict</c>)?</summary>
+    public bool SupportsCategoryPredict(string channel) => registry.Find(channel)?.Capabilities.HasFlag(ConnectorCapabilities.CategoryPredict) == true;
+
+    /// <summary>MKT-06b: o canal confere a ficha sem publicar (capability <c>ListingValidate</c>)?</summary>
+    public bool SupportsListingValidate(string channel) => registry.Find(channel)?.Capabilities.HasFlag(ConnectorCapabilities.ListingValidate) == true;
+
     /// <summary>MKT-01d: o conector do canal confere a forma do parâmetro; sem conector, nada vale.</summary>
     public bool IsValidSetting(string channel, string key, string value) => registry.Find(channel)?.IsValidSetting(key, value) == true;
 

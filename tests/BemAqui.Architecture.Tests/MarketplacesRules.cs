@@ -42,6 +42,36 @@ internal static partial class MarketplacesRules
     /// <summary>A conferência dos avisos perdidos por aplicativo (MKT-01b2): chama o conector fora da fila de contas, porque não é de conta nenhuma.</summary>
     public const string AppMissedNoticesFile = "BemAqui.Marketplaces.Application/Notices/AppMissedNotices.cs";
 
+    /// <summary>O job de plataforma do cache de categorias (MKT-06b, R-07): chama o conector com o acesso do aplicativo, fora da fila de contas, e é o único escritor do cache.</summary>
+    public const string ChannelCategoryRefreshFile = "BemAqui.Marketplaces.Application/Listings/ChannelCategoryRefresh.cs";
+
+    /// <summary>
+    /// O cache de categorias é da plataforma (MKT-06b CA 1 e 2, R-07): o escritor só é citado pelo job de plataforma, pela implementação e pelo registro; e o job
+    /// não abre banco de empresa (nada de IMarketplacesDb, TenantDbContext ou ITenantScopeFactory).
+    /// </summary>
+    public static IReadOnlyList<string> ChannelCategoryCacheViolations(IEnumerable<(string File, string Source)> files)
+    {
+        string[] writers = [ChannelCategoryRefreshFile, "Platform/BemAqui.Platform.Application/Marketplaces/ChannelCategoryCacheWriter.cs",
+            "Platform/BemAqui.Platform.Infrastructure/Marketplaces/MarketplaceCatalogSetup.cs", "Platform/BemAqui.Platform.Contracts/IChannelCategories.cs"];
+        var problems = new List<string>();
+        foreach (var (file, source) in files)
+        {
+            var path = file.Replace('\\', '/');
+            if (source.Contains("IChannelCategoryCacheWriter", StringComparison.Ordinal) && !writers.Any(w => path.EndsWith(w, StringComparison.Ordinal)))
+            {
+                problems.Add(file + ": só o job de plataforma escreve o cache de categorias");
+            }
+
+            if (path.EndsWith(ChannelCategoryRefreshFile, StringComparison.Ordinal)
+                && new[] { "IMarketplacesDb", "TenantDbContext", "ITenantScopeFactory" }.FirstOrDefault(w => source.Contains(w, StringComparison.Ordinal)) is { } tenant)
+            {
+                problems.Add(file + ": o job de plataforma não abre banco de empresa (" + tenant + ")");
+            }
+        }
+
+        return problems;
+    }
+
     private static readonly string[] SecretReaders = ["ISecretProtector", "IMarketplaceAppCredentials", "SecretKind.MarketplaceToken", "SecretKind.MarketplaceRefreshToken", "SecretKind.MarketplaceAppCredentials"];
 
     /// <summary>Segredo lido fora do serviço de tokens: <c>ISecretProtector</c>, o segredo do aplicativo ou o tipo de segredo do token em outro arquivo do módulo.</summary>
@@ -149,7 +179,7 @@ internal static partial class MarketplacesRules
 
         // AppMissedNoticesFile (MKT-01b2): pelo caminho completo, como o TokenStoreFile; outro arquivo com o mesmo nome não ganha a exceção.
         return path.Contains("/Connectors/", StringComparison.Ordinal) || name is "SyncRunner.cs" or "QueueContracts.cs" or "MarketplacesInfrastructure.cs"
-            || path.EndsWith(AppMissedNoticesFile, StringComparison.Ordinal)
+            || path.EndsWith(AppMissedNoticesFile, StringComparison.Ordinal) || path.EndsWith(ChannelCategoryRefreshFile, StringComparison.Ordinal)
             || name.EndsWith("Executor.cs", StringComparison.Ordinal) || name.Contains("Authorization", StringComparison.Ordinal) || path.Contains("/Authorization/", StringComparison.Ordinal);
     }
 

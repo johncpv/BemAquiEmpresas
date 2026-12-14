@@ -16,6 +16,7 @@ import {
   CONDITIONS, DRAFT_DICAS, DRAFT_ERROR_MESSAGE, DRAFT_ERROR_TITLE, DRAFT_SECTIONS, DRAFTS_TAB, draftStatusTone, issuesBySection, issuesLabel, issueTarget, LISTING_TYPES,
   type DraftSectionKey,
 } from './drafts'
+import { DraftCategorySection, DraftChannelCheck, useDraftSpecs } from './ListingDraftSpecs'
 
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-60'
 const primary = 'inline-flex min-h-11 items-center rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60'
@@ -64,6 +65,11 @@ function DraftForm({ draft }: { draft: ListingDraftDto }) {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [step, setStep] = useState(0)
   const groupTitle = draft.profile?.channelAssignsTitle ?? false
+  // MKT-06b: os tipos de anúncio são os que o canal libera para esta conta (lidos pela fila); sem leitura ainda, as opções fixas.
+  const specs = useDraftSpecs(draft.accountId, draft.id).data
+  const listingTypes = specs?.usesCategories && specs.listingTypes
+    ? [{ value: '', label: 'Escolher depois' }, ...specs.listingTypes.map((t) => ({ value: t.id, label: t.note ? `${t.name} — ${t.note}` : t.name }))]
+    : LISTING_TYPES
   const sections = issuesBySection(draft.issues)
   const set = (key: keyof FormState) => (value: string) => setForm((f) => ({ ...f, [key]: value }))
 
@@ -116,6 +122,7 @@ function DraftForm({ draft }: { draft: ListingDraftDto }) {
   }
 
   const goToIssue = (issue: ListingDraftIssueDto) => {
+    if (issue.action === 'open_channel' && specs?.catalogOnlyUrl) { window.open(specs.catalogOnlyUrl, '_blank', 'noopener,noreferrer'); return }
     const target = issueTarget(issue, draft.product.id, draft.accountId)
     if (target.kind === 'route') { void navigate({ to: target.to, search: target.search as never }); return }
     const index = DRAFT_SECTIONS.findIndex((s) => s.key === issue.section)
@@ -143,7 +150,7 @@ function DraftForm({ draft }: { draft: ListingDraftDto }) {
         )}
       </div>
     ),
-    category: <p className="text-sm text-muted-foreground">A categoria e a ficha técnica do canal chegam em breve. Por enquanto, confira o título e as condições.</p>,
+    category: <DraftCategorySection accountId={draft.accountId} draftId={draft.id} editable={editable} />,
     media: (
       <Field id="description" label="Descrição" error={errors.description}>
         <textarea id="ficha-description" className={`${input} min-h-32`} value={form.description} maxLength={5000} disabled={!editable} onChange={(e) => set('description')(e.target.value)} />
@@ -151,9 +158,10 @@ function DraftForm({ draft }: { draft: ListingDraftDto }) {
     ),
     terms: (
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field id="listingType" label="Tipo de anúncio" error={errors.listingType}>
+        <Field id="listingType" label={<span className="inline-flex items-center">Tipo de anúncio<Dica nome="Tipo de anúncio" texto={DRAFT_DICAS.tipoDeAnuncio} /></span>} error={errors.listingType}>
           <select id="ficha-listingType" className={input} value={form.listingType} disabled={!editable} onChange={(e) => set('listingType')(e.target.value)}>
-            {LISTING_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+            {listingTypes.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+            {form.listingType && !listingTypes.some((t) => t.value === form.listingType) ? <option value={form.listingType}>{form.listingType} (indisponível)</option> : null}
           </select>
         </Field>
         <Field id="condition" label="Condição" error={errors.condition}>
@@ -167,6 +175,7 @@ function DraftForm({ draft }: { draft: ListingDraftDto }) {
         <Field id="manufacturingDays" label="Prazo de fabricação (dias)" error={errors.manufacturingDays}>
           <input id="ficha-manufacturingDays" className={`${input} tabular-nums`} inputMode="numeric" value={form.manufacturingDays} disabled={!editable} onChange={(e) => set('manufacturingDays')(e.target.value.replace(/\D/g, ''))} />
         </Field>
+        <div className="sm:col-span-2"><DraftChannelCheck accountId={draft.accountId} draftId={draft.id} editable={editable} /></div>
       </div>
     ),
     preview: (

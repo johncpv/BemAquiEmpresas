@@ -84,6 +84,8 @@ internal sealed class ListingDraftHarness(TenancyFixture tenancy)
     public WebApplicationFactory<Program> Factory => tenancy.Shared(nameof(ListingDraftHarness), b => b.ConfigureTestServices(s =>
     {
         s.AddSingleton<IMarketplaceConnector>(new DraftTestConnector(Channel));
+        // MKT-06b: o conector de teste com categorias, ficha técnica, tipos de anúncio e conferência (árvore pequena montada por teste).
+        s.AddSingleton<IMarketplaceConnector>(new SpecTestConnector(SpecTestConnector.ChannelCode));
         s.AddSingleton<TimeProvider>(Clock);
         s.AddScoped<IChannelTokens, QueueTokens>();
         s.AddScoped<BemAqui.Pricing.Contracts.IMinimumPrices, TestMinimumPrices>();
@@ -138,7 +140,8 @@ internal sealed class ListingDraftHarness(TenancyFixture tenancy)
     }
 
     /// <summary>Conta conectada, com o local e, por padrão, "Importar pedidos" e "Enviar estoque" ligadas e a tabela dada. Devolve (conta, vendedor).</summary>
-    public async Task<(Guid AccountId, string Seller)> AccountAsync(Tenant tenant, Guid? priceList = null, bool switches = true, PublishProfile? profile = null)
+    public async Task<(Guid AccountId, string Seller)> AccountAsync(
+        Tenant tenant, Guid? priceList = null, bool switches = true, PublishProfile? profile = null, string channel = Channel)
     {
         var location = await ReadyAsync(tenant);
         var seller = "S" + Guid.NewGuid().ToString("N")[..12];
@@ -150,7 +153,7 @@ internal sealed class ListingDraftHarness(TenancyFixture tenancy)
         var now = Clock.GetUtcNow();
         var id = await WithDbAsync(tenant, async db =>
         {
-            var account = ChannelAccount.Connect(Channel, seller, "Loja Ficha", null, now.AddDays(-1)).Value;
+            var account = ChannelAccount.Connect(channel, seller, "Loja Ficha", null, now.AddDays(-1)).Value;
             account.SetStockParameters(location, 1m).IsSuccess.Should().BeTrue();
             if (switches)
             {

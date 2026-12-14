@@ -15,7 +15,7 @@ namespace BemAqui.Marketplaces.Application.Listings;
 /// </summary>
 public sealed class ListingDraftIssueCalculator(
     IMarketplacesDb db, LinkCatalog catalog, PublishedPriceCalculator prices, IPriceResolver resolver, IMinimumPrices minimums, PublishedStockCalculator stock,
-    ISellableProducts sellable, IKits kits, TimeProvider clock)
+    ISellableProducts sellable, IKits kits, ListingSpecReader specs, TimeProvider clock)
 {
     /// <summary>Teto de fichas por recálculo vindo de evento: o resto fica para a conferência de hora em hora.</summary>
     public const int MaxPerRun = 500;
@@ -138,6 +138,18 @@ public sealed class ListingDraftIssueCalculator(
 
     private async Task<Dictionary<Guid, IReadOnlyList<DraftIssue>>> ComputeAsync(ChannelAccount account, ListingDraft[] drafts, CancellationToken cancellationToken)
     {
+        var facts = await FactsAsync(account, drafts, cancellationToken);
+        // MKT-06b: categoria, ficha técnica, tipo de anúncio e condições, quando o conector declara categorias (pelo mesmo mecanismo, CA 7 da 06a).
+        var specIssues = await specs.LoadAsync(account, drafts, cancellationToken);
+        return drafts.ToDictionary(d => d.Id,
+            d => (IReadOnlyList<DraftIssue>)ListingDraftRules.Core(facts[d.Id]).Concat(specIssues.TryGetValue(d.Id, out var s) ? s.Issues : []).ToList());
+    }
+
+    /// <summary>O que as regras do núcleo sabem de cada ficha (preço da tabela da conta, mínimo e estoque publicado), sem gravar nada (MKT-06b: a conferência com o canal usa).</summary>
+    public async Task<Dictionary<Guid, DraftFacts>> FactsAsync(ChannelAccount account, ListingDraft[] drafts, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(drafts);
         var productIds = drafts.Select(d => d.ProductId).Distinct().ToArray();
         var products = await catalog.FindAsync(productIds, cancellationToken);
         var listAvailable = await prices.IsListAvailableAsync(account.PriceListId, cancellationToken);
@@ -151,7 +163,7 @@ public sealed class ListingDraftIssueCalculator(
             .ToDictionaryAsync(o => o.ProductId, o => o.Units, cancellationToken);
         var assignsTitle = account.ReadPublishProfile()?.ChannelAssignsTitle == true;
 
-        var result = new Dictionary<Guid, IReadOnlyList<DraftIssue>>();
+        var result = new Dictionary<Guid, DraftFacts>();
         foreach (var draft in drafts)
         {
             var product = products.GetValueOrDefault(draft.ProductId);
@@ -162,7 +174,7 @@ public sealed class ListingDraftIssueCalculator(
                 draft.Title, draft.GroupName, assignsTitle, product?.IsActive == true, account.PriceListId is not null, listAvailable,
                 resolved.GetValueOrDefault(draft.ProductId)?.Price, product is not null && floor.TryGetValue(product.ItemId, out var min) ? min : null,
                 account.StockLocationId is not null, published, account.ImportOrdersEnabled, account.PublishStockEnabled);
-            result[draft.Id] = ListingDraftRules.Core(facts);
+            result[draft.Id] = facts;
         }
 
         return result;

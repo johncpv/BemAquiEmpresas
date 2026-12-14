@@ -84,6 +84,13 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     /// <summary>Usuários de teste criados na conta do dono do aplicativo (MKT-000b1): id, apelido e tipo; a senha nunca.</summary>
     public DbSet<MarketplaceTestUser> MarketplaceTestUsers => Set<MarketplaceTestUser>();
 
+    /// <summary>Cache de categorias dos canais (MKT-06b, R-07): sem dado de empresa; escrito só pelo job de plataforma.</summary>
+    public DbSet<ChannelCategory> ChannelCategories => Set<ChannelCategory>();
+
+    public DbSet<ChannelCategoryFeature> ChannelCategoryAttributes => Set<ChannelCategoryFeature>();
+
+    public DbSet<ChannelCategoryRequest> ChannelCategoryRequests => Set<ChannelCategoryRequest>();
+
     /// <summary>Índice de vendedores de canal: em qual empresa cada conta de vendedor está ativa, sem dado pessoal (MKT-00b1).</summary>
     public DbSet<MarketplaceSellerIndexEntry> MarketplaceSellerIndex => Set<MarketplaceSellerIndexEntry>();
 
@@ -426,6 +433,48 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.HasIndex(e => new { e.Channel, e.SellerId }).IsUnique().HasFilter("status = 'Active'").HasDatabaseName(MarketplaceSellerIndexEntry.ActiveIndex);
             b.HasIndex(e => new { e.TenantId, e.AccountId });
             b.HasOne<Tenant>().WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // MKT-06b (R-07): cache de categorias e atributos dos canais, sem dado de empresa, e os pedidos de leitura (um por canal e categoria).
+        modelBuilder.Entity<ChannelCategory>(b =>
+        {
+            b.ToTable("channel_categories");
+            b.Property(e => e.Channel).HasMaxLength(ChannelCategory.ChannelMax);
+            b.Property(e => e.CategoryId).HasMaxLength(ChannelCategory.IdMax);
+            b.Property(e => e.Site).HasMaxLength(ChannelCategory.SiteMax);
+            b.Property(e => e.ParentId).HasMaxLength(ChannelCategory.IdMax);
+            b.Property(e => e.Name).HasMaxLength(ChannelCategory.NameMax);
+            b.Property(e => e.Path).HasMaxLength(ChannelCategory.PathMax);
+            b.Property(e => e.State).HasMaxLength(ChannelCategory.StateMax);
+            b.Property(e => e.MigratedTo).HasMaxLength(ChannelCategory.IdMax);
+            b.Property(e => e.Conditions).HasColumnType("text[]");
+            b.HasIndex(e => new { e.Channel, e.CategoryId }).IsUnique().HasDatabaseName(ChannelCategory.KeyIndex);
+            b.HasIndex(e => new { e.Channel, e.ParentId });
+        });
+
+        modelBuilder.Entity<ChannelCategoryFeature>(b =>
+        {
+            b.ToTable("channel_category_attributes");
+            b.Property(e => e.Channel).HasMaxLength(ChannelCategory.ChannelMax);
+            b.Property(e => e.CategoryId).HasMaxLength(ChannelCategory.IdMax);
+            b.Property(e => e.AttributeId).HasMaxLength(ChannelCategory.IdMax);
+            b.Property(e => e.Name).HasMaxLength(ChannelCategory.NameMax);
+            b.Property(e => e.ValueType).HasMaxLength(ChannelCategoryFeature.TypeMax);
+            b.Property(e => e.Units).HasColumnType("text[]");
+            b.Property(e => e.Tags).HasColumnType("text[]");
+            b.Property(e => e.ValueIds).HasColumnType("text[]");
+            b.Property(e => e.ValueNames).HasColumnType("text[]");
+            b.HasIndex(e => new { e.Channel, e.CategoryId, e.AttributeId }).IsUnique().HasDatabaseName(ChannelCategoryFeature.KeyIndex);
+        });
+
+        modelBuilder.Entity<ChannelCategoryRequest>(b =>
+        {
+            b.ToTable("channel_category_requests");
+            b.Property(e => e.Channel).HasMaxLength(ChannelCategory.ChannelMax);
+            b.Property(e => e.CategoryId).HasMaxLength(ChannelCategory.IdMax);
+            b.Property(e => e.LastError).HasMaxLength(ChannelCategoryRequest.ErrorMax);
+            b.HasIndex(e => new { e.Channel, e.CategoryId }).IsUnique().HasDatabaseName(ChannelCategoryRequest.KeyIndex);
+            b.HasIndex(e => new { e.Channel, e.NextAttemptAt });
         });
 
         modelBuilder.Entity<TenantDomain>(b =>
