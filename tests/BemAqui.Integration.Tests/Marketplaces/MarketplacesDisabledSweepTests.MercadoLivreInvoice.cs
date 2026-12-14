@@ -1,3 +1,4 @@
+using BemAqui.Platform.Domain;
 using BemAqui.Marketplaces.Application.Orders;
 using BemAqui.Marketplaces.Application.Queue;
 using BemAqui.Marketplaces.Domain;
