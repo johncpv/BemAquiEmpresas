@@ -70,7 +70,11 @@ internal sealed class OrderTestConnector(string channel) : IMarketplaceConnector
         ? ConnectorCapabilities.Variations | ConnectorCapabilities.InvoiceUpload | ConnectorCapabilities.PayoutReport
         : ConnectorCapabilities.Variations;
 
-    public ConnectorLimits Limits { get; } = new(1000, null, TimeSpan.FromHours(6), TimeSpan.FromSeconds(5), TimeSpan.FromDays(2), 50, "teste: valores montados");
+    public ConnectorLimits Limits { get; } = new(1000, null, TimeSpan.FromHours(6), TimeSpan.FromSeconds(5), TimeSpan.FromDays(2), 50, "teste: valores montados")
+    {
+        InvoiceNotReadyMaxWaits = 1,
+        InvoiceAcceptanceWait = TimeSpan.FromHours(2),
+    };
 
     public IReadOnlyCollection<string> AuthorizationHosts { get; } = [];
 

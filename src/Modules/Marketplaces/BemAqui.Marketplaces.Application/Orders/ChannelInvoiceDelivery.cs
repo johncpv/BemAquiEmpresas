@@ -167,11 +167,30 @@ public sealed class SendInvoiceExecutor(IMarketplacesDb db, IServiceProvider ser
 
     public SyncPriority Priority => SyncPriority.ChannelOrder;
 
-    public IReadOnlyCollection<string> PayloadKeys => [];
+    /// <summary>MKT-01f CA 4: quantas vezes a entrega já esperou o envio ficar pronto no canal (número, conferido como id pela fila).</summary>
+    public const string WaitsKey = "waits";
+
+    public IReadOnlyCollection<string> PayloadKeys => [WaitsKey];
+
+    /// <summary>MKT-01f: a entrega custa o que o conector declara (releitura do pedido e do envio, conferência e o envio do XML); o que não foi usado volta.</summary>
+    public int CallCost(IMarketplaceConnector connector) => Math.Max(1, connector?.SendInvoiceCalls ?? 1);
+
+    public const string NotReadyGaveUp = "O envio ainda não aceita a nota no canal depois de várias esperas: confira o pedido no canal e reenvie a nota.";
 
     public async Task<SyncExecution> ExecuteAsync(SyncContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
+        var cost = CallCost(context.Connector);
+        var meter = new ChannelCallMeter();
+        SyncExecution Charged(SyncExecution execution) => meter.Made > cost
+            ? execution with { CallsExtra = meter.Made - cost }
+            : execution with { CallsUnused = cost - meter.Made };
+        var execution = await RunAsync(context, meter, cancellationToken);
+        return Charged(execution);
+    }
+
+    private async Task<SyncExecution> RunAsync(SyncContext context, ChannelCallMeter meter, CancellationToken cancellationToken)
+    {
         var order = ChannelValues.IsExternalId(context.Key) ? await LoadAsync(context.Call.Account.AccountId, context.Key, cancellationToken) : null;
         if (order is null || order.InvoiceSendStatus != ChannelInvoiceSendStatus.Pending || order.SalesOrderId is not { } salesOrderId
             || (order.InvoiceId is null && !order.HasExternalInvoice))
@@ -197,7 +216,8 @@ public sealed class SendInvoiceExecutor(IMarketplacesDb db, IServiceProvider ser
             return SyncExecution.NoCall;
         }
 
-        var result = await context.Connector.SendInvoiceAsync(context.Call, order.ExternalId, xml.Content, xml.AccessKey, cancellationToken);
+        // MKT-01f: só a chave do espelho da conta dona vai ao conector (nunca um id da requisição ou do aviso); ele relê o pedido e o envio com o acesso da conta.
+        var result = await context.Connector.SendInvoiceAsync(context.Call, order.ExternalId, xml.Content, xml.AccessKey, meter, cancellationToken);
         if (result is not null && result.IsSuccess && result.Value is not null)
         {
             await DeliveredAsync(order, result.Value.Accepted, cancellationToken);
@@ -210,15 +230,71 @@ public sealed class SendInvoiceExecutor(IMarketplacesDb db, IServiceProvider ser
             case ConnectorError.ConflictError { Code: ChannelInvoiceCodes.AlreadySent }:
                 await DeliveredAsync(order, true, cancellationToken);
                 return SyncExecution.Ok;
+            case ConnectorError.ConflictError { Code: ChannelInvoiceCodes.NotRequired }:
+                // MKT-01f CA 5 e 8: o envio já saiu, foi entregue ou cancelado, ou é do centro do canal: nada vai.
+                await SaveReappliedAsync(order, o =>
+                {
+                    if (o.InvoiceSendStatus == ChannelInvoiceSendStatus.Pending)
+                    {
+                        o.MarkInvoiceNotRequired();
+                    }
+                }, cancellationToken);
+                return SyncExecution.Ok;
+            case ConnectorError.ConflictError { Code: ChannelInvoiceCodes.NotReady }:
+                await NotReadyAsync(context, order, cancellationToken);
+                return SyncExecution.Ok;
             case ConnectorError.UnauthorizedError or ConnectorError.AppUnauthorizedError or ConnectorError.RateLimitedError or ConnectorError.TransientError:
+                // Credencial, limite e falha passageira (inclui a resposta ambígua do envio): a fila tenta de novo, e o conector confere no canal antes de reenviar.
                 return SyncExecution.Fail(error);
+            case ConnectorError.RejectedError { Code: ChannelInvoiceCodes.SendInChannel } inChannel:
+                await SaveReappliedAsync(order, o =>
+                {
+                    if (o.InvoiceSendStatus == ChannelInvoiceSendStatus.Pending)
+                    {
+                        o.MarkInvoiceInChannel(inChannel.SafeMessage);
+                        o.OpenPending(ChannelOrderPendingKinds.InvoiceInChannel, o.InvoiceSendError, null, clock.GetUtcNow());
+                    }
+                }, cancellationToken);
+                return SyncExecution.Ok;
             case ConnectorError.RejectedError rejected:
                 await FailAsync(order, rejected.SafeMessage, cancellationToken);
+                await RefusedHealthAsync(context.Call.Account.AccountId, rejected.Code, cancellationToken);
                 return SyncExecution.Ok;
             default:
                 await FailAsync(order, "O canal não aceitou a nota.", cancellationToken);
                 return SyncExecution.Ok;
         }
+    }
+
+    /// <summary>
+    /// MKT-01f CA 4: o envio ainda não aceita a nota. Não é falha: a entrega volta para a fila com a espera do conector, contando as esperas no próprio pedido da
+    /// fila; esgotadas (<see cref="ConnectorLimits.InvoiceNotReadyMaxWaits"/>), a nota fica "Nota não entregue ao canal" com "Reenviar nota". Nunca em laço.
+    /// </summary>
+    private async Task NotReadyAsync(SyncContext context, ChannelOrder order, CancellationToken ct)
+    {
+        var limits = context.Call.Limits;
+        var waits = context.Payload.TryGetValue(WaitsKey, out var text) && int.TryParse(text, System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? parsed : 0;
+        if (waits >= Math.Max(0, limits.InvoiceNotReadyMaxWaits))
+        {
+            await FailAsync(order, NotReadyGaveUp, ct);
+            return;
+        }
+
+        var wait = limits.InvoiceNotReadyWait > TimeSpan.Zero ? limits.InvoiceNotReadyWait : TimeSpan.FromHours(1);
+        await services.GetRequiredService<ISyncQueue>().EnqueueAsync(new SyncEnqueueRequest(context.Call.Account.AccountId, Kind, order.ExternalId, SyncRequestOrigin.System,
+            new Dictionary<string, string> { [WaitsKey] = (waits + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) }, NotBefore: clock.GetUtcNow() + wait), ct);
+    }
+
+    /// <summary>
+    /// MKT-01f CA 6 e 14: a recusa do canal vai à Saúde agrupada pelo código (um evento por causa, <c>occurrences</c> conta os pedidos). Código fora da forma de id
+    /// vira "desconhecido". Nunca o XML nem dado do comprador: só o código e o texto fixo.
+    /// </summary>
+    private async Task RefusedHealthAsync(Guid accountId, string? code, CancellationToken ct)
+    {
+        var reference = ChannelValues.IsExternalId(code) ? code! : "desconhecido";
+        await services.GetRequiredService<IChannelHealth>().RecordAsync(accountId, HealthKinds.OrderInvoiceRefused, reference, HealthSeverity.Warning,
+            "O canal recusou a nota de um pedido (código " + reference + "). Veja o motivo no pedido e reenvie a nota depois de corrigir.", ct);
     }
 
     public async Task OnDeadLetteredAsync(Guid accountId, string key, CancellationToken cancellationToken)

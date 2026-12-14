@@ -181,6 +181,15 @@ public static class HealthKinds
     /// <summary>MKT-00p3, revisão B4: o pedido tem o XML de fora e uma nota do sistema autorizada (crítico: cancelar a do sistema). Referência: o número no canal.</summary>
     public const string OrderDuplicateInvoice = "order_duplicate_invoice";
 
+    /// <summary>
+    /// MKT-01f CA 6 e 14: o canal recusou a nota de um pedido. Referência: o <b>código</b> da recusa (as falhas ficam agrupadas por causa; <c>occurrences</c> conta os
+    /// pedidos). Mensagem fixa com o código; nunca o XML nem dado do comprador.
+    /// </summary>
+    public const string OrderInvoiceRefused = "order_invoice_refused";
+
+    /// <summary>MKT-01f CA 3: a nota foi entregue e o canal ainda não aceitou depois do prazo da configuração. Referência: o número no canal. Nada é reenviado.</summary>
+    public const string OrderInvoiceNotAccepted = "order_invoice_not_accepted";
+
     /// <summary>As tarifas que o canal informou foram recusadas no saneamento (MKT-00l CA 7): o pedido fica com "Tarifas a confirmar". Referência: o número no canal.</summary>
     public const string OrderFeesRejected = "order_fees_rejected";
 

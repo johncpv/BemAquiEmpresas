@@ -22,6 +22,12 @@ public sealed class MercadoLivreOptions
 
     /// <summary>Caminho do preço (<see cref="MercadoLivrePricePaths"/>). Valor desconhecido vale o padrão.</summary>
     public string PricePath { get; set; } = MercadoLivrePricePaths.Item;
+
+    /// <summary>
+    /// MKT-01f: o conector entrega a nota ao canal (capacidade <c>InvoiceUpload</c>). Desligada por padrão: o caminho do recurso fiscal do envio e as respostas
+    /// estão a confirmar na MKT-000b. Desligada, a nota dos pedidos do Mercado Livre fica "não precisa" e a pessoa a envia no canal.
+    /// </summary>
+    public bool InvoiceUploadEnabled { get; set; }
 }
 
 /// <summary>

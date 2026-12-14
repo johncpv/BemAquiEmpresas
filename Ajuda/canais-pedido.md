@@ -49,6 +49,27 @@ Mostra os pedidos que chegaram do canal de venda e o que aconteceu com cada um a
 - Autorizada a nota de produção, ela vai **sozinha** ao canal. Enquanto o canal não confirma, o pedido fica em **Aguardando o canal aceitar a nota**. Se o canal recusar, o pedido ganha a pendência **Nota não entregue ao canal** e, na aba Canal do pedido de venda, **Reenviar nota**. Nota de homologação nunca é enviada. Canal que ainda não recebe a nota por aqui fica como **Não precisa enviar**.
 - **Nota emitida fora do sistema**: na aba Canal do pedido de venda, **Enviar o XML da nota** confere o XML (assinatura, CNPJ da empresa, chave, produção e autorização) e o compara com o pedido; aceito, ele segue ao canal como a nota emitida aqui. O pedido com **Nota bloqueada** pelo produto genérico tem, na pendência, a ação **Enviar o XML da nota**. Se o sistema também autorizar uma nota para ele, abre **Nota do sistema a cancelar** (e o alerta na Saúde da integração): cancele a do sistema no Fiscal e marque como visto. Pedido cancelado no canal, ou com o pedido de venda cancelado, não leva a nota ao canal.
 - Nota cancelada depois de enviada abre o alerta **A nota foi cancelada: confira o pedido no canal**. O sistema não retira nada do canal sozinho; confira lá e use **Já fiz**.
+- Depois de **Nota aceita pelo canal**, o próximo passo é **Imprimir etiqueta**.
+
+## Quando a nota não chega ao canal
+No Mercado Livre, a nota vai para o **envio** do pedido, e só quando o envio está esperando a nota. Exemplo: pedido pago às 10h, nota autorizada às 10h05; às 10h06 o sistema relê o pedido e o envio, vê que o envio espera a nota, envia o XML e o pedido passa a **Nota aceita pelo canal**.
+
+```
+Nota autorizada ──► relê o pedido e o envio ──► envio espera a nota? ──sim──► envia o XML ──► aceita
+                                                  │
+                                                  ├─ em preparação ──► espera 1 hora e tenta de novo (até 48 vezes)
+                                                  ├─ já saiu, entregue, cancelado ou Full ──► Não precisa enviar
+                                                  └─ já tem nota ──► confere: é a mesma? aceita : "o envio já tem outra nota"
+```
+
+- **O envio ainda não aceita nota** (pagamento ou envio em preparação no canal): não é falha. O sistema espera e tenta de novo sozinho; depois de 48 horas, o pedido fica com **Nota não entregue ao canal** e **Reenviar nota**.
+- **Recusada pelo canal**: o motivo aparece no pedido, em texto fixo (arquivo inválido, emitente diferente do vendedor da conta, valor ou destinatário diferente do pedido). Corrija e use **Reenviar nota**. O motivo que o sistema não conhece aparece como "O canal recusou a nota", e o código vai para a Saúde da integração, agrupado por causa.
+- **Acesso vencido**: a conta pede **Reautorizar**; a nota segue na fila e vai depois.
+- **Pedido com mais de um envio**: a nota não vai pelo sistema. Use **Enviar a nota no Mercado Livre (abre em outra aba)** na pendência e, depois de enviar lá, **Já fiz**: o pedido conta como aceito e segue para a etiqueta.
+- **Pedido do Full**: o canal despacha e emite; o sistema não envia nota.
+- **Aguardando o canal aceitar a nota por mais de 2 horas**: abre o alerta **O canal ainda não aceitou a nota** e o sistema relê o pedido. Ele **nunca reenvia sozinho**: confira no canal e, se for o caso, use **Reenviar nota**.
+- Se a conexão cair no meio do envio, a próxima tentativa **confere no canal** antes de mandar de novo: a nota não vai em dobro.
+- **Limite de homologação:** "nota aceita pelo canal" foi provada com respostas montadas; de ponta a ponta, só com a primeira nota real acompanhada na implantação. Nota de homologação nunca é enviada ao canal, nem para conta de teste. Enquanto o envio da nota ao Mercado Livre não for ligado (a confirmar com o cadastro do aplicativo), a nota fica **Não precisa enviar** e você a envia no próprio canal.
 
 ## Perguntas frequentes
 **O pedido foi cancelado no canal. O que o sistema fez?** Veja a aba **Ocorrências** do pedido de venda: ela mostra o que o sistema fez sozinho (por exemplo, "Cancelado pelo comprador no canal. Reserva liberada.") e o que ainda é com você.

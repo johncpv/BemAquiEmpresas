@@ -374,4 +374,114 @@ public class ChannelInvoiceTests(TenancyFixture tenancy) : IClassFixture<Tenancy
         cancelled.InvoiceSendStatus.Should().Be(ChannelInvoiceSendStatus.Cancelled);
         cancelled.OpenPendingKinds().Should().Contain(ChannelOrderPendingKinds.InvoiceCancelled);
     }
+
+    // ---- MKT-01f: os desfechos do conector na base (envio não pronto, não precisa, mais de um envio com "Já fiz", recusa agrupada por código na Saúde).
+
+    [Fact]
+    public async Task Mkt01f_envio_nao_pronto_espera_sem_laco_nao_precisa_e_mais_de_um_envio_vai_para_o_canal()
+    {
+        var (account, script, id, mirror) = await ImportedAsync(A);
+        var (_, _, owner) = await _h.ReadyAsync(A);
+        var (invoiceId, key) = AuthorizedXml(mirror);
+        script.InvoiceResponse = _ => ConnectorResult<ChannelInvoiceReceipt>.Fail(ConnectorError.Conflict(ChannelInvoiceCodes.NotReady));
+        await ConsumeAsync(A, Summary(invoiceId, key), c => c.HandleAsync(Invoiced(mirror), CancellationToken.None));
+        await _h.RunAsync(A, account);
+        (await _h.MirrorAsync(A, account, id))!.InvoiceSendStatus.Should().Be(ChannelInvoiceSendStatus.Pending, "esperar o envio ficar pronto não é falha");
+        var waiting = (await _h.RequestsAsync(A, account)).Single(r => r.Kind == OrderSyncKinds.Invoice && r.Status == SyncRequestStatus.Pending);
+        (waiting.Payload, waiting.NotBefore > DateTimeOffset.UtcNow.AddMinutes(30)).Should().Be(("{\"waits\":\"1\"}", true));
+        (await _h.WithDbAsync(A, db => db.HealthEvents.AsNoTracking().CountAsync(e => e.AccountId == account && e.Kind == HealthKinds.CallFailed))).Should().Be(0);
+
+        // Esgotado o teto de esperas da configuração, a nota fica "não entregue" com "Reenviar nota": nunca em laço.
+        await _h.WithDbAsync(A, db => db.SyncRequests.Where(r => r.Id == waiting.Id).ExecuteUpdateAsync(u => u.SetProperty(r => r.NotBefore, DateTimeOffset.UtcNow.AddMinutes(-1))));
+        await _h.RunAsync(A, account);
+        var gaveUp = (await _h.MirrorAsync(A, account, id))!;
+        (gaveUp.InvoiceSendStatus, gaveUp.InvoiceSendError).Should().Be((ChannelInvoiceSendStatus.Failed, SendInvoiceExecutor.NotReadyGaveUp));
+        (await _h.RequestsAsync(A, account)).Should().NotContain(r => r.Kind == OrderSyncKinds.Invoice && r.Status == SyncRequestStatus.Pending);
+        script.InvoicesSent.Should().BeEmpty();
+
+        // Não é mais necessária (despachado, entregue, cancelado, Full): "não precisa".
+        var (account2, script2, id2, mirror2) = await ImportedAsync(A);
+        var second = AuthorizedXml(mirror2);
+        script2.InvoiceResponse = _ => ConnectorResult<ChannelInvoiceReceipt>.Fail(ConnectorError.Conflict(ChannelInvoiceCodes.NotRequired));
+        await ConsumeAsync(A, Summary(second.InvoiceId, second.Key), c => c.HandleAsync(Invoiced(mirror2), CancellationToken.None));
+        await _h.RunAsync(A, account2);
+        (await _h.MirrorAsync(A, account2, id2))!.InvoiceSendStatus.Should().Be(ChannelInvoiceSendStatus.NotRequired);
+
+        // Mais de um envio: a nota fica "no canal" com a pendência de saída no canal; "Já fiz" conta como aceita.
+        var (account3, script3, id3, mirror3) = await ImportedAsync(A);
+        var third = AuthorizedXml(mirror3);
+        const string InChannel = "Pedido com mais de um envio: envie a nota no canal (abre em outra aba).";
+        script3.InvoiceResponse = _ => ConnectorResult<ChannelInvoiceReceipt>.Fail(ConnectorError.Rejected(ChannelInvoiceCodes.SendInChannel, InChannel));
+        await ConsumeAsync(A, Summary(third.InvoiceId, third.Key), c => c.HandleAsync(Invoiced(mirror3), CancellationToken.None));
+        await _h.RunAsync(A, account3);
+        var inChannel = (await _h.MirrorAsync(A, account3, id3))!;
+        (inChannel.InvoiceSendStatus, inChannel.InvoiceSendError).Should().Be((ChannelInvoiceSendStatus.InChannel, InChannel));
+        var pending = inChannel.Pendings.Single(p => p.Kind == ChannelOrderPendingKinds.InvoiceInChannel && p.ResolvedAt == null);
+        (await owner.PostAsync($"/api/v1/marketplaces/pendings/{pending.Id}/done", null)).StatusCode.Should().Be(HttpStatusCode.OK);
+        var done = (await _h.MirrorAsync(A, account3, id3))!;
+        (done.InvoiceSendStatus, done.InvoiceAcceptedAt is not null).Should().Be((ChannelInvoiceSendStatus.Accepted, true));
+
+        // Recusa com código fora da tabela: a mensagem segura no pedido e a Saúde agrupada pelo código.
+        var (account4, script4, id4, mirror4) = await ImportedAsync(A);
+        var fourth = AuthorizedXml(mirror4);
+        script4.InvoiceResponse = _ => ConnectorResult<ChannelInvoiceReceipt>.Fail(ConnectorError.Rejected("ml_codigo_novo", "O canal recusou a nota."));
+        await ConsumeAsync(A, Summary(fourth.InvoiceId, fourth.Key), c => c.HandleAsync(Invoiced(mirror4), CancellationToken.None));
+        await _h.RunAsync(A, account4);
+        (await _h.MirrorAsync(A, account4, id4))!.InvoiceSendError.Should().Be("O canal recusou a nota.");
+        (await _h.WithDbAsync(A, db => db.HealthEvents.AsNoTracking().AnyAsync(e => e.AccountId == account4 && e.Kind == HealthKinds.OrderInvoiceRefused
+            && e.Reference == "ml_codigo_novo" && !e.Message.Contains(Canary)))).Should().BeTrue();
+
+        // CA 11: "Reenviar nota" de pedido inexistente (ou de outra empresa) responde 404.
+        (await owner.PostAsync($"/api/v1/marketplaces/orders/{Guid.NewGuid()}/invoice/resend", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    // ---- MKT-01f CA 3: a releitura do envio aceita ou recusa a nota entregue; sem resposta no prazo, o alerta abre uma vez e nada é reenviado.
+
+    [Fact]
+    public async Task Mkt01f_releitura_aceita_ou_recusa_a_nota_entregue_e_o_alerta_de_prazo_nao_reenvia()
+    {
+        var (account, script, id, mirror) = await ImportedAsync(A);
+        var (invoiceId, key) = AuthorizedXml(mirror);
+        script.InvoiceResponse = _ => ConnectorResult<ChannelInvoiceReceipt>.Ok(new ChannelInvoiceReceipt(false));
+        await ConsumeAsync(A, Summary(invoiceId, key), c => c.HandleAsync(Invoiced(mirror), CancellationToken.None));
+        await _h.RunAsync(A, account);
+        (await _h.MirrorAsync(A, account, id))!.InvoiceSendStatus.Should().Be(ChannelInvoiceSendStatus.Sent);
+
+        // Sem resposta depois do prazo: o alerta abre uma vez (a segunda volta não grava nada) e o pedido é relido.
+        await _h.WithDbAsync(A, db => db.ChannelOrders.Where(o => o.Id == mirror.Id).ExecuteUpdateAsync(u => u.SetProperty(o => o.InvoiceSentAt, DateTimeOffset.UtcNow.AddHours(-3))));
+        for (var round = 0; round < 2; round++)
+        {
+            await using var scope = await _h.ScopeAsync(A);
+            var sp = scope.ServiceProvider;
+            await ChannelInvoiceAcceptanceSweep.RunAsync(sp.GetRequiredService<BemAqui.Marketplaces.Application.IMarketplacesDb>(), sp.GetRequiredService<BemAqui.Marketplaces.Application.Queue.ISyncQueue>(),
+                sp.GetRequiredService<BemAqui.Marketplaces.Application.Queue.IChannelHealth>(), account, "Canal de teste", TimeSpan.FromHours(2), DateTimeOffset.UtcNow, CancellationToken.None);
+        }
+
+        var alert = await _h.WithDbAsync(A, db => db.HealthEvents.AsNoTracking().SingleAsync(e => e.AccountId == account && e.Kind == HealthKinds.OrderInvoiceNotAccepted && e.Reference == id));
+        (alert.Occurrences, alert.ResolvedAt).Should().Be((1, (DateTimeOffset?)null));
+        (await _h.RequestsAsync(A, account)).Should().Contain(r => r.Kind == OrderSyncKinds.Fetch && r.Status == SyncRequestStatus.Pending);
+
+        // A releitura diz "recusada": falhou com "Reenviar nota", o alerta fecha, nada foi reenviado.
+        script.Orders[id] = script.Orders[id] with { InvoiceState = ChannelInvoiceState.Refused };
+        await _h.RunAsync(A, account);
+        var refused = (await _h.MirrorAsync(A, account, id))!;
+        (refused.InvoiceSendStatus, refused.InvoiceSendError).Should().Be((ChannelInvoiceSendStatus.Failed, ChannelOrder.RefusedAfterSend));
+        refused.OpenPendingKinds().Should().Contain(ChannelOrderPendingKinds.InvoiceNotSent);
+        (await _h.WithDbAsync(A, db => db.HealthEvents.AsNoTracking().SingleAsync(e => e.Id == alert.Id))).ResolvedAt.Should().NotBeNull();
+        (await _h.RequestsAsync(A, account)).Should().ContainSingle(r => r.Kind == OrderSyncKinds.Invoice, "a recusa na releitura nunca reenvia sozinha");
+
+        // Outra nota entregue e aguardando: a releitura "aceita" leva a aceita; "aguardando" não grava nada.
+        var (account2, script2, id2, mirror2) = await ImportedAsync(A);
+        var second = AuthorizedXml(mirror2);
+        script2.InvoiceResponse = _ => ConnectorResult<ChannelInvoiceReceipt>.Ok(new ChannelInvoiceReceipt(false));
+        await ConsumeAsync(A, Summary(second.InvoiceId, second.Key), c => c.HandleAsync(Invoiced(mirror2), CancellationToken.None));
+        await _h.RunAsync(A, account2);
+        script2.Orders[id2] = script2.Orders[id2] with { InvoiceState = ChannelInvoiceState.Awaiting };
+        await _h.FetchAsync(A, account2, id2);
+        (await _h.MirrorAsync(A, account2, id2))!.InvoiceSendStatus.Should().Be(ChannelInvoiceSendStatus.Sent);
+        script2.Orders[id2] = script2.Orders[id2] with { InvoiceState = ChannelInvoiceState.Accepted };
+        await _h.FetchAsync(A, account2, id2);
+        var accepted = (await _h.MirrorAsync(A, account2, id2))!;
+        (accepted.InvoiceSendStatus, accepted.InvoiceAcceptedAt is not null).Should().Be((ChannelInvoiceSendStatus.Accepted, true));
+    }
 }
