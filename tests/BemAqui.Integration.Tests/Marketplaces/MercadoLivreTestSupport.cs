@@ -233,6 +233,85 @@ internal sealed class FakeMercadoLivre
     /// <summary>Resposta forçada por caminho (o status e o corpo cru), para erros e corpos malformados.</summary>
     public ConcurrentDictionary<string, (HttpStatusCode Status, string Body)> Forced { get; } = new(StringComparer.Ordinal);
 
+    // ---- MKT-01i: reclamações e devoluções montadas (ids e dados fictícios)
+
+    /// <summary>Reclamações por pedido (<c>/post-purchase/v1/claims/search?resource_id=…</c>); sem a chave, a lista vazia.</summary>
+    public ConcurrentDictionary<string, List<JsonObject>> Claims { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Devolução por reclamação (<c>/post-purchase/v2/claims/{id}/returns</c>); sem a chave, 404.</summary>
+    public ConcurrentDictionary<string, JsonObject> Returns { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Canário do texto do comprador, da conversa e do anexo (CA 8): está nas reclamações montadas e nunca pode sair do conector.</summary>
+    public const string ClaimTextCanary = "TEXTO-DO-COMPRADOR-CANARIO";
+
+    /// <summary>
+    /// Uma reclamação montada (pós-venda), com o texto do comprador, a mensagem e o anexo canários que o conector descarta. <paramref name="due"/> é o prazo da
+    /// ação obrigatória do vendedor.
+    /// </summary>
+    public static JsonObject ClaimJson(long id, long order, string seller, string type = "mediations", string status = "opened", string stage = "claim",
+        string reason = "PDD9939", DateTimeOffset? created = null, DateTimeOffset? due = null, string? resolution = null, bool withReturn = false)
+    {
+        var at = created ?? DateTimeOffset.UtcNow.AddHours(-2);
+        string Iso(DateTimeOffset d) => d.ToString("yyyy-MM-dd'T'HH:mm:ss.fffzzz", System.Globalization.CultureInfo.InvariantCulture);
+        return new JsonObject
+        {
+            ["id"] = id,
+            ["resource_id"] = order,
+            ["resource"] = "order",
+            ["type"] = type,
+            ["stage"] = stage,
+            ["status"] = status,
+            ["reason_id"] = reason,
+            ["date_created"] = Iso(at),
+            ["last_updated"] = Iso(at.AddHours(1)),
+            ["description"] = "<script>alert(1)</script>" + ClaimTextCanary,
+            ["messages"] = new JsonArray(new JsonObject { ["text"] = ClaimTextCanary, ["attachments"] = new JsonArray(new JsonObject { ["filename"] = ClaimTextCanary + ".jpg" }) }),
+            ["related_entities"] = withReturn ? new JsonArray("return") : new JsonArray(),
+            ["resolution"] = resolution is null ? null : new JsonObject { ["reason"] = resolution, ["date_created"] = Iso(at.AddDays(1)) },
+            ["players"] = new JsonArray(
+                new JsonObject { ["role"] = "complainant", ["type"] = "buyer", ["user_id"] = 900000001, ["available_actions"] = new JsonArray() },
+                new JsonObject
+                {
+                    ["role"] = "respondent", ["type"] = "seller", ["user_id"] = long.Parse(seller, System.Globalization.CultureInfo.InvariantCulture),
+                    ["available_actions"] = due is null ? new JsonArray() : new JsonArray(
+                        new JsonObject { ["action"] = "send_message_to_complainant", ["mandatory"] = true, ["due_date"] = Iso(due.Value) },
+                        new JsonObject { ["action"] = "refund", ["mandatory"] = false, ["due_date"] = Iso(due.Value.AddDays(5)) }),
+                }),
+        };
+    }
+
+    /// <summary>Uma devolução montada: andamento e destino (<c>seller_address</c> ou <c>warehouse</c>, o depósito do canal).</summary>
+    public static JsonObject ReturnJson(string status, string destination = "seller_address") => new()
+    {
+        ["id"] = NewOrderId(),
+        ["status"] = status,
+        ["shipments"] = new JsonArray(new JsonObject { ["status"] = status, ["destination"] = new JsonObject { ["name"] = destination } }),
+    };
+
+    private HttpResponseMessage PostSale(string path, Uri uri)
+    {
+        if (Forced.TryGetValue(path, out var forced))
+        {
+            return Json(forced.Status, forced.Body);
+        }
+
+        if (path == "/post-purchase/v1/claims/search")
+        {
+            var order = Form(uri.Query.TrimStart('?')).GetValueOrDefault("resource_id") ?? string.Empty;
+            var list = Claims.GetValueOrDefault(order) ?? [];
+            return Json(HttpStatusCode.OK, new JsonObject
+            {
+                ["paging"] = new JsonObject { ["total"] = list.Count, ["offset"] = 0, ["limit"] = 30 },
+                ["data"] = new JsonArray(list.Select(c => (JsonNode)c.DeepClone()).ToArray()),
+            }.ToJsonString());
+        }
+
+        var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return parts is ["post-purchase", "v2", "claims", var id, "returns"] && Returns.TryGetValue(id, out var found)
+            ? Json(HttpStatusCode.OK, found.ToJsonString())
+            : Json(HttpStatusCode.NotFound, """{"message":"not found","error":"not_found","status":404,"cause":[]}""");
+    }
+
     /// <summary>Deslocamentos da busca de pedidos que falham uma vez (500).</summary>
     public ConcurrentDictionary<int, bool> SearchFailOnce { get; } = new();
 
@@ -407,6 +486,11 @@ internal sealed class FakeMercadoLivre
             || path.StartsWith("/shipments/", StringComparison.Ordinal)))
         {
             return OrderResource(path, request.RequestUri!);
+        }
+
+        if (request.Method == HttpMethod.Get && path.StartsWith("/post-purchase/", StringComparison.Ordinal))
+        {
+            return PostSale(path, request.RequestUri!);
         }
 
         if (request.Method == HttpMethod.Get && path.StartsWith("/users/", StringComparison.Ordinal) && path.EndsWith("/items/search", StringComparison.Ordinal))

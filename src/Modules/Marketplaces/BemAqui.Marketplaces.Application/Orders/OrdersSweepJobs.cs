@@ -49,6 +49,10 @@ public sealed class OrdersSweepJob(ITenantDirectory directory, ITenantScopeFacto
             {
                 await queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, OrderSyncKinds.Fees, externalId, SyncRequestOrigin.System), cancellationToken);
             }
+
+            // MKT-01i CA 7: as ocorrências (reclamação, devolução, mediação) dos pedidos pagos na janela do canal, em voltas com intervalo; canal sem ocorrências, nada.
+            await ChannelIncidentSweep.EnqueueAsync(db, queue, account.Id, resolver.IncidentWindowOf(account.Channel), resolver.IncidentSweepIntervalOf(account.Channel),
+                services.GetRequiredService<TimeProvider>().GetUtcNow(), cancellationToken);
         }
 
         // MKT-00j2 CA 10 e 11: o prazo do "Aguardando vínculo" e a reserva do "Vendido sem saldo" (o aviso de disponível pode não ter saído).
