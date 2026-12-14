@@ -14,10 +14,19 @@ namespace BemAqui.Marketplaces.Application.Listings;
 /// (<c>Transient</c>, conflito, resposta fora da forma) vira procura; erro antes do envio segue a fila de sempre; recusa vira "Reprovado pelo canal".
 /// O custo declarado é o de verdade: procura (só em "Tentar de novo") + validação + criação; o que não foi usado volta ao orçamento.
 /// </summary>
-public sealed class ListingPublishExecutor(
-    IMarketplacesDb db, ListingPublishPlanner planner, ListingPublishAdopter adopter, ListingPublishNotices notices, ListingPictureUploads pictures, ISyncQueue queue,
-    IServiceProvider services, TimeProvider clock) : ISyncExecutor
+public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider services, TimeProvider clock) : ISyncExecutor
 {
+    // Resolvidos na hora do uso: o catálogo da fila monta os executores, e a fila não pode depender dela mesma (sem ciclo via fábrica).
+    private ListingPublishPlanner Planner => services.GetRequiredService<ListingPublishPlanner>();
+
+    private ListingPublishAdopter Adopter => services.GetRequiredService<ListingPublishAdopter>();
+
+    private ListingPublishNotices Notices => services.GetRequiredService<ListingPublishNotices>();
+
+    private ListingPictureUploads Pictures => services.GetRequiredService<ListingPictureUploads>();
+
+    private ISyncQueue Queue => services.GetRequiredService<ISyncQueue>();
+
     public string Kind => ListingPublishSyncKinds.Publish;
 
     public SyncPriority Priority => SyncPriority.Sweep;
@@ -52,12 +61,12 @@ public sealed class ListingPublishExecutor(
         // R-05: uma execução anterior mandou criar e não gravou a resposta (queda, tempo esgotado do executor). Nunca cria de novo: procura.
         if (draft.CreateSentAt is not null)
         {
-            await ListingPublishFlow.ToCheckingAsync(db, queue, notices, account, draft, clock.GetUtcNow(), cancellationToken);
+            await ListingPublishFlow.ToCheckingAsync(db, Queue, Notices, account, draft, clock.GetUtcNow(), cancellationToken);
             return SyncExecution.NoCall;
         }
 
         // (a) Relê tudo antes de qualquer chamada.
-        var plan = await planner.PlanAsync(account, draft, cancellationToken);
+        var plan = await Planner.PlanAsync(account, draft, cancellationToken);
         var now = clock.GetUtcNow();
         if (!plan.Publishable)
         {
@@ -79,12 +88,12 @@ public sealed class ListingPublishExecutor(
             {
                 draft.MarkFailed("As fotos não chegaram ao canal a tempo. Use Tentar de novo.", now);
                 await db.SaveChangesAsync(cancellationToken);
-                await notices.NotifyAsync(draft, "Anúncio não publicado: as fotos não chegaram ao canal", "pictures", cancellationToken);
+                await Notices.NotifyAsync(draft, "Anúncio não publicado: as fotos não chegaram ao canal", "pictures", cancellationToken);
                 return SyncExecution.NoCall;
             }
 
-            await pictures.QueueAsync(account, draft, cancellationToken);
-            await queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, Kind, draft.Id.ToString(), SyncRequestOrigin.System, NotBefore: now + TimeSpan.FromMinutes(1)),
+            await Pictures.QueueAsync(account, draft, cancellationToken);
+            await Queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, Kind, draft.Id.ToString(), SyncRequestOrigin.System, NotBefore: now + TimeSpan.FromMinutes(1)),
                 cancellationToken);
             return SyncExecution.NoCall;
         }
@@ -103,7 +112,7 @@ public sealed class ListingPublishExecutor(
 
             if (search.Matches.Count > 0)
             {
-                await ListingPublishFlow.ResolveMatchesAsync(db, queue, notices, adopter, connector, account, draft, search.Matches, plan.Price.Value, plan.Minimum,
+                await ListingPublishFlow.ResolveMatchesAsync(db, Queue, Notices, Adopter, connector, account, draft, search.Matches, plan.Price.Value, plan.Minimum,
                     plan.Quantity, plan.ContentFingerprint, clock.GetUtcNow(), cancellationToken);
                 return SyncExecution.Unused(cost - made);
             }
@@ -145,7 +154,7 @@ public sealed class ListingPublishExecutor(
         var error = created?.Error;
         if (created is not null && error is null && created.Value is { } listing && ChannelValues.IsExternalId(listing.ExternalId)
             && string.Equals(listing.SellerId, account.SellerId, StringComparison.Ordinal)
-            && await adopter.AdoptAsync(account, draft, listing, connector.ChannelHosts ?? [], plan.Price.Value, plan.Minimum, plan.Quantity, plan.ContentFingerprint,
+            && await Adopter.AdoptAsync(account, draft, listing, connector.ChannelHosts ?? [], plan.Price.Value, plan.Minimum, plan.Quantity, plan.ContentFingerprint,
                 cancellationToken))
         {
             return SyncExecution.Unused(cost - made);
@@ -161,12 +170,12 @@ public sealed class ListingPublishExecutor(
 
         if (error is ConnectorError.RejectedError rejected)
         {
-            await ListingPublishFlow.RejectAsync(db, notices, draft, rejected.SafeMessage, null, null, now, cancellationToken);
+            await ListingPublishFlow.RejectAsync(db, Notices, draft, rejected.SafeMessage, null, null, now, cancellationToken);
             return SyncExecution.Unused(cost - made);
         }
 
         // Sem resposta certa (tempo esgotado, conexão caída, erro depois do envio, resposta fora da forma): procura antes de qualquer nova tentativa.
-        await ListingPublishFlow.ToCheckingAsync(db, queue, notices, account, draft, now, cancellationToken);
+        await ListingPublishFlow.ToCheckingAsync(db, Queue, Notices, account, draft, now, cancellationToken);
         return SyncExecution.Unused(cost - made);
     }
 
@@ -176,7 +185,7 @@ public sealed class ListingPublishExecutor(
         await db.SaveChangesAsync(cancellationToken);
         // Resolvido na hora do uso, sem ciclo de serviços (o recálculo pode enfileirar pedidos).
         await services.GetRequiredService<ListingDraftIssueCalculator>().RecalculateAsync([draft], cancellationToken);
-        await notices.NotifyAsync(draft, "A publicação parou: confira a ficha", "stopped:" + draft.UpdatedAt.UtcTicks.ToString(CultureInfo.InvariantCulture), cancellationToken);
+        await Notices.NotifyAsync(draft, "A publicação parou: confira a ficha", "stopped:" + draft.UpdatedAt.UtcTicks.ToString(CultureInfo.InvariantCulture), cancellationToken);
     }
 }
 
@@ -185,9 +194,14 @@ public sealed class ListingPublishExecutor(
 /// anúncio. Achou um, segue a publicação com ele; mais de um, fica "Conferindo no canal" com "Pode haver anúncio em dobro: confira no canal"; nenhum, a próxima
 /// rodada (1, 5, 15, 60 minutos); na quarta sem achar, "Não publicado: erro". <b>Nunca cria</b>. Uma chamada (a procura).
 /// </summary>
-public sealed class ListingCheckExecutor(IMarketplacesDb db, ListingPublishAdopter adopter, ListingPublishNotices notices, ISyncQueue queue, TimeProvider clock)
-    : ISyncExecutor
+public sealed class ListingCheckExecutor(IMarketplacesDb db, IServiceProvider services, TimeProvider clock) : ISyncExecutor
 {
+    private ListingPublishAdopter Adopter => services.GetRequiredService<ListingPublishAdopter>();
+
+    private ListingPublishNotices Notices => services.GetRequiredService<ListingPublishNotices>();
+
+    private ISyncQueue Queue => services.GetRequiredService<ISyncQueue>();
+
     public string Kind => ListingPublishSyncKinds.Check;
 
     public SyncPriority Priority => SyncPriority.Sweep;
@@ -230,7 +244,7 @@ public sealed class ListingCheckExecutor(IMarketplacesDb db, ListingPublishAdopt
         {
             var price = draft.PreviewPrice ?? 0m;
             var quantity = draft.PreviewQuantity ?? 0;
-            await ListingPublishFlow.ResolveMatchesAsync(db, queue, notices, adopter, context.Connector, account, draft, search.Matches, price, null, quantity,
+            await ListingPublishFlow.ResolveMatchesAsync(db, Queue, Notices, Adopter, context.Connector, account, draft, search.Matches, price, null, quantity,
                 draft.PublishedContentHash ?? string.Empty, now, cancellationToken);
             return SyncExecution.Ok;
         }
@@ -238,7 +252,7 @@ public sealed class ListingCheckExecutor(IMarketplacesDb db, ListingPublishAdopt
         if (round < ListingPublishRules.CheckOffsets.Count)
         {
             var wait = ListingPublishRules.CheckOffsets[round] - ListingPublishRules.CheckOffsets[round - 1];
-            await queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, Kind, draft.Id.ToString(), SyncRequestOrigin.System,
+            await Queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, Kind, draft.Id.ToString(), SyncRequestOrigin.System,
                 new Dictionary<string, string> { [ListingPublishSyncKinds.RoundPayloadKey] = (round + 1).ToString(CultureInfo.InvariantCulture) }, NotBefore: now + wait),
                 cancellationToken);
             return SyncExecution.Ok;
@@ -247,9 +261,9 @@ public sealed class ListingCheckExecutor(IMarketplacesDb db, ListingPublishAdopt
         // CA 8: as quatro conferências sem achar: "Não publicado: erro" com "Tentar de novo" (nunca sai sozinha).
         draft.MarkFailed("Não achamos o anúncio no canal depois de 4 conferências. Confira no canal antes de usar Tentar de novo.", now);
         await db.SaveChangesAsync(cancellationToken);
-        await notices.RecordAsync(account.Id, draft.Id, HealthKinds.ListingPublishChecking, HealthSeverity.Warning,
+        await Notices.RecordAsync(account.Id, draft.Id, HealthKinds.ListingPublishChecking, HealthSeverity.Warning,
             "O anúncio não foi achado no canal depois da criação sem resposta: confira e use Tentar de novo.", cancellationToken);
-        await notices.NotifyAsync(draft, "Anúncio não publicado: confira no canal e tente de novo", "failed", cancellationToken);
+        await Notices.NotifyAsync(draft, "Anúncio não publicado: confira no canal e tente de novo", "failed", cancellationToken);
         return SyncExecution.Ok;
     }
 }
@@ -259,8 +273,10 @@ public sealed class ListingCheckExecutor(IMarketplacesDb db, ListingPublishAdopt
 /// "Publicado"; pede correção ou escondeu = "Reprovado pelo canal" com o motivo e como corrigir (texto limpo, até 500, sem HTML nem link); cancelado sem volta =
 /// "Encerrado". Sem mudança, nada é gravado. Uma chamada.
 /// </summary>
-public sealed class ListingModerationExecutor(IMarketplacesDb db, ListingPublishNotices notices, TimeProvider clock) : ISyncExecutor
+public sealed class ListingModerationExecutor(IMarketplacesDb db, IServiceProvider services, TimeProvider clock) : ISyncExecutor
 {
+    private ListingPublishNotices Notices => services.GetRequiredService<ListingPublishNotices>();
+
     public string Kind => ListingPublishSyncKinds.Moderation;
 
     public SyncPriority Priority => SyncPriority.Sweep;
@@ -311,7 +327,7 @@ public sealed class ListingModerationExecutor(IMarketplacesDb db, ListingPublish
                     await db.SaveChangesAsync(cancellationToken);
                     if (draft.Status == ListingDraftStatus.Published)
                     {
-                        await notices.ResolveAsync(accountId, draft.Id, cancellationToken);
+                        await Notices.ResolveAsync(accountId, draft.Id, cancellationToken);
                     }
                 }
 
@@ -322,13 +338,13 @@ public sealed class ListingModerationExecutor(IMarketplacesDb db, ListingPublish
                 if (draft.CloseByChannel(reason ?? "O canal cancelou o anúncio sem dizer o motivo.", now).IsSuccess)
                 {
                     await db.SaveChangesAsync(cancellationToken);
-                    await notices.NotifyAsync(draft, "O canal encerrou o anúncio: crie outra ficha a partir desta", "closed", cancellationToken);
+                    await Notices.NotifyAsync(draft, "O canal encerrou o anúncio: crie outra ficha a partir desta", "closed", cancellationToken);
                 }
 
                 return SyncExecution.Ok;
 
             default:
-                await ListingPublishFlow.RejectAsync(db, notices, draft, reason, remedy, ListingModerationRules.SectionOf(moderation.Section), now, cancellationToken);
+                await ListingPublishFlow.RejectAsync(db, Notices, draft, reason, remedy, ListingModerationRules.SectionOf(moderation.Section), now, cancellationToken);
                 return SyncExecution.Ok;
         }
     }
@@ -338,8 +354,10 @@ public sealed class ListingModerationExecutor(IMarketplacesDb db, ListingPublish
 /// <c>listing.fees</c> (MKT-06d CA 2): a tarifa estimada pelo canal por tipo de anúncio, para o preço e a categoria de agora, guardada para a prévia desta ficha.
 /// Canal que não informa: guardado como "não informa" (a prévia diz "Tarifa: o canal não informa antes da venda"). Só tarifa em real, não negativa, até o preço.
 /// </summary>
-public sealed class ListingFeesExecutor(IMarketplacesDb db, ListingPublishPreviewReader previews, TimeProvider clock) : ISyncExecutor
+public sealed class ListingFeesExecutor(IMarketplacesDb db, IServiceProvider services, TimeProvider clock) : ISyncExecutor
 {
+    private ListingPublishPreviewReader Previews => services.GetRequiredService<ListingPublishPreviewReader>();
+
     public string Kind => ListingPublishSyncKinds.Fees;
 
     public SyncPriority Priority => SyncPriority.Sweep;
@@ -365,7 +383,7 @@ public sealed class ListingFeesExecutor(IMarketplacesDb db, ListingPublishPrevie
         var draft = account is null ? null
             : await db.ListingDrafts.AsNoTracking().FirstOrDefaultAsync(d => d.Id == draftId && d.AccountId == accountId && !d.IsDeleted && d.Status != ListingDraftStatus.Closed,
                 cancellationToken);
-        if (account is null || draft is null || await previews.FeeRequestAsync(account, draft, cancellationToken) is not { } request)
+        if (account is null || draft is null || await Previews.FeeRequestAsync(account, draft, cancellationToken) is not { } request)
         {
             return SyncExecution.NoCall;
         }
