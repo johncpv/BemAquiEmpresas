@@ -14,6 +14,8 @@ export interface MarketplaceTestUsersView {
   remaining: number;
   /** @nullable */
   appStatus: string | null;
+  /** @nullable */
+  ownerId: string | null;
   canCreate: boolean;
   /** @nullable */
   blockedReason: string | null;

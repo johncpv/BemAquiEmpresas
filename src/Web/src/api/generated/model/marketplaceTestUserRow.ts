@@ -7,8 +7,11 @@
 
 export interface MarketplaceTestUserRow {
   id: string;
-  externalUserId: string;
-  nickname: string;
+  /** @nullable */
+  externalUserId: string | null;
+  /** @nullable */
+  nickname: string | null;
   kind: string;
   createdAt: string;
+  pending: boolean;
 }

@@ -11,5 +11,8 @@ export interface MarketplaceTestUserCreatedResponse {
   nickname: string;
   password: string;
   kind: string;
+  ownerId: string;
   remaining: number;
+  /** @nullable */
+  warning: string | null;
 }

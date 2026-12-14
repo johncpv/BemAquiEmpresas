@@ -3946,6 +3946,46 @@
         }
       }
     },
+    "/api/v1/platform/marketplaces/apps/{channel}/test-users/owner/reset": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "ResetMarketplaceTestUserOwner",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarketplaceAppStepUpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceTestUsersView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "tags": [
@@ -111284,7 +111324,9 @@
           "nickname",
           "password",
           "kind",
-          "remaining"
+          "ownerId",
+          "remaining",
+          "warning"
         ],
         "type": "object",
         "properties": {
@@ -111304,9 +111346,18 @@
           "kind": {
             "type": "string"
           },
+          "ownerId": {
+            "type": "string"
+          },
           "remaining": {
             "type": "integer",
             "format": "int32"
+          },
+          "warning": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -111316,7 +111367,8 @@
           "externalUserId",
           "nickname",
           "kind",
-          "createdAt"
+          "createdAt",
+          "pending"
         ],
         "type": "object",
         "properties": {
@@ -111325,10 +111377,16 @@
             "format": "uuid"
           },
           "externalUserId": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "nickname": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "kind": {
             "type": "string"
@@ -111336,6 +111394,9 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "pending": {
+            "type": "boolean"
           }
         }
       },
@@ -111363,6 +111424,7 @@
           "limit",
           "remaining",
           "appStatus",
+          "ownerId",
           "canCreate",
           "blockedReason",
           "users"
@@ -111387,6 +111449,12 @@
             "format": "int32"
           },
           "appStatus": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ownerId": {
             "type": [
               "null",
               "string"
