@@ -33,6 +33,7 @@ public static class MercadoLivreLimits
     private const string F17 = "F17 https://developers.mercadolivre.com.br/pt_br/user-products (atualizada em 17/06/2026)";
     private const string Benchmark = "benchmark §4 (trecho de busca, sem página oficial lida)";
     private const string F13 = "F13 https://developers.mercadolivre.com.br/pt_br/mercado-envios-2 (atualizada em 06/07/2026)";
+    private const string F6 = "F6 https://developers.mercadolivre.com.br/pt_br/realizacao-de-testes (atualizada em 30/12/2025)";
     private const string F16 = "F16 https://developers.mercadolivre.com.br/pt_br/elegibilidade-de-catalogo (página sem data)";
     private const string Erp = "regra do ERP (não é número do canal)";
 
@@ -90,6 +91,15 @@ public static class MercadoLivreLimits
     /// história que conecta a conta do dono.
     /// </summary>
     public const string AppAccessToConfirm = "a confirmar (MKT-000b)";
+
+    /// <summary>Usuários de teste por conta (F6): até 10. A criação (<c>POST /users/test_user</c>) devolve a senha uma única vez e não há listagem depois.</summary>
+    public const int TestUserLimit = 10;
+
+    /// <summary>
+    /// Qual token o <c>POST /users/test_user</c> aceita: a F6 só diz "você deve ter um token" e aponta para a autenticação (F1). O BemAqui usa o token de usuário
+    /// do dono do aplicativo (autorização com PKCE, MKT-000b1). Se o acesso por <c>client_credentials</c> também serve, fica para a MKT-000b.
+    /// </summary>
+    public const string TestUserTokenToConfirm = "a confirmar (MKT-000b)";
 
     /// <summary>Consulta em lote: até 20 por chamada (o lote novo, <c>/items/bulk</c>, não tem tamanho publicado).</summary>
     public const int BatchSize = 20;
@@ -188,6 +198,9 @@ public static class MercadoLivreLimits
         new("MissedFeedsAccess", "lista do aplicativo inteiro; uma conferência por aplicativo, com o acesso do dono do aplicativo " + MissedFeedsAccessToConfirm
             + "; falha conta como tentativa e espera o intervalo; conferência desligada por padrão", F2 + "; " + MissedFeedsAccessToConfirm, ReadOn),
         new("AppAccess", "client_credentials no /oauth/token, sem token de renovação, só em memória", AppAccessToConfirm, ReadOn),
+        new(nameof(TestUserLimit), "10 usuários de teste por conta; sem atividade por 60 dias, o canal remove; sem listagem depois da criação", F6, ReadOn),
+        new("TestUserCreation", "POST /users/test_user com site_id MLB; resposta id, nickname, password e site_status; token de usuário do dono do aplicativo (autorização com PKCE), client_credentials "
+            + TestUserTokenToConfirm, F6 + "; " + TestUserTokenToConfirm, ReadOn),
         new("NoticeTopics", "orders_v2 → pedido, items → anúncio, shipments → envio, payments → pagamento, questions → pergunta; os demais → outro (" + ToConfirm + ")", F2 + "; " + ToConfirm, ReadOn),
         new("NoticeResources", "/orders/{id}, /items/MLB{id}, /shipments/{id}, /collections/{id}, /questions/{id} (" + ToConfirm + ")", F2 + "; " + ToConfirm, ReadOn),
         new(nameof(NoticeSourcesUrl), "página da tabela de IPs de origem dos avisos (92 IPv4 em 04/12/2026); em 07/12/2026 recusava leitura automática (403): lista colada à mão na plataforma", F2, ReadOn),
@@ -245,5 +258,6 @@ public static class MercadoLivreLimits
         MissedNoticeInterval = MissedNoticeInterval,
         MissedNoticeMaxPages = MissedNoticeMaxPages,
         NoticeSourcesUrl = NoticeSourcesUrl,
+        TestUserLimit = TestUserLimit,
     };
 }

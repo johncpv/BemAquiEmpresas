@@ -81,6 +81,9 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     /// <summary>Origens confiáveis dos avisos por canal (MKT-00c3): IPs e faixas, sem dado pessoal.</summary>
     public DbSet<MarketplaceNoticeSourceList> MarketplaceNoticeSources => Set<MarketplaceNoticeSourceList>();
 
+    /// <summary>Usuários de teste criados na conta do dono do aplicativo (MKT-000b1): id, apelido e tipo; a senha nunca.</summary>
+    public DbSet<MarketplaceTestUser> MarketplaceTestUsers => Set<MarketplaceTestUser>();
+
     /// <summary>Índice de vendedores de canal: em qual empresa cada conta de vendedor está ativa, sem dado pessoal (MKT-00b1).</summary>
     public DbSet<MarketplaceSellerIndexEntry> MarketplaceSellerIndex => Set<MarketplaceSellerIndexEntry>();
 
@@ -378,6 +381,7 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.Property(e => e.Channel).HasMaxLength(32);
             b.HasIndex(e => e.Channel).IsUnique();
             b.Property(e => e.ClientId).HasMaxLength(80);
+            b.Property(e => e.OwnerSellerId).HasMaxLength(MarketplaceTestUser.ExternalIdMax);
             b.Property(e => e.CredentialsCipher).HasMaxLength(2048);
             b.Property(e => e.PreviousCredentialsCipher).HasMaxLength(2048);
             b.Property(e => e.PauseReason).HasMaxLength(200);
@@ -396,6 +400,21 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.Property(e => e.Entries).HasColumnType("text[]");
             b.Property(e => e.Method).HasMaxLength(16);
             b.Property(e => e.Version).IsRowVersion();
+        });
+
+        // MKT-000b1: usuários de teste criados pela plataforma, para a lista e o limite do canal. A senha não tem coluna.
+        modelBuilder.Entity<MarketplaceTestUser>(b =>
+        {
+            b.ToTable("marketplace_test_users");
+            b.Property(e => e.Channel).HasMaxLength(32);
+            b.Property(e => e.ExternalUserId).HasMaxLength(MarketplaceTestUser.ExternalIdMax);
+            b.Property(e => e.Nickname).HasMaxLength(MarketplaceTestUser.NicknameMax);
+            b.Property(e => e.OwnerId).HasMaxLength(MarketplaceTestUser.ExternalIdMax);
+            b.Property(e => e.Kind).HasMaxLength(16);
+            b.HasIndex(e => new { e.Channel, e.OwnerId });
+            b.HasIndex(e => new { e.Channel, e.ExternalUserId }).IsUnique().HasDatabaseName(MarketplaceTestUser.ChannelUserIndex);
+            b.Property(e => e.StartHash).HasMaxLength(64);
+            b.HasIndex(e => e.StartHash).IsUnique().HasDatabaseName(MarketplaceTestUser.StartIndex);
         });
 
         modelBuilder.Entity<MarketplaceSellerIndexEntry>(b =>

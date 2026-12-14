@@ -58,6 +58,14 @@ public sealed record SaveNoticeSourcesRequest(string? Text, string? SyncToken, s
     public override string ToString() => "SaveNoticeSourcesRequest";
 }
 
+/// <summary>"Criar usuário de teste" na volta do canal (MKT-000b1): o código e o state do endereço, o tipo (vendedor ou comprador) e o 2FA.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record CreateMarketplaceTestUserRequest(string? Code, string? State, string? Kind, string? TotpCode)
+{
+    /// <summary>Nunca o código do canal, o state nem o 2FA na representação.</summary>
+    public override string ToString() => "CreateMarketplaceTestUserRequest { kind = " + Kind + " }";
+}
+
 /// <summary>
 /// Plataforma → Canais de venda (MKT-00b1): cadastro do aplicativo do ERP em cada canal e "Liberar vendedor". Só no host da plataforma, com a sessão do super
 /// admin e o filtro de origem dos POST e PUT; toda gravação pede o 2FA no ato.
@@ -112,7 +120,74 @@ internal static class MarketplaceAppEndpoints
                 (await service.SaveAsync(AdminId(user), channel, new NoticeSourceInput(body.Text, body.SyncToken, body.TotpCode, body.Version), Ip(http), ct)).ToHttpResult())
             .WithName("SaveMarketplaceNoticeSources").Produces<NoticeSourceRow>();
 
+        // MKT-000b1: "Criar usuário de teste". Ver a seção não grava; "Autorizar no canal" devolve a URL e põe o cookie de início (sem efeito no canal);
+        // a criação, na volta, pede o 2FA no ato e devolve a senha uma única vez, sem cache. "Tirar da lista" e "Trocar conta dona" pedem o 2FA.
+        group.MapGet("/apps/{channel}/test-users", async (string channel, MarketplaceTestUserService service, CancellationToken ct) =>
+                (await service.ViewAsync(channel, ct)).ToHttpResult())
+            .WithName("GetMarketplaceTestUsers").Produces<MarketplaceTestUsersView>();
+
+        group.MapPost("/apps/{channel}/test-users/authorize", async (string channel, ClaimsPrincipal user, HttpContext http, MarketplaceTestUserService service, CancellationToken ct) =>
+            {
+                NoStore(http);
+                var result = await service.StartAsync(AdminId(user), channel, ct);
+                if (result.IsFailure)
+                {
+                    return result.ToHttpResult();
+                }
+
+                http.Response.Cookies.Append(TestUserCookie, result.Value.Binding, TestUserCookieOptions(MarketplaceOwnerStateCodec.Lifetime));
+                return Results.Ok(result.Value.Response);
+            })
+            .WithName("AuthorizeMarketplaceTestUser").Produces<MarketplaceTestUserStartResponse>();
+
+        group.MapPost("/apps/{channel}/test-users", async (string channel, CreateMarketplaceTestUserRequest body, ClaimsPrincipal user, HttpContext http, MarketplaceTestUserService service,
+                CancellationToken ct) =>
+            {
+                NoStore(http);
+                var result = await service.CreateAsync(AdminId(user), channel, new MarketplaceTestUserInput(body.Code, body.State, body.Kind, body.TotpCode),
+                    http.Request.Cookies[TestUserCookie], Ip(http), ct);
+                if (result.IsSuccess)
+                {
+                    // O código do canal vale uma vez: o cookie de início sai junto com a criação.
+                    http.Response.Cookies.Delete(TestUserCookie, TestUserCookieOptions(null));
+                }
+
+                return result.ToHttpResult();
+            })
+            .WithName("CreateMarketplaceTestUser").Produces<MarketplaceTestUserCreatedResponse>();
+
+        group.MapPost("/apps/{channel}/test-users/{id:guid}/remove", async (string channel, Guid id, MarketplaceAppStepUpRequest body, ClaimsPrincipal user, HttpContext http,
+                MarketplaceTestUserService service, CancellationToken ct) =>
+                (await service.RemoveAsync(AdminId(user), channel, id, body.TotpCode, Ip(http), ct)).ToHttpResult())
+            .WithName("RemoveMarketplaceTestUser").Produces<MarketplaceTestUsersView>();
+
+        group.MapPost("/apps/{channel}/test-users/owner/reset", async (string channel, MarketplaceAppStepUpRequest body, ClaimsPrincipal user, HttpContext http,
+                MarketplaceTestUserService service, CancellationToken ct) =>
+                (await service.ResetOwnerAsync(AdminId(user), channel, body.TotpCode, Ip(http), ct)).ToHttpResult())
+            .WithName("ResetMarketplaceTestUserOwner").Produces<MarketplaceTestUsersView>();
+
         return api;
+    }
+
+    /// <summary>Cookie de início do "Criar usuário de teste" (MKT-000b1): cifrado, <c>HttpOnly</c>, <c>Secure</c>, <c>SameSite=Strict</c>, só no caminho da API da plataforma.</summary>
+    public const string TestUserCookie = "__Secure-bq_pa_tu";
+
+    public const string TestUserCookiePath = "/api/v1/platform/marketplaces/apps";
+
+    private static CookieOptions TestUserCookieOptions(TimeSpan? maxAge) => new()
+    {
+        HttpOnly = true,
+        Secure = true,
+        SameSite = SameSiteMode.Strict,
+        Path = TestUserCookiePath,
+        MaxAge = maxAge,
+        IsEssential = true,
+    };
+
+    private static void NoStore(HttpContext http)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        http.Response.Headers.Pragma = "no-cache";
     }
 
     private static Guid AdminId(ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue("sub")!);

@@ -43,7 +43,7 @@ public sealed partial class MercadoLivreConnector(IHttpClientFactory httpClients
     /// variações e anúncio no centro do canal (Full) (MKT-01c).
     /// </summary>
     public ConnectorCapabilities Capabilities => ConnectorCapabilities.Pkce | ConnectorCapabilities.RefreshRotates | ConnectorCapabilities.MissedNotifications
-        | ConnectorCapabilities.Variations | ConnectorCapabilities.ChannelFulfillment | ConnectorCapabilities.StockByOrigin;
+        | ConnectorCapabilities.Variations | ConnectorCapabilities.ChannelFulfillment | ConnectorCapabilities.StockByOrigin | ConnectorCapabilities.TestUsers;
 
     public ConnectorLimits Limits => MercadoLivreLimits.Defaults;
 
@@ -243,6 +243,21 @@ public sealed partial class MercadoLivreConnector(IHttpClientFactory httpClients
         using var request = TokenRequest([new("grant_type", "client_credentials")]);
         await app.Authenticator.ApplyAsync(request, AppCredentialPlacement.FormBody, cancellationToken);
         return await SendAsync(request, ReadAppTokens, (s, b, r) => MercadoLivreErrors.FromTokenResponse(s, b, r), cancellationToken);
+    }
+
+    /// <summary>
+    /// Cria um usuário de teste na conta do dono do aplicativo (MKT-000b1, F6): <c>POST /users/test_user</c> com o site do Brasil. A chamada leva o acesso do dono,
+    /// obtido na hora. A resposta traz a senha uma única vez; ela volta como <see cref="Secret"/> e nunca vai a log nem a mensagem.
+    /// </summary>
+    public async Task<ConnectorResult<ChannelTestUser>> CreateTestUserAsync(ChannelCall call, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "https://" + ApiHost + "/users/test_user")
+        {
+            Content = new StringContent("{\"site_id\":\"" + MercadoLivreLimits.BrazilSite + "\"}", System.Text.Encoding.UTF8, "application/json"),
+        };
+        await call.Authenticator.ApplyAsync(request, cancellationToken);
+        return await SendAsync(request, ReadTestUser, MercadoLivreErrors.FromApiResponse, cancellationToken);
     }
 
     /// <summary>O vendedor dono do acesso (<c>GET /users/me</c>): id numérico, apelido e o tipo da conta; conta de outro site é recusada (CA 11).</summary>
@@ -488,6 +503,18 @@ public sealed partial class MercadoLivreConnector(IHttpClientFactory httpClients
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Resposta de <c>POST /users/test_user</c> (F6): <c>id</c> numérico, <c>nickname</c> e <c>password</c> texto não vazio. <c>site_status</c> e o resto são
+    /// ignorados. Desvio: <c>Rejected</c> neutro (sem repassar nada do corpo).
+    /// </summary>
+    public static ConnectorResult<ChannelTestUser> ReadTestUser(byte[] body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        return Read(body, root => Id(root, "id") is { } id && Text(root, "nickname") is { Length: > 0 } nickname && Text(root, "password") is { Length: > 0 } password
+            ? new ChannelTestUser(id, nickname, new Secret(password))
+            : null);
     }
 
     private static ConnectorResult<T> Read<T>(byte[] body, Func<JsonElement, T?> map)

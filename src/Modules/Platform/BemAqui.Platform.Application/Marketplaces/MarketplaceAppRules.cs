@@ -118,6 +118,9 @@ public interface IMarketplaceCatalogDb
     /// <summary>Origens confiáveis dos avisos por canal (MKT-00c3).</summary>
     DbSet<MarketplaceNoticeSourceList> MarketplaceNoticeSources { get; }
 
+    /// <summary>Usuários de teste criados na conta do dono do aplicativo (MKT-000b1).</summary>
+    DbSet<MarketplaceTestUser> MarketplaceTestUsers { get; }
+
     /// <summary>Acesso ao catálogo para as escritas atômicas da cota (<c>ON CONFLICT</c>, <c>FOR UPDATE</c>).</summary>
     DatabaseFacade Database { get; }
 

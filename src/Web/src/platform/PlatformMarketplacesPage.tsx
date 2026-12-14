@@ -1,7 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   completeMarketplaceAppSecretRotation, getListMarketplaceAppsQueryKey, lookupMarketplaceSeller, releaseMarketplaceSeller, resumeMarketplaceApp,
   rotateMarketplaceAppSecret, saveMarketplaceApp, useListMarketplaceApps,
@@ -16,6 +16,8 @@ import { StatusChip } from '@/components/ui/status-chip'
 import { formatDateTime } from '@/lib/format'
 import { z } from '@/lib/zod'
 import { PageHeading } from '@/shell/PageHeading'
+import { readTestUserReturn } from './marketplace-test-user-rules'
+import { TestUserReturnDialog, TestUsersDialog } from './MarketplaceTestUsers'
 
 const primary = 'rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60'
 const secondary = 'rounded-md border border-border px-3 py-2 text-sm font-semibold'
@@ -198,6 +200,7 @@ function AppCard({ row, refresh }: { row: MarketplaceAppRow; refresh: () => Prom
           {row.pauseReason ? <AppStepUp row={row} action="resume" onDone={refresh} /> : null}
           {row.secretConfigured ? <AppStepUp row={row} action="rotate" onDone={refresh} /> : null}
           {row.previousSecretUntil ? <AppStepUp row={row} action="complete" onDone={refresh} /> : null}
+          {row.connectorRegistered ? <TestUsersDialog row={row} /> : null}
           <AppDialog row={row} onDone={refresh} />
         </span>
       </div>
@@ -281,6 +284,11 @@ export function PlatformMarketplacesPage() {
   const client = useQueryClient()
   const page = useListMarketplaceApps()
   const refresh = async () => { await client.invalidateQueries({ queryKey: getListMarketplaceAppsQueryKey() }) }
+  // MKT-000b1: a volta da autorização do dono do aplicativo ("Criar usuário de teste"). O código sai do endereço na hora (não fica no histórico).
+  const [back, setBack] = useState(() => readTestUserReturn(window.location.search))
+  useEffect(() => {
+    if (back) window.history.replaceState(window.history.state, '', window.location.pathname)
+  }, [back])
   return (
     <>
       <PageHeading title="Canais de venda" description="O aplicativo do BemAqui em cada canal de venda e a liberação de vendedor."
@@ -294,6 +302,9 @@ export function PlatformMarketplacesPage() {
         {page.data && page.data.length > 0 ? <ul className="space-y-3">{page.data.map((r) => <AppCard key={r.channel} row={r} refresh={refresh} />)}</ul> : null}
         <ReleaseSeller />
       </div>
+      {back ? (
+        <TestUserReturnDialog back={back} channelName={page.data?.find((r) => r.channel === back.channel)?.channelName ?? back.channel} onClose={() => setBack(null)} />
+      ) : null}
     </>
   )
 }
