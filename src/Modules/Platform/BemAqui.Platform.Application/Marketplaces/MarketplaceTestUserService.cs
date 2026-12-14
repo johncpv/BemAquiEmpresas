@@ -285,7 +285,8 @@ public sealed class MarketplaceTestUserService(
         CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM catalog.marketplace_apps WHERE channel = {channel} FOR UPDATE", cancellationToken);
+        // Só leitura com trava (não é escrita em massa): segura a linha do aplicativo até o fim da transação.
+        await db.Database.SqlQuery<int>($"SELECT 1 AS \"Value\" FROM catalog.marketplace_apps WHERE channel = {channel} FOR UPDATE").ToListAsync(cancellationToken);
         var app = await db.MarketplaceApps.AsNoTracking().FirstOrDefaultAsync(a => a.Channel == channel, cancellationToken);
         var owner = app?.OwnerSellerId;
         var used = await Active(channel, owner).CountAsync(cancellationToken);
