@@ -102,7 +102,7 @@ public class MercadoLivreOrderTests(TenancyFixture tenancy) : IClassFixture<Tena
         sales.Should().NotBeNull("o pedido vira pedido de venda com a chave do canal, da conta e do pedido");
         var mirror = (await _h.MirrorAsync(A, account, Key(id)))!;
         (mirror.ImportState, mirror.Status, mirror.Total, mirror.ShippingAmount, mirror.BuyerDocument).Should()
-            .Be((ChannelOrderImportState.Imported, ChannelOrderStatus.Paid, 215m, 15m, cpf));
+            .Be((ChannelOrderImportState.Imported, ChannelOrderStatus.ReadyToShip, 215m, 15m, cpf), "pago e com a etiqueta pronta no canal, o envio refina a situação");
         mirror.Pendings.Should().NotContain(p => p.Kind == ChannelOrderPendingKinds.BuyerDataMissing && p.ResolvedAt == null);
 
         var (_, owner) = await _h.OwnerAsync(A);
