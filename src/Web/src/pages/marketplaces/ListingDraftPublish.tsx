@@ -24,18 +24,18 @@ const input = 'min-h-11 w-40 rounded-md border border-input bg-card px-3 py-2 te
 /** A prévia ainda espera a tarifa ou o perfil do canal: a tela pede a leitura (fila) uma vez e confere de novo a cada 5 segundos. */
 const WAITING_STATES = ['Publishing', 'Checking']
 
+const waiting = (preview: ListingPublishPreviewDto | undefined) => !!preview && (preview.refreshNeeded || WAITING_STATES.includes(preview.status))
+
 /**
  * Seção "Prévia" da ficha (MKT-06d CA 1 a 3, 7, 10, 13 e 15): o que impede publicar, o anúncio como vai ao canal, os tipos de anúncio lado a lado com a tarifa
  * estimada e quanto sobra, e "Publicar no {canal}". Depois de publicar, acompanha: "Publicando", "Conferindo no canal", "Em revisão no canal", "Reprovado pelo
  * canal" (com o motivo e como corrigir) e "Publicado" (com "Ver no canal"). Quanto sobra é estimativa: nada é lançado.
  */
 export function DraftPublishSection({ accountId, draftId, title }: { accountId: string; draftId: string; title: string }) {
-  const waitingRef = useRef(false)
   const query = useGetChannelListingDraftPreview(accountId, draftId, {
-    query: { refetchInterval: () => (waitingRef.current ? 5000 : false) },
+    query: { refetchInterval: (q) => (waiting(q.state.data) ? 5000 : false) },
   })
   const preview = query.data
-  waitingRef.current = !!preview && (preview.refreshNeeded || WAITING_STATES.includes(preview.status))
   const asked = useRef(false)
   useEffect(() => {
     if (!preview?.refreshNeeded || asked.current) return
