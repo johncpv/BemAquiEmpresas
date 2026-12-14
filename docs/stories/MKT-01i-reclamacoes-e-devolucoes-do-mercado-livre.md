@@ -103,6 +103,14 @@ Pela documentação pública, sem chamada real ao canal; HTTP simulado nos teste
 - **Tradução:** tipos conhecidos → reclamação; `return(s)` ou `related_entities` com `return` → devolução; etapa `dispute` → mediação; `opened`/`closed` → aberta/fechada. Tipo ou situação desconhecidos → reclamação **aberta** com motivo `other` e aviso `incident_unknown` na Saúde. Andamento da devolução no resultado em código (`return_shipped`, `return_delivered`, `return_received_by_channel` quando entregue em depósito do canal...); etiqueta gerada, a caminho e entregue pedem "Receber a devolução" (MKT-00k). Prazo de resposta = menor `due_date` das ações obrigatórias do vendedor.
 - **Link:** "Responder no Mercado Livre" usa o modelo do painel do pedido do conector (MKT-01e) com o número validado; nenhum endereço devolvido pelo canal é usado.
 
+### Revisão do PR #469
+- **M1:** reclamação que muda de tipo no canal (vira mediação ou devolução, mesmo id) fecha a linha do tipo anterior com o resultado `superseded` ("Mudou de tipo no canal"): sai das abertas, do aviso de prazo e da varredura.
+- **B1:** a volta da varredura pede primeiro os pedidos com ocorrência aberta e depois os da janela; a posição é por chave (id; na janela, data do pagamento e id), não por deslocamento.
+- **B2:** teto de 12 chamadas por reconsulta; no carrinho, o início gira a cada volta para os pedidos que sobraram serem lidos na próxima.
+- **B3:** no carrinho, pedido negado ou recusado pelo canal fica de fora com registro na Saúde; os outros seguem.
+- **B5:** só entra reclamação com `resource_id` igual ao pedido; sem ele, fica de fora.
+- **Pendências registradas (B4 e B6 da revisão):** ficam para depois do merge, conforme a revisão do PR #469.
+
 ### A confirmar na MKT-000b
 - Caminhos, parâmetros e campos da busca de reclamações e da devolução; os valores de `type`, `stage`, `status` e do andamento da devolução; o destino `warehouse`.
 - Prefixos do motivo (`PNR`, `PDD`, `CS`) e os códigos de `resolution.reason`.

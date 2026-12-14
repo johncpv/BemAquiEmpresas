@@ -22,6 +22,15 @@ public static class ChannelIncidentKinds
     /// <summary>Reclamação e mediação: a resposta é no painel do canal, com prazo ("Responder no {canal} (abre em outra aba)" e "Já fiz", CA 15).</summary>
     public static readonly IReadOnlySet<string> RespondInChannel = new HashSet<string>(StringComparer.Ordinal) { Claim, Mediation };
 
+    /// <summary>
+    /// MKT-01i (revisão M1): a mesma reclamação do canal pode mudar de tipo (reclamação que vira mediação ou devolução), com o mesmo id. A linha do tipo anterior
+    /// é fechada com <see cref="Superseded"/> quando o id volta com outro tipo desta família.
+    /// </summary>
+    public static readonly IReadOnlySet<string> ClaimFamily = new HashSet<string>(StringComparer.Ordinal) { Claim, Mediation, Return };
+
+    /// <summary>Resultado em código da ocorrência substituída pela mesma, com outro tipo (revisão M1).</summary>
+    public const string Superseded = "superseded";
+
     public static bool IsKnown(string? kind) => kind is not null && Known.Contains(kind);
 
     public static string Label(string kind) => kind switch
@@ -229,6 +238,24 @@ public sealed class ChannelOrderIncident : Entity, IAuditable, IConcurrencyVersi
         return ChannelIncidentKinds.RespondInChannel.Contains(snapshot.Kind) && snapshot.Status == ChannelIncidentStatus.Open
             ? ChannelIncidentTask.RespondInChannel
             : ChannelIncidentTask.None;
+    }
+
+    /// <summary>
+    /// MKT-01i (revisão M1): o canal passou a informar esta ocorrência com outro tipo (mesmo id). Fecha com o resultado <see cref="ChannelIncidentKinds.Superseded"/>:
+    /// sai das abertas, do aviso de prazo e da varredura. A tarefa de receber a devolução, se houver, continua (a mercadoria pode estar voltando).
+    /// </summary>
+    public bool Supersede(DateTimeOffset now)
+    {
+        if (Status == ChannelIncidentStatus.Closed)
+        {
+            return false;
+        }
+
+        Status = ChannelIncidentStatus.Closed;
+        Outcome = ChannelIncidentKinds.Superseded;
+        ClosedAt = now < OpenedAt ? OpenedAt : now;
+        UpdatedAt = now;
+        return true;
     }
 
     /// <summary>Conclui a tarefa (CA 17): grava quem e quando. Não movimenta estoque nem nota: só a marca.</summary>

@@ -120,6 +120,7 @@ public class MercadoLivreIncidentConnectorTests
         var order = FakeMercadoLivre.NewOrderId();
         Claim(order, c => c["resource_id"] = FakeMercadoLivre.NewOrderId());
         Claim(order, c => c["players"]![1]!["user_id"] = 987654321);
+        Claim(order, c => c.Remove("resource_id"));
         var mine = Claim(order);
 
         var (page, _) = await ReadAsync(order);

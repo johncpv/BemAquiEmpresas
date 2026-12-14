@@ -238,6 +238,9 @@ internal sealed class FakeMercadoLivre
     /// <summary>Reclamações por pedido (<c>/post-purchase/v1/claims/search?resource_id=…</c>); sem a chave, a lista vazia.</summary>
     public ConcurrentDictionary<string, List<JsonObject>> Claims { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Pedidos cuja busca de reclamações o canal nega (403), para o carrinho com um pedido negado (revisão B3).</summary>
+    public ConcurrentDictionary<string, bool> ClaimsForbidden { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Devolução por reclamação (<c>/post-purchase/v2/claims/{id}/returns</c>); sem a chave, 404.</summary>
     public ConcurrentDictionary<string, JsonObject> Returns { get; } = new(StringComparer.Ordinal);
 
@@ -298,6 +301,11 @@ internal sealed class FakeMercadoLivre
         if (path == "/post-purchase/v1/claims/search")
         {
             var order = Form(uri.Query.TrimStart('?')).GetValueOrDefault("resource_id") ?? string.Empty;
+            if (ClaimsForbidden.ContainsKey(order))
+            {
+                return Json(HttpStatusCode.Forbidden, """{"message":"forbidden","error":"forbidden","status":403,"cause":[]}""");
+            }
+
             var list = Claims.GetValueOrDefault(order) ?? [];
             return Json(HttpStatusCode.OK, new JsonObject
             {

@@ -92,6 +92,7 @@ public static class MercadoLivreIncidents
         ["coverage_decision"] = "Decisão de cobertura do Mercado Livre",
         ["buyer_cancelled"] = "Cancelada pelo comprador",
         [OtherReason] = "Outro",
+        [ChannelIncidentKinds.Superseded] = "Mudou de tipo no canal",
     };
 
     /// <summary>Prefixo do motivo (<c>reason_id</c>) → nome em português (CA 13). Outro prefixo: a tela mostra o código.</summary>
@@ -125,7 +126,7 @@ public static class MercadoLivreIncidents
     /// <summary>
     /// Lê a busca de reclamações do pedido (CA 2 a 6): <c>data[]</c> com <c>id</c>, <c>resource_id</c>, <c>type</c>, <c>stage</c>, <c>status</c>, <c>reason_id</c>,
     /// <c>date_created</c>, <c>last_updated</c>, <c>resolution.reason</c>, <c>resolution.date_created</c>, <c>related_entities[]</c> e <c>players[]</c> (<c>role</c>,
-    /// <c>user_id</c>, <c>available_actions[].due_date</c>). Reclamação de outro pedido, ou em que o vendedor não é o reclamado, fica de fora (CA 9). Mais
+    /// <c>user_id</c>, <c>available_actions[].due_date</c>). Reclamação sem <c>resource_id</c>, de outro pedido, ou em que o vendedor não é o reclamado, fica de fora (CA 9). Mais
     /// reclamações que a página, ou corpo fora da forma: nulo (a resposta inteira é recusada). Id e data fora da forma seguem como estão, para a base recusar com
     /// registro na Saúde (CA 10).
     /// </summary>
@@ -154,7 +155,8 @@ public static class MercadoLivreIncidents
                 return null;
             }
 
-            if (Id(claim, "resource_id") is { } resource && resource != orderId)
+            // Revisão B5: só a reclamação deste pedido; sem resource_id válido, fica de fora (nunca liga a reclamação ao pedido errado).
+            if (Id(claim, "resource_id") != orderId)
             {
                 continue;
             }

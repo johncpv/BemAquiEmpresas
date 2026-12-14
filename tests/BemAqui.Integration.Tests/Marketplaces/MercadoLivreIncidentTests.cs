@@ -157,9 +157,12 @@ public class MercadoLivreIncidentTests(TenancyFixture tenancy) : IClassFixture<T
         var shipment = FakeMercadoLivre.NewOrderId();
         var first = await ImportedOrderAsync(A, account, seller, listing, pack, shipment, fetch: false);
         var second = await ImportedOrderAsync(A, account, seller, listing, pack, shipment, fetch: false);
-        Fake.Packs[Key(pack)] = FakeMercadoLivre.PackJson(pack, first, second);
+        var third = await ImportedOrderAsync(A, account, seller, listing, pack, shipment, fetch: false);
+        Fake.Packs[Key(pack)] = FakeMercadoLivre.PackJson(pack, first, second, third);
         await _h.FetchAsync(A, account, Key(first));
         AddClaim(second, seller, type: "tipo_inventado");
+        // Revisão B3: o canal nega a leitura de um pedido do carrinho; os outros seguem, com registro na Saúde.
+        Fake.ClaimsForbidden[Key(third)] = true;
 
         await _h.EnqueueAsync(A, account, OrderSyncKinds.Incidents, "pack-" + pack);
         await _h.RunAsync(A, account);
@@ -168,9 +171,44 @@ public class MercadoLivreIncidentTests(TenancyFixture tenancy) : IClassFixture<T
         var row = (await IncidentsAsync(A, account)).Should().ContainSingle().Subject;
         (row.ChannelOrderId, row.Kind, row.Status, row.ReasonCode).Should().Be((cart.Id, ChannelIncidentKinds.Claim, ChannelIncidentStatus.Open, "other"));
         Fake.Calls.Count(c => c.Uri.AbsolutePath == "/post-purchase/v1/claims/search" && (c.Uri.Query.Contains(Key(first)) || c.Uri.Query.Contains(Key(second))))
-            .Should().Be(2, "os dois pedidos do carrinho são lidos");
+            .Should().Be(2, "os pedidos do carrinho são lidos");
         (await _h.WithDbAsync(A, db => db.HealthEvents.AsNoTracking().CountAsync(e => e.AccountId == account && e.Kind == HealthKinds.IncidentUnknown && e.Reference == "tipo_inventado")))
             .Should().Be(1);
+        (await _h.WithDbAsync(A, db => db.HealthEvents.AsNoTracking().CountAsync(e => e.AccountId == account && e.Kind == HealthKinds.IncidentRejected && e.Reference == "pack-" + pack)))
+            .Should().Be(1, "o pedido negado fica de fora com registro");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Reclamacao_que_vira_mediacao_ou_devolucao_fecha_a_linha_anterior_e_sai_da_varredura(bool toReturn)
+    {
+        var (account, seller, listing) = await AccountAsync(A);
+        var order = await ImportedOrderAsync(A, account, seller, listing);
+        var claim = AddClaim(order, seller, due: _h.Clock.GetUtcNow().AddDays(2));
+        await _h.EnqueueAsync(A, account, OrderSyncKinds.Incidents, Key(order));
+        await _h.RunAsync(A, account);
+
+        // Revisão M1: o mesmo id volta com outro tipo (disputa ou devolução relacionada).
+        if (toReturn)
+        {
+            claim["related_entities"] = new JsonArray("return");
+        }
+        else
+        {
+            claim["stage"] = "dispute";
+        }
+
+        await _h.EnqueueAsync(A, account, OrderSyncKinds.Incidents, Key(order));
+        await _h.RunAsync(A, account);
+
+        var rows = await IncidentsAsync(A, account);
+        var id = claim["id"]!.ToString();
+        var old = rows.Single(i => i.ExternalId == id && i.Kind == ChannelIncidentKinds.Claim);
+        (old.Status, old.Outcome, old.AwaitingYou).Should().Be((ChannelIncidentStatus.Closed, ChannelIncidentKinds.Superseded, false));
+        rows.Single(i => i.ExternalId == id && i.Kind != ChannelIncidentKinds.Claim).Kind.Should()
+            .Be(toReturn ? ChannelIncidentKinds.Return : ChannelIncidentKinds.Mediation);
+        rows.Count(i => i.Status == ChannelIncidentStatus.Open).Should().Be(1, "só a linha atual fica aberta");
     }
 
     [Fact]
