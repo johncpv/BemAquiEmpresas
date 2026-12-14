@@ -123,6 +123,16 @@ public sealed record ConnectorLimits(
     /// canal não publica a lista; a lista continua podendo ser colada à mão.
     /// </summary>
     public Uri? NoticeSourcesUrl { get; init; }
+
+    /// <summary>
+    /// MKT-01i: até quantos dias depois do pagamento a varredura de ocorrências relê o pedido (reclamações e devoluções que o canal ainda aceita abrir). Zero: o
+    /// canal não informa ocorrências por <see cref="IMarketplaceConnector.GetIncidentsAsync"/> e não há varredura. O pedido com ocorrência aberta é relido
+    /// enquanto ela estiver aberta, mesmo fora da janela.
+    /// </summary>
+    public TimeSpan IncidentWindow { get; init; }
+
+    /// <summary>MKT-01i: de quanto em quanto tempo a varredura de ocorrências recomeça para cada conta (uma volta inteira pelos pedidos da janela).</summary>
+    public TimeSpan IncidentSweepInterval { get; init; } = TimeSpan.FromHours(4);
 }
 
 /// <summary>A conta como o conector a enxerga: só o id da conta no ERP e o id do vendedor no canal. Nunca credencial.</summary>
@@ -534,6 +544,25 @@ public interface IMarketplaceConnector
 
     /// <summary>Quantas chamadas a leitura de um membro do carrinho faz (a fila cobra depois, pelo que foi lido). Padrão: o mesmo da leitura completa.</summary>
     int CartMemberCalls => GetOrderCalls;
+
+    /// <summary>
+    /// As ocorrências de <b>um</b> pedido do canal (MKT-01i): reclamação, devolução e mediação, em tipo neutro, com situação, resultado e motivo em código, datas e
+    /// prazo de resposta. O texto do comprador, as mensagens e os anexos <b>nunca</b> saem do conector. Só lê: nada é respondido, aceito ou recusado no canal.
+    /// O conector conta cada chamada em <paramref name="meter"/> (a fila cobra o que passar de <see cref="GetIncidentsCalls"/>). <c>NotFound</c>: o pedido não é
+    /// da conta. Tipo ou situação desconhecidos entram como reclamação aberta com o motivo <c>other</c> e a observação <see cref="ChannelOrderNoteKinds.UnknownIncident"/>.
+    /// Canal que não informa devolve a recusa abaixo (e declara <see cref="ConnectorLimits.IncidentWindow"/> zero).
+    /// </summary>
+    Task<ConnectorResult<ChannelIncidentPage>> GetIncidentsAsync(ChannelCall call, string orderId, ChannelCallMeter meter, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<ChannelIncidentPage>.Fail(ConnectorError.Rejected("incidents_not_supported", "Este canal ainda não informa as ocorrências do pedido.")));
+
+    /// <summary>Quantas chamadas a leitura de ocorrências de um pedido faz, no mínimo (a fila desconta antes; o que passar é cobrado depois). Padrão: uma.</summary>
+    int GetIncidentsCalls => 1;
+
+    /// <summary>MKT-01i CA 13: nome em português do motivo em código (<see cref="ChannelIncidentData.ReasonCode"/>). Nulo: a tela mostra o código.</summary>
+    string? IncidentReasonName(string code) => null;
+
+    /// <summary>MKT-01i CA 13: nome em português do resultado ou do andamento em código (<see cref="ChannelIncidentData.Outcome"/>). Nulo: a tela mostra o código.</summary>
+    string? IncidentOutcomeName(string code) => null;
 
     /// <summary>Sigla curta do canal para o selo do pedido na tela ("ML 2000012345678", MKT-01e CA 23). Nula: a tela não mostra o selo.</summary>
     string? ShortName => null;

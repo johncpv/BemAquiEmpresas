@@ -1328,6 +1328,18 @@ public static class OrderSyncKinds
     /// <summary>MKT-00p: entrega do XML da nota autorizada ao canal (chave = id do pedido no canal; o XML nunca vai no payload, só é lido na hora).</summary>
     public const string Invoice = "orders.invoice";
 
+    /// <summary>
+    /// MKT-01i: releitura das ocorrências de um pedido (chave = a do espelho; no carrinho, a do carrinho, e o executor lê cada pedido dele). Varredura de
+    /// ocorrências e "Buscar ocorrências" juntam na mesma reconsulta.
+    /// </summary>
+    public const string Incidents = "orders.incidents";
+
+    /// <summary>MKT-01i: posição da varredura de ocorrências da conta (<c>sync_cursors</c>): quantos pedidos da volta já foram pedidos e quando a volta começou.</summary>
+    public const string CursorIncidents = "orders.incidents";
+
+    /// <summary>MKT-01i: teto de pedidos que a varredura de ocorrências pede por conta a cada passada (o resto fica para a passada seguinte da mesma volta).</summary>
+    public const int IncidentsPerRun = 100;
+
     /// <summary>Idade máxima do pedido para a varredura repetir "Tarifas a confirmar" ou o título que faltou (revisão: observação).</summary>
     public const int FeesRetryDays = 30;
 

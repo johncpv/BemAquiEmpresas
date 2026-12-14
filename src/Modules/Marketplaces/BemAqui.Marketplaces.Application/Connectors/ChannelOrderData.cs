@@ -94,7 +94,16 @@ public static class ChannelOrderNoteKinds
 
     /// <summary>Devolução parcial sem o valor devolvido: o pedido segue pago, sem a ocorrência (revisão M3).</summary>
     public const string RefundWithoutAmount = "refund_without_amount";
+
+    /// <summary>
+    /// MKT-01i CA 6: ocorrência de tipo ou situação que o conector não conhece; entrou como reclamação aberta com o motivo <c>other</c> (nunca descartada nem dada
+    /// como resolvida). <see cref="ChannelOrderNote.Code"/> é o código do canal (só vai à mensagem com a forma de id).
+    /// </summary>
+    public const string UnknownIncident = "unknown_incident";
 }
+
+/// <summary>As ocorrências de um pedido como o conector as devolve (MKT-01i) e as observações dele (tipo ou situação desconhecidos). Entrada não confiável.</summary>
+public sealed record ChannelIncidentPage(IReadOnlyList<ChannelIncidentData> Incidents, IReadOnlyList<ChannelOrderNote> Notes);
 
 /// <summary>
 /// Ocorrência do pedido em tipo neutro (MKT-00k1 CA 13): tipo (<c>Claim</c>, <c>Return</c>, <c>Mediation</c>, <c>Chargeback</c>, <c>PartialCancellation</c>), id no

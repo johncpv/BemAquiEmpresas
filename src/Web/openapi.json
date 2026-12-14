@@ -81818,6 +81818,18 @@
             "items": {
               "type": "string"
             }
+          },
+          "reasonName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "outcomeName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
