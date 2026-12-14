@@ -218,6 +218,160 @@ internal sealed class FakeMercadoLivre
 
     public static string NewSeller() => Random.Shared.NextInt64(100_000_000, 9_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
+    // ---- MKT-01e: pedidos, carrinhos, envios e faturamento montados (ids e dados fictícios)
+
+    /// <summary>Pedidos montados por id (<c>/orders/{id}</c>); a busca da varredura lista os do vendedor, em ordem de id.</summary>
+    public ConcurrentDictionary<string, JsonObject> Orders { get; } = new(StringComparer.Ordinal);
+
+    public ConcurrentDictionary<string, JsonObject> Packs { get; } = new(StringComparer.Ordinal);
+
+    public ConcurrentDictionary<string, JsonObject> Shipments { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Faturamento por pedido (<c>/orders/{id}/billing_info</c>); sem a chave, 404.</summary>
+    public ConcurrentDictionary<string, JsonObject> Billings { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Resposta forçada por caminho (o status e o corpo cru), para erros e corpos malformados.</summary>
+    public ConcurrentDictionary<string, (HttpStatusCode Status, string Body)> Forced { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Deslocamentos da busca de pedidos que falham uma vez (500).</summary>
+    public ConcurrentDictionary<int, bool> SearchFailOnce { get; } = new();
+
+    /// <summary>Canários de contato do comprador (D-11): estão nas respostas montadas e nunca podem sair do conector.</summary>
+    public const string EmailCanary = "comprador.canario@exemplo.invalid";
+    public const string PhoneCanary = "11987650000";
+
+    public static long NewOrderId() => Random.Shared.NextInt64(2_000_000_000_000_000, 2_999_999_999_999_999);
+
+    /// <summary>Uma linha de pedido (F18): anúncio, variação, título, quantidade, preço de venda e, quando houver desconto do vendedor, o preço cheio.</summary>
+    public static JsonObject OrderItem(string listing, int quantity, decimal unitPrice, long? variation = null, decimal? fullPrice = null, string title = "Mesa de exemplo") => new()
+    {
+        ["item"] = new JsonObject { ["id"] = listing, ["title"] = title, ["variation_id"] = variation, ["seller_sku"] = "SKU-" + listing },
+        ["quantity"] = quantity,
+        ["unit_price"] = unitPrice,
+        ["full_unit_price"] = fullPrice ?? unitPrice,
+        ["currency_id"] = "BRL",
+        ["sale_fee"] = decimal.Round(unitPrice * 0.12m, 2),
+    };
+
+    /// <summary>Um pagamento (aprovado por padrão) com o frete e o cupom do canal.</summary>
+    public static JsonObject Payment(decimal amount, decimal shipping = 0m, string status = "approved", decimal coupon = 0m) => new()
+    {
+        ["id"] = NewOrderId(),
+        ["status"] = status,
+        ["transaction_amount"] = amount,
+        ["shipping_cost"] = shipping,
+        ["coupon_amount"] = coupon,
+        ["total_paid_amount"] = amount + shipping - coupon,
+        ["currency_id"] = "BRL",
+        ["date_approved"] = status == "approved" ? "2026-12-10T10:05:00.000-03:00" : null,
+    };
+
+    /// <summary>
+    /// Um pedido montado (F18), com o comprador fictício e os canários de contato (e-mail e telefone) que o conector descarta. Sem <paramref name="payments"/>, um
+    /// pagamento aprovado que cobre as linhas e o frete.
+    /// </summary>
+    public static JsonObject OrderJson(
+        long id, string seller, JsonObject[] items, string status = "paid", decimal shipping = 0m, long? pack = null, long? shipment = null, JsonObject[]? payments = null,
+        DateTimeOffset? created = null, string buyer = "900000001")
+    {
+        var total = items.Sum(i => (decimal)i["unit_price"]! * (int)i["quantity"]!);
+        var at = created ?? DateTimeOffset.UtcNow.AddMinutes(-5);
+        return new JsonObject
+        {
+            ["id"] = id,
+            ["status"] = status,
+            ["date_created"] = at.ToString("yyyy-MM-dd'T'HH:mm:ss.fffzzz", System.Globalization.CultureInfo.InvariantCulture),
+            ["date_closed"] = at.AddMinutes(1).ToString("yyyy-MM-dd'T'HH:mm:ss.fffzzz", System.Globalization.CultureInfo.InvariantCulture),
+            ["currency_id"] = "BRL",
+            ["total_amount"] = total,
+            ["paid_amount"] = total + shipping,
+            ["order_items"] = new JsonArray(items.Select(i => (JsonNode)i.DeepClone()).ToArray()),
+            ["payments"] = new JsonArray((payments ?? [Payment(total, shipping)]).Select(p => (JsonNode)p.DeepClone()).ToArray()),
+            ["shipping"] = new JsonObject { ["id"] = shipment },
+            ["pack_id"] = pack,
+            ["buyer"] = new JsonObject
+            {
+                ["id"] = long.Parse(buyer, System.Globalization.CultureInfo.InvariantCulture), ["nickname"] = "COMPRADOR" + buyer[^4..], ["first_name"] = "Fulano",
+                ["last_name"] = "De Tal", ["email"] = EmailCanary, ["phone"] = new JsonObject { ["area_code"] = "11", ["number"] = PhoneCanary },
+            },
+            ["seller"] = new JsonObject { ["id"] = long.Parse(seller, System.Globalization.CultureInfo.InvariantCulture) },
+            ["tags"] = new JsonArray("paid"),
+        };
+    }
+
+    public static JsonObject PackJson(long id, params long[] orders) => new()
+    {
+        ["id"] = id,
+        ["status"] = "released",
+        ["orders"] = new JsonArray(orders.Select(o => (JsonNode)new JsonObject { ["id"] = o }).ToArray()),
+    };
+
+    public static JsonObject ShipmentJson(long id, string logistic = "drop_off", string status = "ready_to_ship", string shipBy = "2026-12-12T18:00:00.000-03:00") => new()
+    {
+        ["id"] = id,
+        ["status"] = status,
+        ["mode"] = "me2",
+        ["logistic_type"] = logistic,
+        ["shipping_option"] = new JsonObject { ["cost"] = 0, ["estimated_handling_limit"] = new JsonObject { ["date"] = shipBy } },
+        ["receiver_address"] = new JsonObject { ["street_name"] = "Rua da Entrega Canario", ["receiver_phone"] = PhoneCanary },
+    };
+
+    /// <summary>Faturamento montado (pessoa com CPF ou empresa com CNPJ), com os canários de contato nos campos que o conector não lê.</summary>
+    public static JsonObject BillingJson(string document, bool company = false, string? stateCode = "SP", string? stateName = null, string zip = "01310100") => new()
+    {
+        ["billing_info"] = new JsonObject
+        {
+            ["doc_type"] = company ? "CNPJ" : "CPF",
+            ["doc_number"] = document,
+            ["additional_info"] = new JsonArray(new[]
+            {
+                ("FIRST_NAME", "Fulano"), ("LAST_NAME", "De Tal"), ("BUSINESS_NAME", company ? "Empresa Exemplo Ltda" : string.Empty), ("STREET_NAME", "Rua Fiscal de Exemplo"),
+                ("STREET_NUMBER", "100"), ("COMMENT", "Sala 1"), ("NEIGHBORHOOD", "Centro"), ("CITY_NAME", "São Paulo"), ("STATE_CODE", stateCode ?? string.Empty),
+                ("STATE_NAME", stateName ?? string.Empty), ("ZIP_CODE", zip), ("EMAIL", EmailCanary), ("PHONE", PhoneCanary),
+            }.Where(p => p.Item2.Length > 0).Select(p => (JsonNode)new JsonObject { ["type"] = p.Item1, ["value"] = p.Item2 }).ToArray()),
+        },
+    };
+
+    private HttpResponseMessage OrderResource(string path, Uri uri)
+    {
+        if (Forced.TryGetValue(path, out var forced))
+        {
+            return Json(forced.Status, forced.Body);
+        }
+
+        if (path == "/orders/search")
+        {
+            var query = Form(uri.Query.TrimStart('?'));
+            var offset = int.Parse(query.GetValueOrDefault("offset") ?? "0", System.Globalization.CultureInfo.InvariantCulture);
+            var limit = int.Parse(query.GetValueOrDefault("limit") ?? "50", System.Globalization.CultureInfo.InvariantCulture);
+            if (SearchFailOnce.TryRemove(offset, out _))
+            {
+                return Json(HttpStatusCode.InternalServerError, """{"message":"internal error","error":"internal_error","status":500,"cause":[]}""");
+            }
+
+            var seller = query.GetValueOrDefault("seller");
+            var ids = Orders.Values.Where(o => o["seller"]!["id"]!.ToString() == seller).Select(o => (long)o["id"]!).Order().ToList();
+            return Json(HttpStatusCode.OK, new JsonObject
+            {
+                ["results"] = new JsonArray(ids.Skip(offset).Take(limit).Select(i => (JsonNode)new JsonObject { ["id"] = i, ["status"] = "paid" }).ToArray()),
+                ["paging"] = new JsonObject { ["total"] = ids.Count, ["offset"] = offset, ["limit"] = limit },
+            }.ToJsonString());
+        }
+
+        var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var found = parts switch
+        {
+            ["orders", var id, "billing_info"] => Billings.GetValueOrDefault(id),
+            ["orders", var id] => Orders.GetValueOrDefault(id),
+            ["packs", var id] => Packs.GetValueOrDefault(id),
+            ["shipments", var id] => Shipments.GetValueOrDefault(id),
+            _ => null,
+        };
+        return found is null
+            ? Json(HttpStatusCode.NotFound, """{"message":"not found","error":"not_found","status":404,"cause":[]}""")
+            : Json(HttpStatusCode.OK, found.ToJsonString());
+    }
+
     public HttpMessageHandler Handler() => new Forwarder(this);
 
     public async Task<HttpResponseMessage> HandleAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -247,6 +401,12 @@ internal sealed class FakeMercadoLivre
         if (request.Method == HttpMethod.Get && path == "/missed_feeds")
         {
             return MissedFeeds(request.RequestUri!, request.Headers.Authorization?.ToString());
+        }
+
+        if (request.Method == HttpMethod.Get && (path.StartsWith("/orders/", StringComparison.Ordinal) || path.StartsWith("/packs/", StringComparison.Ordinal)
+            || path.StartsWith("/shipments/", StringComparison.Ordinal)))
+        {
+            return OrderResource(path, request.RequestUri!);
         }
 
         if (request.Method == HttpMethod.Get && path.StartsWith("/users/", StringComparison.Ordinal) && path.EndsWith("/items/search", StringComparison.Ordinal))

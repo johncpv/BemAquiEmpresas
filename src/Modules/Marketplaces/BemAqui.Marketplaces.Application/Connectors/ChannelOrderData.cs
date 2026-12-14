@@ -1,9 +1,21 @@
 using BemAqui.Marketplaces.Domain;
+using BemAqui.SharedKernel;
 
 namespace BemAqui.Marketplaces.Application.Connectors;
 
-/// <summary>Endereço fiscal do comprador como o conector o devolve (entrada não confiável; dado pessoal, exceto cidade, UF e IBGE).</summary>
-public sealed record ChannelBuyerAddressData(string? Zip, string? Street, string? Number, string? Complement, string? District, string? City, string? State, string? IbgeCode)
+/// <summary>
+/// Endereço fiscal do comprador como o conector o devolve (entrada não confiável; dado pessoal, exceto cidade, UF e IBGE). Só em memória (MKT-01e CA 21): nunca vai
+/// a evento, fila, saúde, webhook de saída nem log; <see cref="ToString"/> não mostra o dado.
+/// </summary>
+public sealed record ChannelBuyerAddressData(
+    [property: PersonalData] string? Zip,
+    [property: PersonalData] string? Street,
+    [property: PersonalData] string? Number,
+    [property: PersonalData] string? Complement,
+    [property: PersonalData] string? District,
+    string? City,
+    string? State,
+    string? IbgeCode)
 {
     public override string ToString() => "ChannelBuyerAddressData { City = " + City + ", State = " + State + " }";
 }
@@ -14,7 +26,13 @@ public sealed record ChannelBuyerAddressData(string? Zip, string? Street, string
 /// (D-11): a tradução para o domínio os descarta. <see cref="ToString"/> nunca mostra o dado pessoal, para não vazar em log ou exceção.
 /// </summary>
 public sealed record ChannelBuyerData(
-    string? ExternalId, string? Nickname, string? Name = null, string? Document = null, ChannelBuyerAddressData? Address = null, string? Phone = null, string? Email = null)
+    string? ExternalId,
+    [property: PersonalData] string? Nickname,
+    [property: PersonalData] string? Name = null,
+    [property: PersonalData] string? Document = null,
+    ChannelBuyerAddressData? Address = null,
+    [property: PersonalData] string? Phone = null,
+    [property: PersonalData] string? Email = null)
 {
     public override string ToString() => "ChannelBuyerData { ExternalId = " + ExternalId + ", dados pessoais omitidos }";
 }
@@ -46,7 +64,25 @@ public sealed record ChannelOrderData(
     string? ShipmentStatus = null,
     ChannelCancelOrigin? CancelOrigin = null,
     DateTimeOffset? CancelledAt = null,
-    IReadOnlyList<ChannelIncidentData>? Incidents = null);
+    IReadOnlyList<ChannelIncidentData>? Incidents = null,
+    decimal? PaidAmount = null,
+    IReadOnlyList<ChannelOrderNote>? Notes = null);
+
+/// <summary>
+/// Observação neutra do conector sobre o pedido (MKT-01e): a base registra na saúde e nunca muda o que é gravado por causa dela. <see cref="Code"/> é o código do
+/// canal que motivou a observação (por exemplo, a situação desconhecida), entrada não confiável: só vai à mensagem se tiver a forma de id. Nunca dado do comprador.
+/// </summary>
+public sealed record ChannelOrderNote(string Kind, string? Code = null);
+
+/// <summary>Tipos de <see cref="ChannelOrderNote"/>.</summary>
+public static class ChannelOrderNoteKinds
+{
+    /// <summary>Situação do pedido que o conector não conhece: o pedido vem como não pago (CA 3).</summary>
+    public const string UnknownStatus = "unknown_status";
+
+    /// <summary>O canal não entregou os dados de faturamento do comprador (indisponível, incompleto ou recusado): o pedido segue sem eles (CA 14).</summary>
+    public const string BuyerBillingMissing = "buyer_billing_missing";
+}
 
 /// <summary>
 /// Ocorrência do pedido em tipo neutro (MKT-00k1 CA 13): tipo (<c>Claim</c>, <c>Return</c>, <c>Mediation</c>, <c>Chargeback</c>, <c>PartialCancellation</c>), id no
