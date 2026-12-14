@@ -190,6 +190,17 @@ public static class MercadoLivreLimits
     /// <summary>Chamadas de uma releitura de pedido, no máximo: o pedido, o carrinho, o envio e o faturamento do comprador. Regra do ERP.</summary>
     public const int GetOrderCalls = 4;
 
+    /// <summary>
+    /// MKT-01i: janela da varredura de ocorrências, contada do pagamento. O canal aceita reclamação até cerca de 30 dias depois da entrega (a confirmar); 60 dias
+    /// do pagamento cobrem a entrega e o prazo com folga. Regra do ERP.
+    /// </summary>
+    public static readonly TimeSpan IncidentWindow = TimeSpan.FromDays(60);
+
+    /// <summary>MKT-01i: intervalo entre as voltas da varredura de ocorrências por conta (o prazo de resposta do canal é de dias; regra do ERP).</summary>
+    public static readonly TimeSpan IncidentSweepInterval = TimeSpan.FromHours(4);
+
+    private const string PostSale = "documentação pública de pós-venda (reclamações e devoluções) e benchmark §4, sem página oficial lida com login";
+
     private const string F15 = "F15 https://developers.mercadolivre.com.br/pt_br/gestao-packs (atualizada em 29/12/2025)";
 
     private const string F18 = "F18 https://developers.mercadolivre.com.br/pt_br/gerenciamento-de-vendas (atualizada em 21/09/2026)";
@@ -274,6 +285,15 @@ public static class MercadoLivreLimits
         new(nameof(GetOrderCalls), "4 chamadas por releitura (pedido, carrinho, envio e faturamento), descontadas antes; cada membro do carrinho é 1 chamada (só o pedido), cobrada depois", Erp, ReadOn),
         new(nameof(MaxOrderResponseBytes), "1 MiB por resposta de pedido", Erp, ReadOn),
         new("OrderPanel", "https://www.mercadolivre.com.br/vendas/{order}/detalhe (" + ToConfirm + ")", Benchmark + "; " + ToConfirm, ReadOn),
+        // MKT-01i: reclamações e devoluções. Caminhos, campos, tipos, situações e motivos a confirmar na MKT-000b (D-01) e na homologação (MKT-01z).
+        new(nameof(ConnectorLimits.IncidentWindow), "60 dias depois do pagamento; pedido com ocorrência aberta segue sendo relido (" + ToConfirm + ")", Erp + ", sobre " + PostSale, ReadOn),
+        new(nameof(ConnectorLimits.IncidentSweepInterval), "4 horas entre as voltas da varredura de ocorrências; até 100 pedidos por conta a cada 30 minutos", Erp, ReadOn),
+        new("IncidentSearch", "GET /post-purchase/v1/claims/search?resource=order&resource_id={pedido}&limit=30: data[] (id, resource_id, type, stage, status, reason_id, date_created, last_updated, resolution.reason, resolution.date_created, related_entities[], players[].role, players[].user_id, players[].available_actions[].due_date e mandatory); 403 = pedido de outra conta (" + ToConfirm + ")", PostSale + "; " + ToConfirm, ReadOn),
+        new("IncidentTypes", "mediations, fulfillment, ml_case, change, service, cancel_purchase e cancel_sale → reclamação; return(s) ou related_entities com return → devolução; stage dispute → mediação; opened → aberta, closed → fechada; tipo ou situação desconhecidos → reclamação aberta com motivo other e aviso na Saúde (" + ToConfirm + ")", PostSale + "; " + ToConfirm, ReadOn),
+        new("IncidentReturn", "GET /post-purchase/v2/claims/{id}/returns: status (pending, label_generated, shipped, delivered, not_delivered, cancelled, expired, failed, closed) e shipments[].destination.name (warehouse = depósito do canal); até 5 leituras por pedido, cobradas depois (" + ToConfirm + ")", PostSale + "; " + ToConfirm, ReadOn),
+        new("IncidentReasons", "reason_id pelo prefixo: PNR → produto não recebido, PDD → produto diferente ou com defeito, CS → cancelamento da compra; o resto, o código (" + ToConfirm + ")", PostSale + "; " + ToConfirm, ReadOn),
+        new("IncidentAmount", "a reclamação não traz o valor em disputa: a ocorrência entra sem valor e o dinheiro aparece no repasse (" + ToConfirm + ")", PostSale + "; " + ToConfirm, ReadOn),
+        new("IncidentNotice", "tópico de aviso de reclamações sem fonte (benchmark §6): não assinado; a varredura é o caminho (" + ToConfirm + ")", Benchmark + "; " + ToConfirm, ReadOn),
         new("RateLimitScope", "429 é principalmente por aplicativo (Client ID): a fila pausa o aplicativo; sem cabeçalho de espera documentado. Exceção: 429 de /user-products/*/stock tem limite próprio e adia só o pedido", F3, ReadOn),
     ];
 
@@ -294,5 +314,7 @@ public static class MercadoLivreLimits
         MissedNoticeMaxPages = MissedNoticeMaxPages,
         NoticeSourcesUrl = NoticeSourcesUrl,
         TestUserLimit = TestUserLimit,
+        IncidentWindow = IncidentWindow,
+        IncidentSweepInterval = IncidentSweepInterval,
     };
 }

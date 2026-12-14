@@ -223,6 +223,12 @@ public static class HealthKinds
     /// <summary>MKT-06d CA 7: a conferência achou mais de um anúncio criado depois da tentativa: "Pode haver anúncio em dobro: confira no canal". Referência: a ficha.</summary>
     public const string ListingPossibleDuplicate = "listing_possible_duplicate";
 
+    /// <summary>
+    /// MKT-01i CA 6: o canal informou uma ocorrência de tipo ou situação que o conector não conhece; entrou como reclamação aberta. Informativo. Referência: o
+    /// código do canal (forma de id), nunca dado do comprador.
+    /// </summary>
+    public const string IncidentUnknown = "incident_unknown";
+
     /// <summary>Tipos que não podem esperar a pessoa abrir o sistema: além do sino, saem por e-mail agrupado (MKT-00d2).</summary>
     public static readonly IReadOnlyList<string> Urgent = [SoldWithoutStock, ShippingDeadline];
 

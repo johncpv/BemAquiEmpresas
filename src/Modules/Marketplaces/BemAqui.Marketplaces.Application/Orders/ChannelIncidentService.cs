@@ -19,7 +19,14 @@ public sealed record ChannelIncidentRow(
     Guid Id, string Source, Guid ChannelOrderId, Guid AccountId, string AccountName, string Channel, string ChannelName, string ExternalOrderId, Guid? SalesOrderId,
     string Kind, string Title, bool Open, bool AwaitingYou, bool AwaitingChannel, DateTimeOffset? Deadline, string? DeadlineState, string? DeadlineText, decimal? Amount,
     string? ReasonCode, string? Outcome, DateTimeOffset OpenedAt, DateTimeOffset? DoneAt, string? PanelUrl, Guid? InvoiceId, bool Restricted, string? Notice,
-    IReadOnlyList<string> Actions);
+    IReadOnlyList<string> Actions)
+{
+    /// <summary>MKT-01i CA 13: o motivo em português, pelo conector do canal (nulo: a tela mostra o código).</summary>
+    public string? ReasonName { get; init; }
+
+    /// <summary>MKT-01i CA 13: o resultado ou o andamento (devolução a caminho, entregue, recebida pelo canal) em português, pelo conector (nulo: o código).</summary>
+    public string? OutcomeName { get; init; }
+}
 
 /// <summary>O que o sistema fez sozinho no pedido ("Cancelado pelo comprador no canal. Reserva liberada.") e as ocorrências e tarefas dele.</summary>
 public sealed record ChannelOrderIncidentsView(Guid ChannelOrderId, IReadOnlyList<string> SystemActions, IReadOnlyList<ChannelIncidentRow> Items);
@@ -436,7 +443,11 @@ public sealed class ChannelIncidentService(
             incident.Id, Source, order.Id, order.AccountId, accountName, order.Channel, connectors.NameOf(order.Channel), order.ExternalId, order.SalesOrderId,
             incident.Kind, ChannelIncidentKinds.Label(incident.Kind), open, incident.AwaitingYou, respond && incident.TaskDoneAt is not null && incident.Status == ChannelIncidentStatus.Open,
             deadline, DeadlineState(deadline, now), null, incident.Amount, incident.ReasonCode, incident.Outcome, incident.OpenedAt, incident.TaskDoneAt,
-            respond ? connectors.OrderPanelUrlOf(order.Channel, order.ExternalId, order.FetchKey()) : null, null, false, notice, actions);
+            respond ? connectors.OrderPanelUrlOf(order.Channel, order.ExternalId, order.FetchKey()) : null, null, false, notice, actions)
+        {
+            ReasonName = connectors.IncidentReasonNameOf(order.Channel, incident.ReasonCode),
+            OutcomeName = connectors.IncidentOutcomeNameOf(order.Channel, incident.Outcome),
+        };
     }
 
     private ChannelIncidentRow TaskRow(ChannelOrderPending pending, ChannelOrder order, string accountName, bool canFiscal, OutgoingInvoiceSummary? invoice,

@@ -121,8 +121,9 @@ export function Detail({ row }: { row: ChannelIncidentRow }) {
   return (
     <div className="space-y-1 text-sm">
       {row.notice ? <p className={row.restricted ? 'font-semibold' : 'text-muted-foreground'}>{row.notice}</p> : null}
-      {row.reasonCode ? <p className="text-xs text-muted-foreground">Motivo no canal: <span className="font-mono">{row.reasonCode}</span></p> : null}
-      {row.outcome ? <p className="text-xs text-muted-foreground">Resultado: <span className="font-mono">{row.outcome}</span></p> : null}
+      {/* MKT-01i: o nome em português vem do conector do canal; sem ele, o código. */}
+      {row.reasonCode ? <p className="text-xs text-muted-foreground">Motivo no canal: {row.reasonName ? row.reasonName : <span className="font-mono">{row.reasonCode}</span>}</p> : null}
+      {row.outcome ? <p className="text-xs text-muted-foreground">{row.open ? 'Andamento' : 'Resultado'}: {row.outcomeName ? row.outcomeName : <span className="font-mono">{row.outcome}</span>}</p> : null}
       {row.doneAt ? <p className="text-xs text-muted-foreground tabular-nums">Concluída em {formatDateTime(row.doneAt)}</p> : null}
     </div>
   )

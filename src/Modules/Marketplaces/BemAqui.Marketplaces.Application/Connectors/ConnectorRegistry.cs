@@ -217,6 +217,20 @@ public sealed class ConnectorResolver(ConnectorRegistry registry, TenantContextH
     public string DisplayOrderNumberOf(string channel, string externalId) =>
         registry.Find(channel)?.DisplayOrderNumber(externalId) is { } number && ChannelValues.IsExternalId(number) ? number : externalId;
 
+    /// <summary>MKT-01i CA 13: o nome do motivo da ocorrência em português, pelo conector; nulo sem conector, sem código ou fora da forma.</summary>
+    public string? IncidentReasonNameOf(string channel, string? code) =>
+        code is null ? null : registry.Find(channel)?.IncidentReasonName(code) is { } name && ChannelValues.IsLabel(name) ? name : null;
+
+    /// <summary>MKT-01i CA 13: o nome do resultado ou do andamento da ocorrência em português, pelo conector; nulo sem conector, sem código ou fora da forma.</summary>
+    public string? IncidentOutcomeNameOf(string channel, string? code) =>
+        code is null ? null : registry.Find(channel)?.IncidentOutcomeName(code) is { } name && ChannelValues.IsLabel(name) ? name : null;
+
+    /// <summary>MKT-01i: a janela da varredura de ocorrências do canal; zero quando o canal não informa ocorrências.</summary>
+    public TimeSpan IncidentWindowOf(string channel) => registry.Find(channel)?.Limits?.IncidentWindow ?? TimeSpan.Zero;
+
+    /// <summary>MKT-01i: de quanto em quanto tempo a varredura de ocorrências recomeça para a conta.</summary>
+    public TimeSpan IncidentSweepIntervalOf(string channel) => registry.Find(channel)?.Limits?.IncidentSweepInterval ?? TimeSpan.FromHours(4);
+
     /// <summary>MKT-01e CA 23: o nome do modo de envio em português, pelo conector; nulo sem conector, sem modo ou fora da forma.</summary>
     public string? ShipmentModeNameOf(string channel, string? mode) =>
         mode is null ? null : registry.Find(channel)?.ShipmentModeName(mode) is { } name && ChannelValues.IsLabel(name) ? name : null;

@@ -65,6 +65,15 @@ public sealed class ChannelIncidentRecorder(IMarketplacesDb db, IChannelHealth h
             // Revisão M1: a parcial só se abre quando a ocorrência nasce ou passa a ter valor; a releitura igual não a reabre.
             var partialIsNew = snapshot.Kind == ChannelIncidentKinds.PartialCancellation
                 && (incident is null || (incident.Amount is not > 0 && snapshot.Amount is > 0));
+            if (incident is null && ChannelIncidentKinds.ClaimFamily.Contains(snapshot.Kind))
+            {
+                // MKT-01i (revisão M1): a mesma reclamação com outro tipo (virou mediação ou devolução) fecha a linha do tipo anterior, em vez de deixá-la aberta.
+                foreach (var previous in existing.Where(i => i.ExternalId == snapshot.ExternalId && i.Kind != snapshot.Kind && ChannelIncidentKinds.ClaimFamily.Contains(i.Kind)))
+                {
+                    changed |= previous.Supersede(now);
+                }
+            }
+
             if (incident is null)
             {
                 incident = ChannelOrderIncident.Create(order.Id, account.Id, snapshot, now);

@@ -184,6 +184,8 @@ public static class MarketplacesInfrastructure
         services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelOrderFeesQueries>();
         services.TryAddScoped<BemAqui.Marketplaces.Application.ChannelFeeAccountService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Orders.FetchFeesExecutor>());
+        // MKT-01i: releitura das ocorrências de um pedido (varredura de ocorrências e, quando o canal o oferecer, aviso de pós-venda).
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Orders.FetchIncidentsExecutor>());
         // MKT-00p: a nota do pedido do canal (etapas, "Emitir todas", entrega ao canal) e o intermediador para o Fiscal (contrato dele, mão única).
         services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelInvoiceService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.Fiscal.Contracts.ISaleIntermediaries, BemAqui.Marketplaces.Application.Orders.ChannelSaleIntermediaries>());

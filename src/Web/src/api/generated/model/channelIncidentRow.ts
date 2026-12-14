@@ -44,4 +44,8 @@ export interface ChannelIncidentRow {
   /** @nullable */
   notice: string | null;
   actions: string[];
+  /** @nullable */
+  reasonName?: string | null;
+  /** @nullable */
+  outcomeName?: string | null;
 }
