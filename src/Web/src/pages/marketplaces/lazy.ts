@@ -13,3 +13,6 @@ export const ChannelPendingsPage = lazy(() => import('./ChannelPendingsPage').th
 export const ChannelResultPage = lazy(() => import('./ChannelResultPage').then((m) => ({ default: m.ChannelResultPage })))
 export const ChannelIncidentsPage = lazy(() => import('./ChannelIncidentsPage').then((m) => ({ default: m.ChannelIncidentsPage })))
 export const ChannelOrderIncidents = lazy(() => import('./ChannelOrderIncidents').then((m) => ({ default: m.ChannelOrderIncidents })))
+// MKT-06a: ficha do anúncio (nova e detalhe).
+export const ListingDraftNewPage = lazy(() => import('./ListingDraftNewPage').then((m) => ({ default: m.ListingDraftNewPage })))
+export const ListingDraftPage = lazy(() => import('./ListingDraftPage').then((m) => ({ default: m.ListingDraftPage })))

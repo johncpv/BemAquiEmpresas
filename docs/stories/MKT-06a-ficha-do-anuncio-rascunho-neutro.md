@@ -6,7 +6,7 @@
 | Título | Nasce a **ficha do anúncio**: um rascunho por conta do canal, produto e tipo de anúncio, preenchido a partir do produto, com as situações da publicação, o **perfil de publicação da conta** (o canal monta o título? variações num anúncio ou um anúncio por variação?), o contrato neutro do conector para publicar (com o conector de teste) e a ação **`marketplaces.publish`** |
 | Tamanho | M |
 | Entrega | M6 — Publicar anúncio |
-| Status | Draft (revisada em 12/12/2026; aguarda P6-01 e P6-04) |
+| Status | Em revisão (implementada em 13/12/2026; P6-01 e P6-04 decididas em 13/12/2026) |
 | Requisitos | [M6](../integracoes/marketplaces/09-publicar-anuncio.md) §3, §5, §6 e §7 (R-06, R-09, R-10, R-11, R-17, R-19) · [achados de publicação](../integracoes/marketplaces/08-achados-publicacao-mercado-livre.md) §1, §2 e §8 · [épico MKT-06](../integracoes/marketplaces/06-epicos-outros-canais.md) · [plano](../integracoes/marketplaces/00-plano.md) §2.2 (princípios 2, 6, 10 e 12) e §4 · [revisão](../integracoes/marketplaces/05-revisao.md) A-1, A-3, A-10, A-13, S-4 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §1 e §2 · ADR 0003 (ações) |
 | Dependências | MKT-01 em produção (M1 a M3: MKT-00a, 00d1, 00e1, 00e2, 00g1, 00g2, 00h), CAT-10a |
 | Bloqueia | MKT-06b, 06c, 06d |
@@ -35,7 +35,7 @@ Como **dono de uma loja que vende em marketplace**, quero **começar o anúncio 
 ## Critérios de aceite
 
 ### Leitura do piso, antes de codar
-1. **Dado** o piso da seção 3 do [plano do M6](../integracoes/marketplaces/09-publicar-anuncio.md), **quando** a história começa, **então** cada linha é reconferida na ajuda pública de Bling, Tiny/Olist e Omie (fonte e data por linha, no 01-benchmark §7 novo), incluindo **anúncio de catálogo** (P6-03), **dois anúncios do mesmo produto** (P6-04) e **adotar anúncio importado** (P6-05); recurso que for piso e estiver fora do M6 vira pergunta ao PO antes da 06d (teste: revisão do documento).
+1. **Dado** o piso da seção 3 do [plano do M6](../integracoes/marketplaces/09-publicar-anuncio.md), **quando** a história começa, **então** cada linha é reconferida na ajuda pública de Bling, Tiny/Olist e Omie (fonte e data por linha, no 01-benchmark §7 novo), incluindo **anúncio de catálogo** (P6-03), **dois anúncios do mesmo produto** (P6-04) e **adotar anúncio importado** (P6-05); recurso que for piso e estiver fora do M6 vira pergunta ao PO antes da 06d (teste: revisão do documento). **Feito em 13/12/2026:** [01-benchmark §7](../integracoes/marketplaces/01-benchmark.md); o piso da seção 3 se confirma; catálogo não fecha piso (Omie sem fonte); dois anúncios do mesmo produto é diferencial; **adotar anúncio importado parece piso** e, pela P6-05, vira a MKT-06i (o PO confirma antes da 06d).
 
 ### Regressão: módulo desligado, nada muda
 2. **Dado** a varredura única "módulo desligado, nada muda" (A-13), **quando** esta história entra, **então** ganha o caso "ficha do anúncio": sem `marketplaces` liberado, as rotas novas respondem 403 `module_not_released`, nenhum job de ficha roda e o cadastro do produto não mostra "Publicar"; a migration é só aditiva e nenhum anúncio importado nem vínculo muda (teste: caso novo na varredura; migration sobre cópia).
@@ -91,6 +91,17 @@ Como **dono de uma loja que vende em marketplace**, quero **começar o anúncio 
 - Categoria e atributos (06b), fotos e descrição (06c), publicar (06d), variações (06e), editar e encerrar (06f), lote (06g), o conector do Mercado Livre (06h1, 06h2).
 - Anúncio de catálogo do canal (P6-03) e adotar anúncio importado (P6-05).
 
+## Premissas da implementação (13/12/2026)
+- **Pai de grade fica para a 06e.** O contrato de vendáveis do Catálogo não devolve o pai de grade como produto vendável; nesta história a ficha nasce de produto simples ou kit, e variação sozinha continua recusada (`variation_not_allowed`).
+- **Recálculo por evento no consumidor do outbox**, que já roda por empresa (`tenantId` no envelope), mais uma passada de hora em hora no job de preço (o preço mínimo não tem evento próprio) e a cada leitura da ficha. Nenhuma chamada ao canal.
+- **Rotas presas à conta:** `/marketplaces/accounts/{id}/drafts` (lista, criar, ler, salvar, pendências, excluir). A ficha de outra conta dá 404 (CA 12).
+- **Criar exige um conector com `ListingPublish`.** Nenhum canal real tem a capacidade ainda (entra na 06h1); em produção, a aba e o botão "Publicar este produto" só aparecem quando a conta pode publicar.
+- **`marketplaces.publish` vai para a lista de ações nunca concedidas a aplicativo conectado** (ADR 0008), mas não para as reservadas ao PIN; se o PO quiser PIN para publicar, entra na 06d.
+- Sem `CHECK` na situação: texto conferido no domínio (A-10).
+- **Saída da ficha presa (revisão de segurança, M3):** "Reprovado pelo canal" e "Não publicado: erro" vão para Rascunho ("Corrigir", que recalcula as pendências) ou Encerrado ("Encerrar", sem chamar o canal), e podem ser excluídas; senão o índice único prenderia o produto. Rotas `POST .../drafts/{draftId}/reopen` e `.../close`, com `marketplaces.edit`.
+- **Leitura não grava (M2):** abrir a ficha calcula as pendências em memória; quem grava são os consumidores, a conferência de hora em hora e o salvar. O recálculo só mexe na ficha quando a lista ou a situação muda (M1); a marca do recálculo e a hora do perfil ficam fora da auditoria.
+- **Kit e aviso de estoque:** o aviso de disponível de um componente recalcula as fichas dos kits que o usam. O recálculo pelo disponível roda dentro do consumidor único do aviso de estoque (`StockAvailabilityConsumer`), porque o Estoque só admite esse consumidor (e o de pedidos) para o aviso.
+
 ## Riscos
 - Contrato desenhado só sobre um canal: mitigado pelo perfil por conta e pela leitura do 08; a rodada em papel da Shopee (ADR 0060 anexo A) ganha a linha "publicar" no PR desta história.
 - Ficha parada com pendência por mudança do produto: o recálculo por evento mantém a lista honesta.
@@ -104,3 +115,5 @@ Como **dono de uma loja que vende em marketplace**, quero **começar o anúncio 
 |---|---|---|---|
 | 12/12/2026 | 0.1 | História escrita a partir do épico MKT-06, do plano do M6 e da leitura pública de publicação do Mercado Livre, com o contexto conferido no código. | Claude |
 | 12/12/2026 | 0.2 | Revisão adversarial do M6 (09 §7): ficha sem preço nem quantidade (R-11), fila só com ids e texto fora do log (R-17), IDOR entre contas (R-06), perfil relido antes de publicar (R-19), caso na varredura "módulo desligado" (R-10), jobs com `tenantId` (R-09); critério 1 de leitura do piso antes de codar. | Claude |
+| 13/12/2026 | 0.3 | Implementação: piso reconferido (01-benchmark §7), ficha, pendências do núcleo, perfil por conta pela fila, contrato do conector, ação `marketplaces.publish`, telas e ajuda; premissas registradas. | Claude |
+| 13/12/2026 | 0.4 | Revisão de segurança do PR: recálculo sem mudança não grava (M1), leitura sem gravar (M2), saída de Reprovado e Não publicado (M3), conferência de hora em hora que anda pela lista (B1), corrida do salvar com `draft_exists` (B2), kit pelo componente (B3), título no máximo de 200 (B4) e hora do perfil fora da auditoria (B5). | Claude |

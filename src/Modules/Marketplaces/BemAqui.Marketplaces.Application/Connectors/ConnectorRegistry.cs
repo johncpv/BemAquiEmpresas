@@ -144,6 +144,9 @@ public sealed class ConnectorResolver(ConnectorRegistry registry, TenantContextH
     /// <summary>MKT-01d: o canal tem anúncio com estoque por origem (a conta ganha o parâmetro "Origem do estoque").</summary>
     public bool SupportsStockByOrigin(string channel) => registry.Find(channel)?.Capabilities.HasFlag(ConnectorCapabilities.StockByOrigin) == true;
 
+    /// <summary>MKT-06a: o canal publica anúncio pelo sistema (capability <c>ListingPublish</c>)? Sem ela, não nasce ficha e a tela não oferece "Publicar".</summary>
+    public bool SupportsPublish(string channel) => registry.Find(channel)?.Capabilities.HasFlag(ConnectorCapabilities.ListingPublish) == true;
+
     /// <summary>MKT-01d: o conector do canal confere a forma do parâmetro; sem conector, nada vale.</summary>
     public bool IsValidSetting(string channel, string key, string value) => registry.Find(channel)?.IsValidSetting(key, value) == true;
 
