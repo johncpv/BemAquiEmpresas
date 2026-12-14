@@ -641,6 +641,7 @@ internal sealed class ListingDraftConfiguration : IEntityTypeConfiguration<Listi
         b.Property(e => e.GroupName).HasMaxLength(ListingDraftLimits.TitleMax);
         b.Property(e => e.Sku).HasMaxLength(ListingDraftLimits.SkuMax);
         b.Property(e => e.Description).HasMaxLength(ListingDraftLimits.DescriptionMax);
+        b.Property(e => e.DescriptionError).HasMaxLength(ListingMediaLimits.ReasonMax);
         b.Property(e => e.CategoryId).HasMaxLength(ListingDraftLimits.CategoryMax);
         b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => new { e.AccountId, e.ProductId, e.ListingType }).IsUnique().AreNullsDistinct(false)
@@ -706,5 +707,32 @@ internal sealed class ListingDraftChannelReadConfiguration : IEntityTypeConfigur
         b.Property(e => e.Data).HasMaxLength(ListingDraftChannelRead.DataMax);
         b.HasOne<ListingDraft>().WithMany().HasForeignKey(e => e.DraftId).OnDelete(DeleteBehavior.Cascade);
         b.HasIndex(e => new { e.DraftId, e.Kind }).IsUnique().HasDatabaseName(ListingDraftChannelRead.DraftKindIndex);
+    }
+}
+
+/// <summary><c>marketplaces.listing_draft_pictures</c> (MKT-06c CA 1): as fotos escolhidas na ficha, uma por (ficha, anexo), com o hash e a posição.</summary>
+internal sealed class ListingDraftPictureConfiguration : IEntityTypeConfiguration<ListingDraftPicture>
+{
+    public void Configure(EntityTypeBuilder<ListingDraftPicture> b)
+    {
+        b.ToTable("listing_draft_pictures", MarketplacesSchema.Name);
+        b.Property(e => e.Sha256).HasMaxLength(ListingMediaLimits.Sha256Length);
+        b.HasOne<ListingDraft>().WithMany().HasForeignKey(e => e.DraftId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(e => new { e.DraftId, e.AttachmentId }).IsUnique().HasDatabaseName(ListingDraftPicture.DraftAttachmentIndex);
+    }
+}
+
+/// <summary><c>marketplaces.channel_pictures</c> (MKT-06c CA 4 a 6): a foto no canal por (conta, hash): o id devolvido ou o motivo da recusa.</summary>
+internal sealed class ChannelPictureConfiguration : IEntityTypeConfiguration<ChannelPicture>
+{
+    public void Configure(EntityTypeBuilder<ChannelPicture> b)
+    {
+        b.ToTable("channel_pictures", MarketplacesSchema.Name);
+        b.Property(e => e.Sha256).HasMaxLength(ListingMediaLimits.Sha256Length);
+        b.Property(e => e.ExternalId).HasMaxLength(ChannelValues.ExternalIdMax);
+        b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Reason).HasMaxLength(ListingMediaLimits.ReasonMax);
+        b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.AccountId, e.Sha256 }).IsUnique().HasDatabaseName(ChannelPicture.AccountHashIndex);
     }
 }

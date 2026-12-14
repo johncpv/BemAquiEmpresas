@@ -251,6 +251,14 @@ public sealed class ListingDraftService(
             return edited.Error!;
         }
 
+        if (input.Description is not null)
+        {
+            // MKT-06c CA 8: texto diferente do de venda do produto vira "Própria deste anúncio"; igual, continua o do produto.
+            var productText = ListingDraftText.Multiline((await sellable.FindAsync(draft.ProductId, cancellationToken))?.SaleDescription, ListingDraftLimits.DescriptionMax);
+            var clean = ListingDraftText.Multiline(input.Description, ListingDraftLimits.DescriptionMax);
+            draft.SetDescription(clean, !string.Equals(clean, productText, StringComparison.Ordinal), clock.GetUtcNow());
+        }
+
         var type = draft.ListingType;
         if (await db.ListingDrafts.AsNoTracking().AnyAsync(
                 d => d.Id != draft.Id && d.AccountId == accountId && d.ProductId == draft.ProductId && d.ListingType == type && !d.IsDeleted && d.Status != ListingDraftStatus.Closed,

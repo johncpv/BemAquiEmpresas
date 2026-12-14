@@ -63,7 +63,7 @@ public sealed record SaveDraftAttributesInput(IReadOnlyList<DraftAttributeInput>
 /// fila, com prioridade baixa, e fica só nesta ficha. Ler não grava nada na empresa (no máximo pede leitura à fila ou à plataforma).
 /// </summary>
 public sealed class ListingSpecService(
-    IMarketplacesDb db, ConnectorResolver connectors, ListingSpecReader specs, IChannelCategoryCatalog categories, ISyncQueue queue, ListingDraftIssueCalculator issues,
+    IMarketplacesDb db, ConnectorResolver connectors, ListingSpecReader specs, IChannelCategoryCatalog categories, ISyncQueue queue, ListingDraftIssueCalculator issues, ListingPictureUploads pictures,
     ICurrentUser currentUser, BemAqui.BuildingBlocks.Tenancy.ITenantContext tenant, TimeProvider clock)
 {
     public const string CategoryDropsValuesCode = "category_drops_values";
@@ -385,6 +385,9 @@ public sealed class ListingSpecService(
             {
                 await queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, ListingSpecSyncKinds.Validate, draft.Id.ToString(), SyncRequestOrigin.System), cancellationToken);
             }
+
+            // MKT-06c CA 4: a ficha ficou "Pronta": as fotos escolhidas que ainda não estão no canal desta conta vão pela fila.
+            await pictures.QueueAsync(account, draft, cancellationToken);
         }
     }
 

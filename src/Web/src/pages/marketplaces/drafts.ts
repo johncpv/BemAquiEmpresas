@@ -117,3 +117,43 @@ export function readConflict(error: unknown): CreateConflict | null {
   if (error.code === 'already_linked') return { kind: 'linked', listingId: text('listingId'), message: error.message }
   return null
 }
+
+/** Dicas da seção "Fotos e descrição" (MKT-06c CA 12). */
+export const MEDIA_DICAS = {
+  principal: 'A primeira foto do anúncio é a principal: é a que aparece na busca do canal. Mudar aqui não muda a galeria do produto.',
+  propria: 'A descrição foi editada só nesta ficha. Mudar a descrição do produto não muda este anúncio; use "Voltar à do produto" para seguir a do produto.',
+} as const
+
+export const MEDIA_EMPTY_TITLE = 'Este produto não tem fotos. Envie as fotos no produto.'
+export const MEDIA_ERROR_MESSAGE = 'Tente de novo. As fotos e a descrição continuam salvas.'
+
+/** "5 de 10" (CA 12). */
+export function pictureCounter(selected: number, max: number): string {
+  return `${selected} de ${max}`
+}
+
+/** "120 de 5000 caracteres". */
+export function descriptionCounter(length: number, max: number): string {
+  return `${length} de ${max} caracteres`
+}
+
+/** A cor do chip da foto: enviada em ok, recusada em crítico, pequena ou formato em alerta, em verificação informativo. */
+export function pictureChipTone(chip: string | null | undefined): 'ok' | 'warn' | 'crit' | 'info' | 'neutral' {
+  if (chip === 'sent') return 'ok'
+  if (chip === 'rejected') return 'crit'
+  if (chip === 'pending') return 'info'
+  if (chip) return 'warn'
+  return 'neutral'
+}
+
+/** Escolhe ou tira uma foto da lista do anúncio: escolhida entra no fim; tirada sai e as outras mantêm a ordem. */
+export function togglePicture(order: readonly string[], id: string): string[] {
+  return order.includes(id) ? order.filter((i) => i !== id) : [...order, id]
+}
+
+/** As fotos na ordem da tela: as escolhidas na ordem do anúncio, depois as outras na ordem da galeria. */
+export function picturesInOrder<T extends { attachmentId: string }>(pictures: readonly T[], order: readonly string[]): T[] {
+  const byId = new Map(pictures.map((p) => [p.attachmentId, p]))
+  const chosen = order.map((id) => byId.get(id)).filter((p): p is T => p !== undefined)
+  return [...chosen, ...pictures.filter((p) => !order.includes(p.attachmentId))]
+}

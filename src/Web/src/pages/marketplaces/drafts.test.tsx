@@ -3,14 +3,18 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '@/api/generated/bemaqui'
-import type { ChannelAccountSummary, ListingDraftDto, ListingDraftIssueDto, ListingDraftSpecsDto, SpecFieldDto } from '@/api/generated/model'
+import type { ChannelAccountSummary, DraftPictureDto, ListingDraftDto, ListingDraftMediaDto, ListingDraftIssueDto, ListingDraftSpecsDto, SpecFieldDto } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { buildNavigation, type PermissionModule } from '@/navigation/modules'
 import { NavigationContext, type NavigationValue } from '@/navigation/navigation-context'
 import { renderWithRouter } from '@/test-utils'
 import { ThemeProvider } from '@/theme/ThemeProvider'
 import { DraftsView } from './DraftsView'
-import { DRAFT_DICAS, EMPTY_DRAFTS_TITLE, issuesBySection, issuesLabel, issueTarget, readConflict, requiredLabel, specOriginTone } from './drafts'
+import {
+  descriptionCounter, DRAFT_DICAS, EMPTY_DRAFTS_TITLE, issuesBySection, issuesLabel, issueTarget, MEDIA_EMPTY_TITLE, pictureChipTone, pictureCounter, picturesInOrder, readConflict,
+  requiredLabel, specOriginTone, togglePicture,
+} from './drafts'
+import { DraftMediaSection } from './ListingDraftMedia'
 import { ListingDraftNewPage } from './ListingDraftNewPage'
 import { ListingDraftPage } from './ListingDraftPage'
 import { ProductChannelHint } from './ProductChannelHint'
@@ -34,6 +38,10 @@ vi.mock('@/api/generated/bemaqui', async (original) => ({
   setChannelListingDraftCategory: vi.fn(),
   saveChannelListingDraftAttributes: vi.fn(),
   checkChannelListingDraft: vi.fn(),
+  useGetChannelListingDraftMedia: vi.fn(),
+  saveChannelListingDraftPictures: vi.fn(),
+  saveChannelListingDraftDescription: vi.fn(),
+  resendChannelListingDraftDescription: vi.fn(),
   useGetTenantPublicContext: () => ({ data: { name: 'Empresa A' } }),
 }))
 vi.mock('@tanstack/react-router', async (original) => ({
@@ -92,6 +100,7 @@ beforeEach(() => {
   vi.mocked(api.useGetChannelListingDraftSpecs).mockReturnValue(query(specs()))
   vi.mocked(api.useListChannelCategories).mockReturnValue(query({ nodes: [], loading: false }))
   vi.mocked(api.useSearchChannelCategories).mockReturnValue(query({ nodes: [], loading: false }))
+  vi.mocked(api.useGetChannelListingDraftMedia).mockReturnValue(query(media()))
 })
 afterEach(() => { vi.clearAllMocks(); search.value = {} })
 
@@ -352,5 +361,68 @@ describe('ficha reprovada ou com erro (M3)', () => {
     expect(screen.getByRole('button', { name: 'Excluir ficha' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Corrigir' }))
     await waitFor(() => expect(api.reopenChannelListingDraft).toHaveBeenCalledWith('acc-1', 'd-1', { version: 7 }))
+  })
+})
+
+const picture = (over: Partial<DraftPictureDto> = {}): DraftPictureDto => ({
+  attachmentId: 'a-1', galleryPosition: 0, selected: true, position: 0, principal: true, width: 800, height: 800, problem: null, chip: 'sent', chipLabel: 'Enviada',
+  channelReason: null, ...over,
+})
+function media(over: Partial<ListingDraftMediaDto> = {}): ListingDraftMediaDto {
+  return {
+    draftId: 'd-1', productId: 'p-1', version: 1, editable: true, usesPictures: true, minPictures: 1, maxPictures: 10, minSidePx: 500, selectedCount: 1, galleryChanged: false,
+    pictures: [picture()],
+    description: { text: 'Mesa de madeira.', own: false, productText: 'Mesa de madeira.', max: 5000, length: 16, required: true, sentAt: null, error: null, canResend: false },
+    warnings: [], issues: [], nextStep: 'Ver a prévia', ...over,
+  }
+}
+
+describe('fotos e descrição da ficha (MKT-06c)', () => {
+  it('conta, ordena e escolhe as fotos sem perder a ordem das outras', () => {
+    expect(pictureCounter(5, 10)).toBe('5 de 10')
+    expect(descriptionCounter(16, 5000)).toContain('16')
+    expect(togglePicture(['a', 'b'], 'c')).toEqual(['a', 'b', 'c'])
+    expect(togglePicture(['a', 'b', 'c'], 'b')).toEqual(['a', 'c'])
+    const all = [picture({ attachmentId: 'x', selected: false }), picture({ attachmentId: 'y' }), picture({ attachmentId: 'z' })]
+    expect(picturesInOrder(all, ['z', 'y']).map((p) => p.attachmentId)).toEqual(['z', 'y', 'x'])
+    expect(pictureChipTone('rejected')).toBe('crit')
+    expect(pictureChipTone('small')).toBe('warn')
+    expect(pictureChipTone('sent')).toBe('ok')
+  })
+
+  it('mostra a principal, o motivo da recusa, o aviso da galeria e a descrição própria', async () => {
+    vi.mocked(api.useGetChannelListingDraftMedia).mockReturnValue(query(media({
+      galleryChanged: true,
+      pictures: [picture(), picture({ attachmentId: 'a-2', position: 1, principal: false, chip: 'rejected', chipLabel: 'Recusada pelo canal', channelReason: "marca d'água" })],
+      description: { text: 'Texto meu.', own: true, productText: 'Mesa.', max: 60, length: 10, required: true, sentAt: null, error: 'texto inválido', canResend: true },
+      warnings: [{ field: 'description', code: 'phone', message: 'A descrição tem um telefone.' }],
+    })))
+    await render(() => <DraftMediaSection accountId="acc-1" draftId="d-1" productId="p-1" editable />, ['view', 'edit', 'publish'])
+    expect(screen.getByText('2 de 10')).toBeTruthy()
+    expect(screen.getByText('Principal')).toBeTruthy()
+    expect(screen.getByText("Recusada pelo canal: marca d'água")).toBeTruthy()
+    expect(screen.getByText('A galeria do produto mudou: confira as fotos.')).toBeTruthy()
+    expect(screen.getByText('Própria deste anúncio')).toBeTruthy()
+    expect(screen.getByText('A descrição tem um telefone.')).toBeTruthy()
+    expect(screen.getByText('Descrição não enviada: texto inválido')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Reenviar descrição' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tornar principal' }))
+    vi.mocked(api.saveChannelListingDraftPictures).mockResolvedValue(media())
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar fotos' }))
+    await waitFor(() => expect(api.saveChannelListingDraftPictures).toHaveBeenCalledWith('acc-1', 'd-1', { attachmentIds: ['a-2', 'a-1'], version: 1 }))
+  })
+
+  it('sem fotos no produto leva à galeria; erro e reenvio sem permissão', async () => {
+    vi.mocked(api.useGetChannelListingDraftMedia).mockReturnValue(query(media({ pictures: [], selectedCount: 0 })))
+    const view = await render(() => <DraftMediaSection accountId="acc-1" draftId="d-1" productId="p-1" editable />)
+    expect(screen.getByText(MEDIA_EMPTY_TITLE)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Abrir as fotos do produto' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Reenviar descrição' })).toBeNull()
+    view.unmount()
+
+    vi.mocked(api.useGetChannelListingDraftMedia).mockReturnValue(query(undefined, { isError: true }))
+    await render(() => <DraftMediaSection accountId="acc-1" draftId="d-1" productId="p-1" editable />)
+    expect(screen.getByText('Não foi possível carregar as fotos e a descrição')).toBeTruthy()
   })
 })

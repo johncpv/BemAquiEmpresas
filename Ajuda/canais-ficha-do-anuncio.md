@@ -15,7 +15,7 @@ A ficha **não tem preço nem quantidade**. O preço é o da tabela de preço da
 1. Abra a ficha por **Publicar este produto**, no cadastro do produto, ou por **Novo anúncio**, na aba **A publicar** de Anúncios.
 2. Veja no topo a lista **O que falta para publicar**. Cada item diz o campo e traz a ação que leva ao lugar de corrigir, por exemplo "Falta o título — Preencher o título" ou "O produto não tem preço mínimo — Definir o mínimo".
 3. Percorra as seções: **Produto**, **Categoria e ficha técnica**, **Fotos e descrição**, **Tipo de anúncio e condições** e **Prévia**. Cada seção mostra quantas pendências tem ("2 pendências").
-4. Ajuste o título (ou o nome do grupo), a condição, a garantia, o prazo e a descrição e use **Salvar ficha**. As pendências são conferidas de novo.
+4. Ajuste o título (ou o nome do grupo), a condição, a garantia e o prazo e use **Salvar ficha**. As fotos e a descrição têm botões próprios na seção **Fotos e descrição**. As pendências são conferidas de novo.
 5. Sem pendência, a ficha fica **Pronta para publicar**. Publicar entra numa próxima etapa.
 
 No celular, as seções viram passos: use **Próximo** e **Anterior**.
@@ -45,8 +45,34 @@ Ficha do anúncio "Mesa de jantar 6 lugares"
 
 - A categoria do canal escolhida e a ficha técnica com os campos obrigatórios preenchidos.
 - O tipo de anúncio disponível para a conta, a condição aceita pela categoria, a garantia e o prazo dentro do que o canal aceita.
+- As fotos escolhidas (pelo menos 1, sem passar do máximo da categoria) e a descrição, quando o canal exige.
 
-Fotos exigidas pelo canal entram numa próxima etapa, na mesma lista.
+## Fotos e descrição
+As fotos vêm da **galeria do produto**. Aqui você só escolhe quais vão para este anúncio e em que ordem; para enviar ou trocar foto, use **Abrir as fotos do produto**.
+
+1. Enquanto você não mexe, a ficha usa as fotos da galeria que servem, na ordem do produto, até o máximo da categoria. O contador mostra quantas vão, por exemplo "5 de 10".
+2. Marque ou desmarque **Usar no anúncio** em cada foto. Arraste pela alça (ou use as setas, também pelo teclado) para mudar a ordem. A primeira é a **Foto principal do anúncio**, a que aparece na busca do canal; **Tornar principal** leva uma foto para o primeiro lugar.
+3. Use **Salvar fotos**. A partir daí a ficha guarda a sua escolha.
+4. Foto que não serve aparece com o motivo e não pode ser escolhida: **Em verificação** (o antivírus ainda está conferindo), **Formato não aceito** (reenvie pela tela do produto) ou **Pequena** (por exemplo "Pequena: 400 × 400 px, o canal pede 500 px").
+5. Se a galeria do produto mudar (foto apagada ou trocada), a ficha tira a foto da lista e avisa "A galeria do produto mudou: confira as fotos".
+
+Exemplo:
+
+```
+Fotos do anúncio — 3 de 10
+├── 1º Mesa vista de frente   Principal · Enviada
+├── 2º Mesa com cadeiras      Enviada
+├── 3º Detalhe do tampo       Recusada pelo canal: imagem com marca d'água
+└──    Etiqueta da caixa      Pequena: 300 × 300 px (fora do anúncio)
+```
+
+**Como a foto vai para o canal.** Quando a ficha fica pronta, o sistema envia ao canal o próprio arquivo da foto, nunca um endereço público. Só vai foto que passou pelo antivírus e já está sem os dados de localização. Cada foto vai **uma vez por conta**: se outra ficha da mesma conta usar a mesma foto, o sistema reaproveita o envio. Foto **Recusada pelo canal** não é enviada de novo sozinha: troque a foto no produto ou tire-a do anúncio.
+
+**Descrição.** Nasce igual à descrição de venda do produto e acompanha o produto enquanto você não mexer. Editou aqui, ela vira **Própria deste anúncio** e não muda mais com o produto; **Voltar à do produto** desfaz. A descrição vai em texto simples, sem formatação, e o contador mostra o limite do canal.
+
+**Atenção** aparece, sem bloquear, quando o título ou a descrição têm e-mail, telefone, link ou termo que o canal costuma moderar (por exemplo "estoque" no título). O link nunca vai no texto enviado.
+
+Depois de publicado, se o canal recusar a descrição, aparece "Descrição não enviada: {motivo}" e, para quem pode publicar, **Reenviar descrição**.
 
 ## Categoria e ficha técnica
 O canal organiza os anúncios em **categorias** (por exemplo Casa > Ferramentas > Furadeiras) e cada categoria tem a sua **ficha técnica**: marca, modelo, voltagem, peso da embalagem e outros campos. O campo marcado **Obrigatório para o canal** precisa estar preenchido para publicar.

@@ -30,6 +30,25 @@ public class MarketplacesRulesTests
     public void Contrato_do_conector_nao_recebe_token_em_texto_e_toda_chamada_leva_autenticador() =>
         MarketplacesRules.ContractViolations(typeof(IMarketplaceConnector)).Should().BeEmpty();
 
+    /// <summary>
+    /// MKT-06c CA 7 (R-02): foto vai ao canal só pelos bytes. Nenhuma operação de foto do contrato recebe endereço (<see cref="Uri"/> ou texto com "url"), a
+    /// resposta não traz endereço, e a ficha (pasta Listings) não lê o armazenamento nem baixa nada: o arquivo vem só pelo contrato do Catálogo.
+    /// </summary>
+    [Fact]
+    public void Foto_vai_ao_canal_so_pelos_bytes_sem_endereco_e_o_arquivo_vem_pelo_Catalogo()
+    {
+        var pictures = typeof(IMarketplaceConnector).GetMethods().Where(m => m.Name.Contains("Picture", StringComparison.Ordinal)).ToList();
+        pictures.Should().NotBeEmpty();
+        pictures.SelectMany(m => m.GetParameters()).Should()
+            .NotContain(p => p.ParameterType == typeof(Uri) || p.Name!.Contains("url", StringComparison.OrdinalIgnoreCase) || p.Name!.Contains("address", StringComparison.OrdinalIgnoreCase));
+        pictures.Should().OnlyContain(m => m.GetParameters().Any(p => p.ParameterType == typeof(ReadOnlyMemory<byte>)));
+        typeof(ChannelPictureData).GetProperties().Should().NotContain(p => p.PropertyType == typeof(Uri) || p.Name.Contains("Url", StringComparison.Ordinal));
+        Sources(Path.Combine(Root, "BemAqui.Marketplaces.Application", "Listings"))
+            .Where(f => f.Source.Contains("IFileStorage", StringComparison.Ordinal) || f.Source.Contains("AttachmentService", StringComparison.Ordinal)
+                || f.Source.Contains("HttpClient", StringComparison.Ordinal))
+            .Select(f => f.File).Should().BeEmpty("a foto é lida só pelo IProductPhotos (limpa, do produto da ficha) e nada é baixado de endereço");
+    }
+
     [Fact]
     public void Regra_do_contrato_acusa_token_em_texto_e_chamada_sem_autenticador()
     {

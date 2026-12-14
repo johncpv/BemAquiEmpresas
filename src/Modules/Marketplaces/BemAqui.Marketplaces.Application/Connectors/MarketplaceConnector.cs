@@ -724,7 +724,36 @@ public interface IMarketplaceConnector
     /// </summary>
     Task<ConnectorResult<IReadOnlyList<ListingCheckCauseData>>> ValidateListingAsync(ChannelCall call, ListingDraftData draft, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<IReadOnlyList<ListingCheckCauseData>>.Fail(ConnectorError.Rejected(SpecSupport.NotSupportedCode, SpecSupport.NotSupportedMessage)));
+
+    // -- fotos e descrição (MKT-06c)
+
+    /// <summary>
+    /// As regras de fotos e descrição do canal (MKT-06c CA 2 e 8, R-18): quantidade, menor lado, tamanho do arquivo, formatos, tipos de anúncio que exigem foto,
+    /// tamanho e obrigatoriedade da descrição e os termos proibidos no título. Padrão: nenhuma regra (a ficha não ganha essas pendências).
+    /// </summary>
+    ListingMediaRules MediaRules => ListingMediaRules.None;
+
+    /// <summary>
+    /// Envia uma foto <b>pelos bytes</b> (MKT-06c CA 4, capability <see cref="ConnectorCapabilities.PictureUpload"/>, R-02) e devolve o id da foto no canal. Não
+    /// existe envio de foto por endereço: o núcleo nunca publica URL de arquivo da empresa nem baixa imagem de endereço vindo de pessoa ou do canal. O conteúdo
+    /// chega só em memória e nunca vai a log. Recusa de formato, tamanho ou conteúdo: <see cref="ConnectorError.RejectedError"/>.
+    /// </summary>
+    Task<ConnectorResult<ChannelPictureData>> UploadPictureAsync(ChannelCall call, ReadOnlyMemory<byte> content, string contentType, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<ChannelPictureData>.Fail(ConnectorError.Rejected(PublishSupport.NotSupportedCode, PublishSupport.NotSupportedMessage)));
+
+    /// <summary>
+    /// Grava a descrição (texto simples, P6-11) de um anúncio já criado (MKT-06c CA 10). O texto chega limpo e cortado no limite declarado em
+    /// <see cref="MediaRules"/>. Recusa: <see cref="ConnectorError.RejectedError"/>.
+    /// </summary>
+    Task<ConnectorResult<ChannelDescriptionWrite>> SetDescriptionAsync(ChannelCall call, string listingId, string text, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<ChannelDescriptionWrite>.Fail(ConnectorError.Rejected(PublishSupport.NotSupportedCode, PublishSupport.NotSupportedMessage)));
 }
+
+/// <summary>A foto enviada ao canal (MKT-06c CA 4): só o id que o canal devolveu (entrada não confiável, conferido pela forma).</summary>
+public sealed record ChannelPictureData(string PictureId);
+
+/// <summary>A descrição aceita pelo canal (MKT-06c CA 10).</summary>
+public sealed record ChannelDescriptionWrite(bool Accepted);
 
 /// <summary>A recusa padrão das operações de categoria e ficha técnica, para canal que não as tem.</summary>
 public static class SpecSupport

@@ -221,6 +221,26 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
 
     public string? Description { get; private set; }
 
+    /// <summary>
+    /// A descrição é "Própria deste anúncio" (MKT-06c CA 8): editada na ficha. Falso: a descrição do anúncio é a de venda do produto, lida na hora (a coluna
+    /// <see cref="Description"/> guarda só a cópia de quando a ficha nasceu).
+    /// </summary>
+    public bool DescriptionOwn { get; private set; }
+
+    /// <summary>A pessoa escolheu as fotos (MKT-06c CA 1): vale o que está em <c>listing_draft_pictures</c>. Falso: as que servem, na ordem da galeria.</summary>
+    public bool PicturesChosen { get; private set; }
+
+    /// <summary>Uma foto escolhida saiu ou foi trocada na galeria do produto (CA 3): "A galeria do produto mudou: confira as fotos" até a pessoa salvar as fotos.</summary>
+    public bool PicturesReview { get; private set; }
+
+    /// <summary>Quando a descrição foi enviada ao canal (CA 10). Marca técnica, fora da auditoria.</summary>
+    [NotAudited]
+    public DateTimeOffset? DescriptionSentAt { get; private set; }
+
+    /// <summary>Motivo da recusa da descrição pelo canal ("Descrição não enviada: {motivo}"), já limpo. Nulo depois de enviada.</summary>
+    [NotAudited]
+    public string? DescriptionError { get; private set; }
+
     /// <summary>Categoria do canal (06b).</summary>
     public string? CategoryId { get; private set; }
 
@@ -308,7 +328,12 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
         WarrantyMonths = warrantyMonths is 0 ? null : warrantyMonths;
         ManufacturingDays = manufacturingDays;
         ListingType = type;
-        Description = ListingDraftText.Multiline(description, ListingDraftLimits.DescriptionMax);
+        // MKT-06c: a descrição tem salvar próprio na seção "Fotos e descrição"; nula aqui mantém a que está.
+        if (description is not null)
+        {
+            Description = ListingDraftText.Multiline(description, ListingDraftLimits.DescriptionMax);
+        }
+
         UpdatedAt = at;
         return Result.Success();
     }
@@ -342,6 +367,70 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
 
     /// <summary>Uma mudança na ficha técnica conta como alteração da ficha (a data de alteração anda).</summary>
     public void Touch(DateTimeOffset at) => UpdatedAt = at;
+
+    /// <summary>Salvar as fotos (MKT-06c CA 1): a escolha passa a valer e o aviso "a galeria mudou" sai. Só em Rascunho ou Pronta.</summary>
+    public Result ChoosePictures(DateTimeOffset at)
+    {
+        if (!IsEditable)
+        {
+            return Error.Conflict(InvalidTransitionCode, "A ficha só pode ser alterada em Rascunho ou Pronta para publicar.");
+        }
+
+        PicturesChosen = true;
+        PicturesReview = false;
+        UpdatedAt = at;
+        return Result.Success();
+    }
+
+    /// <summary>Uma foto escolhida saiu ou foi trocada na galeria (CA 3). Já marcada: nada muda (falso, nada a gravar).</summary>
+    public bool MarkGalleryChanged(DateTimeOffset at)
+    {
+        if (PicturesReview || !IsEditable)
+        {
+            return false;
+        }
+
+        PicturesReview = true;
+        UpdatedAt = at;
+        return true;
+    }
+
+    /// <summary>
+    /// A descrição do anúncio (CA 8): <paramref name="own"/> verdadeiro guarda o texto como "Própria deste anúncio"; falso volta à do produto (a coluna guarda a
+    /// cópia atual). Texto simples com quebras de linha, limpo e cortado no limite neutro. Sem mudança: nada (falso).
+    /// </summary>
+    public Result<bool> SetDescription(string? text, bool own, DateTimeOffset at)
+    {
+        if (!IsEditable)
+        {
+            return Error.Conflict(InvalidTransitionCode, "A ficha só pode ser alterada em Rascunho ou Pronta para publicar.");
+        }
+
+        var clean = ListingDraftText.Multiline(text, ListingDraftLimits.DescriptionMax);
+        if (Description == clean && DescriptionOwn == own)
+        {
+            return false;
+        }
+
+        Description = clean;
+        DescriptionOwn = own;
+        UpdatedAt = at;
+        return true;
+    }
+
+    /// <summary>A descrição foi aceita pelo canal (CA 10).</summary>
+    public void DescriptionSent(DateTimeOffset at)
+    {
+        DescriptionSentAt = at;
+        DescriptionError = null;
+    }
+
+    /// <summary>O canal recusou a descrição (CA 10): o anúncio continua publicado com "Descrição não enviada: {motivo}".</summary>
+    public void DescriptionRejected(string reason)
+    {
+        DescriptionSentAt = null;
+        DescriptionError = reason.Length > ListingMediaLimits.ReasonMax ? reason[..ListingMediaLimits.ReasonMax] : reason;
+    }
 
     /// <summary>
     /// Rascunho ⇄ Pronta é calculada pelas pendências (CA 7): sem pendência, Pronta; com, Rascunho. Fora dessas duas, nada muda. Só mexe na ficha quando a lista

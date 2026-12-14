@@ -150,6 +150,19 @@ public sealed class ConnectorResolver(ConnectorRegistry registry, TenantContextH
     /// <summary>MKT-06b: as regras de ficha técnica que o conector declara (sem conector: o canal não tem categoria).</summary>
     public ListingSpecRules SpecRulesOf(string channel) => registry.Find(channel)?.SpecRules ?? ListingSpecRules.None;
 
+    /// <summary>
+    /// MKT-06c: as regras de fotos e descrição do conector. Sem a capability <c>PictureUpload</c> (ou com tamanho de arquivo acima do teto do núcleo) a ficha não
+    /// tem fotos pelo sistema; a descrição continua.
+    /// </summary>
+    public ListingMediaRules MediaRulesOf(string channel)
+    {
+        var connector = registry.Find(channel);
+        var rules = connector?.MediaRules ?? ListingMediaRules.None;
+        return connector is not null && connector.Capabilities.HasFlag(ConnectorCapabilities.PictureUpload) && rules.MaxPictureBytes <= ListingMediaLimits.MaxPictureBytesCeiling
+            ? rules
+            : rules.WithoutPictures();
+    }
+
     /// <summary>MKT-06b: o canal sugere a categoria pelo título (capability <c>CategoryPredict</c>)?</summary>
     public bool SupportsCategoryPredict(string channel) => registry.Find(channel)?.Capabilities.HasFlag(ConnectorCapabilities.CategoryPredict) == true;
 
