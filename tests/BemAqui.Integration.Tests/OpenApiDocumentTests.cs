@@ -24,6 +24,7 @@ public class OpenApiDocumentTests(PostgresFixture postgres)
     {
         await using var factory = HostSmokeTests.Factory(postgres.ConnectionString).WithWebHostBuilder(b => b.UseEnvironment("Development"));
         using var client = factory.CreateClient();
+        client.Timeout = Timeout.InfiniteTimeSpan; // a 1ª geração do documento (JIT + milhares de rotas) passa de 100 s com o runner saturado; quem limita é o teste (cancelamento e hang timeout)
 
         var document = JsonNode.Parse(await client.GetStringAsync(new Uri("/openapi/v1.json", UriKind.Relative), TestContext.Current.CancellationToken))!.AsObject();
         document.Remove("servers"); // depende do host do teste
@@ -50,6 +51,7 @@ public class OpenApiDocumentTests(PostgresFixture postgres)
     {
         await using var factory = HostSmokeTests.Factory(postgres.ConnectionString).WithWebHostBuilder(b => b.UseEnvironment("Development"));
         using var client = factory.CreateClient();
+        client.Timeout = Timeout.InfiniteTimeSpan; // a 1ª geração do documento (JIT + milhares de rotas) passa de 100 s com o runner saturado; quem limita é o teste (cancelamento e hang timeout)
 
         var document = JsonNode.Parse(await client.GetStringAsync(new Uri("/openapi/integration-v1.json", UriKind.Relative), TestContext.Current.CancellationToken))!.AsObject();
         document.Remove("servers");
@@ -90,6 +92,7 @@ public class OpenApiDocumentTests(PostgresFixture postgres)
     {
         await using var factory = HostSmokeTests.Factory(postgres.ConnectionString).WithWebHostBuilder(b => b.UseEnvironment("Development"));
         using var client = factory.CreateClient();
+        client.Timeout = Timeout.InfiniteTimeSpan; // a 1ª geração do documento (JIT + milhares de rotas) passa de 100 s com o runner saturado; quem limita é o teste (cancelamento e hang timeout)
 
         var integration = JsonNode.Parse(await client.GetStringAsync(new Uri("/openapi/integration-v1.json", UriKind.Relative), TestContext.Current.CancellationToken))!.AsObject();
         integration.Remove("servers");
