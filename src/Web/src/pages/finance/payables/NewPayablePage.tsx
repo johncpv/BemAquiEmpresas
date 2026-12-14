@@ -68,7 +68,10 @@ function PayableForm({ accounts, centers, terms }: { accounts: Option[]; centers
   const navigate = useNavigate()
   const idempotency = useIdempotencyKey()
   // Pré-preenchido pelo próximo passo do pagamento (recolhimento de retenções, FIN-03a CA 19).
-  const prefill = useSearch({ strict: false }) as { descricao?: string; valor?: string; vencimento?: string }
+  const search = useSearch({ strict: false }) as { descricao?: unknown; valor?: unknown; vencimento?: unknown }
+  // O router converte "599.6" em número; normaliza tudo para texto antes de usar no formulário.
+  const text = (v: unknown) => (v === undefined || v === null || v === '' ? undefined : String(v))
+  const prefill = { descricao: text(search.descricao), valor: text(search.valor), vencimento: text(search.vencimento) }
   const [initial] = useState<Draft>(() => ({
     supplier: null, description: prefill.descricao ?? '', accountId: '', costCenterId: '', amount: prefill.valor ?? null, issueDate: today(), dueDate: prefill.vencimento ?? '', mode: 'single', termId: '', baseDate: today(),
     retentions: { iss: null, inss: null, ir: null, pcc: null }, method: emptyMethod(), projectCost: { project: null, costType: '' },
