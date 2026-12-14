@@ -59,8 +59,8 @@ public class ListingDraftSpecsTests(TenancyFixture tenancy) : IClassFixture<Tena
         var fake = "FAKE" + Guid.NewGuid().ToString("N")[..8];
         var children = await JsonAsync(await clientA.GetAsync($"/api/v1/marketplaces/accounts/{a.Account}/categories?parent={fake}"));
         (children.GetProperty("nodes").GetArrayLength(), children.GetProperty("loading").GetBoolean()).Should().Be((0, false));
-        (await CategoryAsync(clientA, a.Account, draftA, fake, status: HttpStatusCode.BadRequest)).GetProperty("code").GetString().Should().Be(ListingSpecService.CategoryNotChoosableCode);
-        (await CategoryAsync(clientA, a.Account, draftA, leaf, status: HttpStatusCode.BadRequest)).GetProperty("code").GetString().Should().Be(ListingSpecService.CategoryNotChoosableCode);
+        (await CategoryAsync(clientA, a.Account, draftA, fake, status: HttpStatusCode.UnprocessableEntity)).GetProperty("code").GetString().Should().Be(ListingSpecService.CategoryNotChoosableCode);
+        (await CategoryAsync(clientA, a.Account, draftA, leaf, status: HttpStatusCode.UnprocessableEntity)).GetProperty("code").GetString().Should().Be(ListingSpecService.CategoryNotChoosableCode);
         (await _s.WithCatalogAsync(db => db.ChannelCategoryRequests.CountAsync(r => r.Channel == ListingSpecsHarness.Channel && (r.CategoryId == fake || r.CategoryId == leaf)))).Should().Be(0);
 
         // O canal mostra o galho (como numa sugestão): o job lê e a folha passa a ser conhecida, ainda sem o detalhe.
@@ -186,7 +186,7 @@ public class ListingDraftSpecsTests(TenancyFixture tenancy) : IClassFixture<Tena
         (await JsonAsync(await client.PutAsJsonAsync(Draft(account, draft) + "/attributes", new
         {
             values = new object[] { new { attributeId = "COLOR", valueId = "green" } }, version = saved.GetProperty("version").GetUInt32(),
-        }), HttpStatusCode.BadRequest)).GetProperty("errors").ValueKind.Should().Be(JsonValueKind.Object);
+        }), HttpStatusCode.UnprocessableEntity)).GetProperty("errors").ValueKind.Should().Be(JsonValueKind.Object);
         (await H.WithDbAsync(A, db => db.AuditEntries.AsNoTracking().CountAsync(e => e.Entity == nameof(ListingDraftSpecValue)))).Should().BeGreaterThan(0);
 
         // O produto ganha embalagem: o aviso do catálogo recalcula a ficha e a pendência some, sem chamar o canal.
