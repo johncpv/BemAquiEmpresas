@@ -125,6 +125,14 @@ public static class MarketplacesInfrastructure
         services.TryAddTransient<ChannelCategoriesJob>();
         services.AddAuditableEntity<ListingDraftSpecValue>("marketplaces");
         services.AddAuditableEntity<CategoryMemory>("marketplaces");
+        // Fotos e descrição (MKT-06c): leitura pela galeria do Catálogo, o serviço da seção, o pedido de envio das fotos e os executores (foto pelos bytes,
+        // descrição do anúncio criado).
+        services.TryAddScoped<ListingMediaReader>();
+        services.TryAddScoped<ListingMediaService>();
+        services.TryAddScoped<ListingPictureUploads>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingPictureExecutor>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingDescriptionExecutor>());
+        services.AddAuditableEntity<ListingDraftPicture>("marketplaces");
 
         // Vínculos (MKT-00e2): sugestões, lote, vínculo à mão, planilha e o consumidor de ProductChanged (registrado no HostEvents). Sem fonte de venda na M1: a aba
         // "Sem vínculo" fica em ordem alfabética até a MKT-01c ou a M2 trocar a implementação.

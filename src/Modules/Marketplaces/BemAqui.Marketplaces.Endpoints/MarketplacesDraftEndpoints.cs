@@ -46,6 +46,14 @@ public sealed record SaveListingDraftAttributesRequest(IReadOnlyList<ListingDraf
         new((Values ?? []).Select(v => new DraftAttributeInput(v.AttributeId, v.ValueId, v.Value, v.Unit, v.Clear)).ToList(), Version);
 }
 
+/// <summary>Salvar as fotos da ficha (MKT-06c CA 1): os anexos da galeria na ordem do anúncio (o primeiro é a principal) e a versão lida.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SaveListingDraftPicturesRequest(IReadOnlyList<Guid> AttachmentIds, uint Version);
+
+/// <summary>Salvar a descrição do anúncio (MKT-06c CA 8): o texto ("Própria deste anúncio") ou <c>UseProduct</c> ("Voltar à do produto") e a versão lida.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SaveListingDraftDescriptionRequest(string? Text, uint Version, bool UseProduct = false);
+
 /// <summary>
 /// Rotas da ficha do anúncio (MKT-06a), com as três camadas: ler com <c>marketplaces.view</c>; criar, salvar e excluir o rascunho com <c>marketplaces.edit</c>
 /// (publicar, com <c>marketplaces.publish</c>, entra na 06d). A conta e a ficha vêm do id da URL, no banco do tenant: de outra conta ou de outra empresa, 404
@@ -96,6 +104,21 @@ internal static class MarketplacesDraftEndpoints
         drafts.MapPost("/{draftId:guid}/check", async (Guid id, Guid draftId, MoveListingDraftRequest request, ListingSpecService service, CancellationToken ct) =>
                 (await service.CheckAsync(id, draftId, request.Version, ct)).ToHttpResult())
             .RequirePermission("marketplaces.edit").WithName("CheckChannelListingDraft").Produces<ListingDraftSpecsDto>();
+
+        // MKT-06c: fotos e descrição. Ler com marketplaces.view (sem gravar); escolher as fotos e salvar a descrição com marketplaces.edit; reenviar a descrição do
+        // anúncio publicado com marketplaces.publish (pela fila). Foto de outro produto, ficha de outra conta ou empresa: 404.
+        drafts.MapGet("/{draftId:guid}/media", async (Guid id, Guid draftId, ListingMediaService service, CancellationToken ct) =>
+                (await service.GetAsync(id, draftId, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.view").WithName("GetChannelListingDraftMedia").Produces<ListingDraftMediaDto>();
+        drafts.MapPut("/{draftId:guid}/pictures", async (Guid id, Guid draftId, SaveListingDraftPicturesRequest request, ListingMediaService service, CancellationToken ct) =>
+                (await service.SavePicturesAsync(id, draftId, new SaveDraftPicturesInput(request.AttachmentIds ?? [], request.Version), ct)).ToHttpResult())
+            .RequirePermission("marketplaces.edit").WithName("SaveChannelListingDraftPictures").Produces<ListingDraftMediaDto>();
+        drafts.MapPut("/{draftId:guid}/description", async (Guid id, Guid draftId, SaveListingDraftDescriptionRequest request, ListingMediaService service, CancellationToken ct) =>
+                (await service.SaveDescriptionAsync(id, draftId, new SaveDraftDescriptionInput(request.Text, request.UseProduct, request.Version), ct)).ToHttpResult())
+            .RequirePermission("marketplaces.edit").WithName("SaveChannelListingDraftDescription").Produces<ListingDraftMediaDto>();
+        drafts.MapPost("/{draftId:guid}/description/resend", async (Guid id, Guid draftId, MoveListingDraftRequest request, ListingMediaService service, CancellationToken ct) =>
+                (await service.ResendDescriptionAsync(id, draftId, request.Version, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.publish").WithName("ResendChannelListingDraftDescription").Produces<ListingDraftMediaDto>();
 
         var categories = api.MapGroup("/marketplaces/accounts/{id:guid}/categories").WithTags("Canais de venda").RequireModule("marketplaces");
         categories.MapGet(string.Empty, async (Guid id, string? parent, ListingSpecService service, CancellationToken ct) =>

@@ -15,7 +15,7 @@ namespace BemAqui.Marketplaces.Application.Listings;
 /// </summary>
 public sealed class ListingDraftIssueCalculator(
     IMarketplacesDb db, LinkCatalog catalog, PublishedPriceCalculator prices, IPriceResolver resolver, IMinimumPrices minimums, PublishedStockCalculator stock,
-    ISellableProducts sellable, IKits kits, ListingSpecReader specs, TimeProvider clock)
+    ISellableProducts sellable, IKits kits, ListingSpecReader specs, ListingMediaReader media, TimeProvider clock)
 {
     /// <summary>Teto de fichas por recálculo vindo de evento: o resto fica para a conferência de hora em hora.</summary>
     public const int MaxPerRun = 500;
@@ -141,8 +141,11 @@ public sealed class ListingDraftIssueCalculator(
         var facts = await FactsAsync(account, drafts, cancellationToken);
         // MKT-06b: categoria, ficha técnica, tipo de anúncio e condições, quando o conector declara categorias (pelo mesmo mecanismo, CA 7 da 06a).
         var specIssues = await specs.LoadAsync(account, drafts, cancellationToken);
+        // MKT-06c: fotos e descrição, com o teto de fotos da categoria já lida pela ficha técnica.
+        var mediaIssues = await media.LoadAsync(account, drafts, specIssues.ToDictionary(p => p.Key, p => p.Value.Category), cancellationToken);
         return drafts.ToDictionary(d => d.Id,
-            d => (IReadOnlyList<DraftIssue>)ListingDraftRules.Core(facts[d.Id]).Concat(specIssues.TryGetValue(d.Id, out var s) ? s.Issues : []).ToList());
+            d => (IReadOnlyList<DraftIssue>)ListingDraftRules.Core(facts[d.Id]).Concat(specIssues.TryGetValue(d.Id, out var s) ? s.Issues : [])
+                .Concat(mediaIssues.TryGetValue(d.Id, out var m) ? m.Issues : []).ToList());
     }
 
     /// <summary>O que as regras do núcleo sabem de cada ficha (preço da tabela da conta, mínimo e estoque publicado), sem gravar nada (MKT-06b: a conferência com o canal usa).</summary>
