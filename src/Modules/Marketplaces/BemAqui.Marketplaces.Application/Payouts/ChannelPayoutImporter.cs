@@ -32,6 +32,18 @@ public sealed class PayoutOptions
 
     /// <summary>Dias depois do repasse em que a linha do extrato correspondente é procurada (CA 14).</summary>
     public int StatementSearchDays { get; set; } = 5;
+
+    /// <summary>
+    /// MKT-01h CA 11: no arquivo que não diz de quem é, a proporção mínima (0 a 1) das referências de pedido que precisam existir na conta para o relatório ser
+    /// aceito como dela.
+    /// </summary>
+    public decimal MinOwnOrderShare { get; set; } = 0.8m;
+
+    /// <summary>MKT-01h CA 7: espera mínima, em minutos, entre dois passos da leitura do relatório que o canal ainda está gerando.</summary>
+    public int ReportPollMinutes { get; set; } = 10;
+
+    /// <summary>MKT-01h CA 7: quantas vezes a fila volta para ver se o relatório ficou pronto antes de desistir do dia (com aviso na Saúde).</summary>
+    public int ReportMaxPolls { get; set; } = 12;
 }
 
 /// <summary>Tipo do pedido de fila do repasse (MKT-00m1 CA 4): a chave é o dia (<c>yyyy-MM-dd</c>) e o <c>payload</c> é vazio (só ids, CA 18).</summary>
@@ -55,7 +67,11 @@ public static class PayoutImportOutcomes
 }
 
 /// <summary>O resultado de uma importação aceita: o repasse, quantas linhas, o líquido recalculado e a situação depois do casamento.</summary>
-public sealed record PayoutImportResult(Guid ImportId, string Number, string Outcome, int Lines, decimal TotalNet, string Situation, int LateMovements);
+public sealed record PayoutImportResult(Guid ImportId, string Number, string Outcome, int Lines, decimal TotalNet, string Situation, int LateMovements)
+{
+    /// <summary>Linhas idênticas repetidas no relatório, descartadas na leitura (MKT-01h CA 17).</summary>
+    public int DuplicatesDropped { get; init; }
+}
 
 /// <summary>
 /// Importar e conferir o repasse (MKT-00m1 CA 4 a 11 e 16). O relatório é saneado como entrada não confiável (<see cref="PayoutInput"/>) e, numa transação travada por
@@ -102,15 +118,26 @@ public sealed class ChannelPayoutImporter(
     public async Task<Result<PayoutImportResult>> ImportAsync(ChannelAccount account, PayoutReportRaw raw, PayoutSource source, Guid? uploadedBy, string? sha256,
         Func<PayoutImport, Task<Guid>>? storeFile, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(account);
         ArgumentNullException.ThrowIfNull(raw);
+        var result = await ImportCoreAsync(account, raw, source, uploadedBy, sha256, storeFile, cancellationToken);
+        // MKT-01h CA 17: as linhas idênticas repetidas que o conector descartou aparecem na resposta, com a contagem.
+        return result.IsSuccess && raw.DuplicatesDropped > 0 ? Result<PayoutImportResult>.Success(result.Value with { DuplicatesDropped = raw.DuplicatesDropped }) : result;
+    }
+
+    private async Task<Result<PayoutImportResult>> ImportCoreAsync(ChannelAccount account, PayoutReportRaw raw, PayoutSource source, Guid? uploadedBy, string? sha256,
+        Func<PayoutImport, Task<Guid>>? storeFile, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(account);
         if (Readiness(account) is { } notReady)
         {
             return notReady;
         }
 
         var today = BusinessTime.Today(clock);
-        var (report, rejection) = PayoutInput.Sanitize(raw, account.SellerId, new PayoutLimits(Settings.MaxLines, Settings.WindowDays, today));
+        // MKT-01h CA 10 e 11: o vendedor ausente só é aceito no arquivo enviado por pessoa (a origem é decidida pelo caminho de entrada, nunca pelo arquivo), e
+        // aí a conta é conferida pelos pedidos.
+        var (report, rejection) = PayoutInput.Sanitize(raw, account.SellerId, new PayoutLimits(Settings.MaxLines, Settings.WindowDays, today),
+            sellerUnknownAllowed: source == PayoutSource.File);
         if (rejection is not null)
         {
             return Error.Validation(rejection.Code, rejection.Message, new Dictionary<string, string[]> { ["file"] = [rejection.Message] });
@@ -119,6 +146,11 @@ public sealed class ChannelPayoutImporter(
         if (report!.Lines.Count == 0)
         {
             return Error.Validation("payout_empty", "O relatório não tem movimentações no período.", new Dictionary<string, string[]> { ["file"] = ["O relatório não tem movimentações no período."] });
+        }
+
+        if (raw.SellerId is null && !await BelongsAsync(account, report, cancellationToken))
+        {
+            return Error.Validation(PayoutOwnership.Code, PayoutOwnership.Message, new Dictionary<string, string[]> { ["file"] = [PayoutOwnership.Message] });
         }
 
         var now = clock.GetUtcNow();
@@ -285,6 +317,25 @@ public sealed class ChannelPayoutImporter(
         {
             db.ChannelOrderFees.Remove(removed);
         }
+    }
+
+    /// <summary>
+    /// CA 11: o relatório sem vendedor é desta conta quando a proporção das referências de pedido dele que existem na conta (o espelho ou um pedido do carrinho)
+    /// chega ao mínimo da configuração. Só leitura; consulta com lista, nunca conjunto.
+    /// </summary>
+    private async Task<bool> BelongsAsync(ChannelAccount account, PayoutReport report, CancellationToken cancellationToken)
+    {
+        var refs = report.Lines.Where(l => l.OrderId is not null).Select(l => l.OrderId!).Distinct(StringComparer.Ordinal).ToList();
+        if (refs.Count == 0)
+        {
+            return false;
+        }
+
+        var direct = await db.ChannelOrders.AsNoTracking().Where(o => o.AccountId == account.Id && refs.Contains(o.ExternalId)).Select(o => o.ExternalId).ToListAsync(cancellationToken);
+        var viaCart = await db.ChannelOrderMembers.AsNoTracking().Where(m => refs.Contains(m.ExternalId))
+            .Join(db.ChannelOrders.Where(o => o.AccountId == account.Id), m => m.ChannelOrderId, o => o.Id, (m, o) => m.ExternalId).ToListAsync(cancellationToken);
+        var found = direct.Concat(viaCart).Distinct(StringComparer.Ordinal).Count();
+        return PayoutOwnership.Belongs(refs.Count, found, Settings.MinOwnOrderShare);
     }
 
     private static bool Same(List<PayoutRelease> old, IReadOnlyList<PayoutLine> lines) =>

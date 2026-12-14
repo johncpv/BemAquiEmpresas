@@ -554,6 +554,12 @@ public interface IMarketplaceConnector
     Task<ConnectorResult<ChannelFeesData>> GetOrderFeesAsync(ChannelCall call, string orderId, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<ChannelFeesData>.Fail(ConnectorError.Rejected("fees_not_supported", "Este canal ainda não informa as tarifas do pedido.")));
 
+    /// <summary>
+    /// Quantas chamadas uma leitura de tarifas de um pedido faz, no máximo (MKT-01h): a fila desconta antes; no carrinho, os pedidos além do primeiro são cobrados
+    /// depois (<see cref="BemAqui.Marketplaces.Application.Queue.SyncExecution.CallsExtra"/>). Padrão: uma.
+    /// </summary>
+    int GetOrderFeesCalls => 1;
+
     // -- repasse (MKT-00m1)
 
     /// <summary>
@@ -569,6 +575,31 @@ public interface IMarketplaceConnector
     /// dono do relatório (a base confere com a conta). Função pura: não chama o canal, não grava, não loga. Nulo (ou exceção): ilegível ou de layout desconhecido.
     /// </summary>
     PayoutReportRaw? ParsePayoutFile(ReadOnlyMemory<byte> content) => null;
+
+    /// <summary>
+    /// Um passo da leitura do relatório pelo acesso da conta (MKT-01h CA 7): o canal que gera o relatório sob pedido devolve "ainda gerando" com a marca do passo
+    /// (<see cref="PayoutReportStep.Pending"/>), e a fila volta depois, sem prender um worker esperando. <paramref name="pending"/> é a marca devolvida no passo
+    /// anterior (nula no primeiro). Padrão: a leitura de uma vez (<see cref="GetPayoutReportAsync"/>).
+    /// </summary>
+    async Task<ConnectorResult<PayoutReportStep>> GetPayoutReportStepAsync(ChannelCall call, DateOnly from, DateOnly to, string? pending, CancellationToken cancellationToken = default)
+    {
+        var result = await GetPayoutReportAsync(call, from, to, cancellationToken);
+        if (result is null)
+        {
+            return ConnectorResult<PayoutReportStep>.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
+        }
+
+        return result.IsSuccess ? ConnectorResult<PayoutReportStep>.Ok(PayoutReportStep.Ready(result.Value)) : ConnectorResult<PayoutReportStep>.Fail(result.Error!);
+    }
+
+    /// <summary>Quantas chamadas um passo da leitura do relatório faz, no máximo (a fila desconta antes e devolve o que não foi usado). Padrão: uma.</summary>
+    int PayoutReportCalls => 1;
+
+    /// <summary>
+    /// Endereço da página do canal onde o lojista baixa o relatório de repasses (MKT-01h CA 20: "baixe de novo no {canal} (abre em outra aba)"). Só <c>https</c>;
+    /// constante do conector, nunca valor devolvido pelo canal. Nulo: a tela não mostra o link.
+    /// </summary>
+    Uri? PayoutReportPageUrl => null;
 
     // -- estoque publicado (MKT-00g2)
 

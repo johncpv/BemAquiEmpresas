@@ -5,7 +5,7 @@
 | ID | MKT-01h |
 | Título | O conector do Mercado Livre lê as tarifas de cada pedido (tarifa de venda por item e frete do vendedor) e o relatório de repasses do Mercado Pago, pelo acesso direto da conta ou por arquivo enviado por uma pessoa, conforme a MKT-000 responder, e os traduz para os tipos neutros da base, que grava o título, confere os repasses e mostra o resultado |
 | Tamanho | M |
-| Status | Ready (revisada em 03/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Done (14/12/2026; caminho A pronto e desligado até a MKT-000b responder) |
 | Requisitos | [Revisão independente](../integracoes/marketplaces/05-revisao.md) §2.1, §3 (S-7, S-10), §4 (A-3, A-7, A-13), §5 (U-6), §6 e §8 (item 4) · [Plano de marketplaces](../integracoes/marketplaces/00-plano.md) §6 e §8.2 · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §2.4 (`channel_order_fees`), §2.5 e §5.1 (`GetFeesAsync`, `GetPayoutReportAsync`, `ParsePayoutFile`) · [fluxos](../integracoes/marketplaces/03-fluxos.md) §12 e §13 · [benchmark](../integracoes/marketplaces/01-benchmark.md) §1.1 (conferência de recebíveis), §4 (linhas "Comissão" e "Repasse") e §6 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §2 e §10 · [MKT-00l](MKT-00l-tarifas-e-titulo-contra-o-canal.md) · [MKT-00m1](MKT-00m1-importar-os-repasses-e-conferir.md) · [MKT-00m2](MKT-00m2-confirmar-baixa-despesas-e-resultado.md) · [dúvidas](../integracoes/marketplaces/duvidas.md) D-04 e D-13 |
 | Dependências | **MKT-000** (responde se o acesso do Mercado Livre alcança o relatório do Mercado Pago; respostas e arquivos gravados) · MKT-00l · MKT-00m1 · MKT-00m2 · MKT-01e · MKT-01a (conector e autenticador) · MKT-00a (varredura "módulo desligado, nada muda") |
 | Bloqueia | MKT-01z |
@@ -102,6 +102,17 @@ Como **dono que vende no Mercado Livre**, quero **que as tarifas de cada pedido 
 - Tarifas de publicidade e de assinatura do canal que não são de pedido (entram como `Adjustment`, sem pedido).
 - E2E e homologação: **MKT-01z**.
 
+## Implementação (14/12/2026)
+A MKT-000b ainda não confirmou se o acesso do Mercado Livre alcança o relatório do Mercado Pago. O código foi escrito pela documentação pública, com os pontos sem fonte marcados **"A confirmar na MKT-000b"** (também na tabela `MercadoLivreLimits.Table`).
+
+- **Caminho A desligado por padrão:** `Marketplaces:MercadoLivre:PayoutReportByApi` (falso). Desligado, a capacidade `PayoutReport` não é anunciada, o host do Mercado Pago não entra na lista de hosts permitidos e nenhuma chamada sai. Ligado: lista os relatórios do período, baixa o que existir ou pede a geração; enquanto o canal gera, a fila reagenda o mesmo pedido (`PayoutOptions.ReportPollMinutes`, 10 min; desiste depois de `ReportMaxPolls`, 12, com aviso na Saúde). O custo de cota declarado (`PayoutReportCalls` = 2) bate com as chamadas reais.
+- **Caminho B (arquivo enviado):** o mesmo leitor (`ParsePayoutFile`). O relatório do Mercado Pago não traz o vendedor: o arquivo só é aceito se pelo menos 80% dos pedidos citados forem desta conta (`PayoutOptions.MinOwnOrderShare`); senão, "Este relatório não parece ser desta conta.". Linhas idênticas repetidas são descartadas e contadas.
+- **Tarifas por pedido:** pedido e custos de envio (2 chamadas por pedido, declaradas na cota). Carrinho (`pack-<id>`): lê cada pedido do carrinho; carrinho sem membros conhecidos fica "Tarifas a confirmar", sem chamar o canal com a chave do carrinho. Frete do mesmo envio entra uma vez só no carrinho. 403 no pedido = não encontrado; 403 nos custos de envio = recusa neutra.
+- **Nenhum valor inventado:** venda que não fecha (bruto − tarifas ≠ líquido) faz a base recusar o relatório inteiro com aviso; venda ou estorno sem pedido vira ajuste para a pessoa classificar. Valores conferidos contra os tetos antes de multiplicar; moeda BRL obrigatória.
+- **Sem migration.**
+
+**A confirmar na MKT-000b:** (1) se o token do Mercado Livre alcança `api.mercadopago.com` (relatório de liberações) e o custo real de cota; (2) layout do relatório (colunas, separador, linha de total, fuso das datas, nomes de `DESCRIPTION`); (3) se `shipping.cost` dos custos de envio é líquido do desconto do canal; (4) se a tarifa fixa vem separada ou dentro de `sale_fee` (hoje entra como comissão); (5) se `money_release_date` é a data do repasse do pedido; (6) o endereço da página de relatórios mostrada na tela.
+
 ## Pontos em aberto
 - **O acesso do Mercado Livre alcança o relatório do Mercado Pago? (revisão §8 item 4).** **Respondido pela MKT-000.** Os dois caminhos estão descritos: acesso direto (A) ou arquivo enviado (B). Sem o caminho A, a entrega M5 vai a produção só com o B; a segunda autorização fica como evolução, a decidir pelo PO.
 - **Lote de liquidação (D-04).** **Decidido pela A-7:** não há lote; a conta do lojista no canal é "Onde o dinheiro cai".
@@ -118,3 +129,4 @@ Como **dono que vende no Mercado Livre**, quero **que as tarifas de cada pedido 
 |---|---|---|---|
 | 03/12/2026 | 0.1 | História escrita a partir do plano de marketplaces (marco M5). | Claude |
 | 03/12/2026 | 0.2 | Revisão independente (segurança, UX, arquitetura): A-7 (sem lote de liquidação; a conta no canal é "Onde o dinheiro cai"); a pergunta "o acesso do Mercado Livre alcança o relatório do Mercado Pago?" passa a ser respondida pela MKT-000, com os dois caminhos descritos (acesso direto ou arquivo enviado); S-10 e S-7 no arquivo enviado; autenticador (A-3); testes sobre o que a MKT-000 gravou; vocabulário §6 ("Repasses"); caso na varredura da MKT-00a (A-13); dependências 00m1 e 00m2. | Claude |
+| 14/12/2026 | 1.0 | Implementação: tarifas por pedido, leitor do relatório de liberações, caminho A desligado até a MKT-000b, conferência de dono do arquivo e reagendamento enquanto o relatório é gerado. | Claude |

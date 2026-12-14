@@ -31,4 +31,13 @@ public sealed class PayoutFileReader(ConnectorRegistry registry)
 
     /// <summary>O canal tem conector (o envio do arquivo é oferecido; o conector sem leitor recusa como ilegível).</summary>
     public bool AcceptsFile(string channel) => registry.Find(channel) is not null;
+
+    /// <summary>Nome do canal para a tela ("baixe de novo no {canal}", MKT-01h CA 20).</summary>
+    public string? ChannelName(string channel) => registry.Find(channel)?.DisplayName;
+
+    /// <summary>A página do canal onde o relatório é baixado (MKT-01h CA 20): só <c>https</c>, porta padrão e sem usuário; senão, nada (a tela não mostra o link).</summary>
+    public string? ReportPageUrl(string channel) =>
+        registry.Find(channel)?.PayoutReportPageUrl is { IsAbsoluteUri: true } uri && uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort && string.IsNullOrEmpty(uri.UserInfo)
+            ? uri.AbsoluteUri
+            : null;
 }

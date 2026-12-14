@@ -38,7 +38,7 @@ export function chooseAccount(label: string): string {
 const SOURCE: Record<string, string> = {
   OrderResource: 'informada pelo canal no pedido',
   ShipmentResource: 'informada pelo canal no envio',
-  PayoutReport: 'do repasse',
+  PayoutReport: 'trazida pelo repasse',
   Manual: 'digitada',
 }
 
