@@ -37,6 +37,8 @@ public sealed class ImportPayoutsExecutor(
     /// <summary>Aviso da Saúde enquanto o canal gera o relatório (CA 20: "O relatório ainda está sendo gerado pelo canal"); fecha quando o relatório chega.</summary>
     public const string GeneratingKind = "payout_generating";
 
+    public const string NotQueuedMessage = "a próxima leitura do relatório não pôde ser agendada. Use \"Ler os repasses agora\" mais tarde.";
+
     public const string GeneratingMessage = "O relatório ainda está sendo gerado pelo canal.";
 
     public const string GaveUpMessage = "O canal não terminou de gerar o relatório de repasses a tempo. Envie o relatório do canal pela tela de Repasses.";
@@ -116,7 +118,16 @@ public sealed class ImportPayoutsExecutor(
             // Resolvido na hora do uso (a fila depende dos executores: injetar a fila aqui faria um ciclo).
             var queue = services.GetRequiredService<ISyncQueue>();
             var payload = new Dictionary<string, string> { [PendingKey] = next, [PollsKey] = (polls + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            await queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, Kind, context.Key, SyncRequestOrigin.System, payload, NotBefore: clock.GetUtcNow().Add(wait)), cancellationToken);
+            var queued = await queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, Kind, context.Key, SyncRequestOrigin.System, payload, NotBefore: clock.GetUtcNow().Add(wait)),
+                cancellationToken);
+            // Revisão B4: juntado a um pedido igual já na fila, quem segue é ele (com a própria contagem) e o aviso fica aberto até ele decidir; sem lugar na fila
+            // (cheia ou módulo desligado), a leitura para aqui: o aviso de "gerando" fecha e fica o aviso de que a leitura não continuou.
+            if (!queued.IsSuccess || queued.Value is not (SyncEnqueueOutcome.Created or SyncEnqueueOutcome.Merged))
+            {
+                await health.ResolveAsync(account.Id, GeneratingKind, context.Key, cancellationToken);
+                await health.RecordAsync(account.Id, HealthKind, context.Key, HealthSeverity.Warning, "Repasse de " + context.Key + ": " + NotQueuedMessage, cancellationToken);
+            }
+
             return SyncExecution.Ok;
         }
 

@@ -61,21 +61,21 @@ public class MercadoLivrePayoutRulesTests
         raw.Lines.Should().BeEquivalentTo(
         [
             // Liberação de venda: a tarifa do canal na liberação; antecipação e frete à parte, nunca somados à comissão (CA 14).
-            new PayoutLineRaw("1000000001-payment", PayoutReleaseKinds.OrderRelease, ChannelFeeKinds.Commission, "2000000000000001", 100m, 12m, 88m, Day),
-            new PayoutLineRaw("1000000001-payment-fin", PayoutReleaseKinds.Fee, ChannelFeeKinds.Advance, "2000000000000001", 0m, 3m, 3m, Day),
-            new PayoutLineRaw("1000000001-payment-shp", PayoutReleaseKinds.Fee, ChannelFeeKinds.SellerShipping, "2000000000000001", 0m, 2m, 2m, Day),
+            new PayoutLineRaw("1000000001-payment-20261209-8300", PayoutReleaseKinds.OrderRelease, ChannelFeeKinds.Commission, "2000000000000001", 100m, 12m, 88m, Day),
+            new PayoutLineRaw("1000000001-payment-20261209-8300-fin", PayoutReleaseKinds.Fee, ChannelFeeKinds.Advance, "2000000000000001", 0m, 3m, 3m, Day),
+            new PayoutLineRaw("1000000001-payment-20261209-8300-shp", PayoutReleaseKinds.Fee, ChannelFeeKinds.SellerShipping, "2000000000000001", 0m, 2m, 2m, Day),
             // CA 15: só a referência do carrinho casa com o espelho único do carrinho.
-            new PayoutLineRaw("1000000002-payment", PayoutReleaseKinds.OrderRelease, ChannelFeeKinds.Commission, "pack-3000000000000001", 50m, 4.5m, 45.5m, Day),
-            new PayoutLineRaw("1000000003-refund", PayoutReleaseKinds.Refund, null, "2000000000000001", 0m, 0m, 30m, Day),
-            new PayoutLineRaw("1000000004-chargeback", PayoutReleaseKinds.Chargeback, null, "2000000000000001", 0m, 0m, 10m, Day),
-            new PayoutLineRaw("1000000005-payout", PayoutReleaseKinds.Withdrawal, null, null, 0m, 0m, 50m, Day),
-            new PayoutLineRaw("1000000006-shipping", PayoutReleaseKinds.Fee, ChannelFeeKinds.SellerShipping, "2000000000000001", 0m, 7.25m, 7.25m, Day),
-            new PayoutLineRaw("1000000007-tax_withholding", PayoutReleaseKinds.Fee, ChannelFeeKinds.WithheldTax, null, 0m, 1.10m, 1.10m, Day),
-            new PayoutLineRaw("1000000008-fee_release_in_advance", PayoutReleaseKinds.Fee, ChannelFeeKinds.Advance, "2000000000000001", 0m, 2.40m, 2.40m, Day),
+            new PayoutLineRaw("1000000002-payment-20261209-4550", PayoutReleaseKinds.OrderRelease, ChannelFeeKinds.Commission, "pack-3000000000000001", 50m, 4.5m, 45.5m, Day),
+            new PayoutLineRaw("1000000003-refund-20261209-n3000", PayoutReleaseKinds.Refund, null, "2000000000000001", 0m, 0m, 30m, Day),
+            new PayoutLineRaw("1000000004-chargeback-20261209-n1000", PayoutReleaseKinds.Chargeback, null, "2000000000000001", 0m, 0m, 10m, Day),
+            new PayoutLineRaw("1000000005-payout-20261209-n5000", PayoutReleaseKinds.Withdrawal, null, null, 0m, 0m, 50m, Day),
+            new PayoutLineRaw("1000000006-shipping-20261209-n725", PayoutReleaseKinds.Fee, ChannelFeeKinds.SellerShipping, "2000000000000001", 0m, 7.25m, 7.25m, Day),
+            new PayoutLineRaw("1000000007-tax_withholding-20261209-n110", PayoutReleaseKinds.Fee, ChannelFeeKinds.WithheldTax, null, 0m, 1.10m, 1.10m, Day),
+            new PayoutLineRaw("1000000008-fee_release_in_advance-20261209-n240", PayoutReleaseKinds.Fee, ChannelFeeKinds.Advance, "2000000000000001", 0m, 2.40m, 2.40m, Day),
             // Descrição desconhecida: ajuste com sinal; a descrição só vira código curto (CA 13).
-            new PayoutLineRaw("1000000009-scriptalert1script", PayoutReleaseKinds.Adjustment, null, null, 0m, 0m, 1.99m, Day),
+            new PayoutLineRaw("1000000009-scriptalert1script-20261209-199", PayoutReleaseKinds.Adjustment, null, null, 0m, 0m, 1.99m, Day),
             // Venda sem referência de pedido: ajuste sem pedido, com o líquido do arquivo (a base trata como "sem pedido").
-            new PayoutLineRaw("1000000010-payment", PayoutReleaseKinds.Adjustment, null, null, 0m, 0m, 9m, Day),
+            new PayoutLineRaw("1000000010-payment-20261209-900", PayoutReleaseKinds.Adjustment, null, null, 0m, 0m, 9m, Day),
         ], o => o.WithStrictOrdering());
 
         var (report, rejection) = Sanitize(raw);
@@ -92,7 +92,18 @@ public class MercadoLivrePayoutRulesTests
 
         var raw = Parse(content);
 
-        raw.Lines.Should().ContainSingle().Which.Should().Be(new PayoutLineRaw("1000000001-payment", PayoutReleaseKinds.OrderRelease, null, "2000000000000001", 100m, 0m, 100m, Day));
+        raw.Lines.Should().ContainSingle().Which.Should().Be(new PayoutLineRaw("1000000001-payment-20261209-10000", PayoutReleaseKinds.OrderRelease, null, "2000000000000001", 100m, 0m, 100m, Day));
+    }
+
+    [Fact]
+    public void Virgula_decimal_vale_com_ponto_e_virgula_e_milhar_e_recusado()
+    {
+        const string head = "DATE;SOURCE_ID;RECORD_TYPE;DESCRIPTION;NET_CREDIT_AMOUNT;NET_DEBIT_AMOUNT;GROSS_AMOUNT\n";
+        var raw = Parse(Encoding.UTF8.GetBytes(head + "2026-12-09T10:00:00Z;1000000001;release;payout;0;10,50;0\n"));
+        raw.Lines.Should().ContainSingle().Which.Net.Should().Be(10.50m);
+
+        MercadoLivrePayouts.Parse(Encoding.UTF8.GetBytes(head + "2026-12-09T10:00:00Z;1000000001;release;payout;0;1.234,50;0\n")).Should().BeNull("milhar não é aceito");
+        MercadoLivrePayouts.Parse(Encoding.UTF8.GetBytes(head + "2026-12-09T10:00:00Z;1000000001;release;payout;0;1.234;0\n")).Should().BeNull("três casas não é decimal");
     }
 
     [Theory]
@@ -131,6 +142,7 @@ public class MercadoLivrePayoutRulesTests
     [Theory]
     [InlineData("virgula_decimal")]
     [InlineData("formula")]
+    [InlineData("formula_mais")]
     [InlineData("texto_em_numero")]
     [InlineData("acima_do_teto")]
     [InlineData("data_ilegivel")]
@@ -142,7 +154,8 @@ public class MercadoLivrePayoutRulesTests
         var bad = caso switch
         {
             "virgula_decimal" => Row("1000000001", "payout", 0m, 10m).Replace(",0.00,10.00,", ",0.00,\"10,00\",", StringComparison.Ordinal),
-            "formula" => Row("1000000001", "payout", 0m, 10m).Replace(",1000000001,", ",=HYPERLINK(\"http://x\"),", StringComparison.Ordinal),
+            "formula" => Row("1000000001", "payout", 0m, 10m).Replace(",payout,", ",=HYPERLINK(\"http://x\"),", StringComparison.Ordinal),
+            "formula_mais" => Row("1000000001", "payout", 0m, 10m).Replace(",payout,", ",+cmd,", StringComparison.Ordinal),
             "texto_em_numero" => Row("1000000001", "payout", 0m, 10m).Replace(",10.00,", ",dez,", StringComparison.Ordinal),
             "acima_do_teto" => Row("1000000001", "payout", 0m, 99999999999.00m),
             "data_ilegivel" => Row("1000000001", "payout", 0m, 10m, date: "09/12/2026"),
@@ -167,19 +180,38 @@ public class MercadoLivrePayoutRulesTests
     }
 
     [Fact]
-    public void Linha_repetida_e_descartada_com_contagem_e_o_total_declarado_e_conferido_pela_base()
+    public void Linha_repetida_nunca_some_calada_com_total_conta_as_duas_sem_total_a_base_recusa()
     {
         var release = Row("1000000001", "payment", 90m, 0m, gross: 100m, fee: 10m, order: "2000000000000001");
-        var raw = Parse(File(release, release, Row("1000000001", "refund", 0m, 5m, order: "2000000000000001"), Row("1000000001", "refund", 0m, 6m, order: "2000000000000001"),
-            Row("0", "total", 79m, 0m, record: "total")));
+        var refundA = Row("1000000001", "refund", 0m, 5m, order: "2000000000000001");
+        var refundB = Row("1000000001", "refund", 0m, 6m, order: "2000000000000001");
 
-        raw.DuplicatesDropped.Should().Be(1);
-        raw.Lines!.Select(l => l.ExternalRef).Should().Equal("1000000001-payment", "1000000001-refund", "1000000001-refund-2");
-        raw.DeclaredNet.Should().Be(79m);
+        // Dois estornos iguais (mesmo pagamento, dia e valor) com o total declarado: os dois contam, e a soma confere com o total.
+        var raw = Parse(File(release, refundA, refundB, refundB, Row("0", "total", 73m, 0m, record: "total")));
+        raw.DuplicatesDropped.Should().Be(0);
+        raw.Lines!.Select(l => l.ExternalRef).Should().Equal("1000000001-payment-20261209-9000", "1000000001-refund-20261209-n500", "1000000001-refund-20261209-n600",
+            "1000000001-refund-20261209-n600-2");
+        raw.DeclaredNet.Should().Be(73m);
         Sanitize(raw).Rejection.Should().BeNull();
 
-        var wrong = Parse(File(release, Row("0", "total", 80m, 0m, record: "total")));
-        Sanitize(wrong).Rejection!.Code.Should().Be("payout_totals_differ");
+        // A, B, B, B: cada repetição ganha o próprio número, nenhuma conta em dobro.
+        Parse(File(refundA, refundB, refundB, refundB, Row("0", "total", 0m, 23m, record: "total")))
+            .Lines!.Select(l => l.ExternalRef).Should().OnlyHaveUniqueItems().And.HaveCount(4);
+
+        // A mesma linha repetida a mais: o total não fecha e a base recusa.
+        Sanitize(Parse(File(release, release, Row("0", "total", 90m, 0m, record: "total")))).Rejection!.Code.Should().Be("payout_totals_differ");
+
+        // Sem total declarado, a repetição não é descartada nem numerada: a base recusa o relatório.
+        Sanitize(Parse(File(release, refundB, refundB))).Rejection!.Code.Should().Be("payout_duplicated");
+    }
+
+    [Fact]
+    public void Estorno_parcial_de_outro_dia_e_outra_movimentacao()
+    {
+        var first = Parse(File(Row("1000000001", "refund", 0m, 30m, order: "2000000000000001", date: "2026-12-01T10:00:00.000-03:00")));
+        var second = Parse(File(Row("1000000001", "refund", 0m, 20m, order: "2000000000000001", date: "2026-12-05T10:00:00.000-03:00")));
+
+        first.Lines!.Single().ExternalRef.Should().NotBe(second.Lines!.Single().ExternalRef);
     }
 
     [Fact]
@@ -209,8 +241,20 @@ public class MercadoLivrePayoutRulesTests
     [InlineData(10, 7, false)]
     [InlineData(0, 0, false)]
     [InlineData(3, 0, false)]
-    public void Relatorio_sem_vendedor_e_da_conta_pela_proporcao_de_pedidos(int refs, int found, bool belongs) =>
-        PayoutOwnership.Belongs(refs, found, 0.8m).Should().Be(belongs);
+    [InlineData(1, 1, false)]
+    [InlineData(3, 3, true)]
+    public void Relatorio_sem_vendedor_e_da_conta_pela_proporcao_e_pelo_minimo_de_pedidos(int refs, int found, bool belongs) =>
+        PayoutOwnership.Belongs(refs, found, 0.8m, 3).Should().Be(belongs);
+
+    [Fact]
+    public void Movimentacao_sem_pedido_acima_do_teto_nao_passa_pela_conferencia_de_dono()
+    {
+        PayoutLine Line(string kind, string? order, decimal net) => new("r" + net, kind, null, order, 0m, 0m, net, Day);
+        PayoutOwnership.FreeLinesWithin([Line(PayoutReleaseKinds.OrderRelease, "1", 100m), Line(PayoutReleaseKinds.Adjustment, null, 20m)], 0.2m).Should().BeTrue();
+        PayoutOwnership.FreeLinesWithin([Line(PayoutReleaseKinds.OrderRelease, "1", 100m), Line(PayoutReleaseKinds.Adjustment, null, -500m)], 0.2m).Should().BeFalse();
+        PayoutOwnership.FreeLinesWithin([Line(PayoutReleaseKinds.OrderRelease, "1", 100m), Line(PayoutReleaseKinds.Withdrawal, null, -900m)], 0.2m)
+            .Should().BeTrue("o saque é a transferência para o banco, não ajuste livre");
+    }
 
     // ---- CA 7 a 9: caminho A em passos, com HTTP simulado
 

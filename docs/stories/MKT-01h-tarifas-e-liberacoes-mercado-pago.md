@@ -113,6 +113,15 @@ A MKT-000b ainda não confirmou se o acesso do Mercado Livre alcança o relatór
 
 **A confirmar na MKT-000b:** (1) se o token do Mercado Livre alcança `api.mercadopago.com` (relatório de liberações) e o custo real de cota; (2) layout do relatório (colunas, separador, linha de total, fuso das datas, nomes de `DESCRIPTION`); (3) se `shipping.cost` dos custos de envio é líquido do desconto do canal; (4) se a tarifa fixa vem separada ou dentro de `sale_fee` (hoje entra como comissão); (5) se `money_release_date` é a data do repasse do pedido; (6) o endereço da página de relatórios mostrada na tela.
 
+### Revisão do PR #470 (14/12/2026)
+- **A1 (corrigido):** a referência da movimentação passa a ser pagamento + descrição + data + líquido (o relatório público não traz o id próprio do estorno; a confirmar na MKT-000b se há coluna de id da operação). O estorno parcial de outro dia vira outra movimentação. A mesma referência já em outro repasse com outros valores recusa o relatório (`payout_movement_changed`); com os mesmos valores, fica onde está.
+- **M1 (corrigido):** nada é descartado pelo leitor. Linhas iguais repetidas, com total declarado, ganham o número da ocorrência e a base confere a soma; sem total, ficam com a mesma referência e a base recusa ("O relatório repete a mesma movimentação"). Cada repetição conta uma vez só (A, B, B, B → quatro referências).
+- **M2 (corrigido):** o arquivo sem vendedor precisa de pelo menos 3 pedidos encontrados (`PayoutOptions.MinOwnOrders`) e as movimentações sem pedido, sem o saque, até 20% do valor (`MaxNoOrderShare`). O envio do arquivo exige `marketplaces.edit` e `marketplaces.approve` (a ação que a base 00m já usa para confirmar repasses); a tela só mostra o envio para quem tem as duas.
+- **B2 (corrigido):** com ponto e vírgula como separador, a vírgula decimal vale ("10,50"); separador de milhar continua recusado.
+- **B4 (corrigido):** se o próximo passo do relatório não entra na fila (fila cheia ou módulo desligado), o aviso "gerando" fecha e fica o aviso de que a leitura não continuou; juntado a um pedido igual, quem decide é ele.
+- **B5 (corrigido):** célula lida que começa com `=`, `+`, `@` ou tabulação recusa o arquivo inteiro, como o comentário do leitor dizia.
+- **B1 e B3:** registrados como pontos da revisão do #470, sem mudança de código nesta story.
+
 ## Pontos em aberto
 - **O acesso do Mercado Livre alcança o relatório do Mercado Pago? (revisão §8 item 4).** **Respondido pela MKT-000.** Os dois caminhos estão descritos: acesso direto (A) ou arquivo enviado (B). Sem o caminho A, a entrega M5 vai a produção só com o B; a segunda autorização fica como evolução, a decidir pelo PO.
 - **Lote de liquidação (D-04).** **Decidido pela A-7:** não há lote; a conta do lojista no canal é "Onde o dinheiro cai".
@@ -130,3 +139,4 @@ A MKT-000b ainda não confirmou se o acesso do Mercado Livre alcança o relatór
 | 03/12/2026 | 0.1 | História escrita a partir do plano de marketplaces (marco M5). | Claude |
 | 03/12/2026 | 0.2 | Revisão independente (segurança, UX, arquitetura): A-7 (sem lote de liquidação; a conta no canal é "Onde o dinheiro cai"); a pergunta "o acesso do Mercado Livre alcança o relatório do Mercado Pago?" passa a ser respondida pela MKT-000, com os dois caminhos descritos (acesso direto ou arquivo enviado); S-10 e S-7 no arquivo enviado; autenticador (A-3); testes sobre o que a MKT-000 gravou; vocabulário §6 ("Repasses"); caso na varredura da MKT-00a (A-13); dependências 00m1 e 00m2. | Claude |
 | 14/12/2026 | 1.0 | Implementação: tarifas por pedido, leitor do relatório de liberações, caminho A desligado até a MKT-000b, conferência de dono do arquivo e reagendamento enquanto o relatório é gerado. | Claude |
+| 14/12/2026 | 1.1 | Revisão do #470: referência com data e valor, conflito de referência recusa o relatório, nada descartado pelo leitor, conferência de dono com mínimo de pedidos e teto de ajustes, envio exige aprovar repasses, vírgula decimal com ponto e vírgula, fila cheia avisa e fórmula recusa. | Claude |

@@ -39,6 +39,15 @@ public sealed class PayoutOptions
     /// </summary>
     public decimal MinOwnOrderShare { get; set; } = 0.8m;
 
+    /// <summary>MKT-01h CA 11 (revisão M2): no mesmo arquivo, o mínimo absoluto de pedidos encontrados na conta (a proporção sozinha aceita 1 pedido em 1).</summary>
+    public int MinOwnOrders { get; set; } = 3;
+
+    /// <summary>
+    /// MKT-01h CA 11 (revisão M2): no mesmo arquivo, o teto (0 a 1) da parte em valor das movimentações sem pedido (ajustes e tarifas avulsas, sem contar o saque)
+    /// sobre o valor de todas elas: um pedido real com centenas de ajustes livres não passa.
+    /// </summary>
+    public decimal MaxNoOrderShare { get; set; } = 0.2m;
+
     /// <summary>MKT-01h CA 7: espera mínima, em minutos, entre dois passos da leitura do relatório que o canal ainda está gerando.</summary>
     public int ReportPollMinutes { get; set; } = 10;
 
@@ -92,6 +101,12 @@ public sealed class ChannelPayoutImporter(
     public const string FinanceModule = "finance";
     public const string AlreadyImportedCode = "payout_already_imported";
     public const string AlreadyImportedMessage = "Este repasse já foi importado.";
+
+    /// <summary>MKT-01h (revisão A1): a mesma movimentação já está em outro repasse com outros valores.</summary>
+    public const string RefConflictCode = "payout_movement_changed";
+
+    public const string RefConflictMessage = "O relatório traz uma movimentação que já está em outro repasse com outros valores. Confira o relatório no canal e fale com o suporte se continuar.";
+
     public const string NotReadyCode = "payout_not_ready";
     public const string NotReadyMessage = "Diga onde o dinheiro deste canal cai para conferir os repasses.";
 
@@ -167,8 +182,17 @@ public sealed class ChannelPayoutImporter(
                 && i.Status == PayoutImportStatus.Imported, cancellationToken);
             var refs = report.Lines.Select(l => l.ExternalRef).ToList();
             var elsewhere = await db.PayoutReleases.AsNoTracking().Where(r => r.AccountId == account.Id && refs.Contains(r.ExternalRef) && (existing == null || r.ImportId != existing.Id))
-                .Select(r => new { r.ExternalRef, r.ImportId }).ToListAsync(cancellationToken);
+                .Select(r => new { r.ExternalRef, r.ImportId, r.Kind, r.FeeKind, r.ChannelOrderExternalId, r.GrossAmount, r.FeeAmount, r.NetAmount, r.ReleasedOn })
+                .ToListAsync(cancellationToken);
             var taken = elsewhere.Select(r => r.ExternalRef).ToHashSet(StringComparer.Ordinal);
+            // MKT-01h (revisão A1): a movimentação que já está em outro repasse só é deixada de lado se for a mesma (mesmos valores). A mesma referência com outros
+            // valores recusa o relatório inteiro: nunca some calada.
+            var byRef = report.Lines.ToDictionary(l => l.ExternalRef, StringComparer.Ordinal);
+            if (elsewhere.Any(r => byRef[r.ExternalRef] is var l && (r.Kind != l.Kind || r.FeeKind != l.FeeKind || r.ChannelOrderExternalId != l.OrderId
+                    || r.GrossAmount != l.Gross || r.FeeAmount != l.Fee || r.NetAmount != l.Net || r.ReleasedOn != l.ReleasedOn)))
+            {
+                return Error.Validation(RefConflictCode, RefConflictMessage, new Dictionary<string, string[]> { ["file"] = [RefConflictMessage] });
+            }
 
             if (existing is { IsConfirmed: true })
             {
@@ -326,7 +350,7 @@ public sealed class ChannelPayoutImporter(
     private async Task<bool> BelongsAsync(ChannelAccount account, PayoutReport report, CancellationToken cancellationToken)
     {
         var refs = report.Lines.Where(l => l.OrderId is not null).Select(l => l.OrderId!).Distinct(StringComparer.Ordinal).ToList();
-        if (refs.Count == 0)
+        if (refs.Count == 0 || !PayoutOwnership.FreeLinesWithin(report.Lines, Settings.MaxNoOrderShare))
         {
             return false;
         }
@@ -335,7 +359,7 @@ public sealed class ChannelPayoutImporter(
         var viaCart = await db.ChannelOrderMembers.AsNoTracking().Where(m => refs.Contains(m.ExternalId))
             .Join(db.ChannelOrders.Where(o => o.AccountId == account.Id), m => m.ChannelOrderId, o => o.Id, (m, o) => m.ExternalId).ToListAsync(cancellationToken);
         var found = direct.Concat(viaCart).Distinct(StringComparer.Ordinal).Count();
-        return PayoutOwnership.Belongs(refs.Count, found, Settings.MinOwnOrderShare);
+        return PayoutOwnership.Belongs(refs.Count, found, Settings.MinOwnOrderShare, Settings.MinOwnOrders);
     }
 
     private static bool Same(List<PayoutRelease> old, IReadOnlyList<PayoutLine> lines) =>

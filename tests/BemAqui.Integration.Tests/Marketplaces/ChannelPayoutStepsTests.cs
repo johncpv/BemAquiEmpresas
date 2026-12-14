@@ -51,11 +51,33 @@ public class ChannelPayoutStepsTests(TenancyFixture tenancy) : IClassFixture<Ten
         return (account, seller, script, id);
     }
 
+    /// <summary>Mais pedidos pagos na mesma conta (a conferência de dono do arquivo pede um mínimo de pedidos encontrados).</summary>
+    private async Task<List<string>> MoreOrdersAsync(Guid account, string seller, OrderScript script, int count)
+    {
+        var ids = new List<string>();
+        for (var i = 0; i < count; i++)
+        {
+            var (product, _) = await _h.ProductAsync(A, 20);
+            var listing = "L" + ChannelOrderHarness.Number();
+            await _h.LinkAsync(A, account, listing, product);
+            var id = ChannelOrderHarness.Number();
+            script.Orders[id] = _h.Order(id, seller, [ChannelOrderHarness.Line(listing, 2m, 150m)]);
+            script.Fees[id] = new ChannelFeesData("BRL", 300m, [new ChannelFeeData(ChannelFeeKinds.Commission, 60m, ChannelFeeDirection.Charge, ChannelFeeSource.OrderResource)]);
+            await _h.FetchAsync(A, account, id);
+            ids.Add(id);
+        }
+
+        return ids;
+    }
+
     private PayoutLineRaw Release(string order) => new("R" + order, PayoutReleaseKinds.OrderRelease, ChannelFeeKinds.Commission, order, 300m, 60m, 240m, Day);
 
-    private string File(string seller, params string[] orders) =>
-        string.Join('\n', new[] { $"#repasses;{seller};BRL;{Day.ToString("yyyy-MM-dd", Inv)};{Day.ToString("yyyy-MM-dd", Inv)}" }
-            .Concat(orders.Select(o => string.Join(';', "R" + o, PayoutReleaseKinds.OrderRelease, ChannelFeeKinds.Commission, o, "300", "60", "240", Day.ToString("yyyy-MM-dd", Inv)))));
+    private string File(string seller, params string[] orders) => FileOn(Day, seller, "240", orders);
+
+    private static string FileOn(DateOnly day, string seller, string net, params string[] orders) =>
+        string.Join('\n', new[] { $"#repasses;{seller};BRL;{day.ToString("yyyy-MM-dd", Inv)};{day.ToString("yyyy-MM-dd", Inv)}" }
+            .Concat(orders.Select(o => string.Join(';', "R" + o, PayoutReleaseKinds.OrderRelease, ChannelFeeKinds.Commission, o, "300",
+                (300m - decimal.Parse(net, Inv)).ToString(Inv), net, day.ToString("yyyy-MM-dd", Inv)))));
 
     private static Task<HttpResponseMessage> UploadAsync(HttpClient client, Guid account, string content, params (string Name, string Value)[] fields)
     {
@@ -129,8 +151,17 @@ public class ChannelPayoutStepsTests(TenancyFixture tenancy) : IClassFixture<Ten
     [Fact]
     public async Task Arquivo_sem_vendedor_e_conferido_pelos_pedidos_e_a_origem_nao_se_forja()
     {
-        var (account, _, _, id) = await ReadyOrderAsync();
+        var (account, seller, script, id) = await ReadyOrderAsync();
         var (_, owner) = await _h.OwnerAsync(A);
+        var orders = new List<string> { id };
+        orders.AddRange(await MoreOrdersAsync(account, seller, script, 2));
+
+        // Revisão M2: enviar o arquivo exige também aprovar repasses (o arquivo aplica as tarifas finais nos pedidos).
+        var onlyEdit = await _h.UserAsync(A, "marketplaces.view,marketplaces.edit");
+        (await UploadAsync(onlyEdit, account, File(string.Empty, [.. orders]))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // Revisão M2: um pedido só da conta não basta (mínimo de pedidos encontrados).
+        (await UploadAsync(owner, account, File(string.Empty, id))).StatusCode.Should().BeOneOf(HttpStatusCode.BadRequest, HttpStatusCode.UnprocessableEntity);
 
         // CA 11: relatório de outra conta (os pedidos não existem nesta): recusado, nada gravado.
         var other = await UploadAsync(owner, account, File(string.Empty, "9" + ChannelOrderHarness.Number()[1..], "8" + ChannelOrderHarness.Number()[1..]));
@@ -139,9 +170,25 @@ public class ChannelPayoutStepsTests(TenancyFixture tenancy) : IClassFixture<Ten
         (await ImportsAsync(account)).Should().BeEmpty();
 
         // CA 10: o relatório desta conta entra com origem "arquivo", mesmo com um campo pedindo "Api" (a origem é do caminho de entrada).
-        var accepted = await UploadAsync(owner, account, File(string.Empty, id), ("source", "Api"), ("origin", "Api"));
+        var accepted = await UploadAsync(owner, account, File(string.Empty, [.. orders]), ("source", "Api"), ("origin", "Api"));
         accepted.StatusCode.Should().Be(HttpStatusCode.OK);
         var import = (await ImportsAsync(account)).Should().ContainSingle().Subject;
         (import.Source, import.RequiresStatement, import.UploadedBy is not null).Should().Be((PayoutSource.File, true, true));
+    }
+
+    [Fact]
+    public async Task Mesma_movimentacao_em_outro_repasse_com_outros_valores_recusa_o_relatorio()
+    {
+        var (account, seller, script, id) = await ReadyOrderAsync();
+        var (_, owner) = await _h.OwnerAsync(A);
+        var orders = new List<string> { id };
+        orders.AddRange(await MoreOrdersAsync(account, seller, script, 2));
+        (await UploadAsync(owner, account, FileOn(Day, seller, "240", [.. orders]))).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Revisão A1: outro relatório (outro dia) com a mesma referência e outro valor: recusado inteiro, nada some calado.
+        var changed = await UploadAsync(owner, account, FileOn(Day.AddDays(-1), seller, "220", [.. orders]));
+        changed.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await changed.Content.ReadAsStringAsync()).Should().Contain(ChannelPayoutImporter.RefConflictCode);
+        (await ImportsAsync(account)).Should().ContainSingle();
     }
 }

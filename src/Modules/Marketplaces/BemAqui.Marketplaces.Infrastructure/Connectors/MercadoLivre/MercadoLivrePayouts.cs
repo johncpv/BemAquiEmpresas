@@ -12,7 +12,7 @@ namespace BemAqui.Marketplaces.Infrastructure.Connectors.MercadoLivre;
 /// pessoa (caminho B). Colunas reconhecidas <b>pelo nome do cabeçalho</b> (a ordem não importa), layouts e tipos de linha nas tabelas abaixo, todos <b>a confirmar na
 /// MKT-000b</b> com o relatório gravado da conta de teste (<see cref="MercadoLivreLimits.Table"/>). Função pura: não chama o canal, não grava, não loga.
 /// <para>
-/// O arquivo é não confiável: teto de bytes e de linhas, UTF-8 estrito, número só com ponto decimal e até 2 casas, em <c>decimal</c> (nunca ponto flutuante);
+/// O arquivo é não confiável: teto de bytes e de linhas, UTF-8 estrito, número com ponto decimal (ou vírgula, com separador ponto e vírgula) e até 2 casas, sem milhar, em <c>decimal</c> (nunca ponto flutuante);
 /// coluna numérica com texto, valor fora da faixa, id fora da forma, fórmula em célula ou data ilegível recusam o arquivo inteiro (nulo: "Relatório não
 /// reconhecido"). As colunas do comprador (nome, documento, e-mail) <b>nunca são lidas</b>: só as colunas da tabela do layout saem daqui. A descrição do canal só
 /// vira tipo neutro ou código curto; texto livre não sai.
@@ -99,6 +99,9 @@ public static partial class MercadoLivrePayouts
     [GeneratedRegex(@"^-?\d{1,15}(\.\d{1,2})?$", RegexOptions.CultureInvariant)]
     private static partial Regex MoneyPattern();
 
+    [GeneratedRegex(@"^-?\d{1,15},\d{1,2}$", RegexOptions.CultureInvariant)]
+    private static partial Regex CommaMoneyPattern();
+
     private static readonly string[] DateFormats =
     [
         "yyyy-MM-dd'T'HH:mm:ss.fffzzz", "yyyy-MM-dd'T'HH:mm:sszzz", "yyyy-MM-dd'T'HH:mm:ss.fff'Z'", "yyyy-MM-dd'T'HH:mm:ss'Z'",
@@ -139,11 +142,13 @@ public static partial class MercadoLivrePayouts
         }
 
         // O separador é o que faz o cabeçalho ser reconhecido (o relatório deixa escolher vírgula ou ponto e vírgula).
-        var rows = Rows(text, ',');
+        var separator = ',';
+        var rows = Rows(text, separator);
         var layout = rows is { Count: > 0 } ? Recognize(rows[0]) : null;
         if (layout is null)
         {
-            rows = Rows(text, ';');
+            separator = ';';
+            rows = Rows(text, separator);
             layout = rows is { Count: > 0 } ? Recognize(rows[0]) : null;
         }
 
@@ -158,10 +163,9 @@ public static partial class MercadoLivrePayouts
             return null;
         }
 
+        var comma = separator == ';';
         var index = layout.Required.Concat(layout.Optional).Where(header.Contains).ToDictionary(c => c, c => header.IndexOf(c), StringComparer.Ordinal);
-        var lines = new List<PayoutLineRaw>();
-        var seen = new Dictionary<string, (string Signature, int Count)>(StringComparer.Ordinal);
-        var duplicates = 0;
+        var entries = new List<Entry>();
         decimal? declared = null;
         foreach (var row in rows.Skip(1))
         {
@@ -175,7 +179,8 @@ public static partial class MercadoLivrePayouts
                 return null;
             }
 
-            string Cell(string column) => index.TryGetValue(column, out var i) ? row[i].Trim() : string.Empty;
+            // Só as colunas do layout são lidas; célula com cara de fórmula (=, +, @, tabulação) recusa o arquivo inteiro (revisão B5).
+            string Cell(string column) => index.TryGetValue(column, out var i) ? Safe(row[i]) : string.Empty;
 
             var record = MercadoLivreFees.Code(Cell(RecordTypeColumn));
             if (SkippedRecordTypes.Contains(record))
@@ -183,7 +188,7 @@ public static partial class MercadoLivrePayouts
                 continue;
             }
 
-            if (Amount(Cell(CreditColumn)) is not { } credit || Amount(Cell(DebitColumn)) is not { } debit || credit < 0 || debit < 0)
+            if (Amount(Cell(CreditColumn), comma) is not { } credit || Amount(Cell(DebitColumn), comma) is not { } debit || credit < 0 || debit < 0)
             {
                 return null;
             }
@@ -207,7 +212,7 @@ public static partial class MercadoLivrePayouts
             }
 
             var order = Order(Cell(OrderColumn), Cell(PackColumn), out var badOrder);
-            if (badOrder || Amount(Cell(GrossColumn)) is not { } grossSigned)
+            if (badOrder || Amount(Cell(GrossColumn), comma) is not { } grossSigned)
             {
                 return null;
             }
@@ -215,7 +220,7 @@ public static partial class MercadoLivrePayouts
             var costs = new List<(string Column, decimal Value)>();
             foreach (var column in new[] { FeeColumn }.Concat(SplitCosts.Select(c => c.Column)))
             {
-                if (Amount(Cell(column)) is not { } value)
+                if (Amount(Cell(column), comma) is not { } value)
                 {
                     return null;
                 }
@@ -224,29 +229,30 @@ public static partial class MercadoLivrePayouts
             }
 
             var description = MercadoLivreFees.Code(Cell(DescriptionColumn));
-            var reference = source + "-" + description;
-            // Linha idêntica repetida (mesma referência e mesmos valores) é descartada com contagem (CA 17); a mesma referência com outros valores é outra movimentação
-            // do mesmo pagamento (ex.: dois estornos parciais) e ganha o número da ocorrência, estável na releitura (o relatório vem em ordem).
-            var signature = string.Join('|', record, day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), credit.ToString(CultureInfo.InvariantCulture),
-                debit.ToString(CultureInfo.InvariantCulture), grossSigned.ToString(CultureInfo.InvariantCulture), order ?? string.Empty,
-                string.Join(',', costs.Select(c => c.Value.ToString(CultureInfo.InvariantCulture))));
-            if (seen.TryGetValue(reference, out var previous))
-            {
-                if (previous.Signature == signature)
-                {
-                    duplicates++;
-                    continue;
-                }
+            entries.Add(new Entry(Reference(source, description, day, net), description, order, Math.Abs(grossSigned), credit, debit, net, costs, day));
+        }
 
-                seen[reference] = (previous.Signature, previous.Count + 1);
-                reference += "-" + (previous.Count + 1).ToString(CultureInfo.InvariantCulture);
-            }
-            else
+        // Referência (revisão A1 e M1): pagamento, descrição, data e líquido, para que o estorno parcial de outro dia (mesmo pagamento, outro relatório) seja outra
+        // movimentação, e não uma "já importada". A mesma referência repetida no arquivo só ganha o número da ocorrência quando o relatório traz o total declarado (a
+        // base confere a soma e recusa se a repetição for erro); sem total, a repetição fica como está e a base recusa o relatório ("repete a mesma movimentação").
+        // Nada é descartado em silêncio.
+        var lines = new List<PayoutLineRaw>();
+        var occurrences = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var entry in entries)
+        {
+            var reference = entry.Reference;
+            var count = occurrences[reference] = occurrences.GetValueOrDefault(reference) + 1;
+            if (count > 1 && declared is not null)
             {
-                seen[reference] = (signature, 1);
+                reference += "-" + count.ToString(CultureInfo.InvariantCulture);
             }
 
-            lines.AddRange(Translate(reference, description, order, Math.Abs(grossSigned), credit, debit, net, costs, day));
+            if (reference.Length > MaxReference)
+            {
+                return null;
+            }
+
+            lines.AddRange(Translate(reference, entry.Description, entry.Order, entry.Gross, entry.Credit, entry.Debit, entry.Net, entry.Costs, entry.Day));
         }
 
         if (lines.Count == 0)
@@ -256,7 +262,30 @@ public static partial class MercadoLivrePayouts
 
         var first = from ?? lines.Min(l => l.ReleasedOn);
         var last = to ?? lines.Max(l => l.ReleasedOn);
-        return new PayoutReportRaw(sellerId, MercadoLivreOrders.Currency, first, last, lines, declared, duplicates);
+        return new PayoutReportRaw(sellerId, MercadoLivreOrders.Currency, first, last, lines, declared);
+    }
+
+    /// <summary>Teto da referência antes do sufixo de tarifa à parte (<c>-fin</c>, <c>-shp</c>...): a base aceita até 80.</summary>
+    private const int MaxReference = 76;
+
+    private sealed record Entry(string Reference, string Description, string? Order, decimal Gross, decimal Credit, decimal Debit, decimal Net,
+        List<(string Column, decimal Value)> Costs, DateOnly Day);
+
+    /// <summary>Pagamento, descrição, data (aaaammdd) e líquido em centavos, com <c>n</c> no débito: estável na releitura do mesmo relatório.</summary>
+    internal static string Reference(string source, string description, DateOnly day, decimal net) =>
+        string.Join('-', source, description, day.ToString("yyyyMMdd", CultureInfo.InvariantCulture),
+            (net < 0 ? "n" : string.Empty) + decimal.ToInt64(Math.Abs(net) * 100m).ToString(CultureInfo.InvariantCulture));
+
+    /// <summary>Célula lida: sem espaços nas pontas; começo de fórmula de planilha recusa o arquivo (o arquivo é não confiável).</summary>
+    private static string Safe(string cell)
+    {
+        var value = cell.Trim();
+        if (cell.Length > 0 && cell[0] is '=' or '+' or '@' or '\t' or '\r' || value.Length > 0 && value[0] is '=' or '+' or '@')
+        {
+            throw new FormatException("célula com fórmula");
+        }
+
+        return value;
     }
 
     /// <summary>
@@ -330,9 +359,17 @@ public static partial class MercadoLivrePayouts
         return null;
     }
 
-    /// <summary>Valor: vazio é zero; só dígitos, sinal e ponto decimal com até 2 casas, cultura fixa; acima do teto da base, nulo (o arquivo é recusado).</summary>
-    private static decimal? Amount(string cell)
+    /// <summary>
+    /// Valor: vazio é zero; só dígitos, sinal e decimal com até 2 casas, sem separador de milhar, cultura fixa; acima do teto da base, nulo (o arquivo é recusado).
+    /// Com ponto e vírgula como separador (padrão pt-BR), a vírgula decimal também vale (revisão B2): sem milhar, "1,50" não é ambíguo, e "1.234" (3 casas) é recusado.
+    /// </summary>
+    private static decimal? Amount(string cell, bool comma)
     {
+        if (comma && CommaMoneyPattern().IsMatch(cell))
+        {
+            cell = cell.Replace(',', '.');
+        }
+
         if (cell.Length == 0)
         {
             return 0m;

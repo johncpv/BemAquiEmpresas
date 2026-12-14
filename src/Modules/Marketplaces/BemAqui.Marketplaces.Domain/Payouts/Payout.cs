@@ -271,8 +271,22 @@ public static class PayoutOwnership
     /// <param name="orderRefs">As referências de pedido distintas do relatório.</param>
     /// <param name="found">Quantas delas existem nesta conta.</param>
     /// <param name="minShare">O mínimo, de 0 a 1 (configuração).</param>
-    public static bool Belongs(int orderRefs, int found, decimal minShare) =>
-        orderRefs > 0 && found >= 0 && found <= orderRefs && (decimal)found / orderRefs >= Math.Clamp(minShare, 0m, 1m) && found > 0;
+    /// <param name="minFound">O mínimo absoluto de pedidos encontrados (configuração; nunca menos de 1).</param>
+    public static bool Belongs(int orderRefs, int found, decimal minShare, int minFound = 1) =>
+        orderRefs > 0 && found >= Math.Max(1, minFound) && found <= orderRefs && (decimal)found / orderRefs >= Math.Clamp(minShare, 0m, 1m);
+
+    /// <summary>
+    /// A parte em valor das movimentações sem pedido que a pessoa vai classificar (ajustes e tarifas avulsas; o saque fica de fora, é a transferência para o banco)
+    /// sobre o valor de todas as movimentações, sem o saque, fica dentro do teto (0 a 1). Sem movimentação com valor: dentro.
+    /// </summary>
+    public static bool FreeLinesWithin(IReadOnlyList<PayoutLine> lines, decimal maxShare)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        var counted = lines.Where(l => l.Kind != PayoutReleaseKinds.Withdrawal).ToList();
+        var all = counted.Sum(l => Math.Abs(l.Net));
+        var free = counted.Where(l => l.OrderId is null).Sum(l => Math.Abs(l.Net));
+        return all == 0 || free <= all * Math.Clamp(maxShare, 0m, 1m);
+    }
 }
 
 /// <summary>O pedido do ERP que a liberação aponta: o espelho, o título contra o canal (nulo = ainda sem título), o líquido esperado e se o título já tem baixa.</summary>
