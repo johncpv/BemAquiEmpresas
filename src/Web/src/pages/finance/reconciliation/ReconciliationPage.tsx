@@ -98,7 +98,7 @@ function BankOnlyRow({ item, view, canEdit, canPay, canApprove, canCreate, onCha
   // BNK-05b: entrada que parece aplicação financeira: o resgate vem antes e o "Lançar sem OP" vira "Só rendimento (sem resgate)".
   // Revisão B5: só o tipo Rendimento, sem palavra de resgate: "Só rendimento" vem primeiro e o resgate fica como segunda opção.
   const signal = investmentSignal(line)
-  const needsDateReason = dateReasonRequired(line.date, view.backdateDays, view.closedUntil, today())
+  const needsDateReason = dateReasonRequired(line.date, view.backdateDays ?? 0, view.closedUntil, today())
   const investment = signal !== null
   return (
     <li className="space-y-2 rounded-md border border-border bg-card p-3">
