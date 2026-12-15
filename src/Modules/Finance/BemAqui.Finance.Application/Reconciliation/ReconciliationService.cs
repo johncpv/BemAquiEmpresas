@@ -22,6 +22,7 @@ namespace BemAqui.Finance.Application.Reconciliation;
 public sealed partial class ReconciliationService(
     IFinanceDb db,
     BankMovementService movements,
+    BankAccountService bankAccounts,
     ReceivableService receivables,
     CashFlowService balances,
     IChartOfAccounts chart,

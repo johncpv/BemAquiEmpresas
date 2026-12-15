@@ -64,7 +64,8 @@ public sealed partial class BankAccountService(
         account.OpeningBalance = input.OpeningBalance;
         account.OpeningDate = input.OpeningDate;
         // A primeira conta ativa já nasce padrão (CA 6).
-        var makeDefault = active && (input.IsDefault || !await db.BankAccounts.AnyAsync(a => a.IsActive && a.IsDefault, cancellationToken));
+        // BNK-05b: a conta de aplicação não vira padrão sozinha (ela não recebe nem paga).
+        var makeDefault = active && (input.IsDefault || (input.Kind != BankAccountKind.Investment && !await db.BankAccounts.AnyAsync(a => a.IsActive && a.IsDefault, cancellationToken)));
         db.BankAccounts.Add(account);
         if (currentUser.UserId is { } me)
         {
