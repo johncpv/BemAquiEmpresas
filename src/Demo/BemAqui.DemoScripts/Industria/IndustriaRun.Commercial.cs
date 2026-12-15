@@ -134,6 +134,9 @@ internal sealed partial class IndustriaRun
                     lines.Add(new QuoteCostLineInput(CostType.Installation, "Instalação no cliente (terceirizada)", null, null, null, await PartyAsync(installer), 1m, deal.InstallationValue));
                 }
 
+                var memorial = current.Lines.Where(l => l.CostType == CostType.Material && l.Origin is not null).Sum(l => l.Quantity * l.UnitCost);
+                var data = IndustriaData.EquipmentMaterial(deal.Configurator, deal.Answers).Sum(l => l.Qty * IndustriaData.CoreItems.First(i => i.Code == l.Item).BaseCost);
+                IndustriaScript.Diagnostics.Enqueue(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{deal.Key} memorial {memorial:0} ({current.Lines.Count(l => l.Origin is not null)} linhas) x estrutura do roteiro {data:0}"));
                 size = RoutingSize.Heavy;
                 perUnit = 1m;
             }

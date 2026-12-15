@@ -19,6 +19,9 @@ public sealed class IndustriaScript : IDemoScript
     /// <summary>As notas da última geração deste tenant (vazio se nada foi recusado).</summary>
     public static IReadOnlyList<string> NotesOf(Guid tenantId) => Notes.TryGetValue(tenantId, out var notes) ? [.. notes] : [];
 
+    /// <summary>Conferências do roteiro (valores que explicam os números), para o relatório da execução; nunca dado de negócio.</summary>
+    public static readonly ConcurrentQueue<string> Diagnostics = new();
+
     public string Branch => BranchKey;
 
     public int Version => 1;

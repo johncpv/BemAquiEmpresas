@@ -95,6 +95,7 @@ internal sealed partial class IndustriaRun
         foreach (var order in orders.Orders)
         {
             var detail = Ok(await purchaseOrders.DetailAsync(order.PurchaseOrderId, ct), "pedido " + order.Number);
+            IndustriaScript.Diagnostics.Enqueue(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{deal.Key} pedido {order.Number} {detail.Lines.Sum(l => l.Quantity * l.UnitPrice):0} ({string.Join(", ", detail.Lines.Select(l => $"{l.ItemCode} {l.Quantity:0.##}"))})"));
             if (detail.Status == PurchaseOrderStatus.PendingApproval)
             {
                 Ok(await purchaseOrders.ApproveAsync(order.PurchaseOrderId, new PurchaseOrderDecisionInput("Aprovado: aço do projeto.", detail.Version), ct), "aprovação do pedido " + order.Number);

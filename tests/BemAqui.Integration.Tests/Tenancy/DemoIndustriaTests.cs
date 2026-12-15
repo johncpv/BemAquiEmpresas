@@ -56,7 +56,7 @@ public sealed class DemoIndustriaTests(TenancyFixture tenancy) : IClassFixture<T
         Console.WriteLine($"[DEMO-10] Tempo: {watch.Elapsed}. {metrics.Describe()}{Environment.NewLine}Notas:{Environment.NewLine}{notes}");
         if (Environment.GetEnvironmentVariable("BQ_DEMO_REPORT") is { Length: > 0 } report)
         {
-            await File.AppendAllTextAsync(report, $"[{IndustriaScript.BranchKey}] Tempo: {watch.Elapsed}. {metrics.Describe()}{Environment.NewLine}Notas:{Environment.NewLine}{notes}{Environment.NewLine}");
+            await File.AppendAllTextAsync(report, $"[{IndustriaScript.BranchKey}] Tempo: {watch.Elapsed}. {metrics.Describe()}{Environment.NewLine}Notas:{Environment.NewLine}{notes}{Environment.NewLine}Conferências:{Environment.NewLine}{string.Join(Environment.NewLine, IndustriaScript.Diagnostics)}{Environment.NewLine}");
         }
 
         return (built.Value.TenantId, metrics, watch.Elapsed);

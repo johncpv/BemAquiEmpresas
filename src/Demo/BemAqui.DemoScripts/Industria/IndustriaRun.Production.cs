@@ -388,13 +388,11 @@ internal sealed partial class IndustriaRun
                 continue;
             }
 
+            // O teste não tem pausa: o que atravessa o almoço segue direto (o apontado é a hora de relógio), então termina uma hora de trabalho antes no plano.
             var start = Math.Max(clock, readyAt);
-            if (start < MorningMinutes && start + step.Remaining > MorningMinutes)
-            {
-                start = MorningMinutes;
-            }
-
-            if (start + step.Remaining > WorkMinutes)
+            var wallEnd = start + step.Remaining;
+            var end = start >= MorningMinutes || wallEnd <= MorningMinutes ? wallEnd : Math.Max(MorningMinutes, wallEnd - 60);
+            if (end > WorkMinutes)
             {
                 continue;
             }
@@ -404,7 +402,6 @@ internal sealed partial class IndustriaRun
             var reject = order.Deal.Rework && order.Detail.QualityAttempt == 1 && order.Detail.ProductCode is "PC-STD";
             var label = $"teste da {order.Detail.Number}";
             yield return new ShopEvent(start, seq++, IndustriaData.Production, "iniciar " + label, async () => (await quality.StartAsync(stepId, ct)).Error);
-            var end = start + step.Remaining;
             yield return new ShopEvent(end, seq++, IndustriaData.Production, (reject ? "reprovar " : "aprovar ") + label, () => DecideQualityAsync(orderId, stepId, reject));
             clock = end;
         }
@@ -493,6 +490,7 @@ internal sealed partial class IndustriaRun
     {
         As(IndustriaData.Stock);
         var requisitions = Get<MaterialRequisitionService>();
+        var onHand = new Dictionary<(Guid Item, Guid Location), decimal>();
         foreach (var order in plan)
         {
             var draft = await requisitions.DraftAsync(order.Detail.Id, ct);
@@ -501,8 +499,20 @@ internal sealed partial class IndustriaRun
                 continue;
             }
 
-            var lines = draft.Value.Lines.Where(l => l.ReservationId is not null && l.Reserved > 0 && l.Available >= 0)
-                .Select(l => new RequisitionLineInput(l.ReservationId, l.ItemId, l.LocationId, null, Math.Min(l.Reserved, l.OnHand), null)).Where(l => l.Quantity > 0).ToList();
+            // O disponível fica negativo quando as reservas de vários projetos passam do saldo (o aço chega por projeto): baixa o que tem na prateleira.
+            var lines = new List<RequisitionLineInput>();
+            foreach (var l in draft.Value.Lines.Where(l => l.ReservationId is not null && l.Reserved > 0))
+            {
+                var key = (l.ItemId, l.LocationId);
+                var shelf = onHand.TryGetValue(key, out var left) ? left : l.OnHand;
+                var qty = Math.Min(l.Reserved, shelf);
+                if (qty > 0)
+                {
+                    lines.Add(new RequisitionLineInput(l.ReservationId, l.ItemId, l.LocationId, null, qty, null));
+                    onHand[key] = shelf - qty;
+                }
+            }
+
             if (lines.Count == 0)
             {
                 continue;
