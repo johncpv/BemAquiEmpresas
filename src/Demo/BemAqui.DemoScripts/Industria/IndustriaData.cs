@@ -429,14 +429,14 @@ internal static class IndustriaData
 
     public const int HistoryDays = 90;
 
-    /// <summary>Quanto a solda e a montagem do equipamento do PC-2 passam do padrão (a revisão do projeto engrossou a chapa).</summary>
+    /// <summary>Quanto a solda e a montagem dos conjuntos do PC-2 passam do padrão (a revisão do projeto engrossou a chapa).</summary>
     public const decimal Pc2LaborOverrun = 0.60m;
 
     /// <summary>Horas produtivas por posto por dia no roteiro (o resto do turno é preparação, limpeza e espera).</summary>
     public const decimal ProductiveHoursPerCenter = 6m;
 
     /// <summary>Saldo da conta na implantação financeira (dia 0).</summary>
-    public const decimal OpeningCash = 60_000m;
+    public const decimal OpeningCash = 73_000m;
 
     /// <summary>O investimento do trimestre: a dobradeira usada, em duas parcelas (dias 55 e 75).</summary>
     public const int InvestmentDay = 50;

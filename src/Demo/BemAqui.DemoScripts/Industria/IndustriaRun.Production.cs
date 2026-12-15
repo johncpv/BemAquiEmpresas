@@ -227,7 +227,7 @@ internal sealed partial class IndustriaRun
             // No retrabalho, as etapas da pintura ao teste valem de novo a cada tentativa (o apontado soma as tentativas).
             // O teste é uma inspeção por tentativa (não soma o apontado das anteriores), e cabe num dia.
             var attempts = deal.Rework && i >= 3 && i <= 4 ? order.QualityAttempt : 1;
-            var target = s.StandardHours * LaborFactor(order.Number, s.Code, deal) * attempts;
+            var target = s.StandardHours * LaborFactor(order.Number, s.Code, deal, order.ProductCode is "PC-STD" or "MZ-STD") * attempts;
             var remaining = (int)Math.Ceiling((s.IsQualityStep ? target : target - s.AppliedHours) * 60m);
             planned.Steps.Add(new PlanStep
             {
@@ -242,9 +242,9 @@ internal sealed partial class IndustriaRun
 
     /// <summary>
     /// Quanto a etapa leva de verdade em relação ao padrão, estável pela OS e pela etapa (o sorteio do dia mudaria a cada dia): de -3% a +7%; no PC-2, a solda
-    /// e a montagem do equipamento estouram (o aço mais grosso da revisão do projeto).
+    /// e a montagem dos conjuntos estouram (o aço mais grosso da revisão do projeto).
     /// </summary>
-    private static decimal LaborFactor(string orderNumber, string code, DemoDeal deal)
+    private static decimal LaborFactor(string orderNumber, string code, DemoDeal deal, bool equipment)
     {
         unchecked
         {
@@ -255,7 +255,8 @@ internal sealed partial class IndustriaRun
             }
 
             var factor = 1m + ((Math.Abs(hash % 11) - 3) / 100m);
-            return deal.Rework && code is "S" or "M" ? factor + IndustriaData.Pc2LaborOverrun : factor;
+            // Nos conjuntos (que correm em paralelo ao equipamento, em outros operadores), para o estouro não atrasar a entrega.
+            return deal.Rework && !equipment && code is "S" or "M" ? factor + IndustriaData.Pc2LaborOverrun : factor;
         }
     }
 
