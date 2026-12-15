@@ -3,6 +3,7 @@ import { screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import * as api from '@/api/generated/bemaqui'
 import type { IntegrationCard, IntegrationOverview } from '@/api/generated/model'
+import { NavigationContext, type NavigationValue } from '@/navigation/navigation-context'
 import { renderWithRouter } from '@/test-utils'
 import { IntegrationsOverviewPage } from './IntegrationsOverviewPage'
 import { EMPTY_TITLE, chipTone, stepTexts, stepsWithText, stripeClass } from './overview'
@@ -23,11 +24,13 @@ const card = (patch: Partial<IntegrationCard>): IntegrationCard => ({
 const help = [{ key: 'configuracoes-integracoes-inter', title: 'Banco Inter', route: '/x', tab: null, isDefault: true, module: 'settings', feature: null,
   sections: [{ title: 'Passos na Central', body: '- Conta do Inter cadastrada.\n- Pedido ao banco.' }] }]
 
+const navigation = { areas: [], all: [], tenantName: 'Empresa A', status: 'ready', isOwner: true, retry: () => undefined, vocabulary: {}, areaLabels: {} } as unknown as NavigationValue
+
 function renderPage(state: { data?: IntegrationOverview; isPending?: boolean; isError?: boolean }) {
   vi.mocked(api.useGetIntegrationOverview).mockReturnValue({ data: state.data, isPending: !!state.isPending, isError: !!state.isError, error: null, refetch: vi.fn() } as never)
   vi.mocked(api.useListHelp).mockReturnValue({ data: help } as never)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return renderWithRouter(() => <QueryClientProvider client={client}><IntegrationsOverviewPage /></QueryClientProvider>)
+  return renderWithRouter(() => <QueryClientProvider client={client}><NavigationContext.Provider value={navigation}><IntegrationsOverviewPage /></NavigationContext.Provider></QueryClientProvider>)
 }
 
 describe('regras da Central (ITG-02)', () => {
@@ -47,9 +50,9 @@ describe('regras da Central (ITG-02)', () => {
 })
 
 describe('Central de integrações (ITG-02 CA 1, 2, 5 e 6)', () => {
-  it('carregando', () => {
+  it('carregando', async () => {
     renderPage({ isPending: true })
-    expect(screen.getByRole('status', { name: 'Carregando' })).toBeTruthy()
+    expect(await screen.findByRole('status', { name: 'Carregando' })).toBeTruthy()
   })
 
   it('erro com tentar de novo', async () => {

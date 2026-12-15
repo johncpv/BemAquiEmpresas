@@ -681,6 +681,7 @@ import type {
   IntegrationOrderConfirmInput,
   IntegrationOrderInput,
   IntegrationOrderInvoice,
+  IntegrationOverview,
   IntegrationProduct,
   IntegrationProductPage,
   IntegrationProjectStatus,
@@ -2121,6 +2122,101 @@ export function useGetMyAgenda<TData = Awaited<ReturnType<typeof getMyAgenda>>, 
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetMyAgendaQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetIntegrationOverviewUrl = () => {
+
+
+
+
+  return `/api/v1/settings/integrations/overview`
+}
+
+export const getIntegrationOverview = async ( options?: Parameters<typeof apiFetch>[1]): Promise<IntegrationOverview> => {
+
+  return apiFetch<IntegrationOverview>(getGetIntegrationOverviewUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetIntegrationOverviewQueryKey = () => {
+    return [
+    `/api/v1/settings/integrations/overview`
+    ] as const;
+    }
+
+
+export const getGetIntegrationOverviewQueryOptions = <TData = Awaited<ReturnType<typeof getIntegrationOverview>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIntegrationOverview>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetIntegrationOverviewQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getIntegrationOverview>>> = ({ signal }) => getIntegrationOverview({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getIntegrationOverview>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetIntegrationOverviewQueryResult = NonNullable<Awaited<ReturnType<typeof getIntegrationOverview>>>
+export type GetIntegrationOverviewQueryError = unknown
+
+
+export function useGetIntegrationOverview<TData = Awaited<ReturnType<typeof getIntegrationOverview>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIntegrationOverview>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIntegrationOverview>>,
+          TError,
+          Awaited<ReturnType<typeof getIntegrationOverview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetIntegrationOverview<TData = Awaited<ReturnType<typeof getIntegrationOverview>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIntegrationOverview>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIntegrationOverview>>,
+          TError,
+          Awaited<ReturnType<typeof getIntegrationOverview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetIntegrationOverview<TData = Awaited<ReturnType<typeof getIntegrationOverview>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIntegrationOverview>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetIntegrationOverview<TData = Awaited<ReturnType<typeof getIntegrationOverview>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIntegrationOverview>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetIntegrationOverviewQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
