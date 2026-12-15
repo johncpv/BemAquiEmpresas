@@ -100,11 +100,11 @@ internal sealed partial class IndustriaRun
         quote = Ok(await quotes.GetAsync(quote.Id, ct), "orçamento " + deal.Key);
         // No MZ-2 (obra grande, BOM em revisão), o cliente combinou a segunda parcela numa data: a entrada que tira o caixa do vale (o "momento uau").
         var second = deal.SecondParcelDay is { } secondDay
-            ? new QuoteMilestoneInput("Segunda parcela (data combinada)", 40m, MilestoneTrigger.Date, null, DayOf(secondDay, await FirstDayAsync()), null)
+            ? new QuoteMilestoneInput("Segunda parcela (data combinada)", 50m, MilestoneTrigger.Date, null, DayOf(secondDay, await FirstDayAsync()), null)
             : new QuoteMilestoneInput("Fabricação concluída", 40m, MilestoneTrigger.Event, TriggerEvent.FabricationDone, null, 10);
         IReadOnlyList<QuoteMilestoneInput> milestones =
         [
-            new("Sinal na assinatura", 40m, MilestoneTrigger.Event, TriggerEvent.Signature, null, 0),
+            new("Sinal na assinatura", deal.SecondParcelDay is null ? 40m : 30m, MilestoneTrigger.Event, TriggerEvent.Signature, null, 0),
             second,
             new("Aceite técnico da instalação", 20m, MilestoneTrigger.Event, TriggerEvent.TechnicalAcceptance, null, 10),
         ];

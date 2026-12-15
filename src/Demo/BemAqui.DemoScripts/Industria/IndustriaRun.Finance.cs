@@ -18,6 +18,7 @@ internal sealed partial class IndustriaRun
     {
         day.At(13, 0);
         await BillsAsync(at, first);
+        await InvestmentAsync(at, first);
         if (!IsWorkday(day.Date))
         {
             return;
@@ -55,6 +56,29 @@ internal sealed partial class IndustriaRun
                     new PaymentDetailsInput(PaymentMethodKind.Other, Description: "Débito em conta"));
                 Ok(await payables.CreateAsync(input, ct), "conta a pagar " + description);
             }
+        }
+    }
+
+    /// <summary>
+    /// O investimento do trimestre (a dobradeira usada que o dono comprou para tirar a dobra de terceiros), em duas parcelas já vencidas: é o que deixa o caixa
+    /// de hoje curto para as compras de material dos próximos projetos.
+    /// </summary>
+    private async Task InvestmentAsync(int at, DateOnly first)
+    {
+        if (at != IndustriaData.InvestmentDay)
+        {
+            return;
+        }
+
+        As(IndustriaData.Finance);
+        var accounts = await Get<AccountService>().ListAsync(ct);
+        var account = accounts.First(a => a.AcceptsEntries && (a.Code == "4.1" || a.Code.StartsWith("4.1.", StringComparison.Ordinal))).Id;
+        var party = await PartyAsync(IndustriaData.InvestmentSupplier);
+        foreach (var (offset, amount, n) in new[] { (5, IndustriaData.InvestmentAmount / 2, 1), (25, IndustriaData.InvestmentAmount / 2, 2) })
+        {
+            var input = new PayableInput(party, $"Dobradeira hidráulica usada — parcela {n}/2", account, null, amount, day.Date, DayOf(at + offset, first), 0m, 0m, 0m, 0m,
+                new PaymentDetailsInput(PaymentMethodKind.Other, Description: "Transferência"));
+            Ok(await Get<PayableService>().CreateAsync(input, ct), "investimento na dobradeira");
         }
     }
 

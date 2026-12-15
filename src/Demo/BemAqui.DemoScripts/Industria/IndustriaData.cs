@@ -398,7 +398,7 @@ internal static class IndustriaData
         new("PC-1", Customers[0].Name, "PC", Pc(2000, 6, 3), PcFull, 1, 2, QuoteOutcome.Contract, 5, DeliveryDays: 45, ProjectName: "PC-1 Supermercado Fictício do Vale",
             PurchaseDay: 6, FabricationFrom: 10, Installer: InstallerA, InstallationValue: 8_500m),
         new("PC-2", Customers[1].Name, "PC", Pc(2000, 6, 3), PcFull, 15, 16, QuoteOutcome.Contract, 20, DeliveryDays: 58, ProjectName: Pc2Name,
-            PurchaseDay: 40, FabricationFrom: 42, Installer: InstallerA, InstallationValue: 8_500m, Rework: true, OverdueFabricationParcelDay: 78),
+            PurchaseDay: 40, FabricationFrom: 32, Installer: InstallerA, InstallationValue: 8_500m, Rework: true, OverdueFabricationParcelDay: 78),
         new("R-1", Customers[5].Name, "PC", Pc(1000, 4, 2), PcCompact, 7, 8, QuoteOutcome.Refused, 18),
         new("R-2", Customers[6].Name, "MZ", Mz(80, 4.5m, 500), MzCompact, 26, 28, QuoteOutcome.Refused, 40),
         new("MZ-1", Customers[2].Name, "MZ", Mz(70, 4m, 750), MzFull, 44, 45, QuoteOutcome.Contract, 47, DeliveryDays: 38, ProjectName: "MZ-1 Atacado Modelo do Norte",
@@ -436,5 +436,12 @@ internal static class IndustriaData
     public const decimal ProductiveHoursPerCenter = 6m;
 
     /// <summary>Saldo da conta na implantação financeira (dia 0).</summary>
-    public const decimal OpeningCash = 60_000m;
+    public const decimal OpeningCash = 73_000m;
+
+    /// <summary>O investimento do trimestre: a dobradeira usada, em duas parcelas (dias 55 e 75).</summary>
+    public const int InvestmentDay = 50;
+
+    public const decimal InvestmentAmount = 150_000m;
+
+    public const string InvestmentSupplier = "Manutenção Industrial Amostra Ltda";
 }
