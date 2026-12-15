@@ -213,6 +213,9 @@ public sealed partial class ProvisioningService(
         _ => [new(BusinessProfileCatalog.Factory, null)],
     };
 
+    /// <summary>Módulos fora dos perfis que o ramo de demonstração libera por exceção manual (DEMO-10: o configurador na indústria).</summary>
+    public static IReadOnlyList<string> DemoManualModules(string? branch) => branch == "industria" ? ["configurator"] : [];
+
     public const string DemoDisabledMessage = "Os ambientes de demonstração não estão ligados neste servidor (Platform:Demo:Enabled).";
 
     /// <summary>Pedido de demonstração (DEMO-02 CA 3 e 4): ligada no servidor, papel e ramo conhecidos, chave coerente, host configurado (o modelo não tem).</summary>
@@ -333,6 +336,19 @@ public sealed partial class ProvisioningService(
             {
                 throw new InvalidOperationException(applied.Error!.Message);
             }
+        }
+
+        // DEMO-10: a indústria de demonstração mostra o configurador de produto, que fica fora de todos os perfis e planos (ManualOnly) e entra por exceção
+        // manual (ADR 0046), como numa empresa real que o contrata.
+        if (tenant.IsDemo && DemoManualModules(tenant.DemoBranch) is { Count: > 0 } manual)
+        {
+            var released = await modules.SaveAsync(tenant.Id, manual.Select(code => new ModuleReleaseChange(code, true)).ToList(), request.RequestedBy, null, cancellationToken);
+            if (released.IsFailure)
+            {
+                throw new InvalidOperationException(released.Error!.Message);
+            }
+
+            return "Perfil aplicado: " + string.Join(", ", choices.Select(c => TenantModuleService.Label(c.Code, c.Segment))) + "; liberado por exceção: " + string.Join(", ", manual) + ".";
         }
 
         return "Perfil aplicado: " + string.Join(", ", choices.Select(c => TenantModuleService.Label(c.Code, c.Segment))) + ".";

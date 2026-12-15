@@ -3,7 +3,7 @@ import { useGetChannelPendingsSummary, useListChannelAccounts } from '@/api/gene
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { PageHeading } from '@/shell/PageHeading'
 import { AccountStatusChip } from './AccountStatusChip'
-import { StockSendCard } from './ChannelHeldPage'
+import { StockSendCard } from './StockSendCard'
 import { HealthSummary } from './HealthSummary'
 import { ChannelMonthResult } from './ChannelMonthResult'
 import { ConnectAccountButton } from './ChannelsStartPage'

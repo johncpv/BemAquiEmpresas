@@ -6,7 +6,7 @@
 | Título | Roteiro `factory`: dois produtos configuráveis, 14 orçamentos, 5 contratos, 38 OS com apontamentos diários, compras por projeto com o aço 12% mais caro, instalação terceirizada com NFS-e, recebimento em três marcos e um projeto que fecha com 17% de margem contra 28% orçados |
 | Tamanho | G |
 | Entrega | Ambientes de demonstração — roteiros de dados por ramo |
-| Status | Draft (escrita em 15/12/2026) |
+| Status | Em revisão (PR, 15/12/2026) |
 | Requisitos | [Dados por ramo](../demo/02-dados-por-ramo.md) §6 e regras gerais · [roteiro de apresentação](../demo/03-roteiros-de-apresentacao.md) §6 · [lacunas](../demo/01-lacunas-por-ramo.md) §6 · [ADR 0063](../adr/0063-ambientes-de-demonstracao.md) §5 |
 | Dependências | DEMO-03 (motor) e DEMO-04 (tenants) |
 | Bloqueia | DEMO-0z |
@@ -72,3 +72,5 @@ Nenhuma ação nova no catálogo. O roteiro cria usuários e grupos pelos casos 
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 15/12/2026 | 0.1 | História escrita a partir da especificação de dados e do roteiro de apresentação. | Claude |
+| 15/12/2026 | 0.2 | Roteiro em código (`src/Demo/BemAqui.DemoScripts/Industria`), testes de 7 dias (PR) e de 90 dias (carga). Configurador liberado por exceção só na demo da indústria. Roteiro de apresentação conferido com as telas de hoje (docs/demo/03 §6). Lacunas encontradas: boleto, NF-e e NFS-e não saem enquanto D4 e D5 não ligarem os ambientes de teste; a folha não é rodada (o fechamento exige tabelas e cálculo do mês), então o fluxo de caixa não tem a folha; o planejamento finito não passa de 100% (a solda aparece lotada, não acima); o PIN exige aparelho registrado; a expedição não é simulada; o contrato novo a cada 18 dias (risco do vale relativo a hoje) fica para depois. | Claude |
+| 15/12/2026 | 0.3 | Números do teste de 90 dias: PC-2 de 28% para 17,95% (estouro de R$ 16.776), parcela de R$ 66.788 vencida, vale de R$ −37.485 na 7ª semana; 90 dias em cerca de 2,5 min no CI. Ajustes para fechar os números com dado coerente: política de preço pelo custo médio (sem ela o memorial do configurador custava zero), custo-hora com encargos, estouro da solda e montagem nos conjuntos do PC-2, MZ-2 com parcela de 50% numa data combinada e o investimento de uma dobradeira no trimestre. Achados fora do roteiro: (1) o rascunho de requisição diz "BOM não liberada" na revisão 0 (`MaterialRequisitionService.Views`: `BomRevision > 0`); (2) o modelo não tem host e os casos de uso que montam link de e-mail falhavam (o motor passa a usar o host da vitrine); (3) refazer o modelo no mesmo servidor falha no ALTER ROLE (42501), e o teste de determinismo fica pulado até o motor corrigir; (4) o despachante do outbox do host web disputa as linhas com o roteiro (deadlock 40P01) e entregaria eventos com o relógio real. Não coberto: login por papel e a ocupação de 82%. | Claude |

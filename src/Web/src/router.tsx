@@ -1,242 +1,255 @@
 import { createRootRoute, createRoute, createRouter, Outlet, redirect } from '@tanstack/react-router'
 import { lazy, Suspense } from 'react'
+import { RouteLoading } from '@/components/ui/states'
+import { RouteError } from '@/shell/RouteError'
+import {
+  AccountPage,
+  AccountSecurityPage,
+  GroupsPage,
+  UsersPage,
+  SecurityPage,
+  CompanyPage,
+  NumberingPage,
+  ParametersPage,
+  PricingPolicyPage,
+  PriceReviewsPage,
+  BillingSettingsPage,
+  TermsTemplatesPage,
+  AiSettingsPage,
+  ImportRunPage,
+  IntegrationEventsPage,
+  InterAccountPage,
+  InterAccountsPage,
+  ConectaPage,
+  WhatsAppPage,
+  ConnectedAppsPage,
+  PartnerAppPage,
+  FiscalIntegrationPage,
+  FiscalCertificatePage,
+  FiscalSettingsPage,
+  PrivacyRequestPage,
+  PrivacyRequestsPage,
+  RetentionPage,
+  TaxRulesPage,
+  NewTaxRulePage,
+  TaxRulePage,
+  OutgoingInvoicePage,
+  NfsePage,
+  OutgoingInvoicesPage,
+  ImportIncomingPage,
+  ImportPdfPage,
+  IncomingReadingPage,
+  IncomingInvoicePage,
+  InvoiceReceiptPage,
+  IncomingInvoicesPage,
+  ImportRunsPage,
+  TvLegacyPage,
+  TvPage,
+  KioskPreviewPage,
+  KioskScreensPage,
+  FabEntryPage,
+  DashboardPage,
+  ProjectResultPage,
+  ProjectResultsPage,
+  PlatformLayout,
+  PlatformConectaPage,
+  PlatformMarketplacesPage,
+  PlatformReleasesPage,
+  PlatformNoticeSourcesPage,
+  NewPartnerAppPage,
+  PartnerAppDetailPage,
+  PartnerAppsPage,
+  PlatformLoginPage,
+  PlatformSetPasswordPage,
+  TenantDetailPage,
+  TenantsPage,
+  BomsPage,
+  StandardBomPage,
+  StandardBomsPage,
+  ConfiguratorPage,
+  ConfiguratorsPage,
+  MemorialPage,
+  MemorialsPage,
+  ChannelAccountsPage,
+  ChannelsOverviewPage,
+  ChannelsStartPage,
+  ConnectReturnPage,
+  IntegrationChannelsPage,
+  NewRoutingPage,
+  RoutingPage,
+  RoutingsPage,
+  BankAccountsPage,
+  NewPaymentTermPage,
+  PaymentTermPage,
+  PaymentTermsPage,
+  NewPaymentMethodPage,
+  PaymentMethodPage,
+  PaymentMethodsPage,
+  ChartOfAccountsPage,
+  NewPayablePage,
+  PayablePage,
+  PayablesPage,
+  RecurringExpensesPage,
+  SubscriptionInvoicesPage,
+  PartnerClosingPage,
+  PartnerClosingsPage,
+  PartnerPendingOperationsPage,
+  RecurringRevenuePage,
+  OpeningPage,
+  CashFlowPage,
+  DrePage,
+  AgingPage,
+  StatementPage,
+  SettlementBatchesPage,
+  ComparePage,
+  QuotePage,
+  ApprovalRulesPage,
+  ContractPage,
+  ContractsPage,
+  AmendmentPage,
+  ProjectPage,
+  ProjectsPage,
+  ProjectMarginsPage,
+  NewStageTemplatePage,
+  StageTemplatePage,
+  StageTemplatesPage,
+  MyHoursPage,
+  InstallationPage,
+  FabricationOrderPage,
+  FabricationOrdersPage,
+  KanbanPage,
+  SupervisorPage,
+  PlanningPage,
+  OpenLaborPage,
+  MakeShortagesPage,
+  FabQueuePage,
+  FabStepPage,
+  FabQualityQueuePage,
+  FabQualityStepPage,
+  QualityQueuePage,
+  QualityStepPage,
+  NonConformitiesPage,
+  NonConformityPage,
+  NewShipmentPage,
+  ShipmentPage,
+  ShipmentsPage,
+  InstallationsPage,
+  InstallationTemplatePage,
+  QuotesPage,
+  FunnelPage,
+  NewPaymentOrderPage,
+  PaymentOrderPage,
+  PaymentOrdersPage,
+  DiscountsReportPage,
+  NewReceivablePage,
+  ReceivablePage,
+  ReceivablesPage,
+  CostCentersPage,
+  AssetPage,
+  ProductCategoriesPage,
+  BrandsPage,
+  PriceListsPage,
+  ImportProductsPage,
+  NewProductPage,
+  ProductPage,
+  ProductsPage,
+  PdvAppRedirect,
+  NonFiscalSalesPage,
+  SupervisorApprovalsPage,
+  SaleReturnsPage,
+  PosPendingPage,
+  CashSessionsPage,
+  StoresPage,
+  AssetSitesPage,
+  MaintenanceOrderPage,
+  MaintenancePage,
+  MaintenanceCostPage,
+  AssetsPage,
+  NewAssetPage,
+  EmployeePage,
+  EmployeesPage,
+  NewEmployeePage,
+  PositionsPage,
+  SchedulesPage,
+  UnionsPage,
+  MyPayslipsPage,
+  FabTimeClockPage,
+  MyTimeClockPage,
+  TimeEntriesPage,
+  TimeAdjustmentsPage,
+  TimesheetEmployeePage,
+  TimesheetOverviewPage,
+  PayrollItemsPage,
+  VacationsPage,
+  PayrollRunPage,
+  AccountantExportPage,
+  PayrollParallelPage,
+  PayrollRunsPage,
+  PayrollTaxTablesPage,
+  CategoriesPage,
+  ItemPage,
+  ItemsPage,
+  LocationsPage,
+  NewItemPage,
+  UnitsPage,
+  WarrantyPage,
+  AdjustmentPage,
+  AdjustmentsPage,
+  CountingLayout,
+  InventoryCountingPage,
+  InventoryCountPage,
+  InventoryCountsPage,
+  BalancesPage,
+  ManualPostingPage,
+  ManualPostingsPage,
+  RequisitionPage,
+  RequisitionsPage,
+  ShortagesPage,
+  StockShortfallsPage,
+  CapacityPage,
+  NewPurchaseRequestPage,
+  PurchaseRequestPage,
+  PurchaseRequestsPage,
+  EditPurchaseOrderPage,
+  NewPurchaseOrderPage,
+  PurchaseOrderPage,
+  PurchaseOrdersPage,
+  TraceabilityPage,
+  GoodsReceiptPage,
+  GoodsReceiptsPage,
+  NewGoodsReceiptPage,
+  NewRfqPage,
+  RfqPage,
+  RfqsPage,
+  MovementPage,
+  MovementsPage,
+  CalendarPage,
+  WorkCentersPage,
+  NewPartyPage,
+  PartiesPage,
+  PartyPage,
+  FabAssetPage,
+  TagPage,
+  FabMaintenancePage,
+} from '@/router-pages'
 import { NewOrderPage, OrderPage, OrderReturnPage, OrdersPage, SalePage, SalesPage } from '@/pages/store/lazy'
 import { InvitePage } from '@/auth/InvitePage'
 import { LoginPage } from '@/auth/LoginPage'
 import { ForgotPasswordPage, ResetPasswordPage } from '@/auth/PasswordPages'
 import { ensureSession } from '@/auth/session-guard'
 import { RequiredTwoFactorSetupPage, TwoFactorVerifyPage } from '@/auth/TwoFactorPages'
-import { AccountPage } from '@/pages/account/AccountPage'
-import { AccountSecurityPage } from '@/pages/account/AccountSecurityPage'
-import { GroupsPage } from '@/pages/access/GroupsPage'
-import { UsersPage } from '@/pages/access/UsersPage'
 import { COMMERCE_PROFILES, SERVICE_PROFILES } from '@/navigation/modules'
 import { ModuleGate, ProfileGate } from '@/pages/ModuleGate'
-import { SecurityPage } from '@/pages/settings/SecurityPage'
-import { CompanyPage } from '@/pages/settings/company/CompanyPage'
-import { NumberingPage } from '@/pages/settings/numbering/NumberingPage'
-import { ParametersPage } from '@/pages/settings/parameters/ParametersPage'
-import { PricingPolicyPage } from '@/pages/pricing/PricingPolicyPage'
-import { PriceReviewsPage } from '@/pages/pricing/PriceReviewsPage'
-import { BillingSettingsPage } from '@/pages/settings/billing/BillingSettingsPage'
-import { TermsTemplatesPage } from '@/pages/settings/terms/TermsTemplatesPage'
-import { AiSettingsPage } from '@/pages/settings/AiSettingsPage'
-import { ImportRunPage } from '@/pages/settings/import/ImportRunPage'
-import { IntegrationEventsPage } from '@/pages/settings/integrations/IntegrationEventsPage'
-import { InterAccountPage } from '@/pages/settings/integrations/InterAccountPage'
-import { InterAccountsPage } from '@/pages/settings/integrations/InterAccountsPage'
-import { ConectaPage } from '@/pages/settings/integrations/ConectaPage'
-import { WhatsAppPage } from '@/pages/settings/integrations/WhatsAppPage'
-import { ConnectedAppsPage } from '@/pages/settings/integrations/ConnectedAppsPage'
-import { PartnerAppPage } from '@/pages/settings/integrations/PartnerAppPage'
 import { OAuthAuthorizePage } from '@/auth/OAuthAuthorizePage'
-import { FiscalIntegrationPage } from '@/pages/settings/integrations/FiscalIntegrationPage'
-import { FiscalCertificatePage } from '@/pages/settings/fiscal/FiscalCertificatePage'
-import { FiscalSettingsPage } from '@/pages/settings/fiscal/FiscalSettingsPage'
-import { PrivacyRequestPage } from '@/pages/settings/privacy/PrivacyRequestPage'
-import { PrivacyRequestsPage } from '@/pages/settings/privacy/PrivacyRequestsPage'
-import { RetentionPage } from '@/pages/settings/privacy/RetentionPage'
-import { TaxRulesPage } from '@/pages/fiscal/TaxRulesPage'
-import { NewTaxRulePage, TaxRulePage } from '@/pages/fiscal/TaxRulePage'
-import { OutgoingInvoicePage } from '@/pages/fiscal/OutgoingInvoicePage'
-import { NfsePage } from '@/pages/fiscal/NfsePage'
-import { OutgoingInvoicesPage } from '@/pages/fiscal/OutgoingInvoicesPage'
-import { ImportIncomingPage } from '@/pages/fiscal/incoming/ImportIncomingPage'
-import { ImportPdfPage } from '@/pages/fiscal/incoming/ImportPdfPage'
-import { IncomingReadingPage } from '@/pages/fiscal/incoming/IncomingReadingPage'
-import { IncomingInvoicePage } from '@/pages/fiscal/incoming/IncomingInvoicePage'
-import { InvoiceReceiptPage } from '@/pages/fiscal/incoming/InvoiceReceiptPage'
-import { IncomingInvoicesPage } from '@/pages/fiscal/incoming/IncomingInvoicesPage'
-import { ImportRunsPage } from '@/pages/settings/import/ImportRunsPage'
 import { ShopfloorLayout, TvLayout } from '@/pages/DedicatedLayouts'
-import { TvLegacyPage, TvPage } from '@/pages/tv/TvPage'
-import { KioskPreviewPage } from '@/pages/kiosk/KioskPreviewPage'
-import { KioskScreensPage } from '@/pages/kiosk/KioskScreensPage'
-import { FabEntryPage } from '@/pages/shopfloor/FabEntryPage'
 import { Inicio } from '@/pages/Inicio'
-import { DashboardPage } from '@/pages/dashboard/DashboardPage'
-import { ProjectResultPage } from '@/pages/dashboard/results/ProjectResultPage'
-import { ProjectResultsPage } from '@/pages/dashboard/results/ProjectResultsPage'
 import { ModulePage, NotFound } from '@/pages/ModulePage'
 import { getPlatformCurrentAdmin } from '@/api/generated/bemaqui'
-import { PlatformLayout } from '@/platform/PlatformLayout'
-import { PlatformConectaPage } from '@/platform/PlatformConectaPage'
-import { PlatformMarketplacesPage } from '@/platform/PlatformMarketplacesPage'
-import { PlatformNoticeSourcesPage } from '@/platform/PlatformNoticeSourcesPage'
-import { NewPartnerAppPage } from '@/platform/partner-apps/NewPartnerAppPage'
-import { PartnerAppDetailPage } from '@/platform/partner-apps/PartnerAppDetailPage'
-import { PartnerAppsPage } from '@/platform/partner-apps/PartnerAppsPage'
-import { PlatformLoginPage } from '@/platform/PlatformLoginPage'
-import { PlatformSetPasswordPage } from '@/platform/PlatformSetPasswordPage'
-import { TenantDetailPage } from '@/platform/TenantDetailPage'
-import { TenantsPage } from '@/platform/TenantsPage'
 import { ComponentsMold, CreateMold, DetailMold, PanelMold } from '@/dev/molds/lazy'
-import { BomsPage } from '@/pages/engineering/boms/BomsPage'
-import { StandardBomPage } from '@/pages/engineering/standard/StandardBomPage'
-import { StandardBomsPage } from '@/pages/engineering/standard/StandardBomsPage'
-import { ConfiguratorPage } from '@/pages/configurator/ConfiguratorPage'
-import { ConfiguratorsPage } from '@/pages/configurator/ConfiguratorsPage'
-import { MemorialPage } from '@/pages/configurator/MemorialPage'
-import { MemorialsPage } from '@/pages/configurator/MemorialsPage'
-import { ChannelAccountsPage } from '@/pages/marketplaces/ChannelAccountsPage'
 import { ChannelAccountPage, ChannelHealthPage, ChannelHeldPage, ChannelIncidentsPage, ChannelListingPage, ChannelListingsPage, ChannelOrdersPage, ChannelPayoutPage, ChannelPayoutsPage, ChannelPendingsPage, ChannelResultPage, ListingDraftNewPage, ListingDraftPage } from '@/pages/marketplaces/lazy'
-import { ChannelsOverviewPage } from '@/pages/marketplaces/ChannelsOverviewPage'
-import { ChannelsStartPage } from '@/pages/marketplaces/ChannelsStartPage'
-import { ConnectReturnPage } from '@/pages/marketplaces/ConnectReturnPage'
-import { IntegrationChannelsPage } from '@/pages/marketplaces/IntegrationChannelsPage'
-import { NewRoutingPage } from '@/pages/engineering/routings/NewRoutingPage'
-import { RoutingPage } from '@/pages/engineering/routings/RoutingPage'
-import { RoutingsPage } from '@/pages/engineering/routings/RoutingsPage'
-import { BankAccountsPage } from '@/pages/finance/BankAccountsPage'
-import { NewPaymentTermPage, PaymentTermPage } from '@/pages/finance/PaymentTermPage'
-import { PaymentTermsPage } from '@/pages/finance/PaymentTermsPage'
-import { NewPaymentMethodPage, PaymentMethodPage } from '@/pages/finance/PaymentMethodPage'
-import { PaymentMethodsPage } from '@/pages/finance/PaymentMethodsPage'
-import { ChartOfAccountsPage } from '@/pages/finance/ChartOfAccountsPage'
-import { NewPayablePage } from '@/pages/finance/payables/NewPayablePage'
-import { PayablePage } from '@/pages/finance/payables/PayablePage'
-import { PayablesPage } from '@/pages/finance/payables/PayablesPage'
-import { RecurringExpensesPage } from '@/pages/finance/payables/RecurringExpensesPage'
-import { SubscriptionInvoicesPage } from '@/pages/finance/subscriptions/SubscriptionInvoicesPage'
-import { PartnerClosingPage } from '@/pages/finance/partner-closings/PartnerClosingPage'
-import { PartnerClosingsPage } from '@/pages/finance/partner-closings/PartnerClosingsPage'
-import { PartnerPendingOperationsPage } from '@/pages/finance/partner-pending/PartnerPendingOperationsPage'
-import { RecurringRevenuePage } from '@/pages/subscriptions/RecurringRevenuePage'
-import { OpeningPage } from '@/pages/finance/opening/OpeningPage'
-import { CashFlowPage } from '@/pages/finance/cash-flow/CashFlowPage'
-import { DrePage } from '@/pages/finance/dre/DrePage'
-import { AgingPage } from '@/pages/finance/aging/AgingPage'
-import { StatementPage } from '@/pages/finance/statement/StatementPage'
 import { ReconciliationPage } from '@/pages/finance/reconciliation/lazy'
-import { SettlementBatchesPage } from '@/pages/finance/settlements/SettlementBatchesPage'
-import { ComparePage } from '@/pages/quotes/ComparePage'
-import { QuotePage } from '@/pages/quotes/QuotePage'
-import { ApprovalRulesPage } from '@/pages/finance/approvals/ApprovalRulesPage'
-import { ContractPage } from '@/pages/contracts/ContractPage'
-import { ContractsPage } from '@/pages/contracts/ContractsPage'
-import { AmendmentPage } from '@/pages/contracts/amendments/AmendmentPage'
-import { ProjectPage } from '@/pages/projects/ProjectPage'
-import { ProjectsPage } from '@/pages/projects/ProjectsPage'
-import { ProjectMarginsPage } from '@/pages/projects/margins/ProjectMarginsPage'
-import { NewStageTemplatePage } from '@/pages/projects/templates/NewStageTemplatePage'
-import { StageTemplatePage } from '@/pages/projects/templates/StageTemplatePage'
-import { StageTemplatesPage } from '@/pages/projects/templates/StageTemplatesPage'
-import { MyHoursPage } from '@/pages/projects/service/MyHoursPage'
-import { InstallationPage } from '@/pages/production/installations/InstallationPage'
-import { FabricationOrderPage } from '@/pages/production/orders/FabricationOrderPage'
-import { FabricationOrdersPage } from '@/pages/production/orders/FabricationOrdersPage'
-import { KanbanPage } from '@/pages/production/kanban/KanbanPage'
-import { SupervisorPage } from '@/pages/production/supervisor/SupervisorPage'
-import { PlanningPage } from '@/pages/production/planning/PlanningPage'
-import { OpenLaborPage } from '@/pages/production/labor/OpenLaborPage'
-import { MakeShortagesPage } from '@/pages/production/make-shortages/MakeShortagesPage'
-import { FabQueuePage } from '@/pages/shopfloor/FabQueuePage'
-import { FabStepPage } from '@/pages/shopfloor/FabStepPage'
-import { FabQualityQueuePage, FabQualityStepPage } from '@/pages/shopfloor/FabQuality'
-import { QualityQueuePage, QualityStepPage } from '@/pages/production/quality/QualityPages'
-import { NonConformitiesPage } from '@/pages/production/quality/NonConformitiesPage'
-import { NonConformityPage } from '@/pages/production/quality/NonConformityPage'
-import { NewShipmentPage } from '@/pages/production/shipments/NewShipmentPage'
-import { ShipmentPage } from '@/pages/production/shipments/ShipmentPage'
-import { ShipmentsPage } from '@/pages/production/shipments/ShipmentsPage'
-import { InstallationsPage } from '@/pages/production/installations/InstallationsPage'
-import { InstallationTemplatePage } from '@/pages/production/installations/InstallationTemplatePage'
-import { QuotesPage } from '@/pages/quotes/QuotesPage'
-import { FunnelPage } from '@/pages/quotes/funnel/FunnelPage'
-import { NewPaymentOrderPage } from '@/pages/finance/payment-orders/NewPaymentOrderPage'
-import { PaymentOrderPage } from '@/pages/finance/payment-orders/PaymentOrderPage'
-import { PaymentOrdersPage } from '@/pages/finance/payment-orders/PaymentOrdersPage'
-import { DiscountsReportPage } from '@/pages/finance/receivables/DiscountsReportPage'
-import { NewReceivablePage } from '@/pages/finance/receivables/NewReceivablePage'
-import { ReceivablePage } from '@/pages/finance/receivables/ReceivablePage'
-import { ReceivablesPage } from '@/pages/finance/receivables/ReceivablesPage'
-import { CostCentersPage } from '@/pages/finance/CostCentersPage'
-import { AssetPage } from '@/pages/assets/AssetPage'
-import { CategoriesPage as ProductCategoriesPage } from '@/pages/catalog/CategoriesPage'
-import { BrandsPage } from '@/pages/catalog/BrandsPage'
-import { PriceListsPage } from '@/pages/catalog/PriceListsPage'
-import { ImportProductsPage } from '@/pages/catalog/ImportProductsPage'
-import { NewProductPage } from '@/pages/catalog/NewProductPage'
-import { ProductPage } from '@/pages/catalog/ProductPage'
-import { ProductsPage } from '@/pages/catalog/ProductsPage'
-import { PdvAppRedirect } from '@/pages/pdv/PdvAppRedirect'
-import { NonFiscalSalesPage } from '@/pages/store/NonFiscalSalesPage'
-import { SupervisorApprovalsPage } from '@/pages/store/SupervisorApprovalsPage'
-import { SaleReturnsPage } from '@/pages/store/SaleReturnsPage'
-import { PosPendingPage } from '@/pages/store/PosPendingPage'
-import { CashSessionsPage } from '@/pages/store/CashSessionsPage'
-import { StoresPage } from '@/pages/store/StoresPage'
-import { AssetSitesPage } from '@/pages/assets/AssetSitesPage'
-import { MaintenanceOrderPage } from '@/pages/assets/MaintenanceOrderPage'
-import { MaintenancePage } from '@/pages/assets/MaintenancePage'
-import { MaintenanceCostPage } from '@/pages/assets/MaintenanceCostPage'
-import { AssetsPage } from '@/pages/assets/AssetsPage'
-import { NewAssetPage } from '@/pages/assets/NewAssetPage'
-import { EmployeePage } from '@/pages/hr/EmployeePage'
-import { EmployeesPage } from '@/pages/hr/EmployeesPage'
-import { NewEmployeePage } from '@/pages/hr/NewEmployeePage'
-import { PositionsPage } from '@/pages/hr/PositionsPage'
-import { SchedulesPage } from '@/pages/hr/SchedulesPage'
-import { UnionsPage } from '@/pages/hr/UnionsPage'
-import { MyPayslipsPage } from '@/pages/hr/MyPayslipsPage'
-import { FabTimeClockPage } from '@/pages/hr/timeclock/FabTimeClockPage'
-import { MyTimeClockPage } from '@/pages/hr/timeclock/MyTimeClockPage'
-import { TimeEntriesPage } from '@/pages/hr/timeclock/TimeEntriesPage'
-import { TimeAdjustmentsPage } from '@/pages/hr/timeclock/TimeAdjustmentsPage'
-import { TimesheetEmployeePage } from '@/pages/hr/timeclock/TimesheetEmployeePage'
-import { TimesheetOverviewPage } from '@/pages/hr/timeclock/TimesheetOverviewPage'
-import { PayrollItemsPage } from '@/pages/hr/payroll/PayrollItemsPage'
-import { VacationsPage } from '@/pages/hr/vacations/VacationsPage'
-import { PayrollRunPage } from '@/pages/hr/payroll/PayrollRunPage'
-import { AccountantExportPage } from '@/pages/hr/accountant/AccountantExportPage'
-import { PayrollParallelPage } from '@/pages/hr/parallel/PayrollParallelPage'
-import { PayrollRunsPage } from '@/pages/hr/payroll/PayrollRunsPage'
-import { PayrollTaxTablesPage } from '@/pages/hr/payroll/PayrollTaxTablesPage'
-import { CategoriesPage } from '@/pages/inventory/CategoriesPage'
-import { ItemPage } from '@/pages/inventory/ItemPage'
-import { ItemsPage } from '@/pages/inventory/ItemsPage'
-import { LocationsPage } from '@/pages/inventory/LocationsPage'
-import { NewItemPage } from '@/pages/inventory/NewItemPage'
-import { UnitsPage } from '@/pages/inventory/UnitsPage'
-import { WarrantyPage } from '@/pages/inventory/WarrantyPage'
-import { AdjustmentPage } from '@/pages/inventory/stock/AdjustmentPage'
-import { AdjustmentsPage } from '@/pages/inventory/stock/AdjustmentsPage'
-import { CountingLayout, InventoryCountingPage } from '@/pages/inventory/stock/InventoryCountingPage'
-import { InventoryCountPage } from '@/pages/inventory/stock/InventoryCountPage'
-import { InventoryCountsPage } from '@/pages/inventory/stock/InventoryCountsPage'
-import { BalancesPage } from '@/pages/inventory/stock/BalancesPage'
-import { ManualPostingPage } from '@/pages/inventory/stock/ManualPostingPage'
-import { ManualPostingsPage } from '@/pages/inventory/stock/ManualPostingsPage'
-import { RequisitionPage } from '@/pages/inventory/stock/RequisitionPage'
-import { RequisitionsPage } from '@/pages/inventory/stock/RequisitionsPage'
-import { ShortagesPage } from '@/pages/inventory/stock/ShortagesPage'
-import { StockShortfallsPage } from '@/pages/inventory/stock/StockShortfallsPage'
-import { CapacityPage } from '@/pages/inventory/stock/CapacityPage'
-import { NewPurchaseRequestPage } from '@/pages/purchasing/NewPurchaseRequestPage'
-import { PurchaseRequestPage } from '@/pages/purchasing/PurchaseRequestPage'
-import { PurchaseRequestsPage } from '@/pages/purchasing/PurchaseRequestsPage'
-import { EditPurchaseOrderPage } from '@/pages/purchasing/orders/EditPurchaseOrderPage'
-import { NewPurchaseOrderPage } from '@/pages/purchasing/orders/NewPurchaseOrderPage'
-import { PurchaseOrderPage } from '@/pages/purchasing/orders/PurchaseOrderPage'
-import { PurchaseOrdersPage } from '@/pages/purchasing/orders/PurchaseOrdersPage'
-import { TraceabilityPage } from '@/pages/inventory/stock/TraceabilityPage'
-import { GoodsReceiptPage } from '@/pages/purchasing/receipts/GoodsReceiptPage'
-import { GoodsReceiptsPage } from '@/pages/purchasing/receipts/GoodsReceiptsPage'
-import { NewGoodsReceiptPage } from '@/pages/purchasing/receipts/NewGoodsReceiptPage'
-import { NewRfqPage } from '@/pages/purchasing/rfqs/NewRfqPage'
-import { RfqPage } from '@/pages/purchasing/rfqs/RfqPage'
-import { RfqsPage } from '@/pages/purchasing/rfqs/RfqsPage'
-import { MovementPage } from '@/pages/inventory/stock/MovementPage'
-import { MovementsPage } from '@/pages/inventory/stock/MovementsPage'
-import { CalendarPage } from '@/pages/production/CalendarPage'
-import { WorkCentersPage } from '@/pages/production/WorkCentersPage'
-import { NewPartyPage } from '@/pages/parties/NewPartyPage'
-import { PartiesPage } from '@/pages/parties/PartiesPage'
-import { PartyPage } from '@/pages/parties/PartyPage'
 import { AppShell } from '@/shell/AppShell'
 import { FloorHelp } from '@/help/FloorHelp'
-import { FabAssetPage, TagPage } from '@/pages/assets/AssetCardPages'
-import { FabMaintenancePage } from '@/pages/assets/FabMaintenancePage'
 
 // Galerias (FND-09a e FND-09d): em desenvolvimento e no build da homologação (VITE_GALERIA=true); nunca em produção.
 const galleryEnabled = import.meta.env.DEV || import.meta.env.VITE_GALERIA === 'true'
@@ -301,7 +314,7 @@ const myPayslipsRoute = createRoute({ getParentRoute: () => appRoute, path: 'meu
 const myTimeClockRoute = createRoute({ getParentRoute: () => appRoute, staticData: FORM, path: 'meu-ponto', component: MyTimeClockPage, validateSearch: (s: Record<string, unknown>): { aba?: string } => ({ aba: text(s.aba) }) })
 // Telas reais de módulo: mesmas regras do menu (ModuleGate) e rota própria por aba (FND-09b CA 8).
 // part: aba do menu a que a tela pertence, para o módulo aberto em parte pelo recurso do perfil (EXE-RH).
-const gated = (code: string, Page: () => React.ReactNode, part?: string) => () => <ModuleGate code={code} part={part}><Page /></ModuleGate>
+const gated = (code: string, Page: React.ComponentType, part?: string) => () => <ModuleGate code={code} part={part}><Suspense fallback={<RouteLoading />}><Page /></Suspense></ModuleGate>
 const accessRoute = createRoute({ getParentRoute: () => appRoute, path: 'acessos', beforeLoad: () => { throw redirect({ to: '/app/acessos/usuarios' }) } })
 const usersRoute = createRoute({ getParentRoute: () => appRoute, path: 'acessos/usuarios', component: gated('identity', UsersPage) })
 const groupsRoute = createRoute({ getParentRoute: () => appRoute, path: 'acessos/grupos', component: gated('identity', GroupsPage), validateSearch: (s: Record<string, unknown>): { grupo?: string; sugerido?: string } => ({ grupo: text(s.grupo), sugerido: text(s.sugerido) }) })
@@ -493,7 +506,7 @@ const financeRootRoute = createRoute({ getParentRoute: () => appRoute, path: 'fi
 const bankAccountsRoute = createRoute({ getParentRoute: () => appRoute, path: 'financeiro/contas', component: gated('finance', BankAccountsPage), validateSearch: (s: Record<string, unknown>): { conta?: string } => ({ conta: text(s.conta) }) })
 const paymentTermsRoute = createRoute({ getParentRoute: () => appRoute, path: 'financeiro/condicoes-de-pagamento', component: gated('finance', PaymentTermsPage) })
 // PAG-01 (decisão do PO de 17/11/2026): só para perfil Comércio, Serviços ou E-commerce; a fábrica cai na tela de não liberado.
-const commerce = (Page: () => React.ReactNode) => () => <ModuleGate code="finance"><ProfileGate code="finance" profiles={COMMERCE_PROFILES} name="Formas de pagamento"><Page /></ProfileGate></ModuleGate>
+const commerce = (Page: React.ComponentType) => () => <ModuleGate code="finance"><ProfileGate code="finance" profiles={COMMERCE_PROFILES} name="Formas de pagamento"><Page /></ProfileGate></ModuleGate>
 const paymentMethodsRoute = createRoute({ getParentRoute: () => appRoute, path: 'financeiro/formas-de-pagamento', component: commerce(PaymentMethodsPage) })
 const newPaymentMethodRoute = createRoute({ getParentRoute: () => appRoute, staticData: FORM, path: 'financeiro/formas-de-pagamento/nova', component: commerce(NewPaymentMethodPage) })
 const paymentMethodRoute = createRoute({ getParentRoute: () => appRoute, staticData: FORM, path: 'financeiro/formas-de-pagamento/$id', component: commerce(PaymentMethodPage) })
@@ -612,7 +625,7 @@ const projectsRoute = createRoute({ getParentRoute: () => appRoute, staticData: 
 const projectMarginsRoute = createRoute({ getParentRoute: () => appRoute, staticData: FULL, path: 'projetos/margens', component: gated('projects', ProjectMarginsPage) })
 const projectRoute = createRoute({ getParentRoute: () => appRoute, path: 'projetos/$id', component: gated('projects', ProjectPage) })
 // Modelos de etapas (EXE-02): recurso projects.service_execution, só no perfil Serviços; a fábrica cai na tela de não liberado.
-const serviceProjects = (Page: () => React.ReactNode) => () => <ModuleGate code="projects"><ProfileGate code="projects" profiles={SERVICE_PROFILES} name="Modelos de etapas"><Page /></ProfileGate></ModuleGate>
+const serviceProjects = (Page: React.ComponentType) => () => <ModuleGate code="projects"><ProfileGate code="projects" profiles={SERVICE_PROFILES} name="Modelos de etapas"><Page /></ProfileGate></ModuleGate>
 // Minhas horas (EXE-04b CA 6): recurso projects.service_execution; /app/minhas-horas leva para cá.
 const myHoursRoute = createRoute({ getParentRoute: () => appRoute, path: 'projetos/minhas-horas', component: () => <ModuleGate code="projects"><ProfileGate code="projects" profiles={SERVICE_PROFILES} name="Minhas horas"><MyHoursPage /></ProfileGate></ModuleGate> })
 const myHoursAliasRoute = createRoute({ getParentRoute: () => appRoute, path: 'minhas-horas', beforeLoad: () => { throw redirect({ to: '/app/projetos/minhas-horas' }) } })
@@ -670,6 +683,8 @@ const platformRoute = createRoute({
 const platformIndexRoute = createRoute({ getParentRoute: () => platformRoute, path: '/', beforeLoad: () => { throw redirect({ to: '/plataforma/tenants' }) } })
 const tenantsRoute = createRoute({ getParentRoute: () => platformRoute, path: 'tenants', component: TenantsPage })
 const platformConectaRoute = createRoute({ getParentRoute: () => platformRoute, path: 'conecta', component: PlatformConectaPage })
+// Fila de liberações (LIB-01, ADR 0064): cobrança real e emissão fiscal pedidas pelas empresas.
+const platformReleasesRoute = createRoute({ getParentRoute: () => platformRoute, path: 'liberacoes', component: PlatformReleasesPage })
 const platformMarketplacesRoute = createRoute({ getParentRoute: () => platformRoute, path: 'canais-de-venda', component: PlatformMarketplacesPage })
 const platformNoticeSourcesRoute = createRoute({ getParentRoute: () => platformRoute, path: 'canais-de-venda/origens', component: PlatformNoticeSourcesPage })
 const tenantRoute = createRoute({ getParentRoute: () => platformRoute, path: 'tenants/$key', component: TenantDetailPage, validateSearch: (s: Record<string, unknown>): { aba?: string } => ({ aba: text(s.aba) }) })
@@ -735,7 +750,7 @@ export const routeTree = rootRoute.addChildren([
     recurringRevenueRoute, ...devRoutes, moduleRoute, moduleTabRoute]),
   platformLoginRoute,
   platformPasswordRoute,
-  platformRoute.addChildren([platformIndexRoute, tenantsRoute, tenantRoute, platformPartnerAppsRoute, platformNewPartnerAppRoute, platformPartnerAppRoute, platformConectaRoute, platformMarketplacesRoute, platformNoticeSourcesRoute]),
+  platformRoute.addChildren([platformIndexRoute, tenantsRoute, tenantRoute, platformReleasesRoute, platformPartnerAppsRoute, platformNewPartnerAppRoute, platformPartnerAppRoute, platformConectaRoute, platformMarketplacesRoute, platformNoticeSourcesRoute]),
   fabEntryRoute,
   fabRoute.addChildren([fabQueueRoute, fabStepRoute, fabQualityRoute, fabQualityStepRoute, fabTimeClockRoute, fabAssetRoute, fabMaintenanceRoute]),
   countingRoute.addChildren([countingIndexRoute]),
@@ -745,7 +760,7 @@ export const routeTree = rootRoute.addChildren([
 ])
 
 export function createAppRouter(history?: Parameters<typeof createRouter>[0]['history']) {
-  return createRouter({ routeTree, history, defaultPreload: 'intent' })
+  return createRouter({ routeTree, history, defaultPreload: 'intent', defaultErrorComponent: RouteError })
 }
 
 export const router = createAppRouter()

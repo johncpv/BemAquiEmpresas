@@ -1,0 +1,7 @@
+O pedido nº {{ number }} de liberação da {{ kind_label }} da sua empresa{% if tenant_name %} ({{ tenant_name }}){% endif %} foi {{ decision }} pelo BemAqui.
+{% if reason %}
+Motivo: {{ reason }}
+{% endif %}
+Próximo passo: {{ next_step }}
+
+Abra: {{ link }}
