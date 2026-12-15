@@ -129,12 +129,23 @@ public sealed class ProductionReleaseRequests(
             Evidence = ProductionReleaseRules.Serialize(evidence), Fingerprint = evidence.Fingerprint, RequestedAt = now, RequestedByUserId = userId,
             RequestedByName = Trim(name, 200),
         };
-        db.ProductionReleaseRequests.Add(request);
         ProductionReleaseDocument? document = null;
         if (documents.FirstOrDefault(d => d.Kind == kind) is { } source)
         {
             // LIB-02 CA 3: o PDF da contadora do momento do pedido, gravado junto (o super admin confere o mesmo que a empresa marcou).
-            document = new ProductionReleaseDocument { RequestId = request.Id, Content = await source.RenderAsync(cancellationToken), FileName = source.FileName, CreatedAt = now };
+            var content = await source.RenderAsync(cancellationToken);
+            if (content.Length > ProductionReleaseRules.MaxDocumentBytes)
+            {
+                return Error.Conflict("production_release_document_too_large",
+                    "O PDF para a contadora passou de 2 MB e não pode ir com o pedido. Fale com o suporte do BemAqui.");
+            }
+
+            document = new ProductionReleaseDocument { RequestId = request.Id, Content = content, FileName = source.FileName, CreatedAt = now };
+        }
+
+        db.ProductionReleaseRequests.Add(request);
+        if (document is not null)
+        {
             db.ProductionReleaseDocuments.Add(document);
         }
 

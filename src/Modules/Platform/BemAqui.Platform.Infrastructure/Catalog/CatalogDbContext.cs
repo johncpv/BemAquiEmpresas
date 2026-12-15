@@ -419,7 +419,7 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.ToTable("production_release_documents");
             b.Property(e => e.FileName).HasMaxLength(120);
             b.HasIndex(e => e.RequestId).IsUnique();
-            b.HasOne<ProductionReleaseRequest>().WithMany().HasForeignKey(e => e.RequestId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_production_release_documents_request_id");
+            b.HasOne<ProductionReleaseRequest>().WithMany().HasForeignKey(e => e.RequestId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_production_release_documents_request_id");
         });
 
         modelBuilder.Entity<SandboxInviteAddress>(b =>

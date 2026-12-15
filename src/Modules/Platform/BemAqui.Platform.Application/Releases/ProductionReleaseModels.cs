@@ -107,6 +107,9 @@ public static class ProductionReleaseRules
     /// <summary>Teto de pedidos por tipo e tenant em 24 horas (ADR 0064 §1).</summary>
     public const int DailyLimit = 5;
 
+    /// <summary>Teto do PDF gravado com o pedido (LIB-02 CA 3): 2 MiB; acima disso o pedido é recusado.</summary>
+    public const int MaxDocumentBytes = 2 * 1024 * 1024;
+
     /// <summary>Pré-condição conferida só no pedido: "Testar conexão" nas últimas 24 horas (a aprovação pode vir depois de um dia).</summary>
     public const string TestRecentCode = ProductionReleaseCheckCodes.TestRecent;
 

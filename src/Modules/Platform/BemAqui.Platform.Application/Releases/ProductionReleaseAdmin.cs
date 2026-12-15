@@ -276,7 +276,6 @@ public sealed partial class ProductionReleaseAdmin(
         return await TenantAsync(key, cancellationToken);
     }
 
-    /// <summary>Pedido pendente e o tenant dele; para aprovar, a empresa precisa ser real e estar ativa (recusar vale sempre).</summary>
     /// <summary>
     /// "Baixar o PDF para a contadora" do pedido (LIB-02 CA 3): o arquivo gravado no momento do pedido, não o de agora. Cada download fica na auditoria do catálogo.
     /// </summary>
@@ -295,6 +294,7 @@ public sealed partial class ProductionReleaseAdmin(
         return new ProductionReleaseDocumentFile(document.Content, document.FileName);
     }
 
+    /// <summary>Pedido pendente e o tenant dele; para aprovar, a empresa precisa ser real e estar ativa (recusar vale sempre).</summary>
     private async Task<(ProductionReleaseRequest? Request, Tenant? Tenant, Error? Refused)> PendingAsync(Guid requestId, bool forApproval, CancellationToken cancellationToken)
     {
         var request = await db.ProductionReleaseRequests.AsNoTracking().FirstOrDefaultAsync(r => r.Id == requestId, cancellationToken);

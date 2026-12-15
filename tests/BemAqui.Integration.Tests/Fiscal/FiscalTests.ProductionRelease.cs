@@ -81,6 +81,14 @@ public partial class FiscalTests
         }
     }
 
+    private Task<int> DeleteReleasesAsync(Tenant tenant) => CatalogAsync(async db =>
+    {
+        // FK Restrict: o documento sai antes do pedido.
+        var ids = db.ProductionReleaseRequests.Where(r => r.TenantId == tenant.Id).Select(r => r.Id);
+        await db.ProductionReleaseDocuments.Where(d => ids.Contains(d.RequestId)).ExecuteDeleteAsync();
+        return await db.ProductionReleaseRequests.Where(r => r.TenantId == tenant.Id).ExecuteDeleteAsync();
+    });
+
     [Fact]
     public async Task Liberacao_fiscal_pede_com_o_PDF_da_contadora_aprova_para_Producao_e_suspende_de_volta_a_homologacao()
     {
@@ -135,8 +143,47 @@ public partial class FiscalTests
         }
         finally
         {
-            await CatalogAsync(db => db.ProductionReleaseRequests.Where(r => r.TenantId == tenant.Id).ExecuteDeleteAsync());
+            await DeleteReleasesAsync(tenant);
             await fixture.SetAllowanceAsync(tenant, before);
+            await RestoreRulesAsync(tenant, rules);
+            await ResetSettingsAsync(tenant);
+        }
+    }
+
+    [Fact]
+    public async Task Regra_fiscal_mudada_depois_do_pedido_derruba_o_pedido()
+    {
+        var tenant = fixture.Tenancy.TenantA;
+        var before = await CatalogAsync(db => db.Tenants.Where(t => t.Id == tenant.Id).Select(t => t.FiscalEnvironmentAllowed).SingleAsync());
+        await fixture.SetAllowanceAsync(tenant, FiscalEnvironmentAllowance.Homologation);
+        var rules = await FiscalReadyAsync(tenant);
+        RuleState? changed = null;
+        try
+        {
+            var (_, owner) = await fixture.ProvenActorAsync(tenant, FiscalFixture.HostA, owner: true, DateTimeOffset.UtcNow);
+            (await ConfirmAsync(owner, [.. FiscalSettingKeys.CriticalFor(FiscalDocumentType.Nfe).Select(k => k.Key)])).StatusCode.Should().Be(HttpStatusCode.OK);
+            (await ReleaseJsonAsync(await owner.PostAsJsonAsync(FiscalRelease, new { acknowledged = true }))).GetProperty("state").GetString().Should().Be("Pending");
+
+            // A contadora confere de novo uma regra ativa (nova ConfirmedAt): a configuração mudou, então o PDF guardado já não é o que se aprovaria.
+            var rule = await fixture.FiscalAsync(tenant, db => db.TaxRules.AsNoTracking().Where(r => r.Status == TaxRuleStatus.Active && r.ConfirmedAt != null)
+                .Select(r => new RuleState(r.Id, r.Status, r.ConfirmedAt, r.ConfirmedBy, r.NeedsReview, r.ActivatedAt, r.ActivatedBy)).FirstAsync());
+            changed = rule;
+            await fixture.FiscalAsync(tenant, db => db.TaxRules.Where(r => r.Id == rule.Id)
+                .ExecuteUpdateAsync(x => x.SetProperty(r => r.ConfirmedAt, rule.ConfirmedAt!.Value.AddMinutes(1))));
+
+            (await ReleaseJsonAsync(await owner.GetAsync(FiscalRelease))).GetProperty("state").GetString().Should().NotBe("Pending");
+            (await CatalogAsync(db => db.ProductionReleaseRequests.AsNoTracking().Where(r => r.TenantId == tenant.Id && r.Kind == "fiscal").Select(r => r.Status).SingleAsync()))
+                .Should().Be(ProductionReleaseStatus.Invalidated);
+        }
+        finally
+        {
+            await DeleteReleasesAsync(tenant);
+            await fixture.SetAllowanceAsync(tenant, before);
+            if (changed is not null)
+            {
+                rules.Insert(0, changed); // antes: se a regra também foi mexida no preparo, vale o estado original dela
+            }
+
             await RestoreRulesAsync(tenant, rules);
             await ResetSettingsAsync(tenant);
         }

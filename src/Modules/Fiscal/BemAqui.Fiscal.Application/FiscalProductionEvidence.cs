@@ -55,7 +55,7 @@ public static class FiscalReleaseChecks
 
 /// <summary>
 /// Evidência da emissão com valor fiscal no banco do tenant (LIB-02, ADR 0064 §2 e §3): a integração com o Emissor, o certificado A1, a conferência com a
-/// contadora e as regras fiscais. Nunca decifra a chave. A impressão digital junta a integração (emitente, ambiente, chave salva em) e o certificado.
+/// contadora e as regras fiscais. Nunca decifra a chave. A impressão digital junta a integração (emitente, ambiente, chave salva em), o certificado, os valores críticos conferidos e as regras ativas.
 /// </summary>
 public sealed class FiscalProductionEvidence(IFiscalDb db, FiscalSettingsService settings, ICompanyFiscalProfile company, TimeProvider clock) : IProductionReleaseEvidenceSource
 {
@@ -83,9 +83,17 @@ public sealed class FiscalProductionEvidence(IFiscalDb db, FiscalSettingsService
         var notAfter = current.CertificateNotAfter ?? integration.CertificateValidUntil;
         var facts = new FiscalReleaseFacts(integration.Active, integration.Environment, integration.IssuerDocument, cnpj, notAfter, pending, activeRules, pendingRules);
         var checks = FiscalReleaseChecks.Evaluate(facts, now);
+        // Os valores críticos conferidos (valor atual e o que a contadora conferiu) e as regras ativas (id, conferência, alteração) entram na impressão
+        // digital: mudou depois do pedido, o pedido cai, e o PDF guardado sempre corresponde ao que se aprova.
+        var critical = string.Join(';', FiscalSettingKeys.CriticalFor(FiscalDocumentType.Nfe).OrderBy(k => k.Key, StringComparer.Ordinal)
+            .Select(k => k.Key + '=' + k.HashOf(current) + '/' + (confirmations.TryGetValue(k.Key, out var c) ? c.ValueHash : string.Empty)));
+        var ruleStamps = await db.TaxRules.AsNoTracking().Where(r => r.Status == TaxRuleStatus.Active).OrderBy(r => r.Id)
+            .Select(r => new { r.Id, r.ConfirmedAt, r.UpdatedAt }).ToListAsync(cancellationToken);
+        var rules = string.Join(';', ruleStamps.Select(r => r.Id.ToString() + '@' + (r.ConfirmedAt?.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture) ?? "-")
+            + '/' + r.UpdatedAt.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture)));
         var fingerprint = ProductionReleaseEvidence.FingerprintOf(integration.Id.ToString(), integration.Active.ToString(), integration.Environment?.ToString(),
             integration.EmitterTenantId?.ToString(), integration.IssuerDocument, integration.ApiKeySetAt?.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture),
-            current.CertificateThumbprint);
+            current.CertificateThumbprint, ProductionReleaseEvidence.FingerprintOf(critical), ProductionReleaseEvidence.FingerprintOf(rules));
         return new ProductionReleaseEvidence(Kind, null, integration.IssuerName ?? "Emissor Fiscal", checks, Facts(integration, current, notAfter, now), fingerprint);
     }
 

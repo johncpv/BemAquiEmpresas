@@ -28,7 +28,7 @@ O bloco **Emissão com valor fiscal** mostra se o BemAqui já liberou o ambiente
 - **O que precisa antes de pedir** (cada item com "sim" ou "não" e o que fazer): integração com o Emissor Fiscal ativa; emitente em produção no Emissor; CNPJ do emitente igual ao da empresa; certificado A1 com mais de 30 dias de validade; nenhum campo crítico "A confirmar com a contadora"; regras fiscais ativas e conferidas.
 - **Pedir liberação da emissão com valor fiscal**: só uma pessoa do grupo **Proprietário** pede. Marque a ciência ("A partir da liberação, as notas emitidas têm valor fiscal.") e confirme o código do aplicativo autenticador. O BemAqui recebe a evidência (sem nenhum segredo) e o PDF **Baixar para a contadora** daquele momento.
 - **Resposta**: os Proprietários recebem o aviso no sino e por e-mail. Aprovada, vale na hora: o bloco mostra **Ligar a emissão com valor fiscal**, que abre o diálogo do ambiente Produção com o código do autenticador. Até ligar, as notas continuam em homologação.
-- **O pedido caiu?** Se a integração, o emitente ou o certificado mudar depois do pedido, ele deixa de valer. Confira e peça de novo.
+- **O pedido caiu?** Se a integração, o emitente, o certificado, um campo crítico ou uma regra fiscal ativa mudar depois do pedido, ele deixa de valer: o PDF que foi para o BemAqui já não é a configuração de agora. Confira e peça de novo.
 - **Vale para a empresa inteira**, e o BemAqui pode suspender a qualquer hora: a emissão volta para homologação.
 
 ## Entrada

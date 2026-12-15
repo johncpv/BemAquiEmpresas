@@ -43,6 +43,8 @@ public sealed class ProductionReleaseTests(BankIntegrationFixture fixture) : ICl
         await using (var scope = fixture.Factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+            var ids = db.ProductionReleaseRequests.Where(r => r.TenantId == fixture.Tenancy.TenantA.Id).Select(r => r.Id);
+            await db.ProductionReleaseDocuments.Where(d => ids.Contains(d.RequestId)).ExecuteDeleteAsync(); // FK Restrict: o documento sai antes
             await db.ProductionReleaseRequests.Where(r => r.TenantId == fixture.Tenancy.TenantA.Id).ExecuteDeleteAsync();
         }
 

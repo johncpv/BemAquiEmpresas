@@ -18,10 +18,11 @@ Como Proprietário, quero pedir pela tela a liberação da emissão com valor fi
   chave. Pré-condições em `FiscalReleaseChecks` (regra pura): `active`, `emitter_production`, `issuer_cnpj`, `certificate_validity` (mais de 30 dias; vale a
   data do certificado de Configurações → Fiscal e, sem ele, a do `GET /me` do Emissor), `settings_confirmed` (os campos críticos da NF-e, os mesmos que o
   diálogo de produção cobra) e `tax_rules` (pelo menos uma regra ativa e todas as ativas conferidas). A impressão digital junta a integração (id, situação,
-  ambiente, emitente, CNPJ, data da chave) e a impressão digital do certificado A1.
+  ambiente, emitente, CNPJ, data da chave), a impressão digital do certificado A1, os valores críticos conferidos (valor atual e `ValueHash` da conferência) e
+  as regras ativas (id, `ConfirmedAt`, alteração): mudou depois do pedido, o pedido cai, e o PDF guardado corresponde ao que se aprova.
 - **PDF da contadora (CA 3):** contrato novo `IProductionReleaseDocumentSource` (BuildingBlocks); o Fiscal implementa com o `FiscalSettingsExport`. O PDF é
   gerado no pedido, na requisição do Proprietário, e gravado em `catalog.production_release_documents` (migration aditiva `ProductionReleaseDocumentsLib02`,
-  um por pedido, apagado junto com o pedido). A fila e o histórico só levam `hasDocument`; o arquivo sai em
+  um por pedido, até 2 MiB, FK `Restrict`: o documento nunca é apagado com o pedido). A fila e o histórico só levam `hasDocument`; o arquivo sai em
   `GET /api/v1/platform/releases/{id}/document` (sessão do super admin), e cada download entra na auditoria do catálogo.
 - **Endpoints (tenant):** `GET /api/v1/settings/integrations/releases/fiscal` (`settings.view` ou `fiscal.view`, módulos `settings` e `fiscal`); `POST` no
   mesmo caminho (`settings.edit` + 2FA recente; no serviço: Proprietário, ciência e nada de token de aplicativo). Sem conta: vale para o tenant inteiro.

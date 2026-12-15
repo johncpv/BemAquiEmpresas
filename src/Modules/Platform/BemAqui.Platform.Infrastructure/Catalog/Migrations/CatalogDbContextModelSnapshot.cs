@@ -2371,7 +2371,7 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                     b.HasOne("BemAqui.Platform.Domain.ProductionReleaseRequest", null)
                         .WithMany()
                         .HasForeignKey("RequestId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_production_release_documents_request_id");
                 });
