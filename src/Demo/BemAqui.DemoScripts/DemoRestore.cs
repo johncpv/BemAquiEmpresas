@@ -63,9 +63,11 @@ public sealed class DemoRestore(IDemoCatalog catalog, IDemoDatabaseAdmin databas
             return Error.Validation("demo_confirmation", "Digite a chave da empresa (" + tenant.Key + ") para confirmar.");
         }
 
-        // M2: recarga que falhou deixou o laboratório de antes só na cópia _antes; outra recarga em cima dela a apagaria. Fica para quem opera (runbook).
+        // M2: recarga que falhou deixou o laboratório de antes só na cópia _antes; outra recarga em cima dela a apagaria. Recarga que falha nunca reativa,
+        // então "em preparo" é o sinal da falha; quem opera confere pelo runbook e reativa. Recarga ainda em andamento também recusa.
         if (role == DemoRole.Lab && (tenant.Status == TenantLifecycle.Provisioning
-            || (await catalog.LastRunAsync(tenant.Id, DemoRunKind.LabReload, cancellationToken))?.Status is DemoRunStatus.Failed or DemoRunStatus.Running))
+            || await catalog.LastRunAsync(tenant.Id, DemoRunKind.LabReload, cancellationToken) is { Status: DemoRunStatus.Running } last
+                && last.StartedAt > clock.GetUtcNow() - DemoActions.BusyWindow))
         {
             return Error.Conflict(LabReviewCode, "A última recarga deste laboratório não terminou bem: o laboratório anterior está na cópia _antes. Confira pelo runbook antes de recarregar de novo.");
         }
