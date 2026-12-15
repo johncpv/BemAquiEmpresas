@@ -47,8 +47,10 @@ internal sealed partial class SupermercadoRun
         var groups = Get<GroupService>();
         async Task GroupAsync(string name, string description, IReadOnlyList<MatrixEntry> modules, params string[] emails)
         {
-            var saved = Ok(await groups.CreateAsync(new SaveGroupRequest(name, description, false, modules), owner, ct), "grupo " + name);
-            Ok(await groups.SetMembersAsync(saved.Id, emails.Select(day.UserId).ToList(), owner, ct), "membros do grupo " + name);
+            // O pacote do perfil já traz alguns grupos (ex.: Compras): reaproveita o que existe pelo nome e só cria o que falta.
+            var existing = (await groups.ListAsync(ct)).FirstOrDefault(g => g.IsActive && string.Equals(g.Name, name, StringComparison.OrdinalIgnoreCase));
+            var id = existing?.Id ?? Ok(await groups.CreateAsync(new SaveGroupRequest(name, description, false, modules), owner, ct), "grupo " + name).Id;
+            Ok(await groups.SetMembersAsync(id, emails.Select(day.UserId).ToList(), owner, ct), "membros do grupo " + name);
         }
 
         await GroupAsync("Compras", "Pedidos de compra aos fornecedores.", [new("purchasing", true, ["view", "create", "edit"]), new("inventory", true, ["view"])], RetailDemo.Buyer);
@@ -222,7 +224,7 @@ internal sealed partial class SupermercadoRun
             };
             if (fee.Item1 > 0)
             {
-                Ok(await methods.AddFeeAsync(method.Id, new AcquirerFeeInput(CardBrand.Any, 1, fee.Item1, fee.Item2, from), ct), "taxa de " + method.Name);
+                Ok(await methods.AddFeeAsync(method.Id, new AcquirerFeeInput(CardBrand.Any, method.Type == PaymentMethodType.CreditInstallments ? 2 : 1, fee.Item1, fee.Item2, from), ct), "taxa de " + method.Name);
             }
         }
 
