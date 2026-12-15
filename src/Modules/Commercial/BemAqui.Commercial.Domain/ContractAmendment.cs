@@ -12,16 +12,29 @@ public enum AmendmentStatus
     Rejected,
 }
 
+/// <summary>Tipo do aditivo: mudança de escopo, valor ou prazo (COM-07) ou reajuste anual da assinatura (REC-01d, já nasce aprovado).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<AmendmentKind>))]
+public enum AmendmentKind
+{
+    Change,
+    Adjustment,
+
+    /// <summary>Troca de plano ou de valor da assinatura (REC-01e), nasce aprovado na aprovação da troca.</summary>
+    Subscription,
+}
+
 /// <summary>
 /// Aditivo do contrato (<c>commercial.contract_amendments</c>, COM-07): muda valor, prazo e orçado sem tocar no contrato
 /// original; aprovado, fica imutável. Número sequencial no contrato ("Aditivo 1").
 /// </summary>
 [DocumentName("O aditivo")]
-public sealed class ContractAmendment : Entity, IAuditable, IConcurrencyVersioned
+public sealed class ContractAmendment : Entity, IAuditable, IConcurrencyVersioned, ITermsDocument
 {
     public Guid ContractId { get; init; }
 
     public int Number { get; init; }
+
+    public AmendmentKind Kind { get; init; } = AmendmentKind.Change;
 
     public string Description { get; set; } = string.Empty;
 
@@ -40,6 +53,9 @@ public sealed class ContractAmendment : Entity, IAuditable, IConcurrencyVersione
 
     public DateTimeOffset? ApprovedAt { get; set; }
 
+    /// <summary>Logo do cliente congelado na aprovação (CAD-07 CA 7 e 8): id do anexo <c>PartyLogo</c>; null = sem logo (ou aprovado antes da CAD-07).</summary>
+    public Guid? PartyLogoId { get; set; }
+
     public Guid? ApprovedBy { get; set; }
 
     public bool SelfApproved { get; set; }
@@ -49,6 +65,18 @@ public sealed class ContractAmendment : Entity, IAuditable, IConcurrencyVersione
     public DateTimeOffset CreatedAt { get; init; }
 
     public Guid? CreatedBy { get; init; }
+
+    /// <summary>Modelo de termos escolhido (COM-10b); nulo = texto sem modelo ou nenhum texto. O texto é a cópia do documento.</summary>
+    public Guid? TermsTemplateId { get; set; }
+
+    public int? TermsTemplateRevision { get; set; }
+
+    /// <summary>Termos na marcação do <c>TermsMarkup</c> (com os campos). Nulo = sem termos (o documento sai como antes).</summary>
+    public string? TermsText { get; set; }
+
+    /// <summary>Termos montados e congelados na aprovação do aditivo (JSON dos blocos); depois disso o texto não muda.</summary>
+    [AuditOnCreateOnly]
+    public string? TermsFrozen { get; set; }
 
     public uint Version { get; set; }
 }
@@ -69,6 +97,9 @@ public sealed class ContractAmendmentMilestone : Entity, IAuditable
     public MilestoneTrigger Trigger { get; init; }
 
     public TriggerEvent? TriggerEvent { get; init; }
+
+    /// <summary>Letra da etapa de Execução do gatilho <c>StageCompleted</c> (EXE-05a CA 1); nula nos outros gatilhos.</summary>
+    public string? TriggerStageCode { get; init; }
 
     public DateOnly? DueDate { get; init; }
 

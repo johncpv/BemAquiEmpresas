@@ -8,4 +8,5 @@
 export type GetDreParams = {
 from?: string;
 to?: string;
+costCenters?: string;
 };

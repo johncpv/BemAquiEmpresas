@@ -33,7 +33,7 @@ public sealed class MemorySink : ILogEventSink
     }
 }
 
-public sealed class CapturingTransport : IEmailTransport
+public sealed class CapturingTransport : IEmailTransport, IPlatformEmailTransport
 {
     public List<OutgoingEmail> Sent { get; } = [];
 
@@ -127,7 +127,7 @@ public class ObservabilityTests(TenancyFixture tenancy) : IClassFixture<TenancyF
         await using var factory = tenancy.Factory.WithWebHostBuilder(b =>
         {
             b.UseSetting("Alerts:Recipients:0", "superadmin@bemaquiapp.com.br");
-            b.ConfigureTestServices(s => s.AddSingleton<IEmailTransport>(transport));
+            b.ConfigureTestServices(s => s.AddSingleton<IPlatformEmailTransport>(transport));
         });
         var alerts = factory.Services.GetRequiredService<IAlertSink>();
         var tenant = "dedup-" + Guid.NewGuid().ToString("N")[..6];

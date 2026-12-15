@@ -1,3 +1,4 @@
+using BemAqui.BuildingBlocks.Terms;
 using BemAqui.Purchasing.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -12,6 +13,7 @@ internal sealed class RfqConfiguration : IEntityTypeConfiguration<Rfq>
 {
     public void Configure(EntityTypeBuilder<Rfq> b)
     {
+        b.HasTermsColumns(); // COM-10b: termos e condições
         b.ToTable("rfqs", PurchasingSchema.Name);
         b.Property(e => e.Number).HasMaxLength(30);
         b.Property(e => e.Status).HasConversion<string>().HasMaxLength(12);

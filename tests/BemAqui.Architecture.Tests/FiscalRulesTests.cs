@@ -204,6 +204,25 @@ public class FiscalRulesTests
     }
 
     [Theory]
+    [InlineData(NfePresence.InPerson, 0)]
+    [InlineData(NfePresence.InPersonOutside, 0)]
+    [InlineData(NfePresence.Internet, 0)]
+    [InlineData(NfePresence.NotApplicable, null)]
+    public void Indicador_do_intermediador_vai_como_sem_intermediador_quando_a_SEFAZ_exige(NfePresence presence, int? expected)
+    {
+        var json = JsonDocument.Parse(JsonSerializer.Serialize(EmissorFiscalMapping.ToEmissor(NfePayload.Normalize(Sample() with { Presence = presence })), EmissorFiscalHttpEmitter.Json)).RootElement;
+
+        if (expected is null)
+        {
+            json.TryGetProperty("indicadorIntermediador", out _).Should().BeFalse("com indPres 0 o indIntermed não pode ir (NT 2020.006)");
+        }
+        else
+        {
+            json.GetProperty("indicadorIntermediador").GetInt32().Should().Be(expected.Value, "sem ele a SEFAZ rejeita com 434");
+        }
+    }
+
+    [Theory]
     [InlineData(0, FiscalDocumentStatus.Received)]
     [InlineData(1, FiscalDocumentStatus.Processing)]
     [InlineData(2, FiscalDocumentStatus.Authorized)]
@@ -340,4 +359,38 @@ public class FiscalRulesTests
         FiscalBaseUrl.Configured(new FiscalIntegrationOptions()).Value.Should().Be(new Uri("https://api.fiscal.bemaquiapp.com.br/"));
         new FiscalIntegrationOptions().AllowedHosts.Should().Equal("api.fiscal.bemaquiapp.com.br");
     }
+
+    // ---------- FIS-03a CA 12 e 20; FIS-03b CA 5 e 13 ----------
+
+    /// <summary>
+    /// FIS-03a CA 20 e FIS-03b CA 13: nota nunca é apagada; nenhuma rota DELETE nas notas de saída, nos eventos, nos pedidos de cancelamento
+    /// e nos números a inutilizar (todos no mesmo arquivo; o rascunho é descartado, a nota com número é cancelada ou inutilizada).
+    /// </summary>
+    [Fact]
+    public void Nenhuma_rota_DELETE_nas_notas_de_saida()
+    {
+        var endpoints = Path.Combine(Solution.RootDirectory, "src", "Modules", "Fiscal", "BemAqui.Fiscal.Endpoints");
+        var source = File.ReadAllText(Path.Combine(endpoints, "FiscalEndpoints.OutgoingInvoices.cs"));
+        source.Should().NotContain("MapDelete", "a nota fiscal e os eventos nunca são apagados");
+        source.Should().Contain("/cancellation-requests").And.Contain("/number-gaps").And.Contain("/events");
+    }
+
+    /// <summary>FIS-03a CA 12 (D4) e FIS-03b CA 5 (D12): nenhum consumidor do Inventory reage à nota autorizada nem à cancelada; a baixa foi no romaneio.</summary>
+    [Fact]
+    public void Nenhum_consumidor_do_Inventory_para_a_nota_autorizada()
+    {
+        Type[] events = [typeof(BemAqui.Fiscal.Contracts.InvoiceAuthorized), typeof(BemAqui.Fiscal.Contracts.InvoiceCancelled)];
+        var consumers = Solution.Assemblies.Where(a => (a.GetName().Name ?? string.Empty).StartsWith("BemAqui.Inventory", StringComparison.Ordinal))
+            .SelectMany(a => a.GetTypes())
+            .Where(t => t.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericArguments().Any(events.Contains)))
+            .ToList();
+        consumers.Should().BeEmpty("a NF-e só referencia o romaneio: emitir e cancelar nunca mexem no estoque (D4, D12)");
+    }
+
+    /// <summary>FIS-03a CA 7 e FIS-03b CA 1: os eventos da nota não levam dado do destinatário nem o motivo.</summary>
+    [Fact]
+    public void InvoiceAuthorized_sem_dado_pessoal() =>
+        new[] { typeof(BemAqui.Fiscal.Contracts.InvoiceAuthorized), typeof(BemAqui.Fiscal.Contracts.InvoiceCancelled) }.SelectMany(t => t.GetProperties()).Select(p => p.Name).Should()
+            .NotContain(n => n.Contains("Name", StringComparison.Ordinal) || n.Contains("Document", StringComparison.Ordinal) || n.Contains("Email", StringComparison.Ordinal)
+                || n.Contains("Reason", StringComparison.Ordinal));
 }

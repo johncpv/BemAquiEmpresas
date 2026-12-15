@@ -4,6 +4,9 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
 
 namespace BemAqui.Integration.Tests.Persistence;
 
@@ -47,11 +50,43 @@ public class ConventionsTests(PostgresFixture postgres)
 
         var http = new DefaultHttpContext { RequestServices = new ServiceCollection().AddLogging().AddProblemDetails().BuildServiceProvider() };
         http.Response.Body = new MemoryStream();
-        (await new ConcurrencyExceptionHandler().TryHandleAsync(http, exception, default)).Should().BeTrue();
+        (await new ConcurrencyExceptionHandler(NullLogger<ConcurrencyExceptionHandler>.Instance).TryHandleAsync(http, exception, default)).Should().BeTrue();
         http.Response.StatusCode.Should().Be(StatusCodes.Status409Conflict);
         http.Response.Body.Position = 0;
         var body = await new StreamReader(http.Response.Body).ReadToEndAsync();
         body.Should().Contain("concurrency_conflict").And.Contain("O documento de teste mudou desde que você abriu. Recarregue.");
+    }
+
+    private sealed class CapturingLogger : ILogger<ConcurrencyExceptionHandler>
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Entries.Add((logLevel, formatter(state, exception)));
+    }
+
+    [Theory]
+    [InlineData("40P01")]
+    [InlineData("40001")]
+    public async Task Deadlock_e_falha_de_serializacao_viram_409_e_ficam_no_log(string sqlState)
+    {
+        var inner = new PostgresException("erro", "ERROR", "ERROR", sqlState);
+        var wrapped = new InvalidOperationException("transient", new DbUpdateException("save", inner));
+        var http = new DefaultHttpContext { RequestServices = new ServiceCollection().AddLogging().AddProblemDetails().BuildServiceProvider() };
+        http.Request.Method = "POST";
+        http.Request.Path = "/api/v1/x";
+        http.Response.Body = new MemoryStream();
+        var logger = new CapturingLogger();
+
+        (await new ConcurrencyExceptionHandler(logger).TryHandleAsync(http, wrapped, default)).Should().BeTrue();
+
+        http.Response.StatusCode.Should().Be(StatusCodes.Status409Conflict);
+        logger.Entries.Should().ContainSingle(e => e.Level == LogLevel.Warning && e.Message.Contains(sqlState) && e.Message.Contains("/api/v1/x"));
+        (await new ConcurrencyExceptionHandler(logger).TryHandleAsync(http, new InvalidOperationException("outra"), default)).Should().BeFalse();
     }
 
     [Fact]

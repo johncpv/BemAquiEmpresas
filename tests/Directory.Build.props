@@ -3,4 +3,9 @@
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
+  <!-- Extensão do Microsoft.Testing.Platform: com a opção hangdump (CI e scripts/test-docker.sh), teste sem andamento além do limite
+       derruba o processo, com o nome do teste e um dump. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Testing.Extensions.HangDump" />
+  </ItemGroup>
 </Project>

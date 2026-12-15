@@ -71,7 +71,8 @@ public sealed partial class ProjectMarginService
             return filtered.Error!;
         }
 
-        var entries = filtered.Value
+        // Só os projetos do consolidado (sem orçamento de custo fica fora): o total continua igual ao da célula.
+        var entries = filtered.Value.Where(p => !p.Result.NoCostBudget)
             .Select(p => (p.Head, Line: p.Figures.Lines.Single(l => l.CostType == costType)))
             .Select(p => (p.Head, Amount: col switch { ProjectCostColumn.Budgeted => p.Line.Budgeted, ProjectCostColumn.Realized => p.Line.Realized, _ => p.Line.Committed }))
             .Where(p => p.Amount != 0)
@@ -123,14 +124,21 @@ public sealed partial class ProjectMarginService
             .Select(a => (a.Id, a.Number, a.ApprovedAt, Delta: AmendmentService.Deltas(a.BudgetDeltas).GetValueOrDefault(costType)))
             .Where(a => a.Delta != 0)
             .ToList();
+        // COM-09: cada edição direta do orçado entra pela diferença (novo − anterior), com o motivo; o orçamento do contrato fica com o resto.
+        var revisions = (await db.ProjectBudgetRevisions.AsNoTracking().Where(r => r.ProjectId == head.Id && r.CostType == costType).OrderBy(r => r.ChangedAt)
+                .Select(r => new { r.ChangedAt, r.Reason, Delta = r.NewAmount - r.PreviousAmount }).ToListAsync(ct))
+            .Where(r => r.Delta != 0)
+            .ToList();
         var entries = new List<ProjectCostEntry>
         {
-            new(ProjectCostEntryKind.Contract, $"Orçamento do contrato {contractNumber}", head.SignedAt, budgeted - amendments.Sum(a => a.Delta), null,
+            new(ProjectCostEntryKind.Contract, $"Orçamento do contrato {contractNumber}", head.SignedAt, budgeted - amendments.Sum(a => a.Delta) - revisions.Sum(r => r.Delta), null,
                 links.Projects ? $"/app/contratos/{head.ContractId}" : null),
         };
         entries.AddRange(amendments.Select(a => new ProjectCostEntry(
             ProjectCostEntryKind.Amendment, string.Create(CultureInfo.InvariantCulture, $"Aditivo {a.Number} do contrato {contractNumber}"),
             a.ApprovedAt is { } at ? DateOnly.FromDateTime(at.UtcDateTime) : null, a.Delta, null, links.Projects ? $"/app/contratos/{head.ContractId}/aditivos/{a.Id}" : null)));
+        entries.AddRange(revisions.Select(r => new ProjectCostEntry(
+            ProjectCostEntryKind.BudgetRevision, $"Custo orçado editado: {r.Reason}", DateOnly.FromDateTime(BemAqui.BuildingBlocks.Time.BusinessTime.ToBusiness(r.ChangedAt).DateTime), r.Delta, null, null)));
         return new ProjectCostEntries(costType, ProjectCostColumn.Budgeted, budgeted, entries, null, null);
     }
 
@@ -166,10 +174,19 @@ public sealed partial class ProjectMarginService
             entries.AddRange(await LaborEntriesAsync(labor, links, ct));
         }
 
+        entries.AddRange(TimeEntries(mine));
+
         var payables = await payableCosts.CostEntriesAsync(id, costType, ct);
         entries.AddRange(await PayableEntriesAsync(payables.Where(p => p.Bucket == PayableCostBucket.Confirmed).ToList(), links, ct));
         return new ProjectCostEntries(costType, ProjectCostColumn.Realized, realized, Ordered(entries), null, null);
     }
+
+    /// <summary>EXE-04a: horas lançadas nas etapas do projeto de serviço, uma linha por fonte (lançamentos e correções), sem nome nem custo-hora.</summary>
+    private static IEnumerable<ProjectCostEntry> TimeEntries(IEnumerable<LedgerRow> mine) =>
+        mine.Where(l => l.Source is ProjectCostSource.TimeEntry or ProjectCostSource.TimeEntryCorrection).GroupBy(l => l.Source)
+            .Select(g => new ProjectCostEntry(
+                g.Key == ProjectCostSource.TimeEntry ? ProjectCostEntryKind.Labor : ProjectCostEntryKind.LaborCorrection,
+                g.Key == ProjectCostSource.TimeEntry ? "Horas lançadas nas etapas" : "Correções e exclusões de horas lançadas", g.Max(l => l.OccurredOn), g.Sum(l => l.Amount), null, null));
 
     private async Task<ProjectCostEntries> CommittedEntriesAsync(Guid id, CostType costType, decimal committed, EntryLinks links, CancellationToken ct)
     {

@@ -1,0 +1,133 @@
+---
+titulo: Canais de venda — Anúncios
+rota: /app/canais/anuncios
+aba:
+padrao: true
+modulo: marketplaces
+---
+
+## Para que serve
+Mostra os anúncios que a sua conta já tem publicados no canal de venda. Os anúncios do canal são importados e mostrados aqui. Na aba **A publicar**, você começa a ficha do anúncio que o sistema vai publicar a partir do produto.
+
+## Como os anúncios chegam aqui
+- Quando a conta é conectada, o sistema importa os anúncios sozinho. Depois, a importação roda todo dia de madrugada e quando o canal avisa que um anúncio mudou.
+- **Importar anúncios de novo** pede a importação na hora. Enquanto ela roda, a tela mostra "Importando os anúncios… N até agora" e se atualiza sozinha.
+- Anúncio que deixou de existir no canal não é apagado: sai da lista, mas fica guardado. Se ele voltar, volta para a lista.
+- A conta pausada, com o acesso vencido ou desconectada deixa a lista só para consulta; o botão de importar mostra o motivo.
+
+## Como usar
+- Escolha a conta (quando houver mais de uma), busque pelo título, pelo SKU do anúncio ou pelo código do produto vinculado e filtre pela situação ou só pelos novos. As abas Sem vínculo, Sugestão de vínculo, Vinculados e Com erro mostram a contagem; a tela abre na primeira aba que tem anúncio.
+- Cada linha mostra o título, o código no canal, o SKU, a situação (ativo, pausado, encerrado ou em revisão), a quantidade e o preço **que o canal informou**. Os números do canal podem ser diferentes dos do seu estoque e da sua tabela de preço.
+- Anúncio com variações (cor, tamanho) aparece como uma linha-mãe: abra a seta para ver uma linha por variação. Veja "Variações", abaixo.
+- Quando a importação termina com esta tela aberta, o sistema oferece o próximo passo: **Ver sugestões** (ou **Ver anúncios sem vínculo**, quando não há sugestão).
+- **Abrir no canal** (por exemplo, "Abrir no Mercado Livre") abre o anúncio no próprio canal, em outra aba. O link só aparece quando é um endereço seguro do canal.
+- **Criar anúncio no canal** abre o canal em outra aba. Depois de criar, volte aqui: o anúncio aparece na próxima importação ou em "Importar anúncios de novo".
+- Quando aparecem anúncios novos depois da primeira importação, o sino avisa "1 anúncio novo para vincular" (ou "N anúncios novos para vincular") e o aviso leva a esta tela já filtrada nos novos.
+- No celular, as linhas viram cartões.
+
+## Variações
+A **variação** é cada combinação de cor, tamanho ou outra opção de um anúncio, com SKU, preço e quantidade próprios. Na lista, a linha-mãe mostra o anúncio e, ao abrir a seta, cada variação aparece em texto, só com os valores ("Azul · M"). No celular, cada variação é um cartão dentro do cartão do anúncio.
+
+Exemplo: o anúncio "Camiseta básica" com duas cores e três tamanhos vira seis linhas:
+
+```
+Anúncio "Camiseta básica"
+├── Azul · P   (SKU CAM-AZ-P)
+├── Azul · M   (SKU CAM-AZ-M)
+├── Azul · G   (SKU CAM-AZ-G)
+├── Verde · P  (SKU CAM-VD-P)
+├── Verde · M  (SKU CAM-VD-M)
+└── Verde · G  (SKU CAM-VD-G)
+```
+
+- Cada variação é vinculada separadamente, e a sugestão por SKU também é por variação.
+- **Variação nova no canal** aparece em Sem vínculo (ou em Sugestão de vínculo, se o SKU bater). As variações já vinculadas não mudam.
+- **Variação que saiu do canal** ganha o chip "Saiu do canal". Se ela tinha vínculo, o vínculo vai para **Com erro** com "O anúncio mudou no canal e não bate com o vínculo".
+- **Anúncio que ganhou ou perdeu variações**: o vínculo antigo (do anúncio inteiro ou das variações) não é reaproveitado. Ele vai para **Com erro**, e nada é enviado ao canal por ele.
+- Nesses casos, use **Conferir vínculo**: o painel explica o que mudou e oferece **Desvincular**. Depois, vincule a linha certa.
+
+## Anúncio de catálogo
+O chip **Catálogo** marca o anúncio ligado à ficha de produto do canal, que concorre pela venda na página do produto. Ele é vinculado como qualquer outro. É normal ter o anúncio comum e o de catálogo do mesmo produto: são dois anúncios ligados ao mesmo produto, e o sistema não supõe que o canal junte o estoque dos dois.
+
+## Enviado pelo canal
+O chip **Enviado pelo canal** marca o anúncio cujo estoque fica no depósito do próprio canal (no Mercado Livre, o Full). Ele pode ser vinculado, para o pedido e o custo, mas **nunca recebe estoque do sistema**. Se o canal mudar a logística do anúncio, a próxima releitura atualiza o chip.
+
+Quando o canal controla o estoque do anúncio por origem (depósito), a linha mostra **Estoque controlado por origem no canal**. Por enquanto é só informação: o envio de estoque leva isso em conta numa próxima etapa.
+
+## Vínculo: qual produto é vendido em cada anúncio
+O **vínculo** liga o anúncio (ou cada variação dele) a um produto do seu cadastro. Só o vínculo **confirmado** vale: é ele que, nas próximas etapas, baixa o estoque, envia estoque e preço ao canal e reconhece o pedido. Sugestão não vale para nada até você confirmar.
+
+Exemplo: o anúncio "Kit 6 copos" com SKU `COPO-01` vende uma caixa com 6 copos do produto `COPO-01`. O vínculo fica assim:
+
+```
+Anúncio "Kit 6 copos" (SKU COPO-01)
+└── Produto COPO-01 · Quantidade por unidade vendida: 6
+    → cada venda de 1 kit baixa 6 copos do estoque
+```
+
+- **Quantidade por unidade vendida**: se o anúncio vende uma caixa com 6, informe 6. Sempre um número inteiro, a partir de 1.
+- Anúncio com variações (cor, tamanho) é vinculado **por variação**: abra a seta e vincule cada linha.
+- Produto que é **kit** ganha o chip "Kit", e o painel mostra quanto de cada componente a venda vai baixar.
+- Anúncio **Enviado pelo canal** (o canal guarda e envia o produto) pode ser vinculado, mas nunca recebe estoque do sistema.
+- A busca aceita também o código do produto vinculado.
+
+## Aba Sem vínculo
+Anúncios sem vínculo e sem sugestão. Quando há dado de venda, vêm primeiro os que mais venderam nos últimos 30 dias, com a quantidade vendida na linha, e o topo mostra o peso: "21 anúncios sem vínculo respondem por 34% das suas vendas". Sem dado de venda, a ordem é alfabética e a frase não aparece.
+- **Vincular** abre o painel: busque o produto por código, nome ou código de barras, informe a quantidade por unidade vendida e confirme com **Vincular**.
+- Produto que ainda não tem anúncio vinculado ganha **Copiar o código para o SKU do anúncio**: cole o código no campo SKU do anúncio, no canal. Na próxima importação o sistema sugere o vínculo sozinho.
+
+## Aba Sugestão de vínculo
+A cada importação o sistema sugere o produto de cada anúncio, nesta ordem:
+1. **SKU igual**: o SKU do anúncio é igual ao código de um, e só um, produto ativo.
+2. **Código de barras igual**: o código de barras do anúncio é o de um, e só um, produto ativo.
+3. **Quase igual: confira**: o SKU e o código só diferem em maiúsculas, minúsculas ou espaços (por exemplo, `mesa 01` e `MESA01`).
+
+**Vincular sugestões** abre a prévia: as sugestões exatas (SKU igual e código de barras igual) já vêm marcadas; as "Quase igual: confira" vêm desmarcadas, com os dois códigos lado a lado, e "Marcar todas" não as inclui. Linha com conflito (por exemplo, produto inativo) vem sem caixa e nunca entra no lote. O botão diz quantos vão ser vinculados ("Vincular 87 anúncios"). Depois, o resultado aparece na hora, com os que não puderam ser vinculados e o motivo, e **Desfazer** volta o lote inteiro para sugestão por 10 minutos.
+
+## Quase igual: confira
+É a sugestão em que o SKU do anúncio e o código do produto são o mesmo texto escrito de outro jeito (maiúsculas, minúsculas ou espaços). Como pode ser coincidência, ela nunca vem marcada: confira os dois códigos e marque à mão.
+
+## Aba Vinculados
+Anúncios com vínculo confirmado. **Trocar vínculo** muda o produto ou a quantidade; **Desvincular** devolve o anúncio para Sem vínculo. As duas ficam na auditoria. Se outra pessoa mudou o mesmo vínculo antes, o sistema avisa para recarregar.
+
+## Aba Com erro
+Vínculo confirmado que deixou de valer. Enquanto o erro não é resolvido, o vínculo não vale para estoque, preço nem pedido.
+- "Produto vinculado está inativo": o produto foi desativado. Use **Trocar vínculo** ou reative o produto: a pendência fecha sozinha.
+- "O anúncio mudou no canal e não bate com o vínculo": uma variação saiu do canal, ou o anúncio ganhou ou perdeu variações. Use **Conferir vínculo** e **Desvincular**; depois, vincule a linha certa. Trocar o produto não resolve, porque o vínculo antigo não é reaproveitado.
+
+## Aba A publicar
+As **fichas do anúncio** desta conta: o que o sistema vai publicar no canal, cada uma com a situação (Rascunho, Pronta para publicar e as da publicação) e quantas pendências tem.
+- **Novo anúncio** começa uma ficha a partir de um produto. No cadastro do produto, o mesmo caminho é **Publicar este produto**.
+- Clique na ficha para abrir, completar, ver o que falta e publicar. Depois de publicar, a ficha mostra o andamento: faixa âmbar em **Conferindo no canal**, vermelha em **Reprovado pelo canal** e **Não publicado: erro**.
+- O anúncio criado pelo sistema já chega vinculado ao produto (vínculo de origem "Publicado").
+- O botão só aparece quando o canal da conta já publica anúncio pelo sistema. Antes disso, continue criando o anúncio no canal: ele chega aqui pela importação.
+- Sem ficha, a aba mostra "Nenhum anúncio a publicar. Escolha um produto para começar." com **Escolher produto**.
+
+## Vincular pela planilha
+1. **Exportar vínculos** baixa uma planilha com uma linha por anúncio ou variação: conta, código e título do anúncio, variação, SKU, código do produto vinculado, quantidade por unidade vendida e situação. A sugestão vem numa coluna à parte, "Produto sugerido (confira e copie)".
+2. Preencha só **Código do produto** e **Quantidade por unidade vendida**. Não use fórmula: linha com fórmula é recusada.
+3. Envie a planilha (.xlsx, até 2 MB e 2.000 linhas). A prévia mostra quantas linhas vinculam, quantas trocam, quantas não mudam e cada linha com erro e o motivo. **Nada é gravado antes de "Vincular N anúncios"**.
+4. Confirmado, vale como um lote, com **Desfazer** por 10 minutos.
+5. Se alguém mudar um vínculo depois da prévia, nada é gravado: aparece "Algum vínculo mudou depois da prévia" e **Refazer a prévia** confere a mesma planilha de novo. O mesmo vale para o lote de sugestões, que recarrega a lista.
+6. **Desfazer** devolve o vínculo ao produto de antes; se esse produto estiver inativo, o vínculo volta "Com erro" e não vale até você trocá-lo.
+
+A planilha também serve para levar os vínculos de uma conta desconectada para a conta nova.
+
+## Conta em leitura e celular
+- Conta pausada, com o acesso vencido, desconectada ou com o canal não liberado deixa os vínculos só para consulta, com o motivo na tela.
+- No celular, as linhas viram cartões e dá para vincular um anúncio por vez. Vincular em lote e pela planilha ficam "Disponível no computador".
+
+## Perguntas frequentes
+**Criei um anúncio no canal e ele não apareceu.** O anúncio criado no canal chega pela importação. Use "Importar anúncios de novo" ou espere a importação do dia. Se ainda não aparecer, confira se o anúncio está ativo e se é da mesma conta que você conectou.
+
+**Por que não vejo a foto?** Por segurança, o sistema não carrega imagem de fora. A foto fica no canal: use "Abrir no canal" para ver o anúncio inteiro.
+
+**Por que a quantidade e o preço são diferentes dos meus?** Aqui aparece o que o canal informou. Enviar estoque e preço para o canal é outra etapa, que só liga depois da conferência.
+
+**A importação parou e o sistema falou de limite.** Há um limite técnico de anúncios por conta. Fale com o suporte para ajustar.
+
+**Apareceu "Não foi possível carregar os vínculos".** Use "Tentar de novo". Se continuar, veja a Saúde da integração.
+
+**A sugestão está errada.** Sugestão não vale para nada até você confirmar. Vincule à mão o produto certo, ou corrija o SKU do anúncio no canal: na próxima importação a sugestão é refeita.
+
+**Dois anúncios podem ter o mesmo produto?** Sim. É comum ter o anúncio comum e o de catálogo do mesmo produto.

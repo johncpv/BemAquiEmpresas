@@ -27,6 +27,10 @@ public sealed class PayrollClosingService(
     PayrollForecastService forecast,
     PayrollService runs,
     Documents.PayslipDocumentService documents,
+    PayrollChangeNotices changeNotices,
+    PayrollCalculationService calculation,
+    VacationService vacations,
+    TerminationService terminations,
     IEventPublisher events,
     INotificationService notifications,
     IUserDirectory users,
@@ -84,6 +88,12 @@ public sealed class PayrollClosingService(
             return Stale();
         }
 
+        // FLH-02a CA 15 e 16: a calculada antes da virada não fecha (409); depois, só calculada, atualizada e com as tabelas conferidas (422).
+        if (await calculation.CloseErrorAsync(run, cancellationToken) is { } calculated)
+        {
+            return calculated;
+        }
+
         var snapshot = await SnapshotAsync(run, cancellationToken);
         var preview = await BuildPreviewAsync(snapshot, cancellationToken);
         if (preview.Blockers.Count > 0)
@@ -91,12 +101,19 @@ public sealed class PayrollClosingService(
             return PayrollClosingRules.Blocked(preview.Blockers[0].Message) with { Data = new Dictionary<string, object?> { ["blockers"] = preview.Blockers.Select(b => b.Message).ToList() } };
         }
 
+        // FLH-01 CA 12: mudança de tabela legal ou de parâmetro desde o último fechamento pede ciência (vem da auditoria, não dá para omitir).
+        if (preview.Changes.Count > 0 && !input.AcknowledgedChanges)
+        {
+            return Error.Validation(PayrollChangeNotices.NotAcknowledgedCode, PayrollChangeNotices.NotAcknowledgedMessage);
+        }
+
         if ((input.PaymentDate ?? preview.SuggestedPaymentDate) is not { } paymentDate)
         {
             return PayrollRules.Field("paymentDate", "Informe a data de pagamento da folha.");
         }
 
-        if (paymentDate < run.Period)
+        // FLH-03 CA 9: as férias vencem antes do início do gozo, que pode ser no começo do mês da competência.
+        if (paymentDate < run.Period && run.Type != PayrollRunType.Vacation)
         {
             return PayrollRules.Field("paymentDate", "A data de pagamento não pode ser antes da competência.");
         }
@@ -131,8 +148,10 @@ public sealed class PayrollClosingService(
         var chargeTarget = cost.Value[PayrollClosingRules.ChargeGroup(snapshot.Slips.Select(s => (s.Group, s.FgtsBase)))];
         foreach (var charge in snapshot.Charges)
         {
+            // FLH-05: a rescisão tem duas guias de FGTS (o rescisório e a multa): o título leva a descrição da guia.
+            var description = run.Type == PayrollRunType.Termination ? "Guia " + charge.Description : PayrollClosingRules.ChargeDescription(charge.Kind, run.Period);
             var plan = OpenPayables.For(Payee.Party(charge.PayeePartyId!.Value), chargeTarget.AccountId, chargeTarget.CostCenterId,
-                [new OpenInstallment(1, charge.Amount, charge.DueDate, PayrollClosingRules.ChargeDescription(charge.Kind, run.Period))]);
+                [new OpenInstallment(1, charge.Amount, charge.DueDate, description)]);
             var made = await payables.CreateOpenInstallmentsAsync(DocumentOrigin.Payroll, charge.Id, plan, cancellationToken);
             if (made.IsFailure)
             {
@@ -150,6 +169,20 @@ public sealed class PayrollClosingService(
         run.ClosedCharges = snapshot.Charges.Sum(c => c.Amount);
         run.ClosedPayables = created;
         db.Entry(run).Property(r => r.Version).OriginalValue = input.Version;
+        if (run.Type == PayrollRunType.Vacation)
+        {
+            // FLH-03 CA 9: a programação ligada à folha de férias fica paga.
+            await vacations.MarkPaidAsync(run.Id, true, cancellationToken);
+        }
+
+        // FLH-05 CA 9: a rescisão fica fechada e o funcionário sai da Mensal calculada da competência.
+        if (run.Type == PayrollRunType.Termination)
+        {
+            await terminations.MarkClosedAsync(run, true, cancellationToken);
+        }
+
+        // FLH-02b CA 2: a decisão "Pagar" ou "Descontar" do banco de horas baixa o saldo do espelho da competência.
+        await calculation.ApplyHourBankAsync(run, cancellationToken);
 
         // A previsão do mês e do tipo é substituída pela folha real, e a dos meses seguintes é refeita (CA 15), na mesma transação.
         // RH-02b CA 10: holerite já avisado que mudou depois do aviso ganha "Alterado depois do aviso".
@@ -241,7 +274,18 @@ public sealed class PayrollClosingService(
         run.ReopenedBy = currentUser.UserId;
         // RH-02b CA 10: os PDFs guardados deixam de valer; fechada de novo, o próximo download refaz.
         await documents.InvalidateAsync(run.Id, cancellationToken);
+        await calculation.RevertHourBankAsync(run, cancellationToken);
         db.Entry(run).Property(r => r.Version).OriginalValue = input.Version;
+        if (run.Type == PayrollRunType.Vacation)
+        {
+            await vacations.MarkPaidAsync(run.Id, false, cancellationToken);
+        }
+
+        if (run.Type == PayrollRunType.Termination)
+        {
+            await terminations.MarkClosedAsync(run, false, cancellationToken);
+        }
+
         var refreshed = await forecast.RefreshAsync(cancellationToken);
         if (refreshed.IsFailure)
         {
@@ -415,6 +459,7 @@ public sealed class PayrollClosingService(
             blockers.Add(new PayrollCloseIssue("payroll_empty", "A folha não tem nada a pagar: lance os holerites ou os encargos.", RunLink(run.Id, "holerites")));
         }
 
+        blockers.AddRange(await calculation.CloseBlockersAsync(run, ct));
         var cost = await targets.ResolveAsync(ct);
         if (cost.IsFailure)
         {
@@ -427,8 +472,21 @@ public sealed class PayrollClosingService(
         var changed = s.Slips.Where(x => s.Accounts.GetValueOrDefault(x.EmployeeId)?.InQuarantine == true)
             .Select(x => new PayrollClosePerson(x.EmployeeId, x.Name, x.Registration, s.Accounts[x.EmployeeId].QuarantineUntil)).ToList();
         var paid = s.Slips.Where(x => x.Net > 0m).ToList();
+        // FLH-03 CA 9: a folha de férias calculada vence até 2 dias antes do início; fechar depois avisa, sem bloquear.
+        // FLH-05 CA 8: a rescisão vence em 10 dias corridos do desligamento (hr.termination_payment_days); depois, há multa, sem bloquear.
+        var deadline = run.Type switch
+        {
+            PayrollRunType.Vacation => await vacations.PaymentDeadlineAsync(run.Id, ct),
+            PayrollRunType.Termination => await terminations.PaymentDeadlineAsync(run.Id, ct),
+            _ => null,
+        };
+        var today = BemAqui.BuildingBlocks.Time.BusinessTime.Today(clock);
+        var late = deadline is { } d && (today > d || (suggested is { } sd && sd > d))
+            ? run.Type == PayrollRunType.Termination ? TerminationPolicy.LatePaymentMessage : VacationPolicy.LatePaymentMessage
+            : null;
+        var fine = run.Type == PayrollRunType.Termination ? await terminations.FineAsync(run.Id, ct) : null;
         return new PayrollClosePreview(run.Id, run.Period, run.Type, blockers, suggested, rule is PaymentDateRule.Informed, await targets.DueConfirmedAsync(run.Type, ct),
-            newcomers, changed, paid.Count, paid.Sum(x => x.Net), s.Charges.Count, s.Charges.Sum(c => c.Amount), run.Version);
+            newcomers, changed, paid.Count, paid.Sum(x => x.Net), s.Charges.Count, s.Charges.Sum(c => c.Amount), run.Version, await changeNotices.SinceLastClosingAsync(ct), deadline, late, fine);
     }
 
     /// <summary>Ids de origem dos títulos da folha: os holerites e as guias.</summary>

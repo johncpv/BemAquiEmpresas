@@ -18,4 +18,6 @@ export interface SnapshotMilestone {
   /** @nullable */
   daysAfterEvent: number | null;
   receivedBeforeOnboarding?: boolean;
+  /** @nullable */
+  stageCode?: string | null;
 }

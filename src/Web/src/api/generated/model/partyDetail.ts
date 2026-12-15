@@ -7,6 +7,7 @@
 import type { PartyAddressDto } from './partyAddressDto';
 import type { PartyContactDto } from './partyContactDto';
 import type { PartyKind } from './partyKind';
+import type { PartyLogoDto } from './partyLogoDto';
 import type { PartyRoleKind } from './partyRoleKind';
 import type { PaymentTermRef } from './paymentTermRef';
 import type { TaxRegime } from './taxRegime';
@@ -38,4 +39,14 @@ export interface PartyDetail {
   defaultPaymentTerm?: null | PaymentTermRef;
   /** @nullable */
   importSource?: string | null;
+  /** @nullable */
+  anonymizedAt?: string | null;
+  /** @nullable */
+  anonymizationRequest?: string | null;
+  emailSetByApp?: boolean;
+  phoneSetByApp?: boolean;
+  logo?: null | PartyLogoDto;
+  /** @nullable */
+  origin?: string | null;
+  buyerDataProtected?: boolean;
 }

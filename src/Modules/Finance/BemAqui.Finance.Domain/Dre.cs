@@ -286,7 +286,7 @@ public static class DreRules
     public static readonly PayableStatus[] ExcludedPayableStatuses = [PayableStatus.Cancelled, PayableStatus.Planned];
 
     /// <summary>Recebível entra na receita (CA 3): não cancelado, não previsto e fora da implantação (FIN-00, D2).</summary>
-    public static bool IncludesReceivable(ReceivableStatus status, DocumentOrigin origin) => !ExcludedReceivableStatuses.Contains(status) && origin != DocumentOrigin.Opening;
+    public static bool IncludesReceivable(ReceivableStatus status, DocumentOrigin origin) => !ExcludedReceivableStatuses.Contains(status) && ReceivableOriginTraits.For(origin).InDre;
 
     /// <summary>Título a pagar entra na despesa (CA 6), pelo valor bruto.</summary>
     public static bool IncludesPayable(PayableStatus status, DocumentOrigin origin) => !ExcludedPayableStatuses.Contains(status) && origin != DocumentOrigin.Opening;

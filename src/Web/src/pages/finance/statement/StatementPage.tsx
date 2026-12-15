@@ -3,6 +3,9 @@ import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { useState } from 'react'
 import { getGetBankBalancesQueryKey, getGetBankStatementQueryKey, useGetBankStatement } from '@/api/generated/bemaqui'
 import { DateInput } from '@/components/form/inputs'
+import { ExportMenu } from '@/components/ui/export-menu'
+import { Can } from '@/pages/ModuleGate'
+import { statementExportUrl } from '../finance-exports'
 import { Money } from '@/components/ui/money'
 import { NextSteps } from '@/components/ui/next-steps'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
@@ -12,7 +15,6 @@ import { Dica } from '@/help/Dica'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { today } from '../receivables/receivables'
-import { FinanceTabs } from '../FinanceTabs'
 import { EntryDialog } from './EntryDialog'
 import { StatementTable } from './StatementTable'
 import { BankStatementTab } from './BankStatementTab'
@@ -73,13 +75,8 @@ export function StatementPage() {
 
   return (
     <>
-      <PageHeading title={`Extrato: ${query.data?.accountName ?? 'conta'}`}>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-muted-foreground">Tudo o que entrou e saiu desta conta, com o saldo dia a dia.</p>
-          {canPay ? <span className="flex flex-wrap gap-2"><TransferDialog fromId={id} onDone={transferred} /><EntryDialog accountId={id} onDone={refresh} /></span> : null}
-        </div>
-      </PageHeading>
-      <FinanceTabs />
+      <PageHeading title={`Extrato: ${query.data?.accountName ?? 'conta'}`} description="Tudo o que entrou e saiu desta conta, com o saldo dia a dia."
+        actions={canPay ? <><TransferDialog fromId={id} onDone={transferred} /><EntryDialog accountId={id} onDone={refresh} /></> : undefined} />
       {next.length ? <div className="mb-3"><NextSteps onDismiss={() => setNext([])} steps={next} /></div> : null}
       <div className="mb-3 flex flex-wrap items-end gap-3">
         <label className="space-y-1 text-sm font-medium">De<DateInput value={from} onChange={(v) => { if (v) set({ de: v, page: undefined }) }} /></label>
@@ -89,10 +86,15 @@ export function StatementPage() {
       <UrlTabs label="Extratos da conta" fallback="extrato" tabs={[
         { id: 'extrato', label: 'Extrato do sistema', content: (
           <div className="space-y-3 pt-3">
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={search.semOp === '1'} onChange={(e) => set({ semOp: e.target.checked ? '1' : undefined, page: undefined })} className="size-4 accent-primary" />
-              Só movimentos sem OP<Dica nome="Sem OP" texto="Tarifas, IOF, juros e rendimentos lançados direto na conta, sem ordem de pagamento. O Proprietário é avisado de cada um." />
-            </label>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={search.semOp === '1'} onChange={(e) => set({ semOp: e.target.checked ? '1' : undefined, page: undefined })} className="size-4 accent-primary" />
+                Só movimentos sem OP<Dica nome="Sem OP" texto="Tarifas, IOF, juros e rendimentos lançados direto na conta, sem ordem de pagamento. O Proprietário é avisado de cada um." />
+              </label>
+              <Can perm="finance.view">
+                <ExportMenu fileBase="extrato" pdfLabel="PDF do extrato" empty={query.data?.lines.total === 0} url={statementExportUrl(id, { from, to, withoutOrder: search.semOp === '1' || undefined })} />
+              </Can>
+            </div>
             {body}
           </div>
         ) },

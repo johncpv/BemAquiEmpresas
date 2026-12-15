@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Http.Json;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace BemAqui.BuildingBlocks.Web;
@@ -18,7 +19,7 @@ namespace BemAqui.BuildingBlocks.Web;
 /// <c>Idempotency-Key</c>; a mesma chave com o mesmo corpo devolve a resposta original sem gravar de novo; com outro corpo,
 /// 422 <c>idempotency_key_reused</c>; enquanto o primeiro envio está em andamento, 409 <c>idempotency_in_progress</c>.
 /// </summary>
-public static class IdempotencyFilter
+public static partial class IdempotencyFilter
 {
     public const string Header = "Idempotency-Key";
 
@@ -28,11 +29,16 @@ public static class IdempotencyFilter
         return builder.AddEndpointFilter(async (context, next) =>
         {
             var http = context.HttpContext;
-            if (!Guid.TryParse(http.Request.Headers[Header].ToString(), out var key) || key == Guid.Empty)
+            if (!Guid.TryParse(http.Request.Headers[Header].ToString(), out var sent) || sent == Guid.Empty)
             {
-                return Error.Validation("idempotency_key_required", "Envie o cabeçalho Idempotency-Key.").ToProblem();
+                // Aplicativo conectado (INT-03 CA 12): 400, erro do cliente da API; pessoa segue com o 422 do formulário.
+                return ConnectionOf(http) is not null
+                    ? Results.Problem(detail: "Envie o cabeçalho Idempotency-Key (um UUID por envio).", statusCode: StatusCodes.Status400BadRequest, title: "Requisição inválida",
+                        extensions: new Dictionary<string, object?> { ["code"] = "idempotency_key_required" })
+                    : Error.Validation("idempotency_key_required", "Envie o cabeçalho Idempotency-Key.").ToProblem();
             }
 
+            var key = StoredKey(http, sent);
             var db = http.RequestServices.GetRequiredService<BemAquiDbContext>();
             var json = http.RequestServices.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions;
             var scope = Scope(http);
@@ -43,7 +49,7 @@ public static class IdempotencyFilter
                 http.RequestAborted);
             if (inserted == 0)
             {
-                return await ReplayAsync(db, key, scope, hash, http.RequestAborted);
+                return await ReplayAsync(http, db, key, scope, hash, clock, http.RequestAborted);
             }
 
             object? result;
@@ -74,7 +80,7 @@ public static class IdempotencyFilter
         });
     }
 
-    private static async Task<object?> ReplayAsync(BemAquiDbContext db, Guid key, string scope, string hash, CancellationToken ct)
+    private static async Task<object?> ReplayAsync(HttpContext http, BemAquiDbContext db, Guid key, string scope, string hash, TimeProvider clock, CancellationToken ct)
     {
         var record = await db.IdempotencyRecords.AsNoTracking().FirstOrDefaultAsync(r => r.Key == key, ct);
         if (record is null)
@@ -84,12 +90,28 @@ public static class IdempotencyFilter
 
         if (record.Scope != scope || record.BodyHash != hash)
         {
-            return Error.Validation("idempotency_key_reused", "Esta chave já foi usada em outro envio. Abra o formulário de novo.").ToProblem();
+            return Reused(scope.Contains(" app:", StringComparison.Ordinal)).ToProblem();
         }
 
         if (record.StatusCode is not { } status)
         {
             return Error.Conflict("idempotency_in_progress", "O mesmo envio ainda está em andamento. Aguarde e atualize a tela.").ToProblem();
+        }
+
+        if (scope.Contains(" app:", StringComparison.Ordinal)
+            && http.RequestServices.GetService<Tenancy.TenantContextHolder>()?.Resolved?.IsSandbox == true)
+        {
+            // INT-17 (checklist de homologação, item 3): o reenvio do aplicativo fica marcado, só em empresa de teste (como o 429); só a hora, nada do corpo.
+            // B1 da revisão: a marca nunca troca a resposta guardada por um 500; falha só vai para o log, com o tipo.
+            try
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE shared.idempotency_records SET replayed_at = {clock.GetUtcNow()} WHERE key = {key}",
+                    CancellationToken.None);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogReplayMarkFailed(http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(IdempotencyFilter)), ex.GetType().Name);
+            }
         }
 
         return record.Response is null ? Results.StatusCode(status) : Results.Content(record.Response, "application/json", Encoding.UTF8, status);
@@ -99,12 +121,59 @@ public static class IdempotencyFilter
     /// Método, rota e usuário ("POST /api/v1/finance/transfers 0192…"; "-" sem usuário): a chave de outra pessoa nunca
     /// devolve a resposta guardada para quem não a enviou (D19).
     /// </summary>
-    internal static string Scope(HttpContext http)
+    /// <remarks>
+    /// VND-02a CA 3, ADR 0053 §13 e INT-04 CA 6: para principal de aplicativo (claim <see cref="ConnectionClaim"/>), o escopo é o <b>aplicativo</b>
+    /// (claim <c>app</c>), não a conexão nem o autorizador: "POST /api/v1/… app:{client_id}". Reconectar não perde a idempotência; o tenant já separa o banco.
+    /// </remarks>
+    public static string Scope(HttpContext http)
     {
-        var user = http.RequestServices.GetService<Identity.ICurrentUser>()?.UserId;
+        ArgumentNullException.ThrowIfNull(http);
         var route = (http.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? http.Request.Path.Value;
+        if (ConnectionOf(http) is not null)
+        {
+            var app = http.User.FindFirst(Security.AppClaims.App)?.Value ?? "-";
+            return http.Request.Method + " " + route + " app:" + app;
+        }
+
+        var user = http.RequestServices.GetService<Identity.ICurrentUser>()?.UserId;
         return http.Request.Method + " " + route + " " + (user?.ToString() ?? "-");
     }
+
+    /// <summary>
+    /// Chave gravada (INT-06a-2 CA 19, sem migration): a do Conecta e a de pessoa ficam como vieram; a de aplicativo parceiro é prefixada pelo
+    /// <c>client_id</c>, derivada como os 16 primeiros bytes do SHA-256 de "{client_id}:{chave}". Assim a chave de um aplicativo nunca colide com a de outro
+    /// (B nunca recebe 409 nem a resposta de A).
+    /// </summary>
+    public static Guid StoredKey(HttpContext http, Guid sent)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        if (ConnectionOf(http) is null || http.RequestServices.GetService<Security.ConnectedAppContext>()?.Current is not { IsFirstParty: false } grant)
+        {
+            return sent;
+        }
+
+        return PartnerKey(grant.ClientId, sent);
+    }
+
+    public static Guid PartnerKey(string clientId, Guid sent)
+    {
+        ArgumentNullException.ThrowIfNull(clientId);
+        var hash = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(clientId + ":" + sent.ToString("D")));
+        return new Guid(hash.AsSpan(0, 16));
+    }
+
+    /// <summary>Claim da conexão do aplicativo conectado no token (ADR 0053 §4).</summary>
+    public const string ConnectionClaim = "conn";
+
+    private static string? ConnectionOf(HttpContext http) => http.User?.FindFirst(ConnectionClaim)?.Value is { Length: > 0 } c ? c : null;
+
+    /// <summary>A mesma chave com outro corpo: 422 para pessoa (formulário reaberto); 409 para aplicativo (ADR 0053 §13).</summary>
+    internal static Error Reused(bool app) => app
+        ? Error.Conflict("idempotency_key_reused", "Esta chave já foi usada em outro envio deste aplicativo.")
+        : Error.Validation("idempotency_key_reused", "Esta chave já foi usada em outro envio. Abra o formulário de novo.");
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Não foi possível marcar o reenvio do aplicativo na idempotência ({ExceptionType}).")]
+    private static partial void LogReplayMarkFailed(ILogger logger, string exceptionType);
 
     private static Task<int> ForgetAsync(BemAquiDbContext db, Guid key) =>
         db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM shared.idempotency_records WHERE key = {key}", CancellationToken.None);

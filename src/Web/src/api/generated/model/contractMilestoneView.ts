@@ -23,4 +23,8 @@ export interface ContractMilestoneView {
   hasReceivable?: boolean;
   receivable?: null | MilestoneReceivable;
   receivedBeforeOnboarding?: boolean;
+  /** @nullable */
+  triggerStageCode?: string | null;
+  /** @nullable */
+  triggerStageName?: string | null;
 }

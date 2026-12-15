@@ -35,7 +35,8 @@ public sealed record WriteOffInput(DateOnly Date, string? BackdateReason, uint V
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ReasonInput(string Reason, uint Version);
 
-public sealed record ReceivableListQuery(string? Q, string? Situation, Guid? PartyId, DateOnly? DueFrom, DateOnly? DueTo, Guid? ContractId = null, bool WithBillingSlip = false);
+/// <summary>Filtros da lista; <c>Origin</c> = <c>vendas</c> mostra só os recebíveis de venda (VND-01: origem Venda ou Cartão).</summary>
+public sealed record ReceivableListQuery(string? Q, string? Situation, Guid? PartyId, DateOnly? DueFrom, DateOnly? DueTo, Guid? ContractId = null, bool WithBillingSlip = false, string? Origin = null);
 
 /// <summary>Título para a lista e o detalhe; <c>IsOverdue</c> e <c>IsDueToday</c> são calculados (CA 6 e 7).</summary>
 public sealed record ReceivableDetail(
@@ -70,7 +71,15 @@ public sealed record ReceivableDetail(
     TriggerEvent? TriggerEvent = null,
     Guid? ContractId = null,
     Guid? BillingSlipId = null,
-    BillingSlipStatus? BillingSlipStatus = null);
+    BillingSlipStatus? BillingSlipStatus = null,
+    string? SaleChannel = null,
+    decimal? GrossAmount = null,
+    decimal? ExpectedFee = null,
+    Guid? CashSessionId = null,
+    decimal? NetAmount = null,
+    string? ProjectExecutionKind = null,
+    string? TriggerStageCode = null,
+    bool AwaitingPartnerApproval = false);
 
 /// <summary>Totais do filtro inteiro (rodapé da lista).</summary>
 public sealed record ReceivableTotals(decimal Open, decimal Overdue);
@@ -95,7 +104,9 @@ public sealed record SettlementView(
     Guid? CreatedBy,
     DateTimeOffset CreatedAt,
     DateTimeOffset? ReversedAt,
-    string? ReversalReason);
+    string? ReversalReason,
+    SettlementSource Source = SettlementSource.Manual,
+    Guid? WebhookEventId = null);
 
 public sealed record DiscountLine(Guid ReceivableId, string Number, string PartyName, DateOnly Date, decimal Discount, decimal BalanceBefore, decimal Pct, Guid? UserId, DateTimeOffset At, bool AboveLimit);
 
@@ -104,9 +115,17 @@ public sealed record CancellationLine(Guid ReceivableId, string Number, string P
 
 public sealed record DiscountsAndCancellations(DateOnly From, DateOnly To, IReadOnlyList<DiscountLine> Discounts, IReadOnlyList<CancellationLine> Cancellations, decimal TotalDiscount, decimal TotalCancelled);
 
+/// <summary>
+/// Limites do Finance (Configurações → Parâmetros). FIN-10a: campos novos opcionais (ausente = não mudou); <c>OwnerCanApproveOwn</c> é o
+/// booleano legado (só alterna Nunca e Só o Proprietário); <c>SelfApprovalModeSeen</c> é o modo que a tela mostrou (409 se mudou) e
+/// <c>Code</c>, o código do autenticador, pedido só quando o modo muda. FIN-10b: a autoconfirmação da conciliação (modo, modo visto,
+/// valor máximo por par e por dia), com as mesmas regras de troca.
+/// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record FinanceLimitsInput(decimal DiscountApprovalPct, decimal DiscountApprovalAmount, decimal CancelApprovalAmount, int BackdateDays, bool OwnerCanApproveOwn = false, decimal PaymentTolerance = 0, decimal TransferNotifyAmount = 10_000,
-    decimal? AdjustedDefaultThresholdPct = null);
+public sealed record FinanceLimitsInput(decimal DiscountApprovalPct, decimal DiscountApprovalAmount, decimal CancelApprovalAmount, int BackdateDays, bool? OwnerCanApproveOwn = null, decimal PaymentTolerance = 0, decimal TransferNotifyAmount = 10_000,
+    decimal? AdjustedDefaultThresholdPct = null, decimal? OfxBankEntryCap = null, SelfApprovalMode? SelfApprovalMode = null, SelfApprovalMode? SelfApprovalModeSeen = null, string? Code = null,
+    SelfApprovalMode? ReconciliationSelfConfirm = null, SelfApprovalMode? ReconciliationSelfConfirmSeen = null, decimal? ReconciliationSelfConfirmCap = null,
+    decimal? ReconciliationSelfConfirmDailyCap = null);
 
 /// <summary>Cliente para o seletor do título (CA 2): só PJ mostra o documento (CPF não aparece em lista, D9).</summary>
 public sealed record CustomerOption(Guid Id, string Name, string? Document, Guid? DefaultPaymentTermId);

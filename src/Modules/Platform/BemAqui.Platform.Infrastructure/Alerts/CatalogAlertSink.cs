@@ -14,7 +14,7 @@ namespace BemAqui.Platform.Infrastructure.Alerts;
 /// Alertas aos super admins por e-mail, deduplicados no catálogo: no máximo um envio por tipo e tenant a cada
 /// janela (30 min por padrão; FND-12 CA 6). Toda ocorrência vai para o log; falha ao alertar nunca propaga.
 /// </summary>
-public sealed partial class CatalogAlertSink(IServiceScopeFactory scopes, IEmailTransport transport, IOptions<AlertOptions> options, TimeProvider clock, ILogger<CatalogAlertSink> logger) : IAlertSink
+public sealed partial class CatalogAlertSink(IServiceScopeFactory scopes, IPlatformEmailTransport transport, IOptions<AlertOptions> options, TimeProvider clock, ILogger<CatalogAlertSink> logger) : IAlertSink
 {
     public async Task RaiseAsync(Alert alert, CancellationToken cancellationToken = default)
     {

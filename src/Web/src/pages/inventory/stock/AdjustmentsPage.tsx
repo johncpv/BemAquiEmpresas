@@ -2,10 +2,11 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import type { ColumnDef } from '@tanstack/react-table'
 import { useState } from 'react'
-import { getListStockAdjustmentsQueryKey, useListStockAdjustments } from '@/api/generated/bemaqui'
+import { getExportStockAdjustmentsUrl, getListStockAdjustmentsQueryKey, useListStockAdjustments } from '@/api/generated/bemaqui'
 import type { StockAdjustmentDetail, StockAdjustmentMode, StockAdjustmentStatus, StockAdjustmentSummary } from '@/api/generated/model'
 import { DataTable } from '@/components/data-table/DataTable'
 import { useTableFilters, useTableSearch } from '@/components/data-table/table-search'
+import { ExportMenu } from '@/components/ui/export-menu'
 import { Money } from '@/components/ui/money'
 import { NextSteps, type Step } from '@/components/ui/next-steps'
 import { StatusChip } from '@/components/ui/status-chip'
@@ -15,7 +16,6 @@ import { formatDateTime } from '@/lib/format'
 import { Can } from '@/pages/ModuleGate'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
-import { InventoryTabs } from '../InventoryTabs'
 import { AdjustmentDialog } from './AdjustmentDialog'
 import { ADJUSTMENT_DICAS, ADJUSTMENT_MODE, ADJUSTMENT_STATUS, itemsLabel } from './adjustments'
 
@@ -41,10 +41,8 @@ export function AdjustmentsPage() {
   const { filtro, situacao, modo } = useTableFilters(['filtro', 'situacao', 'modo'])
   const show = filtro ?? (canApprove ? 'aguardando-voce' : 'todos')
   const awaiting = show === 'aguardando-voce'
-  const query = useListStockAdjustments({
-    awaitingMe: awaiting || undefined, status: awaiting ? undefined : (situacao || undefined) as StockAdjustmentStatus | undefined, mode: (modo || undefined) as StockAdjustmentMode | undefined,
-    page: search.page, pageSize: search.pageSize,
-  })
+  const filters = { awaitingMe: awaiting || undefined, status: awaiting ? undefined : (situacao || undefined) as StockAdjustmentStatus | undefined, mode: (modo || undefined) as StockAdjustmentMode | undefined }
+  const query = useListStockAdjustments({ ...filters, page: search.page, pageSize: search.pageSize })
   const [open, setOpen] = useState(false)
   const [steps, setSteps] = useState<Step[]>([])
   const sent = async (detail: StockAdjustmentDetail) => {
@@ -70,16 +68,12 @@ export function AdjustmentsPage() {
   ]
   return (
     <>
-      <PageHeading title="Estoque: Ajustes">
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="inline-flex items-center text-muted-foreground">Sobras e faltas sem documento de origem, sempre com a aprovação de outra pessoa.<Dica nome="Aprovação do ajuste" texto={ADJUSTMENT_DICAS.aprovacao} /></p>
-          <Can perm="inventory.adjust">{launch(true)}</Can>
-        </div>
-      </PageHeading>
-      <InventoryTabs />
+      <PageHeading title="Estoque: Ajustes" description={<>Sobras e faltas sem documento de origem, sempre com a aprovação de outra pessoa.<Dica nome="Aprovação do ajuste" texto={ADJUSTMENT_DICAS.aprovacao} /></>}
+        actions={<Can perm="inventory.adjust">{launch(true)}</Can>} />
       {steps.length ? <div className="mb-3"><NextSteps steps={steps} onDismiss={() => setSteps([])} /></div> : null}
       <p className="mb-2 text-sm text-muted-foreground">Mostrando: {SHOW_LABELS[show] ?? SHOW_LABELS.todos}</p>
       <DataTable label="Ajustes de estoque" columns={columns} query={query} searchable={false} getRowId={(a) => a.id}
+        toolbar={<ExportMenu fileBase="ajustes-de-estoque" formats={['xlsx']} empty={query.data?.total === 0} url={(format) => getExportStockAdjustmentsUrl({ ...filters, format })} />}
         filters={[
           { key: 'filtro', label: 'Mostrar', options: [{ value: 'aguardando-voce', label: 'Aguardando você' }, { value: 'todos', label: 'Todos os ajustes' }] },
           { key: 'situacao', label: 'Situação', options: STATUS_OPTIONS },

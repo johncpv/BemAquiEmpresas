@@ -15,6 +15,10 @@ public sealed class EmailLogReader(BemAquiDbContext db)
     public async Task<IReadOnlyList<EmailLogEntry>> ForAsync(string relatedType, Guid relatedId, CancellationToken cancellationToken = default) =>
         await db.EmailLogs.AsNoTracking().Where(l => l.RelatedType == relatedType && l.RelatedId == relatedId).OrderByDescending(l => l.CreatedAt)
             .Select(l => new EmailLogEntry(l.Id, l.To, l.Status, l.Error, l.CreatedAt, l.SentAt)).ToListAsync(cancellationToken);
+
+    /// <summary>E-mails do <paramref name="template"/> enfileirados desde <paramref name="since"/>, em qualquer situação (teto de envios do convite, INT-12a).</summary>
+    public Task<int> CountSinceAsync(string template, DateTimeOffset since, CancellationToken cancellationToken = default) =>
+        db.EmailLogs.AsNoTracking().CountAsync(l => l.Template == template && l.CreatedAt >= since, cancellationToken);
 }
 
 public sealed record EmailLogEntry(Guid Id, string To, EmailStatus Status, string? Error, DateTimeOffset CreatedAt, DateTimeOffset? SentAt);

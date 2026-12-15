@@ -18,7 +18,8 @@ public sealed record ShopfloorQueueStep(
 /// <summary>A fila (CA 1): a etapa em andamento do operador (se houver) em destaque e as etapas prontas, as do centro dele primeiro.</summary>
 public sealed record ShopfloorQueueView(ShopfloorOperator Operator, ShopfloorQueueStep? Current, IReadOnlyList<ShopfloorQueueStep> Steps, DateTimeOffset ServerNow);
 
-public sealed record ShopfloorChecklistItem(Guid Id, string Text, bool Done, DateTimeOffset? MarkedAt, string? MarkedByName);
+public sealed record ShopfloorChecklistItem(
+    Guid Id, string Text, bool Done, DateTimeOffset? MarkedAt, string? MarkedByName, bool FromContract = false, bool DiffersFromContract = false, string? ContractMemorial = null);
 
 /// <summary>Quem está na etapa agora (CA 5 e 14).</summary>
 public sealed record ShopfloorPerson(string Name, bool Paused, PauseReason? PauseReason, DateTimeOffset StartedAt, bool IsMe);

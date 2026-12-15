@@ -15,5 +15,10 @@ public sealed class PartiesModule : IModule
 
     public void AddServices(IServiceCollection services, IConfiguration configuration) => services.AddPartiesInfrastructure();
 
-    public void MapEndpoints(IEndpointRouteBuilder endpoints) => endpoints.MapPartyEndpoints();
+    public void MapEndpoints(IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapPartyEndpoints();
+        endpoints.MapIntegrationCustomers(); // INT-03: /api/v1/integration/customers
+        endpoints.MapPartnerParties(); // INT-07a: /api/v1/integration/parties (contrato partner-finance-v1)
+    }
 }

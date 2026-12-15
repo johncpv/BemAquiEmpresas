@@ -10,4 +10,5 @@ export interface AccountBalance {
   name: string;
   currentBalance: number;
   openingMissing: boolean;
+  investment?: boolean;
 }

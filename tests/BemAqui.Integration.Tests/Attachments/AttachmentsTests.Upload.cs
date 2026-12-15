@@ -29,9 +29,28 @@ public partial class AttachmentsTests
         download.Value.ContentType.Should().Be("application/pdf");
     }
 
+    /// <summary>Revisão de segurança da UX-01 (C1): SVG nunca entra, nem pelo nome nem pelo conteúdo, com a mensagem de usar a tela (que converte).</summary>
     [Theory]
-    [InlineData("logo.svg", "<svg><script>alert(1)</script></svg>")]
+    [InlineData("logo.svg", false)]
+    [InlineData("logo.SVG", true)]
+    [InlineData("logo.xml", true)]
+    [InlineData("logo.png", true)]
+    public async Task Svg_e_recusado_com_a_mensagem_de_converter(string fileName, bool useBomb)
+    {
+        var (provider, _, root) = await CreateAsync(postgres);
+        await using var disposeProvider = provider;
+        var content = useBomb ? Parties.TestImages.UseBombSvg() : Encoding.UTF8.GetBytes("<svg xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"1\" height=\"1\"/></svg>");
+
+        var uploaded = await UploadAsync(provider, fileName, content);
+
+        uploaded.Error!.Code.Should().Be("attachment.svg_not_accepted");
+        uploaded.Error.Message.Should().Be("Envie a imagem em PNG, JPG ou WebP. O sistema converte o SVG automaticamente quando você usa a tela.");
+        FilesIn(root).Should().BeEmpty();
+    }
+
+    [Theory]
     [InlineData("fatura.pdf", "MZ executavel disfarcado")]
+    [InlineData("pagina.html", "<!doctype html><html><script>alert(1)</script></html>")]
     public async Task Tipo_ou_conteudo_fora_da_allowlist_e_recusado(string fileName, string content)
     {
         var (provider, _, root) = await CreateAsync(postgres);

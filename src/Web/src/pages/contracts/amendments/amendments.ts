@@ -1,4 +1,5 @@
-import type { AmendmentMilestoneInput, TriggerEvent } from '@/api/generated/model'
+import type { AmendmentMilestoneInput, MilestoneStageOption, TriggerEvent } from '@/api/generated/model'
+import { formatDate } from '@/lib/format'
 import type { Tone } from '../../finance/receivables/receivables'
 
 export const AMENDMENT_STATUS: Record<string, { label: string; tone: Tone }> = {
@@ -40,11 +41,19 @@ export function milestoneAmounts(value: number, percents: number[]) {
   return floors.map((c) => c / 100)
 }
 
-export interface MilestoneDraft { description: string; percent: string | null; trigger: 'Date' | 'Event'; triggerEvent: string; dueDate: string; days: string }
+export interface MilestoneDraft { description: string; percent: string | null; trigger: 'Date' | 'Event'; triggerEvent: string; dueDate: string; days: string; stageCode?: string }
 
-export const emptyMilestone = (): MilestoneDraft => ({ description: '', percent: null, trigger: 'Event', triggerEvent: 'Signature', dueDate: '', days: '0' })
+export const emptyMilestone = (): MilestoneDraft => ({ description: '', percent: null, trigger: 'Event', triggerEvent: 'Signature', dueDate: '', days: '0', stageCode: '' })
 
 export const milestoneInputs = (rows: MilestoneDraft[]): AmendmentMilestoneInput[] => rows.map((r) => ({
   description: r.description.trim(), percent: Number(r.percent ?? 0), trigger: r.trigger, triggerEvent: r.trigger === 'Event' ? (r.triggerEvent as TriggerEvent) : null,
   dueDate: r.trigger === 'Date' ? r.dueDate || null : null, daysAfterEvent: r.trigger === 'Event' ? Number(r.days || 0) : null,
+  triggerStageCode: r.trigger === 'Event' && r.triggerEvent === 'StageCompleted' ? r.stageCode || null : null,
 }))
+
+/** EXE-05a CA 12: marco numa etapa já concluída nasce valendo para cobrança; a tela avisa antes de salvar. */
+export function stageDoneWarning(row: MilestoneDraft, stages?: MilestoneStageOption[] | null) {
+  if (row.trigger !== 'Event' || row.triggerEvent !== 'StageCompleted' || !row.stageCode) return null
+  const done = (stages ?? []).find((s) => s.code === row.stageCode)?.completedOn
+  return done ? `A etapa ${row.stageCode} já foi concluída em ${formatDate(done)}: esta parcela nasce valendo para cobrança.` : null
+}

@@ -59,9 +59,9 @@ describe('painel (DSH-01a)', () => {
     expect(workingDaysLabel(1)).toBe('falta 1 dia útil')
   })
 
-  it('a 400 px, a ordem é Saldo, Caixa, Decisões, Faturamento, Vencido e Comercial, e depois os cards da DSH-01b', () => {
+  it('a 400 px, a ordem é Saldo, Caixa, Decisões, Faturamento, Vencido e Comercial, e depois os cards da DSH-01b e o MRR (REC-01f)', () => {
     const order = Object.entries(MOBILE_ORDER).sort((a, b) => Number(a[1].slice(6)) - Number(b[1].slice(6))).map(([code]) => code)
-    expect(order).toEqual(['balances', 'cash-forecast', 'decisions', 'revenue', 'overdue', 'commercial', 'margin', 'active-projects', 'production', 'backlog', 'deliveries'])
+    expect(order).toEqual(['balances', 'cash-forecast', 'decisions', 'revenue', 'overdue', 'commercial', 'margin', 'active-projects', 'production', 'backlog', 'deliveries', 'mrr'])
   })
 })
 

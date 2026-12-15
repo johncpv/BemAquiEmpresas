@@ -23,7 +23,7 @@ namespace BemAqui.HR.Application.Documents;
 /// </summary>
 public sealed class PayslipDocumentService(
     IHrDb db,
-    ICompanyIdentity company,
+    PdfFrameFactory frames,
     IFileStorage storage,
     IPdfRenderer renderer,
     AttachmentService attachments,
@@ -59,6 +59,28 @@ public sealed class PayslipDocumentService(
 
         await RecordReadAsync(slip.Payslip.Id, file.Value.AttachmentId, cancellationToken);
         return file.Value.File;
+    }
+
+    /// <summary>
+    /// Bloco "Holerites" da ficha (EXP-04 CA 18): os <paramref name="take"/> holerites mais recentes do funcionário, em folhas de qualquer
+    /// situação, com <c>hr.view_sensitive</c> na rota. Funcionário de fora do tenant responde 404; o líquido é dado pessoal e a leitura vai
+    /// para a auditoria.
+    /// </summary>
+    public async Task<Result<IReadOnlyList<EmployeePayslip>>> EmployeeAsync(Guid employeeId, int? take, CancellationToken cancellationToken = default)
+    {
+        if (!await db.Employees.AsNoTracking().AnyAsync(e => e.Id == employeeId, cancellationToken))
+        {
+            return Error.NotFound("employee_not_found", "Funcionário não encontrado.");
+        }
+
+        var limit = Math.Clamp(take ?? 6, 1, 60);
+        var list = await (from p in db.Payslips.AsNoTracking()
+                          join r in db.PayrollRuns.AsNoTracking() on p.PayrollRunId equals r.Id
+                          where p.EmployeeId == employeeId
+                          orderby r.Period descending, r.Type
+                          select new EmployeePayslip(p.Id, r.Id, r.Period, r.Type, p.Net, r.Status)).Take(limit).ToListAsync(cancellationToken);
+        await audit.RecordReadAsync(nameof(Payslip) + ".Employee", employeeId.ToString(), cancellationToken);
+        return Result<IReadOnlyList<EmployeePayslip>>.Success(list);
     }
 
     /// <summary>
@@ -246,7 +268,7 @@ public sealed class PayslipDocumentService(
     /// O PDF do holerite: no rascunho, gerado agora com a marca d'água; com a folha fechada, o guardado (limpo na varredura) ou, sem ele,
     /// gerado e guardado como arquivo do sistema. Duas gerações ao mesmo tempo: a segunda entrega o PDF sem guardar (versão do holerite).
     /// </summary>
-    private async Task<Result<(PayslipFile File, Guid? AttachmentId)>> FileAsync(PayrollRun run, Slip slip, PayslipPdfCompany info, CancellationToken ct)
+    private async Task<Result<(PayslipFile File, Guid? AttachmentId)>> FileAsync(PayrollRun run, Slip slip, PdfFrame frame, CancellationToken ct)
     {
         var payslip = slip.Payslip;
         var name = PayslipDocumentRules.FileName(run.Period, slip.Registration, payslip.Id);
@@ -264,9 +286,10 @@ public sealed class PayslipDocumentService(
             return TooManyLines();
         }
 
-        var model = new PayslipPdfModel(info, new PayslipPdfEmployee(slip.Name, slip.Registration, PayslipDocumentRules.MaskCpf(slip.Cpf), slip.Position, slip.Cbo, slip.Admission),
-            run.Period, run.Type, lines, payslip.Gross, payslip.Deductions, payslip.Net, payslip.InssBase, payslip.FgtsBase, payslip.IrrfBase, payslip.FgtsAmount, draft);
-        var bytes = await renderer.RenderAsync(new PayslipPdfDocument(model), ct);
+        var model = new PayslipPdfModel(new PayslipPdfEmployee(slip.Name, slip.Registration, PayslipDocumentRules.MaskCpf(slip.Cpf), slip.Position, slip.Cbo, slip.Admission),
+            run.Period, run.Type, lines, payslip.Gross, payslip.Deductions, payslip.Net, payslip.InssBase, payslip.FgtsBase, payslip.IrrfBase, payslip.FgtsAmount,
+            PayslipPdf.Mark(draft, run.IsSimulation), PayslipPdf.Notice(draft, run.IsSimulation));
+        var bytes = await renderer.RenderAsync(new PayslipPdfDocument(frame, model), ct);
         if (draft)
         {
             return (new PayslipFile(new MemoryStream(bytes, writable: false), name, PdfContentType), null);
@@ -315,20 +338,8 @@ public sealed class PayslipDocumentService(
         join pos in db.JobPositions.IgnoreQueryFilters().AsNoTracking() on e.PositionId equals pos.Id
         select new Slip(p, e.Name, e.Registration, e.Cpf, e.AdmissionDate, pos.Name, pos.Cbo);
 
-    private async Task<PayslipPdfCompany> CompanyAsync(CancellationToken ct)
-    {
-        var info = await company.GetAsync(ct);
-        byte[]? logo = null;
-        if (info.LogoStoragePath is { } path)
-        {
-            await using var stream = await storage.OpenReadAsync(path, ct);
-            using var buffer = new MemoryStream();
-            await stream.CopyToAsync(buffer, ct);
-            logo = buffer.ToArray();
-        }
-
-        return new PayslipPdfCompany(info.LegalName, info.Document, logo);
-    }
+    /// <summary>O cabeçalho do modelo único (EXP-05): a empresa e quem emite; também do aviso de férias (FLH-03) e do termo de rescisão (FLH-05).</summary>
+    internal Task<PdfFrame> CompanyAsync(CancellationToken ct) => frames.CreateAsync(ct);
 
     private Task RecordReadAsync(Guid payslipId, Guid? attachmentId, CancellationToken ct) =>
         attachmentId is { } id

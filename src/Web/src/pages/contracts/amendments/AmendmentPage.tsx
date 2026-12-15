@@ -1,6 +1,8 @@
 import { Link, useParams } from '@tanstack/react-router'
-import { useGetAmendment } from '@/api/generated/bemaqui'
+import { getDownloadAmendmentPdfUrl, useGetAmendment } from '@/api/generated/bemaqui'
 import type { AmendmentDetail } from '@/api/generated/model'
+import { FormLayout } from '@/components/layout/form-layout'
+import { DocumentActions } from '@/components/ui/document-actions'
 import { Money } from '@/components/ui/money'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
@@ -12,6 +14,7 @@ import { COST_SECTIONS } from '../../quotes/quotes'
 import { AmendmentActions } from './AmendmentActions'
 import { AmendmentForm } from './AmendmentForm'
 import { AMENDMENT_STATUS } from './amendments'
+import { AmendmentTermsSection } from '@/components/terms/DocumentTermsTabs'
 
 /** Aditivo (COM-07): novo, rascunho editável, enviado para aprovação, aprovado ou reprovado (modo leitura). */
 export function AmendmentPage() {
@@ -25,22 +28,31 @@ export function AmendmentPage() {
   const a = query.data
   return (
     <>
-      <PageHeading title={`Aditivo ${a.number} — ${a.contractNumber}`}>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <StatusChip tone={AMENDMENT_STATUS[a.status]?.tone ?? 'neutral'}>{AMENDMENT_STATUS[a.status]?.label ?? a.status}</StatusChip>
-          {a.selfApproved ? <Tag>Aprovado pelo próprio autor</Tag> : null}
-          <Link to={'/app/contratos/$id' as never} params={{ id } as never} search={{ aba: 'aditivos' } as never} className="rounded-md border border-border px-3 py-2 text-sm font-semibold">Ver contrato</Link>
-          <AmendmentActions amendment={a} />
-        </div>
-      </PageHeading>
+      <PageHeading title={`Aditivo ${a.number} — ${a.contractNumber}`}
+        meta={
+          <>
+            <StatusChip tone={AMENDMENT_STATUS[a.status]?.tone ?? 'neutral'}>{AMENDMENT_STATUS[a.status]?.label ?? a.status}</StatusChip>
+            {a.selfApproved ? <Tag>Aprovado pelo próprio autor</Tag> : null}
+          </>
+        }
+        actions={
+          <>
+            <DocumentActions url={getDownloadAmendmentPdfUrl(id, a.id)} fileName={`${a.contractNumber}-aditivo-${a.number}.pdf`} />
+            <Link to={'/app/contratos/$id' as never} params={{ id } as never} search={{ aba: 'aditivos' } as never} className="rounded-md border border-border px-3 py-2 text-sm font-semibold">Ver contrato</Link>
+            <AmendmentActions amendment={a} />
+          </>
+        } />
       {a.status === 'Draft' && canEdit ? <AmendmentForm key={a.version} contractId={id} amendment={a} /> : <AmendmentReadOnly amendment={a} />}
+      {/* COM-10b: termos do aditivo (editáveis no rascunho; congelados na aprovação). O reajuste anual não leva termos (fica só leitura, vazio). */}
+      <div className="mt-6"><AmendmentTermsSection contractId={id} amendmentId={a.id} onSaved={() => void query.refetch()} /></div>
     </>
   )
 }
 
 function AmendmentReadOnly({ amendment: a }: { amendment: AmendmentDetail }) {
   return (
-    <div className="max-w-4xl space-y-4 text-sm">
+    <FormLayout>
+    <div className="space-y-4 text-sm">
       {a.status === 'Approved' ? <p role="note" className="rounded-md border border-border bg-muted px-3 py-2">Aditivo aprovado em {a.approvedAt ? formatDate(a.approvedAt.slice(0, 10)) : '—'}{a.approvedByName ? ` por ${a.approvedByName}` : ''}. Não muda mais.</p> : null}
       {a.status === 'Rejected' ? <p role="note" className="rounded-md border border-border bg-muted px-3 py-2">Aditivo reprovado: {a.rejectionComment}</p> : null}
       {a.status === 'PendingApproval' && !a.canDecide ? <p role="note" className="rounded-md border border-border bg-muted px-3 py-2">Aguardando a aprovação de outra pessoa.</p> : null}
@@ -65,5 +77,6 @@ function AmendmentReadOnly({ amendment: a }: { amendment: AmendmentDetail }) {
         </ul>
       ) : null}
     </div>
+    </FormLayout>
   )
 }

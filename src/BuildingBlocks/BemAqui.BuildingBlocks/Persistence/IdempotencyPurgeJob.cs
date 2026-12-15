@@ -13,6 +13,7 @@ public sealed record IdempotencyPurgeArgs;
 /// Expurgo diário de <c>shared.idempotency_records</c> com mais de <see cref="Retention"/> (D19): a chave só protege
 /// contra clique duplo e reenvio próximos; guardar a resposta para sempre só acumula dado.
 /// </summary>
+[Privacy.PersonalDataPurge(typeof(IdempotencyRecord), 30, "Registro apagado em 30 dias (D19); do pedido fica só o hash")]
 public sealed partial class IdempotencyPurgeJob(ITenantDirectory directory, ITenantScopeFactory scopes, ILogger<IdempotencyPurgeJob> logger)
     : TenantJob<IdempotencyPurgeArgs>(directory, scopes, logger)
 {
@@ -25,6 +26,10 @@ public sealed partial class IdempotencyPurgeJob(ITenantDirectory directory, ITen
             .Where(r => r.CreatedAt < cutoff)
             .ExecuteDeleteAsync(cancellationToken);
         LogPurged(logger, deleted, tenant.Key);
+        // INT-15 CA 4: as recusas da API dos aplicativos parceiros saem em 30 dias, no mesmo expurgo diário.
+        // Host sem a API de integração (ex.: testes de outra peça) não registra a loja: nada a expurgar.
+        if (services.GetService<Integration.PartnerApiRefusalStore>() is { } refusals)
+            await refusals.PurgeAsync(cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Expurgo de idempotência: {Deleted} registros apagados no tenant {Tenant}.")]

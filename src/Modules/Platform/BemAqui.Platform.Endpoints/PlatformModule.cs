@@ -41,7 +41,9 @@ public sealed class PlatformModule : IModule
                 }
 
                 var logo = brand?.LogoVersion is { } version ? "/api/v1/public/tenant-logo?v=" + version : null;
-                return Results.Ok(new TenantPublicContext(brand?.Name ?? t.TradeName ?? t.LegalName, logo, t.Tenant.Status.ToString()));
+                // DEMO-02 CA 12: a faixa "Ambiente de demonstração" vem daqui (também no login, no PDV e nas telas dedicadas), só do catálogo.
+                return Results.Ok(new TenantPublicContext(brand?.Name ?? t.TradeName ?? t.LegalName, logo, t.Tenant.Status.ToString(), t.IsSandbox,
+                    t.IsDemo && t.DemoRole is { } role ? BemAqui.SharedKernel.DemoTenants.ToCode(role) : null));
             })
             .AllowAnonymous()
             .WithName("GetTenantPublicContext").Produces<TenantPublicContext>()
@@ -49,8 +51,14 @@ public sealed class PlatformModule : IModule
 
         endpoints.MapPlatformAuthEndpoints();
         endpoints.MapTenantModuleEndpoints();
+        endpoints.MapTenantProfileEndpoints();
         endpoints.MapPlatformTenantEndpoints();
+        endpoints.MapConectaRegistrationEndpoints();
+        endpoints.MapPartnerAppEndpoints();
+        endpoints.MapMarketplaceAppEndpoints();
     }
 }
 
-public sealed record TenantPublicContext(string Name, string? LogoUrl, string Status);
+/// <summary>Contexto da tela de login; <paramref name="Sandbox"/> liga a faixa "Ambiente de teste" (INT-12a CA 18), lido só do catálogo.</summary>
+/// <summary>Contexto público do tenant para o login. <c>Demo</c>: papel do tenant de demonstração (<c>showcase</c> ou <c>lab</c>), nulo fora da demonstração (DEMO-02).</summary>
+public sealed record TenantPublicContext(string Name, string? LogoUrl, string Status, bool Sandbox = false, string? Demo = null);

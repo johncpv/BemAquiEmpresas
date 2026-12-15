@@ -27,21 +27,37 @@ public static class ProductionInfrastructure
         services.AddAuditableEntity<WorkCenter>("production");
         services.AddAuditableEntity<Calendar>("production");
         services.AddAuditableEntity<CalendarExceptionDay>("production");
+        // Paradas por manutenção (PAT-03b, ADR 0038 §4): o consumidor grava, a capacidade desconta, a tela do centro lista.
+        services.TryAddScoped<DowntimeService>();
+        services.AddAuditableEntity<Downtime>("production");
 
         // OS de instalação (COM-06).
         services.TryAddScoped<InstallationTemplateService>();
         services.TryAddScoped<InstallationOrderService>();
+        services.TryAddScoped<InstallationTermsHandler>(); // COM-10b
         services.TryAddScoped<IInstallationOrders, InstallationOrdersContract>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITenantSeeder, InstallationTemplateSeeder>());
         services.AddAuditableEntity<ProductionOrder>("production");
+        // LGPD-01a: quem aceitou a instalação e os romaneios (cliente, motorista ou transportadora PF).
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Privacy.IPersonalDataProvider, ProductionPersonalDataProvider>());
         services.AddAuditableEntity<ProductionOrderStep>("production");
         services.AddAuditableEntity<ProductionOrderChecklistItem>("production");
         services.AddAuditableEntity<InstallationTemplateLine>("production");
 
         // OS de fabricação (PRD-01): serviço, contrato IProductionOrders e uso de roteiro e de centro.
+        services.TryAddScoped<ContractChecklistSource>(); // CFG-04c: só leitura do memorial pelo Configurator.Contracts
         services.TryAddScoped<FabricationOrderService>();
+        services.TryAddScoped<MakeShortageService>(); // CFG-05a
+        services.TryAddScoped<MakeShortageNoticeHandler>();
+        // EXP-03: ficha da OS de fabricação em PDF.
+        services.TryAddScoped<ProductionOrderDocumentService>();
+        services.TryAddScoped<InstallationDocumentService>();
+        services.TryAddScoped<NonConformityDocumentService>();
+        services.TryAddScoped<ProductionExportService>();
         // Produto acabado na conclusão (PRD-06a2): entrada, séries, lotes e reservas pelos contratos do Inventory, na transação da OS.
         services.TryAddScoped<FinishedGoods>();
+        // CFG-05b: "Gerar OS dos conjuntos" e o bloco "OS dos conjuntos" (ADR 0061).
+        services.TryAddScoped<ComponentOrderService>();
         services.TryAddScoped<IProductionOrders, ProductionOrdersContract>();
         services.TryAddScoped<FabricationUsage>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.Engineering.Contracts.IRoutingTemplateUsageProvider, FabricationUsage>());
@@ -76,6 +92,8 @@ public static class ProductionInfrastructure
         // Qualidade e não conformidade (PRD-05): fila e decisão separadas da supervisão (ADR 0026 §4), NC com anexos.
         services.TryAddScoped<QualityService>();
         services.TryAddScoped<NonConformityService>();
+        // EXP-05 CA 9: PDF da inspeção de qualidade (production.view).
+        services.TryAddScoped<QualityInspectionDocumentService>();
 
         // Minha pauta (DSH-04): qualidade para decidir, OS atrasadas e NC sob responsabilidade; o "Sem custo-hora" por cargo para o RH.
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, ProductionAgendaSource>());

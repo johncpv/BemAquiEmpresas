@@ -50,9 +50,20 @@ public sealed partial class AmendmentService
             return Error.Forbidden(Error.Codes.Forbidden, "Quem registrou o aditivo não pode aprová-lo.");
         }
 
+        // EXE-05a CA 2: a etapa do marco tem de continuar sendo de Execução do projeto (as etapas podem ter mudado desde o rascunho).
+        var milestones = await db.ContractAmendmentMilestones.AsNoTracking().Where(m => m.AmendmentId == id).OrderBy(m => m.Sequence).ToListAsync(cancellationToken);
+        if (await StagePolicyErrorAsync(contractId, milestones, cancellationToken) is { } violation)
+        {
+            return violation;
+        }
+
         var project = await db.Projects.FirstOrDefaultAsync(p => p.ContractId == contractId, cancellationToken);
         amendment.Status = AmendmentStatus.Approved;
         amendment.ApprovedAt = clock.GetUtcNow();
+        // CAD-07 CA 7: logo do cliente congelado no aditivo aprovado.
+        amendment.PartyLogoId = await partyLogos.CurrentAsync(contract.PartyId, cancellationToken);
+        // COM-10b: termos congelados na aprovação, com os dados deste momento; sem texto, nada muda.
+        await amendmentTerms.FreezeAsync(amendment, cancellationToken);
         amendment.ApprovedBy = currentUser.UserId;
         amendment.SelfApproved = rule.Self;
         if (project is not null)
@@ -73,11 +84,11 @@ public sealed partial class AmendmentService
             project.PromisedDate = project.PromisedDate?.AddDays(amendment.DaysDelta);
         }
 
-        var milestones = await db.ContractAmendmentMilestones.AsNoTracking().Where(m => m.AmendmentId == id).OrderBy(m => m.Sequence).ToListAsync(cancellationToken);
         var reductions = await db.ContractAmendmentReductions.AsNoTracking().Where(r => r.AmendmentId == id).ToListAsync(cancellationToken);
         events.Publish(new ContractAmended(
-            contractId, project?.Id ?? Guid.Empty, amendment.Id, amendment.Number, contract.PartyId, contract.RevenueAccountId, BusinessTime.Today(clock), amendment.ValueDelta,
-            milestones.Select(m => new ContractMilestoneInfo(m.Id, m.Sequence, $"Aditivo {amendment.Number} — {m.Description}", m.Amount, m.Trigger, m.TriggerEvent, m.DueDate, m.DaysAfterEvent, m.Percent)).ToList(),
+            contractId, project?.Id ?? Guid.Empty, amendment.Id, amendment.Number, contract.PartyId, contract.RevenueAccountId ?? Guid.Empty, BusinessTime.Today(clock), amendment.ValueDelta,
+            milestones.Select(m => new ContractMilestoneInfo(m.Id, m.Sequence, $"Aditivo {amendment.Number} — {m.Description}", m.Amount, m.Trigger, m.TriggerEvent, m.DueDate, m.DaysAfterEvent, m.Percent,
+                StageCode: m.TriggerStageCode)).ToList(),
             reductions.Select(r => new AmendmentReduction(r.ReceivableId, r.NewAmount)).ToList()));
         try
         {
@@ -110,6 +121,7 @@ public sealed partial class AmendmentService
         var (amendment, contract) = loaded.Value;
         amendment.Status = AmendmentStatus.Rejected;
         amendment.RejectionComment = comment;
+        await amendmentTerms.FreezeAsync(amendment, cancellationToken); // COM-10b (revisão B2): o reprovado guarda o texto daquele momento
         if (amendment.CreatedBy is { } author)
         {
             notifications.Notify(author, NotificationType, $"Aditivo {amendment.Number} do {contract.Number} reprovado: {comment}", Link(amendment));

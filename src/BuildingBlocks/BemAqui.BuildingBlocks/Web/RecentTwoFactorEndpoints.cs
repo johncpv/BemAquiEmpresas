@@ -44,9 +44,24 @@ public static class RecentTwoFactorEndpoints
         builder.AddEndpointFilter(async (context, next) =>
         {
             var clock = context.HttpContext.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System;
-            return HasRecentProof(context.HttpContext.User, clock.GetUtcNow()) ? await next(context) : Refused(context.HttpContext.User);
+            return IsSatisfied(context.HttpContext, clock.GetUtcNow()) ? await next(context) : Refused(context.HttpContext.User);
         });
         return builder;
+    }
+
+    /// <summary>
+    /// A exigência do "2FA de novo" está cumprida neste request: prova recente no token ou, pela política única (DEMO-02 CA 15, ADR 0063 §4), 2FA desligado no
+    /// tenant. A sessão de PIN continua recusada nos dois casos.
+    /// </summary>
+    public static bool IsSatisfied(HttpContext http, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        if (!Identity.TwoFactorPolicy.StepUpApplies(http.RequestServices.GetService<Tenancy.ITenantContext>()))
+        {
+            return http.User.Identity?.IsAuthenticated == true && !http.User.FindAll(AuthMethods.Claim).Any(c => c.Value == AuthMethods.Pin);
+        }
+
+        return HasRecentProof(http.User, now);
     }
 
     /// <summary>A prova do token vale agora? (instante da claim <c>otp_at</c> dentro da janela).</summary>

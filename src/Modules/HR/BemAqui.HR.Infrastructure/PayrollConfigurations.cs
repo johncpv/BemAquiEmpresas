@@ -14,6 +14,8 @@ internal sealed class PayrollItemConfiguration : IEntityTypeConfiguration<Payrol
         b.Property(e => e.Code).HasMaxLength(PayrollRules.CodeMaxLength);
         b.Property(e => e.Name).HasMaxLength(PayrollRules.NameMaxLength);
         b.Property(e => e.Kind).HasConversion<string>().HasMaxLength(20);
+        b.Property(e => e.TimesheetSource).HasConversion<string>().HasMaxLength(20);
+        b.Property(e => e.Calculation).HasConversion<string>().HasMaxLength(30).HasDefaultValue(PayrollCalculation.None).HasSentinel(PayrollCalculation.None);
         b.Property(e => e.SeedKey).HasMaxLength(50);
         b.HasIndex(e => e.Code).IsUnique().HasFilter("NOT is_deleted").HasDatabaseName(PayrollItemService.CodeIndex);
         b.HasIndex(e => e.SeedKey).IsUnique().HasFilter("seed_key IS NOT NULL").HasDatabaseName("ix_payroll_items_seed_key");
@@ -29,7 +31,13 @@ internal sealed class PayrollRunConfiguration : IEntityTypeConfiguration<Payroll
         b.Property(e => e.Type).HasConversion<string>().HasMaxLength(20);
         b.Property(e => e.Mode).HasConversion<string>().HasMaxLength(20);
         b.Property(e => e.Status).HasConversion<string>().HasMaxLength(20);
-        b.HasIndex(e => new { e.Period, e.Type }).IsUnique().HasDatabaseName(PayrollService.RunIndex);
+        // FLH-02a: a calculada (simulação) convive com a lançada da mesma competência e tipo; a retificação é a complementar da fechada.
+        // FLH-03: a folha de férias calculada é uma por programação (hr.vacation_schedules.payroll_run_id), então fica fora do único.
+        // FLH-05: a folha de rescisão calculada é uma por rescisão (hr.terminations.payroll_run_id), também fora do único.
+        b.HasIndex(e => new { e.Period, e.Type, e.Mode }).IsUnique()
+            .HasFilter("rectifies_run_id IS NULL AND NOT (type IN ('Vacation', 'Termination') AND mode = 'Calculated')").HasDatabaseName(PayrollService.RunIndex);
+        b.Property(e => e.CalculatorVersion).HasMaxLength(20);
+        b.HasOne<PayrollRun>().WithMany().HasForeignKey(e => e.RectifiesRunId).OnDelete(DeleteBehavior.Restrict);
         b.Property(e => e.ClosedNet).HasPrecision(18, 2);
         b.Property(e => e.ClosedCharges).HasPrecision(18, 2);
         b.Property(e => e.ReopenReason).HasMaxLength(200);
@@ -64,6 +72,12 @@ internal sealed class PayslipConfiguration : IEntityTypeConfiguration<Payslip>
         b.Property(e => e.FgtsBase).HasPrecision(18, 2);
         b.Property(e => e.IrrfBase).HasPrecision(18, 2);
         b.Property(e => e.FgtsAmount).HasPrecision(18, 2);
+        b.Property(e => e.EmployerCharges).HasPrecision(18, 2);
+        b.Property(e => e.CalculatorVersion).HasMaxLength(20);
+        b.Property(e => e.InputsSnapshot).HasColumnType("jsonb");
+        b.Property(e => e.CalculationIssues).HasColumnType("jsonb");
+        b.Property(e => e.EmployerChargesMemory).HasColumnType("jsonb");
+        b.Property(e => e.HourBankDecisionNote).HasMaxLength(PayrollCalculationRules.NoteMax);
         b.HasOne<PayrollRun>().WithMany().HasForeignKey(e => e.PayrollRunId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Employee>().WithMany().HasForeignKey(e => e.EmployeeId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => new { e.PayrollRunId, e.EmployeeId }).IsUnique().HasDatabaseName(PayrollService.PayslipIndex);
@@ -85,6 +99,8 @@ internal sealed class PayslipLineConfiguration : IEntityTypeConfiguration<Paysli
         b.HasOne<PayrollItem>().WithMany().HasForeignKey(e => e.PayrollItemId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => e.PayslipId).HasDatabaseName("ix_payslip_lines_payslip");
         b.HasIndex(e => e.PayrollItemId).HasDatabaseName("ix_payslip_lines_item");
+        b.Property(e => e.Memory).HasColumnType("jsonb");
+        b.Property(e => e.Note).HasMaxLength(PayrollCalculationRules.NoteMax);
     }
 }
 
@@ -113,5 +129,59 @@ internal sealed class HrParameterConfiguration : IEntityTypeConfiguration<HrPara
         b.Property(e => e.Value).HasPrecision(18, 4);
         b.Property(e => e.Text).HasMaxLength(200);
         b.HasIndex(e => e.Key).IsUnique().HasDatabaseName("ix_hr_parameters_key");
+    }
+}
+
+/// <summary>
+/// Tabelas legais da folha (FLH-01, ADR 0039 §1): uma vigente por tipo e mês (a conferida ou a "A confirmar" que não é retificação),
+/// uma retificação pendente por versão e uma versão por tipo em cada pacote do seed. Conteúdo em jsonb; quem editou em uuid[].
+/// </summary>
+internal sealed class PayrollTaxTableConfiguration : IEntityTypeConfiguration<PayrollTaxTable>
+{
+    public void Configure(EntityTypeBuilder<PayrollTaxTable> b)
+    {
+        b.ToTable("payroll_tax_tables", HrSchema.Name);
+        b.Property(e => e.Kind).HasConversion<string>().HasMaxLength(30);
+        b.Property(e => e.Status).HasConversion<string>().HasMaxLength(20);
+        b.Property(e => e.Rounding).HasConversion<string>().HasMaxLength(20);
+        b.Property(e => e.Content).HasColumnType("jsonb");
+        b.Property(e => e.Source).HasMaxLength(PayrollTaxRules.SourceMaxLength);
+        b.Property(e => e.RectifyReason).HasMaxLength(PayrollTaxRules.ReasonMaxLength);
+        b.Property(e => e.CheckedNote).HasMaxLength(300);
+        b.Ignore(e => e.IsCurrent);
+        b.HasOne<PayrollTaxTable>().WithMany().HasForeignKey(e => e.RectifiesId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.Kind, e.ValidFrom }).IsUnique()
+            .HasFilter("status = 'Active' OR (status = 'Unconfirmed' AND rectifies_id IS NULL)").HasDatabaseName(PayrollTaxTableService.CurrentIndex);
+        b.HasIndex(e => e.RectifiesId).IsUnique().HasFilter("status = 'Unconfirmed' AND rectifies_id IS NOT NULL").HasDatabaseName(PayrollTaxTableService.PendingRectifyIndex);
+        b.HasIndex(e => new { e.SeedPackage, e.Kind }).IsUnique().HasFilter("seed_package IS NOT NULL").HasDatabaseName(PayrollTaxTableService.SeedIndex);
+    }
+}
+
+/// <summary>Dataset da contadora usado na conferência pelo Proprietário único (FLH-01 CA 6): os casos em jsonb.</summary>
+internal sealed class PayrollTaxTableDatasetConfiguration : IEntityTypeConfiguration<PayrollTaxTableDataset>
+{
+    public void Configure(EntityTypeBuilder<PayrollTaxTableDataset> b)
+    {
+        b.ToTable("payroll_tax_table_datasets", HrSchema.Name);
+        b.Property(e => e.Cases).HasColumnType("jsonb");
+        b.HasOne<PayrollTaxTable>().WithMany().HasForeignKey(e => e.TableId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => e.TableId);
+    }
+}
+
+/// <summary>Histórico do cálculo da folha (FLH-02a CA 19): só cresce; os totais em numeric(18,2).</summary>
+internal sealed class PayrollCalculationLogConfiguration : IEntityTypeConfiguration<PayrollCalculationLog>
+{
+    public void Configure(EntityTypeBuilder<PayrollCalculationLog> b)
+    {
+        b.ToTable("payroll_calculation_logs", HrSchema.Name);
+        b.Property(e => e.Action).HasConversion<string>().HasMaxLength(30);
+        b.Property(e => e.CalculatorVersion).HasMaxLength(20);
+        b.Property(e => e.GrossBefore).HasPrecision(18, 2);
+        b.Property(e => e.NetBefore).HasPrecision(18, 2);
+        b.Property(e => e.GrossAfter).HasPrecision(18, 2);
+        b.Property(e => e.NetAfter).HasPrecision(18, 2);
+        b.HasOne<PayrollRun>().WithMany().HasForeignKey(e => e.PayrollRunId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.PayrollRunId, e.At }).HasDatabaseName("ix_payroll_calculation_logs_run");
     }
 }

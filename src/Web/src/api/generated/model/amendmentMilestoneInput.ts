@@ -16,4 +16,6 @@ export interface AmendmentMilestoneInput {
   dueDate: string | null;
   /** @nullable */
   daysAfterEvent: number | null;
+  /** @nullable */
+  triggerStageCode?: string | null;
 }

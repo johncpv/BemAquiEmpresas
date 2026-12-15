@@ -28,7 +28,7 @@ function Card({ item }: { item: AgendaItem }) {
   return (
     <article
       aria-labelledby={`pauta-${item.category}`}
-      className={cn('flex flex-col rounded-md border border-border bg-card p-4 shadow-xs', tone && 'border-l-4', tone === 'warn' && 'border-l-warn', tone === 'crit' && 'border-l-crit')}
+      className={cn('flex min-w-0 flex-col rounded-md border border-border bg-card p-4 shadow-xs', tone && 'border-l-4', tone === 'warn' && 'border-l-warn', tone === 'crit' && 'border-l-crit')}
     >
       <h4 id={`pauta-${item.category}`} className="font-semibold">{item.title}</h4>
       {item.why ? <p className="mt-1 text-sm text-muted-foreground">{item.why}</p> : null}
@@ -93,7 +93,7 @@ export function MinhaPauta({ onCount }: { onCount: (total: number) => void }) {
 
   return (
     <section aria-labelledby="pauta" className="mb-8">
-      <h2 id="pauta" className="mb-3 text-[15px] font-semibold">Minha pauta</h2>
+      <h2 id="pauta" className="mb-3 text-[17px] font-semibold">Minha pauta</h2>
       {query.isPending ? (
         <div className="grid gap-3 md:grid-cols-3" aria-busy="true" aria-label="Carregando a pauta">
           {[0, 1, 2].map((k) => <Skeleton key={k} className="h-40" />)}

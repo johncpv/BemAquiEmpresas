@@ -2,11 +2,12 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import type { ColumnDef } from '@tanstack/react-table'
 import { useState } from 'react'
-import { completeStockOpening, getGetStockOpeningQueryKey, getListStockBalancesQueryKey, useGetStockOpening, useListItemCategories, useListLocations, useListStockBalances } from '@/api/generated/bemaqui'
+import { completeStockOpening, getExportStockBalancesUrl, getGetStockOpeningQueryKey, getListStockBalancesQueryKey, useGetStockOpening, useListItemCategories, useListLocations, useListStockBalances } from '@/api/generated/bemaqui'
 import type { BalanceRow, ItemType, ManualPostingDetail, ManualPostingKind, StockSituation } from '@/api/generated/model'
 import { DataTable } from '@/components/data-table/DataTable'
 import { useTableFilters, useTableSearch } from '@/components/data-table/table-search'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { ExportMenu } from '@/components/ui/export-menu'
 import { Money } from '@/components/ui/money'
 import { NextSteps, type Step } from '@/components/ui/next-steps'
 import { StatusChip } from '@/components/ui/status-chip'
@@ -16,7 +17,6 @@ import { Can } from '@/pages/ModuleGate'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { TYPE_LABELS } from '../item-labels'
-import { InventoryTabs } from '../InventoryTabs'
 import { AdjustmentDialog } from './AdjustmentDialog'
 import { OpeningBatchDialog } from './OpeningBatchDialog'
 import { RESERVATION_DICAS } from './reservations'
@@ -38,7 +38,8 @@ export function BalancesPage() {
   const client = useQueryClient()
   const navigate = useNavigate()
   const canCreate = useCan('inventory.create')
-  const query = useListStockBalances({ q: search.q, locationId: local || undefined, categoryId: categoria || undefined, type: (tipo || undefined) as ItemType | undefined, situation: (situacao || undefined) as StockSituation | undefined, page: search.page, pageSize: search.pageSize })
+  const filters = { q: search.q, locationId: local || undefined, categoryId: categoria || undefined, type: (tipo || undefined) as ItemType | undefined, situation: (situacao || undefined) as StockSituation | undefined }
+  const query = useListStockBalances({ ...filters, page: search.page, pageSize: search.pageSize })
   const opening = useGetStockOpening()
   const locations = useListLocations({ pageSize: 100 })
   const categories = useListItemCategories()
@@ -77,10 +78,9 @@ export function BalancesPage() {
 
   return (
     <>
-      <PageHeading title="Estoque: Saldos">
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-muted-foreground">O que existe em cada local, o que está reservado e o custo médio de cada item.</p>
-          <div className="flex flex-wrap gap-2">
+      <PageHeading title="Estoque: Saldos" description="O que existe em cada local, o que está reservado e o custo médio de cada item."
+        actions={
+          <>
             <Can perm="inventory.adjust">
               <button type="button" onClick={() => setOpen({ adjust: true })} className={secondaryButton}>Lançar ajuste</button>
             </Can>
@@ -97,10 +97,8 @@ export function BalancesPage() {
                 ) : null}
               </div>
             </Can>
-          </div>
-        </div>
-      </PageHeading>
-      <InventoryTabs />
+          </>
+        } />
       {opening.data?.completed && opening.data.completedAt ? (
         <p role="note" className="mb-3 rounded-md border border-info-soft bg-info-soft px-3 py-2 text-sm text-info-ink">
           Implantação concluída em {formatDateTime(opening.data.completedAt)} por {opening.data.completedByName ?? 'usuário removido'}. Saldo novo entra por entrada ou ajuste de estoque.
@@ -121,6 +119,7 @@ export function BalancesPage() {
       {steps.length ? <div className="mb-3"><NextSteps steps={steps} onDismiss={() => setSteps([])} /></div> : null}
       {!canCreate ? <p className="mb-3 text-sm text-muted-foreground">Modo leitura: lançar entrada, saída e transferência exige permissão de criar no Estoque.</p> : null}
       <DataTable label="Saldos de estoque" columns={columns} query={query} getRowId={(b) => `${b.itemId}:${b.locationId}`} searchPlaceholder="Buscar pelo código ou nome do item"
+        toolbar={<ExportMenu fileBase="saldos-de-estoque" empty={query.data?.total === 0} url={(format) => getExportStockBalancesUrl({ ...filters, format })} />}
         filters={[
           { key: 'local', label: 'Local', options: (locations.data?.items ?? []).map((l) => ({ value: l.id, label: `${l.code} — ${l.name}` })) },
           { key: 'categoria', label: 'Categoria', options: (categories.data ?? []).map((c) => ({ value: c.id, label: c.name })) },

@@ -1,0 +1,6 @@
+{
+  "error_description": "the client is not authorized",
+  "error": "unauthorized_client",
+  "status": 401,
+  "cause": []
+}
