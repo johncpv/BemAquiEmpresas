@@ -46,19 +46,37 @@ Todos os nomes são inventados e levam "(DEMO)". Nenhum cliente, fornecedor ou p
 
 ### Usuários por papel
 
-Login com usuário e senha, como em qualquer tenant. Não há rota anônima nova. Os e-mails usam o domínio reservado `.example`, que não existe na internet.
+Decisão do PO (15/12/2026), válida para a vitrine e o laboratório.
 
-| Ramo | Usuários (grupo) |
-|---|---|
-| Lanchonete | dono (Proprietário), caixa (Operador de caixa), atendente (Operador de caixa), financeiro (Financeiro) |
-| Restaurante | dono, gerente (Gerente de loja), caixa, garçom (Operador de caixa, até existir o app do garçom), financeiro |
-| Supermercado | dono, gerente, caixa 1 e caixa 2, estoquista (Estoquista), comprador (Compras), financeiro |
-| Oficina | dono, atendente (Comercial), mecânico (Execução), financeiro |
-| Loja | dono, vendedor (Operador de caixa + Vendas), expedição (Expedição), canais (Canais de venda), financeiro |
-| Indústria | dono, comercial, engenharia, PCP, operador (app do operador, por PIN), compras, financeiro |
+**Como entram:**
+- A entrada é com usuário e senha, como em qualquer tenant. Não há rota anônima nova.
+- A lista é a mesma em todos os ramos, com os mesmos e-mails em todos os tenants, no domínio `demo.bemaquiapp.com.br`.
+- A **senha é uma só** para todos os usuários de todas as demonstrações. Ela nunca entra no repositório: o provisionamento a lê de um arquivo fora do git (ver [instalação](../operacao/ambientes-de-demonstracao.md#5-senha-comum)).
+- Os usuários nascem ativos, já com a senha, sem convite e sem link.
+- Na volta diária, a senha continua a mesma.
 
-- Na **vitrine**, os usuários são compartilhados e não podem trocar senha, convidar gente nem ativar 2FA (senão um visitante tranca os outros). A senha fica no cofre do time e muda a cada trimestre.
-- No **laboratório**, cada pessoa do time tem o seu usuário, além dos usuários por papel.
+**E-mail:**
+- A demonstração não envia e-mail nenhum (trava da DEMO-02).
+- O domínio ganha um registro MX nulo (`MX 0 .`) na Cloudflare, para que nenhum servidor tente entregar mensagem nele.
+
+**Grupos:** cada usuário entra no grupo do seu papel, com as permissões reais do grupo. Os grupos vêm do seed (as chaves estão entre parênteses). Os marcados com \* são criados pelo roteiro do ramo, pelo caso de uso de grupos.
+
+| E-mail (`@demo.bemaquiapp.com.br`) | Indústria | Oficina | Loja | Supermercado | Restaurante | Lanchonete |
+|---|---|---|---|---|---|---|
+| `dono@` | Proprietário (`owner`) | Proprietário | Proprietário | Proprietário | Proprietário | Proprietário |
+| `financeiro@` | Financeiro (`finance`) | Financeiro | Financeiro | Financeiro | Financeiro | Financeiro |
+| `vendas@` | Comercial (`commercial`) | Comercial | Gerente de loja (`store_manager`) | Gerente de loja | Gerente de loja | Gerente de loja |
+| `compras@` | Compras\* | Compras\* | Compras\* | Compras\* | Compras\* | Compras\* |
+| `estoque@` | Almoxarifado (`warehouse`) | Almoxarifado | Estoquista (`stock_clerk`) | Estoquista | Estoquista | Estoquista |
+| `caixa@` | | | Operador de caixa (`cashier`) | Operador de caixa | Operador de caixa | Operador de caixa |
+| `atendente@` | | | | | Atendimento\* | Atendimento\* |
+| `mecanico@` | | Operadores (`operators`) | | | | |
+| `producao@` | Supervisão de produção (`production_supervision`) | | | | | |
+
+O roteiro de apresentação de cada ramo mostra a mesma operação vista por cada perfil. Exemplo, na loja: o caixa vende no PDV e fecha o caixa; o estoque vê a baixa do item; o financeiro vê a venda entrar no caixa e na conciliação; o dono vê a margem do dia no painel.
+
+- Na **vitrine**, os usuários são compartilhados. Neles não se troca nem se recupera a senha, não se convida gente, não se ativa 2FA nem se mexe em grupo ou PIN. A senha errada também não bloqueia o usuário, só o limite por IP (senão um visitante tranca os outros).
+- No **laboratório**, valem os mesmos usuários e a mesma senha. Convidar mais gente fica para um PR seguinte da DEMO-02.
 - O 2FA fica desligado nos tenants de demonstração, em todas as regras, inclusive por ação (ADR 0063 §4, story DEMO-01).
 
 ## 3. A volta diária ao estado inicial
