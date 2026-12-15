@@ -47,7 +47,7 @@ public partial class PurchaseRequestTests(TenancyFixture tenancy) : IClassFixtur
 
     private WebApplicationFactory<Program>? _factory;
 
-    private WebApplicationFactory<Program> Factory => _factory ??= tenancy.Factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
+    private WebApplicationFactory<Program> Factory => _factory ??= tenancy.Derive(b => b.ConfigureTestServices(s =>
     {
         s.AddScoped<IProjects, FakeProjects>();
         s.AddScoped<IProductionOrders, FakeOrders>();
@@ -57,7 +57,7 @@ public partial class PurchaseRequestTests(TenancyFixture tenancy) : IClassFixtur
 
     private static DateOnly Today => BemAqui.BuildingBlocks.Time.BusinessTime.Today(TimeProvider.System);
 
-    private static string Unique(string prefix) => prefix + "-" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+    private static string Unique(string prefix) => prefix + "-" + Guid.NewGuid().ToString("N")[..10].ToUpperInvariant();
 
     private static async Task<JsonElement> JsonAsync(HttpResponseMessage response) => await response.Content.ReadFromJsonAsync<JsonElement>();
 

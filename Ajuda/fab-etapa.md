@@ -12,6 +12,7 @@ Apontar o seu trabalho numa etapa da OS: iniciar, pausar, retomar, sair e finali
 ## Como usar
 - No topo: a OS, o produto, o projeto e o cliente, o display de andar com a etapa atual, as **horas padrão** e as horas já **apontadas** por todos os operadores, e quem está na etapa agora.
 - Toque em **Iniciar etapa**. O cronômetro começa e a OS entra em produção.
+- Na etapa de qualidade, os itens tirados do contrato vêm agrupados sob **Conforme contrato**, com o número do memorial; o item com a marca **difere do contrato: aditivo pendente** mudou depois da venda: confira com o responsável antes de aprovar.
 - Marque os itens do **checklist** conforme faz. Cada marcação fica gravada com o seu nome e a hora.
 - Os **desenhos e documentos** da OS abrem na tela (PDF, PNG e JPG). DWG e DXF só com **Baixar**.
 

@@ -66,15 +66,24 @@ public sealed partial class QuoteService
         {
             Number = previous.Number, Revision = previous.Revision + 1, ParentQuoteId = previous.Id, PartyId = previous.PartyId, ContactId = previous.ContactId,
             SiteAddressId = previous.SiteAddressId, DeliveryDays = previous.DeliveryDays, Notes = previous.Notes, PricingMode = previous.PricingMode,
+            StageTemplateId = previous.StageTemplateId, StageTemplateRevision = previous.StageTemplateRevision,
+            // COM-10a CA 13: os termos e as cláusulas vão junto (cópia do texto, com o modelo de origem).
+            TermsTemplateId = previous.TermsTemplateId, TermsTemplateRevision = previous.TermsTemplateRevision, TermsText = previous.TermsText,
+            ContractTermsTemplateId = previous.ContractTermsTemplateId, ContractTermsTemplateRevision = previous.ContractTermsTemplateRevision, ContractTermsText = previous.ContractTermsText,
             ValidUntil = BusinessTime.Today(clock).AddDays(await commercialParameters.ValidityDaysAsync(cancellationToken)), CreatedAt = clock.GetUtcNow(), CreatedBy = currentUser.UserId,
         };
         db.Quotes.Add(quote);
-        await CopyLinesAsync(previous, quote, null, keepPrices: true, cancellationToken);
+        // M-1: se o memorial de algum item não puder ser levado para a revisão, ela não é criada (a transação volta).
+        if (await CopyLinesAsync(previous, quote, null, keepPrices: true, inheritMemorial: true, cancellationToken) is { } copyError)
+        {
+            return copyError;
+        }
+
         var milestones = await db.QuoteMilestones.AsNoTracking().Where(m => m.QuoteId == previous.Id).OrderBy(m => m.Sequence).ToListAsync(cancellationToken);
         db.QuoteMilestones.AddRange(milestones.Select(m => new QuoteMilestone
         {
             QuoteId = quote.Id, Sequence = m.Sequence, Description = m.Description, Percent = m.Percent, Amount = m.Amount, Trigger = m.Trigger, TriggerEvent = m.TriggerEvent,
-            DueDate = m.DueDate, DaysAfterEvent = m.DaysAfterEvent,
+            DueDate = m.DueDate, DaysAfterEvent = m.DaysAfterEvent, TriggerStageCode = m.TriggerStageCode,
         }));
         await RecalculateAsync(quote, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);

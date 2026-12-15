@@ -13,10 +13,11 @@ export function CommercialPricingSection({ canEdit }: { canEdit: boolean }) {
   const query = useGetCommercialParameters()
   if (query.isPending) return <Skeleton className="h-24" />
   if (query.isError) return null
-  return <PricingForm key={`${query.data.defaultPct}-${query.data.validityDays}`} defaultPct={query.data.defaultPct ?? null} validity={query.data.validityDays ?? 15} mode={query.data.pricingMode} canEdit={canEdit} />
+  return <PricingForm key={`${query.data.defaultPct}-${query.data.validityDays}`} defaultPct={query.data.defaultPct ?? null} validity={query.data.validityDays ?? 15} mode={query.data.pricingMode} canEdit={canEdit} managed={!!query.data.pricingManaged} />
 }
 
-function PricingForm({ defaultPct, validity, mode, canEdit }: { defaultPct: number | null; validity: number; mode: string; canEdit: boolean }) {
+/** PRC-01 CA 10: com a política de preço configurada (managed), o % padrão é dela e fica só leitura; a validade continua aqui. */
+function PricingForm({ defaultPct, validity, mode, canEdit, managed }: { defaultPct: number | null; validity: number; mode: string; canEdit: boolean; managed: boolean }) {
   const [days, setDays] = useState(String(validity))
   const client = useQueryClient()
   const [pct, setPct] = useState<string | null>(defaultPct === null ? null : String(defaultPct))
@@ -25,7 +26,7 @@ function PricingForm({ defaultPct, validity, mode, canEdit }: { defaultPct: numb
     try {
       const saved = await updateCommercialParameters({ defaultPct: pct === null || pct === '' ? null : Number(pct), validityDays: Number(days || 15) })
       client.setQueryData(getGetCommercialParametersQueryKey(), saved)
-      notifySuccess('% padrão salvo')
+      notifySuccess(managed ? 'Validade salva' : '% padrão salvo')
       setError(undefined)
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Não foi possível salvar o % padrão.')
@@ -37,10 +38,10 @@ function PricingForm({ defaultPct, validity, mode, canEdit }: { defaultPct: numb
     <FormSection title="Orçamentos" description="O % que a empresa costuma aplicar. O orçamento sugere o preço com ele, e cada item pode ter o seu." grid="none">
       <fieldset disabled={!canEdit} className="space-y-3">
         <FormGrid>
-        <Field label={label} size="md" error={error} hint={mode === 'Margin' ? 'Margem sobre o preço, menor que 100%.' : 'Markup sobre o custo.'}>{(p) => <PercentInput {...p} scale={4} value={pct} onChange={setPct} />}</Field>
+        <Field label={label} size="md" error={error} hint={managed ? 'Agora em Precificação → Política de preço.' : mode === 'Margin' ? 'Margem sobre o preço, menor que 100%.' : 'Markup sobre o custo.'}>{(p) => <PercentInput {...p} scale={4} value={pct} onChange={setPct} disabled={managed} />}</Field>
         <Field label="Validade padrão do orçamento (dias)" size="md" hint="Todo orçamento novo vem com hoje mais estes dias.">{(p) => <input {...p} inputMode="numeric" maxLength={3} value={days} onChange={(e) => setDays(e.target.value.replace(/[^0-9]/g, ''))} className={inputClass + ' tabular-nums'} />}</Field>
         </FormGrid>
-        {canEdit ? <button type="button" onClick={() => void save()} className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Salvar % padrão</button> : null}
+        {canEdit ? <button type="button" onClick={() => void save()} className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">{managed ? 'Salvar validade' : 'Salvar % padrão'}</button> : null}
       </fieldset>
     </FormSection>
   )

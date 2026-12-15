@@ -23,7 +23,8 @@ import { useCan } from '@/pages/use-can'
 import { MaterialTab } from './MaterialTab'
 import { OrderDocuments } from '../OrderDocuments'
 import { ChooseProductDialog, CompleteOrderDialog, ReverseCompletionDialog } from './CompletionDialogs'
-import { CancelFabricationDialog, ChangeRoutingDialog } from './FabricationActions'
+import { BringContractChecklistDialog, CancelFabricationDialog, ChangeRoutingDialog } from './FabricationActions'
+import { ComponentOrdersBlock } from './ComponentOrders'
 import { FabricationHistory } from './FabricationHistory'
 import { FabricationSteps } from './FabricationSteps'
 import { FabricationCostsTab } from './labor-costs'
@@ -32,6 +33,7 @@ import { OrderQualityTab } from '../quality/OrderQualityTab'
 import { QUALITY_DICAS } from '../quality/quality'
 import { canChangeSteps, delayLabel, FABRICATION_DICAS, FABRICATION_STATUS, FINISHED_GOODS, hours, needsProduct, printReady, quantity } from './fabrication'
 import { SerialsTab } from './SerialsTab'
+import { MemorialRoutingBanner } from './MemorialRoutingBanner'
 import { orderEndText, PLANNING_DICAS } from '../planning/planning'
 import { useOrderForecasts } from '../planning/use-forecasts'
 
@@ -57,7 +59,7 @@ async function printPdf(url: string) {
  */
 export function FabricationOrderPage() {
   const { id } = useParams({ strict: false }) as { id: string }
-  const { gerada } = useSearch({ strict: false }) as { gerada?: unknown }
+  const { gerada, conjunto } = useSearch({ strict: false }) as { gerada?: unknown; conjunto?: unknown }
   const navigate = useNavigate()
   const client = useQueryClient()
   const canEdit = useCan('production.edit')
@@ -128,9 +130,11 @@ export function FabricationOrderPage() {
             <CompleteOrderDialog order={o} open={completeOpen} onOpenChange={setCompleteOpen} onDone={async (preview) => { setCompleted(preview ?? null); await refresh() }} />
             <ReverseCompletionDialog order={o} onDone={async () => { setCompleted(null); await refresh() }} />
             {editable && canEdit ? <ChangeRoutingDialog order={o} onDone={refresh} /> : null}
+            {editable && canEdit && o.contract?.canBring ? <BringContractChecklistDialog order={o} onDone={refresh} /> : null}
             <CancelFabricationDialog order={o} onDone={refresh} />
           </span>
         )} />
+      {o.contract?.notice ? <p role="note" className="mb-4 rounded-md border border-warn-soft bg-warn-soft p-3 text-sm text-warn-ink">{o.contract.notice}</p> : null}
       {justCreated ? (
         <div className="mb-4"><NextSteps onDismiss={() => setJustCreated(false)} steps={[
           ...(editable && canEdit ? [{ label: 'Ajustar as etapas', onSelect: () => { setJustCreated(false); void navigate({ to: '.', search: { aba: 'etapas' } } as never) } }] : []),
@@ -189,6 +193,9 @@ export function FabricationOrderPage() {
         </div>
       ) : null}
       {o.started && o.status !== 'Cancelled' ? <p role="note" className="mb-4 rounded-md border border-border bg-muted px-3 py-2 text-sm">A OS já começou. As etapas seguem o roteiro gravado.</p> : null}
+      {/* CFG-05b B-5 e B-7: as OS dos conjuntos desta OS (ou, na OS do conjunto, a OS de origem); ?conjunto=<item> abre "Gerar OS dos conjuntos" com o item. */}
+      <ComponentOrdersBlock orderId={id} orderNumber={o.number} closed={o.status === 'Completed' || o.status === 'Cancelled'}
+        initialItemId={typeof conjunto === 'string' ? conjunto : undefined} />
       <FactsBar facts={[
         { label: 'Prometido', dica: FABRICATION_DICAS.prometido, value: <span className="tabular-nums">{o.promisedDate ? formatDate(o.promisedDate) : '—'}{delayLabel(o.delayDays) ? <span className="block text-xs font-semibold text-crit-ink">{delayLabel(o.delayDays)}</span> : null}</span> },
         // PLN-01a CA 16: "Fim previsto" lido do plano (nunca das colunas da OS); sem data, o motivo.
@@ -200,7 +207,7 @@ export function FabricationOrderPage() {
         { label: 'Roteiro', value: o.routingTemplateName ?? (noRouting ? 'Sem roteiro' : 'Roteiro excluído') },
       ]} />
       <UrlTabs label="Seções da OS" fallback="etapas" tabs={[
-        { id: 'etapas', label: 'Etapas', content: <FabricationSteps key={o.version} order={o} onSaved={refresh} forecast={forecast} /> },
+        { id: 'etapas', label: 'Etapas', content: <div className="space-y-3"><MemorialRoutingBanner key={o.version} orderId={o.id} version={o.version} onApplied={refresh} /><FabricationSteps key={o.version} order={o} onSaved={refresh} forecast={forecast} /></div> }, // CFG-06: faixa do memorial
         // ENG-02 (padrão 10): a aba BOM vem depois de Etapas, só com engineering.view.
         ...(canSeeBom ? [{ id: 'bom', label: 'BOM', content: <BomTab orderId={id} /> }] : []),
         // EST-02 CA 14: necessidade, reservado, baixado e falta por linha da BOM.

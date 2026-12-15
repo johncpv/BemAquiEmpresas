@@ -36,14 +36,26 @@ public sealed class ProjectSummaryPdfDocument : PdfDocumentFrame
             ("Entrega prometida", m.PromisedDate is { } p ? PdfTheme.Date(p) : null),
             ("Entrega prevista", m.ForecastDate is { } f ? PdfTheme.Date(f) : null),
             ("Atraso", m.DelayDays is { } d ? $"{d} {(d == 1 ? "dia" : "dias")}" : "Sem atraso")));
+        if (m.AcceptedOn is { } accepted)
+        {
+            // EXE-01b CA 14: no PDF do resumo sai só a data do aceite, nunca quem aceitou.
+            col.Item().Text($"Aceito em {PdfTheme.Date(accepted)}.");
+        }
+
         if (m.StageIndex >= 0)
         {
             col.Item().Row(r =>
             {
                 r.AutoItem().AlignMiddle().PaddingRight(6).Text("Etapa").FontSize(PdfTheme.SmallFontSize).FontColor(PdfTheme.Muted);
-                r.AutoItem().Element(e => PdfStageIndicator.Compose(e, ProjectSummaryPdf.Letters, m.StageIndex));
+                r.AutoItem().Element(e => PdfStageIndicator.Compose(e, m.Letters, m.StageIndex));
                 r.AutoItem().AlignMiddle().PaddingLeft(6).Text(m.StatusLabel);
             });
+        }
+
+        if (m.CurrentStage is { } current)
+        {
+            // EXE-03a CA 9: a etapa do modelo, separada da etapa do projeto; sem o responsável.
+            col.Item().Text(ProjectSummaryPdf.CurrentStageText(current));
         }
 
         col.Item().Element(c => Section(c, "Itens"));
@@ -216,7 +228,7 @@ public sealed class ProjectSummaryPdfDocument : PdfDocumentFrame
         });
         col.Item().PaddingTop(4).Text(string.Join(" · ", new[]
         {
-            "Margem orçada " + Pct(costs.BudgetedMarginPct), "realizada " + Pct(costs.RealizedMarginPct), "projetada " + Pct(costs.ProjectedMarginPct),
+            costs.NoCostBudget ? "Sem orçamento de custo (margem orçada não calculada)" : "Margem orçada " + Pct(costs.BudgetedMarginPct), "realizada " + Pct(costs.RealizedMarginPct), "projetada " + Pct(costs.ProjectedMarginPct),
         }));
     });
 

@@ -1,11 +1,12 @@
 import { useListItemCategories, useListUnits, useListWarrantyDefaults } from '@/api/generated/bemaqui'
-import type { CategoryDetail, ItemType } from '@/api/generated/model'
+import type { CategoryDetail, ItemType, SupplyMode } from '@/api/generated/model'
 import { Field, FormGridItem, FormSection } from '@/components/form/form'
 import { inputClass } from '@/components/form/form-utils'
 import { CestInput, NcmInput, QuantityInput } from '@/components/form/inputs'
 import { Dica } from '@/help/Dica'
+import { QuickCreate } from '@/pages/quick-create/QuickCreate'
 import { type ItemDraft, withType } from './item-draft'
-import { DICAS, ORIGINS, requiresNcm, TYPE_OPTIONS } from './item-labels'
+import { DICAS, ORIGINS, requiresNcm, SUPPLY_LABELS, useTypeOptions } from './item-labels'
 
 /** Categorias em ordem de árvore, com o caminho ("Chapas › Aço carbono"), para o seletor. */
 function categoryOptions(all: CategoryDetail[], currentId: string) {
@@ -29,6 +30,7 @@ export function ItemFields({ draft, onChange, errors, readOnly, active }: Props)
   const units = useListUnits({ includeInactive: true })
   const categories = useListItemCategories()
   const warranties = useListWarrantyDefaults()
+  const typeOptions = useTypeOptions(draft.type)
   const set = (patch: Partial<ItemDraft>) => onChange({ ...draft, ...patch })
   const service = draft.type === 'Service'
   const ncmRequired = active && !!draft.type && requiresNcm(draft.type)
@@ -41,7 +43,7 @@ export function ItemFields({ draft, onChange, errors, readOnly, active }: Props)
           {(p) => (
             <select {...p} value={draft.type} onChange={(e) => onChange(withType(draft, e.target.value as ItemType, warranties.data ?? []))} className={inputClass}>
               <option value="">Escolha</option>
-              {TYPE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              {typeOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           )}
         </Field>
@@ -51,7 +53,8 @@ export function ItemFields({ draft, onChange, errors, readOnly, active }: Props)
         <Field label="Nome" required size="xl" error={errors.name}>
           {(p) => <input {...p} value={draft.name} maxLength={150} onChange={(e) => set({ name: e.target.value })} className={inputClass} />}
         </Field>
-        <Field label="Unidade de estoque" required size="md" error={errors.unitId}>
+        <Field label="Unidade de estoque" required size="md" error={errors.unitId}
+          action={readOnly ? undefined : <QuickCreate kind="unit" onCreated={(o) => set({ unitId: o.id })} />}>
           {(p) => (
             <select {...p} value={draft.unitId} onChange={(e) => set({ unitId: e.target.value })} className={inputClass}>
               <option value="">Escolha</option>
@@ -59,7 +62,8 @@ export function ItemFields({ draft, onChange, errors, readOnly, active }: Props)
             </select>
           )}
         </Field>
-        <Field label="Categoria" size="lg" error={errors.categoryId}>
+        <Field label="Categoria" size="lg" error={errors.categoryId}
+          action={readOnly ? undefined : <QuickCreate kind="category" onCreated={(o) => set({ categoryId: o.id })} />}>
           {(p) => (
             <select {...p} value={draft.categoryId} onChange={(e) => set({ categoryId: e.target.value })} className={inputClass}>
               <option value="">Sem categoria</option>
@@ -102,6 +106,16 @@ export function ItemFields({ draft, onChange, errors, readOnly, active }: Props)
               <Dica nome="Controla número de série" texto={DICAS.serie} />
             </FormGridItem>
           </>
+        )}
+        {service ? null : (
+          <Field label="Como é suprido" size="md" dica={DICAS.comoESuprido}
+            hint={draft.touched.supply || !draft.type ? undefined : 'Sugerido pelo tipo. Confirme ao salvar.'}>
+            {(p) => (
+              <select {...p} value={draft.supplyMode} onChange={(e) => set({ supplyMode: e.target.value as SupplyMode, touched: { ...draft.touched, supply: true } })} className={inputClass}>
+                {(Object.keys(SUPPLY_LABELS) as SupplyMode[]).map((m) => <option key={m} value={m}>{SUPPLY_LABELS[m]}</option>)}
+              </select>
+            )}
+          </Field>
         )}
         <Field label="Garantia (meses)" size="sm" error={errors.warranty} dica={DICAS.garantia}>
           {(p) => <input {...p} inputMode="numeric" maxLength={3} value={draft.warranty} placeholder="Sem garantia" onChange={(e) => set({ warranty: e.target.value.replace(/\D/g, ''), touched: { ...draft.touched, warranty: true } })} className={inputClass + ' tabular-nums'} />}

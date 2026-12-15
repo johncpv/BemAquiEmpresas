@@ -61,11 +61,11 @@ public sealed partial class PurchaseOrderDispatchService
         }
 
         var to = input.To.Trim();
-        var known = (await parties.ContactsAsync(order.PartyId, ct)).Where(c => !string.IsNullOrWhiteSpace(c.Email)).Select(c => c.Email!.Trim().ToLowerInvariant()).ToHashSet();
+        var known = (await parties.ContactsUnmaskedAsync(order.PartyId, ct)).Where(c => !string.IsNullOrWhiteSpace(c.Email)).Select(c => c.Email!.Trim().ToLowerInvariant()).ToHashSet();
         var strangers = new[] { to }.Concat(cc).Any(a => !known.Contains(a.ToLowerInvariant()));
         if (strangers && !input.ConfirmRecipient)
         {
-            var party = await parties.FindAsync(order.PartyId, ct);
+            var party = await parties.FindUnmaskedAsync(order.PartyId, ct);
             return PurchaseOrderService.Invalid("confirmRecipient", $"Este e-mail não está nos contatos de {party?.TradeName ?? party?.LegalName ?? "o fornecedor"}. Confirme o destinatário.");
         }
 
@@ -93,14 +93,15 @@ public sealed partial class PurchaseOrderDispatchService
         var found = (await items.FindAsync(itemIds, ct)).ToDictionary(i => i.Id, i => new PurchaseOrderPdfItem(i.Code, i.Name, i.UnitCode));
         var codes = (await supplierCodes.ForItemsAsync(order.PartyId, itemIds, ct))
             .ToDictionary(c => c.Key, c => new PurchaseOrderPdfSupplierCode(c.Value.SupplierCode, c.Value.SupplierUnit, c.Value.ConversionFactor));
-        var frame = await frames.CreateAsync(ct);
+        // CAD-07 CA 8: logo do fornecedor; aprovado, o congelado na primeira aprovação.
+        var frame = await frames.CreateAsync(ct) with { PartyLogo = await partyLogos.ForDocumentAsync(order.PartyId, order.ApprovedAt is not null, order.PartyLogoId, ct) };
         var c = frame.Company;
-        var party = await parties.FindAsync(order.PartyId, ct);
+        var party = await parties.FindUnmaskedAsync(order.PartyId, ct);
         var term = await terms.FindAsync(order.PaymentTermId, ct);
         var model = PurchaseOrderPdfBuilder.Build(
             order, lines, found, codes, new PurchaseOrderPdfCompany(c.Name, c.LegalName, c.Document, c.Address, c.Contact, null),
             new PurchaseOrderPdfSupplier(party?.TradeName ?? party?.LegalName ?? "Fornecedor removido", party?.LegalName ?? "Fornecedor removido", party?.Document), term?.Name,
-            BusinessTime.Today(clock));
+            BusinessTime.Today(clock)) with { Terms = await orderTerms.BlocksAsync(order, ct) };
         return (frame, model);
     }
 

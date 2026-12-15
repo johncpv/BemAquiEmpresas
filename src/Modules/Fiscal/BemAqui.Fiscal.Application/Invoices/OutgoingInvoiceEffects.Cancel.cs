@@ -62,19 +62,38 @@ public sealed partial class OutgoingInvoiceEffects
         if (invoice.MarkCancellationPublished(cancelledOn, now))
         {
             var applies = false;
-            if (invoice.Environment == FiscalEnvironment.Production && invoice.Type == InvoiceType.NFe && invoice.IssuedOn is { } issued)
+            if (invoice.Environment == FiscalEnvironment.Production && invoice.Type == InvoiceType.NFe && !invoice.IsSale && invoice.IssuedOn is { } issued)
             {
                 // A mesma regra da autorização (ADR 0025 adendo): só a nota que entrou no custo ganha o reverso.
                 var cutover = await db.FiscalSettings.AsNoTracking().Select(s => s.ProjectTaxCutoverOn).FirstOrDefaultAsync(ct);
                 applies = cutover is { } cut && issued >= cut;
             }
 
-            events.Publish(new InvoiceCancelled(invoice.Id, invoice.Type, invoice.ProjectId, invoice.ShipmentId, cancelledOn, invoice.CostTaxAmount, invoice.TotalAmount, applies));
+            events.Publish(new InvoiceCancelled(invoice.Id, invoice.Type, invoice.ProjectId, invoice.ShipmentId, cancelledOn, invoice.CostTaxAmount, invoice.TotalAmount, applies,
+                invoice.SaleId));
             await NotifyCancelledAsync(invoice, cancel, ct);
             await CloseRequestsAsync(invoice, now, ct);
         }
 
         await SendEventEmailAsync(invoice, cancel, ct);
+    }
+
+    /// <summary>
+    /// VND-02b-2 M3: o registro da nota informada por fora foi desfeito (sem SEFAZ, sem Emissor, sem DANFE com a marca): o <see cref="InvoiceCancelled"/> vai
+    /// uma vez só ao outbox, com a venda, para o pedido voltar a separado. A nota da venda nunca entra no custo do projeto (sem reverso).
+    /// </summary>
+    public Task PublishOutsideUndoneAsync(OutgoingInvoice invoice, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(invoice);
+        var now = clock.GetUtcNow();
+        var cancelledOn = DateOnly.FromDateTime(BusinessTime.ToBusiness(invoice.CancelledAt ?? now).DateTime);
+        if (invoice.MarkCancellationPublished(cancelledOn, now))
+        {
+            events.Publish(new InvoiceCancelled(invoice.Id, invoice.Type, invoice.ProjectId, invoice.ShipmentId, cancelledOn, invoice.CostTaxAmount, invoice.TotalAmount, false,
+                invoice.SaleId));
+        }
+
+        return Task.CompletedTask;
     }
 
     /// <summary>O evento homologado no Emissor (protocolo e id), para o registro feito pelo webhook ou pela conferência.</summary>

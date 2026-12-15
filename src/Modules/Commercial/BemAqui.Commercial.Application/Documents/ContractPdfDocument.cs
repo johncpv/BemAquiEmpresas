@@ -65,11 +65,25 @@ public sealed class ContractPdfDocument : PdfDocumentFrame
                 BodyCell(table.Cell()).AlignRight().Text(PdfTheme.Quantity(i.Quantity));
                 BodyCell(table.Cell()).AlignRight().Text(PdfTheme.Money(i.UnitPrice));
                 BodyCell(table.Cell()).AlignRight().Text(PdfTheme.Money(i.Total));
+                if (i.Specification is { } specification)
+                {
+                    table.Cell().ColumnSpan(5).Element(c => SpecificationPdfBlock.Compose(c, specification));
+                }
             }
         });
 
-        col.Item().Element(c => Section(c, "Marcos de pagamento"));
-        col.Item().Element(c => ContractPdfTables.Milestones(c, m.Milestones, withParcel: true));
+        // REC-01a CA 11: contrato só de assinatura não tem marcos; com plano, o bloco "Assinatura" vem depois dos marcos. Sem plano, nada muda.
+        if (m.Subscriptions is not { Count: > 0 } || m.Milestones.Count > 0)
+        {
+            col.Item().Element(c => Section(c, "Marcos de pagamento"));
+            col.Item().Element(c => ContractPdfTables.Milestones(c, m.Milestones, withParcel: true));
+        }
+
+        if (m.Subscriptions is { Count: > 0 } plans)
+        {
+            col.Item().Element(c => Section(c, "Assinatura"));
+            col.Item().Element(c => SubscriptionPdf.Compose(c, plans));
+        }
 
         if (m.Amendments.Count > 0)
         {
@@ -101,6 +115,12 @@ public sealed class ContractPdfDocument : PdfDocumentFrame
                     BodyCell(table.Cell()).AlignRight().Text(ContractPdfTables.Days(a.DaysDelta));
                 }
             });
+        }
+
+        // COM-10a CA 16: cláusulas congeladas antes das assinaturas; sem cláusulas, nada muda.
+        if (m.Terms is { Count: > 0 } terms)
+        {
+            col.Item().PaddingTop(6).Element(c => BemAqui.BuildingBlocks.Terms.TermsPdf.Compose(c, "Cláusulas", terms));
         }
 
         col.Item().PaddingTop(28).Row(row =>

@@ -41,4 +41,31 @@ public enum DocumentOrigin
 
     /// <summary>Nota de entrada (FIS-04b CA 9): os títulos da parte "Sem item de estoque" da NF-e recebida, uma parcela por duplicata.</summary>
     IncomingInvoice,
+
+    /// <summary>Venda de canal sem caixa (VND-01): recebível por dia, canal, forma, provedor e vencimento (Pix, dinheiro, vale, fiado).</summary>
+    Sale,
+
+    /// <summary>Venda com cartão (VND-01): título contra a adquirente, com bruto, taxa prevista e líquido.</summary>
+    CardSettlement,
+
+    /// <summary>
+    /// Pedido de venda cobrado por boleto com Pix (VND-02a): um título por pedido, contra o cliente. Fora da régua de cobrança e da receita por título
+    /// (a receita entra pela venda que o pedido pago vira, ISalesRevenue).
+    /// </summary>
+    SalesOrder,
+
+    /// <summary>Mensalidade da assinatura (REC-01b): um título por competência; <c>origin_id</c> = <c>subscription_invoices.id</c> (único).</summary>
+    Subscription,
+
+    /// <summary>
+    /// Título a receber enviado por um aplicativo parceiro (INT-08a): <c>origin_id</c> = <c>finance.partner_receivables.id</c> (único). Valor e vencimento mudam só pelo
+    /// aplicativo; a receita entra no DRE pela composição do título (só a <c>receita_propria</c>, na conta do mapa).
+    /// </summary>
+    PartnerApp,
+
+    /// <summary>
+    /// Pedido do canal de venda (MKT-00l): um título por pedido, contra o terceiro do canal, com bruto, tarifas esperadas e líquido; <c>origin_id</c> = o pedido de
+    /// venda (único). Muda só pelo pedido; a receita entra pela venda (A-9), nunca pelo título.
+    /// </summary>
+    MarketplaceOrder,
 }

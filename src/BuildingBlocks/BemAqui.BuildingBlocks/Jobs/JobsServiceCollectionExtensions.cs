@@ -36,14 +36,24 @@ public static class JobsServiceCollectionExtensions
         var options = configuration.GetSection(JobsOptions.Section).Get<JobsOptions>() ?? new JobsOptions();
 
         services.TryAddSingleton<Observability.IAlertSink, Observability.LogOnlyAlertSink>();
+        // O JobStorage é do host: sem este registro o DI do Hangfire resolve o JobStorage.Current, que é estático e fica com o último host que
+        // configurou o Hangfire no processo. Com vários hosts no mesmo processo (testes de integração), um host antigo passava a falar com o
+        // banco de outro (já removido) e o cliente de jobs e o painel falhavam com "Connection refused".
+        services.AddSingleton<JobStorage>(_ =>
+        {
+            var storageOptions = new PostgreSqlStorageOptions
+            {
+                SchemaName = Schema, PrepareSchemaIfNecessary = true, QueuePollInterval = TimeSpan.FromSeconds(Math.Clamp(options.QueuePollSeconds, 1, 15)),
+            };
+#pragma warning disable CS0618 // o construtor com IConnectionFactory não é público nesta versão; o com string é o único que não toca o JobStorage.Current
+            return new PostgreSqlStorage(catalog, storageOptions);
+#pragma warning restore CS0618
+        });
         services.AddHangfire((sp, c) => c
             .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
             .UseSimpleAssemblyNameTypeSerializer()
             .UseRecommendedSerializerSettings()
-            .UsePostgreSqlStorage(o => o.UseNpgsqlConnection(catalog), new PostgreSqlStorageOptions
-            {
-                SchemaName = Schema, PrepareSchemaIfNecessary = true, QueuePollInterval = TimeSpan.FromSeconds(Math.Clamp(options.QueuePollSeconds, 1, 15)),
-            })
+            .UseStorage(sp.GetRequiredService<JobStorage>())
             .UseFilter(new JobLogContextFilter())
             .UseFilter(new JobFailureAlertFilter(sp.GetRequiredService<Observability.IAlertSink>(), sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Observability.AlertOptions>>().Value)));
 

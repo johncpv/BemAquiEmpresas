@@ -70,6 +70,8 @@ export interface TableFilter {
   key: string
   label: string
   options: { value: string; label: string }[]
+  /** Rótulo da opção sem filtro (padrão "Todos"; ex.: "Todas" para empresas). */
+  allLabel?: string
 }
 
 
@@ -235,7 +237,7 @@ export function DataTable<T>({ columns, query, empty, filteredEmpty, label, sear
             <label key={f.key} className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
               {f.label}
               <select value={values[f.key] ?? ''} onChange={(e) => setFilter(f.key, e.target.value)} className="rounded-md border border-input bg-card px-2 py-1 text-sm text-foreground">
-                <option value="">Todos</option>
+                <option value="">{f.allLabel ?? 'Todos'}</option>
                 {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             </label>

@@ -5,12 +5,14 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { ItemType } from './itemType';
+import type { SupplyMode } from './supplyMode';
 
 export type ListItemsParams = {
 q?: string;
 type?: ItemType;
 categoryId?: string;
 includeInactive?: boolean;
+supplyMode?: SupplyMode;
 page?: number;
 pageSize?: number;
 sort?: string;

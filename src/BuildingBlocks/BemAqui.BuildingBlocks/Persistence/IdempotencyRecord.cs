@@ -22,4 +22,10 @@ public sealed class IdempotencyRecord
     public string? Response { get; set; }
 
     public DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary>
+    /// Último reenvio de aplicativo com a mesma chave e o mesmo corpo, que devolveu a resposta guardada (INT-17, item 3 do checklist de homologação). Nulo sem
+    /// reenvio; só gravado para aplicativo conectado.
+    /// </summary>
+    public DateTimeOffset? ReplayedAt { get; set; }
 }

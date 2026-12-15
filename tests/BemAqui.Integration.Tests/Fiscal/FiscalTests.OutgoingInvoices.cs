@@ -37,6 +37,12 @@ public partial class FiscalTests
     private const string RecipientCanary = "CLIENTE CANARIO NOTA LTDA";
     private const string RecipientMailCanary = "canario.nota@cliente.com.br";
 
+    /// <summary>
+    /// NCM único por venda: o rascunho herda a alíquota do IPI da última nota com o mesmo NCM e o tenant é da classe. Com o NCM sorteado, uma
+    /// colisão com a nota de outro teste preenchia o IPI e o rascunho nascia sem o <c>calculationError</c> esperado.
+    /// </summary>
+    private static int _ncmSequence = 2000;
+
     private sealed record Sale(Guid Shipment, Guid Project, Guid Party, Guid Item, Guid ShipmentLine);
 
     /// <summary>Configuração, regras do seed ativas, certificado válido e integração testada, no tenant A.</summary>
@@ -77,8 +83,8 @@ public partial class FiscalTests
             City = state == "SP" ? "São Paulo" : "Belo Horizonte", IbgeCode = state == "SP" ? "3550308" : "3106200", State = state, IsDefault = true });
         db.Parties.Add(party);
         var unit = await db.Units.Where(u => u.Code == "UN").Select(u => u.Id).SingleAsync();
-        var item = new BemAqui.Inventory.Domain.Item { Type = BemAqui.Inventory.Contracts.ItemType.Finished, Code = "ELEV-" + Guid.NewGuid().ToString("N")[..6], Name = "Elevador de carga 2 paradas",
-            UnitId = unit, Ncm = "8428" + Random.Shared.Next(1000, 9999).ToString(System.Globalization.CultureInfo.InvariantCulture), IsActive = true, CreatedAt = now };
+        var item = new BemAqui.Inventory.Domain.Item { Type = BemAqui.Inventory.Contracts.ItemType.Finished, Code = "ELEV-" + Guid.NewGuid().ToString("N")[..10], Name = "Elevador de carga 2 paradas",
+            UnitId = unit, Ncm = "8428" + Interlocked.Increment(ref _ncmSequence).ToString(System.Globalization.CultureInfo.InvariantCulture), IsActive = true, CreatedAt = now };
         db.Items.Add(item);
         var quote = new Quote { Number = "ORC-T-" + Guid.NewGuid().ToString("N")[..8], PartyId = party.Id, Status = QuoteStatus.Approved, TotalPrice = price + 10_000m, CreatedAt = now };
         var equipment = new QuoteItem { QuoteId = quote.Id, Sequence = 1, Kind = QuoteItemKind.Equipment, ItemId = item.Id, Description = "Elevador de carga", Quantity = 1, UnitPrice = price };
@@ -382,6 +388,40 @@ public partial class FiscalTests
         issue.StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await JsonAsync(issue)).GetProperty("code").GetString().Should().Be(FiscalErrorCodes.IssueBlocked);
         fake.Count("emitir").Should().Be(before);
+    }
+
+    [Fact]
+    public async Task Salvar_o_rascunho_traz_o_endereco_corrigido_no_cadastro_do_cliente()
+    {
+        await ReadyToIssueAsync();
+        var (_, owner) = await OwnerAsync();
+        var sale = await SaleAsync();
+        await SetBillingIbgeAsync(sale.Party, null, "Cidade Sem Cadastro"); // nome que nenhuma busca de IBGE resolve
+        var created = await Ok(await owner.SendAsync(CreateInvoice(sale.Shipment)), HttpStatusCode.Created);
+        var id = created.GetProperty("id").GetGuid();
+        created.GetProperty("additionalInformation").GetString().Should().Be("Endereço da obra: Rua da Obra, 100 - Centro - Caçapava/SP", "o travessão está fora do padrão da NF-e (215)");
+
+        var check = await Ok(await owner.GetAsync($"{Invoices}/{id}/issue-check"));
+        var address = check.GetProperty("preconditions").EnumerateArray().Single(p => p.GetProperty("key").GetString() == "recipientAddress");
+        address.GetProperty("ok").GetBoolean().Should().BeFalse();
+        address.GetProperty("link").GetString().Should().Be($"/app/cadastros/terceiros/{sale.Party}", "a rota do cadastro do cliente no front");
+
+        await SetBillingIbgeAsync(sale.Party, "3550308", "São Paulo");
+        var saved = await Ok(await owner.PutAsJsonAsync($"{Invoices}/{id}", Edit(created)));
+        saved.GetProperty("recipient").GetProperty("cityCode").GetString().Should().Be("3550308");
+        check = await Ok(await owner.GetAsync($"{Invoices}/{id}/issue-check"));
+        check.GetProperty("preconditions").EnumerateArray().Single(p => p.GetProperty("key").GetString() == "recipientAddress").GetProperty("ok").GetBoolean()
+            .Should().BeTrue("salvar o rascunho relê o destinatário do cadastro, sem descartar a nota");
+    }
+
+    private async Task SetBillingIbgeAsync(Guid partyId, string? ibge, string city)
+    {
+        await using var scope = await fixture.ScopeAsync(fixture.Tenancy.TenantA);
+        var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
+        var address = await db.Set<PartyAddress>().SingleAsync(a => a.PartyId == partyId);
+        address.IbgeCode = ibge;
+        address.City = city;
+        await db.SaveChangesAsync();
     }
 
     [Fact]

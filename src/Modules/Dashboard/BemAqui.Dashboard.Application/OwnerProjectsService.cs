@@ -49,7 +49,8 @@ public sealed class OwnerProjectsService(
                 f.RealizedMarginPct, f.BudgetedMarginPct, f.RealizedMarginPct is { } r && f.BudgetedMarginPct is { } b ? r - b : null,
                 active.Value.Worst.Select(w => new MarginProjectRow(w.Project.Id, w.Project.Number, w.Project.Name, w.Project.PartyName, w.Figures.BudgetedMarginPct,
                     w.Figures.ProjectedMarginPct, w.Figures.MarginDeviationPp, w.WorstCostType)).ToList(),
-                clock.GetUtcNow());
+                clock.GetUtcNow(), active.Value.Portfolio.UnbudgetedCount,
+                active.Value.Portfolio.Unbudgeted.Select(u => new MarginUnbudgetedRow(u.Id, u.Number, u.Name)).ToList());
         }, cancellationToken);
     }
 
@@ -65,7 +66,7 @@ public sealed class OwnerProjectsService(
             var names = (await parties.FindManyAsync(shown.Select(p => p.PartyId).Distinct().ToList(), ct)).ToDictionary(p => p.Id, p => p.TradeName ?? p.LegalName);
             return new ActiveProjectsCard(ordered.Count, shown.Select(p => new ActiveProjectItem(
                 p.Id, p.Number, p.Name, names.GetValueOrDefault(p.PartyId, string.Empty), p.Status, p.Forecast.PromisedDate, p.Forecast.ForecastDate, p.Forecast.SlackDays,
-                p.Forecast.Risk, p.Forecast.DelayDays, p.ContractedAmount)).ToList(), clock.GetUtcNow());
+                p.Forecast.Risk, p.Forecast.DelayDays, p.ContractedAmount, p.ExecutionKind)).ToList(), clock.GetUtcNow());
         }, cancellationToken);
 
     /// <summary>Coluna "Margem" dos projetos do card (com <c>projects.view_cost</c>): orçada → projetada pelo <see cref="IProjectMargins"/>.</summary>
@@ -80,7 +81,7 @@ public sealed class OwnerProjectsService(
 
         var byId = rows.Value.ToDictionary(r => r.Project.Id);
         return Result<IReadOnlyList<ActiveProjectMarginRow>>.Success(ids.Where(byId.ContainsKey).Select(id => byId[id])
-            .Select(r => new ActiveProjectMarginRow(r.Project.Id, r.Figures.BudgetedMarginPct, r.Figures.ProjectedMarginPct, r.Figures.MarginDeviationPp)).ToList());
+            .Select(r => new ActiveProjectMarginRow(r.Project.Id, r.Figures.BudgetedMarginPct, r.Figures.ProjectedMarginPct, r.Figures.MarginDeviationPp, r.Figures.NoCostBudget)).ToList());
     }
 
     /// <summary>Coluna "Recebido" dos projetos do card (com <c>finance.view</c>): recebido em lote e o % do contratado.</summary>
@@ -138,7 +139,8 @@ public sealed class OwnerProjectsService(
     public Task<ProductionCard> ProductionAsync(CancellationToken cancellationToken = default) =>
         access.CachedAsync(DashboardCards.Production, "weeks=" + OwnerRules.LoadWeeks, async ct =>
         {
-            var active = (await PortfolioAsync(ct)).Count(p => OwnerRules.IsActive(p.Status));
+            // EXE-01b CA 13: o card de produção conta só os projetos de fabricação (o de serviço não passa pela fábrica).
+            var active = (await PortfolioAsync(ct)).Count(p => OwnerRules.IsActive(p.Status) && p.ExecutionKind != "Service");
             var summary = await board.SummaryAsync(null, ct);
             var load = await factoryLoad.WeeklyAsync(OwnerRules.LoadWeeks, null, ct);
             var cells = load.Factory.Cells.ToDictionary(c => c.WeekStart);

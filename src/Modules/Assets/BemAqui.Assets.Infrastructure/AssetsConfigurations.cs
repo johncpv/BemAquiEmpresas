@@ -1,3 +1,4 @@
+using BemAqui.BuildingBlocks.Terms;
 using System.Text.Json;
 using BemAqui.Assets.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -141,6 +142,7 @@ internal sealed class MaintenanceOrderConfiguration : IEntityTypeConfiguration<M
 {
     public void Configure(EntityTypeBuilder<MaintenanceOrder> b)
     {
+        b.HasTermsColumns(); // COM-10b: termos e condições
         b.ToTable("maintenance_orders", AssetsSchema.Name, t =>
             t.HasCheckConstraint("ck_maintenance_orders_status", "status IN ('Open', 'InProgress', 'Done', 'Cancelled')"));
         b.Property(e => e.Number).HasMaxLength(20);
@@ -185,7 +187,7 @@ internal sealed class MaintenanceOrderCostConfiguration : IEntityTypeConfigurati
         b.HasOne<MaintenanceOrder>().WithMany().HasForeignKey(e => e.OrderId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => e.OrderId).HasDatabaseName("ix_maintenance_order_costs_order_id");
         b.HasIndex(e => e.EmployeeId).HasFilter("employee_id IS NOT NULL").HasDatabaseName("ix_maintenance_order_costs_employee_id");
-        b.HasIndex(e => e.PayableId).IsUnique().HasFilter("payable_id IS NOT NULL").HasDatabaseName("ux_maintenance_order_costs_payable_id");
+        b.HasIndex(e => e.PayableId).IsUnique().HasFilter("payable_id IS NOT NULL").HasDatabaseName(BemAqui.Assets.Application.MaintenanceService.CostPayableIndex);
     }
 }
 

@@ -24,6 +24,9 @@ public static class InventoryInfrastructure
         services.TryAddScoped<CategoryService>();
         services.TryAddScoped<WarrantyDefaultService>();
         services.TryAddScoped<IItems, ItemsContract>();
+        services.TryAddScoped<IItemCategories, ItemCategoriesContract>(); // PRC-01: exceção de preço por categoria
+        // Mercadoria criada no formulário do produto do Catálogo (CAT-01 CA 3), pelas regras da tela de itens.
+        services.TryAddScoped<IItemRegistration, ItemRegistrationContract>();
         // Escrita da importação do Dolibarr (MIG-01c): só o módulo Migrations usa.
         services.TryAddScoped<IItemImport, ItemImport>();
         services.TryAddScoped<ILocationImport, LocationImport>();
@@ -40,7 +43,10 @@ public static class InventoryInfrastructure
         // Sugestão de item para a linha da nota de entrada sem de-para (FIS-04a CA 7).
         services.TryAddScoped<IItemSuggestions, ItemSuggestionsContract>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITenantSeeder, UnitSeeder>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<BemAqui.BuildingBlocks.Sandbox.ISandboxSeedPackage, InventorySandboxSeedPackage>()); // INT-12a CA 8
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITenantSeeder, WarrantyDefaultSeeder>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IProfileSeedPackage, InventoryRetailSeedPackage>()); // PERF-04
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IProfileSeedPackage, InventoryFoodSeedPackage>());
         services.AddAuditableEntity<Location>("inventory");
         services.AddAuditableEntity<MeasureUnit>("inventory");
         services.AddAuditableEntity<ItemCategory>("inventory");
@@ -66,6 +72,13 @@ public static class InventoryInfrastructure
         // Reservas e faltas (EST-02, ADR 0023 §6): reconciliação a partir da fonte; a BOM liberada vem do IBoms da ENG-02 pela porta
         // IReleasedBomSource (o NoReleasedBomSource fica para os testes que não têm BOM).
         services.TryAddScoped<ReservationAllocator>();
+        // MKT-00f: aviso "disponível mudou" no outbox, um por item e local por transação, só para o item com interessado (IStockAvailabilityInterest).
+        services.AddOptions<StockAvailabilityOptions>().BindConfiguration(StockAvailabilityOptions.Section);
+        services.TryAddSingleton<StockAvailabilityInterestStore>();
+        services.TryAddScoped<StockAvailabilityInterestCache>();
+        services.TryAddScoped<IStockAvailabilityInterestCache>(sp => sp.GetRequiredService<StockAvailabilityInterestCache>());
+        services.TryAddScoped<StockAvailabilityNotifier>();
+        services.TryAddScoped<ISalesReservations, SalesReservationsContract>(); // VND-02a: reserva do pedido de venda
         services.TryAddScoped<StockReservationService>();
         services.TryAddScoped<IStockReservations>(sp => sp.GetRequiredService<StockReservationService>());
         services.TryAddScoped<IOrderMaterial>(sp => sp.GetRequiredService<StockReservationService>());
@@ -104,6 +117,11 @@ public static class InventoryInfrastructure
         services.TryAddScoped<InventoryCountService>();
         services.AddAuditableEntity<InventoryCount>("inventory");
         services.AddAuditableEntity<InventoryCountLine>("inventory");
+        // Divergências do PDV (PDV-05, opção B da PP-02): a falta da venda do caixa fica aberta até aplicar a baixa; o saldo do local desce ao caixa.
+        services.TryAddScoped<StockShortfallService>();
+        services.TryAddScoped<IStockShortfalls>(sp => sp.GetRequiredService<StockShortfallService>());
+        services.TryAddScoped<IStockLocationFeed, StockLocationFeed>();
+        services.AddAuditableEntity<StockShortfall>("inventory");
         return services;
     }
 }

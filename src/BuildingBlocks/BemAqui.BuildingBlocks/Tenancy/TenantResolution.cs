@@ -13,10 +13,57 @@ public sealed record ResolvedTenant(TenantInfo Tenant, string LegalName, string?
     public bool IsReleased(string moduleCode) => ReleasedModules.Contains(moduleCode);
 
     /// <summary>
+    /// Módulos fora de todos os perfis de negócio do tenant e não liberados (PERF-01, ADR 0046): somem do menu, da busca e da ajuda.
+    /// Só apresentação: quem barra é <see cref="ReleasedModules"/> (camada 1).
+    /// </summary>
+    public IReadOnlySet<string> HiddenModules { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
+    public bool IsHidden(string moduleCode) => HiddenModules.Contains(moduleCode);
+
+    /// <summary>Perfis de negócio ativos do tenant (ADR 0046): decidem os recursos por perfil dentro de um módulo comum (adendo da PAG-01).</summary>
+    public IReadOnlySet<string> Profiles { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
+    /// <summary>Segmentos dos perfis ativos do tenant (ADR 0046 §4): só os pacotes de dados iniciais (PERF-04) e os padrões de tela leem.</summary>
+    public IReadOnlySet<string> Segments { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
+    /// <summary>Recurso por perfil liberado: o tenant tem algum dos perfis do recurso (<see cref="Modules.BusinessProfileCatalog.Features"/>).</summary>
+    public bool HasFeature(string feature) => Modules.BusinessProfileCatalog.HasFeature(Profiles, feature);
+
+    /// <summary>
+    /// Módulo não liberado com parte aberta por um recurso do perfil (EXE-RH: Cargos e Funcionários do RH no perfil Serviços). Só as rotas com
+    /// <c>RequireModuleOrProfileFeature</c> respondem; o resto do módulo continua 403 <c>module_not_released</c>.
+    /// </summary>
+    public bool IsPartiallyReleased(string moduleCode) =>
+        !IsReleased(moduleCode) && Modules.BusinessProfileCatalog.PartialModuleFeatures.Any(f => f.Value == moduleCode && HasFeature(f.Key));
+
+    /// <summary>Liberado ou com parte aberta pelo recurso: as ações do módulo entram na permissão efetiva e no editor de grupos.</summary>
+    public bool IsAccessible(string moduleCode) => IsReleased(moduleCode) || IsPartiallyReleased(moduleCode);
+
+    /// <summary>
+    /// Vocabulário dos perfis do tenant (PERF-03, ADR 0046 §6), só com o que difere do padrão: a fábrica recebe vazio. Vem de
+    /// <c>tenant_profiles</c>, então troca de perfil chega pelo mesmo NOTIFY que recarrega o tenant.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Vocabulary { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>
     /// Cobrança real pelo banco liberada (<c>catalog.tenants.bank_production_allowed</c>, ligada só pelo super admin na GOL-01b, ADR 0034):
     /// sem ela, a integração bancária de produção só é salva e testada (BNK-01a CA 12).
     /// </summary>
     public bool BankProductionAllowed { get; init; }
+
+    /// <summary>
+    /// Aplicativos parceiros liberados para a empresa (<c>catalog.tenant_partner_apps</c>, ADR 0058 §3), pelo <c>client_id</c>. Vem do mesmo NOTIFY que recarrega
+    /// o tenant, então liberar ou tirar vale na requisição seguinte (INT-06a-2 CA 9).
+    /// </summary>
+    public IReadOnlySet<string> ReleasedPartnerApps { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
+    public bool IsPartnerAppReleased(string clientId) => ReleasedPartnerApps.Contains(clientId);
+
+    /// <summary>
+    /// Empresa de teste (INT-12a CA 2): lida só de <c>catalog.tenants.is_sandbox</c> pelo resolvedor do catálogo. Nenhum cabeçalho, corpo, parâmetro, claim nem
+    /// configuração de tenant decide isto. Com <c>Platform:Sandbox:Enabled</c> desligado, a empresa de teste chega como suspensa (CA 3).
+    /// </summary>
+    public bool IsSandbox { get; init; }
 }
 
 /// <summary>Resolve o tenant pelo host ou pelo id, com cache; <see cref="Invalidate"/> é chamado ao mudar o catálogo.</summary>

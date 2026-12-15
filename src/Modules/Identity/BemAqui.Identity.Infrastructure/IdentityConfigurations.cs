@@ -16,6 +16,7 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         b.ToTable("users", IdentitySchema.Name);
         b.Property(e => e.Name).HasMaxLength(200);
         b.Property(e => e.Email).HasMaxLength(320);
+        b.Property(e => e.ProfessionalRegister).HasMaxLength(40);
         // Um funcionário por usuário e um usuário por funcionário (CAD-04b CA 19); sem FK para hr (outro módulo, ADR 0006).
         b.HasIndex(e => e.EmployeeId).IsUnique().HasFilter("employee_id IS NOT NULL").HasDatabaseName("ix_users_employee_id");
         b.Property(e => e.NormalizedEmail).HasMaxLength(320);
@@ -25,6 +26,8 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
         b.Property(e => e.TotpSecretCipher).HasMaxLength(1024);
         b.Property(e => e.AnonymizationRequest).HasMaxLength(20);
+        // PDV-01 CA 12 (ADR 0049): usuário de operação e as lojas dele (uuid[], ids de pos.stores sem FK: outro módulo).
+        b.Property(e => e.OperationStoreIds).HasDefaultValueSql("'{}'::uuid[]");
     }
 }
 
@@ -61,6 +64,10 @@ internal sealed class ShopfloorDeviceConfiguration : IEntityTypeConfiguration<Sh
         b.Property(e => e.RevokedReason).HasMaxLength(32);
         b.Property(e => e.Theme).HasConversion<string>().HasMaxLength(8);
         b.HasIndex(e => e.RevokedAt);
+        // PDV-01 (ADR 0048 §1): tipo com padrão Fábrica (backfill dos aparelhos existentes, CA 5), loja, caixa e época do caixa, chave pública.
+        b.Property(e => e.Kind).HasConversion<string>().HasMaxLength(16).HasDefaultValue(DeviceKind.Factory).HasSentinel(DeviceKind.Factory);
+        b.Property(e => e.PublicKey).HasMaxLength(512);
+        b.HasIndex(e => e.RegisterId).HasFilter("register_id IS NOT NULL");
     }
 }
 
@@ -75,6 +82,46 @@ internal sealed class UserPinConfiguration : IEntityTypeConfiguration<UserPin>
         b.HasIndex(e => e.DeviceId);
         b.HasOne<User>().WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<ShopfloorDevice>().WithMany().HasForeignKey(e => e.DeviceId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+/// <summary>Retrato das permissões por versão (OFF-02): chave (usuário, versão), gravado por SQL com <c>ON CONFLICT DO NOTHING</c>.</summary>
+internal sealed class PermissionSnapshotConfiguration : IEntityTypeConfiguration<PermissionSnapshot>
+{
+    public void Configure(EntityTypeBuilder<PermissionSnapshot> b)
+    {
+        b.ToTable("permission_snapshots", IdentitySchema.Name);
+        b.HasKey(e => new { e.UserId, e.PermVersion });
+        b.HasIndex(e => new { e.UserId, e.ValidFrom });
+        b.HasOne<User>().WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+/// <summary>PIN do caixa do PDV (PDV-01 CA 11): um por usuário, só o hash PBKDF2.</summary>
+internal sealed class PosPinConfiguration : IEntityTypeConfiguration<PosPin>
+{
+    public void Configure(EntityTypeBuilder<PosPin> b)
+    {
+        b.ToTable("pos_pins", IdentitySchema.Name);
+        b.Property(e => e.PinHash).HasMaxLength(512);
+        b.Property(e => e.OfflineCodeHash).HasMaxLength(512);
+        b.HasIndex(e => e.UserId).IsUnique();
+        b.HasOne<User>().WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+/// <summary>Verificador sem rede entregue a um aparelho de caixa (OFF-03): um por aparelho, pessoa e tipo; só a impressão digital do hash.</summary>
+internal sealed class DevicePinVerifierConfiguration : IEntityTypeConfiguration<DevicePinVerifier>
+{
+    public void Configure(EntityTypeBuilder<DevicePinVerifier> b)
+    {
+        b.ToTable("device_pin_verifiers", IdentitySchema.Name);
+        b.Property(e => e.Kind).HasConversion<string>().HasMaxLength(20);
+        b.Property(e => e.Fingerprint).HasMaxLength(64);
+        b.HasIndex(e => new { e.DeviceId, e.UserId, e.Kind }).IsUnique();
+        b.HasIndex(e => e.UserId);
+        b.HasOne<ShopfloorDevice>().WithMany().HasForeignKey(e => e.DeviceId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne<User>().WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 

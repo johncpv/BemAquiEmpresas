@@ -33,6 +33,9 @@ public static class DashboardCards
     public const string Backlog = "backlog";
     public const string Deliveries = "deliveries";
 
+    // REC-01f: MRR das assinaturas, só para o tenant que já tem assinatura (a fotografia diária existe).
+    public const string Mrr = "mrr";
+
     /// <summary>Custo e margem do projeto (ADR 0019 §20): o card Margem, a coluna de margem e o resultado por projeto.</summary>
     public const string CostPermission = "projects.view_cost";
 
@@ -58,7 +61,11 @@ public static class DashboardCards
         new(Production, ["production.view"]),
         new(Backlog, ["projects.view"]),
         new(Deliveries, ["projects.view"]),
+        new(Mrr, ["subscriptions.view"]),
     ];
 
     public static CardRule? Find(string code) => All.FirstOrDefault(c => string.Equals(c.Code, code, StringComparison.Ordinal));
 }
+
+/// <summary>Card MRR do painel do proprietário (REC-01f): a fotografia diária da receita recorrente (só números).</summary>
+public sealed record MrrCard(DateOnly SnapshotDate, DateOnly Competence, decimal Mrr, decimal Arr, int ActiveCount, decimal ChurnMrr, DateTimeOffset UpdatedAt);

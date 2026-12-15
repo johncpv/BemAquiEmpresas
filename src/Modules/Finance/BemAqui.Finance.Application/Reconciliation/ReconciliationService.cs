@@ -74,15 +74,47 @@ public sealed partial class ReconciliationService(
             .Where(t => t.BankAccountId == accountId && !t.Reconciled && t.Date >= start.AddDays(-ReconciliationSuggester.WindowDays) && t.Date <= end.AddDays(ReconciliationSuggester.WindowDays))
             .OrderBy(t => t.Date).ThenBy(t => t.CreatedAt).ToListAsync(cancellationToken);
         var context = await ContextAsync(open, cancellationToken);
-        var suggestions = ReconciliationSuggester.Suggest(pending.Select(ToSuggestion), open.Select(context.ToSuggestion));
+
+        // INT-14b: o lançamento com grupo parcial só continua pelo grupo (o par 1×1 nunca o sugere).
+        var linked = await LinkedAsync(open, cancellationToken);
+        var suggestions = ReconciliationSuggester.Suggest(pending.Select(ToSuggestion), open.Where(t => !linked.ContainsKey(t.Id)).Select(context.ToSuggestion));
         var lineViews = await LineViewsAsync(lines, full, cancellationToken);
         var byId = open.ToDictionary(t => t.Id);
-        var pairs = suggestions.Select(s => new ReconPair(lineViews[s.LineId], context.View(byId[s.TransactionId]), s.Confidence, s.Reason)).ToList();
+        // FIN-10b CA 11: linha bloqueada (importada por mim) mostra o motivo exato; o par que a regra deixa confirmar fica ativo.
+        var self = lineViews.Values.Any(l => l.Blocked) ? await SelfContextAsync(cancellationToken) : null;
+        if (self is not null)
+        {
+            var generic = SelfConfirmRules.Refusal(self.Mode, self.IsOwner, self.CanApprove, self.Cap, new SelfConfirmPair(1, 1, 0, false, false, false));
+            foreach (var id in lineViews.Where(v => v.Value.Blocked).Select(v => v.Key).ToList())
+            {
+                lineViews[id] = lineViews[id] with { BlockedReason = generic };
+            }
+        }
+
+        var linesById = pending.ToDictionary(l => l.Id);
+        var mineSuggested = self is null ? [] : suggestions.Where(s => lineViews[s.LineId].Blocked).ToList();
+        var facts = mineSuggested.Count == 0
+            ? null
+            : await SelfConfirmFactsAsync(mineSuggested.Select(s => byId[s.TransactionId]).ToList(), mineSuggested.Select(s => s.LineId).ToList(), cancellationToken);
+        var pairs = suggestions.Select(s =>
+        {
+            var line = lineViews[s.LineId];
+            if (self is null || facts is null || !line.Blocked)
+            {
+                return new ReconPair(line, context.View(byId[s.TransactionId]), s.Confidence, s.Reason);
+            }
+
+            var (allowed, why) = SelfConfirmView(self, facts, linesById[s.LineId], byId[s.TransactionId], s.Confidence, pending, open);
+            return new ReconPair(line with { BlockedReason = why }, context.View(byId[s.TransactionId]), s.Confidence, s.Reason, allowed);
+        }).ToList();
         var paired = suggestions.Select(s => s.LineId).ToHashSet();
         var suggestedTransactions = suggestions.Select(s => s.TransactionId).ToHashSet();
+        var groups = await GroupsAsync(start, end, open, pending, paired, suggestedTransactions, linked, lineViews, context, cancellationToken);
+        var grouped = groups.SelectMany(g => g.Selected).ToHashSet();
+        var groupedTransactions = groups.Select(g => g.Transaction.Id).ToHashSet();
 
         var rules = await db.BankStatementRules.AsNoTracking().Where(r => r.IsActive).OrderBy(r => r.CreatedAt).ToListAsync(cancellationToken);
-        var unpaired = pending.Where(l => !paired.Contains(l.Id)).ToList();
+        var unpaired = pending.Where(l => !paired.Contains(l.Id) && !grouped.Contains(l.Id)).ToList();
         var actions = await ActionsAsync(unpaired, rules, cancellationToken);
         var repeatedKinds = unpaired.GroupBy(l => (l.Kind, l.Amount < 0)).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
         var bankOnly = unpaired.Select(l =>
@@ -93,7 +125,7 @@ public sealed partial class ReconciliationService(
             return new ReconUnpairedLine(lineViews[l.Id], actions.GetValueOrDefault(l.Id), canEntry, suggestRule);
         }).ToList();
 
-        var systemOnly = open.Where(t => t.Date >= start && t.Date <= end && !suggestedTransactions.Contains(t.Id))
+        var systemOnly = open.Where(t => t.Date >= start && t.Date <= end && !suggestedTransactions.Contains(t.Id) && !groupedTransactions.Contains(t.Id))
             .Select(t =>
             {
                 var days = Math.Max(0, Today.DayNumber - t.Date.DayNumber);
@@ -105,8 +137,9 @@ public sealed partial class ReconciliationService(
         var totals = await TotalsAsync(accountId, lines, end, cancellationToken);
         var hasStatement = lines.Count > 0 || await db.BankStatementLines.AnyAsync(l => l.BankAccountId == accountId && l.Status != StatementLineStatus.Undone, cancellationToken);
         var reconciledUntil = await ReconciledUntilAsync(accountId, closedUntil, cancellationToken);
-        var cap = (await parameters.LimitsAsync(cancellationToken)).OfxBankEntryCap;
-        return new ReconciliationView(account.Id, account.Name, start, end, hasStatement, pairs, bankOnly, systemOnly, done, totals, reconciledUntil, closedUntil, cap, !full);
+        var limits = await parameters.LimitsAsync(cancellationToken);
+        return new ReconciliationView(account.Id, account.Name, start, end, hasStatement, pairs, bankOnly, systemOnly, done, totals, reconciledUntil, closedUntil, limits.OfxBankEntryCap, !full, groups,
+            limits.ReconciliationSelfConfirm, limits.ReconciliationSelfConfirmCap);
     }
 
     /// <summary>
@@ -164,7 +197,10 @@ public sealed partial class ReconciliationService(
             var titles = await db.Receivables.AsNoTracking()
                 .Where(r => (r.Status == ReceivableStatus.Open || r.Status == ReceivableStatus.PartiallyPaid) && amounts.Contains(r.Amount - r.PaidAmount))
                 .OrderBy(r => r.DueDate).ThenBy(r => r.Number).Take(500).ToListAsync(ct);
-            var customers = (await parties.FindManyAsync(titles.Select(t => t.PartyId).Distinct().ToList(), ct)).ToDictionary(p => p.Id);
+            // MKT-00o (revisão 2): a conferência pelo documento usa o cadastro inteiro; o nome mostrado segue a máscara de quem chama.
+            var partyIds = titles.Select(t => t.PartyId).Distinct().ToList();
+            var customers = (await parties.FindManyUnmaskedAsync(partyIds, ct)).ToDictionary(p => p.Id);
+            var shown = customers.Values.Any(p => p.ChannelBuyer) ? (await parties.FindManyAsync(partyIds, ct)).ToDictionary(p => p.Id) : customers;
             var taken = new HashSet<Guid>();
             foreach (var line in credits)
             {
@@ -174,7 +210,8 @@ public sealed partial class ReconciliationService(
                 if (title is not null)
                 {
                     taken.Add(title.Id);
-                    var name = customers[title.PartyId].TradeName ?? customers[title.PartyId].LegalName;
+                    var display = shown.GetValueOrDefault(title.PartyId) ?? customers[title.PartyId];
+                    var name = display.TradeName ?? display.LegalName;
                     result[line.Id] = new LineAction(LineActionKind.Settle, $"Baixar o título {title.Number} de {name}", null, null, null, null, title.Id, title.Number, name, title.Balance, title.Version);
                 }
             }

@@ -8,4 +8,5 @@
 export type DownloadDrePdfParams = {
 from?: string;
 to?: string;
+costCenters?: string;
 };

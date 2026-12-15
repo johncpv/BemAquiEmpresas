@@ -10,4 +10,5 @@ export interface TenantPublicContext {
   /** @nullable */
   logoUrl: string | null;
   status: string;
+  sandbox?: boolean;
 }

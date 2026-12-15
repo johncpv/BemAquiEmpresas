@@ -1,6 +1,8 @@
 using BemAqui.Assets.Contracts;
 using BemAqui.Assets.Domain;
+using BemAqui.BuildingBlocks.Persistence;
 using BemAqui.BuildingBlocks.Time;
+using BemAqui.BuildingBlocks.Web;
 using BemAqui.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
@@ -115,6 +117,7 @@ public sealed partial class MaintenanceService
             Number = await numbers.NextAsync(DocType, ct), AssetId = asset.Id, PlanId = plan?.Id, DueKey = dueKey, Type = type, Problem = problem, MachineStopped = machineStopped,
             ScheduledOn = scheduledOn, SupplierPartyId = supplier, CreatedBy = by, CreatedAt = clock.GetUtcNow(), ContractValue = planning?.ContractValue,
         };
+        await maintenanceTerms.PrefillAsync(order, ct); // COM-10b: nasce com o modelo padrão; sem padrão, sem termos
         db.MaintenanceOrders.Add(order);
         for (var i = 0; i < checklist.Count; i++)
         {
@@ -158,6 +161,7 @@ public sealed partial class MaintenanceService
         }
 
         order.Start(currentUser.UserId, clock.GetUtcNow());
+        await maintenanceTerms.FreezeAsync(order, cancellationToken); // COM-10b: termos congelados no início da OS
         asset!.Status = MaintenanceRules.AssetStatusAfter(asset.Status, true);
 
         // PAT-03b CA 8: em andamento, a parada segue até a conclusão (e começa no início real, se for antes do agendado).
@@ -281,7 +285,17 @@ public sealed partial class MaintenanceService
 
         await ReleaseAssetAsync(asset!, order, cancellationToken);
         events.Publish(new MaintenanceOrderCompleted(order.Id, order.AssetId, asset!.WorkCenterId, order.MachineStopped, order.ScheduledOn));
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, CostPayableIndex))
+        {
+            // CA 13: outra conclusão da mesma OS gravou primeiro a linha de custo do título. É o mesmo conflito da versão antiga (409), só
+            // que o índice único responde antes da conferência da versão quando o INSERT sai na frente do UPDATE da OS.
+            return Error.Conflict(ConcurrencyExceptionHandler.Code, "OS de manutenção mudou desde que você abriu. Recarregue.");
+        }
+
         await transaction.CommitAsync(cancellationToken);
         return await DetailAsync(order, cancellationToken);
     }
@@ -315,6 +329,7 @@ public sealed partial class MaintenanceService
 
         var now = clock.GetUtcNow();
         order.Cancel(reason, currentUser.UserId, now);
+        await maintenanceTerms.FreezeAsync(order, cancellationToken); // COM-10b (revisão B2): a cancelada guarda o texto daquele momento
         await ReleaseAssetAsync(asset!, order, cancellationToken);
 
         // PAT-03b CA 4 e 8: o título previsto cai pela origem; a parada sai (não começou) ou termina hoje (já começou).

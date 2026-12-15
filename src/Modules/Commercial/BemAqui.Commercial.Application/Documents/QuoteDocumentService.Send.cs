@@ -23,7 +23,7 @@ public sealed partial class QuoteDocumentService
         var name = OneLine(info.TradeName ?? info.LegalName);
         return new QuoteSendDraft(to, $"Orçamento {quote.Number} rev. {quote.Revision} — {name}",
             $"Olá,\n\nSegue o orçamento {quote.Number} rev. {quote.Revision} em anexo.\n\nFicamos à disposição para qualquer dúvida.\n\n{name}",
-            contacts.Where(c => !string.IsNullOrWhiteSpace(c.Email)).Select(c => c.Email!).ToList());
+            contacts.Where(c => !string.IsNullOrWhiteSpace(c.Email)).Select(c => c.Email!).ToList(), quote.Status == QuoteStatus.Draft ? await configGate.SendNoticeAsync(quote.Id, cancellationToken) : null);
     }
 
     /// <summary>
@@ -42,6 +42,18 @@ public sealed partial class QuoteDocumentService
         if (await SendErrorAsync(quote, input, cancellationToken) is { } error)
         {
             return error;
+        }
+
+        // PRC-04 CA 5: rascunho abaixo do mínimo só sai com a aprovação (o enviado já passou por ela).
+        if (quote.Status == QuoteStatus.Draft && await quotes.PriceFloorGateAsync(quote, cancellationToken) is { } floorError)
+        {
+            return floorError;
+        }
+
+        // CFG-03b CA 30 a 34: a trava do memorial de cálculo vale no envio do rascunho.
+        if (quote.Status == QuoteStatus.Draft && await configGate.CheckAsync(quote.Id, ConfigurationGateStage.Send, cancellationToken) is { } gateError)
+        {
+            return gateError;
         }
 
         var cc = Cc(input);
@@ -75,6 +87,7 @@ public sealed partial class QuoteDocumentService
         events.Publish(new QuoteSent(quote.Id, quote.Revision, clock.GetUtcNow()));
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        await quotes.FlushPriceFloorAsync(cancellationToken);
         return await DocumentsAsync(quote.Id, cancellationToken);
     }
 
@@ -127,7 +140,7 @@ public sealed partial class QuoteDocumentService
             return QuoteService.Invalid("message", "Escreva a mensagem com até 2.000 caracteres.");
         }
 
-        var known = (await parties.ContactsAsync(quote.PartyId, ct)).Where(c => c.Email != null).Select(c => c.Email!.Trim().ToLowerInvariant()).ToHashSet();
+        var known = (await parties.ContactsUnmaskedAsync(quote.PartyId, ct)).Where(c => c.Email != null).Select(c => c.Email!.Trim().ToLowerInvariant()).ToHashSet();
         if (!input.ConfirmRecipient && new[] { input.To.Trim() }.Concat(cc).Any(a => !known.Contains(a.ToLowerInvariant())))
         {
             var party = await parties.FindAsync(quote.PartyId, ct);

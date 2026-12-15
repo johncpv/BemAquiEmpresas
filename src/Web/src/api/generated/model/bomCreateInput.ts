@@ -9,4 +9,8 @@ export interface BomCreateInput {
   productionOrderId: string;
   /** @nullable */
   copyFromBomId: string | null;
+  /** @nullable */
+  copyFromStandardBomId?: string | null;
+  /** @nullable */
+  copyFromConfigurationId?: string | null;
 }

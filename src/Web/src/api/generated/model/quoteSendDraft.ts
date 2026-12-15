@@ -11,4 +11,6 @@ export interface QuoteSendDraft {
   subject: string;
   message: string;
   customerEmails: string[];
+  /** @nullable */
+  configurationNotice?: string | null;
 }

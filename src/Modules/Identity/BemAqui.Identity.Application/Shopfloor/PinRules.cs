@@ -67,12 +67,11 @@ public static class PinProfile
     public const string NotAllowedMessage = "Seu perfil não pode usar PIN.";
     public const string ChangedMessage = "Seu perfil mudou e não pode usar PIN. Entre com e-mail e senha.";
 
-    private static readonly string[] Reserved = ["finance.pay", "hr.view_sensitive", "hr.view_health", "identity.edit", "settings.edit"];
-
     public static bool IsSensitive(string permission)
     {
         ArgumentNullException.ThrowIfNull(permission);
-        return permission.EndsWith(".approve", StringComparison.Ordinal) || Reserved.Contains(permission, StringComparer.Ordinal);
+        return permission.EndsWith(".approve", StringComparison.Ordinal) || BemAqui.BuildingBlocks.Modules.ModuleCatalog.ReservedActions.Contains(permission, StringComparer.Ordinal)
+            || BemAqui.BuildingBlocks.Modules.ModuleCatalog.TwoFactorActions.Contains(permission);
     }
 
     /// <summary>As ações que impedem o PIN (para a auditoria); vazio quando o perfil pode usar PIN.</summary>
@@ -84,6 +83,44 @@ public static class PinProfile
 
     public static bool CanUsePin(EffectivePermissions permissions) =>
         permissions.Has("shopfloor.create") && SensitiveActions(permissions).Count == 0;
+
+    /// <summary>Ação que abre o caixa do PDV por PIN (PDV-01 CA 11): vender.</summary>
+    public const string PosAction = "pos.create";
+
+    /// <summary>
+    /// Entrar no caixa do PDV por PIN (PDV-01 CA 11): <c>pos.create</c> e nenhuma ação reservada, a mesma regra do PIN da fábrica. O supervisor com
+    /// <c>*.approve</c> tem PIN só para aprovar (<see cref="SupervisorActions"/>), nunca para entrar.
+    /// </summary>
+    public static bool CanUsePosPin(EffectivePermissions permissions) =>
+        permissions.Has(PosAction) && SensitiveActions(permissions).Count == 0;
+
+    /// <summary>As ações do caixa que pedem supervisor (PDV-04).</summary>
+    public static readonly IReadOnlyList<string> PosSupervisorPermissions = ["pos.discount", "pos.change_price", "pos.cancel_item", "pos.cancel_sale", "pos.return"];
+
+    /// <summary>Exceção nomeada da PP-11 (ADR 0048 §5): com <c>*.approve</c>, o PIN aprova só o desconto acima do limite e o cancelamento de venda.</summary>
+    public static readonly IReadOnlyList<string> ApproveProfileSupervisorPermissions = ["pos.discount", "pos.cancel_sale"];
+
+    /// <summary>
+    /// O que o PIN do caixa desta pessoa aprova como supervisor (PDV-04 CA 10). Sem ação reservada, as ações de supervisor que ela tem. Com ação reservada,
+    /// só pela exceção da PP-11: todas as reservadas são <c>*.approve</c> (nada de <c>finance.pay</c>, dados sensíveis, usuários, configurações nem
+    /// Proprietário) e, delas, só o desconto acima do limite e o cancelamento de venda.
+    /// </summary>
+    public static IReadOnlyList<string> SupervisorActions(EffectivePermissions permissions)
+    {
+        ArgumentNullException.ThrowIfNull(permissions);
+        var sensitive = SensitiveActions(permissions);
+        if (sensitive.Count == 0)
+        {
+            return PosSupervisorPermissions.Where(permissions.Has).ToList();
+        }
+
+        return sensitive.All(a => a.EndsWith(".approve", StringComparison.Ordinal))
+            ? ApproveProfileSupervisorPermissions.Where(permissions.Has).ToList()
+            : [];
+    }
+
+    /// <summary>PIN do caixa: para entrar (operador) ou só para aprovar (supervisor, PDV-04).</summary>
+    public static bool CanHavePosPin(EffectivePermissions permissions) => CanUsePosPin(permissions) || SupervisorActions(permissions).Count > 0;
 }
 
 /// <summary>Prazos da sessão (ADR 0026 §3): completa com renovação de 7 dias até o prazo absoluto; por PIN, 12 h sem renovação além.</summary>

@@ -48,6 +48,20 @@ public sealed class BomItemUsage(IEngineeringDb db) : IItemUsageProvider
 
     public Task<bool> HasBalanceAsync(Guid itemId, CancellationToken cancellationToken = default) => Task.FromResult(false);
 
-    public async Task<string?> UsageAsync(Guid itemId, CancellationToken cancellationToken = default) =>
-        await db.BomLines.AnyAsync(l => l.ItemId == itemId, cancellationToken) ? "BOMs de OS" : null;
+    public async Task<string?> UsageAsync(Guid itemId, CancellationToken cancellationToken = default)
+    {
+        if (await db.BomLines.AnyAsync(l => l.ItemId == itemId, cancellationToken))
+        {
+            return "BOMs de OS";
+        }
+
+        // ENG-03: componente ou produto de uma estrutura padrão também prende o item.
+        return await db.StandardBomLines.AnyAsync(l => l.ItemId == itemId, cancellationToken) || await db.StandardBoms.AnyAsync(b => b.ItemId == itemId, cancellationToken)
+            ? "Estruturas padrão"
+            : null;
+    }
+
+    /// <summary>CFG-05b A-4: o item com estrutura padrão liberada que deixa de ser Fabricado é avisado; a estrutura fica.</summary>
+    public async Task<string?> LeavingMakeNoticeAsync(Guid itemId, CancellationToken cancellationToken = default) =>
+        await db.StandardBoms.AnyAsync(b => b.ItemId == itemId && b.Status == BomStatus.Released, cancellationToken) ? StandardBomRules.LeavingMakeNotice : null;
 }

@@ -1,3 +1,4 @@
+using BemAqui.BuildingBlocks.Integration;
 using BemAqui.BuildingBlocks.Web;
 using BemAqui.Integration.Tests.Tenancy;
 using BemAqui.Platform.Endpoints;
@@ -34,7 +35,13 @@ public class EndpointAuthorizationTests(TenancyFixture tenancy) : IClassFixture<
         ["/api/v1/auth/pin"] = "entrar por PIN, só com o cookie do aparelho registrado válido; sem ele, 404 (ADR 0009 adendo de 21/10/2026, ADR 0026)",
         ["/api/v1/auth/pin/users"] = "nomes de quem tem PIN no aparelho, só com o cookie do aparelho válido; sem ele, 404 (ADR 0009 adendo, ADR 0026)",
         ["/api/v1/kiosk/session"] = "Painel da TV: troca o token de uso único (do fragmento /tv#token, no corpo) pelo cookie __Host-bq_kiosk; Origin e X-CSRF, rate limit kiosk-session, 401 uniforme (ADR 0009 adendo de 21/10/2026, ADR 0030)",
+        // INT-01 (ADR 0053, ADR 0009 adendo de 26/11/2026): anônimas de pessoa, autenticadas pelo cliente (client_secret_basic, segredo do ambiente
+        // comparado em tempo constante), módulo conecta, rate limit oauth-token, corpo fora do log, resposta sem cache.
+        ["/api/v1/oauth/token"] = "troca do código e renovação do aplicativo conectado, autenticadas pelo cliente (ADR 0053)",
+        ["/api/v1/oauth/revoke"] = "revogação pelo aplicativo conectado (RFC 7009), autenticada pelo cliente (ADR 0053)",
         ["/api/v1/public/tenant-context"] = "nome e logo para a tela de login (ADR 0009)",
+        // INT-05 (ADR 0009 adendo de 30/11/2026): prova de domínio do registro no Conecta; uso único, 2 min, presa ao host, hash do proofId, rate limit por IP.
+        ["/api/v1/public/conecta-registration/{proofId}"] = "prova de domínio do registro no Conecta, de uso único e presa ao host (INT-05)",
         ["/api/v1/public/tenant-logo"] = "imagem do logo da tela de login (complemento do tenant-context)",
         ["/api/v1/platform/auth/login"] = "login do super admin (sessão própria da plataforma)",
         ["/api/v1/platform/auth/set-password"] = "primeira senha do super admin, pelo token",
@@ -48,6 +55,22 @@ public class EndpointAuthorizationTests(TenancyFixture tenancy) : IClassFixture<
         // corpo de até 64 KB, Content-Type do provedor, política de rate limit "webhooks"; recusa uniforme 401 sem corpo.
         // CLAUDE.md ("webhooks, assinatura validada"), ADR 0009 adendo de 21/10/2026, ADR 0031 §1 e §2, ADR 0007 adendo (webhook-secret).
         ["/webhooks/{provider}/{tenantKey}/{pathToken?}"] = "webhooks de provedores externos com origem validada (ADR 0009 adendo de 21/10/2026, ADR 0031)",
+        // MKT-00c1 (ADR 0060 §4, ADR 0009 adendo de 06/12/2026, A-12): volta da autorização dos canais de venda. Só GET e só no host de integrações com o
+        // roteador ligado (404 em todo outro host); só confere o state assinado e redireciona (302) para a rota de tela do host do tenant sob o domínio da
+        // plataforma, vindo do catálogo; não troca código, não consome o state, não grava, não abre banco de tenant; sem cookie, sem CSRF, fora do OpenAPI;
+        // política de rate limit própria por IP; recusa com a mesma página estática.
+        ["/oauth/{channel}/callback"] = "volta da autorização dos canais de venda pelo host de integrações, só confere e encaminha (MKT-00c1, ADR 0060 §4)",
+        // MKT-00c2 (ADR 0060 §5, ADR 0031 adendo de 06/12/2026, ADR 0009 adendo de 06/12/2026): avisos dos canais de venda. Só POST (outro método, 405) e só no
+        // host de integrações com a recepção ligada (404 em todo outro host); antes de ler o corpo, limite por origem (429), Content-Type (415) e tamanho de
+        // 64 KB (413); o corpo vira só os quatro campos lidos pelo conector e conferidos pelo formato do tópico; nada do corpo decide a empresa (o job de entrega
+        // acha a dona pelo índice de vendedores ativos); não abre banco de tenant nem guarda o corpo; a mesma resposta 200 sem corpo e o mesmo tempo mínimo
+        // para todo aviso; fora do OpenAPI; log só com canal e resultado.
+        ["/webhooks/{channel}"] = "avisos dos canais de venda pelo host de integrações, só para a caixa de entrada do catálogo (MKT-00c2, ADR 0060 §5)",
+        // INT-16 (ADR 0009 adendo de 07/12/2026): documentação pública da API financeira dos parceiros. Só GET, só no host da plataforma (404 em host de tenant),
+        // fora da allowlist do painel e do OpenAPI; serve só arquivos do build (guia, changelog e o OpenAPI partner-finance-v1) por nome de lista fixa, sem banco,
+        // sem tenant, sem cookie e sem dado de empresa.
+        ["/developers"] = "guia do integrador da API financeira, público e só leitura (INT-16)",
+        ["/developers/{arquivo}"] = "OpenAPI partner-finance-v1, changelog e guia em Markdown, de lista fixa (INT-16)",
         ["/health/live"] = "healthcheck do Docker",
         ["/health/ready"] = "healthcheck do Docker",
         ["/health"] = "healthcheck do Docker (compatibilidade)",
@@ -188,6 +211,111 @@ public class EndpointAuthorizationTests(TenancyFixture tenancy) : IClassFixture<
         kiosk.Should().OnlyContain(e => !HasPermission(e), "endpoint do painel não é de usuário");
     }
 
+    /// <summary>
+    /// Aparelho de caixa (PDV-01 CA 9, ADR 0048 §2): só o principal do aparelho (policy <c>device</c>, esquema <c>Device</c>), com a marca
+    /// <c>DeviceEndpoint</c>, em <c>/api/v1/pos/sync/*</c>, com o módulo <c>pos</c>; nenhum outro endpoint usa a policy ou o esquema.
+    /// </summary>
+    private static bool UsesDevice(RouteEndpoint e) =>
+        e.Metadata.GetOrderedMetadata<IAuthorizeData>().Any(a => a.Policy == BemAqui.BuildingBlocks.Security.DeviceClaims.Policy
+            || (a.AuthenticationSchemes ?? string.Empty).Split(',').Any(s => s.Trim() == BemAqui.BuildingBlocks.Security.DeviceClaims.Scheme));
+
+    private static bool IsDevice(RouteEndpoint e) =>
+        UsesDevice(e)
+        && e.Metadata.GetMetadata<DeviceEndpointAttribute>() is not null
+        && e.Metadata.GetMetadata<RequiresModuleMetadata>()?.ModuleCode == "pos"
+        && e.RoutePattern.RawText!.StartsWith(DeviceEndpoints.PathPrefix + "/", StringComparison.Ordinal);
+
+    [Fact]
+    public void Esquema_do_aparelho_so_nos_endpoints_de_sincronizacao_do_PDV()
+    {
+        var endpoints = Endpoints();
+        var device = endpoints.Where(UsesDevice).ToList();
+
+        device.Should().NotBeEmpty();
+        device.Should().OnlyContain(e => IsDevice(e), "só /api/v1/pos/sync/* com RequireDevice() aceita o esquema Device");
+        device.Should().OnlyContain(e => !HasPermission(e) && e.Metadata.GetMetadata<PinSessionAllowedAttribute>() == null && e.Metadata.GetMetadata<PosPinSessionAllowedAttribute>() == null,
+            "o aparelho não é usuário");
+        endpoints.Where(e => e.Metadata.GetMetadata<DeviceEndpointAttribute>() != null).Should().OnlyContain(e => UsesDevice(e), "a marca sem o esquema não vale");
+        endpoints.Where(e => e.RoutePattern.RawText!.StartsWith(DeviceEndpoints.PathPrefix, StringComparison.Ordinal)).Should()
+            .OnlyContain(e => IsDevice(e), "toda rota de sincronização é do aparelho");
+        device.Where(e => e.Metadata.GetMetadata<DeviceEndpointAttribute>()!.AllowRevoked).Select(e => e.RoutePattern.RawText).Should()
+            .Equal(["/api/v1/pos/sync/events"], "só a subida de eventos (OFF-02) aceita o aparelho revogado; o que ele envia entra em quarentena");
+    }
+
+    /// <summary>
+    /// Sessão por PIN do caixa (PDV-01 CA 11, ADR 0048): a marca <c>[PosPinSessionAllowed]</c> só em <c>/api/v1/pos/*</c>, no módulo <c>pos</c>, com permissão do
+    /// catálogo e fora do esquema do aparelho; nunca junto com a marca da fábrica. A lista revisada fica no <c>PinSessionAllowListTests</c>.
+    /// </summary>
+    [Fact]
+    public void Sessao_por_PIN_do_caixa_so_nas_rotas_do_PDV_e_nunca_na_lista_da_fabrica()
+    {
+        var endpoints = Endpoints();
+        var pos = endpoints.Where(e => e.Metadata.GetMetadata<PosPinSessionAllowedAttribute>() != null).ToList();
+
+        pos.Should().NotBeEmpty();
+        pos.Should().OnlyContain(e => IsPosPinRoute(e), "a sessão por PIN do caixa só alcança rotas do PDV, com módulo e permissão");
+        endpoints.Should().NotContain(e => e.Metadata.GetMetadata<PosPinSessionAllowedAttribute>() != null && e.Metadata.GetMetadata<PinSessionAllowedAttribute>() != null,
+            "as listas da fábrica e do caixa nunca se misturam");
+        endpoints.Where(e => e.Metadata.GetMetadata<PinSessionAllowedAttribute>() != null).Should()
+            .NotContain(e => e.RoutePattern.RawText!.StartsWith(PinSessionEndpoints.PosPathPrefix, StringComparison.Ordinal), "a sessão por PIN da fábrica não alcança o PDV");
+    }
+
+    private static bool IsPosPinRoute(RouteEndpoint e) =>
+        e.RoutePattern.RawText!.StartsWith(PinSessionEndpoints.PosPathPrefix, StringComparison.Ordinal)
+        && !e.RoutePattern.RawText.StartsWith(DeviceEndpoints.PathPrefix, StringComparison.Ordinal)
+        && e.Metadata.GetMetadata<RequiresModuleMetadata>()?.ModuleCode == "pos" && HasPermission(e) && !UsesDevice(e);
+
+    /// <summary>
+    /// Aplicativo conectado (INT-01, ADR 0053 §4): só o principal do esquema <c>App</c> (policy <c>connected-app</c>), com a marca
+    /// <c>ConnectedAppEndpoint</c>, em <c>/api/v1/integration/*</c>; rota de negócio com <c>RequirePermission</c> e rota da própria conexão com
+    /// <c>RequireConnectedAppSelf()</c>. Nenhum outro endpoint usa a policy ou o esquema.
+    /// </summary>
+    private static bool UsesApp(RouteEndpoint e) =>
+        e.Metadata.GetOrderedMetadata<IAuthorizeData>().Any(a => a.Policy == BemAqui.BuildingBlocks.Security.AppClaims.Policy
+            || (a.AuthenticationSchemes ?? string.Empty).Split(',').Any(s => s.Trim() == BemAqui.BuildingBlocks.Security.AppClaims.Scheme));
+
+    private static bool IsConnectedApp(RouteEndpoint e) =>
+        UsesApp(e)
+        && e.Metadata.GetMetadata<ConnectedAppEndpointAttribute>() is { } mark
+        && (mark.Self || HasPermission(e))
+        && e.RoutePattern.RawText!.StartsWith(ConnectedAppEndpoints.PathPrefix + "/", StringComparison.Ordinal);
+
+    [Fact]
+    public void Esquema_do_aplicativo_so_nas_rotas_de_integracao()
+    {
+        var endpoints = Endpoints();
+        var app = endpoints.Where(UsesApp).ToList();
+
+        app.Should().NotBeEmpty();
+        app.Should().OnlyContain(e => IsConnectedApp(e), "só /api/v1/integration/* com RequireConnectedApp() aceita o esquema App");
+        app.Should().OnlyContain(e => e.Metadata.GetMetadata<PinSessionAllowedAttribute>() == null && e.Metadata.GetMetadata<PosPinSessionAllowedAttribute>() == null && !UsesDevice(e),
+            "o aplicativo não é sessão por PIN nem aparelho");
+        endpoints.Where(e => e.Metadata.GetMetadata<ConnectedAppEndpointAttribute>() != null).Should().OnlyContain(e => UsesApp(e), "a marca sem o esquema não vale");
+        endpoints.Where(e => e.RoutePattern.RawText!.StartsWith(ConnectedAppEndpoints.PathPrefix, StringComparison.Ordinal)).Should()
+            .OnlyContain(e => IsConnectedApp(e), "toda rota de integração é do aplicativo, nunca de pessoa");
+    }
+
+    /// <summary>
+    /// Contrato por rota (ADR 0058 §22, INT-06a-1 CA 12): toda rota de aplicativo declara um contrato conhecido e o marcador da camada 1 por aplicativo, e a
+    /// rota que só a primeira parte chama (opt-out de WhatsApp, código de identidade, busca por documento ou telefone) é de rota de aplicativo (CA 13).
+    /// </summary>
+    [Fact]
+    public void Toda_rota_de_aplicativo_declara_o_contrato_e_a_camada_1_por_aplicativo()
+    {
+        var app = Endpoints().Where(e => e.Metadata.GetMetadata<ConnectedAppEndpointAttribute>() is not null).ToList();
+
+        app.Should().NotBeEmpty();
+        app.Should().OnlyContain(e => AppContracts.All.Contains(e.Metadata.GetMetadata<ConnectedAppEndpointAttribute>()!.Contract), "rota de aplicativo sem contrato conhecido");
+        app.Should().OnlyContain(e => e.Metadata.GetMetadata<RequiresAppModuleMetadata>() != null && e.Metadata.GetMetadata<RequiresModuleMetadata>() == null,
+            "o módulo da rota de aplicativo vem da definição, nunca de um módulo fixo");
+        var firstParty = Endpoints().Where(e => e.Metadata.GetMetadata<FirstPartyOnlyMetadata>() is not null).Select(Key).Order(StringComparer.Ordinal).ToList();
+        firstParty.Should().Equal(
+            "/api/v1/integration/customers", "/api/v1/integration/customers/{id:guid}/identity-challenges",
+            "/api/v1/integration/customers/{id:guid}/identity-challenges/{challengeId:guid}/verify", "/api/v1/integration/whatsapp-opt-outs",
+            "/api/v1/integration/whatsapp-opt-outs", "/api/v1/integration/whatsapp-opt-outs/{id:guid}");
+        Endpoints().Where(e => e.Metadata.GetMetadata<FirstPartyOnlyMetadata>() is not null).Should().OnlyContain(e => e.Metadata.GetMetadata<ConnectedAppEndpointAttribute>() != null);
+    }
+
     /// <summary>Super admin: sessão própria da plataforma (esquema e policy <c>platform</c>), fora do tenant (FND-13).</summary>
     private static bool IsPlatform(RouteEndpoint e) =>
         e.Metadata.GetOrderedMetadata<IAuthorizeData>().Any(a => a.Policy == PlatformSessionAuthenticationHandler.Policy);
@@ -208,7 +336,7 @@ public class EndpointAuthorizationTests(TenancyFixture tenancy) : IClassFixture<
                     problems.Add("anônima fora da lista: " + key + " (" + endpoint.DisplayName + ")");
                 }
             }
-            else if (!HasPermission(endpoint) && !HasHubAccess(endpoint) && !IsKiosk(endpoint) && !IsPlatform(endpoint) && !IsSelfService(endpoint) && !AuthenticatedOnly.ContainsKey(key))
+            else if (!HasPermission(endpoint) && !HasHubAccess(endpoint) && !IsKiosk(endpoint) && !IsDevice(endpoint) && !IsConnectedApp(endpoint) && !IsPlatform(endpoint) && !IsSelfService(endpoint) && !AuthenticatedOnly.ContainsKey(key))
             {
                 problems.Add("só autenticado, sem RequirePermission: " + key + " (" + endpoint.DisplayName + ")");
             }
@@ -223,6 +351,8 @@ public class EndpointAuthorizationTests(TenancyFixture tenancy) : IClassFixture<
     /// configuração do módulo, aprovações nos cards do painel). O comportamento HTTP das três camadas é testado uma vez em
     /// <c>AuthTests</c>; módulo novo não precisa repetir, só testa regra própria (ação específica, seed patch, IDOR).
     /// </summary>
+    private static readonly string[] AppModuleRoutePrefixes = ["/api/v1/oauth", "/api/v1/connected-apps"];
+
     [Fact]
     public void Endpoint_com_permissao_declara_o_modulo_e_a_permissao_e_do_catalogo()
     {
@@ -230,6 +360,11 @@ public class EndpointAuthorizationTests(TenancyFixture tenancy) : IClassFixture<
         foreach (var endpoint in Endpoints().Where(HasPermission))
         {
             var module = endpoint.Metadata.GetMetadata<RequiresModuleMetadata>()?.ModuleCode;
+            // Rota de aplicativo (e as de pessoa de /oauth e /connected-apps) declara a camada 1 pelo marcador: o módulo é o do aplicativo (INT-06a-1 CA 4).
+            // O marcador só vale em rota de aplicativo (ConnectedAppEndpointAttribute) ou nas de /oauth e /connected-apps (lista fechada); em qualquer outra, não isenta.
+            var appModule = endpoint.Metadata.GetMetadata<RequiresAppModuleMetadata>() is not null
+                && (endpoint.Metadata.GetMetadata<ConnectedAppEndpointAttribute>() is not null
+                    || AppModuleRoutePrefixes.Any(p => endpoint.RoutePattern.RawText!.StartsWith(p, StringComparison.Ordinal)));
             foreach (var permission in endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()
                          .Select(a => a.Policy)
                          .Where(p => p?.StartsWith(ModuleEndpoints.PermissionPolicyPrefix, StringComparison.Ordinal) == true)
@@ -239,7 +374,7 @@ public class EndpointAuthorizationTests(TenancyFixture tenancy) : IClassFixture<
                 {
                     problems.Add("permissão fora do catálogo: " + permission + " em " + Key(endpoint));
                 }
-                else if (module is null)
+                else if (module is null && !appModule)
                 {
                     problems.Add("sem RequireModule (" + permission + "): " + Key(endpoint));
                 }

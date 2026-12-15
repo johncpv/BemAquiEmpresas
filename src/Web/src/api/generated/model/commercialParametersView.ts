@@ -4,10 +4,19 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { SelfApprovalMode } from './selfApprovalMode';
 
 export interface CommercialParametersView {
   /** @nullable */
   defaultPct: number | null;
   pricingMode: string;
   validityDays?: number;
+  acceptanceSegregation?: boolean;
+  stageSelfApprovalMode?: SelfApprovalMode;
+  pricingManaged?: boolean;
+  stageRiskDays?: number;
+  timeRetroactiveDays?: number;
+  /** @nullable */
+  configurationGate?: string | null;
+  subscriptionUsageVariationPct?: number;
 }

@@ -29,7 +29,7 @@ public sealed partial class OutgoingInvoiceService
     {
         var current = await settings.CurrentAsync(ct);
         var deadline = invoice.Status is OutgoingInvoiceStatus.Authorized ? FiscalEventRules.Deadline(invoice.AuthorizedAt, current.CancellationWindowHours) : null;
-        var within = invoice.Status == OutgoingInvoiceStatus.Authorized && FiscalEventRules.WithinWindow(deadline, clock.GetUtcNow());
+        var within = invoice.Status == OutgoingInvoiceStatus.Authorized && !invoice.IssuedOutside && FiscalEventRules.WithinWindow(deadline, clock.GetUtcNow());
         var canApprove = await permissions.HasPermissionAsync(FiscalModuleInfo.Code, "approve", ct);
         var canView = await permissions.HasPermissionAsync(FiscalModuleInfo.Code, "view", ct);
         var pending = await db.CancellationRequests.AsNoTracking().FirstOrDefaultAsync(r => r.InvoiceId == invoice.Id && r.Status == CancellationRequestStatus.Pending, ct);
@@ -39,7 +39,7 @@ public sealed partial class OutgoingInvoiceService
         var corrections = counts?.Corrections ?? 0;
         return new InvoiceCancellationView(
             deadline, within, canApprove && within, !canApprove && canView && within && pending is null, canApprove && pending is not null,
-            canEdit && invoice.Status == OutgoingInvoiceStatus.Authorized && corrections < FiscalEventRules.MaxCorrections, corrections,
+            canEdit && invoice.Status == OutgoingInvoiceStatus.Authorized && !invoice.IssuedOutside && corrections < FiscalEventRules.MaxCorrections, corrections,
             Math.Max(0, FiscalEventRules.MaxCorrections - corrections), invoice.CancellationSentAt, pending is null ? null : await RequestViewAsync(pending, ct), invoice.CancelledAt,
             invoice.CancelledBy is { } by ? await users.DisplayNameAsync(by, ct) : null, invoice.CancellationReason, invoice.CancellationProtocol, invoice.CancelledDanfeAttachmentId is not null,
             counts?.All ?? 0);
@@ -60,10 +60,16 @@ public sealed partial class OutgoingInvoiceService
     public async Task<Result<FiscalEventResultView>> CancelAsync(Guid id, CancelInvoiceRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var invoice = await db.OutgoingInvoices.FirstOrDefaultAsync(i => i.Id == id && i.ShipmentId != null, cancellationToken);
+        var invoice = await db.OutgoingInvoices.FirstOrDefaultAsync(i => i.Id == id && (i.ShipmentId != null || i.SaleId != null), cancellationToken);
         if (invoice is null)
         {
             return NotFound();
+        }
+
+        if (invoice.IssuedOutside)
+        {
+            // VND-02b-2 M3: a nota informada por fora não passou pelo Emissor; cancelar ou corrigir é no sistema que a emitiu.
+            return Error.Conflict(FiscalErrorCodes.IssuedOutsideEvent, OutgoingInvoice.OutsideEventMessage);
         }
 
         if (invoice.Version != request.Version)
@@ -155,10 +161,16 @@ public sealed partial class OutgoingInvoiceService
     public async Task<Result<CancellationRequestView>> RequestCancellationAsync(Guid id, CancellationRequestInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
-        var invoice = await db.OutgoingInvoices.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && i.ShipmentId != null, cancellationToken);
+        var invoice = await db.OutgoingInvoices.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && (i.ShipmentId != null || i.SaleId != null), cancellationToken);
         if (invoice is null)
         {
             return NotFound();
+        }
+
+        if (invoice.IssuedOutside)
+        {
+            // VND-02b-2 M3: a nota informada por fora não passou pelo Emissor; cancelar ou corrigir é no sistema que a emitiu.
+            return Error.Conflict(FiscalErrorCodes.IssuedOutsideEvent, OutgoingInvoice.OutsideEventMessage);
         }
 
         if (invoice.Status != OutgoingInvoiceStatus.Authorized)
@@ -211,7 +223,7 @@ public sealed partial class OutgoingInvoiceService
     {
         ArgumentNullException.ThrowIfNull(input);
         var request = await db.CancellationRequests.FirstOrDefaultAsync(r => r.Id == requestId && r.InvoiceId == id, cancellationToken);
-        var invoice = request is null ? null : await db.OutgoingInvoices.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && i.ShipmentId != null, cancellationToken);
+        var invoice = request is null ? null : await db.OutgoingInvoices.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && (i.ShipmentId != null || i.SaleId != null), cancellationToken);
         if (request is null || invoice is null)
         {
             return Error.NotFound(FiscalErrorCodes.NotFound, "Pedido de cancelamento não encontrado.");
@@ -252,10 +264,16 @@ public sealed partial class OutgoingInvoiceService
     public async Task<Result<FiscalEventResultView>> CorrectAsync(Guid id, CorrectInvoiceRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var invoice = await db.OutgoingInvoices.FirstOrDefaultAsync(i => i.Id == id && i.ShipmentId != null, cancellationToken);
+        var invoice = await db.OutgoingInvoices.FirstOrDefaultAsync(i => i.Id == id && (i.ShipmentId != null || i.SaleId != null), cancellationToken);
         if (invoice is null)
         {
             return NotFound();
+        }
+
+        if (invoice.IssuedOutside)
+        {
+            // VND-02b-2 M3: a nota informada por fora não passou pelo Emissor; cancelar ou corrigir é no sistema que a emitiu.
+            return Error.Conflict(FiscalErrorCodes.IssuedOutsideEvent, OutgoingInvoice.OutsideEventMessage);
         }
 
         if (invoice.Version != request.Version)
@@ -336,7 +354,7 @@ public sealed partial class OutgoingInvoiceService
     /// <summary>Aba Eventos (CA 16), do mais novo ao mais antigo.</summary>
     public async Task<Result<IReadOnlyList<FiscalEventView>>> EventsAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        if (!await db.OutgoingInvoices.AnyAsync(i => i.Id == id && i.ShipmentId != null, cancellationToken))
+        if (!await db.OutgoingInvoices.AnyAsync(i => i.Id == id && (i.ShipmentId != null || i.SaleId != null), cancellationToken))
         {
             return NotFound();
         }
@@ -374,7 +392,7 @@ public sealed partial class OutgoingInvoiceService
     /// <summary>DANFE da nota cancelada, com a marca (CA 6).</summary>
     public async Task<Result<InvoiceFileContent>> CancelledDanfeAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var invoice = await db.OutgoingInvoices.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && i.ShipmentId != null, cancellationToken);
+        var invoice = await db.OutgoingInvoices.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && (i.ShipmentId != null || i.SaleId != null), cancellationToken);
         return invoice is null ? NotFound() : await AttachmentAsync(id, invoice.CancelledDanfeAttachmentId, "O DANFE da nota cancelada ainda não foi guardado.", cancellationToken);
     }
 

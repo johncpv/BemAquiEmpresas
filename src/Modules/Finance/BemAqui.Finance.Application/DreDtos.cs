@@ -3,7 +3,10 @@ using BemAqui.Finance.Domain;
 namespace BemAqui.Finance.Application;
 
 /// <summary>Período do DRE (CA 2): meses inteiros; padrão os 12 meses até o mês corrente; até 24 meses.</summary>
-public sealed record DreQuery(DateOnly? From, DateOnly? To);
+/// <remarks>
+/// <c>CostCenters</c> (FIN-11 CA 1): ids de centro de custo separados por vírgula e <c>none</c> ("Sem centro de custo"); cada centro leva os filhos.
+/// </remarks>
+public sealed record DreQuery(DateOnly? From, DateOnly? To, string? CostCenters = null);
 
 /// <summary>Coluna de mês: "Provisório" (receita pelos títulos, CA 3) e "Mudou" desde a última consulta (CA 9).</summary>
 public sealed record DreMonth(DateOnly Month, bool IsProvisional, bool Changed);
@@ -28,13 +31,14 @@ public sealed record DreReport(
     IReadOnlyList<DreClassifyNotice> ToClassify,
     DreChangeSummary? Changes,
     DateTimeOffset? LastViewedAt,
-    int PendingParameters);
+    int PendingParameters,
+    string? CostCenterLabel = null);
 
 /// <summary>
 /// Célula do drill-down (CA 13): conta (<c>AccountId</c>) ou grupo (<c>Group</c>) × mês (<c>Month</c>; nulo = o período todo, a
 /// coluna Total). <c>Sort</c> só pela allowlist: <c>date</c>, <c>-date</c>, <c>amount</c>, <c>-amount</c>, <c>number</c>.
 /// </summary>
-public sealed record DreCellQuery(Guid? AccountId, string? Group, DateOnly? Month, DateOnly? From, DateOnly? To, string? Sort);
+public sealed record DreCellQuery(Guid? AccountId, string? Group, DateOnly? Month, DateOnly? From, DateOnly? To, string? Sort, string? CostCenters = null);
 
 /// <summary>
 /// Documento de uma célula (CA 13 e 14). <c>Kind</c>: <c>Receivable</c>, <c>DownPayment</c> (sinal reconhecido), <c>Payable</c>,

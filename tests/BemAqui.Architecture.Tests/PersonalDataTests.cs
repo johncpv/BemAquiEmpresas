@@ -12,12 +12,24 @@ public class PersonalDataTests
 {
     private static readonly Dictionary<string, string[]> NonSensitive = new(StringComparer.Ordinal)
     {
-        ["Party"] = ["Id", "Kind", "LegalName", "TradeName", "SearchText", "StateRegistration", "MunicipalRegistration", "TaxRegime", "IsActive", "DefaultPaymentTermId", "ImportSource", "CreatedAt", "IsDeleted", "DeletedAt", "Roles", "Addresses", "Contacts",
+        ["Party"] = ["Id", "Kind", "StateRegistration", "MunicipalRegistration", "TaxRegime", "IsActive", "DefaultPaymentTermId", "ImportSource", "CreatedAt", "IsDeleted", "DeletedAt", "Roles", "Addresses", "Contacts",
             // LGPD-01b: a data e o número do pedido da anonimização são marcas técnicas, sem dado do titular.
-            "AnonymizedAt", "AnonymizationRequest"],
+            "AnonymizedAt", "AnonymizationRequest",
+            // MKT-00o (revisão B7): a marca de comprador do canal é técnica (diz a origem, não quem é).
+            "ChannelBuyer",
+            // PERF-04: a chave do seed por perfil é técnica, sem dado do titular.
+            "SeedKey",
+            // INT-04 CA 11: marcas da origem do contato (veio de aplicativo), sem o valor.
+            "EmailSetByApp", "PhoneSetByApp",
+            // CAD-07: só o id do anexo; o conteúdo do logo é apagado na anonimização (LGPD-01b).
+            "LogoAttachmentId",
+            // MKT-00j1: origem e canal do comprador provisório são marcas técnicas (o id do comprador no canal é [PersonalData]).
+            "Origin", "OriginChannel"],
         ["PartyRole"] = ["Id", "PartyId", "Role"],
-        ["PartyAddress"] = ["Id", "PartyId", "Kind", "ZipCode", "Street", "Number", "Complement", "District", "City", "IbgeCode", "State", "IsDefault"],
+        ["PartyAddress"] = ["Id", "PartyId", "Kind", "City", "IbgeCode", "State", "IsDefault"],
         ["PartyContact"] = ["Id", "PartyId", "Role", "ReceivesBilling"],
+        // INT-07a: só a ligação; o externalId é código do aplicativo e nunca dado pessoal (CPF e CNPJ são recusados), sem nome, documento nem contato.
+        ["PartyExternalRef"] = ["Id", "AppId", "ExternalId", "PartyId", "Origin", "ConnectionId", "CreatedAt"],
     };
 
     public static IReadOnlyList<string> Violations(IEnumerable<Type> auditable, IReadOnlyDictionary<string, string[]> allowed) =>
@@ -272,7 +284,9 @@ public class PersonalDataTests
         ["MaintenanceOrder"] = ["Id", "Number", "AssetId", "PlanId", "DueKey", "Type", "Status", "MachineStopped", "ScheduledOn", "SupplierPartyId", "StartedAt", "StartedBy",
             "DoneAt", "DoneBy", "CancelledAt", "CancelledBy", "CreatedBy", "CreatedAt", "Version",
             // PAT-03b: valor do contrato, horas e período da parada, custo e o título a pagar (ids, valores e datas).
-            "ContractValue", "ExpectedHours", "HoursPerDay", "DowntimeFrom", "DowntimeTo", "DowntimeRevision", "Cost", "PayableId"],
+            "ContractValue", "ExpectedHours", "HoursPerDay", "DowntimeFrom", "DowntimeTo", "DowntimeRevision", "Cost", "PayableId",
+            // COM-10b: termos do documento (modelo, revisão, texto e congelado); texto contratual, como a descrição da OS.
+            "TermsTemplateId", "TermsTemplateRevision", "TermsText", "TermsFrozen"],
         // PAT-03b: a linha de custo guarda só o id do funcionário (mantida, ver AssetsPersonalDataProvider); o custo-hora é o do cargo e só sai
         // com hr.view_sensitive; a descrição é o rótulo da linha, como a do plano.
         ["MaintenanceOrderCost"] = ["Id", "OrderId", "CostType", "Description", "Amount", "Hours", "HourlyCostSnapshot", "EmployeeId", "PayableId", "CreatedBy", "CreatedAt"],

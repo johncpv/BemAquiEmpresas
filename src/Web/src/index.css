@@ -1,5 +1,7 @@
 @import "tailwindcss";
-@import "@fontsource-variable/archivo/standard.css";
+@import "@fontsource-variable/host-grotesk/wght.css";
+@import "@fontsource-variable/sora/wght.css";
+@import "@fontsource-variable/outfit/wght.css";
 
 /*
  * Tailwind lê os tokens (src/styles/tokens.css): bg-primary, text-ok-ink, border-input... Nenhuma cor literal aqui.
@@ -22,6 +24,8 @@
   --color-rail-dim: var(--rail-dim);
   --color-rail-hi: var(--rail-hi);
   --color-rail-ring: var(--rail-ring);
+  --color-preview-light: var(--preview-light);
+  --color-preview-dark: var(--preview-dark);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-soft: var(--primary-soft);
@@ -39,12 +43,29 @@
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
   --color-info-ink: var(--info-ink);
+  --color-glow: var(--glow);
+  --color-brand: var(--brand);
   --color-signal: var(--signal);
   --color-signal-foreground: var(--signal-foreground);
   --radius-sm: var(--radius-s);
   --radius-md: var(--radius-m);
-  --font-sans: "Archivo Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: "Archivo Variable", "Arial Narrow", system-ui, sans-serif;
+  --font-sans: "Sora Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Host Grotesk Variable", system-ui, sans-serif;
+  --font-brand: "Outfit Variable", system-ui, sans-serif;
+}
+
+/*
+ * Escala de leitura (pedido do PO, 15/11/2026: "escrita maior" para todos). A raiz segue em 14px, então espaçamentos e
+ * alvos de toque não mudam; só a letra sobe um degrau. Antes, com a raiz em 14px, text-xs/sm/base/lg davam 10,5/12,25/14/15,75px.
+ * As telas dedicadas (/fab e Painel da TV) têm layout próprio e voltam à escala antiga (bloco [data-surface] abaixo).
+ */
+@theme {
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
 }
 
 /* Larguras da Archivo (protótipo): expandida em títulos e números, normal no texto. */
@@ -93,8 +114,16 @@
 }
 
 @layer base {
+  /* Quem rola de lado prende o que é absoluto dentro dele (o texto sr-only das dicas e dos cabeçalhos). Sem isto, numa tabela mais
+     larga que a tela ele escapa do recorte e alarga a página a 400 px: os diálogos em tela cheia saem do lugar e o toque cai
+     no elemento errado. :where() não pesa: fixed, sticky e absolute das classes continuam valendo. */
+  :where(.overflow-x-auto, .overflow-auto) {
+    position: relative;
+  }
+
   /* Foco e rolagem nunca escondidos sob a topbar fixa e o dock (WCAG 2.4.11). */
-  /* --dock-offset: altura do dock com a margem de baixo; a barra de ações fixa (FormActions) fica logo acima dele. */
+  /* --dock-offset: altura do dock com a margem de baixo; a barra de ações fixa (FormActions) fica logo acima dele. O dock só
+     existe no celular (MOBILE, até 640 px); no desktop a navegação é o menu lateral e a barra encosta no rodapé. */
   html {
     --dock-offset: calc(4.75rem + env(safe-area-inset-bottom, 0px));
     scroll-padding-top: 7rem;
@@ -102,13 +131,36 @@
     scroll-padding-bottom: calc(var(--dock-offset) + 4rem);
   }
 
+  @media (min-width: 641px) {
+    html {
+      --dock-offset: 0px;
+    }
+  }
+
   html,
   body {
     background: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
+    /* A raiz fica em 14px (1rem = 14px: espaçamentos, larguras e alvos de toque); o texto corrido do body sobe para 16px. */
     font-size: 14px;
     line-height: 1.45;
+  }
+
+  body {
+    font-size: var(--text-base);
+  }
+
+  /* Telas dedicadas: a escala de antes (raiz em 14px), sem a letra maior do backoffice. */
+  [data-surface="tv"],
+  [data-surface="floor"] {
+    --text-xs: 0.75rem;
+    --text-sm: 0.875rem;
+    --text-base: 1rem;
+    --text-lg: 1.125rem;
+    --text-xl: 1.25rem;
+    --text-2xl: 1.5rem;
+    font-size: 14px;
   }
 
   h1,

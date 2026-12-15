@@ -33,17 +33,20 @@ public sealed class ProductionOrdersContract(IProductionDb db) : IProductionOrde
     {
         var orders = await query.AsNoTracking().Where(o => o.Type == ProductionOrderType.Fabrication).OrderBy(o => o.Number).ToListAsync(ct);
         var ids = orders.Select(o => o.Id).ToList();
+        var parentIds = orders.Where(o => o.ParentOrderId != null).Select(o => o.ParentOrderId!.Value).Distinct().ToList();
+        var parents = parentIds.Count == 0 ? [] : await db.ProductionOrders.AsNoTracking().Where(o => parentIds.Contains(o.Id)).ToDictionaryAsync(o => o.Id, o => o.Number, ct);
         var steps = (await db.ProductionOrderSteps.AsNoTracking().Where(s => ids.Contains(s.OrderId)).OrderBy(s => s.Sequence)
             .Select(s => new { s.OrderId, s.Name, s.Code, s.Status, s.Sequence }).ToListAsync(ct)).ToLookup(s => s.OrderId);
         return orders.Select(o =>
         {
             var mine = steps[o.Id].ToList();
             var index = FabricationRules.CurrentIndex(mine.Select(s => s.Status).ToList());
-            return new ProductionOrderInfo(o.Id, o.Number, ProductionOrderKind.Fabrication, o.ProjectId, o.ProjectItemId.GetValueOrDefault(), o.ProductId, o.Quantity.GetValueOrDefault(),
+            return new ProductionOrderInfo(o.Id, o.Number, ProductionOrderKind.Fabrication, o.ProjectId, o.ProjectItemId, o.ProductId, o.Quantity.GetValueOrDefault(),
                 State(o.Status), index < 0 ? null : mine[index].Name, index < 0 ? null : mine[index].Code,
                 o.Status == ProductionOrderStatus.Completed ? o.ActualEnd : null, o.Status == ProductionOrderStatus.Completed ? o.CompletedBy : null,
                 o.CompletionReversedAt, o.CompletionReversedBy, o.CompletionReversalReason,
-                index < 0 ? null : index + 1, mine.Count > 0 && mine[0].Status == ProductionStepStatus.Done, mine.Count);
+                index < 0 ? null : index + 1, mine.Count > 0 && mine[0].Status == ProductionStepStatus.Done, mine.Count,
+                o.ParentOrderId, o.ParentOrderId is { } parent ? parents.GetValueOrDefault(parent) : null);
         }).ToList();
     }
 

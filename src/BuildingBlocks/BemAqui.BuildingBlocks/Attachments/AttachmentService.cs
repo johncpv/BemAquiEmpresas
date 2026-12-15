@@ -21,6 +21,8 @@ public sealed record AttachmentContent(Stream Content, string ContentType, strin
 /// <c>ExtraTypes</c> são tipos fora da lista geral aceitos só por este dono (o OFX do <c>BankStatementBatch</c>, ADR 0009 adendo).
 /// <c>StripImageMetadata</c>: a imagem (PNG, JPEG, WebP) é regravada sem EXIF, GPS e textos antes do hash, do storage e do antivírus
 /// (<see cref="ImageMetadata"/>, PAT-01a CA 8); imagem que não dá para percorrer é recusada.
+/// <c>MaxImagePixels</c>: largura × altura pelo cabeçalho, sem decodificar (bomba de descompressão, UX-01 CA 8). SVG nunca entra
+/// (<see cref="AttachmentPolicy.SvgRefusedMessage"/>).
 /// <c>CheckedOnly</c>: as rotas genéricas de anexos recusam sempre; o arquivo só sai pelo serviço do dono, que confere o acesso (a exportação do
 /// titular, LGPD-01a CA 10: só o Proprietário, pelo link de uso único).
 /// </summary>
@@ -38,7 +40,8 @@ public sealed record AttachmentOwnerRules(
     bool AuditReads = false,
     IReadOnlyCollection<AllowedFileType>? ExtraTypes = null,
     bool CheckedOnly = false,
-    bool StripImageMetadata = false);
+    bool StripImageMetadata = false,
+    long? MaxImagePixels = null);
 
 /// <summary>Arquivo já aceito pela allowlist, para a regra do dono que depende do documento (ex.: tipo da OS, PRD-01 CA 12).</summary>
 public sealed record AttachmentFile(string ContentType, long Size);
@@ -96,6 +99,38 @@ public sealed partial class AttachmentService(
 {
     private const int HeadSize = 4096;
 
+    /// <summary>
+    /// Arquivos da empresa de teste sempre debaixo do prefixo do tenant (INT-12a CA 15): o backup exclui o prefixo e a INT-12c apaga a pasta. Empresa real
+    /// segue com o prefixo pedido (ou nenhum), como hoje.
+    /// </summary>
+    private string? SandboxPrefix(string? requested) =>
+        services.GetService(typeof(BemAqui.BuildingBlocks.Tenancy.TenantContextHolder)) is BemAqui.BuildingBlocks.Tenancy.TenantContextHolder { Resolved: { IsSandbox: true } sandbox }
+            ? sandbox.Tenant.Id.ToString("N")
+            : requested;
+
+    /// <summary>
+    /// Tetos de arquivo da empresa de teste: por arquivo (INT-12a CA 15, <c>Platform:Sandbox:MaxUploadMb</c>, padrão 5 MB) e o total da empresa (revisão de
+    /// segurança, I3: <c>Platform:Sandbox:MaxStorageMb</c>, padrão 200 MB, 409 <c>sandbox_quota_exceeded</c>). O total soma os arquivos com conteúdo guardado
+    /// (os gerados pelo sistema contam, mas não são recusados: o teto diário de escritas da API limita quantos documentos nascem). Empresa real não passa aqui.
+    /// </summary>
+    private async Task<Error?> SandboxRefusalAsync(long length, CancellationToken cancellationToken)
+    {
+        if (services.GetService(typeof(BemAqui.BuildingBlocks.Tenancy.TenantContextHolder)) is not BemAqui.BuildingBlocks.Tenancy.TenantContextHolder { Resolved.IsSandbox: true })
+        {
+            return null;
+        }
+
+        var limits = (services.GetService(typeof(Microsoft.Extensions.Options.IOptions<BemAqui.BuildingBlocks.Sandbox.SandboxOptions>)) as Microsoft.Extensions.Options.IOptions<BemAqui.BuildingBlocks.Sandbox.SandboxOptions>)?.Value
+            ?? new BemAqui.BuildingBlocks.Sandbox.SandboxOptions();
+        if (length > limits.MaxUploadMb * 1024L * 1024L)
+        {
+            return Error.Validation("attachment.size", "No ambiente de teste, o arquivo precisa ter até " + limits.MaxUploadMb + " MB.");
+        }
+
+        var used = await db.Attachments.AsNoTracking().Where(x => x.ContentRemovedAt == null).SumAsync(x => (long?)x.Size, cancellationToken) ?? 0L;
+        return used + length > limits.MaxStorageMb * 1024L * 1024L ? BemAqui.BuildingBlocks.Sandbox.SandboxErrors.StorageQuotaExceeded(limits.MaxStorageMb) : null;
+    }
+
     public async Task<Result<AttachmentDto>> UploadAsync(string ownerType, Guid ownerId, string fileName, Stream content, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(content);
@@ -123,7 +158,18 @@ public sealed partial class AttachmentService(
             return Error.Validation("attachment.size", "O arquivo precisa ter até 25 MB e não pode estar vazio.");
         }
 
+        if (await SandboxRefusalAsync(buffer.Length, cancellationToken) is { } sandboxTooLarge)
+        {
+            return sandboxTooLarge;
+        }
+
         var head = buffer.GetBuffer().AsSpan(0, (int)Math.Min(HeadSize, buffer.Length));
+        // Revisão de segurança da UX-01: SVG não é aceito em dono nenhum (a tela converte); mensagem própria em vez da genérica.
+        if (AttachmentPolicy.LooksLikeSvg(fileName, head))
+        {
+            return Error.Validation("attachment.svg_not_accepted", AttachmentPolicy.SvgRefusedMessage);
+        }
+
         var type = AttachmentPolicy.Match(fileName, head, rules.ExtraTypes);
         if (type is null)
         {
@@ -143,7 +189,7 @@ public sealed partial class AttachmentService(
         buffer.Position = 0;
         var sha256 = Convert.ToHexStringLower(await SHA256.HashDataAsync(buffer, cancellationToken));
         buffer.Position = 0;
-        var path = await storage.SaveAsync(buffer, cancellationToken);
+        var path = SandboxPrefix(null) is { } sandboxPrefix ? await storage.SaveAsync(buffer, sandboxPrefix, cancellationToken) : await storage.SaveAsync(buffer, cancellationToken);
 
         buffer.Position = 0;
         var scan = await scanner.ScanAsync(buffer, cancellationToken);
@@ -264,7 +310,7 @@ public sealed partial class AttachmentService(
     {
         if (rules.ContentTypes is { } types && !types.Contains(type.ContentType))
         {
-            var names = string.Join(", ", AttachmentPolicy.Types.Where(t => types.Contains(t.ContentType)).Select(t => t.Name));
+            var names = string.Join(", ", AttachmentPolicy.Types.Concat(rules.ExtraTypes ?? []).Where(t => types.Contains(t.ContentType)).Select(t => t.Name));
             return Error.Validation("attachment.type_not_allowed", "Tipo de arquivo não permitido aqui. Envie " + names + ".");
         }
 
@@ -273,9 +319,18 @@ public sealed partial class AttachmentService(
             return Error.Validation("attachment.size", $"O arquivo precisa ter até {max / 1024 / 1024} MB.");
         }
 
-        if (rules.MaxImageSide is { } side && (ImageInfo.TryGetSize(buffer.GetBuffer().AsSpan(0, (int)buffer.Length)) is not { } size || size.Width > side || size.Height > side || size.Width <= 0 || size.Height <= 0))
+        if (rules.MaxImageSide is not null || rules.MaxImagePixels is not null)
         {
-            return Error.Validation("attachment.image_too_large", $"A imagem precisa ter até {side} px no maior lado.");
+            var size = ImageInfo.TryGetSize(buffer.GetBuffer().AsSpan(0, (int)buffer.Length));
+            if (rules.MaxImageSide is { } side && (size is not { } s || s.Width > side || s.Height > side || s.Width <= 0 || s.Height <= 0))
+            {
+                return Error.Validation("attachment.image_too_large", $"A imagem precisa ter até {side} px no maior lado.");
+            }
+
+            if (rules.MaxImagePixels is { } pixels && (size is not { } p || p.Width <= 0 || p.Height <= 0 || (long)p.Width * p.Height > pixels))
+            {
+                return Error.Validation("attachment.image_too_many_pixels", $"A imagem passa de {pixels / 1_000_000.0:0.#} megapixels. Reduza a imagem e envie de novo.");
+            }
         }
 
         if (rules.OwnerExists is { } exists && !await exists(services, ownerId, ct))

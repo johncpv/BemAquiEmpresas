@@ -102,8 +102,10 @@ public sealed partial class ShipmentService(
         var (canStock, stockBlocker) = await StockDecisionAsync(shipment, cancellationToken);
         var status = project?.Status ?? string.Empty;
         var invoice = shipment.Status == ShipmentState.Shipped ? await invoices.ActiveForShipmentAsync(shipment.Id, cancellationToken) : null;
+        // COM-04b CA 10: venda com instalação (orçado de Instalação) ainda sem OS: o próximo passo é abrir a OS, nunca a entrega manual.
+        var installationPending = installation is null && await projects.BudgetedAsync(shipment.ProjectId, SharedKernel.CostType.Installation, cancellationToken) is > 0m;
         var next = new ShipmentNext(canConfirm, confirmBlocker, canStock, stockBlocker, installation?.Id, installation?.Number, status is "Delivered" or "Closed", status,
-            invoice?.Id, invoice?.Label, invoice?.Status);
+            invoice?.Id, invoice?.Label, invoice?.Status, installationPending);
         return new ShipmentDetail(
             shipment.Id, shipment.Number, shipment.Status, shipment.ProjectId, project?.Number ?? string.Empty, project?.Name ?? string.Empty, shipment.PartyId, Name(party),
             shipment.DeliveryAddress, shipment.CarrierPartyId, carrier is null ? null : Name(carrier), shipment.VehiclePlate, shipment.DriverName, shipment.Volumes, shipment.GrossWeight,
@@ -229,9 +231,9 @@ public sealed partial class ShipmentService(
 
     internal async Task<ShipmentPdfModel> PdfModelAsync(ShipmentDetail detail, CancellationToken ct)
     {
-        var party = await parties.FindAsync(detail.PartyId, ct);
+        var party = await parties.FindUnmaskedAsync(detail.PartyId, ct);
         return new ShipmentPdfModel(
-            detail.Number, detail.PlannedDate ?? BusinessTime.Today(clock), detail.ProjectNumber, detail.PartyName, party?.Document, detail.DeliveryAddress, detail.CarrierName,
+            detail.Number, detail.PlannedDate ?? BusinessTime.Today(clock), detail.ProjectNumber, party is null ? detail.PartyName : Name(party), party?.Document, detail.DeliveryAddress, detail.CarrierName,
             detail.VehiclePlate, detail.DriverName, detail.Volumes, detail.GrossWeight,
             detail.Lines.Select(l => new ShipmentPdfItem(l.Sequence, l.ItemCode, l.ItemName, l.Quantity, l.UnitCode, l.Serials.Select(s => s.SerialNumber).ToList(), l.LotNumber)).ToList(), detail.Status);
     }
@@ -330,7 +332,7 @@ public sealed partial class ShipmentService(
     /// <summary>Endereço da obra do projeto; sem obra, o de entrega e depois o de cobrança do cliente.</summary>
     private async Task<string?> AddressAsync(ProjectSummary project, CancellationToken ct)
     {
-        var addresses = await parties.AddressesAsync(project.PartyId, ct);
+        var addresses = await parties.AddressesUnmaskedAsync(project.PartyId, ct);
         var site = project.SiteAddressId is { } siteId ? addresses.FirstOrDefault(a => a.Id == siteId) : null;
         site ??= addresses.FirstOrDefault(a => a.Kind == AddressKind.Delivery) ?? addresses.FirstOrDefault(a => a.Kind == AddressKind.Site) ?? (addresses.Count > 0 ? addresses[0] : null);
         return site is null ? null : ShipmentRules.FormatAddress(site);

@@ -49,4 +49,14 @@ public static partial class PermissionRules
 
         return problems;
     }
+
+    /// <summary>PERF-01 CA 2: todo módulo citado por um perfil de negócio existe no catálogo.</summary>
+    public static IReadOnlyList<string> ProfileProblems(IEnumerable<BusinessProfileDefinition> profiles) =>
+        profiles.SelectMany(p => p.Modules.Where(code => ModuleCatalog.Find(code) is null).Select(code => $"perfil {p.Code}: módulo {code} fora do ModuleCatalog"))
+            .ToList();
+
+    /// <summary>CFG-01a (S-10): módulo de exceção manual (<c>ManualOnly</c>) nunca é citado por perfil de negócio.</summary>
+    public static IReadOnlyList<string> ManualOnlyProblems(IEnumerable<BusinessProfileDefinition> profiles) =>
+        profiles.SelectMany(p => p.Modules.Where(code => ModuleCatalog.Find(code)?.ManualOnly == true).Select(code => $"perfil {p.Code}: módulo {code} é só de exceção manual"))
+            .ToList();
 }

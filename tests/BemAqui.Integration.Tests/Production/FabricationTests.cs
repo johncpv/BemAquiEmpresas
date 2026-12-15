@@ -46,7 +46,7 @@ public abstract partial class FabricationTestBase(TenancyFixture tenancy) : IDis
     /// Os testes da PRD-01 a PRD-06a1 andam as etapas sem BOM (Marco 3.1): aqui vale o <see cref="NoBomGate"/>. O bloqueio real da ENG-02
     /// (<see cref="EngineeringBomGate"/>) é testado em <c>FabricationTests.Bom</c>, com <see cref="BomFactory"/>.
     /// </summary>
-    protected WebApplicationFactory<Program> Factory => _factory ??= tenancy.Factory.WithWebHostBuilder(b => b
+    protected WebApplicationFactory<Program> Factory => _factory ??= tenancy.Derive(b => b
         .UseSetting("Storage:Root", _storage)
         .UseSetting("Attachments:MaxUploadsPerHour", "30")
         .ConfigureTestServices(s =>
@@ -92,7 +92,7 @@ public abstract partial class FabricationTestBase(TenancyFixture tenancy) : IDis
     }
 
     /// <summary>Usuário num grupo do seed (seed_key), num grupo com as ações dadas ("production:view,edit") ou sem grupo.</summary>
-    protected async Task<(Guid Id, HttpClient Client)> ActorAsync(string? seedKey)
+    protected async Task<(Guid Id, HttpClient Client)> ActorAsync(string? seedKey, bool recentTwoFactor = false)
     {
         var (id, stamp) = await tenancy.SeedUserAsync(tenancy.TenantA, "f" + Guid.NewGuid().ToString("N")[..10] + "@teste.com");
         if (seedKey is not null)
@@ -128,7 +128,7 @@ public abstract partial class FabricationTestBase(TenancyFixture tenancy) : IDis
 
         var client = Factory.CreateClient();
         client.DefaultRequestHeaders.Host = Host;
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenancy.TenantA.Id, Host, userId: id, stamp: stamp));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenancy.TenantA.Id, Host, userId: id, stamp: stamp, otpAt: recentTwoFactor ? DateTimeOffset.UtcNow : null));
         return (id, client);
     }
 
@@ -177,7 +177,7 @@ public abstract partial class FabricationTestBase(TenancyFixture tenancy) : IDis
         await using var scope = await ScopeAsync();
         var db = scope.ServiceProvider.GetRequiredService<IInventoryDb>();
         var unit = await db.Units.Where(u => u.Code == "UN").Select(u => u.Id).SingleAsync();
-        var item = new BemAqui.Inventory.Domain.Item { Type = ItemType.Finished, Code = "PA-" + Guid.NewGuid().ToString("N")[..6], Name = name, UnitId = unit, Ncm = "84281000", IsActive = true, CreatedAt = DateTimeOffset.UtcNow };
+        var item = new BemAqui.Inventory.Domain.Item { Type = ItemType.Finished, Code = "PA-" + Guid.NewGuid().ToString("N")[..10], Name = name, UnitId = unit, Ncm = "84281000", IsActive = true, CreatedAt = DateTimeOffset.UtcNow };
         db.Items.Add(item);
         await db.SaveChangesAsync();
         return item.Id;

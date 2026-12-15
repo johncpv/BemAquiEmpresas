@@ -18,15 +18,29 @@ namespace BemAqui.Finance.Infrastructure.Inter;
 /// Inter e duração: nunca token, client secret, <c>Authorization</c>, corpo ou certificado.
 /// </summary>
 public sealed partial class InterApiClient(
-    InterHandlerCache handlers, InterTokenCache tokens, IInterHandlerFactory factory, IOptions<InterOptions> options, TimeProvider clock, ILogger<InterApiClient> logger)
+    InterHandlerCache handlers, InterTokenCache tokens, IInterHandlerFactory factory, IOptions<InterOptions> options, TimeProvider clock, ILogger<InterApiClient> logger,
+    BemAqui.BuildingBlocks.Tenancy.ITenantResolver resolver)
     : IInterApiClient
 {
+    /// <summary>
+    /// Última barreira do banco no ambiente de teste (INT-12a CA 11): a empresa da credencial vem do catálogo; empresa de teste ou desconhecida não abre conexão
+    /// (falha fechada).
+    /// </summary>
+    private async Task EnsureLiveAsync(InterCredentials credentials, CancellationToken cancellationToken)
+    {
+        if (!BemAqui.BuildingBlocks.Sandbox.SandboxEffects.IsLive(await resolver.FindByIdAsync(credentials.TenantId, cancellationToken)))
+        {
+            throw new BemAqui.BuildingBlocks.Sandbox.SandboxRefusedException(BemAqui.BuildingBlocks.Sandbox.SandboxEffects.Bank);
+        }
+    }
+
     /// <summary>Cabeçalhos de correlação que o Inter pode devolver (o primeiro presente vai para o log).</summary>
     private static readonly string[] CorrelationHeaders = ["x-correlation-id", "x-request-id", "x-inter-correlation-id", "x-amzn-requestid"];
 
     public async Task<InterResult<InterTokenInfo>> ProbeAsync(InterCredentials credentials, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(credentials);
+        await EnsureLiveAsync(credentials, cancellationToken);
         // Credencial nova: handler próprio, sem cache, descartado no fim (a atual continua intacta, CA 14).
         using var certificate = credentials.LoadCertificate();
         using var handler = factory.Create(certificate);
@@ -38,6 +52,7 @@ public sealed partial class InterApiClient(
     public async Task<InterResult<InterConnectionCheck>> TestConnectionAsync(InterCredentials credentials, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(credentials);
+        await EnsureLiveAsync(credentials, cancellationToken);
         var invoker = handlers.Get(credentials);
         var (probe, failure) = await ProbeTokenAsync(invoker, credentials, cancellationToken);
         if (probe is null)
@@ -66,6 +81,7 @@ public sealed partial class InterApiClient(
     public async Task<InterResult<InterResponse>> SendAsync(InterCredentials credentials, InterRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(credentials);
+        await EnsureLiveAsync(credentials, cancellationToken);
         ArgumentNullException.ThrowIfNull(request);
         var invoker = handlers.Get(credentials);
         InterAccessToken? stale = null;

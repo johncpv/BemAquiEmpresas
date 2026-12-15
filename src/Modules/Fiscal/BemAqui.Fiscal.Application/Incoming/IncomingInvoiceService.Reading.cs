@@ -42,6 +42,11 @@ public sealed partial class IncomingInvoiceService
     /// </summary>
     public async Task<Result<IncomingReadingView>> UploadPdfAsync(string fileName, byte[] content, CancellationToken cancellationToken = default)
     {
+        if (BemAqui.BuildingBlocks.Sandbox.SandboxEffects.RefusesBarred(tenant))
+        {
+            return SandboxOff; // INT-12a CA 13
+        }
+
         ArgumentNullException.ThrowIfNull(content);
         if (content.Length == 0)
         {
@@ -79,6 +84,11 @@ public sealed partial class IncomingInvoiceService
     /// <summary>"Digitar a nota" sem PDF (CA 9): o mesmo formulário da leitura assistida, vazio.</summary>
     public async Task<Result<IncomingReadingView>> StartManualAsync(CancellationToken cancellationToken = default)
     {
+        if (BemAqui.BuildingBlocks.Sandbox.SandboxEffects.Of(tenant)?.IsSandbox == true)
+        {
+            return SandboxOff; // INT-12a CA 13
+        }
+
         var draft = IncomingInvoiceReading.ForManual(currentUser.UserId, clock.GetUtcNow());
         db.IncomingInvoiceReadings.Add(draft);
         await db.SaveChangesAsync(cancellationToken);
@@ -105,6 +115,11 @@ public sealed partial class IncomingInvoiceService
     /// </summary>
     public async Task CompleteReadingAsync(Guid id, CancellationToken cancellationToken = default)
     {
+        if (BemAqui.BuildingBlocks.Sandbox.SandboxEffects.RefusesBarred(tenant))
+        {
+            return; // INT-12a CA 13: leitura de PDF desligada; nada vai ao leitor
+        }
+
         var draft = await db.IncomingInvoiceReadings.FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
         if (draft is not { Status: IncomingReadingStatus.Reading, Source: IncomingInvoiceSource.Pdf })
         {
@@ -219,6 +234,11 @@ public sealed partial class IncomingInvoiceService
     /// </summary>
     public async Task<Result<XmlRequestResult>> RequestXmlAsync(Guid id, CancellationToken cancellationToken = default)
     {
+        if (BemAqui.BuildingBlocks.Sandbox.SandboxEffects.Of(tenant)?.IsSandbox == true)
+        {
+            return SandboxOff; // INT-12a CA 13
+        }
+
         var draft = await db.IncomingInvoiceReadings.FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
         if (draft is null)
         {
@@ -248,9 +268,9 @@ public sealed partial class IncomingInvoiceService
             return Invalid("supplier", "Cadastre o fornecedor da nota, com um contato de e-mail, para pedir o XML.");
         }
 
-        var billing = await parties.BillingContactAsync(party.Id, cancellationToken);
+        var billing = await parties.BillingContactUnmaskedAsync(party.Id, cancellationToken);
         var to = EmailAddresses.IsPlain(billing?.Email) ? billing!.Email!.Trim()
-            : (await parties.ContactsAsync(party.Id, cancellationToken)).Select(c => c.Email?.Trim()).FirstOrDefault(EmailAddresses.IsPlain);
+            : (await parties.ContactsUnmaskedAsync(party.Id, cancellationToken)).Select(c => c.Email?.Trim()).FirstOrDefault(EmailAddresses.IsPlain);
         if (to is null)
         {
             return Invalid("contact", "O fornecedor não tem contato com e-mail. Cadastre um contato no fornecedor para pedir o XML.");
@@ -357,6 +377,11 @@ public sealed partial class IncomingInvoiceService
     /// </summary>
     public async Task<Result<IncomingInvoiceView>> ReplaceWithXmlAsync(Guid id, string fileName, byte[] content, CancellationToken cancellationToken = default)
     {
+        if (BemAqui.BuildingBlocks.Sandbox.SandboxEffects.Of(tenant)?.IsSandbox == true)
+        {
+            return SandboxOff; // INT-12a CA 13
+        }
+
         ArgumentNullException.ThrowIfNull(content);
         var invoice = await db.IncomingInvoices.FirstOrDefaultAsync(i => i.Id == id, cancellationToken);
         if (invoice is null)

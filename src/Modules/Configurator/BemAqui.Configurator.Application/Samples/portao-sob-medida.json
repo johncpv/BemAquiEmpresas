@@ -1,0 +1,1134 @@
+{
+  "formatVersion": 1,
+  "engineVersion": 1,
+  "configurator": {
+    "code": "EXEMPLO-PORTAO",
+    "name": "Portão sob medida (exemplo)",
+    "description": "Exemplo fictício para aprender: perguntas de largura, altura e abertura; motor escolhido pelo peso; trilho por comprimento.",
+    "responsibilityNotice": "Resultado calculado pelas regras cadastradas pela empresa, como sugestão para validação técnica. Não substitui o projeto, a responsabilidade técnica nem a ART."
+  },
+  "items": [
+    {
+      "code": "PORTAO-PAD",
+      "name": "Portão sob medida (manual)",
+      "type": "Produto acabado",
+      "unit": "UN"
+    },
+    {
+      "code": "PORTAO-AUTO",
+      "name": "Portão sob medida (automático)",
+      "type": "Produto acabado",
+      "unit": "UN"
+    },
+    {
+      "code": "CHAPA-GALV",
+      "name": "Chapa galvanizada",
+      "type": "Matéria-prima",
+      "unit": "M2"
+    },
+    {
+      "code": "CHAPA-PINT",
+      "name": "Chapa pintada",
+      "type": "Matéria-prima",
+      "unit": "M2"
+    },
+    {
+      "code": "CHAPA-INOX",
+      "name": "Chapa de inox",
+      "type": "Matéria-prima",
+      "unit": "M2"
+    },
+    {
+      "code": "PERFIL-30",
+      "name": "Perfil 30",
+      "type": "Matéria-prima",
+      "unit": "M"
+    },
+    {
+      "code": "PERFIL-40",
+      "name": "Perfil 40",
+      "type": "Matéria-prima",
+      "unit": "M"
+    },
+    {
+      "code": "PERFIL-50",
+      "name": "Perfil 50",
+      "type": "Matéria-prima",
+      "unit": "M"
+    },
+    {
+      "code": "MOTOR-300",
+      "name": "Motor 300",
+      "type": "Componente",
+      "unit": "UN"
+    },
+    {
+      "code": "MOTOR-500",
+      "name": "Motor 500",
+      "type": "Componente",
+      "unit": "UN"
+    },
+    {
+      "code": "FECHADURA",
+      "name": "Fechadura",
+      "type": "Componente",
+      "unit": "UN"
+    },
+    {
+      "code": "TRAVA",
+      "name": "Trava",
+      "type": "Componente",
+      "unit": "UN"
+    },
+    {
+      "code": "TRILHO-M",
+      "name": "Trilho manual",
+      "type": "Matéria-prima",
+      "unit": "M"
+    },
+    {
+      "code": "TRILHO-A",
+      "name": "Trilho para motor",
+      "type": "Matéria-prima",
+      "unit": "M"
+    }
+  ],
+  "questions": [
+    {
+      "id": "00000000-0000-7000-8000-000000000501",
+      "key": "largura",
+      "label": "Largura do vão",
+      "kind": "Decimal",
+      "isRequired": true,
+      "answeredBy": "Sales",
+      "isCommercial": false,
+      "inSpecification": true,
+      "checkOnQuality": false,
+      "unitLabel": "m",
+      "min": 0.5,
+      "max": 6,
+      "defaultValue": "3",
+      "groupName": "Medidas",
+      "helpText": "Medida entre as colunas, em metros."
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000502",
+      "key": "altura",
+      "label": "Altura do vão",
+      "kind": "Decimal",
+      "isRequired": true,
+      "answeredBy": "Sales",
+      "isCommercial": false,
+      "inSpecification": true,
+      "checkOnQuality": false,
+      "unitLabel": "m",
+      "min": 0.5,
+      "max": 3,
+      "defaultValue": "2",
+      "groupName": "Medidas"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000503",
+      "key": "folhas",
+      "label": "Número de folhas",
+      "kind": "Integer",
+      "isRequired": true,
+      "answeredBy": "Sales",
+      "isCommercial": false,
+      "inSpecification": true,
+      "checkOnQuality": false,
+      "min": 1,
+      "max": 2,
+      "defaultValue": "2",
+      "groupName": "Medidas"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000504",
+      "key": "acabamento",
+      "label": "Acabamento",
+      "kind": "Option",
+      "isRequired": true,
+      "answeredBy": "Sales",
+      "isCommercial": false,
+      "inSpecification": true,
+      "checkOnQuality": false,
+      "options": [
+        {
+          "value": "Galvanizado",
+          "label": "Galvanizado"
+        },
+        {
+          "value": "Pintado",
+          "label": "Pintado"
+        },
+        {
+          "value": "Inox",
+          "label": "Inox"
+        }
+      ],
+      "defaultValue": "Galvanizado",
+      "groupName": "Acabamento"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000505",
+      "key": "abertura",
+      "label": "Abertura",
+      "kind": "Option",
+      "isRequired": true,
+      "answeredBy": "Sales",
+      "isCommercial": false,
+      "inSpecification": true,
+      "checkOnQuality": false,
+      "options": [
+        {
+          "value": "Manual",
+          "label": "Manual"
+        },
+        {
+          "value": "Automática",
+          "label": "Automática"
+        }
+      ],
+      "defaultValue": "Manual",
+      "groupName": "Acabamento"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000506",
+      "key": "motorizado",
+      "label": "Com motor",
+      "kind": "Boolean",
+      "isRequired": true,
+      "answeredBy": "Sales",
+      "isCommercial": false,
+      "inSpecification": true,
+      "checkOnQuality": false,
+      "defaultValue": "false",
+      "groupName": "Acabamento"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000507",
+      "key": "folga_informada",
+      "label": "Folga do cabo, se já medida",
+      "kind": "Decimal",
+      "isRequired": false,
+      "answeredBy": "Sales",
+      "isCommercial": false,
+      "inSpecification": true,
+      "checkOnQuality": false,
+      "unitLabel": "m",
+      "groupName": "Medidas",
+      "helpText": "Deixe vazio para usar a folga padrão."
+    }
+  ],
+  "constants": [
+    {
+      "id": "00000000-0000-7000-8000-000000000510",
+      "key": "perda_chapa",
+      "label": "Perda da chapa",
+      "value": 5,
+      "unitLabel": "%"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000511",
+      "key": "folga_padrao",
+      "label": "Folga padrão do cabo",
+      "value": 0.2,
+      "unitLabel": "m"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000512",
+      "key": "margem_cabo",
+      "label": "Margem do cabo",
+      "value": 10,
+      "unitLabel": "%"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000513",
+      "key": "barra_m",
+      "label": "Comprimento da barra",
+      "value": 6,
+      "unitLabel": "m"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000514",
+      "key": "largura_minima",
+      "label": "Largura mínima de referência",
+      "value": 1,
+      "unitLabel": "m"
+    }
+  ],
+  "tables": [
+    {
+      "id": "00000000-0000-7000-8000-000000000540",
+      "key": "perfis",
+      "name": "Perfis por largura da folha",
+      "kind": "Range",
+      "notes": "Perfil escolhido pela largura de cada folha.",
+      "columns": [
+        {
+          "key": "ate",
+          "label": "Até (m)",
+          "kind": "Number",
+          "role": "Upto",
+          "unitLabel": "m"
+        },
+        {
+          "key": "item",
+          "label": "Perfil",
+          "kind": "Item",
+          "role": "Value"
+        },
+        {
+          "key": "metros_m2",
+          "label": "Metros por m²",
+          "kind": "Number",
+          "role": "Value",
+          "unitLabel": "m"
+        }
+      ],
+      "rows": [
+        [
+          "2",
+          "PERFIL-30",
+          "1.2"
+        ],
+        [
+          "4",
+          "PERFIL-40",
+          "1.5"
+        ],
+        [
+          "6",
+          "PERFIL-50",
+          "2"
+        ]
+      ]
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000541",
+      "key": "chapas",
+      "name": "Chapas por acabamento",
+      "kind": "Exact",
+      "columns": [
+        {
+          "key": "acabamento",
+          "label": "Acabamento",
+          "kind": "Text",
+          "role": "Lookup"
+        },
+        {
+          "key": "item",
+          "label": "Chapa",
+          "kind": "Item",
+          "role": "Value"
+        }
+      ],
+      "rows": [
+        [
+          "Galvanizado",
+          "CHAPA-GALV"
+        ],
+        [
+          "Pintado",
+          "CHAPA-PINT"
+        ],
+        [
+          "Inox",
+          "CHAPA-INOX"
+        ]
+      ]
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000542",
+      "key": "trilhos",
+      "name": "Trilho por abertura e acabamento",
+      "kind": "Exact",
+      "columns": [
+        {
+          "key": "abertura",
+          "label": "Abertura",
+          "kind": "Text",
+          "role": "Lookup"
+        },
+        {
+          "key": "acabamento",
+          "label": "Acabamento",
+          "kind": "Text",
+          "role": "Lookup"
+        },
+        {
+          "key": "item",
+          "label": "Trilho",
+          "kind": "Item",
+          "role": "Value"
+        },
+        {
+          "key": "kg_m",
+          "label": "Peso por metro",
+          "kind": "Number",
+          "role": "Value",
+          "unitLabel": "kg"
+        }
+      ],
+      "rows": [
+        [
+          "Manual",
+          "Galvanizado",
+          "TRILHO-M",
+          "1.5"
+        ],
+        [
+          "Manual",
+          "Pintado",
+          "TRILHO-M",
+          "1.5"
+        ],
+        [
+          "Manual",
+          "Inox",
+          "TRILHO-M",
+          "1.8"
+        ],
+        [
+          "Automática",
+          "Galvanizado",
+          "TRILHO-A",
+          "2"
+        ],
+        [
+          "Automática",
+          "Pintado",
+          "TRILHO-A",
+          "2"
+        ],
+        [
+          "Automática",
+          "Inox",
+          "TRILHO-A",
+          "2.3"
+        ]
+      ]
+    }
+  ],
+  "variables": [
+    {
+      "id": "00000000-0000-7000-8000-000000000520",
+      "key": "largura_folha",
+      "label": "Largura de cada folha",
+      "inSpecification": false,
+      "ruleKind": "SimpleMath",
+      "ruleKindVersion": 1,
+      "ruleParams": {
+        "terms": [
+          {
+            "ref": "00000000-0000-7000-8000-000000000501"
+          },
+          {
+            "ref": "00000000-0000-7000-8000-000000000503"
+          }
+        ],
+        "operators": [
+          "divide"
+        ]
+      },
+      "unitLabel": "m",
+      "decimals": 2
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000521",
+      "key": "area",
+      "label": "Área",
+      "inSpecification": true,
+      "ruleKind": "Area",
+      "ruleKindVersion": 1,
+      "ruleParams": {
+        "width": {
+          "ref": "00000000-0000-7000-8000-000000000501"
+        },
+        "height": {
+          "ref": "00000000-0000-7000-8000-000000000502"
+        }
+      },
+      "unitLabel": "m²",
+      "decimals": 2
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000522",
+      "key": "folga_adotada",
+      "label": "Folga adotada",
+      "inSpecification": false,
+      "ruleKind": "InformedOrSuggested",
+      "ruleKindVersion": 1,
+      "ruleParams": {
+        "question": {
+          "ref": "00000000-0000-7000-8000-000000000507"
+        },
+        "suggestion": {
+          "ref": "00000000-0000-7000-8000-000000000511"
+        }
+      },
+      "unitLabel": "m",
+      "decimals": 2
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000523",
+      "key": "cabo",
+      "label": "Cabo necessário",
+      "inSpecification": false,
+      "ruleKind": "LengthWithAllowance",
+      "ruleKindVersion": 1,
+      "ruleParams": {
+        "measure": {
+          "ref": "00000000-0000-7000-8000-000000000501"
+        },
+        "allowance": {
+          "ref": "00000000-0000-7000-8000-000000000522"
+        },
+        "multiplier": {
+          "ref": "00000000-0000-7000-8000-000000000503"
+        },
+        "margin": {
+          "ref": "00000000-0000-7000-8000-000000000512"
+        }
+      },
+      "unitLabel": "m",
+      "decimals": 2
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000524",
+      "key": "barras",
+      "label": "Barras de perfil",
+      "inSpecification": false,
+      "ruleKind": "PiecesPerLength",
+      "ruleKindVersion": 1,
+      "ruleParams": {
+        "length": {
+          "ref": "00000000-0000-7000-8000-000000000501"
+        },
+        "size": {
+          "ref": "00000000-0000-7000-8000-000000000513"
+        },
+        "lines": {
+          "number": 2
+        },
+        "extras": {
+          "number": 1
+        }
+      },
+      "decimals": 0
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000525",
+      "key": "peso",
+      "label": "Peso estimado",
+      "inSpecification": true,
+      "ruleKind": "BasePlusFactor",
+      "ruleKindVersion": 1,
+      "ruleParams": {
+        "fixed": {
+          "number": 20
+        },
+        "factor": {
+          "number": 0.5
+        },
+        "measure": {
+          "ref": "00000000-0000-7000-8000-000000000521"
+        }
+      },
+      "unitLabel": "kg",
+      "decimals": 1
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000526",
+      "key": "maior_largura",
+      "label": "Maior largura",
+      "inSpecification": false,
+      "ruleKind": "MaxMin",
+      "ruleKindVersion": 1,
+      "ruleParams": {
+        "mode": "max",
+        "values": [
+          {
+            "ref": "00000000-0000-7000-8000-000000000501"
+          },
+          {
+            "ref": "00000000-0000-7000-8000-000000000514"
+          }
+        ]
+      },
+      "unitLabel": "m",
+      "decimals": 2
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000527",
+      "key": "fixadores",
+      "label": "Fixadores",
+      "inSpecification": false,
+      "ruleKind": "PerUnit",
+      "ruleKindVersion": 1,
+      "ruleParams": {
+        "base": {
+          "ref": "00000000-0000-7000-8000-000000000501"
+        },
+        "multiplier": 6
+      },
+      "decimals": 0
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000528",
+      "key": "qtd_motores",
+      "label": "Motores",
+      "inSpecification": false,
+      "ruleKind": "ValueByCondition",
+      "ruleKindVersion": 1,
+      "ruleParams": {
+        "cases": [
+          {
+            "conditions": [
+              {
+                "left": {
+                  "ref": "00000000-0000-7000-8000-000000000501"
+                },
+                "op": "gt",
+                "right": {
+                  "number": 4
+                }
+              },
+              {
+                "left": {
+                  "ref": "00000000-0000-7000-8000-000000000506"
+                },
+                "op": "eq",
+                "right": {
+                  "bool": true
+                }
+              }
+            ],
+            "value": {
+              "number": 2
+            }
+          }
+        ],
+        "otherwise": {
+          "number": 1
+        }
+      },
+      "decimals": 0
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000529",
+      "key": "metros_perfil",
+      "label": "Metros de perfil por m²",
+      "inSpecification": false,
+      "ruleKind": "PickByRange",
+      "ruleKindVersion": 1,
+      "ruleParams": {
+        "table": "00000000-0000-7000-8000-000000000540",
+        "column": "metros_m2",
+        "value": {
+          "ref": "00000000-0000-7000-8000-000000000520"
+        }
+      },
+      "decimals": 2
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000530",
+      "key": "kg_trilho",
+      "label": "Peso do trilho",
+      "inSpecification": false,
+      "ruleKind": "PickByCombination",
+      "ruleKindVersion": 1,
+      "ruleParams": {
+        "table": "00000000-0000-7000-8000-000000000542",
+        "column": "kg_m",
+        "keys": [
+          {
+            "ref": "00000000-0000-7000-8000-000000000505"
+          },
+          {
+            "ref": "00000000-0000-7000-8000-000000000504"
+          }
+        ]
+      },
+      "decimals": 2
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000531",
+      "key": "rotulo",
+      "label": "Porte do portão",
+      "inSpecification": true,
+      "ruleKind": "ValueByCondition",
+      "ruleKindVersion": 1,
+      "ruleParams": {
+        "cases": [
+          {
+            "conditions": [
+              {
+                "left": {
+                  "ref": "00000000-0000-7000-8000-000000000501"
+                },
+                "op": "gt",
+                "right": {
+                  "number": 4
+                }
+              }
+            ],
+            "value": {
+              "text": "Pesado"
+            }
+          }
+        ],
+        "otherwise": {
+          "text": "Leve"
+        }
+      }
+    }
+  ],
+  "productRule": {
+    "id": "00000000-0000-7000-8000-000000000550",
+    "ruleKind": "ItemByCondition",
+    "ruleKindVersion": 1,
+    "ruleParams": {
+      "cases": [
+        {
+          "conditions": [
+            {
+              "left": {
+                "ref": "00000000-0000-7000-8000-000000000505"
+              },
+              "op": "eq",
+              "right": {
+                "text": "Automática"
+              }
+            }
+          ],
+          "value": {
+            "item": "PORTAO-AUTO"
+          }
+        }
+      ],
+      "otherwise": {
+        "item": "PORTAO-PAD"
+      }
+    }
+  },
+  "lines": [
+    {
+      "id": "00000000-0000-7000-8000-000000000560",
+      "groupName": "Folha",
+      "item": {
+        "ruleKind": "PickByCombination",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "table": "00000000-0000-7000-8000-000000000541",
+          "column": "item",
+          "keys": [
+            {
+              "ref": "00000000-0000-7000-8000-000000000504"
+            }
+          ]
+        }
+      },
+      "quantity": {
+        "ruleKind": "Area",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "width": {
+            "ref": "00000000-0000-7000-8000-000000000501"
+          },
+          "height": {
+            "ref": "00000000-0000-7000-8000-000000000502"
+          },
+          "loss": {
+            "ref": "00000000-0000-7000-8000-000000000510"
+          }
+        }
+      },
+      "unitCode": "M2"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000561",
+      "groupName": "Estrutura",
+      "item": {
+        "ruleKind": "PickByRange",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "table": "00000000-0000-7000-8000-000000000540",
+          "column": "item",
+          "value": {
+            "ref": "00000000-0000-7000-8000-000000000520"
+          }
+        }
+      },
+      "quantity": {
+        "ruleKind": "SimpleMath",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "terms": [
+            {
+              "ref": "00000000-0000-7000-8000-000000000521"
+            },
+            {
+              "ref": "00000000-0000-7000-8000-000000000529"
+            }
+          ],
+          "operators": [
+            "multiply"
+          ]
+        }
+      },
+      "unitCode": "M"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000562",
+      "groupName": "Automação",
+      "item": {
+        "ruleKind": "ItemByCondition",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "cases": [
+            {
+              "conditions": [
+                {
+                  "left": {
+                    "ref": "00000000-0000-7000-8000-000000000501"
+                  },
+                  "op": "gt",
+                  "right": {
+                    "number": 4
+                  }
+                }
+              ],
+              "value": {
+                "item": "MOTOR-500"
+              }
+            }
+          ],
+          "otherwise": {
+            "item": "MOTOR-300"
+          }
+        }
+      },
+      "quantity": {
+        "ruleKind": "PerUnit",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "base": {
+            "ref": "00000000-0000-7000-8000-000000000528"
+          }
+        }
+      },
+      "when": {
+        "ruleKind": "OnlyWhen",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "conditions": [
+            {
+              "left": {
+                "ref": "00000000-0000-7000-8000-000000000506"
+              },
+              "op": "eq",
+              "right": {
+                "bool": true
+              }
+            }
+          ]
+        }
+      },
+      "unitCode": "UN"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000563",
+      "groupName": "Acessórios",
+      "item": {
+        "ruleKind": "FixedItem",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "item": {
+            "item": "FECHADURA"
+          }
+        }
+      },
+      "quantity": {
+        "ruleKind": "PerUnit",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "base": {
+            "ref": "00000000-0000-7000-8000-000000000503"
+          }
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000564",
+      "groupName": "Acessórios",
+      "item": {
+        "ruleKind": "FixedItem",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "item": {
+            "item": "TRAVA"
+          }
+        }
+      },
+      "quantity": {
+        "ruleKind": "Fixed",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "quantity": 4
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000565",
+      "groupName": "Estrutura",
+      "item": {
+        "ruleKind": "PickByCombination",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "table": "00000000-0000-7000-8000-000000000542",
+          "column": "item",
+          "keys": [
+            {
+              "ref": "00000000-0000-7000-8000-000000000505"
+            },
+            {
+              "ref": "00000000-0000-7000-8000-000000000504"
+            }
+          ]
+        }
+      },
+      "quantity": {
+        "ruleKind": "PerUnit",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "base": {
+            "ref": "00000000-0000-7000-8000-000000000523"
+          }
+        }
+      },
+      "when": {
+        "ruleKind": "OnlyWhen",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "conditions": [
+            {
+              "left": {
+                "ref": "00000000-0000-7000-8000-000000000505"
+              },
+              "op": "eq",
+              "right": {
+                "text": "Automática"
+              }
+            }
+          ]
+        }
+      },
+      "unitCode": "M"
+    }
+  ],
+  "checks": [
+    {
+      "id": "00000000-0000-7000-8000-000000000570",
+      "severity": "Warn",
+      "message": "A largura de {largura} m é pequena para a altura de {altura} m.",
+      "ruleKind": "AtLeastTimes",
+      "ruleKindVersion": 1,
+      "ruleParams": {
+        "a": {
+          "ref": "00000000-0000-7000-8000-000000000501"
+        },
+        "times": {
+          "number": 0.5
+        },
+        "b": {
+          "ref": "00000000-0000-7000-8000-000000000502"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000571",
+      "severity": "Block",
+      "message": "A largura precisa ficar entre 1 e 6 m.",
+      "ruleKind": "WithinRange",
+      "ruleKindVersion": 1,
+      "ruleParams": {
+        "value": {
+          "ref": "00000000-0000-7000-8000-000000000501"
+        },
+        "min": {
+          "number": 1
+        },
+        "max": {
+          "number": 6
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000572",
+      "severity": "Block",
+      "message": "Portão manual em inox não é fabricado.",
+      "ruleKind": "ForbiddenCombination",
+      "ruleKindVersion": 1,
+      "ruleParams": {
+        "pairs": [
+          {
+            "question": {
+              "ref": "00000000-0000-7000-8000-000000000505"
+            },
+            "value": {
+              "text": "Manual"
+            }
+          },
+          {
+            "question": {
+              "ref": "00000000-0000-7000-8000-000000000504"
+            },
+            "value": {
+              "text": "Inox"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "00000000-0000-7000-8000-000000000580",
+      "name": "Automático em inox, 3 m",
+      "notes": "Duas folhas, com motor.",
+      "answers": [
+        {
+          "key": "largura",
+          "value": "3"
+        },
+        {
+          "key": "altura",
+          "value": "2"
+        },
+        {
+          "key": "folhas",
+          "value": "2"
+        },
+        {
+          "key": "acabamento",
+          "value": "Inox"
+        },
+        {
+          "key": "abertura",
+          "value": "Automática"
+        },
+        {
+          "key": "motorizado",
+          "value": "true"
+        }
+      ],
+      "expected": [
+        {
+          "itemCode": "CHAPA-INOX",
+          "quantity": 6.3
+        },
+        {
+          "itemCode": "PERFIL-30",
+          "quantity": 7.2
+        },
+        {
+          "itemCode": "MOTOR-300",
+          "quantity": 1
+        },
+        {
+          "itemCode": "FECHADURA",
+          "quantity": 2
+        },
+        {
+          "itemCode": "TRAVA",
+          "quantity": 4
+        },
+        {
+          "itemCode": "TRILHO-A",
+          "quantity": 7.04
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000581",
+      "name": "Manual galvanizado, 5 m",
+      "notes": "Portão largo, sem motor.",
+      "answers": [
+        {
+          "key": "largura",
+          "value": "5"
+        },
+        {
+          "key": "altura",
+          "value": "2"
+        },
+        {
+          "key": "folhas",
+          "value": "2"
+        },
+        {
+          "key": "acabamento",
+          "value": "Galvanizado"
+        },
+        {
+          "key": "abertura",
+          "value": "Manual"
+        },
+        {
+          "key": "motorizado",
+          "value": "false"
+        }
+      ],
+      "expected": [
+        {
+          "itemCode": "CHAPA-GALV",
+          "quantity": 10.5
+        },
+        {
+          "itemCode": "PERFIL-40",
+          "quantity": 15
+        },
+        {
+          "itemCode": "FECHADURA",
+          "quantity": 2
+        },
+        {
+          "itemCode": "TRAVA",
+          "quantity": 4
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000582",
+      "name": "Manual em inox (não fabricado)",
+      "notes": "Mostra a verificação que bloqueia.",
+      "answers": [
+        {
+          "key": "largura",
+          "value": "3"
+        },
+        {
+          "key": "altura",
+          "value": "2"
+        },
+        {
+          "key": "folhas",
+          "value": "2"
+        },
+        {
+          "key": "acabamento",
+          "value": "Inox"
+        },
+        {
+          "key": "abertura",
+          "value": "Manual"
+        },
+        {
+          "key": "motorizado",
+          "value": "false"
+        }
+      ]
+    }
+  ]
+}

@@ -29,7 +29,7 @@ public sealed partial class PaymentOrderService
 
         var ids = input.Items.Select(i => i.PayableId).ToList();
         var payables = await db.Payables.Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, cancellationToken);
-        var partyMap = (await parties.FindManyAsync(payables.Values.Select(p => p.PartyId).OfType<Guid>().Distinct().ToList(), cancellationToken)).ToDictionary(p => p.Id);
+        var partyMap = (await parties.FindManyUnmaskedAsync(payables.Values.Select(p => p.PartyId).OfType<Guid>().Distinct().ToList(), cancellationToken)).ToDictionary(p => p.Id);
         var accounts = await EmployeeAccountsAsync(payables.Values, cancellationToken);
         var order = new PaymentOrder { RequestedBy = currentUser.UserId, CreatedAt = clock.GetUtcNow(), SubmittedAt = clock.GetUtcNow() };
         var items = new List<PaymentOrderItem>();

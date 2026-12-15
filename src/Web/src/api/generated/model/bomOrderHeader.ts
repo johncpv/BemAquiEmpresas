@@ -25,4 +25,6 @@ export interface BomOrderHeader {
   currentStepName: string | null;
   /** @nullable */
   currentStepSequence: number | null;
+  /** @nullable */
+  projectItemId?: string | null;
 }

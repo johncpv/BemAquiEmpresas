@@ -45,7 +45,8 @@ public sealed partial class PartyService
 
         var roles = party.Roles.Select(r => r.Role).Union(data.Roles).ToList();
         var invalid = PartyValidation.Party(data.Kind, data.Document, data.LegalName, data.TradeName, roles, party.StateRegistration, party.MunicipalRegistration, data.Email, data.Phone, data.Notes)
-            ?? PartyValidation.Address(ToInput(data.BillingAddress));
+            ?? PartyValidation.Address(ToInput(data.BillingAddress))
+            ?? SandboxDocumentRefusal(data.Kind, data.Document);
         if (invalid is not null)
         {
             return invalid;
@@ -67,6 +68,7 @@ public sealed partial class PartyService
         }
 
         AddAddressIfNew(party, data.BillingAddress);
+        await ibge.FillTrackedAsync(cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return new ImportWrite(party.Id, await PartyXminAsync(party.Id, cancellationToken) ?? 0);
     }

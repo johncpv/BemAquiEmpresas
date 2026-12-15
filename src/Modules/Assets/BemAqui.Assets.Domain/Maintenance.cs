@@ -88,7 +88,7 @@ public sealed class AssetMeterReading : Entity, IAuditable
 /// <c>[PersonalData]</c>. A OS aberta pelo job do plano guarda a chave do vencimento (<c>due_key</c>, única por plano: uma OS por vencimento).
 /// </summary>
 [DocumentName("OS de manutenção")]
-public sealed class MaintenanceOrder : Entity, IAuditable, IConcurrencyVersioned
+public sealed class MaintenanceOrder : Entity, IAuditable, IConcurrencyVersioned, ITermsDocument
 {
     public string Number { get; init; } = string.Empty;
 
@@ -159,6 +159,18 @@ public sealed class MaintenanceOrder : Entity, IAuditable, IConcurrencyVersioned
 
     /// <summary>Título a pagar do prestador (origem <c>Maintenance</c>), só o id (ADR 0006).</summary>
     public Guid? PayableId { get; set; }
+
+    /// <summary>Modelo de termos escolhido (COM-10b); nulo = texto sem modelo ou nenhum texto. O texto é a cópia do documento.</summary>
+    public Guid? TermsTemplateId { get; set; }
+
+    public int? TermsTemplateRevision { get; set; }
+
+    /// <summary>Termos na marcação do <c>TermsMarkup</c> (com os campos). Nulo = sem termos (o documento sai como antes).</summary>
+    public string? TermsText { get; set; }
+
+    /// <summary>Termos montados e congelados no início da OS de manutenção (JSON dos blocos); depois disso o texto não muda.</summary>
+    [AuditOnCreateOnly]
+    public string? TermsFrozen { get; set; }
 
     public uint Version { get; set; }
 

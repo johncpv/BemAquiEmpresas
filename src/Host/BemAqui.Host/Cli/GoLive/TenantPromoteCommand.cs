@@ -50,6 +50,15 @@ internal static class TenantPromoteCommand
 
         var extra = (args.Get("extra-hosts") ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(TenantDomain.Normalize).Where(h => h != primary).Distinct(StringComparer.Ordinal).ToList();
+        // INT-12a (revisão de segurança, M3): host com o sufixo reservado ao ambiente de teste nunca vai para empresa promovida (o gatilho do catálogo também
+        // recusa, quando o sufixo já está gravado lá).
+        var sandbox = services.GetService<Microsoft.Extensions.Options.IOptions<BemAqui.BuildingBlocks.Sandbox.SandboxOptions>>()?.Value ?? new BemAqui.BuildingBlocks.Sandbox.SandboxOptions();
+        if (extra.Prepend(primary).FirstOrDefault(sandbox.IsReservedHost) is { } reserved)
+        {
+            await output.WriteLineAsync("O host " + reserved + " usa o sufixo reservado ao ambiente de teste e não vai para empresa real. Nada foi gravado.");
+            return 1;
+        }
+
         var newCatalog = services.GetRequiredService<IConfiguration>().GetConnectionString("Catalog")!;
         var oldCatalog = (await File.ReadAllTextAsync(file)).Trim();
         if (string.Equals(new NpgsqlConnectionStringBuilder(oldCatalog).Database, new NpgsqlConnectionStringBuilder(newCatalog).Database, StringComparison.Ordinal)
@@ -90,7 +99,7 @@ internal static class TenantPromoteCommand
                 m.Id, tenant.Id, m.Code, m.Enabled, m.IsException, (object?)m.ReleasedAt ?? DBNull.Value, (object?)m.UpdatedAt ?? DBNull.Value);
         }
 
-        var hostsInserted = await EnsureHostsAsync(db, tenant.Id, primary, extra);
+        var hostsInserted = await EnsureHostsAsync(db, tenant.Id, primary, extra, sandbox);
         await output.WriteLineAsync("Promoção do tenant " + key + " para o catálogo novo" + (dryRun ? " (simulação: nada é gravado)." : "."));
         await output.WriteLineAsync("  Tenant (mesmo id " + tenant.Id + "): " + (tenantInserted ? "criado, cobrança real e ambiente fiscal desligados" : "já existia, mantido como está"));
         await output.WriteLineAsync("  Plano: " + (plan is null ? "sem plano" : plan.Name + (planTarget!.Value.Created ? " (criado, " + plan.Modules.Count + " módulo(s))" : " (já existia)")));
@@ -155,8 +164,13 @@ internal static class TenantPromoteCommand
             t.ConnectionSecret, t.CreatedAt, (object?)t.SchemaVersion ?? DBNull.Value, (object?)t.MigratedAt ?? DBNull.Value) == 1;
 
     /// <summary>O host principal do parâmetro (os outros do tenant deixam de ser principais) e os extras; nenhum host da homologação.</summary>
-    private static async Task<int> EnsureHostsAsync(NpgsqlConnection db, Guid tenantId, string primary, List<string> extra)
+    private static async Task<int> EnsureHostsAsync(NpgsqlConnection db, Guid tenantId, string primary, List<string> extra, BemAqui.BuildingBlocks.Sandbox.SandboxOptions sandbox)
     {
+        if (extra.Prepend(primary).Any(sandbox.IsReservedHost))
+        {
+            throw new InvalidOperationException("Host com o sufixo reservado ao ambiente de teste (INT-12a).");
+        }
+
         var inserted = 0;
         foreach (var (host, isPrimary) in extra.Select(h => (h, false)).Prepend((primary, true)))
         {

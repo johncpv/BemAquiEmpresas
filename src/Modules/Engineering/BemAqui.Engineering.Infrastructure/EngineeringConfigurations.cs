@@ -64,6 +64,8 @@ internal sealed class BomConfiguration : IEntityTypeConfiguration<Bom>
         b.HasIndex(e => e.ProductionOrderId, BomService.ReleasedIndex).IsUnique().HasFilter("status = 'Released'").HasDatabaseName(BomService.ReleasedIndex);
         b.HasIndex(e => e.ProductionOrderId, BomService.DraftIndex).IsUnique().HasFilter("status = 'Draft'").HasDatabaseName(BomService.DraftIndex);
         b.HasIndex(e => e.CopiedFromBomId);
+        // CFG-04a: a tela do memorial acha a BOM criada dele (atalho "BOM da OS").
+        b.HasIndex(e => e.CopiedFromConfigurationId).HasFilter("copied_from_configuration_id IS NOT NULL");
     }
 }
 
@@ -92,5 +94,35 @@ internal sealed class RoutingTemplateItemConfiguration : IEntityTypeConfiguratio
         // Um produto tem um roteiro só (CA 7).
         b.HasIndex(e => e.ItemId).IsUnique().HasDatabaseName(RoutingTemplateService.ItemIndex);
         b.HasIndex(e => e.TemplateId);
+    }
+}
+/// <summary>
+/// Estrutura padrão do produto (ENG-03): revisão única por item, uma liberada e um rascunho por item (índices únicos parciais). Os <c>CHECK</c>s
+/// de situação, quantidade e perda entram por SQL na migration, como na BOM da OS.
+/// </summary>
+internal sealed class StandardBomConfiguration : IEntityTypeConfiguration<StandardBom>
+{
+    public void Configure(EntityTypeBuilder<StandardBom> b)
+    {
+        b.ToTable("standard_boms", EngineeringSchema.Name);
+        b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+        b.HasIndex(e => new { e.ItemId, e.Revision }).IsUnique().HasDatabaseName(StandardBomService.RevisionIndex);
+        b.HasIndex(e => e.ItemId, StandardBomService.ReleasedIndex).IsUnique().HasFilter("status = 'Released'").HasDatabaseName(StandardBomService.ReleasedIndex);
+        b.HasIndex(e => e.ItemId, StandardBomService.DraftIndex).IsUnique().HasFilter("status = 'Draft'").HasDatabaseName(StandardBomService.DraftIndex);
+    }
+}
+
+internal sealed class StandardBomLineConfiguration : IEntityTypeConfiguration<StandardBomLine>
+{
+    public void Configure(EntityTypeBuilder<StandardBomLine> b)
+    {
+        b.ToTable("standard_bom_lines", EngineeringSchema.Name);
+        b.Property(e => e.Quantity).HasPrecision(18, 4);
+        b.Property(e => e.ScrapPct).HasPrecision(7, 4);
+        b.Property(e => e.QuantityPerUnit).HasPrecision(18, 6);
+        b.Property(e => e.Notes).HasMaxLength(BomRules.MaxNotes);
+        b.HasOne<StandardBom>().WithMany().HasForeignKey(e => e.StandardBomId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.StandardBomId, e.ItemId }).IsUnique().HasDatabaseName(StandardBomService.LineItemIndex);
+        b.HasIndex(e => e.ItemId);
     }
 }

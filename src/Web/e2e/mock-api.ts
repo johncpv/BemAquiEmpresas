@@ -28,7 +28,30 @@ export async function mockApi(page: Page, overrides: Record<string, Handler> = {
     'GET /api/v1/settings/ia': (r) => json(r, aiSettings()),
     'GET /api/v1/audit/*/*': (r) => json(r, { items: [], page: 1, pageSize: 20, total: 0 }),
     // "Última compra" na página do item (CMP-04 CA 15): por padrão o item ainda não foi comprado.
+    // Seções que entraram depois em telas já cobertas: a resposta vazia válida de cada uma. Sem isto o "{}" genérico derruba a tela inteira
+    // (lista que não é lista), e o spec da tela falha por causa de uma seção que ele nem testa.
+    'GET /api/v1/hr/employees/invitable': (r) => json(r, []),
+    'GET /api/v1/hr/employees/*/payslips': (r) => json(r, []),
+    'GET /api/v1/finance/parties/*/collection': (r) => json(r, { ruleActive: false, sentThisMonth: 0, notices: [], activePause: null, pauses: [], canEdit: false }),
+    'GET /api/v1/settings/billing/collection-rule': (r) => json(r, { id: null, isActive: false, sendTime: '09:00', steps: [], replyTo: null, companyEmail: null, placeholders: [], maxSteps: 5, nextRunCount: 0, nextRunDate: '2026-01-01', canEdit: true, version: 0 }),
+    'GET /api/v1/assets/parameters': (r) => json(r, { labelWidthMm: 50, labelHeightMm: 25, labelSizeId: null, maintenance: [], accounts: [], costCenters: [], pendingCount: 0 }),
+    // OS dos conjuntos (CFG-05b): a OS sem conjunto, para os specs de OS escritos antes do bloco.
+    'GET /api/v1/production/production-orders/*/component-orders': (r) => json(r, { orderId: 'of', parentOrderId: null, parentOrderNumber: null, bomReleased: false, fabricatedLines: 0, orders: [], openOrders: 0, depth: 0 }),
+    // Roteiro pelo memorial (CFG-06): a OS sem memorial aplicado.
+    'GET /api/v1/production/production-orders/*/memorial-routing': (r) => json(r, { applied: false, label: null, removed: [], changed: [], warnings: [], canApply: false, preview: null }),
     'GET /api/v1/purchasing/items/*/last-purchase': (r) => json(r, { status: 404, code: 'last_purchase_not_found', title: 'Este item ainda não foi comprado.' }, 404),
+    // Centro de custo no DRE e no fluxo de caixa (FIN-11): por padrão o tenant não usa centro (CA 5), e o filtro não aparece.
+    'GET /api/v1/finance/cost-centers': (r) => json(r, []),
+    // Especificação no Projeto 360 (CFG-04b): sem memorial validado, o bloco não aparece.
+    'GET /api/v1/projects/*/specification': (r) => json(r, { items: [], amendmentPending: false, canRevise: false, canCreateAmendment: false, contractId: '' }),
+    // Termos do documento (COM-10a/10b): seção sem modelo e só leitura, para as telas que ganharam a seção depois do spec.
+    'GET /api/v1/quotes/*/terms': (r) => json(r, documentTerms()),
+    'GET /api/v1/contracts/*/amendments/*/terms': (r) => json(r, documentTerms()),
+    'GET /api/v1/sales/orders/*/terms': (r) => json(r, documentTerms()),
+    'GET /api/v1/purchasing/purchase-orders/*/terms': (r) => json(r, documentTerms()),
+    'GET /api/v1/purchasing/rfqs/*/terms': (r) => json(r, documentTerms()),
+    'GET /api/v1/production/installations/*/terms': (r) => json(r, documentTerms()),
+    'GET /api/v1/assets/maintenance-orders/*/terms': (r) => json(r, documentTerms()),
   }
   const handlers = { ...defaults, ...overrides }
 
@@ -44,6 +67,12 @@ export async function mockApi(page: Page, overrides: Record<string, Handler> = {
     return json(route, {})
   })
 }
+
+/** Termos de um documento sem modelo, só leitura (formato de DocumentTermsView). */
+export const documentTerms = () => ({
+  documentType: 'Document', section: 'Termos e condições', templateId: null, templateName: null, templateRevision: null, text: null, blocks: [], missingFields: [],
+  frozen: false, editable: false, options: [], fields: [], version: 0,
+})
 
 /** Configuração de IA sem provedor (FND-15), com a lista de provedores e modelos sugeridos. */
 export const aiSettings = (configured = false) => ({

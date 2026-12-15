@@ -31,7 +31,9 @@ public static class ImageMetadata
         }
     }
 
-    // JPEG: mantém APP0 (JFIF), APP2 (perfil de cor ICC) e APP14 (Adobe); descarta APP1 (EXIF/XMP), APP3 a APP13 (IPTC), APP15 e COM.
+    // JPEG: mantém APP0 (JFIF), APP2 só com o perfil de cor ICC e APP14 (Adobe); descarta APP1 (EXIF/XMP), o APP2 MPF e os demais, APP3 a
+    // APP13 (IPTC), APP15 e COM. Depois de cada SOS percorre os dados comprimidos (0xFF 0x00 é escape; RSTn faz parte) até o próximo marcador; o
+    // arquivo termina no primeiro EOI real e o que vier depois (trailer com EXIF/GPS, outra imagem do MPF) é descartado (revisão de segurança M2).
     private static byte[]? Jpeg(ReadOnlySpan<byte> d)
     {
         if (d.Length < 4 || d[0] != 0xFF || d[1] != 0xD8)
@@ -83,7 +85,8 @@ public static class ImageMetadata
             {
                 orientation ??= ExifOrientation(payload);
             }
-            else if (marker is 0xE0 or 0xE2 or 0xEE || marker < 0xE0 || marker is > 0xEF and not 0xFE)
+            // APP2 só com o perfil ICC (o MPF, com o índice de outras imagens e metadados, sai).
+            else if (marker is 0xE0 or 0xEE || (marker == 0xE2 && payload.StartsWith("ICC_PROFILE\0"u8)) || marker < 0xE0 || marker is > 0xEF and not 0xFE)
             {
                 // Antes do primeiro segmento que não é APPn (DQT, SOF, DHT…), grava a orientação mínima depois do JFIF.
                 if (!orientationWritten && marker is not (0xE0 or 0xE2 or 0xEE) && orientation is { } o and not 1)
@@ -99,9 +102,19 @@ public static class ImageMetadata
                 output.Write(segment);
                 if (marker == 0xDA)
                 {
-                    // Início da imagem comprimida: o resto vai como está (marcadores dentro dela não são metadados).
-                    output.Write(d[(i + 2 + length)..]);
-                    return output.ToArray();
+                    // Dados comprimidos do scan: copiados até o próximo marcador de verdade (EOI, ou DHT/SOS do JPEG progressivo).
+                    var scan = i + 2 + length;
+                    var next = EntropyEnd(d, scan);
+                    output.Write(d[scan..next]);
+                    if (next >= d.Length)
+                    {
+                        // Sem EOI (arquivo truncado): fecha a imagem aqui.
+                        output.Write([0xFF, 0xD9]);
+                        return output.ToArray();
+                    }
+
+                    i = next;
+                    continue;
                 }
             }
 
@@ -109,6 +122,41 @@ public static class ImageMetadata
         }
 
         return null;
+    }
+
+    /// <summary>Fim dos dados comprimidos a partir de <paramref name="start"/>: posição do primeiro marcador que não é escape (0xFF 0x00), RSTn nem preenchimento.</summary>
+    private static int EntropyEnd(ReadOnlySpan<byte> d, int start)
+    {
+        var j = start;
+        while (j < d.Length)
+        {
+            if (d[j] != 0xFF)
+            {
+                j++;
+                continue;
+            }
+
+            if (j + 1 >= d.Length)
+            {
+                return d.Length;
+            }
+
+            var next = d[j + 1];
+            if (next == 0x00 || next is >= 0xD0 and <= 0xD7)
+            {
+                j += 2;
+            }
+            else if (next == 0xFF)
+            {
+                j++;
+            }
+            else
+            {
+                return j;
+            }
+        }
+
+        return d.Length;
     }
 
     private static ushort? ExifOrientation(ReadOnlySpan<byte> payload)
@@ -163,7 +211,11 @@ public static class ImageMetadata
         0x00, 0x00, 0x00, 0x00,
     ];
 
-    private static readonly string[] PngMetadataChunks = ["eXIf", "tEXt", "zTXt", "iTXt", "tIME"];
+    // Allowlist (revisão de segurança B4): só os chunks de imagem, cor e animação; qualquer outro (eXIf, tEXt, zTXt, iTXt, tIME, privados) sai.
+    private static readonly string[] PngAllowedChunks = ["IHDR", "PLTE", "IDAT", "IEND", "tRNS", "gAMA", "cHRM", "sRGB", "iCCP", "pHYs", "sBIT", "bKGD", "acTL", "fcTL", "fdAT"];
+
+    // Allowlist (revisão de segurança B4): imagem, alfa, animação e perfil de cor; EXIF, XMP e chunks desconhecidos saem.
+    private static readonly string[] WebPAllowedChunks = ["VP8 ", "VP8L", "VP8X", "ALPH", "ANIM", "ANMF", "ICCP"];
 
     private static byte[]? Png(ReadOnlySpan<byte> d)
     {
@@ -185,7 +237,7 @@ public static class ImageMetadata
             }
 
             var type = System.Text.Encoding.ASCII.GetString(d.Slice(i + 4, 4));
-            if (!PngMetadataChunks.Contains(type))
+            if (PngAllowedChunks.Contains(type, StringComparer.Ordinal))
             {
                 output.Write(d.Slice(i, 12 + length));
             }
@@ -220,7 +272,7 @@ public static class ImageMetadata
                 return null;
             }
 
-            if (fourcc is not ("EXIF" or "XMP "))
+            if (WebPAllowedChunks.Contains(fourcc, StringComparer.Ordinal))
             {
                 var chunk = d.Slice(i, Math.Min(total, end - i)).ToArray();
                 if (fourcc == "VP8X" && chunk.Length > 8)

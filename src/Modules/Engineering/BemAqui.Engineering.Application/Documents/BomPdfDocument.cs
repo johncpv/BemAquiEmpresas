@@ -28,14 +28,18 @@ public sealed class BomPdfDocument : PdfDocumentFrame
     {
         var m = _model;
         col.Spacing(8);
-        col.Item().Element(c => Fields(c, 3,
+        // CFG-04a CA 19: a origem do memorial só entra quando existe (o PDF das outras BOMs fica como antes).
+        (string Label, string? Value)[] fields =
+        [
             ("OS", m.OrderNumber),
             ("Produto", m.Product),
             ("Quantidade da OS", PdfTheme.Quantity(m.OrderQuantity)),
             ("Revisão", m.Revision.ToString(PdfTheme.PtBr)),
             ("Situação", m.StatusLabel),
             ("Liberada", m.ReleasedAt is { } at ? $"{PdfTheme.DateTime(at)}{(m.ReleasedBy is { } by ? " por " + by : string.Empty)}" : null),
-            ("Copiada de", m.CopiedFrom)));
+            ("Copiada de", m.CopiedFrom),
+        ];
+        col.Item().Element(c => Fields(c, 3, m.Memorial is null ? fields : [.. fields, ("Do memorial", m.Memorial)]));
         col.Item().Element(c => Section(c, "Materiais"));
         col.Item().Element(Lines);
         col.Item().PaddingTop(24).Row(row =>

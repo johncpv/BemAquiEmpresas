@@ -1,6 +1,7 @@
 using BemAqui.BuildingBlocks.Attachments;
 using BemAqui.BuildingBlocks.Identity;
 using BemAqui.SharedKernel;
+using Microsoft.Extensions.Logging;
 
 namespace BemAqui.BuildingBlocks.Pdf;
 
@@ -20,7 +21,8 @@ public interface IPdfCompanySource
 /// Monta o <see cref="PdfFrame"/> de cada geração: empresa (com o logo do storage), quem emite (nome do usuário atual; "Sistema" em job) e
 /// quando. Um lugar só para todo documento novo e para o PDF de lista.
 /// </summary>
-public sealed class PdfFrameFactory(IPdfCompanySource company, IFileStorage storage, ICurrentUser currentUser, IUserDirectory users, TimeProvider clock)
+public sealed class PdfFrameFactory(IPdfCompanySource company, IFileStorage storage, ICurrentUser currentUser, IUserDirectory users, TimeProvider clock,
+    ILogger<PdfFrameFactory> logger)
 {
     public const string SystemIssuer = "Sistema";
 
@@ -33,7 +35,8 @@ public sealed class PdfFrameFactory(IPdfCompanySource company, IFileStorage stor
             await using var content = await storage.OpenReadAsync(path, cancellationToken);
             using var buffer = new MemoryStream();
             await content.CopyToAsync(buffer, cancellationToken);
-            logo = buffer.ToArray();
+            // Revisão de segurança da UX-01: só raster vai ao PDF (SVG gravado antes, se houver, sai sem logo).
+            logo = PdfLogo.Drawable(buffer.ToArray(), logger, "empresa");
         }
 
         var contact = string.Join(" · ", new[] { info.Phone, info.Email }.Where(x => !string.IsNullOrWhiteSpace(x)));
