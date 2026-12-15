@@ -1,0 +1,641 @@
+{
+  "formatVersion": 1,
+  "engineVersion": 1,
+  "configurator": {
+    "code": "PC",
+    "name": "Plataforma de carga PC",
+    "description": "Plataforma elevatória de carga sob encomenda (empresa de demonstração): capacidade, curso, paradas e acabamento.",
+    "responsibilityNotice": "Resultado calculado pelas regras cadastradas pela empresa de demonstração, como sugestão para validação técnica. Não substitui o projeto, a responsabilidade técnica nem a ART."
+  },
+  "items": [
+    {
+      "code": "PC-STD",
+      "name": "Plataforma de carga PC",
+      "type": "Produto acabado",
+      "unit": "UN"
+    },
+    {
+      "code": "PERF-U200",
+      "name": "Perfil U 200 mm",
+      "type": "Matéria-prima",
+      "unit": "M"
+    },
+    {
+      "code": "VIGA-W250",
+      "name": "Viga W 250",
+      "type": "Matéria-prima",
+      "unit": "M"
+    },
+    {
+      "code": "CHAPA-L95",
+      "name": "Chapa lisa 9,5 mm",
+      "type": "Matéria-prima",
+      "unit": "M2"
+    },
+    {
+      "code": "TUBO-Q100",
+      "name": "Tubo quadrado 100 mm",
+      "type": "Matéria-prima",
+      "unit": "M"
+    },
+    {
+      "code": "CHAPA-X475",
+      "name": "Chapa xadrez 4,75 mm",
+      "type": "Matéria-prima",
+      "unit": "M2"
+    },
+    {
+      "code": "MOTOR-R5",
+      "name": "Motorredutor 5 cv",
+      "type": "Componente",
+      "unit": "UN"
+    },
+    {
+      "code": "MOTOR-R75",
+      "name": "Motorredutor 7,5 cv",
+      "type": "Componente",
+      "unit": "UN"
+    },
+    {
+      "code": "POLIA-300",
+      "name": "Polia 300 mm",
+      "type": "Componente",
+      "unit": "UN"
+    },
+    {
+      "code": "CABO-A12",
+      "name": "Cabo de aço 12 mm",
+      "type": "Matéria-prima",
+      "unit": "M"
+    },
+    {
+      "code": "FIM-CURSO",
+      "name": "Chave fim de curso",
+      "type": "Componente",
+      "unit": "UN"
+    },
+    {
+      "code": "TINTA-EP",
+      "name": "Tinta epóxi industrial",
+      "type": "Matéria-prima",
+      "unit": "L"
+    },
+    {
+      "code": "PRIMER",
+      "name": "Fundo anticorrosivo",
+      "type": "Matéria-prima",
+      "unit": "L"
+    }
+  ],
+  "questions": [
+    {
+      "id": "00000000-0000-7000-8000-000000001600",
+      "key": "capacidade",
+      "label": "Capacidade de carga",
+      "kind": "Decimal",
+      "isRequired": true,
+      "answeredBy": "Sales",
+      "isCommercial": false,
+      "inSpecification": true,
+      "checkOnQuality": false,
+      "unitLabel": "kg",
+      "min": 500,
+      "max": 3000,
+      "defaultValue": "2000",
+      "groupName": "Carga",
+      "helpText": "Peso máximo transportado por viagem."
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000001601",
+      "key": "curso",
+      "label": "Curso (altura total)",
+      "kind": "Decimal",
+      "isRequired": true,
+      "answeredBy": "Sales",
+      "isCommercial": false,
+      "inSpecification": true,
+      "checkOnQuality": false,
+      "unitLabel": "m",
+      "min": 2,
+      "max": 12,
+      "defaultValue": "6",
+      "groupName": "Medidas",
+      "helpText": "Distância entre a parada mais baixa e a mais alta."
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000001602",
+      "key": "paradas",
+      "label": "Número de paradas",
+      "kind": "Integer",
+      "isRequired": true,
+      "answeredBy": "Sales",
+      "isCommercial": false,
+      "inSpecification": true,
+      "checkOnQuality": false,
+      "min": 2,
+      "max": 4,
+      "defaultValue": "3",
+      "groupName": "Medidas"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000001603",
+      "key": "acabamento",
+      "label": "Acabamento",
+      "kind": "Option",
+      "isRequired": true,
+      "answeredBy": "Sales",
+      "isCommercial": false,
+      "inSpecification": true,
+      "checkOnQuality": false,
+      "options": [
+        {
+          "value": "Pintura",
+          "label": "Pintura epóxi"
+        },
+        {
+          "value": "Galvanizado",
+          "label": "Galvanizado a fogo"
+        }
+      ],
+      "defaultValue": "Pintura",
+      "groupName": "Acabamento"
+    }
+  ],
+  "constants": [],
+  "tables": [],
+  "variables": [],
+  "productRule": {
+    "id": "00000000-0000-7000-8000-000000001604",
+    "ruleKind": "FixedItem",
+    "ruleKindVersion": 1,
+    "ruleParams": {
+      "item": {
+        "item": "PC-STD"
+      }
+    }
+  },
+  "lines": [
+    {
+      "id": "00000000-0000-7000-8000-000000001605",
+      "groupName": "Estrutura",
+      "item": {
+        "ruleKind": "FixedItem",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "item": {
+            "item": "PERF-U200"
+          }
+        }
+      },
+      "quantity": {
+        "ruleKind": "PerUnit",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "base": {
+            "ref": "00000000-0000-7000-8000-000000001601"
+          },
+          "multiplier": 6
+        }
+      },
+      "unitCode": "M"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000001606",
+      "groupName": "Estrutura",
+      "item": {
+        "ruleKind": "FixedItem",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "item": {
+            "item": "VIGA-W250"
+          }
+        }
+      },
+      "quantity": {
+        "ruleKind": "PerUnit",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "base": {
+            "ref": "00000000-0000-7000-8000-000000001600"
+          },
+          "multiplier": 0.008
+        }
+      },
+      "unitCode": "M"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000001607",
+      "groupName": "Estrutura",
+      "item": {
+        "ruleKind": "FixedItem",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "item": {
+            "item": "CHAPA-L95"
+          }
+        }
+      },
+      "quantity": {
+        "ruleKind": "PerUnit",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "base": {
+            "ref": "00000000-0000-7000-8000-000000001600"
+          },
+          "multiplier": 0.002
+        }
+      },
+      "unitCode": "M2"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000001608",
+      "groupName": "Estrutura",
+      "item": {
+        "ruleKind": "FixedItem",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "item": {
+            "item": "TUBO-Q100"
+          }
+        }
+      },
+      "quantity": {
+        "ruleKind": "PerUnit",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "base": {
+            "ref": "00000000-0000-7000-8000-000000001601"
+          },
+          "multiplier": 4
+        }
+      },
+      "unitCode": "M"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000001609",
+      "groupName": "Plataforma",
+      "item": {
+        "ruleKind": "FixedItem",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "item": {
+            "item": "CHAPA-X475"
+          }
+        }
+      },
+      "quantity": {
+        "ruleKind": "PerUnit",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "base": {
+            "ref": "00000000-0000-7000-8000-000000001600"
+          },
+          "multiplier": 0.003
+        }
+      },
+      "unitCode": "M2"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000001610",
+      "groupName": "Tração",
+      "item": {
+        "ruleKind": "ItemByCondition",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "cases": [
+            {
+              "conditions": [
+                {
+                  "left": {
+                    "ref": "00000000-0000-7000-8000-000000001600"
+                  },
+                  "op": "gt",
+                  "right": {
+                    "number": 2000
+                  }
+                }
+              ],
+              "value": {
+                "item": "MOTOR-R75"
+              }
+            }
+          ],
+          "otherwise": {
+            "item": "MOTOR-R5"
+          }
+        }
+      },
+      "quantity": {
+        "ruleKind": "Fixed",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "quantity": 1
+        }
+      },
+      "unitCode": "UN"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000001611",
+      "groupName": "Tração",
+      "item": {
+        "ruleKind": "FixedItem",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "item": {
+            "item": "POLIA-300"
+          }
+        }
+      },
+      "quantity": {
+        "ruleKind": "Fixed",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "quantity": 2
+        }
+      },
+      "unitCode": "UN"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000001612",
+      "groupName": "Tração",
+      "item": {
+        "ruleKind": "FixedItem",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "item": {
+            "item": "CABO-A12"
+          }
+        }
+      },
+      "quantity": {
+        "ruleKind": "PerUnit",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "base": {
+            "ref": "00000000-0000-7000-8000-000000001601"
+          },
+          "multiplier": 5
+        }
+      },
+      "unitCode": "M"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000001613",
+      "groupName": "Comando",
+      "item": {
+        "ruleKind": "FixedItem",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "item": {
+            "item": "FIM-CURSO"
+          }
+        }
+      },
+      "quantity": {
+        "ruleKind": "PerUnit",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "base": {
+            "ref": "00000000-0000-7000-8000-000000001602"
+          },
+          "multiplier": 2
+        }
+      },
+      "unitCode": "UN"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000001614",
+      "groupName": "Acabamento",
+      "item": {
+        "ruleKind": "FixedItem",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "item": {
+            "item": "TINTA-EP"
+          }
+        }
+      },
+      "quantity": {
+        "ruleKind": "PerUnit",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "base": {
+            "ref": "00000000-0000-7000-8000-000000001601"
+          },
+          "multiplier": 5
+        }
+      },
+      "unitCode": "L",
+      "when": {
+        "ruleKind": "OnlyWhen",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "conditions": [
+            {
+              "left": {
+                "ref": "00000000-0000-7000-8000-000000001603"
+              },
+              "op": "eq",
+              "right": {
+                "text": "Pintura"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000001615",
+      "groupName": "Acabamento",
+      "item": {
+        "ruleKind": "FixedItem",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "item": {
+            "item": "PRIMER"
+          }
+        }
+      },
+      "quantity": {
+        "ruleKind": "PerUnit",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "base": {
+            "ref": "00000000-0000-7000-8000-000000001601"
+          },
+          "multiplier": 3
+        }
+      },
+      "unitCode": "L",
+      "when": {
+        "ruleKind": "OnlyWhen",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "conditions": [
+            {
+              "left": {
+                "ref": "00000000-0000-7000-8000-000000001603"
+              },
+              "op": "eq",
+              "right": {
+                "text": "Pintura"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "checks": [
+    {
+      "id": "00000000-0000-7000-8000-000000001616",
+      "severity": "Warn",
+      "message": "Curso de {curso} m: acima de 10 m, peça o estudo da estrutura à engenharia.",
+      "ruleKind": "WithinRange",
+      "ruleKindVersion": 1,
+      "ruleParams": {
+        "value": {
+          "ref": "00000000-0000-7000-8000-000000001601"
+        },
+        "min": {
+          "number": 2
+        },
+        "max": {
+          "number": 10
+        }
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "00000000-0000-7000-8000-000000001617",
+      "name": "PC 2.000 kg, 3 paradas, 6 m, pintura",
+      "notes": "A plataforma mais vendida.",
+      "answers": [
+        {
+          "key": "capacidade",
+          "value": "2000"
+        },
+        {
+          "key": "curso",
+          "value": "6"
+        },
+        {
+          "key": "paradas",
+          "value": "3"
+        },
+        {
+          "key": "acabamento",
+          "value": "Pintura"
+        }
+      ],
+      "expected": [
+        {
+          "itemCode": "PERF-U200",
+          "quantity": 36
+        },
+        {
+          "itemCode": "VIGA-W250",
+          "quantity": 16
+        },
+        {
+          "itemCode": "CHAPA-L95",
+          "quantity": 4
+        },
+        {
+          "itemCode": "TUBO-Q100",
+          "quantity": 24
+        },
+        {
+          "itemCode": "CHAPA-X475",
+          "quantity": 6
+        },
+        {
+          "itemCode": "MOTOR-R5",
+          "quantity": 1
+        },
+        {
+          "itemCode": "POLIA-300",
+          "quantity": 2
+        },
+        {
+          "itemCode": "CABO-A12",
+          "quantity": 30
+        },
+        {
+          "itemCode": "FIM-CURSO",
+          "quantity": 6
+        },
+        {
+          "itemCode": "TINTA-EP",
+          "quantity": 30
+        },
+        {
+          "itemCode": "PRIMER",
+          "quantity": 18
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000001618",
+      "name": "PC 3.000 kg, 4 paradas, 9 m, galvanizada",
+      "notes": "Carga pesada: motor maior, sem pintura.",
+      "answers": [
+        {
+          "key": "capacidade",
+          "value": "3000"
+        },
+        {
+          "key": "curso",
+          "value": "9"
+        },
+        {
+          "key": "paradas",
+          "value": "4"
+        },
+        {
+          "key": "acabamento",
+          "value": "Galvanizado"
+        }
+      ],
+      "expected": [
+        {
+          "itemCode": "PERF-U200",
+          "quantity": 54
+        },
+        {
+          "itemCode": "VIGA-W250",
+          "quantity": 24
+        },
+        {
+          "itemCode": "CHAPA-L95",
+          "quantity": 6
+        },
+        {
+          "itemCode": "TUBO-Q100",
+          "quantity": 36
+        },
+        {
+          "itemCode": "CHAPA-X475",
+          "quantity": 9
+        },
+        {
+          "itemCode": "MOTOR-R75",
+          "quantity": 1
+        },
+        {
+          "itemCode": "POLIA-300",
+          "quantity": 2
+        },
+        {
+          "itemCode": "CABO-A12",
+          "quantity": 45
+        },
+        {
+          "itemCode": "FIM-CURSO",
+          "quantity": 8
+        }
+      ]
+    }
+  ]
+}

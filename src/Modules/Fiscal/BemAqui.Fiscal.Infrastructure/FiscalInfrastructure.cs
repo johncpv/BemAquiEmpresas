@@ -86,6 +86,9 @@ public static class FiscalInfrastructure
         services.TryAddScoped<BemAqui.Fiscal.Contracts.IFiscalSetupStatus, BemAqui.Fiscal.Application.Settings.FiscalSetupStatus>(); // PERF-04: Primeiros passos
         services.TryAddScoped<IFiscalSettings>(sp => sp.GetRequiredService<FiscalSettingsService>());
         services.TryAddScoped<FiscalSettingsExport>();
+        // LIB-02 (ADR 0064): a evidência da emissão com valor fiscal e o PDF da contadora para o pedido de liberação.
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Integration.IProductionReleaseEvidenceSource, FiscalProductionEvidence>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Integration.IProductionReleaseDocumentSource, FiscalReleaseDocument>());
         services.TryAddScoped<FiscalCertificateService>();
         services.TryAddScoped<FiscalCertificateExpiryChecker>();
         services.TryAddTransient<FiscalCertificateExpiryJob>();

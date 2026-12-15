@@ -56,7 +56,7 @@ Em homologação (padrão) a nota sai, mas **não tem valor fiscal**. Para a pro
 | "Use uma chave sem o escopo admin." | A chave tem poder de administrador. Peça uma nova ao suporte do BemAqui |
 | "Faltam os escopos ... nesta chave." | Peça ao suporte do BemAqui que inclua os escopos listados |
 | "O emitente do Emissor Fiscal não é o CNPJ desta empresa." | A chave é de outra empresa. Fale com o suporte |
-| "A emissão desta empresa ainda não foi liberada pelo BemAqui." | Falta a liberação do ambiente de produção. Peça ao suporte |
+| "A emissão com valor fiscal desta empresa ainda não foi liberada pelo BemAqui." | Falta a liberação do ambiente de produção. Peça ao suporte |
 | Certificado recusado | Confira se é e-CNPJ A1, se está na validade, se a senha está certa e se o CNPJ é o da empresa |
 | Nota "esperando a SEFAZ" | Não emita de novo. O sistema confere sozinho a cada 10 minutos; passando de 2 horas, quem edita o Fiscal recebe aviso |
 

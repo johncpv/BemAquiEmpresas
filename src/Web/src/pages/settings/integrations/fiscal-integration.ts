@@ -9,17 +9,17 @@ export interface FiscalIntegrationLike {
   lastTestResult?: string | null
 }
 
-export const NOT_CONFIGURED = 'Conecte o Emissor Fiscal para emitir notas. Peça ao administrador do Emissor Fiscal uma chave sem o escopo admin.'
-export const NOT_ALLOWED = 'A emissão desta empresa só liga na virada para a produção.'
+export const NOT_CONFIGURED = 'Conecte o Emissor Fiscal para emitir notas. Peça ao suporte do BemAqui uma chave sem o escopo admin.'
+export const NOT_ALLOWED = 'A emissão com valor fiscal desta empresa ainda não foi liberada pelo BemAqui. Para pedir a liberação, fale com o suporte do BemAqui.'
 
 /** Dicas dos termos que confundem (FIS-01, Telas e estados). */
 export const HINTS = {
   webhookSecret:
-    'É a senha que o Emissor Fiscal usa para assinar os avisos de nota autorizada, rejeitada ou cancelada. Ela aparece uma única vez, quando o administrador cadastra o aviso no painel do Emissor. Sem ela o BemAqui recusa o aviso.',
+    'É a senha que o Emissor Fiscal usa para assinar os avisos de nota autorizada, rejeitada ou cancelada. Ela aparece uma única vez, quando o suporte do BemAqui cadastra o aviso no painel do Emissor. Sem ela o BemAqui recusa o aviso.',
   admin:
     'O escopo admin deixa a chave mexer em certificados, emitentes e chaves de qualquer empresa no Emissor Fiscal. O BemAqui não precisa disso: use uma chave só com emitir, eventos e consultar.',
   environment:
-    'Homologação é o ambiente de teste da SEFAZ: a nota sai, mas não tem valor fiscal. Produção só liga na virada do sistema, depois da conferência com a contadora.',
+    'Homologação é o ambiente de teste da SEFAZ: a nota sai, mas não tem valor fiscal. Produção liga depois da conferência com a contadora e da liberação do BemAqui.',
   baseUrl:
     'O Emissor Fiscal é um serviço na internet, usado por várias empresas. O endereço é o mesmo para homologação e produção: quem decide o ambiente é o cadastro do emitente no Emissor. Por segurança, o endereço é definido pelo sistema e não pode ser trocado aqui.',
   webhookUrl:

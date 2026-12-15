@@ -16,6 +16,9 @@ Runbook da integração com a API do Banco Inter (ADR 0032). A tela fica em **Co
   (422 `bank_credential_can_pay`).
 - Produção bloqueada para efeitos até `catalog.tenants.bank_production_allowed` (GOL-01b, ADR 0034): a credencial de produção pode ser
   salva e testada (D−1), mas boleto, webhook e extrato respondem 409 `bank_production_not_allowed`.
+- A marca é ligada **pela tela** (LIB-01, ADR 0064): o Proprietário pede no bloco "Cobrança real" da conta (pré-condições, ciência e 2FA) e
+  um super admin aprova em Plataforma → Liberações (2FA, outro login). Vale na hora (invalidação do cache + NOTIFY). Suspender desliga do
+  mesmo jeito. O SQL do [go-live.md](go-live.md) §2.2 B4 é só contingência, com registro manual.
 - 2FA de novo (`RequireRecentTwoFactor`, prova de até 15 min) para salvar, trocar e desligar, e também para pagar e estornar a OP.
 - Recorrente global `inter-certificate-expiry` (08:00 de São Paulo): aviso ao Proprietário em 30, 15, 7 e 1 dia; vencido, alerta
   `bank_integration` e a emissão responde 409 `bank_integration_expired`.
@@ -54,7 +57,7 @@ A validação real é feita **no tenant `demo`**, nunca no `konebras` antes da G
    `InterApiClient.CorrelationHeaders`.
 7. **Log sem segredo:** procure o client secret e o início do token no log da API do `demo`: não podem aparecer.
 8. **Produção (D−1 da GOL-01b):** com a credencial de produção, salve em Produção no `konebras` e só **teste** a conexão. Emitir boleto
-   segue bloqueado até o super admin ligar `bank_production_allowed`.
+   segue bloqueado até o Proprietário pedir a liberação da cobrança real e o super admin aprovar em Plataforma → Liberações.
 
 ## Saída de rede (container da API)
 - O cliente só alcança os dois hosts acima (handler de allowlist no código). Na VPS, a regra de saída do container da API para HTTPS
