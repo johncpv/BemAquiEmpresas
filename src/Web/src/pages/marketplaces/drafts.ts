@@ -9,6 +9,7 @@ import { formatMoney } from '@/lib/format'
 /** As seções da ficha, na ordem da tela (CA 15). A chave é a mesma que o servidor devolve em `section` de cada pendência. */
 export const DRAFT_SECTIONS = [
   { key: 'product', label: 'Produto' },
+  { key: 'variations', label: 'Variações' },
   { key: 'category', label: 'Categoria e ficha técnica' },
   { key: 'media', label: 'Fotos e descrição' },
   { key: 'terms', label: 'Tipo de anúncio e condições' },
@@ -139,6 +140,8 @@ export function issueTarget(issue: ListingDraftIssueDto, productId: string, acco
     case 'open_product': return { kind: 'route', to: `/app/catalogo/produtos/${productId}` }
     case 'choose_category':
     case 'open_channel': return { kind: 'field', field: 'category' }
+    case 'edit_variations':
+    case 'keep_price': return { kind: 'field', field: 'variations' }
     case 'edit_attributes':
     case 'check_channel': return { kind: 'field', field: 'attributes' }
     case 'open_account':
@@ -203,4 +206,42 @@ export function picturesInOrder<T extends { attachmentId: string }>(pictures: re
   const byId = new Map(pictures.map((p) => [p.attachmentId, p]))
   const chosen = order.map((id) => byId.get(id)).filter((p): p is T => p !== undefined)
   return [...chosen, ...pictures.filter((p) => !order.includes(p.attachmentId))]
+}
+
+/** As seções da ficha: a de "Variações" só na ficha de pai de grade (MKT-06e). */
+export function draftSections(hasGrade: boolean) {
+  return DRAFT_SECTIONS.filter((s) => s.key !== 'variations' || hasGrade)
+}
+
+export const VARIATIONS_EMPTY_TITLE = 'Este produto não tem variações ativas'
+export const VARIATIONS_ERROR_MESSAGE = 'Tente de novo. Se continuar, veja a Saúde da integração.'
+
+export const VARIATION_DICAS = {
+  familia: 'O canal publica um anúncio por variação e junta todos pelo nome do grupo. Cada anúncio tem o SKU, o estoque e as fotos da sua variação.',
+  mesmoPreco: 'Neste formato o canal exige o mesmo preço para todas as variações do anúncio. O sistema não escolhe o preço: desmarque as de outro preço ou ajuste a tabela.',
+} as const
+
+/** A cor do chip da situação da variação (MKT-06e CA 13). */
+export function variationChipTone(status: string): 'ok' | 'warn' | 'crit' | 'info' | 'neutral' {
+  switch (status) {
+    case 'Published': return 'ok'
+    case 'Failed': return 'crit'
+    case 'Checking':
+    case 'Pending': return 'info'
+    case 'Selected': return 'neutral'
+    default: return 'warn'
+  }
+}
+
+/** O preço que "Publicar só as de R$ X" propõe: o que mais variações marcadas têm e, no empate, o menor (mesma regra do servidor). */
+export function commonPrice(prices: number[]): number | null {
+  if (prices.length === 0) return null
+  const counts = new Map<number, number>()
+  for (const p of prices) counts.set(p, (counts.get(p) ?? 0) + 1)
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0]
+}
+
+/** As variações marcadas que ficam com "Publicar só as de R$ X": só as daquele preço. */
+export function keepPrice(variations: { productId: string; selected: boolean; price?: number | null }[], price: number): string[] {
+  return variations.filter((v) => v.selected && v.price === price).map((v) => v.productId)
 }
