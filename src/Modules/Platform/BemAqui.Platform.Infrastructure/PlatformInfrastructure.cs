@@ -79,6 +79,7 @@ public static class PlatformInfrastructure
         services.AddHostedService<Demo.DemoStartupCheck>();
         services.TryAddScoped<BemAqui.Platform.Application.Demo.IDemoCatalog, Demo.EfDemoCatalog>(); // DEMO-03: motor de demonstração
         services.TryAddSingleton<BemAqui.Platform.Application.Demo.IDemoDatabaseAdmin, Demo.PostgresDemoDatabaseAdmin>();
+        services.TryAddSingleton<BemAqui.Platform.Application.Demo.IDemoBranchLock, Demo.PostgresDemoBranchLock>();
         return services;
     }
 }

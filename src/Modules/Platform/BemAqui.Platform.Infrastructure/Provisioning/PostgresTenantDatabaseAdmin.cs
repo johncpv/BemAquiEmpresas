@@ -48,6 +48,23 @@ public sealed partial class PostgresTenantDatabaseAdmin(IConfiguration configura
         await ExecuteAsync(connection, $"GRANT CONNECT ON DATABASE {database} TO {ownerRole}", cancellationToken);
     }
 
+    public async Task GrantToDemoAdminAsync(string role, CancellationToken cancellationToken)
+    {
+        Check(role);
+        if (!role.StartsWith("tenant_demo_", StringComparison.Ordinal) && !role.StartsWith("tenant_lab_", StringComparison.Ordinal)
+            && !role.StartsWith("tenant_modelo_", StringComparison.Ordinal))
+        {
+            throw new ArgumentException("Só role de demonstração vai para o bemaqui_demo_admin: " + role);
+        }
+
+        var demoAdmin = configuration.GetConnectionString("DemoAdmin") is { Length: > 0 } value
+            ? new NpgsqlConnectionStringBuilder(value).Username ?? throw new InvalidOperationException("ConnectionStrings:DemoAdmin sem usuário.")
+            : throw new InvalidOperationException("ConnectionStrings:DemoAdmin não configurada (role bemaqui_demo_admin): a demonstração não nasce sem ela.");
+        Check(demoAdmin);
+        await using var connection = await OpenAsync(cancellationToken);
+        await ExecuteAsync(connection, $"GRANT {role} TO {demoAdmin}", cancellationToken);
+    }
+
     public string TenantConnectionString(string database, string role, string password)
     {
         Check(database);

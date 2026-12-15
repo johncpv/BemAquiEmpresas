@@ -139,13 +139,18 @@ internal static class PlatformTenantEndpoints
             return Results.NotFound();
         }
 
+        // B6 da revisão do #484: o pedido fica na auditoria antes de enfileirar, e a recusa (chave errada, ramo ocupado, papel errado) também.
+        var entity = key.Length > 64 ? key[..64] : key;
+        var confirmation = body.Confirmation is { Length: > 64 } typed ? typed[..64] : body.Confirmation;
+        await service.AuditAsync(entity, auditAction, adminId, Ip(http), new { key = entity, confirmation }, ct);
         var result = await action(actions, "admin:" + adminId.ToString("D"));
         if (result.IsFailure)
         {
+            await service.AuditAsync(entity, auditAction.Replace("Requested", "Refused", StringComparison.Ordinal), adminId, Ip(http),
+                new { key = entity, code = result.Error!.Code }, CancellationToken.None);
             return result.ToHttpResult();
         }
 
-        await service.AuditAsync(key, auditAction, adminId, Ip(http), new { key, confirmation = body.Confirmation }, ct);
         return Results.Accepted("/api/v1/platform/tenants/" + key);
     }
 

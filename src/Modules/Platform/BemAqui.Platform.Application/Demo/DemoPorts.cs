@@ -7,16 +7,35 @@ namespace BemAqui.Platform.Application.Demo;
 public interface IDemoDatabaseAdmin
 {
     /// <summary>
-    /// Recria <paramref name="target"/> como cópia de <paramref name="template"/> (<c>CREATE DATABASE … TEMPLATE</c>): derruba as conexões dos dois, apaga o
-    /// alvo, copia, passa a posse dos objetos copiados para o dono do alvo e fecha o banco para o PUBLIC.
+    /// Há a connection string do role <c>bemaqui_demo_admin</c> (<c>ConnectionStrings:DemoAdmin</c>, B1). Sem ela a demonstração não roda: motor, volta diária
+    /// e ações respondem erro antes de tocar em qualquer banco.
     /// </summary>
-    Task CloneAsync(DemoDatabase template, DemoDatabase target, CancellationToken cancellationToken);
+    bool IsConfigured { get; }
 
-    /// <summary>Guarda uma cópia do banco (<c>&lt;banco&gt;_antes</c>, substituída a cada vez) antes de recarregar o laboratório (CA 14).</summary>
-    Task KeepCopyAsync(DemoDatabase database, CancellationToken cancellationToken);
+    /// <summary>
+    /// Troca <paramref name="target"/> por uma cópia de <paramref name="template"/> sem apagar antes (M2): copia para <c>&lt;alvo&gt;_novo</c>
+    /// (<c>CREATE DATABASE … TEMPLATE</c>), passa a posse dos objetos copiados para o dono do alvo e só então troca os nomes. O banco atual vira
+    /// <c>&lt;alvo&gt;_antes</c> quando <paramref name="keepPrevious"/> (laboratório, CA 14: a cópia anterior é substituída) ou <c>&lt;alvo&gt;_velho</c>,
+    /// apagado no fim (vitrine). Falhou antes da troca, o alvo continua intacto.
+    /// </summary>
+    Task CloneAsync(DemoDatabase template, DemoDatabase target, bool keepPrevious, CancellationToken cancellationToken);
 
-    /// <summary>Apaga o banco e o role de um modelo que vai ser refeito do zero (CA 8). Só <c>tenant_modelo_*</c>.</summary>
+    /// <summary>
+    /// Apaga os bancos de um modelo que vai ser refeito do zero (CA 8). Só <c>tenant_modelo_*</c>. O role fica: o provisionamento de novo só alinha a senha
+    /// dele, e o <c>bemaqui_demo_admin</c> não tem CREATEROLE.
+    /// </summary>
     Task DropModelAsync(DemoDatabase database, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Trava por ramo (M1): gerar, avançar, restaurar e recarregar nunca rodam ao mesmo tempo no mesmo ramo. <c>pg_try_advisory_lock</c> segurado numa conexão
+/// aberta durante a operação. Não é reentrante: o motor pega a trava nas entradas públicas e as etapas internas (avançar que refaz o modelo, madrugada que
+/// avança e restaura) rodam com ela já segura.
+/// </summary>
+public interface IDemoBranchLock
+{
+    /// <summary>A trava do ramo, ou null se outra operação está com ela.</summary>
+    Task<IAsyncDisposable?> TryAcquireAsync(string branch, CancellationToken cancellationToken);
 }
 
 /// <summary>Banco e role dono, como estão na connection string do tenant no catálogo.</summary>
@@ -47,6 +66,15 @@ public interface IDemoCatalog
     void Add(Domain.DemoRun run);
 
     Task<IReadOnlyList<Domain.DemoRun>> RecentRunsAsync(int take, CancellationToken cancellationToken);
+
+    /// <summary>A última execução de um tipo no tenant (o laboratório não recarrega de novo sobre uma recarga que falhou, M2).</summary>
+    Task<Domain.DemoRun?> LastRunAsync(Guid tenantId, Domain.DemoRunKind kind, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Há execução em andamento em algum tenant do ramo (M1: a ação responde 409). Conta só as iniciadas depois de <paramref name="since"/>, para uma
+    /// execução que morreu com o processo não travar o ramo para sempre (a trava do banco cai junto com a conexão).
+    /// </summary>
+    Task<bool> BranchBusyAsync(string branch, DateTimeOffset since, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<Domain.DemoModel>> ModelsAsync(CancellationToken cancellationToken);
 

@@ -21,6 +21,7 @@ namespace BemAqui.DemoScripts;
 public sealed partial class DemoEngine(
     IDemoCatalog catalog,
     IDemoDatabaseAdmin databases,
+    IDemoBranchLock locks,
     ITenantScopeFactory scopes,
     ITenantResolver resolver,
     IEnumerable<IDemoScript> scripts,
@@ -42,11 +43,24 @@ public sealed partial class DemoEngine(
     /// </summary>
     public async Task<Result<DemoModel>> BuildModelAsync(string branch, string? passwordHash, bool rebuild, string requestedBy, CancellationToken cancellationToken = default)
     {
-        if (!options.Value.Enabled)
+        if (DemoActions.Unavailable(options.Value, databases) is { } unavailable)
         {
-            return Error.Conflict(DemoErrors.DisabledCode, "Os ambientes de demonstração não estão ligados neste servidor.");
+            return unavailable;
         }
 
+        if (ScriptFor(branch) is null)
+        {
+            return Error.Validation("demo_branch", "Ramo sem roteiro: " + branch + ".");
+        }
+
+        // M1: gerar, avançar, restaurar e recarregar nunca rodam juntos no mesmo ramo.
+        await using var held = await locks.TryAcquireAsync(branch, cancellationToken);
+        return held is null ? DemoActions.Busy() : await BuildCoreAsync(branch, passwordHash, rebuild, requestedBy, cancellationToken);
+    }
+
+    /// <summary>A geração com a trava do ramo já segura (pela entrada pública ou pela madrugada).</summary>
+    internal async Task<Result<DemoModel>> BuildCoreAsync(string branch, string? passwordHash, bool rebuild, string requestedBy, CancellationToken cancellationToken)
+    {
         if (ScriptFor(branch) is not { } script)
         {
             return Error.Validation("demo_branch", "Ramo sem roteiro: " + branch + ".");
@@ -56,7 +70,13 @@ public sealed partial class DemoEngine(
         var model = tenant is null ? null : await catalog.ModelAsync(tenant.Id, cancellationToken);
         if (tenant is not null && model is not null && (rebuild || NeedsRebuild(model, script, Today().AddDays(-1))))
         {
+            // B7: sem a senha (a nova ou a do dono atual), o modelo não é apagado: refazer sem ela deixaria o ramo sem modelo.
             passwordHash ??= await OwnerHashAsync(tenant, cancellationToken);
+            if (string.IsNullOrEmpty(passwordHash))
+            {
+                return Error.Validation("demo_password", "O dono do modelo está sem senha: refaça com BQ_DEMO_PASSWORD ou --password-file. O modelo atual não foi apagado.");
+            }
+
             await DropModelAsync(tenant, cancellationToken);
             tenant = null;
         }
@@ -108,6 +128,24 @@ public sealed partial class DemoEngine(
             return Error.Forbidden("demo_only", "O motor de roteiros só roda no tenant-modelo de demonstração.");
         }
 
+        if (DemoActions.Unavailable(options.Value, databases) is { } unavailable)
+        {
+            return unavailable;
+        }
+
+        await using var held = await locks.TryAcquireAsync(tenant.DemoBranch!, cancellationToken);
+        return held is null ? DemoActions.Busy() : await AdvanceCoreAsync(tenantId, requestedBy, cancellationToken);
+    }
+
+    /// <summary>O avanço com a trava do ramo já segura.</summary>
+    internal async Task<Result<DemoModel>> AdvanceCoreAsync(Guid tenantId, string requestedBy, CancellationToken cancellationToken)
+    {
+        var tenant = await catalog.FindDemoAsync(tenantId, cancellationToken);
+        if (tenant is not { DemoRole: DemoRole.Model })
+        {
+            return Error.Forbidden("demo_only", "O motor de roteiros só roda no tenant-modelo de demonstração.");
+        }
+
         var model = await catalog.ModelAsync(tenant.Id, cancellationToken);
         if (ScriptFor(tenant.DemoBranch) is not { } script || model is null)
         {
@@ -116,7 +154,7 @@ public sealed partial class DemoEngine(
 
         if (NeedsRebuild(model, script, Today().AddDays(-1)))
         {
-            return await BuildModelAsync(script.Branch, null, rebuild: true, requestedBy, cancellationToken);
+            return await BuildCoreAsync(script.Branch, null, rebuild: true, requestedBy, cancellationToken);
         }
 
         return await RunDaysAsync(tenant, model, script, null, DemoRunKind.ModelAdvance, requestedBy, cancellationToken);
@@ -139,7 +177,8 @@ public sealed partial class DemoEngine(
 
         var info = new TenantInfo(tenant.Id, tenant.Key, TenantStatus.Active);
         await using var scope = await scopes.CreateScopeAsync(info, cancellationToken);
-        using var frame = ScriptScope.Enter(tenant.Id, start);
+        // B5: o quadro nasce preso ao tenant resolvido do escopo, que precisa ser de demonstração.
+        using var frame = ScriptScope.Enter(scope.ServiceProvider.GetRequiredService<TenantContextHolder>().Resolved!, start);
         var result = await work(scope.ServiceProvider);
 
         // CA 4 e risco do outbox: os eventos do dia são entregues dentro do quadro, com a hora do dia.

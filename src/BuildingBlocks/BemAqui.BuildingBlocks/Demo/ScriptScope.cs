@@ -1,3 +1,4 @@
+using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.BuildingBlocks.Time;
 
 namespace BemAqui.BuildingBlocks.Demo;
@@ -21,6 +22,12 @@ public sealed class ScriptFrame
 
     /// <summary>Usuário do roteiro que está agindo (auditoria e regras de quem aprova); null age como sistema.</summary>
     public Guid? ActorUserId { get; internal set; }
+
+    /// <summary>
+    /// Fechado ao sair do quadro. Um fluxo que capturou o contexto lá dentro (timer, tarefa solta) continua com a referência, mas ela deixa de valer (revisão de
+    /// segurança do #484, B5).
+    /// </summary>
+    public bool Closed { get; internal set; }
 }
 
 /// <summary>
@@ -31,18 +38,36 @@ public static class ScriptScope
 {
     private static readonly AsyncLocal<ScriptFrame?> Frame = new();
 
-    public static ScriptFrame? Current => Frame.Value;
+    /// <summary>O quadro aberto neste fluxo; null fora de um roteiro ou depois que ele fechou.</summary>
+    public static ScriptFrame? Current => Frame.Value is { Closed: false } frame ? frame : null;
 
-    /// <summary>Abre o quadro do roteiro no tenant, com a hora inicial. Quadro dentro de quadro é erro: o roteiro roda um dia por vez.</summary>
-    public static IDisposable Enter(Guid tenantId, DateTimeOffset now)
+    /// <summary>
+    /// O quadro só para o tenant do escopo: vale se o tenant resolvido é de demonstração e é o do quadro (B5). Fora disso (outro tenant, empresa real, escopo sem
+    /// tenant) devolve null, e o ator do roteiro não aparece.
+    /// </summary>
+    public static ScriptFrame? For(ResolvedTenant? tenant) =>
+        Current is { } frame && tenant is { IsDemo: true } && tenant.Tenant.Id == frame.TenantId ? frame : null;
+
+    /// <summary>
+    /// Abre o quadro do roteiro no tenant do escopo, com a hora inicial. Só tenant de demonstração (B5). Quadro dentro de quadro é erro: o roteiro roda um dia
+    /// por vez.
+    /// </summary>
+    public static IDisposable Enter(ResolvedTenant tenant, DateTimeOffset now)
     {
-        if (Frame.Value is not null)
+        ArgumentNullException.ThrowIfNull(tenant);
+        if (!tenant.IsDemo)
+        {
+            throw new InvalidOperationException("Roteiro só em tenant de demonstração.");
+        }
+
+        if (Current is not null)
         {
             throw new InvalidOperationException("Já existe um roteiro em execução neste fluxo.");
         }
 
-        Frame.Value = new ScriptFrame(tenantId, now.ToUniversalTime());
-        return new Exit();
+        var frame = new ScriptFrame(tenant.Tenant.Id, now.ToUniversalTime());
+        Frame.Value = frame;
+        return new Exit(frame);
     }
 
     /// <summary>Hora local de São Paulo no dia simulado (ex.: 9h30 do dia), gravada em UTC. Nunca volta no tempo.</summary>
@@ -71,11 +96,15 @@ public static class ScriptScope
     public static void ActAs(Guid? userId) => Require().ActorUserId = userId;
 
     private static ScriptFrame Require() =>
-        Frame.Value ?? throw new InvalidOperationException("Nenhum roteiro em execução neste fluxo.");
+        Current ?? throw new InvalidOperationException("Nenhum roteiro em execução neste fluxo.");
 
-    private sealed class Exit : IDisposable
+    private sealed class Exit(ScriptFrame frame) : IDisposable
     {
-        public void Dispose() => Frame.Value = null;
+        public void Dispose()
+        {
+            frame.Closed = true;
+            Frame.Value = null;
+        }
     }
 }
 

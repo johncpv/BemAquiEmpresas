@@ -56,6 +56,13 @@ public sealed class EfDemoCatalog(CatalogDbContext db, ISecretProtector protecto
     public async Task<IReadOnlyList<DemoRun>> RecentRunsAsync(int take, CancellationToken cancellationToken) =>
         await db.DemoRuns.AsNoTracking().OrderByDescending(r => r.StartedAt).Take(take).ToListAsync(cancellationToken);
 
+    public Task<DemoRun?> LastRunAsync(Guid tenantId, DemoRunKind kind, CancellationToken cancellationToken) =>
+        db.DemoRuns.AsNoTracking().Where(r => r.TenantId == tenantId && r.Kind == kind).OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync(cancellationToken);
+
+    public Task<bool> BranchBusyAsync(string branch, DateTimeOffset since, CancellationToken cancellationToken) =>
+        db.DemoRuns.AsNoTracking().AnyAsync(r => r.Status == DemoRunStatus.Running && r.StartedAt > since
+            && db.Tenants.Any(t => t.Id == r.TenantId && t.Kind == TenantKind.Demo && t.DemoBranch == branch), cancellationToken);
+
     public async Task<IReadOnlyList<DemoModel>> ModelsAsync(CancellationToken cancellationToken) =>
         await db.DemoModels.AsNoTracking().OrderBy(m => m.Branch).ToListAsync(cancellationToken);
 

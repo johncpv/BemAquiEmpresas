@@ -1,9 +1,12 @@
 using System.Linq.Expressions;
 using BemAqui.BuildingBlocks.Demo;
 using BemAqui.BuildingBlocks.Jobs;
+using BemAqui.BuildingBlocks.Observability;
 using BemAqui.Platform.Application.Demo;
 using BemAqui.SharedKernel;
 using Hangfire;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace BemAqui.DemoScripts;
@@ -71,13 +74,18 @@ public sealed class DemoLabReloadJob(DemoRestore restore) : PlatformJob<DemoJobA
 }
 
 /// <summary>
-/// Madrugada (03:00, CA 13): <b>um ramo por vez</b>. Para cada ramo, avança o modelo e, na continuação, restaura a vitrine; o ramo seguinte só começa
-/// quando o anterior termina (continuação do Hangfire). O laboratório não é tocado (CA 14). Desligado, não faz nada.
+/// Madrugada (03:00, CA 13): <b>um job só</b>, que percorre os ramos em sequência (M3 da revisão do #484: a corrente de continuações parava no primeiro ramo que
+/// falhava). Em cada ramo, com a trava do ramo segura (M1), avança o modelo e restaura a vitrine; falha num ramo vira alerta na Saúde da Plataforma e o
+/// ramo seguinte roda. A vitrine que falhou ganha uma nova tentativa em 10 minutos (o job da restauração ainda tenta mais duas vezes). O laboratório não é
+/// tocado (CA 14). Desligado, não faz nada.
 /// </summary>
-public sealed class DemoNightlyJob(IDemoCatalog catalog, IBackgroundJobClient jobs, IOptions<DemoOptions> options) : PlatformJob<DemoNightlyArgs>
+public sealed partial class DemoNightlyJob(IDemoCatalog catalog, IDemoBranchLock locks, IServiceScopeFactory scopes, IBackgroundJobClient jobs, IAlertSink alerts,
+    IOptions<DemoOptions> options, ILogger<DemoNightlyJob> logger) : PlatformJob<DemoNightlyArgs>
 {
     public const string Id = "demo-nightly";
     public const string Cron = "0 3 * * *";
+
+    public static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(10);
 
     [AutomaticRetry(Attempts = 0)]
     [Queue(JobQueues.Maintenance)]
@@ -89,7 +97,6 @@ public sealed class DemoNightlyJob(IDemoCatalog catalog, IBackgroundJobClient jo
         }
 
         var tenants = await catalog.DemoTenantsAsync(cancellationToken);
-        string? previous = null;
         foreach (var branch in DemoTenants.Branches)
         {
             var model = tenants.FirstOrDefault(t => t.DemoBranch == branch && t.DemoRole == DemoRole.Model);
@@ -98,19 +105,59 @@ public sealed class DemoNightlyJob(IDemoCatalog catalog, IBackgroundJobClient jo
                 continue;
             }
 
-            var advance = new DemoJobArgs(model.Id, "job");
-            Expression<Func<DemoModelAdvanceJob, Task>> advanceCall = j => j.ExecuteAsync(advance, CancellationToken.None);
-            previous = previous is null
-                ? jobs.Enqueue(advanceCall)
-                : jobs.ContinueJobWith(previous, advanceCall, new Hangfire.States.EnqueuedState(JobQueues.Maintenance), JobContinuationOptions.OnAnyFinishedState);
-            if (tenants.FirstOrDefault(t => t.DemoBranch == branch && t.DemoRole == DemoRole.Showcase) is { } showcase)
+            var showcase = tenants.FirstOrDefault(t => t.DemoBranch == branch && t.DemoRole == DemoRole.Showcase);
+            await using var held = await locks.TryAcquireAsync(branch, cancellationToken);
+            if (held is null)
             {
-                var restore = new DemoJobArgs(showcase.Id, "job");
-                Expression<Func<DemoShowcaseRestoreJob, Task>> restoreCall = j => j.ExecuteAsync(restore, CancellationToken.None);
-                previous = jobs.ContinueJobWith(previous, restoreCall, new Hangfire.States.EnqueuedState(JobQueues.Maintenance), JobContinuationOptions.OnlyOnSucceededState);
+                await AlertAsync(model.Key, "Demonstração: madrugada pulou o ramo " + branch, DemoActions.BusyMessage);
+                continue;
+            }
+
+            // Escopo novo por etapa: o que ficou rastreado de uma etapa que falhou não vai para a seguinte.
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                var advanced = await scope.ServiceProvider.GetRequiredService<DemoEngine>().AdvanceCoreAsync(model.Id, "job", cancellationToken);
+                if (advanced.IsFailure)
+                {
+                    await AlertAsync(model.Key, "Demonstração: falha ao avançar o modelo " + model.Key, advanced.Error!.Message);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogBranchFailed(logger, branch, "avanço", ex);
+                await AlertAsync(model.Key, "Demonstração: falha ao avançar o modelo " + model.Key, ex.Message);
+            }
+
+            if (showcase is null)
+            {
+                continue;
+            }
+
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                var restored = await scope.ServiceProvider.GetRequiredService<DemoRestore>().RunCoreAsync(showcase.Id, DemoRole.Showcase, null, "job", cancellationToken);
+                if (restored.IsFailure)
+                {
+                    await AlertAsync(showcase.Key, "Demonstração: vitrine " + showcase.Key + " não restaurada", restored.Error!.Message);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // A restauração já registrou a etapa e o alerta; a vitrine fica em preparo até a nova tentativa.
+                LogBranchFailed(logger, branch, "restauração", ex);
+                var retry = new DemoJobArgs(showcase.Id, "job");
+                Expression<Func<DemoShowcaseRestoreJob, Task>> call = j => j.ExecuteAsync(retry, CancellationToken.None);
+                jobs.Schedule(call, RetryDelay);
             }
         }
     }
+
+    private Task AlertAsync(string key, string title, string detail) => alerts.RaiseAsync(new Alert(AlertKinds.Demo, key, title, detail), CancellationToken.None);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Madrugada da demonstração: falha no ramo {Branch} ({Stage})")]
+    private static partial void LogBranchFailed(ILogger logger, string branch, string stage, Exception exception);
 }
 
 /// <summary>Sem argumento: a madrugada percorre os ramos (cada job filho leva o tenantId).</summary>

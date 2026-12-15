@@ -73,9 +73,18 @@ Como **quem apresenta o BemAqui**, quero **abrir a vitrine de manhã e encontrá
 
 ## Decisões de implementação
 - O motor e os roteiros ficam em `src/Demo/BemAqui.DemoScripts`, fora de `src/Modules`. Os roteiros chamam serviços de aplicação de vários módulos, e a regra da ADR 0006 só deixa um módulo ver o `Contracts` de outro. O projeto compõe como o Host e nunca referencia `Infrastructure`, EF ou Npgsql (`DemoScriptRulesTests`).
-- A única operação de banco fica atrás de `IDemoDatabaseAdmin`, na Plataforma: `CREATE DATABASE … TEMPLATE`, `REASSIGN OWNED` para o dono do alvo, cópia `_antes` do laboratório e apagar o modelo para refazer. Ela só aceita bancos e roles `tenant_demo_*`, `tenant_lab_*` e `tenant_modelo_*`.
+- A única operação de banco fica atrás de `IDemoDatabaseAdmin`, na Plataforma.
+  - Roda com o role próprio `bemaqui_demo_admin` (`ConnectionStrings:DemoAdmin`). Ele tem CREATEDB, mas não CREATEROLE nem SUPERUSER, e é membro só dos roles das demonstrações; o provisionamento de cada demonstração concede o role. Sem essa connection string, a demonstração não roda.
+  - A cópia nasce como `<alvo>_novo` por `CREATE DATABASE … TEMPLATE`. Numa transação só, `REASSIGN OWNED` e `DROP OWNED` tiram o role do modelo da cópia e o banco do modelo volta ao dono dele.
+  - Só então os nomes são trocados: o banco atual vira `_antes` no laboratório e `_velho` na vitrine, apagado no fim.
+  - Refazer o modelo apaga os bancos dele, mas o role fica, porque o `bemaqui_demo_admin` não tem CREATEROLE e o provisionamento só alinha a senha do role.
+  - Só aceita bancos `tenant_demo_*`, `tenant_lab_*` e `tenant_modelo_*` (com os sufixos `_novo`, `_velho` e `_antes`) e roles sem sufixo.
 - O **CLI só enfileira** (`demo model build`, `demo showcase restore`, `demo lab reload`). O roteiro roda no servidor de jobs da API, que compõe todos os módulos e o relógio. A senha comum vem de `BQ_DEMO_PASSWORD` ou de `--password-file`; só o hash vai para a fila. Para refazer o modelo do zero, o motor reaproveita o hash do dono.
-- Antes de recarregar, a cópia do laboratório é um banco `_antes` (TEMPLATE), não um `pg_dump`: a imagem da API não tem o binário, e a cópia volta mais rápido.
+- Na recarga, o laboratório anterior fica como banco `_antes`, renomeado e não copiado: é mais rápido que um `pg_dump`, e a imagem da API não tem o binário. Se a última recarga falhou ou o laboratório está em preparo, outra recarga é recusada (`demo_lab_review`), porque apagaria a `_antes`; quem opera confere pelo runbook.
+- **Trava por ramo:** gerar, avançar, restaurar e recarregar seguram `pg_try_advisory_lock` do ramo durante a operação. A ação da Plataforma e o CLI recusam com 409 `demo_busy` (código de saída 2) quando há execução em andamento no ramo nas últimas 6 horas.
+- **Madrugada:** um job só percorre os ramos em sequência, com a trava de cada ramo. Falha num ramo vira alerta e o ramo seguinte roda; a vitrine que falhou ganha nova tentativa em 10 minutos.
+- **Quadro do roteiro:** só abre em tenant de demonstração resolvido no escopo. O ator só vale quando o tenant do escopo é o do quadro. Ao sair, o quadro fica fechado, inclusive para fluxos que capturaram o contexto lá dentro.
+- **Auditoria:** a ação da Plataforma e o CLI gravam o pedido antes de enfileirar, e a recusa também, com o código.
 
 ## Regras de negócio e técnicas
 - O relógio simulado existe só no escopo do job do roteiro; nenhum request de usuário o enxerga.
@@ -115,3 +124,17 @@ Como **quem apresenta o BemAqui**, quero **abrir a vitrine de manhã e encontrá
 |---|---|---|---|
 | 15/12/2026 | 0.1 | História escrita a partir da ADR 0063 e da leitura do provisionamento. | Claude |
 | 15/12/2026 | 0.2 | Spike do relógio e motor entregues: relógio de escopo e ator do roteiro; `demo_models` e `demo_runs`; geração e avanço do modelo, que é refeito com versão nova ou história acima de 120 dias; restauração da vitrine e recarga do laboratório por TEMPLATE, com as etapas registradas e alerta na falha; madrugada, um ramo por vez; CLI; ações "Restaurar a vitrine agora" e "Recarregar do modelo" na Plataforma, com a chave digitada e auditoria; usuários de demonstração prontos (sem convite); testes `DemoEngineTests` e `DemoScriptRulesTests`.. Pendentes: tela Plataforma → Demonstração (CA 15), filtro do dump e do backup (CA 16), carga da madrugada (CA 13) e reaplicação da numeração fiscal (com a D4). | Claude |
+| 15/12/2026 | 0.3 | Revisão de segurança do #484 corrigida:
+- M1: trava por ramo e 409 `demo_busy`.
+- M2: cópia ao lado com troca de nomes, e recarga recusada depois de uma falha.
+- M3: madrugada num job só, com try/catch por ramo.
+- B1: role `bemaqui_demo_admin` com connection string própria, e falha fechada sem ela.
+- B2: posse numa transação, com `DROP OWNED`; o modelo é refeito depois das cópias.
+- B5: quadro preso ao tenant de demonstração.
+- B6: auditoria antes de enfileirar e na recusa, também no CLI.
+- B7: senha do dono conferida antes de apagar o modelo.
+- B8: demonstração ligada conferida na restauração e nas ações.
+
+Testes novos: restaurar durante o avanço é recusado; o laboratório recarrega e o modelo é refeito depois das cópias.
+
+Fica registrado: B3, o hash da senha nos argumentos do job do Hangfire. O risco é baixo, porque é hash PBKDF2 de uma senha que só abre as demonstrações e o painel do Hangfire é só do super admin; a mudança fica para depois. | Claude |

@@ -97,14 +97,7 @@ public sealed class DemoEngineTests(TenancyFixture tenancy) : IClassFixture<Tena
     public async Task Vitrine_e_restaurada_do_modelo_e_volta_ativa()
     {
         await ModelAsync();
-        await using (var provision = Motor.Services.CreateAsyncScope())
-        {
-            var created = await provision.ServiceProvider.GetRequiredService<ProvisioningService>().ProvisionAsync(
-                new ProvisionRequest(string.Empty, "Oficina Amostra (DEMO)", null, string.Empty, string.Empty, null, DemoRole: DemoRole.Showcase, DemoBranch: Branch));
-            created.Success.Should().BeTrue(created.Error);
-        }
-
-        var showcase = await tenancy.FindAsync("demo-oficina");
+        var showcase = await DemoTenantAsync(DemoRole.Showcase);
         await using (var scope = Motor.Services.CreateAsyncScope())
         {
             var restored = await scope.ServiceProvider.GetRequiredService<DemoRestore>().RestoreShowcaseAsync(showcase.Id, "teste");
@@ -117,6 +110,104 @@ public sealed class DemoEngineTests(TenancyFixture tenancy) : IClassFixture<Tena
         var runs = await check.ServiceProvider.GetRequiredService<IDemoCatalog>().RecentRunsAsync(20, CancellationToken.None);
         runs.Should().Contain(r => r.TenantId == showcase.Id && r.Kind == DemoRunKind.ShowcaseRestore && r.Status == DemoRunStatus.Succeeded
             && r.Steps.Contains("cópia do modelo") && r.Steps.Contains("reativação"));
+    }
+
+    /// <summary>[Segurança] M1 da revisão do #484: com o ramo ocupado (a trava do avanço segura), restaurar, recarregar e avançar são recusados com demo_busy.</summary>
+    [Fact]
+    public async Task Restaurar_durante_o_avanco_e_recusado()
+    {
+        await ModelAsync();
+        var showcase = await DemoTenantAsync(DemoRole.Showcase);
+        await using var scope = Motor.Services.CreateAsyncScope();
+        await using (var held = await scope.ServiceProvider.GetRequiredService<IDemoBranchLock>().TryAcquireAsync(Branch, CancellationToken.None))
+        {
+            held.Should().NotBeNull();
+            (await scope.ServiceProvider.GetRequiredService<DemoRestore>().RestoreShowcaseAsync(showcase.Id, "teste")).Error!.Code.Should().Be(DemoActions.BusyCode);
+            (await scope.ServiceProvider.GetRequiredService<DemoEngine>().AdvanceModelAsync(modelId!.Value, "teste")).Error!.Code.Should().Be(DemoActions.BusyCode);
+            (await scope.ServiceProvider.GetRequiredService<IDemoBranchLock>().TryAcquireAsync(Branch, CancellationToken.None)).Should().BeNull();
+        }
+
+        // A ação da Plataforma responde 409 enquanto houver execução em andamento no ramo.
+        var catalog = scope.ServiceProvider.GetRequiredService<IDemoCatalog>();
+        var running = new DemoRun { TenantId = showcase.Id, Kind = DemoRunKind.ShowcaseRestore, RequestedBy = "teste", StartedAt = DateTimeOffset.UtcNow };
+        catalog.Add(running);
+        await catalog.SaveAsync(CancellationToken.None);
+        try
+        {
+            (await scope.ServiceProvider.GetRequiredService<IDemoActions>().RestoreShowcaseAsync(showcase.Key, showcase.Key, "teste", CancellationToken.None))
+                .Error!.Code.Should().Be(DemoActions.BusyCode);
+        }
+        finally
+        {
+            running.Fail(DateTimeOffset.UtcNow, "teste");
+            await catalog.SaveAsync(CancellationToken.None);
+        }
+    }
+
+    /// <summary>
+    /// M2 e B2 da revisão do #484: o laboratório recarrega pela cópia ao lado e o banco anterior fica como _antes; depois de restaurar a vitrine e o laboratório,
+    /// o modelo é refeito do zero com a senha do dono (B7) e a vitrine volta a restaurar dele.
+    /// </summary>
+    [Fact]
+    public async Task Laboratorio_recarrega_e_o_modelo_e_refeito_depois_das_copias()
+    {
+        await ModelAsync();
+        var showcase = await DemoTenantAsync(DemoRole.Showcase);
+        var lab = await DemoTenantAsync(DemoRole.Lab);
+        await using (var scope = Motor.Services.CreateAsyncScope())
+        {
+            var restore = scope.ServiceProvider.GetRequiredService<DemoRestore>();
+            (await restore.RestoreShowcaseAsync(showcase.Id, "teste")).IsSuccess.Should().BeTrue();
+            var reloaded = await restore.ReloadLabAsync(lab.Id, lab.Key, "teste");
+            reloaded.IsSuccess.Should().BeTrue(reloaded.Error?.Message);
+        }
+
+        (await tenancy.FindAsync(lab.Key)).Status.Should().Be(TenantLifecycle.Active);
+        await using (var admin = new Npgsql.NpgsqlConnection(tenancy.DemoAdminConnection))
+        {
+            await admin.OpenAsync();
+            await using var command = new Npgsql.NpgsqlCommand("SELECT count(*) FROM pg_database WHERE datname = $1", admin) { Parameters = { new() { Value = lab.DbName + "_antes" } } };
+            ((long)(await command.ExecuteScalarAsync())!).Should().Be(1);
+        }
+
+        await Gate.WaitAsync();
+        try
+        {
+            await using var scope = Motor.Services.CreateAsyncScope();
+            var rebuilt = await scope.ServiceProvider.GetRequiredService<DemoEngine>().BuildModelAsync(Branch, null, rebuild: true, "teste");
+            rebuilt.IsSuccess.Should().BeTrue(rebuilt.Error?.Message);
+            modelId = rebuilt.Value.TenantId;
+        }
+        finally
+        {
+            Gate.Release();
+        }
+
+        await using var again = Motor.Services.CreateAsyncScope();
+        var restored = await again.ServiceProvider.GetRequiredService<DemoRestore>().RestoreShowcaseAsync(showcase.Id, "teste");
+        restored.IsSuccess.Should().BeTrue(restored.Error?.Message);
+    }
+
+    private async Task<Tenant> DemoTenantAsync(DemoRole role)
+    {
+        var key = DemoTenants.KeyFor(role, Branch);
+        await Gate.WaitAsync();
+        try
+        {
+            await using var read = Motor.Services.CreateAsyncScope();
+            if (await read.ServiceProvider.GetRequiredService<IDemoCatalog>().FindDemoAsync(key, CancellationToken.None) is null)
+            {
+                var created = await read.ServiceProvider.GetRequiredService<ProvisioningService>().ProvisionAsync(
+                    new ProvisionRequest(string.Empty, "Oficina Amostra (DEMO)", null, string.Empty, string.Empty, null, DemoRole: role, DemoBranch: Branch));
+                created.Success.Should().BeTrue(created.Error);
+            }
+        }
+        finally
+        {
+            Gate.Release();
+        }
+
+        return await tenancy.FindAsync(key);
     }
 
     /// <summary>[Segurança] CA 5: nenhum comando do motor toca empresa real nem de teste; o catálogo do motor nem devolve a empresa real.</summary>
