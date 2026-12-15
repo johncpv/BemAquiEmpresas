@@ -98,6 +98,11 @@ internal sealed partial class IndustriaRun
             if (deal.Rework)
             {
                 var receivables = await Get<ReceivableService>().ListAsync(new ReceivableListQuery(null, null, null, null, null), new PageRequest(1, PageRequest.MaxPageSize), ct);
+                foreach (var r in receivables.Page.Items.Where(r => r.ProjectId == project.Id))
+                {
+                    projects.Append(CultureInfo.InvariantCulture, $" parcela {r.TriggerEvent} {r.Status} vence {r.DueDate:yyyy-MM-dd} saldo {r.Balance:0} vencida {r.IsOverdue};");
+                }
+
                 foreach (var r in receivables.Page.Items.Where(r => r.ProjectId == project.Id && r.IsOverdue && r.Balance > 0))
                 {
                     overdue += r.Balance;

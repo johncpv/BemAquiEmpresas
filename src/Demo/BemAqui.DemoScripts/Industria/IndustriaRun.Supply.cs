@@ -176,6 +176,7 @@ internal sealed partial class IndustriaRun
                     continue;
                 }
 
+                IndustriaScript.Diagnostics.Enqueue(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{deal.Key} fabricado (dia {at}, {day.Date:yyyy-MM-dd})"));
                 day.At(9, 0);
                 var created = await installations.CreateAsync(new InstallationCreateInput(project.Id, null, await PartyAsync(deal.Installer!), deal.InstallationValue, day.Date, day.Date.AddDays(6)), ct);
                 if (created.IsFailure)

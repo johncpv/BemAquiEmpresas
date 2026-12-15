@@ -17,6 +17,7 @@
     <ProjectReference Include="..\..\Modules\Purchasing\BemAqui.Purchasing.Application\BemAqui.Purchasing.Application.csproj" />
     <ProjectReference Include="..\..\Modules\Finance\BemAqui.Finance.Application\BemAqui.Finance.Application.csproj" />
     <ProjectReference Include="..\..\Modules\HR\BemAqui.HR.Application\BemAqui.HR.Application.csproj" />
+    <ProjectReference Include="..\..\Modules\Pricing\BemAqui.Pricing.Application\BemAqui.Pricing.Application.csproj" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Industria\*.json" LogicalName="Industria.%(Filename).json" />

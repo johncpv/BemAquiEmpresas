@@ -31,6 +31,10 @@ internal sealed partial class IndustriaRun
         day.At(7, 0);
         var owner = As(IndustriaData.Owner);
         Ok(await Get<TenantParametersService>().SavePricingAsync(PricingMode.Margin, ct), "modo de preço por margem");
+        // A política de preço pelo custo médio do estoque: o memorial do configurador custa o material pelo que está na prateleira (sem política gravada, o
+        // orçamento cai no último custo usado em outro orçamento, que no primeiro é zero).
+        Ok(await Get<BemAqui.Pricing.Application.PricingPolicyService>().SaveAsync(new BemAqui.Pricing.Application.PricingPolicyInput(BemAqui.Pricing.Contracts.CostBasis.AverageCost,
+            BemAqui.SharedKernel.PriceFormationMode.Margin, IndustriaData.TargetMarginPct, 0m, 0m, 0m, BemAqui.SharedKernel.PriceRounding.Cent, null, 5m), ct), "política de preço");
         Ok(await Get<CommercialParametersService>().UpdateAsync(new CommercialParametersInput(IndustriaData.TargetMarginPct, 30), ct), "parâmetros comerciais");
         // A cotação de aço por projeto passa de R$ 5 mil: o anexo da proposta do fornecedor fica para a operação real (a demonstração não guarda arquivo).
         Ok(await Get<PurchasingParametersService>().UpdateAsync(new PurchasingParametersInput(10, QuoteAttachmentAmount: 1_000_000m), ct), "parâmetros de compras");
