@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | **Proposta (15/12/2026).** Aguarda as respostas do PO às perguntas D1 a D10 (§9). Nada desta ADR é implementado antes de ela ser aceita |
+| Status | **Proposta (15/12/2026).** D1, D3 e D4 decididas pelo PO em 15/12/2026, pelas recomendações (§9); D2 e D5 a D10 seguem em aberto. Nada desta ADR é implementado antes de ela ser aceita |
 | Contexto de produto | [Plano](../demo/README.md) · [lacunas por ramo](../demo/01-lacunas-por-ramo.md) · [dados](../demo/02-dados-por-ramo.md) · [roteiros](../demo/03-roteiros-de-apresentacao.md) |
 | Altera | **ADR 0058 §18 / INT-12a** (empresa de teste): `is_sandbox` passa a ser um dos valores de um tipo de tenant; a lista de saídas (`SandboxEffects`) ganha o comportamento por tipo. **ADR 0008** (2FA): a exigência passa a ter modo por tenant, no catálogo. **ADR 0051 §4** (endereços): hosts de demonstração |
 | Não altera | ADR 0009 (nenhuma rota anônima nova). ADR 0046 (perfis e segmentos são os de hoje). O ambiente dedicado da Konebras: o tipo "demonstração" **não liga** nele |
@@ -136,10 +136,10 @@ O tipo não liga no ambiente dedicado, a CLI recusa o roteiro em tenant `live`, 
 
 | # | Pergunta | Recomendação |
 |---|---|---|
-| D1 | Endereços: `demo-<ramo>.bemaquiapp.com.br` (decidido) ou `<ramo>.demo.bemaquiapp.com.br`? | **Mudar para `<ramo>.demo…` e `<ramo>.lab…`**: curinga como o do sandbox, sem mexer no servidor a cada ramo |
+| D1 | Endereços: `demo-<ramo>.bemaquiapp.com.br` (decidido) ou `<ramo>.demo.bemaquiapp.com.br`? | **Mudar para `<ramo>.demo…` e `<ramo>.lab…`**: curinga como o do sandbox, sem mexer no servidor a cada ramo  **Decidido pelo PO em 15/12/2026: como recomendado.** |
 | D2 | A senha da vitrine é só do time ou fica pública no site? | **Só do time** até o fechamento (DEMO-0z). Pública, só com decisão própria depois |
-| D3 | Tenant real com 2FA desligado: as ações mais sensíveis continuam pedindo código? | **Sim, uma lista curta que nunca desliga**: credencial do banco, certificado digital, virada do fiscal para produção, anonimização e autorização de aplicativo. O resto desliga |
-| D4 | Nota em homologação sai com o emitente de teste do EmissorFiscal (razão social real, "sem valor fiscal"). Pode? E qual CNPJ usar? | **Sim**, o emitente de teste atual, com série própria por tenant. Para a NFS-e, só onde o emitente de teste tiver município atendido |
+| D3 | Tenant real com 2FA desligado: as ações mais sensíveis continuam pedindo código? | **Sim, uma lista curta que nunca desliga**: credencial do banco, certificado digital, virada do fiscal para produção, anonimização e autorização de aplicativo. O resto desliga  **Decidido pelo PO em 15/12/2026: como recomendado.** |
+| D4 | Nota em homologação sai com o emitente de teste do EmissorFiscal (razão social real, "sem valor fiscal"). Pode? E qual CNPJ usar? | **Sim**, o emitente de teste atual, com série própria por tenant. Para a NFS-e, só onde o emitente de teste tiver município atendido  **Decidido pelo PO em 15/12/2026: como recomendado.** |
 | D5 | O sandbox do Inter para o BemAqui ainda está em análise. Enquanto isso? | **Banco simulado** (INT-12b) nos 12 tenants, trocando para o sandbox do Inter quando sair, sem mudar o roteiro |
 | D6 | WhatsApp desviado: só a Caixa de demonstração na tela ou também um número interno real? | **Só a tela.** Número real apenas no laboratório, depois, se o time pedir |
 | D7 | IA ("Pergunte ao BemAqui") ligada na demonstração? | **Sim, com teto diário por tenant** |
