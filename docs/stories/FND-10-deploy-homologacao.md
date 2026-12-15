@@ -21,7 +21,7 @@ Como **PO**, quero **o sistema publicado automaticamente num host de homologaç�
 - `docs/02-arquitetura.md` §7 (CI no GitHub Actions, deploy por SSH, `pg_dump` por banco para S3 compatível, retenção 30 dias, `/health`).
 - `06-pendencias-riscos.md`: riscos da VPS compartilhada e RPO de 24 h aceitos.
 - Revisão §2.3, CAs de segurança da FND-10.
-- Acesso à VPS descrito em `D:\GIT\Konebras\CLAUDE.md`.
+- Acesso à VPS descrito em `docs/infra/vps.md`.
 
 ## Critérios de aceite
 **Deploy**

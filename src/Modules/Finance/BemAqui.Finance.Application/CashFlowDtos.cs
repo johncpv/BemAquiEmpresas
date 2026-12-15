@@ -1,7 +1,10 @@
 namespace BemAqui.Finance.Application;
 
-/// <summary>Filtros do fluxo de caixa (FIN-05): visão daily/weekly/monthly, horizonte em dias (até 365), conta e início.</summary>
-public sealed record CashFlowQuery(string? View, int? Days, Guid? BankAccountId, DateOnly? From, string? Scenario = null);
+/// <summary>
+/// Filtros do fluxo de caixa (FIN-05): visão daily/weekly/monthly, horizonte em dias (até 365), conta e início. <c>CostCenters</c> (FIN-11 CA 3):
+/// ids separados por vírgula e <c>none</c>; vale para o realizado e o projetado.
+/// </summary>
+public sealed record CashFlowQuery(string? View, int? Days, Guid? BankAccountId, DateOnly? From, string? Scenario = null, string? CostCenters = null);
 
 /// <summary>
 /// Um período da série: dias antes de hoje são realizado (transações), hoje em diante é projetado. <c>Overdue*</c> são os
@@ -25,7 +28,8 @@ public sealed record CashFlowResult(
     CashFlowPoint? Lowest,
     CashFlowPoint? FirstNegative,
     CashFlowUndated UndatedReceivables,
-    CashFlowAdjusted? Adjusted = null);
+    CashFlowAdjusted? Adjusted = null,
+    string? CostCenterLabel = null);
 
 /// <summary>Recebíveis do ajustado que saíram do período (FIN-07 CA 5), pelo saldo.</summary>
 public sealed record CashFlowShifted(int Count, decimal Total);

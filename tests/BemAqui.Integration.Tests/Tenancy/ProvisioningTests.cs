@@ -65,7 +65,7 @@ public partial class ProvisioningTests(TenancyFixture tenancy) : IClassFixture<T
         tenant.Status.Should().Be(TenantLifecycle.Active);
         tenant.SchemaVersion.Should().NotBeNullOrEmpty();
         var logs = await LogsAsync(tenant.Id);
-        logs.Where(l => l.Status == ProvisioningStatus.Succeeded).Select(l => l.Step).Should().Equal(ProvisioningSteps.Ordered);
+        logs.Where(l => l.Status == ProvisioningStatus.Succeeded).Select(l => l.Step).Should().Equal(ProvisioningSteps.For(sandbox: false));
         logs.Should().OnlyContain(l => l.At.Offset == TimeSpan.Zero);
     }
 

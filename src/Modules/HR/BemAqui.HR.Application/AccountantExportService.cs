@@ -79,7 +79,7 @@ public sealed class AccountantExportService(
 
         var (export, confirmed) = await LayoutAsync(cancellationToken);
         var sections = await export.BuildAsync(new AccountantExportContext(start, await CanHealthAsync(cancellationToken)), cancellationToken);
-        var drafts = await db.PayrollRuns.AsNoTracking().Where(r => r.Period == start && r.Status == PayrollRunStatus.Draft).OrderBy(r => r.Type)
+        var drafts = await db.PayrollRuns.AsNoTracking().Where(r => r.Period == start && r.Status == PayrollRunStatus.Draft && !r.IsSimulation).OrderBy(r => r.Type)
             .Select(r => new AccountantDraftRun(r.Id, r.Type)).ToListAsync(cancellationToken);
         var history = await HistoryAsync(cancellationToken);
         return new AccountantExportOverview(start, suggested, export.Layout, LayoutName(export.Layout), confirmed,
@@ -172,12 +172,12 @@ public sealed class AccountantExportService(
         {
             using var json = JsonDocument.Parse(changes);
             return json.RootElement.TryGetProperty("reference", out var reference) && reference.TryGetProperty("new", out var value) && value.ValueKind == JsonValueKind.String
-                ? value.GetString() ?? AccountantLayouts.Default
-                : AccountantLayouts.Default;
+                ? value.GetString() ?? AccountantLayoutV1.Version
+                : AccountantLayoutV1.Version;
         }
         catch (JsonException)
         {
-            return AccountantLayouts.Default;
+            return AccountantLayoutV1.Version;
         }
     }
 

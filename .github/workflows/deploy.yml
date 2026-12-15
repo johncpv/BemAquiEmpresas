@@ -1,5 +1,6 @@
 # Publicação reutilizável (FND-10): imagens no GHCR e deploy por SSH com chave de comando restrito.
-# Chamado por deploy-homolog.yml (main) e deploy-prod.yml (tag, desligado até a GOL-01).
+# Chamado por deploy-homolog.yml (main). A produção tem fluxo próprio (deploy-prod.yml, GOL-01a): environment com aprovação, secrets do
+# environment "production" e registry só da produção; não use este arquivo para ela.
 name: Deploy (reutilizável)
 
 on:
@@ -71,7 +72,7 @@ jobs:
           printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           tar -cz deploy | ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "root@$SSH_HOST" "deploy $SHA"
-      - name: Fumaça (health, rotas da API e Dolibarr intacto)
+      - name: Fumaça (health e rotas da API; o Dolibarr foi desligado em 02/11/2026)
         env:
           TENANT_HOST: ${{ inputs.tenant_host }}
           DOLIBARR_HOST: ${{ inputs.dolibarr_host }}

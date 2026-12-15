@@ -138,7 +138,7 @@ public sealed partial class QualityService
             {
                 foreach (var item in current)
                 {
-                    db.ProductionOrderChecklist.Add(new ProductionOrderChecklistItem { OrderId = item.OrderId, StepId = item.StepId, Sequence = item.Sequence, Text = item.Text, Attempt = attempt });
+                    db.ProductionOrderChecklist.Add(new ProductionOrderChecklistItem { OrderId = item.OrderId, StepId = item.StepId, Sequence = item.Sequence, Text = item.Text, Attempt = attempt, Origin = item.Origin, ConfigurationId = item.ConfigurationId, DiffersFromContract = item.DiffersFromContract });
                 }
             }
             else

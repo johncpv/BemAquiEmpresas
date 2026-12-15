@@ -4,6 +4,7 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { SelfApprovalMode } from './selfApprovalMode';
 
 export interface FinanceLimits {
   discountApprovalPct: number;
@@ -14,4 +15,9 @@ export interface FinanceLimits {
   paymentTolerance?: number;
   transferNotifyAmount?: number;
   adjustedDefaultThresholdPct?: number;
+  ofxBankEntryCap?: number;
+  selfApprovalMode?: SelfApprovalMode;
+  reconciliationSelfConfirm?: SelfApprovalMode;
+  reconciliationSelfConfirmCap?: number;
+  reconciliationSelfConfirmDailyCap?: number;
 }

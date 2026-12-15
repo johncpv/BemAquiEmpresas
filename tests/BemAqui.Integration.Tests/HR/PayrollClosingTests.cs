@@ -40,19 +40,7 @@ public partial class PayrollClosingTests(TenancyFixture tenancy) : IClassFixture
 
     private static async Task<string?> CodeAsync(HttpResponseMessage response) => (await JsonAsync(response)).TryGetProperty("code", out var code) ? code.GetString() : null;
 
-    private sealed class Authenticator(byte[] secret)
-    {
-        private long _last = long.MinValue;
-
-        public string Next()
-        {
-            var step = Math.Max(_last + 1, Totp.StepAt(DateTimeOffset.UtcNow) - 1);
-            _last = step;
-            return Totp.Code(secret, step);
-        }
-    }
-
-    private sealed record Actor(Guid Id, HttpClient Client, Authenticator? Codes);
+    private sealed record Actor(Guid Id, HttpClient Client, TestAuthenticator? Codes);
 
     private async Task<T> InTenantAsync<T>(Tenant tenant, Func<IServiceProvider, Task<T>> action)
     {
@@ -115,7 +103,7 @@ public partial class PayrollClosingTests(TenancyFixture tenancy) : IClassFixture
         var client = tenancy.Factory.CreateClient();
         client.DefaultRequestHeaders.Host = host;
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(target.Id, host, userId: id, stamp: stamp, otpAt: DateTimeOffset.UtcNow));
-        return new Actor(id, client, totp ? new Authenticator(secret) : null);
+        return new Actor(id, client, totp ? new TestAuthenticator(secret) : null);
     }
 
     /// <summary>Mensagens do outbox do tipo com o id no payload (o payload é jsonb: o filtro roda em memória).</summary>
@@ -198,8 +186,8 @@ public partial class PayrollClosingTests(TenancyFixture tenancy) : IClassFixture
 
     private static async Task<uint> RunVersionAsync(HttpClient client, Guid run) => (await JsonAsync(await client.GetAsync($"{Runs}/{run}"))).GetProperty("version").GetUInt32();
 
-    private static async Task<HttpResponseMessage> CloseAsync(Actor actor, Guid run, string? paymentDate, Guid? key = null, bool code = true) =>
-        await actor.Client.SendAsync(Post($"{Runs}/{run}/close", new { paymentDate, twoFactorCode = code ? actor.Codes?.Next() : null, version = await RunVersionAsync(actor.Client, run) }, key));
+    private static async Task<HttpResponseMessage> CloseAsync(Actor actor, Guid run, string? paymentDate, Guid? key = null, bool code = true, bool ack = true) =>
+        await actor.Client.SendAsync(Post($"{Runs}/{run}/close", new { paymentDate, twoFactorCode = code ? actor.Codes?.Next() : null, version = await RunVersionAsync(actor.Client, run), acknowledgedChanges = ack }, key));
 
     /// <summary>Títulos ativos da folha (salários e guias) no Finance.</summary>
     private Task<List<BemAqui.Finance.Domain.Payable>> PayrollPayablesAsync(Guid run, Tenant? tenant = null) =>

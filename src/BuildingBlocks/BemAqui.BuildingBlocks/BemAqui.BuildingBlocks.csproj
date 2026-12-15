@@ -22,6 +22,8 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Serilog" />
     <PackageReference Include="QuestPDF" />
+    <PackageReference Include="ClosedXML" />
+    <PackageReference Include="QRCoder" />
   </ItemGroup>
   <ItemGroup>
     <!-- ADR 0022: a fonte Archivo (OFL) vai embutida; o PDF nunca usa fonte do sistema. -->
@@ -36,5 +38,6 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Email/Templates/*.liquid" />
+    <EmbeddedResource Include="Lookups/ibge-municipios.csv" />
   </ItemGroup>
 </Project>

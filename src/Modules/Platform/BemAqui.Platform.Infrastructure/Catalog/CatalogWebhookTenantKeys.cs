@@ -62,6 +62,12 @@ public sealed class CatalogWebhookTenantKeys(IServiceScopeFactory scopes, ITenan
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
         var tenant = await db.Tenants.SingleAsync(t => t.Id == tenantId, cancellationToken);
+        if (tenant.IsSandbox)
+        {
+            // INT-12a (M8): empresa de teste nunca tem chave de webhook; a recusa vira 409 live_only pelo handler da segunda barreira, não 500 do CHECK.
+            throw new BemAqui.BuildingBlocks.Sandbox.SandboxRefusedException(BemAqui.BuildingBlocks.Sandbox.SandboxEffects.CompanyWebhooks);
+        }
+
         if (tenant.WebhookKey is { } existing)
         {
             return existing;

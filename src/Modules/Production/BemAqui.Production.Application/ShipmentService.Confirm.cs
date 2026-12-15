@@ -162,6 +162,14 @@ public sealed partial class ShipmentService
             return Error.Conflict("shipment_not_shipped", "Só romaneio expedido tem a expedição estornada.");
         }
 
+        // FIS-03a CA 12 (PRD-06b CA 11): com NF-e ativa, o estorno espera o cancelamento da nota (a nota só referencia o romaneio).
+        if (await invoices.ActiveForShipmentAsync(shipment.Id, cancellationToken) is { } invoice)
+        {
+            return Error.Conflict("shipment_has_invoice", invoice.Number is null
+                ? "Descarte o rascunho da NF-e antes de estornar a expedição."
+                : $"Cancele a NF-e {invoice.Number} antes de estornar a expedição.");
+        }
+
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var now = clock.GetUtcNow();
         shipment.Status = ShipmentState.Reversed;
@@ -244,7 +252,7 @@ public sealed partial class ShipmentService
 
         await db.SaveChangesAsync(ct);
         var detail = (await GetAsync(shipment.Id, ct)).Value;
-        var pdf = await renderer.RenderAsync(new ShipmentPdfDocument(await PdfModelAsync(detail, ct)), ct);
+        var pdf = await renderer.RenderAsync(new ShipmentPdfDocument(await frames.CreateAsync(ct), await PdfModelAsync(detail, ct)), ct);
         var stored = await attachments.StoreGeneratedAsync(ShipmentRules.AttachmentOwner, shipment.Id, shipment.Number + ".pdf", "application/pdf", pdf, ct);
         shipment.PdfAttachmentId = stored.Id;
         events.Publish(new ShipmentDispatched(shipment.Id, shipment.ProjectId, lines.Select(l => new ShipmentDispatchedLine(

@@ -1,4 +1,5 @@
 using BemAqui.Commercial.Domain;
+using BemAqui.Inventory.Contracts;
 using BemAqui.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,7 +20,8 @@ public sealed partial class QuoteService
         }
 
         var quote = editable.Value;
-        if (await ItemErrorAsync(input, cancellationToken) is { } error)
+        var check = await CheckItemAsync(input, null, cancellationToken);
+        if (check.Error is { } error)
         {
             return error;
         }
@@ -32,8 +34,20 @@ public sealed partial class QuoteService
 
         var sequence = count == 0 ? 1 : await db.QuoteItems.Where(i => i.QuoteId == quote.Id).MaxAsync(i => i.Sequence, cancellationToken) + 1;
         var item = new QuoteItem { QuoteId = quote.Id, Sequence = sequence };
-        Apply(item, input);
+        Apply(item, input with { Kind = check.Kind });
         db.QuoteItems.Add(item);
+        // PRC-03: a ficha é copiada só para item comum; REC-01a: a assinatura fica fora do custo e da margem.
+        if (!check.Recurring && await CopySheetAsync(quote, item, input.ResetPrice ? null : input.UnitPrice, cancellationToken) is { } copyError)
+        {
+            return copyError;
+        }
+
+        // REC-01a CA 2: item recorrente vira "Assinatura" com as condições padrão.
+        if (await SyncSubscriptionAsync(quote, item, check.Recurring, cancellationToken) is { } planError)
+        {
+            return planError;
+        }
+
         await RecalculateAsync(quote, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return await DetailAsync(quote, cancellationToken);
@@ -59,18 +73,30 @@ public sealed partial class QuoteService
             return Error.NotFound("quote_item_not_found", "Item não encontrado neste orçamento.");
         }
 
-        if (await ItemErrorAsync(input, cancellationToken) is { } error)
+        var check = await CheckItemAsync(input, item.ItemId, cancellationToken);
+        if (check.Error is { } error)
         {
             return error;
         }
 
-        Apply(item, input);
+        // CFG-03b B-1: no item configurado, produto e tipo saem do memorial; trocar só pelo "Configurar" (a trava lê a situação na fonte).
+        if (item.ConfigurationRootId is not null && (input.ItemId != item.ItemId || check.Kind != item.Kind))
+        {
+            return Invalid("itemId", ConfiguredProductLockedMessage);
+        }
+
+        Apply(item, input with { Kind = check.Kind });
         if (input.ResetPrice || !item.PriceOverridden)
         {
             if (await SuggestAsync(quote, item, item.Pct, cancellationToken) is { } suggestError)
             {
                 return suggestError;
             }
+        }
+
+        if (await SyncSubscriptionAsync(quote, item, check.Recurring, cancellationToken) is { } planError)
+        {
+            return planError;
         }
 
         await RecalculateAsync(quote, cancellationToken);
@@ -97,10 +123,46 @@ public sealed partial class QuoteService
         db.QuoteItems.Remove(item);
         await RecalculateAsync(quote, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        // CFG-03b CA 28: o memorial não validado do item removido é cancelado; o validado fica.
+        if (item.ConfigurationRootId is { } root)
+        {
+            await CancelMemorialAsync(root, item.Id, "Item removido do orçamento", cancellationToken);
+        }
+
         return await DetailAsync(quote, cancellationToken);
     }
 
-    private async Task<Error?> ItemErrorAsync(QuoteItemInput input, CancellationToken ct)
+    /// <summary>
+    /// Valida a linha (CA 7) e o vínculo (PRC-00 CA 5 e 6): o item tem de existir no banco do tenant, ativo e não excluído; o vínculo que a
+    /// linha já tinha (<paramref name="linked"/>) é aceito mesmo inativado. Com item, o tipo da linha sai do tipo do item.
+    /// </summary>
+    private async Task<(Error? Error, QuoteItemKind Kind, bool Recurring)> CheckItemAsync(QuoteItemInput input, Guid? linked, CancellationToken ct)
+    {
+        if (FieldError(input) is { } error)
+        {
+            return (error, input.Kind, false);
+        }
+
+        if (input.ItemId is not { } itemId)
+        {
+            return (null, input.Kind, false);
+        }
+
+        var found = First(await items.FindAsync([itemId], ct));
+        var accepted = found is not null && (found is { IsActive: true, IsDeleted: false } || itemId == linked);
+        // REC-01a CA 2: o item recorrente (plano de assinatura, sempre Serviço) faz da linha uma assinatura.
+        return accepted ? (null, KindFor(found!.Type), found!.IsRecurring) : (Invalid("itemId", "Escolha um item ativo do estoque."), input.Kind, false);
+    }
+
+    /// <summary>PRC-00 CA 3: Serviço → Serviço, Produto acabado → Equipamento, os demais → Produto.</summary>
+    internal static QuoteItemKind KindFor(ItemType type) => type switch
+    {
+        ItemType.Service => QuoteItemKind.Service,
+        ItemType.Finished => QuoteItemKind.Equipment,
+        _ => QuoteItemKind.Product,
+    };
+
+    private static Error? FieldError(QuoteItemInput input)
     {
         if (string.IsNullOrWhiteSpace(input.Description) || input.Description.Trim().Length > 300)
         {
@@ -117,9 +179,7 @@ public sealed partial class QuoteService
             return Invalid("unitPrice", "O preço não pode ser negativo.");
         }
 
-        return input.ItemId is { } itemId && First(await items.FindAsync([itemId], ct)) is not { IsActive: true, IsDeleted: false }
-            ? Invalid("itemId", "Escolha um item ativo do estoque.")
-            : null;
+        return null;
     }
 
     private static void Apply(QuoteItem item, QuoteItemInput input)
@@ -130,7 +190,17 @@ public sealed partial class QuoteService
         item.Quantity = Math.Round(input.Quantity, 4, MidpointRounding.AwayFromZero);
         if (input.UnitPrice is { } price && !input.ResetPrice)
         {
-            item.UnitPrice = QuotePricing.Money(price);
+            var money = QuotePricing.Money(price);
+            // PRC-03 CA 6: salvar sem mudar o preço não troca a origem (o preço da tabela continua "Da tabela").
+            if (item.PriceSource is not null && !(item.PriceOverridden && item.UnitPrice == money))
+            {
+                item.PriceSource = QuotePriceSource.Manual;
+                item.PriceListId = null;
+                item.PriceListVersion = null;
+                item.PriceListName = null;
+            }
+
+            item.UnitPrice = money;
             item.PriceOverridden = true;
         }
         else if (input.ResetPrice)
@@ -149,13 +219,24 @@ public sealed partial class QuoteService
             return item.UnitCost > 0 && !item.PriceOverridden ? Invalid("pct", "Defina o % que a empresa costuma aplicar.") : null;
         }
 
-        if (QuotePricing.SuggestedPrice(item.UnitCost, quote.PricingMode, effective.Value) is not { } price)
+        // PRC-03: despesas "por dentro" e arredondamento da política só nas linhas com Precificação; sem elas, a fórmula de antes.
+        var variable = QuotePricing.Variable(item.TaxPct, item.CommissionPct, item.ExpensesPct);
+        var rounding = item.PriceSource is null ? PriceRounding.Cent : await pricingSource.RoundingAsync(ct);
+        if (QuotePricing.SuggestedPrice(item.UnitCost, quote.PricingMode, effective.Value, variable, rounding) is not { } price)
         {
-            return Invalid("pct", "A margem precisa ser menor que 100%.");
+            return Invalid("pct", variable > 0 ? "A margem mais as despesas precisa ficar abaixo de 100%." : "A margem precisa ser menor que 100%.");
         }
 
         item.UnitPrice = price;
         item.PriceOverridden = false;
+        if (item.PriceSource is not null)
+        {
+            item.PriceSource = QuotePriceSource.Suggested;
+            item.PriceListId = null;
+            item.PriceListVersion = null;
+            item.PriceListName = null;
+        }
+
         return null;
     }
 }

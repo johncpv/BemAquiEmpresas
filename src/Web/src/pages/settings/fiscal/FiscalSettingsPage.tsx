@@ -7,11 +7,12 @@ import {
 } from '@/api/generated/bemaqui'
 import type { FiscalSettingReview, FiscalSettingsSaved, FiscalSettingsValues, FiscalSettingsView } from '@/api/generated/model'
 import { apiDownload, ApiError } from '@/api/http'
-import { Field, FormError } from '@/components/form/form'
+import { Field, FormActions, FormError } from '@/components/form/form'
 import { inputClass } from '@/components/form/form-utils'
 import { PercentInput } from '@/components/form/inputs'
 import { TwoFactorCodeField } from '@/components/form/two-factor-code'
 import { RecordHistory } from '@/components/history/RecordHistory'
+import { FormLayout } from '@/components/layout/form-layout'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DialogMessage } from '@/components/ui/dialog-message'
 import { EnvironmentBanner } from '@/components/ui/environment-banner'
@@ -23,9 +24,8 @@ import { Dica } from '@/help/Dica'
 import { useNavigation } from '@/navigation/navigation-context'
 import { ModuleNotReleased } from '@/pages/ModulePage'
 import { PageHeading } from '@/shell/PageHeading'
-import { SettingsTabs } from '../SettingsTabs'
 import { FiscalNav } from './FiscalNav'
-import { confirmedText, CRT_LABEL, crtOf, COST_TAX_OPTIONS, DICAS, fieldAnchor, FIRST_CONFIGURATION, formatCnae, parseCnaes, PRODUCTION_TEXT, SECTION_FIELDS, turnsOnProduction, type FieldConfig } from './fiscal-settings'
+import { confirmedText, CRT_LABEL, crtOf, COST_TAX_OPTIONS, DICAS, INPUT_TAX_CREDIT_OPTIONS, fieldAnchor, FIRST_CONFIGURATION, formatCnae, parseCnaes, PRODUCTION_TEXT, SECTION_FIELDS, turnsOnProduction, type FieldConfig } from './fiscal-settings'
 
 const primary = 'min-h-11 rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60'
 const secondary = 'min-h-11 rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-60'
@@ -46,10 +46,7 @@ export function FiscalSettingsPage() {
 
   return (
     <>
-      <PageHeading title="Fiscal">
-        <p className="mt-2 text-muted-foreground">Regime, série, operações, alíquotas e NFS-e das notas da empresa. Os valores já vêm preenchidos; confira cada um com a contadora.</p>
-      </PageHeading>
-      <SettingsTabs />
+      <PageHeading title="Fiscal" description="Regime, série, operações, alíquotas e NFS-e das notas da empresa. Os valores já vêm preenchidos; confira cada um com a contadora." />
       <FiscalNav />
       {query.isPending ? (
         <div className="space-y-3"><Skeleton className="h-10" /><Skeleton className="h-64" /></div>
@@ -76,6 +73,7 @@ function FiscalForm({ view }: { view: FiscalSettingsView }) {
   const canEdit = view.canEdit
   const [values, setValues] = useState<FiscalSettingsValues>({ ...view.values, cnaeMain: formatCnae(view.values.cnaeMain) })
   const [cnaes, setCnaes] = useState(view.values.cnaeSecondary.map(formatCnae).join(', '))
+  const dirty = JSON.stringify(values) !== JSON.stringify({ ...view.values, cnaeMain: formatCnae(view.values.cnaeMain) }) || cnaes !== view.values.cnaeSecondary.map(formatCnae).join(', ')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -168,8 +166,9 @@ function FiscalForm({ view }: { view: FiscalSettingsView }) {
       {notice ? <p role="status" className="rounded-md border border-warn-soft bg-warn-soft px-3 py-2 text-sm font-semibold text-warn-ink">{notice}</p> : null}
       {!canEdit ? <p role="note" className="rounded-md border border-border bg-muted px-3 py-2 text-sm">Modo leitura: só quem edita Configurações altera e confere os valores fiscais.</p> : null}
 
-      <div className="grid gap-4 lg:grid-cols-[220px_1fr]">
-        <details open className="h-fit rounded-md border border-border bg-card p-3 lg:sticky lg:top-4 max-lg:[&:not([open])]:pb-3">
+      {/* Padrão de layout (ADR 0044): o formulário na coluna de 896 px e o índice das seções no painel lateral, a partir de 1280 px. */}
+      <FormLayout asideLabel="Seções da configuração fiscal" aside={
+        <details open className="rounded-md border border-border bg-card p-3 [&:not([open])]:pb-3">
           <summary className="cursor-pointer text-sm font-semibold">Seções</summary>
           <nav aria-label="Seções da configuração fiscal" className="mt-2">
             <ul className="space-y-1 text-sm">
@@ -186,12 +185,13 @@ function FiscalForm({ view }: { view: FiscalSettingsView }) {
           </nav>
           <Link to="/app/configuracoes/fiscal/certificado" className="mt-3 flex min-h-11 items-center px-2 text-sm font-semibold text-primary underline lg:min-h-0">Certificado digital</Link>
         </details>
+      }>
 
         <form onSubmit={(e) => { e.preventDefault(); void save() }} noValidate aria-label="Configuração fiscal" className="min-w-0 space-y-4">
           <FormError message={formError} />
           <section id="secao-empresa" aria-labelledby="t-empresa" className="rounded-md border border-border bg-card p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="t-empresa" className="text-[15px] font-semibold">Empresa</h2>
+              <h2 id="t-empresa" className="text-[17px] font-semibold">Empresa</h2>
               <Link to="/app/configuracoes/empresa" className="text-sm font-semibold text-primary underline">Editar dados da empresa</Link>
             </div>
             <p className="mb-2 text-xs text-muted-foreground">Vem de Configurações → Empresa. O Fiscal lê daqui, sem copiar.</p>
@@ -209,7 +209,7 @@ function FiscalForm({ view }: { view: FiscalSettingsView }) {
             {view.sections.map((section) => (
               <section key={section.code} id={'secao-' + section.code} aria-labelledby={'t-' + section.code} className="min-w-0 rounded-md border border-border bg-card p-4">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <h2 id={'t-' + section.code} className="text-[15px] font-semibold">{section.title}</h2>
+                  <h2 id={'t-' + section.code} className="text-[17px] font-semibold">{section.title}</h2>
                   {canEdit && section.pending > 0 ? (
                     <button type="button" onClick={() => setSectionToConfirm(section.code)} className={secondary}>Marcar seção como conferida</button>
                   ) : null}
@@ -228,9 +228,9 @@ function FiscalForm({ view }: { view: FiscalSettingsView }) {
               </section>
             ))}
             {canEdit ? (
-              <div className="flex flex-wrap justify-end gap-2">
+              <FormActions sticky dirty={dirty}>
                 <button type="submit" disabled={busy} className={primary}>{busy ? 'Salvando…' : 'Salvar configuração fiscal'}</button>
-              </div>
+              </FormActions>
             ) : null}
           </fieldset>
           {view.id ? (
@@ -240,7 +240,7 @@ function FiscalForm({ view }: { view: FiscalSettingsView }) {
             </details>
           ) : null}
         </form>
-      </div>
+      </FormLayout>
 
       <ConfirmDialog
         open={sectionToConfirm !== null}
@@ -355,6 +355,27 @@ function FieldInput({ field, label, values, cnaes, error, set, setCnaes }: {
             </label>
           ))}
         </div>
+        {error ? <p className="text-xs text-crit-ink">{error}</p> : null}
+      </fieldset>
+    )
+  }
+
+  if (field.kind === 'inputTaxCredit') {
+    const current = values.inputTaxCredit ?? []
+    const chosen = new Set(current)
+    return (
+      <fieldset className="space-y-1 sm:col-span-2">
+        <legend className="flex items-center text-sm font-medium">{label}{field.dica ? <Dica nome="Crédito de impostos" texto={field.dica} /> : null}</legend>
+        <div className="flex flex-wrap gap-3">
+          {INPUT_TAX_CREDIT_OPTIONS.map((o) => (
+            <label key={o.value} className="flex min-h-11 items-center gap-2 text-sm">
+              <input type="checkbox" checked={chosen.has(o.value)} className="size-4 accent-primary"
+                onChange={(e) => set('inputTaxCredit', e.target.checked ? [...current, o.value] : current.filter((t) => t !== o.value))} />
+              {o.label}
+            </label>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">{current.length === 0 ? 'Nenhum: ICMS, IPI, PIS e COFINS da nota ficam no custo.' : `Recuperáveis: ${current.join(', ')}. Saem do custo de entrada e ficam guardados na nota.`}</p>
         {error ? <p className="text-xs text-crit-ink">{error}</p> : null}
       </fieldset>
     )

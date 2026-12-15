@@ -18,11 +18,16 @@ public sealed partial class BankIntegrationService
     /// </summary>
     public async Task<Result<BankIntegrationDetail>> SaveAsync(Guid bankAccountId, BankIntegrationCommand command, CancellationToken cancellationToken = default)
     {
+        if (SandboxRefusal(BemAqui.BuildingBlocks.Sandbox.SandboxErrors.RealCredentialMessage) is { } sandboxRefused)
+        {
+            return sandboxRefused;
+        }
+
         ArgumentNullException.ThrowIfNull(command);
         var account = await InterAccountAsync(bankAccountId, tracking: true, cancellationToken);
         if (account is null)
         {
-            return NotFound();
+            return await NotInterAsync(bankAccountId, cancellationToken);
         }
 
         if (!account.IsActive)
@@ -91,11 +96,16 @@ public sealed partial class BankIntegrationService
     /// </summary>
     public async Task<Result<BankIntegrationDetail>> RotateAsync(Guid bankAccountId, BankIntegrationCommand command, CancellationToken cancellationToken = default)
     {
+        if (SandboxRefusal(BemAqui.BuildingBlocks.Sandbox.SandboxErrors.RealCredentialMessage) is { } sandboxRefused)
+        {
+            return sandboxRefused;
+        }
+
         ArgumentNullException.ThrowIfNull(command);
         var account = await InterAccountAsync(bankAccountId, tracking: true, cancellationToken);
         if (account is null)
         {
-            return NotFound();
+            return await NotInterAsync(bankAccountId, cancellationToken);
         }
 
         var integration = await db.BankIntegrations.FirstOrDefaultAsync(i => i.BankAccountId == bankAccountId, cancellationToken);
@@ -174,10 +184,15 @@ public sealed partial class BankIntegrationService
     /// </summary>
     public async Task<Result<BankConnectionTest>> TestAsync(Guid bankAccountId, CancellationToken cancellationToken = default)
     {
+        if (SandboxRefusal(BemAqui.BuildingBlocks.Sandbox.SandboxErrors.BankMessage) is { } sandboxRefused)
+        {
+            return sandboxRefused;
+        }
+
         var account = await InterAccountAsync(bankAccountId, tracking: false, cancellationToken);
         if (account is null)
         {
-            return NotFound();
+            return await NotInterAsync(bankAccountId, cancellationToken);
         }
 
         var integration = await db.BankIntegrations.FirstOrDefaultAsync(i => i.BankAccountId == bankAccountId, cancellationToken);
@@ -231,7 +246,7 @@ public sealed partial class BankIntegrationService
         var account = await InterAccountAsync(bankAccountId, tracking: true, cancellationToken);
         if (account is null)
         {
-            return NotFound();
+            return await NotInterAsync(bankAccountId, cancellationToken);
         }
 
         var integration = await db.BankIntegrations.FirstOrDefaultAsync(i => i.BankAccountId == bankAccountId, cancellationToken);
@@ -310,7 +325,7 @@ public sealed partial class BankIntegrationService
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         if (requireAll || !string.IsNullOrWhiteSpace(command.Environment))
         {
-            if (!Enum.TryParse<BankEnvironment>(command.Environment, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed))
+            if (!Enum.TryParse<BankEnvironment>(command.Environment, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed) || parsed == BankEnvironment.Simulated)
             {
                 errors["environment"] = ["Escolha o ambiente: Sandbox ou Produção."];
             }

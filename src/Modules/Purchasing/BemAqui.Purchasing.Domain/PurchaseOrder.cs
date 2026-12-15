@@ -10,11 +10,14 @@ namespace BemAqui.Purchasing.Domain;
 /// alçada é resolvida a cada envio (<see cref="Attempt"/>); os títulos previstos nascem na aprovação (ADR 0024 §1). Nunca é apagado.
 /// </summary>
 [DocumentName("O pedido")]
-public sealed class PurchaseOrder : Entity, IAuditable, IConcurrencyVersioned
+public sealed class PurchaseOrder : Entity, IAuditable, IConcurrencyVersioned, ITermsDocument
 {
     public string Number { get; init; } = string.Empty;
 
     public Guid PartyId { get; set; }
+
+    /// <summary>Logo do fornecedor (primeira aprovação) congelado na aprovação (CAD-07 CA 7 e 8): id do anexo <c>PartyLogo</c>; null = sem logo (ou aprovado antes da CAD-07).</summary>
+    public Guid? PartyLogoId { get; set; }
 
     /// <summary>Cotação de origem (CMP-02); null no pedido manual ou da SC.</summary>
     public Guid? RfqId { get; init; }
@@ -93,6 +96,18 @@ public sealed class PurchaseOrder : Entity, IAuditable, IConcurrencyVersioned
     public DateTimeOffset? ClosedAt { get; set; }
 
     public Guid? ClosedBy { get; set; }
+
+    /// <summary>Modelo de termos escolhido (COM-10b); nulo = texto sem modelo ou nenhum texto. O texto é a cópia do documento.</summary>
+    public Guid? TermsTemplateId { get; set; }
+
+    public int? TermsTemplateRevision { get; set; }
+
+    /// <summary>Termos na marcação do <c>TermsMarkup</c> (com os campos). Nulo = sem termos (o documento sai como antes).</summary>
+    public string? TermsText { get; set; }
+
+    /// <summary>Termos montados e congelados na primeira aprovação do pedido (JSON dos blocos); depois disso o texto não muda.</summary>
+    [AuditOnCreateOnly]
+    public string? TermsFrozen { get; set; }
 
     public uint Version { get; set; }
 }

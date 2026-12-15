@@ -15,7 +15,8 @@ namespace BemAqui.Identity.Application;
 /// cada request, então revogar vale no próximo request mesmo com várias instâncias. O filtro de módulos liberados é
 /// aplicado a cada chamada e também compõe a versão que vai para o front.
 /// </summary>
-public sealed class PermissionService(IIdentityDb db, TenantContextHolder tenant, IMemoryCache cache, IAfterCommit afterCommit, IRealtimeConnections connections) : IPermissionService
+public sealed class PermissionService(IIdentityDb db, TenantContextHolder tenant, IMemoryCache cache, IAfterCommit afterCommit, IRealtimeConnections connections,
+    BemAqui.BuildingBlocks.Security.ConnectedAppContext app) : IPermissionService
 {
     private static readonly TimeSpan Ttl = TimeSpan.FromMinutes(10);
 
@@ -32,15 +33,26 @@ public sealed class PermissionService(IIdentityDb db, TenantContextHolder tenant
             return EffectivePermissions.None;
         }
 
-        var grants = await cache.GetOrCreateAsync($"perm:{resolved.Tenant.Id}:{userId}:{user.PermVersion}", entry =>
+        var grants = await cache.GetOrCreateAsync($"perm:{resolved.Tenant.Id}:{userId}:{user.PermVersion}", async entry =>
         {
             entry.AbsoluteExpirationRelativeToNow = Ttl;
-            return LoadAsync(userId, cancellationToken);
+            var loaded = await LoadAsync(userId, cancellationToken);
+            await SnapshotAsync(userId, user.PermVersion, loaded, cancellationToken);
+            return loaded;
         }) ?? new Grants(false, new HashSet<string>());
 
         var released = grants.IsOwner
-            ? ModuleCatalog.All.Where(m => resolved.IsReleased(m.Code)).SelectMany(m => m.Actions.Select(a => m.Code + "." + a))
-            : grants.Permissions.Where(p => resolved.IsReleased(p[..p.IndexOf('.', StringComparison.Ordinal)]));
+            ? ModuleCatalog.All.Where(m => resolved.IsAccessible(m.Code)).SelectMany(m => m.Actions.Select(a => m.Code + "." + a))
+            : grants.Permissions.Where(p => resolved.IsAccessible(p[..p.IndexOf('.', StringComparison.Ordinal)]));
+        // EXE-RH: módulo com parte aberta pelo recurso do perfil (hr.people_registry) entra na efetiva; as rotas fora dessa parte continuam
+        // barradas na camada 1 (RequireModule), antes da ação.
+        // INT-01 CA 16 (ADR 0053 §6): com um aplicativo conectado agindo pelo autorizador, a efetiva é a concessão ∩ as permissões atuais dele, e
+        // nunca a de Proprietário; vale também nas checagens feitas dentro dos serviços.
+        if (app.Current is { } grant && grant.GrantorId == userId)
+        {
+            return new EffectivePermissions(released.Where(grant.Scopes.Contains).ToHashSet(StringComparer.Ordinal), false, user.PermVersion + "-" + ReleaseHash(resolved));
+        }
+
         return new EffectivePermissions(released.ToHashSet(StringComparer.Ordinal), grants.IsOwner, user.PermVersion + "-" + ReleaseHash(resolved));
     }
 
@@ -61,6 +73,15 @@ public sealed class PermissionService(IIdentityDb db, TenantContextHolder tenant
                     return Task.CompletedTask;
                 }, cancellationToken);
             }
+
+            // OFF-02: o retrato da versão nova nasce logo depois do commit, para a conferência "tinha a permissão no instante do evento".
+            await afterCommit.RunAsync(async ct =>
+            {
+                foreach (var id in ids)
+                {
+                    await GetAsync(id, ct);
+                }
+            }, cancellationToken);
         }
     }
 
@@ -84,6 +105,36 @@ public sealed class PermissionService(IIdentityDb db, TenantContextHolder tenant
             .ToHashSet(StringComparer.Ordinal));
     }
 
-    private static string ReleaseHash(ResolvedTenant tenant) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join(',', tenant.ReleasedModules.Order(StringComparer.Ordinal)))))[..8];
+    /// <summary>
+    /// Retrato da versão (OFF-02, <see cref="PermissionSnapshot"/>): grava uma vez por usuário e versão (<c>ON CONFLICT DO NOTHING</c>, várias
+    /// instâncias podem avaliar a mesma versão). Melhor esforço: falhar aqui não pode derrubar a autorização do request.
+    /// </summary>
+    private async Task SnapshotAsync(Guid userId, int version, Grants grants, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var list = grants.Permissions.Order(StringComparer.Ordinal).ToArray();
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"INSERT INTO identity.permission_snapshots (user_id, perm_version, valid_from, is_owner, permissions) VALUES ({userId}, {version}, {DateTimeOffset.UtcNow}, {grants.IsOwner}, {list}) ON CONFLICT DO NOTHING",
+                cancellationToken);
+        }
+        catch (System.Data.Common.DbException)
+        {
+            // Sem a tabela (banco ainda sem a migration) ou transação já abortada: a conferência usa o retrato seguinte.
+        }
+    }
+
+    // Os ocultos (ADR 0046) entram no hash só quando o tenant tem perfil além da fábrica: trocar o perfil muda a versão e o front recarrega o
+    // menu. Na fábrica sozinha (a Konebras), o oculto é só o módulo novo do PDV, que nunca aparece para ela: entra no catálogo de módulos sem
+    // mudar a versão (CAT-01; regressão da PERF-01 CA 11). Liberar à mão um módulo oculto muda os liberados, e a versão muda por eles.
+    // O vocabulário (PERF-03) entra só quando existe; sem termo, a versão fica idêntica à de antes dos perfis.
+    private static string ReleaseHash(ResolvedTenant tenant)
+    {
+        var factoryOnly = tenant.Profiles.All(p => p == BusinessProfileCatalog.Factory);
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join(',', tenant.ReleasedModules.Order(StringComparer.Ordinal))
+            + (factoryOnly || tenant.HiddenModules.Count == 0 ? string.Empty : "|" + string.Join(',', tenant.HiddenModules.Order(StringComparer.Ordinal)))
+            + (tenant.Vocabulary.Count == 0 ? string.Empty : "|v:" + string.Join(',', tenant.Vocabulary.OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => t.Key + "=" + t.Value)))
+            // Adendo da PAG-01: perfil além da fábrica muda os recursos por perfil; a fábrica sozinha (a Konebras) mantém a versão de antes.
+            + (factoryOnly ? string.Empty : "#" + string.Join(',', tenant.Profiles.Order(StringComparer.Ordinal))))))[..8];
+    }
 }

@@ -37,10 +37,10 @@ internal static partial class HrEndpoints
             .RequirePermission("hr.view").WithName("GetHrParameters").Produces<HrParametersView>();
         parameters.MapPut(string.Empty, async (HrParametersInput input, HrParametersService service, PayrollClosingService closing, CancellationToken ct) =>
             {
-                var before = await service.ForecastMonthsAsync(ct);
+                var before = (await service.ForecastMonthsAsync(ct), await service.Forecast13thAsync(ct));
                 var saved = await service.UpdateAsync(input, ct);
-                // Mudou os meses da folha prevista (RH-02c CA 14): a previsão é refeita.
-                if (saved.IsSuccess && await service.ForecastMonthsAsync(ct) != before)
+                // Mudou os meses da folha prevista (RH-02c CA 14) ou o 13º no fluxo (FLH-04 CA 7): a previsão é refeita.
+                if (saved.IsSuccess && (await service.ForecastMonthsAsync(ct), await service.Forecast13thAsync(ct)) != before)
                 {
                     var refreshed = await closing.RecalculateForecastAsync(ct);
                     if (refreshed.IsFailure)
@@ -117,6 +117,46 @@ internal static partial class HrEndpoints
             .RequirePermission("hr.view_sensitive").WithName("GetPayrollPaymentsSensitive").Produces<PayrollPayments>();
         runs.MapPost("/forecast/recalculate", async (PayrollClosingService service, CancellationToken ct) => (await service.RecalculateForecastAsync(ct)).ToHttpResult())
             .RequirePermission("hr.edit").WithName("RecalculatePayrollForecast").Produces<PayrollForecastResult>();
+
+        // FLH-02a: folha calculada. Calcular com hr.create e recalcular com hr.edit (os dois com hr.view_sensitive no serviço); a situação e o
+        // histórico sem valor com hr.view; a diferença e os totais do histórico só por /sensitive; a retificação e os avulsos com hr.edit.
+        // FLH-04: a prévia dos avos do 13º (sem valor, mas com os dias de faltas e afastamentos do ano) só por /sensitive.
+        runs.MapGet("/thirteenth-preview/sensitive", async (int? year, PayrollRunType? type, PayrollCalculationService service, CancellationToken ct) =>
+                (await service.ThirteenthPreviewAsync(year, type, ct)).ToHttpResult())
+            .RequirePermission("hr.view_sensitive").WithName("GetThirteenthPreviewSensitive").Produces<ThirteenthPreview>();
+        runs.MapGet("/suggested-period",async (PayrollCalculationService service, CancellationToken ct) => Results.Ok(await service.SuggestedPeriodAsync(ct)))
+            .RequirePermission("hr.create").WithName("GetPayrollSuggestedPeriod").Produces<PayrollSuggestedPeriod>();
+        runs.MapPost("/{id:guid}/calculate", async (Guid id, PayrollCalculationService service, CancellationToken ct) => (await service.CalculateAsync(id, ct)).ToHttpResult())
+            .RequirePermission("hr.create").WithName("CalculatePayrollRun").Produces<PayrollCalculationStart>();
+        runs.MapPost("/{id:guid}/recalculate", async (Guid id, PayrollCalculationService service, CancellationToken ct) => (await service.CalculateAsync(id, ct)).ToHttpResult())
+            .RequirePermission("hr.edit").WithName("RecalculatePayrollRun").Produces<PayrollCalculationStart>();
+        runs.MapGet("/{id:guid}/calculation", async (Guid id, PayrollCalculationService service, CancellationToken ct) => (await service.StatusAsync(id, ct)).ToHttpResult())
+            .RequirePermission("hr.view").WithName("GetPayrollCalculationStatus").Produces<PayrollCalculationStatus>();
+        runs.MapGet("/{id:guid}/calculations", async (Guid id, PayrollCalculationService service, CancellationToken ct) => (await service.HistoryAsync(id, ct)).ToHttpResult())
+            .RequirePermission("hr.view").WithName("ListPayrollCalculations").Produces<IReadOnlyList<PayrollCalculationEntry>>();
+        runs.MapGet("/{id:guid}/calculations/sensitive", async (Guid id, PayrollCalculationService service, CancellationToken ct) => (await service.HistoryTotalsAsync(id, ct)).ToHttpResult())
+            .RequirePermission("hr.view_sensitive").WithName("ListPayrollCalculationTotalsSensitive").Produces<IReadOnlyList<PayrollCalculationTotals>>();
+        runs.MapGet("/{id:guid}/difference/sensitive", async (Guid id, PayrollCalculationService service, CancellationToken ct) => (await service.DifferenceAsync(id, ct)).ToHttpResult())
+            .RequirePermission("hr.view_sensitive").WithName("GetPayrollDifferenceSensitive").Produces<PayrollRunDifference>();
+        runs.MapPost("/{id:guid}/rectify", async (Guid id, PayrollCalculationService service, CancellationToken ct) =>
+                (await service.RectifyAsync(id, ct)).ToHttpResult(saved => Results.Created("/api/v1/hr/payroll-runs/" + saved.Id, saved)))
+            .RequirePermission("hr.edit").RequireIdempotencyKey().WithName("RectifyPayrollRun").Produces<PayrollRunSummary>(StatusCodes.Status201Created);
+        runs.MapPost("/{id:guid}/payslips/{payslipId:guid}/manual-lines", async (Guid id, Guid payslipId, PayrollManualLineInput input, PayrollCalculationService service, CancellationToken ct) =>
+                (await service.AddManualLineAsync(id, payslipId, input, ct)).ToHttpResult())
+            .RequirePermission("hr.edit").WithName("AddPayslipManualLine").Produces<PayslipDetail>();
+        runs.MapDelete("/{id:guid}/payslips/{payslipId:guid}/manual-lines/{lineId:guid}", async (Guid id, Guid payslipId, Guid lineId, PayrollCalculationService service, CancellationToken ct) =>
+                (await service.RemoveManualLineAsync(id, payslipId, lineId, ct)).ToHttpResult())
+            .RequirePermission("hr.edit").WithName("RemovePayslipManualLine").Produces<PayslipDetail>();
+
+        // FLH-02b: banco de horas na folha calculada. A seção só por /sensitive; "Pagar" e "Descontar" com hr.edit (e hr.view_sensitive no serviço).
+        runs.MapGet("/{id:guid}/hour-bank/sensitive", async (Guid id, PayrollCalculationService service, CancellationToken ct) => (await service.HourBankAsync(id, ct)).ToHttpResult())
+            .RequirePermission("hr.view_sensitive").WithName("GetPayrollHourBankSensitive").Produces<PayrollHourBank>();
+        runs.MapPut("/{id:guid}/payslips/{payslipId:guid}/hour-bank", async (Guid id, Guid payslipId, PayrollHourBankInput input, PayrollCalculationService service, CancellationToken ct) =>
+                (await service.SetHourBankAsync(id, payslipId, input, ct)).ToHttpResult())
+            .RequirePermission("hr.edit").WithName("SetPayslipHourBank").Produces<PayslipDetail>();
+        runs.MapDelete("/{id:guid}/payslips/{payslipId:guid}/hour-bank", async (Guid id, Guid payslipId, PayrollCalculationService service, CancellationToken ct) =>
+                (await service.ClearHourBankAsync(id, payslipId, ct)).ToHttpResult())
+            .RequirePermission("hr.edit").WithName("ClearPayslipHourBank").Produces<PayslipDetail>();
     }
 
     /// <summary>

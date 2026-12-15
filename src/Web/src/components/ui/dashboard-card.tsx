@@ -44,10 +44,10 @@ export function DashboardCard({ title, subtitle, howWeCalculate, onOrigin, origi
 
   const ready = query ? !query.isPending && !query.isError : true
   return (
-    <section aria-label={title} className={cn('rounded-md border border-border bg-card p-4', className)}>
+    <section aria-label={title} className={cn('rounded-[16px] border border-border bg-card p-4', className)}>
       <header className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="inline-flex items-center text-base font-semibold">{title}{howWeCalculate ? <Dica nome={`Como calculamos: ${title}`} texto={howWeCalculate} /> : null}</h2>
+          <h2 className="inline-flex items-center font-display text-base font-semibold">{title}{howWeCalculate ? <Dica nome={`Como calculamos: ${title}`} texto={howWeCalculate} /> : null}</h2>
           {subtitle ? <p className="text-xs text-muted-foreground">{subtitle}</p> : null}
         </div>
         <div className="flex items-center gap-3 text-xs text-muted-foreground">

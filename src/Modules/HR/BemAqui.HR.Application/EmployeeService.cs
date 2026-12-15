@@ -25,7 +25,8 @@ public sealed partial class EmployeeService(
     IEventPublisher events,
     IUserEmployeeLink links,
     ICurrentUser currentUser,
-    TimeProvider clock)
+    TimeProvider clock,
+    IEnumerable<BemAqui.HR.Contracts.IEmployeeUsageProvider> usages)
 {
     public const string CpfIndex = "ix_employees_cpf";
     public const string RegistrationIndex = "ix_employees_registration";
@@ -138,7 +139,7 @@ public sealed partial class EmployeeService(
         {
             var (positionName, center) = positions.GetValueOrDefault(e.PositionId, (string.Empty, null));
             return new EmployeeDetail(e.Id, e.Name, e.Registration, e.PositionId, positionName, center, center is { } c ? centers.GetValueOrDefault(c) : null,
-                e.WorkScheduleId, e.UnionId, e.AdmissionDate, e.TerminationDate, EmployeeLeaveRules.Situation(e.Status, onLeave.Contains(e.Id)), e.Version);
+                e.WorkScheduleId, e.UnionId, e.AdmissionDate, e.TerminationDate, EmployeeLeaveRules.Situation(e.Status, onLeave.Contains(e.Id)), e.Version, e.AnonymizedAt, e.AnonymizationRequest);
         }).ToList();
     }
 

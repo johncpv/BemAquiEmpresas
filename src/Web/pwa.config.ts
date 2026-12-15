@@ -13,7 +13,7 @@ export const pwaOptions: Partial<VitePWAOptions> = {
   injectRegister: false, // registrado só pelo layout do /fab (src/pwa/register.ts), com o escopo /fab
   scope: FAB_SCOPE,
   filename: 'sw.js',
-  includeAssets: ['favicon.svg'],
+  includeAssets: ['favicon.svg', 'theme-init.js'],
   manifest: {
     id: FAB_SCOPE,
     name: 'BemAqui Fábrica',
@@ -24,8 +24,8 @@ export const pwaOptions: Partial<VitePWAOptions> = {
     scope: FAB_SCOPE,
     display: 'standalone',
     orientation: 'any',
-    background_color: '#0f1419',
-    theme_color: '#0f1419',
+    background_color: '#17100c',
+    theme_color: '#17100c',
     icons: [
       { src: '/fab-icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
       { src: '/fab-icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

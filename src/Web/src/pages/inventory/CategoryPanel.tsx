@@ -1,9 +1,11 @@
+import * as Dialog from '@radix-ui/react-dialog'
 import { useState } from 'react'
 import { createItemCategory, deleteItemCategory, inactivateItemCategory, reactivateItemCategory, updateItemCategory } from '@/api/generated/bemaqui'
 import type { CategoryDetail } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { Field, FormError } from '@/components/form/form'
 import { inputClass } from '@/components/form/form-utils'
+import { saveOnEnter } from '@/components/form/save-on-enter'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { SidePanel } from '@/components/ui/side-panel'
 import { notifySuccess } from '@/components/ui/messages'
@@ -26,21 +28,29 @@ function descendants(all: CategoryDetail[], id: string) {
   return out
 }
 
-/** Painel da categoria (CA 3): nome e categoria pai; com itens ou filhas, o excluir oferece "Inativar". */
-export function CategoryPanel({ category, all, onClose, onSaved }: { category: CategoryDetail | null; all: CategoryDetail[]; onClose: () => void; onSaved: () => void }) {
-  const [draft, setDraft] = useState({ name: category?.name ?? '', parentId: category?.parentId ?? '' })
+/**
+ * Painel da categoria (CA 3): nome e categoria pai; com itens ou filhas, o excluir oferece "Inativar". O mesmo painel serve ao cadastro
+ * rápido (UX-02): defaultName vem do termo buscado e onSaved recebe a categoria criada, para o campo de origem selecioná-la.
+ */
+export function CategoryPanel({ category, all, onClose, onSaved, defaultName = '' }: {
+  category: CategoryDetail | null
+  all: CategoryDetail[]
+  onClose: () => void
+  onSaved: (created?: CategoryDetail) => void
+  defaultName?: string
+}) {
+  const [draft, setDraft] = useState({ name: category?.name ?? defaultName.slice(0, 80), parentId: category?.parentId ?? '' })
   const [error, setError] = useState<{ message: string; fields: Record<string, string[]> } | null>(null)
   const canWrite = useCan(category ? 'inventory.edit' : 'inventory.create')
   const blocked = category ? descendants(all, category.id) : new Set<string>()
-  const dirty = draft.name !== (category?.name ?? '') || draft.parentId !== (category?.parentId ?? '')
+  const dirty = draft.name !== (category?.name ?? defaultName.slice(0, 80)) || draft.parentId !== (category?.parentId ?? '')
 
   const save = async () => {
     const input = { name: draft.name.trim(), parentId: draft.parentId || null }
     try {
-      if (category) await updateItemCategory(category.id, input)
-      else await createItemCategory(input)
+      const created = category ? (await updateItemCategory(category.id, input), undefined) : await createItemCategory(input)
       notifySuccess('Categoria salva')
-      onSaved()
+      onSaved(created)
       return true
     } catch (e) {
       setError(e instanceof ApiError ? { message: e.message, fields: e.fields } : { message: 'Não foi possível salvar a categoria.', fields: {} })
@@ -66,16 +76,16 @@ export function CategoryPanel({ category, all, onClose, onSaved }: { category: C
   ) : null
 
   return (
-    <SidePanel open onOpenChange={(o) => !o && onClose()} title={category ? `Categoria ${category.name}` : 'Nova categoria'} dirty={dirty && canWrite} onSave={save}
+    <SidePanel open onOpenChange={(o) => !o && onClose()} title={category ? `Categoria ${category.name}` : 'Nova categoria'} dirty={dirty && canWrite} onSave={save} initialFocus="first-field"
       footer={(
         <>
           {actions}
-          <button type="button" onClick={onClose} className="rounded-md border border-border px-3 py-2 text-sm font-semibold">Voltar</button>
+          <Dialog.Close asChild><button type="button" className="rounded-md border border-border px-3 py-2 text-sm font-semibold">Voltar</button></Dialog.Close>
           {canWrite ? <button type="button" onClick={() => void save()} className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Salvar categoria</button> : null}
         </>
       )}
     >
-      <fieldset disabled={!canWrite} className="space-y-3">
+      <fieldset disabled={!canWrite} onKeyDown={saveOnEnter(save)} className="space-y-3">
         <FormError message={error && Object.keys(error.fields).length === 0 ? error.message : undefined} />
         <Field label="Nome" required error={error?.fields.name?.[0]}>
           {(p) => <input {...p} value={draft.name} maxLength={80} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className={inputClass} />}

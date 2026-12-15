@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils'
 import { costLabel, pct1 } from '@/pages/projects/margins/margins'
 import { AccessDenied } from '@/pages/ModulePage'
 import { useCan } from '@/pages/use-can'
+import { useHasProfile } from '@/navigation/navigation-context'
 import { PageHeading } from '@/shell/PageHeading'
 import { RESULT_DICAS, RESULTS_ROUTE } from '../owner'
 import { useResultFilters } from './results'
@@ -25,6 +26,13 @@ const SITUATIONS = [
   { value: 'cancelado', label: 'Cancelados' },
 ]
 
+/** EXE-07 CA 9: os mesmos valores do filtro da lista de projetos. */
+const KINDS = [
+  { value: '', label: 'Todos' },
+  { value: 'fabricacao', label: 'Fabricação' },
+  { value: 'servico', label: 'Serviço' },
+]
+
 const field = 'min-h-[44px] rounded-md border border-input bg-card px-2 py-1 text-sm text-foreground sm:min-h-0'
 
 /**
@@ -35,16 +43,21 @@ export function ProjectResultsPage() {
   const canCost = useCan('projects.view_cost')
   const canFinance = useCan('finance.view')
   const allowed = canCost && canFinance
+  // EXE-07 CA 9: filtro Tipo só no tenant com o perfil Serviços (a fábrica não muda).
+  const services = useHasProfile(['services'])
   const [search] = useTableSearch()
   const [filters, setFilters, period] = useResultFilters()
   const query = useListDashboardProjectResults(
-    { situation: filters.situacao || undefined, partyId: filters.cliente || undefined, from: period.from, to: period.to, sort: search.sort, page: search.page, pageSize: search.pageSize },
+    {
+      situation: filters.situacao || undefined, partyId: filters.cliente || undefined, from: period.from, to: period.to, sort: search.sort, page: search.page, pageSize: search.pageSize,
+      ...(services && filters.tipo ? { kind: filters.tipo } : {}),
+    },
     { query: { enabled: allowed } },
   )
   if (!allowed) return <AccessDenied module={{ name: 'Resultado por projeto (custo, margem e financeiro do projeto)' }} />
 
-  const filtered = !!(filters.situacao || filters.cliente || filters.de || filters.ate)
-  const clear = () => setFilters({ situacao: undefined, cliente: undefined, clienteNome: undefined, de: undefined, ate: undefined })
+  const filtered = !!(filters.situacao || filters.cliente || filters.de || filters.ate || (services && filters.tipo))
+  const clear = () => setFilters({ situacao: undefined, cliente: undefined, clienteNome: undefined, de: undefined, ate: undefined, tipo: undefined })
   const clearButton = <button type="button" onClick={clear} className="inline-flex min-h-[44px] items-center rounded-md border border-border px-3 py-2 text-sm font-semibold sm:min-h-0">Limpar filtros</button>
   const detailSearch = { de: period.from, ate: period.to }
   const t = query.data?.totals
@@ -96,6 +109,13 @@ export function ProjectResultsPage() {
         <label className="inline-flex flex-col gap-1 text-xs font-medium text-muted-foreground">até
           <input type="month" value={period.to} onChange={(e) => setFilters({ ate: e.target.value || undefined })} className={field} />
         </label>
+        {services ? (
+          <label className="inline-flex flex-col gap-1 text-xs font-medium text-muted-foreground">Tipo
+            <select value={filters.tipo ?? ''} onChange={(e) => setFilters({ tipo: e.target.value || undefined })} className={field}>
+              {KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
+            </select>
+          </label>
+        ) : null}
         {filters.cliente ? (
           <button type="button" onClick={() => setFilters({ cliente: undefined, clienteNome: undefined })} className="inline-flex min-h-[44px] items-center gap-1 rounded-full border border-border px-3 text-xs sm:min-h-0 sm:py-1">
             Cliente: {filters.clienteNome || 'selecionado'} <X aria-hidden="true" className="size-3" /><span className="sr-only">(tirar filtro)</span>

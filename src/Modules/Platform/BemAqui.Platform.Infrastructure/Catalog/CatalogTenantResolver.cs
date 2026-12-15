@@ -1,8 +1,11 @@
 using System.Collections.Concurrent;
+using BemAqui.BuildingBlocks.Modules;
+using BemAqui.BuildingBlocks.Sandbox;
 using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.Platform.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace BemAqui.Platform.Infrastructure.Catalog;
 
@@ -11,7 +14,7 @@ namespace BemAqui.Platform.Infrastructure.Catalog;
 /// (host aleatório não enche a memória). O LISTEN/NOTIFY do catálogo chama <see cref="Invalidate"/>,
 /// então a suspensão vale em segundos (FND-02 CA 4).
 /// </summary>
-public sealed class CatalogTenantResolver(IServiceScopeFactory scopes, TimeProvider clock) : ITenantResolver, ITenantDirectory
+public sealed class CatalogTenantResolver(IServiceScopeFactory scopes, TimeProvider clock, IOptions<SandboxOptions> sandbox) : ITenantResolver, ITenantDirectory
 {
     public static readonly TimeSpan PositiveTtl = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan NegativeTtl = TimeSpan.FromSeconds(30);
@@ -58,9 +61,22 @@ public sealed class CatalogTenantResolver(IServiceScopeFactory scopes, TimeProvi
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+        var sandboxEnabled = sandbox.Value.Enabled;
         return await db.Tenants.AsNoTracking()
-            .Where(t => t.Status == TenantLifecycle.Active)
+            .Where(t => t.Status == TenantLifecycle.Active && (!t.IsSandbox || sandboxEnabled)) // INT-12a CA 3: sandbox desligado = empresa de teste suspensa
             .Select(t => new TenantInfo(t.Id, t.Key, TenantStatus.Active))
+            .ToListAsync(cancellationToken);
+    }
+
+    /// <summary>MKT-00o (revisão B6): ativos e suspensos (o sandbox desligado entra como suspenso), para a rotina de prazo legal.</summary>
+    public async Task<IReadOnlyList<TenantInfo>> GetActiveAndSuspendedAsync(CancellationToken cancellationToken = default)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+        var sandboxEnabled = sandbox.Value.Enabled;
+        return await db.Tenants.AsNoTracking()
+            .Where(t => t.Status == TenantLifecycle.Active || t.Status == TenantLifecycle.Suspended)
+            .Select(t => new TenantInfo(t.Id, t.Key, t.Status == TenantLifecycle.Active && (!t.IsSandbox || sandboxEnabled) ? TenantStatus.Active : TenantStatus.Suspended))
             .ToListAsync(cancellationToken);
     }
 
@@ -92,11 +108,30 @@ public sealed class CatalogTenantResolver(IServiceScopeFactory scopes, TimeProvi
             TenantLifecycle.Suspended => TenantStatus.Suspended,
             _ => TenantStatus.Provisioning,
         };
+        if (tenant.IsSandbox && !sandbox.Value.Enabled)
+        {
+            status = TenantStatus.Suspended; // INT-12a CA 3: com o sandbox desligado, a empresa de teste é tratada como suspensa (403)
+        }
+
         var released = await db.TenantModules.AsNoTracking().Where(m => m.TenantId == tenant.Id && m.Enabled).Select(m => m.ModuleCode).ToListAsync(cancellationToken);
+        var active = await db.TenantProfiles.AsNoTracking().Where(p => p.TenantId == tenant.Id && p.RemovedAt == null).Select(p => new { p.ProfileCode, p.Segment }).ToListAsync(cancellationToken);
+        var profiles = active.Select(p => p.ProfileCode).Distinct(StringComparer.Ordinal).ToList();
+        var releasedSet = released.ToHashSet(StringComparer.Ordinal);
+        // INT-06a-2 CA 9: a liberação de aplicativo parceiro entra no tenant resolvido e cai com o mesmo NOTIFY.
+        var partnerApps = await (from r in db.TenantPartnerApps.AsNoTracking()
+                                 join a in db.PartnerApps.AsNoTracking() on r.PartnerAppId equals a.Id
+                                 where r.TenantId == tenant.Id
+                                 select a.ClientId).ToListAsync(cancellationToken);
         return new ResolvedTenant(new TenantInfo(tenant.Id, tenant.Key, status), tenant.LegalName, tenant.TradeName, primary, tenant.ConnectionSecret, tenant.SchemaVersion)
         {
-            ReleasedModules = released.ToHashSet(StringComparer.Ordinal),
+            ReleasedModules = releasedSet,
+            HiddenModules = BusinessProfileCatalog.Hidden(profiles, releasedSet), // ADR 0046: fora de todo perfil e não liberado
+            Vocabulary = BusinessVocabulary.Resolve(profiles), // PERF-03: termos e rótulo de área do perfil
+            Profiles = profiles.ToHashSet(StringComparer.Ordinal),
+            Segments = active.Where(p => p.Segment != null).Select(p => p.Segment!).ToHashSet(StringComparer.Ordinal), // PERF-04: pacotes do segmento
             BankProductionAllowed = tenant.BankProductionAllowed,
+            ReleasedPartnerApps = partnerApps.ToHashSet(StringComparer.Ordinal),
+            IsSandbox = tenant.IsSandbox, // INT-12a CA 2: só do catálogo
         };
     }
 

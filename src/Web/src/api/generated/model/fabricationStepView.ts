@@ -4,6 +4,7 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { FabricationContractCheck } from './fabricationContractCheck';
 import type { ProductionStepStatus } from './productionStepStatus';
 
 export interface FabricationStepView {
@@ -26,4 +27,8 @@ export interface FabricationStepView {
   awaitingApproval?: boolean;
   selfApproved?: boolean;
   selfInspection?: boolean;
+  /** @nullable */
+  pausedReason?: string | null;
+  /** @nullable */
+  contractChecks?: FabricationContractCheck[] | null;
 }

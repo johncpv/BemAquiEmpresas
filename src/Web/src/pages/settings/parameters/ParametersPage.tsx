@@ -1,38 +1,50 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { useSearch } from '@tanstack/react-router'
+import { Link, useSearch } from '@tanstack/react-router'
 import { getGetTenantParametersQueryKey, saveEmailDispatchLimit, savePayrollCharges, savePricingMode, useGetPositionsSummary, useGetTenantParameters } from '@/api/generated/bemaqui'
 import { PricingMode, type TenantParametersDto } from '@/api/generated/model'
 import { RecordHistory } from '@/components/history/RecordHistory'
+import { FormLayout } from '@/components/layout/form-layout'
 import { ToggleGroup } from '@/components/form/choice'
-import { Field, FormSection } from '@/components/form/form'
+import { Field, FormGrid, FormSection } from '@/components/form/form'
 import { inputClass } from '@/components/form/form-utils'
 import { PercentInput } from '@/components/form/inputs'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { PageHeading } from '@/shell/PageHeading'
 import { useCan } from '@/pages/use-can'
-import { SettingsTabs } from '../SettingsTabs'
+import { AssetsParametersSection } from './AssetsParametersSection'
 import { CommercialPricingSection } from './CommercialPricingSection'
+import { SubscriptionUsageSection } from './SubscriptionUsageSection'
+import { ConfigurationGateSection } from './ConfigurationGateSection'
 import { DreParametersSection } from './DreParametersSection'
 import { FinanceLimitsSection } from './FinanceLimitsSection'
 import { HrParametersSection } from './HrParametersSection'
 import { ProductionParametersSection } from './ProductionParametersSection'
 import { PurchasingParametersSection } from './PurchasingParametersSection'
 import { RevenueTargetsSection } from './RevenueTargetsSection'
+import { SellWithoutStockSection } from './SellWithoutStockSection'
+import { StageRiskSection } from './StageRiskSection'
+import { StageSelfApprovalSection } from './StageSelfApprovalSection'
+import { SalesOrderParametersSection } from './SalesOrderParametersSection'
+import { COMMERCE_PROFILES } from '@/navigation/modules'
+import { useHasProfile } from '@/navigation/navigation-context'
 import { useCanSettings } from '../use-can-settings'
+import { POLICY_PATH, usePricingState } from '@/pages/pricing/pricing'
 
-const CHARGES_DICA = 'Custo-hora do cargo = salário × (1 + % de encargos) ÷ horas do mês. Valor sugerido. Confirme com a contadora.'
+// EXE-RH CA 5: a mesma dica para quem tem o RH completo e para quem tem só o cadastro de pessoas (perfil Serviços).
+const CHARGES_DICA = 'Encargos sobre o salário usados no custo-hora dos cargos: salário × (1 + % de encargos) ÷ horas do mês. Valor sugerido. Confirme com a contadora.'
 const MODES = [
   { value: PricingMode.Markup, label: 'Markup sobre o custo' },
   { value: PricingMode.Margin, label: 'Margem sobre o preço' },
 ]
 
-/** Configurações → Parâmetros (CAD-06 CA 15 a 18, FIN-01, PRD-04): % de encargos, precificação, limites do financeiro e a produção. */
+/** Configurações → Parâmetros (CAD-06 CA 15 a 18, FIN-01, PRD-04, PAT-01b): encargos, precificação, limites do financeiro, a produção e o patrimônio. */
 export function ParametersPage() {
   const query = useGetTenantParameters()
   const canEdit = useCanSettings('edit')
   const search = useSearch({ strict: false }) as Record<string, unknown>
+  const commerce = useHasProfile(COMMERCE_PROFILES)
   const loaded = !!query.data
   // ?secao=rh (RH-02a CA 3): abre já na seção do módulo dono.
   useEffect(() => {
@@ -43,21 +55,30 @@ export function ParametersPage() {
   return (
     <>
       <PageHeading title="Configurações: Parâmetros" />
-      <SettingsTabs />
-      {query.isPending ? <Skeleton className="h-96 max-w-3xl" /> : query.isError || !query.data ? <ErrorState onRetry={() => query.refetch()} /> : (
-        <div className="max-w-3xl space-y-6">
+      {/* Rota form (ADR 0044): as seções na coluna de 896 px, alinhada ao título; cada seção salva o seu bloco. */}
+      <FormLayout>
+      {query.isPending ? <Skeleton className="h-96" /> : query.isError || !query.data ? <ErrorState onRetry={() => query.refetch()} /> : (
+        <div className="space-y-5">
           <ChargesSection key={`c${query.data.payrollChargesPct}`} params={query.data} canEdit={canEdit} />
           <PricingSection key={`p${query.data.pricingMode}`} params={query.data} canEdit={canEdit} />
           <CommercialPricingSection canEdit={canEdit} />
+          <SubscriptionUsageSection canEdit={canEdit} />
+          <ConfigurationGateSection canEdit={canEdit} />
+          <StageSelfApprovalSection />
+          <StageRiskSection canEdit={canEdit} />
           <FinanceLimitsSection canEdit={canEdit} />
           <DreParametersSection canEdit={canEdit} />
           <RevenueTargetsSection canEdit={canEdit} />
           <ProductionParametersSection canEdit={canEdit} />
           <PurchasingParametersSection canEdit={canEdit} />
           <HrParametersSection canEdit={canEdit} />
+          <div id="secao-patrimonio"><AssetsParametersSection canEdit={canEdit} /></div>
           <EmailDispatchSection key={`e${query.data.emailDispatchMaxPerUserDay}`} params={query.data} canEdit={canEdit} />
+          {commerce ? <div id="secao-loja"><SellWithoutStockSection key={`s${String(query.data.sellWithoutStock)}`} params={query.data} canEdit={canEdit} /></div> : null}
+          <div id="secao-pedidos"><SalesOrderParametersSection canEdit={canEdit} /></div>
         </div>
       )}
+      </FormLayout>
     </>
   )
 }
@@ -82,10 +103,13 @@ function ChargesSection({ params, canEdit }: { params: TenantParametersDto; canE
   const impact = canHr && typeof positions.data?.calculated === 'number' ? (positions.data.calculated === 1 ? '1 cargo será recalculado.' : positions.data.calculated + ' cargos serão recalculados.') : 'Os cargos com custo-hora calculado serão recalculados.'
 
   return (
-    <FormSection title="Encargos" description="Usado no custo-hora dos cargos (RH) e no custo das ordens de serviço.">
-      <Field label="% de encargos estimados" required error={error} dica={CHARGES_DICA}>
-        {(p) => <PercentInput {...p} value={value} onChange={setValue} disabled={!canEdit} />}
-      </Field>
+    <FormSection title="Encargos" description="Usado no custo-hora dos cargos (RH) e no custo das ordens de serviço." grid="none">
+      <div className="space-y-3">
+      <FormGrid>
+        <Field label="% de encargos estimados" required size="md" error={error} dica={CHARGES_DICA}>
+          {(p) => <PercentInput {...p} value={value} onChange={setValue} disabled={!canEdit} />}
+        </Field>
+      </FormGrid>
       {canEdit ? (
         <div className="flex justify-end">
           <ConfirmDialog verb="Salvar % de encargos" done="% de encargos salvo" title="Salvar % de encargos?"
@@ -95,6 +119,7 @@ function ChargesSection({ params, canEdit }: { params: TenantParametersDto; canE
         </div>
       ) : null}
       {params.chargesSettingId ? <History id={params.chargesSettingId} /> : null}
+      </div>
     </FormSection>
   )
 }
@@ -102,8 +127,17 @@ function ChargesSection({ params, canEdit }: { params: TenantParametersDto; canE
 function PricingSection({ params, canEdit }: { params: TenantParametersDto; canEdit: boolean }) {
   const [mode, setMode] = useState<PricingMode>(params.pricingMode)
   const saved = useSaved()
+  // PRC-01: configurada a política de preço, o modo é dela (só leitura aqui); antes, quem tem pricing.edit vê a chamada para configurar.
+  const pricing = usePricingState()
+  if (pricing.configured) return <PricingMovedSection canView={pricing.canView} />
   return (
-    <FormSection title="Precificação" description="Como o orçamento sugere o preço a partir do custo. O % padrão entra com o módulo Comercial.">
+    <FormSection title="Precificação" description="Como o orçamento sugere o preço a partir do custo. O % padrão entra com o módulo Comercial." grid="none">
+      <div className="space-y-3">
+      {pricing.released && pricing.canEdit ? (
+        <p className="rounded-md border border-info-soft bg-card px-3 py-2 text-sm">
+          Quer impostos, comissão e despesas no preço? <Link to={POLICY_PATH} className="font-semibold text-primary underline">Configurar política de preço</Link>
+        </p>
+      ) : null}
       <div className="space-y-1">
         <p className="text-sm font-semibold">Modo de precificação</p>
         <ToggleGroup label="Modo de precificação" options={MODES} value={mode} onChange={setMode} disabled={!canEdit} />
@@ -117,6 +151,19 @@ function PricingSection({ params, canEdit }: { params: TenantParametersDto; canE
         </div>
       ) : null}
       {params.pricingSettingId ? <History id={params.pricingSettingId} /> : null}
+      </div>
+    </FormSection>
+  )
+}
+
+/** PRC-01 CA 10: depois de configurada, o modo e o % padrão moram na Política de preço. */
+function PricingMovedSection({ canView }: { canView: boolean }) {
+  return (
+    <FormSection title="Precificação" description="O modo e o % padrão do orçamento agora vêm da Política de preço." grid="none">
+      <p className="text-sm">
+        Agora em Precificação → Política de preço.{' '}
+        {canView ? <Link to={POLICY_PATH} className="font-semibold text-primary underline">Abrir a política</Link> : 'Peça a quem tem acesso à Precificação.'}
+      </p>
     </FormSection>
   )
 }
@@ -131,10 +178,13 @@ function EmailDispatchSection({ params, canEdit }: { params: TenantParametersDto
   const max = Number(value)
   const error = value.trim() === '' || !Number.isInteger(max) || max < 1 || max > 50 ? 'Informe de 1 a 50 envios por dia.' : undefined
   return (
-    <FormSection title="Envios por e-mail" description="Limite diário de envios de orçamento e de pedido de compra por e-mail. O total da empresa é 50 por dia.">
-      <Field label="Envios por usuário por dia" required error={error} dica={DISPATCH_DICA}>
-        {(p) => <input {...p} inputMode="numeric" value={value} onChange={(e) => setValue(e.target.value.replace(/[^0-9]/g, ''))} disabled={!canEdit} className={inputClass + ' max-w-32 tabular-nums'} />}
-      </Field>
+    <FormSection title="Envios por e-mail" description="Limite diário de envios de orçamento e de pedido de compra por e-mail. O total da empresa é 50 por dia." grid="none">
+      <div className="space-y-3">
+      <FormGrid>
+        <Field label="Envios por usuário por dia" required size="md" error={error} dica={DISPATCH_DICA}>
+          {(p) => <input {...p} inputMode="numeric" value={value} onChange={(e) => setValue(e.target.value.replace(/[^0-9]/g, ''))} disabled={!canEdit} className={inputClass + ' tabular-nums'} />}
+        </Field>
+      </FormGrid>
       {canEdit ? (
         <div className="flex justify-end">
           <ConfirmDialog verb="Salvar limite de envios" done="Limite de envios salvo" title="Salvar limite de envios?"
@@ -144,6 +194,7 @@ function EmailDispatchSection({ params, canEdit }: { params: TenantParametersDto
         </div>
       ) : null}
       {params.emailDispatchSettingId ? <History id={params.emailDispatchSettingId} /> : null}
+      </div>
     </FormSection>
   )
 }

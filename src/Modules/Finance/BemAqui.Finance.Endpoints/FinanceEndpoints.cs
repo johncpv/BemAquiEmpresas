@@ -26,10 +26,13 @@ internal static partial class FinanceEndpoints
         finance.MapGet("/banks", () => Results.Ok(Banks.All)).RequirePermission("finance.view").WithName("ListBanks").Produces<IReadOnlyList<BankInfo>>();
         MapBankAccounts(finance.MapGroup("/bank-accounts"));
         MapPaymentTerms(finance.MapGroup("/payment-terms"));
+        // PAG-01 (decisão do PO de 17/11/2026): só para perfil Comércio, Serviços ou E-commerce; a fábrica recebe module_not_released.
+        MapPaymentMethods(finance.MapGroup("/payment-methods").RequireProfileFeature("finance", BemAqui.BuildingBlocks.Modules.BusinessProfileCatalog.PaymentMethodsFeature));
         MapChartOfAccounts(finance.MapGroup("/chart-of-accounts"));
         MapCostCenters(finance.MapGroup("/cost-centers"));
         MapReceivables(finance.MapGroup("/receivables"));
         MapBillingSlips(finance.MapGroup("/receivables"));
+        MapPartyCollection(finance.MapGroup("/parties"));
         MapFinanceParameters(finance.MapGroup("/parameters"));
         MapCustomers(finance.MapGroup("/customers"));
         MapPayables(finance.MapGroup("/payables"));
@@ -38,6 +41,7 @@ internal static partial class FinanceEndpoints
         MapDeadLetters(finance.MapGroup("/dead-letters"));
         MapApprovalRules(finance.MapGroup("/approval-rules"));
         MapRecurringExpenses(finance.MapGroup("/recurring-expenses"));
+        MapSubscriptionInvoices(finance.MapGroup("/subscription-invoices"));
         MapOpening(finance.MapGroup("/opening"));
         MapCashFlow(finance.MapGroup("/cash-flow"));
         MapDre(finance.MapGroup("/dre"));
@@ -45,6 +49,9 @@ internal static partial class FinanceEndpoints
         MapPaymentOrders(finance.MapGroup("/payment-orders"));
         MapBanking(finance);
         MapBankStatementLines(finance);
+        MapReconciliation(finance);
+        MapExports(finance);
+        MapTitleDocuments(finance);
         MapPaymentReviews(finance.MapGroup("/billing-slips"));
         // Metas de faturamento (DSH-01a CA 9): leitura com finance.view; gravação também com settings.edit (Configurações → Parâmetros).
         finance.MapGet("/revenue-targets/{year:int}", async (int year, RevenueTargetService service, CancellationToken ct) => (await service.GetAsync(year, ct)).ToHttpResult())

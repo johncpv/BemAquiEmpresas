@@ -8,6 +8,7 @@ import type { ApprovalAccount } from './approvalAccount';
 import type { ApprovalMilestone } from './approvalMilestone';
 import type { ApprovalOnboarding } from './approvalOnboarding';
 import type { ApprovalPrecondition } from './approvalPrecondition';
+import type { ApprovalSubscription } from './approvalSubscription';
 
 export interface ApprovalPreview {
   preconditions: ApprovalPrecondition[];
@@ -21,4 +22,7 @@ export interface ApprovalPreview {
   suggestedRevenueAccountId: string | null;
   projectName: string;
   onboarding?: null | ApprovalOnboarding;
+  /** @nullable */
+  subscriptions?: ApprovalSubscription[] | null;
+  createsProject?: boolean;
 }

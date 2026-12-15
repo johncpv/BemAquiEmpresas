@@ -2,17 +2,21 @@ using System.Diagnostics;
 using System.Net.Mail;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using BemAqui.BuildingBlocks.Modules;
+using BemAqui.BuildingBlocks.Sandbox;
 using BemAqui.BuildingBlocks.Security;
 using BemAqui.BuildingBlocks.Tenancy;
+using BemAqui.Platform.Application.Modules;
 using BemAqui.Platform.Contracts;
 using BemAqui.Platform.Domain;
 using BemAqui.SharedKernel;
+using Microsoft.Extensions.Options;
 
 namespace BemAqui.Platform.Application.Provisioning;
 
 /// <summary>
-/// Provisiona um tenant em etapas idempotentes e retomáveis (FND-03a): Register, CreateRole, CreateDatabase,
-/// Migrate, Seed, CreateOwner, SendInvite e Activate. Cada etapa registra Started, Succeeded ou Failed. Na
+/// Provisiona um tenant em etapas idempotentes e retomáveis (FND-03a e PERF-02): Register, Profile, CreateRole, CreateDatabase,
+/// Migrate, Seed, NewTenantDefaults (FIN-10a), CreateOwner, SendInvite e Activate. Cada etapa registra Started, Succeeded ou Failed. Na
 /// retomada, as etapas já concluídas são puladas. A senha do role nunca sai do processo em texto.
 /// </summary>
 public sealed partial class ProvisioningService(
@@ -22,10 +26,13 @@ public sealed partial class ProvisioningService(
     ITenantScopeFactory scopes,
     ITenantResolver resolver,
     IEnumerable<ITenantSeeder> seeders,
+    IEnumerable<ITenantProvisioningDefaults> newTenantDefaults,
     ITenantOwnerOnboarding onboarding,
-    BemAqui.Platform.Application.Modules.TenantModuleService modules,
+    TenantModuleService modules,
     ISecretProtector protector,
-    TimeProvider clock)
+    TimeProvider clock,
+    IOptions<SandboxOptions> sandboxOptions,
+    IEnumerable<ISandboxSeedPackage> sandboxPackages)
 {
     [GeneratedRegex("^[a-z][a-z0-9-]{1,29}[a-z0-9]$")]
     private static partial Regex KeyPattern();
@@ -42,14 +49,22 @@ public sealed partial class ProvisioningService(
     public async Task<ProvisioningResult> ProvisionAsync(ProvisionRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var host = string.IsNullOrWhiteSpace(request.Host) ? string.Empty : TenantDomain.Normalize(request.Host);
-        var invalid = Validate(request, host);
+        var sandbox = sandboxOptions.Value;
+        if (request.Sandbox && !request.Resume && !sandbox.Enabled)
+        {
+            return Failure("O ambiente de teste não está ligado neste servidor (Platform:Sandbox:Enabled).");
+        }
+
+        // INT-12a CA 5: o host da empresa de teste é montado aqui; o informado no pedido é ignorado.
+        var host = request.Sandbox ? sandbox.HostFor(request.Key ?? string.Empty)
+            : string.IsNullOrWhiteSpace(request.Host) ? string.Empty : TenantDomain.Normalize(request.Host);
+        var invalid = Validate(request, host) ?? SandboxProblem(request, host, sandbox);
         if (invalid is not null)
         {
             return Failure(invalid);
         }
 
-        var tenant = await catalog.FindByKeyAsync(request.Key, cancellationToken);
+        var tenant = await catalog.FindByKeyAsync(request.Key!, cancellationToken); // validada acima
         if (tenant is not null && !request.Resume)
         {
             return Failure("Já existe um tenant com a chave " + request.Key + ". Para continuar um provisionamento interrompido, use --resume.");
@@ -58,6 +73,11 @@ public sealed partial class ProvisioningService(
         if (tenant is null && request.Resume)
         {
             return Failure("Não há provisionamento em andamento para a chave " + request.Key + ".");
+        }
+
+        if (tenant is { IsSandbox: true } && !sandbox.Enabled)
+        {
+            return Failure("O ambiente de teste não está ligado neste servidor (Platform:Sandbox:Enabled).");
         }
 
         if (tenant is null && await catalog.HostInUseAsync(host, cancellationToken))
@@ -69,14 +89,19 @@ public sealed partial class ProvisioningService(
         if (tenant is null)
         {
             var registerStarted = Stopwatch.GetTimestamp();
-            tenant = await RegisterAsync(request, host, cancellationToken);
+            tenant = request.Sandbox ? await RegisterSandboxAsync(request, host, sandbox, cancellationToken) : await RegisterAsync(request, host, cancellationToken);
+            if (tenant is null)
+            {
+                return Failure("O limite de " + sandbox.MaxTenants + " empresas de teste foi atingido. Suspenda ou reaproveite uma antes de criar outra.");
+            }
+
             steps.Add(new ProvisioningStepResult(ProvisioningSteps.Register, "Concluída", Stopwatch.GetElapsedTime(registerStarted), null));
         }
 
         var connection = protector.Unprotect(SecretScope.ForTenant(tenant.Id), SecretKind.TenantConnection, tenant.ConnectionSecret).Reveal();
         var completed = await catalog.CompletedStepsAsync(tenant.Id, cancellationToken);
 
-        foreach (var step in ProvisioningSteps.Ordered.Skip(1))
+        foreach (var step in ProvisioningSteps.For(tenant.IsSandbox).Skip(1))
         {
             if (completed.Contains(step))
             {
@@ -88,9 +113,9 @@ public sealed partial class ProvisioningService(
             await catalog.LogAsync(tenant.Id, step, ProvisioningStatus.Started, null, cancellationToken);
             try
             {
-                await RunStepAsync(step, tenant, request, connection, cancellationToken);
-                await catalog.LogAsync(tenant.Id, step, ProvisioningStatus.Succeeded, null, cancellationToken);
-                steps.Add(new ProvisioningStepResult(step, "Concluída", Stopwatch.GetElapsedTime(started), null));
+                var done = await RunStepAsync(step, tenant, request, connection, cancellationToken);
+                await catalog.LogAsync(tenant.Id, step, ProvisioningStatus.Succeeded, done, cancellationToken);
+                steps.Add(new ProvisioningStepResult(step, "Concluída", Stopwatch.GetElapsedTime(started), done));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -107,6 +132,43 @@ public sealed partial class ProvisioningService(
             "Convite enviado para " + request.OwnerEmail + ". Acesse https://" + primary + " para concluir o cadastro.");
     }
 
+    /// <summary>
+    /// Empresa de teste (INT-12a CA 4 e 6): razão social "Empresa de teste — {nome}", sem CNPJ, plano fixo, marca e e-mail do Proprietário na linha; o teto é
+    /// conferido na mesma transação do INSERT, sob trava consultiva. Null quando o teto foi atingido.
+    /// </summary>
+    private async Task<Tenant?> RegisterSandboxAsync(ProvisionRequest request, string host, SandboxOptions sandbox, CancellationToken cancellationToken)
+    {
+        var id = Guid.CreateVersion7();
+        var database = DatabaseName(request.Key);
+        var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        var connection = admin.TenantConnectionString(database, database, password);
+        var tenant = Tenant.CreateSandbox(id, request.Key, SandboxLegalName(request.LegalName), database,
+            protector.Protect(SecretScope.ForTenant(id), SecretKind.TenantConnection, new Secret(connection)), clock.GetUtcNow(), request.OwnerEmail.Trim().ToLowerInvariant());
+        tenant.Domains.Add(new TenantDomain { TenantId = id, Host = host, IsPrimary = true });
+        if (!await catalog.AddSandboxTenantAsync(tenant, sandbox.MaxTenants, sandbox.HostSuffix.Trim().Trim('.').ToLowerInvariant(), SandboxPlanModules, cancellationToken))
+        {
+            return null;
+        }
+
+        await catalog.LogAsync(id, ProvisioningSteps.Register, ProvisioningStatus.Succeeded, null, cancellationToken);
+        resolver.Invalidate();
+        return tenant;
+    }
+
+    /// <summary>Módulos do plano fixo da empresa de teste (P9): só o que o contrato financeiro usa. <c>partner_apps</c> entra por exceção, na etapa Profile.</summary>
+    public static readonly IReadOnlyList<string> SandboxPlanModules = ["dashboard", "parties", "quotes", "projects", "subscriptions", "finance", "fiscal", "identity", "settings"];
+
+    /// <summary>Perfil fixo da empresa de teste (P9).</summary>
+    public const string SandboxProfile = BusinessProfileCatalog.Services;
+
+    /// <summary>Razão social da empresa de teste (CA 4).</summary>
+    public static string SandboxLegalName(string? name)
+    {
+        var value = (name ?? string.Empty).Trim();
+        const string prefix = "Empresa de teste — ";
+        return value.StartsWith(prefix, StringComparison.Ordinal) ? value : prefix + value;
+    }
+
     private async Task<Tenant> RegisterAsync(ProvisionRequest request, string host, CancellationToken cancellationToken)
     {
         var id = Guid.CreateVersion7();
@@ -120,17 +182,47 @@ public sealed partial class ProvisioningService(
         tenant.PlanId = await catalog.EnsurePlanAsync(request.Plan, cancellationToken);
         tenant.Domains.Add(new TenantDomain { TenantId = id, Host = host, IsPrimary = true });
         await catalog.AddTenantAsync(tenant, cancellationToken);
-        await modules.ApplyPlanAsync(id, tenant.PlanId, cancellationToken); // FND-06 CA 7: o tenant herda os módulos do plano
         await catalog.LogAsync(id, ProvisioningSteps.Register, ProvisioningStatus.Succeeded, null, cancellationToken);
         resolver.Invalidate();
         return tenant;
     }
 
-    private async Task RunStepAsync(string step, Tenant tenant, ProvisionRequest request, string connection, CancellationToken cancellationToken)
+    /// <summary>
+    /// Perfil de negócio (PERF-02 CA 4 e 5; FND-06 CA 7): aplica os perfis escolhidos, e com eles o plano, que o
+    /// <see cref="BemAqui.Platform.Application.Modules.TenantModuleService.ApplyProfileAsync"/> recalcula logo depois de gravar o perfil.
+    /// Sem escolha, Fábrica (o comportamento de antes). Idempotente: na retomada, um perfil já gravado não é aplicado de novo, e uma
+    /// retomada sem a escolha em mãos mantém o que já existe (ou Fábrica, se nada foi gravado).
+    /// </summary>
+    private async Task<string> ApplyProfilesAsync(Tenant tenant, ProvisionRequest request, CancellationToken cancellationToken)
+    {
+        var existing = await modules.GetProfilesAsync(tenant.Id, cancellationToken);
+        if (tenant.IsSandbox)
+        {
+            return await ApplySandboxProfileAsync(tenant, request, cancellationToken);
+        }
+
+        IReadOnlyList<ProfileChoice> choices = request.Profiles is { Count: > 0 } chosen
+            ? chosen
+            : existing.Count > 0 ? existing.Select(p => new ProfileChoice(p.Code, p.Segment)).ToList() : [new ProfileChoice(BusinessProfileCatalog.Factory, null)];
+        foreach (var choice in choices)
+        {
+            var applied = await modules.ApplyProfileAsync(tenant.Id, choice.Code, choice.Segment, request.RequestedBy, cancellationToken: cancellationToken);
+            if (applied.IsFailure)
+            {
+                throw new InvalidOperationException(applied.Error!.Message);
+            }
+        }
+
+        return "Perfil aplicado: " + string.Join(", ", choices.Select(c => TenantModuleService.Label(c.Code, c.Segment))) + ".";
+    }
+
+    private async Task<string?> RunStepAsync(string step, Tenant tenant, ProvisionRequest request, string connection, CancellationToken cancellationToken)
     {
         var info = new TenantInfo(tenant.Id, tenant.Key, TenantStatus.Provisioning);
         switch (step)
         {
+            case ProvisioningSteps.Profile:
+                return await ApplyProfilesAsync(tenant, request, cancellationToken);
             case ProvisioningSteps.CreateRole:
                 await admin.EnsureRoleAsync(tenant.DbName, connection, cancellationToken);
                 break;
@@ -154,6 +246,10 @@ public sealed partial class ProvisioningService(
                 }
 
                 break;
+            case ProvisioningSteps.NewTenantDefaults:
+                return await ApplyNewTenantDefaultsAsync(tenant, info, cancellationToken);
+            case ProvisioningSteps.SandboxSeed:
+                return await ApplySandboxSeedAsync(tenant, info, cancellationToken);
             case ProvisioningSteps.CreateOwner:
                 await using (var scope = await scopes.CreateScopeAsync(info, cancellationToken))
                 {
@@ -174,6 +270,99 @@ public sealed partial class ProvisioningService(
                 resolver.Invalidate();
                 break;
         }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Padrões de tenant novo (FIN-10a CA 2): só com o tenant em Provisioning. Numa retomada de tenant ativo (o passo não está no log
+    /// dos tenants provisionados antes dele), registra o passo sem gravar nada, para não mudar o que o tenant já usa.
+    /// </summary>
+    private async Task<string> ApplyNewTenantDefaultsAsync(Tenant tenant, TenantInfo info, CancellationToken cancellationToken)
+    {
+        if (tenant.Status != TenantLifecycle.Provisioning)
+        {
+            return "Pulada: tenant já ativo.";
+        }
+
+        var applied = new List<string>();
+        await using var scope = await scopes.CreateScopeAsync(info, cancellationToken);
+        foreach (var defaults in newTenantDefaults.OrderBy(d => d.Order))
+        {
+            applied.Add(await defaults.ApplyAsync(scope.ServiceProvider, cancellationToken));
+        }
+
+        return applied.Count == 0 ? "Nenhum padrão a gravar." : string.Join(" ", applied);
+    }
+
+    /// <summary>Regras da chave e do host por tipo de empresa (INT-12a CA 4 e 5). A retomada usa o que já está no catálogo.</summary>
+    private static string? SandboxProblem(ProvisionRequest request, string host, SandboxOptions sandbox)
+    {
+        if (request.Resume)
+        {
+            return null;
+        }
+
+        if ((request.Key ?? string.Empty).StartsWith(SandboxOptions.KeyPrefix, StringComparison.Ordinal) != request.Sandbox)
+        {
+            return request.Sandbox
+                ? "A chave da empresa de teste começa por " + SandboxOptions.KeyPrefix + "."
+                : "A chave " + SandboxOptions.KeyPrefix + "… é reservada à empresa de teste.";
+        }
+
+        if (request.Sandbox)
+        {
+            if (host.Length == 0)
+            {
+                return "Configure o sufixo do endereço das empresas de teste (Platform:Sandbox:HostSuffix).";
+            }
+
+            return string.IsNullOrWhiteSpace(request.Document) ? null : "Empresa de teste não tem CNPJ.";
+        }
+
+        return sandbox.IsReservedHost(host) ? ReservedHostMessage : null;
+    }
+
+    /// <summary>Mensagem do host com o sufixo do ambiente de teste pedido para empresa real (CA 5).</summary>
+    public const string ReservedHostMessage = "Este endereço é reservado ao ambiente de teste.";
+
+    /// <summary>
+    /// Perfil e módulos da empresa de teste (P9): perfil Serviços e o plano fixo; o módulo <c>partner_apps</c> liberado por exceção manual (ADR 0046).
+    /// Idempotente.
+    /// </summary>
+    private async Task<string> ApplySandboxProfileAsync(Tenant tenant, ProvisionRequest request, CancellationToken cancellationToken)
+    {
+        var applied = await modules.ApplyProfileAsync(tenant.Id, SandboxProfile, null, request.RequestedBy, cancellationToken: cancellationToken);
+        if (applied.IsFailure)
+        {
+            throw new InvalidOperationException(applied.Error!.Message);
+        }
+
+        var released = await modules.SaveAsync(tenant.Id, [new ModuleReleaseChange(ModuleCatalog.PartnerAppsCode, true)], request.RequestedBy, null, cancellationToken);
+        if (released.IsFailure)
+        {
+            throw new InvalidOperationException(released.Error!.Message);
+        }
+
+        return "Perfil aplicado: " + TenantModuleService.Label(SandboxProfile, null) + "; aplicativos parceiros liberados por exceção.";
+    }
+
+    /// <summary>Pacote de exemplo (INT-12a CA 8), só com o tenant em Provisioning; cada módulo dono grava o seu.</summary>
+    private async Task<string> ApplySandboxSeedAsync(Tenant tenant, TenantInfo info, CancellationToken cancellationToken)
+    {
+        if (!tenant.IsSandbox || tenant.Status != TenantLifecycle.Provisioning)
+        {
+            return "Pulada: não se aplica.";
+        }
+
+        var applied = new List<string>();
+        await using var scope = await scopes.CreateScopeAsync(info, cancellationToken);
+        foreach (var package in sandboxPackages.OrderBy(p => p.Order))
+        {
+            applied.Add(await package.SeedAsync(scope.ServiceProvider, cancellationToken));
+        }
+
+        return "Pacote de exemplo v" + ISandboxSeedPackage.Version + ": " + string.Join(" ", applied);
     }
 
     private static string? Validate(ProvisionRequest request, string host)
@@ -201,6 +390,11 @@ public sealed partial class ProvisioningService(
         if (string.IsNullOrWhiteSpace(request.OwnerEmail) || !MailAddress.TryCreate(request.OwnerEmail, out _))
         {
             return "Informe um e-mail válido para o proprietário (--owner-email).";
+        }
+
+        if (request.Profiles?.FirstOrDefault(p => p.Code is null || !BusinessProfileCatalog.IsKnown(p.Code, p.Segment)) is { } unknown)
+        {
+            return "Perfil de negócio ou segmento desconhecido: " + unknown.Code + (unknown.Segment is null ? string.Empty : "/" + unknown.Segment) + ".";
         }
 
         if (request.Document is { } document && document.Count(char.IsDigit) is not (11 or 14))

@@ -15,6 +15,9 @@ public sealed partial class DreService
 {
     public const int MaxChanges = 200;
 
+    /// <summary>Origens de título a receber que entram no DRE (MKT-00l0): fora só a implantação.</summary>
+    private static readonly DocumentOrigin[] InDreOrigins = ReceivableOriginTraits.OriginsWhere(t => t.InDre);
+
     internal sealed record ChangeList(int Count, IReadOnlyList<DateOnly> Months, IReadOnlyList<DreChange> Items);
 
     public async Task<Result<DreChanges>> ChangesAsync(DateOnly? from, DateOnly? to, CancellationToken cancellationToken = default)
@@ -66,7 +69,7 @@ public sealed partial class DreService
 
         var changes = new List<DreChange>();
         var receivables = await db.Receivables.AsNoTracking()
-            .Where(r => r.Origin != DocumentOrigin.Opening && r.IssueDate >= from && r.IssueDate <= limit
+            .Where(r => InDreOrigins.Contains(r.Origin) && r.IssueDate >= from && r.IssueDate <= limit
                 && ((r.CreatedAt > since && r.Status != ReceivableStatus.Planned && r.Status != ReceivableStatus.Cancelled)
                     || (r.Status == ReceivableStatus.Cancelled && r.CancelledAt > since && r.CreatedAt <= since && r.DueDate != null)))
             .Select(r => new { r.Id, r.Number, r.IssueDate, r.Amount, r.Status, r.CreatedAt, r.CancelledAt }).ToListAsync(ct);
@@ -96,6 +99,13 @@ public sealed partial class DreService
             ? new DreChange("BankEntry", e.Id, null, e.Date, DreBuilder.MonthOf(e.Date), "Estornado", -e.Amount, at, $"/app/financeiro/contas/{e.BankAccountId}/extrato")
             : new DreChange("BankEntry", e.Id, null, e.Date, DreBuilder.MonthOf(e.Date), "Lançado", e.Amount, e.CreatedAt, $"/app/financeiro/contas/{e.BankAccountId}/extrato")));
 
+        var channel = await db.ChannelExpenses.AsNoTracking()
+            .Where(e => e.Date >= from && e.Date <= limit && ((e.CreatedAt > since && e.ReversedAt == null) || (e.ReversedAt > since && e.CreatedAt <= since)))
+            .Select(e => new { e.Id, e.Date, e.Amount, e.CreatedAt, e.ReversedAt }).ToListAsync(ct);
+        changes.AddRange(channel.Select(e => e.ReversedAt is { } at
+            ? new DreChange("ChannelExpense", e.Id, null, e.Date, DreBuilder.MonthOf(e.Date), "Estornado", e.Amount, at, null)
+            : new DreChange("ChannelExpense", e.Id, null, e.Date, DreBuilder.MonthOf(e.Date), "Lançado", -e.Amount, e.CreatedAt, null)));
+
         var received = await db.ReceivableSettlements.AsNoTracking()
             .Where(s => s.Date >= from && s.Date <= limit && (s.Interest != 0 || s.Fine != 0 || s.Discount != 0)
                 && ((s.CreatedAt > since && s.ReversedAt == null) || (s.ReversedAt > since && s.CreatedAt <= since)))
@@ -115,6 +125,13 @@ public sealed partial class DreService
             changes.Add(new DreChange(hidden ? "Payroll" : "PayableSettlement", s.Id, hidden ? null : s.Number, s.Date, DreBuilder.MonthOf(s.Date), s.ReversedAt is null ? "Lançado" : "Estornado",
                 hidden ? null : s.ReversedAt is null ? s.Effect : -s.Effect, s.ReversedAt ?? s.CreatedAt, hidden ? null : "/app/financeiro/pagar/" + s.Id));
         }
+
+        // INT-09b: fechamento de aplicativo aceito depois da última consulta, numa competência já passada (o resultado do mês mudou).
+        var closings = await db.PartnerPeriodClosings.AsNoTracking()
+            .Where(c => c.Status == PartnerClosingStatus.Accepted && c.DecidedAt > since && c.Competence >= from && c.Competence <= limit)
+            .Select(c => new { c.Id, c.Competence, c.Result, DecidedAt = c.DecidedAt!.Value }).ToListAsync(ct);
+        changes.AddRange(closings.Select(c => new DreChange("PartnerClosing", c.Id, $"Fechamento {Month(c.Competence)}", c.Competence, c.Competence, "Lançado", c.Result, c.DecidedAt,
+            "/app/financeiro/fechamentos/" + c.Id)));
 
         var months = changes.Select(c => c.Month).Distinct().Order().ToList();
         return new ChangeList(changes.Count, months, changes.OrderByDescending(c => c.At).Take(MaxChanges).ToList());

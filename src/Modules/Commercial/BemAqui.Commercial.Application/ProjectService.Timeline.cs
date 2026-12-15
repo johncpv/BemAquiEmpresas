@@ -20,14 +20,25 @@ public sealed partial class ProjectService
         }
 
         var contract = await db.Contracts.AsNoTracking().FirstAsync(c => c.Id == project.ContractId, cancellationToken);
-        var quote = await db.Quotes.IgnoreQueryFilters().AsNoTracking().Where(q => q.Id == contract.QuoteId).Select(q => new { q.Id, q.Number, q.Revision, q.ApprovedAt, q.ApprovedBy }).FirstAsync(cancellationToken);
+        // INT-07b: o contrato externo não tem orçamento; a linha do tempo começa no contrato.
+        var quoteId = contract.QuoteId;
+        var quote = quoteId is null ? null : await db.Quotes.IgnoreQueryFilters().AsNoTracking().Where(q => q.Id == quoteId).Select(q => new { q.Id, q.Number, q.Revision, q.ApprovedAt, q.ApprovedBy }).FirstAsync(cancellationToken);
         var entries = new List<ProjectTimelineEntry>();
-        if (quote.ApprovedAt is { } approvedAt)
+        if (quote?.ApprovedAt is { } approvedAt)
         {
             entries.Add(new(approvedAt, "quote_approved", $"Orçamento {quote.Number}{(quote.Revision > 0 ? $" rev. {quote.Revision}" : string.Empty)} aprovado", await WhoAsync(quote.ApprovedBy, cancellationToken), "/app/orcamentos/" + quote.Id));
         }
 
         entries.Add(new(At(contract.SignedAt), "contract_signed", $"Contrato {contract.Number} assinado", await WhoAsync(contract.CreatedBy, cancellationToken), "/app/contratos/" + contract.Id));
+        // EXE-03a CA 4: a cópia das etapas do modelo (na aprovação ou por "Usar um modelo de etapas"), com o nome e a revisão da hora da cópia.
+        if (project.StagesAppliedAt is { } applied && project.StageTemplateName is { } templateName)
+        {
+            entries.Add(new(applied, "stages_applied", $"Etapas do modelo {templateName} (revisão {project.StageTemplateRevision})", await WhoAsync(project.StagesAppliedBy, cancellationToken),
+                "/app/projetos/" + id + "?aba=etapas"));
+        }
+
+        entries.AddRange(await StageEntriesAsync(id, cancellationToken));
+
         foreach (var a in await db.ContractAmendments.AsNoTracking().Where(a => a.ContractId == contract.Id && a.Status == AmendmentStatus.Approved).ToListAsync(cancellationToken))
         {
             entries.Add(new(a.ApprovedAt ?? a.CreatedAt, "amendment_approved", $"Aditivo {a.Number} aprovado: {a.Description}", await WhoAsync(a.ApprovedBy, cancellationToken), $"/app/contratos/{contract.Id}/aditivos/{a.Id}"));
@@ -173,6 +184,90 @@ public sealed partial class ProjectService
 
         var shown = string.Join(", ", serialNumbers.Take(5));
         return text + (serialNumbers.Count > 5 ? $" ({shown} e mais {serialNumbers.Count - 5})" : $" ({shown})");
+    }
+
+    /// <summary>
+    /// Andamento das etapas do modelo (EXE-03c CA 8), lido da auditoria da etapa (mudança de situação): iniciada, concluída (ou aguardando aprovação),
+    /// aprovada e reaberta, com o motivo do reabrir (a rota já exige <c>projects.view</c>). As seguintes que voltam a aguardar não repetem a linha.
+    /// </summary>
+    private async Task<IReadOnlyList<ProjectTimelineEntry>> StageEntriesAsync(Guid projectId, CancellationToken ct)
+    {
+        if (!ServiceExecutionReleased)
+        {
+            return [];
+        }
+
+        var stages = await db.ProjectServiceStages.AsNoTracking().Where(s => s.ProjectId == projectId).OrderBy(s => s.Sequence).Select(s => new { s.Id, s.Code, s.Name }).ToListAsync(ct);
+        var entries = new List<ProjectTimelineEntry>();
+        var link = "/app/projetos/" + projectId + "?aba=etapas";
+        var until = clock.GetUtcNow();
+        foreach (var stage in stages)
+        {
+            foreach (var change in await audit.HistoryAsync(nameof(ProjectServiceStage), stage.Id.ToString(), until, ct))
+            {
+                if (change.Action != BemAqui.BuildingBlocks.Persistence.Auditing.AuditActions.Updated || StageStatusChange(change.Changes) is not { } status)
+                {
+                    continue;
+                }
+
+                var label = $"Etapa {stage.Code} {stage.Name}";
+                (string Kind, string Title)? entry = status switch
+                {
+                    (ProjectStageStatus.Ready, ProjectStageStatus.InProgress) => ("stage_started", label + " iniciada"),
+                    (ProjectStageStatus.InProgress, ProjectStageStatus.AwaitingApproval) => ("stage_completed", label + " concluída, aguardando aprovação"),
+                    (ProjectStageStatus.InProgress, ProjectStageStatus.Done) => ("stage_completed", label + " concluída"),
+                    (ProjectStageStatus.AwaitingApproval, ProjectStageStatus.Done) => ("stage_approved", label + " aprovada"),
+                    (ProjectStageStatus.Done, ProjectStageStatus.InProgress) => ("stage_reopened", label + " reaberta" + ReopenReason(change.Origin)),
+                    _ => null,
+                };
+                if (entry is { } e)
+                {
+                    entries.Add(new(change.At, e.Kind, e.Title, await WhoAsync(change.UserId, ct), link));
+                }
+            }
+        }
+
+        // EXE-06 CA 10: a recusa do cliente, com o motivo e a etapa de retorno.
+        foreach (var r in await db.ProjectRefusals.AsNoTracking().Where(r => r.ProjectId == projectId).ToListAsync(ct))
+        {
+            entries.Add(new(r.RecordedAt, "acceptance_refused", RefusalRules.TimelineText(r.Reason, r.ReturnStageCode, r.ReturnStageName), await WhoAsync(r.RecordedBy, ct), link));
+        }
+
+        return entries;
+    }
+
+    /// <summary>Situação antes e depois numa linha da auditoria da etapa (<c>{"status":{"old":"Done","new":"InProgress"}}</c>); sem mudança de situação, nulo.</summary>
+    public static (ProjectStageStatus Old, ProjectStageStatus New)? StageStatusChange(string changes)
+    {
+        try
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(changes);
+            if (!json.RootElement.TryGetProperty("status", out var status)
+                || !status.TryGetProperty("old", out var before) || !status.TryGetProperty("new", out var after))
+            {
+                return null;
+            }
+
+            return Parse(before) is { } o && Parse(after) is { } n ? (o, n) : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+
+        static ProjectStageStatus? Parse(System.Text.Json.JsonElement value) => value.ValueKind switch
+        {
+            System.Text.Json.JsonValueKind.String when Enum.TryParse<ProjectStageStatus>(value.GetString(), out var s) => s,
+            System.Text.Json.JsonValueKind.Number when value.TryGetInt32(out var n) && Enum.IsDefined((ProjectStageStatus)n) => (ProjectStageStatus)n,
+            _ => null,
+        };
+    }
+
+    /// <summary>": motivo" a partir da origem gravada pelo reabrir ("Etapa K reaberta: motivo").</summary>
+    private static string ReopenReason(string? origin)
+    {
+        var at = origin?.IndexOf(ProjectStageService.ReopenedMarker, StringComparison.Ordinal) ?? -1;
+        return at < 0 ? string.Empty : ": " + origin![(at + ProjectStageService.ReopenedMarker.Length)..];
     }
 
     /// <summary>Data de negócio às 00h de São Paulo, para ordenar junto com os instantes.</summary>

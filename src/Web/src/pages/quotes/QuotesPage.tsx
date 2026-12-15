@@ -1,15 +1,17 @@
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import type { ColumnDef } from '@tanstack/react-table'
-import { useListQuoteCosts, useListQuotes } from '@/api/generated/bemaqui'
+import { getExportQuotesUrl, useListQuoteCosts, useListQuotes } from '@/api/generated/bemaqui'
 import type { QuoteSummary } from '@/api/generated/model'
 import { DataTable } from '@/components/data-table/DataTable'
 import { useTableFilters, useTableSearch } from '@/components/data-table/table-search'
+import { ExportMenu } from '@/components/ui/export-menu'
 import { Money } from '@/components/ui/money'
 import { StatusChip } from '@/components/ui/status-chip'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { NewQuoteDialog } from './NewQuoteDialog'
 import { CopyQuoteDialog } from './CopyQuoteDialog'
+import { OriginChip } from './OriginChip'
 import { QUOTE_STATUS, validityLabel } from './quotes'
 import { formatDate } from '@/lib/format'
 import { today } from '../finance/receivables/receivables'
@@ -27,7 +29,8 @@ export function QuotesPage() {
   // Drill-down do funil (COM-08 CA 5): período da revisão 0 e autor vêm na URL.
   const { de, ate, autor } = useSearch({ strict: false }) as { de?: string; ate?: string; autor?: string }
   const fromFunnel = !!(de || ate || autor)
-  const query = useListQuotes({ q: search.q, situation: situacao || undefined, from: de || undefined, to: ate || undefined, authorId: autor || undefined, page: search.page, pageSize: search.pageSize })
+  const filters = { q: search.q, situation: situacao || undefined, from: de || undefined, to: ate || undefined, authorId: autor || undefined }
+  const query = useListQuotes({ ...filters, page: search.page, pageSize: search.pageSize })
   const ids = (query.data?.items ?? []).map((q) => q.id).join(',')
   const costs = useListQuoteCosts({ ids }, { query: { enabled: canCost && ids.length > 0 } })
   const costOf = (id: string) => costs.data?.find((c) => c.id === id)
@@ -37,6 +40,7 @@ export function QuotesPage() {
     { id: 'status', header: 'Situação', cell: ({ row: { original: q } }) => (
       <span className="flex flex-col items-start gap-1">
         <StatusChip tone={QUOTE_STATUS[q.status]?.tone ?? 'neutral'}>{QUOTE_STATUS[q.status]?.label ?? q.status}</StatusChip>
+        <OriginChip origin={q.origin} />
         {canApprove && q.status === 'Sent' ? <Link to={'/app/orcamentos/$id' as never} params={{ id: q.id } as never} search={{ aprovar: '1' } as never} className="text-xs font-semibold text-primary hover:underline">Aprovar e gerar contrato</Link> : null}
       </span>
     ) },
@@ -52,12 +56,8 @@ export function QuotesPage() {
   const create = canCreate ? <span className="flex flex-wrap gap-2"><CopyQuoteDialog mode="quote" onDone={open} /><NewQuoteDialog onCreated={open} /></span> : null
   return (
     <>
-      <PageHeading title="Comercial: Orçamentos">
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-muted-foreground">Pré-propostas com validade. Ao aprovar, o sistema gera o contrato, o projeto e as parcelas a receber.</p>
-          {create}
-        </div>
-      </PageHeading>
+      <PageHeading title="Comercial: Orçamentos" description="Pré-propostas com validade. Ao aprovar, o sistema gera o contrato, o projeto e as parcelas a receber."
+        actions={create} />
       {fromFunnel ? (
         <p role="status" className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm">
           <span>Filtrado pelo funil{de && ate ? `: criados de ${formatDate(de)} a ${formatDate(ate)}` : ''}{autor ? ', de um autor' : ''}.</span>
@@ -67,6 +67,7 @@ export function QuotesPage() {
       ) : null}
       <DataTable label="Orçamentos" columns={columns} query={query} getRowId={(q) => q.id} searchPlaceholder="Buscar pelo número ou cliente"
         filters={[{ key: 'situacao', label: 'Situação', options: SITUATIONS }]}
+        toolbar={<ExportMenu formats={['xlsx']} fileBase="orcamentos" empty={query.data?.total === 0} url={(format) => getExportQuotesUrl({ ...filters, format })} />}
         empty={{ title: 'Crie o primeiro orçamento para um cliente.', action: create }} />
     </>
   )

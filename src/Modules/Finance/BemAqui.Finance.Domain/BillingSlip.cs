@@ -226,7 +226,8 @@ public sealed class BillingSlip : Entity, IAuditable, IConcurrencyVersioned
         Barcode = Cut(data.Barcode, 60);
         DigitableLine = Cut(data.DigitableLine, 60);
         PixCopyPaste = Cut(data.PixCopyPaste, 500);
-        QrCode = Cut(data.PixCopyPaste, 500);
+        // INT-12b CA 3 (revisão M1): o texto SIMULADO-… do banco simulado não é Pix; o boleto simulado sai sem QR Code.
+        QrCode = data.PixCopyPaste is { } pix && pix.StartsWith(SimulatedBankRules.PixPrefix, StringComparison.Ordinal) ? null : Cut(data.PixCopyPaste, 500);
         PdfAttachmentId = pdfAttachmentId;
         ProviderPayload = payload;
         FailureReason = null;
@@ -377,6 +378,14 @@ public sealed class BillingSlip : Entity, IAuditable, IConcurrencyVersioned
         ScheduledEmailAt = at;
         ScheduledEmailTo = to;
         ScheduledEmailCc = cc.Count > 0 ? string.Join(",", cc) : null;
+    }
+
+    /// <summary>Anonimização do titular (LGPD-01b CA 9): o envio agendado ao e-mail dele é desfeito (o boleto fica).</summary>
+    public void CancelScheduledEmail()
+    {
+        ScheduledEmailAt = null;
+        ScheduledEmailTo = null;
+        ScheduledEmailCc = null;
     }
 
     public void EmailSent(DateTimeOffset at)

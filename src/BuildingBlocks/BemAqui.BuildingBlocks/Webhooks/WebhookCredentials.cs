@@ -84,6 +84,12 @@ public sealed class WebhookCredentialService(
             return Error.NotFound(Error.Codes.NotFound, "Provedor não encontrado.");
         }
 
+        // INT-12a (revisão de segurança, M8): webhook de entrada nunca resolve empresa de teste (sem chave no catálogo): 409 live_only, antes do 2FA.
+        if (Sandbox.SandboxEffects.Of(tenant) is { IsSandbox: true })
+        {
+            return Sandbox.SandboxErrors.LiveOnly(Sandbox.SandboxErrors.UnavailableMessage);
+        }
+
         if (currentUser.UserId is not { } userId || !await stepUp.VerifyAsync(userId, code, cancellationToken))
         {
             return Error.Forbidden("two_factor_required", StepUpRequired);

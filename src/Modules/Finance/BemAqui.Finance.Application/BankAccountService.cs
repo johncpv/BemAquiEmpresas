@@ -93,6 +93,13 @@ public sealed partial class BankAccountService(
             return invalid;
         }
 
+        if (input.Kind == BankAccountKind.Gateway && account.Kind != BankAccountKind.Gateway
+            && (account.Provider != BankProvider.None || await db.BankIntegrations.AnyAsync(i => i.BankAccountId == id, cancellationToken)))
+        {
+            return Error.Validation("validation", "Esta conta tem integração com o banco e não pode virar conta de gateway. Cadastre uma conta nova.",
+                new Dictionary<string, string[]> { ["kind"] = ["Esta conta tem integração com o banco e não pode virar conta de gateway. Cadastre uma conta nova."] });
+        }
+
         var (bankCode, agency, number) = BankFields(input);
         var bankChanged = account.BankDataDiffers(bankCode, agency, number);
         if (bankChanged && !await permissions.HasPermissionAsync("finance", StandardActions.Approve, cancellationToken))
@@ -133,6 +140,19 @@ public sealed partial class BankAccountService(
         {
             notifications.Notify(owner, NotificationType, $"Dados da conta {account.Name} alterados por {who}", "/app/financeiro/contas?conta=" + account.Id);
         }
+    }
+
+    private async Task<bool> IsReferencedAsync(Guid id, CancellationToken cancellationToken)
+    {
+        foreach (var usage in usages)
+        {
+            if (await usage.IsReferencedAsync(id, cancellationToken))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private async Task<bool> HasMovementAsync(Guid id, CancellationToken cancellationToken)

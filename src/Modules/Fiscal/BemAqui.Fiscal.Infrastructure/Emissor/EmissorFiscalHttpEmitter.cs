@@ -16,7 +16,8 @@ using Microsoft.Extensions.Options;
 namespace BemAqui.Fiscal.Infrastructure.Emissor;
 
 /// <summary>Cria o adaptador HTTP de uma conexão (cliente nomeado <c>emissor-fiscal</c>: sem redirect e sem log do HttpClient).</summary>
-internal sealed class EmissorFiscalEmitterFactory(IHttpClientFactory clients, IOptions<FiscalIntegrationOptions> options, EmissorFiscalRateGate gate, IntegrationHealthTracker health, TimeProvider clock, ILogger<EmissorFiscalHttpEmitter> logger)
+internal sealed class EmissorFiscalEmitterFactory(IHttpClientFactory clients, IOptions<FiscalIntegrationOptions> options, EmissorFiscalRateGate gate, IntegrationHealthTracker health, TimeProvider clock, ILogger<EmissorFiscalHttpEmitter> logger,
+    BemAqui.BuildingBlocks.Tenancy.ITenantContext tenant)
     : IFiscalEmitterFactory
 {
     public const string ClientName = "emissor-fiscal";
@@ -24,6 +25,13 @@ internal sealed class EmissorFiscalEmitterFactory(IHttpClientFactory clients, IO
     public IFiscalEmitter Create(FiscalEmitterConnection connection)
     {
         ArgumentNullException.ThrowIfNull(connection);
+        // INT-12a CA 11: última barreira do emissor; empresa de teste, sem tenant resolvido ou conexão de outro tenant não criam o cliente (falha fechada).
+        var resolved = BemAqui.BuildingBlocks.Sandbox.SandboxEffects.Of(tenant);
+        if (!BemAqui.BuildingBlocks.Sandbox.SandboxEffects.IsLive(resolved) || resolved!.Tenant.Id != connection.TenantId)
+        {
+            throw new BemAqui.BuildingBlocks.Sandbox.SandboxRefusedException(BemAqui.BuildingBlocks.Sandbox.SandboxEffects.FiscalEmitter);
+        }
+
         var client = clients.CreateClient(ClientName);
         client.BaseAddress = connection.BaseUrl;
         client.Timeout = Timeout.InfiniteTimeSpan; // o limite é por chamada (CA 4), com o cancelamento abaixo
@@ -131,6 +139,10 @@ internal sealed partial class EmissorFiscalHttpEmitter(HttpClient http, FiscalEm
             return Result<IReadOnlyList<NfeEventResult>>.Success(events.Select(EmissorFiscalMapping.ToEvent).ToList());
         }, cancellationToken);
 
+    public Task<Result<FiscalFile>> GetEventXmlAsync(string accessKey, Guid eventId, CancellationToken cancellationToken = default) =>
+        FileAsync("nfe.evento_xml", "api/v1/nfe/" + Key(accessKey) + "/eventos/" + eventId.ToString("D") + "/xml", "application/xml",
+            Key(accessKey) + "-evento-" + eventId.ToString("N")[..8] + ".xml", cancellationToken);
+
     public Task<Result<SefazStatus>> SefazStatusAsync(string? issuerDocument, CancellationToken cancellationToken = default) =>
         SendAsync<SefazStatus>("sefaz.status", Kind.Read, () => new HttpRequestMessage(HttpMethod.Get, "api/v1/sefaz/status" + (issuerDocument is { Length: > 0 } d ? "?emitente=" + Digits(d) : string.Empty)),
             async (response, ct) =>
@@ -193,6 +205,16 @@ internal sealed partial class EmissorFiscalHttpEmitter(HttpClient http, FiscalEm
 
     public Task<Result<NfseDocument>> GetNfseAsync(Guid documentId, CancellationToken cancellationToken = default) =>
         SendAsync<NfseDocument>("nfse.consultar", Kind.Read, () => new HttpRequestMessage(HttpMethod.Get, "api/v1/nfse/" + documentId.ToString("D")), NfseAsync, cancellationToken);
+
+    public Task<Result<NfseDocument>> ForceConsultNfseAsync(Guid documentId, CancellationToken cancellationToken = default) =>
+        SendAsync<NfseDocument>("nfse.consulta_forcada", Kind.Read, () => new HttpRequestMessage(HttpMethod.Post, "api/v1/nfse/" + documentId.ToString("D") + "/consultar"), NfseAsync,
+            cancellationToken);
+
+    public Task<Result<FiscalFile>> GetNfseXmlAsync(Guid documentId, CancellationToken cancellationToken = default) =>
+        FileAsync("nfse.xml", "api/v1/nfse/" + documentId.ToString("D") + "/xml", "application/xml", documentId.ToString("D") + "-nfse.xml", cancellationToken);
+
+    public Task<Result<FiscalFile>> GetNfsePdfAsync(Guid documentId, CancellationToken cancellationToken = default) =>
+        FileAsync("nfse.pdf", "api/v1/nfse/" + documentId.ToString("D") + "/pdf", "application/pdf", documentId.ToString("D") + "-nfse.pdf", cancellationToken);
 
     /// <summary>201 autorizada, 202 processando ou em contingência, 422 rejeitada ou denegada; 200 da consulta.</summary>
     private static async Task<Result<NfeDocument>> DocumentAsync(HttpResponseMessage response, CancellationToken cancellationToken)

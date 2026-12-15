@@ -1,5 +1,6 @@
 using BemAqui.BuildingBlocks.Paging;
 using BemAqui.Finance.Contracts;
+using BemAqui.Purchasing.Application.Exports;
 using BemAqui.Purchasing.Contracts;
 using BemAqui.Purchasing.Domain;
 using BemAqui.SharedKernel;
@@ -32,7 +33,8 @@ public sealed partial class GoodsReceiptService
             receipt.ReceivedBy is { } by ? await users.DisplayNameAsync(by, cancellationToken) : null, receipt.SoleOwner, receipt.CreatedAt, receipt.ReversedAt,
             receipt.ReversedBy is { } rb ? await users.DisplayNameAsync(rb, cancellationToken) : null, receipt.ReversalReason,
             lines.Select(l => View(l, info.GetValueOrDefault(l.ItemId), places.GetValueOrDefault(l.LocationId)?.Name)).ToList(), served,
-            canApprove && receipt.Status == GoodsReceiptStatus.Completed && order.ClosedBalanceAmount is null && order.Status != PurchaseOrderStatus.PendingApproval, receipt.Version);
+            canApprove && receipt.Status == GoodsReceiptStatus.Completed && order.ClosedBalanceAmount is null && order.Status != PurchaseOrderStatus.PendingApproval, receipt.Version,
+            receipt.Origin, receipt.IncomingInvoiceId, receipt.Insurance, receipt.OtherExpenses, receipt.TaxCredit);
     }
 
     /// <summary>O recebimento pelo pedido da URL (IDOR, CA 16): recebimento de outro pedido é 404.</summary>
@@ -56,7 +58,11 @@ public sealed partial class GoodsReceiptService
     }
 
     /// <summary>Aba "Recebidos" (CA 15): número, data, pedido, fornecedor, itens, valor e situação; o mais recente primeiro.</summary>
-    public async Task<PagedList<GoodsReceiptSummary>> ListAsync(GoodsReceiptListQuery query, PageRequest page, CancellationToken cancellationToken = default)
+    public Task<PagedList<GoodsReceiptSummary>> ListAsync(GoodsReceiptListQuery query, PageRequest page, CancellationToken cancellationToken = default) =>
+        ListAsync(query, page, null, cancellationToken);
+
+    /// <summary>A lista com os mesmos filtros; com <paramref name="max"/>, sem paginação, para exportar (EXP-04).</summary>
+    internal async Task<PagedList<GoodsReceiptSummary>> ListAsync(GoodsReceiptListQuery query, PageRequest page, int? max, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(page);
@@ -83,7 +89,7 @@ public sealed partial class GoodsReceiptService
             receipts = receipts.Where(r => r.Number.Contains(term) || matching.Contains(r.PurchaseOrderId));
         }
 
-        var result = await receipts.OrderByDescending(r => r.ReceivedOn).ThenByDescending(r => r.Number).ToPagedListAsync(page, cancellationToken);
+        var result = await receipts.OrderByDescending(r => r.ReceivedOn).ThenByDescending(r => r.Number).PageOrAllAsync(page, max, cancellationToken);
         return new PagedList<GoodsReceiptSummary>(await SummariesAsync(result.Items, cancellationToken), result.Page, result.PageSize, result.Total);
     }
 
@@ -169,5 +175,5 @@ public sealed partial class GoodsReceiptService
     private static GoodsReceiptLineView View(GoodsReceiptLine l, BemAqui.Inventory.Contracts.ItemSummary? item, string? location) => new(
         l.Id, l.Sequence, l.PoLineId, l.ItemId, item?.Code ?? string.Empty, item?.Name ?? "Item removido", item?.UnitCode ?? string.Empty, l.Quantity, l.SupplierUnit, l.SupplierQuantity,
         l.LotNumber, l.LotExpiry, l.LocationId, location ?? "Local removido", l.UnitPrice, l.LineAmount, l.FreightShare, l.IpiShare, l.UnitCost, l.MovementId, l.MovementNumber,
-        l.ReversalMovementId);
+        l.ReversalMovementId, l.InsuranceShare, l.OtherShare, l.TaxCreditShare);
 }

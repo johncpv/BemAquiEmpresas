@@ -48,6 +48,35 @@ public class InventoryRulesTests
         writers.Should().BeSubsetOf([Allocator], "a reserva e o reservado da posição mudam só pelo ReservationAllocator (EST-02)");
     }
 
+    /// <summary>
+    /// MKT-00f CA 14: o físico e o reservado da posição mudam cada um num só ponto do motor e do alocador, e esse ponto registra a posição tocada no
+    /// <c>StockAvailabilityNotifier</c> antes de mudar (senão o aviso de disponível perderia a mudança).
+    /// </summary>
+    [Theory]
+    [InlineData(Ledger, "position.ApplyOnHand(")]
+    [InlineData(Allocator, ".ApplyReserved(")]
+    public void Fisico_e_reservado_mudam_num_so_ponto_que_registra_a_posicao_tocada(string file, string call)
+    {
+        var lines = File.ReadAllLines(Path.Combine(Modules, file.Replace('/', Path.DirectorySeparatorChar)));
+        var calls = Enumerable.Range(0, lines.Length).Where(i => lines[i].Contains(call, StringComparison.Ordinal)).ToList();
+        calls.Should().ContainSingle($"{call} só no ponto único de {file}");
+        lines[calls[0] - 1].Trim().Should().Be("availability.Touch(position);", "a posição é registrada antes de mudar");
+    }
+
+    /// <summary>MKT-00f CA 14: o Estoque não conhece canal de venda; o contrato de interesse e os avisos ficam no Inventory.Contracts.</summary>
+    [Fact]
+    public void Estoque_nao_referencia_Marketplaces_e_o_contrato_de_interesse_fica_no_Inventory_Contracts()
+    {
+        Solution.Projects.Where(p => p.Module == "Inventory").SelectMany(p => p.ProjectReferences)
+            .Should().NotContain(r => r.StartsWith("BemAqui.Marketplaces", StringComparison.Ordinal), "o aviso de disponível vale para qualquer interessado");
+        Type[] contracts =
+        [
+            typeof(BemAqui.Inventory.Contracts.IStockAvailabilityInterest), typeof(BemAqui.Inventory.Contracts.IStockAvailabilityInterestCache),
+            typeof(BemAqui.Inventory.Contracts.StockAvailabilityChanged), typeof(BemAqui.Inventory.Contracts.StockAvailabilityBulkChanged),
+        ];
+        contracts.Select(t => t.Assembly.GetName().Name).Should().AllBe("BemAqui.Inventory.Contracts");
+    }
+
     [Fact]
     public void Movimento_de_estoque_nao_e_alterado_nem_apagado()
     {

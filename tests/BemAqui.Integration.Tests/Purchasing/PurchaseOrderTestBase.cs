@@ -41,7 +41,7 @@ public abstract class PurchaseOrderTestBase(TenancyFixture tenancy)
 
     protected TenancyFixture Tenancy => tenancy;
 
-    protected WebApplicationFactory<Program> Factory => _factory ??= tenancy.Factory.WithWebHostBuilder(b => b.ConfigureTestServices(Configure));
+    protected WebApplicationFactory<Program> Factory => _factory ??= tenancy.Derive(b => b.ConfigureTestServices(Configure));
 
     protected static DateOnly Today => BemAqui.BuildingBlocks.Time.BusinessTime.Today(TimeProvider.System);
 
@@ -53,7 +53,7 @@ public abstract class PurchaseOrderTestBase(TenancyFixture tenancy)
 
     protected static uint Version(JsonElement order) => order.GetProperty("version").GetUInt32();
 
-    protected static string Unique(string prefix) => prefix + "-" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+    protected static string Unique(string prefix) => prefix + "-" + Guid.NewGuid().ToString("N")[..10].ToUpperInvariant();
 
     /// <summary>Serviços extras da classe (ex.: um <c>IPayables</c> que falha); por padrão só o projeto falso.</summary>
     protected virtual void Configure(IServiceCollection services) => services.AddScoped<IProjects, FakeProjects>();

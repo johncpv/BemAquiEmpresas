@@ -61,6 +61,7 @@ public sealed partial class QuoteService
         quote.LostBy = currentUser.UserId;
         events.Publish(new QuoteLost(quote.Id, reason.ToString()));
         await db.SaveChangesAsync(cancellationToken);
+        await CancelMemorialsOfQuoteAsync(quote.Id, "Orçamento perdido", cancellationToken);
         return await DetailAsync(quote, cancellationToken);
     }
 }

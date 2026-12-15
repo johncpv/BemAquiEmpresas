@@ -15,7 +15,6 @@ import { Tag } from '@/components/ui/tag'
 import { Can } from '@/pages/ModuleGate'
 import { PageHeading } from '@/shell/PageHeading'
 import { BankAccountPanel } from './BankAccountPanel'
-import { FinanceTabs } from './FinanceTabs'
 
 /**
  * Financeiro → Contas e caixas (CAD-05b CA 1 a 10): lista com saldo inicial (ou a Tag "Saldo inicial não informado") e a
@@ -44,7 +43,7 @@ export function BankAccountsPage() {
         <ImportedTag source={a.importSource} />
       </span>
     ) },
-    { id: 'kind', header: 'Tipo', cell: ({ row: { original: a } }) => (a.kind === 'Bank' ? 'Banco' : 'Caixa') },
+    { id: 'kind', header: 'Tipo', cell: ({ row: { original: a } }) => (a.kind === 'Bank' ? 'Banco' : a.kind === 'Gateway' ? 'Gateway' : 'Caixa') },
     { id: 'bank', header: 'Banco, agência e conta', meta: { secondary: true }, cell: ({ row: { original: a } }) => (a.kind === 'Bank' ? <span className="tabular-nums">{a.bankCode} {a.bankName} · {a.agency} · {a.account}</span> : '—') },
     {
       id: 'opening', header: 'Saldo inicial', meta: { numeric: true }, cell: ({ row: { original: a } }) => (a.openingBalance === null
@@ -69,15 +68,11 @@ export function BankAccountsPage() {
 
   return (
     <>
-      <PageHeading title="Financeiro: Contas e caixas">
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-muted-foreground">Contas bancárias e caixas da empresa, com o saldo de partida.</p>
-          <Can perm="finance.create">
-            <button type="button" onClick={() => setEditing({ account: null })} className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Nova conta bancária</button>
-          </Can>
-        </div>
-      </PageHeading>
-      <FinanceTabs />
+      <PageHeading title="Financeiro: Contas e caixas" description="Contas bancárias e caixas da empresa, com o saldo de partida." actions={
+        <Can perm="finance.create">
+          <button type="button" onClick={() => setEditing({ account: null })} className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Nova conta bancária</button>
+        </Can>
+      } />
       <div className="mb-3 space-y-2">
         {steps ? <NextSteps steps={[{ label: 'Cadastrar condições de pagamento', onSelect: () => void navigate({ to: '/app/financeiro/condicoes-de-pagamento' }) }]} onDismiss={() => setSteps(false)} /> : null}
         {missing && balanceHint ? (

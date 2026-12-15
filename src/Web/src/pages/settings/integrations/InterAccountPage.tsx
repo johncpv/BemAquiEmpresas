@@ -17,7 +17,8 @@ import { formatDateTime, formatInstantDate } from '@/lib/format'
 import { useNavigation } from '@/navigation/navigation-context'
 import { ModuleNotReleased } from '@/pages/ModulePage'
 import { PageHeading } from '@/shell/PageHeading'
-import { SettingsTabs } from '../SettingsTabs'
+import { SandboxSimulatedCard } from '@/components/ui/sandbox-simulated'
+import { useSandbox } from '@/lib/sandbox'
 import { useCanSettings } from '../use-can-settings'
 import { InterCredentialsForm } from './InterCredentialsForm'
 import { IntegrationsNav } from './IntegrationsNav'
@@ -116,7 +117,9 @@ export function InterAccountPage() {
   const canEdit = useCanSettings('edit')
   const { all } = useNavigation()
   const finance = all.find((m) => m.code === 'finance')
-  const query = useGetBankIntegration(contaId, { query: { retry: false } })
+  // INT-12b CA 14: na empresa de teste, só o cartão "Banco simulado".
+  const sandboxTenant = useSandbox()
+  const query = useGetBankIntegration(contaId, { query: { retry: false, enabled: !sandboxTenant } })
   const [editing, setEditing] = useState<'save' | 'rotate' | null>(null)
   const [steps, setSteps] = useState<'saved' | 'tested' | null>(null)
   const [disabling, setDisabling] = useState(false)
@@ -147,14 +150,13 @@ export function InterAccountPage() {
 
   const header = (
     <>
-      <PageHeading title={detail ? `Banco Inter · ${detail.accountName}` : 'Banco Inter'}>
-        <Link to="/app/configuracoes/integracoes/inter" className="mt-2 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-primary"><ArrowLeft aria-hidden="true" className="size-4" />Contas do Inter</Link>
-      </PageHeading>
-      <SettingsTabs />
+      <PageHeading title={detail ? `Banco Inter · ${detail.accountName}` : 'Banco Inter'}
+        meta={<Link to="/app/configuracoes/integracoes/inter" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-primary"><ArrowLeft aria-hidden="true" className="size-4" />Contas do Inter</Link>} />
       <IntegrationsNav />
     </>
   )
 
+  if (sandboxTenant) return <>{header}<SandboxSimulatedCard service="bank" /></>
   if (query.isPending) return <>{header}<div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-24" />)}</div></>
   if (query.isError || !detail) {
     const notFound = query.error instanceof ApiError && query.error.status === 404

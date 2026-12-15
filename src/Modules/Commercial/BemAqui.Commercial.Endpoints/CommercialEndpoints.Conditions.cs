@@ -17,6 +17,18 @@ internal static partial class CommercialEndpoints
             .RequirePermission("quotes.edit").WithName("SaveQuoteConditions").Produces<QuoteConditions>();
         quotes.MapGet("/{id:guid}/conditions/from-term/{termId:guid}", async (Guid id, Guid termId, QuoteService service, CancellationToken ct) => (await service.FromPaymentTermAsync(id, termId, ct)).ToHttpResult())
             .RequirePermission("quotes.edit").WithName("QuoteMilestonesFromTerm").Produces<IReadOnlyList<QuoteMilestoneInput>>();
+        // EXE-05b: "Como será executado", troca do modelo com escolha por marco afetado e mão de obra pelas etapas (custo checado no serviço).
+        quotes.MapGet("/{id:guid}/execution", async (Guid id, QuoteService service, CancellationToken ct) => (await service.ExecutionAsync(id, ct)).ToHttpResult())
+            .RequirePermission("quotes.view").WithName("GetQuoteExecution").Produces<QuoteExecutionView>();
+        quotes.MapGet("/{id:guid}/execution/template-change/{templateId:guid}", async (Guid id, Guid templateId, QuoteService service, CancellationToken ct) =>
+                (await service.TemplateChangePreviewAsync(id, templateId, ct)).ToHttpResult())
+            .RequirePermission("quotes.edit").WithName("PreviewQuoteTemplateChange").Produces<QuoteTemplateChangePreview>();
+        quotes.MapPut("/{id:guid}/execution/template", async (Guid id, QuoteTemplateChangeInput input, QuoteService service, CancellationToken ct) =>
+                (await service.ChangeTemplateAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("quotes.edit").WithName("ChangeQuoteTemplate").Produces<QuoteExecutionView>();
+        quotes.MapPost("/{id:guid}/items/{itemId:guid}/labor-from-stages", async (Guid id, Guid itemId, QuoteLaborFromStagesInput input, QuoteService service, CancellationToken ct) =>
+                (await service.LaborFromStagesAsync(id, itemId, input, ct)).ToHttpResult())
+            .RequirePermission("quotes.edit").WithName("FillQuoteLaborFromStages").Produces<QuoteCostDetail>();
         quotes.MapPost("/{id:guid}/lose", async (Guid id, QuoteLoseInput input, QuoteService service, CancellationToken ct) => (await service.LoseAsync(id, input, ct)).ToHttpResult())
             .RequirePermission("quotes.edit").WithName("LoseQuote").Produces<QuoteDetail>();
         quotes.MapGet("/copy-options", async (string? q, QuoteService service, CancellationToken ct) => Results.Ok(await service.CopyOptionsAsync(q, ct)))
