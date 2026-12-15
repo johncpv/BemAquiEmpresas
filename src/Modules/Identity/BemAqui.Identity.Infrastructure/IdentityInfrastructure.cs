@@ -34,7 +34,7 @@ public static class IdentityInfrastructure
         // 2FA de novo antes de ação sensível (D6): o webhook da FND-16 e, na BNK-01a, as credenciais do Inter.
         // DEMO-02 CA 15: pela política única; com o 2FA desligado no tenant (demonstração), a ação segue sem código.
         services.AddScoped<BemAqui.BuildingBlocks.Identity.IStepUpTwoFactor>(sp => new BemAqui.BuildingBlocks.Identity.PolicyStepUpTwoFactor(
-            sp.GetRequiredService<TwoFactorService>(), sp.GetService<BemAqui.BuildingBlocks.Tenancy.ITenantContext>()));
+            sp.GetRequiredService<TwoFactorService>(), sp.GetService<BemAqui.BuildingBlocks.Tenancy.ITenantContext>(), sp.GetService<Microsoft.AspNetCore.Http.IHttpContextAccessor>()));
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Tenancy.ITenantSeeder, ModuleCatalogSeeder>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Tenancy.ITenantSeeder, GroupSeeder>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Tenancy.IProfileSeedPackage, IdentityRetailSeedPackage>()); // PERF-04

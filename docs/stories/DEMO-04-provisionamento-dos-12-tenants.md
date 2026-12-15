@@ -59,6 +59,7 @@ Como **time do BemAqui**, quero **os 12 endereços no ar, com certificado válid
 - Os dados (DEMO-05 a 10). Publicar a senha no site (D2).
 
 ## Riscos
+- **Rollback de imagem (revisão de segurança do #483, M2):** antes de qualquer rollback de imagem para uma versão anterior à DEMO-02, suspender os tenants demo. O Down da migration `DemoTenants` recusa enquanto houver tenant `Demo` no catálogo, porque a vitrine viraria empresa real e soltaria e-mail, IA e 2FA.
 - **Limite de emissão do Let's Encrypt:** um certificado com 12 nomes ou dois curingas ficam longe do limite.
 - **Disco e memória da VPS de produção:** 18 bancos pequenos; o runbook manda conferir depois da primeira madrugada.
 - **Deploy em produção só com OK do PO**, como todo deploy.

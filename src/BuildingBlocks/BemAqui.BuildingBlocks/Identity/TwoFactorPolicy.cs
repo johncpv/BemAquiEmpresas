@@ -1,5 +1,6 @@
 using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.SharedKernel;
+using Microsoft.AspNetCore.Http;
 
 namespace BemAqui.BuildingBlocks.Identity;
 
@@ -27,13 +28,16 @@ public static class TwoFactorPolicy
 
 /// <summary>
 /// "2FA de novo" pela política (DEMO-02 CA 15): com o 2FA desligado no tenant, a ação segue sem código (e a tela não pede, porque <see cref="IsEnrolledAsync"/>
-/// responde verdadeiro e a verificação aceita); senão, o serviço do Identity decide, como sempre.
+/// responde verdadeiro e a verificação aceita); senão, o serviço do Identity decide, como sempre. A sessão de PIN (caixa, chão de fábrica) continua recusada,
+/// como no filtro <c>IsSatisfied</c> (revisão de segurança do #483, B5).
 /// </summary>
-public sealed class PolicyStepUpTwoFactor(IStepUpTwoFactor inner, ITenantContext? tenant) : IStepUpTwoFactor
+public sealed class PolicyStepUpTwoFactor(IStepUpTwoFactor inner, ITenantContext? tenant, IHttpContextAccessor? http = null) : IStepUpTwoFactor
 {
     public Task<bool> VerifyAsync(Guid userId, string? code, CancellationToken cancellationToken = default) =>
-        TwoFactorPolicy.StepUpApplies(tenant) ? inner.VerifyAsync(userId, code, cancellationToken) : Task.FromResult(true);
+        TwoFactorPolicy.StepUpApplies(tenant) ? inner.VerifyAsync(userId, code, cancellationToken) : Task.FromResult(!IsPinSession);
 
     public Task<bool> IsEnrolledAsync(Guid userId, CancellationToken cancellationToken = default) =>
-        TwoFactorPolicy.StepUpApplies(tenant) ? inner.IsEnrolledAsync(userId, cancellationToken) : Task.FromResult(true);
+        TwoFactorPolicy.StepUpApplies(tenant) ? inner.IsEnrolledAsync(userId, cancellationToken) : Task.FromResult(!IsPinSession);
+
+    private bool IsPinSession => http?.HttpContext?.User.FindAll(Security.AuthMethods.Claim).Any(c => c.Value == Security.AuthMethods.Pin) == true;
 }

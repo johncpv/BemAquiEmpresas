@@ -67,9 +67,9 @@ public sealed record ResolvedTenant(TenantInfo Tenant, string LegalName, string?
 
     /// <summary>
     /// Tipo da empresa (DEMO-02, ADR 0063 §1), só do catálogo. A empresa só é "real" com <c>Live</c> e sem a marca de teste (<see cref="Sandbox.SandboxEffects.IsLive"/>):
-    /// qualquer outra combinação se comporta como a mais restrita.
+    /// qualquer outra combinação se comporta como a mais restrita. Obrigatório (revisão de segurança do #483, B4): ninguém monta um tenant sem dizer o tipo.
     /// </summary>
-    public SharedKernel.TenantKind Kind { get; init; } = SharedKernel.TenantKind.Live;
+    public required SharedKernel.TenantKind Kind { get; init; }
 
     /// <summary>Papel do tenant de demonstração (vitrine, laboratório ou modelo); nulo fora da demonstração.</summary>
     public SharedKernel.DemoRole? DemoRole { get; init; }

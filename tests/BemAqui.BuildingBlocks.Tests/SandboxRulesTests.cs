@@ -10,7 +10,7 @@ namespace BemAqui.BuildingBlocks.Tests;
 public class SandboxRulesTests
 {
     private static ResolvedTenant Tenant(bool sandbox) =>
-        new(new TenantInfo(Guid.NewGuid(), sandbox ? "sbx-a" : "a", TenantStatus.Active), "A", null, "a.localhost", "x") { IsSandbox = sandbox };
+        new(new TenantInfo(Guid.NewGuid(), sandbox ? "sbx-a" : "a", TenantStatus.Active), "A", null, "a.localhost", "x") { IsSandbox = sandbox, Kind = sandbox ? BemAqui.SharedKernel.TenantKind.Sandbox : BemAqui.SharedKernel.TenantKind.Live };
 
     private static readonly SandboxInvitePolicy Policy = new("dev@parceiro.test", ["Suporte@Integrador.test", "pessoa@gmail.com"], ["aprovada@outro.test"]);
 

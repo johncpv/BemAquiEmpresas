@@ -70,7 +70,7 @@ internal static class UserEndpoints
             .RequirePermission("settings.view").WithName("GetSecuritySettings").Produces<SecuritySettingsDto>();
         security.MapPut(string.Empty, async (SecuritySettingsDto request, ICurrentUser user, SecuritySettings settings, CancellationToken ct) =>
                 Results.Ok(await settings.SaveAsync(request, user.UserId!.Value, ct)))
-            .RequirePermission("settings.edit").WithName("SaveSecuritySettings").Produces<SecuritySettingsDto>();
+            .RequirePermission("settings.edit").WithName("SaveSecuritySettings").LockedOnDemoShowcase().Produces<SecuritySettingsDto>();
 
         // Permissões de quem está logado (CA 1): o front esconde ações com <Can>; a autorização real é sempre no backend.
         api.MapGet("/me/permissions", async (ICurrentUser user, IPermissionService permissions, TenantContextHolder tenant, IEnumerable<IModuleSetupState> setups, HttpContext http,

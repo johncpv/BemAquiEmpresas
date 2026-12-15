@@ -234,7 +234,7 @@ public partial class SandboxTests
         var options = Options.Create(new SandboxOptions { IntegrationWritesPerDay = 2 });
         var quota = new SandboxQuota(options, TimeProvider.System);
         var middleware = new SandboxIntegrationQuotaMiddleware(_ => Task.CompletedTask);
-        ResolvedTenant Resolved(bool sandbox) => new(new TenantInfo(Guid.NewGuid(), sandbox ? "sbx-cota" : "real-cota", TenantStatus.Active), "A", null, "x.localhost", "c") { IsSandbox = sandbox };
+        ResolvedTenant Resolved(bool sandbox) => new(new TenantInfo(Guid.NewGuid(), sandbox ? "sbx-cota" : "real-cota", TenantStatus.Active), "A", null, "x.localhost", "c") { IsSandbox = sandbox, Kind = sandbox ? BemAqui.SharedKernel.TenantKind.Sandbox : BemAqui.SharedKernel.TenantKind.Live };
         var sandboxTenant = Resolved(true);
         var realTenant = Resolved(false);
         var app = new ClaimsPrincipal(new ClaimsIdentity([new Claim(AppClaims.Connection, Guid.NewGuid().ToString())], AppClaims.Scheme));

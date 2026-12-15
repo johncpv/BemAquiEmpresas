@@ -70,7 +70,18 @@ public static class DemoCatalogSql
             FOR EACH ROW EXECUTE FUNCTION catalog.demo_domains();
         """;
 
+    /// <summary>
+    /// Reverter com tenant de demonstração no catálogo soltaria as travas (a vitrine viraria Live: e-mail, IA e 2FA). O Down recusa (revisão de segurança M2):
+    /// antes de qualquer rollback de imagem, suspenda e tire do catálogo os tenants demo.
+    /// </summary>
     public const string Uninstall = """
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM catalog.tenants WHERE kind = 'Demo') THEN
+                RAISE EXCEPTION 'DEMO-02: há tenants de demonstração no catálogo. Reverter esta migration soltaria as travas deles (viram empresa real). Suspenda e retire os tenants demo antes do rollback.';
+            END IF;
+        END
+        $$;
         DROP TRIGGER IF EXISTS tenant_domains_demo ON catalog.tenant_domains;
         DROP FUNCTION IF EXISTS catalog.demo_domains();
         CREATE OR REPLACE FUNCTION catalog.tenants_identity_immutable() RETURNS trigger LANGUAGE plpgsql AS $$

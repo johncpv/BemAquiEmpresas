@@ -186,12 +186,20 @@ public sealed partial class OutboundWebhookDeliveryJob(ITenantDirectory director
 
     public const string TypeWithdrawnReason = "Tipo de aviso retirado do aplicativo";
 
+    public const string DemoTenantReason = "Ambiente de demonstração: aviso não enviado";
+
     /// <summary>CA 3 e 8: inscrição encerrada ou suspensa, conexão inativa, módulo não liberado ou escopo perdido.</summary>
     private static async Task<string?> SkipReasonAsync(IServiceProvider services, TenantInfo tenant, OutboundEvent evt, OutboundSubscription subscription, CancellationToken cancellationToken)
     {
         var apps = services.GetRequiredService<IAppDefinitions>();
         if (evt.Type == OutboundWebhookCatalog.AppDisconnected)
         {
+            // Revisão de segurança do #483 (B6): o último aviso só sai de empresa real ou de teste; de demonstração (ou tipo desconhecido), nunca.
+            if (services.GetService<Tenancy.TenantContextHolder>()?.Resolved is not { Kind: SharedKernel.TenantKind.Live or SharedKernel.TenantKind.Sandbox })
+            {
+                return DemoTenantReason;
+            }
+
             // O último aviso da conexão revogada sai mesmo com a inscrição Ended; nunca para um host que saiu do cadastro do parceiro (INT-11 CA 7).
             if (apps.Find(subscription.ClientId) is not { RequiresTenantRelease: true } partner)
             {

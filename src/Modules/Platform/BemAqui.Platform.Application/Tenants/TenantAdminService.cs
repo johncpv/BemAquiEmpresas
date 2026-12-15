@@ -48,7 +48,7 @@ public sealed record TenantDetail(TenantRow Tenant, IReadOnlyList<string> Domain
 
 /// <summary>Tela de tenants do super admin (FND-03b): lista, detalhe com o log por etapa, validação, suspender e reativar.</summary>
 public sealed partial class TenantAdminService(IPlatformTenantsDb db, ITenantResolver resolver, TimeProvider clock, IOptions<SandboxOptions> sandboxOptions,
-    PlatformAuthService auth)
+    PlatformAuthService auth, IOptions<BemAqui.BuildingBlocks.Demo.DemoOptions>? demoOptions = null)
 {
     /// <summary>Filtro "Tipo" da lista (INT-12a CA 7): <c>teste</c> ou <c>real</c>; outro valor, todos.</summary>
     public const string KindSandbox = "teste";

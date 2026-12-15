@@ -122,6 +122,9 @@ O PO decidiu `demo-<ramo>.bemaquiapp.com.br` e `lab-<ramo>.bemaquiapp.com.br`. C
 - Nos dois casos: o host só serve para o roteamento; **quem decide que o tenant é de demonstração é o catálogo**. O vhost segue o do tenant (`/webhooks/` responde 404 fora do host da plataforma). O `zz-bemaquiapp-catchall.conf` continua recusando o que não tiver vhost.
 - O modelo não tem host.
 
+### 6a. Rollback
+Antes de qualquer rollback de imagem para uma versão anterior à DEMO-02, suspenda os tenants demo. O Down da migration `DemoTenants` recusa enquanto houver tenant `Demo` no catálogo: sem as travas, a vitrine viraria empresa real (revisão de segurança do #483, M2).
+
 ### 7. Acesso
 
 - Login com usuário e senha, por papel. Nenhuma rota anônima nova.
