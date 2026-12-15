@@ -34,4 +34,5 @@ export interface PlatformReleaseRequestRow {
   suspensionReason: string | null;
   checks: ProductionReleaseCheck[];
   facts: ProductionReleaseFact[];
+  hasDocument: boolean;
 }

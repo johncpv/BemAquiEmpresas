@@ -493,6 +493,7 @@ import type {
   FiscalEventResultView,
   FiscalEventView,
   FiscalIntegrationView,
+  FiscalProductionReleaseInput,
   FiscalSettingsSaved,
   FiscalSettingsView,
   ForgotPasswordRequest,
@@ -12593,6 +12594,183 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getRequestBankProductionReleaseMutationOptions(options), queryClient);
     }
 
+export const getGetFiscalProductionReleaseUrl = () => {
+
+
+
+
+  return `/api/v1/settings/integrations/releases/fiscal`
+}
+
+export const getFiscalProductionRelease = async ( options?: Parameters<typeof apiFetch>[1]): Promise<ProductionReleaseView> => {
+
+  return apiFetch<ProductionReleaseView>(getGetFiscalProductionReleaseUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetFiscalProductionReleaseQueryKey = () => {
+    return [
+    `/api/v1/settings/integrations/releases/fiscal`
+    ] as const;
+    }
+
+
+export const getGetFiscalProductionReleaseQueryOptions = <TData = Awaited<ReturnType<typeof getFiscalProductionRelease>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getFiscalProductionRelease>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetFiscalProductionReleaseQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getFiscalProductionRelease>>> = ({ signal }) => getFiscalProductionRelease({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getFiscalProductionRelease>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetFiscalProductionReleaseQueryResult = NonNullable<Awaited<ReturnType<typeof getFiscalProductionRelease>>>
+export type GetFiscalProductionReleaseQueryError = unknown
+
+
+export function useGetFiscalProductionRelease<TData = Awaited<ReturnType<typeof getFiscalProductionRelease>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getFiscalProductionRelease>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getFiscalProductionRelease>>,
+          TError,
+          Awaited<ReturnType<typeof getFiscalProductionRelease>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetFiscalProductionRelease<TData = Awaited<ReturnType<typeof getFiscalProductionRelease>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getFiscalProductionRelease>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getFiscalProductionRelease>>,
+          TError,
+          Awaited<ReturnType<typeof getFiscalProductionRelease>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetFiscalProductionRelease<TData = Awaited<ReturnType<typeof getFiscalProductionRelease>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getFiscalProductionRelease>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetFiscalProductionRelease<TData = Awaited<ReturnType<typeof getFiscalProductionRelease>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getFiscalProductionRelease>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetFiscalProductionReleaseQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRequestFiscalProductionReleaseUrl = () => {
+
+
+
+
+  return `/api/v1/settings/integrations/releases/fiscal`
+}
+
+export const requestFiscalProductionRelease = async (fiscalProductionReleaseInput: FiscalProductionReleaseInput, options?: Parameters<typeof apiFetch>[1]): Promise<ProductionReleaseView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ProductionReleaseView>(getRequestFiscalProductionReleaseUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(fiscalProductionReleaseInput)
+  }
+);}
+
+
+
+
+
+export const getRequestFiscalProductionReleaseMutationKey = () => ['requestFiscalProductionRelease'] as const;
+
+export const getRequestFiscalProductionReleaseMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestFiscalProductionRelease>>, TError,RequestFiscalProductionReleaseMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestFiscalProductionRelease>>, TError,RequestFiscalProductionReleaseMutationVariables, TContext> => {
+
+const mutationKey = getRequestFiscalProductionReleaseMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestFiscalProductionRelease>>, RequestFiscalProductionReleaseMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  requestFiscalProductionRelease(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestFiscalProductionReleaseMutationResult = NonNullable<Awaited<ReturnType<typeof requestFiscalProductionRelease>>>
+    export type RequestFiscalProductionReleaseMutationBody = FiscalProductionReleaseInput
+    export type RequestFiscalProductionReleaseMutationError = unknown
+    export type RequestFiscalProductionReleaseMutationVariables = {data: FiscalProductionReleaseInput}
+
+    export const useRequestFiscalProductionRelease = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestFiscalProductionRelease>>, TError,RequestFiscalProductionReleaseMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof requestFiscalProductionRelease>>,
+        TError,
+        RequestFiscalProductionReleaseMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRequestFiscalProductionReleaseMutationOptions(options), queryClient);
+    }
+
 export const getListProductionReleaseRequestsUrl = () => {
 
 
@@ -12948,6 +13126,101 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getRefuseProductionReleaseMutationOptions(options), queryClient);
     }
+
+export const getDownloadProductionReleaseDocumentUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/platform/releases/${id}/document`
+}
+
+export const downloadProductionReleaseDocument = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getDownloadProductionReleaseDocumentUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadProductionReleaseDocumentQueryKey = (id: string,) => {
+    return [
+    `/api/v1/platform/releases/${id}/document`
+    ] as const;
+    }
+
+
+export const getDownloadProductionReleaseDocumentQueryOptions = <TData = Awaited<ReturnType<typeof downloadProductionReleaseDocument>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadProductionReleaseDocument>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDownloadProductionReleaseDocumentQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadProductionReleaseDocument>>> = ({ signal }) => downloadProductionReleaseDocument(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadProductionReleaseDocument>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type DownloadProductionReleaseDocumentQueryResult = NonNullable<Awaited<ReturnType<typeof downloadProductionReleaseDocument>>>
+export type DownloadProductionReleaseDocumentQueryError = unknown
+
+
+export function useDownloadProductionReleaseDocument<TData = Awaited<ReturnType<typeof downloadProductionReleaseDocument>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadProductionReleaseDocument>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof downloadProductionReleaseDocument>>,
+          TError,
+          Awaited<ReturnType<typeof downloadProductionReleaseDocument>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useDownloadProductionReleaseDocument<TData = Awaited<ReturnType<typeof downloadProductionReleaseDocument>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadProductionReleaseDocument>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof downloadProductionReleaseDocument>>,
+          TError,
+          Awaited<ReturnType<typeof downloadProductionReleaseDocument>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useDownloadProductionReleaseDocument<TData = Awaited<ReturnType<typeof downloadProductionReleaseDocument>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadProductionReleaseDocument>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useDownloadProductionReleaseDocument<TData = Awaited<ReturnType<typeof downloadProductionReleaseDocument>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadProductionReleaseDocument>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getDownloadProductionReleaseDocumentQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getSuspendProductionReleaseUrl = (key: string,
     kind: string,) => {
