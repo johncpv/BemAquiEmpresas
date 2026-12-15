@@ -45,7 +45,7 @@ internal sealed partial class SupermercadoRun
 
     private sealed record PdvItem(Guid ProductId, long PriceCents, long Version);
 
-    private sealed record PdvCatalog(IReadOnlyDictionary<string, PdvItem> Items, IReadOnlyDictionary<string, (Guid Id, string Type)> Methods);
+    private sealed record PdvCatalog(IReadOnlyDictionary<string, PdvItem> Items, IReadOnlyDictionary<string, (Guid Id, string Name)> Methods);
 
     private static bool CampaignWeek(int at) => at is >= 65 and <= 71;
 
@@ -58,7 +58,7 @@ internal sealed partial class SupermercadoRun
             items[item.Description] = new PdvItem(item.ProductId, item.PriceCents!.Value, item.PriceListVersion ?? 0);
         }
 
-        var methods = snapshot.PaymentMethods.ToDictionary(m => m.Name, m => (m.Id, m.Type.ToString()), StringComparer.Ordinal);
+        var methods = snapshot.PaymentMethods.GroupBy(m => m.Type.ToString()).ToDictionary(g => g.Key, g => (g.First().Id, g.First().Name), StringComparer.Ordinal);
         return new PdvCatalog(items, methods);
     }
 
@@ -140,7 +140,7 @@ internal sealed partial class SupermercadoRun
         var rng = day.Random;
         var result = new List<(TillEvent, bool, bool)>();
         var session = Guid.CreateVersion7();
-        var cashId = catalog.Methods["Dinheiro"].Id;
+        var cashId = catalog.Methods["Cash"].Id;
         result.Add((RetailTill.Seal(till, PosEventIngestion.CashKind, RetailTill.Open(till, session, AtMinute(OpenMinute - 5), operatorId, FloatCents), AtMinute(OpenMinute - 5)), false, false));
 
         long cashExpected = FloatCents, cashSinceDrop = 0;
@@ -225,9 +225,9 @@ internal sealed partial class SupermercadoRun
         var rng = day.Random;
         var roll = rng.Between(0, 999);
         Guid? customer = null;
-        TillTender Tender(string name, long? received = null, string? brand = null, int? installments = null, string? nsu = null)
+        TillTender Tender(string type, long? received = null, string? brand = null, int? installments = null, string? nsu = null)
         {
-            var (id, type) = catalog.Methods[name];
+            var (id, name) = catalog.Methods[type];
             return new TillTender(id, name, type, total, received, brand, installments, nsu);
         }
 
@@ -235,7 +235,7 @@ internal sealed partial class SupermercadoRun
         if (roll < 240)
         {
             var received = rng.Between(0, 2) == 0 ? total : (total + 499) / 500 * 500;
-            return (Tender("Dinheiro", received), null);
+            return (Tender("Cash", received), null);
         }
 
         if (roll < 540)
@@ -245,23 +245,23 @@ internal sealed partial class SupermercadoRun
 
         if (roll < 760)
         {
-            return (Tender("Cartão de débito", null, rng.Pick(Brands), null, Nsu()), null);
+            return (Tender("Debit", null, rng.Pick(Brands), null, Nsu()), null);
         }
 
         if (roll < 960 || (roll < 990 && total < 6_000))
         {
-            return (Tender("Crédito à vista", null, rng.Pick(Brands), 1, Nsu()), null);
+            return (Tender("Credit", null, rng.Pick(Brands), 1, Nsu()), null);
         }
 
         if (roll < 990)
         {
-            return (Tender("Crédito parcelado", null, rng.Pick(Brands), 3, Nsu()), null);
+            return (Tender("CreditInstallments", null, rng.Pick(Brands), 3, Nsu()), null);
         }
 
         var slow = rng.Between(0, 99) < 40;
         var pick = slow ? rng.Between(SupermercadoData.FiadoCustomers - SupermercadoData.SlowFiadoCustomers, SupermercadoData.FiadoCustomers - 1) : rng.Between(0, SupermercadoData.FiadoCustomers - SupermercadoData.SlowFiadoCustomers - 1);
         customer = fiadoParties?[pick];
-        return (Tender("Fiado"), customer);
+        return (Tender("OnAccount"), customer);
     }
 
     private Guid[]? fiadoParties;
