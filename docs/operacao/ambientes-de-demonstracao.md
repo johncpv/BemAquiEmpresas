@@ -20,15 +20,48 @@ Exemplo: a loja tem a vitrine em `loja.demo.bemaquiapp.com.br`, o laboratório e
 
 ## 1. Configuração do SaaS
 
-No `.env` do SaaS (`/opt/projetos/bemaqui-saas/.env`), passe estas variáveis para a API e o migrator:
+O `deploy/saas/docker-compose.yml` já passa as chaves da demonstração para a API e o migrator, no mesmo padrão do `SANDBOX_ENABLED`:
 
-```
-Platform__Demo__Enabled=true
-Platform__Demo__ShowcaseHostSuffix=demo.bemaquiapp.com.br
-Platform__Demo__LabHostSuffix=lab.bemaquiapp.com.br
+| Chave no `.env` | Vira | Padrão do compose |
+|---|---|---|
+| `DEMO_ENABLED` | `Platform__Demo__Enabled` | `false` |
+| `DEMO_SHOWCASE_HOST_SUFFIX` | `Platform__Demo__ShowcaseHostSuffix` | `demo.bemaquiapp.com.br` |
+| `DEMO_LAB_HOST_SUFFIX` | `Platform__Demo__LabHostSuffix` | `lab.bemaquiapp.com.br` |
+| secret `demo-admin-connection` | `ConnectionStrings__DemoAdmin` | obrigatório no compose (seção 1a) |
+
+Ligue com `DEMO_ENABLED=true` no `.env` do SaaS (`/opt/projetos/bemaqui-saas/.env`) só depois das seções 1a a 4. Os sufixos já são o padrão. No Konebras dedicado, a demonstração fica desligada (o padrão, e o compose da Konebras não tem essas chaves).
+
+**Antes do primeiro deploy desta versão:** o compose do SaaS passa a exigir o arquivo `secrets/demo-admin-connection`. Sem ele, o `docker compose up` falha. Enquanto a demonstração estiver desligada, ele pode ficar vazio:
+
+```bash
+cd /opt/projetos/bemaqui-saas && install -m 0400 -o 1654 -g 1654 /dev/null secrets/demo-admin-connection
 ```
 
-No Konebras dedicado, a demonstração fica desligada (o padrão).
+## 1a. Role `bemaqui_demo_admin`
+
+O motor copia, troca e apaga bancos de demonstração com um role só dele, nunca com o `bemaqui_provisioner` (revisão de segurança do #484, B1). O `bemaqui_provisioner` é membro dos roles de todos os tenants, inclusive da Konebras.
+
+O `bemaqui_demo_admin`:
+- tem `CREATEDB`;
+- não tem `CREATEROLE` nem `SUPERUSER`;
+- é membro só dos roles `tenant_demo_*`, `tenant_lab_*` e `tenant_modelo_*`. O provisionamento de cada demonstração concede o role, e falha se a connection string não estiver configurada.
+
+Crie uma vez, com o superuser, sem a senha passar pela linha de comando:
+
+```bash
+cd /opt/projetos/bemaqui-saas
+(umask 077; openssl rand -base64 33 | tr -d "\n/+=" > /root/demo-admin-password)
+# printf é embutido do shell: a senha vai pelo stdin do psql, não aparece na lista de processos.
+{ printf "\\set pw %s\n" "$(cat /root/demo-admin-password)"
+  echo "CREATE ROLE bemaqui_demo_admin LOGIN CREATEDB NOCREATEROLE NOSUPERUSER INHERIT PASSWORD :'pw';"
+} | docker exec -i bqe-saas-postgres psql -v ON_ERROR_STOP=1 -U postgres -d postgres
+(umask 077; printf "Host=bqe-saas-postgres;Database=postgres;Username=bemaqui_demo_admin;Password=%s" "$(cat /root/demo-admin-password)" > secrets/demo-admin-connection)
+chown 1654:1654 secrets/demo-admin-connection && chmod 0400 secrets/demo-admin-connection && shred -u /root/demo-admin-password
+```
+
+Depois, suba a API de novo (`docker compose up -d bqe-saas-api`) para ela ler o secret.
+
+Confira que ele não alcança empresa real: `SELECT r.rolname FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid WHERE m.member = 'bemaqui_demo_admin'::regrole;` só pode listar `tenant_demo_*`, `tenant_lab_*` e `tenant_modelo_*`.
 
 ## 2. DNS
 
@@ -40,7 +73,7 @@ O PO informou em 15/12/2026 que o DNS já resolve esses endereços para `2.25.82
 
 São dois curingas Let's Encrypt, emitidos e renovados como o da empresa de teste (`*.sandbox`, ver [ambiente de teste](ambiente-de-teste.md)):
 - desafio DNS-01 pelo plugin `dns-cloudflare`;
-- token em `/opt/infra/secrets/cloudflare.ini`, o mesmo do sandbox, só edição de DNS da zona e nunca no repositório;
+- token em `/opt/infra/secrets/cloudflare.ini`, o mesmo do sandbox, só edição de DNS da zona e nunca no repositório (veja abaixo a recomendação de token separado);
 - cada curinga numa configuração própria dentro do volume `stack_certbot-etc`.
 
 ```bash
@@ -54,6 +87,20 @@ done
 O resultado, visto do `stack-nginx`:
 - `/etc/letsencrypt/demo/live/demo.bemaquiapp.com.br/fullchain.pem` e `privkey.pem`;
 - `/etc/letsencrypt/lab/live/lab.bemaquiapp.com.br/fullchain.pem` e `privkey.pem`.
+
+**Recomendação: token separado ou acme-dns** (revisão do #484, B9; quem decide é a sessão principal com o PO). O token de hoje edita a zona inteira `bemaquiapp.com.br`. Se ele vazar da VPS, dá para apontar qualquer nome da zona para outro servidor. Há duas saídas, em ordem de esforço:
+
+1. **Token só para o desafio.** Na Cloudflare, crie um token com a permissão `Zone → DNS → Edit` só na zona `bemaquiapp.com.br`, com filtro de IP de cliente `2.25.82.127` e validade de 1 ano, e guarde em `/opt/infra/secrets/cloudflare-demo.ini` (0600, root). O comando acima passa a montar esse arquivo. O ganho é limitado: a Cloudflare não restringe o token a registros `_acme-challenge`.
+2. **acme-dns** (o mais seguro). O DNS-01 de `*.demo` e `*.lab` passa a ser respondido por um servidor acme-dns, e a Cloudflare só guarda dois CNAME fixos. Nenhum token da zona fica na VPS. O plugin `certbot-dns-acmedns` usa um arquivo de credenciais que só altera o próprio TXT:
+   ```
+   _acme-challenge.demo.bemaquiapp.com.br  CNAME  <uuid-demo>.<servidor acme-dns>
+   _acme-challenge.lab.bemaquiapp.com.br   CNAME  <uuid-lab>.<servidor acme-dns>
+   ```
+   1. Registre os dois nomes com `curl -s -X POST https://<servidor acme-dns>/register`.
+   2. Guarde as respostas em `/opt/infra/secrets/acmedns.json` (0600, root).
+   3. Troque o plugin no comando por `--authenticator dns-acmedns --dns-acmedns-credentials /acmedns.ini`.
+
+   O servidor acme-dns pode ser o público (`auth.acme-dns.io`) ou um container próprio na VPS, com a porta 53/udp liberada.
 
 **Renovação:** no `/opt/infra/renovar-cert.sh`, junto da linha do sandbox, acrescente uma linha para cada certificado, com `certbot/dns-cloudflare renew --config-dir /etc/letsencrypt/demo` e com `--config-dir /etc/letsencrypt/lab`. O cron que já existe chama o script e recarrega o nginx.
 
@@ -70,11 +117,20 @@ O host só roteia. Quem decide que é demonstração, e aplica as travas (sem e-
 
 ## 5. Senha comum
 
-A senha é a mesma para todos os usuários de todas as demonstrações (decisão do PO de 15/12/2026). Ela **nunca entra no repositório**:
-- gerar uma vez, com no mínimo 12 caracteres: `openssl rand -base64 18 > /opt/projetos/bemaqui-saas/secrets/demo-password && chmod 0600 …`;
-- entregar ao PO fora do git;
-- o script lê a senha desse arquivo e a passa ao container só pela variável `BQ_DEMO_PASSWORD`;
-- a fila do Hangfire recebe só o hash.
+A senha é a mesma para todos os usuários de todas as demonstrações (decisão do PO de 15/12/2026). Ela **nunca entra no repositório**. Gere uma vez, com no mínimo 12 caracteres:
+
+```bash
+cd /opt/projetos/bemaqui-saas
+install -d -m 0700 secrets
+(umask 077; openssl rand -base64 18 > secrets/demo-password)
+chown 1654:1654 secrets/demo-password && chmod 0600 secrets/demo-password
+```
+
+- Entregue a senha ao PO fora do git.
+- O `demo-provisionar.sh` confere a permissão (600 ou 400) e o dono (1654, o usuário do container) antes de usar, e recusa se estiverem diferentes.
+- O arquivo entra só no container do CLI, montado só leitura em `/run/demo/password`, e é lido por `--password-file`. A senha não passa por variável de ambiente, que apareceria no `docker inspect`, nem pela linha de comando.
+- A fila do Hangfire recebe só o hash.
+- Não é secret do compose: a API não precisa dela.
 
 Os usuários nascem ativos, já com a senha, sem convite e sem link. A lista por ramo está em [docs/demo/README.md](../demo/README.md#usuários).
 
@@ -88,6 +144,25 @@ sh demo-provisionar.sh --so-restaurar loja
 ```
 
 O script não cria o ramo que ainda não tem roteiro: o `demo model build` responde "Ramo sem roteiro".
+
+## 6a. Quando a recarga do laboratório falha
+
+Recarga que falha nunca reativa: o laboratório fica em preparo (503), e o laboratório de antes está no banco `tenant_lab_<ramo>_antes`. Enquanto ele estiver em preparo, uma nova recarga é recusada (`demo_lab_review`), porque apagaria essa cópia. A etapa que falhou está no alerta da Saúde da Plataforma e em `catalog.demo_runs`.
+
+Exemplo: a recarga do `lab-loja` falha na etapa "dia de hoje". O banco `tenant_lab_loja` já é a cópia nova, e o laboratório que o vendedor montou está em `tenant_lab_loja_antes`.
+
+- **Para voltar ao laboratório de antes**, com o `bemaqui_demo_admin`:
+  ```sql
+  ALTER DATABASE tenant_lab_loja RENAME TO tenant_lab_loja_velho;
+  ALTER DATABASE tenant_lab_loja_antes RENAME TO tenant_lab_loja;
+  ```
+  Antes, encerre as conexões com `pg_terminate_backend`. Depois, reative o tenant no catálogo:
+  ```sql
+  UPDATE catalog.tenants SET status = 'Active' WHERE key = 'lab-loja' AND kind = 'Demo';
+  ```
+- **Para ficar com a cópia nova:** corrija a causa e reative do mesmo jeito. A recarga seguinte volta a funcionar.
+
+Recarga que caiu no meio (processo morto) deixa a execução `Running`, e ela só deixa de segurar o laboratório 6 horas depois.
 
 ## 7. Antes de qualquer rollback de imagem
 
