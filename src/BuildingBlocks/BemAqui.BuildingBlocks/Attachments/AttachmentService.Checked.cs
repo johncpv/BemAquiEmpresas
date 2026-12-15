@@ -179,20 +179,20 @@ public sealed partial class AttachmentService
 
     /// <summary>
     /// Hash e situação de anexos do dono dado, numa consulta só (MKT-06c: a ficha do anúncio guarda a foto pelo hash do arquivo): infectado, apagado (LGPD) ou
-    /// de outro dono não aparece; <c>Clean</c> falso = ainda na varredura.
+    /// de outro dono não aparece; <c>Clean</c> falso = ainda na varredura; <c>Size</c> = bytes gravados no envio.
     /// </summary>
-    public async Task<IReadOnlyDictionary<Guid, (string Sha256, bool Clean)>> HashesAsync(string ownerType, IReadOnlyCollection<Guid> attachmentIds, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyDictionary<Guid, (string Sha256, bool Clean, long Size)>> HashesAsync(string ownerType, IReadOnlyCollection<Guid> attachmentIds, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(attachmentIds);
         if (attachmentIds.Count == 0)
         {
-            return new Dictionary<Guid, (string, bool)>();
+            return new Dictionary<Guid, (string, bool, long)>();
         }
 
         var ids = attachmentIds.Distinct().ToList();
         var rows = await db.Attachments.AsNoTracking()
             .Where(a => a.OwnerType == ownerType && ids.Contains(a.Id) && a.ScanStatus != ScanStatus.Infected && a.ContentRemovedAt == null)
-            .Select(a => new { a.Id, a.Sha256, Clean = a.ScanStatus == ScanStatus.Clean }).ToListAsync(cancellationToken);
-        return rows.ToDictionary(a => a.Id, a => (a.Sha256, a.Clean));
+            .Select(a => new { a.Id, a.Sha256, Clean = a.ScanStatus == ScanStatus.Clean, a.Size }).ToListAsync(cancellationToken);
+        return rows.ToDictionary(a => a.Id, a => (a.Sha256, a.Clean, a.Size));
     }
 }

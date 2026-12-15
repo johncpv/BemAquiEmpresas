@@ -874,7 +874,8 @@ public interface IMarketplaceConnector
     /// <summary>
     /// Envia uma foto <b>pelos bytes</b> (MKT-06c CA 4, capability <see cref="ConnectorCapabilities.PictureUpload"/>, R-02) e devolve o id da foto no canal. Não
     /// existe envio de foto por endereço: o núcleo nunca publica URL de arquivo da empresa nem baixa imagem de endereço vindo de pessoa ou do canal. O conteúdo
-    /// chega só em memória e nunca vai a log. Recusa de formato, tamanho ou conteúdo: <see cref="ConnectorError.RejectedError"/>.
+    /// chega só em memória e nunca vai a log. <see cref="ConnectorError.RejectedError"/> <b>só</b> para recusa do conteúdo da foto (formato, tamanho, imagem): o
+    /// núcleo guarda a recusa por 7 dias. Falha de rede, de autorização ou do próprio canal vai pelos outros erros (nova tentativa da fila).
     /// </summary>
     Task<ConnectorResult<ChannelPictureData>> UploadPictureAsync(ChannelCall call, ReadOnlyMemory<byte> content, string contentType, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<ChannelPictureData>.Fail(ConnectorError.Rejected(PublishSupport.NotSupportedCode, PublishSupport.NotSupportedMessage)));
@@ -885,6 +886,64 @@ public interface IMarketplaceConnector
     /// </summary>
     Task<ConnectorResult<ChannelDescriptionWrite>> SetDescriptionAsync(ChannelCall call, string listingId, string text, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<ChannelDescriptionWrite>.Fail(ConnectorError.Rejected(PublishSupport.NotSupportedCode, PublishSupport.NotSupportedMessage)));
+
+    // -- publicar e acompanhar a moderação (MKT-06d)
+
+    /// <summary>
+    /// Cria o anúncio no canal (MKT-06d CA 4d, capability <see cref="ConnectorCapabilities.ListingPublish"/>) e devolve o anúncio criado, no mesmo tipo neutro da
+    /// importação (id, vendedor, situação, link), conferido pelo núcleo. <paramref name="attemptKey"/> é a chave da tentativa: vai ao canal quando ele aceita uma
+    /// referência do vendedor (a procura reconhece o anúncio por ela). <b>Erros neutros dizem se a chamada saiu</b> (R-05): <c>RateLimited</c>,
+    /// <c>Unauthorized</c> e <c>AppUnauthorized</c> só quando o canal recusou <b>antes</b> de criar; <c>Transient</c> para tudo o que pode ter criado (tempo
+    /// esgotado, conexão caída, erro do canal depois do envio): o núcleo procura antes de qualquer nova tentativa. <c>Rejected</c> é a recusa do canal (com a
+    /// mensagem segura), sem nova tentativa.
+    /// </summary>
+    Task<ConnectorResult<ListingData>> CreateListingAsync(ChannelCall call, ListingDraftData draft, Guid attemptKey, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<ListingData>.Fail(ConnectorError.Rejected(PublishSupport.NotSupportedCode, PublishSupport.NotSupportedMessage)));
+
+    /// <summary>
+    /// Procura os anúncios da conta com o SKU dado (MKT-06d CA 7), criados desde <paramref name="since"/>, para o "Conferindo no canal": cada achado traz o
+    /// anúncio, quando foi criado, o tipo de anúncio e a chave da tentativa, quando o canal guarda. Só lê.
+    /// </summary>
+    Task<ConnectorResult<IReadOnlyList<ChannelListingMatch>>> FindListingsBySkuAsync(ChannelCall call, string sku, DateTimeOffset since, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<IReadOnlyList<ChannelListingMatch>>.Fail(ConnectorError.Rejected(PublishSupport.NotSupportedCode, PublishSupport.NotSupportedMessage)));
+
+    /// <summary>Quantas chamadas uma procura por SKU faz, no máximo (a fila desconta antes). Padrão: uma.</summary>
+    int FindListingsCalls => 1;
+
+    /// <summary>
+    /// A revisão do canal de um anúncio da conta (MKT-06d CA 10, R-20): a situação neutra (<see cref="ChannelModerationState"/>), o motivo, como corrigir e a parte da
+    /// ficha apontada, quando o canal diz. Texto do canal: entrada não confiável (o núcleo limpa). <c>NotFound</c>: o anúncio não existe mais. Só lê.
+    /// </summary>
+    Task<ConnectorResult<ChannelModerationData>> GetModerationAsync(ChannelCall call, string listingId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<ChannelModerationData>.Fail(ConnectorError.Rejected(PublishSupport.NotSupportedCode, PublishSupport.NotSupportedMessage)));
+
+    /// <summary>
+    /// A tarifa que o canal cobraria por unidade vendida, por tipo de anúncio, para a categoria e o preço dados (MKT-06d CA 2, opcional): estimativa, nunca
+    /// lançamento. Canal que não informa devolve a recusa padrão: a prévia mostra "Tarifa: o canal não informa antes da venda". Só lê.
+    /// </summary>
+    Task<ConnectorResult<IReadOnlyList<ChannelFeeEstimate>>> EstimateFeesAsync(
+        ChannelCall call, string? categoryId, IReadOnlyList<string> listingTypes, decimal price, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<IReadOnlyList<ChannelFeeEstimate>>.Fail(ConnectorError.Rejected(FeeEstimateSupport.NotSupportedCode, FeeEstimateSupport.NotSupportedMessage)));
+
+    /// <summary>Quantas chamadas uma estimativa de tarifas faz, no máximo (todas as opções de uma vez). Padrão: uma.</summary>
+    int EstimateFeesCalls => 1;
+}
+
+/// <summary>Um anúncio achado na procura por SKU (MKT-06d CA 7): o anúncio, quando foi criado, o tipo de anúncio e a chave da tentativa (quando o canal guarda).</summary>
+public sealed record ChannelListingMatch(ListingData Listing, DateTimeOffset? CreatedAt, string? ListingType, string? AttemptKey);
+
+/// <summary>A revisão do canal em tipo neutro (MKT-06d CA 10): situação, motivo, como corrigir e a parte da ficha apontada.</summary>
+public sealed record ChannelModerationData(ChannelModerationState State, string? Reason, string? Remedy, ListingModerationSection? Section);
+
+/// <summary>A tarifa estimada para um tipo de anúncio (MKT-06d CA 2): o tipo, a tarifa por unidade e a moeda (só real é aceito).</summary>
+public sealed record ChannelFeeEstimate(string ListingType, decimal Fee, string Currency);
+
+/// <summary>A recusa padrão da estimativa de tarifas, para canal que não informa antes da venda.</summary>
+public static class FeeEstimateSupport
+{
+    public const string NotSupportedCode = "fees_estimate_not_supported";
+
+    public const string NotSupportedMessage = "O canal não informa a tarifa antes da venda.";
 }
 
 /// <summary>A foto enviada ao canal (MKT-06c CA 4): só o id que o canal devolveu (entrada não confiável, conferido pela forma).</summary>

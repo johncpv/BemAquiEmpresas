@@ -23233,6 +23233,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("condition");
 
+                    b.Property<DateTimeOffset?>("CreateSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("create_sent_at");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -23263,6 +23267,14 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("description_sent_at");
 
+                    b.Property<DateTimeOffset?>("DescriptionTriedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("description_tried_at");
+
+                    b.Property<DateTimeOffset?>("FollowUpAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("follow_up_at");
+
                     b.Property<string>("GroupName")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
@@ -23289,6 +23301,21 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("manufacturing_days");
 
+                    b.Property<string>("ModerationReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("moderation_reason");
+
+                    b.Property<string>("ModerationRemedy")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("moderation_remedy");
+
+                    b.Property<string>("ModerationSection")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("moderation_section");
+
                     b.Property<bool>("PicturesChosen")
                         .HasColumnType("boolean")
                         .HasColumnName("pictures_chosen");
@@ -23297,13 +23324,57 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("pictures_review");
 
+                    b.Property<decimal?>("PreviewPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("preview_price");
+
+                    b.Property<int?>("PreviewQuantity")
+                        .HasColumnType("integer")
+                        .HasColumnName("preview_quantity");
+
+                    b.Property<string>("PreviewVersion")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("preview_version");
+
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uuid")
                         .HasColumnName("product_id");
 
+                    b.Property<DateTimeOffset?>("PublishAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("publish_attempt_at");
+
+                    b.Property<Guid?>("PublishAttemptKey")
+                        .HasColumnType("uuid")
+                        .HasColumnName("publish_attempt_key");
+
+                    b.Property<string>("PublishNote")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("publish_note");
+
+                    b.Property<bool>("PublishSearchFirst")
+                        .HasColumnType("boolean")
+                        .HasColumnName("publish_search_first");
+
                     b.Property<bool>("PublishStarted")
                         .HasColumnType("boolean")
                         .HasColumnName("publish_started");
+
+                    b.Property<DateTimeOffset?>("PublishStartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("publish_started_at");
+
+                    b.Property<Guid?>("PublishedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("published_by");
+
+                    b.Property<string>("PublishedContentHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("published_content_hash");
 
                     b.Property<string>("Sku")
                         .IsRequired()
@@ -23344,6 +23415,10 @@ namespace BemAqui.Host.Persistence.Migrations
 
                     b.HasIndex("ProductId")
                         .HasDatabaseName("ix_listing_drafts_product");
+
+                    b.HasIndex("Status", "UpdatedAt")
+                        .HasDatabaseName("ix_listing_drafts_follow_up")
+                        .HasFilter("NOT is_deleted AND status IN ('UnderReview', 'Checking', 'Publishing')");
 
                     b.HasIndex("AccountId", "IsDeleted", "UpdatedAt")
                         .HasDatabaseName("ix_listing_drafts_account");

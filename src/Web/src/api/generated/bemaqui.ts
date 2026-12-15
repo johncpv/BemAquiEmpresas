@@ -898,6 +898,7 @@ import type {
   ListWebhookEventsParams,
   ListWorkCenterDowntimesParams,
   ListWorkCentersParams,
+  ListingDraftCopyDto,
   ListingDraftDto,
   ListingDraftIssueDto,
   ListingDraftMediaDto,
@@ -905,6 +906,7 @@ import type {
   ListingDraftSummaryDto,
   ListingDto,
   ListingLinkDto,
+  ListingPublishPreviewDto,
   ListingsPageDto,
   LocationDetail,
   LocationInput,
@@ -1392,6 +1394,7 @@ import type {
   PromoteCaseInput,
   ProvisionAccepted,
   ProvisionTenantRequest,
+  PublishListingDraftRequest,
   PublishPriceRequest,
   PublishStockRequest,
   PublishedPriceLineDto,
@@ -1532,6 +1535,7 @@ import type {
   ResubmitInput,
   ResumeSubscriptionInput,
   RetentionRuleRow,
+  RetryListingDraftRequest,
   ReturnApproveInput,
   ReturnInput,
   ReturnRequestInput,
@@ -156315,6 +156319,504 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getResendChannelListingDraftDescriptionMutationOptions(options), queryClient);
+    }
+
+export const getRetryChannelListingDraftPicturesUrl = (id: string,
+    draftId: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/drafts/${draftId}/pictures/retry`
+}
+
+export const retryChannelListingDraftPictures = async (id: string,
+    draftId: string,
+    moveListingDraftRequest: MoveListingDraftRequest, options?: Parameters<typeof apiFetch>[1]): Promise<ListingDraftMediaDto> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ListingDraftMediaDto>(getRetryChannelListingDraftPicturesUrl(id,draftId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(moveListingDraftRequest)
+  }
+);}
+
+
+
+
+
+export const getRetryChannelListingDraftPicturesMutationKey = () => ['retryChannelListingDraftPictures'] as const;
+
+export const getRetryChannelListingDraftPicturesMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof retryChannelListingDraftPictures>>, TError,RetryChannelListingDraftPicturesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof retryChannelListingDraftPictures>>, TError,RetryChannelListingDraftPicturesMutationVariables, TContext> => {
+
+const mutationKey = getRetryChannelListingDraftPicturesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof retryChannelListingDraftPictures>>, RetryChannelListingDraftPicturesMutationVariables> = (props) => {
+          const {id,draftId,data} = props ?? {};
+
+          return  retryChannelListingDraftPictures(id,draftId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RetryChannelListingDraftPicturesMutationResult = NonNullable<Awaited<ReturnType<typeof retryChannelListingDraftPictures>>>
+    export type RetryChannelListingDraftPicturesMutationBody = MoveListingDraftRequest
+    export type RetryChannelListingDraftPicturesMutationError = unknown
+    export type RetryChannelListingDraftPicturesMutationVariables = {id: string;draftId: string;data: MoveListingDraftRequest}
+
+    export const useRetryChannelListingDraftPictures = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof retryChannelListingDraftPictures>>, TError,RetryChannelListingDraftPicturesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof retryChannelListingDraftPictures>>,
+        TError,
+        RetryChannelListingDraftPicturesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRetryChannelListingDraftPicturesMutationOptions(options), queryClient);
+    }
+
+export const getGetChannelListingDraftPreviewUrl = (id: string,
+    draftId: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/drafts/${draftId}/preview`
+}
+
+export const getChannelListingDraftPreview = async (id: string,
+    draftId: string, options?: Parameters<typeof apiFetch>[1]): Promise<ListingPublishPreviewDto> => {
+
+  return apiFetch<ListingPublishPreviewDto>(getGetChannelListingDraftPreviewUrl(id,draftId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetChannelListingDraftPreviewQueryKey = (id: string,
+    draftId: string,) => {
+    return [
+    `/api/v1/marketplaces/accounts/${id}/drafts/${draftId}/preview`
+    ] as const;
+    }
+
+
+export const getGetChannelListingDraftPreviewQueryOptions = <TData = Awaited<ReturnType<typeof getChannelListingDraftPreview>>, TError = unknown>(id: string,
+    draftId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelListingDraftPreview>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetChannelListingDraftPreviewQueryKey(id,draftId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getChannelListingDraftPreview>>> = ({ signal }) => getChannelListingDraftPreview(id,draftId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined && draftId !== null && draftId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getChannelListingDraftPreview>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetChannelListingDraftPreviewQueryResult = NonNullable<Awaited<ReturnType<typeof getChannelListingDraftPreview>>>
+export type GetChannelListingDraftPreviewQueryError = unknown
+
+
+export function useGetChannelListingDraftPreview<TData = Awaited<ReturnType<typeof getChannelListingDraftPreview>>, TError = unknown>(
+ id: string,
+    draftId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelListingDraftPreview>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelListingDraftPreview>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelListingDraftPreview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelListingDraftPreview<TData = Awaited<ReturnType<typeof getChannelListingDraftPreview>>, TError = unknown>(
+ id: string,
+    draftId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelListingDraftPreview>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelListingDraftPreview>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelListingDraftPreview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelListingDraftPreview<TData = Awaited<ReturnType<typeof getChannelListingDraftPreview>>, TError = unknown>(
+ id: string,
+    draftId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelListingDraftPreview>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetChannelListingDraftPreview<TData = Awaited<ReturnType<typeof getChannelListingDraftPreview>>, TError = unknown>(
+ id: string,
+    draftId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelListingDraftPreview>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetChannelListingDraftPreviewQueryOptions(id,draftId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRefreshChannelListingDraftPreviewUrl = (id: string,
+    draftId: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/drafts/${draftId}/preview/refresh`
+}
+
+export const refreshChannelListingDraftPreview = async (id: string,
+    draftId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getRefreshChannelListingDraftPreviewUrl(id,draftId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRefreshChannelListingDraftPreviewMutationKey = () => ['refreshChannelListingDraftPreview'] as const;
+
+export const getRefreshChannelListingDraftPreviewMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof refreshChannelListingDraftPreview>>, TError,RefreshChannelListingDraftPreviewMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof refreshChannelListingDraftPreview>>, TError,RefreshChannelListingDraftPreviewMutationVariables, TContext> => {
+
+const mutationKey = getRefreshChannelListingDraftPreviewMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof refreshChannelListingDraftPreview>>, RefreshChannelListingDraftPreviewMutationVariables> = (props) => {
+          const {id,draftId} = props ?? {};
+
+          return  refreshChannelListingDraftPreview(id,draftId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RefreshChannelListingDraftPreviewMutationResult = NonNullable<Awaited<ReturnType<typeof refreshChannelListingDraftPreview>>>
+
+    export type RefreshChannelListingDraftPreviewMutationError = unknown
+    export type RefreshChannelListingDraftPreviewMutationVariables = {id: string;draftId: string}
+
+    export const useRefreshChannelListingDraftPreview = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof refreshChannelListingDraftPreview>>, TError,RefreshChannelListingDraftPreviewMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof refreshChannelListingDraftPreview>>,
+        TError,
+        RefreshChannelListingDraftPreviewMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRefreshChannelListingDraftPreviewMutationOptions(options), queryClient);
+    }
+
+export const getPublishChannelListingDraftUrl = (id: string,
+    draftId: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/drafts/${draftId}/publish`
+}
+
+export const publishChannelListingDraft = async (id: string,
+    draftId: string,
+    publishListingDraftRequest: PublishListingDraftRequest, options?: Parameters<typeof apiFetch>[1]): Promise<ListingPublishPreviewDto> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ListingPublishPreviewDto>(getPublishChannelListingDraftUrl(id,draftId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(publishListingDraftRequest)
+  }
+);}
+
+
+
+
+
+export const getPublishChannelListingDraftMutationKey = () => ['publishChannelListingDraft'] as const;
+
+export const getPublishChannelListingDraftMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishChannelListingDraft>>, TError,PublishChannelListingDraftMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof publishChannelListingDraft>>, TError,PublishChannelListingDraftMutationVariables, TContext> => {
+
+const mutationKey = getPublishChannelListingDraftMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof publishChannelListingDraft>>, PublishChannelListingDraftMutationVariables> = (props) => {
+          const {id,draftId,data} = props ?? {};
+
+          return  publishChannelListingDraft(id,draftId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PublishChannelListingDraftMutationResult = NonNullable<Awaited<ReturnType<typeof publishChannelListingDraft>>>
+    export type PublishChannelListingDraftMutationBody = PublishListingDraftRequest
+    export type PublishChannelListingDraftMutationError = unknown
+    export type PublishChannelListingDraftMutationVariables = {id: string;draftId: string;data: PublishListingDraftRequest}
+
+    export const usePublishChannelListingDraft = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishChannelListingDraft>>, TError,PublishChannelListingDraftMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof publishChannelListingDraft>>,
+        TError,
+        PublishChannelListingDraftMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPublishChannelListingDraftMutationOptions(options), queryClient);
+    }
+
+export const getRetryChannelListingDraftUrl = (id: string,
+    draftId: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/drafts/${draftId}/retry`
+}
+
+export const retryChannelListingDraft = async (id: string,
+    draftId: string,
+    retryListingDraftRequest: RetryListingDraftRequest, options?: Parameters<typeof apiFetch>[1]): Promise<ListingPublishPreviewDto> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ListingPublishPreviewDto>(getRetryChannelListingDraftUrl(id,draftId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(retryListingDraftRequest)
+  }
+);}
+
+
+
+
+
+export const getRetryChannelListingDraftMutationKey = () => ['retryChannelListingDraft'] as const;
+
+export const getRetryChannelListingDraftMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof retryChannelListingDraft>>, TError,RetryChannelListingDraftMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof retryChannelListingDraft>>, TError,RetryChannelListingDraftMutationVariables, TContext> => {
+
+const mutationKey = getRetryChannelListingDraftMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof retryChannelListingDraft>>, RetryChannelListingDraftMutationVariables> = (props) => {
+          const {id,draftId,data} = props ?? {};
+
+          return  retryChannelListingDraft(id,draftId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RetryChannelListingDraftMutationResult = NonNullable<Awaited<ReturnType<typeof retryChannelListingDraft>>>
+    export type RetryChannelListingDraftMutationBody = RetryListingDraftRequest
+    export type RetryChannelListingDraftMutationError = unknown
+    export type RetryChannelListingDraftMutationVariables = {id: string;draftId: string;data: RetryListingDraftRequest}
+
+    export const useRetryChannelListingDraft = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof retryChannelListingDraft>>, TError,RetryChannelListingDraftMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof retryChannelListingDraft>>,
+        TError,
+        RetryChannelListingDraftMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRetryChannelListingDraftMutationOptions(options), queryClient);
+    }
+
+export const getCopyChannelListingDraftUrl = (id: string,
+    draftId: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/drafts/${draftId}/copy`
+}
+
+export const copyChannelListingDraft = async (id: string,
+    draftId: string, options?: Parameters<typeof apiFetch>[1]): Promise<ListingDraftCopyDto> => {
+
+  return apiFetch<ListingDraftCopyDto>(getCopyChannelListingDraftUrl(id,draftId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCopyChannelListingDraftMutationKey = () => ['copyChannelListingDraft'] as const;
+
+export const getCopyChannelListingDraftMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof copyChannelListingDraft>>, TError,CopyChannelListingDraftMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof copyChannelListingDraft>>, TError,CopyChannelListingDraftMutationVariables, TContext> => {
+
+const mutationKey = getCopyChannelListingDraftMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof copyChannelListingDraft>>, CopyChannelListingDraftMutationVariables> = (props) => {
+          const {id,draftId} = props ?? {};
+
+          return  copyChannelListingDraft(id,draftId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CopyChannelListingDraftMutationResult = NonNullable<Awaited<ReturnType<typeof copyChannelListingDraft>>>
+
+    export type CopyChannelListingDraftMutationError = unknown
+    export type CopyChannelListingDraftMutationVariables = {id: string;draftId: string}
+
+    export const useCopyChannelListingDraft = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof copyChannelListingDraft>>, TError,CopyChannelListingDraftMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof copyChannelListingDraft>>,
+        TError,
+        CopyChannelListingDraftMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCopyChannelListingDraftMutationOptions(options), queryClient);
     }
 
 export const getListChannelCategoriesUrl = (id: string,

@@ -16,7 +16,7 @@ A ficha **não tem preço nem quantidade**. O preço é o da tabela de preço da
 2. Veja no topo a lista **O que falta para publicar**. Cada item diz o campo e traz a ação que leva ao lugar de corrigir, por exemplo "Falta o título — Preencher o título" ou "O produto não tem preço mínimo — Definir o mínimo".
 3. Percorra as seções: **Produto**, **Categoria e ficha técnica**, **Fotos e descrição**, **Tipo de anúncio e condições** e **Prévia**. Cada seção mostra quantas pendências tem ("2 pendências").
 4. Ajuste o título (ou o nome do grupo), a condição, a garantia e o prazo e use **Salvar ficha**. As fotos e a descrição têm botões próprios na seção **Fotos e descrição**. As pendências são conferidas de novo.
-5. Sem pendência, a ficha fica **Pronta para publicar**. Publicar entra numa próxima etapa.
+5. Sem pendência, a ficha fica **Pronta para publicar**. Confira a seção **Prévia** e use **Publicar no {canal}** (veja "Publicar", abaixo).
 
 No celular, as seções viram passos: use **Próximo** e **Anterior**.
 
@@ -34,7 +34,13 @@ Ficha do anúncio "Mesa de jantar 6 lugares"
 ## Situações da ficha
 - **Rascunho**: ainda falta algo para publicar.
 - **Pronta para publicar**: nada falta. Se o produto, o preço ou o estoque mudar, a ficha pode voltar a Rascunho sozinha.
-- **Publicando**, **Conferindo no canal**, **Em revisão no canal**, **Publicado**, **Reprovado pelo canal**, **Não publicado: erro** e **Encerrado** aparecem quando a publicação estiver ligada.
+- **Publicando**: o pedido de criar o anúncio está na fila do canal. Com a conta fora de Conectada, aparece **Aguardando a conta** e a publicação segue quando ela voltar.
+- **Conferindo no canal**: o canal não respondeu se criou o anúncio. O sistema procura o anúncio no canal antes de tentar de novo, para não criar em dobro.
+- **Em revisão no canal**: o canal recebeu o anúncio e está revisando.
+- **Publicado**: o anúncio está no canal, vinculado ao produto.
+- **Reprovado pelo canal**: o canal recusou ou pediu correção. O motivo e como corrigir aparecem na Prévia.
+- **Não publicado: erro**: o anúncio não foi achado depois de quatro conferências, as fotos não chegaram ao canal a tempo, o canal recusou a validação ou não respondeu depois de várias tentativas, ou um possível anúncio em dobro ficou 3 dias sem conferência. O motivo aparece na ficha. Use **Tentar de novo**: ele procura o anúncio antes de criar.
+- **Encerrado**: o canal cancelou o anúncio. Use **Criar outra ficha a partir desta**.
 
 ## O que o sistema confere
 - O título (ou o nome do grupo) preenchido.
@@ -66,13 +72,13 @@ Fotos do anúncio — 3 de 10
 └──    Etiqueta da caixa      Pequena: 300 × 300 px (fora do anúncio)
 ```
 
-**Como a foto vai para o canal.** Quando a ficha fica pronta, o sistema envia ao canal o próprio arquivo da foto, nunca um endereço público. Só vai foto que passou pelo antivírus e já está sem os dados de localização. Cada foto vai **uma vez por conta**: se outra ficha da mesma conta usar a mesma foto, o sistema reaproveita o envio. Foto **Recusada pelo canal** não é enviada de novo sozinha: troque a foto no produto ou tire-a do anúncio.
+**Como a foto vai para o canal.** Quando a ficha fica pronta, o sistema envia ao canal o próprio arquivo da foto, nunca um endereço público. Só vai foto que passou pelo antivírus e já está sem os dados de localização. Cada foto vai **uma vez por conta**: se outra ficha da mesma conta usar a mesma foto, o sistema reaproveita o envio. Foto **Recusada pelo canal** não é enviada de novo sozinha por 7 dias: troque a foto no produto, tire-a do anúncio ou use **Tentar de novo as fotos recusadas**.
 
 **Descrição.** Nasce igual à descrição de venda do produto e acompanha o produto enquanto você não mexer. Editou aqui, ela vira **Própria deste anúncio** e não muda mais com o produto; **Voltar à do produto** desfaz. A descrição vai em texto simples, sem formatação, e o contador mostra o limite do canal.
 
 **Atenção** aparece, sem bloquear, quando o título ou a descrição têm e-mail, telefone, link ou termo que o canal costuma moderar (por exemplo "estoque" no título). O link nunca vai no texto enviado.
 
-Depois de publicado, se o canal recusar a descrição, aparece "Descrição não enviada: {motivo}" e, para quem pode publicar, **Reenviar descrição**.
+Depois de publicado, se o canal recusar a descrição, aparece "Descrição não enviada: {motivo}" e, para quem pode publicar, **Reenviar descrição** (10 minutos depois da última resposta do canal).
 
 ## Categoria e ficha técnica
 O canal organiza os anúncios em **categorias** (por exemplo Casa > Ferramentas > Furadeiras) e cada categoria tem a sua **ficha técnica**: marca, modelo, voltagem, peso da embalagem e outros campos. O campo marcado **Obrigatório para o canal** precisa estar preenchido para publicar.
@@ -108,6 +114,41 @@ O **tipo de anúncio** define a exposição no canal (por exemplo Clássico ou P
 
 ## Nome do grupo
 Em algumas contas o canal monta o título sozinho, a partir do nome do grupo e da ficha técnica. Nesse caso o campo **Título** vira **Nome do grupo**. O sistema lê esse formato da conta e confere de novo quando a leitura tem mais de 24 horas.
+
+## Publicar
+A seção **Prévia** mostra o anúncio como vai para o canal: o título, a categoria, o tipo de anúncio, as fotos, o preço da tabela (e o mínimo) e a quantidade. Nada aqui grava ou chama o canal: a tarifa é pedida ao canal pela fila e aparece em alguns segundos.
+
+1. Veja **Antes de publicar**: o que impede (por exemplo a conta fora de Conectada ou o preço abaixo do mínimo).
+2. Compare os **tipos de anúncio lado a lado**: para cada um, a tarifa estimada do canal, o imposto estimado da conta e **Quanto sobra**. Quem não pode ver custo vê "Sem acesso ao custo". Canal que não informa a tarifa mostra "Tarifa: o canal não informa antes da venda".
+3. Use **Publicar no {canal}**. O sistema confere tudo de novo na hora: se o preço ou a quantidade mudaram desde a prévia, aparece "A prévia mudou: confira de novo". Se o preço cair abaixo do mínimo ou faltar estoque antes de a fila rodar, a publicação para sem chamar o canal e a ficha volta a Rascunho com o motivo.
+4. As fotos que faltam sobem primeiro, depois o anúncio é criado e a descrição vai em seguida. Quando o anúncio é criado, o **vínculo** com o produto nasce sozinho (1 unidade por venda), com o preço e a quantidade enviados. Publicar não lança nada no financeiro nem no estoque.
+
+Exemplo, com a tabela a R$ 150,00 e o mínimo a R$ 100,00:
+
+```
+Prévia — Mesa de jantar 6 lugares
+├── Preço: R$ 150,00 · mínimo R$ 100,00 · Quantidade: 10
+├── Clássico: tarifa estimada R$ 18,00 · sobra R$ 92,00
+└── Premium:  tarifa estimada R$ 25,50 · sobra R$ 84,50
+```
+
+**Conferindo no canal**: a criação nunca é repetida às cegas. O sistema procura o anúncio pelo SKU em 1, 5, 15 e 60 minutos:
+
+```
+Publicar ─► sem resposta ─► Conferindo no canal
+                             ├── achou 1 ──► Publicado (ou Em revisão no canal)
+                             ├── achou 2+ ─► "Pode haver anúncio em dobro: confira no canal"
+                             │                 └── 3 dias assim ► Não publicado: erro (o alerta fica aberto)
+                             └── 4 sem achar ► Não publicado: erro ─► Tentar de novo (procura antes)
+```
+
+Quando o sistema liga o anúncio achado à ficha, o preço e o estoque que o canal mostra ficam como **publicados**. Se forem diferentes da tabela ou do estoque de agora, ficam **Aguardando envio**, e o envio de preço e de estoque corrige.
+
+**Publicando** que não anda (por exemplo, a conta desconectou no meio) volta para a fila na conferência diária. **Tentar de novo** só sai com o canal liberado e o formato de publicação da conta lido há pouco: se ele venceu, o sistema pede a leitura e você tenta de novo em alguns minutos.
+
+**Em revisão no canal**: o sistema acompanha pelos avisos do canal e confere uma vez por dia. Aprovado, fica **Publicado**; pediu correção, fica **Reprovado pelo canal** com o motivo e como corrigir. Quem publicou recebe o aviso.
+
+**Fotos recusadas.** A recusa do canal vale por 7 dias. Para pedir de novo antes, quem pode publicar usa **Tentar de novo as fotos recusadas** (15 minutos depois da recusa).
 
 ## Excluir rascunho
 **Excluir rascunho** tira a ficha da lista. Fica registrado na auditoria. Ficha que já foi publicada não é excluída: o anúncio é encerrado.

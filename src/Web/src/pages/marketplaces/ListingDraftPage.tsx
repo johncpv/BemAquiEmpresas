@@ -17,6 +17,7 @@ import {
   type DraftSectionKey,
 } from './drafts'
 import { DraftMediaSection } from './ListingDraftMedia'
+import { DraftPublishSection } from './ListingDraftPublish'
 import { DraftCategorySection, DraftChannelCheck } from './ListingDraftSpecs'
 import { useDraftSpecs } from './useDraftSpecs'
 
@@ -177,12 +178,7 @@ function DraftForm({ draft }: { draft: ListingDraftDto }) {
         <div className="sm:col-span-2"><DraftChannelCheck accountId={draft.accountId} draftId={draft.id} editable={editable} /></div>
       </div>
     ),
-    preview: (
-      <div className="space-y-1 text-sm">
-        <p className="font-semibold">{(groupTitle ? form.groupName : form.title) || 'Sem título'}</p>
-        <p className="text-muted-foreground">Preço e quantidade vêm da tabela de preço e do estoque da conta, na hora de publicar.</p>
-      </div>
-    ),
+    preview: <DraftPublishSection accountId={draft.accountId} draftId={draft.id} title={(groupTitle ? form.groupName : form.title) || ''} />,
   }
 
   const visible = mobile ? [DRAFT_SECTIONS[step]] : DRAFT_SECTIONS

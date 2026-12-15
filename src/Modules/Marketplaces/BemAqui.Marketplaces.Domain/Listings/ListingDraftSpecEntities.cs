@@ -101,6 +101,12 @@ public enum ListingDraftReadKind
     Suggestions,
     ListingTypes,
     Check,
+
+    /// <summary>MKT-06d CA 2: a tarifa estimada pelo canal por tipo de anúncio, para o preço e a categoria da prévia.</summary>
+    Fees,
+
+    /// <summary>MKT-06d CA 7: os anúncios que a conferência achou quando pode haver anúncio em dobro ("Ver no canal").</summary>
+    Matches,
 }
 
 /// <summary>
