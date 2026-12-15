@@ -28,7 +28,7 @@ const open = async (investments: { id: string; name: string }[], canCreate = tru
   api.banks.mockResolvedValue({ items: investments.map((a) => ({ id: a.id, name: a.name, kind: 'Investment', isActive: true })) })
   const onDone = vi.fn(async () => {})
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(<QueryClientProvider client={client}><ApplicationDialog accountId="a1" accountName="Inter" item={item} cap={500} canApprove={false} canCreate={canCreate} onDone={onDone} /></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><ApplicationDialog accountId="a1" accountName="Inter" item={item} cap={500} canApprove={false} canCreate={canCreate} needsDateReason={false} onDone={onDone} /></QueryClientProvider>)
   fireEvent.click(screen.getByRole('button', { name: 'Aplicação financeira' }))
   await waitFor(() => expect(api.banks).toHaveBeenCalled())
   return onDone
@@ -63,6 +63,8 @@ describe('Aplicação financeira (BNK-05c)', () => {
     await waitFor(() => expect(screen.getByLabelText('Nome da conta nova')).toBeTruthy())
     expect((screen.getByLabelText('Nome da conta nova') as HTMLInputElement).value).toBe('Conta de aplicação Inter')
     expect((screen.getByLabelText(/^Quanto já estava aplicado/) as HTMLInputElement).value).toBe('0,00')
+    expect(screen.getByText(/a conta fica com R\$\s1.000,00 depois desta aplicação/)).toBeTruthy()
+    expect(screen.queryByLabelText(/Motivo da data/)).toBeNull()
     expect(confirm().disabled).toBe(true)
     fireEvent.click(screen.getByLabelText(/Criar a conta “Conta de aplicação Inter”/))
     await waitFor(() => expect(confirm().disabled).toBe(false))

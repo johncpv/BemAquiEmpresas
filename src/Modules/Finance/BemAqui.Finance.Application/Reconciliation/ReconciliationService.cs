@@ -140,7 +140,7 @@ public sealed partial class ReconciliationService(
         var reconciledUntil = await ReconciledUntilAsync(accountId, closedUntil, cancellationToken);
         var limits = await parameters.LimitsAsync(cancellationToken);
         return new ReconciliationView(account.Id, account.Name, start, end, hasStatement, pairs, bankOnly, systemOnly, done, totals, reconciledUntil, closedUntil, limits.OfxBankEntryCap, !full, groups,
-            limits.ReconciliationSelfConfirm, limits.ReconciliationSelfConfirmCap);
+            limits.ReconciliationSelfConfirm, limits.ReconciliationSelfConfirmCap, limits.BackdateDays);
     }
 
     /// <summary>

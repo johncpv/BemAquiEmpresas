@@ -31,7 +31,7 @@ export type EntryKindValue = (typeof ENTRY_KINDS)[number]['value']
 
 export const entryKindsFor = (amount: number) => ENTRY_KINDS.filter((k) => k.out === amount < 0)
 
-const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+export const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
 /** Soma do vínculo (CA 4), a mesma regra do servidor: nulo quando bate. */
 export function sumMismatch(lines: number[], transactions: number[]): string | null {
@@ -155,6 +155,22 @@ export function investmentSignal(line: { amount: number; kind?: string | null; d
 }
 
 export const looksLikeInvestment = (line: { amount: number; kind?: string | null; description: string }) => investmentSignal(line) !== null
+
+/** O "Motivo da data" só é exigido pelo servidor com data mais antiga que o limite de dias para trás ou em período de conciliação fechado. */
+export function dateReasonRequired(date: string, backdateDays: number, closedUntil: string | null | undefined, todayIso: string): boolean {
+  if (closedUntil && date <= closedUntil) return true
+  const limit = new Date(`${todayIso}T00:00:00Z`)
+  limit.setUTCDate(limit.getUTCDate() - backdateDays)
+  return date < limit.toISOString().slice(0, 10)
+}
+
+/** BNK-05b/05c: o saldo que a conta de aplicação terá depois da operação, para a dica sob "Quanto estava aplicado". */
+export function balanceAfterText(balance: number, what: string): string {
+  const rounded = Math.round(balance * 100) / 100
+  if (rounded === 0) return `a conta fica em zero depois ${what}`
+  if (rounded < 0) return `a conta fica negativa (${brl(rounded)}) depois ${what}: confira o valor informado`
+  return `a conta fica com ${brl(rounded)} depois ${what}`
+}
 
 /** BNK-05c: o aviso da saída que parece aplicação financeira. */
 export const APPLICATION_WARNING = 'Aplicação financeira não é despesa: o dinheiro sai da conta corrente para a conta de aplicação, como transferência, e não entra na DRE.'

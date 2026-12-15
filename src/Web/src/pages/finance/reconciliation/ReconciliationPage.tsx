@@ -28,7 +28,7 @@ import { today } from '../receivables/receivables'
 import { CardDepositDialog } from './CardDepositDialog'
 import { SettlementGroupCard } from './SettlementGroups'
 import {
-  APPLICATION_DICA, APPLICATION_WARNING, canConfirm, CONFIDENCE, fullDate, investmentSignal, KIND_LABEL, nextPeriod, ONLY_YIELD, REDEMPTION_DICA, REDEMPTION_WARNING, RESUMIDO_DICA, SELF_CONFIRM_SHORTCUT, SELF_CONFIRM_WARNING,
+  APPLICATION_DICA, APPLICATION_WARNING, canConfirm, CONFIDENCE, dateReasonRequired, fullDate, investmentSignal, KIND_LABEL, nextPeriod, ONLY_YIELD, REDEMPTION_DICA, REDEMPTION_WARNING, RESUMIDO_DICA, SELF_CONFIRM_SHORTCUT, SELF_CONFIRM_WARNING,
   SELF_CONFIRMED,
 } from './reconciliation'
 import { ApplicationDialog } from './ApplicationDialog'
@@ -98,6 +98,7 @@ function BankOnlyRow({ item, view, canEdit, canPay, canApprove, canCreate, onCha
   // BNK-05b: entrada que parece aplicação financeira: o resgate vem antes e o "Lançar sem OP" vira "Só rendimento (sem resgate)".
   // Revisão B5: só o tipo Rendimento, sem palavra de resgate: "Só rendimento" vem primeiro e o resgate fica como segunda opção.
   const signal = investmentSignal(line)
+  const needsDateReason = dateReasonRequired(line.date, view.backdateDays, view.closedUntil, today())
   const investment = signal !== null
   return (
     <li className="space-y-2 rounded-md border border-border bg-card p-3">
@@ -111,18 +112,18 @@ function BankOnlyRow({ item, view, canEdit, canPay, canApprove, canCreate, onCha
       {canEdit ? (
         <span className="flex flex-wrap items-center gap-1">
           {signal === 'application' && canPay ? (
-            <ApplicationDialog accountId={view.accountId} accountName={view.accountName} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} canCreate={canCreate} onDone={() => onChanged()} />
+            <ApplicationDialog needsDateReason={needsDateReason} accountId={view.accountId} accountName={view.accountName} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} canCreate={canCreate} onDone={() => onChanged()} />
           ) : null}
           {investment && signal !== 'application' && canPay ? (
             <>
-              {signal === 'yield' ? <LineEntryDialog accountId={view.accountId} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} onDone={() => onChanged()} label={ONLY_YIELD} /> : null}
-              <RedemptionDialog accountId={view.accountId} accountName={view.accountName} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} canCreate={canCreate}
+              {signal === 'yield' ? <LineEntryDialog needsDateReason={needsDateReason} accountId={view.accountId} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} onDone={() => onChanged()} label={ONLY_YIELD} /> : null}
+              <RedemptionDialog needsDateReason={needsDateReason} accountId={view.accountId} accountName={view.accountName} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} canCreate={canCreate}
                 onlyYield={signal === 'yield'} onDone={() => onChanged()} />
-              {signal === 'redemption' ? <LineEntryDialog accountId={view.accountId} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} onDone={() => onChanged()} label={ONLY_YIELD} /> : null}
+              {signal === 'redemption' ? <LineEntryDialog needsDateReason={needsDateReason} accountId={view.accountId} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} onDone={() => onChanged()} label={ONLY_YIELD} /> : null}
             </>
           ) : null}
-          {!investment && action?.kind === 'BankEntry' && canPay ? <LineEntryDialog accountId={view.accountId} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} onDone={() => onChanged()} /> : null}
-          {action?.kind === 'Settle' ? <LineSettleDialog accountId={view.accountId} item={item} onDone={() => onChanged()} /> : null}
+          {!investment && action?.kind === 'BankEntry' && canPay ? <LineEntryDialog needsDateReason={needsDateReason} accountId={view.accountId} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} onDone={() => onChanged()} /> : null}
+          {action?.kind === 'Settle' ? <LineSettleDialog needsDateReason={needsDateReason} accountId={view.accountId} item={item} onDone={() => onChanged()} /> : null}
           {/* CX-03 CA 8: um depósito da maquininha baixa vários recebíveis de cartão (perfis que vendem). */}
           {sells && line.amount > 0 ? <CardDepositDialog accountId={view.accountId} line={line} onDone={() => onChanged()} /> : null}
           {action?.kind === 'PaymentOrder' ? (
@@ -131,7 +132,7 @@ function BankOnlyRow({ item, view, canEdit, canPay, canApprove, canCreate, onCha
               <Link to={newOrder as never} search={{ valor: String(Math.abs(line.amount)), vencimento: line.date, descricao: line.description } as never} className={link}>Abrir OP para regularizar</Link>
             </>
           ) : null}
-          {!investment && !action && item.canBankEntry && line.amount > 0 && canPay ? <LineEntryDialog accountId={view.accountId} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} onDone={() => onChanged()} /> : null}
+          {!investment && !action && item.canBankEntry && line.amount > 0 && canPay ? <LineEntryDialog needsDateReason={needsDateReason} accountId={view.accountId} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} onDone={() => onChanged()} /> : null}
           <ManualDialog accountId={view.accountId} line={line} onDone={() => onChanged()} trigger={<button type="button" disabled={line.blocked} className={link}>Escolher à mão</button>} />
           {item.suggestRule ? <RuleDialog line={line} onDone={() => onChanged()} /> : null}
         </span>

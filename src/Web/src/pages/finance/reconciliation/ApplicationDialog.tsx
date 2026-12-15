@@ -8,7 +8,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Money } from '@/components/ui/money'
 import { formatDate } from '@/lib/format'
 import { toNumber } from '../receivables/receivables'
-import { APPLICATION_DICA, APPLICATION_WARNING, applicationMismatch, investmentAccountName } from './reconciliation'
+import { APPLICATION_DICA, APPLICATION_WARNING, applicationMismatch, balanceAfterText, brl, investmentAccountName } from './reconciliation'
 
 const primary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50'
 const NEW = '__nova__'
@@ -18,8 +18,8 @@ const NEW = '__nova__'
  * de aplicação (fora da DRE, sem despesa). Vem preenchido com o mais provável: a primeira conta de aplicação (ou criar uma, com saldo inicial zero) e
  * o valor da linha. O mesmo diálogo do resgate, sem rendimento: a aplicação não rende no ato.
  */
-export function ApplicationDialog({ accountId, accountName, item, cap, canApprove, canCreate, onDone }: {
-  accountId: string; accountName: string; item: ReconUnpairedLine; cap: number; canApprove: boolean; canCreate: boolean; onDone: () => Promise<void>
+export function ApplicationDialog({ accountId, accountName, item, cap, canApprove, canCreate, needsDateReason = true, onDone }: {
+  accountId: string; accountName: string; item: ReconUnpairedLine; cap: number; canApprove: boolean; canCreate: boolean; needsDateReason?: boolean; onDone: () => Promise<void>
 }) {
   const line = item.line
   const value = Math.abs(line.amount)
@@ -92,11 +92,11 @@ export function ApplicationDialog({ accountId, accountName, item, cap, canApprov
               Criar a conta “{newName.trim() || 'sem nome'}” do tipo Aplicação financeira
             </label>
             <label className="block space-y-1 text-sm font-medium">Quanto já estava aplicado antes desta aplicação?<MoneyInput value={opening ?? '0'} onChange={setOpening} /></label>
-            <p className="text-xs text-muted-foreground">Vira o saldo inicial da conta em {formatDate(line.date)}. Em geral é zero: a conta nasce com esta aplicação.</p>
+            <p className="text-xs text-muted-foreground">Vira o saldo inicial da conta em {formatDate(line.date)}. Com o valor aplicado ({brl(a)}), {balanceAfterText(o + a, 'desta aplicação')}.</p>
           </div>
         ) : null}
         <label className="space-y-1 text-sm font-medium">Valor aplicado<MoneyInput value={amountValue} onChange={setAmount} /></label>
-        <label className="space-y-1 text-sm font-medium">Motivo da data (data antiga ou período fechado)<input value={backdate} maxLength={200} onChange={(e) => setBackdate(e.target.value)} className={inputClass} /></label>
+        {needsDateReason ? <label className="space-y-1 text-sm font-medium">Motivo da data (data antiga ou período fechado)<input value={backdate} maxLength={200} onChange={(e) => setBackdate(e.target.value)} className={inputClass} /></label> : null}
       </div>
     </ConfirmDialog>
   )

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applicationMismatch, investmentAccountName, investmentSignal, looksLikeInvestment, principalFor, redemptionMismatch } from './reconciliation'
+import { applicationMismatch, balanceAfterText, dateReasonRequired, investmentAccountName, investmentSignal, looksLikeInvestment, principalFor, redemptionMismatch } from './reconciliation'
 
 const line = (amount: number, description: string, kind = 'Pix') => ({ amount, description, kind })
 
@@ -56,5 +56,19 @@ describe('resgate de aplicação (BNK-05b)', () => {
     expect(principalFor(400.8, 0.8)).toBe(400)
     expect(principalFor(101.85, 0)).toBe(101.85)
     expect(investmentAccountName(' Inter ')).toBe('Conta de aplicação Inter')
+  })
+
+  it('a dica do saldo da conta de aplicação mostra o que sobra, e só diz zero quando zera', () => {
+    expect(balanceAfterText(502.65 - 400.8, 'deste resgate')).toMatch(/^a conta fica com R\$\s101,85 depois deste resgate$/)
+    expect(balanceAfterText(400.8 - 400.8, 'deste resgate')).toBe('a conta fica em zero depois deste resgate')
+    expect(balanceAfterText(-1, 'deste resgate')).toMatch(/negativa/)
+  })
+
+  it('o motivo da data só é exigido com data antiga ou período fechado', () => {
+    expect(dateReasonRequired('2026-12-14', 3, null, '2026-12-15')).toBe(false)
+    expect(dateReasonRequired('2026-12-12', 3, null, '2026-12-15')).toBe(false)
+    expect(dateReasonRequired('2026-12-11', 3, null, '2026-12-15')).toBe(true)
+    expect(dateReasonRequired('2026-12-14', 3, '2026-12-14', '2026-12-15')).toBe(true)
+    expect(dateReasonRequired('2026-12-15', 3, '2026-12-14', '2026-12-15')).toBe(false)
   })
 })

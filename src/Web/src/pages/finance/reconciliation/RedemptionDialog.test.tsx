@@ -36,7 +36,7 @@ const open = async (investments: { id: string; name: string; balance?: number }[
   api.chart.mockResolvedValue(chart)
   const onDone = vi.fn(async () => {})
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(<QueryClientProvider client={client}><RedemptionDialog accountId="a1" accountName="Inter" item={item} cap={500} canApprove={false} canCreate={canCreate} onlyYield={onlyYield} onDone={onDone} /></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><RedemptionDialog accountId="a1" accountName="Inter" item={item} cap={500} canApprove={false} canCreate={canCreate} onlyYield={onlyYield} needsDateReason={false} onDone={onDone} /></QueryClientProvider>)
   fireEvent.click(screen.getByRole('button', { name: 'Resgate de aplicação' }))
   await waitFor(() => expect(api.banks).toHaveBeenCalled())
   return onDone
@@ -89,6 +89,15 @@ describe('Resgate de aplicação (BNK-05b)', () => {
     await waitFor(() => expect(confirm().disabled).toBe(false))
     fireEvent.click(confirm())
     await waitFor(() => expect(api.redeem).toHaveBeenCalledWith('a1', 'l1', expect.objectContaining({ openingBalance: 1000 })))
+  })
+
+  it('conta nova: a dica mostra o saldo depois do resgate e a data recente não pede motivo', async () => {
+    await open([])
+    const opening = await screen.findByLabelText(/^Quanto estava aplicado antes deste resgate/) as HTMLInputElement
+    expect(screen.getByText(/a conta fica em zero depois deste resgate/)).toBeTruthy()
+    fireEvent.change(opening, { target: { value: '502,65' } })
+    expect(await screen.findByText(/a conta fica com R\$\s101,85 depois deste resgate/)).toBeTruthy()
+    expect(screen.queryByLabelText(/Motivo da data/)).toBeNull()
   })
 
   it('conta existente que fica negativa mostra o aviso com "Ajustar saldo"', async () => {

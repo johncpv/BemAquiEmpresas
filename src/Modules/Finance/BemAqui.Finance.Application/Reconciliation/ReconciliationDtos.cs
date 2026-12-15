@@ -64,7 +64,8 @@ public sealed record ReconTotals(int Pending, int Reconciled, int Ignored, DateO
 public sealed record ReconciliationView(
     Guid AccountId, string AccountName, DateOnly From, DateOnly To, bool HasStatement, IReadOnlyList<ReconPair> Pairs, IReadOnlyList<ReconUnpairedLine> BankOnly,
     IReadOnlyList<ReconUnpairedTransaction> SystemOnly, IReadOnlyList<ReconDone> Done, ReconTotals Totals, DateOnly? ReconciledUntil, DateOnly? ClosedUntil,
-    decimal OfxBankEntryCap, bool CounterpartyMasked, IReadOnlyList<ReconGroup> Groups, SelfApprovalMode SelfConfirmMode = SelfApprovalMode.Never, decimal SelfConfirmCap = 0);
+    decimal OfxBankEntryCap, bool CounterpartyMasked, IReadOnlyList<ReconGroup> Groups, SelfApprovalMode SelfConfirmMode = SelfApprovalMode.Never, decimal SelfConfirmCap = 0,
+    int BackdateDays = 0);
 
 public sealed record VersionedRef(Guid Id, uint Version);
 

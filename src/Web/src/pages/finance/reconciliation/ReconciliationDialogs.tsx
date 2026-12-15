@@ -121,7 +121,7 @@ export function LinesForTransactionDialog({ accountId, tx, onDone }: { accountId
  * "Lançar sem OP" (CA 6): o diálogo da FIN-04 com a data e o valor da linha travados; tipo e conta do plano vindos da sugestão. Saída só
  * como tarifa, IOF ou juros; o 2FA de novo é pedido pelo servidor e repetido pelo cliente gerado.
  */
-export function LineEntryDialog({ accountId, item, cap, canApprove, onDone, label = 'Lançar sem OP' }: { accountId: string; item: ReconUnpairedLine; cap: number; canApprove: boolean; onDone: () => Promise<void>; label?: string }) {
+export function LineEntryDialog({ accountId, item, cap, canApprove, onDone, label = 'Lançar sem OP', needsDateReason = true }: { accountId: string; item: ReconUnpairedLine; cap: number; canApprove: boolean; onDone: () => Promise<void>; label?: string; needsDateReason?: boolean }) {
   const line = item.line
   const kindId = useId()
   const chart = useListAccounts()
@@ -166,14 +166,14 @@ export function LineEntryDialog({ accountId, item, cap, canApprove, onDone, labe
           <select value={center} onChange={(e) => setCenter(e.target.value)} className={inputClass}><option value="">Sem centro</option>{(centers.data ?? []).filter((c) => c.isActive).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         </label>
         <label className="space-y-1 text-sm font-medium sm:col-span-2">Motivo<input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} className={inputClass} /></label>
-        <label className="space-y-1 text-sm font-medium sm:col-span-2">Motivo da data (data antiga ou período fechado)<input value={backdate} maxLength={200} onChange={(e) => setBackdate(e.target.value)} className={inputClass} /></label>
+        {needsDateReason ? <label className="space-y-1 text-sm font-medium sm:col-span-2">Motivo da data (data antiga ou período fechado)<input value={backdate} maxLength={200} onChange={(e) => setBackdate(e.target.value)} className={inputClass} /></label> : null}
       </div>
     </ConfirmDialog>
   )
 }
 
 /** "Baixar título" (CA 7): a baixa da FIN-01 com a data e a conta da linha; a diferença vira juros, multa ou desconto, editáveis. */
-export function LineSettleDialog({ accountId, item, onDone }: { accountId: string; item: ReconUnpairedLine; onDone: () => Promise<void> }) {
+export function LineSettleDialog({ accountId, item, onDone, needsDateReason = true }: { accountId: string; item: ReconUnpairedLine; onDone: () => Promise<void>; needsDateReason?: boolean }) {
   const line = item.line
   const action = item.action!
   const balance = action.receivableBalance ?? line.amount
@@ -211,7 +211,7 @@ export function LineSettleDialog({ accountId, item, onDone }: { accountId: strin
         <label className="space-y-1 text-sm font-medium">Juros<MoneyInput value={interest} onChange={setInterest} /></label>
         <label className="space-y-1 text-sm font-medium">Multa<MoneyInput value={fine} onChange={setFine} /></label>
         <label className="space-y-1 text-sm font-medium">Desconto<MoneyInput value={discount} onChange={setDiscount} /></label>
-        <label className="space-y-1 text-sm font-medium sm:col-span-2">Motivo da data (data antiga ou período fechado)<input value={backdate} maxLength={200} onChange={(e) => setBackdate(e.target.value)} className={inputClass} /></label>
+        {needsDateReason ? <label className="space-y-1 text-sm font-medium sm:col-span-2">Motivo da data (data antiga ou período fechado)<input value={backdate} maxLength={200} onChange={(e) => setBackdate(e.target.value)} className={inputClass} /></label> : null}
       </div>
     </ConfirmDialog>
   )
