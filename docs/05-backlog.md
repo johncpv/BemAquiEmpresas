@@ -1491,11 +1491,40 @@ Pedido do PO de 12/12/2026 ([plano](assinatura/00-plano.md), [perguntas ao PO](a
 
 ---
 
-## Pós-go-live: termos e cadastros base por perfil de negócio (aguardando as respostas do PO)
+## Pós-go-live: termos e cadastros base por perfil de negócio (D1, D3 e D4 decididas em 15/12)
 
 Pedido do PO de 12/12/2026 ([revisão](perfis/revisao-termos-por-perfil.md)). Cliente de Comércio, Serviços ou E-commerce ainda vê termos e cadastros base de fábrica nos módulos comuns: o vocabulário tem 1 chave de 30 e os dados iniciais básicos não olham o perfil. A revisão lista 33 achados com arquivo e linha, a matriz perfil × termo e cadastro, 10 chaves novas de vocabulário e as stories **PERF-10 a PERF-19** (10 stories: 4 P, 5 M, 1 G), que são detalhadas depois das respostas T1 a T9. Regra de todas: a Konebras (perfil Fábrica) não percebe nenhuma mudança.
 
 ---
+
+## Pós-go-live: ambientes de demonstração (aguardando as respostas do PO)
+
+Pedido do PO de 14/12/2026 ([plano](demo/README.md), [lacunas por ramo](demo/01-lacunas-por-ramo.md), [dados por ramo](demo/02-dados-por-ramo.md), [roteiros de apresentação](demo/03-roteiros-de-apresentacao.md), [ADR 0063](adr/0063-ambientes-de-demonstracao.md), **proposta**). Doze tenants no SaaS, dois por ramo (lanchonete, restaurante, supermercado, oficina, loja e indústria): a **vitrine**, que volta ao estado inicial toda madrugada a partir de um tenant-modelo, e o **laboratório**, que guarda os dados. O tipo "demonstração" no catálogo estende o `is_sandbox` e trava todo efeito externo real (nota só em homologação, Inter em sandbox, Mercado Livre só com usuário de teste, e-mail e WhatsApp desviados, faixa fixa na tela, 2FA desligado). Os dados nascem de roteiros em código, pelos casos de uso, com 90 dias de história. Servem para validar, amadurecer o produto por ramo e, depois, apresentar a clientes.
+
+**Situação: planejada; aguardando a ADR 0063 e as respostas D1 a D10.** **Antes de codar:** ADR 0063 aceita; D3 respondida para a DEMO-01; D4 a D7 para a DEMO-02; D1 para a DEMO-04. **Nunca dado de teste no tenant `konebras`.** **Não repetir teste de padrão.** **E2E só na DEMO-0z.** **Deploy só com OK do PO.**
+
+| Fase | Ordem | Resultado |
+|---|---|---|
+| 0 — Planejamento | DEMO-00 | O que já temos × o piso do mercado por ramo, a resposta fiscal e as candidatas a story |
+| 1 — Fundação (4 stories) | DEMO-01 → DEMO-02 → DEMO-03; DEMO-04 em paralelo com a DEMO-03 | 2FA com modos; tipo "demonstração" com as travas; motor de roteiros, tenant-modelo e volta diária; os 12 tenants no ar, vazios |
+| 2 — Ramos mais prontos (3 stories) | DEMO-10; DEMO-07 → DEMO-09 | Indústria, supermercado (com a base comum do varejo) e loja com Mercado Livre |
+| 3 — Demais ramos (3 stories) | DEMO-05; DEMO-08; DEMO-06 | Lanchonete, oficina e restaurante (só retaguarda) |
+| 4 — Fechamento | DEMO-0z | E2E da vitrine, roteiros cronometrados, registro de acertos e lacunas e apresentação ao time |
+
+- **DEMO-00 [x] Lacunas por ramo: o que já temos × o piso do mercado (P)** — [story](stories/DEMO-00-lacunas-por-ramo.md) · [documento](demo/01-lacunas-por-ramo.md)
+- **DEMO-01 [ ] 2FA com modos "regras de segurança" e "desligado", só pelo super admin (M)** — depende da ADR 0063 aceita e da D3 — [story](stories/DEMO-01-2fa-modos-e-super-admin.md)
+- **DEMO-02 [ ] Tipo "demonstração" no catálogo e travas de efeito externo (G)** — depende de DEMO-01 — [story](stories/DEMO-02-tipo-demonstracao-e-travas.md)
+- **DEMO-03 [ ] Motor de roteiros de dados, tenant-modelo e volta diária da vitrine (G)** — depende de DEMO-02; começa por um spike do relógio — [story](stories/DEMO-03-motor-de-roteiros-modelo-e-volta-diaria.md)
+- **DEMO-04 [ ] Provisionar os 12 tenants: endereços, certificado, nginx e usuários (P)** — depende de DEMO-02, DEMO-03 e da D1 — [story](stories/DEMO-04-provisionamento-dos-12-tenants.md)
+- **DEMO-10 [ ] Roteiro de dados: indústria sob encomenda (G)** — primeiro ramo; aposenta a montagem manual do tenant `demo` — [story](stories/DEMO-10-roteiro-industria.md)
+- **DEMO-07 [ ] Roteiro de dados: supermercado, com a base comum do varejo (M)** — [story](stories/DEMO-07-roteiro-supermercado.md)
+- **DEMO-09 [ ] Roteiro de dados: loja com balcão e Mercado Livre (G)** — depende de DEMO-07 — [story](stories/DEMO-09-roteiro-loja.md)
+- **DEMO-05 [ ] Roteiro de dados: lanchonete (M)** — depende de DEMO-07 — [story](stories/DEMO-05-roteiro-lanchonete.md)
+- **DEMO-08 [ ] Roteiro de dados: oficina mecânica (M)** — [story](stories/DEMO-08-roteiro-oficina.md)
+- **DEMO-06 [ ] Roteiro de dados: restaurante, só retaguarda (M)** — depende de DEMO-05 e da D8 — [story](stories/DEMO-06-roteiro-restaurante.md)
+- **DEMO-0z [ ] Fechamento: E2E da vitrine, roteiros cronometrados e apresentação ao time (M)** — [story](stories/DEMO-0z-fechamento-e2e-e-apresentacao.md)
+
+**Candidatas saídas da DEMO-00 (para o PO priorizar; nenhuma vira story agora).** A lista completa, com os ramos e a prioridade, está em [lacunas por ramo](demo/01-lacunas-por-ramo.md) §8. As de prioridade A: NFC-e (NFCE-00 a 08, já no backlog do PDV); assistente fiscal de primeira emissão com certificado A1 em parceria e CSC por estado (nova); NFS-e no padrão nacional (nova, EmissorFiscal); TEF e Pix dinâmico (PAG-02, PAG-03); balança e etiquetas (IMP-04 a 06, CAT-04); adicionais e combos (CAT-05); cozinha (KDS-01 a 03); mesas e comandas (MESA-01 a 05); iFood e delivery (DLV-01 a 05); OS de oficina com veículo e placa (OFI-01 a 05); aprovação de orçamento por link (POR-02); Shopee e Amazon (MKT-02, MKT-03); MRP e Bloco K (novas).
 
 ## Pós-go-live: guia de integrações
 
