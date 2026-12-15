@@ -25,10 +25,14 @@ public sealed partial class PostgresTenantDatabaseAdmin(IConfiguration configura
             ?? throw new InvalidOperationException("Connection string do tenant sem senha.");
         await using var connection = await OpenAsync(cancellationToken);
         var exists = await ScalarAsync(connection, "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)", role, cancellationToken);
-        var verb = exists ? "ALTER" : "CREATE";
         // PASSWORD não aceita parâmetro: vai como literal escapado pelo próprio servidor (quote_literal).
         var literal = await ScalarTextAsync(connection, "SELECT quote_literal($1)", password, cancellationToken);
-        await using var command = new NpgsqlCommand($"{verb} ROLE {role} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT PASSWORD {literal}", connection);
+        // Role que já existe (retomada do provisionamento, modelo de demonstração refeito): só LOGIN e a senha. Repetir SUPERUSER/REPLICATION no ALTER,
+        // mesmo com NO, exige superuser (42501 "permission denied to alter role"); os atributos já nasceram assim no CREATE.
+        var sql = exists
+            ? $"ALTER ROLE {role} LOGIN PASSWORD {literal}"
+            : $"CREATE ROLE {role} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT PASSWORD {literal}";
+        await using var command = new NpgsqlCommand(sql, connection);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
