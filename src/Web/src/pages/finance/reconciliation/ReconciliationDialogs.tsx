@@ -121,7 +121,7 @@ export function LinesForTransactionDialog({ accountId, tx, onDone }: { accountId
  * "Lançar sem OP" (CA 6): o diálogo da FIN-04 com a data e o valor da linha travados; tipo e conta do plano vindos da sugestão. Saída só
  * como tarifa, IOF ou juros; o 2FA de novo é pedido pelo servidor e repetido pelo cliente gerado.
  */
-export function LineEntryDialog({ accountId, item, cap, canApprove, onDone }: { accountId: string; item: ReconUnpairedLine; cap: number; canApprove: boolean; onDone: () => Promise<void> }) {
+export function LineEntryDialog({ accountId, item, cap, canApprove, onDone, label = 'Lançar sem OP' }: { accountId: string; item: ReconUnpairedLine; cap: number; canApprove: boolean; onDone: () => Promise<void>; label?: string }) {
   const line = item.line
   const kindId = useId()
   const chart = useListAccounts()
@@ -151,7 +151,7 @@ export function LineEntryDialog({ accountId, item, cap, canApprove, onDone }: { 
         await createBankEntryFromLine(accountId, line.id, { kind, accountId: chosen || null, costCenterId: center || null, reason: reason.trim(), backdateReason: backdate.trim() || null, lineVersion: line.version })
         await onDone()
       }}
-      trigger={<button type="button" disabled={line.blocked} title={line.blocked ? line.blockedReason ?? undefined : undefined} className={secondary}>Lançar sem OP</button>}>
+      trigger={<button type="button" disabled={line.blocked} title={line.blocked ? line.blockedReason ?? undefined : undefined} className={secondary}>{label}</button>}>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         {/* A Dica fica fora do <label>: botão dentro do rótulo rouba o nome e o clique do campo. */}
         <div className="space-y-1 text-sm font-medium"><span className="inline-flex items-center"><label htmlFor={kindId}>Tipo</label><Dica nome="Lançar sem OP" texto={ENTRY_HINT} /></span>

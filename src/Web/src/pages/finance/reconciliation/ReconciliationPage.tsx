@@ -27,7 +27,11 @@ import { PageHeading } from '@/shell/PageHeading'
 import { today } from '../receivables/receivables'
 import { CardDepositDialog } from './CardDepositDialog'
 import { SettlementGroupCard } from './SettlementGroups'
-import { canConfirm, CONFIDENCE, fullDate, KIND_LABEL, nextPeriod, RESUMIDO_DICA, SELF_CONFIRM_SHORTCUT, SELF_CONFIRM_WARNING, SELF_CONFIRMED } from './reconciliation'
+import {
+  canConfirm, CONFIDENCE, fullDate, KIND_LABEL, looksLikeInvestment, nextPeriod, ONLY_YIELD, REDEMPTION_DICA, REDEMPTION_WARNING, RESUMIDO_DICA, SELF_CONFIRM_SHORTCUT, SELF_CONFIRM_WARNING,
+  SELF_CONFIRMED,
+} from './reconciliation'
+import { RedemptionDialog } from './RedemptionDialog'
 import {
   LineEntryDialog, LineSettleDialog, LinesForTransactionDialog, LineSummary, ManualDialog, NOT_VERIFIED, RuleDialog, SEGREGATION, TransactionSummary, UndoDialog,
 } from './ReconciliationDialogs'
@@ -83,19 +87,31 @@ function PairRow({ pair, canEdit, mode, onAccept, manual }: { pair: ReconPair; c
   )
 }
 
-function BankOnlyRow({ item, view, canEdit, canPay, canApprove, onChanged }: { item: ReconUnpairedLine; view: ReconciliationView; canEdit: boolean; canPay: boolean; canApprove: boolean; onChanged: (label?: string) => Promise<void> }) {
+function BankOnlyRow({ item, view, canEdit, canPay, canApprove, canCreate, onChanged }: {
+  item: ReconUnpairedLine; view: ReconciliationView; canEdit: boolean; canPay: boolean; canApprove: boolean; canCreate: boolean; onChanged: (label?: string) => Promise<void>
+}) {
   const line = item.line
   const action = item.action
   const newOrder = `/app/financeiro/pagar/novo`
   const sells = useHasProfile(COMMERCE_PROFILES)
+  // BNK-05b: entrada que parece aplicação financeira: o resgate vem antes e o "Lançar sem OP" vira "Só rendimento (sem resgate)".
+  const investment = looksLikeInvestment(line)
   return (
     <li className="space-y-2 rounded-md border border-border bg-card p-3">
       <LineSummary line={line} />
       <Flags line={line} mode={view.selfConfirmMode} />
-      {action ? <p className="text-sm font-medium">{action.text}</p> : <p className="text-sm text-muted-foreground">Sem sugestão. Escolha à mão a transação do sistema.</p>}
+      {investment ? (
+        <p className="inline-flex flex-wrap items-center text-sm font-medium text-warn-ink">{REDEMPTION_WARNING}<Dica nome="Resgate de aplicação" texto={REDEMPTION_DICA} /></p>
+      ) : action ? <p className="text-sm font-medium">{action.text}</p> : <p className="text-sm text-muted-foreground">Sem sugestão. Escolha à mão a transação do sistema.</p>}
       {canEdit ? (
         <span className="flex flex-wrap items-center gap-1">
-          {action?.kind === 'BankEntry' && canPay ? <LineEntryDialog accountId={view.accountId} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} onDone={() => onChanged()} /> : null}
+          {investment && canPay ? (
+            <>
+              <RedemptionDialog accountId={view.accountId} accountName={view.accountName} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} canCreate={canCreate} onDone={() => onChanged()} />
+              <LineEntryDialog accountId={view.accountId} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} onDone={() => onChanged()} label={ONLY_YIELD} />
+            </>
+          ) : null}
+          {!investment && action?.kind === 'BankEntry' && canPay ? <LineEntryDialog accountId={view.accountId} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} onDone={() => onChanged()} /> : null}
           {action?.kind === 'Settle' ? <LineSettleDialog accountId={view.accountId} item={item} onDone={() => onChanged()} /> : null}
           {/* CX-03 CA 8: um depósito da maquininha baixa vários recebíveis de cartão (perfis que vendem). */}
           {sells && line.amount > 0 ? <CardDepositDialog accountId={view.accountId} line={line} onDone={() => onChanged()} /> : null}
@@ -105,7 +121,7 @@ function BankOnlyRow({ item, view, canEdit, canPay, canApprove, onChanged }: { i
               <Link to={newOrder as never} search={{ valor: String(Math.abs(line.amount)), vencimento: line.date, descricao: line.description } as never} className={link}>Abrir OP para regularizar</Link>
             </>
           ) : null}
-          {!action && item.canBankEntry && line.amount > 0 && canPay ? <LineEntryDialog accountId={view.accountId} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} onDone={() => onChanged()} /> : null}
+          {!investment && !action && item.canBankEntry && line.amount > 0 && canPay ? <LineEntryDialog accountId={view.accountId} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} onDone={() => onChanged()} /> : null}
           <ManualDialog accountId={view.accountId} line={line} onDone={() => onChanged()} trigger={<button type="button" disabled={line.blocked} className={link}>Escolher à mão</button>} />
           {item.suggestRule ? <RuleDialog line={line} onDone={() => onChanged()} /> : null}
         </span>
@@ -229,6 +245,7 @@ export function ReconciliationPage() {
   const canEdit = useCan('finance.edit')
   const canPay = useCan('finance.pay')
   const canApprove = useCan('finance.approve')
+  const canCreate = useCan('finance.create')
   const accounts = useListBankAccounts({ pageSize: 100 })
   const active = (accounts.data?.items ?? []).filter((a) => a.isActive)
   const accountId = search.conta ?? active.find((a) => a.isDefault)?.id ?? active[0]?.id
@@ -333,7 +350,7 @@ export function ReconciliationPage() {
           ) : null}
           {v.bankOnly.length ? (
             <Section title="Sem par no banco" count={v.bankOnly.length}>
-              <ul className="grid gap-2 lg:grid-cols-2">{v.bankOnly.map((u) => <BankOnlyRow key={u.line.id} item={u} view={v} canEdit={canEdit} canPay={canPay} canApprove={canApprove} onChanged={refresh} />)}</ul>
+              <ul className="grid gap-2 lg:grid-cols-2">{v.bankOnly.map((u) => <BankOnlyRow key={u.line.id} item={u} view={v} canEdit={canEdit} canPay={canPay} canApprove={canApprove} canCreate={canCreate} onChanged={refresh} />)}</ul>
             </Section>
           ) : null}
           {v.systemOnly.length ? (
