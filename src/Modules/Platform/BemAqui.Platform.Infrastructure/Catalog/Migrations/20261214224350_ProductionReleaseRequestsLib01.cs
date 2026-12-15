@@ -48,7 +48,7 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         principalSchema: "catalog",
                         principalTable: "tenants",
                         principalColumn: "id",
-                        onDelete: ReferentialAction.Cascade);
+                        onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateIndex(

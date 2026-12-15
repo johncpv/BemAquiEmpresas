@@ -408,7 +408,7 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.Property(e => e.PreviousValue).HasMaxLength(16);
             b.HasIndex(e => new { e.TenantId, e.Kind }).IsUnique().HasFilter("status = 'Pending'").HasDatabaseName("ux_production_release_requests_pending");
             b.HasIndex(e => new { e.TenantId, e.Kind, e.RequestedAt });
-            b.HasOne<Tenant>().WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<Tenant>().WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Restrict); // o histórico de liberação não some com o tenant
         });
 
         modelBuilder.Entity<SandboxInviteAddress>(b =>

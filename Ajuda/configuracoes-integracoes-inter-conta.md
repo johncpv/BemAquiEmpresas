@@ -46,6 +46,7 @@ O bloco **Cobrança real** mostra se esta empresa pode emitir boleto de verdade:
 - **Pedir liberação da cobrança real**: só uma pessoa do grupo **Proprietário** pede. Marque a ciência ("A partir da liberação, os boletos são cobrança de verdade.") e confirme o código do aplicativo autenticador. O pedido vai ao BemAqui com a evidência da conta (ambiente, último teste, escopos, validade e impressão digital do certificado), **sem nenhum segredo**.
 - **Resposta**: o BemAqui confere e aprova ou recusa. Os Proprietários recebem o aviso no sino e por e-mail, com o próximo passo. Aprovada, vale na hora, sem esperar atualização do sistema.
 - **O pedido caiu?** Se a credencial, o certificado ou a configuração mudar depois do pedido, ele deixa de valer. Confira e peça de novo.
+- **Vale para a empresa inteira**: a liberação é da empresa, não só desta conta. Outra conta do Inter do mesmo CNPJ já nasce liberada, sem pedido novo.
 - **Liberada (sem pedido registrado)**: a liberação foi feita pelo BemAqui direto no cadastro, antes desta tela existir. Vale como liberada.
 
 ## Perguntas frequentes

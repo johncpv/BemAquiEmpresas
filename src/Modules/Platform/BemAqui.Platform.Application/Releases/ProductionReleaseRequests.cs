@@ -50,9 +50,14 @@ public sealed class ProductionReleaseRequests(
             && (evidence is null || !string.Equals(evidence.Fingerprint, pending.Fingerprint, StringComparison.Ordinal)))
         {
             // CA 6: a credencial ou o certificado mudou depois do pedido: o pedido cai e precisa ser refeito.
-            await InvalidateAsync(resolved, pending, cancellationToken);
-            notice = $"O pedido nº {pending.Number.ToString(CultureInfo.InvariantCulture)} caiu porque a credencial, o certificado ou a configuração mudou depois dele. Confira e peça de novo.";
+            // Condicional: se o BemAqui decidiu o pedido nesse meio tempo, a decisão dele vale e não aparece aviso de queda.
+            if (await InvalidateAsync(resolved, pending, cancellationToken))
+            {
+                notice = $"O pedido nº {pending.Number.ToString(CultureInfo.InvariantCulture)} caiu porque a credencial, o certificado ou a configuração mudou depois dele. Confira e peça de novo.";
+            }
+
             rows = await RowsAsync(resolved.Tenant.Id, kind, cancellationToken);
+            catalog = await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == resolved.Tenant.Id, cancellationToken);
         }
 
         return await ViewAsync(kind, IsReleased(catalog, kind), rows, evidence, notice, cancellationToken);
@@ -157,17 +162,23 @@ public sealed class ProductionReleaseRequests(
         sources.FirstOrDefault(s => s.Kind == kind) is { } source ? await source.CollectAsync(subjectId, cancellationToken) : null;
 
     private Task<List<ProductionReleaseRequest>> RowsAsync(Guid tenantId, string kind, CancellationToken cancellationToken) =>
-        db.ProductionReleaseRequests.Where(r => r.TenantId == tenantId && r.Kind == kind).OrderByDescending(r => r.RequestedAt).Take(50).ToListAsync(cancellationToken);
+        db.ProductionReleaseRequests.AsNoTracking().Where(r => r.TenantId == tenantId && r.Kind == kind).OrderByDescending(r => r.RequestedAt).Take(50).ToListAsync(cancellationToken);
 
-    private async Task InvalidateAsync(ResolvedTenant resolved, ProductionReleaseRequest pending, CancellationToken cancellationToken)
+    /// <summary>Derruba o pedido só se ele ainda estiver pendente (UPDATE condicional); devolve se derrubou.</summary>
+    private async Task<bool> InvalidateAsync(ResolvedTenant resolved, ProductionReleaseRequest pending, CancellationToken cancellationToken)
     {
-        pending.Invalidate(clock.GetUtcNow(), null, InvalidatedReason);
+        if (await ProductionReleaseTransitions.CloseAsync(db, pending.Id, ProductionReleaseStatus.Invalidated, clock.GetUtcNow(), null, InvalidatedReason, cancellationToken) == 0)
+        {
+            return false;
+        }
+
         CatalogAudit(pending.Id, "ProductionReleaseInvalidated", new { tenant = resolved.Tenant.Key, kind = pending.Kind, number = pending.Number, reason = InvalidatedReason });
         await db.SaveChangesAsync(cancellationToken);
         await audit.RecordEventAsync("ProductionRelease", pending.Kind, "ProductionReleaseInvalidated", new Dictionary<string, object?>
         {
             ["number"] = pending.Number, ["reason"] = InvalidatedReason,
         }, cancellationToken);
+        return true;
     }
 
     private async Task<ProductionReleaseView> ViewAsync(string kind, bool released, IReadOnlyList<ProductionReleaseRequest> rows, ProductionReleaseEvidence? evidence, string? notice,

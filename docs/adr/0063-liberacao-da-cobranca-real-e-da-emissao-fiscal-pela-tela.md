@@ -29,6 +29,8 @@
 ### 5. Aprovado, recusado, suspenso
 - **Aprovar** liga a marca na mesma transação que fecha o pedido, com trava da linha do tenant. Vale sem deploy pelo mesmo caminho da liberação de módulo: `ITenantResolver.Invalidate()` na instância que aprovou e o gatilho `tenants_changed` (NOTIFY) nas outras, que recarregam em segundos.
 - **Suspender** (freio de emergência) desliga a marca a qualquer hora, com motivo. O fiscal volta ao valor anterior à aprovação (`Homologation` ou `None`). Liberação feita por SQL, sem pedido, aparece como **"Liberada (sem pedido registrado)"** e também pode ser suspensa: a suspensão grava uma linha marcada como manual, para o histórico ficar completo.
+- **Toda decisão fecha o pedido uma vez só**: aprovar, recusar e "caiu" (na tela do tenant ou na aprovação) são `UPDATE ... WHERE id = @id AND status = 'Pending'`; quem chega depois afeta 0 linhas e recebe 409 `production_release_not_pending`. Aprovar e recusar pegam a mesma trava da linha do tenant. Só se aprova empresa real e ativa (`status = Active`); recusar vale sempre. O histórico não some com o tenant (chave estrangeira `Restrict`).
+- **A liberação vale para o tenant inteiro**: a marca é do tenant, não da conta. Uma segunda conta do Inter do mesmo CNPJ herda a liberação, sem pedido novo.
 - Depois de recusado ou suspenso, o tenant pode pedir de novo (pedido novo, número novo).
 - Boleto, aviso de pagamento e extrato voltam a responder 409 `bank_production_not_allowed` com a marca desligada (regra de sempre); a tela do tenant mostra "Suspensa pelo BemAqui: {motivo}".
 

@@ -2335,7 +2335,7 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                     b.HasOne("BemAqui.Platform.Domain.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_production_release_requests_tenants_tenant_id");
                 });

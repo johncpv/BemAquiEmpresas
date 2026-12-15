@@ -294,6 +294,88 @@ public sealed class ProductionReleaseTests(BankIntegrationFixture fixture) : ICl
     }
 
     [Fact]
+    public async Task Aprovar_e_recusar_ao_mesmo_tempo_fecham_o_pedido_uma_vez_so_e_a_marca_segue_a_decisao()
+    {
+        await ResetAsync();
+        var tenant = fixture.Tenancy.TenantA;
+        var s = await ReadyAsync();
+        var first = await AdminAsync();
+        var second = await AdminAsync();
+        var number = (await JsonAsync(await RequestAsync(s.Owner, s.Account))).GetProperty("number").GetInt64();
+        var id = await CatalogAsync(db => db.ProductionReleaseRequests.Where(r => r.TenantId == tenant.Id && r.Number == number).Select(r => r.Id).SingleAsync());
+
+        // Buraco A: as duas decisões chegam juntas; só uma fecha o pedido e a outra recebe "não está mais aguardando".
+        var approveCode = first.Authenticator.Next();
+        var refuseCode = second.Authenticator.Next();
+        var responses = await Task.WhenAll(
+            Platform(first.Cookie).PostAsJsonAsync($"/api/v1/platform/releases/{id}/approve", new { totpCode = approveCode }),
+            Platform(second.Cookie).PostAsJsonAsync($"/api/v1/platform/releases/{id}/refuse", new { reason = "Recusa enviada junto com a aprovação.", totpCode = refuseCode }));
+        responses.Count(r => r.StatusCode == HttpStatusCode.OK).Should().Be(1, string.Join(" | ", await Task.WhenAll(responses.Select(r => r.Content.ReadAsStringAsync()))));
+        var loser = responses.Single(r => r.StatusCode != HttpStatusCode.OK);
+        loser.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        Code(await JsonAsync(loser)).Should().Be("production_release_not_pending");
+
+        var status = await CatalogAsync(db => db.ProductionReleaseRequests.Where(r => r.Id == id).Select(r => r.Status).SingleAsync());
+        status.Should().BeOneOf(ProductionReleaseStatus.Approved, ProductionReleaseStatus.Refused);
+        (await CatalogAsync(db => db.Tenants.Where(t => t.Id == tenant.Id).Select(t => t.BankProductionAllowed).SingleAsync()))
+            .Should().Be(status == ProductionReleaseStatus.Approved, "a marca segue a decisão que fechou o pedido");
+
+        // Em sequência: a decisão tomada não é sobrescrita, nem por outra decisão nem pela tela do tenant.
+        Code(await JsonAsync(await Platform(first.Cookie).PostAsJsonAsync($"/api/v1/platform/releases/{id}/refuse", new { reason = "Recusa depois da decisão.", totpCode = "000000" })))
+            .Should().Be("production_release_not_pending");
+        await ViewAsync(s.Owner, s.Account);
+        (await CatalogAsync(db => db.ProductionReleaseRequests.Where(r => r.Id == id).Select(r => r.Status).SingleAsync())).Should().Be(status);
+        await ResetAsync();
+    }
+
+    [Fact]
+    public async Task Conta_de_outro_tenant_e_empresa_de_teste_ou_inativa_nao_sao_liberadas()
+    {
+        await ResetAsync();
+        var tenant = fixture.Tenancy.TenantA;
+        var s = await ReadyAsync();
+
+        // IDOR: a conta do Inter de outro tenant não existe neste banco; nada é gravado.
+        var (_, ownerB, _) = await fixture.ActorAsync(fixture.Tenancy.TenantB, HostB, owner: true, recentTwoFactor: true);
+        var foreign = await BankAccountAsync(ownerB);
+        var cross = await RequestAsync(s.Owner, foreign);
+        cross.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        Code(await JsonAsync(cross)).Should().Be("production_release_preconditions");
+        (await CatalogAsync(db => db.ProductionReleaseRequests.AnyAsync(r => r.TenantId == tenant.Id))).Should().BeFalse();
+
+        var number = (await JsonAsync(await RequestAsync(s.Owner, s.Account))).GetProperty("number").GetInt64();
+        var id = await CatalogAsync(db => db.ProductionReleaseRequests.Where(r => r.TenantId == tenant.Id && r.Number == number).Select(r => r.Id).SingleAsync());
+        var platform = Platform((await AdminAsync()).Cookie);
+        var approve = $"/api/v1/platform/releases/{id}/approve";
+
+        // Empresa suspensa no catálogo: não aprova (a recusa continua possível).
+        await fixture.Tenancy.SetStatusAsync(tenant.Id, suspended: true);
+        try
+        {
+            Code(await JsonAsync(await platform.PostAsJsonAsync(approve, new { totpCode = "000000" }))).Should().Be("production_release_tenant_not_active");
+        }
+        finally
+        {
+            await fixture.Tenancy.SetStatusAsync(tenant.Id, suspended: false);
+        }
+
+        // Empresa de teste: não aprova.
+        await CatalogAsync(db => db.Database.ExecuteSqlInterpolatedAsync($"UPDATE catalog.tenants SET is_sandbox = true WHERE id = {tenant.Id}"));
+        try
+        {
+            Code(await JsonAsync(await platform.PostAsJsonAsync(approve, new { totpCode = "000000" }))).Should().Be("live_only");
+        }
+        finally
+        {
+            await CatalogAsync(db => db.Database.ExecuteSqlInterpolatedAsync($"UPDATE catalog.tenants SET is_sandbox = false WHERE id = {tenant.Id}"));
+        }
+
+        (await CatalogAsync(db => db.ProductionReleaseRequests.Where(r => r.Id == id).Select(r => r.Status).SingleAsync())).Should().Be(ProductionReleaseStatus.Pending);
+        (await CatalogAsync(db => db.Tenants.Where(t => t.Id == tenant.Id).Select(t => t.BankProductionAllowed).SingleAsync())).Should().BeFalse();
+        await ResetAsync();
+    }
+
+    [Fact]
     public async Task Token_de_aplicativo_nao_pede_a_liberacao()
     {
         await ResetAsync();

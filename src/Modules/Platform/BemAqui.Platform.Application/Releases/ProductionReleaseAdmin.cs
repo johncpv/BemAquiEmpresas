@@ -35,6 +35,9 @@ public sealed partial class ProductionReleaseAdmin(
     public static Error EvidenceChanged { get; } =
         Error.Conflict("production_release_evidence_changed", "A credencial, o certificado ou a configuração mudou depois do pedido. O pedido caiu e a empresa precisa pedir de novo.");
 
+    public static Error TenantNotActive { get; } =
+        Error.Conflict("production_release_tenant_not_active", "Esta empresa não está ativa (em implantação ou suspensa). Nada foi ligado; recuse com o motivo ou espere ela voltar a ficar ativa.");
+
     public static Error Unreadable { get; } =
         Error.Conflict("production_release_unreadable", "Não foi possível conferir a evidência no banco da empresa agora. Nada foi ligado; tente de novo em instantes.");
 
@@ -80,7 +83,7 @@ public sealed partial class ProductionReleaseAdmin(
     /// </summary>
     public async Task<Result<PlatformReleaseRequestRow>> ApproveAsync(Guid adminId, Guid requestId, string? totpCode, string? ip, CancellationToken cancellationToken = default)
     {
-        var (request, tenant, refused) = await PendingAsync(requestId, cancellationToken);
+        var (request, tenant, refused) = await PendingAsync(requestId, forApproval: true, cancellationToken);
         if (refused is not null)
         {
             return refused;
@@ -105,14 +108,14 @@ public sealed partial class ProductionReleaseAdmin(
         var now = clock.GetUtcNow();
         if (evidence is null || !string.Equals(evidence.Fingerprint, request!.Fingerprint, StringComparison.Ordinal))
         {
-            var tracked = await db.ProductionReleaseRequests.FirstAsync(r => r.Id == request.Id, cancellationToken);
-            if (tracked.Status == ProductionReleaseStatus.Pending)
+            // Condicional: se outra decisão fechou o pedido antes, nada muda e a decisão dela vale.
+            if (await ProductionReleaseTransitions.CloseAsync(db, request.Id, ProductionReleaseStatus.Invalidated, now, adminId, ProductionReleaseRequests.InvalidatedReason, cancellationToken) == 0)
             {
-                tracked.Invalidate(now, adminId, ProductionReleaseRequests.InvalidatedReason);
-                Audit(tracked.Id, "ProductionReleaseInvalidated", adminId, ip, new { tenant = tenant!.Key, kind = tracked.Kind, number = tracked.Number, reason = ProductionReleaseRequests.InvalidatedReason });
-                await db.SaveChangesAsync(cancellationToken);
+                return NotPending;
             }
 
+            Audit(request.Id, "ProductionReleaseInvalidated", adminId, ip, new { tenant = tenant!.Key, kind = request.Kind, number = request.Number, reason = ProductionReleaseRequests.InvalidatedReason });
+            await db.SaveChangesAsync(cancellationToken);
             return EvidenceChanged;
         }
 
@@ -125,16 +128,20 @@ public sealed partial class ProductionReleaseAdmin(
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
             await LockAsync(tenant!.Id, cancellationToken);
-            var row = await db.ProductionReleaseRequests.FirstAsync(r => r.Id == request.Id, cancellationToken);
-            if (row.Status != ProductionReleaseStatus.Pending)
+            var catalog = await db.Tenants.FirstAsync(t => t.Id == tenant.Id, cancellationToken);
+            if (catalog.Status != TenantLifecycle.Active)
+            {
+                return TenantNotActive; // sem commit: a transação desfaz ao sair
+            }
+
+            var fiscal = request.Kind == ProductionReleaseKinds.Fiscal;
+            if (await ProductionReleaseTransitions.ApproveAsync(db, request.Id, now, adminId, fiscal ? catalog.FiscalEnvironmentAllowed.ToString() : null, cancellationToken) == 0)
             {
                 return NotPending;
             }
 
-            var catalog = await db.Tenants.FirstAsync(t => t.Id == tenant.Id, cancellationToken);
-            if (row.Kind == ProductionReleaseKinds.Fiscal)
+            if (fiscal)
             {
-                row.PreviousValue = catalog.FiscalEnvironmentAllowed.ToString();
                 catalog.FiscalEnvironmentAllowed = FiscalEnvironmentAllowance.Production;
             }
             else
@@ -142,8 +149,7 @@ public sealed partial class ProductionReleaseAdmin(
                 catalog.BankProductionAllowed = true;
             }
 
-            row.Approve(now, adminId);
-            Audit(row.Id, "ProductionReleaseApproved", adminId, ip, new { tenant = tenant.Key, kind = row.Kind, number = row.Number });
+            Audit(request.Id, "ProductionReleaseApproved", adminId, ip, new { tenant = tenant.Key, kind = request.Kind, number = request.Number });
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
@@ -161,7 +167,7 @@ public sealed partial class ProductionReleaseAdmin(
             return problem;
         }
 
-        var (request, tenant, refused) = await PendingAsync(requestId, cancellationToken, allowSandbox: true);
+        var (request, tenant, refused) = await PendingAsync(requestId, forApproval: false, cancellationToken);
         if (refused is not null)
         {
             return refused;
@@ -173,17 +179,22 @@ public sealed partial class ProductionReleaseAdmin(
         }
 
         var text = reason!.Trim();
-        var row = await db.ProductionReleaseRequests.FirstAsync(r => r.Id == request!.Id, cancellationToken);
-        if (row.Status != ProductionReleaseStatus.Pending)
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
-            return NotPending;
+            // Mesmo trinco do "Aprovar": as duas decisões do mesmo tenant passam uma de cada vez, e o UPDATE condicional decide quem fecha o pedido.
+            await LockAsync(tenant!.Id, cancellationToken);
+            if (await ProductionReleaseTransitions.CloseAsync(db, request!.Id, ProductionReleaseStatus.Refused, clock.GetUtcNow(), adminId, text, cancellationToken) == 0)
+            {
+                return NotPending;
+            }
+
+            Audit(request.Id, "ProductionReleaseRefused", adminId, ip, new { tenant = tenant.Key, kind = request.Kind, number = request.Number, reason = text });
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
 
-        row.Refuse(clock.GetUtcNow(), adminId, text);
-        Audit(row.Id, "ProductionReleaseRefused", adminId, ip, new { tenant = tenant!.Key, kind = row.Kind, number = row.Number, reason = text });
-        await db.SaveChangesAsync(cancellationToken);
-        await NotifyAsync(tenant, row.Kind, row.SubjectId, row.Number, ProductionReleaseDecision.Refused, text, cancellationToken);
-        return await RowAsync(row.Id, cancellationToken);
+        await NotifyAsync(tenant, request.Kind, request.SubjectId, request.Number, ProductionReleaseDecision.Refused, text, cancellationToken);
+        return await RowAsync(request.Id, cancellationToken);
     }
 
     /// <summary>
@@ -265,7 +276,8 @@ public sealed partial class ProductionReleaseAdmin(
         return await TenantAsync(key, cancellationToken);
     }
 
-    private async Task<(ProductionReleaseRequest? Request, Tenant? Tenant, Error? Refused)> PendingAsync(Guid requestId, CancellationToken cancellationToken, bool allowSandbox = false)
+    /// <summary>Pedido pendente e o tenant dele; para aprovar, a empresa precisa ser real e estar ativa (recusar vale sempre).</summary>
+    private async Task<(ProductionReleaseRequest? Request, Tenant? Tenant, Error? Refused)> PendingAsync(Guid requestId, bool forApproval, CancellationToken cancellationToken)
     {
         var request = await db.ProductionReleaseRequests.AsNoTracking().FirstOrDefaultAsync(r => r.Id == requestId, cancellationToken);
         if (request is null)
@@ -279,9 +291,12 @@ public sealed partial class ProductionReleaseAdmin(
         }
 
         var tenant = await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == request.TenantId, cancellationToken);
-        return tenant.IsSandbox && !allowSandbox
-            ? (null, null, SandboxErrors.LiveOnly("Empresa de teste não recebe liberação: o banco e a nota são simulados."))
-            : (request, tenant, null);
+        if (forApproval && tenant.IsSandbox)
+        {
+            return (null, null, SandboxErrors.LiveOnly("Empresa de teste não recebe liberação: o banco e a nota são simulados."));
+        }
+
+        return forApproval && tenant.Status != TenantLifecycle.Active ? (null, null, TenantNotActive) : (request, tenant, null);
     }
 
     private async Task<Error?> StepUpAsync(Guid adminId, string? totpCode, string action, string? ip, CancellationToken cancellationToken)
