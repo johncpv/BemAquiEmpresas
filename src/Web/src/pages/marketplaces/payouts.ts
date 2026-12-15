@@ -14,7 +14,11 @@ export const RETRY = 'Tentar de novo'
 export const NOT_READY = 'Diga onde o dinheiro deste canal cai para conferir os repasses.'
 export const SET_RECEIVING = 'Definir onde o dinheiro cai'
 export const DESKTOP_ONLY = 'Disponível no computador'
-export const SEND_FILE = 'Enviar o arquivo do canal'
+export const SEND_FILE = 'Enviar o relatório do canal'
+export const REPORT_GENERATING = 'O relatório ainda está sendo gerado pelo canal'
+export const OPENS_NEW_TAB = '(abre em outra aba)'
+export const UNREADABLE = (channel: string) => `Relatório não reconhecido: baixe de novo no ${channel}`
+export const duplicatesText = (n: number) => `${n} ${n === 1 ? 'linha repetida descartada' : 'linhas repetidas descartadas'}`
 export const READ_NOW = 'Ler os repasses agora'
 export const ALREADY_IMPORTED = 'Este repasse já foi importado'
 export const OPEN_EXISTING = 'Abrir o repasse'

@@ -52,6 +52,11 @@ internal sealed class OrderScript
     public ConcurrentDictionary<DateOnly, PayoutReportRaw> Payouts { get; } = new();
 
     public int PayoutCalls;
+
+    /// <summary>MKT-01h CA 7: quantos passos o relatório ainda fica "gerando" e as marcas que o executor devolveu a cada passo (vazio = primeiro passo).</summary>
+    public int GeneratingSteps;
+
+    public ConcurrentQueue<string> PendingSeen { get; } = new();
 }
 
 /// <summary>Conector de teste dos pedidos: só lê o que o roteiro do vendedor manda; nunca cancela, fatura nem muda nada.</summary>
@@ -150,6 +155,25 @@ internal sealed class OrderTestConnector(string channel) : IMarketplaceConnector
     }
 
     /// <summary>
+    /// MKT-01h CA 7: relatório gerado sob pedido. Enquanto <see cref="OrderScript.GeneratingSteps"/> for positivo, o passo devolve "ainda gerando" com uma marca nova
+    /// (e guarda a marca recebida); depois, a leitura de uma vez.
+    /// </summary>
+    public async Task<ConnectorResult<PayoutReportStep>> GetPayoutReportStepAsync(ChannelCall call, DateOnly from, DateOnly to, string? pending, CancellationToken cancellationToken = default)
+    {
+        var script = Scripts.GetOrAdd(call.Account.SellerId, _ => new OrderScript());
+        script.PendingSeen.Enqueue(pending ?? string.Empty);
+        if (Interlocked.Decrement(ref script.GeneratingSteps) >= 0)
+        {
+            await call.Authenticator.ApplyAsync(new HttpRequestMessage(), cancellationToken);
+            Interlocked.Increment(ref script.PayoutCalls);
+            return ConnectorResult<PayoutReportStep>.Ok(PayoutReportStep.Generating("gerando-" + script.PendingSeen.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
+        var report = await GetPayoutReportAsync(call, from, to, cancellationToken);
+        return report.IsSuccess ? ConnectorResult<PayoutReportStep>.Ok(PayoutReportStep.Ready(report.Value)) : ConnectorResult<PayoutReportStep>.Fail(report.Error!);
+    }
+
+    /// <summary>
     /// Layout de teste do relatório (texto): <c>#repasses;vendedor;moeda;de;até</c> e uma linha por liberação <c>ref;tipo;tarifa;pedido;bruto;tarifa;líquido;data</c>.
     /// Outro começo é layout desconhecido (nulo); número ou data inválida derruba a leitura (o leitor do núcleo trata como ilegível).
     /// </summary>
@@ -165,7 +189,8 @@ internal sealed class OrderTestConnector(string channel) : IMarketplaceConnector
         var inv = System.Globalization.CultureInfo.InvariantCulture;
         var rows = lines.Skip(1).Select(l => l.Split(';')).Select(c => new PayoutLineRaw(c[0], c[1], c[2].Length == 0 ? null : c[2], c[3].Length == 0 ? null : c[3],
             decimal.Parse(c[4], inv), decimal.Parse(c[5], inv), decimal.Parse(c[6], inv), DateOnly.Parse(c[7], inv))).ToList();
-        return new PayoutReportRaw(head[1], head[2], DateOnly.Parse(head[3], inv), DateOnly.Parse(head[4], inv), rows);
+        // MKT-01h CA 11: vendedor vazio = o relatório não diz de quem é (a base confere a conta pelos pedidos).
+        return new PayoutReportRaw(head[1].Length == 0 ? null : head[1], head[2], DateOnly.Parse(head[3], inv), DateOnly.Parse(head[4], inv), rows);
     }
 }
 
