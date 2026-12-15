@@ -389,8 +389,6 @@ internal sealed partial class OficinaRun
 
     private async Task<Guid?> CreateOrderAsync(string supplier, Guid? projectId, string notes, IReadOnlyList<(WorkshopPart Part, decimal Qty, decimal Price)> lines)
     {
-        // O Proprietário pede e aprova: o aviso por e-mail ao aprovador (com o link do tenant) não entra na rotina de demonstração.
-        As(OficinaData.Owner);
         var orders = Get<PurchaseOrderService>();
         var terms = await Get<PartyService>().PaymentTermOptionsAsync(ct);
         var input = new PurchaseOrderInput(await PartyAsync(supplier), projectId, terms.Count > 0 ? terms[0].Id : null, day.Date.AddDays(1), 0m, 0m, notes,
