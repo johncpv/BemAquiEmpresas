@@ -7,7 +7,7 @@ modulo: catalog
 ---
 
 ## Para que serve
-Ter preços diferentes por canal (Venda direta, PDV, loja virtual, delivery, aplicativo conectado), por cliente e em promoção, sem ninguém precisar lembrar de cabeça. O orçamento, o pedido de venda e o aplicativo conectado já trazem o preço certo.
+Ter preços diferentes por canal (Venda direta, PDV, loja virtual, delivery, aplicativo conectado e, com Canais de venda liberado, Marketplace), por cliente e em promoção, sem ninguém precisar lembrar de cabeça. O orçamento, o pedido de venda e o aplicativo conectado já trazem o preço certo.
 
 ## Qual preço vale
 Para cada produto, o sistema procura nesta ordem e usa a primeira tabela que tem preço para ele:
@@ -29,6 +29,15 @@ Use **Qual preço o cliente paga?**, no fim da tela, para conferir antes de vend
 - Uma derivada só volta a ficar ativa com a base ativa. Ao voltar, ela já vem com os preços de hoje da base.
 - Na lista de produtos da tabela: **Alterar** ou **Preço fixo** grava o preço do produto. Numa tabela derivada ou pelo custo, esse preço vira **exceção** e vence a regra até você clicar em **Voltar à regra**. Numa tabela de preço próprio, **Tirar** remove o produto e ele passa a usar a próxima tabela da ordem.
 - O preço da tabela padrão (Balcão) é alterado na ficha de cada produto.
+
+## Tabela do canal Marketplace
+- Com o módulo **Canais de venda** liberado, o canal **Marketplace** aparece na lista de canais. A tabela não escolhe conta: quem escolhe é a conta do canal, em **Parâmetros → Tabela de preço**. A mesma tabela pode servir a mais de uma conta.
+- Uma boa forma de começar: derivada da Balcão, "Balcão + 10%", para cobrir a tarifa do canal.
+- No marketplace, só vale a tabela escolhida na conta (ou a padrão); a tabela de cliente não entra. A promoção do canal Marketplace vale para todas as contas.
+- Ao abrir uma tabela do canal Marketplace (ou a Balcão), a linha **Usada por** lista as contas que publicam o preço dela. Criada a tabela, o próximo passo é **Escolher esta tabela na conta**.
+- Desativar a tabela de uma conta desliga o envio de preço dessa conta; os preços no canal ficam como estão.
+- Várias tabelas do canal Marketplace podem ficar ativas ao mesmo tempo, uma para cada conta. Exemplo: "Loja A + 12%" para uma conta e "Loja B + 8%" para outra.
+- A vigência da tabela vale para o canal: fora dela (antes do início ou depois do fim), a conta não publica preço, desliga o envio e avisa. Nunca usa a Balcão no lugar.
 
 ## Perguntas frequentes
 **Mudei a tabela. O orçamento já enviado muda?** Não. O orçamento e o pedido guardam o preço, a tabela e a versão de quando foram feitos. O pedido ainda em rascunho relê o preço ao confirmar e avisa se mudou.

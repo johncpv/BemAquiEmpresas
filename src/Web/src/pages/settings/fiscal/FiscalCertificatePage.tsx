@@ -17,7 +17,7 @@ import { formatDateTime, formatInstantDate } from '@/lib/format'
 import { useNavigation } from '@/navigation/navigation-context'
 import { ModuleNotReleased } from '@/pages/ModulePage'
 import { PageHeading } from '@/shell/PageHeading'
-import { SandboxUnavailableCard } from '@/components/ui/sandbox-unavailable'
+import { SandboxSimulatedCard } from '@/components/ui/sandbox-simulated'
 import { useSandbox } from '@/lib/sandbox'
 import { FiscalNav } from './FiscalNav'
 import { certificateStatus, DICAS } from './fiscal-settings'
@@ -52,7 +52,7 @@ export function FiscalCertificatePage() {
       <FiscalNav />
       {/* Rota form (ADR 0044): a coluna de 896 px, alinhada ao título. */}
       <FormLayout>
-      {sandbox ? <SandboxUnavailableCard service="fiscal" /> : query.isPending ? <Skeleton className="h-64" /> : query.isError || !query.data ? (
+      {sandbox ? <SandboxSimulatedCard service="fiscal" /> : query.isPending ? <Skeleton className="h-64" /> : query.isError || !query.data ? (
         <ErrorState message={query.error instanceof ApiError ? query.error.message : undefined} onRetry={() => void query.refetch()} />
       ) : (
         <Certificate view={query.data} />

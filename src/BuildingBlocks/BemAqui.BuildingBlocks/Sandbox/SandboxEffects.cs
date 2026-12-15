@@ -47,21 +47,26 @@ public static class SandboxEffects
     public const string PlatformAlerts = "alertas-plataforma";
     public const string LegacyImport = "migracao-mariadb";
     public const string Antivirus = "antivirus-local";
+    public const string SalesChannels = "canais-de-venda";
+    public const string NoticeSources = "origens-dos-avisos";
 
     public static IReadOnlyList<SandboxEgress> All { get; } =
     [
-        new(Bank, SandboxEgressKind.Barred, "BankIntegrationService (EffectsAllowedAsync, Save/Rotate/Test, Open) e InterApiClient", "Cobrança real e credencial real não existem no ambiente de teste."),
-        new(FiscalEmitter, SandboxEgressKind.Barred, "FiscalEmitterAccess.CurrentAsync, FiscalIntegrationService e EmissorFiscalHttpEmitter", "Nota real não sai do ambiente de teste."),
+        new(Bank, SandboxEgressKind.Barred, "BankIntegrationService (EffectsAllowedAsync e BankEffectGuard: só a integração Simulada passa, e só em empresa de teste; Save/Rotate/Test; Open sem decifrar para a Simulada), BankBillingProviderRouter e InterApiClient", "Cobrança real e credencial real não existem no ambiente de teste; lá o banco é simulado, sem rede (INT-12b CA 1 e 2)."),
+        new(FiscalEmitter, SandboxEgressKind.Barred, "EmissorFiscalEmitterFactory/EmissorFiscalHttpEmitter e FiscalIntegrationService (chave, teste, certificado); FiscalEmitterAccess.CurrentAsync devolve o SimulatedFiscalEmitter (sem rede) em empresa de teste e recusa sem tenant", "Nota real não sai do ambiente de teste; lá a nota é simulada (INT-12b CA 6 e 7)."),
         new(BusinessEmail, SandboxEgressKind.Barred, "SendEmailJob pela SandboxEmailGuard (IEmailSendGuard de todos os modelos)", "Cobrança, nota e pedido por e-mail não saem."),
         new(WhatsApp, SandboxEgressKind.Barred, "WhatsAppDispatcher.ChannelAsync e o módulo conecta (não liberável)", "Mensagem real não sai."),
         new(Ai, SandboxEgressKind.Barred, "HttpAiProvider (cada provedor)", "Desligada pela P9: custo e dado de terceiro."),
         new(CompanyWebhooks, SandboxEgressKind.Barred, "OutboundSubscriptionService.UpdateAsync (cadastro pela empresa) e a entrega (primeira parte recusada)", "P15: webhooks configurados pela empresa ficam barrados."),
         new(IncomingFiscal, SandboxEgressKind.Barred, "IncomingInvoiceService (importar XML e ler PDF)", "Desligada pela P9."),
+        new(SalesChannels, SandboxEgressKind.Barred, "ConnectorResolver.Resolve (empresa de teste não resolve conector de canal: não conecta conta nem chama o canal)",
+            "MKT-01a: o canal de venda não tem ambiente de teste; a conta conectada é real, com anúncios, estoque e pedidos reais."),
         new(PublicData, SandboxEgressKind.Limited, "PublicDataHttp", "A cota do provedor é do IP do SaaS, compartilhada com as empresas reais: 10 por dia por empresa de teste."),
         new(AccountEmail, SandboxEgressKind.Allowed, "SendEmailJob pela SandboxEmailGuard", "Convite e recuperação de senha, só para usuário da empresa, com as travas do CA 14."),
         new(PartnerWebhooks, SandboxEgressKind.Allowed, "OutboundWebhookDelivery", "Avisos ao aplicativo parceiro, com as guardas de hoje e o cabeçalho BemAqui-Environment."),
         new(CentralBankIndexes, SandboxEgressKind.Platform, "BcbIndexProvider (job de plataforma, sem tenant)", "Índice público, não é por tenant."),
         new(ConectaRegistration, SandboxEgressKind.Platform, "HttpConectaRegistrationClient (registro do ambiente, só no painel da plataforma)", "Não é por tenant."),
+        new(NoticeSources, SandboxEgressKind.Platform, "HttpNoticeSourceFetcher (\"Sincronizar\" das origens confiáveis, só no painel da plataforma; endereço fixo no conector)", "MKT-00c3: página pública do canal, não é por tenant."),
         new(PlatformAlerts, SandboxEgressKind.Platform, "CatalogAlertSink pelo IPlatformEmailTransport", "Alerta aos super admins, com transporte próprio; o transporte dos tenants continua exigindo tenant."),
         new(LegacyImport, SandboxEgressKind.Exempt, "MariaDbSnapshotSource (CLI de migração)", "Roda só pela CLI, no servidor, fora da API."),
         new(Antivirus, SandboxEgressKind.Exempt, "ClamAvScanner", "Antivírus da própria stack (rede interna do compose): o arquivo não sai do servidor."),
@@ -81,6 +86,8 @@ public static class SandboxEffects
         ["GeminiProvider"] = Ai,
         ["OpenAiProvider"] = Ai,
         ["conecta-registration"] = ConectaRegistration,
+        ["marketplaces-channels"] = SalesChannels,
+        ["marketplace-notice-sources"] = NoticeSources,
     };
 
     /// <summary>Saídas que não são HTTP e que a varredura não acha: listadas à mão, com o motivo.</summary>
@@ -123,7 +130,7 @@ public static class SandboxErrors
     public const string TestDocumentRequiredCode = "sandbox_test_document_required";
     public const string QuotaExceededCode = "sandbox_quota_exceeded";
 
-    public const string BankMessage = "Cobrança pelo banco não existe no ambiente de teste ainda.";
+    public const string BankMessage = "No ambiente de teste, a cobrança é só pelo banco simulado.";
     public const string RealCredentialMessage = "Credencial real não é aceita no ambiente de teste.";
     public const string FiscalMessage = "Nota fiscal não é emitida no ambiente de teste.";
     public const string UnavailableMessage = "Indisponível no ambiente de teste.";

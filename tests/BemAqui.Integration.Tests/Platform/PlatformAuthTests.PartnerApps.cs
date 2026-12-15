@@ -96,6 +96,9 @@ public partial class PlatformAuthTests
             s.AddSingleton<ILogEventSink>(tenancy.State<MemorySink>());
             s.Replace(ServiceDescriptor.Scoped<IPartnerAppTenantOps>(sp =>
                 new SwitchableOps(ActivatorUtilities.CreateInstance<PartnerAppTenantOps>(sp), tenancy.State<PartnerOpsSwitch>())));
+            // INT-17: a evidência do checklist vem das empresas de teste; o teste fixa a evidência por aplicativo (sem empresa de teste provisionada).
+            s.Replace(ServiceDescriptor.Scoped<IPartnerAppEvidenceCollector>(sp =>
+                new FixedEvidenceCollector(ActivatorUtilities.CreateInstance<SandboxPartnerEvidenceCollector>(sp), tenancy.State<PartnerEvidenceSwitch>())));
         });
     });
 
@@ -104,8 +107,10 @@ public partial class PlatformAuthTests
     /// <summary>Um código de 2FA que ainda não foi usado (o anti-replay não aceita o mesmo passo duas vezes).</summary>
     private async Task<string> FreshCodeAsync(Admin admin)
     {
-        await ResetTotpStepAsync(admin.Email);
-        return Code(admin.Secret);
+        // Aquece o host antes de gerar o código: no host frio o 1º request demora e o código (janela de 30 s) venceria.
+        using (await PartnerClient(admin).GetAsync("/health/live")) { }
+        await ResetTotpStepAsync(admin);
+        return Code(admin);
     }
 
     /// <summary>Zera o contador de falhas e o bloqueio do super admin (a varredura de 2FA erra o código de propósito em toda rota).</summary>
@@ -161,6 +166,7 @@ public partial class PlatformAuthTests
         await OkAsync(await MoveAsync(client, clientId, "Testing"));
         var test = await OkAsync(await client.PostAsJsonAsync($"{PartnerApps}/{clientId}/credentials/test/generate", new { totpCode = await FreshCodeAsync(admin) }));
         await OkAsync(await MoveAsync(client, clientId, "Certifying"));
+        await ChecklistDoneAsync(client, clientId);
         await OkAsync(await MoveAsync(client, clientId, "Homologated", "Fluxo de conexão conferido.", await FreshCodeAsync(admin)));
         return test.GetProperty("secret").GetString()!;
     }
@@ -374,6 +380,7 @@ public partial class PlatformAuthTests
             .Should().Be("partner_app_credential_exists");
         await OkAsync(await MoveAsync(client, id, "Certifying"));
         (await MoveAsync(client, id, "Homologated", reason: null, await FreshCodeAsync(admin))).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, "observação obrigatória");
+        await ChecklistDoneAsync(client, id);
         await OkAsync(await MoveAsync(client, id, "Homologated", "Fluxo de conexão conferido.", await FreshCodeAsync(admin)));
         var first = (await OkAsync(await client.PostAsJsonAsync($"{PartnerApps}/{id}/credentials/production/generate", new { totpCode = await FreshCodeAsync(admin) })))
             .GetProperty("secret").GetString()!;
@@ -488,7 +495,7 @@ public partial class PlatformAuthTests
         var adminRow = await CatalogQueryAsync(db => db.PlatformAdmins.AsNoTracking().SingleAsync(a => a.NormalizedEmail == adminEmail));
         (await CatalogQueryAsync(db => db.AuditEntries.CountAsync(a => a.Entity == "PlatformAuth" && a.EntityId == adminRow.Id.ToString() && a.Action == "StepUpRejected")))
             .Should().Be(4);
-        (await ProblemCodeAsync(await client.PostAsJsonAsync($"{PartnerApps}/{id}/credentials/production/generate", new { totpCode = Code(admin.Secret) })))
+        (await ProblemCodeAsync(await client.PostAsJsonAsync($"{PartnerApps}/{id}/credentials/production/generate", new { totpCode = Code(admin) })))
             .Should().Be("auth.2fa_locked", "bloqueado, nem o código certo passa");
     }
 
@@ -524,8 +531,10 @@ public partial class PlatformAuthTests
             ["POST /{clientId}/releases"] = () => client.PostAsJsonAsync($"{PartnerApps}/{id}/releases", new { tenantKey = tenancy.TenantB.Key }),
             ["POST /{clientId}/releases/{tenantKey}/withdraw"] = () => client.PostAsJsonAsync($"{PartnerApps}/{id}/releases/{tenancy.TenantA.Key}/withdraw", new { reason = "Teste." }),
         };
-        // Sem 2FA, por decisão da story: criar; descartar (só Rascunho nunca promovido); tentar de novo a retirada (só reenfileira).
-        string[] without = ["POST /", "DELETE /{clientId}", "POST /{clientId}/releases/{tenantKey}/withdraw/retry"];
+        // Sem 2FA, por decisão da story: criar; descartar (só Rascunho nunca promovido); tentar de novo a retirada (só reenfileira); marcar e desmarcar item manual do
+        // checklist (INT-17 CA 3: a marca é auditada; o 2FA fica na promoção).
+        string[] without = ["POST /", "DELETE /{clientId}", "POST /{clientId}/releases/{tenantKey}/withdraw/retry", "POST /{clientId}/checklist/{item}/mark",
+            "POST /{clientId}/checklist/{item}/unmark"];
 
         var writes = PartnerFactory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .Where(e => e.RoutePattern.RawText?.StartsWith(PartnerApps, StringComparison.Ordinal) == true)

@@ -1,8 +1,8 @@
 import { useContext, useEffect } from 'react'
 import { NavigationContext } from '@/navigation/navigation-context'
 
-/** Faixa da empresa de teste (INT-12a CA 18, P12): fixa, não fecha. */
-export const SANDBOX_BANNER_TEXT = 'Ambiente de teste — nada aqui é real.'
+/** Faixa da empresa de teste (INT-12a CA 18, P12; texto da INT-12b CA 14): fixa, não fecha. */
+export const SANDBOX_BANNER_TEXT = 'Ambiente de teste — nada aqui é real. Boleto, nota e e-mail são simulados.'
 /** Prefixo do título da aba numa empresa de teste (CA 18). */
 export const SANDBOX_TITLE_PREFIX = '[TESTE] '
 /** Motivo gravado pelo servidor no e-mail barrado (SandboxEffects.EmailSkippedReason, CA 14). */
@@ -11,8 +11,9 @@ export const SANDBOX_EMAIL_REASON = 'Ambiente de teste: e-mail não enviado.'
 export const SANDBOX_EMAIL_LABEL = 'Não enviado (ambiente de teste)'
 /** Página e consentimento do aplicativo numa empresa de teste (CA 19). */
 export const TEST_CONNECTION_TEXT = 'Conexão de teste: este aplicativo ainda não foi homologado.'
-/** Cartão no lugar do Banco Inter e da integração fiscal (CA 11 e 12). */
-export const SANDBOX_UNAVAILABLE_TITLE = 'Indisponível no ambiente de teste'
+/** Cartões no lugar do Banco Inter e da integração fiscal (INT-12b CA 14): o banco e o emissor são simulados, sem rede. */
+export const SANDBOX_BANK_TITLE = 'Banco simulado'
+export const SANDBOX_FISCAL_TITLE = 'Emissor simulado'
 
 /** Título com o prefixo "[TESTE] ", sem repetir. */
 export function withTestPrefix(title: string): string {

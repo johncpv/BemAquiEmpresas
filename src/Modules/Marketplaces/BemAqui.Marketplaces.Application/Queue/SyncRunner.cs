@@ -35,7 +35,7 @@ public sealed partial class SyncRunner(
     IOptions<ChannelQueueOptions> options, TimeProvider clock, ILogger<SyncRunner> logger)
 {
     public const string DeadLetterNotificationType = "marketplaces.call_dead_lettered";
-    public const string ResendLink = "/app/canais";
+    public const string ResendLink = "/app/canais/saude";
 
     public async Task<RunSummary> RunAsync(Guid accountId, CancellationToken cancellationToken = default)
     {
@@ -142,7 +142,27 @@ public sealed partial class SyncRunner(
                 break;
             }
 
-            var step = await ExecuteOneAsync(request, account, connector, limits, window, noticeAllowance, cancellationToken);
+            // Custo real da execução (M4): o executor declara quantas chamadas ela faz; a cota do aplicativo segurada tem de cobrir tudo antes de executar.
+            var cost = CostOf(request, connector, limits);
+            if (limits.CallsPerMinutePerApp is { } appCap && hold.Left < cost)
+            {
+                if (hold.Left > 0 && hold.Window != window)
+                {
+                    await directory.ReleaseQuotaAsync(account.Channel, hold.Left, hold.Window, now, CancellationToken.None);
+                    hold.Left = 0;
+                }
+
+                hold.Window = window;
+                hold.Left += await directory.ReserveQuotaAsync(account.Channel, appCap, cost - hold.Left, window, now, cancellationToken);
+                if (hold.Left < cost)
+                {
+                    // O aplicativo não tem cota para a execução inteira nesta janela: o pedido espera a próxima, sem contar tentativa.
+                    await DeferAsync(request, SyncPolicy.NextWindow(now), false, null, cancellationToken);
+                    break;
+                }
+            }
+
+            var step = await ExecuteOneAsync(request, account, connector, limits, window, noticeAllowance, cost, cancellationToken);
             if (step.Consumed)
             {
                 executed++;
@@ -231,7 +251,8 @@ public sealed partial class SyncRunner(
     private sealed record Step(bool Consumed, bool Stop, int Calls = 0, bool ZeroQuota = false);
 
     private async Task<Step> ExecuteOneAsync(
-        SyncRequest request, ChannelAccount account, IMarketplaceConnector connector, ConnectorLimits limits, DateTimeOffset window, int noticeAllowance, CancellationToken cancellationToken)
+        SyncRequest request, ChannelAccount account, IMarketplaceConnector connector, ConnectorLimits limits, DateTimeOffset window, int noticeAllowance, int cost,
+        CancellationToken cancellationToken)
     {
         var settings = options.Value;
         var executor = kinds.Executor(request.Kind);
@@ -256,13 +277,13 @@ public sealed partial class SyncRunner(
                 return new Step(calls > 0, true, calls);
             }
 
-            if (!await budget.TryConsumeAsync(account.Id, window, limits.CallsPerMinutePerAccount, noticeAllowance, isNotice, cancellationToken))
+            if (!await budget.TryConsumeAsync(account.Id, window, limits.CallsPerMinutePerAccount, noticeAllowance, isNotice, cost, cancellationToken))
             {
                 await DeferAsync(request, SyncPolicy.NextWindow(clock.GetUtcNow()), false, null, cancellationToken);
                 return new Step(calls > 0, true, calls);
             }
 
-            calls++;
+            calls += cost;
             var call = new ChannelCall(new ChannelAccountRef(account.Id, account.SellerId), authenticator, limits);
             var context = new SyncContext(request.Id, request.Kind, request.Key, payload, request.Origin, call, connector);
             SyncExecution result;
@@ -286,6 +307,22 @@ public sealed partial class SyncRunner(
                 result = SyncExecution.Fail(ConnectorError.Transient());
             }
 
+            // MKT-01e (revisão M4): o que a execução leu além do declarado (membros do carrinho) é cobrado agora, com teto.
+            var extra = Math.Clamp(result.CallsExtra, 0, MaxExtraCalls);
+            if (extra > 0)
+            {
+                await budget.ChargeAsync(account.Id, window, extra, isNotice, cancellationToken);
+                calls += extra;
+            }
+
+            // Sem chamada (ou com menos chamadas que o custo declarado): o que não foi usado volta ao orçamento da conta (revisão M3 da MKT-00g2).
+            var unused = Math.Clamp(result.CallsUnused, 0, cost);
+            if (unused > 0)
+            {
+                await budget.RefundAsync(account.Id, window, unused, isNotice, cancellationToken);
+                calls -= unused;
+            }
+
             // O tempo pedido pelo canal (inclusive negativo ou absurdo) é tratado pela fila, com piso e teto (CA 12); os demais erros passam pela conferência do conector.
             var error = result.Error is null or ConnectorError.RateLimitedError ? result.Error : ConnectorGuard.CheckError(result.Error);
             if (error is ConnectorError.UnauthorizedError)
@@ -302,6 +339,7 @@ public sealed partial class SyncRunner(
                     case TokenRenewal.Renewed:
                         continue;
                     case TokenRenewal.AccessExpired:
+                    case TokenRenewal.Deferred:
                         await DeferAsync(request, clock.GetUtcNow() + TimeSpan.FromSeconds(settings.NotReadyDelaySeconds), false, null, cancellationToken);
                         return new Step(true, true, calls);
                     default:
@@ -334,6 +372,12 @@ public sealed partial class SyncRunner(
                     limited.RetryAfter, TimeSpan.FromSeconds(settings.RetryAfterFloorSeconds), TimeSpan.FromSeconds(settings.RetryAfterCeilingSeconds), fallback);
                 var until = now + wait;
                 await DeferAsync(request, until, false, null, cancellationToken);
+                if (limited.Scope == ConnectorScope.Resource)
+                {
+                    // Limite de um recurso do canal (MKT-01d, revisão M3): só este pedido espera; a conta e o aplicativo seguem.
+                    return new Step(true, false, calls);
+                }
+
                 if (limited.Scope == ConnectorScope.Account)
                 {
                     await budget.PauseAsync(account.Id, window, until, cancellationToken);
@@ -391,17 +435,28 @@ public sealed partial class SyncRunner(
                     request.DeadLetter("transient: O canal não respondeu depois de várias tentativas.", now);
                     await db.SaveChangesAsync(cancellationToken);
                     await health.RecordAsync(account.Id, HealthKinds.CallFailed, request.Kind, HealthSeverity.Critical, "Uma chamada ao canal não foi concluída depois de várias tentativas.", cancellationToken);
-                    await NotifyDeadLetterAsync(request, cancellationToken);
+                    await NotifyDeadLetterAsync(account, cancellationToken);
+                    if (kinds.Executor(request.Kind) is { } owner)
+                    {
+                        await owner.OnDeadLetteredAsync(account.Id, request.Key, cancellationToken);
+                    }
+
                     return new Step(true, false, calls);
                 }
 
                 var delay = SyncPolicy.Backoff(attempt, TimeSpan.FromSeconds(settings.BackoffBaseSeconds), TimeSpan.FromSeconds(settings.BackoffMaxSeconds), Random.Shared.NextDouble());
-                request.Defer(now + delay, now, true, "transient: O canal não respondeu; nova tentativa programada.");
-                await db.SaveChangesAsync(cancellationToken);
+                await DeferAsync(request, now + delay, true, "transient: O canal não respondeu; nova tentativa programada.", cancellationToken);
                 return new Step(true, false, calls);
             }
         }
     }
+
+    /// <summary>Teto das chamadas extras cobradas de uma execução (o carrinho maior relê até 49 membros).</summary>
+    private const int MaxExtraCalls = 200;
+
+    /// <summary>Chamadas que a execução do pedido gasta (o executor declara; de 1 até o limite da conta por janela, senão nunca caberia).</summary>
+    private int CostOf(SyncRequest request, IMarketplaceConnector connector, ConnectorLimits limits) =>
+        Math.Clamp(kinds.Executor(request.Kind)?.CallCost(connector) ?? 1, 1, Math.Max(1, limits.CallsPerMinutePerAccount));
 
     private int AppLimitOf(string channel) => registry.Find(channel)?.Limits.CallsPerMinutePerApp ?? 0;
 
@@ -413,20 +468,63 @@ public sealed partial class SyncRunner(
         return new Step(true, false, calls);
     }
 
+    /// <summary>
+    /// Devolve o pedido à fila. Se, durante a execução, nasceu outro pendente igual (mesma conta, tipo e chave: um aviso que chegou enquanto este rodava), os dois
+    /// viram um: o pendente novo recebe a espera e as tentativas deste, e este termina como superado. Um pendente por chave (<see cref="SyncRequest.PendingIndex"/>).
+    /// </summary>
     private async Task DeferAsync(SyncRequest request, DateTimeOffset notBefore, bool countAttempt, string? error, CancellationToken cancellationToken)
     {
-        request.Defer(notBefore, clock.GetUtcNow(), countAttempt, error);
-        await db.SaveChangesAsync(cancellationToken);
-    }
-
-    private async Task NotifyDeadLetterAsync(SyncRequest request, CancellationToken cancellationToken)
-    {
-        foreach (var user in await users.UsersWithPermissionAsync("marketplaces.edit", cancellationToken))
+        var attempts = request.Attempts + (countAttempt ? 1 : 0);
+        for (var round = 0; ; round++)
         {
-            await notifications.NotifyOnceAsync(
-                user, DeadLetterNotificationType, "Uma chamada ao canal de venda parou depois de várias tentativas. Confira a integração e reenvie.", ResendLink, "mkt-dead:" + request.Id, cancellationToken);
+            var now = clock.GetUtcNow();
+            var twin = await db.SyncRequests.FirstOrDefaultAsync(r => r.AccountId == request.AccountId && r.Kind == request.Kind && r.Key == request.Key
+                && r.Status == SyncRequestStatus.Pending && r.Id != request.Id, cancellationToken);
+            if (twin is null)
+            {
+                request.Defer(notBefore, now, countAttempt, error);
+            }
+            else
+            {
+                twin.Absorb(notBefore, attempts, error, now);
+                request.Complete(now);
+            }
+
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+                return;
+            }
+            catch (DbUpdateException ex) when (round == 0 && twin is null && BemAqui.BuildingBlocks.Persistence.DbErrors.IsUniqueViolation(ex, SyncRequest.PendingIndex))
+            {
+                // O gêmeo nasceu entre a leitura e a gravação: desfaz a volta à fila e junta na segunda passada.
+                var entry = db.Entry(request);
+                entry.CurrentValues.SetValues(entry.OriginalValues);
+                entry.State = EntityState.Unchanged;
+            }
         }
     }
+
+    /// <summary>
+    /// Aviso de rotina <b>agrupado</b> (MKT-00d2 CA 8): "12 chamadas falharam na conta X", nunca um por chamada. Um aviso por conta e por hora (a chave); quem não tem
+    /// <c>marketplaces.edit</c> não recebe; leva direto à Saúde da integração.
+    /// </summary>
+    private async Task NotifyDeadLetterAsync(ChannelAccount account, CancellationToken cancellationToken)
+    {
+        // A janela do grupo é a hora cheia: conta as chamadas que pararam nela e o aviso não lido da mesma hora ganha o número novo (nunca um aviso por chamada).
+        var now = clock.GetUtcNow();
+        var hourStart = new DateTimeOffset(now.UtcDateTime.Year, now.UtcDateTime.Month, now.UtcDateTime.Day, now.UtcDateTime.Hour, 0, 0, TimeSpan.Zero);
+        var stopped = await db.SyncRequests.CountAsync(r => r.AccountId == account.Id && r.Status == SyncRequestStatus.DeadLettered && r.UpdatedAt >= hourStart, cancellationToken);
+        var title = FailureTitle(Math.Max(1, stopped), account.DisplayName);
+        var key = $"mkt-dead:{account.Id}:{now.UtcDateTime:yyyyMMddHH}";
+        foreach (var user in await users.UsersWithPermissionAsync("marketplaces.edit", cancellationToken))
+        {
+            await notifications.NotifyGroupedAsync(user, DeadLetterNotificationType, title, ResendLink, key, cancellationToken);
+        }
+    }
+
+    public static string FailureTitle(int count, string accountName) =>
+        count == 1 ? $"1 chamada falhou na conta {accountName}. Veja a Saúde da integração." : $"{count} chamadas falharam na conta {accountName}. Veja a Saúde da integração.";
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Executor do pedido {Kind} falhou ({ExceptionType}).")]
     private static partial void LogExecutorFailed(ILogger logger, string kind, string exceptionType);

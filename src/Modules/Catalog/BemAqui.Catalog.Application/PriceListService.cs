@@ -31,6 +31,7 @@ public sealed class PriceListService(
     IConnectedAppAccess apps,
     IPermissionChecker permissions,
     ICurrentUser currentUser,
+    BemAqui.BuildingBlocks.Tenancy.TenantContextHolder tenant,
     TimeProvider clock)
 {
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
@@ -56,7 +57,8 @@ public sealed class PriceListService(
         var bases = await db.PriceLists.AsNoTracking().Where(l => l.IsActive && l.RuleKind != PriceRuleKind.BaseList)
             .OrderByDescending(l => l.IsDefault).ThenBy(l => l.Name).Select(l => new PriceListBaseOption(l.Id, l.Name, l.IsDefault)).ToListAsync(cancellationToken);
         var appList = (await apps.AppsAsync(cancellationToken)).Select(a => new PriceListAppOption(a.AppId, a.Name)).ToList();
-        return new PriceListFormOptions(appList, bases, (await policy.CurrentAsync(cancellationToken))?.Rounding ?? PriceRounding.Cent);
+        return new PriceListFormOptions(appList, bases, (await policy.CurrentAsync(cancellationToken))?.Rounding ?? PriceRounding.Cent,
+            tenant.Resolved?.IsReleased("marketplaces") == true);
     }
 
     /// <summary>"Nova tabela" (CA 2 a 4).</summary>
@@ -596,7 +598,8 @@ public sealed class PriceListService(
                 }
 
                 channel = input.Channel ?? PriceChannel.DirectSale;
-                if (!allChannels && channel == PriceChannel.Marketplace)
+                // MKT-00h CA 1 e 3: a tabela (ou promoção) do canal Marketplace só com o módulo de canais liberado; o Catálogo não referencia o módulo, só lê a liberação.
+                if (!allChannels && channel == PriceChannel.Marketplace && tenant.Resolved?.IsReleased("marketplaces") != true)
                 {
                     return Invalid("channel", "Tabela de marketplace chega com a integração de marketplaces.");
                 }
@@ -722,10 +725,13 @@ public sealed class PriceListService(
             : null;
     }
 
-    /// <summary>Uma tabela de canal ativa por canal + aplicativo (CA 2).</summary>
+    /// <summary>
+    /// Uma tabela de canal ativa por canal + aplicativo (CA 2). O canal Marketplace fica de fora (MKT-00h, revisão B1): cada conta de canal aponta a sua tabela, então
+    /// várias tabelas Marketplace ativas convivem.
+    /// </summary>
     private async Task<Error?> ChannelErrorAsync(PriceList list, CancellationToken ct)
     {
-        if (list.Kind != PriceListKind.Channel)
+        if (list.Kind != PriceListKind.Channel || list.Channel == PriceChannel.Marketplace)
         {
             return null;
         }

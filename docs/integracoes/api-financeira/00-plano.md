@@ -89,12 +89,13 @@ Base: `https://<domínio da empresa>/api/v1/integration`. Documento OpenAPI: `pa
 |---|---|
 | `document` | CNPJ ou CPF válido, obrigatório. PF só como **cliente pagador** |
 | `legalName`, `tradeName` | Razão social ou nome obrigatório |
-| `email`, `phone`, `address`, `municipalRegistration` | Opcionais. Em cliente que já existe, só preenchem campo vazio |
+| `email`, `phone`, `address`, `municipalRegistration` | Opcionais. Gravados só no cliente novo; em cliente que já existe (`matched`) são ignorados |
 
 - Documento que já existe no tenant: **liga** ao cadastro existente, não duplica. A resposta diz `created`, `updated` ou `matched`.
 - O documento nunca muda. Mudança de documento é pelo ERP.
 - **Prestador terceiro (promotor, entregador) nunca é enviado**, nem como cliente. Regra de LGPD na seção 7.
 - CPF sai mascarado no `GET`.
+- **`externalId` nunca é dado pessoal:** código do aplicativo, sem CPF, CNPJ, nome, e-mail ou telefone (CPF ou CNPJ válido é recusado). Em cliente que já existe (`matched`), o contato enviado é ignorado; só no `created` ele é gravado.
 
 **Contrato** — `PUT /contracts/{externalId}` · `GET /contracts/{externalId}`
 
@@ -201,12 +202,20 @@ Assinados com HMAC-SHA256 sobre `{timestamp}.{corpo}`, com nova tentativa e regi
 | `receivable.cancelled` | Título cancelado, pelo aplicativo ou no ERP | Atualizar a fatura |
 | `invoice.authorized` | Nota autorizada (já existe) | Mostrar o link da nota |
 | `period_closing.accepted` | Fechamento aceito e competência travada | Travar o mês do lado do parceiro |
-| `period_closing.rejected` | Fechamento recusado, com o motivo por contrato | Corrigir e reenviar |
+| `period_closing.rejected` | Fechamento recusado por uma pessoa, com o motivo | Corrigir e reenviar com `externalId` novo |
 | `app.disconnected` | Conexão encerrada (já existe) | Parar de enviar; seguir sozinho |
+
+Fechamento (INT-09b, 06/12/2026): os dois avisos vão só para o aplicativo que enviou o fechamento. `data` do aceito: `external_id`, `competence` (`AAAA-MM`), `status` (`accepted`), `result` e `automatic` (aceite automático); do recusado: `external_id`, `competence`, `status` (`rejected`) e `reason`. O `resource` é `/api/v1/integration/period-closings/{externalId}`.
+
+Título (INT-10, 07/12/2026): os quatro avisos `receivable.*` vão só para o aplicativo que enviou o título, com `finance.view`. `data`: `id` (o título no ERP, o mesmo `receivable_id` dos `billing_slip.*`), `external_id`, `number`, `status` (`open`, `partially_paid`, `paid` ou `cancelled`), `amount`, `due_date`, `paid_on` (só no `settled`) e `party_id`. O `resource` é `/api/v1/integration/receivables/{externalId}`. `issued` sai na criação quando a cobrança é do aplicativo (`collection: none`) e na emissão do boleto quando é do ERP (de novo a cada reemissão), e outra vez quando uma baixa é estornada. `settled` só quando o título fica pago (baixa parcial não avisa). `overdue` pela rotina diária das 08:00, um por título, vencimento e ciclo (cada baixa estornada abre um ciclo). Releitura: `GET /api/v1/integration/events?since=<cursor>&limit=<1..500>` (padrão 100) devolve `items` (o envelope do aviso, como entregue, sem a assinatura), `nextCursor` (opaco; guardar e reenviar) e `hasMore`. Traz os avisos que tiveram entrega para qualquer conexão do aplicativo nesta empresa nos últimos 90 dias, inclusive os parados ou ignorados, filtrados pelos tipos que a conexão pode receber agora. Aviso gravado há menos de 5 s fica para a próxima leitura.
 
 ### 4.5 Erros novos (aditivos)
 
 `personal_data_not_allowed`, `advances_mismatch`, `contract_not_found`, `contract_not_active`, `account_mapping_missing`, `unknown_account_key`, `totals_mismatch`, `date_out_of_window`, `receivable_not_editable`, `receivable_not_cancellable`, `receivable_already_settled`, `closing_rejected`, `previous_period_open`, `period_closed`, `usage_period_billed`, `app_not_released`, `sandbox_only`.
+
+Fechamento de competência (INT-09a, 05/12/2026): `closing_pending` (409: outro fechamento da mesma competência aguardando aceite) e `contract_has_pending_closing` (409 no `PUT /contracts` com `status: ended` enquanto há fechamento aguardando aceite com linha do contrato). Na recusa `closing_rejected`, `reasons` traz os motivos gerais e `contracts[]` os de cada contrato.
+
+Aceite do fechamento (INT-09b, 06/12/2026): `advances_opening_missing` (motivo por contrato em `closing_rejected`: o saldo inicial de adiantamentos é anterior à integração e o Financeiro ainda não informou o saldo de abertura no ERP; falha fechada, decisão do PO). Lote de liquidação com data em competência aceita, inclusive o reenvio igual: 409 `period_closed`. Só na tela (não chegam ao aplicativo): `closing_contracts_inactive` (409 no aceite: contrato cancelado ou concluído antes da competência, exige confirmação), `advances_opening_locked` (409: o saldo de abertura já foi usado por um fechamento aceito) e `advances_opening_pending` (409: há fechamento aguardando aceite que usou o saldo).
 
 Ambiente de teste (INT-12a, 03/12/2026): `sandbox_only` e `live_only` (credencial ou ação do ambiente errado; no `/oauth/token`, 401 `invalid_client` com o `code`, decidido só pelo prefixo do segredo), `sandbox_disabled`, `sandbox_limit_reached`, `sandbox_app_limit`, `sandbox_invite_needs_approval`, `sandbox_test_document_required` e `sandbox_quota_exceeded` (cota da empresa de teste: 409 no total de arquivos, 429 no teto diário de escritas na API de integração). Os avisos de saída ganham o cabeçalho `BemAqui-Environment: test|live`; o aviso de exemplo da rota `POST /integration/sandbox/events` leva `"sample": true` no fim do envelope.
 
@@ -306,7 +315,7 @@ Marcação: **NOVO** = não existe hoje · **MUDA** = comportamento existente mu
 | **Finance** | **MUDA** DRE e caixa | Títulos têm centro de custo; DRE e fluxo de caixa não filtram por ele | Filtro e quebra por centro de custo; fonte nova (fechamento) | FIN-11, INT-09b |
 | **Fiscal** | **MUDA** NFS-e | NFS-e só nasce de OS de instalação (FIS-06) | NFS-e mensal consolidada por cliente. **Bloqueada** | FIS-07 |
 | **Web** | **NOVO** Telas | — | Página do aplicativo, mapa de contas, lotes, fechamentos, saúde; ajuda de cada uma | várias |
-| **Docs públicas** | **NOVO** | `integration-v1` é interno | OpenAPI `partner-finance-v1`, guia do integrador, *changelog* | INT-16 |
+| **Docs públicas** | **NOVO** | `integration-v1` é interno | OpenAPI `partner-finance-v1`, guia do integrador, *changelog* (feito em 07/12/2026: `/developers` no host da plataforma; arquivos em `docs/integracoes/api-financeira`) | INT-16 |
 
 **O que o Conecta percebe:** nada. Mesmo contrato, mesmo token, mesma tela. É critério de aceite da INT-06a.
 
@@ -361,7 +370,7 @@ Marcação: **NOVO** = não existe hoje · **MUDA** = comportamento existente mu
 
 ## 9. Benchmark (piso de mercado)
 
-Sem pesquisa nova nesta rodada: é o que se conhece das plataformas. **Conferir nas documentações atuais antes da INT-16.**
+Tabela escrita em 01/12/2026 com o que se conhecia das plataformas; **conferida nas documentações públicas em 07/12/2026 (INT-16)**, resultado logo abaixo da tabela.
 
 | Referência | O que oferece | Como o plano responde |
 |---|---|---|
@@ -375,6 +384,19 @@ Sem pesquisa nova nesta rodada: é o que se conhece das plataformas. **Conferir 
 **Piso que o plano cumpre:** autorização por consentimento com escopos; idempotência; `externalId` com *upsert*; sandbox; webhooks assinados com nova tentativa; documentação OpenAPI pública e versionada; homologação antes de produção; conciliação de liquidação resumida; fechamento de período com trava.
 
 **Onde ficamos acima:** 2FA no consentimento, delegação que nunca passa do que a pessoa tem, mapa de contas em tela (o parceiro não conhece o plano de contas), conferência automática entre lote, fechamento e títulos, e bloqueio de dado pessoal na entrada.
+
+**Conferência de 07/12/2026 (INT-16).** Lida a documentação pública de cada fornecedor; onde a página não abriu ou veio incompleta, o item fica **pendente de conferência**, sem suposição.
+
+| Referência | Confirmado | Pendente de conferência | Novidade em relação à tabela |
+|---|---|---|---|
+| **Omie** | Webhooks; contas a pagar e a receber (developer.omie.com.br) | Nome `app_key`/`app_secret`, programa de parceiros e lançamentos de conta corrente | A API aceita SOAP ou JSON |
+| **Conta Azul** | OAuth 2.0 *authorization code*; vendas e financeiro (pagar, receber, baixas, conciliações, cobranças) | Aprovação do aplicativo antes da produção | Código de 3 min, acesso de 1 h, *refresh* rotativo; **changelog público da API** |
+| **NetSuite** | REST com OAuth 2.0; *upsert* por `externalId` (PUT com `eid:` na URL); fechamento de período trava lançamentos | Sandbox; fechar período pela REST (a página indica só SOAP) | — |
+| **QuickBooks Online** | Webhooks com HMAC-SHA256 no cabeçalho `intuit-signature` | OAuth, sandbox e avaliação antes das chaves de produção (página incompleta); `minorversion` | Formato CloudEvents citado nos avisos |
+| **Stripe** | `Idempotency-Key` (resposta guardada por pelo menos 24 h; parâmetros diferentes dão erro); modo de teste; webhooks assinados com segredo por endpoint e nova tentativa; relatório de conciliação por repasse (resumo e detalhe, também pela API) | Formato literal `t=,v1=` (não aparecia na página lida) | Aviso quando o relatório fica pronto |
+| **Asaas** | Sandbox com conta e chave próprias; webhooks com entrega "pelo menos uma vez" e o `id` como idempotência; extrato (`/v3/financialTransactions`); split | Transferências (o extrato as cita) | Webhook autenticado por token fixo, não por HMAC; fila interrompida após 15 falhas, 14 dias de retenção; **changelog público** |
+
+**O que a conferência mudou no plano:** o changelog público, que Conta Azul e Asaas têm, entrou na INT-16 (`/developers/changelog`, com regra de teste para toda mudança da superfície ganhar uma linha datada). O piso continua cumprido. Fica como ideia para depois, sem story: avisar o parceiro quando a conciliação de um lote termina (a Stripe avisa quando o relatório fica pronto). Nas páginas consultadas, nenhum dos fornecedores mostrava OpenAPI público versionado; o nosso já é.
 
 **Onde ficamos abaixo, de propósito, nesta versão:** portal self-service do desenvolvedor, leitura ampla do financeiro (contas a pagar, extrato), SDKs e *marketplace* de aplicativos. Estão na seção 11.
 

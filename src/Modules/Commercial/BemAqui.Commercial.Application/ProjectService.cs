@@ -33,7 +33,7 @@ public sealed partial class ProjectService(
             return NotFound();
         }
 
-        var contract = await db.Contracts.AsNoTracking().Where(c => c.Id == project.ContractId).Select(c => new { c.Number, c.Status, c.IsOnboarding }).FirstAsync(cancellationToken);
+        var contract = await db.Contracts.AsNoTracking().Where(c => c.Id == project.ContractId).Select(c => new { c.Number, c.Status, c.IsOnboarding, c.ExternalOrigin }).FirstAsync(cancellationToken);
         var contractNumber = contract.Number;
         var hasFabrication = await db.ContractMilestones.AnyAsync(m => m.ContractId == project.ContractId && m.TriggerEvent == TriggerEvent.FabricationDone, cancellationToken);
         var items = await db.ProjectItems.AsNoTracking().Where(i => i.ProjectId == id).OrderBy(i => i.Sequence)
@@ -60,7 +60,7 @@ public sealed partial class ProjectService(
             project.SiteAddressId, site is null ? null : $"{site.Street}, {site.Number} — {site.City}/{site.State}", project.PromisedDate, forecast.ForecastDate, project.Priority,
             project.ManagerUserId, manager, project.CreatedAt, items, project.Version, project.FabricatedOn, project.DeliveredOn, project.DeliveredManually, hasFabrication,
             contract.Status.ToString(), contract.IsOnboarding, project.FabricatedByOrders, fabricationOrders, openFabricationOrders, forecast, hasInstallation,
-            project.ExecutionKind, stage, released ? project.StartedOn : null, released ? project.AcceptedOn : null, acceptance, released && required, released, current);
+            project.ExecutionKind, stage, released ? project.StartedOn : null, released ? project.AcceptedOn : null, acceptance, released && required, released, current, contract.ExternalOrigin);
     }
 
     /// <summary>Recurso por perfil do projeto de serviço (adendo de 27/11/2026 da ADR 0046) no tenant do request ou do job.</summary>
@@ -179,7 +179,8 @@ public sealed partial class ProjectService(
     /// <summary>INT-03 CA 19; EXE-03a CA 9: com o recurso, o projeto de serviço com etapas leva a etapa atual do modelo (sem o responsável).</summary>
     public async Task<IReadOnlyList<ProjectSummary>> ListByPartyAsync(Guid partyId, CancellationToken cancellationToken = default)
     {
-        var list = await Summaries(db.Projects.Where(p => p.PartyId == partyId).OrderByDescending(p => p.CreatedAt).ThenByDescending(p => p.Id).Take(50)).ToListAsync(cancellationToken);
+        // INT-07b: o projeto de contrato externo (de aplicativo parceiro) nunca sai pela API do Conecta: o cliente dele é cliente do aplicativo parceiro.
+        var list = await Summaries(db.Projects.Where(p => p.PartyId == partyId && !db.Contracts.Any(c => c.Id == p.ContractId && c.ExternalOrigin != null)).OrderByDescending(p => p.CreatedAt).ThenByDescending(p => p.Id).Take(50)).ToListAsync(cancellationToken);
         var service = list.Where(p => p.IsService).Select(p => p.Id).ToList();
         if (!ServiceExecutionReleased || service.Count == 0)
         {

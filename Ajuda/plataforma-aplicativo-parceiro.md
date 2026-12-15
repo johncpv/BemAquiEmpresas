@@ -13,7 +13,7 @@ Acompanhar e mudar a situação do aplicativo, ajustar o cadastro e o logo e ver
 Comece pelo cartão **Situação**. Ele mostra a situação atual, desde quando, quem mudou, o motivo e **um** botão, o do próximo passo:
 - **Liberar para teste** (Rascunho), com o cadastro completo.
 - **Enviar para homologação** (Em teste), com a credencial de teste gerada.
-- **Homologar** (Em homologação), com o 2FA e a observação do que foi conferido. **Voltar para teste** pede um motivo.
+- **Promover a Homologado** (Em homologação), com o 2FA e a observação do que foi conferido. Só libera com o checklist da aba **Homologação** cumprido; enquanto houver pendente, o botão fica desabilitado com o motivo. **Voltar para teste** pede um motivo.
 - **Voltar para rascunho** (Em teste ou Em homologação), com o 2FA e o motivo. Voltar não devolve o direito de descartar nem o de alterar sem 2FA.
 - **Suspender** e **Reativar**, com o 2FA e o motivo.
 

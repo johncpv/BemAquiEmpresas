@@ -314,7 +314,7 @@ public static class PortableImporter
             var scenarioDocs = scenarios.Select((s, i) => s is null ? null! : Scenario(s, scenarioIds[i])).ToList();
             var tableDocs = tables.Select((t, i) => t is null ? null! : Table(t, i, tableIds[i], columnIds[i])).ToList();
 
-            var definition = new DefinitionDoc(DefinitionDoc.CurrentSchemaVersion, questionDocs, constantDocs)
+            var definition = new DefinitionDoc(DefinitionDoc.BaseSchemaVersion, questionDocs, constantDocs)
             {
                 Variables = variableDocs, ProductRule = product, Lines = lineDocs, Checks = checkDocs, Scenarios = scenarioDocs, Extra = file.Extra,
             };

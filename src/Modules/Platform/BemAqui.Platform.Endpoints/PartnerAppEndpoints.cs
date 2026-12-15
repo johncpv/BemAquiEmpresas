@@ -101,6 +101,19 @@ internal static class PartnerAppEndpoints
                 (await service.HistoryAsync(clientId, new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize).Normalize(), ct)).ToHttpResult())
             .WithName("GetPartnerAppHistory").Produces<PagedList<PartnerAppHistoryRow>>();
 
+        // INT-17: checklist de homologação (aba Homologação). Ler monta a evidência nas empresas de teste; marcar e desmarcar item manual são auditados.
+        group.MapGet("/{clientId}/checklist", async (string clientId, PartnerAppChecklistService service, CancellationToken ct) =>
+                (await service.GetAsync(clientId, ct)).ToHttpResult())
+            .WithName("GetPartnerAppChecklist").Produces<PartnerAppChecklistView>();
+
+        group.MapPost("/{clientId}/checklist/{item}/mark", async (string clientId, string item, PartnerChecklistMarkRequest body, ClaimsPrincipal user, HttpContext http,
+                PartnerAppChecklistService service, CancellationToken ct) => (await service.MarkAsync(AdminId(user), clientId, item, body.Note, Ip(http), ct)).ToHttpResult())
+            .WithName("MarkPartnerAppChecklistItem").Produces<PartnerAppChecklistView>();
+
+        group.MapPost("/{clientId}/checklist/{item}/unmark", async (string clientId, string item, ClaimsPrincipal user, HttpContext http, PartnerAppChecklistService service,
+                CancellationToken ct) => (await service.UnmarkAsync(AdminId(user), clientId, item, Ip(http), ct)).ToHttpResult())
+            .WithName("UnmarkPartnerAppChecklistItem").Produces<PartnerAppChecklistView>();
+
         group.MapGet("/{clientId}/credentials", async (string clientId, PartnerAppCredentialService service, CancellationToken ct) =>
                 (await service.ListAsync(clientId, ct)).ToHttpResult())
             .WithName("ListPartnerAppCredentials").Produces<IReadOnlyList<PartnerAppSecretRow>>();

@@ -6,7 +6,7 @@
 | Título | O ERP importa os anúncios que a conta já tem no canal, com as variações, mantém a lista em dia (importação diária e releitura de um anúncio), avisa quando aparece anúncio novo e mostra a lista com o link seguro para ver cada um no canal |
 | Tamanho | M |
 | Marco | M1 — Conectar e vincular |
-| Status | Ready (revisada em 03/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Done (implementada em 05/12/2026; aguarda revisão) |
 | Requisitos | [Revisão](../integracoes/marketplaces/05-revisao.md) §2.2, §3 (S-11), §4 (A-10), §5 (U-15) e §7 (foto do anúncio) · [Plano](../integracoes/marketplaces/00-plano.md) §1.1 (item 4), §2.3 e §5 (Anúncios e vínculos) · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §2.2 e §5.1 (anúncios) · [fluxos](../integracoes/marketplaces/03-fluxos.md) §5 · [telas](../integracoes/marketplaces/04-telas.md) §5 e §15 · [benchmark](../integracoes/marketplaces/01-benchmark.md) §2 e §3 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §2 e §7.5 · ADR 0006 |
 | Dependências | MKT-00d1 |
 | Bloqueia | MKT-00e2, MKT-01c |
@@ -115,3 +115,4 @@ Como **dono de uma empresa que vende em marketplace**, quero **ver no sistema os
 |---|---|---|---|
 | 03/12/2026 | 0.1 | História escrita a partir do plano de marketplaces (marco M1), como MKT-00e, com o contexto conferido no código. | Claude |
 | 03/12/2026 | 0.2 | Revisão independente (segurança, UX, arquitetura): a MKT-00e foi dividida, e esta parte fica com a importação; link só `https` e no endereço do canal (S-11); aviso de anúncio novo e link para criar no canal (U-15); sem foto (§7); cursor em `sync_cursors` e texto sem `CHECK` (A-10); conferência do vendedor em toda leitura; casos na varredura única (A-13). 17 critérios. | Claude |
+| 05/12/2026 | 0.3 | Implementada. Tipos de pedido da fila: `listings.import` (um por conta, chave `all`; uma página por execução) e `listings.fetch` (chave = id do anúncio). Cursor em `sync_cursors` nos tipos `Listings` (última importação), `ListingsRun` (retomada) e `ListingsIncomplete` (importação que não conclui remoção). Contrato do conector ganha `ChannelHosts`, `CreateListingUrl`, `ListListingsAsync` e `GetListingAsync` (padrão "não suportado"). Fora desta história: o aviso de "anúncio novo" não some ao vincular (não há vínculo até a MKT-00e2, que fecha o aviso) e as colunas `sold_units_30d` e `sold_amount_30d` (ninguém as preenche aqui). | Claude |

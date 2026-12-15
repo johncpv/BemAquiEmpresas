@@ -60,6 +60,9 @@ internal static partial class CommercialEndpoints
             .RequirePermission("projects.view").WithName("GetProjectTimeline").Produces<IReadOnlyList<ProjectTimelineEntry>>();
         projects.MapGet("/{id:guid}", async (Guid id, ProjectService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())
             .RequirePermission("projects.view").WithName("GetProject").Produces<ProjectDetail>();
+        // CFG-04b CA 1, 7 e 8: o bloco "Especificação" (memorial validado por item, a faixa de aditivo pendente e o que a pessoa pode fazer); só leitura.
+        projects.MapGet("/{id:guid}/specification", async (Guid id, ProjectSpecificationService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())
+            .RequirePermission("projects.view").WithName("GetProjectSpecification").Produces<ProjectSpecification>();
         // EXP-05 CA 5: resumo do projeto em PDF; os blocos Custos e Financeiro saem só com a permissão de cada um (no serviço).
         projects.MapGet("/{id:guid}/pdf", async (Guid id, HttpContext http, BemAqui.Commercial.Application.Documents.ProjectSummaryDocumentService service, CancellationToken ct) =>
             {

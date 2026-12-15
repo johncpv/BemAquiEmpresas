@@ -14,4 +14,5 @@ export const SaleChannel = {
   Delivery: 'Delivery',
   Table: 'Table',
   ServiceOrder: 'ServiceOrder',
+  Marketplace: 'Marketplace',
 } as const;

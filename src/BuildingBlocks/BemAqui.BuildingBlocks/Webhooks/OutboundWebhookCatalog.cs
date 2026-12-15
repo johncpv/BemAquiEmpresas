@@ -25,12 +25,25 @@ public static class OutboundWebhookCatalog
     private static readonly string[] OrderFields = ["id", "number", "status", "total", "party_id"];
     public const string WhatsAppMessageRequested = "whatsapp_message.requested";
 
+    /// <summary>ATD-06a CA 11: o opt-out de WhatsApp mudou no ERP; o Conecta lê o telefone na rota da própria conexão.</summary>
+    public const string WhatsAppOptOutChanged = "whatsapp_opt_out.changed";
+
     // INT-04 CA 1: todo resource é uma rota do integration-v1 (o teste confere contra docs/integracoes/openapi-integration-v1.json).
     private const string OrderResource = "/api/v1/integration/orders/{0}";
     private const string ChargeResource = "/api/v1/integration/charges/{0}";
     private const string WhatsAppResource = "/api/v1/integration/whatsapp-messages/{0}";
+    private const string WhatsAppOptOutResource = "/api/v1/integration/whatsapp-opt-outs/{0}";
     private const string InvoiceResource = "/api/v1/integration/invoices/{0}";
     private const string ConnectionResource = "/api/v1/integration/connection";
+    private const string PeriodClosingResource = "/api/v1/integration/period-closings/{0}";
+    private const string ReceivableResource = "/api/v1/integration/receivables/{0}";
+    private const string PendingOperationResource = "/api/v1/integration/pending-operations/{0}";
+
+    /// <summary>INT-18 CA 9: o <c>data</c> da recusa e da "não executada": a operação, o título do aplicativo, o resultado e um código (nunca o motivo livre).</summary>
+    private static readonly string[] PendingOperationFields = ["pending_operation_id", "external_id", "result", "reason"];
+
+    /// <summary>INT-10 CA 3: o <c>data</c> dos avisos de título; o <c>id</c> é o do título no ERP (o <c>receivable_id</c> dos <c>billing_slip.*</c>).</summary>
+    private static readonly string[] ReceivableFields = ["id", "external_id", "number", "status", "amount", "due_date", "paid_on", "party_id"];
 
     public static readonly IReadOnlyList<OutboundEventType> All =
     [
@@ -48,9 +61,26 @@ public static class OutboundWebhookCatalog
         new("invoice.authorized", "fiscal.view", "fiscal", InvoiceResource, ["id", "type", "issued_on", "total", "party_id"], "Nota autorizada"),
         new("invoice.cancelled", "fiscal.view", "fiscal", InvoiceResource, ["id", "type", "cancelled_on", "total", "party_id"], "Nota cancelada"),
         new("invoice.rejected", "fiscal.view", "fiscal", InvoiceResource, ["id", "type", "party_id"], "Nota rejeitada"),
+        // INT-09b: o fechamento de competência aceito (a competência travou) ou recusado por pessoa, com o motivo. Vai só ao aplicativo que enviou; o resource é o
+        // GET pelo externalId do aplicativo (nunca o id do ERP).
+        new("period_closing.accepted", "finance.view", "finance", PeriodClosingResource, ["external_id", "competence", "status", "result", "automatic"], "Fechamento aceito",
+            "external_id"),
+        new("period_closing.rejected", "finance.view", "finance", PeriodClosingResource, ["external_id", "competence", "status", "reason"], "Fechamento recusado", "external_id"),
+        // INT-10: título de aplicativo, só para o aplicativo dono; o resource é o GET pelo externalId do aplicativo.
+        Receivable("receivable.issued", "Título emitido"),
+        Receivable("receivable.settled", "Título pago"),
+        Receivable("receivable.overdue", "Título vencido"),
+        Receivable("receivable.cancelled", "Título cancelado"),
+        // INT-18 (D12, pendente de confirmação do PO): a operação acima do teto recusada por pessoa ou não executada na aprovação; a aprovada usa os de sempre.
+        new("receivable.operation_rejected", "finance.view", "finance", PendingOperationResource, PendingOperationFields, "Operação do aplicativo recusada", "pending_operation_id"),
+        new("receivable.operation_not_executed", "finance.view", "finance", PendingOperationResource, PendingOperationFields, "Operação do aplicativo não executada",
+            "pending_operation_id"),
         // INT-04 CA 7 (ADR 0053 §5): o ERP avisa "há mensagem"; o Conecta lê o destino na rota protegida pelo mesmo escopo (ATD-06a). Sem telefone,
         // nome ou variáveis no aviso.
         new(WhatsAppMessageRequested, "conecta.send_whatsapp", Modules.ModuleCatalog.ConectaCode, WhatsAppResource, ["id", "template", "not_after"], "Mensagem de WhatsApp pedida"),
+        // ATD-06a CA 11 (adendo da INT-04, aditivo): "Pediu para sair" ou "Pediu para voltar" marcado no ERP. Sem escopo, como a rota do SAIR (CA 9): só o
+        // token da conexão e o módulo conecta; vai só para o aplicativo do Conecta da empresa (dono no aviso). Sem telefone: só o id e a ação.
+        new(WhatsAppOptOutChanged, null, Modules.ModuleCatalog.ConectaCode, WhatsAppOptOutResource, ["id", "action"], "Opt-out de WhatsApp alterado"),
         new(AppDisconnected, null, null, ConnectionResource, ["connection_id"], "Aplicativo desconectado"),
         new(Ping, null, null, ConnectionResource, ["connection_id"], "Teste"),
     ];
@@ -63,6 +93,8 @@ public static class OutboundWebhookCatalog
     ];
 
     private static OutboundEventType Order(string type, string label) => new(type, "sales.view", "sales", OrderResource, OrderFields, label);
+
+    private static OutboundEventType Receivable(string type, string label) => new(type, "finance.view", "finance", ReceivableResource, ReceivableFields, label, "external_id");
 
     public static OutboundEventType? Find(string type) => All.FirstOrDefault(t => string.Equals(t.Type, type, StringComparison.Ordinal));
 
@@ -77,9 +109,17 @@ public static class OutboundWebhookCatalog
     public static string ResourceFor(OutboundEventType type, Guid id, IReadOnlyDictionary<string, object?>? data = null)
     {
         ArgumentNullException.ThrowIfNull(type);
-        if (type.ResourceIdField is { } field && data is not null && data.TryGetValue(field, out var value) && value is Guid other)
+        if (type.ResourceIdField is { } field && data is not null && data.TryGetValue(field, out var value))
         {
-            id = other;
+            if (value is Guid other)
+            {
+                id = other;
+            }
+            else if (value is string code && code.Length > 0 && type.Resource.Contains("{0}", StringComparison.Ordinal))
+            {
+                // INT-09b: o recurso do aplicativo é lido pelo externalId dele (string), escapado na rota.
+                return string.Format(CultureInfo.InvariantCulture, type.Resource, Uri.EscapeDataString(code));
+            }
         }
 
         return type.Resource.Contains("{0}", StringComparison.Ordinal) ? string.Format(CultureInfo.InvariantCulture, type.Resource, id) : type.Resource;

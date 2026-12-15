@@ -24,7 +24,7 @@ public sealed partial class ConfiguratorRevisionService
         var labels = itemMap.Values.OrderBy(i => i.Code, StringComparer.Ordinal).Select(i => new ItemLabel(i.Id, i.Code, i.Name, i.IsActive && !i.IsDeleted)).ToList();
         return new RevisionView(revision.Id, revision.ConfiguratorId, revision.Revision, revision.Status, !revision.IsDraft, revision.Definition, docs, revision.DefinitionHash,
             revision.ReleasedAt, revision.ReleasedBy is { } by ? names.GetValueOrDefault(by.ToString("D")) : null, revision.UpdatedAt, revision.Version, names, labels,
-            Health(revision.Definition, docs, ItemIdsOf(docs).ToHashSet(), itemMap), RuleInsightsBuilder.Build(revision.Definition, docs), OriginOf(revision));
+            Health(revision.Definition, docs, ItemIdsOf(docs).ToHashSet(), itemMap), RuleInsightsBuilder.Build(revision.Definition, docs), OriginOf(revision), revision.TestCasesPassed);
     }
 
     /// <summary>"sample" ou "file" enquanto o rascunho é o que a importação gravou e ninguém salvou depois (a gravação seguinte troca o resumo e o chip some).</summary>
@@ -71,7 +71,7 @@ public sealed partial class ConfiguratorRevisionService
             + definition.Checks.Count(c => c.HasIssues);
         return new RevisionHealth(definition.Questions.Count, definition.Constants.Count,
             definition.Constants.Count(c => c.Value is not null && c.ValidationStatus == ValidationStatus.ToValidate), definition.Constants.Count(c => c.Value is null),
-            tables.Count, emptyCells, inactive, definition.Variables.Count, definition.ProductRule is not null, definition.Lines.Count, ruleErrors, definition.Checks.Count);
+            tables.Count, emptyCells, inactive, definition.Variables.Count, definition.ProductRule is not null, definition.Lines.Count, ruleErrors, definition.Checks.Count, definition.Scenarios.Count(s => s.IsTestCase), definition.Scenarios.Count);
     }
 
     /// <summary>

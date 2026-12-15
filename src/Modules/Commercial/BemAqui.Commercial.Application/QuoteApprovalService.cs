@@ -91,7 +91,7 @@ public sealed partial class QuoteApprovalService(
 
     private async Task<string> ProjectNameAsync(Quote quote, QuoteDetail detail, CancellationToken ct)
     {
-        var party = await parties.FindAsync(quote.PartyId, ct);
+        var party = await parties.FindUnmaskedAsync(quote.PartyId, ct);
         var name = party is null ? detail.PartyName : party.TradeName ?? party.LegalName;
         var first = detail.Items.OrderBy(i => i.Sequence).FirstOrDefault()?.Description;
         var full = first is null ? name : $"{name} — {first}";

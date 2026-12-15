@@ -54,9 +54,9 @@ public sealed class RfqDocumentService(
         var found = (await items.FindAsync(itemIds, cancellationToken)).ToDictionary(i => i.Id, i => new PurchaseOrderPdfItem(i.Code, i.Name, i.UnitCode));
         var codes = (await supplierCodes.ForItemsAsync(supplier.PartyId, itemIds, cancellationToken))
             .ToDictionary(c => c.Key, c => new PurchaseOrderPdfSupplierCode(c.Value.SupplierCode, c.Value.SupplierUnit, c.Value.ConversionFactor));
-        var party = await parties.FindAsync(supplier.PartyId, cancellationToken);
-        var contact = await parties.BillingContactAsync(supplier.PartyId, cancellationToken)
-            ?? (await parties.ContactsAsync(supplier.PartyId, cancellationToken)).FirstOrDefault(c => !string.IsNullOrWhiteSpace(c.Email));
+        var party = await parties.FindUnmaskedAsync(supplier.PartyId, cancellationToken);
+        var contact = await parties.BillingContactUnmaskedAsync(supplier.PartyId, cancellationToken)
+            ?? (await parties.ContactsUnmaskedAsync(supplier.PartyId, cancellationToken)).FirstOrDefault(c => !string.IsNullOrWhiteSpace(c.Email));
         var name = party is null ? "Fornecedor removido" : party.TradeName ?? party.LegalName;
         var buyer = currentUser.UserId ?? rfq.CreatedBy;
         var buyerName = buyer is { } b ? await users.DisplayNameAsync(b, cancellationToken) : null;

@@ -209,14 +209,15 @@ public partial class ConfigurationTests(TenancyFixture tenancy) : IClassFixture<
                     Line(FixedItem(items[3].Id), Free("SE(largura_mm > 4500; CONSULTAR(\"Medir no local\"); total_h)")),
                 },
                 checks = new[] { Check("largura_mm <= 5500", "Block", "A largura {largura_mm} passa de 5500."), Check("largura_mm <= 3000", "Warn", "Acima de 3000 pede reforço.") },
-                scenarios = Array.Empty<object>(),
+                scenarios = new[] { CaseSupport.Scenario(("largura_mm", "1000")) },
             },
             tables = Array.Empty<object>(),
             removedTableIds = Array.Empty<Guid>(),
         };
         var saved = await owner.PutAsJsonAsync(RevisionUrl(id, draft), body);
         saved.StatusCode.Should().Be(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync());
-        var released = await owner.PostAsJsonAsync($"{RevisionUrl(id, draft)}/release", new { version = Version(await JsonAsync(saved)) });
+        var promotedVersion = await CaseSupport.PromoteFirstAsync(owner, RevisionUrl(id, draft), await JsonAsync(saved));
+        var released = await owner.PostAsJsonAsync($"{RevisionUrl(id, draft)}/release", new { version = promotedVersion });
         released.StatusCode.Should().Be(HttpStatusCode.OK, await released.Content.ReadAsStringAsync());
         return new Built(id, draft, items[0], items[1], items[2], items[3], items[4], items[5], items[6], items[7]);
     }
@@ -247,7 +248,8 @@ public partial class ConfigurationTests(TenancyFixture tenancy) : IClassFixture<
         var b = await BuildReleasedAsync(owner, main);
 
         async Task<(int Memorials, int Audit, int Outbox, long Numbers)> Snapshot() => await WithDbAsync(main, async db =>
-            (await db.Configurations.CountAsync(), await db.AuditEntries.CountAsync(), await db.OutboxMessages.CountAsync(),
+            // Auditoria só das entidades do configurador: o banco do tenant é compartilhado com o resto da suíte, e um consumidor de outro módulo grava auditoria a qualquer momento.
+            (await db.Configurations.CountAsync(), await db.AuditEntries.CountAsync(a => a.Entity.StartsWith("Configur")), await db.OutboxMessages.CountAsync(),
                 await db.NumberSequences.Where(n => n.DocType == "CFG").SumAsync(n => (long?)n.LastValue) ?? 0));
 
         var before = await Snapshot();

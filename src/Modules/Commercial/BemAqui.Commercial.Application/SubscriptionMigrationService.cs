@@ -158,6 +158,12 @@ public sealed class SubscriptionMigrationService(
 
         var subscription = ContractSubscription.Migrated(contract.Id, contract.PartyId, input.Terms.ItemId, planName, terms, plan.Value.BillingStart, Today, clock.GetUtcNow());
         db.ContractSubscriptions.Add(subscription);
+        // REC-01g CA 1: um item, quantidade 1 e preço = mensalidade (a cobrança da migrada não muda).
+        db.SubscriptionItems.Add(new SubscriptionItem
+        {
+            SubscriptionId = subscription.Id, ItemId = input.Terms.ItemId, Description = planName.Length > SubscriptionItem.MaxDescriptionLength ? planName[..SubscriptionItem.MaxDescriptionLength] : planName,
+            UnitPrice = terms.MonthlyAmount, Quantity = 1m, Position = 1, CreatedAt = clock.GetUtcNow(),
+        });
         var linked = await ledger.LinkAsync(subscription.Id, planInput, cancellationToken);
         if (linked.IsFailure)
         {

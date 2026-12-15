@@ -27,14 +27,19 @@ public sealed class MaintenanceTermsHandler(IAssetsDb db, IParties parties, Term
 
     protected override bool IsEditable(MaintenanceOrder doc) => doc.Status == MaintenanceOrderStatus.Open;
 
-    protected override async Task<IReadOnlyDictionary<string, string?>> ValuesAsync(MaintenanceOrder doc, CancellationToken ct)
+    /// <summary>MKT-00o (revisão 2): o texto congelado e o PDF levam o dado inteiro; a prévia e a aba mascaram o comprador do canal para quem não tem a ação.</summary>
+    protected override Task<IReadOnlyDictionary<string, string?>> ValuesAsync(MaintenanceOrder doc, CancellationToken ct) => ValuesAsync(doc, display: false, ct);
+
+    protected override Task<IReadOnlyDictionary<string, string?>> DisplayValuesAsync(MaintenanceOrder doc, CancellationToken ct) => ValuesAsync(doc, display: true, ct);
+
+    private async Task<IReadOnlyDictionary<string, string?>> ValuesAsync(MaintenanceOrder doc, bool display, CancellationToken ct)
     {
-        var party = doc.SupplierPartyId is { } supplier ? await parties.FindAsync(supplier, ct) : null;
+        var party = doc.SupplierPartyId is { } supplier ? (display ? await parties.FindAsync(supplier, ct) : await parties.FindUnmaskedAsync(supplier, ct)) : null;
         var asset = await db.Assets.AsNoTracking().Where(a => a.Id == doc.AssetId).Select(a => new { a.Tag, a.Name }).FirstOrDefaultAsync(ct);
         return new Dictionary<string, string?>(StringComparer.Ordinal)
         {
             ["prestador"] = party?.LegalName,
-            ["cnpj"] = party?.Document is { Length: > 0 } d ? BrazilianDocuments.Format(d) : null,
+            ["cnpj"] = party?.Document is { Length: > 0 } d ? (d.Contains('•', StringComparison.Ordinal) ? d : BrazilianDocuments.Format(d)) : null,
             ["os"] = doc.Number,
             ["bem"] = asset is null ? null : $"{asset.Tag} · {asset.Name}",
             ["data_agendada"] = doc.ScheduledOn.ToString("dd/MM/yyyy", PtBr),

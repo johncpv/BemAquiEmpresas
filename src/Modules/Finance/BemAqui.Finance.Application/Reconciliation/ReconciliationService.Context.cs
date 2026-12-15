@@ -52,7 +52,7 @@ public sealed partial class ReconciliationService
         var orderIds = settlements.Values.Distinct().ToList();
         var orders = await db.PaymentOrders.AsNoTracking().Where(o => orderIds.Contains(o.Id)).ToDictionaryAsync(o => o.Id, o => o.Number, ct);
         var partyIds = titles.Values.Select(t => t.PartyId).Concat(payables.Values.Where(p => p.PartyId != null).Select(p => p.PartyId!.Value)).Distinct().ToList();
-        var documents = (await parties.FindManyAsync(partyIds, ct)).ToDictionary(p => p.Id, p => p.Document);
+        var documents = (await parties.FindManyUnmaskedAsync(partyIds, ct)).ToDictionary(p => p.Id, p => p.Document);
 
         foreach (var t in transactions)
         {

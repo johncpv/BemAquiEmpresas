@@ -306,7 +306,7 @@ public static class OutboundWebhookEndpoints
             .RequirePermission("conecta.edit").WithName("RotateOutboundSecret").Produces<OutboundSecretRotation>();
 
         // INT-06b CA 17: avisos enviados de um aplicativo parceiro. Toda rota passa pela guarda do clientId (404 sempre igual) e chama o admin com o clientId da
-        // definição, nunca com o da URL. Sem "Enviar teste" nem "Trocar segredo" (INT-15, D7).
+        // definição, nunca com o da URL. "Enviar teste" e "Trocar segredo" entraram com a INT-15 (D7 da INT-06b).
         var partners = api.MapGroup("/connected-apps/partners/{clientId}/webhooks").RequireModule(Modules.ModuleCatalog.PartnerAppsCode).WithTags("Avisos de saída");
         partners.MapGet("/summary", async (string clientId, IPartnerAppAccess access, OutboundWebhooksAdmin admin, CancellationToken ct) =>
                 await access.FindVisibleAsync(clientId, ct) is not { } app
@@ -329,6 +329,23 @@ public static class OutboundWebhookEndpoints
                     ? PartnerAppErrors.NotFound.ToProblem()
                     : (await admin.ResendAsync(id, OutboundAdminApp.Partner(app.ClientId, app.Name), ct)).ToHttpResult())
             .RequirePermission("partner_apps.edit").WithName("ResendPartnerOutboundDelivery");
+        // INT-15 (D7 da INT-06b): "Enviar teste" (um ping pela mesma fila) com partner_apps.edit.
+        partners.MapPost("/subscriptions/{id:guid}/test", async (string clientId, Guid id, IPartnerAppAccess access, OutboundSubscriptionService service, CancellationToken ct) =>
+                await access.FindVisibleAsync(clientId, ct) is not { } app
+                    ? PartnerAppErrors.NotFound.ToProblem()
+                    : (await service.TestAsync(id, app.ClientId, ct)).ToHttpResult(deliveryId => Results.Ok(new OutboundTestResult(deliveryId))))
+            .RequirePermission("partner_apps.edit").RequireRateLimiting(ConnectedAppEndpoints.PartnerWebhookTestRateLimitPolicy)
+            .WithName("TestPartnerOutboundSubscription").Produces<OutboundTestResult>();
+        // INT-15: "Trocar segredo" exige o Proprietário (settings.edit) e partner_apps.edit, com o 2FA de novo, como a credencial da INT-11. O segredo novo nunca
+        // aparece na tela nem volta na resposta: o aplicativo recebe pelo /oauth/token (INT-04 CA 5); o anterior vale 24 h ou sai na hora. Auditado pela inscrição
+        // (IAuditable, segredo cifrado e marcado [ProtectedSecret]).
+        partners.MapPost("/subscriptions/{id:guid}/secret/rotate", async (string clientId, Guid id, RotateOutboundSecretRequest request, IPartnerAppAccess access,
+                OutboundSubscriptionService service, CancellationToken ct) =>
+                await access.FindVisibleAsync(clientId, ct) is not { } app
+                    ? PartnerAppErrors.NotFound.ToProblem()
+                    : (await service.RotateAsync(id, request?.Immediate == true, app.ClientId, ct)).ToHttpResult())
+            .RequirePermission("settings.edit").RequirePermission("partner_apps.edit").RequireRecentTwoFactor()
+            .RequireRateLimiting(ConnectedAppEndpoints.PartnerPagesRateLimitPolicy).WithName("RotatePartnerOutboundSecret").Produces<OutboundSecretRotation>();
 
         var integration = api.MapGroup("/integration/webhooks").WithTags("Integração (aplicativos)").RequireRateLimiting(ConnectedAppEndpoints.RateLimitPolicy);
         integration.MapGet("/subscription", async (HttpContext http, OutboundWebhooksAdmin admin, CancellationToken ct) =>

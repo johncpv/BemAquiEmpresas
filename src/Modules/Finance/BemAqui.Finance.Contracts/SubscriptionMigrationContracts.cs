@@ -61,4 +61,7 @@ public interface ISubscriptionBillingCalendar
 
     /// <summary>A competência (dia 1) já tem cobrança da assinatura (fora a desvinculada da migração desfeita)? Conferido na confirmação, já com a trava.</summary>
     Task<bool> HasChargeAsync(Guid subscriptionId, DateOnly competence, CancellationToken cancellationToken = default);
+
+    /// <summary>Revisão da REC-01g (B2): a última competência com cobrança da assinatura antes de <paramref name="before"/> (base da variação do uso); nula se nenhuma.</summary>
+    Task<DateOnly?> LastChargedCompetenceAsync(Guid subscriptionId, DateOnly before, CancellationToken cancellationToken = default);
 }

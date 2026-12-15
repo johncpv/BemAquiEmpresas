@@ -116,7 +116,7 @@ public class RegistryValidationTests
         var (_, bag) = Validate(doc);
         bag.Fields.Keys.Should().Contain(["definition", "questions[0]"]);
 
-        Validate(Doc() with { SchemaVersion = 2 }).Bag.Fields.Should().ContainKey("definition.schemaVersion");
+        Validate(Doc() with { SchemaVersion = DefinitionDoc.CurrentSchemaVersion + 1 }).Bag.Fields.Should().ContainKey("definition.schemaVersion");
     }
 
     [Fact]

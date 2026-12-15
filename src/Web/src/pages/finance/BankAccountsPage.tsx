@@ -43,7 +43,7 @@ export function BankAccountsPage() {
         <ImportedTag source={a.importSource} />
       </span>
     ) },
-    { id: 'kind', header: 'Tipo', cell: ({ row: { original: a } }) => (a.kind === 'Bank' ? 'Banco' : 'Caixa') },
+    { id: 'kind', header: 'Tipo', cell: ({ row: { original: a } }) => (a.kind === 'Bank' ? 'Banco' : a.kind === 'Gateway' ? 'Gateway' : 'Caixa') },
     { id: 'bank', header: 'Banco, agência e conta', meta: { secondary: true }, cell: ({ row: { original: a } }) => (a.kind === 'Bank' ? <span className="tabular-nums">{a.bankCode} {a.bankName} · {a.agency} · {a.account}</span> : '—') },
     {
       id: 'opening', header: 'Saldo inicial', meta: { numeric: true }, cell: ({ row: { original: a } }) => (a.openingBalance === null

@@ -236,6 +236,7 @@ internal sealed class Interpreter
 
         var (lines, ruleExplanations) = MaterialLines();
         var (checks, checkExplanations) = Checks();
+        var (routing, routingExplanations) = Routing();
 
         var result = new CalculationResult
         {
@@ -246,6 +247,7 @@ internal sealed class Interpreter
             Checks = checks,
             Steps = _steps,
             ResultHash = Hash(values, product, lines, checks),
+            Routing = routing, // CFG-06: fora do hash do resultado (o roteiro é calculado na criação da OS)
         };
 
         CalculationExplanation? explained = _explain
@@ -253,7 +255,7 @@ internal sealed class Interpreter
                 _def.Definition.Calculations.Where(c => calcExplanations.ContainsKey(c.Key)).Select(c => new CalculationExplanationEntry(c.Key, calcExplanations[c.Key])).ToList(),
                 productExplanation,
                 ruleExplanations,
-                checkExplanations)
+                checkExplanations) { Routing = routingExplanations }
             : null;
         return new CalculationOutput(result, explained);
     }
@@ -946,6 +948,71 @@ internal sealed class Interpreter
         }
 
         return builder.ToString();
+    }
+
+    // ---- regras de roteiro (CFG-06) ----
+
+    /// <summary>
+    /// Por letra: "Quando entra" (sem valor = indefinido, a aplicação mantém a etapa) e "Horas" arredondadas a 4 casas (sem valor = pendência, a aplicação
+    /// usa as do roteiro). Etapa que não entra não calcula as horas. Os limites (negativo, teto) são da aplicação, que conhece as etapas.
+    /// </summary>
+    private (List<RoutingOutcome> Outcomes, List<RoutingExplanation> Explanations) Routing()
+    {
+        var outcomes = new List<RoutingOutcome>();
+        var explanations = new List<RoutingExplanation>();
+        foreach (var rule in _def.Routing)
+        {
+            var def = rule.Definition;
+            FormulaExplanation? conditionWhy = null;
+            FormulaExplanation? hoursWhy = null;
+            bool? included = true;
+            var conditionPending = PendingKind.None;
+            string? reason = null;
+            if (rule.Condition is { } condition)
+            {
+                var (value, explanation) = Evaluate(condition);
+                conditionWhy = explanation;
+                if (value.IsSpecial)
+                {
+                    included = null;
+                    conditionPending = PendingOf(value);
+                    reason = "Quando entra sem valor: " + value.Reason;
+                }
+                else
+                {
+                    included = value.Flag;
+                    if (!value.Flag)
+                    {
+                        reason = "A condição \"Quando entra\" deu falso.";
+                    }
+                }
+            }
+
+            decimal? hours = null;
+            var hoursPending = PendingKind.None;
+            if (included != false && rule.Hours is { } formula)
+            {
+                var (value, explanation) = Evaluate(formula);
+                hoursWhy = explanation;
+                if (value.IsSpecial)
+                {
+                    hoursPending = PendingOf(value);
+                    reason ??= "Horas sem valor: " + value.Reason;
+                }
+                else
+                {
+                    hours = Math.Round(value.Number, 4, MidpointRounding.AwayFromZero);
+                }
+            }
+
+            outcomes.Add(new RoutingOutcome(def.Id, def.Code, included, conditionPending, hours, hoursPending, reason));
+            if (_explain)
+            {
+                explanations.Add(new RoutingExplanation(def.Id, conditionWhy, hoursWhy));
+            }
+        }
+
+        return (outcomes, explanations);
     }
 
     // ---- hash do resultado (CA 28) ----

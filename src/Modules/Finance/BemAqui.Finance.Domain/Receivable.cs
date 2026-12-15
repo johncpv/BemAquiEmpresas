@@ -102,7 +102,7 @@ public sealed class Receivable : Entity, IAuditable, IConcurrencyVersioned
     public string? SaleGroupKey { get; set; }
 
     /// <summary>Título de venda (VND-01): nasce e muda pelas vendas, nunca à mão; fica fora da régua de cobrança e do DRE pelo título.</summary>
-    public bool IsFromSales => Origin is DocumentOrigin.Sale or DocumentOrigin.CardSettlement;
+    public bool IsFromSales => ReceivableOriginTraits.For(Origin).SalesWriter;
 
     public uint Version { get; set; }
 
@@ -149,6 +149,16 @@ public enum SettlementSource
 
     /// <summary>Baixa do fechamento de caixa (CX-03): o dinheiro da venda na gaveta e o Pix "Não localizado" na conta Quebra de caixa. Só a reabertura desfaz.</summary>
     Pos,
+
+    /// <summary>
+    /// Recebimento informado pelo aplicativo parceiro (INT-08b, título já liquidado pela API): como a do banco, só se estorna com <c>finance.approve</c> e o 2FA de novo.
+    /// </summary>
+    PartnerApp,
+
+    /// <summary>
+    /// Baixa da confirmação do repasse do canal (MKT-00m2): só sai por "Desfazer a confirmação" no repasse, que estorna tudo junto (baixas, despesas e conciliação).
+    /// </summary>
+    Channel,
 }
 
 /// <summary>

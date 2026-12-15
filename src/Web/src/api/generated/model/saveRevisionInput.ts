@@ -13,4 +13,5 @@ export interface SaveRevisionInput {
   tables: TableDoc[];
   /** @nullable */
   removedTableIds: string[] | null;
+  rewriteFormulas?: boolean;
 }

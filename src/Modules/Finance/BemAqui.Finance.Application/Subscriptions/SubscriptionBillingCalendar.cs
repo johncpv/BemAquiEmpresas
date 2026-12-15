@@ -33,6 +33,12 @@ public sealed class SubscriptionBillingCalendar(IFinanceDb db, SubscriptionSetti
             .AnyAsync(i => i.SubscriptionId == subscriptionId && i.Competence == competence && i.Status != SubscriptionInvoiceStatus.Unlinked
                 && SubscriptionInvoice.CoveringKinds.Contains(i.Kind), cancellationToken);
 
+    public Task<DateOnly?> LastChargedCompetenceAsync(Guid subscriptionId, DateOnly before, CancellationToken cancellationToken = default) =>
+        db.SubscriptionInvoices.AsNoTracking()
+            .Where(i => i.SubscriptionId == subscriptionId && i.Competence < before && i.Status != SubscriptionInvoiceStatus.Unlinked
+                && SubscriptionInvoice.CoveringKinds.Contains(i.Kind))
+            .MaxAsync(i => (DateOnly?)i.Competence, cancellationToken);
+
     private static DateOnly Due(DateOnly competence, int dueDay) =>
         new(competence.Year, competence.Month, Math.Min(dueDay, DateTime.DaysInMonth(competence.Year, competence.Month)));
 }

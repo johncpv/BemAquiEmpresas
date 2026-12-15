@@ -298,7 +298,7 @@ public sealed class OutboundSubscriptionService(
         var text = immediate ? app.Notifications.SecretRotatedNow : app.Notifications.SecretRotated;
         foreach (var owner in await users.OwnerIdsAsync(cancellationToken))
         {
-            notifications.Notify(owner, RotatedNotification, text, OutboundWebhookLinks.Sent);
+            notifications.Notify(owner, RotatedNotification, text, app.IsFirstParty ? OutboundWebhookLinks.Sent : PartnerAppRules.SettingsPathOf(subscription.ClientId));
         }
 
         await db.SaveChangesAsync(cancellationToken);

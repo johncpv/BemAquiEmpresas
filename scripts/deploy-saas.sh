@@ -9,7 +9,7 @@
 # (0600), conferidos com pg_restore -l; (4) compose e deploy.sh do commit instalados, com cópia .bak-<carimbo>, e conferidos com o
 # .env e os secrets daqui; (5) IMAGE_TAG novo no .env e migrator (o TenantMigrator em todos os tenants); falhou, volta a tag e o compose;
 # (6) up --wait de fiscal-pdf-reader, api e web; sem saúde, volta e sobe a anterior; (7) fumaça de fora no host do ERP do tenant bemaqui
-# e, se informado, no da plataforma.
+# e, se informado, no da plataforma; (8) só com a fumaça ok, limpeza das imagens antigas na VPS (scripts/vps-limpar-imagens.sh).
 #
 # Uso (Git Bash ou Linux, com Docker local):
 #   BQE_SSH_KEY=~/.ssh/<chave da VPS> BQE_SAAS_APP_HOST=<host do ERP> sh scripts/deploy-saas.sh
@@ -21,6 +21,9 @@
 #   BQE_WORKTREE        worktree só de deploy, criada se não existir (padrão: ../bq-deploy ao lado do repositório)
 #   BQE_REGISTRY        prefixo das imagens; TEM de ser o mesmo REGISTRY do .env da VPS do SaaS (padrão ghcr.io/johncpv, o mesmo da Konebras: a mesma imagem por SHA serve as duas stacks)
 #   BQE_LOG_DIR         onde ficam os logs do build (padrão: diretório temporário)
+#   BQE_IMAGES          ci (padrão): imagens montadas no GitHub pelo workflow images.yml (scripts/images-from-ci.sh, precisa do gh
+#                       logado e não do Docker local); local: build nesta máquina, como antes
+#   BQE_KEEP_IMAGES     quantas versões de cada imagem própria (api, web, backup) ficam na VPS após a fumaça ok (padrão 10; passo 8)
 #   BQE_YES=1           não pergunta antes de publicar
 # Voltar o BANCO é manual, pelo dump do passo 3 (restauracao.md), só com o PO.
 set -eu
@@ -48,14 +51,20 @@ if [ "${BQE_YES:-}" != "1" ]; then
   [ "$answer" = "s" ] || { echo "Cancelado."; exit 0; }
 fi
 
-# 2. Build local e envio das imagens.
+# 2. Imagens: montadas no GitHub (BQE_IMAGES=ci, padrão desde 05/12/2026) ou build local (BQE_IMAGES=local); envio à VPS por ssh.
 cd "$W"
-for i in api web backup; do
-  docker build -q -f "deploy/$i.Dockerfile" -t "$R-$i:$SHA" . > "$L/build-$i.log" 2>&1 \
-    || { echo "FALHOU build $i (log em $L/build-$i.log)" >&2; tail -15 "$L/build-$i.log" >&2; exit 1; }
-done
-echo "build ok $SHA"
-docker save "$R-api:$SHA" "$R-web:$SHA" "$R-backup:$SHA" | gzip -1 | $SSH 'gunzip | docker load' > /dev/null
+if [ "${BQE_IMAGES:-ci}" = "ci" ]; then
+  [ "$REG" = "ghcr.io/johncpv" ] || { echo "BQE_IMAGES=ci monta com o prefixo ghcr.io/johncpv; use BQE_IMAGES=local para outro" >&2; exit 64; }
+  sh "$ROOT/scripts/images-from-ci.sh" "$SHA" "$L/images"
+  $SSH 'gunzip | docker load' < "$L/images/images.tar.gz" > /dev/null
+else
+  for i in api web backup; do
+    docker build -q -f "deploy/$i.Dockerfile" -t "$R-$i:$SHA" . > "$L/build-$i.log" 2>&1 \
+      || { echo "FALHOU build $i (log em $L/build-$i.log)" >&2; tail -15 "$L/build-$i.log" >&2; exit 1; }
+  done
+  echo "build ok $SHA"
+  docker save "$R-api:$SHA" "$R-web:$SHA" "$R-backup:$SHA" | gzip -1 | $SSH 'gunzip | docker load' > /dev/null
+fi
 echo "imagens enviadas"
 $SCP deploy/saas/docker-compose.yml "$TARGET:/tmp/bqe-saas-compose.yml"
 $SCP deploy/saas/deploy.sh "$TARGET:/tmp/bqe-saas-deploy.sh"
@@ -134,4 +143,9 @@ if [ -n "$APP_HOST" ]; then
 else
   echo "AVISO: BQE_SAAS_APP_HOST vazio; fumaça de fora pulada (o tenant bemaqui ainda não existe?). Confira /health/ready à mão." >&2
 fi
+
+# 8. Limpeza de imagens antigas na VPS (só com a fumaça ok; falha vira aviso). Mantém as BQE_KEEP_IMAGES (padrão 10) mais recentes de
+# bemaqui-empresas-api/-web/-backup, nunca apaga imagem de contêiner e roda só "docker image prune -f"; volumes e outros projetos intactos.
+$SSH sh -s -- "$R" "${BQE_KEEP_IMAGES:-10}" < "$ROOT/scripts/vps-limpar-imagens.sh" \
+  || echo "AVISO: limpeza de imagens antigas falhou (o deploy está ok)" >&2
 echo "deploy SaaS $SHA ok. Próximo: o mesmo SHA na Konebras (scripts/deploy-homolog.sh)."

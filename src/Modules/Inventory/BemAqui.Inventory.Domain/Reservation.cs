@@ -128,6 +128,9 @@ public static class ReservationOrigins
     public const string Completion = "Conclusão da OS";
     public const string Manual = "Reconciliação";
 
+    /// <summary>Reserva da OS de origem liberada para estornar a conclusão do conjunto (CFG-05b, ADR 0061 §6).</summary>
+    public const string ComponentReversal = "Estorno do conjunto";
+
     public static string Entry(string movementNumber) => "Entrada " + movementNumber;
 
     /// <summary>Baixa pela requisição (EST-03): "Requisição REQ-2026-0001".</summary>

@@ -98,7 +98,8 @@ export function partnerGainText(name: string, items: readonly { text: string }[]
 
 /** Volta do aplicativo com `?conectado=1` (CA 12): a mesma convenção do Conecta. */
 export function returnedFromApp(search: string): boolean {
-  return new URLSearchParams(search).get('conectado') === '1'
+  const value = new URLSearchParams(search).get('conectado')
+  return value === '1' || value === '"1"'
 }
 
 /** Espera pela troca do código (CA 12): consulta de novo a cada 2 s, até 5 vezes. */

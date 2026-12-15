@@ -1,6 +1,7 @@
 import { Outlet, useRouterState } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { FloorMessages } from '@/components/shopfloor/kit'
+import { Aura } from '@/components/ui/aura'
 import { FloorHelp } from '@/help/FloorHelp'
 import { applyDeviceTheme, useFloorDevice } from '@/pages/shopfloor/floor-session'
 import { IdleGuard } from '@/pages/shopfloor/FloorSession'
@@ -52,7 +53,8 @@ export function ShopfloorLayout() {
  */
 export function TvLayout() {
   return (
-    <main id="conteudo" data-surface="tv" className="theme-tv min-h-dvh overflow-x-hidden p-4 sm:p-8">
+    <main id="conteudo" data-surface="tv" data-aura="" className="theme-tv relative isolate min-h-dvh overflow-x-hidden p-4 sm:p-8">
+      <Aura intensity={0.45} fps={10} className="fixed inset-0 -z-10" />
       <meta name="referrer" content="no-referrer" />
       <Outlet />
     </main>

@@ -42,8 +42,8 @@ export function ItemCard({ quote, item, costs, editable, canConfigure = false, r
       <div className="grid gap-2 sm:grid-cols-[3rem_minmax(0,2fr)_7rem_9rem_8rem_auto] sm:items-end">
         <span className="text-xs text-muted-foreground">#{item.sequence} {item.isSubscription ? <Tag>Assinatura</Tag> : ITEM_KINDS.find((k) => k.value === item.kind)?.label}</span>
         <label className="space-y-1 text-xs font-medium">Descrição<input value={description} disabled={!editable} maxLength={300} onChange={(e) => setDescription(e.target.value)} className={inputClass} /></label>
-        <label className="space-y-1 text-xs font-medium">Quantidade{item.unitCode ? ` (${item.unitCode})` : ''}<QuantityInput value={quantity} disabled={!editable || !!item.isSubscription} onChange={setQuantity} /></label>
-        <label className="space-y-1 text-xs font-medium">{item.isSubscription ? 'Mensalidade' : 'Preço unitário'}<MoneyInput value={price} disabled={!editable} onChange={setPrice} /></label>
+        <label className="space-y-1 text-xs font-medium">Quantidade{item.unitCode ? ` (${item.unitCode})` : ''}<QuantityInput value={quantity} disabled={!editable} onChange={setQuantity} /></label>
+        <label className="space-y-1 text-xs font-medium">{item.isSubscription ? 'Mensalidade por unidade' : 'Preço unitário'}<MoneyInput value={price} disabled={!editable} onChange={setPrice} /></label>
         <span className="text-right text-sm">Total <Money value={item.total} className="font-semibold" /></span>
         {editable ? (
           <span className="flex flex-wrap justify-end gap-1">

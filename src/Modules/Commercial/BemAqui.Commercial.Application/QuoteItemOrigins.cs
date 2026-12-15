@@ -19,6 +19,9 @@ public sealed class QuoteItemOrigins(ICommercialDb db) : IQuoteItemOrigins
                            select new { q.Status, q.IsCurrent }).FirstOrDefaultAsync(cancellationToken);
         return quote is null || (quote.Status == QuoteStatus.Draft && quote.IsCurrent);
     }
+
+    public async Task<Guid?> QuoteIdAsync(Guid quoteItemId, CancellationToken cancellationToken = default) =>
+        await db.QuoteItems.AsNoTracking().Where(i => i.Id == quoteItemId).Select(i => (Guid?)i.QuoteId).FirstOrDefaultAsync(cancellationToken);
 }
 
 /// <summary>Porta do Configurador (CFG-03d): o item do projeto existe, é daquele projeto e o projeto está ativo (não encerrado nem cancelado); o memorial de projeto nasce só para ele.</summary>

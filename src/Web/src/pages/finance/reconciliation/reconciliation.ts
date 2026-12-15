@@ -12,6 +12,7 @@ export const KIND_LABEL: Record<string, string> = {
   Manual: 'Escolhida à mão',
   BankEntry: 'Lançamento sem OP',
   Settlement: 'Baixa de título',
+  SettlementGroup: 'Grupo do lote do aplicativo',
 }
 
 /** Tipos do lançamento sem OP que a conciliação aceita (CA 8): na saída, só tarifa, IOF e juros. */
@@ -95,3 +96,22 @@ export const SELF_CONFIRM_SHORTCUT = 'Permitir que eu confirme o que importei'
 
 /** FIN-10b CA 11: o par pode ser conciliado por mim? Linha de outra pessoa, ou minha com a autoconfirmação liberada pelo servidor. */
 export const canConfirm = (pair: { line: { blocked: boolean }; selfConfirm?: boolean }) => !pair.line.blocked || !!pair.selfConfirm
+
+/** INT-14b: o que é o lançamento resumido (a <Dica> da seção dos grupos). */
+export const RESUMIDO_DICA =
+  'Um lançamento só para tudo o que uma linha do lote do aplicativo resume (por exemplo, os 38 repasses do dia). Ele é conciliado com o grupo das linhas do extrato do dia que somam o valor dele.'
+
+export type GroupAction = 'complete' | 'partial' | 'exceeds' | 'empty'
+
+/**
+ * INT-14b CA 1, 3 e 5: a soma das linhas marcadas, a diferença para o que falta no lançamento e o que a pessoa pode fazer, a mesma regra do servidor:
+ * soma igual concilia; menor, só parcial; maior, nada (tire as linhas que não são da operação).
+ */
+export function groupState(remaining: number, amounts: number[]): { sum: number; count: number; difference: number; action: GroupAction } {
+  const sum = cents(amounts.reduce((a, b) => a + b, 0))
+  const difference = cents(remaining - sum)
+  if (amounts.length === 0) return { sum, count: 0, difference, action: 'empty' }
+  if (difference === 0) return { sum, count: amounts.length, difference, action: 'complete' }
+  const exceeds = Math.sign(difference) !== Math.sign(remaining)
+  return { sum, count: amounts.length, difference, action: exceeds ? 'exceeds' : 'partial' }
+}

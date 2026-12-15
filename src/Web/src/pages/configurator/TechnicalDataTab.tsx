@@ -18,6 +18,7 @@ import { Field, NumberInput, btn, btnPrimary, input } from './fields'
 import { PasteDialog } from './PasteDialog'
 import { resolveItemColumns } from './paste-items'
 import { TableGrid, type ItemInfo } from './TableGrid'
+import { UsedInButton } from './UsedIn'
 
 interface Props {
   constants: ConstantDoc[]
@@ -116,6 +117,7 @@ function ConstantsSection({ constants, onConstants, readOnly, canApprove, dirty,
                         <input aria-label={`Chave da constante ${i + 1}`} value={c.key} maxLength={40} disabled={readOnly} aria-invalid={!!err('key')} className={cn(input, 'mt-1')} onChange={(e) => update(i, { key: e.target.value })} />
                         {err('key') ? <p role="alert" className="text-crit-ink">{err('key')}</p> : null}
                       </details>
+                      <div className="mt-1"><UsedInButton id={c.id} label={c.label} /></div>
                     </td>
                     <td className="w-40 px-2 py-1.5">
                       <NumberInput aria-label={`Valor da constante ${i + 1}`} value={c.value} disabled={readOnly} aria-invalid={!!err('value')} onChange={(value) => update(i, { value })} />
@@ -252,6 +254,7 @@ function TableEditor({ table, index, tables, onTables, readOnly, tableErrors, it
 
   return (
     <div className="min-w-0 space-y-3">
+      <div className="flex justify-end"><UsedInButton id={table.id} label={table.name} /></div>
       <fieldset disabled={readOnly} className="grid gap-3 sm:grid-cols-2">
         <legend className="sr-only">Dados da tabela</legend>
         <Field label="Nome da tabela" error={server?.other.name}>{(p) => <input {...p} value={table.name} maxLength={80} className={input} onChange={(e) => set({ ...table, name: e.target.value, key: table.id ? table.key : uniqueKey(suggestKey(e.target.value) || 'tabela', tables.filter((_, i) => i !== index).map((t) => t.key)) })} />}</Field>

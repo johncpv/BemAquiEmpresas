@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { channelLabel, ORIGIN_OPTIONS, originFilter, receivablePrefill, situation } from './receivables'
+import { channelLabel, isFromPartnerApp, ORIGIN_OPTIONS, originFilter, originTag, receivablePrefill, situation } from './receivables'
 
 describe('situação do título a receber (FIN-01 CA 6 e 7)', () => {
   const base = { status: 'Open' as const, isOverdue: false, isDueToday: false }
@@ -43,5 +43,16 @@ describe('recebível de venda em Contas a receber (VND-01)', () => {
     expect(originFilter(true, 'cartoes')).toBe('cartoes')
     expect(originFilter(false, 'cartoes')).toBeUndefined()
     expect(originFilter(true, 'outra')).toBeUndefined()
+  })
+})
+
+describe('título enviado por aplicativo (INT-08a CA 5)', () => {
+  it('mostra a etiqueta Aplicativo e trava o que muda só pelo aplicativo', () => {
+    expect(originTag('PartnerApp')).toBe('Aplicativo')
+    expect(originTag('Contract')).toBe('Contrato')
+    expect(originTag('Opening')).toBe('Implantação')
+    expect(originTag('Manual')).toBeNull()
+    expect(isFromPartnerApp({ origin: 'PartnerApp' })).toBe(true)
+    expect(isFromPartnerApp({ origin: 'Manual' })).toBe(false)
   })
 })

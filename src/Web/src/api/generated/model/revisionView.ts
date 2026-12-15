@@ -33,4 +33,6 @@ export interface RevisionView {
   insights: RuleInsights;
   /** @nullable */
   importOrigin?: string | null;
+  /** @nullable */
+  testCasesPassed?: number | null;
 }

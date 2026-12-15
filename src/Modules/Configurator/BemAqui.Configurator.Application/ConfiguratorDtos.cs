@@ -58,7 +58,9 @@ public sealed record RevisionHealth(
     bool ProductDefined = false,
     int Lines = 0,
     int RuleErrors = 0,
-    int Checks = 0);
+    int Checks = 0,
+    int TestCases = 0,
+    int Scenarios = 0);
 
 /// <remarks><see cref="ImportOrigin"/> é <c>sample</c> (rascunho vindo de um exemplo embarcado, ainda sem gravação da pessoa: a tela mostra o chip "Exemplo"), <c>file</c> ou <c>null</c>.</remarks>
 public sealed record RevisionView(
@@ -78,13 +80,15 @@ public sealed record RevisionView(
     IReadOnlyList<ItemLabel> Items,
     RevisionHealth Health,
     RuleInsights Insights,
-    string? ImportOrigin = null);
+    string? ImportOrigin = null,
+    int? TestCasesPassed = null);
 
 /// <summary>
 /// Corpo do "Salvar rascunho" (CA 26): a definição completa e só as tabelas que mudaram (cada uma com a versão que o cliente leu; tabela nova vai sem
-/// id). <see cref="RemovedTableIds"/> são as tabelas excluídas. A <see cref="Version"/> é a da revisão aberta.
+/// id). <see cref="RemovedTableIds"/> são as tabelas excluídas. A <see cref="Version"/> é a da revisão aberta. <see cref="RewriteFormulas"/> confirma o "Renomear" (CFG-02d CA 9):
+/// as fórmulas livres que usam a chave antiga de um valor renomeado (casado pelo id) são reescritas na mesma gravação.
 /// </summary>
-public sealed record SaveRevisionInput(uint Version, DefinitionDoc Definition, IReadOnlyList<TableDoc> Tables, IReadOnlyList<Guid>? RemovedTableIds);
+public sealed record SaveRevisionInput(uint Version, DefinitionDoc Definition, IReadOnlyList<TableDoc> Tables, IReadOnlyList<Guid>? RemovedTableIds, bool RewriteFormulas = false);
 
 public sealed record VersionInput(uint Version);
 
@@ -101,7 +105,9 @@ public sealed record ReleasePreview(
     IReadOnlyList<string> Problems,
     string ResponsibilityNotice,
     IReadOnlyList<ReleaseFinding> Findings,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings,
+    int TestCases = 0,
+    ReleaseChanges? Changes = null);
 
 /// <summary>Corpo de "Excluir cálculo" (CFG-02a CA 6): sem <see cref="ConfirmUse"/>, um cálculo em uso é recusado com a lista de quem o usa.</summary>
 public sealed record DeleteVariableInput(uint Version, bool ConfirmUse);

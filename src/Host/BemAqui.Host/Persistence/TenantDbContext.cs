@@ -99,6 +99,8 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<IdentityChallenge> IdentityChallenges => Set<IdentityChallenge>();
 
+    public DbSet<PartyExternalRef> PartyExternalRefs => Set<PartyExternalRef>();
+
     public DbSet<BankAccount> BankAccounts => Set<BankAccount>();
 
     public DbSet<PaymentTerm> PaymentTerms => Set<PaymentTerm>();
@@ -149,7 +151,53 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<RevenueTarget> RevenueTargets => Set<RevenueTarget>();
 
+    public DbSet<PartnerPeriodClosing> PartnerPeriodClosings => Set<PartnerPeriodClosing>();
+
+    public DbSet<PartnerPeriodClosingContract> PartnerPeriodClosingContracts => Set<PartnerPeriodClosingContract>();
+
+    public DbSet<PartnerPeriodClosingLine> PartnerPeriodClosingLines => Set<PartnerPeriodClosingLine>();
+
+    public DbSet<PartnerClosingRefusal> PartnerClosingRefusals => Set<PartnerClosingRefusal>();
+
+    public DbSet<PartnerClosingEntry> PartnerClosingEntries => Set<PartnerClosingEntry>();
+
+    public DbSet<ChannelExpense> ChannelExpenses => Set<ChannelExpense>();
+
+    public DbSet<ChannelSettlement> ChannelSettlements => Set<ChannelSettlement>();
+
+    public DbSet<ChannelSettlementItem> ChannelSettlementItems => Set<ChannelSettlementItem>();
+
+    public DbSet<PartnerAdvanceOpening> PartnerAdvanceOpenings => Set<PartnerAdvanceOpening>();
+
+    public DbSet<PartnerAccountRule> PartnerAccountRules => Set<PartnerAccountRule>();
+
+    public DbSet<PartnerAccountKey> PartnerAccountKeys => Set<PartnerAccountKey>();
+
+    public DbSet<PartnerAccountSettings> PartnerAccountSettings => Set<PartnerAccountSettings>();
+
+    public DbSet<PartnerAccountPending> PartnerAccountPending => Set<PartnerAccountPending>();
+
+    public DbSet<SettlementBatch> SettlementBatches => Set<SettlementBatch>();
+
+    public DbSet<SettlementBatchLine> SettlementBatchLines => Set<SettlementBatchLine>();
+
+    public DbSet<PartnerReceivable> PartnerReceivables => Set<PartnerReceivable>();
+
+    public DbSet<PartnerReceivablePart> PartnerReceivableParts => Set<PartnerReceivablePart>();
+
+    public DbSet<PartnerReceivableOverdueNotice> PartnerReceivableOverdueNotices => Set<PartnerReceivableOverdueNotice>();
+
+    public DbSet<PartnerLimitUsage> PartnerLimitUsage => Set<PartnerLimitUsage>();
+
+    public DbSet<PartnerPendingOperation> PartnerPendingOperations => Set<PartnerPendingOperation>();
+
+    public DbSet<PartnerLimitChange> PartnerLimitChanges => Set<PartnerLimitChange>();
+
     public DbSet<BankIntegration> BankIntegrations => Set<BankIntegration>();
+
+    public DbSet<SimulatedBankSlip> SimulatedBankSlips => Set<SimulatedBankSlip>();
+
+    public DbSet<SimulatedStatementLine> SimulatedStatementLines => Set<SimulatedStatementLine>();
 
     public DbSet<BankStatementBatch> BankStatementBatches => Set<BankStatementBatch>();
 
@@ -178,6 +226,8 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
     public DbSet<CollectionPause> CollectionPauses => Set<CollectionPause>();
 
     public DbSet<SubscriptionInvoice> SubscriptionInvoices => Set<SubscriptionInvoice>();
+
+    public DbSet<SubscriptionInvoiceLine> SubscriptionInvoiceLines => Set<SubscriptionInvoiceLine>();
 
     public DbSet<BemAqui.Commercial.Domain.Quote> Quotes => Set<BemAqui.Commercial.Domain.Quote>();
 
@@ -342,6 +392,8 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
     public DbSet<BemAqui.Commercial.Domain.QuoteSubscription> QuoteSubscriptions => Set<BemAqui.Commercial.Domain.QuoteSubscription>();
 
     public DbSet<BemAqui.Commercial.Domain.ContractSubscription> ContractSubscriptions => Set<BemAqui.Commercial.Domain.ContractSubscription>();
+    public DbSet<BemAqui.Commercial.Domain.ContractExternalRef> ContractExternalRefs => Set<BemAqui.Commercial.Domain.ContractExternalRef>();
+    public DbSet<BemAqui.Commercial.Domain.ContractExternalAgreement> ContractExternalAgreements => Set<BemAqui.Commercial.Domain.ContractExternalAgreement>();
 
     public DbSet<BemAqui.Commercial.Domain.IndexValue> IndexValues => Set<BemAqui.Commercial.Domain.IndexValue>();
 
@@ -350,6 +402,12 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
     public DbSet<BemAqui.Commercial.Domain.SubscriptionChange> SubscriptionChanges => Set<BemAqui.Commercial.Domain.SubscriptionChange>();
 
     public DbSet<BemAqui.Commercial.Domain.MrrSnapshot> MrrSnapshots => Set<BemAqui.Commercial.Domain.MrrSnapshot>();
+
+    public DbSet<BemAqui.Commercial.Domain.SubscriptionItem> SubscriptionItems => Set<BemAqui.Commercial.Domain.SubscriptionItem>();
+
+    public DbSet<BemAqui.Commercial.Domain.SubscriptionUsage> SubscriptionUsages => Set<BemAqui.Commercial.Domain.SubscriptionUsage>();
+
+    public DbSet<BemAqui.Commercial.Domain.SubscriptionUsageLine> SubscriptionUsageLines => Set<BemAqui.Commercial.Domain.SubscriptionUsageLine>();
 
     public DbSet<BemAqui.Commercial.Domain.ProjectTimer> ProjectTimers => Set<BemAqui.Commercial.Domain.ProjectTimer>();
 
@@ -375,6 +433,10 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<BemAqui.Configurator.Domain.Registry.ConfiguratorTable> ConfiguratorTables => Set<BemAqui.Configurator.Domain.Registry.ConfiguratorTable>();
 
+    public DbSet<BemAqui.Configurator.Domain.Registry.EngineCheck> EngineChecks => Set<BemAqui.Configurator.Domain.Registry.EngineCheck>();
+
+    public DbSet<BemAqui.Configurator.Domain.Registry.EngineCheckState> EngineCheckStates => Set<BemAqui.Configurator.Domain.Registry.EngineCheckState>();
+
     public DbSet<BemAqui.Configurator.Domain.Memorials.Configuration> Configurations => Set<BemAqui.Configurator.Domain.Memorials.Configuration>();
 
     public DbSet<BemAqui.Configurator.Domain.Memorials.ConfigurationLine> ConfigurationLines => Set<BemAqui.Configurator.Domain.Memorials.ConfigurationLine>();
@@ -394,6 +456,60 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
     public DbSet<BemAqui.Marketplaces.Domain.OAuthState> OAuthStates => Set<BemAqui.Marketplaces.Domain.OAuthState>();
 
     public DbSet<BemAqui.Marketplaces.Domain.ChannelAccountToken> ChannelAccountTokens => Set<BemAqui.Marketplaces.Domain.ChannelAccountToken>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.Listing> Listings => Set<BemAqui.Marketplaces.Domain.Listing>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ListingVariation> ListingVariations => Set<BemAqui.Marketplaces.Domain.ListingVariation>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ListingLink> ListingLinks => Set<BemAqui.Marketplaces.Domain.ListingLink>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ListingLinkIssue> ListingLinkIssues => Set<BemAqui.Marketplaces.Domain.ListingLinkIssue>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ListingDraft> ListingDrafts => Set<BemAqui.Marketplaces.Domain.ListingDraft>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ListingDraftIssue> ListingDraftIssues => Set<BemAqui.Marketplaces.Domain.ListingDraftIssue>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ListingDraftSpecValue> ListingDraftAttributes => Set<BemAqui.Marketplaces.Domain.ListingDraftSpecValue>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.CategoryMemory> CategoryMemories => Set<BemAqui.Marketplaces.Domain.CategoryMemory>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ListingDraftChannelRead> ListingDraftChannelReads => Set<BemAqui.Marketplaces.Domain.ListingDraftChannelRead>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ListingDraftPicture> ListingDraftPictures => Set<BemAqui.Marketplaces.Domain.ListingDraftPicture>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ChannelPicture> ChannelPictures => Set<BemAqui.Marketplaces.Domain.ChannelPicture>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ChannelOrder> ChannelOrders => Set<BemAqui.Marketplaces.Domain.ChannelOrder>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ChannelOrderLine> ChannelOrderLines => Set<BemAqui.Marketplaces.Domain.ChannelOrderLine>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ChannelOrderPending> ChannelOrderPendings => Set<BemAqui.Marketplaces.Domain.ChannelOrderPending>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ChannelOrderMember> ChannelOrderMembers => Set<BemAqui.Marketplaces.Domain.ChannelOrderMember>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ChannelOrderIncident> ChannelOrderIncidents => Set<BemAqui.Marketplaces.Domain.ChannelOrderIncident>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ChannelShipment> ChannelShipments => Set<BemAqui.Marketplaces.Domain.ChannelShipment>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ChannelOrderShortage> ChannelOrderShortages => Set<BemAqui.Marketplaces.Domain.ChannelOrderShortage>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ChannelOrderSettings> ChannelOrderSettings => Set<BemAqui.Marketplaces.Domain.ChannelOrderSettings>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.PublishedState> PublishedStates => Set<BemAqui.Marketplaces.Domain.PublishedState>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.SafetyStockOverride> SafetyStockOverrides => Set<BemAqui.Marketplaces.Domain.SafetyStockOverride>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.LinkStockItem> LinkStockItems => Set<BemAqui.Marketplaces.Domain.LinkStockItem>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.StockSendLog> StockSendLogs => Set<BemAqui.Marketplaces.Domain.StockSendLog>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ChannelOrderFee> ChannelOrderFees => Set<BemAqui.Marketplaces.Domain.ChannelOrderFee>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ChannelFeeAccount> ChannelFeeAccounts => Set<BemAqui.Marketplaces.Domain.ChannelFeeAccount>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.PayoutImport> PayoutImports => Set<BemAqui.Marketplaces.Domain.PayoutImport>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.PayoutRelease> PayoutReleases => Set<BemAqui.Marketplaces.Domain.PayoutRelease>();
 
     public DbSet<BemAqui.Purchasing.Domain.PurchaseRequest> PurchaseRequests => Set<BemAqui.Purchasing.Domain.PurchaseRequest>();
 
@@ -557,7 +673,12 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<BemAqui.Catalog.Domain.ProductBarcode> ProductBarcodes => Set<BemAqui.Catalog.Domain.ProductBarcode>();
 
+    // CAT-10a: marcas.
+    public DbSet<BemAqui.Catalog.Domain.Brand> ProductBrands => Set<BemAqui.Catalog.Domain.Brand>();
+
     public DbSet<BemAqui.Catalog.Domain.KitComponent> KitComponents => Set<BemAqui.Catalog.Domain.KitComponent>();
+
+    public DbSet<BemAqui.Catalog.Domain.ProductPhoto> ProductPhotos => Set<BemAqui.Catalog.Domain.ProductPhoto>();
 
     public DbSet<BemAqui.Catalog.Domain.PriceList> PriceLists => Set<BemAqui.Catalog.Domain.PriceList>();
 

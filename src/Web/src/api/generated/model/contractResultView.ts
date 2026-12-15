@@ -4,6 +4,7 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { ContractResultClosings } from './contractResultClosings';
 import type { ContractResultCost } from './contractResultCost';
 import type { ContractResultMrr } from './contractResultMrr';
 import type { ExecutionKind } from './executionKind';
@@ -25,4 +26,5 @@ export interface ContractResultView {
   cost: null | ContractResultCost;
   mrr: null | ContractResultMrr;
   updatedAt: string;
+  closings?: null | ContractResultClosings;
 }

@@ -149,6 +149,27 @@ public sealed class PartnerAppWithdrawal : Entity
     public DateTimeOffset? ConfirmedAt { get; set; }
 }
 
+/// <summary>
+/// Item manual (ou a parte manual do teste guiado) do checklist de homologação marcado pelo super admin (<c>catalog.partner_app_checklist_marks</c>, INT-17 CA 3):
+/// um por aplicativo e item, com quem marcou, quando e a observação. Desmarcar apaga a linha; marcar e desmarcar ficam na auditoria do catálogo.
+/// </summary>
+public sealed class PartnerAppChecklistMark : Entity
+{
+    public const int MaxItemLength = 8;
+    public const int MaxNoteLength = 300;
+
+    public Guid PartnerAppId { get; init; }
+
+    /// <summary>Número do item no plano §8 (ex.: "11", "8b").</summary>
+    public required string Item { get; init; }
+
+    public required string Note { get; init; }
+
+    public DateTimeOffset MarkedAt { get; init; }
+
+    public Guid MarkedByAdminId { get; init; }
+}
+
 /// <summary>Segredo do aplicativo vivo: sem revogação e dentro do vencimento.</summary>
 public static class PartnerAppSecretRules
 {

@@ -92,11 +92,13 @@ public sealed class SandboxSampleEventService(
                 _ when field == "id" || field.EndsWith("_id", StringComparison.Ordinal) => Guid.CreateVersion7(),
                 "number" => "EXEMPLO-0001",
                 "status" => "sample",
-                "total" or "amount" or "paid_amount" => 100.00m,
-                "due_date" or "credit_date" or "issued_on" or "cancelled_on" => today,
-                "expired" => false,
+                "total" or "amount" or "paid_amount" or "result" => 100.00m,
+                "competence" => DateOnly.FromDateTime(now.UtcDateTime).AddMonths(-1).ToString("yyyy-MM", CultureInfo.InvariantCulture),
+                "due_date" or "credit_date" or "issued_on" or "cancelled_on" or "paid_on" => today,
+                "expired" or "automatic" => false,
                 "type" => "nfe",
                 "not_after" => OutboundWebhookBody.Utc(now.AddDays(1)),
+                "action" => "stop",
                 _ => "exemplo",
             };
         }

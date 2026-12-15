@@ -159,7 +159,8 @@ public sealed class ChannelQueueWakeRecurringJob(ITenantDirectory directory, IBa
 }
 
 /// <summary>Expurgo da fila (CA 21): <c>Done</c> há mais de 7 dias, <c>DeadLettered</c> há mais de 90 e eventos de saúde resolvidos há mais de 180 (prazos de configuração).</summary>
-public sealed class ChannelQueuePurge(IMarketplacesDb db, IMarketplaceDirectory directory, IOptions<ChannelQueueOptions> options, TimeProvider clock)
+public sealed class ChannelQueuePurge(IMarketplacesDb db, IMarketplaceDirectory directory, IOptions<ChannelQueueOptions> options,
+    IOptions<BemAqui.Marketplaces.Application.Stock.PublishedStockOptions> stockOptions, TimeProvider clock)
 {
     public async Task<int> RunAsync(CancellationToken cancellationToken = default)
     {
@@ -171,6 +172,9 @@ public sealed class ChannelQueuePurge(IMarketplacesDb db, IMarketplaceDirectory 
         var removed = await db.SyncRequests.Where(r => r.Status == SyncRequestStatus.Done && r.CompletedAt < done).ExecuteDeleteAsync(cancellationToken);
         removed += await db.SyncRequests.Where(r => r.Status == SyncRequestStatus.DeadLettered && r.CompletedAt < dead).ExecuteDeleteAsync(cancellationToken);
         removed += await db.HealthEvents.Where(h => h.ResolvedAt != null && h.ResolvedAt < health).ExecuteDeleteAsync(cancellationToken);
+        // MKT-00g2 CA 21: o histórico de envios de estoque fica pelo prazo de configuração (90 dias por padrão).
+        var history = now - TimeSpan.FromDays(Math.Max(1, stockOptions.Value.HistoryRetentionDays));
+        removed += await db.StockSendLogs.Where(l => l.At < history).ExecuteDeleteAsync(cancellationToken);
         // Janelas de cota já encerradas (catálogo): não acumulam.
         await directory.PurgeQuotasAsync(now - TimeSpan.FromHours(1), cancellationToken);
         return removed;

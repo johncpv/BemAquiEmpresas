@@ -5,7 +5,7 @@
 | ID | ATD-01 |
 | Título | O Conecta vira o cliente OAuth da INT-01: código de pareamento gerado pelo administrador do Conecta e colado no ERP, confirmação com o nome da empresa e o host real, PKCE S256 com `state` de uso único, conferência do `iss`, troca do código servidor a servidor, credencial cifrada com AES-GCM e rotação de chave, renovação serializada do `bqr_` rotativo, recebedor de avisos achado pelo `BemAqui-Connection` com HMAC `v1=` sobre `{timestamp}.{corpo}`, janela de 5 min e sobreposição de segredo, deduplicação pelo `id`, desconexão dos dois lados, tela "BemAqui Empresas" e o arquivo único de textos do Conecta |
 | Tamanho | M |
-| Status | Draft (27/11/2026) |
+| Status | Done (verificada em 08/12/2026): código e testes no Conecta (main 47d10ca2); sem pendência de CA |
 | Requisitos | [ADR 0052](../adr/0052-integracoes-conecta-e-marketplaces.md) §1 e §2 · [ADR 0053](../adr/0053-aplicativos-conectados.md) · [Plano](../integracoes/00-plano-integracoes.md) §3.1, §3.2 e §9 · [INT-01](INT-01-aplicativos-conectados.md) · [INT-02](INT-02-webhooks-de-saida.md) · [INT-03](INT-03-api-integracao-v1.md) · [INT-04](INT-04-ajustes-avisos-e-conexao.md) · decisões do PO de 27/11/2026 (2) |
 | Dependências | INT-04; INT-01 a INT-03 (Done); INT-00 (termos e acordo de tratamento de dados antes da primeira conexão com dado real) |
 | Bloqueia | ATD-02, ATD-03a, ATD-03b, ATD-04, ATD-05a, ATD-05b, ATD-06b |
@@ -107,3 +107,4 @@ Decididos (PO, 27/11/2026): pareamento com o nome e o host em destaque, sufixo c
 |---|---|---|---|
 | 27/11/2026 | 0.1 | Story escrita a partir das ADRs 0052/0053, das INT-01 a INT-03 e da leitura do Conecta. | Claude (planejamento) |
 | 27/11/2026 | 0.2 | Revisões de 27/11/2026: arquitetura, segurança, UX; decisões do PO. Pareamento e host em destaque; recebedor pelo `BemAqui-Connection`, `tenant` no 1º `ping`, latência uniforme, limite por IP, 64 KB; `resource` validado; renovação com trava, releitura e intenção; erros `idempotency_in_progress`, `concurrency_conflict`, `bank_slip_method_missing`; AES-GCM com AAD e rotação; "Avisos não verificados"; glossário e textos; depende da INT-04. | Claude (planejamento) |
+| 08/12/2026 | — | Status conferido contra o código dos dois repositórios: Done. | Claude (auditoria) |

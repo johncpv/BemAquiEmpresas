@@ -7,6 +7,7 @@ import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
 import { formatDateTime } from '@/lib/format'
 import { NO_COST_BUDGET, costLabel, pct1, pp } from '@/pages/projects/margins/margins'
+import { ContractClosingsSection } from './ContractClosingsSection'
 import { RESULT_DICAS, marginAlert, resultRows } from './contract-result'
 
 const link = 'inline-flex min-h-[44px] items-center text-sm font-semibold text-primary hover:underline sm:min-h-0'
@@ -71,6 +72,8 @@ export function ContractResultTab({ contractId, partyId }: { contractId: string;
           <Kpi label="ARR" value={<Money value={r.mrr.arr} cents={false} />} context="MRR × 12" />
         </div>
       ) : null}
+
+      {r.closings ? <ContractClosingsSection closings={r.closings} /> : null}
 
       <table className="w-full text-sm">
         <caption className="sr-only">Receita do contrato por origem</caption>

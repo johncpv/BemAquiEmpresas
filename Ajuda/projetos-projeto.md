@@ -23,6 +23,7 @@ Acompanhar o que a fábrica vai entregar do contrato. O projeto nasce na aprova�
 - **Sem previsão:** a entrega prevista fica vazia quando alguma OS não tem data no plano. O motivo diz o que falta, com o botão que resolve: **Escolher roteiro** (OS sem roteiro), **Informar centro** (etapa sem centro de trabalho), **Revisar calendário** (centro sem capacidade) ou **Gerar OS** (projeto sem OS de fabricação).
 - Depois de **Fabricado**, a entrega prevista fica como estava e o risco passa a ser da instalação: vale o fim digitado na OS de instalação ("Pelo fim da instalação").
 - O **Resumo** mostra o contratado, a entrega prometida, o contrato e o orçamento de origem. Quem vê o financeiro vê também o recebido e o que falta receber; quem vê custo, a margem orçada e a projetada (ou **Sem orçamento de custo**, que leva à aba Custos, quando o projeto não tem custo orçado).
+- O bloco **Especificação** aparece quando um item do projeto tem memorial de cálculo validado (só para quem vê o Configurador). **Revisar depois da visita técnica** (para quem aprova memoriais) cria a revisão seguinte do memorial e abre a tela para informar as medidas da visita; o contrato não muda. Se a revisão **muda o que foi vendido**, a faixa **O memorial mudou o que foi vendido. Aditivo pendente.** fica no bloco até existir um aditivo aprovado criado depois da validação, e o responsável do projeto recebe a notificação. **Criar aditivo** (para quem edita projetos) abre o rascunho do aditivo.
 - Quem pode editar muda o nome, o responsável e o endereço da obra e clica em **Salvar projeto**. A data prometida e o valor só mudam por aditivo.
 
 ## Imprimir e exportar
@@ -47,3 +48,5 @@ Acompanhar o que a fábrica vai entregar do contrato. O projeto nasce na aprova�
 **Posso mudar o nome, o responsável ou a data?** O nome, o responsável e o endereço da obra, sim: quem pode editar muda e clica em **Salvar projeto**. A data prometida só muda por aditivo.
 
 **De onde vem o orçado?** Da composição de custo dos itens do orçamento aprovado. A soma das naturezas fecha no custo total do orçamento.
+
+**O projeto veio de um contrato externo. O que muda?** O nome do projeto é o título do contrato no aplicativo parceiro, então fica só para leitura (passe o mouse na dica). O responsável você ainda escolhe. Não há orçamento de origem nem custo orçado.

@@ -38,4 +38,5 @@ export interface SaleListItem {
   cost?: number | null;
   /** @nullable */
   margin?: number | null;
+  noCost?: boolean;
 }

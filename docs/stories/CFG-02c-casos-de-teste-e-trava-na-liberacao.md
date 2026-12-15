@@ -6,7 +6,7 @@
 | Título | O cenário do Simular (Entrega 1) pode ser promovido a **caso de teste**: passa a ter resultado esperado completo e conferido, e a revisão só é liberada com todos os casos passando. Mais o job por tenant que roda os casos dos configuradores liberados quando a versão do motor muda |
 | Tamanho | M |
 | Entrega | 2 |
-| Status | Ready (revisada em 02/12/2026; decisões do PO confirmadas em 02/12/2026) |
+| Status | Done (implementada em 05/12/2026; aguarda revisão) |
 | Requisitos | [Plano](../produto/configurador/00-plano.md) §4, §4.2 e §9.2 · [Revisão](../produto/configurador/05-revisao.md) §2 (E-3), §5 (A-1) e §6 (M-7) · [Telas](../produto/configurador/04-telas.md) §3 e §4 · [ADR 0059](../adr/0059-configurador-de-produto-motor-declarativo.md) §5 e §8 |
 | Dependências | Entrega 1, em especial a CFG-02b (cenários, lista esperada, diferença linha a linha, "Rodar todos") e a CFG-01b (liberação) |
 | Bloqueia | CFG-E2 |
@@ -89,8 +89,20 @@ Cenários, lista esperada colada, diferença linha a linha e "Rodar todos" (já 
 - **Onde fica "a última versão do motor conferida":** premissa de um parâmetro por tenant no próprio schema do módulo (o job grava ao terminar); evita coluna no catálogo.
 - **Disparo do job:** premissa de que a API enfileira na subida, comparando a constante do motor com o parâmetro; alternativa é o `migrator` enfileirar. A história decide conferindo o runbook de deploy.
 
+## Premissas adotadas na implementação (05/12/2026)
+Onde a história deixava margem, valeu a premissa mais conservadora:
+- **Onde mora o esperado.** O campo `expected` do cenário continua sendo a lista colada da CFG-02b (só linhas). O resultado esperado completo do caso vai em campos novos do cenário: `isTestCase`, `testExpected` (produto, linhas por item com quantidade a 4 casas ou pendência, e pendências sem item), `checkedBy` e `checkedAt`. São campos do servidor: o que o cliente manda neles ao salvar é descartado e o gravado volta (um "Salvar" da tela não promove nem despromove).
+- **Promoção calculada no servidor.** A tela só mostra a prévia (`POST …/test-cases/run` com o id do cenário) e devolve a **assinatura** do calculado que a pessoa viu; o servidor recalcula ao promover ou gravar o atual e responde 409 `test_case_result_changed` se a assinatura não bate. Com lista colada igual ao calculado, a fonte é opcional; com diferença, a fonte (`pasted` ou `calculated`) é obrigatória (422). Com a lista colada valendo, o produto esperado é o calculado e o caso não tem pendência esperada (quem colou a lista disse o que espera).
+- **Exportar e importar.** A marca de caso de teste **não** entra no arquivo da CFG-02e nesta história: o importado volta como cenário (um arquivo de fora não planta resultado "conferido"). A decisão de levar a marca aditivamente fica para a CFG-02e/E2, com a assinatura de quem conferiu.
+- **Trava sempre.** Sem parâmetro do tenant: a liberação exige ao menos um caso e nenhum falhando (422 `test_cases_missing` e `test_cases_failing`, com a lista em `errors.testCases`). A conferência de `release-preview` só avisa que falta caso; quem roda os casos é a liberação.
+- **Última versão do motor conferida.** Tabela de uma linha por tenant (`configurator.engine_check_state`), sem coluna no catálogo. O disparo é um recorrente global (`configurator-engine-check`, 04:20 e na subida da API) que enfileira um `ConfiguratorEngineCheckJob(tenantId, ToVersion)` por tenant com o módulo liberado e a versão ainda não conferida; sem mudança de versão, nada é enfileirado. O `fromVersion` é lido do estado do tenant dentro do job, e não passado como argumento (o recorrente não abre o banco do tenant para montar o argumento).
+- **"Rodar de novo".** `POST …/engine-checks/rerun` roda na hora, só para a revisão liberada do configurador, com a cota do Simular e os semáforos de cálculo; troca o relatório da mesma versão (um por revisão e versão do motor).
+- **Porta de cálculo cheia.** No job, interrompe e deixa o Hangfire tentar de novo (a marca de versão só avança ao terminar); na liberação e no "Rodar", devolve 429 `calculation_busy` e nada parcial.
+- **Testes existentes.** Todo teste de integração que liberava revisão ganhou um cenário e a promoção antes de liberar (`CaseSupport`); nenhum caminho de liberação sem caso foi deixado no produto.
+
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 02/12/2026 | 0.1 | História escrita a partir do plano (§9.2) e da ADR 0059. | Claude |
 | 02/12/2026 | 0.2 | Revisão independente (segurança, UX, arquitetura): cenários, lista esperada, diferença linha a linha e "Rodar todos" foram para a Entrega 1, na CFG-02b (E-3); esta história passa a "promover cenário a caso de teste e travar a liberação", com o caso de teste morando na definição jsonb, sem tabela própria (A-1); entra o job por tenant que roda os casos das revisões liberadas quando `engine_version` muda, com relatório e aviso, sem recalcular memorial e sem bloquear o deploy, já que o CI não tem dado de tenant (M-7); a liberação que roda os casos exige 2FA recente pela CFG-01b (E-1) e passa pelos semáforos de cálculo (M-6); pendência esperada conta como resultado legítimo (D-24); vocabulário da revisão §4 ("memorial", "casas decimais", "Fora das regras"). | Claude |
+| 05/12/2026 | 1.0 | Implementação: casos de teste na definição, comparador com produto e pendências, promover/voltar/gravar o atual, trava na liberação, conferência por tenant na troca de versão do motor, relatório e ajuda. Premissas registradas acima. | Claude |

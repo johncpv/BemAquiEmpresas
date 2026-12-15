@@ -5,6 +5,7 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { InvoiceType } from './invoiceType';
+import type { OutgoingInvoiceSource } from './outgoingInvoiceSource';
 import type { OutgoingInvoiceStatus } from './outgoingInvoiceStatus';
 
 export type ExportOutgoingInvoicesParams = {
@@ -16,4 +17,5 @@ partyId?: string;
 projectId?: string;
 cancellationRequested?: boolean;
 type?: InvoiceType;
+source?: OutgoingInvoiceSource;
 };

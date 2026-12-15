@@ -9,4 +9,5 @@ export type ExportDreParams = {
 format?: string;
 from?: string;
 to?: string;
+costCenters?: string;
 };

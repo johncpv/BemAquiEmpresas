@@ -11,6 +11,7 @@ Ver, dentro do sistema, o extrato que o banco informou: as linhas do Inter chega
 
 ## Como usar
 - **Buscar agora** (contas do Inter) traz o extrato na hora. A busca automática roda todo dia às 06:30. Dá para buscar de novo depois de 5 minutos.
+- **Importar CSV** (só conta de gateway): clique em **Baixar o modelo**, preencha uma linha por lançamento (`data;descricao;valor;id`, valor com sinal, id opcional) e envie. Se uma linha estiver fora do modelo, o arquivo é recusado inteiro e o motivo mostra as primeiras linhas com problema. A conta de gateway também aceita OFX, sem conferir banco e conta.
 - **Importar OFX** (contas sem integração): exporte o extrato no formato OFX pelo internet banking e envie o arquivo (até 5 MB). O arquivo passa pelo antivírus, a conta do arquivo é conferida com a escolhida e os lançamentos já importados são ignorados.
 - O resumo mostra quantas linhas são novas, quantas já estavam importadas e quantas foram recusadas, com o motivo.
 - A faixa **Saldo no banco · no sistema · diferença** compara o saldo que o banco informou no fim do dia com o saldo do sistema no mesmo dia.

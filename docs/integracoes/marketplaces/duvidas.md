@@ -27,7 +27,26 @@ Cada dúvida tem a **premissa adotada** (a opção mais segura) para o plano seg
 | D-21 | O Mercado Livre **desativa os tópicos** de aviso de um aplicativo que não responde 200 em 500 ms, e os avisos do período **não são guardados** (nem em avisos perdidos): é preciso se inscrever de novo no painel do aplicativo. Quem acompanha e reinscreve? (achado da leitura pública, [07](07-achados-mercado-livre.md) §2) | John | A caixa de entrada responde 200 na hora e processa em fila; a saúde da integração alerta quando para de chegar aviso de um tópico marcado e a varredura de conferência cobre o buraco; reinscrever é ação do PO no painel, anotada no roteiro | MKT-00c2, MKT-00d2 e MKT-01b | Aberta |
 | D-22 | O acesso concedido ao aplicativo no Mercado Livre alcança o **relatório de liberações do Mercado Pago**, ou o lojista precisa de **segunda autorização** no Mercado Pago? A documentação pública do Mercado Pago usa token do Mercado Pago e não diz que o do Mercado Livre serve ([07](07-achados-mercado-livre.md) §6) | John | Tratar como **segunda autorização necessária** até a MKT-000b responder (CA 6): o M5 prevê a ligação do Mercado Pago como passo à parte, com o mesmo cuidado de segredo | MKT-00m1, MKT-01h e M5; possível história nova de autorização do Mercado Pago | Aberta |
 | D-23 | O aplicativo do Mercado Livre é cadastrado **com PKCE ativado**? É opcional por aplicativo e, ativado, passa a ser obrigatório em toda autorização ([07](07-achados-mercado-livre.md) §1) | John | Sim, com `S256`: é mais seguro e o canal aceita; o conector envia `code_challenge` e `code_verifier` sempre | Cadastro (D-01) e MKT-00b1 | Aberta |
-| D-24 | O aviso do Mercado Livre **não traz assinatura**, e o canal publica 92 endereços de origem ([07](07-achados-mercado-livre.md) §2). Filtrar por esses endereços no roteador, além da reconsulta com o token da conta? | John | Reconsulta é a defesa obrigatória (S-2). O filtro por endereço entra como **parâmetro**, desligado por padrão, porque a lista pode mudar sem aviso e derrubar avisos legítimos; a lista fica como configuração do conector | MKT-00c2 e MKT-01b | Aberta |
+| D-24 | O aviso do Mercado Livre **não traz assinatura**, e o canal publica 92 endereços de origem ([07](07-achados-mercado-livre.md) §2). Filtrar por esses endereços no roteador, além da reconsulta com o token da conta? | John | Reconsulta é a defesa obrigatória (S-2). O filtro por endereço entra como **parâmetro**, desligado por padrão, porque a lista pode mudar sem aviso e derrubar avisos legítimos; a lista fica como configuração do conector | MKT-00c2, MKT-01b e MKT-00c3 | Fechada em 07/12/2026: tela de origens confiáveis por canal na plataforma ([MKT-00c3](../../stories/MKT-00c3-origens-confiaveis-por-canal.md)); a recepção do canal em produção só liga com a lista |
+
+## M6 — Publicar anúncio (12/12/2026)
+
+Perguntas das histórias do M6 ([plano do M6](09-publicar-anuncio.md) §6). Numeração própria (P6-nn) para não colidir com a série D. A recomendação é a premissa adotada nas histórias até a resposta: a opção mais conservadora que não fica abaixo do piso de mercado.
+
+| Nº | Dúvida | Para quem | Premissa adotada (recomendação) | O que muda se for diferente | Situação |
+|---|---|---|---|---|---|
+| P6-01 | Publicar ganha ação própria (`marketplaces.publish`) ou cabe em `marketplaces.edit`? | John | Ação própria, só com o Proprietário por padrão (sem seed patch); encerrar com 2FA no ato | MKT-06a, 06d, 06f, 06g; `ModuleCatalog` | Decidida em 13/12/2026: recomendação aceita pelo PO |
+| P6-02 | Publicar exige "Importar pedidos" e "Enviar estoque" ligadas na conta? | John | Sim, as duas; "Enviar preço" desligada só avisa | MKT-06d | Decidida em 13/12/2026: recomendação aceita pelo PO |
+| P6-03 | Anúncio de catálogo do canal entra no M6? | John | Fora; categoria só de catálogo mostra a pendência que aponta o canal. Se a leitura da MKT-06a mostrar que é piso, entra antes de fechar a frente C | MKT-06b, 06d; história nova | Decidida em 13/12/2026: recomendação aceita pelo PO |
+| P6-04 | Dois anúncios do mesmo produto na mesma conta (Clássico e Premium)? | John | Sim, um por tipo de anúncio, com pergunta explícita | MKT-06a, 06d | Decidida em 13/12/2026: recomendação aceita pelo PO |
+| P6-05 | Adotar anúncio importado para editar o conteúdo pelo ERP? | John | Fora do M6; pausar, reativar e encerrar valem para qualquer anúncio. Se for piso, vira a MKT-06i | MKT-06f; história nova | Decidida em 13/12/2026: recomendação aceita pelo PO |
+| P6-06 | A prévia mostra quanto sobra por tipo de anúncio (tarifa estimada pelo canal, custo e imposto estimado)? | John | Sim; custo só com `sales.view_cost`; estimativa nunca vira lançamento | MKT-06d, 06h2 | Decidida em 13/12/2026: recomendação aceita pelo PO |
+| P6-07 | Tetos do lote: por envio e por dia? | John | 50 por envio e 200 por dia por conta, parâmetros; acima do limite de lote, retido para `marketplaces.approve`; resumo diário aos Proprietários | MKT-06g | Decidida em 13/12/2026: recomendação aceita pelo PO |
+| P6-08 | Produto sem estoque ou sob encomenda pode ser publicado? | John | Não no M6 (estoque publicado ≥ 1); "vender sob encomenda" fica como pendência | MKT-06d; pendência em `docs/06` | Decidida em 13/12/2026: recomendação aceita pelo PO |
+| P6-09 | Marca em tabela ou texto livre? | John | Tabela simples por empresa, com criação no campo e "Sem marca" explícito | CAT-10a | Decidida em 13/12/2026: recomendação aceita pelo PO |
+| P6-10 | Peso e medidas obrigatórios no cadastro? | John | Não; obrigatórios só para publicar | CAT-10a, MKT-06b | Decidida em 13/12/2026: recomendação aceita pelo PO |
+| P6-11 | Descrição de venda só em texto simples? | John | Sim, até 5.000 caracteres nesta fase | CAT-10a, MKT-06c | Decidida em 13/12/2026: recomendação aceita pelo PO |
+| P6-12 | Encerrar anúncio pede 2FA no ato? | John | Sim (definitivo no canal) | MKT-06f | Decidida em 13/12/2026: recomendação aceita pelo PO |
 
 ## Decisões tomadas sem o PO (a opção mais segura), para confirmar
 
@@ -45,7 +64,9 @@ Cada dúvida tem a **premissa adotada** (a opção mais segura) para o plano seg
 | Data | Decisão |
 |---|---|
 | 26/11/2026 | Ordem dos canais, módulos fora dos perfis ligados por empresa, hub só para a cauda (ADR 0052) |
+| 08/12/2026 | S-7: nome e endereço do terceiro são dado pessoal (ADR 0037, adendo de 08/12/2026); prazos de LGPD do endereço de entrega (90 e 180 dias) confirmados |
 | 03/12/2026 | Plano de trabalho da frente C aprovado ("pode fazer"): plano, benchmark, modelo de dados, telas, ADR, histórias P e M e revisão independente |
 | 03/12/2026 | D-05: publicar e editar anúncio pelo ERP (MKT-06) entra na frente C como entrega obrigatória M6, ao final; a frente C não fecha sem ela. As histórias do MKT-06 são detalhadas (com revisão) antes de a M6 começar |
 | 04/12/2026 | D-20: a frente C começa agora, depois do M1 da frente A e da Entrega 1 do configurador ("pode seguir… e na sequência iniciar o C") |
 | 05/12/2026 | Todas as premissas registradas nas dúvidas ainda abertas (D-02 a D-24, exceto D-01, que é ação do PO) passam a valer como decisão ("OK para as dúvidas que adotou uma premissa") |
+| 07/12/2026 | D-24 revista: a lista de IPs de origem dos avisos sai da configuração do servidor e vai para uma tela de **origens confiáveis por canal** no painel da plataforma, com "Sincronizar" (lê a lista oficial, pode falhar) e colagem à mão; a recepção do canal em produção só liga com a lista preenchida (MKT-00c3) |

@@ -11,7 +11,58 @@ public sealed record ValueUsage(Guid Id, IReadOnlyList<UsageRef> Uses, IReadOnly
 /// <summary>Aviso por regra de material (CA 12): quantas regras usam o mesmo item fixo e se a perda diverge entre elas.</summary>
 public sealed record LineInsight(Guid Id, int ItemRepeats, bool ScrapMismatch);
 
-public sealed record RuleInsights(IReadOnlyList<ValueUsage> Usage, IReadOnlyList<LineInsight> Lines);
+/// <summary>Posição de um cálculo na ordem em que o motor calcula: <see cref="Level"/> 0 não usa outro cálculo; 1 usa só os de nível 0; e assim por diante (CFG-02d CA 8).</summary>
+public sealed record CalculationLevel(Guid Id, int Level);
+
+public sealed record RuleInsights(IReadOnlyList<ValueUsage> Usage, IReadOnlyList<LineInsight> Lines, IReadOnlyList<CalculationLevel>? Order = null);
+
+/// <summary>
+/// O grafo de dependências entre cálculos (o mesmo que ordena o cálculo, linguagem §7 item 4): o nível de cada um e a árvore de quem depende de um valor,
+/// direto e indireto. Cálculos em ciclo (a revisão não é liberável) ficam no nível do que foi visto antes do fechamento do círculo; nada trava nem repete.
+/// </summary>
+public static class DependencyGraph
+{
+    /// <summary>Cálculos na ordem em que o motor calcula (nível, depois a ordem em que aparecem na lista).</summary>
+    public static IReadOnlyList<CalculationLevel> Levels(IReadOnlyList<VariableDoc> variables, IReadOnlyList<ValueUsage> usage)
+    {
+        ArgumentNullException.ThrowIfNull(variables);
+        ArgumentNullException.ThrowIfNull(usage);
+        var calcIds = variables.Where(v => v.Id is not null).Select(v => v.Id!.Value).ToHashSet();
+        var uses = usage.ToDictionary(u => u.Id, u => u.Uses.Where(r => r.Kind == "variable" && calcIds.Contains(r.Id)).Select(r => r.Id).ToList());
+        var levels = new Dictionary<Guid, int>();
+        var inProgress = new HashSet<Guid>();
+        int Resolve(Guid id)
+        {
+            if (levels.TryGetValue(id, out var known))
+            {
+                return known;
+            }
+
+            if (!inProgress.Add(id))
+            {
+                return 0;
+            }
+
+            var level = 0;
+            foreach (var dependency in uses.GetValueOrDefault(id) ?? [])
+            {
+                level = Math.Max(level, Resolve(dependency) + 1);
+            }
+
+            inProgress.Remove(id);
+            levels[id] = level;
+            return level;
+        }
+
+        var order = variables.Where(v => v.Id is not null).Select((v, index) => (Id: v.Id!.Value, Index: index)).ToList();
+        foreach (var (id, _) in order)
+        {
+            Resolve(id);
+        }
+
+        return order.OrderBy(o => levels[o.Id]).ThenBy(o => o.Index).Select(o => new CalculationLevel(o.Id, levels[o.Id])).ToList();
+    }
+}
 
 /// <summary>Calcula, a partir do documento gravado, as dependências entre regras e os avisos de item repetido. Só leitura; nada é gravado.</summary>
 public static class RuleInsightsBuilder
@@ -154,7 +205,7 @@ public static class RuleInsightsBuilder
 
         var usage = byId.Values.Select(r => new ValueUsage(r.Id, uses.GetValueOrDefault(r.Id) ?? [], usedBy.GetValueOrDefault(r.Id) ?? []))
             .Where(u => u.Uses.Count > 0 || u.UsedBy.Count > 0 || doc.Variables.Any(v => v.Id == u.Id)).ToList();
-        return new RuleInsights(usage, LineInsights(doc));
+        return new RuleInsights(usage, LineInsights(doc), DependencyGraph.Levels(doc.Variables, usage));
     }
 
     private static List<LineInsight> LineInsights(DefinitionDoc doc)

@@ -77,9 +77,30 @@ export const originFilter = (sells: boolean, origem: string | undefined) => (sel
 
 export const CARDS_DICA = 'Recebível de cartão: o que a maquininha (adquirente) vai depositar, um por bandeira, forma e data de crédito, já sem a taxa prevista. Fica fora da lista padrão de clientes e se baixa pelo depósito na Conciliação.'
 
-const CHANNELS: Record<string, string> = { Pos: 'Balcão', Online: 'Loja virtual', Delivery: 'Delivery', Table: 'Mesas', ServiceOrder: 'OS' }
+const CHANNELS: Record<string, string> = { Pos: 'Balcão', Online: 'Loja virtual', Delivery: 'Delivery', Table: 'Mesas', ServiceOrder: 'OS', Marketplace: 'Canal de venda' }
 
 /** Canal da venda do recebível ("Loja virtual", "OS"); traço nos títulos que não vêm de venda. */
 export const channelLabel = (channel: string | null | undefined) => (channel ? CHANNELS[channel] ?? channel : '—')
 
 export const SALES_DICA = 'Recebível que nasce das vendas: um por dia, canal, forma de pagamento e maquininha, com o valor que cai na conta (bruto menos a taxa). Muda sozinho quando uma venda é cancelada e não entra na régua de cobrança.'
+
+/** Etiqueta da origem no cabeçalho do título: implantação, contrato ou aplicativo parceiro (INT-08a); as demais não têm etiqueta. */
+export function originTag(origin: string | null | undefined): string | null {
+  switch (origin) {
+    case 'Opening': return 'Implantação'
+    case 'Contract': return 'Contrato'
+    case 'PartnerApp': return 'Aplicativo'
+    case 'MarketplaceOrder': return 'Pedido do canal'
+    default: return null
+  }
+}
+
+/** INT-08a CA 5: o título do aplicativo muda valor, vencimento, conta, centro e projeto só pelo aplicativo; baixar, estornar e cancelar seguem as regras de sempre. */
+export const isFromPartnerApp = (r: { origin?: string | null }) => r.origin === 'PartnerApp'
+
+/** MKT-00l CA 18: o título contra o canal muda pelo pedido (tarifas e repasse); aqui, só a baixa e a descrição. */
+export const isFromChannel = (r: { origin?: string | null }) => r.origin === 'MarketplaceOrder'
+
+export const CHANNEL_LOCKED = 'Este título vem de um pedido do canal: ele muda pelo pedido.'
+
+export const PARTNER_APP_LOCKED = 'Título enviado por aplicativo: valor, vencimento, conta, centro de custo e projeto mudam só pelo aplicativo.'

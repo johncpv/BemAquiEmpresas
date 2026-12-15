@@ -56,6 +56,43 @@
         }
       }
     },
+    "/api/v1/integration/events": {
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationListEvents",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationEventsPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/integration/whatsapp-messages/{id}": {
       "get": {
         "tags": [
@@ -199,6 +236,72 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/IntegrationWhatsAppOptOutResult"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationListWhatsAppOptOuts",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationWhatsAppOptOutPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integration/whatsapp-opt-outs/{id}": {
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationGetWhatsAppOptOut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationWhatsAppOptOutChange"
                 }
               }
             }
@@ -460,6 +563,245 @@
         "x-scope": "parties.view"
       }
     },
+    "/api/v1/integration/parties/{externalId}": {
+      "put": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationPutParty",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerPartyBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerParty"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerParty"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "parties.create|parties.edit"
+      },
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationGetParty",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerParty"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "parties.view"
+      }
+    },
+    "/api/v1/integration/contracts/{externalId}": {
+      "put": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationPutContract",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerContractBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerContractView"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerContractView"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "projects.register_external"
+      },
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationGetContract",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerContractView"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "projects.view"
+      }
+    },
+    "/api/v1/integration/subscriptions/{externalId}/usage": {
+      "post": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationPostSubscriptionUsage",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerUsageBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerUsageView"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "subscriptions.edit"
+      }
+    },
+    "/api/v1/integration/subscriptions/{externalId}": {
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationGetSubscription",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "contractExternalId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerSubscriptionDetailView"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "subscriptions.view"
+      }
+    },
     "/api/v1/integration/customers/{id}/projects": {
       "get": {
         "tags": [
@@ -642,6 +984,456 @@
           }
         },
         "x-scope": "finance.view"
+      }
+    },
+    "/api/v1/integration/settlement-batches": {
+      "post": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationPostSettlementBatch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerSettlementBatchBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerSettlementBatchView"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerSettlementBatchView"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "finance.create"
+      }
+    },
+    "/api/v1/integration/settlement-batches/{externalId}": {
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationGetSettlementBatch",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerSettlementBatchView"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "finance.view"
+      }
+    },
+    "/api/v1/integration/period-closings": {
+      "post": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationPostPeriodClosing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerClosingBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerClosingView"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerClosingView"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "finance.create"
+      }
+    },
+    "/api/v1/integration/period-closings/{externalId}": {
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationGetPeriodClosing",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerClosingView"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "finance.view"
+      }
+    },
+    "/api/v1/integration/receivables/{externalId}": {
+      "put": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationPutReceivable",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerReceivableBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "finance.create|finance.edit"
+      },
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationGetReceivable",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "finance.view"
+      }
+    },
+    "/api/v1/integration/receivables/{externalId}/cancel": {
+      "post": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationCancelReceivable",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerReceivableCancelBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "finance.edit"
+      }
+    },
+    "/api/v1/integration/receivables/{externalId}/pdf": {
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationDownloadReceivablePdf",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-scope": "finance.view"
+      }
+    },
+    "/api/v1/integration/pending-operations/{id}": {
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationGetPendingOperation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerPendingOperationView"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "finance.view"
+      }
+    },
+    "/api/v1/integration/sandbox/receivables/{externalId}/pay": {
+      "post": {
+        "tags": [
+          "Sandbox"
+        ],
+        "operationId": "IntegrationSandboxPayReceivable",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SandboxPayBody"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "finance.create"
+      }
+    },
+    "/api/v1/integration/sandbox/receivables/{externalId}/overdue": {
+      "post": {
+        "tags": [
+          "Sandbox"
+        ],
+        "operationId": "IntegrationSandboxOverdueReceivable",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "finance.create"
+      }
+    },
+    "/api/v1/integration/sandbox/statement-lines": {
+      "post": {
+        "tags": [
+          "Sandbox"
+        ],
+        "operationId": "IntegrationSandboxStatementLines",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SandboxStatementLinesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxStatementLinesResult"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "finance.create"
       }
     },
     "/api/v1/integration/orders": {
@@ -1438,6 +2230,28 @@
         },
         "additionalProperties": false
       },
+      "IntegrationEventsPage": {
+        "required": [
+          "items",
+          "nextCursor",
+          "hasMore"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        }
+      },
       "IntegrationIdentityChallenge": {
         "required": [
           "challengeId",
@@ -1764,7 +2578,10 @@
           "confirmedAt",
           "chargedAt",
           "paidAt",
-          "cancelledAt"
+          "cancelledAt",
+          "pickedAt",
+          "shippedAt",
+          "deliveredAt"
         ],
         "type": "object",
         "properties": {
@@ -1794,6 +2611,34 @@
             "format": "date-time"
           },
           "cancelledAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "pickedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "shippedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "deliveredAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "invoicedAt": {
             "type": [
               "null",
               "string"
@@ -2305,6 +3150,31 @@
           }
         }
       },
+      "IntegrationWhatsAppOptOutChange": {
+        "required": [
+          "id",
+          "to",
+          "action",
+          "occurred_at"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "to": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "IntegrationWhatsAppOptOutInput": {
         "required": [
           "to",
@@ -2345,6 +3215,52 @@
               "string"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "IntegrationWhatsAppOptOutItem": {
+        "required": [
+          "id",
+          "to",
+          "occurred_at"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "to": {
+            "type": "string"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "IntegrationWhatsAppOptOutPage": {
+        "required": [
+          "items",
+          "nextCursor",
+          "hasMore"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntegrationWhatsAppOptOutItem"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasMore": {
+            "type": "boolean"
           }
         }
       },
@@ -2472,6 +3388,1902 @@
           }
         }
       },
+      "PartnerAdvancesBody": {
+        "required": [
+          "opening",
+          "topups",
+          "consumed",
+          "closing"
+        ],
+        "type": "object",
+        "properties": {
+          "opening": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "topups": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "consumed": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "closing": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "byContract": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PartnerContractAdvancesBody"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerAdvancesView": {
+        "required": [
+          "opening",
+          "topups",
+          "consumed",
+          "closing",
+          "ledgerChecked"
+        ],
+        "type": "object",
+        "properties": {
+          "opening": {
+            "type": "number",
+            "format": "double"
+          },
+          "topups": {
+            "type": "number",
+            "format": "double"
+          },
+          "consumed": {
+            "type": "number",
+            "format": "double"
+          },
+          "closing": {
+            "type": "number",
+            "format": "double"
+          },
+          "ledgerChecked": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PartnerAgreementBody": {
+        "required": [
+          "reference"
+        ],
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "startsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "endsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerAgreementView": {
+        "required": [
+          "reference",
+          "startsOn",
+          "endsOn",
+          "recordedAt",
+          "supersededAt"
+        ],
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string"
+          },
+          "startsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "endsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "supersededAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "PartnerCashCheckBody": {
+        "required": [
+          "received",
+          "passedThrough",
+          "fees"
+        ],
+        "type": "object",
+        "properties": {
+          "received": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "passedThrough": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "fees": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerCashCheckView": {
+        "required": [
+          "received",
+          "passedThrough",
+          "fees",
+          "batchReceived",
+          "batchPassedThrough",
+          "batchFees"
+        ],
+        "type": "object",
+        "properties": {
+          "received": {
+            "type": "number",
+            "format": "double"
+          },
+          "passedThrough": {
+            "type": "number",
+            "format": "double"
+          },
+          "fees": {
+            "type": "number",
+            "format": "double"
+          },
+          "batchReceived": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "batchPassedThrough": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "batchFees": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "PartnerClosingBody": {
+        "required": [
+          "externalId",
+          "competence",
+          "lines",
+          "totals"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "competence": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PartnerClosingLineBody"
+            }
+          },
+          "totals": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerClosingTotalsBody"
+              }
+            ]
+          },
+          "cashCheck": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerCashCheckBody"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerClosingContractView": {
+        "required": [
+          "contractExternalId",
+          "number",
+          "byType",
+          "result",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "contractExternalId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "byType": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "result": {
+            "type": "number",
+            "format": "double"
+          },
+          "lines": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PartnerClosingLineBody": {
+        "required": [
+          "contractExternalId",
+          "type",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "contractExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "amount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "memo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "adjustsCompetence": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerClosingTotalsBody": {
+        "required": [
+          "byType",
+          "contracts",
+          "lines",
+          "result"
+        ],
+        "type": "object",
+        "properties": {
+          "byType": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "contracts": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "lines": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "result": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "customerAdvances": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerAdvancesBody"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerClosingTotalsView": {
+        "required": [
+          "byType",
+          "contracts",
+          "lines",
+          "result"
+        ],
+        "type": "object",
+        "properties": {
+          "byType": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "contracts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lines": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "result": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "PartnerClosingView": {
+        "required": [
+          "externalId",
+          "competence",
+          "status",
+          "receivedAt",
+          "totals",
+          "customerAdvances",
+          "cashCheck",
+          "contracts",
+          "warnings"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": "string"
+          },
+          "competence": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/PartnerClosingTotalsView"
+          },
+          "customerAdvances": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerAdvancesView"
+              }
+            ]
+          },
+          "cashCheck": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerCashCheckView"
+              }
+            ]
+          },
+          "contracts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerClosingContractView"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerClosingWarning"
+            }
+          },
+          "outcome": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerClosingWarning": {
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "amount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "PartnerContractAdvancesBody": {
+        "required": [
+          "contractExternalId",
+          "opening",
+          "topups",
+          "consumed",
+          "closing"
+        ],
+        "type": "object",
+        "properties": {
+          "contractExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "opening": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "topups": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "consumed": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "closing": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerContractBody": {
+        "required": [
+          "partyExternalId",
+          "title",
+          "startsOn"
+        ],
+        "type": "object",
+        "properties": {
+          "partyExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "startsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "endsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "agreement": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerAgreementBody"
+              }
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "subscriptions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PartnerSubscriptionBody"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerContractView": {
+        "required": [
+          "externalId",
+          "partyExternalId",
+          "number",
+          "title",
+          "status",
+          "startsOn",
+          "endsOn",
+          "category",
+          "agreement",
+          "agreementHistory",
+          "subscriptions"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": "string"
+          },
+          "partyExternalId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "endsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "agreement": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerAgreementView"
+              }
+            ]
+          },
+          "agreementHistory": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerAgreementView"
+            }
+          },
+          "subscriptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerSubscriptionView"
+            }
+          },
+          "outcome": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerParty": {
+        "required": [
+          "externalId",
+          "kind",
+          "name",
+          "document",
+          "canBill",
+          "canInvoice"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PartyKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "document": {
+            "type": "string"
+          },
+          "canBill": {
+            "type": "boolean"
+          },
+          "canInvoice": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerPartyAddressBody": {
+        "required": [
+          "zipCode",
+          "street",
+          "number",
+          "complement",
+          "district",
+          "city",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "zipCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "street": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "number": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "complement": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "district": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "city": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "state": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerPartyBody": {
+        "required": [
+          "document",
+          "legalName"
+        ],
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "legalName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "tradeName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "phone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "address": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerPartyAddressBody"
+              }
+            ]
+          },
+          "municipalRegistration": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerPendingOperationView": {
+        "required": [
+          "id",
+          "externalId",
+          "kind",
+          "status",
+          "reason",
+          "amount",
+          "requestedAt",
+          "decidedAt",
+          "rejectCode",
+          "notExecutedCode"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "externalId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "rejectCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "notExecutedCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerReceivableBody": {
+        "required": [
+          "partyExternalId",
+          "contractExternalId",
+          "category",
+          "description",
+          "competence",
+          "issueDate",
+          "dueDate",
+          "amount",
+          "composition",
+          "collection"
+        ],
+        "type": "object",
+        "properties": {
+          "partyExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "contractExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "competence": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "issueDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "dueDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "composition": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PartnerReceivablePartBody"
+            }
+          },
+          "collection": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "settlement": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerReceivableSettlementBody"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerReceivableCancelBody": {
+        "required": [
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerReceivableInvoiceView": {
+        "required": [
+          "number",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "PartnerReceivablePartBody": {
+        "required": [
+          "nature",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "nature": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerReceivablePartView": {
+        "required": [
+          "nature",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "nature": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "PartnerReceivableSettlementBody": {
+        "required": [
+          "paidOn",
+          "amount",
+          "accountKey",
+          "method"
+        ],
+        "type": "object",
+        "properties": {
+          "paidOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "accountKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "method": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerReceivableSlipView": {
+        "required": [
+          "status",
+          "amount",
+          "dueDate",
+          "digitableLine",
+          "pixCopyPaste",
+          "pdfUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "digitableLine": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pixCopyPaste": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pdfUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerReceivableView": {
+        "required": [
+          "externalId",
+          "number",
+          "partyExternalId",
+          "contractExternalId",
+          "category",
+          "description",
+          "competence",
+          "issueDate",
+          "dueDate",
+          "amount",
+          "composition",
+          "collection",
+          "status",
+          "overdue",
+          "paidAmount",
+          "paidOn",
+          "collectionStatus",
+          "collectionMessage",
+          "slip",
+          "invoice",
+          "revision",
+          "createdAt",
+          "updatedAt",
+          "cancelledAt"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "partyExternalId": {
+            "type": "string"
+          },
+          "contractExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "competence": {
+            "type": "string"
+          },
+          "issueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "composition": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerReceivablePartView"
+            }
+          },
+          "collection": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "paidAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "paidOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "collectionStatus": {
+            "type": "string"
+          },
+          "collectionMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "slip": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerReceivableSlipView"
+              }
+            ]
+          },
+          "invoice": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerReceivableInvoiceView"
+              }
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cancelledAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "result": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pendingOperationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerSettlementBatchBody": {
+        "required": [
+          "externalId",
+          "accountKey",
+          "date",
+          "lines",
+          "totals"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "accountKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "date": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "lines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PartnerSettlementLineBody"
+            }
+          },
+          "totals": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerSettlementTotals"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerSettlementBatchView": {
+        "required": [
+          "externalId",
+          "accountKey",
+          "date",
+          "status",
+          "revision",
+          "receivedAt",
+          "replacedAt",
+          "totals",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": "string"
+          },
+          "accountKey": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "replacedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/PartnerSettlementTotals"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerSettlementLineView"
+            }
+          },
+          "result": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerSettlementLineBody": {
+        "required": [
+          "type",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "count": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "contractExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "memo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "receivableExternalIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "counterAccountKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerSettlementLineView": {
+        "required": [
+          "type",
+          "amount",
+          "count",
+          "contractExternalId",
+          "category",
+          "memo",
+          "receivableExternalIds",
+          "counterAccountKey",
+          "reconciled"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "contractExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "memo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "receivableExternalIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "counterAccountKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reconciled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PartnerSettlementTotals": {
+        "required": [
+          "in",
+          "out",
+          "net",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "in": {
+            "type": "number",
+            "format": "double"
+          },
+          "out": {
+            "type": "number",
+            "format": "double"
+          },
+          "net": {
+            "type": "number",
+            "format": "double"
+          },
+          "lines": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerSubscriptionBody": {
+        "required": [
+          "externalId",
+          "billingDay"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "billingDay": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "startsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PartnerSubscriptionItemBody"
+            }
+          },
+          "billingByErp": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerSubscriptionDetailView": {
+        "required": [
+          "externalId",
+          "contractExternalId",
+          "billingDay",
+          "startsOn",
+          "status",
+          "monthlyAmount",
+          "items",
+          "usage",
+          "billingByErp"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": "string"
+          },
+          "contractExternalId": {
+            "type": "string"
+          },
+          "billingDay": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "status": {
+            "type": "string"
+          },
+          "monthlyAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerSubscriptionItemView"
+            }
+          },
+          "usage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerUsageView"
+            }
+          },
+          "billingByErp": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PartnerSubscriptionItemBody": {
+        "required": [
+          "itemCode",
+          "unitPrice",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "itemCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unitPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "quantity": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerSubscriptionItemView": {
+        "required": [
+          "itemCode",
+          "unitPrice",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "itemCode": {
+            "type": "string"
+          },
+          "unitPrice": {
+            "type": "number",
+            "format": "double"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PartnerSubscriptionView": {
+        "required": [
+          "externalId",
+          "billingDay",
+          "startsOn",
+          "status",
+          "items",
+          "billingByErp"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": "string"
+          },
+          "billingDay": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "status": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerSubscriptionItemView"
+            }
+          },
+          "billingByErp": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PartnerUsageBody": {
+        "required": [
+          "competence",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "competence": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PartnerUsageItemBody"
+            }
+          },
+          "contractExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerUsageItemBody": {
+        "required": [
+          "itemCode",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "itemCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quantity": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerUsageItemView": {
+        "required": [
+          "itemCode",
+          "quantity",
+          "unitPrice",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "itemCode": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unitPrice": {
+            "type": "number",
+            "format": "double"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "PartnerUsageView": {
+        "required": [
+          "competence",
+          "status",
+          "amount",
+          "billed",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "competence": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "billed": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerUsageItemView"
+            }
+          }
+        }
+      },
       "PartyKind": {
         "enum": [
           "PF",
@@ -2513,7 +5325,11 @@
           "Open",
           "AwaitingPayment",
           "Paid",
-          "Cancelled"
+          "Cancelled",
+          "Picked",
+          "Shipped",
+          "Delivered",
+          "Invoiced"
         ]
       },
       "SandboxEventRequest": {
@@ -2544,6 +5360,115 @@
           "deliveryId": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "SandboxPayBody": {
+        "required": [
+          "amount",
+          "paidOn"
+        ],
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "paidOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SandboxStatementLineBody": {
+        "required": [
+          "date",
+          "amount",
+          "description"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "SandboxStatementLinesBody": {
+        "required": [
+          "accountKey",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "accountKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SandboxStatementLineBody"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "SandboxStatementLinesResult": {
+        "required": [
+          "added",
+          "batchId",
+          "newCount",
+          "duplicateCount",
+          "rejectedCount"
+        ],
+        "type": "object",
+        "properties": {
+          "added": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "batchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "newCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "duplicateCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rejectedCount": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       }
@@ -2581,9 +5506,36 @@
     "price_changed",
     "concurrency_conflict",
     "bank_slip_method_missing",
+    "account_mapping_missing",
+    "unknown_account_key",
+    "totals_mismatch",
+    "date_out_of_window",
+    "period_closed",
+    "personal_data_not_allowed",
+    "settlement_batch_exists",
+    "contract_not_found",
+    "receivable_not_found",
+    "settlement_reconciliation_mixed",
     "no_verified_contact",
     "channel_unavailable",
     "identity_challenge_expired",
-    "message_not_sendable"
+    "message_not_sendable",
+    "party_unavailable",
+    "contract_not_active",
+    "contract_has_open_receivables",
+    "contract_exists_for_party",
+    "closing_rejected",
+    "previous_period_open",
+    "closing_pending",
+    "advances_mismatch",
+    "contract_has_pending_closing",
+    "advances_opening_missing",
+    "receivable_not_editable",
+    "receivable_not_cancellable",
+    "settlement_amount_mismatch",
+    "receivable_already_settled",
+    "usage_period_billed",
+    "subscription_not_active",
+    "usage_period_locked"
   ]
 }

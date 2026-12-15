@@ -52,7 +52,7 @@ public class ChannelAccountRulesTests
     [InlineData(ChannelAccountStatus.Paused, "Expire", false, ChannelAccountStatus.Paused)]
     [InlineData(ChannelAccountStatus.Disconnected, "Expire", false, ChannelAccountStatus.Disconnected)]
     [InlineData(ChannelAccountStatus.AccessExpired, "Reauthorize", true, ChannelAccountStatus.Connected)]
-    [InlineData(ChannelAccountStatus.Connected, "Reauthorize", false, ChannelAccountStatus.Connected)]
+    [InlineData(ChannelAccountStatus.Connected, "Reauthorize", true, ChannelAccountStatus.Connected)]
     [InlineData(ChannelAccountStatus.Paused, "Reauthorize", false, ChannelAccountStatus.Paused)]
     [InlineData(ChannelAccountStatus.Connected, "Disconnect", true, ChannelAccountStatus.Disconnected)]
     [InlineData(ChannelAccountStatus.Paused, "Disconnect", true, ChannelAccountStatus.Disconnected)]

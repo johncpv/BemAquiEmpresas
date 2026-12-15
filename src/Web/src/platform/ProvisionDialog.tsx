@@ -9,7 +9,7 @@ import { Dica } from '@/help/Dica'
 import { isValidCnpj } from '@/lib/masks'
 import { z } from '@/lib/zod'
 import { ProfileCards, SegmentPicker } from './ProfileStep'
-import { profileChoices, profilesWithSegments, toggleProfile, uncoveredModules, type SegmentChoice } from './profile-rules'
+import { chosenPlanModules, planOptions, profileChoices, profilesWithSegments, toggleProfile, uncoveredModules, type SegmentChoice } from './profile-rules'
 import { SANDBOX_KEY_PREFIX, SANDBOX_KEY_REST, SANDBOX_KEY_REST_MESSAGE, sandboxHostPreview, sandboxKey } from './sandbox-rules'
 
 const KEY_PATTERN = /^[a-z][a-z0-9-]{1,29}[a-z0-9]$/
@@ -41,8 +41,6 @@ const schema = z.object({
 
 type Step = 'dados' | 'perfil' | 'segmento' | 'plano'
 const STEP_NAMES: Record<Step, string> = { dados: 'Empresa', perfil: 'Perfil de negócio', segmento: 'Segmento', plano: 'Plano' }
-// Plano usado quando o super admin deixa "Padrão" (EfProvisioningCatalog.DefaultPlan).
-const DEFAULT_PLAN = 'Piloto'
 const SANDBOX_TIP = 'Para o desenvolvedor de um parceiro testar a integração. Nada sai para banco, prefeitura nem cliente. Não vira empresa real depois.'
 const PRIMARY = 'rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground'
 const SECONDARY = 'rounded-md border border-border px-3 py-2 text-sm font-semibold'
@@ -73,7 +71,8 @@ export function ProvisionDialog() {
   const last = index === steps.length - 1
 
   const reset = () => { form.reset(); setStep('dados'); setSelected(['factory']); setSegments({ factory: null }); setProfileError(undefined); setCreatedSandbox(null) }
-  const chosenPlan = () => form.getValues('plan') || (plans.data?.length === 1 ? plans.data[0] : null)
+  // Vazio = Padrão: o servidor usa o Piloto. Nunca escolhe sozinho o único plano do catálogo.
+  const chosenPlan = () => form.getValues('plan') || null
 
   const submit = form.handleSubmit(async (v) => {
     try {
@@ -109,8 +108,8 @@ export function ProvisionDialog() {
     <Field label={label} hint={hint} error={errors[name]?.message}>{(p) => <input {...p} type={type} {...form.register(name)} className={inputClass} />}</Field>
   )
 
-  const planName = form.watch('plan') || (plans.data?.length === 1 ? plans.data[0] : DEFAULT_PLAN)
-  const uncovered = uncoveredModules(profiles, selected, planModules.data?.find((p) => p.name === planName)?.modules)
+  const { name: planName, modules: chosenModules } = chosenPlanModules(form.watch('plan') ?? '', planModules.data)
+  const uncovered = uncoveredModules(profiles, selected, chosenModules)
   const leave = async (to: 'apps' | 'tenant') => {
     const key = createdSandbox
     setOpen(false)
@@ -205,8 +204,7 @@ export function ProvisionDialog() {
                     <Field label="Plano" error={errors.plan?.message}>
                       {(p) => (
                         <select {...p} {...form.register('plan')} className={inputClass}>
-                          {(plans.data ?? []).length !== 1 ? <option value="">Padrão</option> : null}
-                          {(plans.data ?? []).map((name) => <option key={name} value={name}>{name}</option>)}
+                          {planOptions(plans.data ?? []).map((o) => <option key={o.value || 'padrao'} value={o.value}>{o.label}</option>)}
                         </select>
                       )}
                     </Field>

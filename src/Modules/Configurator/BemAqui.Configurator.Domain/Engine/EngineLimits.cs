@@ -33,6 +33,12 @@ public static class EngineLimits
 
     public const int MaxChecks = 100;
 
+    /// <summary>Regras de roteiro (CFG-06): uma por letra de etapa, de A a Z.</summary>
+    public const int MaxRoutingRules = 26;
+
+    /// <summary>Teto das horas de uma etapa calculadas pela regra de roteiro (CFG-06 CA 7); acima disso vale a hora do roteiro.</summary>
+    public const decimal MaxRoutingHours = 9_999m;
+
     public const int MaxTables = 50;
 
     public const int MaxColumnsPerTable = 30;

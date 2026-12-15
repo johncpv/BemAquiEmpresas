@@ -109,7 +109,8 @@ public sealed partial class ConfiguratorSimulationService(
             .Concat(comparison?.Rows.Select(r => r.ItemId) ?? [])
             .Distinct().ToList();
         var found = ids.Count == 0 ? [] : (await items.FindAsync(ids, cancellationToken)).Where(i => !i.IsDeleted).GroupBy(i => i.Id).ToDictionary(g => g.Key, g => g.First());
-        return SimulationBuilder.Build(revision, doc, definition!, inputs, output, comparison, found, ignored);
+        // CFG-06 CA 4: a seção Roteiro (por letra) só no Simular; o memorial não a grava.
+        return SimulationBuilder.Build(revision, doc, definition!, inputs, output, comparison, found, ignored) with { Routing = SimulationBuilder.BuildRouting(doc, output) };
     }
 
     internal static Result<SimulationView> InvalidInputs(Dictionary<string, List<string>> errors)
@@ -174,7 +175,7 @@ public sealed partial class ConfiguratorSimulationService(
     }
 
     /// <summary>As respostas guardadas no cenário: a que não tem mais pergunta é ignorada (e contada); texto que não vira o tipo da pergunta é erro por chave.</summary>
-    private static Dictionary<string, InputValue> FromScenario(DefinitionDoc doc, ScenarioDoc scenario, Dictionary<string, List<string>> errors, out int ignored)
+    internal static Dictionary<string, InputValue> FromScenario(DefinitionDoc doc, ScenarioDoc scenario, Dictionary<string, List<string>> errors, out int ignored)
     {
         ignored = 0;
         var result = new Dictionary<string, InputValue>(StringComparer.Ordinal);

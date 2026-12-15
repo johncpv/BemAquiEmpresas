@@ -78,6 +78,12 @@ public sealed class SaleReceivablesConsumer(IFinanceDb db, ISaleLookup sales, IP
                 throw new InvalidOperationException("Forma de pagamento " + fact.PaymentMethodId + " da venda não existe no Financeiro.");
             }
 
+            if (method.Type == PaymentMethodType.PaidExternally)
+            {
+                // MKT-00i1: pago fora (o dinheiro está com a fonte); nenhum recebível nasce aqui. O título contra a fonte é de outra história.
+                continue;
+            }
+
             var provider = fact.AcquirerPartyId ?? method.AcquirerPartyId;
             var brand = Enum.TryParse<CardBrand>(fact.CardBrand, ignoreCase: true, out var parsed) ? parsed : CardBrand.Any;
             var terms = await methods.FeeAsync(method.Id, brand, fact.Installments, businessDate, ct);
@@ -109,6 +115,7 @@ public sealed class SaleReceivablesConsumer(IFinanceDb db, ISaleLookup sales, IP
         nameof(SaleChannel.Delivery) => "do delivery",
         nameof(SaleChannel.Table) => "das mesas",
         nameof(SaleChannel.ServiceOrder) => "das OS",
+        nameof(SaleChannel.Marketplace) => "do canal de venda",
         _ => channel,
     };
 }

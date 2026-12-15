@@ -24,14 +24,14 @@ public sealed partial class PaymentMethodService(
 
     public async Task<PagedList<PaymentMethodDetail>> ListAsync(bool includeInactive, PageRequest page, CancellationToken cancellationToken = default)
     {
-        var result = await db.PaymentMethods.AsNoTracking().Where(m => includeInactive || m.IsActive)
+        var result = await db.PaymentMethods.AsNoTracking().Where(m => (includeInactive || m.IsActive) && m.Type != PaymentMethodType.PaidExternally) // MKT-00i1: "Pago fora" é do sistema
             .OrderBy(m => m.Name).ToPagedListAsync(page, cancellationToken);
         return new PagedList<PaymentMethodDetail>(await DetailsAsync(result.Items, cancellationToken), result.Page, result.PageSize, result.Total);
     }
 
     public async Task<Result<PaymentMethodDetail>> GetAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var method = await db.PaymentMethods.AsNoTracking().FirstOrDefaultAsync(m => m.Id == id, cancellationToken);
+        var method = await db.PaymentMethods.AsNoTracking().FirstOrDefaultAsync(m => m.Id == id && m.Type != PaymentMethodType.PaidExternally, cancellationToken);
         return method is null ? NotFound() : (await DetailsAsync([method], cancellationToken))[0];
     }
 
@@ -56,7 +56,7 @@ public sealed partial class PaymentMethodService(
     public async Task<Result<PaymentMethodDetail>> UpdateAsync(Guid id, PaymentMethodRequest input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
-        var method = await db.PaymentMethods.FirstOrDefaultAsync(m => m.Id == id, cancellationToken);
+        var method = await db.PaymentMethods.FirstOrDefaultAsync(m => m.Id == id && m.Type != PaymentMethodType.PaidExternally, cancellationToken);
         if (method is null)
         {
             return NotFound();
@@ -75,7 +75,7 @@ public sealed partial class PaymentMethodService(
 
     public async Task<Result<PaymentMethodDetail>> SetActiveAsync(Guid id, bool active, CancellationToken cancellationToken = default)
     {
-        var method = await db.PaymentMethods.FirstOrDefaultAsync(m => m.Id == id, cancellationToken);
+        var method = await db.PaymentMethods.FirstOrDefaultAsync(m => m.Id == id && m.Type != PaymentMethodType.PaidExternally, cancellationToken);
         if (method is null)
         {
             return NotFound();
@@ -90,7 +90,7 @@ public sealed partial class PaymentMethodService(
     /// <summary>Usada em alguma venda (CA 6): 409 <c>payment_method_in_use</c> e o diálogo oferece "Desativar".</summary>
     public async Task<Result> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var method = await db.PaymentMethods.FirstOrDefaultAsync(m => m.Id == id, cancellationToken);
+        var method = await db.PaymentMethods.FirstOrDefaultAsync(m => m.Id == id && m.Type != PaymentMethodType.PaidExternally, cancellationToken);
         if (method is null)
         {
             return NotFound();
@@ -113,7 +113,7 @@ public sealed partial class PaymentMethodService(
     /// <summary>"Marcar como conferido" (CA 4): grava quem e quando (auditado). Cartão sem adquirente não é conferido.</summary>
     public async Task<Result<PaymentMethodDetail>> ConfirmAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var method = await db.PaymentMethods.FirstOrDefaultAsync(m => m.Id == id, cancellationToken);
+        var method = await db.PaymentMethods.FirstOrDefaultAsync(m => m.Id == id && m.Type != PaymentMethodType.PaidExternally, cancellationToken);
         if (method is null)
         {
             return NotFound();
@@ -157,7 +157,8 @@ public sealed partial class PaymentMethodService(
             return Invalid("name", "Informe o nome da forma de pagamento, com até 100 caracteres.");
         }
 
-        if (!Enum.IsDefined(input.Type))
+        // MKT-00i1: "Pago fora" é forma de sistema (nasce sozinha na venda do pedido pago fora), não se cria nem se troca para ela.
+        if (!Enum.IsDefined(input.Type) || input.Type == PaymentMethodType.PaidExternally)
         {
             return Invalid("type", "Escolha o tipo da forma de pagamento.");
         }

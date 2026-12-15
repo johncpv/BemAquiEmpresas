@@ -9,8 +9,15 @@ export const CHANNEL_LABELS: Record<string, string> = {
   Pos: 'PDV', Online: 'Loja virtual', Delivery: 'Delivery', DirectSale: 'Venda direta', Marketplace: 'Marketplace', ConnectedApp: 'Aplicativo conectado',
 }
 
-/** Canais que a tela oferece (Marketplace chega com o MKT-00). */
+/** Canais que a tela oferece sempre. */
 export const CHANNEL_CHOICES = ['DirectSale', 'Pos', 'Online', 'Delivery', 'ConnectedApp'] as const
+
+/** Canais do formulário (MKT-00h): "Marketplace" só com o módulo de canais de venda liberado (ou na tabela que já é do canal). */
+export function channelChoices(marketplaceAvailable: boolean | undefined, current?: string): string[] {
+  const choices: string[] = [...CHANNEL_CHOICES]
+  if (marketplaceAvailable || current === 'Marketplace') choices.push('Marketplace')
+  return choices
+}
 
 export const KIND_LABELS: Record<string, string> = { Default: 'Padrão', Channel: 'Canal', Customer: 'Cliente', Promotion: 'Promoção' }
 

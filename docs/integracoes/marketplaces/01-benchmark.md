@@ -134,3 +134,39 @@ Conta Azul e Plugg.to não foram pesquisados.
 **Ficou sem fonte e precisa de uma segunda rodada antes de codar:** no Mercado Livre, os endereços de origem dos avisos, o tópico de reclamações, os números do limite de taxa, o que vem mascarado do comprador e por quanto tempo pode ser guardado, anúncios de catálogo, o prazo e a consequência de não enviar a nota, os modos de envio e o prazo de despacho, a data de liberação do dinheiro, impostos retidos e a certificação de integrador. Nos concorrentes: Conta Azul e Plugg.to, preços oficiais, cancelamento e devolução. Nos outros canais: avisos, logística e repasse da Shopee; fila de avisos e nota no Brasil da Amazon; avisos do Magalu; nota no TikTok Shop; documentação oficial do Melhor Envio.
 
 Isto é contexto para o desenho, não parecer fiscal nem jurídico.
+
+## 7. Reconferência do piso da publicação (MKT-06a, 13/12/2026)
+
+Leitura da ajuda pública de cada ERP em 13/12/2026, linha por linha do piso do [plano do M6](09-publicar-anuncio.md) §3. "Sim" só com trecho da ajuda oficial; "sem fonte" quando a ajuda pública não trata do assunto (não quer dizer que o recurso não exista). Piso = pelo menos dois dos três com fonte.
+
+| Recurso | Bling | Tiny/Olist | Omie | Piso? | M6 |
+|---|---|---|---|---|---|
+| Publicar a partir do cadastro do produto | Sim [B1] | Sim [T1] | Sim [O1] | Sim | MKT-06d |
+| Publicar em lote | Sim [B1] | Sim [T1] | Sim [O1] | Sim | MKT-06g |
+| Categoria e ficha técnica (atributos) | Sim [B2] | Sim [T1] | Sim [O2] | Sim | MKT-06b |
+| Várias fotos e descrição | Sim [B3] | Sim [T1] | Sim [O3] | Sim | CAT-10a, CAT-10b, MKT-06c |
+| Variações (grade) | Sim [B4][B5] | Sim [T1] | Sim [O4] | Sim | MKT-06e |
+| Tipo de anúncio (Clássico e Premium) | Sim [B3] | Sim [T1] | sem fonte | Sim | MKT-06b, 06d |
+| Editar, pausar, reativar e encerrar | Editar sim [B3]; pausar e encerrar só de forma indireta | Editar sim [T1]; pausar e encerrar sem fonte clara | Exportar pausados [O6]; encerrar sem fonte | Editar sim; pausar e encerrar fraco nos três | MKT-06f |
+| Estoque e preço mantidos depois | Sim | Sim | Sim | Sim | Já entregue (M3) |
+| Anúncio de catálogo (P6-03) | Sim [B6] | Sim [T1] | sem fonte | Não fecha piso (2 de 3, mas a Omie não tem fonte); segue P6-03 | Fora do M6 |
+| Dois anúncios do mesmo produto na mesma conta (P6-04) | Sim [B1] | sem fonte | sem fonte | Diferencial | MKT-06a (um por tipo, P6-04) |
+| Adotar anúncio importado (trazer anúncios já existentes) (P6-05) | Sim [B7] | Sim [T1] | Sim [O5] | **Parece piso** | **Vira a MKT-06i** (P6-05: "se for piso, vira a MKT-06i"); o PO confirma antes da 06d |
+
+Fontes (ajuda oficial, lidas em 13/12/2026):
+- [B1] Bling, publicação em lote: https://ajuda.bling.com.br/hc/pt-br/articles/34879855035927
+- [B2] Bling, atributos: https://ajuda.bling.com.br/hc/pt-br/articles/8612003686039
+- [B3] Bling, editar anúncio, modalidade e fotos: https://ajuda.bling.com.br/hc/pt-br/articles/34346724609687
+- [B4] Bling, variações: https://ajuda.bling.com.br/hc/pt-br/articles/34366219361047
+- [B5] Bling, preço por variação: https://ajuda.bling.com.br/hc/pt-br/articles/28281558949655
+- [B6] Bling, catálogo: https://ajuda.bling.com.br/hc/pt-br/articles/22745682264599
+- [B7] Bling, trazer anúncios: https://ajuda.bling.com.br/hc/pt-br/articles/34130380190743
+- [T1] Olist (Tiny), configurações e uso do Mercado Livre: https://ajuda.olist.com/mercado-livre/mercado-livre-configuracoes-e-utilizacao
+- [O1] Omie, publicar: https://ajuda.omie.com.br/pt-BR/articles/5822535
+- [O2] Omie, categoria: https://ajuda.omie.com.br/pt-BR/articles/6800168
+- [O3] Omie, imagens: https://ajuda.omie.com.br/pt-BR/articles/4701752
+- [O4] Omie, variações: https://ajuda.omie.com.br/pt-BR/articles/7937440 (kits virtuais: https://ajuda.omie.com.br/pt-BR/articles/12986931)
+- [O5] Omie, coleção do Omie.Hub: https://ajuda.omie.com.br/pt-BR/collections/10561442
+- [O6] Omie, exportar pausados: https://ajuda.omie.com.br/pt-BR/articles/6800154
+
+**O que muda no M6:** nada no núcleo; o piso da seção 3 se confirma. Duas consequências: (1) **adotar anúncio importado** parece piso e, pela decisão P6-05, vira a MKT-06i (a escrever; o PO confirma antes da MKT-06d); (2) pausar e encerrar estão fracos nos três, então a MKT-06f fica acima do piso nesse ponto.

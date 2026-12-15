@@ -19,7 +19,8 @@ import { BomEditor } from './BomEditor'
 import { CopyBomDialog, ReleaseBomDialog } from './BomDialogs'
 import { BomHistory, BomRevisions } from './BomRevisions'
 import { fromStandard } from '../standard/standard-boms'
-import { MemorialNotices } from './MemorialBom'
+import { hasNewerMemorial } from '../../configurator/memorial-revision'
+import { MemorialNotices, NewerMemorialNotice } from './MemorialBom'
 import { useSoldMemorial } from './use-sold-memorial'
 import { MEMORIAL_BOM_DICAS, createdFrom, memorialAction, memorialActions, originText } from './memorial-bom'
 import { BOM_DICAS, BOM_STATUS, bomPdfName, draftLines, qty, toInput } from './boms'
@@ -93,6 +94,20 @@ export function BomTab({ orderId }: { orderId: string }) {
       ) : null}
       {order.closed ? <p role="note" className="rounded-md border border-border bg-muted px-3 py-2 text-sm">A OS {order.number} está {order.status === 'Cancelled' ? 'cancelada' : 'concluída'}: a BOM não muda.</p> : null}
       {offer && !order.closed ? <MemorialNotices offer={offer} sold={sold} soldMessage={soldMessage} /> : null}
+      {offer && !order.closed && draft?.configuration && hasNewerMemorial(draft.configuration, offer) ? (
+        <NewerMemorialNotice offer={offer} origin={draft.configuration} mode="draft" canAct={canEdit && memorial.copy} dirty={dirty}
+          onUpdate={async () => { await copyBomFromConfiguration(draft.id, { configurationId: offer.configurationId, version: draft.version }); setDirty(false); await refresh() }} />
+      ) : null}
+      {offer && !order.closed && !draft && current?.configuration && hasNewerMemorial(current.configuration, offer) ? (
+        <NewerMemorialNotice offer={offer} origin={current.configuration} mode="released" canAct={canEdit} dirty={false}
+          onUpdate={async () => {
+            // ENG-02: a próxima revisão da BOM nasce em rascunho; as linhas dela passam a ser as do memorial vigente.
+            const next = await reviseBom(current.id, { version: current.version }, reviseKey)
+            renewRevise()
+            await copyBomFromConfiguration(next.id, { configurationId: offer.configurationId, version: next.version })
+            await refresh()
+          }} />
+      ) : null}
       {released ? (
         <NextSteps onDismiss={() => setReleased(null)} steps={[
           // EXP-05 (propositivo): a BOM liberada vai para o papel da fábrica.

@@ -18,7 +18,7 @@ vi.mock('@/api/generated/bemaqui', () => ({
   getListConfiguratorsQueryKey: () => ['configurators'],
   saveConfiguratorRevision: (...args: unknown[]) => state.save(...args),
   getConfiguratorRevision: (...args: unknown[]) => state.current(...args),
-  useListRuleKinds: () => ({ data: undefined }), deleteConfiguratorVariable: vi.fn(),
+  useListRuleKinds: () => ({ data: undefined }), useGetFormulaReference: () => ({ data: undefined }), analyzeConfiguratorFormula: vi.fn(), previewConfiguratorRename: vi.fn(async () => ({ renames: [], formulas: [] })), useCompareConfiguratorRevisions: () => ({ isPending: true, isError: false, data: undefined, refetch: vi.fn() }), deleteConfiguratorVariable: vi.fn(),
   searchConfiguratorItems: vi.fn(async () => []), resolveConfiguratorItems: vi.fn(async () => []),
   simulateConfiguratorRevision: vi.fn(), reviseConfiguratorRevision: vi.fn(), releaseConfiguratorRevision: vi.fn(), discardConfiguratorRevision: vi.fn(), validateConfiguratorConstants: vi.fn(),
   deleteConfigurator: vi.fn(), inactivateConfigurator: vi.fn(), activateConfigurator: vi.fn(), updateConfigurator: vi.fn(),

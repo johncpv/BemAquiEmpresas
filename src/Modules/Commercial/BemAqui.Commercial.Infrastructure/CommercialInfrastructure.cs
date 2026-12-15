@@ -25,6 +25,8 @@ public static class CommercialInfrastructure
         services.TryAddScoped<QuoteSpecificationService>(); // CFG-03d: a especificação dos PDFs (viva ou a cópia do item)
         services.TryAddScoped<ConfigurationProjectLinker>(); // CFG-03d: refaz o vínculo pendente do memorial com o projeto
         services.TryAddScoped<ConfigurationValidatedConsumer>();
+        services.TryAddScoped<ConfigurationRevisedConsumer>(); // CFG-04b: avisa o gerente do projeto
+        services.TryAddScoped<ProjectSpecificationService>(); // CFG-04b: bloco "Especificação" do Projeto 360
         services.TryAddScoped<QuoteService>();
         services.TryAddScoped<QuoteTermsService>(); // COM-10a
         // CAD-07 (revisão de segurança B3): o Parties só apaga o logo trocado que nenhum documento aprovado congelou.
@@ -39,7 +41,7 @@ public static class CommercialInfrastructure
         services.TryAddScoped<QuoteLookups>();
         services.TryAddScoped<QuoteExpiry>();
         // PDF e envio (COM-03): anexos do orçamento por revisão; o PDF gerado sai como anexo do sistema.
-        services.TryAddSingleton<BemAqui.BuildingBlocks.Pdf.IPdfRenderer, BemAqui.BuildingBlocks.Pdf.QuestPdfRenderer>();
+        services.TryAddScoped<BemAqui.BuildingBlocks.Pdf.IPdfRenderer, BemAqui.BuildingBlocks.Pdf.QuestPdfRenderer>();
         services.TryAddScoped<BemAqui.Commercial.Application.Documents.QuoteDocumentService>();
         services.TryAddScoped<BemAqui.Commercial.Application.Documents.ContractDocumentService>();
         // EXE-06: termo de aceite do projeto de serviço, só arquivo do sistema (ninguém envia arquivo para este dono).
@@ -59,6 +61,8 @@ public static class CommercialInfrastructure
         services.TryAddScoped<ICommercialParameters>(sp => sp.GetRequiredService<CommercialParametersService>());
         services.TryAddScoped<QuoteApprovalService>();
         services.TryAddScoped<ContractService>();
+        services.TryAddScoped<PartnerContractService>(); // INT-07b
+        services.TryAddScoped<SubscriptionUsageService>(); // REC-01g
         services.TryAddScoped<ContractResultService>();
         services.TryAddScoped<ProjectService>();
         // COM-09: edição direta do custo orçado, com motivo e trilha.
@@ -143,6 +147,10 @@ public static class CommercialInfrastructure
         services.AddAuditableEntity<CommercialParameter>("settings");
         services.AddAuditableEntity<Contract>("projects");
         services.AddAuditableEntity<ContractMilestone>("projects");
+        services.AddAuditableEntity<ContractExternalRef>("projects"); // INT-07b
+        // INT-14a: o Finance liga as linhas do lote de liquidação ao contrato externo; AddScoped prevalece sobre o IPartnerContractDirectory.None do Finance.
+        services.AddScoped<BemAqui.Commercial.Contracts.IPartnerContractDirectory, PartnerContractDirectory>();
+        services.AddAuditableEntity<ContractExternalAgreement>("projects");
         services.AddAuditableEntity<Project>("projects");
         services.AddAuditableEntity<ProjectItem>("projects");
         services.AddAuditableEntity<ProjectAcceptance>("projects");

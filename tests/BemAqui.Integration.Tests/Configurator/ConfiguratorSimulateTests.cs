@@ -411,7 +411,8 @@ public class ConfiguratorSimulateTests(TenancyFixture tenancy) : IClassFixture<T
         var saved = await JsonAsync(await owner.PutAsJsonAsync(RevisionUrl(b.Id, b.Draft), new { version = Version(b.Saved), definition, tables = Array.Empty<object>(), removedTableIds = Array.Empty<Guid>() }));
         var scenarioId = saved.GetProperty("definition").GetProperty("scenarios")[0].GetProperty("id").GetGuid();
 
-        var released = await owner.PostAsJsonAsync($"{RevisionUrl(b.Id, b.Draft)}/release", new { version = Version(saved) });
+        var promotedVersion = await CaseSupport.PromoteFirstAsync(owner, RevisionUrl(b.Id, b.Draft), saved);
+        var released = await owner.PostAsJsonAsync($"{RevisionUrl(b.Id, b.Draft)}/release", new { version = promotedVersion });
         released.StatusCode.Should().Be(HttpStatusCode.OK, await released.Content.ReadAsStringAsync());
         var done = await JsonAsync(released);
 

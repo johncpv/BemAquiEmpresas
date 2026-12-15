@@ -104,8 +104,18 @@ public sealed class SyncQueueService(
             return Error.Validation(Error.Codes.Validation, "Assunto do aviso inválido.");
         }
 
-        var payload = SyncPayload.Validate(new Dictionary<string, string> { ["subject"] = subject }, SyncKinds.PayloadKeys);
-        await InsertAsync(request.AccountId, SyncKinds.Sweep, subject, payload.Value, SyncPriority.Sweep, SyncRequestOrigin.System, now, now, cancellationToken);
+        if (kinds.Executor(request.Kind)?.Overflow is { } overflow && kinds.Executor(overflow.Kind) is { } sweeper)
+        {
+            // O tipo tem varredura própria (MKT-00j1: pedidos): ela confere tudo de uma vez, nunca descarta (S-2).
+            var own = SyncPayload.Validate(new Dictionary<string, string>(), sweeper.PayloadKeys);
+            await InsertAsync(request.AccountId, overflow.Kind, overflow.Key, own.Value, sweeper.Priority, SyncRequestOrigin.System, now, now, cancellationToken);
+        }
+        else
+        {
+            var payload = SyncPayload.Validate(new Dictionary<string, string> { ["subject"] = subject }, SyncKinds.PayloadKeys);
+            await InsertAsync(request.AccountId, SyncKinds.Sweep, subject, payload.Value, SyncPriority.Sweep, SyncRequestOrigin.System, now, now, cancellationToken);
+        }
+
         await health.RecordAsync(request.AccountId, HealthKinds.TooManyNotices, subject, HealthSeverity.Warning, "Muitos avisos do canal: conferindo tudo de uma vez.", cancellationToken);
         return SyncEnqueueOutcome.SweepInstead;
     }

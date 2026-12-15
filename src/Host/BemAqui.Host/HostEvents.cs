@@ -13,11 +13,16 @@ public static class HostEvents
         ArgumentNullException.ThrowIfNull(events);
         events.AddEmailEvents().AddWebhookEvents().AddEvent<UserActivated>()
             // INT-01: vida da conexão do aplicativo (os consumidores da INT-02 só encerram ou suspendem a inscrição).
-            .AddEvent<AppConnected>()
+            // INT-18 CA 6: o teto de baixas do aplicativo parceiro nasce na primeira conexão (reconectar mantém).
+            .AddHandler<AppConnected, BemAqui.Finance.Application.PartnerLimits.PartnerLimitConnectionConsumer>()
             // PRC-05: o custo mudou (custo médio, custo-hora do cargo, estrutura padrão liberada) → fila e job do recálculo da Precificação.
             .AddHandler<BemAqui.Engineering.Contracts.StandardBomReleased, BemAqui.Pricing.Application.PriceRecalcConsumers>()
             .AddHandler<BemAqui.Inventory.Contracts.ItemAverageCostChanged, BemAqui.Pricing.Application.PriceRecalcConsumers>()
             .AddHandler<BemAqui.HR.Contracts.HourlyCostChanged, BemAqui.Pricing.Application.PriceRecalcConsumers>()
+            // MKT-00f: "disponível mudou" do Estoque (só ids), sem consumidor nesta história (a MKT-00g2 consome); o tempo do outbox à entrega vira métrica.
+            .MeasureDelivery<BemAqui.Inventory.Contracts.StockAvailabilityChanged>()
+            .AddHandler<BemAqui.Inventory.Contracts.StockAvailabilityChanged, BemAqui.Marketplaces.Application.Orders.ChannelOrderStockConsumer>()
+            .MeasureDelivery<BemAqui.Inventory.Contracts.StockAvailabilityBulkChanged>()
             // INT-02 CA 3: a vida da conexão só encerra (com o último app.disconnected) ou suspende a inscrição de avisos.
             .AddHandler<AppConnectionRevoked, BemAqui.Identity.Application.ConnectedApps.OutboundSubscriptionConsumers>()
             .AddHandler<AppConnectionSuspended, BemAqui.Identity.Application.ConnectedApps.OutboundSubscriptionConsumers>()
@@ -25,10 +30,33 @@ public static class HostEvents
             .AddHandler<BemAqui.Sales.Contracts.OrderCreated, BemAqui.Sales.Application.SalesOrderWebhooks>()
             .AddHandler<BemAqui.Sales.Contracts.OrderConfirmed, BemAqui.Sales.Application.SalesOrderWebhooks>()
             .AddHandler<BemAqui.Sales.Contracts.OrderPaid, BemAqui.Sales.Application.SalesOrderWebhooks>()
+            // VND-02b-2 CA 1: pedido pago com o Fiscal liberado ganha o rascunho da NF-e (nunca emitido sozinho).
+            .AddHandler<BemAqui.Sales.Contracts.OrderPaid, BemAqui.Fiscal.Application.Invoices.SaleInvoiceDraftConsumer>()
+            .AddHandler<BemAqui.Sales.Contracts.OrderCancelled, BemAqui.Fiscal.Application.Invoices.SaleInvoiceDraftConsumer>()
             .AddHandler<BemAqui.Sales.Contracts.OrderCancelled, BemAqui.Sales.Application.SalesOrderWebhooks>()
+            // VND-02b-1 CA 14: separado, enviado e entregue (sem dado pessoal e sem rastreio).
+            .AddHandler<BemAqui.Sales.Contracts.OrderPicked, BemAqui.Sales.Application.SalesOrderWebhooks>()
+            .AddHandler<BemAqui.Sales.Contracts.OrderShipped, BemAqui.Sales.Application.SalesOrderWebhooks>()
+            .AddHandler<BemAqui.Sales.Contracts.OrderDelivered, BemAqui.Sales.Application.SalesOrderWebhooks>()
+            // VND-02b-2 CA 23: pedido faturado (NF-e autorizada ou informada por fora).
+            .AddHandler<BemAqui.Sales.Contracts.OrderInvoiced, BemAqui.Sales.Application.SalesOrderWebhooks>()
+            // VND-02b-2 CA 6, 10, 11 e 14: a nota da venda fatura o pedido ou o devolve a separado (relendo a situação atual da nota, A4).
+            .AddHandler<BemAqui.Fiscal.Contracts.InvoiceAuthorized, BemAqui.Sales.Application.SalesOrderInvoiceConsumers>()
+            .AddHandler<BemAqui.Fiscal.Contracts.InvoiceCancelled, BemAqui.Sales.Application.SalesOrderInvoiceConsumers>()
             .AddHandler<BemAqui.Finance.Contracts.BillingSlipIssued, BemAqui.Finance.Application.BillingSlipWebhooks>()
             .AddHandler<BemAqui.Finance.Contracts.BillingSlipCancelled, BemAqui.Finance.Application.BillingSlipWebhooks>()
             .AddHandler<BemAqui.Finance.Contracts.BillingSlipPaid, BemAqui.Finance.Application.BillingSlipWebhooks>()
+            // INT-08a CA 3: o boleto antigo do título do aplicativo que mudou foi cancelado no banco; sai o novo.
+            .AddHandler<BemAqui.Finance.Contracts.BillingSlipCancelled, BemAqui.Finance.Application.PartnerReceivables.PartnerReceivableSlipConsumer>()
+            // Revisão de segurança (M1): cancelamento recusado ou boleto expirado tira o título da reemissão pendente.
+            .AddHandler<BemAqui.Finance.Contracts.BillingSlipCancelRefused, BemAqui.Finance.Application.PartnerReceivables.PartnerReceivableSlipConsumer>()
+            // INT-09b: fechamento aceito ou recusado vira o aviso period_closing.* só para o aplicativo que enviou.
+            .AddHandler<BemAqui.Finance.Contracts.PartnerPeriodClosingAccepted, BemAqui.Finance.Application.PartnerClosingWebhooks>()
+            .AddHandler<BemAqui.Finance.Contracts.PartnerPeriodClosingRejected, BemAqui.Finance.Application.PartnerClosingWebhooks>()
+            // INT-10: título de aplicativo emitido, quitado, vencido ou cancelado vira o aviso receivable.* só para o aplicativo dono.
+            .AddHandler<BemAqui.Finance.Contracts.PartnerReceivableNoticeRaised, BemAqui.Finance.Application.PartnerReceivables.PartnerReceivableWebhooks>()
+            // INT-18 CA 9 (D12): operação do aplicativo recusada ou não executada vira o aviso receivable.operation_* só para o aplicativo dono.
+            .AddHandler<BemAqui.Finance.Contracts.PartnerOperationDecided, BemAqui.Finance.Application.PartnerLimits.PartnerOperationWebhooks>()
             .AddHandler<BemAqui.Fiscal.Contracts.InvoiceAuthorized, BemAqui.Fiscal.Application.Invoices.InvoiceWebhooks>()
             .AddHandler<BemAqui.Fiscal.Contracts.InvoiceCancelled, BemAqui.Fiscal.Application.Invoices.InvoiceWebhooks>()
             .AddHandler<BemAqui.Fiscal.Contracts.InvoiceRejected, BemAqui.Fiscal.Application.Invoices.InvoiceWebhooks>()
@@ -57,6 +85,8 @@ public static class HostEvents
             .AddEvent<BemAqui.Commercial.Contracts.QuoteLost>()
             .AddEvent<BemAqui.Commercial.Contracts.QuoteExpired>()
             .AddEvent<BemAqui.Commercial.Contracts.QuoteApproved>()
+            // Sem consumidor no ERP: registrado para não ir à dead-letter ("Tipo de evento não registrado").
+            .AddEvent<BemAqui.Commercial.Contracts.QuoteSent>()
             // PRD-01 CA 1 a 4: o equipamento vira OS de fabricação.
             .AddHandler<BemAqui.Commercial.Contracts.ProjectItemCreated, BemAqui.Production.Application.FabricationProjectItemCreatedConsumer>()
             .AddHandler<BemAqui.Commercial.Contracts.ContractSigned, BemAqui.Finance.Application.ContractSignedConsumer>()
@@ -99,6 +129,39 @@ public static class HostEvents
             .AddHandler<BemAqui.Commercial.Contracts.ContractAmended, BemAqui.Production.Application.PlanningContractConsumers>()
             .AddHandler<BemAqui.Commercial.Contracts.ContractCancelled, BemAqui.Production.Application.PlanningContractConsumers>()
             .AddHandler<BemAqui.Production.Contracts.ProjectForecastChanged, BemAqui.Commercial.Application.ProjectForecastConsumer>()
+            // Sem consumidor no ERP: registrados para não ir à dead-letter (revisão liberada do configurador e status da conta do canal).
+            .AddEvent<BemAqui.Configurator.Contracts.ConfiguratorRevisionReleased>()
+            // MKT-00j1 CA 4: conta de volta a "Conectada" com a importação ligada pede a varredura de pedidos.
+            .AddHandler<BemAqui.Marketplaces.Contracts.ChannelAccountStatusChanged, BemAqui.Marketplaces.Application.Orders.OrdersSweepOnStatusConsumer>()
+            .AddHandler<BemAqui.BuildingBlocks.Privacy.SubjectAnonymized, BemAqui.Marketplaces.Application.Orders.BuyerDataSubjectAnonymizedConsumer>()
+            // MKT-00g2 CA 1, 5 e 10: o disponível mudou enfileira o envio; a conta de volta a "Conectada" pede a conferência completa antes de enviar.
+            .AddHandler<BemAqui.Marketplaces.Contracts.ChannelAccountStatusChanged, BemAqui.Marketplaces.Application.Stock.StockOnStatusConsumer>()
+            .AddHandler<BemAqui.Inventory.Contracts.StockAvailabilityChanged, BemAqui.Marketplaces.Application.Stock.StockAvailabilityConsumer>()
+            .AddHandler<BemAqui.Inventory.Contracts.StockAvailabilityBulkChanged, BemAqui.Marketplaces.Application.Stock.StockAvailabilityConsumer>()
+            // MKT-00g2 revisão M3: o pedido importado retoma as altas que esperavam os pedidos (sem reenfileiramento a cada minuto).
+            .AddHandler<BemAqui.Marketplaces.Contracts.ChannelOrderImported, BemAqui.Marketplaces.Application.Stock.StockOrdersImportedConsumer>()
+            // MKT-00j2 CA 17: pendência nova vira aviso agrupado no sino; CA 11: saldo que entra completa a reserva do "Vendido sem saldo".
+            .AddHandler<BemAqui.Marketplaces.Contracts.ChannelOrderNeedsAction, BemAqui.Marketplaces.Application.Orders.ChannelOrderNeedsActionConsumer>()
+            // MKT-00e1 CA 3: a conta conectada pede a primeira importação de anúncios (só enfileira; a fila chama o canal).
+            .AddHandler<BemAqui.Marketplaces.Contracts.ChannelAccountConnected, BemAqui.Marketplaces.Application.Listings.ListingImportConsumer>()
+            // MKT-00m1 CA 11: o repasse importado (só ids e valor); a confirmação e a baixa são da MKT-00m2.
+            .AddEvent<BemAqui.Marketplaces.Contracts.ChannelPayoutImported>()
+            .AddEvent<BemAqui.Marketplaces.Contracts.ChannelPayoutConfirmed>()
+            .AddEvent<BemAqui.Marketplaces.Contracts.ChannelPayoutUnconfirmed>()
+            // MKT-00e2 CA 18: produto desativado, excluído ou reativado abre ou fecha a pendência do vínculo do anúncio (só com o módulo liberado).
+            .AddHandler<BemAqui.Catalog.Contracts.ProductChanged, BemAqui.Marketplaces.Application.Links.ProductLinkConsumer>()
+            // MKT-00n CA 13: o imposto da nota autorizada em produção vai ao pedido do canal; a nota cancelada devolve o pedido ao imposto estimado.
+            .AddHandler<BemAqui.Fiscal.Contracts.InvoiceAuthorized, BemAqui.Marketplaces.Application.Results.ChannelInvoiceTaxConsumer>()
+            .AddHandler<BemAqui.Fiscal.Contracts.InvoiceCancelled, BemAqui.Marketplaces.Application.Results.ChannelInvoiceTaxConsumer>()
+            // MKT-00k1 CA 9 e 12: a nota cancelada fecha a tarefa "Cancelar ou devolver a nota" e relê o pedido; o pedido de venda cancelado fecha as pendências e,
+            // se o canal ainda mostra o pedido ativo, abre "Cancelar no canal".
+            .AddHandler<BemAqui.Fiscal.Contracts.InvoiceCancelled, BemAqui.Marketplaces.Application.Orders.ChannelOrderInvoiceCancelledConsumer>()
+            .AddHandler<BemAqui.Sales.Contracts.OrderCancelled, BemAqui.Marketplaces.Application.Orders.ChannelOrderCancelledConsumer>()
+            // MKT-00k2 CA 14: a devolução de venda do pedido concluída fecha a tarefa "Receber a devolução" com quem e quando.
+            .AddHandler<BemAqui.Sales.Contracts.OrderSaleReturnCompleted, BemAqui.Marketplaces.Application.Orders.ChannelReturnCompletedConsumer>()
+            // MKT-00p CA 13 e 16: a nota autorizada do pedido do canal entra na fila de entrega ao canal; a cancelada depois de entregue abre o alerta.
+            .AddHandler<BemAqui.Sales.Contracts.OrderInvoiced, BemAqui.Marketplaces.Application.Orders.ChannelInvoiceConsumer>()
+            .AddHandler<BemAqui.Fiscal.Contracts.InvoiceCancelled, BemAqui.Marketplaces.Application.Orders.ChannelInvoiceConsumer>()
             // ENG-02 CA 8 e 13 e EST-02 CA 1 e 2: BOM liberada e revisada; o Inventory reconcilia as reservas a partir do IBoms (ADR 0023 §6).
             .AddHandler<BemAqui.Engineering.Contracts.BomReleased, BemAqui.Inventory.Application.ReservationConsumers>()
             .AddHandler<BemAqui.Engineering.Contracts.BomRevised, BemAqui.Inventory.Application.ReservationConsumers>()
@@ -107,6 +170,10 @@ public static class HostEvents
             .AddHandler<BemAqui.Production.Contracts.ProductionOrderCompleted, BemAqui.Inventory.Application.ReservationConsumers>()
             // CMP-01 CA 5 a 8: StockShortageChanged é só aviso; o Purchasing recompõe a SC a partir das faltas abertas (ADR 0023 §6).
             .AddHandler<BemAqui.Inventory.Contracts.StockShortageChanged, BemAqui.Purchasing.Application.StockShortageChangedHandler>()
+            // CFG-05a CA 6: item que muda de "Como é suprido" faz a Compras recompor a falta das OS que o usam e avisar quem compra.
+            .AddHandler<BemAqui.Inventory.Contracts.ItemSupplyModeChanged, BemAqui.Purchasing.Application.ItemSupplyModeChangedHandler>()
+            // CFG-05a CA 9: o PCP é avisado da falta de Fabricado sem OS aberta, uma vez por OS de origem.
+            .AddHandler<BemAqui.Inventory.Contracts.StockShortageChanged, BemAqui.Production.Application.MakeShortageNoticeHandler>()
             // PRD-06a2 CA 10: o estorno da conclusão reconcilia a reserva da OS a partir da BOM liberada vigente.
             .AddHandler<BemAqui.Production.Contracts.ProductionOrderCompletionReversed, BemAqui.Inventory.Application.ReservationConsumers>()
             // PRD-05: decisões de qualidade no outbox para a DSH-03 e o PNL-01.
@@ -121,6 +188,7 @@ public static class HostEvents
             // estorno da conclusão volta o projeto a InProgress e avisa o Financeiro. A PRD-06a2 acrescenta a entrada no estoque.
             .AddHandler<BemAqui.Production.Contracts.ProductionOrderCompleted, BemAqui.Commercial.Application.FabricationCompletionConsumers>()
             .AddHandler<BemAqui.Production.Contracts.ProductionOrderCompletionReversed, BemAqui.Commercial.Application.FabricationCompletionConsumers>()
+            .AddHandler<BemAqui.Production.Contracts.ProductionOrderCancelled, BemAqui.Commercial.Application.ComponentOrderCancelledConsumer>()
             // PRD-03a e PRD-04: apontamento fechado e corrigido viram custo de mão de obra na razão commercial.project_costs (ADR 0025 §2);
             // o que foi fechado antes da PRD-04 entra pela recomposição (D3, LaborCostBackfillJob).
             .AddHandler<BemAqui.Production.Contracts.LaborEntryClosed, BemAqui.Commercial.Application.LaborCostConsumer>()
@@ -131,6 +199,9 @@ public static class HostEvents
             .AddHandler<BemAqui.Inventory.Contracts.StockReturned, BemAqui.Commercial.Application.MaterialCostConsumer>()
             // CFG-03b CA 25 (A-11): o memorial validado só marca o item do orçamento que o aplicou, para a faixa "O memorial mudou depois de aplicado".
             .AddHandler<BemAqui.Configurator.Contracts.ConfigurationValidated, BemAqui.Commercial.Application.ConfigurationValidatedConsumer>()
+            // CFG-04b CA 3 e 7: a revisão validada que muda o que foi vendido avisa o gerente do projeto (sem criar aditivo); a Engenharia avisa a BOM liberada da revisão anterior.
+            .AddHandler<BemAqui.Configurator.Contracts.ConfigurationRevised, BemAqui.Commercial.Application.ConfigurationRevisedConsumer>()
+            .AddHandler<BemAqui.Configurator.Contracts.ConfigurationRevised, BemAqui.Engineering.Application.ConfigurationRevisedBomConsumer>()
             // OS de instalação (COM-06).
             .AddHandler<BemAqui.Production.Contracts.InstallationStarted, BemAqui.Commercial.Application.InstallationConsumers>()
             .AddHandler<BemAqui.Production.Contracts.InstallationAccepted, BemAqui.Commercial.Application.InstallationConsumers>()
@@ -157,6 +228,13 @@ public static class HostEvents
             .AddHandler<BemAqui.Catalog.Contracts.PriceChanged, BemAqui.Pos.Application.PosCatalogProjector>()
             // CAT-03a (A1): a tabela inteira foi reprecificada; o caixa das lojas dela relê todos os produtos vendáveis.
             .AddHandler<BemAqui.Catalog.Contracts.PriceListRepriced, BemAqui.Pos.Application.PosCatalogProjector>()
+            // MKT-00h CA 5 e 14: preço de um produto enfileira o envio dos vínculos dele; tabela reprecificada pede uma conferência por conta afetada; desativada desliga "Enviar preço".
+            .AddHandler<BemAqui.Catalog.Contracts.PriceChanged, BemAqui.Marketplaces.Application.Price.PriceCatalogConsumer>()
+            .AddHandler<BemAqui.Catalog.Contracts.PriceListRepriced, BemAqui.Marketplaces.Application.Price.PriceCatalogConsumer>()
+            // MKT-06a CA 8: produto, preço, tabela ou disponível mudou: as pendências das fichas do anúncio abertas daquele produto (ou da conta) são recalculadas.
+            .AddHandler<BemAqui.Catalog.Contracts.ProductChanged, BemAqui.Marketplaces.Application.Listings.ListingDraftConsumers>()
+            .AddHandler<BemAqui.Catalog.Contracts.PriceChanged, BemAqui.Marketplaces.Application.Listings.ListingDraftConsumers>()
+            .AddHandler<BemAqui.Catalog.Contracts.PriceListRepriced, BemAqui.Marketplaces.Application.Listings.ListingDraftConsumers>()
             // CX-01 CA 9: abertura, sangria e suprimento do caixa viram transferência Cofre <-> Caixa do PDV no Financeiro, uma por movimento.
             .AddHandler<BemAqui.Pos.Contracts.CashMovementRecorded, BemAqui.Finance.Application.PosCashMovementConsumer>()
             // CX-03: o caixa fechado vira os títulos da sessão (cartão contra a adquirente, Pix a conciliar, dinheiro baixado na gaveta) e a quebra; a
@@ -183,6 +261,9 @@ public static class HostEvents
             .AddEvent<BemAqui.Sales.Contracts.OrderConfirmed>()
             .AddEvent<BemAqui.Sales.Contracts.OrderPaid>()
             .AddEvent<BemAqui.Sales.Contracts.OrderCancelled>()
+            .AddEvent<BemAqui.Sales.Contracts.OrderPicked>()
+            .AddEvent<BemAqui.Sales.Contracts.OrderShipped>()
+            .AddEvent<BemAqui.Sales.Contracts.OrderDelivered>()
             // RH-02c (ADR 0036 §4): o fechamento cria os títulos na própria transação; os eventos da folha são só aviso e projeção, e a folha
             // fica paga (ou volta a fechada no estorno) pela fonte, no consumidor da OP.
             .AddEvent<BemAqui.HR.Contracts.PayrollClosed>()
@@ -192,6 +273,12 @@ public static class HostEvents
             .AddEvent<BemAqui.HR.Contracts.TimesheetPeriodReopened>()
             // FLH-06: virada e volta da folha calculada, só aviso dentro do HR (sem valor).
             .AddEvent<BemAqui.HR.Contracts.PayrollModeChanged>()
+            // Sem consumidor no ERP: registrados para não ir à dead-letter (licença, férias e tabela de encargos, só aviso).
+            .AddEvent<BemAqui.HR.Contracts.EmployeeLeaveStarted>()
+            .AddEvent<BemAqui.HR.Contracts.EmployeeLeaveEnded>()
+            .AddEvent<BemAqui.HR.Contracts.EmployeeVacationScheduled>()
+            .AddEvent<BemAqui.HR.Contracts.EmployeeVacationCancelled>()
+            .AddEvent<BemAqui.HR.Contracts.PayrollTaxTableActivated>()
             .AddHandler<BemAqui.Finance.Contracts.PaymentOrderPaid, BemAqui.HR.Application.PayrollPaymentConsumers>()
             .AddHandler<BemAqui.Finance.Contracts.PaymentOrderReversed, BemAqui.HR.Application.PayrollPaymentConsumers>()
             // CMP-03a (ADR 0024 §1): eventos do pedido de compra só para aviso e projeção; os títulos previstos nascem na transação da aprovação.

@@ -303,9 +303,12 @@ public sealed class CostSheetService(
 
     private (PricingPolicySnapshot Snapshot, string? RuleName) Inherited(Guid itemId) => (evaluator.InheritedOf(itemId), evaluator.RuleNameOf(itemId));
 
-    /// <summary>Estrutura padrão liberada vigente do produto acabado (ENG-03); nula para os outros tipos e sem estrutura liberada.</summary>
+    /// <summary>
+    /// Estrutura padrão liberada vigente do item (ENG-03): do produto acabado e, desde a CFG-05b (A-3), também do item fabricado de outro tipo (conjunto);
+    /// nula sem estrutura liberada. Quem tem estrutura liberada passou pela regra da Engenharia, então o tipo não é conferido de novo aqui.
+    /// </summary>
     private async Task<ReleasedStandardBom?> StandardAsync(ItemSummary item, CancellationToken ct) =>
-        item.Type == ItemType.Finished && (await evaluator.StandardOfAsync([item.Id], ct)).TryGetValue(item.Id, out var standard) ? standard : null;
+        item.Type != ItemType.Service && (await evaluator.StandardOfAsync([item.Id], ct)).TryGetValue(item.Id, out var standard) ? standard : null;
 
     /// <summary>Exceções do item (CA 8): as regras da política valem sobre os valores efetivos; mínimo fixo de R$ 0,00 em diante, 2 casas.</summary>
     private static Error? Overrides(CostSheetInput input, PricingPolicySnapshot inherited, PricingPolicy policy)

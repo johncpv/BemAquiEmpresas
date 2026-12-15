@@ -41,12 +41,12 @@ public sealed class StoreSalesService(DashboardAccess access, ISalesRevenue reve
         var now = clock.GetUtcNow();
         var today = BusinessTime.Today(clock);
         var lines = await revenue.RevenueAsync(today.AddDays(-7), today, cancellationToken);
-        (int Count, decimal Amount) Day(DateOnly d) => (lines.Where(l => l.Date == d).Sum(l => l.Sales), lines.Where(l => l.Date == d).Sum(l => l.Gross - l.Discounts + l.ServiceFees));
+        (int Count, decimal Amount) Day(DateOnly d) => (lines.Where(l => l.Date == d).Sum(l => l.Sales), lines.Where(l => l.Date == d).Sum(l => l.Gross - l.Discounts + l.ServiceFees + l.Shipping));
         var (todayCount, todayAmount) = Day(today);
         var (lastCount, lastAmount) = Day(today.AddDays(-7));
         var week = lines.Where(l => l.Date > today.AddDays(-7)).ToList();
         var weekCount = week.Sum(l => l.Sales);
-        var weekAmount = week.Sum(l => l.Gross - l.Discounts + l.ServiceFees);
+        var weekAmount = week.Sum(l => l.Gross - l.Discounts + l.ServiceFees + l.Shipping);
 
         var open = await pos.OpenSessionsAsync(cancellationToken);
         var registers = new List<OpenRegisterItem>();

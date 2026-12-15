@@ -14,4 +14,7 @@ export const SalesOrderNextStep = {
   AwaitPayment: 'AwaitPayment',
   Pick: 'Pick',
   None: 'None',
+  Ship: 'Ship',
+  ConfirmDelivery: 'ConfirmDelivery',
+  IssueInvoice: 'IssueInvoice',
 } as const;

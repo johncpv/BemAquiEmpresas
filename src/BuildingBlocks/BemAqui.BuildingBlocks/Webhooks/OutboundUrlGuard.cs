@@ -22,6 +22,12 @@ public sealed class OutboundWebhookOptions
     /// conferir o host e os escopos.
     /// </summary>
     public TimeSpan PartnerPhotoMaxAge { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Releitura de avisos (INT-10, <c>GET /integration/events</c>): aviso gravado há menos que isto fica para a próxima leitura (padrão 5 s), para a transação que
+    /// gravou um aviso anterior terminar antes e o cursor não passar por cima dele.
+    /// </summary>
+    public TimeSpan EventsReadLag { get; set; } = TimeSpan.FromSeconds(5);
 }
 
 /// <summary>Seção <c>Integrations:Conecta</c>: o endereço que recebe os avisos do Conecta, os tipos padrão e os hosts aceitos (CA 1, 4 e 16).</summary>

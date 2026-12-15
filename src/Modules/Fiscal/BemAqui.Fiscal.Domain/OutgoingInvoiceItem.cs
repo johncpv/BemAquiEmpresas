@@ -30,6 +30,9 @@ public sealed class OutgoingInvoiceItem : Entity, IAuditable
 
     public Guid? ShipmentLineId { get; init; }
 
+    /// <summary>VND-02b-2: linha da venda de onde o item veio; quantidade, preço e desconto ficam travados nos dela (M1).</summary>
+    public Guid? SaleLineId { get; init; }
+
     public Guid? ProjectItemId { get; init; }
 
     public Guid ItemId { get; init; }

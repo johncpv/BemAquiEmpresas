@@ -86,7 +86,7 @@ public sealed partial class AmendmentService
 
         var reductions = await db.ContractAmendmentReductions.AsNoTracking().Where(r => r.AmendmentId == id).ToListAsync(cancellationToken);
         events.Publish(new ContractAmended(
-            contractId, project?.Id ?? Guid.Empty, amendment.Id, amendment.Number, contract.PartyId, contract.RevenueAccountId, BusinessTime.Today(clock), amendment.ValueDelta,
+            contractId, project?.Id ?? Guid.Empty, amendment.Id, amendment.Number, contract.PartyId, contract.RevenueAccountId ?? Guid.Empty, BusinessTime.Today(clock), amendment.ValueDelta,
             milestones.Select(m => new ContractMilestoneInfo(m.Id, m.Sequence, $"Aditivo {amendment.Number} — {m.Description}", m.Amount, m.Trigger, m.TriggerEvent, m.DueDate, m.DaysAfterEvent, m.Percent,
                 StageCode: m.TriggerStageCode)).ToList(),
             reductions.Select(r => new AmendmentReduction(r.ReceivableId, r.NewAmount)).ToList()));

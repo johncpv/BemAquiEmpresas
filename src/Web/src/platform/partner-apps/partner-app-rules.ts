@@ -30,7 +30,7 @@ export const MOVES: Record<string, Move[]> = {
     { to: 'Draft', verb: 'Voltar para rascunho', done: 'Voltou para rascunho', title: (n) => `Voltar o ${n} para rascunho?`, totp: true, reason: 'reason' },
   ],
   Certifying: [
-    { to: 'Homologated', verb: 'Homologar', done: 'Homologado', title: (n) => `Homologar o ${n}?`, totp: true, reason: 'note' },
+    { to: 'Homologated', verb: 'Promover a Homologado', done: 'Promovido a Homologado', title: (n) => `Promover o ${n} a Homologado?`, totp: true, reason: 'note' },
     { to: 'Testing', verb: 'Voltar para teste', done: 'Voltou para teste', title: (n) => `Voltar o ${n} para teste?`, totp: false, reason: 'reason' },
     { to: 'Draft', verb: 'Voltar para rascunho', done: 'Voltou para rascunho', title: (n) => `Voltar o ${n} para rascunho?`, totp: true, reason: 'reason' },
   ],
@@ -98,4 +98,22 @@ export function contactMailto(email: string, name: string): string {
 /** Liberar para empresa (INT-12a CA 25): Em teste e Em homologação só para empresa de teste; Homologado para qualquer uma. */
 export function canReleaseTo(status: string, sandboxTenant: boolean): boolean {
   return status === 'Homologated' || (sandboxTenant && (status === 'Testing' || status === 'Certifying'))
+}
+
+/** Situação do item do checklist de homologação (INT-17 CA 1): Cumprido, Pendente, Manual (falta a marca) ou Não se aplica. */
+export const CHECKLIST_STATE: Record<string, { label: string; tone: StatusTone }> = {
+  Fulfilled: { label: 'Cumprido', tone: 'ok' },
+  Pending: { label: 'Pendente', tone: 'warn' },
+  Manual: { label: 'Manual', tone: 'info' },
+  NotApplicable: { label: 'Não se aplica', tone: 'neutral' },
+}
+
+export function checklistState(state: string): { label: string; tone: StatusTone } {
+  return CHECKLIST_STATE[state] ?? { label: state, tone: 'neutral' }
+}
+
+/** Resumo do checklist: quantos itens contam (fora os que não se aplicam) e quantos estão cumpridos. */
+export function checklistProgress(items: { state: string }[]): { done: number; total: number } {
+  const counted = items.filter((i) => i.state !== 'NotApplicable')
+  return { done: counted.filter((i) => i.state === 'Fulfilled').length, total: counted.length }
 }

@@ -117,10 +117,10 @@ public class ConfiguratorDefinitionTests(TenancyFixture tenancy) : IClassFixture
         rows = new[] { new[] { "1000", "5" }, new[] { "2000", "9" } },
     };
 
-    private static object Save(uint version, object[]? questions = null, object[]? constants = null, object[]? tables = null, Guid[]? removed = null, object? product = null, object[]? lines = null) => new
+    private static object Save(uint version, object[]? questions = null, object[]? constants = null, object[]? tables = null, Guid[]? removed = null, object? product = null, object[]? lines = null, object[]? scenarios = null) => new
     {
         version,
-        definition = new { schemaVersion = 1, questions = questions ?? [], constants = constants ?? [], productRule = product, lines = lines ?? [] },
+        definition = new { schemaVersion = 1, questions = questions ?? [], constants = constants ?? [], productRule = product, lines = lines ?? [], scenarios = scenarios ?? [] },
         tables = tables ?? [],
         removedTableIds = removed ?? [],
     };
@@ -258,8 +258,10 @@ public class ConfiguratorDefinitionTests(TenancyFixture tenancy) : IClassFixture
         var view = await JsonAsync(await owner.GetAsync(RevisionUrl(id, rev)));
         var (finished, component) = await SeedItemsAsync(main);
         var saved = await JsonAsync(await owner.PutAsJsonAsync(RevisionUrl(id, rev), Save(Version(view), [Question()], [Constant()], [RangeTable()],
-            product: FixedItemRule(finished), lines: [new { id = (Guid?)null, item = FixedItemRule(component), quantity = new { ruleKind = "Fixed", ruleKindVersion = 1, ruleParams = new { quantity = 4 } } }])));
+            product: FixedItemRule(finished), lines: [new { id = (Guid?)null, item = FixedItemRule(component), quantity = new { ruleKind = "Fixed", ruleKindVersion = 1, ruleParams = new { quantity = 4 } } }],
+            scenarios: [CaseSupport.Scenario(("largura_mm", "1000"))])));
         saved.TryGetProperty("definition", out _).Should().BeTrue(saved.ToString());
+        var promotedVersion = await CaseSupport.PromoteFirstAsync(owner, RevisionUrl(id, rev), saved);
 
         var preview = await JsonAsync(await owner.GetAsync($"{RevisionUrl(id, rev)}/release-preview"));
         preview.GetProperty("canRelease").GetBoolean().Should().BeTrue(preview.ToString());
@@ -270,7 +272,7 @@ public class ConfiguratorDefinitionTests(TenancyFixture tenancy) : IClassFixture
         Code(await JsonAsync(refused)).Should().Be("two_factor_required");
         (await WithDbAsync(main, db => db.ConfiguratorRevisions.Where(r => r.Id == rev).Select(r => r.Status).SingleAsync())).ToString().Should().Be("Draft");
 
-        var released = await owner.PostAsJsonAsync($"{RevisionUrl(id, rev)}/release", new { version = Version(saved) });
+        var released = await owner.PostAsJsonAsync($"{RevisionUrl(id, rev)}/release", new { version = promotedVersion });
         released.StatusCode.Should().Be(HttpStatusCode.OK, await released.Content.ReadAsStringAsync());
         var done = await JsonAsync(released);
         done.GetProperty("status").GetString().Should().Be("Released");

@@ -58,12 +58,13 @@ public sealed record ReconTotals(int Pending, int Reconciled, int Ignored, DateO
 
 /// <summary>
 /// Tela "Conciliação" da conta e do período: pares sugeridos, "Sem par no banco", "No sistema, não no banco", as conciliadas, os totais,
-/// até quando a conta está conciliada (e fechada) e o teto do lançamento sem OP a partir de linha de OFX.
+/// até quando a conta está conciliada (e fechada) e o teto do lançamento sem OP a partir de linha de OFX. INT-14b: <see cref="Groups"/>, os grupos sugeridos
+/// para os lançamentos resumidos dos lotes de liquidação.
 /// </summary>
 public sealed record ReconciliationView(
     Guid AccountId, string AccountName, DateOnly From, DateOnly To, bool HasStatement, IReadOnlyList<ReconPair> Pairs, IReadOnlyList<ReconUnpairedLine> BankOnly,
     IReadOnlyList<ReconUnpairedTransaction> SystemOnly, IReadOnlyList<ReconDone> Done, ReconTotals Totals, DateOnly? ReconciledUntil, DateOnly? ClosedUntil,
-    decimal OfxBankEntryCap, bool CounterpartyMasked, SelfApprovalMode SelfConfirmMode = SelfApprovalMode.Never, decimal SelfConfirmCap = 0);
+    decimal OfxBankEntryCap, bool CounterpartyMasked, IReadOnlyList<ReconGroup> Groups, SelfApprovalMode SelfConfirmMode = SelfApprovalMode.Never, decimal SelfConfirmCap = 0);
 
 public sealed record VersionedRef(Guid Id, uint Version);
 
@@ -118,3 +119,21 @@ public sealed record ReconHistory(string? ImportedByName, DateTimeOffset? Import
 public sealed record BankStatementRuleInput(string? Keyword, StatementLineKind? LineKind, BankEntryKind EntryKind, Guid? AccountId, bool IsActive = true, uint Version = 0);
 
 public sealed record BankStatementRuleView(Guid Id, string? Keyword, StatementLineKind? LineKind, BankEntryKind EntryKind, Guid? AccountId, string? AccountName, bool IsActive, uint Version);
+
+/// <summary>
+/// Grupo sugerido para um lançamento resumido do lote de liquidação (INT-14b CA 1, 3 e 5): o lançamento (e quantos movimentos resume), o lote, o que já foi ligado por
+/// grupo parcial, as linhas candidatas do extrato (mesmo dia e sentido) com as que o sistema marcou, a soma, a quantidade e a diferença. <see cref="Blocked"/> com o
+/// motivo quando uma linha marcada é de um OFX que quem olha importou (segregação da BNK-03b; o grupo nunca é autoconfirmado, FIN-10b só vale para o par 1×1).
+/// </summary>
+public sealed record ReconGroup(
+    ReconTransaction Transaction, int Count, Guid BatchId, string BatchExternalId, string AppName, string TypeLabel, decimal Amount, decimal AlreadyLinked, decimal Remaining,
+    IReadOnlyList<ReconLine> Candidates, IReadOnlyList<Guid> Selected, decimal SelectedSum, int SelectedCount, decimal Difference, bool Exact, bool Blocked, string? BlockedReason);
+
+/// <summary>
+/// Confirmar o grupo (INT-14b CA 2, 3 e 5): o lançamento resumido e as linhas que ficaram (a pessoa pode tirar as que não são da operação). Soma igual: concilia
+/// tudo. Soma menor: só com <see cref="Partial"/> ("Confirmar parcial"); o lançamento continua aberto e o lote fica "Parcialmente conciliado". Soma maior: recusada.
+/// </summary>
+public sealed record ReconcileGroupInput(Guid TransactionId, uint TransactionVersion, IReadOnlyList<VersionedRef> Lines, bool Partial = false);
+
+/// <summary>Resultado do grupo: a conciliação, quantas linhas, a soma delas, quanto ainda falta e se o lançamento ficou conciliado.</summary>
+public sealed record ReconcileGroupResult(Guid ReconciliationId, int Lines, decimal Amount, decimal Remaining, bool Complete);

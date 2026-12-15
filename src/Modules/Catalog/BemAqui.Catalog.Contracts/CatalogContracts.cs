@@ -18,6 +18,12 @@ namespace BemAqui.Catalog.Contracts;
 /// <item><c>IsActive</c>: falso para produto desativado ou excluído (a resolução por id devolve mesmo assim: venda antiga continua mostrando o
 /// produto).</item>
 /// <item><c>IsWeighable</c> e <c>Plu</c>: vendido por peso na balança e o código curto da balança.</item>
+/// <item><c>Brand</c> e <c>BrandNone</c> (CAT-10a): o nome da marca (na variação, a do pai) e se "Sem marca" foi escolhido de propósito.</item>
+/// <item><c>Package</c>: a embalagem para envio já resolvida (na variação sem a sua, a do pai); null = não informada.</item>
+/// <item><c>ManufacturingDays</c>: prazo de fabricação em dias (0 = pronto); null = não informado. <c>SaleDescription</c>: texto simples, do pai na
+/// variação; nunca HTML.</item>
+/// <item><c>CategoryId</c> e <c>CategoryName</c> (MKT-06b): a categoria do produto no ERP (na variação, a do pai), para a memória de categoria do canal.
+/// <c>Gtin</c> (MKT-06b): o código de barras da unidade (o de embalagem 1, senão o primeiro); null = sem código.</item>
 /// </list>
 /// </summary>
 public sealed record SellableProduct(
@@ -32,7 +38,18 @@ public sealed record SellableProduct(
     long PriceListVersion,
     bool IsActive,
     bool IsWeighable,
-    string? Plu);
+    string? Plu,
+    string? Brand = null,
+    bool BrandNone = false,
+    SellablePackage? Package = null,
+    int? ManufacturingDays = null,
+    string? SaleDescription = null,
+    Guid? CategoryId = null,
+    string? CategoryName = null,
+    string? Gtin = null);
+
+/// <summary>Embalagem para envio do produto (CAT-10a): peso bruto em gramas e medidas em cm.</summary>
+public sealed record SellablePackage(int WeightG, decimal HeightCm, decimal WidthCm, decimal LengthCm);
 
 /// <summary>
 /// Leitura dos produtos vendáveis (CAT-01, contrato com a VND-01). Só produto ligado a item de estoque: o pai de uma grade não é vendável (vende-se
@@ -141,9 +158,16 @@ public sealed record PriceListRepriced(Guid PriceListId, long Version) : IIntegr
 
 /// <summary>
 /// Tabela de preço para os seletores dos outros módulos (PDV-01: a tabela padrão da loja). <c>ForStores</c> (CAT-03a CA 11): a padrão e as de canal
-/// de loja (PDV, Delivery, Loja virtual); tabela de cliente, promoção, venda direta e aplicativo não servem de tabela da loja.
+/// de loja (PDV, Delivery, Loja virtual); tabela de cliente, promoção, venda direta e aplicativo não servem de tabela da loja. <c>IsMarketplace</c> (MKT-00h):
+/// tabela de canal Marketplace, que pode ser a tabela da conta do canal; <c>IsPromotion</c>: promoção (vale para todas as contas do canal).
 /// </summary>
-public sealed record PriceListOption(Guid Id, string Name, bool IsActive, bool IsDefault, bool ForStores = true);
+public sealed record PriceListOption(
+    Guid Id, string Name, bool IsActive, bool IsDefault, bool ForStores = true, bool IsMarketplace = false, bool IsPromotion = false, DateOnly? ValidFrom = null,
+    DateOnly? ValidTo = null)
+{
+    /// <summary>Ativa e dentro da vigência no dia dado (MKT-00h, revisão A3).</summary>
+    public bool IsCurrentOn(DateOnly day) => IsActive && (ValidFrom is null || ValidFrom <= day) && (ValidTo is null || ValidTo >= day);
+}
 
 /// <summary>
 /// Tabelas de preço para os outros módulos (PDV-01 CA 2): a loja guarda só o id. A padrão ("Balcão") nasce no primeiro uso, como na CAT-01.
@@ -158,6 +182,12 @@ public interface IPriceLists
 
     /// <summary>A tabela padrão ("Balcão"), criada no primeiro uso.</summary>
     Task<PriceListOption> DefaultAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// As ativas que podem ser a tabela de uma conta de canal (MKT-00h CA 4): a padrão (escolhida de forma explícita) e as de canal Marketplace, a padrão primeiro.
+    /// A tabela não sabe qual conta a usa: quem guarda a escolha é o módulo de canais.
+    /// </summary>
+    Task<IReadOnlyList<PriceListOption>> ForMarketplaceAsync(CancellationToken cancellationToken = default);
 }
 
 /// <summary>Código de barras do produto para o caixa (OFF-01): GTIN e a quantidade da embalagem (<c>numeric(18,4)</c>; 1 na unidade).</summary>
@@ -232,9 +262,11 @@ public enum PriceOrigin
 
 /// <summary>
 /// Contexto da resolução (CAT-03a CA 7): canal, cliente (nulo = sem tabela de cliente), loja do canal PDV, aplicativo do canal Aplicativo conectado
-/// e a data (nula = hoje em America/Sao_Paulo).
+/// e a data (nula = hoje em America/Sao_Paulo). <c>ChannelPriceListId</c> (MKT-00h, no fim da lista para nenhum chamador mudar): a tabela da conta do canal
+/// Marketplace. Com <c>Channel = Marketplace</c>, tabela de canal Marketplace <b>só</b> vale se for esta, e tabela de cliente não entra; sem ela, o canal
+/// Marketplace resolve promoção &gt; padrão, como antes.
 /// </summary>
-public sealed record PriceContext(SalesChannel Channel, Guid? CustomerId = null, Guid? StoreId = null, Guid? AppId = null, DateOnly? On = null);
+public sealed record PriceContext(SalesChannel Channel, Guid? CustomerId = null, Guid? StoreId = null, Guid? AppId = null, DateOnly? On = null, Guid? ChannelPriceListId = null);
 
 /// <summary>
 /// Preço resolvido de um produto: preço (<c>numeric(18,2)</c>), a tabela, o nome e a versão dela no momento (o documento grava os três), se é a

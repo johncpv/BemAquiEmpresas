@@ -63,7 +63,7 @@ public sealed record IntegrationWhatsAppOptOutResult([property: JsonPropertyName
 /// </summary>
 public sealed class WhatsAppIntegrationService(
     BemAquiDbContext db, ConnectedAppContext app, IAuditWriter audit, ITenantContext tenant, IAlertSink alerts, INotificationService notifications, IUserDirectory users,
-    TimeProvider clock)
+    PhoneAuditHash phoneHash, TimeProvider clock)
 {
     public const string AuditEntity = "WhatsAppMessage";
     public const string OptOutEntity = "WhatsAppOptOut";
@@ -272,18 +272,13 @@ public sealed class WhatsAppIntegrationService(
             else if (at > row.OptedOutAt)
             {
                 row.OptedOutAt = at;
-                row.Source = "conecta";
+                row.Source = WhatsAppOptOutSources.Conecta;
                 row.UpdatedAt = now;
                 applied = true;
             }
 
             // As que ainda não saíram para esse telefone, inclusive o código de verificação pedido antes.
-            foreach (var log in await db.WhatsAppLogs.Where(l => l.To == phone
-                         && (l.Status == WhatsAppStatus.Queued || l.Status == WhatsAppStatus.Held || l.Status == WhatsAppStatus.Pending)).ToListAsync(cancellationToken))
-            {
-                log.Cancel(WhatsAppRules.OptedOutReason);
-                cancelled++;
-            }
+            cancelled = await WhatsAppOptOutService.CancelPendingAsync(db, phone, cancellationToken);
         }
         else
         {
@@ -291,6 +286,7 @@ public sealed class WhatsAppIntegrationService(
             if (row is not null && at > row.OptedOutAt && (row.ResumedAt is null || at > row.ResumedAt))
             {
                 row.ResumedAt = at;
+                row.ResumeSource = WhatsAppOptOutSources.Conecta;
                 row.UpdatedAt = now;
                 applied = true;
             }
@@ -325,7 +321,7 @@ public sealed class WhatsAppIntegrationService(
         return await query.FirstOrDefaultAsync(l => l.Id == id && l.AppId == appId, cancellationToken);
     }
 
-    private string PhoneHash(string phone) => IntegrationData.TermHash(tenant.Tenant?.Id ?? Guid.Empty, "phone", phone);
+    private string PhoneHash(string phone) => phoneHash.Of(tenant.Tenant?.Id ?? Guid.Empty, phone);
 
     /// <summary>Motivo do Conecta sem dígito em sequência (nunca um telefone no erro gravado), até 120 caracteres.</summary>
     public static string Sanitize(string? reason)

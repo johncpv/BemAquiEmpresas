@@ -20,7 +20,7 @@ export function milestoneColumns(values: number[], kind?: string | null, stages?
     { label: '%', width: '7rem', render: (r, i, set) => <PercentInput aria-label={`Percentual do marco ${i + 1}`} scale={4} value={r.percent} onChange={(v) => set({ percent: v })} /> },
     { label: 'Valor', width: '8rem', render: (_r, i) => <Money value={values[i] ?? 0} /> },
     { label: 'Gatilho', width: '7rem', render: (r, i, set) => <select aria-label={`Gatilho do marco ${i + 1}`} value={r.trigger} onChange={(e) => set({ trigger: e.target.value as MilestoneTrigger })} className={inputClass}><option value="Event">Evento</option><option value="Date">Data</option></select> },
-    { label: 'Quando', width: 'minmax(18rem, 2fr)', render: (r, i, set) => (r.trigger === 'Date'
+    { label: 'Quando', width: 'minmax(19.5rem, 2fr)', render: (r, i, set) => (r.trigger === 'Date'
       ? <DateInput aria-label={`Data do marco ${i + 1}`} value={r.dueDate} onChange={(v) => set({ dueDate: v })} />
       : (
         <span className="flex gap-1">

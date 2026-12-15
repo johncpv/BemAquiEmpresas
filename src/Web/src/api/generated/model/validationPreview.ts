@@ -19,4 +19,5 @@ export interface ValidationPreview {
   responsibleRegister: string | null;
   responsibilityNotice: string;
   declaration: string;
+  amendmentWarning?: boolean;
 }

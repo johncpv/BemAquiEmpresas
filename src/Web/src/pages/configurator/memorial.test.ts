@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ConfigurationLineView, QuestionDoc } from '@/api/generated/model'
 import { QuestionKind } from '@/api/generated/model'
-import { adjustmentText, answersFromMemorial, firstProblemTarget, memorialAnswers, memorialChips, statusChip, tabOf } from './memorial'
+import { adjustmentText, answersFromMemorial, firstProblemTarget, memorialAnswers, memorialChips, requestNextStep, statusChip, tabOf } from './memorial'
 
 const question = (over: Partial<QuestionDoc>): QuestionDoc => ({
   id: 'q', key: 'largura_mm', label: 'Largura', kind: QuestionKind.Decimal, isRequired: true, answeredBy: 'Sales', isCommercial: false, inSpecification: true, checkOnQuality: false, ...over,
@@ -43,5 +43,13 @@ describe('memorial de cálculo (CFG-03a)', () => {
     expect(firstProblemTarget([{ kind: 'line', lineId: 'abc' }])).toBe('linha-abc')
     expect(firstProblemTarget([{ kind: 'product' }])).toBe('memorial-produto')
     expect(firstProblemTarget([])).toBe('memorial-topo')
+  })
+})
+
+describe('próximo passo do pedido de validação (CFG-03c)', () => {
+  it('memorial de orçamento com pedido leva de volta ao orçamento; os outros não', () => {
+    expect(requestNextStep({ origin: 'Quote', validationRequestedAt: '2026-12-05T10:00:00Z' })).toEqual({ label: 'Voltar ao orçamento' })
+    expect(requestNextStep({ origin: 'Quote', validationRequestedAt: null })).toBeNull()
+    expect(requestNextStep({ origin: 'Standalone', validationRequestedAt: '2026-12-05T10:00:00Z' })).toBeNull()
   })
 })

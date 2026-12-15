@@ -67,4 +67,5 @@ export interface ReceivableDetail {
   projectExecutionKind?: string | null;
   /** @nullable */
   triggerStageCode?: string | null;
+  awaitingPartnerApproval?: boolean;
 }

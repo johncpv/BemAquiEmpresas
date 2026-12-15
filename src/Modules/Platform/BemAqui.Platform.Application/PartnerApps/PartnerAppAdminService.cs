@@ -16,7 +16,7 @@ namespace BemAqui.Platform.Application.PartnerApps;
 /// Plataforma → Aplicativos parceiros, cadastro e situação (INT-11 CA 1 a 11, 19 a 24): lista, opções, criar, alterar, logo, descartar rascunho, mudar
 /// situação e histórico. Toda ação marcada com 2FA segue a ordem do CA 14 (pré-condições só de leitura → 2FA fora de transação → transação com a auditoria).
 /// </summary>
-public sealed class PartnerAppAdminService(PartnerAppSupport support, IBackgroundJobClient jobs, IMemoryCache cache)
+public sealed class PartnerAppAdminService(PartnerAppSupport support, IBackgroundJobClient jobs, IMemoryCache cache, PartnerAppChecklistService checklists)
 {
     public static Error InvalidTransition { get; } = Error.Conflict("partner_app_invalid_transition", "Essa mudança de situação não é permitida agora.");
 
@@ -315,6 +315,21 @@ public sealed class PartnerAppAdminService(PartnerAppSupport support, IBackgroun
             return denied;
         }
 
+        // INT-17 CA 4: promover a Homologado só com o checklist cumprido. A evidência das empresas de teste só é lida DEPOIS do 2FA válido (B4 da revisão: sem 2FA,
+        // ninguém abre os bancos de teste pela promoção); as marcas são conferidas de novo na transação.
+        var promoting = current.Status == PartnerAppStatus.Certifying && target == PartnerAppStatus.Homologated;
+        PartnerEvidenceSet? evidence = null;
+        if (promoting)
+        {
+            var (view, collected) = await checklists.EvaluateAsync(current, cancellationToken);
+            if (!view.CanPromote)
+            {
+                return PartnerAppChecklistService.Pending(view.PromoteBlockedReason!);
+            }
+
+            evidence = collected;
+        }
+
         PartnerApp app;
         var releases = 0;
         await using (var transaction = await Db.Database.BeginTransactionAsync(cancellationToken))
@@ -325,6 +340,16 @@ public sealed class PartnerAppAdminService(PartnerAppSupport support, IBackgroun
                 return PartnerAppSupport.Changed;
             }
 
+            PartnerAppChecklistView? checklist = null;
+            if (promoting)
+            {
+                checklist = await checklists.ViewAsync(app, evidence!, now, cancellationToken);
+                if (!checklist.CanPromote)
+                {
+                    return PartnerAppChecklistService.Pending(checklist.PromoteBlockedReason!);
+                }
+            }
+
             var text = PartnerAppSupport.CleanReason(reason);
             app.MoveTo(target, text, adminId, support.Now);
             if (target is PartnerAppStatus.Suspended || (current.Status == PartnerAppStatus.Suspended && target == PartnerAppStatus.Homologated))
@@ -332,6 +357,19 @@ public sealed class PartnerAppAdminService(PartnerAppSupport support, IBackgroun
                 releases = await Db.TenantPartnerApps.CountAsync(r => r.PartnerAppId == app.Id, cancellationToken);
                 support.Audit(app, target == PartnerAppStatus.Suspended ? "PartnerAppSuspended" : "PartnerAppReactivated", adminId, ip,
                     new { clientId = app.ClientId, reason = text, releasedTenants = releases });
+            }
+            else if (checklist is not null)
+            {
+                // INT-17: a promoção guarda a foto do checklist (situação, evidência mais recente e quem marcou cada item manual) e as empresas de teste lidas.
+                support.Audit(app, "PartnerAppHomologated", adminId, ip, new
+                {
+                    clientId = app.ClientId, from = current.Status.ToString(), to = target.ToString(), reason = text,
+                    checklist = PartnerAppChecklist.Snapshot(checklist.Items), sandboxes = checklist.Sandboxes.Where(s => s.Read).Select(s => s.Key).ToList(),
+                });
+            }
+            else if (current.Status == PartnerAppStatus.Certifying && target == PartnerAppStatus.Testing)
+            {
+                support.Audit(app, "PartnerAppBackToTesting", adminId, ip, new { clientId = app.ClientId, from = current.Status.ToString(), to = target.ToString(), reason = text });
             }
             else
             {
@@ -392,6 +430,10 @@ public sealed class PartnerAppAdminService(PartnerAppSupport support, IBackgroun
         "PartnerAppReleased" => "Liberado para uma empresa",
         "PartnerAppReleaseWithdrawn" => "Liberação retirada de uma empresa",
         "PartnerAppWithdrawalConfirmed" => "Conexão da empresa encerrada",
+        "PartnerAppHomologated" => "Promovido a Homologado, com o checklist cumprido",
+        "PartnerAppBackToTesting" => "Voltou para Em teste",
+        "PartnerAppChecklistItemMarked" => "Item do checklist marcado como conferido",
+        "PartnerAppChecklistItemUnmarked" => "Item do checklist desmarcado",
         _ => action,
     };
 

@@ -12,4 +12,6 @@ export const SettlementSource = {
   Manual: 'Manual',
   Bank: 'Bank',
   Pos: 'Pos',
+  PartnerApp: 'PartnerApp',
+  Channel: 'Channel',
 } as const;

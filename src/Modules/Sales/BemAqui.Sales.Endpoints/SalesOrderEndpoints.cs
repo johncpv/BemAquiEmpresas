@@ -1,3 +1,4 @@
+using BemAqui.BuildingBlocks.Attachments;
 using BemAqui.BuildingBlocks.Authorization;
 using BemAqui.BuildingBlocks.Identity;
 using BemAqui.BuildingBlocks.Terms;
@@ -11,11 +12,12 @@ using Microsoft.AspNetCore.Routing;
 
 namespace BemAqui.Sales.Endpoints;
 
-/// <summary>Filtros da lista de pedidos na URL.</summary>
+/// <summary>Filtros da lista de pedidos na URL. MKT-00i1: <c>source</c> (a fonte do pedido pago fora, o filtro "Canal") e <c>account</c> (a conta de fora).</summary>
 public sealed record SalesOrderListParams(
-    SalesOrderNextStep? Step, SalesOrderOrigin? Origin, Guid? App, Guid? CustomerId, DateOnly? From, DateOnly? To, int? StaleDays, bool? IncludeCancelled, string? Q)
+    SalesOrderNextStep? Step, SalesOrderOrigin? Origin, Guid? App, Guid? CustomerId, DateOnly? From, DateOnly? To, int? StaleDays, bool? IncludeCancelled, string? Q,
+    string? Source = null, Guid? Account = null)
 {
-    public SalesOrderListQuery ToQuery() => new(Step, Origin, App, CustomerId, From, To, StaleDays, IncludeCancelled ?? false, Q);
+    public SalesOrderListQuery ToQuery() => new(Step, Origin, App, CustomerId, From, To, StaleDays, IncludeCancelled ?? false, Q, Source, Account);
 }
 
 /// <summary>
@@ -77,16 +79,53 @@ internal static class SalesOrderEndpoints
         orders.MapPost("/{id:guid}/payments", async (Guid id, SalesOrderPaymentInput input, ICurrentUser user, SalesOrderService service, CancellationToken ct) =>
                 (await service.RegisterPaymentAsync(id, input, SalesOrderActor.Person(user.UserId), ct)).ToHttpResult())
             .RequirePermission("sales.approve").RequireIdempotencyKey().WithName("RegisterSalesOrderPayment").Produces<SalesOrderDetail>();
-        // Antes do pagamento, sales.edit; o pedido pago só com sales.approve (conferido no serviço).
+        // Antes do pagamento, sales.edit; pago ou separado só com sales.approve (conferido no serviço); enviado ou entregue, 409 (devolução).
         orders.MapPost("/{id:guid}/cancel", async (Guid id, SalesOrderCancelInput input, ICurrentUser user, SalesOrderService service, CancellationToken ct) =>
                 (await service.CancelAsync(id, input, SalesOrderActor.Person(user.UserId), ct)).ToHttpResult())
             .RequirePermission("sales.edit").WithName("CancelSalesOrder").Produces<SalesOrderDetail>();
+        // VND-02b-1: separar, informar envio e entregar (sales.edit); a lista de separação (sales.view) sem dado pessoal do cliente.
+        orders.MapPost("/{id:guid}/pick", async (Guid id, SalesOrderPickInput input, ICurrentUser user, SalesOrderService service, CancellationToken ct) =>
+                (await service.PickAsync(id, input, SalesOrderActor.Person(user.UserId), ct)).ToHttpResult())
+            .RequirePermission("sales.edit").WithName("PickSalesOrder").Produces<SalesOrderDetail>();
+        orders.MapPost("/{id:guid}/ship", async (Guid id, SalesOrderShipInput input, ICurrentUser user, SalesOrderService service, CancellationToken ct) =>
+                (await service.ShipAsync(id, input, SalesOrderActor.Person(user.UserId), ct)).ToHttpResult())
+            .RequirePermission("sales.edit").WithName("ShipSalesOrder").Produces<SalesOrderDetail>();
+        orders.MapPost("/{id:guid}/deliver", async (Guid id, SalesOrderDeliverInput input, ICurrentUser user, SalesOrderService service, CancellationToken ct) =>
+                (await service.DeliverAsync(id, input, SalesOrderActor.Person(user.UserId), ct)).ToHttpResult())
+            .RequirePermission("sales.edit").WithName("DeliverSalesOrder").Produces<SalesOrderDetail>();
+        orders.MapGet("/{id:guid}/picking-list.pdf", async (Guid id, HttpContext http, SalesOrderPickingListService service, CancellationToken ct) =>
+            {
+                var file = await service.PdfAsync(id, ct);
+                if (file.IsFailure)
+                {
+                    return file.Error!.ToProblem();
+                }
+
+                AttachmentEndpoints.ApplyDownloadHeaders(http.Response);
+                return Results.File(file.Value.Content, "application/pdf", file.Value.FileName);
+            })
+            .RequirePermission("sales.view").WithName("DownloadSalesOrderPickingList").Produces(StatusCodes.Status200OK, contentType: "application/pdf");
         orders.MapPost("/{id:guid}/reopen", async (Guid id, SalesOrderVersionInput input, ICurrentUser user, SalesOrderService service, CancellationToken ct) =>
                 (await service.ReopenAsync(id, input, SalesOrderActor.Person(user.UserId), ct)).ToHttpResult())
             .RequirePermission("sales.approve").WithName("ReopenSalesOrder").Produces<SalesOrderDetail>();
         orders.MapPost("/{id:guid}/refund", async (Guid id, SalesOrderVersionInput input, ICurrentUser user, SalesOrderService service, CancellationToken ct) =>
                 (await service.RefundAsync(id, input, SalesOrderActor.Person(user.UserId), ct)).ToHttpResult())
             .RequirePermission("sales.approve").WithName("RefundSalesOrder").Produces<SalesOrderDetail>();
+
+        // MKT-00k2: devolução de venda de pedido pago fora (sem caixa e sem dinheiro). Ver com sales.view; registrar, dar entrada e descartar com sales.approve,
+        // só por pessoa (o serviço recusa aplicativo conectado). Pedido ou devolução de outra empresa: 404 igual ao inexistente.
+        orders.MapGet("/{id:guid}/returns", async (Guid id, OrderSaleReturnService service, CancellationToken ct) =>
+                await service.GetAsync(id, ct) is { } view ? Results.Ok(view) : Error.NotFound(Error.Codes.NotFound, "Pedido não encontrado.").ToProblem())
+            .RequirePermission("sales.view").WithName("GetSalesOrderReturns").Produces<OrderReturnsView>();
+        orders.MapPost("/{id:guid}/returns", async (Guid id, OrderReturnRegisterInput input, OrderSaleReturnService service, CancellationToken ct) =>
+                (await service.RegisterAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("sales.approve").WithName("RegisterSalesOrderReturn").Produces<OrderReturnView>();
+        orders.MapPost("/{id:guid}/returns/{returnId:guid}/complete", async (Guid id, Guid returnId, OrderReturnCompleteInput input, OrderSaleReturnService service, CancellationToken ct) =>
+                (await service.CompleteAsync(id, returnId, input, ct)).ToHttpResult())
+            .RequirePermission("sales.approve").WithName("CompleteSalesOrderReturn").Produces<OrderReturnCompleted>();
+        orders.MapPost("/{id:guid}/returns/{returnId:guid}/discard", async (Guid id, Guid returnId, OrderSaleReturnService service, CancellationToken ct) =>
+                (await service.DiscardAsync(id, returnId, ct)).ToHttpResult())
+            .RequirePermission("sales.approve").WithName("DiscardSalesOrderReturn").Produces<OrderReturnView>();
     }
 
     private static Guid? Key(HttpContext http) => Guid.TryParse(http.Request.Headers[IdempotencyFilter.Header].ToString(), out var key) ? key : null;

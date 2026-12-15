@@ -1,0 +1,6 @@
+{
+  "error_description": "the application is blocked",
+  "error": "unauthorized_application",
+  "status": 401,
+  "cause": []
+}

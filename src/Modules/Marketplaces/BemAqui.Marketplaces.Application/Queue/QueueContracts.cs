@@ -39,6 +39,27 @@ public sealed record SyncExecution(ConnectorError? Error)
     public static SyncExecution Ok { get; } = new((ConnectorError?)null);
 
     public static SyncExecution Fail(ConnectorError error) => new(error ?? throw new ArgumentNullException(nameof(error)));
+
+    /// <summary>Falhou sem usar <paramref name="unused"/> das chamadas declaradas: a fila devolve ao orçamento também na falha (MKT-01d, revisão B3).</summary>
+    public static SyncExecution Fail(ConnectorError error, int unused) => Fail(error) with { CallsUnused = Math.Max(0, unused) };
+
+    /// <summary>
+    /// Chamadas do custo declarado (<see cref="ISyncExecutor.CallCost"/>) que a execução <b>não</b> fez: a fila devolve ao orçamento da conta (revisão M3 da MKT-00g2).
+    /// A execução que decide "sem chamada" (em dia, retido, esperando pedidos) não gasta a janela de quem precisa chamar.
+    /// </summary>
+    public int CallsUnused { get; init; }
+
+    /// <summary>
+    /// Chamadas feitas <b>além</b> do custo declarado, que só se conhecem depois de ler (MKT-01e, revisão M4: os membros do carrinho). A fila cobra do orçamento da
+    /// conta depois da execução, sem barrar (elas já aconteceram).
+    /// </summary>
+    public int CallsExtra { get; init; }
+
+    /// <summary>Terminou bem sem usar <paramref name="calls"/> das chamadas declaradas.</summary>
+    public static SyncExecution Unused(int calls) => new((ConnectorError?)null) { CallsUnused = Math.Max(0, calls) };
+
+    /// <summary>Terminou bem sem chamar o canal: o custo inteiro volta ao orçamento.</summary>
+    public static SyncExecution NoCall { get; } = Unused(int.MaxValue);
 }
 
 /// <summary>
@@ -60,7 +81,25 @@ public interface ISyncExecutor
     /// </summary>
     IReadOnlyCollection<string> Subjects => [Kind];
 
+    /// <summary>
+    /// Quantas chamadas ao canal uma execução gasta, no máximo (revisão de segurança M4 da MKT-01c). A fila desconta esse número do orçamento da conta e do
+    /// aplicativo <b>antes</b> de executar; gastar menos é inofensivo, gastar mais não. Padrão: uma.
+    /// </summary>
+    int CallCost(IMarketplaceConnector connector) => 1;
+
     Task<SyncExecution> ExecuteAsync(SyncContext context, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Varredura própria do tipo que substitui o aviso acima do teto de pendentes (MKT-00j1 CA 16, S-2): tipo e chave do pedido que confere tudo de uma vez. Nulo
+    /// (padrão): a varredura genérica do assunto.
+    /// </summary>
+    (string Kind, string Key)? Overflow => null;
+
+    /// <summary>
+    /// Chamado quando um pedido do tipo esgota as tentativas e vai a <c>DeadLettered</c> (MKT-00j1 CA 16): o tipo marca o que for dele e dá o alerta próprio. Padrão:
+    /// nada além do alerta genérico da fila.
+    /// </summary>
+    Task OnDeadLetteredAsync(Guid accountId, string key, CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
 /// <summary>Resultado do pedido de renovação do acesso à porta de tokens.</summary>
@@ -74,6 +113,9 @@ public enum TokenRenewal
 
     /// <summary>Não foi possível renovar agora (falha passageira): conta como tentativa.</summary>
     Failed,
+
+    /// <summary>Outra execução está renovando (MKT-00b2): a fila não espera a trava; o pedido é adiado sem contar tentativa.</summary>
+    Deferred,
 }
 
 /// <summary>
@@ -104,15 +146,22 @@ public interface IChannelHealth
     Task ResolveAsync(Guid accountId, string kind, string reference, CancellationToken cancellationToken = default);
 }
 
-/// <summary>Memória curta de recurso negado (MKT-00c2): recurso que o canal diz não existir numa reconsulta de aviso. Sem a MKT-00c2, não faz nada.</summary>
+/// <summary>
+/// Memória curta de recurso negado (MKT-00c2 CA 16): recurso que o canal diz não existir (ou ser de outro vendedor) numa reconsulta de aviso. Enquanto vale,
+/// aviso do mesmo recurso não pede nova reconsulta. A implementação de verdade é <c>DeniedResourceMemory</c>; esta, sem memória, fica para os testes da fila.
+/// </summary>
 public interface IDeniedResourceMemory
 {
     Task RememberAsync(Guid accountId, string kind, string key, CancellationToken cancellationToken = default);
+
+    Task<bool> IsDeniedAsync(Guid accountId, string kind, string key, CancellationToken cancellationToken = default);
 }
 
 public sealed class NoDeniedResourceMemory : IDeniedResourceMemory
 {
     public Task RememberAsync(Guid accountId, string kind, string key, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    public Task<bool> IsDeniedAsync(Guid accountId, string kind, string key, CancellationToken cancellationToken = default) => Task.FromResult(false);
 }
 
 /// <summary>

@@ -21,4 +21,5 @@ export interface SalesOrderParametersView {
   /** @nullable */
   id: string | null;
   bankSlipMethods: SalesOrderMethodOption[];
+  shipWithoutInvoice?: boolean;
 }

@@ -272,6 +272,8 @@ public static class PartnerAppSetup
         // INT-11: Plataforma → Aplicativos parceiros.
         services.TryAddScoped<PartnerAppSupport>();
         services.TryAddScoped<PartnerAppAdminService>();
+        services.TryAddScoped<IPartnerAppEvidenceCollector, SandboxPartnerEvidenceCollector>(); // INT-17: evidência nas empresas de teste
+        services.TryAddScoped<PartnerAppChecklistService>();
         services.TryAddScoped<PartnerAppCredentialService>();
         services.TryAddScoped<PartnerAppReleaseService>();
         services.TryAddTransient<PartnerAppWithdrawnJob>();

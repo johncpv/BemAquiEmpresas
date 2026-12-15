@@ -19,7 +19,7 @@ public sealed partial class QuoteApprovalService
         var itemIds = items.Select(i => i.Id).ToList();
         var costs = await db.QuoteItemCosts.AsNoTracking().Where(c => itemIds.Contains(c.QuoteItemId)).ToListAsync(ct);
         var milestones = await db.QuoteMilestones.AsNoTracking().Where(m => m.QuoteId == quote.Id).OrderBy(m => m.Sequence).ToListAsync(ct);
-        var party = await parties.FindAsync(quote.PartyId, ct);
+        var party = await parties.FindUnmaskedAsync(quote.PartyId, ct);
         var partyName = party is null ? string.Empty : party.TradeName ?? party.LegalName;
         // EXE-01a CA 2 e 3: o tipo do projeto pela regra única, recalculado na aprovação.
         var kind = ExecutionKindRule.For(ServiceExecutionReleased, items.Select(i => i.Kind).ToList());
@@ -75,7 +75,7 @@ public sealed partial class QuoteApprovalService
         db.ProjectItems.AddRange(projectItems);
         db.ProjectBudgets.AddRange(Budget(quote.TotalCost, items, costs).Select(b => new ProjectBudget { ProjectId = project.Id, CostType = b.Type, BudgetedAmount = b.Amount }));
 
-        events.Publish(new ContractSigned(contract.Id, project.Id, contract.PartyId, contract.SignedAt, contract.TotalValue, contract.RevenueAccountId,
+        events.Publish(new ContractSigned(contract.Id, project.Id, contract.PartyId, contract.SignedAt, contract.TotalValue, input.RevenueAccountId,
             contractMilestones.Select(m => new ContractMilestoneInfo(m.Id, m.Sequence, m.Description, m.Amount, m.Trigger, m.TriggerEvent, m.DueDate, m.DaysAfterEvent, m.Percent, m.ReceivedBeforeOnboarding,
                 m.TriggerStageCode)).ToList(),
             contract.IsOnboarding));

@@ -78,7 +78,8 @@ public sealed record ReceivableDetail(
     Guid? CashSessionId = null,
     decimal? NetAmount = null,
     string? ProjectExecutionKind = null,
-    string? TriggerStageCode = null);
+    string? TriggerStageCode = null,
+    bool AwaitingPartnerApproval = false);
 
 /// <summary>Totais do filtro inteiro (rodapé da lista).</summary>
 public sealed record ReceivableTotals(decimal Open, decimal Overdue);

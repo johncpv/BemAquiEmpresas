@@ -140,7 +140,7 @@ public sealed partial class QuoteDocumentService
             return QuoteService.Invalid("message", "Escreva a mensagem com até 2.000 caracteres.");
         }
 
-        var known = (await parties.ContactsAsync(quote.PartyId, ct)).Where(c => c.Email != null).Select(c => c.Email!.Trim().ToLowerInvariant()).ToHashSet();
+        var known = (await parties.ContactsUnmaskedAsync(quote.PartyId, ct)).Where(c => c.Email != null).Select(c => c.Email!.Trim().ToLowerInvariant()).ToHashSet();
         if (!input.ConfirmRecipient && new[] { input.To.Trim() }.Concat(cc).Any(a => !known.Contains(a.ToLowerInvariant())))
         {
             var party = await parties.FindAsync(quote.PartyId, ct);

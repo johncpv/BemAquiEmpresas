@@ -89,6 +89,7 @@ public partial class SandboxTests
     private WebApplicationFactory<Program> EgressHost => tenancy.Shared("sandbox-egress", b => b
         .UseSetting("Platform:Sandbox:Enabled", "true")
         .UseSetting("Platform:Sandbox:HostSuffix", Suffix)
+        .UseSetting("Platform:Sandbox:MaxTenants", "200") // a classe cria mais de 20 empresas de teste no mesmo catálogo; o teto padrão (P8) segue 20
         .ConfigureTestServices(s =>
         {
             var traps = tenancy.State<SandboxEgressTraps>();
@@ -134,7 +135,7 @@ public partial class SandboxTests
         {
             var sp = scope.ServiceProvider;
             (await sp.GetRequiredService<BankIntegrationService>().EffectsAllowedAsync(Guid.NewGuid())).Error!.Code.Should().Be(SandboxErrors.LiveOnlyCode, "boleto e extrato");
-            (await sp.GetRequiredService<FiscalEmitterAccess>().CurrentAsync()).Error!.Code.Should().Be(SandboxErrors.LiveOnlyCode, "NF-e");
+            (await sp.GetRequiredService<FiscalEmitterAccess>().CurrentAsync()).Value.Should().BeOfType<BemAqui.Fiscal.Application.Emitter.SimulatedFiscalEmitter>("NF-e: emissor simulado (INT-12b CA 6)");
             (await sp.GetRequiredService<OutboundSubscriptionService>().UpdateAsync(Guid.NewGuid(), new OutboundSubscriptionInput("https://x.test", null)))
                 .Error!.Code.Should().Be(SandboxErrors.LiveOnlyCode, "webhook da empresa");
             foreach (var provider in sp.GetServices<IAiProvider>())

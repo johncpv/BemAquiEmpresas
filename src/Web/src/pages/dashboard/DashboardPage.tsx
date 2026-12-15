@@ -1,16 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { AlertTriangle, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { getDownloadOwnerDashboardPdfUrl, refreshDashboard, useGetDashboardOverview } from '@/api/generated/bemaqui'
 import type { AttentionAlert } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
+import { Aura } from '@/components/ui/aura'
 import { DocumentActions } from '@/components/ui/document-actions'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { Dica } from '@/help/Dica'
 import { cn } from '@/lib/utils'
 import { PageHeading } from '@/shell/PageHeading'
-import { BalancesKpi, CashForecastPanel, CommercialPanel, DecisionsPanel, OverdueKpi, RevenueKpi } from './cards'
+import { CashBox, DecisionsBox, KpiStrip } from './c-panel'
+import { CommercialPanel } from './cards'
 import { greetingOf, longDateOf, MOBILE_ORDER } from './dashboard'
 import { ActiveProjectsPanel, BacklogPanel, DeliveriesPanel, MarginKpi, MrrKpi, ProductionPanel } from './owner-cards'
 
@@ -21,13 +23,8 @@ export const SNAPSHOT_DICA = 'O PDF é a fotografia do painel na hora em que voc
 
 /** Cada card na posição do desktop e com a ordem do celular (400 px). */
 const LAYOUT: Record<string, { Card: (p: { className?: string }) => ReactNode; span: string }> = {
-  balances: { Card: BalancesKpi, span: 'lg:col-span-3' },
-  revenue: { Card: RevenueKpi, span: 'lg:col-span-3' },
-  overdue: { Card: OverdueKpi, span: 'lg:col-span-3' },
-  margin: { Card: MarginKpi, span: 'lg:col-span-3' },
-  'cash-forecast': { Card: CashForecastPanel, span: 'lg:col-span-8' },
-  decisions: { Card: DecisionsPanel, span: 'lg:col-span-4' },
-  commercial: { Card: CommercialPanel, span: 'lg:col-span-6' },
+  margin: { Card: MarginKpi, span: 'lg:col-span-4' },
+  commercial: { Card: CommercialPanel, span: 'lg:col-span-8' },
   'active-projects': { Card: ActiveProjectsPanel, span: 'lg:col-span-12' },
   production: { Card: ProductionPanel, span: 'lg:col-span-6' },
   backlog: { Card: BacklogPanel, span: 'lg:col-span-3' },
@@ -35,8 +32,8 @@ const LAYOUT: Record<string, { Card: (p: { className?: string }) => ReactNode; s
   mrr: { Card: MrrKpi, span: 'lg:col-span-6' },
 }
 
-/** Ordem no HTML (= desktop): linha de KPIs (com a margem), caixa e decisões, projetos em andamento, produção, carteira e entregas, comercial. */
-const DESKTOP = ['balances', 'revenue', 'overdue', 'margin', 'cash-forecast', 'decisions', 'active-projects', 'production', 'backlog', 'deliveries', 'commercial', 'mrr']
+/** Abaixo da faixa de indicadores e da linha "caixa + decisões": os demais blocos, na ordem do desktop. */
+const REST = ['margin', 'commercial', 'active-projects', 'production', 'backlog', 'deliveries', 'mrr']
 
 /**
  * Visão geral → Painel do proprietário (DSH-01a): cabeçalho com saudação, data e frase-resumo, "Atualizar", faixa "Atenção"
@@ -62,12 +59,13 @@ export function DashboardPage() {
   }
 
   const data = overview.data
-  const heading = data ? greetingOf(data.greeting, data.firstName) : TITLE
   return (
-    <>
+    <div data-aura="" className="relative isolate space-y-4 overflow-hidden rounded-[20px] border border-border p-3 sm:p-5">
+      <Aura intensity={0.7} className="absolute inset-0 -z-10" />
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <PageHeading title={heading} documentTitle={TITLE}>
-          {data ? <p className="mt-1 text-muted-foreground">{longDateOf(data.today)}.{data.summary ? ' ' + data.summary : ''}</p> : null}
+        <PageHeading title={data ? greetingOf(data.greeting, data.firstName) : TITLE} documentTitle={TITLE}>
+          {data ? <p className="mt-1 text-sm text-muted-foreground">{longDateOf(data.today)}.{data.summary ? ' ' + data.summary : ''}</p> : null}
+          {data ? <Attention alerts={data.attention} /> : null}
         </PageHeading>
         {data && data.cards.length > 0 ? (
           <div className="flex flex-col items-end gap-1">
@@ -97,37 +95,40 @@ export function DashboardPage() {
       ) : data.cards.length === 0 ? (
         <EmptyState title={NO_CARDS_MESSAGE} description="O painel mostra o caixa, o faturamento, a inadimplência, o comercial, os projetos e a fábrica conforme os módulos a que você tem acesso." />
       ) : (
-        <div className="space-y-4">
-          <Attention alerts={data.attention} />
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            {DESKTOP.filter((code) => data.cards.includes(code)).map((code) => {
+        // Abaixo de 1024 px as três faixas se desfazem (contents) e os cards empilham numa coluna só, na ordem do celular (MOBILE_ORDER).
+        <div className="grid grid-cols-1 gap-3">
+          <KpiStrip cards={data.cards} />
+          {data.cards.includes('cash-forecast') || data.cards.includes('decisions') ? (
+            <div className="contents lg:grid lg:grid-cols-[1.7fr_1fr] lg:gap-3">
+              {data.cards.includes('cash-forecast') ? <CashBox className={cn(MOBILE_ORDER['cash-forecast'], 'lg:order-none')} /> : null}
+              {data.cards.includes('decisions') ? <DecisionsBox className={cn(MOBILE_ORDER.decisions, 'lg:order-none')} /> : null}
+            </div>
+          ) : null}
+          <div className="contents lg:grid lg:grid-cols-12 lg:gap-3">
+            {REST.filter((code) => data.cards.includes(code)).map((code) => {
               const { Card, span } = LAYOUT[code]
               return <Card key={code} className={cn(MOBILE_ORDER[code], 'lg:order-none', span)} />
             })}
           </div>
         </div>
       )}
-    </>
+    </div>
   )
 }
 
-/** Faixa "Atenção" (CA 10): até 3 alertas, cada um um link para a ação; sem alerta, não aparece. */
+/** Avisos do dia como etiquetas ao lado do título (até 3): cada uma leva à ação; o detalhe fica na dica da etiqueta. */
 function Attention({ alerts }: { alerts: AttentionAlert[] }) {
   if (alerts.length === 0) return null
   return (
-    <section aria-labelledby="atencao" className="space-y-2">
-      <h2 id="atencao" className="sr-only">Atenção</h2>
-      <ul className="grid gap-2 lg:grid-cols-3">
-        {alerts.slice(0, 3).map((a) => (
-          <li key={a.code}>
-            <Link to={a.url as never} data-tone={a.tone}
-              className={cn('flex h-full min-h-[44px] gap-2 rounded-md border border-l-4 bg-card p-3 text-sm hover:bg-muted', a.tone === 'crit' ? 'border-crit-soft border-l-crit' : 'border-warn-soft border-l-warn')}>
-              <AlertTriangle aria-hidden="true" className={cn('mt-0.5 size-4 flex-none', a.tone === 'crit' ? 'text-crit-ink' : 'text-warn-ink')} />
-              <span><b className="block">{a.title}</b><span className="text-muted-foreground">{a.detail}</span></span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <ul aria-label="Atenção" className="mt-2 flex flex-wrap gap-2">
+      {alerts.slice(0, 3).map((a) => (
+        <li key={a.code}>
+          <Link to={a.url as never} data-tone={a.tone} title={a.detail}
+            className={cn('inline-flex min-h-[28px] items-center rounded-full px-3 text-xs font-semibold', a.tone === 'crit' ? 'bg-crit text-critical-foreground' : 'bg-warn-soft text-warn-ink')}>
+            {a.title}
+          </Link>
+        </li>
+      ))}
+    </ul>
   )
 }

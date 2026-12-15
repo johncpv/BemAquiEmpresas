@@ -22,10 +22,12 @@ public sealed class ContractSubscriptionService(ICommercialDb db, MilestoneStage
             return ContractService.NotFound();
         }
 
-        var rows = await db.ContractSubscriptions.AsNoTracking().Where(s => s.ContractId == contractId).OrderBy(s => s.CreatedAt).ToListAsync(cancellationToken);
+        // REC-01g: a linha antiga da INT-07b juntada na assinatura do mesmo código não aparece (os itens dela estão na assinatura).
+        var rows = await db.ContractSubscriptions.AsNoTracking().Where(s => s.ContractId == contractId && s.MergedIntoId == null).OrderBy(s => s.CreatedAt).ToListAsync(cancellationToken);
         var context = await ContextAsync(contractId, cancellationToken);
         var adjusted = await LatestAdjustmentsAsync(rows.Select(r => r.Id).ToList(), cancellationToken);
-        var views = rows.Select(s => WithAdjustment(View(s, context.Kind, context.Stages), adjusted)).ToList();
+        var items = await ItemsAsync(rows.Select(r => r.Id).ToList(), cancellationToken);
+        var views = rows.Select(s => WithItems(WithAdjustment(View(s, context.Kind, context.Stages), adjusted), s, items)).ToList();
         return (await Lifecycle().LifecycleAsync(views, rows, cancellationToken)).ToList();
     }
 
@@ -38,7 +40,8 @@ public sealed class ContractSubscriptionService(ICommercialDb db, MilestoneStage
         }
 
         var context = await ContextAsync(contractId, cancellationToken);
-        var view = WithAdjustment(View(row, context.Kind, context.Stages), await LatestAdjustmentsAsync([row.Id], cancellationToken));
+        var view = WithItems(WithAdjustment(View(row, context.Kind, context.Stages), await LatestAdjustmentsAsync([row.Id], cancellationToken)), row,
+            await ItemsAsync([row.Id], cancellationToken));
         return (await Lifecycle().LifecycleAsync([view], [row], cancellationToken))[0];
     }
 
@@ -53,6 +56,14 @@ public sealed class ContractSubscriptionService(ICommercialDb db, MilestoneStage
             .Select(a => new { a.SubscriptionId, NewAmount = a.NewAmount!.Value, Effective = a.EffectiveCompetence!.Value }).ToListAsync(ct);
         return rows.GroupBy(r => r.SubscriptionId).ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.Effective).Select(r => (r.NewAmount, r.Effective)).First());
     }
+
+    /// <summary>REC-01g CA 1: os itens de cada assinatura, na ordem.</summary>
+    private async Task<ILookup<Guid, SubscriptionItemView>> ItemsAsync(List<Guid> ids, CancellationToken ct) =>
+        (await db.SubscriptionItems.AsNoTracking().Where(i => ids.Contains(i.SubscriptionId)).OrderBy(i => i.Position).ToListAsync(ct))
+        .ToLookup(i => i.SubscriptionId, i => new SubscriptionItemView(i.Id, i.ItemId, i.Description, i.Quantity, i.UnitPrice, i.Amount));
+
+    private static ContractSubscriptionView WithItems(ContractSubscriptionView view, ContractSubscription row, ILookup<Guid, SubscriptionItemView> items) =>
+        view with { Items = items[row.Id].ToList(), ByUsage = row.ByUsage };
 
     private static ContractSubscriptionView WithAdjustment(ContractSubscriptionView view, Dictionary<Guid, (decimal Amount, DateOnly From)> adjusted) =>
         adjusted.TryGetValue(view.Id, out var a) ? view with { AdjustedAmount = a.Amount, AdjustedFrom = a.From } : view;

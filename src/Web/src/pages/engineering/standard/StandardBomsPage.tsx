@@ -46,15 +46,15 @@ export function StandardBomsPage() {
   return (
     <>
       <PageHeading title="Estruturas padrão"
-        description={<span className="inline-flex items-center">O modelo de cada produto acabado: componentes e quantidades para uma unidade.<Dica nome="Estrutura padrão" texto={BOM_DICAS.estrutura} /></span>}
+        description={<span className="inline-flex items-center">O modelo de cada produto acabado ou item fabricado: componentes e quantidades para uma unidade.<Dica nome="Estrutura padrão" texto={BOM_DICAS.estrutura} /><Dica nome="Item fabricado" texto={BOM_DICAS.fabricado} /></span>}
         actions={canCreate ? <NewStandardBom /> : undefined} />
       <DataTable label="Estruturas padrão" columns={columns} query={query} getRowId={(r) => r.itemId} searchPlaceholder="Buscar pelo código ou nome do produto"
-        empty={{ title: 'Nenhuma estrutura padrão ainda.', description: 'Cadastre a estrutura de um produto acabado. As BOMs das próximas OS do produto partem dela, sem redigitar.' }} />
+        empty={{ title: 'Nenhuma estrutura padrão ainda.', description: 'Cadastre a estrutura de um produto acabado ou de um item fabricado. As BOMs das próximas OS do produto partem dela, sem redigitar.' }} />
     </>
   )
 }
 
-/** "Nova estrutura padrão" (CA 2): escolhe o produto acabado e abre a tela dele; produto que já tem estrutura abre a que existe. */
+/** "Nova estrutura padrão" (CA 2; CFG-05b A-1): escolhe o produto acabado ou o item fabricado e abre a tela dele; produto que já tem estrutura abre a que existe. */
 function NewStandardBom() {
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
@@ -62,13 +62,13 @@ function NewStandardBom() {
   const [found] = useState(() => new Map<string, StandardBomProductOption>())
   return (
     <ConfirmDialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) setPicked(null) }} verb={picked?.hasStandard ? 'Abrir estrutura' : 'Continuar'} done="Abrindo a estrutura"
-      title="Nova estrutura padrão" description="Escolha o produto acabado. Na próxima tela, a estrutura nasce vazia ou a partir da BOM de uma OS do produto."
+      title="Nova estrutura padrão" description="Escolha o produto acabado ou o item fabricado. Na próxima tela, a estrutura nasce vazia ou a partir da BOM de uma OS do produto."
       trigger={<button type="button" className={primary}>Nova estrutura padrão</button>}
       preconditions={[{ ok: !!picked, text: 'Escolha o produto.' }]}
       onConfirm={async () => { if (picked) await navigate({ to: standardPath(picked.id) as never }) }}>
       <label className="block space-y-1 text-sm font-medium">
-        <span>Produto acabado</span>
-        <Combobox aria-label="Produto acabado" queryKey={['standard-bom-products']} placeholder="Buscar pelo código ou nome"
+        <span>Produto acabado ou item fabricado</span>
+        <Combobox aria-label="Produto acabado ou item fabricado" queryKey={['standard-bom-products']} placeholder="Buscar pelo código ou nome"
           search={async (term) => {
             const options = await listStandardBomProductOptions({ q: term || undefined })
             options.forEach((o) => found.set(o.id, o))

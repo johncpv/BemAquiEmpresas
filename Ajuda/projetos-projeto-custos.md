@@ -22,6 +22,7 @@ Comparar o que o orçamento aprovado previu gastar com o que já foi gasto, o qu
 - **Impostos:** até a primeira nota fiscal do projeto, o projetado é o imposto do orçamento (marca **Imposto orçado**). Com nota, é o imposto das notas mais o orçado da parte ainda não faturada (marca **Imposto das notas + orçado no restante**).
 - **Desvio:** projetado menos orçado. Positivo quer dizer que o custo vai passar do orçado.
 - Quando o projeto tem guia de imposto, aparece a nota "Guias de imposto são da empresa: entram no DRE, não no projeto."
+- **Em conjuntos (em produção):** quando o projeto tem OS dos conjuntos (cabine, porta, quadro fabricados para entrar na OS do elevador), o custo delas ainda não baixado na OS de origem aparece nessa linha, só como informação: ele não soma no realizado nem no total. O conjunto entra no projeto uma vez, quando é baixado na OS de origem, pelo custo que levou ao estoque. Se a OS de origem foi cancelada, os conjuntos dela saem dessa linha.
 - Quando o projeto tem não conformidade, aparece a quantidade e o custo estimado só como informação: o retrabalho já está nas horas e no material, e não soma em coluna nenhuma.
 - Vindo do chip **Margem abaixo** do relatório, a natureza que mais desviou fica destacada.
 - A marca **Calculado na implantação** aparece quando parte do realizado foi recomposta na implantação: as horas apontadas antes do cálculo de custo entrar no ar receberam o custo-hora do cargo daquele dia, e as saídas de material com o projeto lançadas antes da requisição de material entraram pelo valor da saída.

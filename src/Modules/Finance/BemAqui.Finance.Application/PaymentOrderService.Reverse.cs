@@ -86,7 +86,7 @@ public sealed partial class PaymentOrderService
         db.Entry(order).Property(o => o.Version).OriginalValue = input.Version;
         var items = await db.PaymentOrderItems.Where(i => i.PaymentOrderId == order.Id).ToListAsync(cancellationToken);
         var payables = await PayablesOfAsync(order, cancellationToken);
-        var partyMap = (await parties.FindManyAsync(payables.Select(p => p.PartyId).OfType<Guid>().Distinct().ToList(), cancellationToken)).ToDictionary(p => p.Id);
+        var partyMap = (await parties.FindManyUnmaskedAsync(payables.Select(p => p.PartyId).OfType<Guid>().Distinct().ToList(), cancellationToken)).ToDictionary(p => p.Id);
         // O reenvio refaz o retrato (RH-02c CA 10): a conta de salário trocada entra com a versão nova, e a em quarentena não entra.
         var accounts = await EmployeeAccountsAsync(payables, cancellationToken);
         for (var i = 0; i < items.Count; i++)

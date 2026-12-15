@@ -125,8 +125,8 @@ public sealed class InstallationDocumentService(
             return (string.Empty, null, null);
         }
 
-        var party = await parties.FindAsync(project.PartyId, ct);
-        var addresses = await parties.AddressesAsync(project.PartyId, ct);
+        var party = await parties.FindUnmaskedAsync(project.PartyId, ct);
+        var addresses = await parties.AddressesUnmaskedAsync(project.PartyId, ct);
         var site = project.SiteAddressId is { } siteId ? addresses.FirstOrDefault(a => a.Id == siteId) : null;
         site ??= addresses.FirstOrDefault(a => a.Kind == AddressKind.Site);
         return (party is null ? string.Empty : party.LegalName, party?.Document is { Length: > 0 } doc ? BrazilianDocuments.Format(doc) : null,

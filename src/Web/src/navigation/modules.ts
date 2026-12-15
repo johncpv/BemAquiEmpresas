@@ -1,9 +1,9 @@
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Award, BadgeCheck, Barcode, BookText, Boxes, Briefcase, Building, Building2, Calculator,
-  CalendarClock, CalendarDays, CalendarX, ChartGantt, ChartLine, ChartPie, CheckCheck, ClipboardCheck, ClipboardList, Clock, Cog, Coins,
-  Contact, CreditCard, DraftingCompass, Eye, EyeOff, Factory, FileChartColumn, FileCog, FileInput, FileOutput, FilePlus, FileSpreadsheet,
-  FileText, Filter, FolderKanban, FolderTree, Gauge, Hammer, HandCoins, HardHat, Hash, Home, Hourglass, Import, Landmark, LayoutDashboard,
-  List, ListTree, Lock, type LucideIcon, MapPin, MessagesSquare, MonitorPlay, MonitorSmartphone, Network, OctagonAlert,
+  CalendarCheck, CalendarClock, CalendarDays, CalendarX, ChartGantt, ChartLine, ChartPie, CheckCheck, ClipboardCheck, ClipboardList, Clock, Cog, Coins,
+  ChartColumn, Contact, CreditCard, DraftingCompass, Eye, EyeOff, Factory, FileChartColumn, FileCog, FileInput, FileOutput, FilePlus, FileSpreadsheet,
+  FileText, Filter, FolderKanban, FolderTree, Gauge, Hammer, HandCoins, HardHat, Hash, HeartPulse, Home, Hourglass, Import, Landmark, LayoutDashboard,
+  List, ListTodo, ListTree, Lock, type LucideIcon, MapPin, MessagesSquare, MonitorPlay, MonitorSmartphone, Network, OctagonAlert,
   PackageCheck, PackageMinus, PackageSearch, PackageX, Percent, Plug, Receipt, Repeat, Rocket, Route, Ruler, Scale, ScanSearch, Settings, Settings2, ShieldCheck,
   ShieldPlus, ShoppingBag, ShoppingCart, SlidersHorizontal, Sparkles, Store, SquareKanban, SquarePen, Table, Tag, Tags, Tally5, Target, Timer, TreePalm, TrendingUp, Truck,
   ScrollText, UserCog, Users, UsersRound, Wallet, Warehouse, Wrench,
@@ -98,18 +98,18 @@ export const MODULE_UI: Readonly<Record<string, ModuleUi>> = {
   pricing: { slug: 'precificacao', icon: Percent, tabs: [{ slug: 'politica', label: 'Política de preço', icon: SlidersHorizontal }, { slug: 'revisar', label: 'Preços a revisar', icon: TrendingUp }] },
   parties: { slug: 'cadastros', icon: Contact, tabs: [{ slug: 'terceiros', label: 'Terceiros', icon: Contact }] },
   // CAT-01: catálogo do PDV, na área Loja (oculto para a fábrica pelo perfil, ADR 0046 e 0047).
-  catalog: { slug: 'catalogo', icon: Barcode, tabs: [{ slug: 'produtos', label: 'Produtos', icon: Barcode }, { slug: 'categorias', label: 'Categorias', icon: FolderTree }, { slug: 'tabelas-de-preco', label: 'Tabelas de preço', icon: Tags }] },
+  catalog: { slug: 'catalogo', icon: Barcode, tabs: [{ slug: 'produtos', label: 'Produtos', icon: Barcode }, { slug: 'categorias', label: 'Categorias', icon: FolderTree }, { slug: 'marcas', label: 'Marcas', icon: BadgeCheck }, { slug: 'tabelas-de-preco', label: 'Tabelas de preço', icon: Tags }] },
   // PDV-01: retaguarda da loja (sales.*): lojas, caixas e o aparelho de cada um. A lista de vendas e os cards chegam na PDV-07.
   // VND-02a: Loja → Pedidos (pedido de venda até o pagamento).
   sales: { slug: 'loja', icon: Store, tabs: [{ slug: 'lojas', label: 'Lojas e caixas', icon: Store }, { slug: 'pedidos', label: 'Pedidos', icon: ShoppingCart }] },
   // PDV-01: o caixa é tela dedicada (/pdv), no aparelho registrado da loja; por enquanto, só o registro do aparelho.
   pos: { slug: 'pdv', icon: Calculator, href: '/pdv' },
   // MKT-00a: Canais de venda (área Loja), fora de todos os perfis: só aparece com a liberação manual do módulo. Visão geral e Contas; as outras abas chegam com as histórias seguintes.
-  marketplaces: { slug: 'canais', icon: ShoppingBag, tabs: [{ slug: 'visao-geral', label: 'Visão geral', icon: LayoutDashboard }, { slug: 'contas', label: 'Contas', icon: Plug }] },
+  marketplaces: { slug: 'canais', icon: ShoppingBag, tabs: [{ slug: 'visao-geral', label: 'Visão geral', icon: LayoutDashboard }, { slug: 'contas', label: 'Contas', icon: Plug }, { slug: 'anuncios', label: 'Anúncios', icon: Tags }, { slug: 'pedidos', label: 'Pedidos', icon: ShoppingCart }, { slug: 'pendencias', label: 'Pendências', icon: ListTodo }, { slug: 'ocorrencias', label: 'Ocorrências', icon: MessagesSquare }, { slug: 'resultado', label: 'Resultado', icon: ChartColumn }, { slug: 'repasses', label: 'Repasses', icon: HandCoins }, { slug: 'saude', label: 'Saúde', icon: HeartPulse }] },
   engineering: { slug: 'engenharia', icon: DraftingCompass, tabs: [{ slug: 'roteiros', label: 'Roteiros', icon: Route }, { slug: 'boms', label: 'BOMs', icon: Network }, { slug: 'estruturas', label: 'Estruturas padrão', icon: ListTree }] },
   // CFG-01b: Configurador de produto (área Fábrica); CFG-03a: aba Memoriais.
   configurator: { slug: 'configurador', icon: Ruler, tabs: [{ slug: 'modelos', label: 'Configuradores', icon: SlidersHorizontal }, { slug: 'memoriais', label: 'Memoriais', icon: ScrollText }] },
-  production: { slug: 'producao', icon: Factory, tabs: [{ slug: 'os', label: 'OS de fabricação', icon: ClipboardList }, { slug: 'kanban', label: 'Kanban', icon: SquareKanban }, { slug: 'planejamento', label: 'Planejamento', icon: ChartGantt }, { slug: 'qualidade', label: 'Qualidade', icon: BadgeCheck }, { slug: 'nao-conformidades', label: 'Não conformidades', icon: OctagonAlert }, { slug: 'apontamentos-abertos', label: 'Apontamentos abertos', icon: Timer }, { slug: 'expedicao', label: 'Expedição', icon: Truck }, { slug: 'instalacoes', label: 'Instalações', icon: Hammer }, { slug: 'centros-de-trabalho', label: 'Centros de trabalho', icon: Cog }, { slug: 'calendario', label: 'Calendário', icon: CalendarDays }, { slug: 'modelo-instalacao', label: 'Modelo da OS de instalação', icon: FileCog }, { slug: 'supervisor', label: 'Painel do supervisor', icon: Eye, firstFor: ['approve', 'approve_quality'] }] },
+  production: { slug: 'producao', icon: Factory, tabs: [{ slug: 'os', label: 'OS de fabricação', icon: ClipboardList }, { slug: 'kanban', label: 'Kanban', icon: SquareKanban }, { slug: 'planejamento', label: 'Planejamento', icon: ChartGantt }, { slug: 'qualidade', label: 'Qualidade', icon: BadgeCheck }, { slug: 'nao-conformidades', label: 'Não conformidades', icon: OctagonAlert }, { slug: 'apontamentos-abertos', label: 'Apontamentos abertos', icon: Timer }, { slug: 'fabricados-em-falta', label: 'Fabricados em falta', icon: PackageSearch }, { slug: 'expedicao', label: 'Expedição', icon: Truck }, { slug: 'instalacoes', label: 'Instalações', icon: Hammer }, { slug: 'centros-de-trabalho', label: 'Centros de trabalho', icon: Cog }, { slug: 'calendario', label: 'Calendário', icon: CalendarDays }, { slug: 'modelo-instalacao', label: 'Modelo da OS de instalação', icon: FileCog }, { slug: 'supervisor', label: 'Painel do supervisor', icon: Eye, firstFor: ['approve', 'approve_quality'] }] },
   inventory: { slug: 'estoque', icon: Boxes, tabs: [
     { slug: 'saldos', label: 'Saldos', icon: Warehouse, group: STOCK_OPERATION },
     { slug: 'movimentos', label: 'Movimentos', icon: ArrowLeftRight, group: STOCK_OPERATION },
@@ -142,6 +142,12 @@ export const MODULE_UI: Readonly<Record<string, ModuleUi>> = {
     { slug: 'ordens-de-pagamento', label: 'Ordens de pagamento', icon: HandCoins, group: CASH },
     { slug: 'contas', label: 'Contas e caixas', icon: Landmark, group: CASH },
     { slug: 'conciliacao', label: 'Conciliação', icon: CheckCheck, group: CASH },
+    // INT-14a: lotes diários dos aplicativos parceiros; só com o módulo de aplicativos parceiros liberado (exceção manual, ADR 0058).
+    { slug: 'liquidacoes', label: 'Liquidações do aplicativo', icon: ArrowLeftRight, group: CASH, requiresConfigured: 'partner_apps' },
+    // INT-09a: só com o módulo de aplicativos parceiros liberado (quem não usa parceiro não vê).
+    { slug: 'fechamentos', label: 'Fechamentos do aplicativo', icon: CalendarCheck, group: CASH, requiresConfigured: 'partner_apps' },
+    // INT-18: operações dos aplicativos que passaram do teto de baixas do dia; só para quem aprova e com o módulo de aplicativos parceiros liberado.
+    { slug: 'baixas-de-aplicativos', label: 'Baixas de aplicativos', icon: ShieldCheck, group: CASH, action: 'approve', requiresConfigured: 'partner_apps' },
     { slug: 'plano-de-contas', label: 'Plano de contas', icon: ListTree, group: SETUP },
     { slug: 'centros-de-custo', label: 'Centros de custo', icon: ChartPie, group: SETUP },
     { slug: 'condicoes-de-pagamento', label: 'Condições de pagamento', icon: CreditCard, group: SETUP },

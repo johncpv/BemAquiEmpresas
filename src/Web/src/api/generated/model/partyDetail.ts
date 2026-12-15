@@ -46,4 +46,7 @@ export interface PartyDetail {
   emailSetByApp?: boolean;
   phoneSetByApp?: boolean;
   logo?: null | PartyLogoDto;
+  /** @nullable */
+  origin?: string | null;
+  buyerDataProtected?: boolean;
 }

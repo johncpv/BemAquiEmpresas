@@ -149,6 +149,26 @@ public sealed class SyncRequest : Entity
         UpdatedAt = now;
     }
 
+    /// <summary>
+    /// Junta a este pendente um pedido igual (mesma conta, tipo e chave) que voltaria à fila enquanto este nasceu (um aviso chegou durante a execução): fica a espera
+    /// mais longa e a maior contagem de tentativas, para a nova tentativa não perder a espera nem fugir do registro morto.
+    /// </summary>
+    public void Absorb(DateTimeOffset notBefore, int attempts, string? error, DateTimeOffset now)
+    {
+        if (notBefore > NotBefore)
+        {
+            NotBefore = notBefore;
+        }
+
+        Attempts = Math.Max(Attempts, attempts);
+        if (error is not null)
+        {
+            LastError = Truncate(error);
+        }
+
+        UpdatedAt = now;
+    }
+
     /// <summary>Volta a pendente (adiado ou nova tentativa). <paramref name="countAttempt"/> falso é o "sem contar tentativa" (conta pausada, acesso vencido, orçamento).</summary>
     public void Defer(DateTimeOffset notBefore, DateTimeOffset now, bool countAttempt, string? error = null)
     {

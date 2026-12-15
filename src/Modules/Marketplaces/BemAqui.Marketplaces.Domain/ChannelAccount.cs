@@ -18,10 +18,11 @@ public enum ChannelAccountStatus
 /// Conta do canal (<c>marketplaces.channel_accounts</c>, modelo §2.1): a conta de vendedor que a empresa já tem num marketplace. Só as transições dos
 /// fluxos §1.1 são possíveis: <c>Connected</c> ↔ <c>Paused</c>, <c>Connected</c> → <c>AccessExpired</c> (a única automática), <c>AccessExpired</c> →
 /// <c>Connected</c> e qualquer uma → <c>Disconnected</c>, que é final. A conta <c>Disconnected</c> nunca é apagada (tem pedido e título).
-/// As três chaves nascem desligadas e nenhuma rota desta história as liga (MKT-00g1 e MKT-00h).
+/// As três chaves nascem desligadas; "Importar pedidos" liga pela MKT-00j1 e "Enviar estoque" pela MKT-00g1 (sempre depois de "Importar pedidos" e com local de
+/// estoque). "Enviar preço" chega com a MKT-00h.
 /// </summary>
 [DocumentName("Conta do canal")]
-public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
+public sealed partial class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
 {
     public const string SellerIndex = "ux_channel_accounts_seller";
 
@@ -69,6 +70,97 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
 
     public Guid? StockLocationId { get; private set; }
 
+    /// <summary>Reserva de segurança da conta (MKT-00g1, U-12): <b>só unidades</b>, inteiro maior ou igual a zero (padrão 0); a exceção por produto vence.</summary>
+    public decimal SafetyStockUnits { get; private set; }
+
+    /// <summary>Resposta a "Outro sistema atualiza o estoque desta conta?" (CA 15): <see cref="OtherSystemAnswers"/>; nula até ligar "Enviar estoque".</summary>
+    public string? OtherSystemUpdatesStock { get; private set; }
+
+    /// <summary>
+    /// "Aguardando aprovação" (CA 16, S-4): a prévia de ligar "Enviar estoque" passou do limite de lote e quem confirmou não tem <c>marketplaces.approve</c>. A chave
+    /// continua desligada (nada é enviado) até alguém com a ação aprovar.
+    /// </summary>
+    public DateTimeOffset? StockApprovalRequestedAt { get; private set; }
+
+    public Guid? StockApprovalRequestedBy { get; private set; }
+
+    public bool IsStockApprovalPending => StockApprovalRequestedAt is not null;
+
+    /// <summary>A escolha de quem pediu a aprovação para os que vão a zero (<c>Zero</c> ou <c>Hold</c>), mostrada ao aprovador; só é aplicada quando a chave liga de fato.</summary>
+    public string? StockApprovalZeroDecision { get; private set; }
+
+    /// <summary>Impressão do grupo "vão a zero" visto por quem pediu: mudou, o aprovador escolhe de novo.</summary>
+    public string? StockApprovalZeroKey { get; private set; }
+
+    public const int ZeroKeyMax = 64;
+
+    /// <summary>Disjuntor (MKT-00g2 CA 15): alta do estoque publicado acima destas unidades fica retida até alguém com <c>marketplaces.approve</c> aprovar.</summary>
+    public int StockRiseLimitUnits { get; private set; } = PublishBreaker.DefaultRiseUnits;
+
+    /// <summary>Disjuntor (CA 15): alta acima desta proporção do publicado (2 = mais que o dobro) fica retida.</summary>
+    public decimal StockRiseLimitFactor { get; private set; } = PublishBreaker.DefaultRiseFactor;
+
+    /// <summary>Disjuntor (CA 16): uma mesma causa que mudaria mais que este número de anúncios retém o lote inteiro. Também conta a janela de 24 h da MKT-00g1.</summary>
+    public int PublishBatchLimit { get; private set; } = PublishBreaker.DefaultBatchLimit;
+
+    /// <summary>
+    /// Ajusta os limites do disjuntor (CA 19): nunca desligam. Unidades e lote de 1 até o teto; proporção de 1,1 até o teto. Fora disso, 422 com o campo.
+    /// </summary>
+    public Result SetBreakerLimits(int riseUnits, decimal riseFactor, int batchLimit, int riseUnitsCeiling, decimal riseFactorCeiling, int batchCeiling)
+    {
+        if (Status == ChannelAccountStatus.Disconnected)
+        {
+            return Refuse("Conta desconectada não tem limites para editar.");
+        }
+
+        var fields = new Dictionary<string, string[]>();
+        if (riseUnits < 1 || riseUnits > riseUnitsCeiling)
+        {
+            fields["stockRiseLimitUnits"] = [$"Use de 1 a {riseUnitsCeiling} unidades. O limite não pode ser desligado."];
+        }
+
+        if (riseFactor < 1.1m || riseFactor > riseFactorCeiling || decimal.Round(riseFactor, 2) != riseFactor)
+        {
+            fields["stockRiseLimitFactor"] = [$"Use de 1,1 a {riseFactorCeiling.ToString(System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))} vezes, com até duas casas. O limite não pode ser desligado."];
+        }
+
+        if (batchLimit < 1 || batchLimit > batchCeiling)
+        {
+            fields["publishBatchLimit"] = [$"Use de 1 a {batchCeiling} anúncios. O limite não pode ser desligado."];
+        }
+
+        if (fields.Count > 0)
+        {
+            return Error.Validation(Error.Codes.Validation, "Confira os limites do envio de estoque.", fields);
+        }
+
+        StockRiseLimitUnits = riseUnits;
+        StockRiseLimitFactor = riseFactor;
+        PublishBatchLimit = batchLimit;
+        return Result.Success();
+    }
+
+    /// <summary>MKT-00l CA 9: "Dias para o repasse depois da entrega" (sem ele e sem a data do canal, vale a data do pagamento com o selo). Nunca constante do código.</summary>
+    public int? PayoutDaysAfterDelivery { get; private set; }
+
+    /// <summary>MKT-00l CA 8: centro de custo do título contra o canal (só o id; o Financeiro confere).</summary>
+    public Guid? CostCenterId { get; private set; }
+
+    /// <summary>
+    /// MKT-00n CA 11 (U-5): "Imposto estimado sobre a venda (%)", informado pelo dono, aplicado à receita do pedido enquanto não há nota do sistema. Vazio = "Sem imposto:
+    /// falta a nota". Auditado com antes e depois (a conta é <c>IAuditable</c>); quem e quando ficam ao lado, para a dica "Percentual informado em {data} por {pessoa}".
+    /// </summary>
+    public decimal? EstimatedTaxPercent { get; private set; }
+
+    public DateTimeOffset? EstimatedTaxPercentAt { get; private set; }
+
+    public Guid? EstimatedTaxPercentBy { get; private set; }
+
+    /// <summary>Avisos por e-mail dos eventos urgentes (MKT-00d2, U-13): ligados por padrão; a pessoa desliga cada tipo nos parâmetros.</summary>
+    public bool EmailSoldWithoutStock { get; private set; } = true;
+
+    public bool EmailShippingDeadline { get; private set; } = true;
+
     public DateTimeOffset ConnectedAt { get; private set; }
 
     public Guid? ConnectedBy { get; private set; }
@@ -87,9 +179,80 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
     /// <summary>Ambiente em que a conta nasceu (S-6): cópia do banco em outro ambiente não usa o token (MKT-00b2 pausa). Nulo nas contas anteriores à MKT-00b1.</summary>
     public string? OriginEnvironment { get; private set; }
 
+    /// <summary>
+    /// MKT-01d: parâmetros próprios do conector nesta conta (<c>connector_settings</c>, objeto JSON de texto curto por chave, como a origem do estoque no canal).
+    /// A forma de cada valor é conferida pelo conector antes de chegar aqui; a conta é <c>IAuditable</c>, então a troca tem antes e depois.
+    /// </summary>
+    public string? ConnectorSettings { get; private set; }
+
+    public const int ConnectorSettingsMax = 1000;
+
     public uint Version { get; set; }
 
-    /// <summary>Nome na lista: "{Canal} — {apelido}" é montado pela tela; aqui o apelido que vale (o do ERP, senão o do canal).</summary>
+    /// <summary>Perfil de publicação lido do canal (MKT-06a CA 10), coluna <c>publish_profile</c>: jsonb pequeno e conferido; nulo = ainda não lido.</summary>
+    public string? PublishProfileJson { get; private set; }
+
+    [NotAudited]
+    public DateTimeOffset? PublishProfileReadAt { get; private set; }
+
+    /// <summary>O perfil guardado, lido de novo e conferido; nulo = não lido ou fora da forma.</summary>
+    public PublishProfile? ReadPublishProfile() => PublishProfile.Parse(PublishProfileJson);
+
+    /// <summary>Guarda o perfil lido agora. Perfil fora da forma não é gravado.</summary>
+    public bool SetPublishProfile(PublishProfile profile, DateTimeOffset at)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        if (!profile.IsValid)
+        {
+            return false;
+        }
+
+        // O jsonb volta reformatado do banco: compara o perfil, não o texto, para não regravar (nem auditar) o mesmo perfil a cada leitura.
+        if (ReadPublishProfile() != profile)
+        {
+            PublishProfileJson = profile.ToJson();
+        }
+
+        PublishProfileReadAt = at;
+        return true;
+    }
+
+    /// <summary>
+    /// Grava (ou, com valor vazio, tira) um parâmetro do conector (MKT-01d). Chave no formato de id; valor já conferido pelo conector. O resto do objeto fica como está.
+    /// </summary>
+    public Result SetConnectorSetting(string key, string? value)
+    {
+        if (string.IsNullOrEmpty(key) || key.Length > 40 || !key.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '_'))
+        {
+            return Error.Validation(Error.Codes.Validation, "Parâmetro do canal inválido.");
+        }
+
+        var data = new System.Text.Json.Nodes.JsonObject();
+        if (!string.IsNullOrEmpty(ConnectorSettings) && System.Text.Json.Nodes.JsonNode.Parse(ConnectorSettings) is System.Text.Json.Nodes.JsonObject current)
+        {
+            data = current;
+        }
+
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            data.Remove(key);
+        }
+        else
+        {
+            data[key] = value.Trim();
+        }
+
+        var json = data.Count == 0 ? null : data.ToJsonString();
+        if (json is { Length: > ConnectorSettingsMax })
+        {
+            return Error.Validation(Error.Codes.Validation, "Parâmetro do canal inválido.");
+        }
+
+        ConnectorSettings = json;
+        return Result.Success();
+    }
+
+    /// <summary>Nome na lista:"{Canal} — {apelido}" é montado pela tela; aqui o apelido que vale (o do ERP, senão o do canal).</summary>
     public string DisplayName => string.IsNullOrWhiteSpace(Label) ? Nickname : Label;
 
     /// <summary>Conta nova, já conectada (a autorização da MKT-00b1 chama; aqui os valores do canal são conferidos como entrada não confiável).</summary>
@@ -136,6 +299,7 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
         StatusReason = "Liberada pela plataforma do BemAqui.";
         DisconnectedAt = at;
         DisconnectedBy = null;
+        EndAutoInvoice(null, at, ChannelAutoInvoiceRules.FellDisconnected);
         return true;
     }
 
@@ -162,6 +326,11 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
             return Refuse("Só uma conta pausada pode ser retomada.");
         }
 
+        if (IsPausedByEnvironment)
+        {
+            return Error.Conflict("reauthorize_required", "Esta conta foi copiada de outro ambiente. Use \"Reautorizar\" para usá-la aqui.");
+        }
+
         Status = ChannelAccountStatus.Connected;
         StatusReason = null;
         PausedAt = null;
@@ -170,7 +339,7 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
     }
 
     /// <summary>A única transição automática: o acesso não renova mais. Nunca por erro do aplicativo, nunca por módulo desligado.</summary>
-    public Result MarkAccessExpired(string? reason)
+    public Result MarkAccessExpired(string? reason, DateTimeOffset? at = null)
     {
         if (Status != ChannelAccountStatus.Connected)
         {
@@ -185,20 +354,86 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
 
         Status = ChannelAccountStatus.AccessExpired;
         StatusReason = clean;
+        EndAutoInvoice(null, at, ChannelAutoInvoiceRules.FellAccessExpired); // MKT-00p2 CA 11: o consentimento cai sozinho.
         return Result.Success();
     }
 
-    /// <summary>"Reautorizar" com o mesmo vendedor: de <c>AccessExpired</c> a <c>Connected</c>.</summary>
-    public Result Reauthorize()
+    /// <summary>Motivo da pausa automática de conta copiada de outro ambiente (MKT-00b2 CA 14, S-6): só "Reautorizar" a traz de volta.</summary>
+    public const string EnvironmentPauseReason = "Conta copiada de outro ambiente. Reautorize para usar aqui.";
+
+    /// <summary>Motivo do acesso encerrado pela rotina de saída da empresa (MKT-00b2 CA 19, S-12).</summary>
+    public const string ExitReason = "O acesso foi encerrado porque a empresa ficou suspensa ou o módulo desligado. Reautorize para voltar a usar.";
+
+    /// <summary>Pausada pela proteção de cópia de ambiente (sistema, sem pessoa), e não por pessoa.</summary>
+    public bool IsPausedByEnvironment => Status == ChannelAccountStatus.Paused && PausedBy is null && StatusReason == EnvironmentPauseReason;
+
+    /// <summary>Pode ser reautorizada (CA 16): acesso vencido, conectada ou pausada pela cópia de ambiente.</summary>
+    public bool CanReauthorize => Status is ChannelAccountStatus.AccessExpired or ChannelAccountStatus.Connected || IsPausedByEnvironment;
+
+    /// <summary>
+    /// Conta nascida em outro ambiente (cópia do banco, S-6): pausa automática, registrada como do sistema, antes de qualquer chamada ao canal. Conta desconectada
+    /// ou já pausada por este motivo não muda. Conta sem ambiente de origem (anterior à MKT-00b1) não tem token e não é pausada.
+    /// </summary>
+    public bool PauseIfFromOtherEnvironment(string currentEnvironment, DateTimeOffset at)
     {
-        if (Status != ChannelAccountStatus.AccessExpired)
+        if (OriginEnvironment is null || string.Equals(OriginEnvironment, currentEnvironment, StringComparison.Ordinal) || Status == ChannelAccountStatus.Disconnected
+            || IsPausedByEnvironment)
         {
-            return Refuse("Só uma conta com o acesso vencido pode ser reautorizada.");
+            return false;
         }
+
+        Status = ChannelAccountStatus.Paused;
+        StatusReason = EnvironmentPauseReason;
+        PausedAt = at;
+        PausedBy = null;
+        EndAutoInvoice(null, at, ChannelAutoInvoiceRules.FellOtherEnvironment); // MKT-00p2 (revisão M1): a cópia nunca emite sem clique.
+        return true;
+    }
+
+    /// <summary>
+    /// "Reautorizar" com o mesmo vendedor (CA 16): de <c>AccessExpired</c>, <c>Connected</c> ou pausada pela cópia de ambiente a <c>Connected</c>; o ambiente de
+    /// origem passa a ser o atual. Conta pausada por pessoa é retomada por "Retomar", não por aqui.
+    /// </summary>
+    public Result Reauthorize(string? originEnvironment = null)
+    {
+        if (!CanReauthorize)
+        {
+            return Refuse("Só uma conta conectada, com o acesso vencido ou copiada de outro ambiente pode ser reautorizada.");
+        }
+
+        // MKT-00p2 (revisão M1): reautorizar sempre encerra a emissão sem clique (a cópia de outro ambiente, principalmente); religar é autorizar de novo, com 2FA.
+        EndAutoInvoice(null, null, IsPausedByEnvironment || (originEnvironment is { Length: > 0 } current && OriginEnvironment is not null
+            && !string.Equals(OriginEnvironment, current, StringComparison.Ordinal)) ? ChannelAutoInvoiceRules.FellOtherEnvironment : ChannelAutoInvoiceRules.FellReauthorized);
 
         Status = ChannelAccountStatus.Connected;
         StatusReason = null;
+        PausedAt = null;
+        PausedBy = null;
+        if (originEnvironment is { Length: > 0 and <= OriginEnvironmentMax })
+        {
+            OriginEnvironment = originEnvironment;
+        }
+
         return Result.Success();
+    }
+
+    /// <summary>
+    /// Saída da empresa (CA 19): o token foi apagado e o vendedor liberado; a conta, conectada ou pausada, passa a "Acesso vencido" (religado o módulo, aparece
+    /// assim). Conta desconectada ou já vencida não muda.
+    /// </summary>
+    public bool EndAccessOnExit(DateTimeOffset? at = null)
+    {
+        if (Status is not (ChannelAccountStatus.Connected or ChannelAccountStatus.Paused))
+        {
+            return false;
+        }
+
+        Status = ChannelAccountStatus.AccessExpired;
+        StatusReason = ExitReason;
+        PausedAt = null;
+        PausedBy = null;
+        EndAutoInvoice(null, at, ChannelAutoInvoiceRules.FellAccessExpired);
+        return true;
     }
 
     /// <summary>"Desconectar": de qualquer situação; final. Conectar de novo cria conta nova.</summary>
@@ -213,6 +448,10 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
         StatusReason = null;
         DisconnectedAt = at;
         DisconnectedBy = by;
+        // MKT-00g1 (revisão): conta desconectada não fica com "Enviar estoque" nem com o pedido de aprovação; MKT-00h: nem com "Enviar preço".
+        TurnOffPublishStock();
+        TurnOffPublishPrice();
+        EndAutoInvoice(by, at, ChannelAutoInvoiceRules.FellDisconnected); // MKT-00p2 CA 11: o consentimento cai sozinho.
         return Result.Success();
     }
 
@@ -237,6 +476,344 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
         return Result.Success();
     }
 
+    public const int MaxPayoutDays = 120;
+
+    /// <summary>Parâmetros do título contra o canal (MKT-00l): prazo do repasse depois da entrega (0 a 120 dias; vazio = sem prazo) e centro de custo.</summary>
+    public Result SetPayoutParameters(int? payoutDaysAfterDelivery, Guid? costCenterId)
+    {
+        if (Status == ChannelAccountStatus.Disconnected)
+        {
+            return Refuse("Conta desconectada não tem parâmetros para editar.");
+        }
+
+        if (payoutDaysAfterDelivery is < 0 or > MaxPayoutDays)
+        {
+            const string Message = "Informe de 0 a 120 dias para o repasse depois da entrega, ou deixe vazio.";
+            return Error.Validation(Error.Codes.Validation, Message, new Dictionary<string, string[]> { ["payoutDaysAfterDelivery"] = [Message] });
+        }
+
+        PayoutDaysAfterDelivery = payoutDaysAfterDelivery;
+        CostCenterId = costCenterId;
+        return Result.Success();
+    }
+
+    /// <summary>MKT-00m1: "Onde o dinheiro cai", a conta financeira em que o canal libera o dinheiro (só o id; o Financeiro confere). Sem ela, não há conferência de repasse.</summary>
+    public Guid? ReceivingAccountId { get; private set; }
+
+    /// <summary>MKT-00m1 CA 10 (U-6): "Tolerância por pedido", em R$ (padrão zero). Só decide o grupo do repasse; a diferença continua visível.</summary>
+    public decimal PayoutTolerancePerOrder { get; private set; }
+
+    /// <summary>
+    /// "Onde o dinheiro cai" e "Tolerância por pedido" (MKT-00m1 CA 3 e 10): a tolerância vai de zero ao teto da plataforma, em centavos. Conta desconectada não muda.
+    /// A tolerância nova só vale para os repasses importados depois (a importação guarda a da hora).
+    /// </summary>
+    public Result SetPayoutSettings(Guid? receivingAccountId, decimal tolerance, decimal ceiling)
+    {
+        if (Status == ChannelAccountStatus.Disconnected)
+        {
+            return Refuse("Conta desconectada não tem parâmetros para editar.");
+        }
+
+        if (tolerance < 0 || tolerance > ceiling || decimal.Round(tolerance, 2) != tolerance)
+        {
+            var message = string.Create(System.Globalization.CultureInfo.GetCultureInfo("pt-BR"), $"Informe uma tolerância de R$ 0,00 a {ceiling:C}, em centavos.");
+            return Error.Validation(Error.Codes.Validation, message, new Dictionary<string, string[]> { ["tolerancePerOrder"] = [message] });
+        }
+
+        ReceivingAccountId = receivingAccountId;
+        PayoutTolerancePerOrder = tolerance;
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// "Imposto estimado sobre a venda (%)" (MKT-00n CA 11): de 0 ao teto da plataforma (<paramref name="max"/>), com até 2 casas; vazio apaga (volta a "Sem imposto:
+    /// falta a nota"). Conta desconectada não muda. Devolve <c>true</c> quando o valor mudou.
+    /// </summary>
+    public Result<bool> SetEstimatedTaxPercent(decimal? percent, decimal max, Guid? by, DateTimeOffset at)
+    {
+        if (Status == ChannelAccountStatus.Disconnected)
+        {
+            return Error.Conflict("invalid_status_transition", "Conta desconectada não tem parâmetros para editar. Situação atual: " + Status + ".");
+        }
+
+        if (percent is { } value && (value < 0m || value > max || decimal.Round(value, 2) != value))
+        {
+            var message = string.Create(System.Globalization.CultureInfo.GetCultureInfo("pt-BR"), $"Informe um percentual de 0 a {max:0.##}%, com até duas casas, ou deixe vazio.");
+            return Error.Validation(Error.Codes.Validation, message, new Dictionary<string, string[]> { ["percent"] = [message] });
+        }
+
+        if (EstimatedTaxPercent == percent)
+        {
+            return false;
+        }
+
+        EstimatedTaxPercent = percent;
+        EstimatedTaxPercentAt = at;
+        EstimatedTaxPercentBy = by;
+        return true;
+    }
+
+    /// <summary>
+    /// "Importar pedidos" (MKT-00j1 CA 2 e 3, U-1): nasce desligada. Ao ligar, guarda o momento: só os pedidos criados no canal a partir dele viram pedido de venda.
+    /// Desligar com "Enviar estoque" ligada desliga as duas na mesma gravação (MKT-00g1 CA 10): nunca fica "Enviar estoque" ligada sem "Importar pedidos".
+    /// Devolve <c>true</c> quando a chave mudou.
+    /// </summary>
+    public Result<bool> SetImportOrders(bool enabled, Guid by, DateTimeOffset at)
+    {
+        if (Status == ChannelAccountStatus.Disconnected)
+        {
+            return Error.Conflict("invalid_status_transition", "Conta desconectada não importa pedidos. Situação atual: " + Status + ".");
+        }
+
+        if (enabled == ImportOrdersEnabled)
+        {
+            return false;
+        }
+
+        if (!enabled)
+        {
+            TurnOffPublishStock();
+        }
+
+        ImportOrdersEnabled = enabled;
+        ImportOrdersEnabledAt = enabled ? at : null;
+        ImportOrdersEnabledBy = enabled ? by : null;
+        return true;
+    }
+
+    public const string OrdersImportRequiredCode = "orders_import_required";
+
+    public const string OrdersImportRequiredMessage =
+        "Ligue 'Importar pedidos' antes: sem os pedidos, o sistema devolveria ao canal a unidade que já foi vendida lá.";
+
+    /// <summary>
+    /// Pode ligar "Enviar estoque"? (MKT-00g1 CA 9): conta não desconectada, "Importar pedidos" ligada e local de estoque escolhido. Nulo = pode. A conta pausada,
+    /// com acesso vencido ou com o canal não liberado guarda a decisão, mas não a exerce (CA 11).
+    /// </summary>
+    public Error? CanTurnOnPublishStock()
+    {
+        if (Status == ChannelAccountStatus.Disconnected)
+        {
+            return Error.Conflict("invalid_status_transition", "Conta desconectada não envia estoque. Situação atual: " + Status + ".");
+        }
+
+        if (!ImportOrdersEnabled)
+        {
+            return Error.Conflict(OrdersImportRequiredCode, OrdersImportRequiredMessage);
+        }
+
+        return StockLocationId is null
+            ? Error.Validation(Error.Codes.Validation, "Escolha o local de estoque da conta antes de ligar \"Enviar estoque\".",
+                new Dictionary<string, string[]> { ["stockLocationId"] = ["Escolha um local de estoque ativo."] })
+            : null;
+    }
+
+    /// <summary>Liga "Enviar estoque" (depois da prévia, CA 12 a 15): guarda quem, quando e a resposta sobre o outro sistema. Sai de "Aguardando aprovação".</summary>
+    public Result TurnOnPublishStock(Guid by, DateTimeOffset at, string? otherSystemAnswer)
+    {
+        if (CanTurnOnPublishStock() is { } refused)
+        {
+            return refused;
+        }
+
+        if (!OtherSystemAnswers.IsKnown(otherSystemAnswer))
+        {
+            return OtherSystemRequired();
+        }
+
+        PublishStockEnabled = true;
+        PublishStockEnabledAt = at;
+        PublishStockEnabledBy = by;
+        OtherSystemUpdatesStock = otherSystemAnswer;
+        ClearApproval();
+        return Result.Success();
+    }
+
+    /// <summary>"Aguardando aprovação" (CA 16): a decisão fica guardada, a chave continua desligada e nada é enviado até alguém com <c>marketplaces.approve</c> aprovar.</summary>
+    public Result RequestPublishStockApproval(Guid by, DateTimeOffset at, string? otherSystemAnswer, string? zeroDecision = null, string? zeroKey = null)
+    {
+        if (CanTurnOnPublishStock() is { } refused)
+        {
+            return refused;
+        }
+
+        if (!OtherSystemAnswers.IsKnown(otherSystemAnswer))
+        {
+            return OtherSystemRequired();
+        }
+
+        // Com a chave já ligada (mudança acima do lote, revisão de segurança), a conta cai em aprovação: nada mais é enviado até alguém aprovar.
+        PublishStockEnabled = false;
+        PublishStockEnabledAt = null;
+        PublishStockEnabledBy = null;
+        OtherSystemUpdatesStock = otherSystemAnswer;
+        StockApprovalRequestedAt = at;
+        StockApprovalRequestedBy = by;
+        StockApprovalZeroDecision = zeroDecision;
+        StockApprovalZeroKey = zeroKey;
+        return Result.Success();
+    }
+
+    /// <summary>Desliga "Enviar estoque" e desfaz o "Aguardando aprovação". Devolve <c>true</c> quando algo mudou.</summary>
+    public bool TurnOffPublishStock()
+    {
+        var changed = PublishStockEnabled || IsStockApprovalPending;
+        PublishStockEnabled = false;
+        PublishStockEnabledAt = null;
+        PublishStockEnabledBy = null;
+        ClearApproval();
+        return changed;
+    }
+
+    private void ClearApproval()
+    {
+        StockApprovalRequestedAt = null;
+        StockApprovalRequestedBy = null;
+        StockApprovalZeroDecision = null;
+        StockApprovalZeroKey = null;
+    }
+
+    /// <summary>
+    /// Parâmetros do estoque publicado (MKT-00g1 CA 3 e 17): local de estoque e reserva de segurança <b>em unidades</b> (inteiro, 0 ou mais). Com "Enviar estoque"
+    /// ligada (ou aguardando aprovação), o local não pode ficar vazio. Conta desconectada não muda.
+    /// </summary>
+    public Result SetStockParameters(Guid? stockLocationId, decimal safetyStockUnits)
+    {
+        if (Status == ChannelAccountStatus.Disconnected)
+        {
+            return Refuse("Conta desconectada não tem parâmetros para editar.");
+        }
+
+        if (!PublishedStockMath.IsValidSafety(safetyStockUnits))
+        {
+            return Error.Validation(Error.Codes.Validation, PublishedStockMath.SafetyMessage,
+                new Dictionary<string, string[]> { ["safetyStockUnits"] = [PublishedStockMath.SafetyMessage] });
+        }
+
+        if (stockLocationId is null && (PublishStockEnabled || IsStockApprovalPending))
+        {
+            return Error.Validation(Error.Codes.Validation, "Com \"Enviar estoque\" ligada, a conta precisa de um local de estoque.",
+                new Dictionary<string, string[]> { ["stockLocationId"] = ["Escolha um local de estoque ativo."] });
+        }
+
+        StockLocationId = stockLocationId;
+        SafetyStockUnits = safetyStockUnits;
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// A tabela de preço da conta (MKT-00h CA 4, revisão §7): a <b>única</b> fonte de "a tabela da conta". A tabela não sabe quem a usa; o módulo confere pelo
+    /// contrato do Catálogo que ela existe, está ativa e é do canal Marketplace ou a padrão. Só o id (ADR 0006).
+    /// </summary>
+    public Guid? PriceListId { get; private set; }
+
+    /// <summary>Disjuntor de preço (MKT-00h CA 16): queda acima deste percentual do publicado fica retida. Nunca desliga.</summary>
+    public int PriceDropLimitPercent { get; private set; } = PriceBreaker.DefaultDropPercent;
+
+    public const string PriceListRequiredMessage = "Escolha a tabela de preço desta conta.";
+
+    /// <summary>Escolhe a tabela de preço da conta (CA 4). Com "Enviar preço" ligada, a tabela não pode ficar vazia. Devolve <c>true</c> quando mudou.</summary>
+    public Result<bool> SetPriceList(Guid? priceListId)
+    {
+        if (Status == ChannelAccountStatus.Disconnected)
+        {
+            return Error.Conflict("invalid_status_transition", "Conta desconectada não tem parâmetros para editar. Situação atual: " + Status + ".");
+        }
+
+        if (priceListId is null && PublishPriceEnabled)
+        {
+            return Error.Validation(Error.Codes.Validation, "Com \"Enviar preço\" ligada, a conta precisa de uma tabela de preço.",
+                new Dictionary<string, string[]> { ["priceListId"] = [PriceListRequiredMessage] });
+        }
+
+        if (PriceListId == priceListId)
+        {
+            return false;
+        }
+
+        PriceListId = priceListId;
+        return true;
+    }
+
+    /// <summary>Pode ligar "Enviar preço"? (CA 7): conta não desconectada e com tabela escolhida. Não depende de "Enviar estoque". Nulo = pode.</summary>
+    public Error? CanTurnOnPublishPrice()
+    {
+        if (Status == ChannelAccountStatus.Disconnected)
+        {
+            return Error.Conflict("invalid_status_transition", "Conta desconectada não envia preço. Situação atual: " + Status + ".");
+        }
+
+        return PriceListId is null
+            ? Error.Validation(Error.Codes.Validation, PriceListRequiredMessage, new Dictionary<string, string[]> { ["priceListId"] = [PriceListRequiredMessage] })
+            : null;
+    }
+
+    /// <summary>Liga "Enviar preço" (depois da prévia confirmada, CA 7): guarda quem e quando.</summary>
+    public Result TurnOnPublishPrice(Guid by, DateTimeOffset at)
+    {
+        if (CanTurnOnPublishPrice() is { } refused)
+        {
+            return refused;
+        }
+
+        PublishPriceEnabled = true;
+        PublishPriceEnabledAt = at;
+        PublishPriceEnabledBy = by;
+        return Result.Success();
+    }
+
+    /// <summary>Desliga "Enviar preço" (pela pessoa, ou sozinha quando a tabela da conta é desativada, CA 5). Devolve <c>true</c> quando mudou.</summary>
+    public bool TurnOffPublishPrice()
+    {
+        var changed = PublishPriceEnabled;
+        PublishPriceEnabled = false;
+        PublishPriceEnabledAt = null;
+        PublishPriceEnabledBy = null;
+        return changed;
+    }
+
+    /// <summary>Ajusta o limite de queda do disjuntor de preço (CA 19, <c>marketplaces.approve</c>): de 1% ao teto; nunca desliga.</summary>
+    public Result SetPriceDropLimit(int percent, int ceiling)
+    {
+        ceiling = Math.Min(ceiling, PriceBreaker.MaxDropPercent);
+        if (Status == ChannelAccountStatus.Disconnected)
+        {
+            return Refuse("Conta desconectada não tem limites para editar.");
+        }
+
+        if (percent < 1 || percent > ceiling)
+        {
+            var message = $"Use de 1% a {ceiling}%. O limite não pode ser desligado.";
+            return Error.Validation(Error.Codes.Validation, "Confira o limite de queda do preço.", new Dictionary<string, string[]> { ["priceDropLimitPercent"] = [message] });
+        }
+
+        PriceDropLimitPercent = percent;
+        return Result.Success();
+    }
+
+    private static Error OtherSystemRequired() => Error.Validation(Error.Codes.Validation, "Responda se outro sistema atualiza o estoque desta conta.",
+        new Dictionary<string, string[]> { ["otherSystem"] = ["Responda se outro sistema atualiza o estoque desta conta."] });
+
+    /// <summary>"Avisos por e-mail" (MKT-00d2): liga ou desliga cada tipo de evento urgente. Conta desconectada não muda.</summary>
+    public Result SetEmailNotices(bool soldWithoutStock, bool shippingDeadline)
+    {
+        if (Status == ChannelAccountStatus.Disconnected)
+        {
+            return Refuse("Conta desconectada não tem avisos para editar.");
+        }
+
+        EmailSoldWithoutStock = soldWithoutStock;
+        EmailShippingDeadline = shippingDeadline;
+        return Result.Success();
+    }
+
+    /// <summary>A conta quer o e-mail deste tipo de evento urgente? Tipo fora da lista urgente: não.</summary>
+    public bool WantsEmailFor(string kind) => kind switch
+    {
+        HealthKinds.SoldWithoutStock => EmailSoldWithoutStock,
+        HealthKinds.ShippingDeadline => EmailShippingDeadline,
+        _ => false,
+    };
 
     private Result Refuse(string message) => Error.Conflict("invalid_status_transition", message + " Situação atual: " + Status + ".");
 }

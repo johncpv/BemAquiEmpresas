@@ -18,8 +18,11 @@ public static class PartiesInfrastructure
         services.TryAddScoped<PartyAddressIbge>();
         services.TryAddScoped<PartyService>();
         services.TryAddScoped<IdentityChallengeService>();
+        services.TryAddScoped<PartnerPartyService>(); // INT-07a
+        services.TryAddScoped<IPartnerPartyLinks>(sp => sp.GetRequiredService<PartnerPartyService>()); // INT-07b
         services.TryAddSingleton<IdentityCodePepper>();
-        services.TryAddScoped<IParties, PartiesContract>();
+        services.TryAddScoped<PartiesContract>();
+        services.TryAddScoped<IParties>(sp => sp.GetRequiredService<PartiesContract>());
         // CAD-07: logo do terceiro (dono PartyLogo, regras da UX-01) e o contrato para os PDFs de outros módulos.
         services.TryAddScoped<PartyLogoService>();
         services.TryAddScoped<IPartyLogos>(sp => sp.GetRequiredService<PartyLogoService>());
@@ -27,6 +30,7 @@ public static class PartiesInfrastructure
             AttachmentImageLimits.LogoMaxSize, AttachmentImageLimits.LogoMaxSide, PartyExists, CheckedOnly: true, StripImageMetadata: true,
             MaxImagePixels: AttachmentImageLimits.LogoMaxPixels));
         services.TryAddScoped<IPartyImport, PartyImport>();
+        services.TryAddScoped<IChannelBuyers, ChannelBuyers>(); // MKT-00j1
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Tenancy.IProfileSeedPackage, PartiesRetailSeedPackage>()); // PERF-04
         services.TryAddEnumerable(ServiceDescriptor.Singleton<BemAqui.BuildingBlocks.Sandbox.ISandboxSeedPackage, PartiesSandboxSeedPackage>()); // INT-12a CA 8
         services.TryAddScoped<CnpjLookupService>();
@@ -38,6 +42,7 @@ public static class PartiesInfrastructure
         services.AddAuditableEntity<PartyRole>("parties");
         services.AddAuditableEntity<PartyAddress>("parties");
         services.AddAuditableEntity<PartyContact>("parties");
+        services.AddAuditableEntity<PartyExternalRef>("parties");
         return services;
     }
 

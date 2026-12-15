@@ -17,6 +17,9 @@ public sealed class TestAuthenticator(byte[] secret)
 
     private long _last = long.MinValue;
 
+    /// <summary>O último passo aceito foi zerado no banco (anti-replay): a sequência recomeça.</summary>
+    public void Forget() => _last = long.MinValue;
+
     public string Next()
     {
         while (true)

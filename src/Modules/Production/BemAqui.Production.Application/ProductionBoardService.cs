@@ -28,9 +28,12 @@ public sealed class ProductionBoardService(
         var orders = await db.ProductionOrders.AsNoTracking()
             .Where(o => o.Type == ProductionOrderType.Fabrication && OpenStatuses.Contains(o.Status))
             .OrderBy(o => o.Priority).ThenBy(o => o.CreatedAt).ThenBy(o => o.Id)
-            .Select(o => new { o.Id, o.Number, o.Status, o.ProjectId, o.ProjectItemId, o.ProductId, o.Quantity, o.RoutingTemplateId, o.Version, o.SelfInspection })
+            .Select(o => new { o.Id, o.Number, o.Status, o.ProjectId, o.ProjectItemId, o.ProductId, o.Quantity, o.RoutingTemplateId, o.Version, o.SelfInspection, o.ParentOrderId })
             .ToListAsync(cancellationToken);
         var ids = orders.Select(o => o.Id).ToList();
+        // CFG-05b B-5: o cartão da OS do conjunto mostra de qual OS ela é.
+        var parentIds = orders.Where(o => o.ParentOrderId != null).Select(o => o.ParentOrderId!.Value).Distinct().ToList();
+        var parentNumbers = parentIds.Count == 0 ? [] : await db.ProductionOrders.AsNoTracking().Where(o => parentIds.Contains(o.Id)).ToDictionaryAsync(o => o.Id, o => o.Number, cancellationToken);
         // PRD-05 CA 11: chip "NC aberta" no cartão (NC não encerrada da OS).
         var openNc = (await db.NonConformities.AsNoTracking().Where(n => ids.Contains(n.OrderId) && n.Status != NonConformityStatus.Closed).GroupBy(n => n.OrderId)
             .Select(g => new { g.Key, Count = g.Count() }).ToListAsync(cancellationToken)).ToDictionary(g => g.Key, g => g.Count);
@@ -85,7 +88,8 @@ public sealed class ProductionBoardService(
                 lineStep?.WorkCenterId is { } center ? centers.GetValueOrDefault(center)?.Line : null, mine.Select(s => s.Code ?? string.Empty).ToList(),
                 mine.Select(s => s.Name).ToList(), mine.Count == 0 ? -1 : currentIndex < 0 ? mine.Count - 1 : currentIndex, project?.PromisedDate, risk.Risk,
                 risk.DelayDays, mine.Count > 0 && currentIndex < 0, mine.Count == 0, current?.Status == ProductionStepStatus.InProgress && working, pausedReason, initials,
-                o.RoutingTemplateId, o.Version, openNc.GetValueOrDefault(o.Id), o.SelfInspection);
+                o.RoutingTemplateId, o.Version, openNc.GetValueOrDefault(o.Id), o.SelfInspection, o.ParentOrderId,
+                o.ParentOrderId is { } parent ? parentNumbers.GetValueOrDefault(parent) : null);
         }).ToList();
 
         // Opções dos filtros: das OS abertas, antes de filtrar.

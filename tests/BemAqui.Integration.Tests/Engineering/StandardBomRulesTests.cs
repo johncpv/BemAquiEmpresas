@@ -78,4 +78,18 @@ public class StandardBomRulesTests
         StandardBomRules.CycleMessage("PA-2", "Cabine").Should().Contain("PA-2 – Cabine");
         StandardBomRules.InactiveMessage("MP-1", "Chapa").Should().Contain("MP-1 – Chapa").And.Contain("inativo");
     }
+
+    /// <summary>CFG-05b A-1 e A-2: produto acabado pelo tipo (qualquer suprimento); outro tipo só Fabricado; Serviço nunca.</summary>
+    [Theory]
+    [InlineData(ItemType.Finished, SupplyMode.Buy, true)]
+    [InlineData(ItemType.Finished, SupplyMode.Make, true)]
+    [InlineData(ItemType.Component, SupplyMode.Make, true)]
+    [InlineData(ItemType.RawMaterial, SupplyMode.Make, true)]
+    [InlineData(ItemType.Component, SupplyMode.Buy, false)]
+    [InlineData(ItemType.Service, SupplyMode.Make, false)]
+    public void Pode_ter_estrutura_o_acabado_e_o_item_fabricado(ItemType type, SupplyMode mode, bool expected)
+    {
+        var item = new ItemSummary(Guid.NewGuid(), "X", "X", type, Guid.NewGuid(), "UN", null, false, false, null, true, false, SupplyMode: mode);
+        StandardBomRules.CanHaveStructure(item).Should().Be(expected);
+    }
 }

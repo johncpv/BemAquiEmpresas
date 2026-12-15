@@ -77,7 +77,22 @@ public static class AuthRateLimiting
     public const string PathPrefix = "/api/v1/auth";
     public const string AskPath = "/api/v1/ajuda/perguntar";
     public const string LogoPath = "/api/v1/public/tenant-logo";
+    /// <summary>Quantas prévias ou gravações da planilha de vínculos rodam juntas por instância (MKT-00e2, revisão de segurança B3).</summary>
+    public const int MarketplacesSheetConcurrency = 2;
     public const string Message = "Muitas tentativas em pouco tempo. Aguarde um pouco e tente de novo.";
+
+    /// <summary>POST de <c>/api/v1/marketplaces/accounts/{id}/links/sheet/preview</c> ou <c>/sheet/apply</c>.</summary>
+    internal static bool IsMarketplacesSheetUpload(HttpContext http)
+    {
+        if (!HttpMethods.IsPost(http.Request.Method))
+        {
+            return false;
+        }
+
+        var path = http.Request.Path.Value ?? string.Empty;
+        return path.StartsWith("/api/v1/marketplaces/accounts/", StringComparison.OrdinalIgnoreCase)
+            && (path.EndsWith("/links/sheet/preview", StringComparison.OrdinalIgnoreCase) || path.EndsWith("/links/sheet/apply", StringComparison.OrdinalIgnoreCase));
+    }
 
     public static IServiceCollection AddAuthRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
@@ -115,6 +130,12 @@ public static class AuthRateLimiting
                             Window = TimeSpan.FromMinutes(1),
                             QueueLimit = 0,
                         })
+                        : RateLimitPartition.GetNoLimiter(string.Empty)),
+                // Planilha de vínculos dos canais (MKT-00e2, revisão de segurança B3): o arquivo é lido e aberto em memória, então só 2 prévias ou gravações ao
+                // mesmo tempo por instância, sem fila; a 3ª recebe 429. Vale antes de o corpo ser lido.
+                PartitionedRateLimiter.Create<HttpContext, string>(http =>
+                    IsMarketplacesSheetUpload(http)
+                        ? RateLimitPartition.GetConcurrencyLimiter("mkt-sheet", _ => new ConcurrencyLimiterOptions { PermitLimit = MarketplacesSheetConcurrency, QueueLimit = 0 })
                         : RateLimitPartition.GetNoLimiter(string.Empty)));
             // Simulações do motor (PLN-02 CA 10, PLN-05 CA 10): política nomeada, por usuário dentro do tenant e por rota (a prévia da fila e a
             // simulação do orçamento contam separado; o limiter roda depois da autenticação).
@@ -184,6 +205,14 @@ public static class AuthRateLimiting
             o.AddPolicy(BemAqui.Finance.Application.BankIntegrationService.TestRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
                 "bank-test|" + TenantKey(http) + "|" + (http.GetEndpoint()?.DisplayName ?? "-") + "|" + (http.RequestServices.GetService<ICurrentUser>()?.UserId?.ToString() ?? http.Connection.RemoteIpAddress?.ToString() ?? "-"),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 6, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            // "Marcar como fabricado / comprado" em lote (CFG-05a CA 12): prévia e aplicação, por usuário e empresa.
+            o.AddPolicy(BemAqui.Inventory.Application.ItemService.SupplyModeRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
+                "item-supply-mode|" + TenantKey(http) + "|" + (http.RequestServices.GetService<ICurrentUser>()?.UserId?.ToString() ?? http.Connection.RemoteIpAddress?.ToString() ?? "-"),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = BemAqui.Inventory.Application.ItemService.SupplyModePerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            // Roteiro pelo memorial na OS (CFG-06; CFG-E2, revisão de segurança M-2): cada leitura calcula o configurador, então 30 por minuto por usuário e empresa.
+            o.AddPolicy(BemAqui.Production.Application.FabricationOrderService.MemorialRoutingRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
+                "production-memorial-routing|" + TenantKey(http) + "|" + (http.RequestServices.GetService<ICurrentUser>()?.UserId?.ToString() ?? http.Connection.RemoteIpAddress?.ToString() ?? "-"),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = BemAqui.Production.Application.FabricationOrderService.MemorialRoutingPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
             // Exportação CSV da receita recorrente (REC-01f, revisão de segurança M1): síncrona e com o tenant inteiro, então 10 por minuto por usuário e tenant.
             o.AddPolicy(BemAqui.Commercial.Application.RecurringRevenueService.ExportRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
                 "revenue-export|" + TenantKey(http) + "|" + (http.RequestServices.GetService<ICurrentUser>()?.UserId?.ToString() ?? http.Connection.RemoteIpAddress?.ToString() ?? "-"),
@@ -192,6 +221,24 @@ public static class AuthRateLimiting
             o.AddPolicy(BemAqui.Platform.Application.Conecta.ConectaRegistrationService.ProofRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
                 "conecta-proof|" + (http.Connection.RemoteIpAddress?.ToString() ?? "-"),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = BemAqui.Platform.Application.Conecta.ConectaRegistrationService.ProofPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            // Roteador da volta da autorização dos canais (MKT-00c1 CA 11, ADR 0060 §4.7): rota anônima, política própria por IP real, separada da dos
+            // provedores com tenantKey; o 429 sai antes de qualquer leitura do state e do catálogo.
+            o.AddPolicy(BemAqui.Host.Marketplaces.ChannelCallbackRouter.RateLimitPolicy, http =>
+            {
+                var limit = http.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<BemAqui.Platform.Application.Marketplaces.MarketplacePlatformOptions>>()
+                    .Value.CallbackRouterPerMinute;
+                return RateLimitPartition.GetFixedWindowLimiter("mkt-router|" + (http.Connection.RemoteIpAddress?.ToString() ?? "-"),
+                    _ => new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, limit), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
+            });
+            // Avisos dos canais (MKT-00c2 CA 5 e 9, ADR 0060 §4.7): política própria por endereço de origem real, separada da dos provedores com tenantKey; o 429
+            // sai antes de ler o corpo e de tocar no catálogo. O limite por vendedor é outro, em memória, dentro da rota.
+            o.AddPolicy(BemAqui.Host.Marketplaces.ChannelNoticeRoute.RateLimitPolicy, http =>
+            {
+                var limit = http.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<BemAqui.Platform.Application.Marketplaces.MarketplacePlatformOptions>>()
+                    .Value.Notices.PerSourcePerMinute;
+                return RateLimitPartition.GetFixedWindowLimiter("mkt-notices|" + BemAqui.Host.Marketplaces.ChannelNoticeRoute.SourceKey(http.Connection.RemoteIpAddress),
+                    _ => new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, limit), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
+            });
             // Webhooks (FND-16 CA 8, §4.3): política nomeada, por IP real (KnownProxies, D19) e provedor, antes de ler o corpo e de abrir o
             // banco do tenant. Provedor fora do registro conta como "-" (o código da URL não cria partição nova).
             var webhooks = configuration.GetSection(BemAqui.BuildingBlocks.Webhooks.WebhookOptions.Section).Get<BemAqui.BuildingBlocks.Webhooks.WebhookOptions>()
@@ -241,6 +288,10 @@ public static class AuthRateLimiting
             o.AddPolicy(BemAqui.BuildingBlocks.Web.ConnectedAppEndpoints.PartnerPagesRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
                 "partner-pages|" + TenantKey(http) + "|" + (http.RequestServices.GetService<ICurrentUser>()?.UserId?.ToString() ?? http.Connection.RemoteIpAddress?.ToString() ?? "-"),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, appLimits.PartnerPagesPerMinute), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            // "Enviar teste" da inscrição de aplicativo parceiro (INT-15 B1): 5 por minuto por inscrição (e tenant), qualquer que seja o usuário.
+            o.AddPolicy(BemAqui.BuildingBlocks.Web.ConnectedAppEndpoints.PartnerWebhookTestRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
+                "partner-webhook-test|" + TenantKey(http) + "|" + (http.Request.RouteValues["id"]?.ToString() ?? "-"),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
             o.AddPolicy(BemAqui.BuildingBlocks.Web.ConnectedAppEndpoints.RateLimitPolicy, http =>
             {
                 var write = !HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsHead(http.Request.Method);
@@ -261,12 +312,17 @@ public static class AuthRateLimiting
                 if (policy == BemAqui.BuildingBlocks.Web.ConnectedAppEndpoints.RateLimitPolicy)
                 {
                     BemAqui.BuildingBlocks.Integration.IntegrationMetrics.RateLimited(context.HttpContext); // INT-03 CA 21: integration_rate_limited{app}
+                    // INT-17 (item 9 do checklist de homologação): em empresa de teste, o 429 de aplicativo parceiro fica nas recusas, com o Retry-After. Amostrado em
+                    // memória (no máximo dois por espera), com prazo curto e o token do OnRejected; falha só vai para o log.
+                    await BemAqui.BuildingBlocks.Integration.PartnerApiRefusalRecorder.TryRecordRateLimitedAsync(context.HttpContext,
+                        Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds)), cancellationToken);
                 }
 
                 var simulate = policy == PlanningQueueService.SimulatePolicy;
                 await Results.Problem(
                     statusCode: StatusCodes.Status429TooManyRequests,
-                    title: simulate ? PlanningQueueService.SimulateLimitMessage : Message,
+                    title: simulate ? PlanningQueueService.SimulateLimitMessage
+                        : policy == BemAqui.BuildingBlocks.Web.ConnectedAppEndpoints.PartnerWebhookTestRateLimitPolicy ? BemAqui.BuildingBlocks.Web.ConnectedAppEndpoints.PartnerWebhookTestLimitMessage : Message,
                     extensions: new Dictionary<string, object?> { ["code"] = "rate_limited" })
                     .ExecuteAsync(context.HttpContext);
             };

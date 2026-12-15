@@ -47,7 +47,7 @@ public sealed class SalesLookupContract(ISalesDb db, SaleService sales) : ISaleL
         var rows = await db.Sales.AsNoTracking().Where(s => ReturnRules.Done.Contains(s.Status) && s.BusinessDate >= from && s.BusinessDate <= to)
             .GroupBy(s => new { s.BusinessDate, s.StoreId, s.Channel })
             .Select(g => new { g.Key.BusinessDate, g.Key.StoreId, g.Key.Channel, Count = g.Count(), Gross = g.Sum(s => s.Subtotal), Discounts = g.Sum(s => s.DiscountTotal),
-                Fees = g.Sum(s => s.ServiceFee), Net = g.Sum(s => s.Total) })
+                Fees = g.Sum(s => s.ServiceFee), Shipping = g.Sum(s => s.ShippingAmount), Net = g.Sum(s => s.Total) })
             .ToListAsync(cancellationToken);
         // PDV-06 (revisão de segurança, achado 6): a devolução concluída reduz a receita no dia da devolução, pelo valor dos itens devolvidos, qualquer que
         // seja o reembolso. O vale-troca é só passivo (transferência entre contas, fora do DRE) e a venda nova paga com ele é receita normal: sem duplicar.
@@ -57,7 +57,7 @@ public sealed class SalesLookupContract(ISalesDb db, SaleService sales) : ISaleL
             .Select(g => new { g.Key.BusinessDate, g.Key.StoreId, g.Key.Channel, Amount = g.Sum(x => x.Total) })
             .ToListAsync(cancellationToken);
         var lines = rows.ToDictionary(r => (r.BusinessDate, r.StoreId, r.Channel),
-            r => new SalesRevenueLine(r.BusinessDate, r.StoreId, r.Channel, r.Count, r.Gross, r.Discounts, r.Fees, r.Net));
+            r => new SalesRevenueLine(r.BusinessDate, r.StoreId, r.Channel, r.Count, r.Gross, r.Discounts, r.Fees, r.Net, Shipping: r.Shipping));
         foreach (var r in returns)
         {
             var date = r.BusinessDate!.Value;

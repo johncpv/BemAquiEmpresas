@@ -153,8 +153,11 @@ public sealed class WhatsAppOptOut : Entity, IConcurrencyVersioned
 
     public DateTimeOffset? ResumedAt { get; set; }
 
-    /// <summary>Origem do último SAIR: <c>conecta</c> (a WPP-01 acrescenta <c>portal</c> e <c>erp</c>).</summary>
-    public string Source { get; set; } = "conecta";
+    /// <summary>Origem do último SAIR (<see cref="WhatsAppOptOutSources"/>): <c>conecta</c>, <c>erp</c> (marcado no ERP) ou <c>portal</c> (WPP-01).</summary>
+    public string Source { get; set; } = WhatsAppOptOutSources.Conecta;
+
+    /// <summary>Origem do último VOLTAR (ATD-06a CA 11); nula enquanto não houve VOLTAR.</summary>
+    public string? ResumeSource { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }
 
@@ -162,6 +165,25 @@ public sealed class WhatsAppOptOut : Entity, IConcurrencyVersioned
 
     /// <summary>A marca de saída vale: o último SAIR é mais novo que o último VOLTAR.</summary>
     public bool Active => ResumedAt is null || ResumedAt < OptedOutAt;
+
+    /// <summary>Origem da mudança vigente: a do SAIR, se a marca vale; senão a do VOLTAR.</summary>
+    public string? CurrentSource => Active ? Source : ResumeSource;
+
+    /// <summary>Quando a mudança vigente aconteceu.</summary>
+    public DateTimeOffset CurrentAt => Active ? OptedOutAt : ResumedAt ?? OptedOutAt;
+}
+
+/// <summary>
+/// De onde veio a mudança da marca de saída (ATD-06a CA 9 e 11). Só a que nasce no ERP (<see cref="Erp"/> ou <see cref="Portal"/>) gera o aviso
+/// <c>whatsapp_opt_out.changed</c> e é lida pelo Conecta: a que veio do Conecta nunca volta para ele (sem laço).
+/// </summary>
+public static class WhatsAppOptOutSources
+{
+    public const string Conecta = "conecta";
+    public const string Erp = "erp";
+    public const string Portal = "portal";
+
+    public static bool FromErp(string? source) => source is Erp or Portal;
 }
 
 /// <summary>"Enviar avisos pelo WhatsApp do Conecta" (CA 6): uma linha por tenant, ligada com <c>settings.edit</c> e 2FA de novo. Auditada.</summary>

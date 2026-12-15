@@ -6,7 +6,7 @@
 | Título | O Estoque passa a avisar, pelo outbox, que o disponível (físico menos reservado) de um item num local mudou: um aviso por item e local por transação, só com os ids, e só para o **item** que tem quem o use |
 | Tamanho | P |
 | Entrega | M3 — Estoque e preço |
-| Status | Ready (revisada em 03/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Done (implementada em 07/12/2026; aguarda revisão) |
 | Requisitos | [Revisão](../integracoes/marketplaces/05-revisao.md) §2.1 e A-2 · [Plano de marketplaces](../integracoes/marketplaces/00-plano.md) §1.3 (lacuna 7), §2.2 (princípio 3), §5 e §8 · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §1, §4, §5.3, §6 e §10 (ponto 5) · [fluxos](../integracoes/marketplaces/03-fluxos.md) §6.2 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §7 · ADR 0023 (motor de estoque) · ADR 0006 (outbox) · stories EST-01a, EST-02, VND-02a, PDV-05 |
 | Dependências | MKT-000 (portão do épico). Nenhuma de código: é do módulo `Inventory` e é testada com um interessado de teste |
 | Bloqueia | MKT-00g2 |
@@ -101,8 +101,16 @@ Não há tela nem rota nova, logo não há ajuda nova nem estado de vazio, carre
 - **Evento de local inteiro acima do limite.** Não está no modelo (02 §6 cita só o evento por posição). Premissa: `StockAvailabilityBulkChanged`, com limite de 200 posições com interessado por local e por transação, configurável.
 - **Não publicar quando o disponível não mudou** (CA 5). Premissa: comparar antes e depois na transação. Se a comparação se mostrar frágil no código do motor, cai para "publica sempre que tocar a posição" e a fila da MKT-00g2 descarta por alvo igual.
 
+## Decisões (revisão da PR #407)
+- **O gancho de antes do commit grava só o outbox.** Com ação registrada, o contexto precisa chegar ao commit sem mudança pendente: se houver, o commit lança `InvalidOperationException` ("há mudanças não salvas antes do commit") em vez de gravar em silêncio o que o chamador não salvou. Depois das ações, só mensagens de outbox novas podem estar pendentes; outra entidade mudada pela ação também lança.
+- **Só com transação.** O `StockAvailabilityNotifier.Touch` e o `IBeforeCommit.Register` exigem transação aberta (mesma regra do `StockLedger`); o caminho "sem transação, no próximo `SaveChanges`" saiu.
+- **Cache de interesse.** `IStockAvailabilityInterestCache.Invalidate()` é chamado **depois do commit** (`IAfterCommit`) da transação que mudou o vínculo. O cache é por processo: com mais de um processo, o atraso máximo é a validade (60 s) e a varredura do interessado (MKT-00g2) cobre a diferença.
+- **Métrica.** `outbox_delivery_seconds` mede **do commit à entrega** (o `OccurredAt` do aviso é gravado logo antes do commit); o tempo da transação do movimento não entra. `AvailabilityDispatchTargetSeconds` é só alvo de comparação: não gera alerta.
+- **Aceitos como observação para a MKT-00g2:** (B2) a consulta de interesse do Marketplaces precisa ser indexada pelo item; (B4) o interessado responde vazio, sem consultar tabela, quando o módulo não está liberado na empresa; (B5) a importação por linha (uma transação por linha) não gera o evento de volume (`StockAvailabilityBulkChanged`), só o aviso por posição.
+
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 03/12/2026 | 0.1 | História escrita a partir do plano de marketplaces (marco M2), com o contexto conferido no código. | Claude |
 | 03/12/2026 | 0.2 | Revisão independente (segurança, UX, arquitetura): entrega passa a M3 (pedidos vêm antes de estoque e preço); interesse por item com `WantsAsync(itemIds)` e cache, e critério de latência (A-2); retrato "antes e depois" trocado por um caso na varredura única da MKT-00a (A-13); dependência da MKT-000 e bloqueio da MKT-00g2. | Claude |
+| 07/12/2026 | 1.0 | Implementada: `StockAvailabilityChanged` e `StockAvailabilityBulkChanged` no `Inventory.Contracts`, `IStockAvailabilityInterest` e `IStockAvailabilityInterestCache`; `StockAvailabilityNotifier` chamado pelo ponto único do físico (`StockLedger`) e do reservado (`ReservationAllocator`); publicação juntada logo antes do commit, dentro da transação, por um gancho novo dos BuildingBlocks (`IBeforeCommit`); cache de interesse por empresa (60 s, configuração) com consulta sob savepoint; métrica `outbox_delivery_seconds{type,tenant}` para os tipos marcados. Sem migration, sem endpoint, sem tela. Decisões na PR, pendentes de confirmação do PO. | Claude |

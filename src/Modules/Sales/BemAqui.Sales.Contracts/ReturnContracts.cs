@@ -20,7 +20,36 @@ public enum RefundKind
     StoreCredit,
     Cash,
     CardReversal,
+
+    /// <summary>MKT-00k2: reembolso de fora (o canal devolve ao comprador); só na devolução fora do caixa (o caixa recusa). Nenhum dinheiro passa pelo ERP.</summary>
+    External,
 }
+
+/// <summary>MKT-00k2: de onde veio a devolução de venda. Gravado pelo serviço, nunca pelo corpo da requisição.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<SaleReturnOrigin>))]
+public enum SaleReturnOrigin
+{
+    /// <summary>No caixa do PDV (PDV-06).</summary>
+    Register,
+
+    /// <summary>Fora do caixa: venda de pedido pago fora, pelo backoffice.</summary>
+    Order,
+}
+
+/// <summary>MKT-00k2 CA 17: uma linha da devolução fora do caixa no evento, só ids e quantidades (o que voltou e quanto entrou no estoque).</summary>
+public sealed record OrderSaleReturnLineRef(Guid SaleLineId, Guid ProductId, decimal Quantity, decimal RestockedQuantity);
+
+/// <summary>
+/// MKT-00k2 CA 14 e 17: devolução de venda de pedido pago fora concluída (outbox). A venda mudou de situação e o estoque já recebeu a entrada (na mesma
+/// transação). Nenhum dinheiro: o reembolso é de fora. Só ids, quantidades, quem e quando (ADR 0037 §2). O módulo de canais fecha a tarefa da devolução.
+/// </summary>
+public sealed record OrderSaleReturnCompleted(
+    Guid ReturnId,
+    Guid SaleId,
+    Guid SalesOrderId,
+    Guid CompletedBy,
+    DateTimeOffset CompletedAt,
+    IReadOnlyList<OrderSaleReturnLineRef> Lines) : IIntegrationEvent;
 
 /// <summary>
 /// Devolução concluída (outbox, PDV-06): a venda original mudou de situação, o estoque já recebeu a entrada ou a perda (na mesma transação) e o

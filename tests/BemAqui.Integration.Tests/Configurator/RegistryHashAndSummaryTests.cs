@@ -42,6 +42,18 @@ public class RegistryHashAndSummaryTests
     }
 
     [Fact]
+    public void Conferir_na_qualidade_do_calculo_so_entra_no_hash_quando_marcado()
+    {
+        var plain = new VariableDoc { Id = Guid.Parse("66666666-6666-6666-6666-666666666666"), Key = "area", Label = "Área", RuleKind = "Free", RuleKindVersion = 1, Formula = "largura_mm * 2", InSpecification = true };
+        var marked = plain with { CheckOnQuality = true };
+
+        // Sem a marca, o texto canônico é o de antes (a marca só acrescenta um campo): o hash das revisões já liberadas não muda.
+        DefinitionHasher.Canonical(marked).Should().NotBe(DefinitionHasher.Canonical(plain));
+        DefinitionHasher.Canonical(marked).Replace("1:q;", string.Empty, StringComparison.Ordinal).Should().Be(DefinitionHasher.Canonical(plain));
+        DefinitionHasher.Compute(Base() with { Variables = [marked] }, [Table()]).Should().NotBe(DefinitionHasher.Compute(Base() with { Variables = [plain] }, [Table()]));
+    }
+
+    [Fact]
     public void Texto_com_separador_nao_colide_com_outro_texto()
     {
         var one = Doc([Number("a", "x;y") with { HelpText = "z" }]);

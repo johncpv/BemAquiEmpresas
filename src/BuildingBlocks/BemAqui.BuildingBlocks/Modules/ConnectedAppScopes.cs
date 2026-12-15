@@ -16,8 +16,8 @@ public static class ConnectedAppScopes
         "finance.view", "fiscal.view", "projects.view", "quotes.create", "conecta.send_whatsapp",
     ];
 
-    /// <summary>As reservadas do catálogo mais a que só o aplicativo nunca recebe (gerir aparelhos do PDV).</summary>
-    private static readonly string[] NeverGranted = [.. ModuleCatalog.ReservedActions, "pos.manage_devices", "marketplaces.ship"];
+    /// <summary>As reservadas do catálogo mais as que o aplicativo nunca recebe (gerir aparelhos do PDV; mudar o teto de baixas, INT-18 CA 17).</summary>
+    private static readonly string[] NeverGranted = [.. ModuleCatalog.ReservedActions, "pos.manage_devices", "marketplaces.ship", "marketplaces.publish", "partner_apps.set_limits"];
 
     private static readonly Dictionary<string, string> Texts = new(StringComparer.Ordinal)
     {
@@ -39,6 +39,7 @@ public static class ConnectedAppScopes
         ["finance.edit"] = "Cancelar títulos lançados pelo aplicativo",
         ["subscriptions.view"] = "Ver assinaturas",
         ["subscriptions.edit"] = "Informar a quantidade do mês das assinaturas",
+        ["projects.register_external"] = "Registrar os contratos dos seus clientes (sem orçamento)",
     };
 
     /// <summary>Ação que um aplicativo nunca recebe: <c>*.approve</c>, as reservadas do ADR 0008 e as que pedem 2FA de novo.</summary>

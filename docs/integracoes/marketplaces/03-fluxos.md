@@ -203,7 +203,7 @@ O job que expira reservas **ignora** pedido pago fora (A-6). Aplicativo conectad
 
 ### 7.2 Depois do pedido
 
-Separação, envio e entrega são da VND-02b-1; a nota da venda, da VND-02b-2; o frete na venda e na nota, da VND-02b-3. A devolução de venda fora do caixa é a MKT-00k2 (seção 9.2).
+Separação, envio e entrega são da VND-02b-1; a nota da venda, da VND-02b-2; o frete na venda e na nota, também da VND-02b-2 (a antiga VND-02b-3 foi absorvida). A devolução de venda fora do caixa é a MKT-00k2 (seção 9.2).
 
 ## 8. Importar pedido
 

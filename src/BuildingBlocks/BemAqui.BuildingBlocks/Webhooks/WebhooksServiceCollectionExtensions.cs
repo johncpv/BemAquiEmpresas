@@ -15,10 +15,12 @@ public static class WebhooksServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(configuration);
         services.Configure<WebhookOptions>(configuration.GetSection(WebhookOptions.Section));
         services.TryAddSingleton(TimeProvider.System);
-        services.TryAddSingleton(sp => new WebhookProviderRegistry(sp.GetServices<WebhookProvider>()));
+        // MKT-00c2: os provedores de canal de venda vêm de uma fonte (um por conector) e são conferidos junto com os fixos.
+        services.TryAddSingleton(sp => WebhookProviderRegistry.From(sp.GetServices<WebhookProvider>(), sp.GetServices<IWebhookProviderSource>()));
         services.TryAddSingleton<WebhookRejectionMonitor>();
         services.TryAddScoped<WebhookReceiver>();
         services.TryAddScoped<WebhookEventsAdmin>();
+        services.TryAddScoped<ScopedWebhookEvents>();
         services.TryAddScoped<WebhookCredentialService>();
         services.TryAddScoped<IStepUpTwoFactor, DenyStepUpTwoFactor>();
         services.AddAuditableEntity<WebhookCredential>("settings");
@@ -42,9 +44,15 @@ public static class WebhooksServiceCollectionExtensions
         services.AddScoped<OutboundDeliveryScheduler>();
         services.AddScoped<OutboundSubscriptionService>();
         services.AddScoped<SandboxSampleEventService>(); // INT-12a CA 29
+        services.AddScoped<OutboundEventFeed>(); // INT-10: releitura de avisos por GET /integration/events
         services.AddScoped<Integration.IOutboundSubscriptions>(sp => sp.GetRequiredService<OutboundSubscriptionService>());
         services.AddScoped<Integration.IOutboundWebhookPublisher, OutboundWebhookPublisher>();
         services.AddScoped<OutboundWebhooksAdmin>();
+        // INT-15 CA 4: recusas da API dos aplicativos parceiros (gravação pelo filtro do grupo e leitura pela aba Saúde).
+        services.TryAddScoped<Integration.PartnerApiRefusalStore>();
+        services.TryAddScoped<Integration.IPartnerApiRefusals>(sp => sp.GetRequiredService<Integration.PartnerApiRefusalStore>());
+        // INT-17: evidência do checklist de homologação (idempotência, recusas e entregas de avisos), lida pela plataforma no banco da empresa de teste.
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Integration.IPartnerEvidenceSource, Integration.SharedPartnerEvidenceSource>());
         services.AddAuditableEntity<OutboundSubscription>("settings");
         services.AddHttpClient(OutboundWebhookDeliveryJob.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(10))
             .ConfigurePrimaryHttpMessageHandler(sp => OutboundUrlGuard.CreateHandler(OutboundSubscriptionService.PrivateAllowed(

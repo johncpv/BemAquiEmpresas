@@ -22,7 +22,7 @@ namespace BemAqui.Production.Application;
 public sealed partial class ShopfloorService(
     IProductionDb db, LaborWorkflow workflow, IBomGate bom, IUserEmployeeLink links, IEmployees employees, IUserDirectory users, ICurrentUser currentUser,
     INotificationService notifications, IProjects projects, IParties parties, IItems items, IWorkCenters workCenters, AttachmentService attachments, TimeProvider clock,
-    IMaterialRequisitions requisitions)
+    IMaterialRequisitions requisitions, ContractChecklistSource contract)
 {
     public const string MaterialPauseType = "production.material_pause";
 
@@ -198,6 +198,7 @@ public sealed partial class ShopfloorService(
             markers[by] = await users.DisplayNameAsync(by, ct);
         }
 
+        var memorials = await contract.LabelsAsync(checklist.Where(c => c.Origin == ChecklistItemOrigin.Contract).Select(c => c.ConfigurationId), ct);
         var now = clock.GetUtcNow();
         var open = await db.LaborEntries.AsNoTracking().Where(e => e.OrderStepId == stepId && e.EndedAt == null).OrderBy(e => e.StartedAt).ToListAsync(ct);
         var openIds = open.Select(e => e.Id).ToList();
@@ -227,7 +228,8 @@ public sealed partial class ShopfloorService(
             .GroupBy(p => p.Reason).OrderByDescending(g => g.Count()).Select(g => (PauseReason?)g.Key).FirstOrDefaultAsync(ct) ?? PauseReason.Material;
         return new ShopfloorStepDetail(
             view, product?.Code, order.Quantity.GetValueOrDefault(),
-            checklist.Select(c => new ShopfloorChecklistItem(c.Id, c.Text, c.Result is not null, c.MarkedAt, c.MarkedBy is { } by ? markers.GetValueOrDefault(by) : null)).ToList(),
+            checklist.Select(c => new ShopfloorChecklistItem(c.Id, c.Text, c.Result is not null, c.MarkedAt, c.MarkedBy is { } by ? markers.GetValueOrDefault(by) : null,
+                c.Origin == ChecklistItemOrigin.Contract, c.DiffersFromContract, c.ConfigurationId is { } cid ? memorials.GetValueOrDefault(cid) : null)).ToList(),
             people, mine, (await AttachmentViewsAsync(orderId, ct)).ToList(), step.RequiresApproval, step.IsQualityStep,
             index + 1 < steps.Count ? steps[index + 1].Name : null, suggested, mine is null && blocked is null, blocked?.Message, now);
     }

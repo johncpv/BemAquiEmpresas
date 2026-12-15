@@ -30,7 +30,10 @@ public sealed record MarketplaceAppRow(
     int? MaxAccessLifetimeSeconds,
     int? MaxRefreshLifetimeSeconds,
     DateTimeOffset? UpdatedAt,
-    uint Version);
+    uint Version,
+    string? PauseReason = null,
+    DateTimeOffset? PausedAt = null,
+    DateTimeOffset? PreviousSecretUntil = null);
 
 /// <summary>"Salvar aplicativo" (CA 3). <c>Secret</c> vazio mantém o segredo gravado; <c>Version</c> é a lida pela tela (0 para cadastro novo).</summary>
 public sealed record MarketplaceAppInput(
@@ -88,7 +91,135 @@ public sealed class MarketplaceAppAdminService(
         ArgumentNullException.ThrowIfNull(a);
         return new MarketplaceAppRow(a.Channel, channels.NameOf(a.Channel), channels.IsRegistered(a.Channel), channels.SupportsPkce(a.Channel), a.ClientId, a.RedirectUri,
             SuggestedRedirect(a.Channel), a.Status.ToString(), a.CredentialsCipher is not null, a.CredentialsUpdatedAt, a.PkceExceptionReason, a.MaxAccessLifetimeSeconds,
-            a.MaxRefreshLifetimeSeconds, a.UpdatedAt, a.Version);
+            a.MaxRefreshLifetimeSeconds, a.UpdatedAt, a.Version, a.PausedAt is null ? null : a.PauseReason, a.PausedAt,
+            a.PreviousCredentialsCipher is not null && a.PreviousCredentialsExpiresAt > clock.GetUtcNow() ? a.PreviousCredentialsExpiresAt : null);
+    }
+
+    public const string RotateAction = "marketplace_app.rotate_secret";
+    public const string CompleteRotationAction = "marketplace_app.complete_rotation";
+    public const string ResumeAction = "marketplace_app.resume";
+
+    /// <summary>
+    /// "Trocar segredo" (MKT-00b2 CA 12): o segredo atual passa a anterior (vale junto até o prazo configurado) e o novo vira o atual. As chamadas usam o novo
+    /// e, diante de erro do aplicativo, repetem uma vez com o anterior. 2FA no ato; auditado sem o segredo.
+    /// </summary>
+    public async Task<Result<MarketplaceAppRow>> RotateSecretAsync(Guid adminId, string channel, string? secret, string? totpCode, string? ip, CancellationToken cancellationToken = default)
+    {
+        var app = MarketplaceAppRules.IsChannel(channel) ? await db.MarketplaceApps.FirstOrDefaultAsync(a => a.Channel == channel, cancellationToken) : null;
+        if (app is null)
+        {
+            return NotFound;
+        }
+
+        if (!MarketplaceAppRules.IsSecret(secret))
+        {
+            return Error.Validation(Error.Codes.Validation, "Confira o segredo novo.", new Dictionary<string, string[]> { ["secret"] = ["O segredo deve ter de 8 a 512 caracteres, sem espaços."] });
+        }
+
+        if (app.CredentialsCipher is null)
+        {
+            return Error.Conflict("marketplace_app_no_secret", "Este aplicativo ainda não tem segredo. Use \"Editar\" para informar o primeiro.");
+        }
+
+        if ((await auth.VerifyStepUpAsync(adminId, totpCode, RotateAction, ip, cancellationToken)) is { IsFailure: true } stepUp)
+        {
+            return stepUp.Error!;
+        }
+
+        var now = clock.GetUtcNow();
+        app.PreviousCredentialsCipher = app.CredentialsCipher;
+        app.PreviousCredentialsExpiresAt = now + TimeSpan.FromHours(Math.Max(1, options.Value.SecretOverlapHours));
+        app.CredentialsCipher = secrets.Protect(SecretScope.Platform, SecretKind.MarketplaceAppCredentials, app.Id, new Secret(secret!));
+        app.CredentialsUpdatedAt = now;
+        app.UpdatedAt = now;
+        app.UpdatedByAdminId = adminId;
+        Audit("MarketplaceApp", channel, "MarketplaceAppSecretRotated", adminId, ip, new { channel, previousValidUntil = app.PreviousCredentialsExpiresAt });
+        return await CommitAsync(app, null, cancellationToken);
+    }
+
+    /// <summary>"Concluir a troca" (CA 12): apaga o segredo anterior. 2FA no ato; auditado.</summary>
+    public async Task<Result<MarketplaceAppRow>> CompleteRotationAsync(Guid adminId, string channel, string? totpCode, string? ip, CancellationToken cancellationToken = default)
+    {
+        var app = MarketplaceAppRules.IsChannel(channel) ? await db.MarketplaceApps.FirstOrDefaultAsync(a => a.Channel == channel, cancellationToken) : null;
+        if (app is null)
+        {
+            return NotFound;
+        }
+
+        if (app.PreviousCredentialsCipher is null)
+        {
+            return Error.Conflict("marketplace_app_no_rotation", "Não há troca de segredo em andamento.");
+        }
+
+        if ((await auth.VerifyStepUpAsync(adminId, totpCode, CompleteRotationAction, ip, cancellationToken)) is { IsFailure: true } stepUp)
+        {
+            return stepUp.Error!;
+        }
+
+        app.PreviousCredentialsCipher = null;
+        app.PreviousCredentialsExpiresAt = null;
+        app.UpdatedAt = clock.GetUtcNow();
+        app.UpdatedByAdminId = adminId;
+        Audit("MarketplaceApp", channel, "MarketplaceAppSecretRotationCompleted", adminId, ip, new { channel });
+        return await CommitAsync(app, null, cancellationToken);
+    }
+
+    /// <summary>
+    /// "Retomar" (MKT-00b2 CA 10 e 11): tira a pausa da plataforma e a pausa temporária do aplicativo e zera as contagens de recusa e do disjuntor. As contas que
+    /// ficaram em "Acesso vencido" na janela são conferidas uma a uma (o alerta lista); nenhuma volta sozinha. 2FA no ato; auditado.
+    /// </summary>
+    public async Task<Result<MarketplaceAppRow>> ResumeAppAsync(Guid adminId, string channel, string? totpCode, string? ip, CancellationToken cancellationToken = default)
+    {
+        var app = MarketplaceAppRules.IsChannel(channel) ? await db.MarketplaceApps.FirstOrDefaultAsync(a => a.Channel == channel, cancellationToken) : null;
+        if (app is null)
+        {
+            return NotFound;
+        }
+
+        if ((await auth.VerifyStepUpAsync(adminId, totpCode, ResumeAction, ip, cancellationToken)) is { IsFailure: true } stepUp)
+        {
+            return stepUp.Error!;
+        }
+
+        var reason = app.PauseReason;
+        app.PausedAt = null;
+        app.PauseReason = null;
+        app.UpdatedAt = clock.GetUtcNow();
+        app.UpdatedByAdminId = adminId;
+        var control = MarketplaceAppQuota.ControlWindow;
+        Audit("MarketplaceApp", channel, "MarketplaceAppResumed", adminId, ip, new { channel, previousReason = reason });
+        return await CommitAsync(app, async ct =>
+        {
+            await db.MarketplaceAppQuotas.Where(q => q.Channel == channel && q.WindowStart == control)
+                .ExecuteUpdateAsync(u => u.SetProperty(q => q.PausedUntil, (DateTimeOffset?)null).SetProperty(q => q.PauseLevel, 0), ct);
+            await db.MarketplaceAppRefusals.Where(r => r.Channel == channel).ExecuteDeleteAsync(ct);
+            await db.MarketplaceAccountFailures.Where(r => r.Channel == channel).ExecuteDeleteAsync(ct);
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Grava a troca do segredo, a conclusão ou a retomada numa transação: o aplicativo, as limpezas do catálogo e a auditoria juntos. Uma pausa ou outra edição
+    /// concorrente muda a versão do aplicativo: conflito vira 409, nada é gravado (revisão de segurança do PR #364, item 11).
+    /// </summary>
+    private async Task<Result<MarketplaceAppRow>> CommitAsync(MarketplaceApp app, Func<CancellationToken, Task>? bulk, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            if (bulk is not null)
+            {
+                await bulk(cancellationToken);
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return Row(app);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            return Error.Conflict("concurrency_conflict", "O aplicativo mudou enquanto você confirmava. Recarregue a página e tente de novo.");
+        }
     }
 
     /// <summary>A URL de retorno esperada para o canal (propositivo: o formulário já vem com ela).</summary>

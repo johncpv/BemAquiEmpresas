@@ -55,6 +55,22 @@ public class EndpointAuthorizationTests(TenancyFixture tenancy) : IClassFixture<
         // corpo de até 64 KB, Content-Type do provedor, política de rate limit "webhooks"; recusa uniforme 401 sem corpo.
         // CLAUDE.md ("webhooks, assinatura validada"), ADR 0009 adendo de 21/10/2026, ADR 0031 §1 e §2, ADR 0007 adendo (webhook-secret).
         ["/webhooks/{provider}/{tenantKey}/{pathToken?}"] = "webhooks de provedores externos com origem validada (ADR 0009 adendo de 21/10/2026, ADR 0031)",
+        // MKT-00c1 (ADR 0060 §4, ADR 0009 adendo de 06/12/2026, A-12): volta da autorização dos canais de venda. Só GET e só no host de integrações com o
+        // roteador ligado (404 em todo outro host); só confere o state assinado e redireciona (302) para a rota de tela do host do tenant sob o domínio da
+        // plataforma, vindo do catálogo; não troca código, não consome o state, não grava, não abre banco de tenant; sem cookie, sem CSRF, fora do OpenAPI;
+        // política de rate limit própria por IP; recusa com a mesma página estática.
+        ["/oauth/{channel}/callback"] = "volta da autorização dos canais de venda pelo host de integrações, só confere e encaminha (MKT-00c1, ADR 0060 §4)",
+        // MKT-00c2 (ADR 0060 §5, ADR 0031 adendo de 06/12/2026, ADR 0009 adendo de 06/12/2026): avisos dos canais de venda. Só POST (outro método, 405) e só no
+        // host de integrações com a recepção ligada (404 em todo outro host); antes de ler o corpo, limite por origem (429), Content-Type (415) e tamanho de
+        // 64 KB (413); o corpo vira só os quatro campos lidos pelo conector e conferidos pelo formato do tópico; nada do corpo decide a empresa (o job de entrega
+        // acha a dona pelo índice de vendedores ativos); não abre banco de tenant nem guarda o corpo; a mesma resposta 200 sem corpo e o mesmo tempo mínimo
+        // para todo aviso; fora do OpenAPI; log só com canal e resultado.
+        ["/webhooks/{channel}"] = "avisos dos canais de venda pelo host de integrações, só para a caixa de entrada do catálogo (MKT-00c2, ADR 0060 §5)",
+        // INT-16 (ADR 0009 adendo de 07/12/2026): documentação pública da API financeira dos parceiros. Só GET, só no host da plataforma (404 em host de tenant),
+        // fora da allowlist do painel e do OpenAPI; serve só arquivos do build (guia, changelog e o OpenAPI partner-finance-v1) por nome de lista fixa, sem banco,
+        // sem tenant, sem cookie e sem dado de empresa.
+        ["/developers"] = "guia do integrador da API financeira, público e só leitura (INT-16)",
+        ["/developers/{arquivo}"] = "OpenAPI partner-finance-v1, changelog e guia em Markdown, de lista fixa (INT-16)",
         ["/health/live"] = "healthcheck do Docker",
         ["/health/ready"] = "healthcheck do Docker",
         ["/health"] = "healthcheck do Docker (compatibilidade)",
@@ -295,7 +311,8 @@ public class EndpointAuthorizationTests(TenancyFixture tenancy) : IClassFixture<
         var firstParty = Endpoints().Where(e => e.Metadata.GetMetadata<FirstPartyOnlyMetadata>() is not null).Select(Key).Order(StringComparer.Ordinal).ToList();
         firstParty.Should().Equal(
             "/api/v1/integration/customers", "/api/v1/integration/customers/{id:guid}/identity-challenges",
-            "/api/v1/integration/customers/{id:guid}/identity-challenges/{challengeId:guid}/verify", "/api/v1/integration/whatsapp-opt-outs");
+            "/api/v1/integration/customers/{id:guid}/identity-challenges/{challengeId:guid}/verify", "/api/v1/integration/whatsapp-opt-outs",
+            "/api/v1/integration/whatsapp-opt-outs", "/api/v1/integration/whatsapp-opt-outs/{id:guid}");
         Endpoints().Where(e => e.Metadata.GetMetadata<FirstPartyOnlyMetadata>() is not null).Should().OnlyContain(e => e.Metadata.GetMetadata<ConnectedAppEndpointAttribute>() != null);
     }
 

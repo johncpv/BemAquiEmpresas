@@ -38,6 +38,15 @@ try
 {
     var builder = WebApplication.CreateBuilder(args);
     builder.Configuration.AddSecretFiles();
+    // Em Development a subida valida o grafo inteiro: dependência ausente, ciclo por construtor e serviço com escopo preso num singleton
+    // derrubam o Host na hora (o padrão do ASP.NET Core, aqui explícito para ninguém desligar sem ver). Fora de Development fica
+    // desligado: o DependencyGraphTests roda a mesma validação no CI, e o ciclo via fábrica, que ela não vê, tem teste próprio (ADR 0009).
+    builder.Host.UseDefaultServiceProvider((context, options) =>
+    {
+        var development = context.HostingEnvironment.IsDevelopment();
+        options.ValidateOnBuild = development;
+        options.ValidateScopes = development;
+    });
 
     builder.Services.AddSerilog((sp, lc) =>
     {
@@ -103,6 +112,16 @@ try
 
     // Tenant pelo host (ADR 0004), banco do tenant por escopo e outbox por tenant ativo (ADR 0006).
     builder.Services.Configure<PlatformHostOptions>(builder.Configuration.GetSection(PlatformHostOptions.Section));
+    // Roteador da volta da autorização dos canais (MKT-00c1): ligado, a configuração é conferida na subida; desligado (padrão), nada muda.
+    builder.Services.AddOptions<BemAqui.Platform.Application.Marketplaces.MarketplacePlatformOptions>().ValidateOnStart();
+    builder.Services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<BemAqui.Platform.Application.Marketplaces.MarketplacePlatformOptions>,
+        BemAqui.Host.Marketplaces.CallbackRouterOptionsValidator>();
+    // Avisos dos canais pelo host de integrações (MKT-00c2): ligados, a configuração é conferida na subida; desligados (padrão), a rota responde 404 em todo host.
+    builder.Services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<BemAqui.Platform.Application.Marketplaces.MarketplacePlatformOptions>,
+        BemAqui.Host.Marketplaces.NoticeOptionsValidator>();
+    builder.Services.AddMemoryCache();
+    builder.Services.AddSingleton<BemAqui.Host.Marketplaces.NoticeSellerLimiter>();
+    builder.Services.AddSingleton<BemAqui.Host.Marketplaces.NoticeDeliveryKicker>();
     builder.Services.Configure<FileStorageOptions>(builder.Configuration.GetSection(FileStorageOptions.Section));
     builder.Services.Configure<ClamAvOptions>(builder.Configuration.GetSection(ClamAvOptions.Section));
     builder.Services.Configure<AttachmentOptions>(builder.Configuration.GetSection(AttachmentOptions.Section));
@@ -198,6 +217,13 @@ builder.Services.AddDeviceAuthentication();
     app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") }).AllowAnonymous();
     // Única rota anônima de provedor externo (ADR 0009 adendo de 21/10/2026): fora de /api/v1 e do OpenAPI.
     app.MapWebhookReceiver();
+    // Volta da autorização dos canais de venda (MKT-00c1, ADR 0060 §4, ADR 0009 adendo): anônima, fora de /api/v1 e do OpenAPI, só no host de integrações.
+    BemAqui.Host.Marketplaces.ChannelCallbackRouter.MapChannelCallbackRouter(app);
+    // Avisos dos canais de venda (MKT-00c2, ADR 0060 §4, adendos às ADR 0031 e 0009): anônima, fora de /api/v1 e do OpenAPI, só no host de integrações; só escreve no catálogo.
+    BemAqui.Host.Marketplaces.ChannelNoticeRoute.MapChannelNoticeRoute(app);
+    // Documentação pública da API financeira dos parceiros (INT-16, adendo de 07/12/2026 à ADR 0009): só leitura, sem login, só no host da plataforma.
+    BemAqui.Host.Developers.DeveloperDocs.EnsureLoaded();
+    BemAqui.Host.Developers.DeveloperDocs.MapDeveloperDocs(app);
     app.MapHub<PingHub>(PingHub.Path);
     app.MapHub<BemAqui.Host.Realtime.ProductionHub>(BemAqui.Host.Realtime.ProductionHub.Path).RequireHubAccess("production", "production.view", "shopfloor.view").AllowPinSession();
     app.MapHub<KioskHub>(KioskHub.Path).RequireKiosk(); // só o principal de quiosque, grupos das claims (ADR 0030 §3)
@@ -210,6 +236,7 @@ builder.Services.AddDeviceAuthentication();
     api.MapWebhookSettingsEndpoints();
     api.MapOutboundWebhookEndpoints();
     api.MapSandboxSampleEventEndpoints(); // INT-12a CA 29: 404 fora de empresa de teste (middleware)
+    api.MapOutboundEventFeedEndpoints(); // INT-10: releitura de avisos pelo aplicativo
     api.MapWhatsAppEndpoints();
     BemAqui.BuildingBlocks.Terms.TermsTemplateEndpoints.MapTermsTemplateEndpoints(api); // COM-10a
     api.MapModuleEndpoints();

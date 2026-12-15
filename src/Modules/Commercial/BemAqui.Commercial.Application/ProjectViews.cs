@@ -42,7 +42,7 @@ public sealed record ProjectFinancial(
 public sealed record ProjectCostView(
     IReadOnlyList<ProjectMarginLine> Lines, ProjectMarginLine Total, decimal Revenue, decimal? BudgetedMarginPct, decimal? ProjectedMarginPct, decimal BudgetedMargin,
     decimal RealizedMargin, decimal? RealizedMarginPct, decimal ProjectedMargin, decimal? MarginDeviationPp, ProjectTaxBasis TaxBasis, decimal TaxGuides, int NonConformityCount,
-    decimal NonConformityCost, bool NoCostBudget = false);
+    decimal NonConformityCost, bool NoCostBudget = false, int ComponentOrderCount = 0, decimal ComponentCostInProgress = 0);
 
 /// <summary>Título a pagar com o projeto, como o cálculo do custo enxerga (somado pelo Finance, nunca copiado).</summary>
 public sealed record CostPayable(CostType? CostType, DocumentOrigin Origin, PayableStatus Status, decimal Amount);

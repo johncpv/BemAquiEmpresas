@@ -23,6 +23,9 @@ public sealed partial class ReconciliationService
 {
     public const string CardDepositAboveCode = "card_deposit_above_expected";
 
+    /// <summary>Origens que se baixam aos vários por um depósito (MKT-00l0): da tabela de características.</summary>
+    private static readonly DocumentOrigin[] SettledByDeposit = ReceivableOriginTraits.OriginsWhere(t => t.DepositSettlesMany);
+
     /// <summary>Títulos de adquirente (origem Cartão) em aberto, por vencimento, para o depósito da linha (até 200).</summary>
     public async Task<Result<IReadOnlyList<CardReceivableCandidate>>> CardCandidatesAsync(Guid accountId, DateOnly? until, CancellationToken cancellationToken = default)
     {
@@ -31,7 +34,7 @@ public sealed partial class ReconciliationService
             return NotFound();
         }
 
-        var query = db.Receivables.AsNoTracking().Where(r => r.Origin == DocumentOrigin.CardSettlement && (r.Status == ReceivableStatus.Open || r.Status == ReceivableStatus.PartiallyPaid));
+        var query = db.Receivables.AsNoTracking().Where(r => SettledByDeposit.Contains(r.Origin) && (r.Status == ReceivableStatus.Open || r.Status == ReceivableStatus.PartiallyPaid));
         if (until is { } date)
         {
             query = query.Where(r => r.DueDate <= date);
@@ -76,7 +79,7 @@ public sealed partial class ReconciliationService
 
         var ids = refs.Select(r => r.Id).ToList();
         var titles = await db.Receivables.AsNoTracking().Where(r => ids.Contains(r.Id)).ToListAsync(cancellationToken);
-        if (titles.Count != ids.Count || titles.Any(r => r.Origin != DocumentOrigin.CardSettlement))
+        if (titles.Count != ids.Count || titles.Any(r => !ReceivableOriginTraits.For(r.Origin).DepositSettlesMany))
         {
             return ReceivableService.Invalid("receivables", "Escolha só recebíveis de cartão (títulos contra a adquirente).");
         }

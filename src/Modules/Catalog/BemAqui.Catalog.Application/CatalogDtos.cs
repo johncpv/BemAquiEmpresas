@@ -29,11 +29,13 @@ public sealed record ProductCreateInput(
     bool SellablePos,
     bool SellableOnline,
     decimal? Price,
-    IReadOnlyList<BarcodeInput>? Barcodes);
+    IReadOnlyList<BarcodeInput>? Barcodes,
+    ProductSaleDataInput? SaleData = null);
 
 /// <summary>Edição do produto (CA 9 e 16). <c>Price</c> preenchido sem <c>catalog.edit_price</c> = 403 e nada muda.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record ProductUpdateInput(string SaleName, Guid? CategoryId, string? Plu, bool IsWeighable, bool SellablePos, bool SellableOnline, decimal? Price, uint Version);
+public sealed record ProductUpdateInput(
+    string SaleName, Guid? CategoryId, string? Plu, bool IsWeighable, bool SellablePos, bool SellableOnline, decimal? Price, uint Version, ProductSaleDataInput? SaleData = null);
 
 public sealed record BarcodeInput(string Gtin, decimal? PackQuantity);
 
@@ -115,7 +117,9 @@ public sealed record ProductDetail(
     uint Version,
     Guid? PhotoId,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProductCostView? Cost,
-    bool IsKit = false);
+    bool IsKit = false,
+    ProductSaleDataView? SaleData = null,
+    IReadOnlyList<ProductWarning>? Warnings = null);
 
 public sealed record ProductListQuery(string? Q, Guid? CategoryId, bool IncludeInactive, bool WithoutPrice);
 
@@ -176,8 +180,8 @@ public sealed record CostPriceApplyLine(Guid ProductId, decimal ExpectedPrice);
 /// <summary>Resultado da geração: quantos preços mudaram e a versão nova da tabela.</summary>
 public sealed record CostPriceApplyResult(int Changed, long Version);
 
-/// <summary>Opções do formulário (CA 13): aplicativos conectados, tabelas que podem ser base e o arredondamento da política (centavo sem política).</summary>
-public sealed record PriceListFormOptions(IReadOnlyList<PriceListAppOption> Apps, IReadOnlyList<PriceListBaseOption> BaseLists, PriceRounding DefaultRounding);
+/// <summary>Opções do formulário (CA 13): aplicativos conectados, tabelas que podem ser base, o arredondamento da política (centavo sem política) e, com o módulo de canais liberado, o canal Marketplace (MKT-00h).</summary>
+public sealed record PriceListFormOptions(IReadOnlyList<PriceListAppOption> Apps, IReadOnlyList<PriceListBaseOption> BaseLists, PriceRounding DefaultRounding, bool MarketplaceAvailable = false);
 
 public sealed record PriceListAppOption(Guid Id, string Name);
 
@@ -214,3 +218,37 @@ public sealed record ProductPriceSuggestionView(
 
 /// <summary>"Aplicar sugerido" (CAT-08 CA 5 e 6): a tabela (nula = padrão) e o sugerido que a pessoa viu na prévia.</summary>
 public sealed record ApplySuggestedInput(Guid? PriceListId, decimal ExpectedPrice);
+
+/// <summary>
+/// Dados de venda do produto (CAT-10a): marca (ou "Sem marca"), embalagem para envio (gramas e cm; as quatro ou nenhuma), prazo de fabricação
+/// (dias) e descrição de venda em texto simples. Na criação e na edição, <c>null</c> = não mexe; presente = grava tudo como veio. Na variação,
+/// marca e descrição vêm do pai e são ignoradas.
+/// </summary>
+public sealed record ProductSaleDataInput(
+    Guid? BrandId, bool BrandNone, int? PackageWeightG, decimal? PackageHeightCm, decimal? PackageWidthCm, decimal? PackageLengthCm, int? ManufacturingDays, string? SaleDescription);
+
+/// <summary>Embalagem para envio: peso bruto em gramas e medidas em cm.</summary>
+public sealed record ProductPackageView(int WeightG, decimal HeightCm, decimal WidthCm, decimal LengthCm);
+
+/// <summary>
+/// Dados de venda na ficha (CAT-10a): <c>Package</c> e <c>ManufacturingDays</c> são os do próprio produto; os <c>Effective*</c> já resolvem a
+/// herança da variação ("Igual ao produto principal"). Marca e descrição, na variação, são as do pai.
+/// </summary>
+public sealed record ProductSaleDataView(
+    Guid? BrandId,
+    string? BrandName,
+    bool BrandNone,
+    ProductPackageView? Package,
+    ProductPackageView? EffectivePackage,
+    int? ManufacturingDays,
+    int? EffectiveManufacturingDays,
+    string? SaleDescription);
+
+/// <summary>Aviso que não bloqueia (CAT-10a CA 9 e 11): contato no nome ou na descrição, embalagem irreal.</summary>
+public sealed record ProductWarning(string Code, string Field, string Message);
+
+/// <summary>Marca (CAT-10a): nome, situação e quantos produtos a usam.</summary>
+public sealed record BrandView(Guid Id, string Name, bool IsActive, int ProductCount);
+
+/// <summary>Criar ou renomear marca: o nome, de 1 a 60 caracteres.</summary>
+public sealed record BrandInput(string Name);

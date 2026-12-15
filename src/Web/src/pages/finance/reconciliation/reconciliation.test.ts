@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cardDeposit, entryKindsFor, fullDate, nextPeriod, ruleKeyword, sumMismatch } from './reconciliation'
+import { cardDeposit, entryKindsFor, fullDate, groupState, KIND_LABEL, nextPeriod, ruleKeyword, sumMismatch } from './reconciliation'
 
 describe('conciliação (BNK-03b)', () => {
   it('confere a soma 1×N e N×1 como o servidor', () => {
@@ -30,5 +30,23 @@ describe('depósito da maquininha (CX-03 CA 8)', () => {
   it('soma o previsto, aponta a diferença e recusa maquininhas misturadas', () => {
     expect(cardDeposit(items, ['a', 'b'], 124.8)).toMatchObject({ count: 2, expected: 125.8, difference: -1, sameParty: true })
     expect(cardDeposit(items, ['a', 'c'], 107).sameParty).toBe(false)
+  })
+})
+
+describe('grupo do lote do aplicativo (INT-14b)', () => {
+  it('soma igual concilia, menor só parcial, maior nada', () => {
+    expect(groupState(-3800, Array(38).fill(-100))).toEqual({ sum: -3800, count: 38, difference: 0, action: 'complete' })
+    expect(groupState(-3800, Array(37).fill(-100))).toEqual({ sum: -3700, count: 37, difference: -100, action: 'partial' })
+    expect(groupState(-100, [-100, -1234.56]).action).toBe('exceeds')
+    expect(groupState(-100, []).action).toBe('empty')
+  })
+
+  it('arredonda os centavos como o servidor', () => {
+    expect(groupState(0.3, [0.1, 0.2]).action).toBe('complete')
+    expect(groupState(150, [100]).difference).toBe(50)
+  })
+
+  it('rotula a conciliação do grupo', () => {
+    expect(KIND_LABEL.SettlementGroup).toBe('Grupo do lote do aplicativo')
   })
 })

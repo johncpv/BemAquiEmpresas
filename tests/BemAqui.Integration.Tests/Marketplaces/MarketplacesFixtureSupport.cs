@@ -29,7 +29,7 @@ public sealed class MarketplacesReadyState
 /// Apoio dos testes do módulo Canais de venda: um host derivado com os conectores de teste (<c>test</c>, no módulo <c>partner_apps</c>, e <c>testoff</c>, no
 /// módulo <c>conecta</c>, que nenhum teste libera) e os tenants A e B com os módulos <c>marketplaces</c> e <c>partner_apps</c> liberados por exceção manual.
 /// </summary>
-internal sealed class MarketplacesHarness(TenancyFixture tenancy, string key, bool releaseModules)
+internal sealed class MarketplacesHarness(TenancyFixture tenancy, string key, bool releaseModules, Action<IWebHostBuilder>? configure = null)
 {
     public const string TestChannel = "test";
     public const string OffChannel = "testoff";
@@ -45,16 +45,21 @@ internal sealed class MarketplacesHarness(TenancyFixture tenancy, string key, bo
 
     public TestConnector Connector => Host.Connectors[TestChannel];
 
-    public WebApplicationFactory<Program> Factory => tenancy.Shared(key, b => b.ConfigureTestServices(s =>
+    public WebApplicationFactory<Program> Factory => tenancy.Shared(key, b =>
     {
-        var host = tenancy.State<MarketplacesHostState>();
-        foreach (var connector in host.Connectors.Values)
+        b.ConfigureTestServices(s =>
         {
-            s.AddSingleton<IMarketplaceConnector>(connector);
-        }
+            var host = tenancy.State<MarketplacesHostState>();
+            foreach (var connector in host.Connectors.Values)
+            {
+                s.AddSingleton<IMarketplaceConnector>(connector);
+            }
 
-        s.AddSingleton<Serilog.Core.ILogEventSink>(host.Logs);
-    }));
+            s.AddSingleton<Serilog.Core.ILogEventSink>(host.Logs);
+        });
+        // MKT-00c1: a classe pode ligar configuração própria (o roteador da volta, por exemplo).
+        configure?.Invoke(b);
+    });
 
     /// <summary>Cadastra (ou atualiza) o aplicativo do canal no catálogo, com o segredo canário cifrado como a plataforma cifra.</summary>
     public async Task AppAsync(string channel, MarketplaceAppStatus status, string? pkceException = null)
@@ -76,6 +81,28 @@ internal sealed class MarketplacesHarness(TenancyFixture tenancy, string key, bo
             .Protect(BemAqui.BuildingBlocks.Security.SecretScope.Platform, BemAqui.BuildingBlocks.Security.SecretKind.MarketplaceAppCredentials, app.Id, new BemAqui.SharedKernel.Secret(AppSecretCanary));
         app.UpdatedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync();
+    }
+
+    /// <summary>Muda o aplicativo do canal de teste no catálogo; com <paramref name="newSecret"/>, cifra o segredo atual como a plataforma cifra (MKT-00b2).</summary>
+    public async Task WithCatalogAppAsync(Action<MarketplaceApp> change, string? newSecret = null)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BemAqui.Platform.Infrastructure.Catalog.CatalogDbContext>();
+        var app = await db.MarketplaceApps.SingleAsync(a => a.Channel == TestChannel);
+        change(app);
+        if (newSecret is not null)
+        {
+            app.CredentialsCipher = scope.ServiceProvider.GetRequiredService<BemAqui.BuildingBlocks.Security.ISecretProtector>()
+                .Protect(BemAqui.BuildingBlocks.Security.SecretScope.Platform, BemAqui.BuildingBlocks.Security.SecretKind.MarketplaceAppCredentials, app.Id, new BemAqui.SharedKernel.Secret(newSecret));
+        }
+
+        await db.SaveChangesAsync();
+    }
+
+    public async Task<T> WithCatalogAsync<T>(Func<BemAqui.Platform.Infrastructure.Catalog.CatalogDbContext, Task<T>> action)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        return await action(scope.ServiceProvider.GetRequiredService<BemAqui.Platform.Infrastructure.Catalog.CatalogDbContext>());
     }
 
     /// <summary>Tudo o que o log da aplicação gravou, renderizado (para o canário).</summary>

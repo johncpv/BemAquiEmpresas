@@ -4,7 +4,8 @@ using BemAqui.SharedKernel;
 
 namespace BemAqui.Commercial.Application;
 
-public sealed record ContractSummary(Guid Id, string Number, Guid PartyId, string PartyName, decimal TotalValue, DateOnly SignedAt, ContractStatus Status, Guid? ProjectId, string? ProjectNumber);
+public sealed record ContractSummary(Guid Id, string Number, Guid PartyId, string PartyName, decimal TotalValue, DateOnly SignedAt, ContractStatus Status, Guid? ProjectId, string? ProjectNumber,
+    string? ExternalOrigin = null);
 
 public sealed record ContractPage(IReadOnlyList<ContractSummary> Items, int Page, int PageSize, int Total);
 
@@ -17,12 +18,12 @@ public sealed record MilestoneReceivable(Guid Id, string Number, string Status, 
 
 /// <summary>Contrato (CA 16): o cliente vem do cadastro na hora; itens e marcos do snapshot, sem custo para quem não tem <c>projects.view_cost</c>.</summary>
 public sealed record ContractDetail(
-    Guid Id, string Number, ContractStatus Status, Guid PartyId, string PartyName, string? PartyDocument, decimal TotalValue, DateOnly SignedAt, Guid RevenueAccountId,
-    string? RevenueAccount, Guid QuoteId, string QuoteNumber, int QuoteRevision, Guid? ProjectId, string? ProjectNumber, string? ProjectName, DateTimeOffset CreatedAt,
+    Guid Id, string Number, ContractStatus Status, Guid PartyId, string PartyName, string? PartyDocument, decimal TotalValue, DateOnly SignedAt, Guid? RevenueAccountId,
+    string? RevenueAccount, Guid? QuoteId, string? QuoteNumber, int? QuoteRevision, Guid? ProjectId, string? ProjectNumber, string? ProjectName, DateTimeOffset CreatedAt,
     IReadOnlyList<ContractMilestoneView> Milestones, ContractSnapshot Snapshot, int Receivables, uint Version, string? CancelReason = null,
     DateTimeOffset? CancelledAt = null, DateTimeOffset? CompletedAt = null, ProjectStatus? ProjectStatus = null, bool IsOnboarding = false, decimal? CurrentValue = null,
     ExecutionKind ExecutionKind = ExecutionKind.Fabrication, int Subscriptions = 0,
-    IReadOnlyList<BemAqui.BuildingBlocks.Terms.TermsBlock>? Terms = null);
+    IReadOnlyList<BemAqui.BuildingBlocks.Terms.TermsBlock>? Terms = null, string? ExternalOrigin = null);
 
 public sealed record ProjectItemView(Guid Id, int Sequence, string Description, decimal Quantity, Guid? ItemId, Guid QuoteItemId);
 
@@ -32,7 +33,8 @@ public sealed record ProjectDetail(
     DateOnly? FabricatedOn = null, DateOnly? DeliveredOn = null, bool DeliveredManually = false, bool HasFabricationMilestone = false, string? ContractStatus = null, bool IsOnboarding = false,
     bool FabricatedByOrders = false, int FabricationOrders = 0, int OpenFabricationOrders = 0, ProjectForecastView? Forecast = null, bool HasInstallation = false,
     ExecutionKind ExecutionKind = ExecutionKind.Fabrication, ProjectStage? Stage = null, DateOnly? StartedOn = null, DateOnly? AcceptedOn = null,
-    ProjectAcceptanceView? Acceptance = null, bool AcceptanceRequired = false, bool ServiceExecution = false, ProjectCurrentStage? CurrentStage = null);
+    ProjectAcceptanceView? Acceptance = null, bool AcceptanceRequired = false, bool ServiceExecution = false, ProjectCurrentStage? CurrentStage = null,
+    string? ExternalOrigin = null);
 
 /// <summary>
 /// Aceite vigente do projeto de serviço (EXE-01a), só no detalhe e só com o recurso <c>projects.service_execution</c> (CA 22): nome e papel de quem

@@ -9,6 +9,8 @@ import type { ConstantDoc } from './constantDoc';
 import type { LineDoc } from './lineDoc';
 import type { ProductRuleDoc } from './productRuleDoc';
 import type { QuestionDoc } from './questionDoc';
+import type { RoutingReferenceDoc } from './routingReferenceDoc';
+import type { RoutingRuleDoc } from './routingRuleDoc';
 import type { ScenarioDoc } from './scenarioDoc';
 import type { VariableDoc } from './variableDoc';
 
@@ -21,4 +23,6 @@ export interface DefinitionDoc {
   lines?: LineDoc[];
   checks?: CheckDoc[];
   scenarios?: ScenarioDoc[];
+  routingRules?: RoutingRuleDoc[];
+  routingReference?: null | RoutingReferenceDoc;
 }

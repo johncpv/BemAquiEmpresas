@@ -292,7 +292,7 @@ public class ChannelAccountTests(TenancyFixture tenancy) : IClassFixture<Tenancy
                 .Select(p => p.GetString()!).Where(p => p.StartsWith("marketplaces.", StringComparison.Ordinal)).ToList();
             if (group == "owner")
             {
-                granted.Should().BeEquivalentTo(["marketplaces.view", "marketplaces.create", "marketplaces.edit", "marketplaces.approve", "marketplaces.delete", "marketplaces.view_buyer_data", "marketplaces.ship"]);
+                granted.Should().BeEquivalentTo(["marketplaces.view", "marketplaces.create", "marketplaces.edit", "marketplaces.approve", "marketplaces.delete", "marketplaces.view_buyer_data", "marketplaces.publish", "marketplaces.ship"]);
             }
             else
             {
@@ -307,7 +307,7 @@ public class ChannelAccountTests(TenancyFixture tenancy) : IClassFixture<Tenancy
         await _harness.ReadyAsync();
         var tables = await _harness.WithDbAsync(tenancy.TenantA, db => db.Database.SqlQuery<string>(
             $"SELECT table_name AS \"Value\" FROM information_schema.tables WHERE table_schema = 'marketplaces' ORDER BY table_name").ToListAsync());
-        tables.Should().Equal("channel_account_tokens", "channel_accounts", "channel_throttle", "health_events", "oauth_states", "sync_cursors", "sync_requests");
+        tables.Should().BeEquivalentTo(["category_memory", "channel_account_tokens", "channel_accounts", "channel_fee_accounts", "channel_order_fees", "channel_order_incidents", "channel_order_lines", "channel_order_members", "channel_order_pendings", "channel_order_shortages", "channel_orders", "channel_pictures", "channel_shipments", "channel_throttle", "health_events", "link_stock_items", "listing_draft_attributes", "listing_draft_channel_reads", "listing_draft_issues", "listing_draft_pictures", "listing_drafts", "listing_link_issues", "listing_links", "listing_variations", "listings", "oauth_states", "order_settings", "payout_imports", "payout_releases", "published_states", "safety_stock_overrides", "stock_send_logs", "sync_cursors", "sync_requests"]);
 
         await using var scope = _harness.Factory.Services.CreateAsyncScope();
         var catalog = scope.ServiceProvider.GetRequiredService<BemAqui.Platform.Infrastructure.Catalog.CatalogDbContext>();

@@ -57,14 +57,39 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     /// <summary>Retiradas da liberação ainda não confirmadas no tenant (INT-11 CA 18, T12).</summary>
     public DbSet<PartnerAppWithdrawal> PartnerAppWithdrawals => Set<PartnerAppWithdrawal>();
 
+    /// <summary>Itens manuais do checklist de homologação marcados pelo super admin (INT-17 CA 3).</summary>
+    public DbSet<PartnerAppChecklistMark> PartnerAppChecklistMarks => Set<PartnerAppChecklistMark>();
+
     /// <summary>Cotas do aplicativo do ERP nos canais de venda e a pausa do aplicativo (MKT-00d1 CA 11).</summary>
     public DbSet<MarketplaceAppQuota> MarketplaceAppQuotas => Set<MarketplaceAppQuota>();
 
     /// <summary>Recusas da credencial do aplicativo por empresa, para corroborar antes de pausar o aplicativo (MKT-00d1 I-2).</summary>
     public DbSet<MarketplaceAppRefusal> MarketplaceAppRefusals => Set<MarketplaceAppRefusal>();
 
+    /// <summary>Erros da conta na renovação, por conta e empresa, para o disjuntor do canal (MKT-00b2 CA 11).</summary>
+    public DbSet<MarketplaceAccountFailure> MarketplaceAccountFailures => Set<MarketplaceAccountFailure>();
+
+    /// <summary>Caixa de entrada dos avisos dos canais (MKT-00c2): só canal, vendedor, tópico e recurso; nunca o corpo.</summary>
+    public DbSet<MarketplaceNoticeInboxEntry> MarketplaceNoticeInbox => Set<MarketplaceNoticeInboxEntry>();
+
+    /// <summary>Conferência dos avisos perdidos, uma linha por aplicativo (MKT-01b2).</summary>
+    public DbSet<MarketplaceMissedNoticeRun> MarketplaceMissedNoticeRuns => Set<MarketplaceMissedNoticeRun>();
+
     /// <summary>Aplicativo do ERP em cada canal de venda (MKT-00b1, modelo §3): o segredo só cifrado.</summary>
     public DbSet<MarketplaceApp> MarketplaceApps => Set<MarketplaceApp>();
+
+    /// <summary>Origens confiáveis dos avisos por canal (MKT-00c3): IPs e faixas, sem dado pessoal.</summary>
+    public DbSet<MarketplaceNoticeSourceList> MarketplaceNoticeSources => Set<MarketplaceNoticeSourceList>();
+
+    /// <summary>Usuários de teste criados na conta do dono do aplicativo (MKT-000b1): id, apelido e tipo; a senha nunca.</summary>
+    public DbSet<MarketplaceTestUser> MarketplaceTestUsers => Set<MarketplaceTestUser>();
+
+    /// <summary>Cache de categorias dos canais (MKT-06b, R-07): sem dado de empresa; escrito só pelo job de plataforma.</summary>
+    public DbSet<ChannelCategory> ChannelCategories => Set<ChannelCategory>();
+
+    public DbSet<ChannelCategoryFeature> ChannelCategoryAttributes => Set<ChannelCategoryFeature>();
+
+    public DbSet<ChannelCategoryRequest> ChannelCategoryRequests => Set<ChannelCategoryRequest>();
 
     /// <summary>Índice de vendedores de canal: em qual empresa cada conta de vendedor está ativa, sem dado pessoal (MKT-00b1).</summary>
     public DbSet<MarketplaceSellerIndexEntry> MarketplaceSellerIndex => Set<MarketplaceSellerIndexEntry>();
@@ -266,6 +291,16 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.HasOne<PartnerApp>().WithMany().HasForeignKey(e => e.PartnerAppId).OnDelete(DeleteBehavior.Restrict);
         });
 
+        // INT-17 CA 3: item manual do checklist de homologação, um por aplicativo e item.
+        modelBuilder.Entity<PartnerAppChecklistMark>(b =>
+        {
+            b.ToTable("partner_app_checklist_marks");
+            b.Property(e => e.Item).HasMaxLength(PartnerAppChecklistMark.MaxItemLength);
+            b.Property(e => e.Note).HasMaxLength(PartnerAppChecklistMark.MaxNoteLength);
+            b.HasIndex(e => new { e.PartnerAppId, e.Item }).IsUnique();
+            b.HasOne<PartnerApp>().WithMany().HasForeignKey(e => e.PartnerAppId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<MarketplaceAppQuota>(b =>
         {
             b.ToTable("marketplace_app_quotas");
@@ -279,6 +314,44 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.ToTable("marketplace_app_refusals");
             b.Property(e => e.Channel).HasMaxLength(32);
             b.HasIndex(e => new { e.Channel, e.OccurredAt });
+        });
+
+        modelBuilder.Entity<MarketplaceAccountFailure>(b =>
+        {
+            b.ToTable("marketplace_account_failures");
+            b.Property(e => e.Channel).HasMaxLength(32);
+            b.Property(e => e.SellerId).HasMaxLength(64);
+            b.HasIndex(e => new { e.Channel, e.OccurredAt });
+        });
+
+        // MKT-00c2: caixa de entrada dos avisos dos canais. Sem coluna para o corpo (S-2); o índice parcial junta o mesmo aviso reentregue antes da entrega.
+        modelBuilder.Entity<MarketplaceNoticeInboxEntry>(b =>
+        {
+            b.ToTable("marketplace_notice_inbox");
+            b.Property(e => e.Channel).HasMaxLength(MarketplaceNoticeInboxEntry.ChannelMax);
+            b.Property(e => e.SellerId).HasMaxLength(MarketplaceNoticeInboxEntry.SellerIdMax);
+            b.Property(e => e.Topic).HasMaxLength(MarketplaceNoticeInboxEntry.TopicMax);
+            b.Property(e => e.ResourceId).HasMaxLength(MarketplaceNoticeInboxEntry.ResourceIdMax);
+            b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+            b.Property(e => e.Reason).HasMaxLength(MarketplaceNoticeInboxEntry.ReasonMax);
+            b.HasIndex(e => new { e.Channel, e.SellerId, e.Topic, e.ResourceId }).IsUnique().HasFilter("status = 'Pending'")
+                .HasDatabaseName(MarketplaceNoticeInboxEntry.PendingIndex);
+            b.HasIndex(e => new { e.Status, e.NextAttemptAt });
+            b.HasIndex(e => new { e.Status, e.ProcessedAt });
+            // MKT-01b2: o aviso recuperado pela conferência dos perdidos do aplicativo.
+            b.Property(e => e.MissedKey).HasMaxLength(MarketplaceNoticeInboxEntry.MissedKeyMax);
+            b.HasIndex(e => new { e.Channel, e.MissedKey }).IsUnique().HasFilter("missed_key IS NOT NULL").HasDatabaseName(MarketplaceNoticeInboxEntry.MissedIndex);
+            b.HasIndex(e => new { e.Channel, e.SellerId, e.ResourceId }).HasDatabaseName(MarketplaceNoticeInboxEntry.ResourceIndex);
+        });
+
+        // MKT-01b2: a conferência dos avisos perdidos, uma linha por aplicativo (canal).
+        modelBuilder.Entity<MarketplaceMissedNoticeRun>(b =>
+        {
+            b.ToTable("marketplace_missed_notice_runs");
+            b.Property(e => e.Channel).HasMaxLength(MarketplaceNoticeInboxEntry.ChannelMax);
+            b.HasIndex(e => e.Channel).IsUnique().HasDatabaseName(MarketplaceMissedNoticeRun.ChannelIndex);
+            b.Property(e => e.Cursor).HasMaxLength(MarketplaceMissedNoticeRun.CursorMax);
+            b.Property(e => e.LastError).HasMaxLength(MarketplaceMissedNoticeRun.ErrorMax);
         });
 
         modelBuilder.Entity<SandboxInviteAddress>(b =>
@@ -315,11 +388,40 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.Property(e => e.Channel).HasMaxLength(32);
             b.HasIndex(e => e.Channel).IsUnique();
             b.Property(e => e.ClientId).HasMaxLength(80);
+            b.Property(e => e.OwnerSellerId).HasMaxLength(MarketplaceTestUser.ExternalIdMax);
             b.Property(e => e.CredentialsCipher).HasMaxLength(2048);
+            b.Property(e => e.PreviousCredentialsCipher).HasMaxLength(2048);
+            b.Property(e => e.PauseReason).HasMaxLength(200);
             b.Property(e => e.RedirectUri).HasMaxLength(500);
             b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
             b.Property(e => e.PkceExceptionReason).HasMaxLength(300);
             b.Property(e => e.Version).IsRowVersion();
+        });
+
+        // MKT-00c3: origens confiáveis dos avisos, uma linha por canal (vale para todas as empresas do canal).
+        modelBuilder.Entity<MarketplaceNoticeSourceList>(b =>
+        {
+            b.ToTable("marketplace_notice_sources");
+            b.Property(e => e.Channel).HasMaxLength(32);
+            b.HasIndex(e => e.Channel).IsUnique();
+            b.Property(e => e.Entries).HasColumnType("text[]");
+            b.Property(e => e.Method).HasMaxLength(16);
+            b.Property(e => e.Version).IsRowVersion();
+        });
+
+        // MKT-000b1: usuários de teste criados pela plataforma, para a lista e o limite do canal. A senha não tem coluna.
+        modelBuilder.Entity<MarketplaceTestUser>(b =>
+        {
+            b.ToTable("marketplace_test_users");
+            b.Property(e => e.Channel).HasMaxLength(32);
+            b.Property(e => e.ExternalUserId).HasMaxLength(MarketplaceTestUser.ExternalIdMax);
+            b.Property(e => e.Nickname).HasMaxLength(MarketplaceTestUser.NicknameMax);
+            b.Property(e => e.OwnerId).HasMaxLength(MarketplaceTestUser.ExternalIdMax);
+            b.Property(e => e.Kind).HasMaxLength(16);
+            b.HasIndex(e => new { e.Channel, e.OwnerId });
+            b.HasIndex(e => new { e.Channel, e.ExternalUserId }).IsUnique().HasDatabaseName(MarketplaceTestUser.ChannelUserIndex);
+            b.Property(e => e.StartHash).HasMaxLength(64);
+            b.HasIndex(e => e.StartHash).IsUnique().HasDatabaseName(MarketplaceTestUser.StartIndex);
         });
 
         modelBuilder.Entity<MarketplaceSellerIndexEntry>(b =>
@@ -331,6 +433,49 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.HasIndex(e => new { e.Channel, e.SellerId }).IsUnique().HasFilter("status = 'Active'").HasDatabaseName(MarketplaceSellerIndexEntry.ActiveIndex);
             b.HasIndex(e => new { e.TenantId, e.AccountId });
             b.HasOne<Tenant>().WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // MKT-06b (R-07): cache de categorias e atributos dos canais, sem dado de empresa, e os pedidos de leitura (um por canal e categoria).
+        modelBuilder.Entity<ChannelCategory>(b =>
+        {
+            b.ToTable("channel_categories");
+            b.Property(e => e.Channel).HasMaxLength(ChannelCategory.ChannelMax);
+            b.Property(e => e.CategoryId).HasMaxLength(ChannelCategory.IdMax);
+            b.Property(e => e.Site).HasMaxLength(ChannelCategory.SiteMax);
+            b.Property(e => e.ParentId).HasMaxLength(ChannelCategory.IdMax);
+            b.Property(e => e.Name).HasMaxLength(ChannelCategory.NameMax);
+            b.Property(e => e.Path).HasMaxLength(ChannelCategory.PathMax);
+            b.Property(e => e.State).HasMaxLength(ChannelCategory.StateMax);
+            b.Property(e => e.MigratedTo).HasMaxLength(ChannelCategory.IdMax);
+            b.Property(e => e.Conditions).HasColumnType("text[]");
+            b.HasIndex(e => new { e.Channel, e.CategoryId }).IsUnique().HasDatabaseName(ChannelCategory.KeyIndex);
+            b.HasIndex(e => new { e.Channel, e.ParentId });
+        });
+
+        modelBuilder.Entity<ChannelCategoryFeature>(b =>
+        {
+            b.ToTable("channel_category_attributes");
+            b.Property(e => e.Channel).HasMaxLength(ChannelCategory.ChannelMax);
+            b.Property(e => e.CategoryId).HasMaxLength(ChannelCategory.IdMax);
+            b.Property(e => e.AttributeId).HasMaxLength(ChannelCategory.IdMax);
+            b.Property(e => e.Name).HasMaxLength(ChannelCategory.NameMax);
+            b.Property(e => e.ValueType).HasMaxLength(ChannelCategoryFeature.TypeMax);
+            b.Property(e => e.Units).HasColumnType("text[]");
+            b.Property(e => e.Tags).HasColumnType("text[]");
+            b.Property(e => e.ValueIds).HasColumnType("text[]");
+            b.Property(e => e.ValueNames).HasColumnType("text[]");
+            b.HasIndex(e => new { e.Channel, e.CategoryId, e.AttributeId }).IsUnique().HasDatabaseName(ChannelCategoryFeature.KeyIndex);
+        });
+
+        modelBuilder.Entity<ChannelCategoryRequest>(b =>
+        {
+            b.ToTable("channel_category_requests");
+            b.Property(e => e.Channel).HasMaxLength(ChannelCategory.ChannelMax);
+            b.Property(e => e.CategoryId).HasMaxLength(ChannelCategory.IdMax);
+            b.Property(e => e.LastError).HasMaxLength(ChannelCategoryRequest.ErrorMax);
+            b.HasIndex(e => new { e.Channel, e.CategoryId }).IsUnique().HasDatabaseName(ChannelCategoryRequest.KeyIndex);
+            b.HasIndex(e => new { e.Channel, e.NextAttemptAt });
+            b.HasIndex(e => e.TenantId);
         });
 
         modelBuilder.Entity<TenantDomain>(b =>

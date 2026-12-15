@@ -18,14 +18,17 @@ namespace BemAqui.Marketplaces.Application;
 /// e a situação gravada não muda.
 /// </summary>
 public sealed class ChannelAccountService(
-    IMarketplacesDb db, ConnectorResolver connectors, ILocations locations, IPosRegisters stores, IEventPublisher events, ICurrentUser currentUser, TimeProvider clock)
+    IMarketplacesDb db, ConnectorResolver connectors, ILocations locations, IPosRegisters stores, IEventPublisher events, ICurrentUser currentUser, TimeProvider clock,
+    ChannelTokenStore tokens, BemAqui.Platform.Contracts.IMarketplaceDirectory directory, Microsoft.Extensions.Options.IOptions<Authorization.ChannelTokenOptions> tokenOptions,
+    Queue.ISyncQueue queue)
 {
     public async Task<IReadOnlyList<ChannelAccountSummary>> ListAsync(CancellationToken cancellationToken = default)
     {
         var accounts = await db.ChannelAccounts.AsNoTracking().OrderBy(a => a.Status == ChannelAccountStatus.Disconnected).ThenBy(a => a.Channel).ThenBy(a => a.ConnectedAt)
             .ToListAsync(cancellationToken);
         return accounts.Select(a => new ChannelAccountSummary(
-            a.Id, a.Channel, connectors.NameOf(a.Channel), a.DisplayName, a.SellerId, a.Status.ToString(), a.StatusReason, connectors.IsChannelReleased(a.Channel), a.ConnectedAt)).ToList();
+            a.Id, a.Channel, connectors.NameOf(a.Channel), a.DisplayName, a.SellerId, a.Status.ToString(), a.StatusReason, connectors.IsChannelReleased(a.Channel), a.ConnectedAt,
+            connectors.SupportsPublish(a.Channel) && connectors.IsChannelReleased(a.Channel))).ToList();
     }
 
     public async Task<Result<ChannelAccountDetail>> GetAsync(Guid id, CancellationToken cancellationToken = default)
@@ -52,6 +55,12 @@ public sealed class ChannelAccountService(
         }
 
         var account = loaded.Value;
+        if (input.StockLocationId != account.StockLocationId && (account.PublishStockEnabled || account.IsStockApprovalPending))
+        {
+            // MKT-00g1 CA 17: com "Enviar estoque" ligada, o local muda só pela prévia ("Aplicar e reenviar"), na rota do estoque publicado.
+            return Error.Conflict(Stock.PublishedStockService.PreviewRequiredCode, "Com \"Enviar estoque\" ligada, mude o local de estoque pela prévia e use \"Aplicar e reenviar\".");
+        }
+
         var fields = new Dictionary<string, string[]>();
         if (input.StockLocationId is { } locationId && (await locations.FindAsync([locationId], cancellationToken)).FirstOrDefault(l => l.IsActive) is null)
         {
@@ -76,6 +85,80 @@ public sealed class ChannelAccountService(
 
         db.Entry(account).Property(a => a.Version).OriginalValue = input.Version;
         await db.SaveChangesAsync(cancellationToken);
+        return await ToDetailAsync(account, cancellationToken);
+    }
+
+    /// <summary>
+    /// "Avisos por e-mail" (MKT-00d2 CA 11): liga ou desliga o e-mail de "Vendido sem saldo" e de "Prazo de despacho vencendo". Os dois nascem ligados; a mudança é auditada
+    /// (a conta é <c>IAuditable</c>) e segue a mesma regra de versão das outras edições da conta.
+    /// </summary>
+    public async Task<Result<ChannelAccountDetail>> UpdateEmailNoticesAsync(Guid id, ChannelAccountEmailNoticesInput input, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var loaded = await LoadForChangeAsync(id, input.Version, cancellationToken);
+        if (loaded.IsFailure)
+        {
+            return loaded.Error!;
+        }
+
+        var account = loaded.Value;
+        var changed = account.SetEmailNotices(input.SoldWithoutStock, input.ShippingDeadline);
+        if (changed.IsFailure)
+        {
+            return changed.Error!;
+        }
+
+        db.Entry(account).Property(a => a.Version).OriginalValue = input.Version;
+        await db.SaveChangesAsync(cancellationToken);
+        return await ToDetailAsync(account, cancellationToken);
+    }
+
+    /// <summary>
+    /// MKT-01d CA 5 e 14: "Origem do estoque" no canal, para a conta com anúncio de estoque por origem e mais de uma origem do vendedor. A forma do valor é conferida
+    /// pelo conector do canal (o ERP não conhece o formato); vazio tira a escolha (com mais de uma origem, o estoque desses anúncios para de sair até escolher). Auditado
+    /// (a conta é <c>IAuditable</c>) e com a mesma regra de versão das outras edições.
+    /// </summary>
+    public async Task<Result<ChannelAccountDetail>> UpdateStockOriginAsync(Guid id, ChannelAccountStockOriginInput input, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var loaded = await LoadForChangeAsync(id, input.Version, cancellationToken);
+        if (loaded.IsFailure)
+        {
+            return loaded.Error!;
+        }
+
+        var account = loaded.Value;
+        var value = input.StockOriginId?.Trim();
+        if (!connectors.SupportsStockByOrigin(account.Channel))
+        {
+            return Error.Validation(Error.Codes.Validation, "Este canal não tem estoque por origem.");
+        }
+
+        if (!string.IsNullOrEmpty(value)
+            && (value.Length > ConnectorSettingKeys.ValueMax || !connectors.IsValidSetting(account.Channel, ConnectorSettingKeys.StockOriginId, value)))
+        {
+            return Error.Validation(Error.Codes.Validation, "Confira a origem do estoque.",
+                new Dictionary<string, string[]> { ["stockOriginId"] = ["Use o número da origem como aparece no " + connectors.NameOf(account.Channel) + "."] });
+        }
+
+        var before = ConnectorSettingKeys.Read(account.ConnectorSettings, ConnectorSettingKeys.StockOriginId);
+        var changed = account.SetConnectorSetting(ConnectorSettingKeys.StockOriginId, value);
+        if (changed.IsFailure)
+        {
+            return changed.Error!;
+        }
+
+        db.Entry(account).Property(a => a.Version).OriginalValue = input.Version;
+        await db.SaveChangesAsync(cancellationToken);
+        if (!string.IsNullOrEmpty(value) && value != before && account.PublishStockEnabled)
+        {
+            // Propositivo (CA 5; revisões M3 e M4): a recusa por falta da origem vale só enquanto a origem não muda (StockRejection), então a conferência da conta,
+            // pela fila e dentro do orçamento, reenvia esses anúncios. Nada é gravado neles agora. Com "Enviar estoque" desligada, a conferência que vem ao ligar a
+            // chave (CA 14) faz o mesmo.
+            await queue.EnqueueAsync(new Queue.SyncEnqueueRequest(account.Id, Stock.StockSyncKinds.Sweep, Stock.StockSyncKinds.SweepKey, SyncRequestOrigin.System,
+                new Dictionary<string, string> { [Stock.StockSyncKinds.CauseKey] = StockCauses.Sweep }), cancellationToken);
+        }
+
         return await ToDetailAsync(account, cancellationToken);
     }
 
@@ -150,9 +233,25 @@ public sealed class ChannelAccountService(
             storeName = (await stores.ListStoresAsync(cancellationToken)).FirstOrDefault(s => s.Id == storeId)?.Name ?? "Loja removida";
         }
 
+        // MKT-00b2: o aviso de vencimento (só a data do token, nunca o token) e o aplicativo do canal pausado pela plataforma.
+        int? endsInDays = null;
+        var now = clock.GetUtcNow();
+        if (a.Status is ChannelAccountStatus.Connected or ChannelAccountStatus.Paused && await tokens.RefreshExpiresAtAsync(a.Id, cancellationToken) is { } until
+            && until - now <= TimeSpan.FromDays(tokenOptions.Value.ExpiryWarningDays))
+        {
+            endsInDays = Authorization.ChannelTokenRenewal.DaysLeft(until, now);
+        }
+
+        // MKT-01d: o campo "Origem do estoque" só aparece quando a conta tem anúncio com estoque por origem (lido na importação).
+        var originSupported = connectors.SupportsStockByOrigin(a.Channel);
+        var hasStockByOrigin = originSupported && await db.Listings.AsNoTracking().AnyAsync(l => l.AccountId == a.Id && l.RemovedAt == null && l.ConnectorData != null
+            && EF.Functions.JsonContains(l.ConnectorData, "{\"" + ListingConnectorDataKeys.StockByOrigin + "\":true}"), cancellationToken);
+        var unavailable = a.Status != ChannelAccountStatus.Disconnected && (await directory.AppAsync(a.Channel, cancellationToken))?.Paused == true;
         return new ChannelAccountDetail(
             a.Id, a.Channel, connectors.NameOf(a.Channel), a.DisplayName, a.SellerId, a.Nickname, a.Label, a.Status.ToString(), a.StatusReason, connectors.IsChannelReleased(a.Channel),
-            a.ConnectedAt, a.PausedAt, a.ImportOrdersEnabled, a.PublishStockEnabled, a.PublishPriceEnabled, a.StoreId, storeName, a.StockLocationId, locationName, a.Version);
+            a.ConnectedAt, a.PausedAt, a.ImportOrdersEnabled, a.PublishStockEnabled, a.PublishPriceEnabled, a.StoreId, storeName, a.StockLocationId, locationName, a.EmailSoldWithoutStock, a.EmailShippingDeadline, a.Version,
+            endsInDays, unavailable, a.IsPausedByEnvironment, a.SafetyStockUnits, a.IsStockApprovalPending, a.OtherSystemUpdatesStock, a.PublishStockEnabledAt,
+            originSupported, hasStockByOrigin, ConnectorSettingKeys.Read(a.ConnectorSettings, ConnectorSettingKeys.StockOriginId));
     }
 
     private static Error NotFound() => Error.NotFound(Error.Codes.NotFound, "Conta do canal não encontrada.");

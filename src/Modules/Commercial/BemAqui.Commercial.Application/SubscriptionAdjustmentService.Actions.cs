@@ -214,7 +214,7 @@ public sealed partial class SubscriptionAdjustmentService
     /// </summary>
     private async Task NoticeAsync(SubscriptionAdjustment adjustment, ContractSubscription subscription, CancellationToken ct)
     {
-        var to = (await parties.BillingContactAsync(subscription.PartyId, ct))?.Email?.Trim();
+        var to = (await parties.BillingContactUnmaskedAsync(subscription.PartyId, ct))?.Email?.Trim();
         if (to is null || !EmailAddresses.IsPlain(to))
         {
             adjustment.NoticeFailed(NoEmailMessage);

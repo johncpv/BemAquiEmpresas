@@ -170,7 +170,8 @@ export function SalePage() {
       <section className="my-4 grid gap-3 rounded-md border border-border bg-card p-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
         <div><span className="block text-muted-foreground">Quando</span><span className="tabular-nums">{dateTime(s.at)}</span></div>
         <div><span className="block text-muted-foreground">Total</span><span className="text-lg font-semibold"><Money value={Number(s.total)} /></span>
-          {s.margin != null ? <span className="block text-xs text-muted-foreground">margem <Money value={Number(s.margin)} highlightNegative /></span> : null}</div>
+          {s.margin != null ? <span className="block text-xs text-muted-foreground">margem <Money value={Number(s.margin)} highlightNegative /></span> : null}
+          {s.noCost ? <span className="block text-xs"><StatusChip tone="warn">Sem custo</StatusChip></span> : null}</div>
         <div><span className="block text-muted-foreground">Estado</span><span className="flex flex-wrap gap-1">{saleChips(s).map((c) => <StatusChip key={c.label} tone={c.tone}>{c.label}</StatusChip>)}</span>
           {s.hasDivergence && s.paymentDifference != null ? <span className="block text-xs text-muted-foreground">diferença no pagamento <Money value={Number(s.paymentDifference)} highlightNegative /></span> : null}</div>
         <div><span className="block text-muted-foreground">Consumidor</span><CustomerDocument sale={s} /></div>

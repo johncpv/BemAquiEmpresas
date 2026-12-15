@@ -29,6 +29,22 @@ public sealed class MarketplaceApp : Entity
 
     public DateTimeOffset? CredentialsUpdatedAt { get; set; }
 
+    /// <summary>
+    /// Segredo anterior, cifrado como o atual, durante a troca (MKT-00b2 CA 12, S-1): o novo e o antigo valem juntos até <see cref="PreviousCredentialsExpiresAt"/>;
+    /// "Concluir a troca" ou o prazo vencido o apagam. Nunca volta em resposta.
+    /// </summary>
+    public string? PreviousCredentialsCipher { get; set; }
+
+    public DateTimeOffset? PreviousCredentialsExpiresAt { get; set; }
+
+    /// <summary>
+    /// Pausa do aplicativo até a plataforma agir (MKT-00b2 CA 10 e 11): credencial do aplicativo recusada em várias empresas ou disjuntor de contas. Com a pausa,
+    /// nenhuma renovação nem chamada daquele canal acontece, e nenhuma conta muda de situação. Só "Retomar" (super admin, 2FA) tira.
+    /// </summary>
+    public DateTimeOffset? PausedAt { get; set; }
+
+    public string? PauseReason { get; set; }
+
     public string RedirectUri { get; set; } = string.Empty;
 
     public MarketplaceAppStatus Status { get; set; } = MarketplaceAppStatus.Draft;
@@ -45,6 +61,11 @@ public sealed class MarketplaceApp : Entity
 
     /// <summary>Teto da validade da renovação, em segundos (sobrescreve o do conector); nulo = o do conector.</summary>
     public int? MaxRefreshLifetimeSeconds { get; set; }
+
+    /// <summary>
+    /// Id, no canal, da conta dona do aplicativo (MKT-000b1): só ela cria usuário de teste. Travado na primeira criação; "Trocar conta dona" (2FA) zera.
+    /// </summary>
+    public string? OwnerSellerId { get; set; }
 
     public DateTimeOffset CreatedAt { get; init; }
 

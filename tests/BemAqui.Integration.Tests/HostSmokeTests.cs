@@ -28,6 +28,8 @@ public class HostSmokeTests(PostgresFixture postgres)
             b.UseSetting("RateLimit:Auth:PerTenantPerMinute", "100000");
             b.UseSetting("RateLimit:Auth:AskPerMinute", "100000");
             b.UseSetting("Health:ClamAv", "false");
+            // MKT-00b2: o ambiente de origem das contas de canal é obrigatório fora de Development.
+            b.UseSetting("Marketplaces:EnvironmentId", "teste-integracao");
             // DSH-04: com a suíte em paralelo, uma fonte da pauta passa dos 300 ms de produção e vira falha parcial, sumindo com o item que o
             // teste confere. O corte do tempo limite tem teste próprio, com 300 ms (AgendaTests.Fonte_com_falha_ou_atraso...).
             b.UseSetting("Agenda:SourceTimeoutMs", "5000");

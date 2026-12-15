@@ -39,6 +39,13 @@ public sealed class DrePdfDocument(PdfFrame frame, DreReport report)
             t.DefaultTextStyle(s => s.FontColor(PdfTheme.Muted));
             t.Span("Período: ").SemiBold();
             t.Span($"{FinanceExports.MonthLabel(report.From)} a {FinanceExports.MonthLabel(report.To)} · valores em reais");
+            if (report.CostCenterLabel is { } centers)
+            {
+                // FIN-11 CA 6: o PDF leva o filtro e o nome do centro.
+                t.Span(" · ");
+                t.Span("Centro de custo: ").SemiBold();
+                t.Span(centers);
+            }
         });
         col.Item().DefaultTextStyle(s => s.FontSize(FontSize)).Table(t =>
         {

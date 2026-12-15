@@ -205,7 +205,9 @@ public class OutboundWebhookTests(TenancyFixture tenancy) : IClassFixture<Tenanc
         var connected = await ConnectAsync(owner, ["finance.view", "parties.view"]);
         var subscription = await DbAsync(db => db.OutboundSubscriptions.AsNoTracking().SingleAsync(s => s.Id == connected.SubscriptionId));
         subscription.Url.Should().Be(Url);
-        subscription.Events.Should().BeEquivalentTo("billing_slip.issued", "billing_slip.cancelled", "billing_slip.paid", "app.disconnected");
+        subscription.Events.Should().BeEquivalentTo("billing_slip.issued", "billing_slip.cancelled", "billing_slip.paid", "period_closing.accepted", "period_closing.rejected",
+            "receivable.issued", "receivable.settled", "receivable.overdue", "receivable.cancelled", "receivable.operation_rejected", "receivable.operation_not_executed",
+            "whatsapp_opt_out.changed", "app.disconnected");
         subscription.SecretCipher.Should().NotContain(connected.Secret, "o segredo fica cifrado");
 
         await using (var scope = await ScopeAsync())
@@ -238,41 +240,33 @@ public class OutboundWebhookTests(TenancyFixture tenancy) : IClassFixture<Tenanc
         skipped.LastError.Should().Be(OutboundSubscriptionService.ReplacedReason);
     }
 
+    /// <summary>
+    /// LGPD (INT-06a-2 CA 18): a nota ainda não tem aplicativo dono (FIS-07), então nenhum aviso <c>invoice.*</c> sai a aplicativo algum, mesmo com
+    /// inscrição ativa e o escopo <c>fiscal.view</c>; o mesmo vale com mais de uma inscrição (falha fechada: nem o aviso é gravado).
+    /// </summary>
     [Fact]
-    public async Task Nota_autorizada_vira_aviso_entregue_assinado_sem_imposto_e_reentrega_nao_duplica()
+    public async Task Nota_sem_aplicativo_dono_nao_gera_aviso_para_nenhum_aplicativo()
     {
         var owner = await OwnerAsync();
         var connected = await ConnectAsync(owner, ["fiscal.view"]);
         var invoiceId = Guid.CreateVersion7();
-        var partyId = Guid.CreateVersion7();
+        var cancelledId = Guid.CreateVersion7();
+        var rejectedId = Guid.CreateVersion7();
         await using (var scope = await ScopeAsync())
         {
-            scope.ServiceProvider.GetRequiredService<IEventPublisher>().Publish(new InvoiceAuthorized(invoiceId, InvoiceType.NFe, null, null, partyId, new DateOnly(2026, 11, 27), 1500.50m,
+            var events = scope.ServiceProvider.GetRequiredService<IEventPublisher>();
+            events.Publish(new InvoiceAuthorized(invoiceId, InvoiceType.NFe, null, null, Guid.CreateVersion7(), new DateOnly(2026, 11, 27), 1500.50m,
                 [new InvoiceTaxAmount("ICMS", 270.09m, false)], 33.33m));
+            events.Publish(new InvoiceCancelled(cancelledId, InvoiceType.NFe, null, null, new DateOnly(2026, 11, 28), 0m, 10m));
+            events.Publish(new InvoiceRejected(rejectedId, InvoiceType.NFe, null, 539));
             await scope.ServiceProvider.GetRequiredService<TenantDbContext>().SaveChangesAsync();
         }
 
         await DrainAsync(invoiceId);
-        var evt = await DbAsync(db => db.OutboundEvents.AsNoTracking().SingleAsync(e => e.ResourceId == invoiceId));
-        var delivery = await DbAsync(db => db.OutboundDeliveries.AsNoTracking().SingleAsync(d => d.EventId == evt.Id && d.SubscriptionId == connected.SubscriptionId));
-        Jobs.All.Should().Contain(j => j.Type == typeof(OutboundWebhookDeliveryJob) && j.Args.Count >= 2 && j.Args[0] is Guid && j.Args[1] is OutboundDeliveryJobArgs);
-
-        await RunJobAsync(delivery.Id);
-        (await DeliveryAsync(delivery.Id)).Status.Should().Be(OutboundDeliveryStatus.Delivered);
-        var sent = LastFor(evt.Id);
-        sent.Type.Should().Be("invoice.authorized");
-        sent.UserAgent.Should().Be(OutboundWebhookSigner.UserAgent);
-        sent.Signature.Should().Be(OutboundWebhookSigner.Sign(connected.Secret, long.Parse(sent.Timestamp, System.Globalization.CultureInfo.InvariantCulture), sent.Body));
-        var json = JsonDocument.Parse(sent.Body).RootElement;
-        json.GetProperty("contract").GetInt32().Should().Be(1);
-        json.GetProperty("resource").GetString().Should().Be("/api/v1/integration/invoices/" + invoiceId);
-        json.GetProperty("data").EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("id", "type", "issued_on", "total", "party_id");
-        Encoding.UTF8.GetString(sent.Body).Should().NotContain("270.09").And.NotContain("33.33").And.NotContain("ICMS");
-
-        // CA 7: a mesma mensagem do outbox processada de novo não cria outro aviso (inbox).
-        await DbAsync(db => db.Database.ExecuteSqlRawAsync("UPDATE shared.outbox_messages SET processed_at = NULL, next_attempt_at = now() WHERE type LIKE '%InvoiceAuthorized' AND payload::text LIKE {0}", "%" + invoiceId + "%"));
-        await DrainAsync(invoiceId);
-        (await DbAsync(db => db.OutboundEvents.CountAsync(e => e.ResourceId == invoiceId))).Should().Be(1);
+        await DrainAsync(cancelledId);
+        await DrainAsync(rejectedId);
+        (await DbAsync(db => db.OutboundEvents.CountAsync(e => e.ResourceId == invoiceId || e.ResourceId == cancelledId || e.ResourceId == rejectedId))).Should().Be(0);
+        (await DbAsync(db => db.OutboundDeliveries.CountAsync(d => d.SubscriptionId == connected.SubscriptionId))).Should().Be(0);
     }
 
     /// <summary>Processa o outbox até a mensagem da nota estar processada pelo tradutor (o dispatcher do host pode pegar parte; SKIP LOCKED).</summary>
@@ -303,34 +297,23 @@ public class OutboundWebhookTests(TenancyFixture tenancy) : IClassFixture<Tenanc
     }
 
     /// <summary>
-    /// INT-04 CA 1, 3 e 4: boleto cancelado, nota cancelada e nota rejeitada levam <c>party_id</c> (do título ou da nota; nulo sem destinatário); o
-    /// <c>resource</c> do boleto é o título; todo aviso leva <c>BemAqui-Connection</c>, que fica fora da assinatura.
+    /// INT-04 CA 1 e 4: boleto cancelado leva <c>party_id</c> (do título); o <c>resource</c> do boleto é o título; todo aviso leva
+    /// <c>BemAqui-Connection</c>, que fica fora da assinatura. (Os avisos <c>invoice.*</c> não saem sem aplicativo dono, ver o teste da nota sem dono.)
     /// </summary>
     [Fact]
     public async Task Avisos_levam_party_id_resource_da_api_e_o_cabecalho_da_conexao_fora_da_assinatura()
     {
         var owner = await OwnerAsync();
         var connected = await ConnectAsync(owner, ["fiscal.view", "finance.view"]);
-        var party = Guid.CreateVersion7();
-        var rejected = Guid.CreateVersion7();
         var slip = Guid.CreateVersion7();
         var receivable = Guid.CreateVersion7();
-        Guid cancelled;
         await using (var scope = await ScopeAsync())
         {
-            var fiscal = scope.ServiceProvider.GetRequiredService<BemAqui.Fiscal.Application.IFiscalDb>();
-            var invoice = new BemAqui.Fiscal.Domain.OutgoingInvoice { PartyId = party, TotalAmount = 10m, CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
-            fiscal.OutgoingInvoices.Add(invoice);
-            cancelled = invoice.Id;
             var events = scope.ServiceProvider.GetRequiredService<IEventPublisher>();
-            events.Publish(new InvoiceCancelled(cancelled, InvoiceType.NFe, null, null, new DateOnly(2026, 11, 28), 0m, 10m));
-            events.Publish(new InvoiceRejected(rejected, InvoiceType.NFe, null, 539));
             events.Publish(new BemAqui.Finance.Contracts.BillingSlipCancelled(slip, receivable, "expired", true));
             await scope.ServiceProvider.GetRequiredService<TenantDbContext>().SaveChangesAsync();
         }
 
-        await DrainAsync(cancelled);
-        await DrainAsync(rejected);
         await DrainAsync(slip, "BillingSlipWebhooks");
         async Task<(OutboundEvent Event, JsonElement Data)> EventAsync(Guid id)
         {
@@ -338,18 +321,14 @@ public class OutboundWebhookTests(TenancyFixture tenancy) : IClassFixture<Tenanc
             return (evt, JsonDocument.Parse(evt.Data!).RootElement);
         }
 
-        var (cancelledEvent, cancelledData) = await EventAsync(cancelled);
-        cancelledData.GetProperty("party_id").GetGuid().Should().Be(party, "lido da nota pelo módulo dono");
-        cancelledEvent.Resource.Should().Be("/api/v1/integration/invoices/" + cancelled);
-        (await EventAsync(rejected)).Data.GetProperty("party_id").ValueKind.Should().Be(JsonValueKind.Null, "nota rejeitada sem destinatário: nulo");
         var (slipEvent, slipData) = await EventAsync(slip);
         slipData.GetProperty("id").GetGuid().Should().Be(slip, "data.id continua o do boleto");
         slipData.TryGetProperty("party_id", out _).Should().BeTrue();
         slipEvent.Resource.Should().Be("/api/v1/integration/charges/" + receivable, "o resource do boleto é o título");
 
-        var delivery = await DbAsync(db => db.OutboundDeliveries.AsNoTracking().SingleAsync(d => d.EventId == cancelledEvent.Id && d.SubscriptionId == connected.SubscriptionId));
+        var delivery = await DbAsync(db => db.OutboundDeliveries.AsNoTracking().SingleAsync(d => d.EventId == slipEvent.Id && d.SubscriptionId == connected.SubscriptionId));
         await RunJobAsync(delivery.Id);
-        var sent = LastFor(cancelledEvent.Id);
+        var sent = LastFor(slipEvent.Id);
         sent.Connection.Should().Be(connected.ConnectionId.ToString());
         sent.Signature.Should().Be(OutboundWebhookSigner.Sign(connected.Secret, long.Parse(sent.Timestamp, System.Globalization.CultureInfo.InvariantCulture), sent.Body),
             "a assinatura continua sobre {timestamp}.{corpo}, sem o cabeçalho");
@@ -604,5 +583,51 @@ public class OutboundWebhookTests(TenancyFixture tenancy) : IClassFixture<Tenanc
         }
 
         text.Should().NotContain(connected.Secret).And.NotContain(sent.Signature[3..]).And.NotContain(Encoding.UTF8.GetString(sent.Body)).And.NotContain("segredo-da-resposta");
+    }
+
+    /// <summary>
+    /// VND-02b-2 A1 (LGPD, INT-06a-2 CA 18): com dois aplicativos inscritos em <c>sales_order.paid</c>, o aviso do pedido criado por um deles vai só
+    /// à inscrição dele; pedido do balcão (sem aplicativo dono) não gera aviso a ninguém (falha fechada).
+    /// </summary>
+    [Fact]
+    public async Task Aviso_do_pedido_vai_so_ao_aplicativo_dono_e_pedido_sem_dono_nao_sai()
+    {
+        await OwnerAsync();
+        var now = DateTimeOffset.UtcNow;
+        Guid mineSub, otherSub, appOrder, counterOrder;
+        await using (var scope = await ScopeAsync())
+        {
+            var sp = scope.ServiceProvider;
+            var db = sp.GetRequiredService<TenantDbContext>();
+            var app = await sp.GetRequiredService<OAuthAuthorizeService>().EnsureAppAsync(CancellationToken.None);
+            var mine = OutboundSubscription.Create(Guid.CreateVersion7(), app.ClientId, Url, ["sales_order.paid"], "cifra", now);
+            var other = OutboundSubscription.Create(Guid.CreateVersion7(), "outro-app-" + Guid.NewGuid().ToString("N")[..8], Url, ["sales_order.paid"], "cifra", now);
+            db.OutboundSubscriptions.AddRange(mine, other);
+            var suffix = Guid.NewGuid().ToString("N")[..6];
+            var fromApp = BemAqui.Sales.Domain.SalesOrder.Create(Guid.CreateVersion7(), "PV-A1-" + suffix, BemAqui.Sales.Contracts.SalesOrderOrigin.Conecta, app.Id, "Conecta", null, null, null,
+                Guid.CreateVersion7(), null, Guid.CreateVersion7(), null, now);
+            var counter = BemAqui.Sales.Domain.SalesOrder.Create(Guid.CreateVersion7(), "PV-B1-" + suffix, BemAqui.Sales.Contracts.SalesOrderOrigin.Backoffice, null, null, null, null, null,
+                Guid.CreateVersion7(), null, Guid.CreateVersion7(), null, now);
+            var sales = sp.GetRequiredService<BemAqui.Sales.Application.ISalesDb>();
+            sales.SalesOrders.AddRange(fromApp, counter);
+            await db.SaveChangesAsync();
+            (mineSub, otherSub, appOrder, counterOrder) = (mine.Id, other.Id, fromApp.Id, counter.Id);
+
+            var webhooks = ActivatorUtilities.CreateInstance<BemAqui.Sales.Application.SalesOrderWebhooks>(sp);
+            foreach (var order in new[] { fromApp, counter })
+            {
+                await webhooks.HandleAsync(new BemAqui.Sales.Contracts.OrderPaid(order.Id, order.Number, order.Origin, order.SourceAppId, null, BemAqui.Sales.Contracts.SalesOrderStatus.Paid,
+                    0m, now, Guid.CreateVersion7()), CancellationToken.None);
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        var events = await DbAsync(db => db.OutboundEvents.AsNoTracking().Where(e => e.ResourceId == appOrder || e.ResourceId == counterOrder).Select(e => new { e.Id, e.ResourceId }).ToListAsync());
+        events.Should().ContainSingle().Which.ResourceId.Should().Be(appOrder, "pedido do balcão não tem dono: nenhum aviso");
+        var eventId = events[0].Id;
+        var targets = await DbAsync(db => db.OutboundDeliveries.AsNoTracking().Where(d => d.EventId == eventId).Select(d => d.SubscriptionId).ToListAsync());
+        targets.Should().Equal([mineSub], "o outro aplicativo inscrito não recebe pedido que não é dele");
+        targets.Should().NotContain(otherSub);
     }
 }

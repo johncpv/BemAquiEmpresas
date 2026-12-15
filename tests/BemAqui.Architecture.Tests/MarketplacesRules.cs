@@ -30,11 +30,47 @@ internal static partial class MarketplacesRules
 
     private static readonly string[] SecretParameterHints = ["token", "secret", "credential", "password", "bearer", "apikey"];
 
-    /// <summary>Chamadas sem conta (ainda não há token da conta): a troca do código (MKT-00b1) leva o <c>ChannelApp</c>, cujo autenticador aplica a credencial do aplicativo.</summary>
-    public static readonly IReadOnlySet<string> UnauthenticatedCalls = new HashSet<string>(StringComparer.Ordinal) { "ExchangeCodeAsync" };
+    /// <summary>
+    /// Chamadas sem conta autenticada: a troca do código (MKT-00b1), a renovação (MKT-00b2) e o acesso do dono do aplicativo (MKT-01b2) levam o <c>ChannelApp</c>,
+    /// cujo autenticador aplica a credencial do aplicativo.
+    /// </summary>
+    public static readonly IReadOnlySet<string> UnauthenticatedCalls = new HashSet<string>(StringComparer.Ordinal) { "ExchangeCodeAsync", "RefreshAsync", "RequestAppAccessAsync" };
 
     /// <summary>A única peça do módulo que lê segredo (MKT-00b1 CA 7, A-3): o serviço de tokens.</summary>
     public const string TokenStoreFile = "BemAqui.Marketplaces.Application/ChannelTokenStore.cs";
+
+    /// <summary>A conferência dos avisos perdidos por aplicativo (MKT-01b2): chama o conector fora da fila de contas, porque não é de conta nenhuma.</summary>
+    public const string AppMissedNoticesFile = "BemAqui.Marketplaces.Application/Notices/AppMissedNotices.cs";
+
+    /// <summary>O job de plataforma do cache de categorias (MKT-06b, R-07): chama o conector com o acesso do aplicativo, fora da fila de contas, e é o único escritor do cache.</summary>
+    public const string ChannelCategoryRefreshFile = "BemAqui.Marketplaces.Application/Listings/ChannelCategoryRefresh.cs";
+
+    /// <summary>
+    /// O cache de categorias é da plataforma (MKT-06b CA 1 e 2, R-07): o escritor só é citado pelo job de plataforma, pela implementação e pelo registro; e o job
+    /// não abre banco de empresa (nada de IMarketplacesDb, TenantDbContext ou ITenantScopeFactory).
+    /// </summary>
+    public static IReadOnlyList<string> ChannelCategoryCacheViolations(IEnumerable<(string File, string Source)> files)
+    {
+        string[] writers = [ChannelCategoryRefreshFile, "Platform/BemAqui.Platform.Application/Marketplaces/ChannelCategoryCacheWriter.cs",
+            "Platform/BemAqui.Platform.Infrastructure/Marketplaces/MarketplaceCatalogSetup.cs", "Platform/BemAqui.Platform.Contracts/IChannelCategories.cs"];
+        var problems = new List<string>();
+        foreach (var (file, source) in files)
+        {
+            var path = file.Replace('\\', '/');
+            if (source.Contains("IChannelCategoryCacheWriter", StringComparison.Ordinal) && !writers.Any(w => path.EndsWith(w, StringComparison.Ordinal)))
+            {
+                problems.Add(file + ": só o job de plataforma escreve o cache de categorias");
+            }
+
+            if (path.EndsWith(ChannelCategoryRefreshFile, StringComparison.Ordinal)
+                && new[] { "IMarketplacesDb", "TenantDbContext", "ITenantScopeFactory" }.FirstOrDefault(w => source.Contains(w, StringComparison.Ordinal)) is { } tenant)
+            {
+                problems.Add(file + ": o job de plataforma não abre banco de empresa (" + tenant + ")");
+            }
+        }
+
+        return problems;
+    }
 
     private static readonly string[] SecretReaders = ["ISecretProtector", "IMarketplaceAppCredentials", "SecretKind.MarketplaceToken", "SecretKind.MarketplaceRefreshToken", "SecretKind.MarketplaceAppCredentials"];
 
@@ -141,8 +177,23 @@ internal static partial class MarketplacesRules
             return false;
         }
 
+        // AppMissedNoticesFile (MKT-01b2): pelo caminho completo, como o TokenStoreFile; outro arquivo com o mesmo nome não ganha a exceção.
         return path.Contains("/Connectors/", StringComparison.Ordinal) || name is "SyncRunner.cs" or "QueueContracts.cs" or "MarketplacesInfrastructure.cs"
+            || path.EndsWith(AppMissedNoticesFile, StringComparison.Ordinal) || path.EndsWith(ChannelCategoryRefreshFile, StringComparison.Ordinal)
             || name.EndsWith("Executor.cs", StringComparison.Ordinal) || name.Contains("Authorization", StringComparison.Ordinal) || path.Contains("/Authorization/", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// O Resultado do canal só lê e não calcula margem de venda (MKT-00n CA 4 e 20, A-8): o serviço e as contas dele não leem linha de venda nem custo unitário, não
+    /// gravam (nada de <c>SaveChangesAsync</c>, <c>ExecuteUpdate</c> ou <c>ExecuteDelete</c>), não multiplicam custo por quantidade e não citam contrato de escrita de outro
+    /// módulo (pedido pago fora, título, estoque, preço).
+    /// </summary>
+    public static IReadOnlyList<string> ChannelResultViolations(IEnumerable<(string File, string Source)> files)
+    {
+        string[] forbidden = ["UnitCost", "SaleLines", "Quantity *", "* l.Quantity", "SaveChangesAsync", "ExecuteUpdate", "ExecuteDelete", "IExternallyPaidOrders",
+            "IChannelReceivables", "IStockMovements", "IReceivable", "IPriceList", "IPricing"];
+        return files.SelectMany(f => forbidden.Where(w => f.Source.Contains(w, StringComparison.Ordinal))
+            .Select(w => f.File + ": o Resultado do canal só lê a margem pelo contrato do Vendas e não grava (" + w + ")")).ToList();
     }
 
     [GeneratedRegex(@"\bIMarketplaceConnector\b|\bConnectorRegistry\b")]

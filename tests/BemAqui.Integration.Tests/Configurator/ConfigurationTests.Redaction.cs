@@ -47,7 +47,7 @@ public partial class ConfigurationTests
             productRule = Free($"ITEM(\"{items[0].Code}\")"),
             lines = new[] { Line(FixedItem(items[1].Id), Part("Fixed", new { quantity = 1 })) },
             checks,
-            scenarios = Array.Empty<object>(),
+            scenarios = new[] { CaseSupport.Scenario(("largura_mm", "1000")) },
         };
 
         var view = await JsonAsync(await owner.GetAsync(RevisionUrl(id, draft)));
@@ -74,7 +74,8 @@ public partial class ConfigurationTests
         second.StatusCode.Should().Be(HttpStatusCode.OK, await second.Content.ReadAsStringAsync());
         var withChecks = await JsonAsync(second);
         var checkIds = withChecks.GetProperty("definition").GetProperty("checks").EnumerateArray().Select(c => c.GetProperty("id").GetGuid()).ToList();
-        var released = await owner.PostAsJsonAsync($"{RevisionUrl(id, draft)}/release", new { version = Version(withChecks) });
+        var promotedVersion = await CaseSupport.PromoteFirstAsync(owner, RevisionUrl(id, draft), withChecks);
+        var released = await owner.PostAsJsonAsync($"{RevisionUrl(id, draft)}/release", new { version = promotedVersion });
         released.StatusCode.Should().Be(HttpStatusCode.OK, await released.Content.ReadAsStringAsync());
         var b = new Built(id, draft, items[0], items[1], items[1], items[1], items[0], items[1], items[1], items[1]);
         return (b, checkIds[0], checkIds[1]);

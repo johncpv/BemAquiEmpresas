@@ -275,7 +275,8 @@ public sealed class QuoteRequestService(
     /// <summary>CA 3: aviso a quem tem <c>quotes.edit</c>, com o link do orçamento; uma vez só por orçamento e pessoa.</summary>
     private async Task NotifyAsync(QuoteDetail quote, PartySummary party, QuoteOrigin origin, CancellationToken ct)
     {
-        var name = party.TradeName ?? party.LegalName;
+        // MKT-00o (revisão 2): o aviso vai a pessoas que podem não ter a ação; o comprador do canal sai com o nome reduzido.
+        var name = party.ChannelBuyer ? BemAqui.BuildingBlocks.Privacy.BuyerDataMask.Name(party.LegalName) ?? ChannelBuyerLabels.MaskedName : party.TradeName ?? party.LegalName;
         var title = (origin == QuoteOrigin.Conecta ? "Novo pedido de orçamento pelo Conecta: " : "Novo pedido de orçamento pelo aplicativo: ") + name;
         if (title.Length > 200)
         {

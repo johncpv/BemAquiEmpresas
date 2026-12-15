@@ -24,6 +24,47 @@ public class WhatsAppRulesTests
         data["not_after"].Should().Be("2026-11-29T15:00:00.000Z");
     }
 
+    /// <summary>ATD-06a CA 11: o aviso do opt-out leva só o id da marca e a ação; sem escopo, módulo conecta, recurso na rota da própria conexão.</summary>
+    [Fact]
+    public void Aviso_do_opt_out_leva_so_id_e_acao_e_esta_no_catalogo()
+    {
+        var id = Guid.CreateVersion7();
+        var data = WhatsAppOptOutService.NoticeData(id, stop: true);
+        data.Keys.Should().Equal("id", "action");
+        data["action"].Should().Be("stop");
+        WhatsAppOptOutService.NoticeData(id, stop: false)["action"].Should().Be("resume");
+        var type = OutboundWebhookCatalog.Find(OutboundWebhookCatalog.WhatsAppOptOutChanged)!;
+        type.Fields.Should().BeEquivalentTo(data.Keys);
+        type.Scope.Should().BeNull("mesmo escopo da rota do SAIR (CA 9): só o token da conexão");
+        type.Module.Should().Be("conecta");
+        OutboundWebhookCatalog.ResourceFor(type, id).Should().Be("/api/v1/integration/whatsapp-opt-outs/" + id);
+    }
+
+    /// <summary>ATD-06a CA 11: só a mudança vigente que nasceu no ERP é lida pelo Conecta; a que veio dele mesmo nunca volta (sem laço).</summary>
+    [Fact]
+    public void Mudanca_vigente_diz_a_origem_do_SAIR_ou_do_VOLTAR()
+    {
+        var at = new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);
+        var fromConecta = new WhatsAppOptOut { Phone = "+5511987654321", OptedOutAt = at };
+        fromConecta.CurrentSource.Should().Be(WhatsAppOptOutSources.Conecta);
+        WhatsAppOptOutSources.FromErp(fromConecta.CurrentSource).Should().BeFalse();
+
+        var markedInErp = new WhatsAppOptOut { Phone = "+5511987654321", OptedOutAt = at, Source = WhatsAppOptOutSources.Erp };
+        WhatsAppOptOutSources.FromErp(markedInErp.CurrentSource).Should().BeTrue();
+        markedInErp.CurrentAt.Should().Be(at);
+
+        // O cliente pediu VOLTAR no Conecta depois da marca do ERP: a mudança vigente é do Conecta.
+        markedInErp.ResumedAt = at.AddHours(1);
+        markedInErp.ResumeSource = WhatsAppOptOutSources.Conecta;
+        markedInErp.Active.Should().BeFalse();
+        WhatsAppOptOutSources.FromErp(markedInErp.CurrentSource).Should().BeFalse();
+        markedInErp.ResumeSource = WhatsAppOptOutSources.Erp;
+        WhatsAppOptOutSources.FromErp(markedInErp.CurrentSource).Should().BeTrue();
+        markedInErp.CurrentAt.Should().Be(at.AddHours(1));
+        WhatsAppOptOutSources.FromErp(WhatsAppOptOutSources.Portal).Should().BeTrue();
+        WhatsAppOptOutSources.FromErp(null).Should().BeFalse();
+    }
+
     [Theory]
     [InlineData(WhatsAppStatus.Pending, WhatsAppStatus.Sent, true)]
     [InlineData(WhatsAppStatus.Pending, WhatsAppStatus.Read, true)]

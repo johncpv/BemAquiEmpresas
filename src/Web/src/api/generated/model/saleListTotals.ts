@@ -14,4 +14,5 @@ export interface SaleListTotals {
   cost?: number | null;
   /** @nullable */
   margin?: number | null;
+  noCostCount?: number;
 }

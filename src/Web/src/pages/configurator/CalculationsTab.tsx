@@ -4,8 +4,10 @@ import { EmptyState } from '@/components/ui/states'
 import { Dica } from '@/help/Dica'
 import { LIMITS, carry, suggestKey, uniqueKey } from './configurator'
 import { CONFIGURATOR_DICAS } from './dicas'
-import { Field, NumberInput, btnPrimary, input } from './fields'
+import { Field, NumberInput, btn, btnPrimary, input } from './fields'
+import { calculationOrder } from './dependencies'
 import { RuleBlock } from './RuleBlock'
+import { UsedInButton } from './UsedIn'
 import { type RuleValue, emptyRule, issueText, ruleErrors } from './rule-value'
 import { EditDialog, IssueList, RowActions, RuleChips, UsesChips } from './RulesCommon'
 import { type Params, cleanParams, kindsFor } from './rules'
@@ -26,6 +28,7 @@ export function CalculationDialog({ initial, kinds, takenKeys, serverErrors, onS
   const [unit, setUnit] = useState(initial?.unitLabel ?? '')
   const [decimals, setDecimals] = useState<number | null>(initial?.decimals ?? null)
   const [inSpec, setInSpec] = useState(initial?.inSpecification ?? false)
+  const [checkQuality, setCheckQuality] = useState(initial?.checkOnQuality ?? false)
   const [rule, setRule] = useState<RuleValue>(() => (initial?.ruleKind ? { ruleKind: initial.ruleKind, ruleKindVersion: initial.ruleKindVersion ?? null, ruleParams: (initial.ruleParams ?? {}) as Params } : emptyRule(options[0])))
   const [error, setError] = useState('')
   const finalKey = keyEdited ? key : uniqueKey(suggestKey(label), takenKeys)
@@ -35,7 +38,7 @@ export function CalculationDialog({ initial, kinds, takenKeys, serverErrors, onS
     if (!kind) return setError('Escolha o tipo de regra.')
     if (finalKey === '') return setError('Use letras no rótulo ou digite a chave em "Avançado".')
     const next: VariableDoc = {
-      ...(initial ?? {}), id: initial?.id ?? null, key: finalKey, label: label.trim(), unitLabel: unit.trim() || null, decimals, inSpecification: inSpec,
+      ...(initial ?? {}), id: initial?.id ?? null, key: finalKey, label: label.trim(), unitLabel: unit.trim() || null, decimals, inSpecification: inSpec, checkOnQuality: checkQuality,
       ruleKind: rule.ruleKind, ruleKindVersion: rule.ruleKindVersion ?? null, ruleParams: cleanParams(kind.fields, rule.ruleParams),
     }
     onSave(initial ? carry(initial, next) : next)
@@ -47,8 +50,9 @@ export function CalculationDialog({ initial, kinds, takenKeys, serverErrors, onS
         <Field label="Unidade (opcional)">{(a) => <input {...a} className={input} maxLength={12} value={unit} onChange={(e) => setUnit(e.target.value)} />}</Field>
         <Field label="Casas decimais (opcional)" hint="De 0 a 6.">{(a) => <NumberInput {...a} scale={0} value={decimals} onChange={(n) => setDecimals(n === null ? null : Math.min(6, Math.max(0, Math.trunc(n))))} />}</Field>
         <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={inSpec} onChange={(e) => setInSpec(e.target.checked)} />Aparece na especificação</label>
+        <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={checkQuality} onChange={(e) => setCheckQuality(e.target.checked)} />Conferir na Qualidade<Dica nome="Conferir na Qualidade" texto={CONFIGURATOR_DICAS.conferirQualidade} /></label>
       </div>
-      <RuleBlock title="Como calcular" site="calculation" kinds={options} value={rule} onChange={setRule} errors={serverErrors ? ruleErrors(serverErrors, 'variables[0]') : {}} />
+      <RuleBlock title="Como calcular" site="calculation" kinds={options} value={rule} onChange={setRule} variableId={initial?.id ?? undefined} currentFormula={initial?.formula} errors={serverErrors ? ruleErrors(serverErrors, 'variables[0]') : {}} />
       <details className="text-sm">
         <summary className="cursor-pointer font-medium">Avançado</summary>
         <Field label="Chave" hint="O nome do cálculo dentro das fórmulas livres. Só muda no rascunho da primeira revisão.">
@@ -75,6 +79,9 @@ interface Props {
 export function CalculationsTab({ variables, onChange, kinds, insights, otherKeys, serverErrors, readOnly, onGo, onDelete }: Props) {
   const [editing, setEditing] = useState<{ index: number | null } | null>(null)
   const [shown, setShown] = useState<Set<string>>(new Set())
+  // CFG-02d CA 8: a lista na ordem em que o motor calcula, com o nível de cada cálculo.
+  const [ordered, setOrdered] = useState(false)
+  const rows = ordered ? calculationOrder(variables, insights) : variables.map((variable) => ({ variable, level: null as number | null }))
   const usage = new Map(insights.usage.map((u) => [u.id, u]))
   const kindName = (k?: string | null) => kindsFor(kinds, 'calculation').find((x) => x.kind === k)?.name ?? k ?? ''
   const takenKeys = (except: number | null) => [...otherKeys, ...variables.filter((_, i) => i !== except).map((v) => v.key ?? "")]
@@ -96,10 +103,15 @@ export function CalculationsTab({ variables, onChange, kinds, insights, otherKey
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-semibold">Cálculos<Dica nome="Cálculo" texto={CONFIGURATOR_DICAS.calculo} /></h2>
-        {readOnly ? null : <button type="button" className={btnPrimary} disabled={variables.length >= LIMITS.variables} onClick={() => setEditing({ index: null })}>Novo cálculo</button>}
+        <span className="flex flex-wrap items-center gap-2">
+          <button type="button" className={btn} aria-pressed={ordered} onClick={() => setOrdered((o) => !o)}>{ordered ? 'Ver na ordem da lista' : 'Ver na ordem de cálculo'}</button>
+          <Dica nome="Ordem de cálculo" texto={CONFIGURATOR_DICAS.ordemDeCalculo} />
+          {readOnly ? null : <button type="button" className={btnPrimary} disabled={variables.length >= LIMITS.variables} onClick={() => setEditing({ index: null })}>Novo cálculo</button>}
+        </span>
       </div>
       <ul className="space-y-2">
-        {variables.map((v, i) => {
+        {rows.map(({ variable: v, level }) => {
+          const i = variables.indexOf(v)
           const u = v.id ? usage.get(v.id) : undefined
           const errs = Object.entries(serverErrors).filter(([p]) => p.startsWith(`variables[${i}]`)).flatMap(([, m]) => m)
           const uid = v.id ?? String(i)
@@ -107,10 +119,11 @@ export function CalculationsTab({ variables, onChange, kinds, insights, otherKey
             <li key={uid} className="space-y-1 rounded-md border border-border bg-card p-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 space-y-1">
-                  <p className="font-semibold">{v.label}{v.unitLabel ? <span className="font-normal text-muted-foreground"> ({v.unitLabel})</span> : null}</p>
+                  <p className="font-semibold">{level !== null ? <span className="mr-2 rounded-sm bg-muted px-1.5 py-0.5 text-xs font-medium tabular-nums">Nível {level}</span> : null}{v.label}{v.unitLabel ? <span className="font-normal text-muted-foreground"> ({v.unitLabel})</span> : null}</p>
                   <p className="text-sm text-muted-foreground">{kindName(v.ruleKind)}{v.phrase ? ` · ${v.phrase}` : ''}</p>
                   <RuleChips rule={v} />
                   <UsesChips uses={u?.uses ?? []} onGo={onGo} />
+                  <UsedInButton id={v.id} label={v.label ?? v.key ?? ''} />
                 </div>
                 {readOnly ? null : <RowActions index={i} count={variables.length} label={`cálculo ${v.label}`} onEdit={() => setEditing({ index: i })} onDelete={() => onDelete(v, u?.usedBy ?? [])} />}
               </div>

@@ -31,6 +31,8 @@ public static class PurchasingInfrastructure
         services.TryAddScoped<PurchaseRequestService>();
         services.TryAddScoped<ShortageRecomposer>();
         services.TryAddScoped<StockShortageChangedHandler>();
+        services.TryAddScoped<ItemSupplyModeChangedHandler>(); // CFG-05a
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.Inventory.Contracts.IItemSupplyImpactProvider, PurchasingSupplyImpact>());
         services.TryAddScoped<ShortageBackfill>();
         services.TryAddScoped<MinStockPurchaseRequests>();
         services.TryAddScoped<IPurchaseRequests, PurchaseRequestsContract>();

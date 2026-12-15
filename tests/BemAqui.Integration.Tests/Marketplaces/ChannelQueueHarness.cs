@@ -59,6 +59,9 @@ internal sealed class QueueConnector(string channel, int perAccount, int? perApp
         throw new NotSupportedException();
 
     public Task RevokeAsync(ChannelApp app, ChannelCall call, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    public Task<ConnectorResult<ChannelTokens>> RefreshAsync(ChannelApp app, Secret refreshToken, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
 }
 
 /// <summary>Uma chamada que o executor de teste viu: conta, tipo, chave, origem e os instantes (para provar ordem e sobreposição).</summary>
@@ -169,6 +172,8 @@ internal sealed class QueueDenied : IDeniedResourceMemory
         Remembered.Enqueue((accountId, key));
         return Task.CompletedTask;
     }
+
+    public Task<bool> IsDeniedAsync(Guid accountId, string kind, string key, CancellationToken cancellationToken = default) => Task.FromResult(false);
 }
 
 /// <summary>

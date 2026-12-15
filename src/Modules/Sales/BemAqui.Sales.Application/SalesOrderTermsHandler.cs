@@ -28,18 +28,31 @@ public sealed class SalesOrderTermsHandler(ISalesDb db, IParties parties, TermsT
 
     protected override bool IsEditable(SalesOrder doc) => doc.Status == SalesOrderStatus.Draft;
 
-    protected override async Task<IReadOnlyDictionary<string, string?>> ValuesAsync(SalesOrder doc, CancellationToken ct)
+    /// <summary>
+    /// MKT-00o (revisão 2): o texto congelado na confirmação leva o dado inteiro do cliente; a prévia e a aba mostram o comprador do canal mascarado para quem
+    /// não tem <c>marketplaces.view_buyer_data</c> (a máscara fica só na resposta).
+    /// </summary>
+    protected override async Task<IReadOnlyDictionary<string, string?>> ValuesAsync(SalesOrder doc, CancellationToken ct) =>
+        Values(doc, await parties.FindUnmaskedAsync(doc.CustomerId, ct));
+
+    protected override async Task<IReadOnlyDictionary<string, string?>> DisplayValuesAsync(SalesOrder doc, CancellationToken ct) =>
+        Values(doc, await parties.FindAsync(doc.CustomerId, ct));
+
+    protected override async Task<IReadOnlyList<TermsBlock>> DisplayFrozenAsync(SalesOrder doc, IReadOnlyList<TermsBlock> blocks, CancellationToken ct)
     {
-        var party = await parties.FindAsync(doc.CustomerId, ct);
-        return new Dictionary<string, string?>(StringComparer.Ordinal)
-        {
-            ["cliente"] = party?.LegalName,
-            ["cnpj"] = party?.Document is { Length: > 0 } d ? BrazilianDocuments.Format(d) : null,
-            ["pedido"] = doc.Number,
-            ["valor"] = doc.Total > 0 ? doc.Total.ToString("C2", PtBr) : null,
-            ["data_pedido"] = BusinessTime.ToBusiness(doc.CreatedAt).ToString("dd/MM/yyyy", PtBr),
-        };
+        var json = TermsMarkup.Serialize(blocks);
+        var shown = await parties.RedactForCallerAsync(doc.CustomerId, json, ct);
+        return shown == json ? blocks : TermsMarkup.Deserialize(shown);
     }
+
+    private static Dictionary<string, string?> Values(SalesOrder doc, PartySummary? party) => new(StringComparer.Ordinal)
+    {
+        ["cliente"] = party?.LegalName,
+        ["cnpj"] = party?.Document is { Length: > 0 } d ? (d.Contains('•', StringComparison.Ordinal) ? d : BrazilianDocuments.Format(d)) : null,
+        ["pedido"] = doc.Number,
+        ["valor"] = doc.Total > 0 ? doc.Total.ToString("C2", PtBr) : null,
+        ["data_pedido"] = BusinessTime.ToBusiness(doc.CreatedAt).ToString("dd/MM/yyyy", PtBr),
+    };
 
     protected override async Task SaveAsync(SalesOrder doc, uint version, CancellationToken ct)
     {

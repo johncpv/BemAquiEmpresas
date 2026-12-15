@@ -50,6 +50,12 @@ public static class ConnectedAppEndpoints
     /// <summary>Rotas de pessoa da página do aplicativo parceiro (<c>/connected-apps/partners/*</c>): 120 por minuto por usuário no tenant (INT-11 CA 27).</summary>
     public const string PartnerPagesRateLimitPolicy = "partner-app-pages";
 
+    /// <summary>"Enviar teste" da inscrição do aplicativo parceiro: 5 por minuto por inscrição (INT-15, revisão de segurança B1).</summary>
+    public const string PartnerWebhookTestRateLimitPolicy = "partner-webhook-test";
+
+    /// <summary>Mensagem do 429 do "Enviar teste".</summary>
+    public const string PartnerWebhookTestLimitMessage = "Já foram enviados testes demais para esta inscrição. Aguarde um minuto e tente de novo.";
+
     public const string OAuthPathPrefix = "/api/v1/oauth";
 
     /// <summary>

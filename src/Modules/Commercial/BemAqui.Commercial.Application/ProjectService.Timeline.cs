@@ -20,9 +20,11 @@ public sealed partial class ProjectService
         }
 
         var contract = await db.Contracts.AsNoTracking().FirstAsync(c => c.Id == project.ContractId, cancellationToken);
-        var quote = await db.Quotes.IgnoreQueryFilters().AsNoTracking().Where(q => q.Id == contract.QuoteId).Select(q => new { q.Id, q.Number, q.Revision, q.ApprovedAt, q.ApprovedBy }).FirstAsync(cancellationToken);
+        // INT-07b: o contrato externo não tem orçamento; a linha do tempo começa no contrato.
+        var quoteId = contract.QuoteId;
+        var quote = quoteId is null ? null : await db.Quotes.IgnoreQueryFilters().AsNoTracking().Where(q => q.Id == quoteId).Select(q => new { q.Id, q.Number, q.Revision, q.ApprovedAt, q.ApprovedBy }).FirstAsync(cancellationToken);
         var entries = new List<ProjectTimelineEntry>();
-        if (quote.ApprovedAt is { } approvedAt)
+        if (quote?.ApprovedAt is { } approvedAt)
         {
             entries.Add(new(approvedAt, "quote_approved", $"Orçamento {quote.Number}{(quote.Revision > 0 ? $" rev. {quote.Revision}" : string.Empty)} aprovado", await WhoAsync(quote.ApprovedBy, cancellationToken), "/app/orcamentos/" + quote.Id));
         }

@@ -22,11 +22,15 @@ public static class PersistenceServiceCollectionExtensions
         services.TryAddScoped<AfterCommitActions>();
         services.TryAddScoped<AfterCommitInterceptor>();
         services.TryAddScoped<IAfterCommit, AfterCommit>();
+        services.TryAddScoped<BeforeCommitActions>(); // MKT-00f: publicação juntada da transação, logo antes do commit
+        services.TryAddScoped<BeforeCommitInterceptor>();
+        services.TryAddScoped<IBeforeCommit, BeforeCommit>();
         services.TryAddSingleton<IRealtimeConnections, NoRealtimeConnections>();
         services.TryAddScoped<INumberSequence, NumberSequenceService>();
         services.TryAddScoped<INumberFormatAdmin, NumberFormatAdmin>();
         services.TryAddSingleton(sp => new AuditableEntityRegistry(sp.GetServices<AuditableEntity>()));
         services.TryAddScoped<IPermissionChecker, DenyAllPermissionChecker>();
+        services.TryAddScoped<BemAqui.BuildingBlocks.Privacy.IBuyerDataAccess, BemAqui.BuildingBlocks.Privacy.NoBuyerDataAccess>(); // MKT-00o
         services.TryAddScoped<AuditHistory>();
         services.TryAddScoped<IAuditWriter, AuditWriter>();
         services.TryAddScoped<IAuditReader, AuditReader>();
@@ -57,6 +61,7 @@ public static class PersistenceServiceCollectionExtensions
         return builder
             .UseNpgsql(connectionString)
             .UseSnakeCaseNamingConvention()
-            .AddInterceptors(services.GetRequiredService<AuditSaveChangesInterceptor>(), services.GetRequiredService<AfterCommitInterceptor>());
+            .AddInterceptors(services.GetRequiredService<BeforeCommitInterceptor>(), services.GetRequiredService<AuditSaveChangesInterceptor>(),
+                services.GetRequiredService<AfterCommitInterceptor>());
     }
 }

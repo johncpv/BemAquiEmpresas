@@ -40,6 +40,9 @@ public abstract class BemAquiDbContext(DbContextOptions options) : DbContext(opt
 
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
 
+    /// <summary>Recusas da API dos aplicativos parceiros (INT-15 CA 4).</summary>
+    public DbSet<Integration.PartnerApiRefusal> PartnerApiRefusals => Set<Integration.PartnerApiRefusal>();
+
     public DbSet<WebhookEvent> WebhookEvents => Set<WebhookEvent>();
 
     public DbSet<WebhookCredential> WebhookCredentials => Set<WebhookCredential>();
@@ -152,6 +155,20 @@ public abstract class BemAquiDbContext(DbContextOptions options) : DbContext(opt
             b.HasIndex(e => e.CreatedAt);
         });
 
+        // INT-15 CA 4: recusas da API dos aplicativos parceiros, sem corpo e sem dado pessoal; lidas por aplicativo, da mais nova para a mais antiga.
+        modelBuilder.Entity<Integration.PartnerApiRefusal>(b =>
+        {
+            b.ToTable("partner_api_refusals", SharedSchema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.ClientId).HasMaxLength(40);
+            b.Property(e => e.Method).HasMaxLength(10);
+            b.Property(e => e.Route).HasMaxLength(Integration.PartnerApiRefusalStore.MaxRouteLength);
+            b.Property(e => e.Code).HasMaxLength(60);
+            b.Property(e => e.Message).HasMaxLength(Integration.PartnerApiRefusalStore.MaxMessageLength);
+            b.HasIndex(e => new { e.ClientId, e.OccurredAt }).HasDatabaseName("ix_partner_api_refusals_client_at");
+            b.HasIndex(e => e.OccurredAt);
+        });
+
         modelBuilder.Entity<EmailLog>(b =>
         {
             b.ToTable("email_logs", SharedSchema);
@@ -222,6 +239,8 @@ public abstract class BemAquiDbContext(DbContextOptions options) : DbContext(opt
             b.Property(e => e.Resource).HasMaxLength(200);
             b.Property(e => e.Data).HasColumnType("text");
             b.HasIndex(e => e.OccurredAt);
+            // Releitura GET /integration/events (INT-10 CA 7): filtra data IS NOT NULL e pagina por (created_at, id).
+            b.HasIndex(e => new { e.CreatedAt, e.Id }).HasFilter("data IS NOT NULL").HasDatabaseName(OutboundEventFeed.FeedIndex);
         });
 
         modelBuilder.Entity<OutboundDelivery>(b =>
@@ -270,6 +289,7 @@ public abstract class BemAquiDbContext(DbContextOptions options) : DbContext(opt
             b.HasKey(e => e.Id);
             b.Property(e => e.Phone).HasMaxLength(20);
             b.Property(e => e.Source).HasMaxLength(16);
+            b.Property(e => e.ResumeSource).HasMaxLength(16);
             b.HasIndex(e => e.Phone).IsUnique();
         });
 

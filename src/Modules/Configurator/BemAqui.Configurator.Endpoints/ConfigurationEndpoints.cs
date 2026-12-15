@@ -62,7 +62,11 @@ internal static class ConfigurationEndpoints
         routes.MapGet("/{id:guid}", async (Guid id, ConfigurationService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())
             .RequireAnyPermission("configurator.view", "configurator.configure").WithName("GetConfiguration").Produces<ConfigurationView>();
 
-        routes.MapGet("/{id:guid}/history", async (Guid id, int? page, int? pageSize, ConfigurationService service, AuditHistory history, CancellationToken ct) =>
+        // CFG-04b CA 2 e 4: o memorial lado a lado com outra revisão da mesma raiz (a vendida, a anterior); sem custo; mesma visibilidade da leitura do memorial.
+        routes.MapGet("/{id:guid}/compare", async (Guid id, int? revision, ConfigurationService service, CancellationToken ct) => (await service.CompareAsync(id, revision, ct)).ToHttpResult())
+            .RequireAnyPermission("configurator.view", "configurator.configure").WithName("CompareConfiguration").Produces<ConfigurationComparison>();
+
+        routes.MapGet("/{id:guid}/history",async (Guid id, int? page, int? pageSize, ConfigurationService service, AuditHistory history, CancellationToken ct) =>
             {
                 var found = await service.GetAsync(id, ct);
                 return found.IsFailure

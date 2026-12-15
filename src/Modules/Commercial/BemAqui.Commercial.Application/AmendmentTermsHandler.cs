@@ -29,14 +29,27 @@ public sealed class AmendmentTermsHandler(ICommercialDb db, IParties parties, Te
 
     protected override bool IsEditable(ContractAmendment doc) => doc.Status == AmendmentStatus.Draft && doc.Kind == AmendmentKind.Change;
 
-    protected override async Task<IReadOnlyDictionary<string, string?>> ValuesAsync(ContractAmendment doc, CancellationToken ct)
+    /// <summary>MKT-00o (revisão 2): o texto congelado e o PDF levam o dado inteiro; a prévia e a aba mascaram o comprador do canal para quem não tem a ação.</summary>
+    protected override Task<IReadOnlyDictionary<string, string?>> ValuesAsync(ContractAmendment doc, CancellationToken ct) => ValuesAsync(doc, display: false, ct);
+
+    protected override Task<IReadOnlyDictionary<string, string?>> DisplayValuesAsync(ContractAmendment doc, CancellationToken ct) => ValuesAsync(doc, display: true, ct);
+
+    protected override async Task<IReadOnlyList<TermsBlock>> DisplayFrozenAsync(ContractAmendment doc, IReadOnlyList<TermsBlock> blocks, CancellationToken ct)
+    {
+        var partyId = await db.Contracts.AsNoTracking().Where(c => c.Id == doc.ContractId).Select(c => c.PartyId).FirstAsync(ct);
+        var json = TermsMarkup.Serialize(blocks);
+        var shown = await parties.RedactForCallerAsync(partyId, json, ct);
+        return shown == json ? blocks : TermsMarkup.Deserialize(shown);
+    }
+
+    private async Task<IReadOnlyDictionary<string, string?>> ValuesAsync(ContractAmendment doc, bool display, CancellationToken ct)
     {
         var contract = await db.Contracts.AsNoTracking().Where(c => c.Id == doc.ContractId).Select(c => new { c.Number, c.PartyId }).FirstAsync(ct);
-        var party = await parties.FindAsync(contract.PartyId, ct);
+        var party = (display ? await parties.FindAsync(contract.PartyId, ct) : await parties.FindUnmaskedAsync(contract.PartyId, ct));
         return new Dictionary<string, string?>(StringComparer.Ordinal)
         {
             ["cliente"] = party?.LegalName,
-            ["cnpj"] = party?.Document is { Length: > 0 } d ? BrazilianDocuments.Format(d) : null,
+            ["cnpj"] = party?.Document is { Length: > 0 } d ? (d.Contains('•', StringComparison.Ordinal) ? d : BrazilianDocuments.Format(d)) : null,
             ["contrato"] = contract.Number,
             ["aditivo"] = $"Aditivo {doc.Number}",
             ["variacao_valor"] = doc.ValueDelta == 0m ? null : doc.ValueDelta.ToString("C2", PtBr),

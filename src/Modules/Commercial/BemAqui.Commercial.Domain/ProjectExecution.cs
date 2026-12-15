@@ -18,6 +18,9 @@ public enum ExecutionKindSource
     Default,
     Approval,
     Backfill,
+
+    /// <summary>Projeto de contrato externo (INT-07b): sempre de serviço, criado pela API do aplicativo parceiro.</summary>
+    External,
 }
 
 /// <summary>Como o aceite nasceu (EXE-01a): registrado à mão, junto com a entrega ("também aceitou") ou herdado da entrega no ajuste automático.</summary>

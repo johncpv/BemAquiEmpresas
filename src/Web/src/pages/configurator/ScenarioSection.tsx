@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { resolveConfiguratorItems } from '@/api/generated/bemaqui'
 import type { ConfiguratorItemChoice, ExpectedLineDoc, ScenarioDoc } from '@/api/generated/model'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -16,7 +16,7 @@ const TONE: Record<string, StatusTone> = { Equal: 'ok', Different: 'crit', Pendi
 const toneOf = (o: RunOutcome): StatusTone => (o.kind === 'done' ? TONE[o.status] ?? 'neutral' : 'crit')
 
 /** Cenários (CFG-02b CA 15 a 22): lista, abrir, salvar as respostas, lista esperada, "Rodar todos". Só o rascunho muda; a liberada só roda. */
-export function ScenarioSection({ scenarios, canEdit, tablet, activeId, modified, ignored, outcomes, progress, canSaveCurrent, onOpen, onSaveCurrent, onRename, onUpdateAnswers, onSetExpected, onDelete, onRunAll, onCancelRun }: {
+export function ScenarioSection({ scenarios, canEdit, tablet, activeId, modified, ignored, outcomes, progress, canSaveCurrent, caseActions, onOpen, onSaveCurrent, onRename, onUpdateAnswers, onSetExpected, onDelete, onRunAll, onCancelRun }: {
   scenarios: readonly ScenarioDoc[]
   canEdit: boolean
   tablet: boolean
@@ -26,6 +26,8 @@ export function ScenarioSection({ scenarios, canEdit, tablet, activeId, modified
   outcomes: ReadonlyMap<string, RunOutcome>
   progress: RunProgress | null
   canSaveCurrent: boolean
+  /** Ações de caso de teste (CFG-02c): promover, gravar o resultado atual e voltar a cenário. */
+  caseActions?: (scenario: ScenarioDoc) => ReactNode
   onOpen: (scenario: ScenarioDoc) => void
   onSaveCurrent: (name: string, notes: string) => Promise<unknown>
   onRename: (id: string, name: string, notes: string) => Promise<unknown>
@@ -64,6 +66,7 @@ export function ScenarioSection({ scenarios, canEdit, tablet, activeId, modified
             return (
               <li key={s.id} className="flex flex-wrap items-center justify-between gap-2">
                 <button type="button" aria-pressed={s.id === activeId} onClick={() => onOpen(s)} className={`text-left text-sm font-medium underline-offset-2 hover:underline ${s.id === activeId ? 'text-primary' : ''}`}>{s.name}</button>
+                {s.isTestCase ? <StatusChip tone="info">Caso de teste</StatusChip> : null}
                 {outcome ? <StatusChip tone={toneOf(outcome)}>{outcomeLabel(outcome)}</StatusChip> : (s.expected ?? []).length > 0 ? <span className="text-xs text-muted-foreground">{plural(s.expected!.length, 'linha esperada', 'linhas esperadas')}</span> : null}
               </li>
             )
@@ -78,6 +81,7 @@ export function ScenarioSection({ scenarios, canEdit, tablet, activeId, modified
           <p className="text-muted-foreground">{(active.expected ?? []).length > 0 ? `Lista esperada com ${plural(active.expected!.length, 'linha', 'linhas')}.` : 'Sem lista esperada.'}<Dica nome="Lista esperada" texto={CONFIGURATOR_DICAS.listaEsperada} /></p>
           {canEdit ? (
             <div className="flex flex-wrap gap-2">
+              {caseActions?.(active)}
               <NameDialog verb="Renomear" done="Cenário renomeado" title="Renomear o cenário" initial={{ name: active.name, notes: active.notes ?? '' }}
                 trigger={<button type="button" className={btn}>Renomear</button>} onSubmit={(name, notes) => onRename(active.id!, name, notes)} />
               <ConfirmDialog verb="Atualizar" done="Cenário atualizado" title="Atualizar com as respostas atuais?" description={`As respostas guardadas em "${active.name}" passam a ser as que estão na tela.`}

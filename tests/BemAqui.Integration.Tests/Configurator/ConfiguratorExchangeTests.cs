@@ -183,7 +183,8 @@ public class ConfiguratorExchangeTests(TenancyFixture tenancy) : IClassFixture<T
         var current = await JsonAsync(saved);
         if (release)
         {
-            var released = await owner.PostAsJsonAsync($"{RevisionUrl(id, draft)}/release", new { version = Version(current) });
+            var promotedVersion = await CaseSupport.PromoteFirstAsync(owner, RevisionUrl(id, draft), current);
+            var released = await owner.PostAsJsonAsync($"{RevisionUrl(id, draft)}/release", new { version = promotedVersion });
             released.StatusCode.Should().Be(HttpStatusCode.OK, await released.Content.ReadAsStringAsync());
         }
 

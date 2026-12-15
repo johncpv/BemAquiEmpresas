@@ -49,6 +49,26 @@ public sealed class Sale : Entity, IAuditable, IConcurrencyVersioned
 
     public decimal ServiceFee { get; private set; }
 
+    /// <summary>MKT-00i2: frete cobrado do comprador (campo próprio, nunca somado ao preço da linha); soma no total e aparece à parte na receita.</summary>
+    public decimal ShippingAmount { get; private set; }
+
+    /// <summary>
+    /// MKT-00i2 (A-6): venda sem movimento de estoque (a mercadoria saiu do centro de quem vendeu): a baixa não roda, nada é reservado nem estornado; o custo
+    /// das linhas é o médio do item no momento (para a margem). Só o pedido pago fora marca.
+    /// </summary>
+    public bool WithoutStockMovement { get; private set; }
+
+    /// <summary>MKT-00i2: marca a venda sem movimento de estoque, antes da baixa (na mesma transação da criação).</summary>
+    public void MarkWithoutStockMovement()
+    {
+        if (StockStatus != SaleStockStatus.Pending)
+        {
+            throw new InvalidOperationException("Só a venda ainda não baixada fica sem movimento de estoque.");
+        }
+
+        WithoutStockMovement = true;
+    }
+
     public decimal Total { get; private set; }
 
     /// <summary>Capturado líquido do troco − total, gravado quando a venda do aparelho chega com divergência (CA 5); nulo quando bate.</summary>
@@ -86,15 +106,18 @@ public sealed class Sale : Entity, IAuditable, IConcurrencyVersioned
             CompletedAtDevice = completedAtDevice, ReceivedAt = receivedAt, CreatedBy = createdBy,
         };
 
-    /// <summary>Totais a partir das linhas: subtotal = Σ preço × quantidade; desconto = Σ desconto; total = subtotal − desconto + taxa de serviço.</summary>
-    public void ApplyTotals(IEnumerable<SaleLine> lines, decimal serviceFee)
+    /// <summary>
+    /// Totais a partir das linhas: subtotal = Σ preço × quantidade; desconto = Σ desconto; total = subtotal − desconto + taxa de serviço + frete (MKT-00i2).
+    /// </summary>
+    public void ApplyTotals(IEnumerable<SaleLine> lines, decimal serviceFee, decimal shippingAmount = 0)
     {
         ArgumentNullException.ThrowIfNull(lines);
         var list = lines.ToList();
         Subtotal = SaleRules.Money(list.Sum(l => l.Gross));
         DiscountTotal = SaleRules.Money(list.Sum(l => l.Discount));
         ServiceFee = SaleRules.Money(serviceFee);
-        Total = SaleRules.Money(Subtotal - DiscountTotal + ServiceFee);
+        ShippingAmount = SaleRules.Money(shippingAmount);
+        Total = SaleRules.Money(Subtotal - DiscountTotal + ServiceFee + ShippingAmount);
     }
 
     /// <summary>Situação pelo que foi capturado: nada = aberta; parte = parcialmente paga; tudo = concluída (uma vez só).</summary>

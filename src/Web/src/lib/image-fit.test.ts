@@ -39,6 +39,14 @@ describe('ajuste de imagem (UX-01 CA 1)', () => {
     expect(IMAGE_PRESETS.photo.trim).toBe(false)
   })
 
+  it('foto de vitrine da galeria (CAT-10b CA 5): só JPEG, 0,85 e depois 0,7, até 2048 px e 5 MB; foto e logo não mudam', () => {
+    expect(encodePlan('showcase')).toEqual([{ type: 'image/jpeg', quality: 0.85 }, { type: 'image/jpeg', quality: 0.7 }])
+    expect(IMAGE_PRESETS.showcase).toEqual({ maxSide: 2048, maxBytes: 5 * 1024 * 1024, trim: false })
+    expect(encodePlan('photo')[0]).toEqual({ type: 'image/webp', quality: 0.85 })
+    expect(IMAGE_PRESETS.photo).toEqual({ maxSide: 2048, maxBytes: 5 * 1024 * 1024, trim: false })
+    expect(fittedName('praia.png', 'image/jpeg')).toBe('praia.jpg')
+  })
+
   it('nome do arquivo com a extensão do tipo gerado', () => {
     expect(fittedName('Logo ACME.SVG', 'image/png')).toBe('Logo ACME.png')
     expect(fittedName('foto.jpeg', 'image/webp')).toBe('foto.webp')

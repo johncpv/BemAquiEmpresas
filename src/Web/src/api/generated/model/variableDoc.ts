@@ -17,6 +17,7 @@ export interface VariableDoc {
   /** @nullable */
   decimals?: number | null;
   inSpecification?: boolean;
+  checkOnQuality?: boolean;
   /** @nullable */
   ruleKind?: string | null;
   /** @nullable */

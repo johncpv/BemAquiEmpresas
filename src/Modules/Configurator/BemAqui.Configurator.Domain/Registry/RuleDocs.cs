@@ -59,6 +59,9 @@ public sealed record VariableDoc : RuleFields
     public int? Decimals { get; init; }
 
     public bool InSpecification { get; init; }
+
+    /// <summary>"Conferir na Qualidade" (CFG-04c): o cálculo vira item de conferência do checklist da etapa de qualidade (só entra se aparecer na especificação).</summary>
+    public bool CheckOnQuality { get; init; }
 }
 
 /// <summary>Regra do Produto: qual item acabado o memorial resulta.</summary>

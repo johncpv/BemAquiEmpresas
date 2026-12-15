@@ -29,6 +29,7 @@ public sealed partial class BillingSlipProcessor(
     INotificationService notifications,
     IUserDirectory users,
     IEventPublisher events,
+    PartnerReceivables.PartnerReceivableNotices partnerNotices,
     TenantContextHolder tenant,
     IOptions<InterOptions> options,
     TimeProvider clock,
@@ -203,12 +204,13 @@ public sealed partial class BillingSlipProcessor(
         var stored = await attachments.StoreGeneratedAsync(BillingSlipService.AttachmentOwner, slip.Id, $"boleto-{receivable.Number}.pdf", "application/pdf", bytes, ct);
         slip.MarkIssued(found.Data, stored.Id, found.Payload, clock.GetUtcNow());
         events.Publish(new BillingSlipIssued(slip.Id, receivable.Id, receivable.PartyId, slip.Amount, slip.DueDate));
+        await partnerNotices.RaiseAsync(receivable, PartnerReceivableNoticeTypes.Issued, null, ct); // INT-10 CA 1: cobrança do ERP emitida
         if (slip.RequestedBy is { } requester)
         {
             notifications.Notify(requester, BillingSlipService.NotificationType, $"Boleto do título {receivable.Number} emitido pelo Inter.", BillingSlipService.Link(receivable.Id));
         }
 
-        if (slip.SendOnIssue && (await parties.BillingContactAsync(receivable.PartyId, ct))?.Email?.Trim() is { Length: > 0 } to
+        if (slip.SendOnIssue && (await parties.BillingContactUnmaskedAsync(receivable.PartyId, ct))?.Email?.Trim() is { Length: > 0 } to
             && BemAqui.BuildingBlocks.Email.EmailAddresses.IsPlain(to))
         {
             await mailer.SendOrScheduleAsync(slip, receivable, to, [], slip.RequestedBy, ct);
@@ -234,14 +236,14 @@ public sealed partial class BillingSlipProcessor(
     /// <summary>Pagador lido agora do Parties (nunca guardado); nulo se faltar documento ou endereço de cobrança.</summary>
     private async Task<BillingPayer?> PayerAsync(Guid partyId, CancellationToken ct)
     {
-        var party = await parties.FindAsync(partyId, ct);
-        var address = await parties.DefaultAddressAsync(partyId, AddressKind.Billing, ct);
+        var party = await parties.FindUnmaskedAsync(partyId, ct);
+        var address = await parties.DefaultAddressUnmaskedAsync(partyId, AddressKind.Billing, ct);
         if (party?.Document is not { Length: > 0 } document || !BillingSlipService.AddressComplete(address))
         {
             return null;
         }
 
-        var contact = await parties.BillingContactAsync(partyId, ct);
+        var contact = await parties.BillingContactUnmaskedAsync(partyId, ct);
         return new BillingPayer(party.Kind, party.LegalName, BillingSlipService.Digits(document), BillingSlipService.Digits(address!.ZipCode), address.Street, address.Number, address.Complement,
             address.District, address.City, address.State, contact?.Email?.Trim());
     }
@@ -342,6 +344,7 @@ public sealed partial class BillingSlipProcessor(
     {
         var by = slip.CancelRequestedBy;
         slip.CancelRefused(reason);
+        events.Publish(new BillingSlipCancelRefused(slip.Id, receivable.Id));
         var recipients = by is { } user ? [user] : await users.UsersWithPermissionAsync("finance.edit", ct);
         foreach (var recipient in recipients)
         {

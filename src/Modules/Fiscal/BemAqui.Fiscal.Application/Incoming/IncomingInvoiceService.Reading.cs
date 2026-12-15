@@ -268,9 +268,9 @@ public sealed partial class IncomingInvoiceService
             return Invalid("supplier", "Cadastre o fornecedor da nota, com um contato de e-mail, para pedir o XML.");
         }
 
-        var billing = await parties.BillingContactAsync(party.Id, cancellationToken);
+        var billing = await parties.BillingContactUnmaskedAsync(party.Id, cancellationToken);
         var to = EmailAddresses.IsPlain(billing?.Email) ? billing!.Email!.Trim()
-            : (await parties.ContactsAsync(party.Id, cancellationToken)).Select(c => c.Email?.Trim()).FirstOrDefault(EmailAddresses.IsPlain);
+            : (await parties.ContactsUnmaskedAsync(party.Id, cancellationToken)).Select(c => c.Email?.Trim()).FirstOrDefault(EmailAddresses.IsPlain);
         if (to is null)
         {
             return Invalid("contact", "O fornecedor não tem contato com e-mail. Cadastre um contato no fornecedor para pedir o XML.");

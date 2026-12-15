@@ -23,4 +23,7 @@ export interface SalesOrderLineView {
   /** @nullable */
   minimumPrice?: number | null;
   belowMinimum?: boolean;
+  shortage?: number;
+  /** @nullable */
+  listPrice?: number | null;
 }

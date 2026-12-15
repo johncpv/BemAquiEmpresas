@@ -23,4 +23,7 @@ export interface PartyListItem {
   isActive: boolean;
   /** @nullable */
   logoId?: string | null;
+  /** @nullable */
+  origin?: string | null;
+  buyerDataProtected?: boolean;
 }

@@ -28,6 +28,7 @@ jobs:
     # Rascunho não gasta minutos; os outros jobs dependem deste e são pulados junto.
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 20 || 120 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Actions fixadas por SHA
@@ -36,6 +37,8 @@ jobs:
   backend:
     name: Backend (.NET) — ${{ matrix.chunk.name }}
     runs-on: ubuntu-latest
+    # Teste preso falha em 40 min no PR (e não em 6 h); "resto" leva 60 (levou ~41 min). Rodada completa (carga): 120.
+    timeout-minutes: ${{ github.event_name == 'pull_request' && (matrix.chunk.timeout || 40) || 120 }}
     needs: supply-chain
     # A suíte inteira num processo só acumula memória do test host. Em blocos por namespace (como o suite-chunks local)
     # roda em paralelo e cada máquina fica leve. O bloco "resto" pega tudo que os outros excluem, inclusive unidade e
@@ -101,6 +104,7 @@ jobs:
           - name: canais
             filter: --filter-namespace "BemAqui.Integration.Tests.Marketplaces*"
           - name: resto
+            timeout: 60
             vuln: true
             filter: >-
               --filter-not-namespace "BemAqui.Integration.Tests.Finance*"
@@ -131,10 +135,32 @@ jobs:
       # (128 instâncias de inotify). Sobe o limite e desliga o reload, que não serve para teste.
       - name: Limite de inotify
         run: sudo sysctl -w fs.inotify.max_user_instances=8192 fs.inotify.max_user_watches=524288
+      # Teste preso (ADR 0009, adendo de 13/12/2026): sem andamento de nenhum teste por 10 min (30 na rodada completa, que tem os de
+      # carga), o --hangdump derruba o processo e grava o nome do teste em andamento (*_hang.log) e um minidump em test-results.
       - name: Testes (unidade, arquitetura, integração com Testcontainers)
         env:
           DOTNET_hostBuilder__reloadConfigOnChange: "false"
-        run: dotnet test --solution BemAquiEmpresas.slnx --no-build -c Release --ignore-exit-code 8 ${{ matrix.chunk.filter }} ${{ github.event_name == 'pull_request' && '--filter-not-trait "Categoria=Carga"' || '' }}
+        run: >-
+          dotnet test --solution BemAquiEmpresas.slnx --no-build -c Release --ignore-exit-code 8 ${{ matrix.chunk.filter }}
+          ${{ github.event_name == 'pull_request' && '--filter-not-trait "Categoria=Carga"' || '' }}
+          --hangdump --hangdump-type Mini --hangdump-timeout ${{ github.event_name == 'pull_request' && '10m' || '30m' }}
+          --results-directory "${{ github.workspace }}/test-results"
+      - name: Teste preso (nome do culpado)
+        if: failure()
+        run: |
+          logs=$(find test-results -name '*_hang.log' 2>/dev/null || true)
+          if [ -z "$logs" ]; then echo "Nenhum teste preso (sem *_hang.log)."; exit 0; fi
+          for f in $logs; do echo "::error title=Teste preso::$(tr '\n' ' ' < "$f")"; cat "$f"; done
+      - name: Dump do teste preso
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hangdump-${{ matrix.chunk.name }}
+          path: |
+            test-results/**/*_hang.log
+            test-results/**/*_hang.dmp
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Pacotes vulneráveis (alta/crítica falham)
         if: matrix.chunk.vuln
         run: |
@@ -144,16 +170,17 @@ jobs:
   frontend:
     name: Frontend (Web)
     runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 20 || 120 }}
     needs: supply-chain
     defaults:
       run:
         working-directory: src/Web
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: src/Web/package.json
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
@@ -180,6 +207,7 @@ jobs:
   infra:
     name: Infra (compose, nginx e imagens)
     runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 20 || 120 }}
     needs: supply-chain
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

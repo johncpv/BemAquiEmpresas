@@ -4,6 +4,7 @@ import type { FieldSpec } from '@/api/generated/model'
 import { Combobox, type ComboOption } from '@/components/form/combobox'
 import { cn } from '@/lib/utils'
 import { Field, NumberInput, btn, input } from './fields'
+import { FormulaEditor } from './formula/FormulaEditor'
 import { useRuleContext } from './rule-context'
 import { type Params, type ScopeOption, SCOPE_KIND_LABEL } from './rules'
 
@@ -125,6 +126,8 @@ interface FormProps {
   site: string
   /** Tipo de tabela que o tipo de regra lê (CA 28): só as dele aparecem na lista. */
   tableKind?: 'Range' | 'Exact'
+  /** O cálculo que está sendo editado: a análise da fórmula livre troca a fórmula gravada dele pelo texto (CFG-02d). */
+  variableId?: string
 }
 
 const listAdd = (spec: FieldSpec, value: unknown[]) => [...value, spec.type === 'list' ? {} : spec.type === 'choice_list' ? spec.choices?.[0]?.value : undefined]
@@ -133,7 +136,7 @@ const listAdd = (spec: FieldSpec, value: unknown[]) => [...value, spec.type === 
  * Formulário de uma regra pronta, montado da descrição do tipo vinda de `rule-kinds` (CFG-02a, "Os tipos na tela"): cada tipo tem os campos, os padrões
  * e as dicas do servidor, e o erro aparece no campo. A fórmula é gerada no servidor.
  */
-export function RuleForm({ fields, value, onChange, errors, path = '', site, tableKind }: FormProps) {
+export function RuleForm({ fields, value, onChange, errors, path = '', site, tableKind, variableId }: FormProps) {
   const ctx = useRuleContext()
   const set = (name: string, v: unknown) => onChange({ ...value, [name]: v })
   const err = (name: string) => errors[path ? `${path}.${name}` : name]
@@ -194,7 +197,8 @@ export function RuleForm({ fields, value, onChange, errors, path = '', site, tab
             )
           }
           case 'formula':
-            return <Field key={name} label={label} error={error} hint={hint}>{(a) => <textarea {...a} disabled={ctx.readOnly} rows={4} maxLength={1000} className={cn(input, 'font-mono')} value={String(value[name] ?? '')} onChange={(e) => set(name, e.target.value)} />}</Field>
+            return ctx.formulas ? <Field key={name} label={label} error={error} hint={hint}>{(a) => <FormulaEditor {...a} label={spec.label} value={String(value[name] ?? '')} onChange={(text) => set(name, text)} expected={EXPECTED_BY_SITE[site]} variableId={variableId} services={ctx.formulas!} />}</Field>
+              : <Field key={name} label={label} error={error} hint={hint}>{(a) => <textarea {...a} disabled={ctx.readOnly} rows={4} maxLength={1000} className={cn(input, 'font-mono')} value={String(value[name] ?? '')} onChange={(e) => set(name, e.target.value)} />}</Field>
           case 'operand_list':
           case 'choice_list': {
             const list = (Array.isArray(value[name]) ? value[name] : []) as unknown[]
@@ -259,6 +263,9 @@ export function RuleForm({ fields, value, onChange, errors, path = '', site, tab
     </div>
   )
 }
+
+/** O tipo que cada lugar exige da fórmula (o servidor confere na análise); o cálculo aceita qualquer tipo. */
+const EXPECTED_BY_SITE: Record<string, string | undefined> = { quantity: 'Number', condition: 'Logical', check: 'Logical', item: 'Item', product: 'Item' }
 
 /** Coluna de resultado que o lugar aceita (CA 28): Item no Produto e em "Qual item"; número na quantidade; número ou texto no cálculo. */
 function columnAllowed(site: string, kind: string) {

@@ -24,6 +24,11 @@ public interface ICommercialDb
 
     DbSet<ContractMilestone> ContractMilestones { get; }
 
+    /// <summary>Ligação do contrato externo com o aplicativo parceiro e os acordos comerciais dele (INT-07b).</summary>
+    DbSet<ContractExternalRef> ContractExternalRefs { get; }
+
+    DbSet<ContractExternalAgreement> ContractExternalAgreements { get; }
+
     DbSet<Project> Projects { get; }
 
     DbSet<ProjectItem> ProjectItems { get; }
@@ -79,6 +84,13 @@ public interface ICommercialDb
 
     /// <summary>REC-01f: projeção diária da receita recorrente (uma linha por dia).</summary>
     DbSet<MrrSnapshot> MrrSnapshots { get; }
+
+    /// <summary>REC-01g: itens da assinatura (quantidade × preço) e o uso de cada competência.</summary>
+    DbSet<SubscriptionItem> SubscriptionItems { get; }
+
+    DbSet<SubscriptionUsage> SubscriptionUsages { get; }
+
+    DbSet<SubscriptionUsageLine> SubscriptionUsageLines { get; }
 
     /// <summary>Cronômetros abertos, um por funcionário (EXE-04b).</summary>
     DbSet<ProjectTimer> ProjectTimers { get; }

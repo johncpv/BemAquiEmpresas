@@ -14,4 +14,8 @@ export const SalesOrderStatus = {
   AwaitingPayment: 'AwaitingPayment',
   Paid: 'Paid',
   Cancelled: 'Cancelled',
+  Picked: 'Picked',
+  Shipped: 'Shipped',
+  Delivered: 'Delivered',
+  Invoiced: 'Invoiced',
 } as const;

@@ -28,7 +28,7 @@ const view = (over: Partial<SimulationView> = {}): SimulationView => ({
   pendings: [], rulesWithError: 0, blocked: false, suggestions: [{ questionKey: 'largura', value: '1500', unit: 'mm' }], why: {}, comparison: null, ignoredAnswers: 0, ...over,
 }) as SimulationView
 
-const renderPanel = () => render(<SimulatePanel detail={detail} revision={revision} canEdit tablet={false} runs={null} onRuns={vi.fn()} onSaveScenarios={vi.fn(async () => null)} onGoRule={vi.fn()} onClose={vi.fn()} />)
+const renderPanel = () => render(<SimulatePanel detail={detail} revision={revision} canEdit tablet={false} runs={null} onRuns={vi.fn()} caseRun={null} onCaseRun={vi.fn()} onAdopt={vi.fn()} onSaveScenarios={vi.fn(async () => null)} onGoRule={vi.fn()} onClose={vi.fn()} />)
 
 describe('Simular (CFG-02b)', () => {
   beforeEach(() => { api.simulate.mockReset(); api.simulate.mockResolvedValue(view()) })

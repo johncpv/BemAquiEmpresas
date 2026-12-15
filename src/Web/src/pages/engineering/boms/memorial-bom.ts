@@ -5,6 +5,7 @@ import { formatInstantDate } from '@/lib/format'
 export const MEMORIAL_BOM_DICAS = {
   criar: 'A BOM nasce em rascunho com as linhas do memorial de cálculo validado deste item: item, quantidade por unidade, unidade e perda. Confira, ajuste o que precisar e libere como sempre.',
   ajuste: 'Linha que o responsável técnico trocou, incluiu ou alterou ao validar o memorial. O motivo dele está na observação.',
+  maisNova: 'O memorial foi revisado e validado depois que esta BOM foi criada. A BOM liberada nunca muda sozinha: você escolhe se revisa a BOM pelo memorial novo. No rascunho, atualizar troca as linhas pelas do memorial.',
   vendido: 'Uma resposta que muda o que foi vendido (medida, acabamento, opção) mudou numa revisão do memorial feita depois do contrato. O contrato não muda sozinho: combine com o comercial.',
 }
 

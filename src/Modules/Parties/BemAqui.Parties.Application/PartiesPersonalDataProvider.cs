@@ -12,7 +12,7 @@ namespace BemAqui.Parties.Application;
 /// os endereços e os contatos. Os contatos de um terceiro PF são outras pessoas: saem com o primeiro nome e o e-mail e o telefone
 /// mascarados; o terceiro de um contato aparece pelo nome só quando é PJ.
 /// </summary>
-[PersonalDataCovers(typeof(Party), typeof(PartyContact))]
+[PersonalDataCovers(typeof(Party), typeof(PartyAddress), typeof(PartyContact))]
 public sealed class PartiesPersonalDataProvider(IPartiesDb db, AttachmentService attachments, TimeProvider clock) : IPersonalDataProvider
 {
     public string Module => "parties";
@@ -172,6 +172,7 @@ public sealed class PartiesPersonalDataProvider(IPartiesDb db, AttachmentService
         }
 
         var logos = await attachments.CountAsync(PartyLogoService.Owner, [party.Id], ct);
+        var refs = await db.PartyExternalRefs.Where(r => r.PartyId == party.Id).ToListAsync(ct);
         var contactData = context.Decide(RetentionGroups.Contact);
         var address = context.Decide(RetentionGroups.Address);
         var identification = context.Decide(RetentionGroups.Identification);
@@ -208,7 +209,11 @@ public sealed class PartiesPersonalDataProvider(IPartiesDb db, AttachmentService
             // (como os documentos do HR); o documento congelado que o referencia sai sem logo.
             party.LogoAttachmentId = null;
             await attachments.RemoveContentAsync(PartyLogoService.Owner, [party.Id], context.Marker, ct);
+            // INT-07a: o externalId do aplicativo pode ter sido derivado do titular; a ligação some e o aplicativo deixa de enxergar o cadastro.
+            db.PartyExternalRefs.RemoveRange(refs);
             party.AnonymizedAt ??= clock.GetUtcNow();
+            // Revisão A1/M7 (MKT-00j1): o id do comprador no canal é dado pessoal e o cadastro anonimizado não é mais o comprador provisório.
+            party.ReleaseOrigin();
             party.AnonymizationRequest ??= context.RequestNumber;
             await db.SaveChangesAsync(ct);
         }
@@ -217,6 +222,7 @@ public sealed class PartiesPersonalDataProvider(IPartiesDb db, AttachmentService
             .Fields(address, "Endereços", "parties.party_addresses", party.Addresses.Count)
             .Fields(identification, "Nome e CPF do cadastro (aparecem nas notas e títulos)", "parties.parties", 1)
             .Anonymize("Logos do terceiro (o arquivo é apagado)", "shared.attachments", logos)
+            .Anonymize("Ligações com aplicativos (o externalId deixa de apontar para o cadastro)", "parties.party_external_refs", refs.Count)
             .Keep("Cadastro do terceiro: fica inativo e marcado \"Anonimizado\"", "parties.parties", 1)
             .Build();
     }

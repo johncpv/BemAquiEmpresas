@@ -1,3 +1,5 @@
+using BemAqui.BuildingBlocks.Identity;
+using BemAqui.BuildingBlocks.Messaging;
 using BemAqui.BuildingBlocks.Paging;
 using BemAqui.BuildingBlocks.Persistence;
 using BemAqui.Inventory.Contracts;
@@ -11,7 +13,8 @@ namespace BemAqui.Inventory.Application;
 /// Itens (CAD-02a CA 6 a 20). Código único (índice parcial), regras por tipo em <see cref="ItemRules"/>, unidade e indicadores
 /// de lote e série travados com movimento, inativar e excluir conforme os <see cref="IItemUsageProvider"/> (D10).
 /// </summary>
-public sealed partial class ItemService(IInventoryDb db, IEnumerable<IItemUsageProvider> usages, TimeProvider clock)
+public sealed partial class ItemService(
+    IInventoryDb db, IEnumerable<IItemUsageProvider> usages, TimeProvider clock, IEventPublisher events, ICurrentUser currentUser, IEnumerable<IItemSupplyImpactProvider> impacts)
 {
     public const string CodeIndex = "ix_items_code";
 
@@ -35,6 +38,11 @@ public sealed partial class ItemService(IInventoryDb db, IEnumerable<IItemUsageP
             items = items.Where(i => i.CategoryId == category);
         }
 
+        if (query.SupplyMode is { } supply)
+        {
+            items = items.Where(i => i.SupplyMode == supply);
+        }
+
         items = page.ParseSort() switch
         {
             ("name", true) => items.OrderByDescending(i => i.Name),
@@ -47,7 +55,7 @@ public sealed partial class ItemService(IInventoryDb db, IEnumerable<IItemUsageP
                 i.Id, i.Code, i.Name, i.Type,
                 db.ItemCategories.IgnoreQueryFilters().Where(c => c.Id == i.CategoryId).Select(c => c.Name).FirstOrDefault(),
                 db.Units.IgnoreQueryFilters().Where(u => u.Id == i.UnitId).Select(u => u.Code).FirstOrDefault() ?? string.Empty,
-                i.Ncm, i.TracksLot, i.TracksSerial, i.MinStock, i.IsActive))
+                i.Ncm, i.TracksLot, i.TracksSerial, i.MinStock, i.IsActive, i.SupplyMode))
             .ToPagedListAsync(page, cancellationToken);
         return paged;
     }
@@ -121,7 +129,17 @@ public sealed partial class ItemService(IInventoryDb db, IEnumerable<IItemUsageP
             return inKit;
         }
 
+        var before = item.SupplyMode;
         Apply(item, valid);
-        return await SaveAsync(item, cancellationToken);
+        string? notice = null;
+        if (item.SupplyMode != before)
+        {
+            PublishSupplyMode([item.Id], item.SupplyMode);
+            // CFG-05b A-4: deixar de ser Fabricado grava, mas avisa quando o item tem estrutura padrão (ela é mantida).
+            notice = before == SupplyMode.Make ? await LeavingMakeNoticeAsync(item.Id, cancellationToken) : null;
+        }
+
+        var saved = await SaveAsync(item, cancellationToken);
+        return saved.IsSuccess && notice is not null ? saved.Value with { Notice = notice } : saved;
     }
 }

@@ -8,6 +8,7 @@ using BemAqui.BuildingBlocks.Messaging;
 using BemAqui.BuildingBlocks.Notifications;
 using BemAqui.BuildingBlocks.Persistence;
 using BemAqui.BuildingBlocks.Persistence.Numbering;
+using BemAqui.BuildingBlocks.Privacy;
 using BemAqui.BuildingBlocks.Time;
 using BemAqui.Catalog.Contracts;
 using BemAqui.Finance.Contracts;
@@ -41,13 +42,20 @@ public sealed partial class SalesOrderService(
     INumberSequence numbers,
     IEventPublisher events,
     IPermissionChecker permissions,
+    BemAqui.BuildingBlocks.Privacy.IBuyerDataAccess buyerData,
     INotificationService notifications,
     IUserDirectory users,
     TimeProvider clock,
     BemAqui.Pricing.Contracts.IMinimumPrices minimums,
     ICurrentUser currentUser,
     SalesOrderTermsHandler orderTerms,
-    IKits kits)
+    IKits kits,
+    IPaidExternallyMethod paidExternallyMethod,
+    BemAqui.Pos.Contracts.IPosRegisters stores,
+    BemAqui.Fiscal.Contracts.ISalesOrderInvoices fiscalInvoices,
+    BemAqui.Fiscal.Contracts.IOutgoingInvoices outgoingInvoices,
+    BemAqui.BuildingBlocks.Tenancy.TenantContextHolder tenant,
+    IItems items)
 {
     public const string NumberIndex = "ux_orders_number";
     public const string ExternalIndex = "ux_orders_origin_app_external";
@@ -149,6 +157,11 @@ public sealed partial class SalesOrderService(
         }
 
         var order = loaded.Value;
+        if (order.IsExternallyPaid)
+        {
+            return await UpdateExternalNoteAsync(order, input, actor, cancellationToken); // MKT-00i1 CA 10: só a observação
+        }
+
         if (!SalesOrderRules.Can(order.Status, SalesOrderAction.Edit))
         {
             return order.Status == SalesOrderStatus.AwaitingPayment ? Error.Conflict(TransitionCode, LockedMessage) : InvalidTransition(order, SalesOrderAction.Edit);
@@ -369,6 +382,9 @@ public sealed partial class SalesOrderService(
         var left = new Dictionary<Guid, decimal>(held);
         var kitOf = await kits.ForItemsAsync(lines.Select(l => l.ItemId).Distinct().ToList(), cancellationToken);
         var below = BelowLines(lines, order.OrderDiscount).ToHashSet();
+        // VND-02b-1 CA 2: falta da baixa da venda por linha (só pago em diante; antes do pagamento vale o reservado).
+        var shortages = order.Status is SalesOrderStatus.Paid or SalesOrderStatus.Picked or SalesOrderStatus.Invoiced ? await PickShortagesAsync(order, lines, cancellationToken) : lines.ToDictionary(l => l.Id, _ => 0m);
+        var pickHold = order.Status == SalesOrderStatus.Paid ? await PickHoldAsync(order, cancellationToken) : null;
         var showMinimum = await CanSeeMinimumAsync(cancellationToken);
         var lineViews = lines.Select((l, index) =>
         {
@@ -388,16 +404,18 @@ public sealed partial class SalesOrderService(
             }
 
             return new SalesOrderLineView(l.Id, l.LineNumber, l.ProductId, l.ItemId, l.Description, l.UnitCode, l.Quantity, l.UnitPrice, l.Discount, l.Total, reserved, l.PriceListVersion, l.PriceListName,
-                showMinimum ? l.MinimumPrice : null, below.Contains(index));
+                showMinimum ? l.MinimumPrice : null, below.Contains(index), shortages.GetValueOrDefault(l.Id), l.ListPrice);
         }).ToList();
         var problems = Problems(order, lineViews, charge);
         return new SalesOrderDetail(order.Id, order.Number, order.Status, order.Origin, order.SourceAppName, order.ExternalId,
-            order.FromApp ? SalesOrderRules.AppLabel(order.Origin, order.SourceAppName) : null, order.CustomerId, PartyName(party), order.StockLocationId, location?.Name, order.SaleId,
+            order.FromApp ? SalesOrderRules.AppLabel(order.Origin, order.SourceAppName) : null, order.CustomerId, await ShownNameAsync(party, cancellationToken), order.StockLocationId, location?.Name, order.SaleId,
             order.ReceivableId, order.Subtotal, order.OrderDiscount, order.DiscountTotal, order.Total, order.HoldUntil, order.Note, order.CancelReason, order.CreatedAt, order.UpdatedAt,
-            NextStep(order.Status), problems, lineViews, charge,
+            NextStepOf(order), problems, lineViews, charge,
             transitions.Select(t => new SalesOrderTimelineEntry(t.At, t.FromStatus, t.ToStatus, t.Action, ActorName(t, names), t.Reason)).ToList(), order.Version,
             PriceFloor: PriceFloorView(order, lineViews, names, Involved(transitions.Select(t => (t.Action, t.ActorId, t.At)), order.PriceFloorRequestedBy)),
-            SourceAppId: order.SourceAppId);
+            Fulfillment: Fulfillment(order, shortages, pickHold), SourceAppId: order.SourceAppId, Invoice: await InvoiceViewAsync(order, cancellationToken),
+            External: ExternalView(order), Delivery: DeliveryView(order), ShippingAmount: order.ShippingAmount,
+            CustomerProtected: await MasksBuyerAsync(party, cancellationToken));
     }
 
     /// <summary>Lista agrupada pelo próximo passo (com a contagem de cada grupo no filtro), mais recente primeiro; até 200 pedidos.</summary>
@@ -418,6 +436,18 @@ public sealed partial class SalesOrderService(
         if (query.SourceAppId is { } app)
         {
             orders = orders.Where(o => o.SourceAppId == app);
+        }
+
+        // MKT-00i1: filtro "Canal" (a fonte do pedido pago fora) e a conta de fora; conta de outra empresa não existe neste banco (lista vazia).
+        if (!string.IsNullOrWhiteSpace(query.ExternalSource))
+        {
+            var source = query.ExternalSource.Trim();
+            orders = orders.Where(o => o.ExternalSource == source);
+        }
+
+        if (query.ExternalAccountRef is { } account)
+        {
+            orders = orders.Where(o => o.ExternalAccountRef == account);
         }
 
         if (query.CustomerId is { } customer)
@@ -460,11 +490,21 @@ public sealed partial class SalesOrderService(
 
         var total = await orders.CountAsync(cancellationToken);
         var rows = await orders.OrderByDescending(o => o.UpdatedAt).Take(200).ToListAsync(cancellationToken);
-        var names = (await parties.FindManyAsync(rows.Select(r => r.CustomerId).Distinct().ToList(), cancellationToken)).ToDictionary(p => p.Id, PartyName);
+        var names = new Dictionary<Guid, string>();
+        foreach (var p in await parties.FindManyAsync(rows.Select(r => r.CustomerId).Distinct().ToList(), cancellationToken))
+        {
+            names[p.Id] = await ShownNameAsync(p, cancellationToken);
+        }
+
         var now = clock.GetUtcNow();
         var items = rows.Select(o => new SalesOrderListItem(o.Id, o.Number, o.Status, o.Origin, o.SourceAppName, o.CustomerId, names.GetValueOrDefault(o.CustomerId, "Cliente"), o.Total,
-            o.CreatedAt, o.UpdatedAt, o.HoldUntil, NextStep(o.Status), ListProblems(o), o.HoldUntil is { } hold && hold < now.AddHours(6))).ToList();
-        return new SalesOrderListPage(items, total, stepCounts);
+            o.CreatedAt, o.UpdatedAt, o.HoldUntil, NextStepOf(o), ListProblems(o), o.HoldUntil is { } hold && hold < now.AddHours(6), StalledDays(o, now), o.ExternalSource, o.ExternalNumber,
+            ShipByShown(o), o.SoldWithoutStock, o.WithoutStockMovement, o.ShippingAboveItems))
+            .ToList();
+        // MKT-00i1: as fontes de pedido pago fora da empresa (vazio: a tela não mostra o filtro nem a coluna "Canal").
+        var sources = await db.SalesOrders.AsNoTracking().Where(o => o.ExternalSource != null).Select(o => o.ExternalSource!).Distinct().OrderBy(s => s).Take(50)
+            .ToListAsync(cancellationToken);
+        return new SalesOrderListPage(items, total, stepCounts, sources);
     }
 
     /// <summary>Card "Pedidos aguardando ação" do Início.</summary>
@@ -514,8 +554,19 @@ public sealed partial class SalesOrderService(
     }
 
     /// <summary>Clientes ativos (papel Cliente) para o pedido; o documento sai mascarado.</summary>
-    public async Task<IReadOnlyList<SalesOrderCustomerOption>> CustomerOptionsAsync(string? q, CancellationToken cancellationToken = default) =>
-        (await parties.SearchAsync(q, PartyRoleKind.Customer, 20, cancellationToken)).Select(p => new SalesOrderCustomerOption(p.Id, PartyName(p), Mask(p.Document))).ToList();
+    public async Task<IReadOnlyList<SalesOrderCustomerOption>> CustomerOptionsAsync(string? q, CancellationToken cancellationToken = default)
+    {
+        var options = new List<SalesOrderCustomerOption>();
+        foreach (var p in await parties.SearchAsync(q, PartyRoleKind.Customer, 20, cancellationToken))
+        {
+            // MKT-00o CA 3: o comprador de canal mascarado também no seletor de cliente.
+            options.Add(await MasksBuyerAsync(p, cancellationToken)
+                ? new SalesOrderCustomerOption(p.Id, await ShownNameAsync(p, cancellationToken), BuyerDataMask.Document(p.Document))
+                : new SalesOrderCustomerOption(p.Id, PartyName(p), Mask(p.Document)));
+        }
+
+        return options;
+    }
 
     // ---------- apoio ----------
 
@@ -694,10 +745,10 @@ public sealed partial class SalesOrderService(
         return lines;
     }
 
-    private async Task<Error?> CustomerErrorAsync(Guid customerId, CancellationToken ct)
+    private async Task<Error?> CustomerErrorAsync(Guid customerId, CancellationToken ct, bool requireCustomerRole = true)
     {
         var party = customerId == Guid.Empty ? null : await parties.FindAsync(customerId, ct);
-        if (party is null || party.IsDeleted || !party.IsActive || !party.Roles.Contains(PartyRoleKind.Customer))
+        if (party is null || party.IsDeleted || !party.IsActive || (requireCustomerRole && !party.Roles.Contains(PartyRoleKind.Customer)))
         {
             return Field("customerId", "Escolha um cliente ativo (terceiro com o papel Cliente).");
         }
@@ -767,9 +818,14 @@ public sealed partial class SalesOrderService(
     private static List<SalesOrderProblem> Problems(SalesOrder order, List<SalesOrderLineView> lines, OrderChargeView? charge)
     {
         var problems = ListProblems(order).ToList();
-        if (order.Status is SalesOrderStatus.Open or SalesOrderStatus.AwaitingPayment && lines.Any(l => l.Reserved < l.Quantity))
+        if (order.Status is SalesOrderStatus.Open or SalesOrderStatus.AwaitingPayment && !order.WithoutStockMovement && lines.Any(l => l.Reserved < l.Quantity))
         {
             problems.Add(SalesOrderProblem.ReservationShort);
+        }
+
+        if (order.Status == SalesOrderStatus.Paid && lines.Any(l => l.Shortage > 0))
+        {
+            problems.Add(SalesOrderProblem.PickShortage);
         }
 
         if (order.Status == SalesOrderStatus.AwaitingPayment && charge?.Slip?.Status == OrderSlipStatus.PaidPendingReview)
@@ -807,8 +863,25 @@ public sealed partial class SalesOrderService(
         SalesOrderStatus.Open => SalesOrderNextStep.Charge,
         SalesOrderStatus.AwaitingPayment => SalesOrderNextStep.AwaitPayment,
         SalesOrderStatus.Paid => SalesOrderNextStep.Pick,
+        SalesOrderStatus.Picked => SalesOrderNextStep.IssueInvoice,
+        SalesOrderStatus.Invoiced => SalesOrderNextStep.Ship,
+        SalesOrderStatus.Shipped => SalesOrderNextStep.ConfirmDelivery,
         _ => SalesOrderNextStep.None,
     };
+
+    /// <summary>VND-02b-1 CA 16: pago, separado ou enviado parado há mais de <see cref="StalledWarnDays"/> dias (faixa âmbar; o dobro, vermelha); nulo fora disso.</summary>
+    public static int? StalledDays(SalesOrder order, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        // MKT-00i2 (revisão M1): o pedido enviado pelo canal fica em Paid até a MKT-00k trazer o estado do canal; não é "parado" aqui.
+        if (order.WithoutStockMovement || order.Status is not (SalesOrderStatus.Paid or SalesOrderStatus.Picked or SalesOrderStatus.Invoiced or SalesOrderStatus.Shipped))
+        {
+            return null;
+        }
+
+        var days = (int)Math.Floor((now - order.UpdatedAt).TotalDays);
+        return days >= StalledWarnDays ? days : null;
+    }
 
     private static List<SalesOrderStatus> StatusesOf(SalesOrderNextStep step) => step switch
     {
@@ -816,6 +889,9 @@ public sealed partial class SalesOrderService(
         SalesOrderNextStep.Charge => [SalesOrderStatus.Open],
         SalesOrderNextStep.AwaitPayment => [SalesOrderStatus.AwaitingPayment],
         SalesOrderNextStep.Pick => [SalesOrderStatus.Paid],
+        SalesOrderNextStep.IssueInvoice => [SalesOrderStatus.Picked],
+        SalesOrderNextStep.Ship => [SalesOrderStatus.Invoiced],
+        SalesOrderNextStep.ConfirmDelivery => [SalesOrderStatus.Shipped],
         _ => [SalesOrderStatus.Cancelled],
     };
 

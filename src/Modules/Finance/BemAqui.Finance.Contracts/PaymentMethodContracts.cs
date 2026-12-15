@@ -21,6 +21,28 @@ public enum PaymentMethodType
 
     /// <summary>Boleto com Pix do Inter (VND-02a): o pedido de venda cobrado pelo título <c>SalesOrder</c>. Distinto do <see cref="Pix"/> (Pix recebido direto).</summary>
     BankSlip,
+
+    /// <summary>
+    /// Pago fora do sistema (MKT-00i1): o comprador pagou num sistema de fora (canal de venda, loja virtual). Forma de sistema "Pago fora", criada sob demanda,
+    /// não editável, fora do caixa e fora do "Registrar pagamento"; o consumidor de recebíveis de venda a ignora (o título contra a fonte é de outra história).
+    /// </summary>
+    PaidExternally,
+}
+
+/// <summary>
+/// A forma de sistema "Pago fora" (MKT-00i1, tipo <see cref="PaymentMethodType.PaidExternally"/>): só o Vendas a usa, na venda do pedido pago fora. Não aparece em
+/// <see cref="IPaymentMethods.ActiveAsync"/> (caixa, "Registrar pagamento" e primeiros passos continuam como antes).
+/// </summary>
+public interface IPaidExternallyMethod
+{
+    /// <summary>
+    /// A forma, criando-a na primeira vez (conta de destino: a conta bancária padrão; sem conta ativa, erro de validação). Grava no contexto e na transação de
+    /// quem chama: <b>chamar sem alterações pendentes</b> e dentro da transação do comando. Na corrida da criação, só a forma, o evento e a auditoria dela saem do contexto.
+    /// </summary>
+    Task<Result<PaymentMethodInfo>> EnsureAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>A forma, se já existe (sem criar).</summary>
+    Task<PaymentMethodInfo?> FindAsync(CancellationToken cancellationToken = default);
 }
 
 /// <summary>Bandeira do cartão na tabela de taxas (PAG-01 CA 2). <c>Any</c> vale para qualquer bandeira sem taxa própria.</summary>

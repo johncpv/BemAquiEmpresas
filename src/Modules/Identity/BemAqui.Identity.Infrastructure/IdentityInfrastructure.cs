@@ -54,6 +54,7 @@ public static class IdentityInfrastructure
 
         // Permissão real no lugar do DenyAll e entidades com histórico consultável (FND-07 + FND-06c).
         services.AddScoped<BemAqui.BuildingBlocks.Authorization.IPermissionChecker, CurrentUserPermissionChecker>();
+        services.AddScoped<BemAqui.BuildingBlocks.Privacy.IBuyerDataAccess, CurrentUserBuyerDataAccess>(); // MKT-00o: comprador do canal inteiro
         services.AddAuditableEntity<Group>("identity");
         services.AddAuditableEntity<User>("identity");
         services.AddAuditableEntity<TenantSetting>("settings");
@@ -122,7 +123,7 @@ public static class IdentityInfrastructure
         services.TryAddScoped<Application.Privacy.RetentionRuleService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Tenancy.ITenantSeeder, RetentionRulesSeeder>());
         services.AddAuditableEntity<RetentionRule>("settings");
-        services.TryAddSingleton<BemAqui.BuildingBlocks.Pdf.IPdfRenderer, BemAqui.BuildingBlocks.Pdf.QuestPdfRenderer>();
+        services.TryAddScoped<BemAqui.BuildingBlocks.Pdf.IPdfRenderer, BemAqui.BuildingBlocks.Pdf.QuestPdfRenderer>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Privacy.IPersonalDataProvider, Application.Privacy.IdentityPersonalDataProvider>());
         services.AddAttachmentOwner(PrivacyRequest.OwnerType, new AttachmentOwnerRules("settings", ["application/zip"],
             OwnerExists: async (sp, id, ct) => await sp.GetRequiredService<IIdentityDb>().PrivacyRequests.AnyAsync(r => r.Id == id, ct),
@@ -155,6 +156,7 @@ public static class IdentityInfrastructure
         services.TryAddScoped<BemAqui.BuildingBlocks.Integration.IPartnerAppAccess>(sp => sp.GetRequiredService<Application.ConnectedApps.PartnerAppAccess>());
         services.TryAddScoped<Application.ConnectedApps.ConnectedAppMaintenance>();
         services.TryAddScoped<BemAqui.BuildingBlocks.Integration.IPartnerAppTenantOps, Application.ConnectedApps.PartnerAppTenantOps>(); // INT-11
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Integration.IPartnerEvidenceSource, Application.ConnectedApps.PartnerConnectionEvidence>()); // INT-17
         services.TryAddScoped<BemAqui.BuildingBlocks.Identity.IConnectedAppAuthenticator, Application.ConnectedApps.AppTokenAuthenticator>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Tenancy.ITenantSeeder, ConnectedAppSeeder>());
         services.AddAuditableEntity<AppConnection>("settings");

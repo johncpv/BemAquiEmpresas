@@ -99,8 +99,12 @@ public partial class ConfigurationTests
         var saved = await WithScopeAsync(main, sp => sp.GetRequiredService<IProductConfigurations>()
             .SaveAsync(b.Id, new Dictionary<string, JsonElement> { ["largura_mm"] = JsonSerializer.SerializeToElement(1000) }, ConfigurationSource.Project, null, project, projectItem));
         saved.IsSuccess.Should().BeTrue(saved.Error?.Message);
-        var approver = await ActorAsync(main, Host, await GroupWithAsync(main, "view", "approve", "configure"));
-        var configurer = await ActorAsync(main, Host, await GroupWithAsync(main, "view", "configure"));
+        var approverGroup = await GroupWithAsync(main, "view", "approve", "configure");
+        await GrantProjectsViewAsync(main, approverGroup); // CFG-04b CA 12: revisar memorial de projeto pede acesso ao projeto.
+        var approver = await ActorAsync(main, Host, approverGroup);
+        var configurerGroup = await GroupWithAsync(main, "view", "configure");
+        await GrantProjectsViewAsync(main, configurerGroup); // Recalcular memorial de projeto também pede acesso ao projeto (revisão em lote do CFG-04b).
+        var configurer = await ActorAsync(main, Host, configurerGroup);
         var memorial = await OkAsync(await approver.GetAsync($"{Memorials}/{saved.Value.ConfigurationId}"));
         memorial = await OkAsync(await approver.PostAsJsonAsync($"{Memorials}/{Id(memorial)}/validate", new { version = Version(memorial), notes = "Visita técnica." }));
         var revised = await approver.SendAsync(Post($"{Memorials}/{Id(memorial)}/revise", new { version = Version(memorial) }));

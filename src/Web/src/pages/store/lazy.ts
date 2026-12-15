@@ -7,3 +7,5 @@ export const SalePage = lazy(() => import('./SalePage').then((m) => ({ default: 
 export const OrdersPage = lazy(() => import('./orders/OrdersPage').then((m) => ({ default: m.OrdersPage })))
 export const NewOrderPage = lazy(() => import('./orders/NewOrderPage').then((m) => ({ default: m.NewOrderPage })))
 export const OrderPage = lazy(() => import('./orders/OrderPage').then((m) => ({ default: m.OrderPage })))
+// MKT-00k2: devolução de venda de pedido pago fora.
+export const OrderReturnPage = lazy(() => import('./orders/OrderReturnPage').then((m) => ({ default: m.OrderReturnPage })))

@@ -5,7 +5,7 @@
 | ID | ATD-04 |
 | Título | O agente de IA do Conecta usa **ferramentas** para falar com o BemAqui Empresas — `buscar_produto`, `criar_pedido`, `status_pedido`, `segunda_via` e, por opção, `confirmar_e_cobrar` — com o cliente sempre vindo da conversa, resultados tratados como dado (nunca instrução), o "sim" do cliente validado fora do modelo por botão ligado ao resumo e à versão do pedido, 2ª via e status mandados direto ao cliente sem passar pelo provedor, lista de provedores permitidos por conta, e o `[PEDIDO]` desligado em contas ligadas ao BemAqui Empresas |
 | Tamanho | M |
-| Status | Draft (27/11/2026) |
+| Status | Parcial (verificada em 08/12/2026): código e testes no Conecta; falta o CA 2 na parte de documento (suboperadores de IA) |
 | Requisitos | [ADR 0052](../adr/0052-integracoes-conecta-e-marketplaces.md) · [ADR 0053](../adr/0053-aplicativos-conectados.md) · [Plano](../integracoes/00-plano-integracoes.md) §3.3 e §9 · [VND-02a](VND-02a-pedido-de-venda-nucleo.md) CA 4, 5, 12, 13 · [INT-03](INT-03-api-integracao-v1.md) · ADR 0037 (suboperadores) · CLAUDE.md do ERP ("o sistema sugere, mas não decide") |
 | Dependências | ATD-01, ATD-02, ATD-03a; INT-00 (suboperadores de IA registrados) |
 | Bloqueia | Migração do Yampi da Curamedic (story própria) |
@@ -79,8 +79,16 @@ Como **dono de uma loja que usa o agente de IA do Conecta**, quero **que o agent
 ## Pontos em aberto
 Decididos (PO, 27/11/2026): "IA confirma e cobra" é opção da conta, desligada por padrão; IA não cadastra cliente; só Claude e OpenAI. Nada pendente.
 
+## Situação em 08/12/2026
+
+Conferida no código dos dois repositórios (ERP f798ee20; Conecta 47d10ca2). O que falta:
+
+- **CA 2 (parte de documento), Conecta e ERP:** registrar Claude e OpenAI como suboperadores de IA na política de privacidade e no inventário de dados (INT-00 / ADR 0037). Não há registro em `docs/` do ERP nem do Conecta. O código do CA 2 (lista `ErpAiAllowedProviders`; provedor fora da lista vai a humano com o motivo) está pronto e testado.
+- Os 20 testes de injeção do piloto são manuais e pertencem à ATD-99.
+
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 27/11/2026 | 0.1 | Story escrita a partir do plano §3.3 e do handler da IA do Conecta. | Claude (planejamento) |
 | 27/11/2026 | 0.2 | Revisões de 27/11/2026: arquitetura, segurança, UX; decisões do PO. `ver_estoque` retirada; "sim" validado por botão ligado ao resumo e à versão; resultado delimitado e sanitizado com instrução fixa; provedores permitidos e suboperadores; status direto ao cliente por padrão; provedor falso nas duas posições; "O que a IA fez", selo, ferramentas em linguagem de lojista e prompt em "Avançado". | Claude (planejamento) |
+| 08/12/2026 | — | Status conferido contra o código dos dois repositórios: Parcial. | Claude (auditoria) |

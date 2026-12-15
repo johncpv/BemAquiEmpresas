@@ -21,12 +21,16 @@ export interface ContractDetail {
   partyDocument: string | null;
   totalValue: number;
   signedAt: string;
-  revenueAccountId: string;
+  /** @nullable */
+  revenueAccountId: string | null;
   /** @nullable */
   revenueAccount: string | null;
-  quoteId: string;
-  quoteNumber: string;
-  quoteRevision: number;
+  /** @nullable */
+  quoteId: string | null;
+  /** @nullable */
+  quoteNumber: string | null;
+  /** @nullable */
+  quoteRevision: number | null;
   /** @nullable */
   projectId: string | null;
   /** @nullable */
@@ -52,4 +56,6 @@ export interface ContractDetail {
   subscriptions?: number;
   /** @nullable */
   terms?: TermsBlock[] | null;
+  /** @nullable */
+  externalOrigin?: string | null;
 }

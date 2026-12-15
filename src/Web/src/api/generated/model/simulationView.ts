@@ -10,6 +10,7 @@ import type { SimComparison } from './simComparison';
 import type { SimLine } from './simLine';
 import type { SimPendingNote } from './simPendingNote';
 import type { SimProduct } from './simProduct';
+import type { SimRouting } from './simRouting';
 import type { SimSkippedRule } from './simSkippedRule';
 import type { SimSpecLine } from './simSpecLine';
 import type { SimSuggestion } from './simSuggestion';
@@ -36,4 +37,5 @@ export interface SimulationView {
   why: SimulationViewWhy;
   comparison: null | SimComparison;
   ignoredAnswers: number;
+  routing?: null | SimRouting;
 }

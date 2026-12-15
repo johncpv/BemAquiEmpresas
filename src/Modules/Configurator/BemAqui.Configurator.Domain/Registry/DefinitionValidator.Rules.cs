@@ -71,7 +71,7 @@ public static partial class DefinitionValidator
             var rule = Rule(bag, path, v);
             result.Add(new VariableDoc
             {
-                Id = id, Key = key ?? v.Key ?? string.Empty, Label = label ?? string.Empty, UnitLabel = unit, Decimals = v.Decimals, InSpecification = v.InSpecification,
+                Id = id, Key = key ?? v.Key ?? string.Empty, Label = label ?? string.Empty, UnitLabel = unit, Decimals = v.Decimals, InSpecification = v.InSpecification, CheckOnQuality = v.CheckOnQuality,
                 RuleKind = rule.Kind, RuleKindVersion = rule.Version, RuleParams = rule.Params,
             });
         }

@@ -24,8 +24,8 @@ public sealed partial class QuoteService
             return partyError;
         }
 
-        var contact = input.ContactId ?? (await parties.BillingContactAsync(input.PartyId, cancellationToken))?.Id;
-        var site = input.SiteAddressId ?? (await parties.DefaultAddressAsync(input.PartyId, AddressKind.Site, cancellationToken))?.Id;
+        var contact = input.ContactId ?? (await parties.BillingContactUnmaskedAsync(input.PartyId, cancellationToken))?.Id;
+        var site = input.SiteAddressId ?? (await parties.DefaultAddressUnmaskedAsync(input.PartyId, AddressKind.Site, cancellationToken))?.Id;
         if (await LinkErrorAsync(input.PartyId, input.ContactId, input.SiteAddressId, cancellationToken) is { } linkError)
         {
             return linkError;
@@ -174,12 +174,12 @@ public sealed partial class QuoteService
     /// <summary>Contato e endereço precisam ser do cliente (CA 5).</summary>
     private async Task<Error?> LinkErrorAsync(Guid partyId, Guid? contactId, Guid? addressId, CancellationToken ct)
     {
-        if (contactId is { } c && !(await parties.ContactsAsync(partyId, ct)).Any(x => x.Id == c))
+        if (contactId is { } c && !(await parties.ContactsUnmaskedAsync(partyId, ct)).Any(x => x.Id == c))
         {
             return Invalid("contactId", "O contato não pertence a este cliente.");
         }
 
-        return addressId is { } a && !(await parties.AddressesAsync(partyId, ct)).Any(x => x.Id == a)
+        return addressId is { } a && !(await parties.AddressesUnmaskedAsync(partyId, ct)).Any(x => x.Id == a)
             ? Invalid("siteAddressId", "O endereço não pertence a este cliente.")
             : null;
     }

@@ -27,7 +27,7 @@ public sealed partial class BankIntegrationService
         var account = await InterAccountAsync(bankAccountId, tracking: true, cancellationToken);
         if (account is null)
         {
-            return NotFound();
+            return await NotInterAsync(bankAccountId, cancellationToken);
         }
 
         if (!account.IsActive)
@@ -105,7 +105,7 @@ public sealed partial class BankIntegrationService
         var account = await InterAccountAsync(bankAccountId, tracking: true, cancellationToken);
         if (account is null)
         {
-            return NotFound();
+            return await NotInterAsync(bankAccountId, cancellationToken);
         }
 
         var integration = await db.BankIntegrations.FirstOrDefaultAsync(i => i.BankAccountId == bankAccountId, cancellationToken);
@@ -192,7 +192,7 @@ public sealed partial class BankIntegrationService
         var account = await InterAccountAsync(bankAccountId, tracking: false, cancellationToken);
         if (account is null)
         {
-            return NotFound();
+            return await NotInterAsync(bankAccountId, cancellationToken);
         }
 
         var integration = await db.BankIntegrations.FirstOrDefaultAsync(i => i.BankAccountId == bankAccountId, cancellationToken);
@@ -246,7 +246,7 @@ public sealed partial class BankIntegrationService
         var account = await InterAccountAsync(bankAccountId, tracking: true, cancellationToken);
         if (account is null)
         {
-            return NotFound();
+            return await NotInterAsync(bankAccountId, cancellationToken);
         }
 
         var integration = await db.BankIntegrations.FirstOrDefaultAsync(i => i.BankAccountId == bankAccountId, cancellationToken);
@@ -325,7 +325,7 @@ public sealed partial class BankIntegrationService
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         if (requireAll || !string.IsNullOrWhiteSpace(command.Environment))
         {
-            if (!Enum.TryParse<BankEnvironment>(command.Environment, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed))
+            if (!Enum.TryParse<BankEnvironment>(command.Environment, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed) || parsed == BankEnvironment.Simulated)
             {
                 errors["environment"] = ["Escolha o ambiente: Sandbox ou Produção."];
             }

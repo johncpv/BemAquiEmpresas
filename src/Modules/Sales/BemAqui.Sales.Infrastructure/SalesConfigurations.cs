@@ -19,7 +19,7 @@ internal sealed class SaleConfiguration : IEntityTypeConfiguration<Sale>
         {
             t.HasCheckConstraint("ck_sales_pos_register", "channel <> 'Pos' OR (register_id IS NOT NULL AND cash_session_id IS NOT NULL)");
             t.HasCheckConstraint("ck_sales_no_register_channels", "channel NOT IN ('Online', 'ServiceOrder') OR (register_id IS NULL AND cash_session_id IS NULL)");
-            t.HasCheckConstraint("ck_sales_totals", "subtotal >= 0 AND discount_total >= 0 AND service_fee >= 0 AND total >= 0");
+            t.HasCheckConstraint("ck_sales_totals", "subtotal >= 0 AND discount_total >= 0 AND service_fee >= 0 AND total >= 0 AND shipping_amount >= 0");
         });
         b.Property(e => e.Id).ValueGeneratedNever();
         b.Property(e => e.Number).HasMaxLength(40);
@@ -29,7 +29,7 @@ internal sealed class SaleConfiguration : IEntityTypeConfiguration<Sale>
         b.Property(e => e.FiscalStatus).HasMaxLength(32);
         b.Property(e => e.SourceType).HasMaxLength(40);
         b.Property(e => e.CancelReason).HasMaxLength(200);
-        foreach (var money in new[] { nameof(Sale.Subtotal), nameof(Sale.DiscountTotal), nameof(Sale.ServiceFee), nameof(Sale.Total), nameof(Sale.PaymentDifference) })
+        foreach (var money in new[] { nameof(Sale.Subtotal), nameof(Sale.DiscountTotal), nameof(Sale.ServiceFee), nameof(Sale.Total), nameof(Sale.PaymentDifference), nameof(Sale.ShippingAmount) })
         {
             b.Property(money).HasPrecision(18, 2);
         }
@@ -170,7 +170,7 @@ internal sealed class SaleReturnConfiguration : IEntityTypeConfiguration<SaleRet
     {
         b.ToTable("sale_returns", SalesSchema.Name, t =>
         {
-            t.HasCheckConstraint("ck_sale_returns_total", "total > 0");
+            t.HasCheckConstraint("ck_sale_returns_total", "total > 0 OR (origin = 'Order' AND total >= 0)");
             t.HasCheckConstraint("ck_sale_returns_card", "refund_kind <> 'CardReversal' OR (card_payment_id IS NOT NULL AND card_nsu IS NOT NULL)");
         });
         b.Property(e => e.Id).ValueGeneratedNever();
@@ -181,9 +181,15 @@ internal sealed class SaleReturnConfiguration : IEntityTypeConfiguration<SaleRet
         b.Property(e => e.CardNsu).HasMaxLength(SaleReturn.MaxNsuLength);
         b.Property(e => e.Note).HasMaxLength(SaleReturn.MaxNoteLength);
         b.Ignore(e => e.NeedsSupervisor);
+        // MKT-00k2: a origem (caixa ou fora do caixa) com o padrão do caixa para as linhas de antes; o pedido, o local e o efeito só fora do caixa.
+        b.Property(e => e.Origin).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.EffectSummary).HasMaxLength(SaleReturn.MaxEffectLength);
         b.HasOne<Sale>().WithMany().HasForeignKey(e => e.SaleId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => e.Number).IsUnique();
         b.HasIndex(e => e.SaleId);
+        // MKT-00k2 CA 5: uma devolução fora do caixa em registro por venda de cada vez (a segunda pede para continuar a que existe).
+        b.HasIndex(e => e.SaleId, "ux_sale_returns_open_order_return").HasDatabaseName("ux_sale_returns_open_order_return").IsUnique().HasFilter("status = 'Requested' AND origin = 'Order'");
+        b.HasIndex(e => e.SalesOrderId).HasFilter("sales_order_id IS NOT NULL");
         b.HasIndex(e => e.CardPaymentId).HasFilter("card_payment_id IS NOT NULL");
         b.HasIndex(e => new { e.BusinessDate, e.StoreId }).HasFilter("status = 'Completed'");
     }
@@ -192,6 +198,8 @@ internal sealed class SaleReturnConfiguration : IEntityTypeConfiguration<SaleRet
 /// <summary><c>sales.sale_return_lines</c>: quantidade <c>numeric(18,4)</c> maior que zero, valor <c>numeric(18,2)</c>, destino e motivo.</summary>
 internal sealed class SaleReturnLineConfiguration : IEntityTypeConfiguration<SaleReturnLine>
 {
+    private static readonly JsonSerializerOptions OutcomeJson = new(JsonSerializerDefaults.Web);
+
     public void Configure(EntityTypeBuilder<SaleReturnLine> b)
     {
         b.ToTable("sale_return_lines", SalesSchema.Name, t => t.HasCheckConstraint("ck_sale_return_lines_quantity", "quantity > 0 AND amount >= 0"));
@@ -202,6 +210,16 @@ internal sealed class SaleReturnLineConfiguration : IEntityTypeConfiguration<Sal
         b.Property(e => e.Destination).HasConversion<string>().HasMaxLength(16);
         b.Property(e => e.Reason).HasMaxLength(SaleReturnLine.MaxReasonLength);
         b.Property(e => e.StockNote).HasMaxLength(200);
+        // MKT-00k2: o motivo de "Não volta" (lista fixa) e, no kit, o destino por componente (jsonb, nunca filtrado no banco).
+        b.Property(e => e.LossReason).HasMaxLength(16);
+        b.Property(e => e.RestockedCost).HasPrecision(18, 2);
+        b.Property(e => e.ComponentOutcomes).HasColumnType("jsonb").HasConversion(
+            v => v == null ? null : JsonSerializer.Serialize(v, OutcomeJson),
+            s => s == null ? null : JsonSerializer.Deserialize<List<ReturnComponentOutcome>>(s, OutcomeJson),
+            new ValueComparer<List<ReturnComponentOutcome>?>(
+                (x, y) => x == null ? y == null : y != null && x.SequenceEqual(y),
+                v => v == null ? 0 : v.Aggregate(0, (h, c) => HashCode.Combine(h, c.GetHashCode())),
+                v => v == null ? null : v.ToList()));
         b.HasOne<SaleReturn>().WithMany().HasForeignKey(e => e.ReturnId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<SaleLine>().WithMany().HasForeignKey(e => e.SaleLineId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => e.ReturnId);

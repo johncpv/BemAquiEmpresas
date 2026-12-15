@@ -44,8 +44,9 @@ public sealed record SubscriptionPdfClause(string Label, string Text);
 /// <summary>Montagem do bloco a partir das condições (sem banco).</summary>
 public static class SubscriptionPdf
 {
-    public static SubscriptionPdfBlock Block(string planName, SubscriptionTerms terms, ExecutionKind kind, string? stageName, string? status = null) =>
-        new(planName, SubscriptionTexts.Clauses(terms, kind, stageName).Select(c => new SubscriptionPdfClause(c.Label, c.Text)).ToList(), status);
+    public static SubscriptionPdfBlock Block(string planName, SubscriptionTerms terms, ExecutionKind kind, string? stageName, string? status = null,
+        decimal? quantity = null, decimal? unitPrice = null) =>
+        new(planName, SubscriptionTexts.Clauses(terms, kind, stageName, quantity, unitPrice).Select(c => new SubscriptionPdfClause(c.Label, c.Text)).ToList(), status);
 
     /// <summary>O bloco no corpo do PDF: um quadro por plano, com o rótulo de cada cláusula em destaque.</summary>
     public static void Compose(IContainer container, IReadOnlyList<SubscriptionPdfBlock> blocks) => container.Column(col =>

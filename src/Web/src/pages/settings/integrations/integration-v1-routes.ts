@@ -16,6 +16,12 @@ export const INTEGRATION_V1_ROUTES: readonly IntegrationRoute[] = [
   },
   {
     "method": "GET",
+    "path": "/api/v1/integration/events",
+    "scope": null,
+    "operationId": "IntegrationListEvents"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/integration/whatsapp-messages/{id}",
     "scope": "conecta.send_whatsapp",
     "operationId": "IntegrationGetWhatsAppMessage"
@@ -37,6 +43,18 @@ export const INTEGRATION_V1_ROUTES: readonly IntegrationRoute[] = [
     "path": "/api/v1/integration/whatsapp-opt-outs",
     "scope": null,
     "operationId": "IntegrationReportWhatsAppOptOut"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integration/whatsapp-opt-outs",
+    "scope": null,
+    "operationId": "IntegrationListWhatsAppOptOuts"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integration/whatsapp-opt-outs/{id}",
+    "scope": null,
+    "operationId": "IntegrationGetWhatsAppOptOut"
   },
   {
     "method": "GET",
@@ -81,6 +99,42 @@ export const INTEGRATION_V1_ROUTES: readonly IntegrationRoute[] = [
     "operationId": "IntegrationVerifyIdentityChallenge"
   },
   {
+    "method": "PUT",
+    "path": "/api/v1/integration/parties/{externalId}",
+    "scope": "parties.create|parties.edit",
+    "operationId": "IntegrationPutParty"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integration/parties/{externalId}",
+    "scope": "parties.view",
+    "operationId": "IntegrationGetParty"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/integration/contracts/{externalId}",
+    "scope": "projects.register_external",
+    "operationId": "IntegrationPutContract"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integration/contracts/{externalId}",
+    "scope": "projects.view",
+    "operationId": "IntegrationGetContract"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integration/subscriptions/{externalId}/usage",
+    "scope": "subscriptions.edit",
+    "operationId": "IntegrationPostSubscriptionUsage"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integration/subscriptions/{externalId}",
+    "scope": "subscriptions.view",
+    "operationId": "IntegrationGetSubscription"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/integration/customers/{id}/projects",
     "scope": "projects.view",
@@ -109,6 +163,78 @@ export const INTEGRATION_V1_ROUTES: readonly IntegrationRoute[] = [
     "path": "/api/v1/integration/charges/{id}/pdf",
     "scope": "finance.view",
     "operationId": "IntegrationDownloadChargePdf"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integration/settlement-batches",
+    "scope": "finance.create",
+    "operationId": "IntegrationPostSettlementBatch"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integration/settlement-batches/{externalId}",
+    "scope": "finance.view",
+    "operationId": "IntegrationGetSettlementBatch"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integration/period-closings",
+    "scope": "finance.create",
+    "operationId": "IntegrationPostPeriodClosing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integration/period-closings/{externalId}",
+    "scope": "finance.view",
+    "operationId": "IntegrationGetPeriodClosing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/integration/receivables/{externalId}",
+    "scope": "finance.create|finance.edit",
+    "operationId": "IntegrationPutReceivable"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integration/receivables/{externalId}",
+    "scope": "finance.view",
+    "operationId": "IntegrationGetReceivable"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integration/receivables/{externalId}/cancel",
+    "scope": "finance.edit",
+    "operationId": "IntegrationCancelReceivable"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integration/receivables/{externalId}/pdf",
+    "scope": "finance.view",
+    "operationId": "IntegrationDownloadReceivablePdf"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integration/pending-operations/{id}",
+    "scope": "finance.view",
+    "operationId": "IntegrationGetPendingOperation"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integration/sandbox/receivables/{externalId}/pay",
+    "scope": "finance.create",
+    "operationId": "IntegrationSandboxPayReceivable"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integration/sandbox/receivables/{externalId}/overdue",
+    "scope": "finance.create",
+    "operationId": "IntegrationSandboxOverdueReceivable"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integration/sandbox/statement-lines",
+    "scope": "finance.create",
+    "operationId": "IntegrationSandboxStatementLines"
   },
   {
     "method": "POST",

@@ -11,7 +11,7 @@ const pct = (v: number) => `${v.toLocaleString('pt-BR', { minimumFractionDigits:
 export function QuoteTotals({ quote, costs }: { quote: QuoteDetail; costs?: QuoteCostDetail }) {
   const margin = costs?.marginPct
   return (
-    <div aria-live="polite" className="sticky bottom-20 z-10 mt-4 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-md border border-border bg-card px-4 py-2 text-sm shadow-sm">
+    <div aria-live="polite" className="sticky bottom-20 z-10 md:bottom-4 mt-4 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-md border border-border bg-card px-4 py-2 text-sm shadow-sm">
       {costs ? <span>Custo total <Money value={costs.totalCost} className="font-semibold" /></span> : null}
       {/* REC-01a CA 4: com plano, "à vista/marcos" e "mensalidade" em linhas separadas, nunca somados. */}
       {totalsLines(quote.totalPrice, quote.monthlyTotal).map((l) => <span key={l.label}>{l.label} <Money value={l.value} className="font-semibold" />{l.label === 'Mensalidade' ? '/mês' : ''}</span>)}

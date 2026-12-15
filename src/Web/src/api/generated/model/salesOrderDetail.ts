@@ -5,6 +5,10 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { OrderChargeView } from './orderChargeView';
+import type { SalesOrderDeliveryView } from './salesOrderDeliveryView';
+import type { SalesOrderExternalView } from './salesOrderExternalView';
+import type { SalesOrderFulfillment } from './salesOrderFulfillment';
+import type { SalesOrderInvoiceView } from './salesOrderInvoiceView';
 import type { SalesOrderLineView } from './salesOrderLineView';
 import type { SalesOrderNextStep } from './salesOrderNextStep';
 import type { SalesOrderOrigin } from './salesOrderOrigin';
@@ -53,4 +57,10 @@ export interface SalesOrderDetail {
   version: number;
   replayed?: boolean;
   priceFloor?: null | SalesOrderPriceFloor;
+  fulfillment?: null | SalesOrderFulfillment;
+  invoice?: null | SalesOrderInvoiceView;
+  external?: null | SalesOrderExternalView;
+  delivery?: null | SalesOrderDeliveryView;
+  shippingAmount?: number;
+  customerProtected?: boolean;
 }

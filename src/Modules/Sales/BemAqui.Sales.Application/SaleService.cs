@@ -21,6 +21,7 @@ public sealed partial class SaleService(
     ISalesDb db,
     ISellableProducts products,
     IPaymentMethods paymentMethods,
+    IPaidExternallyMethod paidExternally,
     ILocations locations,
     IEnumerable<IPaymentProvider> providers,
     IEventPublisher events,
@@ -45,6 +46,11 @@ public sealed partial class SaleService(
             return header;
         }
 
+        if (request.ShippingAmount < 0 || SaleRules.Money(request.ShippingAmount) != request.ShippingAmount)
+        {
+            return Field("shippingAmount", "O frete não pode ser negativo e tem 2 casas decimais.");
+        }
+
         var channelErrors = SaleRules.ChannelErrors(request.Channel, request.RegisterId, request.CashSessionId);
         if (channelErrors.Count > 0)
         {
@@ -67,7 +73,7 @@ public sealed partial class SaleService(
             return Field("payments", "O pagamento " + orphan.Id + " aponta para uma parte que não está na venda.");
         }
 
-        var methods = await MethodsAsync(cancellationToken);
+        var methods = await MethodsAsync(cancellationToken, withPaidExternally: !request.FromDevice && !SaleRules.HasRegister(request.Channel));
         foreach (var payment in request.Payments)
         {
             if (CheckMethod(methods, payment.PaymentMethodId, payment.ChangeAmount, request.CustomerId, request.FromDevice) is { } methodError)
@@ -77,7 +83,7 @@ public sealed partial class SaleService(
         }
 
         var built = await BuildSaleAsync(request.SaleId, request.Channel, request.Number, request.SourceType, request.SourceId, request.StoreId, request.RegisterId, request.CashSessionId,
-            request.StockLocationId, request.CustomerId, request.SellerUserId, request.FromDevice, request.PriceListVersion, request.CompletedAtDevice, request.Lines, request.ServiceFee, cancellationToken);
+            request.StockLocationId, request.CustomerId, request.SellerUserId, request.FromDevice, request.PriceListVersion, request.CompletedAtDevice, request.Lines, request.ServiceFee, cancellationToken, request.ShippingAmount);
         if (built.IsFailure)
         {
             return built.Error!;
@@ -172,7 +178,7 @@ public sealed partial class SaleService(
     /// <summary>Venda com as linhas resolvidas no catálogo (<see cref="ISellableProducts"/> do Catálogo) e os totais.</summary>
     private async Task<Result<(Sale Sale, List<SaleLine> Lines)>> BuildSaleAsync(Guid saleId, SaleChannel channel, string number, string sourceType, Guid? sourceId, Guid? storeId,
         Guid? registerId, Guid? cashSessionId, Guid? stockLocationId, Guid? customerId, Guid? sellerUserId, bool fromDevice, long? priceListVersion, DateTimeOffset? completedAtDevice,
-        IReadOnlyList<SaleLineInput> inputs, decimal serviceFee, CancellationToken ct)
+        IReadOnlyList<SaleLineInput> inputs, decimal serviceFee, CancellationToken ct, decimal shippingAmount = 0)
     {
         var byKey = (await products.FindManyAsync(inputs.Select(l => l.ProductId).Distinct().ToList(), ct)).ToDictionary(p => p.ProductId);
         if (inputs.FirstOrDefault(l => !byKey.ContainsKey(l.ProductId)) is { } unknown)
@@ -215,7 +221,7 @@ public sealed partial class SaleService(
             line.KitComponents = kitOf[line.ItemId!.Value].Components.Where(c => c.Stock).Select(c => new SaleLineKitComponent(c.ItemId, c.Quantity)).ToList();
         }
 
-        sale.ApplyTotals(lines, serviceFee);
+        sale.ApplyTotals(lines, serviceFee, shippingAmount);
         sale.BusinessDate = BusinessDateOf(clock.GetUtcNow());
         sale.StockStatus = needsStock ? SaleStockStatus.Pending : SaleStockStatus.NotRequired;
         return (sale, lines);
@@ -300,8 +306,20 @@ public sealed partial class SaleService(
 
     private static string?[] Texts(params string?[] texts) => texts;
 
-    private async Task<IReadOnlyDictionary<Guid, PaymentMethodInfo>> MethodsAsync(CancellationToken ct) =>
-        (await paymentMethods.ActiveAsync(BusinessTime.Today(clock), ct)).ToDictionary(m => m.Id);
+    /// <summary>
+    /// As formas ativas. MKT-00i1: com <paramref name="withPaidExternally"/> (venda sem caixa nem aparelho, a do pedido pago fora), mais a forma de sistema "Pago
+    /// fora", que fica fora do caixa e do "Registrar pagamento".
+    /// </summary>
+    private async Task<IReadOnlyDictionary<Guid, PaymentMethodInfo>> MethodsAsync(CancellationToken ct, bool withPaidExternally = false)
+    {
+        var methods = (await paymentMethods.ActiveAsync(BusinessTime.Today(clock), ct)).ToDictionary(m => m.Id);
+        if (withPaidExternally && await paidExternally.FindAsync(ct) is { } system)
+        {
+            methods[system.Id] = system;
+        }
+
+        return methods;
+    }
 
     /// <summary>Forma ativa do Financeiro, troco só em forma que dá troco (rascunho C §6) e fiado só com cliente.</summary>
     private static Error? CheckMethod(IReadOnlyDictionary<Guid, PaymentMethodInfo> methods, Guid methodId, decimal change, Guid? customerId, bool fromDevice)

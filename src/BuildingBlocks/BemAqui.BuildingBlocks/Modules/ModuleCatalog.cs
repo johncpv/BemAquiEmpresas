@@ -45,6 +45,9 @@ public static class StandardActions
 
 public sealed record ModuleAction(string Code, string Label, string Description);
 
+/// <summary>Grupo sugerido pelo sistema (não criado sozinho): chave, nome, descrição e as permissões <c>modulo.acao</c> do catálogo.</summary>
+public sealed record SuggestedGroup(string Key, string Name, string Description, IReadOnlyList<string> Permissions);
+
 /// <summary>Um módulo do catálogo: o que o super admin libera, o grupo habilita e a ação marca.</summary>
 public sealed record ModuleDefinition(
     string Code,
@@ -94,6 +97,9 @@ public static partial class ModuleCatalog
                 // EXE-04a: o consultor lança as próprias horas sem poder editar o projeto. O seed patch projects-log-time a concede à Engenharia do seed
                 // (ADR 0016); grupo do tenant com projects.edit já lança para qualquer funcionário.
                 new("log_time", "Lançar horas", "Lançar horas: lançar e corrigir as próprias horas nas etapas dos projetos de serviço, no prazo retroativo."),
+                // INT-07b (ADR 0058 §6, ADR 0003): registrar contrato e projeto de serviço vindos de aplicativo parceiro, sem orçamento. Separada de criar projeto
+                // e de aprovar orçamento. Sem seed patch: nasce só com o Proprietário, que delega (ADR 0008); só aplicativo parceiro a usa pela API.
+                new("register_external", "Registrar contrato de aplicativo", "Registrar contrato de aplicativo: um aplicativo parceiro cria e atualiza contrato e projeto de serviço, sem orçamento, pela API."),
             ], "aditivos de contrato"),
         // PRC-01 (ADR 0055): política de preço e, nas próximas stories, ficha de custo e custo de referência. Ver = ver custo e margem (D7). Em todos
         // os perfis, aguardando configuração (fora do menu) até alguém com pricing.edit gravar a política.
@@ -143,7 +149,13 @@ public static partial class ModuleCatalog
             [
                 new("view_buyer_data", "Ver dados do comprador", "Ver documento, nome completo e endereço do comprador de um pedido de canal; cada leitura fica na auditoria. Sem esta ação, o comprador aparece mascarado."),
                 new("ship", "Imprimir etiqueta e corrigir o endereço de entrega", "Imprimir a etiqueta de envio e corrigir o endereço de entrega de um pedido de canal, com o documento do comprador ainda mascarado."),
+                // MKT-06a (P6-01): publicar é oferta pública com preço. Nasce só com o Proprietário, sem seed patch; nunca vai a aplicativo conectado (ADR 0008).
+                new("publish", "Publicar e encerrar anúncio", "Publicar anúncio a partir da ficha, enviar alterações, pausar, reativar e encerrar anúncio no canal. Criar e editar a ficha seguem com Editar."),
             ], "confirmar o repasse e liberar publicação retida") { ManualOnly = true },
+        // MKT-01a (ADR 0060 §1, A-11, D-02): módulo do canal Mercado Livre. Só view e edit (o dono do provedor de avisos exige as duas); fora de todos os perfis e
+        // dos planos (ManualOnly), liberado por empresa só por exceção manual. Sem item de menu: as rotas de negócio continuam exigindo as ações do marketplaces.
+        new(MercadoLivreCode, "Mercado Livre", ModuleAreas.Store, 12, 49, "Liga a conta de vendedor do Mercado Livre aos Canais de venda.", [StandardActions.View, StandardActions.Edit], [])
+            { ManualOnly = true },
         new("engineering", "Engenharia", ModuleAreas.Factory, 3, 50, "Estrutura de produto (BOM) e roteiros de fabricação.", CrudApprove, [], "liberar a BOM da OS e a estrutura padrão"),
         // PRD-05 (D6, ADR 0003 adendo de 21/10/2026): a decisão de qualidade sai da production.approve para a ação específica,
         // usável por PIN (ADR 0026 §2); a production.approve fica com a conclusão da OS e a aprovação de etapa.
@@ -193,12 +205,17 @@ public static partial class ModuleCatalog
             [new("send_whatsapp", "Mandar WhatsApp pelo Conecta", "Mandar WhatsApp pelo Conecta: permitir que o Conecta envie os avisos do ERP (cobrança, pedido) pelo WhatsApp da empresa.")]),
         // INT-06a-2 (ADR 0058 §4): aplicativos parceiros cadastrados pela plataforma. Fora de todos os perfis, liberado por empresa só por exceção manual
         // (ADR 0046), como o conecta; é o RequiredModule de todo aplicativo parceiro. Sem seed patch: o Proprietário o recebe como todo módulo liberado.
+        // INT-18 (ADR 0003): set_limits muda o teto de baixas automáticas do aplicativo; nunca vai a aplicativo (ConnectedAppScopes). Só o Proprietário nasce com ela.
         new(PartnerAppsCode, "Aplicativos parceiros", ModuleAreas.System, 12, 175, "Liga o ERP a aplicativos parceiros homologados pela plataforma, com escopos e avisos próprios.",
-            [StandardActions.View, StandardActions.Edit], []),
+            [StandardActions.View, StandardActions.Edit],
+            [new("set_limits", "Alterar limites de baixa", "Alterar limites de baixa: ligar, desligar e mudar o teto de baixas automáticas do aplicativo (com 2FA).")]),
     ];
 
     /// <summary>Código do módulo dos aplicativos parceiros (ADR 0058 §4): o <c>RequiredModule</c> de todo parceiro vindo do catálogo.</summary>
     public const string PartnerAppsCode = "partner_apps";
+
+    /// <summary>Código do módulo do canal Mercado Livre (MKT-01a): o <c>RequiredModule</c> do conector desse canal.</summary>
+    public const string MercadoLivreCode = "marketplace_mercadolivre";
 
     /// <summary>
     /// Ações específicas que, como <c>*.approve</c> e <c>*.pay</c>, exigem 2FA no login de quem as tem (EXE-01a CA 26; regra
@@ -217,6 +234,17 @@ public static partial class ModuleCatalog
     /// única; <c>*.approve</c> e <c>TwoFactorActions</c> somam-se a ela onde a regra pede.
     /// </summary>
     public static IReadOnlyList<string> ReservedActions { get; } = ["finance.pay", "hr.view_sensitive", "hr.view_health", "identity.edit", "settings.edit", "marketplaces.view_buyer_data"];
+
+    /// <summary>
+    /// Grupos que o sistema <b>sugere</b> e não cria sozinho (MKT-00o CA 2, U-3): a tela leva a Usuários e acessos com o grupo preenchido, e quem cria precisa ter
+    /// as ações (ninguém concede o que não tem, ADR 0008). "Expedição": separa e despacha os pedidos dos canais, imprime a etiqueta e corrige o endereço de
+    /// entrega, sem <c>marketplaces.view_buyer_data</c> (o documento do comprador segue mascarado).
+    /// </summary>
+    public static IReadOnlyList<SuggestedGroup> SuggestedGroups { get; } =
+    [
+        new("expedicao", "Expedição", "Separa e despacha os pedidos dos canais de venda: imprime a etiqueta e corrige o endereço de entrega, sem ver o documento do comprador.",
+            ["marketplaces.view", "marketplaces.ship", "sales.view", "sales.edit", "inventory.view"]),
+    ];
 
     /// <summary>Módulos que um plano novo recebe: todos, menos os de exceção manual (<see cref="ModuleDefinition.ManualOnly"/>, S-10).</summary>
     public static IEnumerable<ModuleDefinition> PlanEligible => All.Where(m => !m.ManualOnly);

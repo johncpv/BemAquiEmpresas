@@ -24,6 +24,8 @@ public static class ConfiguratorInfrastructure
         services.AddOptions<ConfiguratorSimulateOptions>().Bind(configuration.GetSection(ConfiguratorSimulateOptions.Section));
         services.AddOptions<ConfiguratorImportOptions>().Bind(configuration.GetSection(ConfiguratorImportOptions.Section));
         services.AddOptions<ConfiguratorExportOptions>().Bind(configuration.GetSection(ConfiguratorExportOptions.Section));
+        services.AddOptions<ConfiguratorAnalyzeOptions>().Bind(configuration.GetSection(ConfiguratorAnalyzeOptions.Section));
+        services.TryAddScoped<ConfiguratorAnalysisService>();
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<ConfiguratorCalculationGate>();
         services.TryAddSingleton<ConfiguratorImportGate>();
@@ -33,9 +35,14 @@ public static class ConfiguratorInfrastructure
         services.TryAddScoped<ConfiguratorService>();
         services.TryAddScoped<ConfiguratorRevisionService>();
         services.TryAddScoped<ConfiguratorSimulationService>();
+        services.TryAddScoped<ConfiguratorTestCaseRunner>();
+        services.TryAddScoped<ConfiguratorTestCaseService>();
+        services.TryAddScoped<ConfiguratorEngineCheckService>();
         services.TryAddScoped<ConfiguratorDefinitionLoader>();
         services.AddOptions<ConfiguratorCalculateOptions>().Bind(configuration.GetSection(ConfiguratorCalculateOptions.Section));
+        services.TryAddScoped<ConfigurationNotifier>();
         services.TryAddScoped<ConfigurationService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, ConfiguratorAgendaSource>());
         services.TryAddScoped<ProductConfigurationsContract>();
         services.TryAddScoped<IProductConfigurations>(sp => sp.GetRequiredService<ProductConfigurationsContract>());
         // M6: a exportação do titular leva a cópia do registro profissional dos memoriais que ele validou.
@@ -46,6 +53,8 @@ public static class ConfiguratorInfrastructure
         services.AddAuditableEntity<ConfiguratorRevision>("configurator");
         // CFG-03a: o cabeçalho do memorial é auditado; a linha só entra (como evento) no ajuste e na validação (A-5).
         services.AddAuditableEntity<Configuration>("configurator");
+        // CFG-06: roteiro da OS pelo memorial validado (só leitura, para a Produção).
+        services.TryAddScoped<IConfigurationRouting, ConfigurationRoutingContract>();
         return services;
     }
 }

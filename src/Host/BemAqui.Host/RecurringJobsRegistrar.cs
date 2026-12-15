@@ -67,6 +67,11 @@ internal sealed class RecurringJobsRegistrar(IRecurringJobManager recurring, ICo
         // CFG-03d CA 16: vínculo do memorial com o projeto que ficou pendente (aprovação com o Configurador desligado), de hora em hora, um job por tenant.
         recurring.AddOrUpdate<BemAqui.Commercial.Application.LinkConfigurationsRecurringJob>(BemAqui.Commercial.Application.LinkConfigurationsRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
             BemAqui.Commercial.Application.LinkConfigurationsRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        // CFG-02c CA 13 (M-7): conferência dos casos de teste quando a versão do motor muda; dispara na subida (depois do deploy) e de madrugada. Só enfileira
+        // por tenant com o módulo liberado e a versão ainda não conferida; sem mudança de versão, não enfileira nada.
+        recurring.AddOrUpdate<BemAqui.Configurator.Application.ConfiguratorEngineCheckRecurringJob>(BemAqui.Configurator.Application.ConfiguratorEngineCheckRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
+            BemAqui.Configurator.Application.ConfiguratorEngineCheckRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        recurring.Trigger(BemAqui.Configurator.Application.ConfiguratorEngineCheckRecurringJob.Id);
         recurring.AddOrUpdate<BemAqui.Commercial.Application.ExpireQuotesRecurringJob>(BemAqui.Commercial.Application.ExpireQuotesRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
             BemAqui.Commercial.Application.ExpireQuotesRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
         // Recomposição do custo dos apontamentos fechados antes da PRD-04 (D3, CA 12): dispara já na subida (depois do deploy) e
@@ -171,6 +176,54 @@ internal sealed class RecurringJobsRegistrar(IRecurringJobManager recurring, ICo
             BemAqui.Marketplaces.Application.Queue.ChannelQueueWakeRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
         recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Queue.ChannelQueuePurgeRecurringJob>(BemAqui.Marketplaces.Application.Queue.ChannelQueuePurgeRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
             BemAqui.Marketplaces.Application.Queue.ChannelQueuePurgeRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        // Importação diária de anúncios (MKT-00e1, 04:10): um job por tenant com o módulo marketplaces liberado; só enfileira o pedido de cada conta conectada.
+        recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Listings.ListingImportRecurringJob>(BemAqui.Marketplaces.Application.Listings.ListingImportRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
+            BemAqui.Marketplaces.Application.Listings.ListingImportRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        // Varredura periódica de pedidos (MKT-00j1 revisão M6, a cada 30 minutos): um job por tenant; enfileira orders.sweep nas contas com "Importar pedidos" ligada.
+        recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Orders.OrdersSweepRecurringJob>(BemAqui.Marketplaces.Application.Orders.OrdersSweepRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
+            BemAqui.Marketplaces.Application.Orders.OrdersSweepRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        // MKT-00p2: emissão sem clique por consentimento da conta (a cada 10 minutos), um job por tenant ativo, fora do sandbox, com marketplaces e fiscal liberados.
+        recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Orders.ChannelAutoInvoiceRecurringJob>(BemAqui.Marketplaces.Application.Orders.ChannelAutoInvoiceRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
+            BemAqui.Marketplaces.Application.Orders.ChannelAutoInvoiceRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        // MKT-00o: eliminação do dado do comprador, diária; a única que roda com o módulo desligado (ADR 0060 §1).
+        recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Orders.BuyerDataPurgeRecurringJob>(BemAqui.Marketplaces.Application.Orders.BuyerDataPurgeRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
+            BemAqui.Marketplaces.Application.Orders.BuyerDataPurgeRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        // MKT-00m1: importação diária dos repasses (só enfileira payouts.import do dia anterior; a fila chama o canal).
+        recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Payouts.PayoutImportRecurringJob>(BemAqui.Marketplaces.Application.Payouts.PayoutImportRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
+            BemAqui.Marketplaces.Application.Payouts.PayoutImportRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        // Conferência do estoque publicado (MKT-00g2 CA 6, a cada 15 minutos): um job por tenant; enfileira stock.sweep nas contas com "Enviar estoque" ligada.
+        recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Stock.StockSweepRecurringJob>(BemAqui.Marketplaces.Application.Stock.StockSweepRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
+            BemAqui.Marketplaces.Application.Stock.StockSweepRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        // Conferência do preço publicado (MKT-00h CA 11 e 15, a cada hora): um job por tenant; enfileira price.sweep nas contas com "Enviar preço" ligada.
+        recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Price.PriceSweepRecurringJob>(BemAqui.Marketplaces.Application.Price.PriceSweepRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
+            BemAqui.Marketplaces.Application.Price.PriceSweepRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        // Conferência dos avisos perdidos (MKT-01b2, a cada 10 minutos): job de plataforma, uma conferência por aplicativo quando o intervalo do conector venceu.
+        // Mesmo id do recorrente por tenant da MKT-01b: este registro o substitui.
+        // MKT-06b (R-07, R-09): job de plataforma do cache de categorias dos canais (sem tenantId: não é de empresa nenhuma e não abre banco de empresa).
+        recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Listings.ChannelCategoriesJob>(BemAqui.Marketplaces.Application.Listings.ChannelCategoriesJob.Id,
+            j => j.ExecuteAsync(new BemAqui.Marketplaces.Application.Listings.ChannelCategoriesArgs(), CancellationToken.None),
+            BemAqui.Marketplaces.Application.Listings.ChannelCategoriesJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Notices.AppMissedNoticesJob>(BemAqui.Marketplaces.Application.Notices.AppMissedNoticesJob.Id,
+            j => j.ExecuteAsync(new BemAqui.Marketplaces.Application.Notices.AppMissedNoticesArgs(), CancellationToken.None),
+            BemAqui.Marketplaces.Application.Notices.AppMissedNoticesJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+
+        // Renovação do acesso às contas de canal (MKT-00b2 CA 9): a cada 10 minutos, um job por tenant com o módulo marketplaces liberado; e a saída da empresa
+        // (CA 19), varredura diária da plataforma que enfileira um job por conta vencida, com o tenantId.
+        recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewalRecurringJob>(BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewalRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
+            BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewalRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        recurring.AddOrUpdate<BemAqui.Platform.Application.Marketplaces.MarketplaceExitSweepJob>(BemAqui.Platform.Application.Marketplaces.MarketplaceExitSweepJob.Id, j => j.ExecuteAsync(new BemAqui.Platform.Application.Marketplaces.MarketplaceExitSweepArgs(), CancellationToken.None),
+            BemAqui.Platform.Application.Marketplaces.MarketplaceExitSweepJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        // Avisos dos canais (MKT-00c2): a entrega da caixa de entrada do catálogo às empresas a cada minuto (a rota também acorda o job) e o expurgo de hora em hora (minuto 50).
+        // Com a recepção desligada a caixa fica vazia e a rodada não faz nada.
+        recurring.AddOrUpdate<BemAqui.Platform.Application.Marketplaces.MarketplaceNoticeDeliveryJob>(BemAqui.Platform.Application.Marketplaces.MarketplaceNoticeDeliveryJob.Id,
+            j => j.ExecuteAsync(new BemAqui.Platform.Application.Marketplaces.MarketplaceNoticeDeliveryArgs(), CancellationToken.None),
+            BemAqui.Platform.Application.Marketplaces.MarketplaceNoticeDeliveryJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        recurring.AddOrUpdate<BemAqui.Platform.Application.Marketplaces.MarketplaceNoticePurgeJob>(BemAqui.Platform.Application.Marketplaces.MarketplaceNoticePurgeJob.Id,
+            j => j.ExecuteAsync(new BemAqui.Platform.Application.Marketplaces.MarketplaceNoticePurgeArgs(), CancellationToken.None),
+            BemAqui.Platform.Application.Marketplaces.MarketplaceNoticePurgeJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        // Eventos urgentes da saúde (MKT-00d2): a cada 5 minutos, sino e e-mail agrupado, um job por tenant com o módulo liberado.
+        recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Health.UrgentEventRecurringJob>(BemAqui.Marketplaces.Application.Health.UrgentEventRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
+            BemAqui.Marketplaces.Application.Health.UrgentEventRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
         return Task.CompletedTask;
     }
 

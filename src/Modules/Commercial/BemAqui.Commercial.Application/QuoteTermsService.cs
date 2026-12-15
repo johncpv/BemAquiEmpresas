@@ -113,7 +113,7 @@ public sealed class QuoteTermsService(ICommercialDb db, QuoteService quotes, Ter
         }
 
         var quote = await db.Quotes.AsNoTracking().FirstOrDefaultAsync(q => q.Id == id, cancellationToken);
-        return quote is null ? QuoteService.NotFound() : TermsTemplateService.PreviewOf(type, input.Text, await ValuesAsync(quote, cancellationToken));
+        return quote is null ? QuoteService.NotFound() : TermsTemplateService.PreviewOf(type, input.Text, await ValuesAsync(quote, cancellationToken, display: true));
     }
 
     /// <summary>Os termos do orçamento para o PDF: os congelados (aprovado) ou montados agora; nulo sem termos (o PDF não muda).</summary>
@@ -159,9 +159,13 @@ public sealed class QuoteTermsService(ICommercialDb db, QuoteService quotes, Ter
     }
 
     /// <summary>Valores dos campos (Dev Notes): só texto; o <see cref="TermsMarkup"/> nunca relê o valor como marcação (CA 9).</summary>
-    internal async Task<IReadOnlyDictionary<string, string?>> ValuesAsync(Quote quote, CancellationToken ct)
+    /// <remarks>
+    /// MKT-00o (revisão 2): o congelamento e o PDF usam o dado inteiro do cliente; com <paramref name="display"/> (prévia e aba), o comprador do canal sai
+    /// mascarado para quem não tem a ação.
+    /// </remarks>
+    internal async Task<IReadOnlyDictionary<string, string?>> ValuesAsync(Quote quote, CancellationToken ct, bool display = false)
     {
-        var party = await parties.FindAsync(quote.PartyId, ct);
+        var party = display ? await parties.FindAsync(quote.PartyId, ct) : await parties.FindUnmaskedAsync(quote.PartyId, ct);
         var detail = (await quotes.GetAsync(quote.Id, ct)).Value;
         var conditions = (await quotes.ConditionsAsync(quote.Id, ct)).Value;
         var plans = await db.QuoteSubscriptions.AsNoTracking().Where(s => s.QuoteId == quote.Id).ToListAsync(ct);
@@ -171,7 +175,7 @@ public sealed class QuoteTermsService(ICommercialDb db, QuoteService quotes, Ter
         return new Dictionary<string, string?>(StringComparer.Ordinal)
         {
             ["cliente"] = party?.LegalName,
-            ["cnpj"] = party?.Document is { Length: > 0 } doc ? BrazilianDocuments.Format(doc) : null,
+            ["cnpj"] = party?.Document is { Length: > 0 } doc ? (doc.Contains('•', StringComparison.Ordinal) ? doc : BrazilianDocuments.Format(doc)) : null,
             ["empresa"] = (await company.GetAsync(ct)).LegalName,
             ["valor"] = detail.TotalPrice > 0 ? Money(detail.TotalPrice) : null,
             ["marcos"] = conditions.Milestones.Count == 0
@@ -195,12 +199,13 @@ public sealed class QuoteTermsService(ICommercialDb db, QuoteService quotes, Ter
 
     private async Task<QuoteTermsView> ViewAsync(Quote quote, CancellationToken ct)
     {
-        var values = quote.TermsText is null && quote.ContractTermsText is null ? null : await ValuesAsync(quote, ct);
+        var values = quote.TermsText is null && quote.ContractTermsText is null ? null : await ValuesAsync(quote, ct, display: true);
         var contractFrozen = quote.Status == QuoteStatus.Approved
-            ? await db.Contracts.AsNoTracking().Where(c => c.QuoteId == quote.Id).Select(c => c.Terms).FirstOrDefaultAsync(ct)
+            ? await parties.RedactForCallerAsync(quote.PartyId, await db.Contracts.AsNoTracking().Where(c => c.QuoteId == quote.Id).Select(c => c.Terms).FirstOrDefaultAsync(ct), ct)
             : null;
+        var quoteFrozen = await parties.RedactForCallerAsync(quote.PartyId, quote.TermsFrozen, ct);
         var editable = quote.Status == QuoteStatus.Draft && quote.IsCurrent;
-        var quoteSection = await SectionAsync(QuoteKind, TermsDocumentTypes.Quote, quote.TermsTemplateId, quote.TermsTemplateRevision, quote.TermsText, quote.TermsFrozen, values, editable, ct);
+        var quoteSection = await SectionAsync(QuoteKind, TermsDocumentTypes.Quote, quote.TermsTemplateId, quote.TermsTemplateRevision, quote.TermsText, quoteFrozen, values, editable, ct);
         var contractSection = await SectionAsync(ContractKind, TermsDocumentTypes.Contract, quote.ContractTermsTemplateId, quote.ContractTermsTemplateRevision, quote.ContractTermsText,
             contractFrozen, values, editable, ct);
         var fields = TermsDocumentTypes.Find(TermsDocumentTypes.Quote)!.Fields.Select(f => new TermsFieldView(f.Code, f.Label, f.Example)).ToList();

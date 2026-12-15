@@ -17,5 +17,7 @@ export interface BomReleasePreview {
   reservationsConnected: boolean;
   shortageCount: number;
   inactiveCount: number;
+  buyShortageCount: number;
+  makeShortageCount: number;
   lines: BomReleasePreviewLine[];
 }

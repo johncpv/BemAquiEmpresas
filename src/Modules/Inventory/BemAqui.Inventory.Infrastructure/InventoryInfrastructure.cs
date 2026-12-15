@@ -72,6 +72,12 @@ public static class InventoryInfrastructure
         // Reservas e faltas (EST-02, ADR 0023 §6): reconciliação a partir da fonte; a BOM liberada vem do IBoms da ENG-02 pela porta
         // IReleasedBomSource (o NoReleasedBomSource fica para os testes que não têm BOM).
         services.TryAddScoped<ReservationAllocator>();
+        // MKT-00f: aviso "disponível mudou" no outbox, um por item e local por transação, só para o item com interessado (IStockAvailabilityInterest).
+        services.AddOptions<StockAvailabilityOptions>().BindConfiguration(StockAvailabilityOptions.Section);
+        services.TryAddSingleton<StockAvailabilityInterestStore>();
+        services.TryAddScoped<StockAvailabilityInterestCache>();
+        services.TryAddScoped<IStockAvailabilityInterestCache>(sp => sp.GetRequiredService<StockAvailabilityInterestCache>());
+        services.TryAddScoped<StockAvailabilityNotifier>();
         services.TryAddScoped<ISalesReservations, SalesReservationsContract>(); // VND-02a: reserva do pedido de venda
         services.TryAddScoped<StockReservationService>();
         services.TryAddScoped<IStockReservations>(sp => sp.GetRequiredService<StockReservationService>());
