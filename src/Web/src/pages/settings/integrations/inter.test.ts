@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { requestStepUp, setStepUpHandler } from '@/api/step-up'
-import { expiryText, scopeLabel, situationOf } from './inter'
+import { expiryText, initialEnvironment, noticePreconditions, PRODUCTION_NOT_ALLOWED, scopeLabel, situationOf } from './inter'
 
 describe('Banco Inter (BNK-01a)', () => {
   it('situação com o tom semântico (nunca o acento)', () => {
@@ -17,6 +17,23 @@ describe('Banco Inter (BNK-01a)', () => {
     expect(expiryText(10)).toBe('vence em 10 dias')
     expect(expiryText(1)).toBe('vence amanhã')
     expect(expiryText(-1)).toBe('vencido')
+  })
+})
+
+describe('Liberação da cobrança real (ITG-01)', () => {
+  it('o formulário abre em Produção; só a empresa de teste começa no Sandbox', () => {
+    expect(initialEnvironment(null, false)).toBe('Production')
+    expect(initialEnvironment('', true)).toBe('Sandbox')
+    expect(initialEnvironment('Sandbox', false)).toBe('Sandbox')
+  })
+
+  it('o aviso de pagamento mostra a liberação ao lado da conexão testada, com como pedir', () => {
+    const [tested, released] = noticePreconditions(true, false)
+    expect(tested.ok).toBe(true)
+    expect(released.ok).toBe(false)
+    expect(released.text).toContain(PRODUCTION_NOT_ALLOWED)
+    expect(released.text).toContain('suporte do BemAqui')
+    expect(noticePreconditions(true, true)[1]).toMatchObject({ ok: true })
   })
 })
 
