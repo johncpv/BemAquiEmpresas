@@ -1,3 +1,5 @@
+using BemAqui.BuildingBlocks.Modules;
+
 namespace BemAqui.BuildingBlocks.Integration.Overview;
 
 /// <summary>
@@ -9,7 +11,7 @@ public static class IntegrationCatalog
 {
     public const string Inter = "inter";
     public const string Fiscal = "fiscal";
-    public const string Conecta = "conecta";
+    public const string Conecta = ModuleCatalog.ConectaCode;
     public const string WhatsApp = "whatsapp";
     public const string PartnerApps = "partner_apps";
     public const string Channels = "marketplaces";
@@ -34,9 +36,9 @@ public static class IntegrationCatalog
             [Data("account"), Outside("bank_request"), Data("credentials"), Data("test"), Data("release"), Data("payment_notice")], CanStall: true),
         new(Fiscal, "fiscal", "Emissor fiscal e certificado A1", "/app/configuracoes/integracoes/emissor-fiscal", "configuracoes-integracoes-emissor-fiscal", ["settings.view"],
             [Outside("accountant"), Data("emitter_key"), Data("connection"), Data("certificate"), Data("release")], CanStall: true),
-        new(Conecta, "conecta", "Conecta", "/app/configuracoes/integracoes/conecta", "configuracoes-integracoes-conecta", ["settings.view", "conecta.view"],
+        new(Conecta, ModuleCatalog.ConectaCode, "Conecta", "/app/configuracoes/integracoes/conecta", "configuracoes-integracoes-conecta", ["settings.view", "conecta.view"],
             [Outside("pairing_code"), Data("connected")]),
-        new(WhatsApp, "conecta", "WhatsApp", "/app/configuracoes/integracoes/whatsapp", "configuracoes-integracoes-whatsapp", ["settings.view"],
+        new(WhatsApp, ModuleCatalog.ConectaCode, "WhatsApp", "/app/configuracoes/integracoes/whatsapp", "configuracoes-integracoes-whatsapp", ["settings.view"],
             [Data("conecta_ready"), Data("enabled")]),
         new(PartnerApps, "partner_apps", "Aplicativos parceiros", "/app/configuracoes/integracoes/aplicativos", "configuracoes-integracoes-aplicativos", ["partner_apps.view"],
             [Data("connected")]),
