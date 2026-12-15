@@ -33,7 +33,7 @@ internal sealed partial class IndustriaRun
         Ok(await Get<TenantParametersService>().SavePricingAsync(PricingMode.Margin, ct), "modo de preço por margem");
         Ok(await Get<CommercialParametersService>().UpdateAsync(new CommercialParametersInput(IndustriaData.TargetMarginPct, 30), ct), "parâmetros comerciais");
         // A cotação de aço por projeto passa de R$ 5 mil: o anexo da proposta do fornecedor fica para a operação real (a demonstração não guarda arquivo).
-        Ok(await Get<PurchasingParametersService>().UpdateAsync(new PurchasingParametersInput(10, QuoteAttachmentAmount: 10_000_000m), ct), "parâmetros de compras");
+        Ok(await Get<PurchasingParametersService>().UpdateAsync(new PurchasingParametersInput(10, QuoteAttachmentAmount: 1_000_000m), ct), "parâmetros de compras");
         await SeedGroupsAsync(owner);
 
         day.At(7, 30);
