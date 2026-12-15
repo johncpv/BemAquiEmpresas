@@ -7,6 +7,7 @@ import { ApiError } from '@/api/http'
 import { Field } from '@/components/form/form'
 import { inputClass } from '@/components/form/form-utils'
 import { TwoFactorCodeField } from '@/components/form/two-factor-code'
+import { FormLayout } from '@/components/layout/form-layout'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DialogMessage } from '@/components/ui/dialog-message'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
@@ -16,7 +17,8 @@ import { formatDateTime, formatInstantDate } from '@/lib/format'
 import { useNavigation } from '@/navigation/navigation-context'
 import { ModuleNotReleased } from '@/pages/ModulePage'
 import { PageHeading } from '@/shell/PageHeading'
-import { SettingsTabs } from '../SettingsTabs'
+import { SandboxSimulatedCard } from '@/components/ui/sandbox-simulated'
+import { useSandbox } from '@/lib/sandbox'
 import { FiscalNav } from './FiscalNav'
 import { certificateStatus, DICAS } from './fiscal-settings'
 
@@ -30,7 +32,9 @@ const MAX_BYTES = 50 * 1024
  * BemAqui guarda só titular, CNPJ, validade e thumbprint.
  */
 export function FiscalCertificatePage() {
-  const query = useGetFiscalCertificate(undefined, { query: { retry: false, gcTime: 0 } })
+  // INT-12a CA 12: o certificado A1 é recusado antes de ser lido na empresa de teste; a tela não oferece o envio.
+  const sandbox = useSandbox()
+  const query = useGetFiscalCertificate(undefined, { query: { retry: false, gcTime: 0, enabled: !sandbox } })
   const { all } = useNavigation()
   const fiscal = all.find((m) => m.code === 'fiscal')
   if (fiscal?.locked || (query.error instanceof ApiError && query.error.code === 'module_not_released')) {
@@ -39,19 +43,21 @@ export function FiscalCertificatePage() {
 
   return (
     <>
-      <PageHeading title="Certificado digital">
-        <p className="mt-2 flex flex-wrap items-center text-muted-foreground">
+      <PageHeading title="Certificado digital" description={
+        <span className="inline-flex flex-wrap items-center">
           O certificado A1 assina as notas. Ele vai direto ao cofre do Emissor Fiscal; o BemAqui guarda só a validade e o titular.
           <Dica nome="Certificado A1" texto={DICAS.a1} />
-        </p>
-      </PageHeading>
-      <SettingsTabs />
+        </span>
+      } />
       <FiscalNav />
-      {query.isPending ? <Skeleton className="h-64 max-w-3xl" /> : query.isError || !query.data ? (
-        <ErrorState className="max-w-3xl" message={query.error instanceof ApiError ? query.error.message : undefined} onRetry={() => void query.refetch()} />
+      {/* Rota form (ADR 0044): a coluna de 896 px, alinhada ao título. */}
+      <FormLayout>
+      {sandbox ? <SandboxSimulatedCard service="fiscal" /> : query.isPending ? <Skeleton className="h-64" /> : query.isError || !query.data ? (
+        <ErrorState message={query.error instanceof ApiError ? query.error.message : undefined} onRetry={() => void query.refetch()} />
       ) : (
         <Certificate view={query.data} />
       )}
+      </FormLayout>
     </>
   )
 }
@@ -73,13 +79,13 @@ function Certificate({ view }: { view: FiscalCertificateView }) {
 
   if (!view.integrationReady) {
     return (
-      <EmptyState className="max-w-3xl" title="Emissor Fiscal não conectado." description={view.integrationMessage ?? 'Conecte o Emissor Fiscal antes de enviar o certificado.'}
+      <EmptyState title="Emissor Fiscal não conectado." description={view.integrationMessage ?? 'Conecte o Emissor Fiscal antes de enviar o certificado.'}
         action={<Link to="/app/configuracoes/integracoes/emissor-fiscal" className={primary}>Configurar integração</Link>} />
     )
   }
 
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="space-y-4">
       {view.changedOutsideAt ? (
         <p role="status" className="rounded-md border border-warn-soft bg-warn-soft px-3 py-2 text-sm font-semibold text-warn-ink">
           O certificado no Emissor Fiscal mudou em <span className="tabular-nums">{formatDateTime(view.changedOutsideAt)}</span>.

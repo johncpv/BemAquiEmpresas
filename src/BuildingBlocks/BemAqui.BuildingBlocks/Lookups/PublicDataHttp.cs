@@ -24,6 +24,14 @@ public sealed class PublicDataHttp(IHttpClientFactory factory, LookupGuard guard
             throw new ArgumentException("Só caminho relativo à URL base fixa.", nameof(relativePath));
         }
 
+        // INT-12a CA 10: "permitida com limite" — empresa de teste tem teto diário próprio; sem empresa resolvida segue como hoje (o cadastro da plataforma usa).
+        // DEMO-02 CA 10: demonstração com teto próprio (30 por dia).
+        if (services.GetService<TenantContextHolder>()?.Resolved is { } limited && (limited.IsSandbox || limited.IsDemo)
+            && services.GetService<Sandbox.SandboxQuota>()?.TryTakePublicLookup(limited.Tenant.Id, limited.IsDemo) != true)
+        {
+            return (LookupStatus.Unavailable, null);
+        }
+
         if (!guard.TryEnter(integration))
         {
             await FailedAsync(integration, "circuito aberto ou teto global atingido", cancellationToken);

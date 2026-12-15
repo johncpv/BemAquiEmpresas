@@ -7,9 +7,10 @@ import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { formatDate } from '@/lib/format'
 import { PageHeading } from '@/shell/PageHeading'
+import { SandboxSimulatedCard } from '@/components/ui/sandbox-simulated'
+import { useSandbox } from '@/lib/sandbox'
 import { ModuleNotReleased } from '@/pages/ModulePage'
 import { useNavigation } from '@/navigation/navigation-context'
-import { SettingsTabs } from '../SettingsTabs'
 import { IntegrationsNav } from './IntegrationsNav'
 import { environmentLabel, situationOf } from './inter'
 
@@ -19,7 +20,9 @@ import { environmentLabel, situationOf } from './inter'
  * em "Trocar credenciais".
  */
 export function InterAccountsPage() {
-  const query = useListBankIntegrations({ query: { retry: false } })
+  // INT-12a CA 11: na empresa de teste nada sai para o banco; o cartão fica no lugar da lista.
+  const sandbox = useSandbox()
+  const query = useListBankIntegrations({ query: { retry: false, enabled: !sandbox } })
   const navigate = useNavigate()
   const { all } = useNavigation()
   const finance = all.find((m) => m.code === 'finance')
@@ -30,13 +33,10 @@ export function InterAccountsPage() {
   const items = query.data?.items ?? []
   return (
     <>
-      <PageHeading title="Banco Inter">
-        <p className="mt-2 text-muted-foreground">Ligue cada conta do Inter ao sistema para emitir boletos e ler o extrato sem digitar nada no banco.</p>
-      </PageHeading>
-      <SettingsTabs />
+      <PageHeading title="Banco Inter" description="Ligue cada conta do Inter ao sistema para emitir boletos e ler o extrato sem digitar nada no banco." />
       <IntegrationsNav />
-      <EnvironmentBanner service="bank" test={items.some((r) => r.situation === 'Sandbox')} />
-      {query.isPending ? (
+      <EnvironmentBanner service="bank" test={!sandbox && items.some((r) => r.situation === 'Sandbox')} />
+      {sandbox ? <SandboxSimulatedCard service="bank" /> : query.isPending ? (
         <div className="space-y-2">{[0, 1].map((i) => <Skeleton key={i} className="h-16" />)}</div>
       ) : query.isError ? (
         <ErrorState message={query.error instanceof ApiError ? query.error.message : undefined} onRetry={() => void query.refetch()} />

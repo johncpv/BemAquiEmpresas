@@ -11,6 +11,16 @@ public sealed partial class MaterialRequisitionService
 {
     public const string ReverseDeniedMessage = "Este estorno precisa de outra pessoa com permissão de aprovar no Estoque.";
 
+    public const string ComponentClosedMessage =
+        "OS do conjunto concluída: o custo dela já entrou no estoque com o conjunto. Estorne a conclusão da OS antes de devolver ou estornar material.";
+
+    /// <summary>
+    /// CFG-05b (ADR 0061 §4): a OS do conjunto concluída já levou o custo para o estoque; devolução ou estorno de material depois disso mudaria o
+    /// custo sem chegar nem ao estoque nem ao projeto. 409 <c>component_order_completed</c>; null nas demais OS.
+    /// </summary>
+    private static Error? ComponentClosed(ProductionOrderInfo order) =>
+        order is { ParentOrderId: not null, Status: ProductionOrderState.Completed } ? Error.Conflict("component_order_completed", ComponentClosedMessage) : null;
+
     /// <summary>Linha baixada com o que já voltou e o custo da baixa original (CA 12).</summary>
     private sealed record IssuedLine(MaterialRequisitionLine Line, MaterialRequisition Requisition, decimal Returnable, decimal UnitCost);
 
@@ -25,6 +35,11 @@ public sealed partial class MaterialRequisitionService
         if (await orders.FindAsync(productionOrderId, cancellationToken) is not { } order)
         {
             return OrderNotFound();
+        }
+
+        if (ComponentClosed(order) is { } closed)
+        {
+            return closed;
         }
 
         var location = await db.Locations.AsNoTracking().FirstOrDefaultAsync(l => l.Id == input.LocationId, cancellationToken);
@@ -147,6 +162,11 @@ public sealed partial class MaterialRequisitionService
         if (rule.Error is { } blocked)
         {
             return blocked;
+        }
+
+        if (await orders.FindAsync(requisition.ProductionOrderId, cancellationToken) is { } owner && ComponentClosed(owner) is { } closed)
+        {
+            return closed;
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);

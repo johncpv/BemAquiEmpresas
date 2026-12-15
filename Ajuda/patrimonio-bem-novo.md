@@ -22,3 +22,5 @@ Cadastrar um bem da empresa. Só o nome e o tipo são obrigatórios; o resto voc
 **Tenho vários itens iguais.** Cadastre o primeiro e use **Duplicar bem** na ficha: copia tudo, menos a série e a etiqueta.
 
 **Por que o responsável não aparece na lista?** Só funcionários ativos podem ser escolhidos.
+
+**O centro de trabalho ainda não existe. Preciso sair da tela?** Não. Use **+ Novo centro** ao lado do campo Centro de trabalho: o cadastro abre num painel ao lado, com o mesmo formulário da tela de cadastro. Ao salvar, o painel fecha e o novo já fica escolhido; o que você já digitou continua aqui. Enter num campo do painel também salva. O botão só aparece para quem pode cadastrar naquele módulo.

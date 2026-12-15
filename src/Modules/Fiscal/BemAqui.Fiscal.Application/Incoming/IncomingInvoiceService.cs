@@ -40,9 +40,14 @@ public sealed partial class IncomingInvoiceService(
     ICurrentUser currentUser,
     IUserDirectory users,
     TimeProvider clock,
-    ILogger<IncomingInvoiceService> logger)
+    ILogger<IncomingInvoiceService> logger,
+    IncomingReadingDependencies reading)
 {
     public const string AttachmentOwner = "IncomingInvoice";
+
+    /// <summary>Importação fiscal de entrada e leitura de PDF desligadas no ambiente de teste (INT-12a CA 13, P9).</summary>
+    private static BemAqui.SharedKernel.Error SandboxOff => BemAqui.BuildingBlocks.Sandbox.SandboxErrors.LiveOnly(BemAqui.BuildingBlocks.Sandbox.SandboxErrors.UnavailableMessage);
+
     public const string RateLimitPolicy = "fiscal-incoming-import";
     public const string Link = "/app/fiscal/entrada/";
     public const string NotFoundCode = "incoming_invoice_not_found";
@@ -55,6 +60,11 @@ public sealed partial class IncomingInvoiceService(
     /// </summary>
     public async Task<Result<IncomingImportResult>> ImportAsync(string fileName, byte[] content, CancellationToken cancellationToken = default)
     {
+        if (BemAqui.BuildingBlocks.Sandbox.SandboxEffects.Of(tenant)?.IsSandbox == true)
+        {
+            return SandboxOff; // INT-12a CA 13
+        }
+
         ArgumentNullException.ThrowIfNull(content);
         if (content.Length == 0)
         {
@@ -96,10 +106,10 @@ public sealed partial class IncomingInvoiceService(
         {
             AccessKey = nfe.AccessKey, Number = nfe.Number, Series = nfe.Series, IssuedAt = nfe.IssuedAt.ToUniversalTime(), IssuerDocument = nfe.IssuerCnpj!,
             IssuerName = nfe.IssuerName, IssuerTradeName = nfe.IssuerTradeName, IssuerStateRegistration = nfe.IssuerStateRegistration, IssuerAddress = nfe.IssuerAddress,
-            Source = IncomingInvoiceSource.Xml, Totals = nfe.Totals, Total = nfe.Totals.Total, Duplicates = nfe.Duplicates, SignatureValid = true,
-            SignerDocument = validated.Value.Signer.Document, Protocol = nfe.Protocol!, AuthorizedAt = nfe.AuthorizedAt?.ToUniversalTime(), SefazStatusChecked = false,
+            Totals = nfe.Totals, Total = nfe.Totals.Total, Duplicates = nfe.Duplicates, SefazStatusChecked = false,
             OrderReferences = [.. nfe.OrderReferences], ImportedBy = currentUser.UserId, ImportedAt = now,
         };
+        invoice.SetXmlProof(validated.Value.Signer.Document, nfe.Protocol!, nfe.AuthorizedAt?.ToUniversalTime());
         invoice.SetParty(party?.Id, now);
         var lines = nfe.Items.Select(i => new IncomingInvoiceItem
         {

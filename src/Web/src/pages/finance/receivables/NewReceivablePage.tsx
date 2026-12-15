@@ -1,22 +1,25 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useState } from 'react'
 import { createReceivable, createReceivableInstallments, listFinanceCustomers, previewReceivableSplit, useListAccounts, useListCostCenters, useListPaymentTerms } from '@/api/generated/bemaqui'
+import { type AccountDetail, AccountType } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { useIdempotencyKey } from '@/api/idempotency'
 import { ToggleGroup } from '@/components/form/choice'
 import { type ComboOption, Combobox } from '@/components/form/combobox'
-import { Field, FormError, FormSection } from '@/components/form/form'
+import { Field, FormActions, FormError, FormGridItem, FormSection } from '@/components/form/form'
 import { inputClass } from '@/components/form/form-utils'
 import { DateInput, MoneyInput } from '@/components/form/inputs'
 import { UnsavedChangesGuard } from '@/components/form/UnsavedChangesGuard'
-import { notifySuccess } from '@/components/ui/messages'
+import { FormLayout } from '@/components/layout/form-layout'
+import { notifyError, notifySuccess } from '@/components/ui/messages'
 import { Money } from '@/components/ui/money'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { formatDate } from '@/lib/format'
+import { useQuickCreate } from '@/pages/quick-create/use-quick-create'
 import { PageHeading } from '@/shell/PageHeading'
 import { type ProjectCost, ProjectCostFields } from '../payables/ProjectCostFields'
-import { today } from './receivables'
+import { receivablePrefill, today } from './receivables'
 
 type Customer = ComboOption & { termId: string | null }
 
@@ -42,7 +45,7 @@ export function NewReceivablePage() {
   const accounts = useListAccounts()
   const centers = useListCostCenters()
   const terms = useListPaymentTerms({ pageSize: 100 })
-  if (accounts.isPending || centers.isPending || terms.isPending) return <Skeleton className="h-96 max-w-3xl" />
+  if (accounts.isPending || centers.isPending || terms.isPending) return <Skeleton className="h-96 max-w-4xl" />
   if (accounts.isError || centers.isError || terms.isError) return <ErrorState onRetry={() => { void accounts.refetch(); void centers.refetch(); void terms.refetch() }} />
   const revenue = accounts.data.filter((a) => a.type === 'Revenue' && a.acceptsEntries && a.isActive)
   return (
@@ -63,9 +66,11 @@ interface FormProps {
 function ReceivableForm({ accounts, centers, terms }: FormProps) {
   const navigate = useNavigate()
   const idempotency = useIdempotencyKey()
+  // PAT-02 CA 7: a venda do bem abre esta tela já com o comprador, o valor, a data e a descrição; grava só com "Salvar" daqui.
+  const prefill = receivablePrefill(useSearch({ strict: false }) as Record<string, unknown>)
   const [initial] = useState<Draft>(() => ({
-    customer: null, description: '', accountId: accounts.find((a) => a.code === '1.1')?.id ?? accounts[0]?.id ?? '', costCenterId: '', amount: null,
-    issueDate: today(), dueDate: '', mode: 'single', termId: '', baseDate: today(), projectCost: { project: null, costType: '' },
+    customer: prefill.customer, description: prefill.description, accountId: accounts.find((a) => a.code === '1.1')?.id ?? accounts[0]?.id ?? '', costCenterId: '', amount: prefill.amount,
+    issueDate: prefill.issueDate ?? today(), dueDate: '', mode: 'single', termId: '', baseDate: prefill.issueDate ?? today(), projectCost: { project: null, costType: '' },
   }))
   const [draft, setDraft] = useState(initial)
   const [submitted, setSubmitted] = useState(false)
@@ -111,54 +116,67 @@ function ReceivableForm({ accounts, centers, terms }: FormProps) {
     const customer = option as Customer | null
     set({ customer, termId: draft.termId || customer?.termId || '' })
   }
+  // Cadastro rápido (UX-02): o cliente ou a condição criada já fica escolhida; o resto do título continua como estava.
+  const quickCustomer = useQuickCreate('customer', (o) => chooseCustomer({ id: o.id, label: o.label, hint: o.hint, termId: null } as ComboOption))
+  const quickTerm = useQuickCreate('paymentTerm', (o) => set({ termId: o.id }))
+  // UX-02b: conta (já do tipo receita) e centro de custo. Conta que não serve ao título fica cadastrada, mas não é escolhida (CA 4).
+  const quickAccount = useQuickCreate('account', (o) => {
+    const account = o.raw as AccountDetail
+    if (account.type !== AccountType.Revenue || !account.acceptsEntries) {
+      notifyError(`A conta ${o.label} foi cadastrada, mas não serve aqui: o título a receber usa conta de receita que aceite lançamentos.`)
+      return
+    }
+    set({ accountId: account.id })
+  }, { params: { accountType: AccountType.Revenue } })
+  const quickCenter = useQuickCreate('costCenter', (o) => set({ costCenterId: o.id }))
 
   return (
     <>
-      <PageHeading title="Novo título a receber">
-        <p className="mt-2 text-muted-foreground">Um título só, ou parcelado pela condição de pagamento do cliente.</p>
-      </PageHeading>
-      <form noValidate onSubmit={(e) => { e.preventDefault(); void save() }} className="max-w-3xl space-y-4">
+      <PageHeading title="Novo título a receber" description="Um título só, ou parcelado pela condição de pagamento do cliente." />
+      {/* Padrão de layout (ADR 0044): coluna à esquerda, uma grade de 12 trilhas por seção e a barra de ações presa acima do dock. */}
+      <FormLayout>
+      <form noValidate onSubmit={(e) => { e.preventDefault(); void save() }} className="space-y-5">
         <UnsavedChangesGuard when={dirty} onSave={save} />
+        {quickCustomer.panel}{quickTerm.panel}{quickAccount.panel}{quickCenter.panel}
         <FormError message={server && Object.keys(server.fields).length === 0 ? server.message : undefined} />
-        <FormSection title="Cliente e conta">
-          <Field label="Cliente" required error={errors.partyId}>
-            {(p) => <Combobox {...p} queryKey={['finance-customers']} search={searchCustomers} value={draft.customer?.id ?? null} selected={draft.customer} placeholder="Busque pelo nome ou CNPJ" onChange={chooseCustomer} />}
+        {/* Cliente 6 · Descrição 6 / Conta de receita 6 · Centro de custo 6 / Projeto 6 */}
+        <FormSection title="Cliente e conta" grid="form">
+          <Field label="Cliente" required size="lg" error={errors.partyId} action={quickCustomer.button}>
+            {(p) => <Combobox {...p} queryKey={['finance-customers']} search={searchCustomers} value={draft.customer?.id ?? null} selected={draft.customer} placeholder="Busque pelo nome ou CNPJ" onChange={chooseCustomer}
+              onCreate={quickCustomer.onCreate} createLabel={quickCustomer.createLabel} />}
           </Field>
-          <Field label="Descrição" required error={errors.description} hint="Aparece no título e nas parcelas.">
+          <Field label="Descrição" required size="lg" error={errors.description} hint="Aparece no título e nas parcelas.">
             {(p) => <input {...p} value={draft.description} maxLength={200} onChange={(e) => set({ description: e.target.value })} className={inputClass} />}
           </Field>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Conta de receita" required error={errors.accountId}>
-              {(p) => (
-                <select {...p} value={draft.accountId} onChange={(e) => set({ accountId: e.target.value })} className={inputClass}>
-                  <option value="">Escolha</option>
-                  {accounts.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
-                </select>
-              )}
-            </Field>
-            <Field label="Centro de custo" error={errors.costCenterId}>
-              {(p) => (
-                <select {...p} value={draft.costCenterId} onChange={(e) => set({ costCenterId: e.target.value })} className={inputClass}>
-                  <option value="">Sem centro de custo</option>
-                  {centers.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-                </select>
-              )}
-            </Field>
-          </div>
+          <Field label="Conta de receita" required size="lg" error={errors.accountId} action={quickAccount.button}>
+            {(p) => (
+              <select {...p} value={draft.accountId} onChange={(e) => set({ accountId: e.target.value })} className={inputClass}>
+                <option value="">Escolha</option>
+                {accounts.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+              </select>
+            )}
+          </Field>
+          <Field label="Centro de custo" size="lg" error={errors.costCenterId} action={quickCenter.button}>
+            {(p) => (
+              <select {...p} value={draft.costCenterId} onChange={(e) => set({ costCenterId: e.target.value })} className={inputClass}>
+                <option value="">Sem centro de custo</option>
+                {centers.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+              </select>
+            )}
+          </Field>
           <ProjectCostFields value={draft.projectCost} onChange={(projectCost) => set({ projectCost })} withCostType={false} errors={errors} />
         </FormSection>
-        <FormSection title="Valor e vencimento">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Valor" required error={errors.amount}>{(p) => <MoneyInput {...p} value={draft.amount} onChange={(v) => set({ amount: v })} />}</Field>
-            <Field label="Emissão" required error={errors.issueDate}>{(p) => <DateInput {...p} value={draft.issueDate} onChange={(issueDate) => set({ issueDate })} />}</Field>
-          </div>
-          <div className="space-y-1">
+        {/* Valor 3 · Emissão 3 · Forma 6 / Condição 6 · Data base 3 (ou Vencimento 3) / parcelas */}
+        <FormSection title="Valor e vencimento" grid="form">
+          <Field label="Valor" required size="sm" error={errors.amount}>{(p) => <MoneyInput {...p} value={draft.amount} onChange={(v) => set({ amount: v })} />}</Field>
+          <Field label="Emissão" required size="sm" error={errors.issueDate}>{(p) => <DateInput {...p} value={draft.issueDate} onChange={(issueDate) => set({ issueDate })} />}</Field>
+          <FormGridItem size="lg" className="space-y-1">
             <span className="block text-sm font-medium">Forma</span>
             <ToggleGroup label="Forma" value={draft.mode} onChange={(mode) => set({ mode })} options={[{ value: 'single', label: 'Título único' }, { value: 'split', label: 'Parcelar pela condição' }]} />
-          </div>
+          </FormGridItem>
           {split ? (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Condição de pagamento" required error={errors.paymentTermId} hint={draft.customer?.termId && draft.termId === draft.customer.termId ? 'A condição padrão do cliente.' : undefined}>
+            <>
+              <Field label="Condição de pagamento" required size="lg" error={errors.paymentTermId} action={quickTerm.button} hint={draft.customer?.termId && draft.termId === draft.customer.termId ? 'A condição padrão do cliente.' : undefined}>
                 {(p) => (
                   <select {...p} value={draft.termId} onChange={(e) => set({ termId: e.target.value })} className={inputClass}>
                     <option value="">Escolha</option>
@@ -166,12 +184,13 @@ function ReceivableForm({ accounts, centers, terms }: FormProps) {
                   </select>
                 )}
               </Field>
-              <Field label="Data base" required error={errors.baseDate} hint="Os vencimentos contam a partir dela.">{(p) => <DateInput {...p} value={draft.baseDate} onChange={(baseDate) => set({ baseDate })} />}</Field>
-            </div>
+              <Field label="Data base" required size="sm" error={errors.baseDate} hint="Os vencimentos contam a partir dela.">{(p) => <DateInput {...p} value={draft.baseDate} onChange={(baseDate) => set({ baseDate })} />}</Field>
+            </>
           ) : (
-            <Field label="Vencimento" required error={errors.dueDate}>{(p) => <DateInput {...p} value={draft.dueDate} onChange={(dueDate) => set({ dueDate })} />}</Field>
+            <Field label="Vencimento" required size="sm" error={errors.dueDate}>{(p) => <DateInput {...p} value={draft.dueDate} onChange={(dueDate) => set({ dueDate })} />}</Field>
           )}
           {split && preview.data ? (
+            <FormGridItem>
             <table className="w-full text-sm" aria-label="Parcelas que serão lançadas">
               <thead className="text-xs text-muted-foreground"><tr><th className="py-1 text-left">Parcela</th><th className="py-1 text-left">Vencimento</th><th className="py-1 text-right">Valor</th></tr></thead>
               <tbody>
@@ -184,13 +203,15 @@ function ReceivableForm({ accounts, centers, terms }: FormProps) {
                 ))}
               </tbody>
             </table>
+            </FormGridItem>
           ) : null}
         </FormSection>
-        <div className="flex justify-end gap-2">
-          <Link to="/app/financeiro/receber" className="rounded-md border border-border px-3 py-2 text-sm font-semibold">Voltar</Link>
+        <FormActions sticky dirty={dirty}>
+          <Link to="/app/financeiro/receber" className="rounded-md border border-border px-3 py-2 text-center text-sm font-semibold">Voltar</Link>
           <button type="submit" className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">{split ? 'Salvar títulos a receber' : 'Salvar título a receber'}</button>
-        </div>
+        </FormActions>
       </form>
+      </FormLayout>
     </>
   )
 }

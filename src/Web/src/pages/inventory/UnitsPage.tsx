@@ -1,10 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
+import * as Dialog from '@radix-ui/react-dialog'
 import { useState } from 'react'
 import { createUnit, deleteUnit, getListUnitsQueryKey, inactivateUnit, reactivateUnit, updateUnit, useListUnits } from '@/api/generated/bemaqui'
 import type { UnitDetail } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { Field, FormError } from '@/components/form/form'
 import { inputClass } from '@/components/form/form-utils'
+import { saveOnEnter } from '@/components/form/save-on-enter'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { SidePanel } from '@/components/ui/side-panel'
 import { ErrorState, Skeleton } from '@/components/ui/states'
@@ -13,7 +15,6 @@ import { notifySuccess } from '@/components/ui/messages'
 import { Can } from '@/pages/ModuleGate'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
-import { InventoryTabs } from './InventoryTabs'
 
 /** Estoque → Unidades (CAD-02a CA 1 e 2): as do seed já vêm prontas; em uso por item, não inativa nem exclui. */
 export function UnitsPage() {
@@ -24,13 +25,8 @@ export function UnitsPage() {
 
   return (
     <>
-      <PageHeading title="Estoque: Unidades">
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-muted-foreground">Como cada item é contado no estoque: unidade, quilo, metro, peça.</p>
-          <Can perm="inventory.create"><button type="button" onClick={() => setEditing({ unit: null })} className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Nova unidade</button></Can>
-        </div>
-      </PageHeading>
-      <InventoryTabs />
+      <PageHeading title="Estoque: Unidades" description="Como cada item é contado no estoque: unidade, quilo, metro, peça."
+        actions={<Can perm="inventory.create"><button type="button" onClick={() => setEditing({ unit: null })} className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Nova unidade</button></Can>} />
       {query.isPending ? <Skeleton className="h-64" /> : query.isError ? <ErrorState onRetry={() => query.refetch()} /> : (
         <div className="overflow-x-auto rounded-md border border-border">
           <table className="w-full text-sm">
@@ -56,17 +52,31 @@ export function UnitsPage() {
   )
 }
 
-function UnitPanel({ unit, onClose, onSaved }: { unit: UnitDetail | null; onClose: () => void; onSaved: () => void }) {
-  const [draft, setDraft] = useState({ code: unit?.code ?? '', name: unit?.name ?? '' })
+/** Sigla sugerida a partir do termo buscado: só quando ele já parece uma sigla (até 6 letras ou números, como KG ou CX). */
+const codeFromTerm = (term: string) => (/^[A-Za-z0-9]{1,6}$/.test(term.trim()) ? term.trim().toUpperCase() : '')
+
+/**
+ * Painel da unidade (CAD-02a CA 1 e 2). O mesmo painel serve ao cadastro rápido (UX-02b): o termo vira o nome (e a sigla, se já parecer
+ * uma) e `onCreated` recebe a unidade criada (sem ele, a criação chama `onSaved`, como antes).
+ */
+export function UnitPanel({ unit, onClose, onSaved, onCreated, defaultName = '' }: {
+  unit: UnitDetail | null
+  onClose: () => void
+  onSaved: () => void
+  onCreated?: (created: UnitDetail) => void
+  defaultName?: string
+}) {
+  const [initial] = useState(() => (unit ? { code: unit.code, name: unit.name } : { code: codeFromTerm(defaultName), name: defaultName.trim().slice(0, 60) }))
+  const [draft, setDraft] = useState(initial)
   const [error, setError] = useState<{ message: string; fields: Record<string, string[]> } | null>(null)
   const canWrite = useCan(unit ? 'inventory.edit' : 'inventory.create')
-  const dirty = draft.code !== (unit?.code ?? '') || draft.name !== (unit?.name ?? '')
+  const dirty = draft.code !== initial.code || draft.name !== initial.name
   const save = async () => {
     try {
-      if (unit) await updateUnit(unit.id, draft)
-      else await createUnit(draft)
+      const created = unit ? (await updateUnit(unit.id, draft), undefined) : await createUnit(draft)
       notifySuccess('Unidade salva')
-      onSaved()
+      if (created && onCreated) onCreated(created)
+      else onSaved()
       return true
     } catch (e) {
       setError(e instanceof ApiError ? { message: e.message, fields: e.fields } : { message: 'Não foi possível salvar a unidade.', fields: {} })
@@ -74,7 +84,7 @@ function UnitPanel({ unit, onClose, onSaved }: { unit: UnitDetail | null; onClos
     }
   }
   return (
-    <SidePanel open onOpenChange={(o) => !o && onClose()} title={unit ? `Unidade ${unit.code}` : 'Nova unidade'} dirty={dirty && canWrite} onSave={save}
+    <SidePanel open onOpenChange={(o) => !o && onClose()} title={unit ? `Unidade ${unit.code}` : 'Nova unidade'} dirty={dirty && canWrite} onSave={save} initialFocus="first-field"
       footer={(
         <>
           {unit ? (
@@ -91,12 +101,13 @@ function UnitPanel({ unit, onClose, onSaved }: { unit: UnitDetail | null; onClos
               </Can>
             </span>
           ) : null}
-          <button type="button" onClick={onClose} className="rounded-md border border-border px-3 py-2 text-sm font-semibold">Voltar</button>
+          {/* Dialog.Close: o "Voltar" passa pela guarda de alteração, como o Esc (UX-02b CA 6). */}
+          <Dialog.Close asChild><button type="button" className="rounded-md border border-border px-3 py-2 text-sm font-semibold">Voltar</button></Dialog.Close>
           {canWrite ? <button type="button" onClick={() => void save()} className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Salvar unidade</button> : null}
         </>
       )}
     >
-      <fieldset disabled={!canWrite} className="space-y-3">
+      <fieldset disabled={!canWrite} onKeyDown={saveOnEnter(save)} className="space-y-3">
         <FormError message={error && Object.keys(error.fields).length === 0 ? error.message : undefined} />
         <Field label="Código" required error={error?.fields.code?.[0]} hint="Até 6 letras ou números, como KG ou CX.">
           {(p) => <input {...p} value={draft.code} maxLength={6} onChange={(e) => setDraft({ ...draft, code: e.target.value.toUpperCase() })} className={inputClass + ' font-mono uppercase'} />}

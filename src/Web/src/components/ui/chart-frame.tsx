@@ -34,6 +34,10 @@ interface ChartFrameProps {
   errorTitle?: string
   onRetry?: () => void
   height?: number
+  /** A tabela já aberta (REC-01f CA 8: no celular, a tabela vem primeiro). */
+  defaultTableOpen?: boolean
+  /** Sem moldura nem título visível: o bloco em volta já nomeia o gráfico. */
+  bare?: boolean
   /** O desenho (Recharts ou SVG) recebe o id da tabela para o aria-describedby. */
   children: (tableId: string) => ReactNode
 }
@@ -54,11 +58,11 @@ export function LegendSwatch({ color, dash, width = 2, marker }: Omit<ChartLegen
  * erro. Sem regra de negócio e sem cor literal: as cores chegam como tokens (var(--chart-n)). O `Chart` de linhas, o
  * `ColumnChart` (DSH-02) e o Gantt (PLN-03) desenham dentro dela.
  */
-export function ChartFrame({ title, summary, legend, table, state = 'ready', emptyTitle = 'Sem dados para o gráfico.', emptyDescription, emptyAction, errorTitle = 'Não foi possível montar o gráfico.', onRetry, height = 260, children }: ChartFrameProps) {
+export function ChartFrame({ title, summary, legend, table, state = 'ready', emptyTitle = 'Sem dados para o gráfico.', emptyDescription, emptyAction, errorTitle = 'Não foi possível montar o gráfico.', onRetry, height = 260, defaultTableOpen = false, bare = false, children }: ChartFrameProps) {
   const tableId = useId()
   const titleId = useId()
   const regionId = useId()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(defaultTableOpen)
   const tableRef = useRef<HTMLDivElement>(null)
   const toggle = () => {
     setOpen((o) => !o)
@@ -71,9 +75,9 @@ export function ChartFrame({ title, summary, legend, table, state = 'ready', emp
   else if (state === 'empty') body = <EmptyState title={emptyTitle} description={emptyDescription} action={emptyAction} />
 
   return (
-    <figure aria-labelledby={titleId} className="space-y-2 rounded-md border border-border bg-card p-3">
+    <figure aria-labelledby={titleId} className={bare ? 'space-y-2' : 'space-y-3 rounded-[16px] border border-border bg-card p-4'}>
       <figcaption className="space-y-1">
-        <span id={titleId} className="block text-sm font-semibold">{title}</span>
+        <span id={titleId} className={bare ? 'sr-only' : 'block font-display text-base font-semibold'}>{title}</span>
         {summary && state === 'ready' ? <span className="block text-sm text-muted-foreground" data-testid="chart-summary">{summary}</span> : null}
       </figcaption>
       {state === 'loading' ? <div style={{ height }} className="flex"><Skeleton className="h-full w-full" /></div> : body ?? (

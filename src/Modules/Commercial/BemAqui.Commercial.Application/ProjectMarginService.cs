@@ -43,9 +43,11 @@ public sealed partial class ProjectMarginService(
 
         var f = computed[0].Figures;
         var nc = await productionCosts.NonConformitiesAsync(id, cancellationToken);
+        // CFG-05b (ADR 0061 §4): "Em conjuntos (em produção)", lido na hora pela Produção, fora do realizado, do comprometido e do projetado.
+        var components = await productionCosts.ComponentsInProgressAsync(id, cancellationToken);
         return new ProjectCostView(
             f.Lines, f.Total, f.Revenue, f.BudgetedMarginPct, f.ProjectedMarginPct, f.BudgetedMargin, f.RealizedMargin, f.RealizedMarginPct, f.ProjectedMargin, f.MarginDeviationPp, f.TaxBasis,
-            f.TaxGuides, nc.Count, nc.EstimatedCost);
+            f.TaxGuides, nc.Count, nc.EstimatedCost, f.NoCostBudget, components.Orders, components.Amount);
     }
 
     /// <summary>Lista ranqueada (CA 9 e 11): calcula todos os filtrados (agregação no banco) e resolve nomes só da página.</summary>
@@ -90,8 +92,17 @@ public sealed partial class ProjectMarginService(
             return filtered.Error!;
         }
 
-        var figures = ProjectCosts.Figures(ProjectMarginCalculator.Consolidate(filtered.Value.Select(c => c.Result)));
-        return new ProjectMarginPortfolio(filtered.Value.Count, figures, ProjectCosts.Worst(figures));
+        return Portfolio(filtered.Value);
+    }
+
+    /// <summary>O consolidado só dos projetos com orçamento de custo; os sem orçamento vêm contados e listados à parte (pelo número).</summary>
+    private static ProjectMarginPortfolio Portfolio(List<ComputedProject> projects)
+    {
+        var figures = ProjectCosts.Figures(ProjectMarginCalculator.Consolidate(projects.Select(c => c.Result)));
+        var unbudgeted = projects.Where(c => c.Result.NoCostBudget).OrderBy(c => c.Head.Number, StringComparer.Ordinal).ToList();
+        return new ProjectMarginPortfolio(
+            projects.Count, figures, ProjectCosts.Worst(figures), unbudgeted.Count,
+            unbudgeted.Take(ProjectMarginPortfolio.UnbudgetedListLimit).Select(c => new ProjectMarginUnbudgeted(c.Head.Id, c.Head.Number, c.Head.Name, c.Result.Revenue)).ToList());
     }
 
     /// <summary>Consolidado e os piores pelo desvio (DSH-01b, card Margem): o mesmo cálculo e a mesma ordem padrão do relatório, numa leitura só.</summary>
@@ -109,9 +120,9 @@ public sealed partial class ProjectMarginService(
             return filtered.Error!;
         }
 
-        var figures = ProjectCosts.Figures(ProjectMarginCalculator.Consolidate(filtered.Value.Select(c => c.Result)));
-        var rows = await RowsAsync(Sort(filtered.Value, "deviation").Take(Math.Clamp(worst, 0, 50)).ToList(), cancellationToken);
-        return new ProjectMarginSummary(new ProjectMarginPortfolio(filtered.Value.Count, figures, ProjectCosts.Worst(figures)), rows);
+        // Sem orçamento de custo não tem desvio: não entra nos piores (vem à parte, no consolidado).
+        var rows = await RowsAsync(Sort(filtered.Value.Where(c => !c.Result.NoCostBudget), "deviation").Take(Math.Clamp(worst, 0, 50)).ToList(), cancellationToken);
+        return new ProjectMarginSummary(Portfolio(filtered.Value), rows);
     }
 
     public async Task<Result<ProjectMarginRow>> ForProjectAsync(Guid projectId, CancellationToken cancellationToken = default)
@@ -207,6 +218,11 @@ public sealed partial class ProjectMarginService(
         }
 
         var computed = await ComputeAsync(projects, ct);
+        if (filter.NoCostBudgetOnly)
+        {
+            computed = computed.Where(c => c.Result.NoCostBudget).ToList();
+        }
+
         return filter.BelowBudgetOnly ? computed.Where(c => c.Result.MarginDeviationPp < 0).ToList() : computed;
     }
 
@@ -217,7 +233,7 @@ public sealed partial class ProjectMarginService(
     internal async Task<List<ComputedProject>> ComputeAsync(IQueryable<Project> projects, CancellationToken ct)
     {
         var heads = await projects.AsNoTracking()
-            .Join(db.Contracts, p => p.ContractId, c => c.Id, (p, c) => new ProjectHead(p.Id, p.Number, p.Name, p.PartyId, p.Status, p.ManagerUserId, p.ContractId, c.SignedAt, c.TotalValue))
+            .Join(db.Contracts, p => p.ContractId, c => c.Id, (p, c) => new ProjectHead(p.Id, p.Number, p.Name, p.PartyId, p.Status, p.ManagerUserId, p.ContractId, c.SignedAt, c.TotalValue, p.ExecutionKind))
             .ToListAsync(ct);
         if (heads.Count == 0)
         {
@@ -285,7 +301,7 @@ public sealed partial class ProjectMarginService(
         "-revenue" => rows.OrderByDescending(r => r.Result.Revenue).ThenBy(r => r.Head.Number, StringComparer.Ordinal),
         "projectedMargin" => rows.OrderBy(r => r.Result.ProjectedMarginPct is null).ThenBy(r => r.Result.ProjectedMarginPct).ThenBy(r => r.Head.Number, StringComparer.Ordinal),
         "-projectedMargin" => rows.OrderBy(r => r.Result.ProjectedMarginPct is null).ThenByDescending(r => r.Result.ProjectedMarginPct).ThenBy(r => r.Head.Number, StringComparer.Ordinal),
-        // Ranking do PRD §5.14: piores primeiro (desvio da margem mais negativo); sem receita no fim.
+        // Ranking do PRD §5.14: piores primeiro (desvio da margem mais negativo); sem receita e sem orçamento de custo (desvio null) no fim.
         _ => rows.OrderBy(r => r.Result.MarginDeviationPp is null).ThenBy(r => r.Result.MarginDeviationPp).ThenBy(r => r.Head.Number, StringComparer.Ordinal),
     };
 
@@ -302,7 +318,7 @@ public sealed partial class ProjectMarginService(
         return rows.Select(r => new ProjectMarginRow(
             new ProjectMarginHeader(
                 r.Head.Id, r.Head.Number, r.Head.Name, r.Head.PartyId, names.GetValueOrDefault(r.Head.PartyId, string.Empty), r.Head.Status.ToString(), r.Head.ManagerUserId,
-                r.Head.ManagerUserId is { } m ? managers.GetValueOrDefault(m) : null, r.Head.ContractId, r.Head.SignedAt),
+                r.Head.ManagerUserId is { } m ? managers.GetValueOrDefault(m) : null, r.Head.ContractId, r.Head.SignedAt, r.Head.ExecutionKind.ToString()),
             r.Figures, ProjectCosts.Worst(r.Figures))).ToList();
     }
 
@@ -310,7 +326,9 @@ public sealed partial class ProjectMarginService(
 
     private static Error NoCost() => Error.Forbidden(Error.Codes.Forbidden, "Custo e margem do projeto são restritos. Fale com o administrador.");
 
-    internal sealed record ProjectHead(Guid Id, string Number, string Name, Guid PartyId, ProjectStatus Status, Guid? ManagerUserId, Guid ContractId, DateOnly SignedAt, decimal ContractValue);
+    internal sealed record ProjectHead(
+        Guid Id, string Number, string Name, Guid PartyId, ProjectStatus Status, Guid? ManagerUserId, Guid ContractId, DateOnly SignedAt, decimal ContractValue,
+        ExecutionKind ExecutionKind = ExecutionKind.Fabrication);
 
     /// <summary>Um projeto calculado; os números no formato do contrato só quando pedidos (o ranking ordena pelo resultado e monta só a página).</summary>
     internal sealed record ComputedProject(ProjectHead Head, MarginResult Result)

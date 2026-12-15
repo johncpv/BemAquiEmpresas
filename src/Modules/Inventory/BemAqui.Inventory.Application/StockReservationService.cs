@@ -21,9 +21,19 @@ namespace BemAqui.Inventory.Application;
 public sealed class StockReservationService(
     IInventoryDb db, ReservationAllocator allocator, IReleasedBomSource boms, IProductionOrders orders, IProjects projects, TenantContextHolder tenant,
     IPurchaseRequests purchaseRequests)
-    : IStockReservations
+    : IStockReservations, IOrderMaterial
 {
     public const string Module = "inventory";
+
+    /// <summary>EXP-03 CA 12: a aba Material para a ficha da OS em PDF, pelo mesmo <see cref="MaterialAsync"/> (locais pelo código).</summary>
+    async Task<OrderMaterialInfo?> IOrderMaterial.ForOrderAsync(Guid productionOrderId, CancellationToken cancellationToken)
+    {
+        var view = await MaterialAsync(productionOrderId, cancellationToken);
+        return view.IsFailure
+            ? null
+            : new OrderMaterialInfo(view.Value.BomReleased, view.Value.Lines.Select(l => new OrderMaterialItemInfo(
+                l.ItemCode, l.ItemName, l.UnitCode, l.Required, l.Reserved, l.Issued, l.Shortage, l.Locations.Select(x => x.LocationCode).Distinct().ToList())).ToList());
+    }
 
     /// <summary>
     /// Reconcilia as reservas da OS a partir da fonte (CA 1 a 9, 12), na transação do chamador (a do consumidor da inbox ou a da
@@ -66,6 +76,21 @@ public sealed class StockReservationService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<decimal> ReleaseForEntryReversalAsync(Guid originOrderId, Guid itemId, Guid locationId, decimal quantity, CancellationToken cancellationToken = default)
+    {
+        RequireTransaction();
+        if (tenant.Resolved?.IsReleased(Module) != true)
+        {
+            return 0m;
+        }
+
+        await LockOrderAsync(originOrderId, cancellationToken);
+        await allocator.LockItemAsync(itemId, cancellationToken);
+        var left = await allocator.ReleaseForReversalAsync(originOrderId, itemId, locationId, quantity, ReservationOrigins.ComponentReversal, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        return left;
     }
 
     public async Task ReleaseForOrderAsync(Guid productionOrderId, CancellationToken cancellationToken = default)
@@ -111,7 +136,7 @@ public sealed class StockReservationService(
     public async Task<IReadOnlyList<StockShortageInfo>> OpenShortagesAsync(CancellationToken cancellationToken = default)
     {
         var rows = await ShortRowsAsync(cancellationToken);
-        return rows.GroupBy(r => (r.ProductionOrderId, r.ItemId))
+        return rows.GroupBy(r => (ProductionOrderId: r.ProductionOrderId!.Value, r.ItemId))
             .Select(g => new StockShortageInfo(g.Key.ProductionOrderId, g.First().ProjectId, g.Key.ItemId, g.Select(r => r.BomLineId).FirstOrDefault(id => id is not null), g.Sum(r => r.Shortage), g.Min(r => r.BomReleasedAt)))
             .OrderBy(s => s.BomReleasedAt is null ? 1 : 0).ThenBy(s => s.BomReleasedAt).ThenBy(s => s.ProductionOrderId).ThenBy(s => s.ItemId).ToList();
     }
@@ -175,7 +200,7 @@ public sealed class StockReservationService(
         var item = (await ItemNamesAsync([row.ItemId], cancellationToken)).GetValueOrDefault(row.ItemId);
         var location = (await LocationNamesAsync([row.LocationId], cancellationToken)).GetValueOrDefault(row.LocationId);
         return new ReservationDetail(
-            row.Id, row.ProductionOrderId, row.ItemId, item?.Code ?? string.Empty, item?.Name ?? "Item removido", item?.Unit ?? string.Empty, row.LocationId, location?.Code ?? string.Empty,
+            row.Id, row.ProductionOrderId!.Value, row.ItemId, item?.Code ?? string.Empty, item?.Name ?? "Item removido", item?.Unit ?? string.Empty, row.LocationId, location?.Code ?? string.Empty,
             location?.Name ?? "Local removido", row.RequestedQuantity, row.Quantity, row.QuantityIssued, row.Shortage, row.Status, row.BomRevision, row.Origin, row.IsBackfill, row.UpdatedAt);
     }
 
@@ -229,7 +254,7 @@ public sealed class StockReservationService(
             itemIds = itemIds.Where(i => items.GetValueOrDefault(i) is { } n && n.Search.Contains(term, StringComparison.Ordinal)).ToList();
         }
 
-        var orderIds = rows.Where(r => itemIds.Contains(r.ItemId)).Select(r => r.ProductionOrderId).Distinct().ToList();
+        var orderIds = rows.Where(r => itemIds.Contains(r.ItemId)).Select(r => r.ProductionOrderId!.Value).Distinct().ToList();
         var orderInfo = (await orders.FindManyAsync(orderIds, cancellationToken)).ToDictionary(o => o.Id);
         var projectInfo = (await projects.FindManyAsync(rows.Select(r => r.ProjectId).Distinct().ToList(), cancellationToken)).ToDictionary(p => p.Id);
         var available = await db.StockPositions.AsNoTracking().Where(p => itemIds.Contains(p.ItemId)).GroupBy(p => p.ItemId)
@@ -239,7 +264,7 @@ public sealed class StockReservationService(
         var result = itemIds.Select(itemId =>
             {
                 var name = items.GetValueOrDefault(itemId);
-                var byOrder = rows.Where(r => r.ItemId == itemId).GroupBy(r => r.ProductionOrderId)
+                var byOrder = rows.Where(r => r.ItemId == itemId).GroupBy(r => r.ProductionOrderId!.Value)
                     .Select(g =>
                     {
                         var projectId = g.First().ProjectId;
@@ -264,7 +289,7 @@ public sealed class StockReservationService(
         requestIds.Count == 1 ? "/app/compras/solicitacoes/" + requestIds[0] : "/app/compras/solicitacoes?item=" + itemId + "&filtro=todas";
 
     private static StockReservationInfo Info(Reservation r) =>
-        new(r.Id, r.ProductionOrderId, r.ItemId, r.LocationId, r.BomLineId, r.BomRevision, r.RequestedQuantity, r.Quantity, r.QuantityIssued, r.Shortage, r.Status, r.IsBackfill);
+        new(r.Id, r.ProductionOrderId!.Value, r.ItemId, r.LocationId, r.BomLineId, r.BomRevision, r.RequestedQuantity, r.Quantity, r.QuantityIssued, r.Shortage, r.Status, r.IsBackfill);
 
     private static Error OrderNotFound() => Error.NotFound("production_order_not_found", "OS de fabricação não encontrada.");
 
@@ -283,11 +308,11 @@ public sealed class StockReservationService(
         await db.Database.SqlQuery<int>($"SELECT 1 AS \"Value\" FROM (SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))) AS l").ToListAsync(ct);
     }
 
-    /// <summary>Itens que têm estoque (serviço não reserva).</summary>
+    /// <summary>Itens que têm estoque (serviço não reserva; item de kit também não, CAT-09: kit não tem estoque próprio).</summary>
     private async Task<HashSet<Guid>> StockItemsAsync(List<Guid> itemIds, CancellationToken ct) =>
         itemIds.Count == 0
             ? []
-            : (await db.Items.IgnoreQueryFilters().AsNoTracking().Where(i => itemIds.Contains(i.Id) && i.Type != ItemType.Service).Select(i => i.Id).ToListAsync(ct)).ToHashSet();
+            : (await db.Items.IgnoreQueryFilters().AsNoTracking().Where(i => itemIds.Contains(i.Id) && i.Type != ItemType.Service && !i.IsKit).Select(i => i.Id).ToListAsync(ct)).ToHashSet();
 
     /// <summary>Linhas ativas com falta (a falta mora numa linha por OS e item, a do local padrão).</summary>
     private Task<List<Reservation>> ShortRowsAsync(CancellationToken ct) =>

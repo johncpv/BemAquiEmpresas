@@ -12,10 +12,24 @@ public class PersonalDataTests
 {
     private static readonly Dictionary<string, string[]> NonSensitive = new(StringComparer.Ordinal)
     {
-        ["Party"] = ["Id", "Kind", "LegalName", "TradeName", "SearchText", "StateRegistration", "MunicipalRegistration", "TaxRegime", "IsActive", "DefaultPaymentTermId", "ImportSource", "CreatedAt", "IsDeleted", "DeletedAt", "Roles", "Addresses", "Contacts"],
+        ["Party"] = ["Id", "Kind", "StateRegistration", "MunicipalRegistration", "TaxRegime", "IsActive", "DefaultPaymentTermId", "ImportSource", "CreatedAt", "IsDeleted", "DeletedAt", "Roles", "Addresses", "Contacts",
+            // LGPD-01b: a data e o número do pedido da anonimização são marcas técnicas, sem dado do titular.
+            "AnonymizedAt", "AnonymizationRequest",
+            // MKT-00o (revisão B7): a marca de comprador do canal é técnica (diz a origem, não quem é).
+            "ChannelBuyer",
+            // PERF-04: a chave do seed por perfil é técnica, sem dado do titular.
+            "SeedKey",
+            // INT-04 CA 11: marcas da origem do contato (veio de aplicativo), sem o valor.
+            "EmailSetByApp", "PhoneSetByApp",
+            // CAD-07: só o id do anexo; o conteúdo do logo é apagado na anonimização (LGPD-01b).
+            "LogoAttachmentId",
+            // MKT-00j1: origem e canal do comprador provisório são marcas técnicas (o id do comprador no canal é [PersonalData]).
+            "Origin", "OriginChannel"],
         ["PartyRole"] = ["Id", "PartyId", "Role"],
-        ["PartyAddress"] = ["Id", "PartyId", "Kind", "ZipCode", "Street", "Number", "Complement", "District", "City", "IbgeCode", "State", "IsDefault"],
+        ["PartyAddress"] = ["Id", "PartyId", "Kind", "City", "IbgeCode", "State", "IsDefault"],
         ["PartyContact"] = ["Id", "PartyId", "Role", "ReceivesBilling"],
+        // INT-07a: só a ligação; o externalId é código do aplicativo e nunca dado pessoal (CPF e CNPJ são recusados), sem nome, documento nem contato.
+        ["PartyExternalRef"] = ["Id", "AppId", "ExternalId", "PartyId", "Origin", "ConnectionId", "CreatedAt"],
     };
 
     public static IReadOnlyList<string> Violations(IEnumerable<Type> auditable, IReadOnlyDictionary<string, string[]> allowed) =>
@@ -46,7 +60,9 @@ public class PersonalDataTests
         // [PersonalData]; só as marcas da conta (troca, quarentena, revisão e versão, sem dado bancário, expostas no IEmployees) e a
         // data da troca do e-mail ficam fora.
         ["Employee"] = ["Id", "Name", "Registration", "PositionId", "WorkScheduleId", "UnionId", "AdmissionDate", "TerminationDate", "Status", "CreatedAt", "Version", "IsDeleted", "DeletedAt",
-            "EmailChangedAt", "BankOwnerMismatch", "BankChangedAt", "BankChangedBy", "BankQuarantineUntil", "BankReviewedAt", "BankReviewedBy", "BankSelfReviewed", "BankAccountVersion"],
+            "EmailChangedAt", "BankOwnerMismatch", "BankChangedAt", "BankChangedBy", "BankQuarantineUntil", "BankReviewedAt", "BankReviewedBy", "BankSelfReviewed", "BankAccountVersion",
+            // LGPD-01b: a data e o número do pedido da anonimização são marcas técnicas, sem dado do titular.
+            "AnonymizedAt", "AnonymizationRequest"],
         // CAD-04c2: dependente (pode ser menor) é todo dado pessoal; só as chaves, a criação e as marcas técnicas ficam fora.
         ["EmployeeDependent"] = ["Id", "EmployeeId", "CreatedAt", "Version", "IsDeleted", "DeletedAt"],
         // CAD-04c1: tipo, fim previsto e motivo do afastamento são [PersonalData] (LGPD art. 11); só as marcas de publicação ficam fora.
@@ -55,16 +71,22 @@ public class PersonalDataTests
         ["EmployeeHistoryEntry"] = ["Id", "EmployeeId", "Kind", "EffectiveDate", "UserId", "CreatedAt", "StartPublishedAt", "EndPublishedAt", "LeaveId", "LeaveChange", "CancelledAt"],
         // RH-02a: a rubrica, a folha (competência, tipo, situação, quem fechou) e o parâmetro não são dado pessoal; no holerite, na linha e
         // na guia, todo valor, base, referência e o FGTS do mês são [PersonalData] (CA 13); só as chaves, a rubrica e as datas ficam fora.
-        ["PayrollItem"] = ["Id", "Code", "Name", "Kind", "InssBase", "FgtsBase", "IrrfBase", "IsActive", "SeedKey", "ConfirmedAt", "ConfirmedBy", "CreatedAt", "Version", "IsDeleted", "DeletedAt"],
+        ["PayrollItem"] = ["Id", "Code", "Name", "Kind", "InssBase", "FgtsBase", "IrrfBase", "IsActive", "SeedKey", "ConfirmedAt", "ConfirmedBy", "CreatedAt", "Version", "IsDeleted", "DeletedAt", "TimesheetSource",
+            "Calculation", "DeductsIrrfBase"],
         // RH-02c: a data de pagamento, quantos títulos, o pago e a reabertura não são dado pessoal; os totais congelados são (ClosedNet, ClosedCharges).
         ["PayrollRun"] = ["Id", "Period", "Type", "Mode", "Status", "Number", "CreatedAt", "CreatedBy", "ClosedAt", "ClosedBy", "Version",
-            "PaymentDate", "ClosedPayables", "PaidAt", "ReopenedAt", "ReopenedBy"],
+            "PaymentDate", "ClosedPayables", "PaidAt", "ReopenedAt", "ReopenedBy",
+            // FLH-02a: quando e com qual versão do motor calculou, a simulação e a retificação não são dado pessoal.
+            "CalculatedAt", "CalculatedBy", "CalculatorVersion", "CalculatingSince", "IsSimulation", "RectifiesRunId"],
         // RH-02c: na previsão, só o valor é dado da folha.
         ["PayrollForecast"] = ["Id", "Period", "Kind", "EmployeeId", "ChargeKind", "DueDate", "SourceRunId", "CreatedAt", "UpdatedAt", "CancelledAt", "Key"],
         // RH-02b: o PDF guardado (id do anexo), o aviso (quando, id do e-mail), a primeira leitura e a marca "alterado" não são dado pessoal.
-        ["Payslip"] = ["Id", "PayrollRunId", "EmployeeId", "CreatedAt", "UpdatedAt", "Version", "PdfAttachmentId", "NotifiedAt", "NoticeEmailLogId", "FirstViewedAt", "ChangedAfterNotice"],
-        ["PayslipLine"] = ["Id", "PayslipId", "PayrollItemId", "Code", "Description", "Type", "Sort"],
-        ["PayrollRunCharge"] = ["Id", "PayrollRunId", "Kind", "Description", "DueDate", "PayeePartyId", "CreatedAt", "Version"],
+        // FLH-02a: a versão do motor, quando e os ids das tabelas e dos parâmetros usados não são dado pessoal; o retrato, os avisos e os
+        // encargos são [PersonalData].
+        ["Payslip"] = ["Id", "PayrollRunId", "EmployeeId", "CreatedAt", "UpdatedAt", "Version", "PdfAttachmentId", "NotifiedAt", "NoticeEmailLogId", "FirstViewedAt", "ChangedAfterNotice",
+            "CalculatedAt", "CalculatorVersion", "TaxTableIds", "ParameterIds"],
+        ["PayslipLine"] = ["Id", "PayslipId", "PayrollItemId", "Code", "Description", "Type", "Sort", "Calculated"],
+        ["PayrollRunCharge"] = ["Id", "PayrollRunId", "Kind", "Description", "DueDate", "PayeePartyId", "CreatedAt", "Version", "Calculated"],
         ["HrParameter"] = ["Id", "Key", "Value", "Text", "ConfirmedAt", "ConfirmedBy", "UpdatedAt"],
         // RH-01a: a marcação (quem, quando, tipo, origem, aparelho e se tem localização) é dado de jornada, não sensível; a latitude, a
         // longitude e a precisão são [PersonalData] (LGPD: localização). A ciência da geolocalização não tem dado pessoal.
@@ -75,6 +97,39 @@ public class PersonalDataTests
         ["TimeAdjustment"] = ["Id", "EmployeeId", "Kind", "Day", "EntryId", "At", "EntryType", "AbsenceMinutes", "Source", "RequestedBy", "RequestedAt", "Status",
             "DecidedBy", "DecidedAt", "SelfApproved", "CreatedEntryId", "Version"],
         ["TimeClockGeoConsent"] = ["Id", "EmployeeId", "UserId", "AcceptedAt", "TextVersion"],
+        // RH-01c: os totais do espelho (minutos) e o fechamento não são dado pessoal; os dias congelados e o abono por motivo (podem trazer o
+        // tipo do afastamento e o motivo de saúde), a data do acordo de banco e o comentário da revisão são [PersonalData].
+        ["Timesheet"] = ["Id", "EmployeeId", "Period", "PeriodStart", "PeriodEnd", "Status", "ExpectedMinutes", "WorkedMinutes", "OvertimeMinutes", "AbsenceMinutes", "LateMinutes",
+            "JustifiedMinutes", "BankMonthMinutes", "BankBalanceMinutes", "BankPayoutMinutes", "WorkedDays", "AbsenceDays", "ClosedAt", "ClosedBy", "ReopenedAt", "ReopenedBy", "ReopenReason",
+            "EmployeeAckAt", "EmployeeAckBy", "EmployeeAckSummary", "PdfAttachmentId", "CreatedAt", "Version"],
+        ["TimesheetDayReview"] = ["Id", "EmployeeId", "Day", "ReviewedBy", "ReviewedAt"],
+
+        // FLH-01: tabela legal da folha não é dado pessoal (CA 14); o dataset da contadora são casos "base → esperado" montados ou
+        // anonimizados, sem funcionário.
+        ["PayrollTaxTable"] = ["Id", "Kind", "ValidFrom", "Status", "RectifiesId", "RectifyReason", "Content", "SchemaVersion", "Rounding", "Source", "SeedPackage",
+            "CreatedBy", "CreatedAt", "EditedBy", "EditedAt", "CheckedBy", "CheckedAt", "CheckedNote", "CheckedWithDatasetId", "SupersededAt", "Version", "IsCurrent"],
+        ["PayrollTaxTableDataset"] = ["Id", "TableId", "Cases", "CaseCount", "CreatedBy", "CreatedAt"],
+
+        // FLH-06: a conferência (competência, tipo, folhas, situação, contagens, quem aceitou, a contadora responsável e o termo) não é dado pessoal;
+        // os totais do líquido são. Na diferença, a chave, a rubrica e a classificação ficam fora; valores, justificativa e o caso de correção são
+        // [PersonalData]. O de-para e a virada (o motivo é sobre a folha, não sobre um funcionário) não têm dado pessoal.
+        ["PayrollParallelRun"] = ["Id", "Period", "RunType", "PayrollType", "EnteredRunId", "CalculatedRunId", "Status", "ComparedAt", "ComparedBy", "Differences", "Employees",
+            "AcceptedBy", "AcceptedAt", "AccountantName", "AccountantCrc", "SignedTermAttachmentId", "CreatedAt", "Version"],
+        ["PayrollParallelDifference"] = ["Id", "ParallelRunId", "EmployeeId", "PayrollItemCode", "ItemName", "Kind", "Classification", "ClassifiedBy", "ClassifiedAt"],
+        ["PayrollItemMapping"] = ["Id", "EnteredCode", "CalculatedCode", "CreatedAt", "UpdatedAt"],
+        ["PayrollModeChange"] = ["Id", "RunType", "Mode", "FromPeriod", "ChangedAt", "ChangedBy", "Reason", "ParallelRunIds", "AccountantName", "AccountantCrc"],
+
+        // FLH-03: datas, dias e situação das férias são dado de jornada (saem com hr.view, sem valor); o motivo do reinício (fala do
+        // afastamento), a divisão do INSS e o motivo do cancelamento são [PersonalData].
+        ["VacationPeriod"] = ["Id", "EmployeeId", "Sequence", "StartsOn", "EndsOn", "Absences", "EntitledDays", "TakenDays", "SoldDays", "ConcessionEndsOn", "Status", "RestartedOn",
+            "CreatedAt", "UpdatedAt", "Balance"],
+        ["VacationSchedule"] = ["Id", "EmployeeId", "PeriodId", "StartsOn", "Days", "SoldDays", "Advance13th", "PaymentDueOn", "Status", "PayrollRunId", "CreatedAt", "CreatedBy",
+            "CancelledAt", "CancelledBy", "Version", "EndsOn"],
+
+        // FLH-05: tipo, aviso, datas e situação da rescisão são dado do contrato (o desligamento já está no cadastro); o saldo do FGTS do
+        // extrato e o motivo do estorno são [PersonalData].
+        ["EmployeeTermination"] = ["Id", "EmployeeId", "Kind", "NoticeKind", "NoticeDays", "TerminationDate", "ContractEndDate", "FgtsStatementDate", "PayrollRunId", "Status", "CreatedAt",
+            "CreatedBy", "CalculatedAt", "ClosedAt", "CancelledAt", "CancelledBy", "Version"],
     };
 
     /// <summary>
@@ -86,11 +141,15 @@ public class PersonalDataTests
     {
         foreach (var (type, props) in new (Type, string[])[]
         {
-            (typeof(BemAqui.HR.Domain.Payslip), ["Gross", "Deductions", "Net", "InssBase", "FgtsBase", "IrrfBase", "FgtsAmount"]),
-            (typeof(BemAqui.HR.Domain.PayslipLine), ["Amount", "Reference"]),
+            (typeof(BemAqui.HR.Domain.Payslip), ["Gross", "Deductions", "Net", "InssBase", "FgtsBase", "IrrfBase", "FgtsAmount", "InputsSnapshot", "EmployerCharges", "CalculationIssues", "HourBankDecisionMinutes", "HourBankDecisionNote"]),
+            (typeof(BemAqui.HR.Domain.PayslipLine), ["Amount", "Reference", "Memory", "Note"]),
+            (typeof(BemAqui.HR.Domain.PayrollCalculationLog), ["GrossBefore", "NetBefore", "GrossAfter", "NetAfter"]),
+            (typeof(BemAqui.HR.Domain.EmployeeDependent), ["FamilyAllowanceDocsOk"]),
             (typeof(BemAqui.HR.Domain.PayrollRunCharge), ["Amount"]),
             (typeof(BemAqui.HR.Domain.PayrollRun), ["ClosedNet", "ClosedCharges"]),
             (typeof(BemAqui.HR.Domain.PayrollForecast), ["Amount"]),
+            (typeof(BemAqui.HR.Domain.PayrollParallelDifference), ["EnteredAmount", "CalculatedAmount", "Difference", "DifferencePct", "Justification", "CorrectionCase"]),
+            (typeof(BemAqui.HR.Domain.PayrollParallelRun), ["EnteredNet", "CalculatedNet"]),
         })
         {
             foreach (var name in props)
@@ -111,7 +170,9 @@ public class PersonalDataTests
 
         // RH-02b CA 1, 8 e 12: o aviso, o lote e o argumento do job não levam valor; o funcionário no PDF não tem CPF completo, endereço,
         // dados bancários nem dependentes.
-        foreach (var dto in new[] { "PayslipNoticeRow", "PayslipNotices", "PayslipNoticePerson", "PayslipNotifyResult", "PayslipBatchResult", "PayslipBatchArgs", "MyEmployeeLink" })
+        foreach (var dto in new[] { "PayslipNoticeRow", "PayslipNotices", "PayslipNoticePerson", "PayslipNotifyResult", "PayslipBatchResult", "PayslipBatchArgs", "MyEmployeeLink",
+            "PayrollCalculationArgs", "PayrollCalculationStatus", "PayrollCalculationEntry", "PayrollCalcEmployeeIssue",
+            "PayrollParallelOverview", "PayrollParallelMonthRow", "PayrollParallelPending", "PayrollParallelHistoryEntry" })
         {
             application.GetTypes().Single(t => t.Name == dto).GetProperties().Select(p => p.Name).Should().NotIntersectWith(values, dto + " não leva valor do holerite");
         }
@@ -200,6 +261,45 @@ public class PersonalDataTests
         var finance = Solution.Assemblies.Single(a => a.GetName().Name == "BemAqui.Finance.Application");
         finance.GetTypes().Single(t => t.Name == "PayeeSnapshot").GetProperties().Select(p => p.Name)
             .Should().NotIntersectWith(["Agency", "HolderCpf", "PixKey", "BaseSalary", "Cpf"]);
+    }
+
+    /// <summary>
+    /// PAT-02: o mesmo fail-closed no Patrimônio. Ids de funcionário, terceiro e usuário, datas, valores e a observação do bem não são dado
+    /// pessoal; o motivo do movimento (texto livre, pode citar pessoas, ex.: "Responsável desligado") é <c>[PersonalData]</c> e entra no
+    /// arquivo do titular pelo <c>AssetsPersonalDataProvider</c>.
+    /// </summary>
+    private static readonly Dictionary<string, string[]> AssetsNonSensitive = new(StringComparer.Ordinal)
+    {
+        ["Asset"] = ["Id", "Tag", "Name", "Type", "Brand", "Model", "SerialNumber", "AcquisitionDate", "AcquisitionValue", "IncomingInvoiceId", "InvoiceRef", "SupplierPartyId", "SiteId",
+            "ResponsibleEmployeeId", "WorkCenterId", "Status", "Notes", "CreatedAt", "IsDeleted", "DeletedAt", "Version"],
+        ["AssetSite"] = ["Id", "Name", "IsActive", "SeedKey", "CreatedAt", "IsDeleted", "DeletedAt"],
+        ["AssetParameter"] = ["Id", "Key", "Value", "UpdatedAt", "ConfirmedAt", "ConfirmedBy"],
+        ["AssetMovement"] = ["Id", "AssetId", "Kind", "FromSiteId", "ToSiteId", "FromEmployeeId", "ToEmployeeId", "FromWorkCenterId", "ToWorkCenterId", "MovedOn", "DisposalReason",
+            "DisposalValue", "BuyerPartyId", "CreatedBy", "CreatedAt"],
+        // PAT-03a: plano, checklist e horímetro são dados da máquina; na OS, o problema, o que foi feito e o motivo do cancelamento (texto livre,
+        // pode citar pessoas) são [PersonalData] e entram no arquivo do titular (quem escreveu); ids, datas e situação não.
+        ["MaintenancePlan"] = ["Id", "AssetId", "Description", "FrequencyType", "FrequencyValue", "LeadDays", "DefaultSupplierPartyId", "Checklist", "LastDoneAt", "LastDoneMeter",
+            "NextDueAt", "NextDueMeter", "IsActive", "CreatedAt", "Version"],
+        ["AssetMeterReading"] = ["Id", "AssetId", "ReadOn", "Value", "CreatedBy", "CreatedAt"],
+        ["MaintenanceOrder"] = ["Id", "Number", "AssetId", "PlanId", "DueKey", "Type", "Status", "MachineStopped", "ScheduledOn", "SupplierPartyId", "StartedAt", "StartedBy",
+            "DoneAt", "DoneBy", "CancelledAt", "CancelledBy", "CreatedBy", "CreatedAt", "Version",
+            // PAT-03b: valor do contrato, horas e período da parada, custo e o título a pagar (ids, valores e datas).
+            "ContractValue", "ExpectedHours", "HoursPerDay", "DowntimeFrom", "DowntimeTo", "DowntimeRevision", "Cost", "PayableId",
+            // COM-10b: termos do documento (modelo, revisão, texto e congelado); texto contratual, como a descrição da OS.
+            "TermsTemplateId", "TermsTemplateRevision", "TermsText", "TermsFrozen"],
+        // PAT-03b: a linha de custo guarda só o id do funcionário (mantida, ver AssetsPersonalDataProvider); o custo-hora é o do cargo e só sai
+        // com hr.view_sensitive; a descrição é o rótulo da linha, como a do plano.
+        ["MaintenanceOrderCost"] = ["Id", "OrderId", "CostType", "Description", "Amount", "Hours", "HourlyCostSnapshot", "EmployeeId", "PayableId", "CreatedBy", "CreatedAt"],
+        ["MaintenanceOrderChecklistItem"] = ["Id", "OrderId", "Sequence", "Text", "Result", "MarkedAt", "MarkedBy"],
+    };
+
+    [Fact]
+    public void Entidades_auditaveis_do_Patrimonio_so_tem_dado_pessoal_marcado()
+    {
+        var domain = Solution.Assemblies.Single(a => a.GetName().Name == "BemAqui.Assets.Domain");
+        var auditable = domain.GetTypes().Where(t => t.IsClass && typeof(IAuditable).IsAssignableFrom(t)).ToList();
+        auditable.Should().NotBeEmpty();
+        Violations(auditable, AssetsNonSensitive).Should().BeEmpty();
     }
 
     private sealed class Leaky : IAuditable

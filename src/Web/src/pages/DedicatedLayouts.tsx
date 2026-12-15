@@ -1,6 +1,7 @@
 import { Outlet, useRouterState } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { FloorMessages } from '@/components/shopfloor/kit'
+import { Aura } from '@/components/ui/aura'
 import { FloorHelp } from '@/help/FloorHelp'
 import { applyDeviceTheme, useFloorDevice } from '@/pages/shopfloor/floor-session'
 import { IdleGuard } from '@/pages/shopfloor/FloorSession'
@@ -17,8 +18,9 @@ import { ModuleGate, ReleasedGate } from './ModuleGate'
  */
 export function ShopfloorLayout() {
   const quality = useRouterState({ select: (s) => s.location.pathname.startsWith('/fab/qualidade') })
-  // PAT-01b: a ficha do bem pela leitura da etiqueta (/fab/bens) é do módulo assets, não do app do operador.
-  const asset = useRouterState({ select: (s) => s.location.pathname.startsWith('/fab/bens') })
+  // PAT-01b e PAT-03a: a ficha do bem pela leitura da etiqueta (/fab/bens) e a OS de manutenção no celular (/fab/manutencao) são do módulo
+  // assets, não do app do operador.
+  const asset = useRouterState({ select: (s) => s.location.pathname.startsWith('/fab/bens') || s.location.pathname.startsWith('/fab/manutencao') })
   // RH-01a: "Meu ponto" (/fab/ponto) é autoatendimento do RH (ADR 0035): basta o módulo hr liberado; o vínculo vem da API.
   const timeClock = useRouterState({ select: (s) => s.location.pathname.startsWith('/fab/ponto') })
   const device = useFloorDevice()
@@ -26,7 +28,7 @@ export function ShopfloorLayout() {
   useEffect(() => registerFloorServiceWorker(), [])
   return (
     <FloorHelp>
-      <main id="conteudo" className="min-h-dvh bg-background pb-8 text-[18px] text-foreground">
+      <main id="conteudo" data-surface="floor" className="min-h-dvh bg-background pb-8 text-[18px] text-foreground">
         {timeClock ? (
           <ReleasedGate code="hr">
             <FloorMessages />
@@ -51,7 +53,8 @@ export function ShopfloorLayout() {
  */
 export function TvLayout() {
   return (
-    <main id="conteudo" data-surface="tv" className="theme-tv min-h-dvh overflow-x-hidden p-4 sm:p-8">
+    <main id="conteudo" data-surface="tv" data-aura="" className="theme-tv relative isolate min-h-dvh overflow-x-hidden p-4 sm:p-8">
+      <Aura intensity={0.45} fps={10} className="fixed inset-0 -z-10" />
       <meta name="referrer" content="no-referrer" />
       <Outlet />
     </main>

@@ -14,4 +14,7 @@ export interface MyModule {
   released: boolean;
   enabled: boolean;
   actions: string[];
+  hidden: boolean;
+  partial?: boolean;
+  setupPending?: boolean;
 }

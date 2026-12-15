@@ -18,6 +18,12 @@ public enum ProjectCostSource
     LaborCorrection,
     InvoiceTax,
     InvoiceTaxReversal,
+
+    /// <summary>EXE-04a: horas lançadas na etapa do projeto de serviço (<c>seq</c> 1).</summary>
+    TimeEntry,
+
+    /// <summary>EXE-04a: correção (diferença) ou exclusão (valor negativo) das horas lançadas (<c>seq</c> n+1).</summary>
+    TimeEntryCorrection,
 }
 
 /// <summary>

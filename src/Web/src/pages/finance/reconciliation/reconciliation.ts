@@ -12,6 +12,8 @@ export const KIND_LABEL: Record<string, string> = {
   Manual: 'Escolhida à mão',
   BankEntry: 'Lançamento sem OP',
   Settlement: 'Baixa de título',
+  SettlementGroup: 'Grupo do lote do aplicativo',
+  Redemption: 'Resgate de aplicação',
 }
 
 /** Tipos do lançamento sem OP que a conciliação aceita (CA 8): na saída, só tarifa, IOF e juros. */
@@ -60,3 +62,108 @@ export function ruleKeyword(description: string): string {
   const words = description.toUpperCase().split(/[^A-Z0-9ÇÃÕÁÉÍÓÚÂÊÔ]+/).filter((w) => w.length >= 3 && !['PIX', 'TED', 'DOC', 'DEB', 'CRED'].includes(w))
   return words[0] ?? description.trim().slice(0, 20)
 }
+
+/** Recebível de cartão em aberto, como a lista do depósito precisa (CX-03 CA 8). */
+export type CardOption = { id: string; partyId: string; balance: number }
+
+export const CARD_DEPOSIT_DICA =
+  'Recebido − previsto. Depósito menor que o previsto: o último recebível (pelo vencimento) fica com a diferença em aberto, para conferir com o extrato da maquininha.'
+
+const cents = (n: number) => Math.round(n * 100) / 100
+
+/**
+ * Totais do depósito da maquininha (CX-03 CA 8): o líquido previsto dos escolhidos, a diferença (recebido − previsto) e se são de uma maquininha só.
+ * `suggested`: os primeiros recebíveis (na ordem da lista, por vencimento) da maquininha do primeiro, até cobrir o depósito.
+ */
+export function cardDeposit(items: CardOption[], chosen: string[], amount: number) {
+  const picked = items.filter((i) => chosen.includes(i.id))
+  const expected = cents(picked.reduce((s, i) => s + i.balance, 0))
+  const suggested: string[] = []
+  let sum = 0
+  for (const i of items) {
+    if (sum >= amount || i.partyId !== items[0]?.partyId) continue
+    suggested.push(i.id)
+    sum = cents(sum + i.balance)
+  }
+  return { count: picked.length, expected, difference: cents(amount - expected), sameParty: new Set(picked.map((i) => i.partyId)).size <= 1, suggested }
+}
+
+/** FIN-10b: selo da conciliação confirmada por quem importou o OFX. */
+export const SELF_CONFIRMED = 'Confirmada por quem importou o extrato'
+
+export const SELF_CONFIRM_WARNING = 'Você importou este extrato. A conciliação ficará registrada como confirmada por quem importou.'
+
+export const SELF_CONFIRM_SHORTCUT = 'Permitir que eu confirme o que importei'
+
+/** FIN-10b CA 11: o par pode ser conciliado por mim? Linha de outra pessoa, ou minha com a autoconfirmação liberada pelo servidor. */
+export const canConfirm = (pair: { line: { blocked: boolean }; selfConfirm?: boolean }) => !pair.line.blocked || !!pair.selfConfirm
+
+/** INT-14b: o que é o lançamento resumido (a <Dica> da seção dos grupos). */
+export const RESUMIDO_DICA =
+  'Um lançamento só para tudo o que uma linha do lote do aplicativo resume (por exemplo, os 38 repasses do dia). Ele é conciliado com o grupo das linhas do extrato do dia que somam o valor dele.'
+
+export type GroupAction = 'complete' | 'partial' | 'exceeds' | 'empty'
+
+/**
+ * INT-14b CA 1, 3 e 5: a soma das linhas marcadas, a diferença para o que falta no lançamento e o que a pessoa pode fazer, a mesma regra do servidor:
+ * soma igual concilia; menor, só parcial; maior, nada (tire as linhas que não são da operação).
+ */
+export function groupState(remaining: number, amounts: number[]): { sum: number; count: number; difference: number; action: GroupAction } {
+  const sum = cents(amounts.reduce((a, b) => a + b, 0))
+  const difference = cents(remaining - sum)
+  if (amounts.length === 0) return { sum, count: 0, difference, action: 'empty' }
+  if (difference === 0) return { sum, count: amounts.length, difference, action: 'complete' }
+  const exceeds = Math.sign(difference) !== Math.sign(remaining)
+  return { sum, count: amounts.length, difference, action: exceeds ? 'exceeds' : 'partial' }
+}
+
+/** BNK-05b: o aviso da linha que parece aplicação financeira. */
+export const REDEMPTION_WARNING = 'Resgate de aplicação não é receita: só o rendimento entra na DRE. O valor aplicado volta como transferência entre contas.'
+
+/** BNK-05b: o exemplo concreto da <Dica> do aviso. */
+export const REDEMPTION_DICA = 'Você aplicou R$ 400,00 e resgatou R$ 400,80: R$ 400,00 é transferência e R$ 0,80 é rendimento.'
+
+/** BNK-05b: o texto do "Lançar sem OP" nas linhas que parecem aplicação (vem depois do resgate). */
+export const ONLY_YIELD = 'Só rendimento (sem resgate)'
+
+/** Palavras que sozinhas indicam aplicação: CDB, LCI, LCA, resgate e poupança. */
+const STRONG_WORDS = /\b(CDB|LCI|LCA|RESGAT\w*|RESG|POUPANCA)\b/
+/** "Aplicação" e "fundo" só com contexto financeiro: "XYZ Aplicações Industriais" é nome de cliente, não aplicação. */
+const CONTEXT_WORDS = /\b(APLICA\w*|APLIC|FUNDOS?)\b/
+const FINANCIAL_CONTEXT = /\b(AUTOMATICA|PROGRAMADA|FINANCEIRA|RENDA|FIXA|DI|INVEST\w*|RF)\b/
+
+export type InvestmentSignal = 'redemption' | 'yield'
+
+/**
+ * BNK-05b: a linha de entrada parece aplicação financeira? A única regra da tela para o aviso e a ação.
+ * - `redemption`: a descrição fala de resgate (CDB, LCI, LCA, resgate, poupança; aplicação ou fundo com contexto financeiro, como "Fundo DI" ou
+ *   "Aplicação automática"). O resgate é a ação principal e vem com a linha inteira como valor aplicado.
+ * - `yield`: só o tipo do extrato é Rendimento. "Só rendimento" é a ação principal e o resgate fica como segunda opção, sem principal preenchido.
+ * Saída nunca é resgate. A comparação ignora acento e caixa.
+ */
+export function investmentSignal(line: { amount: number; kind?: string | null; description: string }): InvestmentSignal | null {
+  if (line.amount <= 0) return null
+  const text = line.description.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+  if (STRONG_WORDS.test(text) || (CONTEXT_WORDS.test(text) && (line.kind === 'Yield' || FINANCIAL_CONTEXT.test(text)))) return 'redemption'
+  return line.kind === 'Yield' ? 'yield' : null
+}
+
+export const looksLikeInvestment = (line: { amount: number; kind?: string | null; description: string }) => investmentSignal(line) !== null
+
+/** Revisão B1: desfazer o resgate não estorna nada. */
+export const REDEMPTION_UNDO =
+  'A linha volta a pendente e as transações a não conciliadas. Nada é estornado: estorne a transferência e o rendimento no extrato da conta antes de conciliar de novo.'
+
+/** BNK-05b: a soma do resgate, a mesma regra do servidor (principal > 0, rendimento ≥ 0, principal + rendimento = linha). Nulo quando bate. */
+export function redemptionMismatch(lineAmount: number, principal: number, yieldAmount: number): string | null {
+  if (principal <= 0) return 'Informe o valor aplicado que voltou, maior que zero.'
+  if (yieldAmount < 0) return 'O rendimento não pode ser negativo.'
+  const total = cents(principal + yieldAmount)
+  return total === cents(lineAmount) ? null : `O valor aplicado mais o rendimento (${brl(total)}) precisa ser o valor da linha (${brl(lineAmount)}).`
+}
+
+/** BNK-05b: o valor aplicado sugerido quando a pessoa informa o rendimento (o resto da linha). */
+export const principalFor = (lineAmount: number, yieldAmount: number) => cents(lineAmount - Math.max(0, yieldAmount))
+
+/** BNK-05b: nome sugerido para a conta de aplicação criada no diálogo ("Conta de aplicação Inter"). */
+export const investmentAccountName = (accountName: string) => `Conta de aplicação ${accountName.trim()}`.slice(0, 100)

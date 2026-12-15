@@ -133,6 +133,7 @@ public class AgendaTests
         var holder = new TenantContextHolder();
         holder.Set(new ResolvedTenant(new TenantInfo(Guid.CreateVersion7(), "t", TenantStatus.Active), "T", null, "t.local", "x")
         {
+            Kind = BemAqui.SharedKernel.TenantKind.Live,
             ReleasedModules = released.ToHashSet(StringComparer.Ordinal),
         });
         return new AgendaService(

@@ -17,12 +17,18 @@ public static class DashboardServices
         services.TryAddScoped<DashboardAccess>();
         services.TryAddScoped<OwnerProjectsService>();
         services.TryAddScoped<ProjectResultsService>();
+        // EXP-05: fotografia do painel em PDF (os mesmos cards visíveis).
+        services.TryAddScoped<OwnerDashboardPdfService>();
         services.TryAddScoped<ICashForecastSource, CashForecastSource>(); // FIN-07: ICashForecast
         services.TryAddScoped<IRevenueSource, RevenueSource>(); // FIN-08: IRevenueSummary
         services.TryAddScoped<IDecisionAgenda, DecisionAgenda>(); // DSH-04: IAgendaService (nível 1)
         // DSH-03: painel do supervisor (blocos pelos contratos do Production, do Inventory e do Purchasing).
         services.TryAddScoped<SupervisorService>();
         services.TryAddScoped<SupervisorShortages>();
+        // PERF-04: checklist "Primeiros passos" do Comércio (empresa, regime e formas de pagamento pelos contratos dos donos).
+        services.TryAddScoped<FirstStepsService>();
+        // PDV-07: cards da loja no Início (vendas de hoje, caixas abertos, ticket médio) pelos contratos do Sales e do Pos.
+        services.TryAddScoped<StoreSalesService>();
         return services;
     }
 }

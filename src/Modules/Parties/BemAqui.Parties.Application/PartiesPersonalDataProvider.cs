@@ -1,3 +1,4 @@
+using BemAqui.BuildingBlocks.Attachments;
 using BemAqui.BuildingBlocks.Privacy;
 using BemAqui.Parties.Contracts;
 using BemAqui.Parties.Domain;
@@ -11,8 +12,8 @@ namespace BemAqui.Parties.Application;
 /// os endereços e os contatos. Os contatos de um terceiro PF são outras pessoas: saem com o primeiro nome e o e-mail e o telefone
 /// mascarados; o terceiro de um contato aparece pelo nome só quando é PJ.
 /// </summary>
-[PersonalDataCovers(typeof(Party), typeof(PartyContact))]
-public sealed class PartiesPersonalDataProvider(IPartiesDb db) : IPersonalDataProvider
+[PersonalDataCovers(typeof(Party), typeof(PartyAddress), typeof(PartyContact))]
+public sealed class PartiesPersonalDataProvider(IPartiesDb db, AttachmentService attachments, TimeProvider clock) : IPersonalDataProvider
 {
     public string Module => "parties";
 
@@ -120,6 +121,112 @@ public sealed class PartiesPersonalDataProvider(IPartiesDb db) : IPersonalDataPr
         return new PersonalDataSection(Module, Title, [new PersonalDataBlock("Contato", "parties.party_contacts", [record])]);
     }
 
+    public Task<PersonalDataAnonymizationPlan?> PlanAnonymizationAsync(PersonalDataAnonymizationContext context, CancellationToken cancellationToken = default) =>
+        RunAsync(context, false, cancellationToken);
+
+    public Task<PersonalDataAnonymizationPlan?> AnonymizeAsync(PersonalDataAnonymizationContext context, CancellationToken cancellationToken = default) =>
+        RunAsync(context, true, cancellationToken);
+
+    /// <summary>
+    /// LGPD-01b CA 2 a 4: no terceiro PF, telefone, e-mail e observações saem a qualquer momento; endereços e o nome e CPF ficam retidos enquanto
+    /// houver documento com movimento no prazo (fim do exercício do último documento + 5 anos, pela tabela de retenção), e o cadastro é
+    /// anonimizado só no que não aparece neles. O terceiro fica inativo e marcado "Anonimizado" de qualquer forma. No contato, nome, função,
+    /// e-mail e telefone viram o marcador (o contato não aparece em documento fiscal). Contatos de um terceiro PF são outras pessoas: ficam.
+    /// </summary>
+    private async Task<PersonalDataAnonymizationPlan?> RunAsync(PersonalDataAnonymizationContext context, bool apply, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var plan = new PersonalDataPlanBuilder(Module, Title);
+        var subject = context.Subject;
+        if (subject.Kind == PersonalDataSubjectKind.Contact)
+        {
+            var contact = await db.PartyContacts.FirstOrDefaultAsync(c => c.Id == subject.Id, ct);
+            if (contact is null)
+            {
+                return null;
+            }
+
+            var decision = context.Decide(RetentionGroups.Contact);
+            if (apply && !decision.Retained)
+            {
+                contact.Name = context.Marker;
+                contact.Role = null;
+                contact.Email = null;
+                contact.Phone = null;
+                contact.ReceivesBilling = false;
+                await db.SaveChangesAsync(ct);
+            }
+
+            return plan.Fields(decision, "Nome, função, e-mail e telefone do contato", "parties.party_contacts", 1).Build();
+        }
+
+        if (subject.Kind != PersonalDataSubjectKind.Party)
+        {
+            return null;
+        }
+
+        var party = await db.Parties.IgnoreQueryFilters().Include(p => p.Addresses).FirstOrDefaultAsync(p => p.Id == subject.Id && p.Kind == PartyKind.PF, ct);
+        if (party is null)
+        {
+            return null;
+        }
+
+        var logos = await attachments.CountAsync(PartyLogoService.Owner, [party.Id], ct);
+        var refs = await db.PartyExternalRefs.Where(r => r.PartyId == party.Id).ToListAsync(ct);
+        var contactData = context.Decide(RetentionGroups.Contact);
+        var address = context.Decide(RetentionGroups.Address);
+        var identification = context.Decide(RetentionGroups.Identification);
+        if (apply)
+        {
+            if (!contactData.Retained)
+            {
+                party.Email = null;
+                party.Phone = null;
+                party.Notes = null;
+                party.TradeName = null;
+            }
+
+            if (!address.Retained)
+            {
+                foreach (var a in party.Addresses)
+                {
+                    a.Street = context.Marker;
+                    a.Number = string.Empty;
+                    a.Complement = null;
+                    a.District = string.Empty;
+                    a.ZipCode = string.Empty;
+                }
+            }
+
+            if (!identification.Retained)
+            {
+                party.LegalName = context.Marker;
+                party.Document = null;
+            }
+
+            party.IsActive = false;
+            // CAD-07 CA 4 e revisão de segurança (M1): o logo deixa de ser do terceiro e o conteúdo de todos os logos dele é apagado do storage
+            // (como os documentos do HR); o documento congelado que o referencia sai sem logo.
+            party.LogoAttachmentId = null;
+            await attachments.RemoveContentAsync(PartyLogoService.Owner, [party.Id], context.Marker, ct);
+            // INT-07a: o externalId do aplicativo pode ter sido derivado do titular; a ligação some e o aplicativo deixa de enxergar o cadastro.
+            db.PartyExternalRefs.RemoveRange(refs);
+            party.AnonymizedAt ??= clock.GetUtcNow();
+            // Revisão A1/M7 (MKT-00j1): o id do comprador no canal é dado pessoal e o cadastro anonimizado não é mais o comprador provisório.
+            party.ReleaseOrigin();
+            party.AnonymizationRequest ??= context.RequestNumber;
+            await db.SaveChangesAsync(ct);
+        }
+
+        return plan.Fields(contactData, "Telefone, e-mail e observações do cadastro", "parties.parties", 1)
+            .Fields(address, "Endereços", "parties.party_addresses", party.Addresses.Count)
+            .Fields(identification, "Nome e CPF do cadastro (aparecem nas notas e títulos)", "parties.parties", 1)
+            .Anonymize("Logos do terceiro (o arquivo é apagado)", "shared.attachments", logos)
+            .Anonymize("Ligações com aplicativos (o externalId deixa de apontar para o cadastro)", "parties.party_external_refs", refs.Count)
+            .Keep("Cadastro do terceiro: fica inativo e marcado \"Anonimizado\"", "parties.parties", 1)
+            .Build();
+    }
+
     private static string[] Emails(string? email) => string.IsNullOrWhiteSpace(email) ? [] : [email.Trim().ToLowerInvariant()];
 
     private static string RoleLabel(PartyRoleKind role) => role switch
@@ -127,6 +234,7 @@ public sealed class PartiesPersonalDataProvider(IPartiesDb db) : IPersonalDataPr
         PartyRoleKind.Customer => "Cliente",
         PartyRoleKind.Supplier => "Fornecedor",
         PartyRoleKind.Installer => "Instalador",
+        PartyRoleKind.Acquirer => "Adquirente",
         _ => "Transportadora",
     };
 }

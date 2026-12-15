@@ -23,4 +23,7 @@ export interface CashFlowResult {
   firstNegative: null | CashFlowPoint;
   undatedReceivables: CashFlowUndated;
   adjusted?: null | CashFlowAdjusted;
+  /** @nullable */
+  costCenterLabel?: string | null;
+  investments?: number;
 }

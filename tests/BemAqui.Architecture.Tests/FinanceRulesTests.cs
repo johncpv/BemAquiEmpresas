@@ -44,7 +44,8 @@ public class FinanceRulesTests
 
     /// <summary>
     /// BNK-03b CA 8 (R-FIN-5): a conciliação nunca cria pagamento nem transação. Ela só vincula, chama a baixa de recebimento (FIN-01) e o
-    /// lançamento sem OP (FIN-04); saída sem par vai para "Vincular a uma OP paga" ou "Abrir OP para regularizar".
+    /// lançamento sem OP (FIN-04) e, no resgate de aplicação (BNK-05b), a transferência do extrato (<c>BankMovementService.TransferAsync</c>);
+    /// saída sem par vai para "Vincular a uma OP paga" ou "Abrir OP para regularizar".
     /// </summary>
     [Fact]
     public void A_conciliacao_nao_chama_o_pagamento_nem_cria_transacao()
@@ -55,7 +56,8 @@ public class FinanceRulesTests
         foreach (var file in files)
         {
             var text = File.ReadAllText(file);
-            text.Should().NotContainAny(new[] { "PaymentOrderService", "PayAsync(", "new FinancialTransaction", "TransactionType.Payment", "BankTransfer" }, $"{Path.GetFileName(file)} não paga nem cria transação");
+            // FIN-10b A1: ler db.BankTransfers (autor da transferência, só leitura) é permitido; criar transferência, não.
+            text.Should().NotContainAny(new[] { "PaymentOrderService", "PayAsync(", "new FinancialTransaction", "TransactionType.Payment", "new BankTransfer", "BankTransfers.Add" }, $"{Path.GetFileName(file)} não paga nem cria transação");
         }
     }
 

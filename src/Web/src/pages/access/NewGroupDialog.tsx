@@ -6,11 +6,16 @@ import { ApiError } from '@/api/http'
 import { FormError } from '@/components/form/form'
 import { inputClass } from '@/components/form/form-utils'
 import { notifySuccess } from '@/components/ui/messages'
+import { type SuggestedGroup, suggestedModules } from './suggestedGroups'
 
-/** "Novo grupo" (propositivo, FND-06b): oferece começar de um grupo existente em vez da matriz vazia. */
-export function NewGroupDialog({ groups, onCreated }: { groups: readonly GroupSummary[]; onCreated: (id: string) => Promise<void> }) {
-  const [open, setOpen] = useState(false)
-  const [name, setName] = useState('')
+/**
+ * "Novo grupo" (propositivo, FND-06b): oferece começar de um grupo existente em vez da matriz vazia. MKT-00o: com um grupo sugerido pelo seed
+ * (<code>?sugerido=expedicao</code>), abre já preenchido com o nome e as permissões da sugestão.
+ */
+export function NewGroupDialog({ groups, suggested, onCreated }: { groups: readonly GroupSummary[]; suggested?: SuggestedGroup; onCreated: (id: string) => Promise<void> }) {
+  const taken = !!suggested && groups.some((g) => g.name === suggested.name)
+  const [open, setOpen] = useState(!!suggested && !taken)
+  const [name, setName] = useState(suggested && !taken ? suggested.name : '')
   const [from, setFrom] = useState('')
   const [error, setError] = useState<string>()
   const sources = groups.filter((g) => g.isActive && !g.isSystem)
@@ -24,7 +29,10 @@ export function NewGroupDialog({ groups, onCreated }: { groups: readonly GroupSu
         const source = groups.find((g) => g.id === from)!
         if (name.trim()) await updateGroup(id, { name: name.trim(), description: source.description, requiresTwoFactor: source.requiresTwoFactor, modules: await currentModules(id) })
       } else {
-        id = (await createGroup({ name: name.trim(), description: '', requiresTwoFactor: false, modules: [] })).id
+        const suggestion = suggested && name.trim() === suggested.name ? suggested : undefined
+        id = (await createGroup({
+          name: name.trim(), description: suggestion?.description ?? '', requiresTwoFactor: false, modules: suggestion ? suggestedModules(suggestion) : [],
+        })).id
       }
 
       setOpen(false)
@@ -45,6 +53,9 @@ export function NewGroupDialog({ groups, onCreated }: { groups: readonly GroupSu
         <Dialog.Content className="fixed left-1/2 top-[15vh] z-50 w-[min(420px,calc(100vw-32px))] -translate-x-1/2 space-y-3 rounded-md border border-border bg-popover p-5 text-popover-foreground shadow-lg">
           <Dialog.Title className="text-base font-semibold">Novo grupo</Dialog.Title>
           <Dialog.Description className="text-sm text-muted-foreground">Comece de um grupo parecido e ajuste só o que muda.</Dialog.Description>
+          {suggested && name.trim() === suggested.name && !from ? (
+            <p className="rounded-md bg-muted p-2 text-sm">Grupo sugerido: {suggested.description} Permissões: {suggested.permissions.join(', ')}.</p>
+          ) : null}
           <FormError message={error} />
           <label className="block text-sm font-medium">Nome<input value={name} onChange={(e) => setName(e.target.value)} className={inputClass + ' mt-1'} /></label>
           <label className="block text-sm font-medium">

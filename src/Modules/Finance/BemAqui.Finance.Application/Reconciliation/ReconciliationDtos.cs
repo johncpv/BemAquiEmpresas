@@ -17,7 +17,8 @@ public sealed record ReconTransaction(
     Guid Id, DateOnly Date, decimal Amount, string Description, TransactionType Type, string? Origin, string? Link, bool PendingReview, bool Reconciled, uint Version);
 
 /// <summary>Uma linha por par (§4.4): o banco à esquerda, o sistema à direita, motivo e confiança no meio.</summary>
-public sealed record ReconPair(ReconLine Line, ReconTransaction Transaction, ReconciliationConfidence Confidence, string Reason);
+/// <remarks>FIN-10b: <see cref="SelfConfirm"/> diz que a linha é minha (importei o OFX) e o par pode ser confirmado por mim, com o selo.</remarks>
+public sealed record ReconPair(ReconLine Line, ReconTransaction Transaction, ReconciliationConfidence Confidence, string Reason, bool SelfConfirm = false);
 
 /// <summary>O que fazer com a linha sem par.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<LineActionKind>))]
@@ -50,19 +51,20 @@ public sealed record ReconUnpairedTransaction(ReconTransaction Transaction, int 
 /// <summary>Conciliação feita (para ver e desfazer): as linhas, as transações e quem fez.</summary>
 public sealed record ReconDone(
     Guid Id, ReconciliationKind Kind, ReconciliationConfidence? Confidence, string? Reason, IReadOnlyList<ReconLine> Lines, IReadOnlyList<ReconTransaction> Transactions,
-    string? CreatedByName, DateTimeOffset CreatedAt, bool InClosedPeriod, uint Version);
+    string? CreatedByName, DateTimeOffset CreatedAt, bool InClosedPeriod, uint Version, bool SelfConfirmed = false);
 
 /// <summary>Barra de totais: pendentes, conciliadas, ignoradas e o saldo do banco contra o do sistema no último dia com saldo do banco.</summary>
 public sealed record ReconTotals(int Pending, int Reconciled, int Ignored, DateOnly? BalanceDate, decimal? BankBalance, decimal? SystemBalance, decimal? Difference);
 
 /// <summary>
 /// Tela "Conciliação" da conta e do período: pares sugeridos, "Sem par no banco", "No sistema, não no banco", as conciliadas, os totais,
-/// até quando a conta está conciliada (e fechada) e o teto do lançamento sem OP a partir de linha de OFX.
+/// até quando a conta está conciliada (e fechada) e o teto do lançamento sem OP a partir de linha de OFX. INT-14b: <see cref="Groups"/>, os grupos sugeridos
+/// para os lançamentos resumidos dos lotes de liquidação.
 /// </summary>
 public sealed record ReconciliationView(
     Guid AccountId, string AccountName, DateOnly From, DateOnly To, bool HasStatement, IReadOnlyList<ReconPair> Pairs, IReadOnlyList<ReconUnpairedLine> BankOnly,
     IReadOnlyList<ReconUnpairedTransaction> SystemOnly, IReadOnlyList<ReconDone> Done, ReconTotals Totals, DateOnly? ReconciledUntil, DateOnly? ClosedUntil,
-    decimal OfxBankEntryCap, bool CounterpartyMasked);
+    decimal OfxBankEntryCap, bool CounterpartyMasked, IReadOnlyList<ReconGroup> Groups, SelfApprovalMode SelfConfirmMode = SelfApprovalMode.Never, decimal SelfConfirmCap = 0);
 
 public sealed record VersionedRef(Guid Id, uint Version);
 
@@ -89,6 +91,16 @@ public sealed record UndoReconciliationInput(string Reason, uint Version);
 /// </summary>
 public sealed record LineBankEntryInput(BankEntryKind Kind, Guid? AccountId, Guid? CostCenterId, string? Reason, string? BackdateReason, uint LineVersion);
 
+/// <summary>
+/// "Resgate de aplicação" a partir da linha de entrada (BNK-05b): o principal volta como transferência da conta de aplicação
+/// (<see cref="FromAccountId"/>, ou uma nova com <see cref="NewAccountName"/>) e o rendimento, se maior que zero, entra como Rendimento sem OP
+/// na conta do plano <see cref="YieldAccountId"/> (nula: a mais usada). Principal + rendimento precisa ser o valor da linha. Na conta nova,
+/// <see cref="OpeningBalance"/> é quanto estava aplicado antes do resgate (nulo: o principal), gravado como saldo inicial na data da linha.
+/// </summary>
+public sealed record LineRedemptionInput(
+    Guid? FromAccountId, string? NewAccountName, decimal Principal, decimal Yield, Guid? YieldAccountId, string? Reason, string? BackdateReason, uint LineVersion,
+    decimal? OpeningBalance = null);
+
 /// <summary>"Baixar o título" a partir da linha (CA 7): o diálogo da FIN-01 com a data e a conta da linha; o total precisa ser o valor da linha.</summary>
 public sealed record LineSettlementInput(
     Guid ReceivableId, decimal Principal, decimal Interest, decimal Fine, decimal Discount, string? BackdateReason, uint ReceivableVersion, uint LineVersion, bool CancelBillingSlip = false);
@@ -109,7 +121,7 @@ public sealed record ClosingPreview(
 /// <summary>Uma entrada do histórico da linha ou da transação (CA 15).</summary>
 public sealed record ReconHistoryEntry(
     Guid ReconciliationId, ReconciliationKind Kind, ReconciliationConfidence? Confidence, string? Reason, string? ClosedPeriodReason, string? CreatedByName, DateTimeOffset CreatedAt,
-    string? UndoneByName, DateTimeOffset? UndoneAt, string? UndoReason, IReadOnlyList<ReconLine> Lines, IReadOnlyList<ReconTransaction> Transactions);
+    string? UndoneByName, DateTimeOffset? UndoneAt, string? UndoReason, IReadOnlyList<ReconLine> Lines, IReadOnlyList<ReconTransaction> Transactions, bool SelfConfirmed = false);
 
 /// <summary>Histórico: quem importou a linha (quando é de linha) e as conciliações, a mais recente primeiro.</summary>
 public sealed record ReconHistory(string? ImportedByName, DateTimeOffset? ImportedAt, StatementSource? Source, IReadOnlyList<ReconHistoryEntry> Entries);
@@ -117,3 +129,21 @@ public sealed record ReconHistory(string? ImportedByName, DateTimeOffset? Import
 public sealed record BankStatementRuleInput(string? Keyword, StatementLineKind? LineKind, BankEntryKind EntryKind, Guid? AccountId, bool IsActive = true, uint Version = 0);
 
 public sealed record BankStatementRuleView(Guid Id, string? Keyword, StatementLineKind? LineKind, BankEntryKind EntryKind, Guid? AccountId, string? AccountName, bool IsActive, uint Version);
+
+/// <summary>
+/// Grupo sugerido para um lançamento resumido do lote de liquidação (INT-14b CA 1, 3 e 5): o lançamento (e quantos movimentos resume), o lote, o que já foi ligado por
+/// grupo parcial, as linhas candidatas do extrato (mesmo dia e sentido) com as que o sistema marcou, a soma, a quantidade e a diferença. <see cref="Blocked"/> com o
+/// motivo quando uma linha marcada é de um OFX que quem olha importou (segregação da BNK-03b; o grupo nunca é autoconfirmado, FIN-10b só vale para o par 1×1).
+/// </summary>
+public sealed record ReconGroup(
+    ReconTransaction Transaction, int Count, Guid BatchId, string BatchExternalId, string AppName, string TypeLabel, decimal Amount, decimal AlreadyLinked, decimal Remaining,
+    IReadOnlyList<ReconLine> Candidates, IReadOnlyList<Guid> Selected, decimal SelectedSum, int SelectedCount, decimal Difference, bool Exact, bool Blocked, string? BlockedReason);
+
+/// <summary>
+/// Confirmar o grupo (INT-14b CA 2, 3 e 5): o lançamento resumido e as linhas que ficaram (a pessoa pode tirar as que não são da operação). Soma igual: concilia
+/// tudo. Soma menor: só com <see cref="Partial"/> ("Confirmar parcial"); o lançamento continua aberto e o lote fica "Parcialmente conciliado". Soma maior: recusada.
+/// </summary>
+public sealed record ReconcileGroupInput(Guid TransactionId, uint TransactionVersion, IReadOnlyList<VersionedRef> Lines, bool Partial = false);
+
+/// <summary>Resultado do grupo: a conciliação, quantas linhas, a soma delas, quanto ainda falta e se o lançamento ficou conciliado.</summary>
+public sealed record ReconcileGroupResult(Guid ReconciliationId, int Lines, decimal Amount, decimal Remaining, bool Complete);

@@ -1,6 +1,7 @@
 using BemAqui.Assets.Application;
 using BemAqui.Assets.Contracts;
 using BemAqui.BuildingBlocks.Attachments;
+using BemAqui.BuildingBlocks.Export;
 using BemAqui.BuildingBlocks.Paging;
 using BemAqui.BuildingBlocks.Web;
 using BemAqui.SharedKernel;
@@ -15,7 +16,7 @@ namespace BemAqui.Assets.Endpoints;
 /// (403 <c>module_not_released</c>) e <c>assets.view/create/edit/delete</c>; respostas sem cache (o valor de aquisição só vai para quem
 /// tem <c>assets.edit</c>).
 /// </summary>
-internal static class AssetsEndpoints
+internal static partial class AssetsEndpoints
 {
     public static IEndpointRouteBuilder MapAssetsEndpoints(this IEndpointRouteBuilder api)
     {
@@ -26,6 +27,8 @@ internal static class AssetsEndpoints
                 return await next(context);
             });
         MapAssets(root.MapGroup("/assets"));
+        MapMovements(root.MapGroup("/assets"));
+        MapMaintenance(root);
         MapLabels(root);
         MapChoices(root.MapGroup("/choices"));
         MapSites(root.MapGroup("/sites"));
@@ -60,6 +63,33 @@ internal static class AssetsEndpoints
             .RequirePermission("assets.view").WithName("GetAssetParameters").Produces<AssetParametersView>();
         parameters.MapPut(string.Empty, async (AssetParametersInput input, AssetParametersService service, CancellationToken ct) => (await service.UpdateAsync(input, ct)).ToHttpResult())
             .RequirePermission("assets.view").WithName("UpdateAssetParameters").Produces<AssetParametersView>();
+        // PAT-03b CA 5: contas e centros da manutenção, "A confirmar com a contadora" (gravar e conferir com settings.edit, conferido no serviço).
+        parameters.MapPut("/maintenance", async (AssetMaintenanceParametersInput input, AssetParametersService service, CancellationToken ct) => (await service.UpdateMaintenanceAsync(input, ct)).ToHttpResult())
+            .RequirePermission("assets.view").WithName("UpdateAssetMaintenanceParameters").Produces<AssetParametersView>();
+        parameters.MapPost("/confirm", async (AssetParameterConfirmInput input, AssetParametersService service, CancellationToken ct) => (await service.ConfirmAsync(input, ct)).ToHttpResult())
+            .RequirePermission("assets.view").WithName("ConfirmAssetParameter").Produces<AssetParametersView>();
+    }
+
+    /// <summary>
+    /// Movimentação e baixa (PAT-02): ler com <c>assets.view</c>; registrar, transferir em lote, baixar e reativar com <c>assets.edit</c>. O
+    /// movimento é imutável: só leitura e inclusão, sem rota de edição nem de exclusão (CA 3); o movimento é lido pela rota do bem (IDOR, CA 9).
+    /// </summary>
+    private static void MapMovements(RouteGroupBuilder assets)
+    {
+        assets.MapGet("/{id:guid}/movements", async (Guid id, AssetMovementService service, CancellationToken ct) => (await service.ListAsync(id, ct)).ToHttpResult())
+            .RequirePermission("assets.view").WithName("ListAssetMovements").Produces<IReadOnlyList<AssetMovementView>>();
+        assets.MapGet("/{id:guid}/movements/{movementId:guid}", async (Guid id, Guid movementId, AssetMovementService service, CancellationToken ct) => (await service.GetAsync(id, movementId, ct)).ToHttpResult())
+            .RequirePermission("assets.view").WithName("GetAssetMovement").Produces<AssetMovementView>();
+        assets.MapPost("/{id:guid}/movements", async (Guid id, AssetMovementInput input, AssetMovementService service, CancellationToken ct) => (await service.MoveAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("assets.edit").WithName("MoveAsset").Produces<AssetMovementResult>();
+        assets.MapPost("/{id:guid}/dispose", async (Guid id, AssetDisposalInput input, AssetMovementService service, CancellationToken ct) => (await service.DisposeAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("assets.edit").WithName("DisposeAsset").Produces<AssetMovementResult>();
+        assets.MapPost("/{id:guid}/reactivate", async (Guid id, AssetReactivationInput input, AssetMovementService service, CancellationToken ct) => (await service.ReactivateAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("assets.edit").WithName("ReactivateAsset").Produces<AssetMovementResult>();
+        assets.MapPost("/transfer/preview", async (AssetTransferInput input, AssetMovementService service, CancellationToken ct) => (await service.PreviewTransferAsync(input, ct)).ToHttpResult())
+            .RequirePermission("assets.edit").WithName("PreviewAssetTransfer").Produces<AssetTransferPreview>();
+        assets.MapPost("/transfer", async (AssetTransferInput input, AssetMovementService service, CancellationToken ct) => (await service.TransferAsync(input, ct)).ToHttpResult())
+            .RequirePermission("assets.edit").WithName("TransferAssets").Produces<AssetTransferResult>();
     }
 
     private static IResult Pdf(HttpContext http, Result<AssetLabelFile> result)
@@ -75,10 +105,16 @@ internal static class AssetsEndpoints
 
     private static void MapAssets(RouteGroupBuilder assets)
     {
-        assets.MapGet(string.Empty, async (string? q, AssetType? type, Guid? siteId, Guid? workCenterId, Guid? responsibleEmployeeId, AssetStatus? status, int? page, int? pageSize, string? sort,
+        assets.MapGet(string.Empty, async (string? q, AssetType? type, Guid? siteId, Guid? workCenterId, Guid? responsibleEmployeeId, AssetStatus? status, bool? responsibleTerminated, int? page, int? pageSize, string? sort,
                 AssetService service, CancellationToken ct) =>
-                Results.Ok(await service.ListAsync(new AssetListQuery(q, type, siteId, workCenterId, responsibleEmployeeId, status), new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize, sort).Normalize(), ct)))
+                Results.Ok(await service.ListAsync(new AssetListQuery(q, type, siteId, workCenterId, responsibleEmployeeId, status, responsibleTerminated == true), new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize, sort).Normalize(), ct)))
             .RequirePermission("assets.view").WithName("ListAssets").Produces<PagedList<AssetListItem>>();
+        // EXP-05 CA 17: a lista em Excel com a busca, os filtros e a ordem da tela; o valor de aquisição só com assets.edit (omitido sem ela).
+        assets.MapGet("/export", (string? format, string? q, AssetType? type, Guid? siteId, Guid? workCenterId, Guid? responsibleEmployeeId, AssetStatus? status, bool? responsibleTerminated,
+                string? sort, HttpContext http, AssetExportService service, ListExportService export, CancellationToken ct) =>
+                export.ExportAsync(http, format, (max, c) => service.AssetsAsync(
+                    new AssetListQuery(q, type, siteId, workCenterId, responsibleEmployeeId, status, responsibleTerminated == true), sort, max, c), ct))
+            .RequirePermission("assets.view").WithName("ExportAssets");
         assets.MapGet("/suggestions", async (Guid workCenterId, AssetService service, CancellationToken ct) => Results.Ok(await service.SuggestAsync(workCenterId, ct)))
             .RequirePermission("assets.view").WithName("SuggestAssetPlacement").Produces<AssetSuggestionView>();
         assets.MapGet("/{id:guid}", async (Guid id, AssetService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())
@@ -127,6 +163,8 @@ internal static class AssetsEndpoints
             .RequirePermission("assets.view").WithName("ListAssetWorkCenterChoices").Produces<IReadOnlyList<AssetWorkCenterChoice>>();
         choices.MapGet("/suppliers", async (string? q, AssetService service, CancellationToken ct) => Results.Ok(await service.SupplierChoicesAsync(q, ct)))
             .RequirePermission("assets.view").WithName("ListAssetSupplierChoices").Produces<IReadOnlyList<AssetSupplierChoice>>();
+        choices.MapGet("/buyers", async (string? q, AssetMovementService service, CancellationToken ct) => Results.Ok(await service.BuyerChoicesAsync(q, ct)))
+            .RequirePermission("assets.edit").WithName("ListAssetBuyerChoices").Produces<IReadOnlyList<AssetBuyerChoice>>();
         choices.MapGet("/incoming-invoices", async (string? q, AssetService service, CancellationToken ct) => Results.Ok(await service.InvoiceChoicesAsync(q, ct)))
             .RequirePermission("assets.view").WithName("ListAssetInvoiceChoices").Produces<IReadOnlyList<AssetInvoiceChoice>>();
     }

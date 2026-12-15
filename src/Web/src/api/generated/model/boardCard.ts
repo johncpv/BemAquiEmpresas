@@ -52,4 +52,8 @@ export interface BoardCard {
   version: number;
   openNonConformities?: number;
   selfInspection?: boolean;
+  /** @nullable */
+  parentOrderId?: string | null;
+  /** @nullable */
+  parentOrderNumber?: string | null;
 }

@@ -5,6 +5,7 @@ import { deleteParty, getGetPartyQueryKey, inactivateParty, reactivateParty, use
 import type { AddressKind, PartyDetail } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { RecordHistory } from '@/components/history/RecordHistory'
+import { AnonymizedBand } from '@/components/ui/anonymized-band'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { NextSteps } from '@/components/ui/next-steps'
 import { ErrorState, Skeleton } from '@/components/ui/states'
@@ -22,7 +23,10 @@ import { ROLE_LABELS } from './labels'
 import { PartyAddresses } from './PartyAddresses'
 import { PartyContacts } from './PartyContacts'
 import { PartyDataForm } from './PartyDataForm'
+import { PartyLogo } from './PartyLogo'
 import { ReceitaUpdate } from './ReceitaUpdate'
+import { ProtectedData } from '@/pages/marketplaces/BuyerDataBlocks'
+import { AppContactNotice } from './AppContactNotice'
 
 /** Ação permitida em parties (o mesmo critério do <Can>), para formulários em modo leitura. */
 function useCanParties(action: string) {
@@ -38,7 +42,7 @@ export function PartyPage() {
   const navigate = useNavigate()
   const client = useQueryClient()
   const query = useGetParty(id)
-  const canEdit = useCanParties('edit')
+  const canEditParties = useCanParties('edit')
   const business = usePartyBusinessVisible()
   const [, setTab] = useUrlTab('dados')
   const [steps, setSteps] = useState(search.novo === '1')
@@ -54,20 +58,28 @@ export function PartyPage() {
   }
 
   const party = query.data
+  // LGPD-01b: cadastro anonimizado é só leitura (a API recusa com 409 party_anonymized).
+  const anonymized = !!party.anonymizedAt
+  // MKT-00o CA 3: comprador do canal para quem não tem "Ver dados do comprador": a API manda mascarado e recusa a edição (403 buyer_data_protected).
+  const protectedBuyer = !!party.buyerDataProtected
+  const canEdit = canEditParties && !anonymized && !protectedBuyer
   const setActive = async (active: boolean) => setParty(active ? await reactivateParty(id) : await inactivateParty(id))
 
   return (
     <>
-      <PageHeading title={party.tradeName ? `${party.legalName} (${party.tradeName})` : party.legalName}>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
+      <PageHeading title={party.tradeName ? `${party.legalName} (${party.tradeName})` : party.legalName}
+        meta={
+          <>
             <StatusChip tone={party.isActive ? 'ok' : 'neutral'}>{party.isActive ? 'Ativo' : 'Inativo'}</StatusChip>
             {party.roles.map((r) => <Tag key={r}>{ROLE_LABELS[r]}</Tag>)}
             {party.document ? <span className="text-sm text-muted-foreground tabular-nums">{party.document}</span> : <Tag>Sem documento</Tag>}
             <ImportedTag source={party.importSource} />
+            {party.origin === 'marketplace' ? <Tag>Comprador do canal</Tag> : null}
             <Link to="/app/cadastros/terceiros" className="ml-2 text-sm font-semibold text-primary">Voltar à lista</Link>
-          </div>
-          <div className="flex flex-wrap gap-2">
+          </>
+        }
+        actions={anonymized || protectedBuyer ? undefined : (
+          <>
             <Can perm="parties.edit">
               {party.kind === 'PJ' && party.document ? (
                 <button type="button" onClick={() => setReceita(true)} className="rounded-md border border-border px-3 py-2 text-sm font-semibold">Atualizar pela Receita</button>
@@ -89,9 +101,11 @@ export function PartyPage() {
             <Can perm="parties.edit">
               <button type="submit" form="dados-terceiro" onClick={() => setTab('dados')} className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Salvar terceiro</button>
             </Can>
-          </div>
-        </div>
-      </PageHeading>
+          </>
+        )} />
+      <AnonymizedBand at={party.anonymizedAt} request={party.anonymizationRequest} />
+      {protectedBuyer ? <p className="mb-4 rounded-md border border-border bg-card p-3 text-sm"><ProtectedData /></p> : null}
+      {anonymized ? null : <AppContactNotice party={party} onConfirmed={setParty} />}
 
       {steps && canEdit ? (
         <div className="mb-4">
@@ -103,7 +117,12 @@ export function PartyPage() {
       ) : null}
 
       <UrlTabs label="Seções do terceiro" fallback="dados" tabs={[
-        { id: 'dados', label: 'Dados', keepMounted: true, content: <PartyDataForm key={party.id} party={party} canEdit={canEdit} onSaved={setParty} /> },
+        { id: 'dados', label: 'Dados', keepMounted: true, content: (
+          <div className="space-y-6">
+            <PartyLogo party={party} canEdit={canEdit} onChanged={() => query.refetch()} />
+            <PartyDataForm key={party.id} party={party} canEdit={canEdit} onSaved={setParty} />
+          </div>
+        ) },
         { id: 'enderecos', label: `Endereços (${party.addresses.length})`, content: <PartyAddresses party={party} canEdit={canEdit} onSaved={setParty} adding={addingAddress} onAddingChange={setAddingAddress} /> },
         { id: 'contatos', label: `Contatos (${party.contacts.length})`, content: <PartyContacts party={party} canEdit={canEdit} onSaved={setParty} adding={addingContact} onAddingChange={setAddingContact} /> },
         ...(business ? [{ id: 'comercial-financeiro', label: 'Comercial e financeiro', content: <PartyBusinessTab partyId={party.id} /> }] : []),

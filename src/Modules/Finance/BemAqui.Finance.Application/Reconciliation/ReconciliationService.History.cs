@@ -42,7 +42,7 @@ public sealed partial class ReconciliationService
         var described = (await DescribeAsync(reconciliations, null, full, ct)).ToDictionary(d => d.Id);
         var names = await NamesAsync(reconciliations.Select(r => r.UndoneBy), ct);
         return reconciliations.Select(r => new ReconHistoryEntry(r.Id, r.Kind, r.Confidence, r.Reason, r.ClosedPeriodReason, described[r.Id].CreatedByName, r.CreatedAt,
-            r.UndoneBy is { } by ? names.GetValueOrDefault(by) : null, r.UndoneAt, r.UndoReason, described[r.Id].Lines, described[r.Id].Transactions)).ToList();
+            r.UndoneBy is { } by ? names.GetValueOrDefault(by) : null, r.UndoneAt, r.UndoReason, described[r.Id].Lines, described[r.Id].Transactions, r.SelfConfirmed)).ToList();
     }
 
     /// <summary>Regras de tipo do extrato (CA 2): ativas primeiro; seed vazio.</summary>

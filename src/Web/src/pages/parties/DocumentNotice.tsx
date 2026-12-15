@@ -12,7 +12,7 @@ export interface ExistingParty {
  * Documento já cadastrado (CA 4 e 6): em vez de criar um segundo, oferece abrir o cadastro, adicionar o papel que falta
  * ou restaurar o cadastro excluído.
  */
-export function DocumentNotice({ existing, wanted, kindLabel, busy, onOpen, onAddRoles, onRestore }: {
+export function DocumentNotice({ existing, wanted, kindLabel, busy, onOpen, onAddRoles, onRestore, openLabel = 'Abrir cadastro' }: {
   existing: ExistingParty
   wanted: PartyRoleKind[]
   kindLabel: string
@@ -20,6 +20,8 @@ export function DocumentNotice({ existing, wanted, kindLabel, busy, onOpen, onAd
   onOpen: () => void
   onAddRoles: (roles: PartyRoleKind[]) => void
   onRestore: () => void
+  /** No cadastro rápido (UX-02 CA 8): "Usar este cadastro" seleciona o existente em vez de abrir a ficha. */
+  openLabel?: string
 }) {
   const missing = wanted.filter((r) => !existing.roles.includes(r))
   return (
@@ -38,7 +40,7 @@ export function DocumentNotice({ existing, wanted, kindLabel, busy, onOpen, onAd
                 Adicionar papel {missing.map((r) => ROLE_LABELS[r]).join(' e ')}
               </button>
             ) : null}
-            <button type="button" onClick={onOpen} className="rounded-md border border-border bg-card px-3 py-1.5 font-semibold text-foreground">Abrir cadastro</button>
+            <button type="button" onClick={onOpen} className="rounded-md border border-border bg-card px-3 py-1.5 font-semibold text-foreground">{openLabel}</button>
           </div>
         </>
       )}

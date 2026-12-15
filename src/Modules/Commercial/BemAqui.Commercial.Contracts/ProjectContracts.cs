@@ -10,7 +10,17 @@ namespace BemAqui.Commercial.Contracts;
 /// </summary>
 public sealed record ProjectSummary(
     Guid Id, string Number, string Name, Guid PartyId, Guid ContractId, string Status, Guid? SiteAddressId, Guid? ManagerUserId = null, DateOnly? PromisedDate = null,
-    DateOnly? SignedAt = null);
+    DateOnly? SignedAt = null, string ExecutionKind = "Fabrication", ProjectCurrentStage? CurrentStage = null)
+{
+    /// <summary>Projeto de serviço (EXE-01a): sem fabricação nem instalação; fica fora da fila de produção.</summary>
+    public bool IsService => ExecutionKind == "Service";
+}
+
+/// <summary>
+/// Etapa atual do modelo no projeto de serviço (EXE-03a CA 8 e 9): letra, nome, posição e total. Separada da etapa do projeto (P · I · E · A · C,
+/// que é o estado) e sem o responsável, para servir também à API v1 e ao PDF.
+/// </summary>
+public sealed record ProjectCurrentStage(string Code, string Name, int Sequence, int Total);
 
 public interface IProjects
 {
@@ -20,6 +30,12 @@ public interface IProjects
 
     /// <summary>Projetos abertos para os seletores (título a pagar e a receber), com busca por número ou nome.</summary>
     Task<IReadOnlyList<ProjectSummary>> SearchAsync(string? term, int limit = 20, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Projetos do cliente, do mais novo ao mais antigo, até 50 (INT-03 CA 19: a API monta o próprio DTO mínimo, sem custo, orçado, margem nem valor).
+    /// </summary>
+    Task<IReadOnlyList<ProjectSummary>> ListByPartyAsync(Guid partyId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<ProjectSummary>>([]);
 
     /// <summary>Itens do projeto (COM-06: a OS de instalação cobre itens; PRD-01: tipo, implantação e roteiro decidem a OS de fabricação).</summary>
     Task<IReadOnlyList<ProjectItemInfo>> ItemsAsync(Guid projectId, CancellationToken cancellationToken = default);
@@ -88,7 +104,38 @@ public interface IProjects
     /// </summary>
     Task<IReadOnlyList<ProjectSummary>> ListAsync(IReadOnlyCollection<string> statuses, Guid? partyId, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<ProjectSummary>>([]);
+
+    /// <summary>
+    /// Projetos de serviço entregues sem aceite vigente (EXE-01b CA 16, pauta DSH-04), com o valor das parcelas ligadas ao aceite (contrato + aditivos
+    /// aprovados; null sem parcela) e os dias corridos desde a entrega até <paramref name="today"/>. Vazio no tenant sem o recurso
+    /// <c>projects.service_execution</c>. Sem dado de quem aceitou.
+    /// </summary>
+    Task<IReadOnlyList<ProjectAwaitingAcceptance>> AwaitingAcceptanceAsync(DateOnly today, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<ProjectAwaitingAcceptance>>([]);
+
+    /// <summary>
+    /// Etapas para a Minha pauta (EXE-03c CA 7), dos projetos de serviço abertos: prontas para começar, aguardando aprovação e atrasadas (fim previsto
+    /// antes de <paramref name="today"/>, não concluídas). Vazio no tenant sem o recurso <c>projects.service_execution</c>.
+    /// </summary>
+    Task<IReadOnlyList<ProjectStageAgenda>> StageAgendaAsync(DateOnly today, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<ProjectStageAgenda>>([]);
 }
+
+/// <summary>Situação da etapa na pauta (EXE-03c CA 7).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<StageAgendaKind>))]
+public enum StageAgendaKind
+{
+    Ready,
+    AwaitingApproval,
+    Late,
+}
+
+/// <summary>Etapa na Minha pauta (EXE-03c CA 7): projeto, letra, nome, responsável e o fim previsto. Atrasada vence pronta (não sai duas vezes).</summary>
+public sealed record ProjectStageAgenda(
+    Guid ProjectId, string ProjectNumber, string ProjectName, Guid StageId, string Code, string Name, StageAgendaKind Kind, Guid? ResponsibleUserId, DateOnly? PlannedEnd);
+
+/// <summary>Projeto de serviço aguardando o aceite do cliente (EXE-01b CA 16): responsável, entrega e o valor que o aceite libera (null sem parcela).</summary>
+public sealed record ProjectAwaitingAcceptance(Guid Id, string Number, string Name, Guid? ManagerUserId, DateOnly DeliveredOn, int DaysSinceDelivery, decimal? AcceptanceAmount);
 
 /// <summary>
 /// Projeto na carteira do painel do dono (DSH-01b): situação (nome de <c>ProjectStatus</c>), situação do contrato (nome de <c>ContractStatus</c>),
@@ -96,7 +143,7 @@ public interface IProjects
 /// </summary>
 public sealed record ProjectPortfolioItem(
     Guid Id, string Number, string Name, Guid PartyId, string Status, string ContractStatus, DateOnly SignedAt, decimal ContractedAmount, DateOnly? DeliveredOn,
-    ProjectForecastSummary Forecast);
+    ProjectForecastSummary Forecast, string ExecutionKind = "Fabrication");
 
 /// <summary>
 /// Previsão do projeto vista pelos outros módulos (PLN-01b CA 11): prometido, entrega prevista, fim da fabricação, motivo (código) da
@@ -128,14 +175,15 @@ public enum ProjectItemKind
 
 /// <summary>
 /// Item do projeto (COM-06; PRD-01 CA 22): produto (<c>ItemId</c>), tipo, se o contrato é de implantação e o roteiro do item
-/// (herdado do item do orçamento).
+/// (herdado do item do orçamento). FIS-03a: o preço unitário do item do orçamento aprovado (o valor da NF-e vem do contrato). CFG-03d: <c>ConfigurationRootId</c> é a raiz do memorial vendido (nula = item comum), para a BOM da CFG-04a.
 /// </summary>
 public sealed record ProjectItemInfo(
-    Guid Id, Guid ProjectId, int Sequence, string Description, decimal Quantity, Guid? ItemId, ProjectItemKind Kind, bool IsOnboarding, Guid? RoutingTemplateId);
+    Guid Id, Guid ProjectId, int Sequence, string Description, decimal Quantity, Guid? ItemId, ProjectItemKind Kind, bool IsOnboarding, Guid? RoutingTemplateId,
+    decimal UnitPrice = 0m, Guid? ConfigurationRootId = null);
 
-/// <summary>Marco do contrato no evento (sem dado pessoal).</summary>
+/// <summary>Marco do contrato no evento (sem dado pessoal). <c>StageCode</c>: letra da etapa no gatilho <c>StageCompleted</c> (EXE-05a; nulo nos outros e nas mensagens antigas).</summary>
 public sealed record ContractMilestoneInfo(Guid MilestoneId, int Sequence, string Description, decimal Amount, MilestoneTrigger Trigger, TriggerEvent? TriggerEvent, DateOnly? DueDate, int? DaysAfterEvent, decimal Percent = 0,
-    bool ReceivedBeforeOnboarding = false);
+    bool ReceivedBeforeOnboarding = false, string? StageCode = null);
 
 /// <summary>Orçamento aprovado (COM-04a CA 5).</summary>
 public sealed record QuoteApproved(Guid QuoteId, Guid ContractId) : IIntegrationEvent;
@@ -147,10 +195,12 @@ public sealed record ContractSigned(
 
 /// <summary>
 /// Item do projeto criado (COM-04a CA 7; PRD-01 CA 1 a 3, ADR 0023 §7): a Produção gera a OS de fabricação do equipamento. Os
-/// campos novos têm valor padrão para as mensagens antigas do outbox: sem <c>Kind</c>, a OS não nasce sozinha.
+/// campos novos têm valor padrão para as mensagens antigas do outbox: sem <c>Kind</c>, a OS não nasce sozinha. <c>ConfigurationRootId</c> (CFG-04a, A-4) é a raiz
+/// do memorial de cálculo do item; a Produção ainda não usa o campo.
 /// </summary>
 public sealed record ProjectItemCreated(
-    Guid ProjectId, Guid ProjectItemId, Guid QuoteItemId, Guid? ItemId, decimal Quantity, ProjectItemKind? Kind = null, bool? IsOnboarding = null, Guid? RoutingTemplateId = null)
+    Guid ProjectId, Guid ProjectItemId, Guid QuoteItemId, Guid? ItemId, decimal Quantity, ProjectItemKind? Kind = null, bool? IsOnboarding = null, Guid? RoutingTemplateId = null,
+    Guid? ConfigurationRootId = null)
     : IIntegrationEvent;
 
 [JsonConverter(typeof(JsonStringEnumConverter<ContractState>))]
@@ -171,6 +221,12 @@ public interface IProjectMilestoneReached : IIntegrationEvent
     DateOnly OccurredOn { get; }
 
     TriggerEvent Event { get; }
+
+    /// <summary>Letra da etapa (EXE-05a CA 5): só no <see cref="ProjectStageCompleted"/>; nula nos eventos antigos.</summary>
+    string? StageCode => null;
+
+    /// <summary>Versão do fato (aceite do cliente, EXE-01a CA 18; conclusão da etapa, EXE-03b): 0 nos gatilhos "o primeiro vale".</summary>
+    int Version => 0;
 }
 
 /// <summary>Fabricação concluída (COM-04b CA 9: registro manual; PRD-06: automático).</summary>
@@ -187,12 +243,45 @@ public sealed record ProjectDelivered(Guid ProjectId, Guid ContractId, DateOnly 
     public TriggerEvent Event => TriggerEvent.Delivered;
 }
 
-/// <summary>Aceite técnico (COM-04b CA 10; COM-06).</summary>
-public sealed record TechnicalAcceptance(Guid ProjectId, Guid ContractId, DateOnly OccurredOn) : IProjectMilestoneReached
+/// <summary>
+/// Aceite técnico (COM-04b CA 10; COM-06) ou aceite do cliente do projeto de serviço (EXE-01a CA 13). <c>Version</c> é a versão do aceite (EXE-01a
+/// CA 18): o Finance descarta o evento velho; 0 no aceite técnico da OS de instalação e nas mensagens antigas.
+/// </summary>
+public sealed record TechnicalAcceptance(Guid ProjectId, Guid ContractId, DateOnly OccurredOn, int Version = 0) : IProjectMilestoneReached
 {
     [JsonIgnore]
     public TriggerEvent Event => TriggerEvent.TechnicalAcceptance;
 }
+
+/// <summary>Início da execução do projeto de serviço (EXE-01a CA 10). Sem consumidor de parcela: só registra o fato.</summary>
+public sealed record ProjectStarted(Guid ProjectId, Guid ContractId, DateOnly OccurredOn) : IIntegrationEvent;
+
+/// <summary>
+/// Etapa do modelo concluída no projeto de serviço (EXE-03b CA 3, 6 e 7): <c>StageCode</c> é a letra da etapa e <c>Version</c> a
+/// <c>completion_version</c> dela (sobe a cada conclusão), para o consumidor descartar o evento velho. Sem nome nem texto. EXE-05a: é um marco do projeto
+/// (<see cref="TriggerEvent.StageCompleted"/>) e o Finance libera as parcelas da mesma letra.
+/// </summary>
+public sealed record ProjectStageCompleted(Guid ProjectId, Guid ContractId, string StageCode, int Version, DateOnly OccurredOn) : IProjectMilestoneReached
+{
+    [JsonIgnore]
+    public TriggerEvent Event => TriggerEvent.StageCompleted;
+}
+
+/// <summary>Etapa do modelo reaberta (publicado na EXE-03c), com a mesma versão da conclusão desfeita. Sem nome nem texto.</summary>
+public sealed record ProjectStageReopened(Guid ProjectId, Guid ContractId, string StageCode, int Version, DateOnly OccurredOn) : IIntegrationEvent;
+
+/// <summary>
+/// Entrega desfeita ao reabrir a etapa de Entrega (EXE-03c CA 5): o projeto volta a <c>InProgress</c>. Só sai quando o contrato não tem parcela de
+/// entrega, aceite nem fabricação concluída; o Finance tira o gatilho <c>Delivered</c> do registro (não há título para mexer). <c>Version</c> é a
+/// <c>completion_version</c> da etapa de Entrega reaberta e <c>OccurredOn</c> a data da entrega desfeita. Sem o motivo (texto livre).
+/// </summary>
+public sealed record ProjectDeliveryReverted(Guid ProjectId, Guid ContractId, int Version, DateOnly OccurredOn) : IIntegrationEvent;
+
+/// <summary>
+/// Aceite do cliente desfeito (EXE-01a CA 15 e 18), com a mesma versão do aceite: o Finance volta a <c>Planned</c> o título de aceite ainda sem
+/// baixa e sem boleto, sob lock; o Commercial reabre o contrato concluído na corrida (CA 21). Sem o motivo (texto livre, ADR 0019 §19).
+/// </summary>
+public sealed record TechnicalAcceptanceReverted(Guid ProjectId, Guid ContractId, DateOnly OccurredOn, int Version) : IIntegrationEvent;
 
 /// <summary>Contrato cancelado (COM-04b CA 12), sem texto livre (ADR 0019 §19).</summary>
 public sealed record ContractCancelled(Guid ContractId, Guid ProjectId) : IIntegrationEvent;

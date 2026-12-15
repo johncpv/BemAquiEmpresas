@@ -2,12 +2,21 @@ using System.Text.Json.Serialization;
 
 namespace BemAqui.Finance.Contracts;
 
-/// <summary>Tipo de conta (CAD-05b CA 2): só Banco e Caixa.</summary>
+/// <summary>Tipo de conta (CAD-05b CA 2, BNK-04): Banco, Caixa e Conta de pagamento (gateway), esta sem banco, agência ou integração.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<BankAccountKind>))]
 public enum BankAccountKind
 {
     Bank,
     Cash,
+
+    /// <summary>Conta de pagamento de um gateway (BNK-04): entra no saldo, no fluxo de caixa e na conciliação; sem integração de cobrança nem de pagamento.</summary>
+    Gateway,
+
+    /// <summary>
+    /// Aplicação financeira (BNK-05b): CDB, LCI, LCA, poupança ou fundo. O resgate volta para a conta corrente como transferência (fora da DRE);
+    /// só o rendimento é receita. Sem banco, agência, extrato, boleto nem pagamento pelo sistema.
+    /// </summary>
+    Investment,
 }
 
 /// <summary>Parcela de uma condição: dias a partir da data base e percentual (<c>numeric(7,4)</c>, soma 100).</summary>
@@ -39,4 +48,20 @@ public interface IPaymentTermUsageProvider
 {
     /// <summary>Descrição curta do uso ("terceiros") ou null se não usa.</summary>
     Task<string?> UsageAsync(Guid termId, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Conta do tipo Caixa para os outros módulos (PDV-01: a conta de cada caixa da loja).</summary>
+public sealed record CashAccountOption(Guid Id, string Name, bool IsActive, string? SeedKey);
+
+/// <summary>
+/// Contas do tipo Caixa (<c>finance.bank_accounts</c> com <c>kind = Cash</c>) para o caixa do PDV (PDV-01 CA 3): o <c>Pos</c> guarda só o id e
+/// confere aqui que a conta existe, está ativa e é do tipo Caixa.
+/// </summary>
+public interface ICashAccounts
+{
+    /// <summary>As contas Caixa ativas, por nome.</summary>
+    Task<IReadOnlyList<CashAccountOption>> ActiveAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Por id, inclusive inativas; contas do tipo Banco ficam fora.</summary>
+    Task<IReadOnlyList<CashAccountOption>> FindAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default);
 }

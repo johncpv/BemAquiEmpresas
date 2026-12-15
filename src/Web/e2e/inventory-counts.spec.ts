@@ -55,6 +55,9 @@ test.describe('Estoque: inventário por local (EST-05)', () => {
   })
 
   test('pede a recontagem e só outra pessoa reconta (CA 7 e 8)', async ({ browser }) => {
+    // Três páginas novas (contextos sem cache) no servidor de desenvolvimento do Vite: cada uma rebaixa o grafo de módulos, ~8 s no
+    // runner do CI. Os 30 s padrão são de uma tela; a rodada noturna estourava só por isso (as asserções têm o prazo próprio de 5 s).
+    test.setTimeout(60_000)
     const owner = await browser.newPage()
     const { api, calls, state } = inventoryCountsApi({ opened: true })
     await mockApi(owner, { ...api, 'GET /api/v1/me/permissions': (r) => json(r, ownerPermissions()) })

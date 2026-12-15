@@ -1,8 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useState } from 'react'
-import { getListAccountsQueryKey, useListAccounts } from '@/api/generated/bemaqui'
+import { getExportAccountsUrl, getListAccountsQueryKey, useListAccounts } from '@/api/generated/bemaqui'
 import type { AccountDetail } from '@/api/generated/model'
+import { ExportMenu } from '@/components/ui/export-menu'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Tag } from '@/components/ui/tag'
@@ -12,7 +13,6 @@ import { Can } from '@/pages/ModuleGate'
 import { PageHeading } from '@/shell/PageHeading'
 import { AccountPanel } from './AccountPanel'
 import { ACCOUNT_TYPES, ANALYTIC_DICA, DRE_GROUPS, TO_CLASSIFY_DICA, toTree } from './chart'
-import { FinanceTabs } from './FinanceTabs'
 
 /** Financeiro → Plano de contas (CAD-05a CA 4 a 14): árvore com busca e o filtro "Inativas" na URL; edição no painel lateral. */
 export function ChartOfAccountsPage() {
@@ -27,19 +27,16 @@ export function ChartOfAccountsPage() {
 
   return (
     <>
-      <PageHeading title="Financeiro: Plano de contas">
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-muted-foreground">Contas para classificar receitas e despesas.</p>
-          {newRoot}
-        </div>
-      </PageHeading>
-      <FinanceTabs />
+      <PageHeading title="Financeiro: Plano de contas" description="Contas para classificar receitas e despesas." actions={newRoot} />
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
         <span className="inline-flex items-center gap-1 text-muted-foreground">Analítica e sintética <Dica nome="Analítica e sintética" texto={ANALYTIC_DICA} /></span>
         <label className="flex items-center gap-2">
           <input type="checkbox" className="size-4" checked={showInactive} onChange={(e) => void navigate({ to: '.', search: (p: Record<string, unknown>) => ({ ...p, inativas: e.target.checked ? 'true' : undefined }) } as never)} />
           Mostrar inativas
         </label>
+        {/* EXP-05 CA 18: a árvore em Excel, com o código e o recuo por nível, e o filtro "Inativas" da tela. */}
+        <ExportMenu formats={['xlsx']} fileBase="plano-de-contas" empty={!query.data || query.data.length === 0}
+          url={(format) => getExportAccountsUrl({ format, inactive: showInactive || undefined })} />
       </div>
       {query.isPending ? <Skeleton className="h-96" /> : query.isError ? <ErrorState onRetry={() => query.refetch()} /> : query.data.length === 0 ? (
         <EmptyState title="Cadastre as contas para classificar receitas e despesas." action={newRoot} />

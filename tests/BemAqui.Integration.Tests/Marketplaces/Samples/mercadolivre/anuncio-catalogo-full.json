@@ -1,0 +1,25 @@
+{
+  "id": "MLB1000000002",
+  "site_id": "MLB",
+  "title": "Mesa de exemplo",
+  "seller_id": 123456789,
+  "category_id": "MLB0000",
+  "price": 899.0,
+  "currency_id": "BRL",
+  "available_quantity": 4,
+  "sold_quantity": 0,
+  "condition": "new",
+  "permalink": "https://produto.mercadolivre.com.br/MLB-1000000002-mesa-de-exemplo-_JM",
+  "status": "active",
+  "sub_status": [],
+  "tags": ["good_quality_thumbnail", "warehouse_management"],
+  "catalog_listing": true,
+  "catalog_product_id": "MLB20000001",
+  "shipping": { "mode": "me2", "logistic_type": "fulfillment", "free_shipping": true },
+  "seller_custom_field": "MESA-ANTIGO",
+  "attributes": [
+    { "id": "SELLER_SKU", "name": "SKU", "value_name": "MESA-01" },
+    { "id": "GTIN", "name": "Código universal de produto", "value_name": "7891234567895" }
+  ],
+  "variations": []
+}

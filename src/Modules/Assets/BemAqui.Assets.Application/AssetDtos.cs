@@ -4,8 +4,11 @@ using BemAqui.BuildingBlocks.Attachments;
 
 namespace BemAqui.Assets.Application;
 
-/// <summary>Filtros da lista (CA 9): busca por etiqueta, nome e série; tipo, local, centro, responsável e situação.</summary>
-public sealed record AssetListQuery(string? Q, AssetType? Type, Guid? SiteId, Guid? WorkCenterId, Guid? ResponsibleEmployeeId, AssetStatus? Status);
+/// <summary>
+/// Filtros da lista (CA 9): busca por etiqueta, nome e série; tipo, local, centro, responsável e situação. Sem situação, a lista padrão
+/// esconde os baixados (PAT-02 CA 6, filtro "Baixados"); <c>ResponsibleTerminated</c>: só os bens com responsável desligado (PAT-02 CA 5).
+/// </summary>
+public sealed record AssetListQuery(string? Q, AssetType? Type, Guid? SiteId, Guid? WorkCenterId, Guid? ResponsibleEmployeeId, AssetStatus? Status, bool ResponsibleTerminated = false);
 
 /// <summary>
 /// Linha da lista (CA 9). <c>AcquisitionValue</c> só vem para quem tem <c>assets.edit</c>: sem a ação, o campo não existe no JSON.
@@ -33,7 +36,7 @@ public sealed record AssetInvoiceView(Guid Id, string Number, string Series, str
 
 /// <summary>
 /// Ficha do bem (CA 2, 4, 9 e 10). Valor de aquisição só com <c>assets.edit</c> (fora do JSON sem a ação). <c>Version</c> é o
-/// <c>xmin</c> para a gravação (409 <c>concurrency_conflict</c>).
+/// <c>xmin</c> para a gravação (409 <c>concurrency_conflict</c>). <c>NextMaintenanceOn</c>: "Próxima preventiva" (PAT-03a CA 1).
 /// </summary>
 public sealed record AssetDetail(
     Guid Id,
@@ -61,6 +64,7 @@ public sealed record AssetDetail(
     Guid? PhotoId,
     DateTimeOffset CreatedAt,
     uint Version,
+    DateOnly? NextMaintenanceOn,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? AcquisitionValue);
 
 /// <summary>

@@ -1,0 +1,52 @@
+# Imagens do deploy montadas no GitHub (05/12/2026): o build local de api, web e backup derrubou a máquina de desenvolvimento
+# duas vezes no mesmo dia. Este workflow monta as três imagens do SHA pedido, iguais às do build local (mesmos Dockerfiles, mesmas
+# tags, sem build-arg), e as entrega como artefato (docker save | gzip). Os scripts de deploy (BQE_IMAGES=ci) disparam o workflow,
+# baixam o artefato e o carregam na VPS por ssh, como antes: nada vai para registry e a VPS não precisa de credencial nova.
+name: Imagens (artefato para deploy)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: SHA completo do commit da main
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ inputs.ref }}
+  cancel-in-progress: false
+
+jobs:
+  images:
+    name: Imagens ${{ inputs.ref }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Conferir o SHA
+        env:
+          REF: ${{ inputs.ref }}
+        run: echo "$REF" | grep -Eq '^[0-9a-f]{40}$' || { echo "ref precisa ser o SHA completo" >&2; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Build (api, web, backup) e docker save
+        env:
+          SHA: ${{ inputs.ref }}
+          R: ghcr.io/johncpv/bemaqui-empresas
+        run: |
+          for i in api web backup; do
+            docker build -q -f "deploy/$i.Dockerfile" -t "$R-$i:$SHA" .
+          done
+          docker save "$R-api:$SHA" "$R-web:$SHA" "$R-backup:$SHA" | gzip -1 > images.tar.gz
+          ls -lh images.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: images-${{ inputs.ref }}
+          path: images.tar.gz
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error

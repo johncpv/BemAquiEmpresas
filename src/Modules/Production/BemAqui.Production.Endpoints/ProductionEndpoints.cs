@@ -17,6 +17,7 @@ internal static partial class ProductionEndpoints
         MapWorkCenters(production.MapGroup("/work-centers"));
         MapCalendars(production.MapGroup("/calendars"));
         MapFabricationOrders(production.MapGroup("/production-orders"));
+        MapFabricationMemorialRouting(production.MapGroup("/production-orders")); // CFG-06
         MapBoard(production.MapGroup("/board"));
         MapSchedule(production.MapGroup("/schedule"));
         MapPlanningQueue(production.MapGroup("/planning/queue"));
@@ -27,9 +28,13 @@ internal static partial class ProductionEndpoints
         MapInstallations(production.MapGroup("/installations"));
         MapShipments(production.MapGroup("/shipments"));
         MapInstallationTemplate(production.MapGroup("/installation-template"));
+        MapDocuments(production);
         api.MapShopfloorEndpoints();
         api.MapKioskPanelEndpoints();
         MapParameters(production.MapGroup("/parameters"));
+        // CFG-05a CA 7: "Fabricados em falta" do PCP; só leitura, sem custo, com production.view.
+        production.MapGet("/make-shortages", async (MakeShortageService service, CancellationToken ct) => Results.Ok(await service.ListAsync(ct)))
+            .RequirePermission("production.view").WithName("ListMakeShortages").Produces<MakeShortageView>();
         return api;
     }
 
@@ -54,6 +59,9 @@ internal static partial class ProductionEndpoints
             .RequirePermission("production.view").WithName("GetSuggestedShifts").Produces<IReadOnlyList<Shift>>();
         centers.MapGet("/{id:guid}", async (Guid id, WorkCenterService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())
             .RequirePermission("production.view").WithName("GetWorkCenter").Produces<WorkCenterDetail>();
+        // PAT-03b CA 10: "Paradas por manutenção" do centro no período (só datas, horas e a OS; sem custo).
+        centers.MapGet("/{id:guid}/downtimes", async (Guid id, DateOnly? from, DateOnly? to, DowntimeService service, CancellationToken ct) => (await service.ForCenterAsync(id, from, to, ct)).ToHttpResult())
+            .RequirePermission("production.view").WithName("ListWorkCenterDowntimes").Produces<IReadOnlyList<WorkCenterDowntimeView>>();
         centers.MapPost(string.Empty, async (WorkCenterInput input, WorkCenterService service, CancellationToken ct) =>
                 (await service.CreateAsync(input, ct)).ToHttpResult(saved => Results.Created("/api/v1/production/work-centers/" + saved.Id, saved)))
             .RequirePermission("production.create").WithName("CreateWorkCenter").Produces<WorkCenterDetail>(StatusCodes.Status201Created);

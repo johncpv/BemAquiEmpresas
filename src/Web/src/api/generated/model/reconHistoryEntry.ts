@@ -28,4 +28,5 @@ export interface ReconHistoryEntry {
   undoReason: string | null;
   lines: ReconLine[];
   transactions: ReconTransaction[];
+  selfConfirmed?: boolean;
 }

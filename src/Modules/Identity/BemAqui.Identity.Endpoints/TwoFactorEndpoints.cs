@@ -1,3 +1,4 @@
+using BemAqui.BuildingBlocks.Demo;
 using BemAqui.BuildingBlocks.Identity;
 using BemAqui.BuildingBlocks.Web;
 using BemAqui.Identity.Application;
@@ -71,12 +72,12 @@ internal static class TwoFactorEndpoints
 
         me.MapPost("/setup", async (ICurrentUser user, TwoFactorService service, CancellationToken ct) =>
                 (await service.BeginSetupAsync(user.UserId!.Value, ct)).ToHttpResult())
-            .WithName("BeginTwoFactorSetup").Produces<TotpSetup>();
+            .LockedOnDemoShowcase().WithName("BeginTwoFactorSetup").Produces<TotpSetup>();
 
         me.MapPost("/confirm", async (ConfirmTwoFactorRequest request, ICurrentUser user, HttpContext http, TwoFactorService service, CancellationToken ct) =>
                 (await service.ConfirmSetupAsync(user.UserId!.Value, request.Code, http.Request.Host.Host, AuthEndpoints.Ip(http), ct))
                     .ToHttpResult(activated => Activated(http, activated)))
-            .WithName("ConfirmTwoFactorSetup").Produces<TwoFactorActivatedResponse>();
+            .LockedOnDemoShowcase().WithName("ConfirmTwoFactorSetup").Produces<TwoFactorActivatedResponse>();
 
         me.MapPost("/disable", async (DisableTwoFactorRequest request, ICurrentUser user, HttpContext http, TwoFactorService service, CancellationToken ct) =>
                 (await service.DisableAsync(user.UserId!.Value, request.Password, request.Code, http.Request.Host.Host, AuthEndpoints.Ip(http), ct))

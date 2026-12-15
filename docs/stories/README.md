@@ -740,13 +740,13 @@ Stories da Fase 5 sem o go-live (as GOL foram para o [marco final](#marco-final-
 | 7 (5.1) | FIS-01 | Integração com o EmissorFiscal (ADR 0027) e adaptador `IFiscalEmitter` | G (re-estimada de M) | Done (suíte `emissor-homolog`: pré-condição externa) | R-FIS-1, R-FIS-8, R-FIS-6, R-FIS-7, PRD §6, R-SEC-5 | FND-16, FND-11, FND-07, FND-12, BNK-01a, ADR 0027 | [FIS-01](FIS-01-emissorfiscal-adr-adaptador.md) |
 | 8 (5.4) | FIS-02a | Configurações → Fiscal e Certificado digital: parâmetros pré-configurados "a confirmar", A1 direto ao Emissor, permissões do módulo `fiscal` | G (re-estimada de M) | Done (validação no `demo` e conferência da contadora: pré-condição externa) | R-FIS-2, R-FIS-4, R-FIS-7, R-FIS-8, R-COM-2, R-PRP-1 | FIS-01, CAD-06, CAD-01b, FND-06, CAD-01a, FND-09e, BNK-01a | [FIS-02a](FIS-02a-configuracao-fiscal-tenant.md) |
 | 9 (5.4) | FIS-02b | Regras fiscais por operação e cálculo dos tributos da nota | G | Done (conferência da contadora e casos de referência dela: pré-condição externa) | R-FIS-4, R-FIS-3, R-FIS-7, R-FIS-8, R-PRJ-5, R-PRP-1 | FIS-02a, CAD-02a, CAD-01a, FIS-01 | [FIS-02b](FIS-02b-regras-fiscais-calculo.md) |
-| 10 (5.4) | FIS-03a | NF-e de saída: rascunho a partir do romaneio, emissão, autorização, rejeição, DANFE e XML ao cliente, impostos e receita pela nota | G | Ready (pré-condição externa) | R-FIS-3, R-PRD-8, R-PRJ-5, R-FIS-4, R-COM-1, R-COM-3 | FIS-01, FIS-02a, FIS-02b, PRD-06b, PRD-04, COM-04a, COM-05 | [FIS-03a](FIS-03a-nfe-saida-emissao.md) |
-| 11 (5.4) | FIS-03b | NF-e de saída: cancelamento em uma etapa com `fiscal.approve`, carta de correção e inutilização de numeração | M | Ready (pré-condição externa) | R-FIS-3, R-SEC-10, R-PRJ-5, R-COM-2, R-PRP-2, R-PRP-7 | FIS-03a, FIS-01, FIS-02a, PRD-06b, DSH-04 | [FIS-03b](FIS-03b-nfe-cancelamento-cce-inutilizacao.md) |
+| 10 (5.4) | FIS-03a | NF-e de saída: rascunho a partir do romaneio, emissão, autorização, rejeição, DANFE e XML ao cliente, impostos e receita pela nota | G | Done (homologação SEFAZ dos 3 cenários no demo, A1 real e conferência da contadora: pré-condição externa) | R-FIS-3, R-PRD-8, R-PRJ-5, R-FIS-4, R-COM-1, R-COM-3 | FIS-01, FIS-02a, FIS-02b, PRD-06b, PRD-04, COM-04a, COM-05 | [FIS-03a](FIS-03a-nfe-saida-emissao.md) |
+| 11 (5.4) | FIS-03b | NF-e de saída: cancelamento em uma etapa com `fiscal.approve`, carta de correção e inutilização de numeração | M | Done (homologação SEFAZ dos eventos no demo e lacuna L-n do XML do evento: pré-condição externa) | R-FIS-3, R-SEC-10, R-PRJ-5, R-COM-2, R-PRP-2, R-PRP-7 | FIS-03a, FIS-01, FIS-02a, PRD-06b, DSH-04 | [FIS-03b](FIS-03b-nfe-cancelamento-cce-inutilizacao.md) |
 | 12 (5.5) | FIS-04a | NF-e de entrada por XML: importação segura, de-para dos itens e conferência contra o pedido | M | Done | R-FIS-5, R-CMP-5, R-PRP-3, R-EST-3, R-COM-3, R-SEC-5 | FIS-02a, CAD-02b, CAD-01a, CMP-03a, FND-07 | [FIS-04a](FIS-04a-nfe-entrada-xml-importacao.md) |
-| 13 (5.5) | FIS-04b | Recebimento pela NF-e de entrada: estoque pelo custo da nota e títulos a pagar pelas duplicatas, na mesma transação | M | Ready (pré-condição externa) | R-CMP-5, R-EST-7, R-FIN-4, R-FIN-10, R-PRP-2, R-PRP-3 | FIS-04a, CMP-04, CMP-03a, EST-01a, FIS-02a | [FIS-04b](FIS-04b-recebimento-pela-nota.md) |
-| 14 (5.5) | FIS-05 | NF-e de entrada por PDF (DANFE): chave, leitura assistida em worker isolado, "Digitar a nota" e conferência obrigatória | M | Ready | R-FIS-6, R-PRP-3, R-SEC-5 | FIS-04a, FIS-04b, FIS-01, FND-07 | [FIS-05](FIS-05-nfe-entrada-pdf.md) |
-| 15 (5.6) | FIS-06 | NFS-e da instalação no aceite técnico, com o processo provisório pelo portal da prefeitura | M | Ready (pré-condição externa) | R-FIS-7, R-FIS-8, R-PRJ-3, R-PRJ-5, R-COM-1, R-PRP-2 | FIS-01, FIS-02a, FIS-02b, FIS-03a, COM-06, PRD-04 | [FIS-06](FIS-06-nfse-instalacao.md) |
-| 16 (5.6) | FIN-09 | Régua de cobrança por e-mail (D) | M | Ready | R-FIN-9, R-COM-1, R-FIN-12, R-PRP-5, R-SEC-5 | BNK-01b, BNK-02, FIN-01, FND-08, COM-03, FIN-06a | [FIN-09](FIN-09-regua-de-cobranca.md) |
+| 13 (5.5) | FIS-04b | Recebimento pela NF-e de entrada: estoque pelo custo da nota e títulos a pagar pelas duplicatas, na mesma transação | M | Done | R-CMP-5, R-EST-7, R-FIN-4, R-FIN-10, R-PRP-2, R-PRP-3 | FIS-04a, CMP-04, CMP-03a, EST-01a, FIS-02a | [FIS-04b](FIS-04b-recebimento-pela-nota.md) |
+| 14 (5.5) | FIS-05 | NF-e de entrada por PDF (DANFE): chave, leitura assistida em worker isolado, "Digitar a nota" e conferência obrigatória | M | Done | R-FIS-6, R-PRP-3, R-SEC-5 | FIS-04a, FIS-04b, FIS-01, FND-07 | [FIS-05](FIS-05-nfe-entrada-pdf.md) |
+| 15 (5.6) | FIS-06 | NFS-e da instalação no aceite técnico, com o processo provisório pelo portal da prefeitura | M | Done (provider da NFS-e de Caçapava no Emissor, homologação da prefeitura e códigos da contadora: pré-condição externa) | R-FIS-7, R-FIS-8, R-PRJ-3, R-PRJ-5, R-COM-1, R-PRP-2 | FIS-01, FIS-02a, FIS-02b, FIS-03a, COM-06, PRD-04 | [FIS-06](FIS-06-nfse-instalacao.md) |
+| 16 (5.6) | FIN-09 | Régua de cobrança por e-mail (D) | M | Done | R-FIN-9, R-COM-1, R-FIN-12, R-PRP-5, R-SEC-5 | BNK-01b, BNK-02, FIN-01, FND-08, COM-03, FIN-06a | [FIN-09](FIN-09-regua-de-cobranca.md) |
 
 Total da Fase 5: 16 stories (M: 8 · G: 8), todas `Ready`; 11 com pré-condição externa explícita, que não bloqueia.
 
@@ -797,14 +797,14 @@ Ver as [decisões do PO](#decisões-do-po-21102026-john-1) na Fase 4. A fase **c
 | 5 (6.2) | RH-03 | Exportação do RH para a contadora (layout padrão) | M | Done (pré-condição externa) | R-RH-8, PRD §6, R-SEC-5, R-PRP-3 | RH-02a, RH-02c, CAD-04b, CAD-04c1 | [RH-03](RH-03-exportacao-contadora.md) |
 | 6 (6.1) | RH-01a | Ponto: marcação pelo app (Meu ponto), geolocalização opcional e consulta das marcações | M | Done (pré-condição externa: usuários dos funcionários e tablets) | R-RH-4, PRD §6, R-SEC-5, R-PRP-1, R-PRP-2 | CAD-04a, CAD-04b, CAD-04c1, PRD-03a, PRD-03b, RH-02b, ADR 0035 | [RH-01a](RH-01a-marcacao-ponto.md) |
 | 7 (6.1) | RH-01b | Ponto: lançamento manual, pedido de ajuste, abono de ausência e aprovação | M | Done | R-RH-4, PRD §6, R-SEC-5, R-COM-2, R-COM-3, R-PRP-2 | RH-01a, CAD-04c1, DSH-04, FND-09e, FND-06c, FND-07 | [RH-01b](RH-01b-ajustes-ponto-aprovacao.md) |
-| 8 (6.1) | RH-01c | Ponto: espelho mensal, banco de horas simples e fechamento do período | G | Ready (pré-condição externa) | R-RH-4, R-RH-5, R-RH-8, R-COM-3, PRD §6, R-SEC-5 | RH-01a, RH-01b, CAD-04a, CAD-04c1, CAD-03, COM-03, ADR 0022 | [RH-01c](RH-01c-espelho-banco-horas-fechamento.md) |
+| 8 (6.1) | RH-01c | Ponto: espelho mensal, banco de horas simples e fechamento do período | G | Done | R-RH-4, R-RH-5, R-RH-8, R-COM-3, PRD §6, R-SEC-5 | RH-01a, RH-01b, CAD-04a, CAD-04c1, CAD-03, COM-03, ADR 0022 | [RH-01c](RH-01c-espelho-banco-horas-fechamento.md) |
 | 9 (6.3) | LGPD-01a | Direitos do titular: registro do pedido, inventário do dado pessoal e exportação dos dados (JSON e PDF) | M | Done (pré-condição externa) | PRD §6, R-SEC-5, R-COM-3 | CAD-01a, CAD-04b, CAD-04c1, CAD-04c2, RH-01c, RH-02b, RH-02c | [LGPD-01a](LGPD-01a-pedido-titular-exportacao.md) |
-| 10 (6.3) | LGPD-01b | Direitos do titular: anonimização e eliminação que preservam os documentos com movimento | M | Ready (pré-condição externa) | PRD §6, R-SEC-5, R-PRP-7 | LGPD-01a | [LGPD-01b](LGPD-01b-anonimizacao.md) |
+| 10 (6.3) | LGPD-01b | Direitos do titular: anonimização e eliminação que preservam os documentos com movimento | M | Done (pré-condição externa) | PRD §6, R-SEC-5, R-PRP-7 | LGPD-01a | [LGPD-01b](LGPD-01b-anonimizacao.md) |
 | 11 (6.4) | PAT-01a | Patrimônio: cadastro de bens | M | Done (NF de entrada sem notas até a FIS-04a) | R-PAT-1, R-COM-3, R-COM-4, R-SEC-5, R-PRP-1, R-PRP-3 | CAD-04b, CAD-03, CAD-01a, CAD-06, FIS-04a, FND-09d | [PAT-01a](PAT-01a-cadastro-bens.md) |
 | 12 (6.4) | PAT-01b | Patrimônio: etiquetas com QR code em lote e leitura pelo app | M | Done (teste manual com a impressora pendente, P-13) | R-PAT-2, R-PRP-6, R-COM-3, R-SEC-5 | PAT-01a, COM-03, ADR 0022, PRD-03a | [PAT-01b](PAT-01b-etiqueta-qr-leitura.md) |
-| 13 (6.4) | PAT-02 | Patrimônio: movimentação de bens e baixa | P | Ready | R-PAT-3, R-PRP-1, R-PRP-2, R-PRP-6, R-SEC-5 | PAT-01a, PAT-01b, FIN-01 | [PAT-02](PAT-02-movimentacao-bens.md) |
-| 14 (6.4) | PAT-03a | Patrimônio: planos de manutenção preventiva e OS de manutenção | M | Ready (pré-condição externa) | R-PAT-4, R-COM-2, R-COM-3, R-COM-4, R-PRP-2, R-PRP-5 | PAT-01a, PAT-01b, PAT-02, DSH-04, FND-07, FND-09e | [PAT-03a](PAT-03a-planos-os-manutencao.md) |
-| 15 (6.4) | PAT-03b | Patrimônio: custo da manutenção, CP do prestador e redução da capacidade | M | Ready (pré-condição externa) | R-PAT-4, R-PAT-5, R-FIN-4, R-FIN-10, R-PRD-9, R-PRP-7 | PAT-03a, FIN-02, FIN-03a, FIN-05, CAD-03, CAD-04a, PLN-01a | [PAT-03b](PAT-03b-custo-cp-capacidade.md) |
+| 13 (6.4) | PAT-02 | Patrimônio: movimentação de bens e baixa | P | Done | R-PAT-3, R-PRP-1, R-PRP-2, R-PRP-6, R-SEC-5 | PAT-01a, PAT-01b, FIN-01 | [PAT-02](PAT-02-movimentacao-bens.md) |
+| 14 (6.4) | PAT-03a | Patrimônio: planos de manutenção preventiva e OS de manutenção | M | Done | R-PAT-4, R-COM-2, R-COM-3, R-COM-4, R-PRP-2, R-PRP-5 | PAT-01a, PAT-01b, PAT-02, DSH-04, FND-07, FND-09e | [PAT-03a](PAT-03a-planos-os-manutencao.md) |
+| 15 (6.4) | PAT-03b | Patrimônio: custo da manutenção, CP do prestador e redução da capacidade | M | Done | R-PAT-4, R-PAT-5, R-FIN-4, R-FIN-10, R-PRD-9, R-PRP-7 | PAT-03a, FIN-02, FIN-03a, FIN-05, CAD-03, CAD-04a, PLN-01a | [PAT-03b](PAT-03b-custo-cp-capacidade.md) |
 
 Total da Fase 6: 15 stories (P: 1 · M: 11 · G: 3), todas `Ready`; 11 com pré-condição externa explícita, que não bloqueia (inclui a CAD-04c2, vinda da Fase 3).
 
@@ -849,13 +849,13 @@ Ver as [decisões do PO](#decisões-do-po-21102026-john-1) na Fase 4. A Fase 7 e
 ## Índice
 | Ordem | ID | Título | Tam. | Status | Requisitos | Depende de | Arquivo |
 |---|---|---|---|---|---|---|---|
-| 1 (7.1) | FLH-01 | Folha calculada: tabelas legais por vigência (INSS, IRRF, salário-família e parâmetros) | M | Ready (pré-condição externa) | R-RH-6, R-SEC-5, PRD §6 | RH-02a, RH-02c, CAD-06, ADR 0016, FND-09e | [FLH-01](FLH-01-tabelas-legais-vigencia.md) |
-| 2 (7.1) | FLH-02a | Folha calculada: cálculo mensal (salário, adicionais, faltas, INSS, IRRF, FGTS, salário-família, VT) | G | Ready (pré-condição externa) | R-RH-6, R-RH-5, R-FIN-10, PRD §6, R-SEC-5, R-PRP-7 | FLH-01, RH-02a, RH-02b, RH-02c, ADR 0036, RH-01c, CAD-04c2 | [FLH-02a](FLH-02a-calculo-mensal.md) |
-| 3 (7.1) | FLH-02b | Folha calculada: horas extras, adicional noturno e DSR a partir do ponto | M | Ready (pré-condição externa) | R-RH-6, R-RH-4, R-SEC-5 | FLH-02a, RH-01c, FLH-01, CAD-03 | [FLH-02b](FLH-02b-horas-extras-dsr.md) |
-| 4 (7.2) | FLH-03 | Folha calculada: férias (períodos aquisitivos, programação, cálculo e recibo) | G | Ready (pré-condição externa) | R-RH-6, R-RH-4, R-RH-5, R-FIN-10, R-PRP-5, R-SEC-5 | FLH-02a, FLH-02b, FLH-01, RH-01c, RH-02b, ADR 0036, CAD-04b | [FLH-03](FLH-03-ferias.md) |
-| 5 (7.2) | FLH-04 | Folha calculada: 13º salário (1ª e 2ª parcelas) | M | Ready (pré-condição externa) | R-RH-6, R-RH-5, R-FIN-10, R-SEC-5 | FLH-02a, FLH-01, FLH-03, RH-02b, ADR 0036 | [FLH-04](FLH-04-decimo-terceiro.md) |
-| 6 (7.2) | FLH-05 | Folha calculada: rescisão | G | Ready (pré-condição externa) | R-RH-6, R-RH-3, R-RH-5, R-FIN-10, R-PRP-2, R-PRP-7 | FLH-02a, FLH-03, FLH-04, FLH-01, CAD-04b, RH-01c, RH-02b | [FLH-05](FLH-05-rescisao.md) |
-| 7 (7.3) | FLH-06 | Folha calculada: conferência paralela com a contadora e virada | M | Ready (pré-condição externa) | R-RH-6, R-SEC-5, R-PRP-2 | FLH-02a, FLH-02b, RH-02a, RH-03, FLH-03, FLH-05 | [FLH-06](FLH-06-conferencia-paralela.md) |
+| 1 (7.1) | FLH-01 | Folha calculada: tabelas legais por vigência (INSS, IRRF, salário-família e parâmetros) | M | Done (pré-condição externa) | R-RH-6, R-SEC-5, PRD §6 | RH-02a, RH-02c, CAD-06, ADR 0016, FND-09e | [FLH-01](FLH-01-tabelas-legais-vigencia.md) |
+| 2 (7.1) | FLH-02a | Folha calculada: cálculo mensal (salário, adicionais, faltas, INSS, IRRF, FGTS, salário-família, VT) | G | Done (pré-condição externa: contadora e conferência paralela) | R-RH-6, R-RH-5, R-FIN-10, PRD §6, R-SEC-5, R-PRP-7 | FLH-01, RH-02a, RH-02b, RH-02c, ADR 0036, RH-01c, CAD-04c2 | [FLH-02a](FLH-02a-calculo-mensal.md) |
+| 3 (7.1) | FLH-02b | Folha calculada: horas extras, adicional noturno e DSR a partir do ponto | M | Done (pré-condição externa: contadora e conferência paralela) | R-RH-6, R-RH-4, R-SEC-5 | FLH-02a, RH-01c, FLH-01, CAD-03 | [FLH-02b](FLH-02b-horas-extras-dsr.md) |
+| 4 (7.2) | FLH-03 | Folha calculada: férias (períodos aquisitivos, programação, cálculo e recibo) | G | Done (pré-condição externa: contadora e conferência paralela) | R-RH-6, R-RH-4, R-RH-5, R-FIN-10, R-PRP-5, R-SEC-5 | FLH-02a, FLH-02b, FLH-01, RH-01c, RH-02b, ADR 0036, CAD-04b | [FLH-03](FLH-03-ferias.md) |
+| 5 (7.2) | FLH-04 | Folha calculada: 13º salário (1ª e 2ª parcelas) | M | Done (pré-condição externa: contadora e conferência paralela) | R-RH-6, R-RH-5, R-FIN-10, R-SEC-5 | FLH-02a, FLH-01, FLH-03, RH-02b, ADR 0036 | [FLH-04](FLH-04-decimo-terceiro.md) |
+| 6 (7.2) | FLH-05 | Folha calculada: rescisão | G | Done (pré-condição externa: contadora, jurídico e conferência paralela) | R-RH-6, R-RH-3, R-RH-5, R-FIN-10, R-PRP-2, R-PRP-7 | FLH-02a, FLH-03, FLH-04, FLH-01, CAD-04b, RH-01c, RH-02b | [FLH-05](FLH-05-rescisao.md) |
+| 7 (7.3) | FLH-06 | Folha calculada: conferência paralela com a contadora e virada | M | Done (pré-condição externa: dataset da contadora e assinatura para a virada) | R-RH-6, R-SEC-5, R-PRP-2 | FLH-02a, FLH-02b, RH-02a, RH-03, FLH-03, FLH-05 | [FLH-06](FLH-06-conferencia-paralela.md) |
 
 Total da Fase 7: 7 stories (M: 4 · G: 3), todas `Ready`; 7 com pré-condição externa explícita, que não bloqueia.
 
@@ -938,10 +938,12 @@ As GOL-01a e GOL-01b são as últimas stories do planejamento (D1 mudada pelo PO
 ## Índice
 | Ordem | ID | Título | Tam. | Status | Requisitos | Depende de | Arquivo |
 |---|---|---|---|---|---|---|---|
-| 1 (Go-live) | GOL-01a | Go-live Konebras: critérios de entrada, ambiente de produção novo, runbook e ensaio completo da virada | G (re-estimada de M) | Ready (pré-condição externa) | PRD §7, PRD §1.2, PRD §6, R-PLT-2, R-TER-5, R-SEC-3 | Fases 0 a 8 concluídas | [GOL-01a](GOL-01a-preparacao-ensaio-virada.md) |
-| 2 (Go-live) | GOL-01b | Go-live Konebras: a virada, o corte do Dolibarr e a primeira semana | M | Ready (pré-condição externa) | PRD §7, PRD §1.2, R-PLT-2, R-TER-5, R-FIS-2, R-FIN-7 | GOL-01a | [GOL-01b](GOL-01b-virada-primeira-semana.md) |
+| 1 (Go-live) | GOL-01a | Go-live Konebras: critérios de entrada, ambiente de produção novo, runbook e ensaio completo da virada | G (re-estimada de M) | Done (02/11/2026, com desvios) | PRD §7, PRD §1.2, PRD §6, R-PLT-2, R-TER-5, R-SEC-3 | Fases 0 a 8 concluídas | [GOL-01a](GOL-01a-preparacao-ensaio-virada.md) |
+| 2 (Go-live) | GOL-01b | Go-live Konebras: a virada, o corte do Dolibarr e a primeira semana | M | InProgress (virada feita em 02/11/2026) | PRD §7, PRD §1.2, R-PLT-2, R-TER-5, R-FIS-2, R-FIN-7 | GOL-01a | [GOL-01b](GOL-01b-virada-primeira-semana.md) |
 
-Total: 2 stories (M: 1 · G: 1), todas `Ready`; 2 com pré-condição externa explícita, que não bloqueia.
+Total: 2 stories (M: 1 · G: 1): GOL-01a `Done` e GOL-01b `InProgress` (02/11/2026).
+
+**Virada de 02/11/2026 (decisão do PO do mesmo dia):** a homologação virou a produção (ADR 0034, adendo de 02/11/2026 à noite; ADR 0020), sem ambiente novo, promoção, recifração nem cópia de arquivos; o ambiente novo (`deploy/prod/`, PRs #175 e #176) e o B2 passam para a fase 2; backup pelo dump antes de cada deploy. Virada das 20:16 às 20:20 UTC: dumps, carga final em simulação (nada novo), JWT trocado, acessos revogados, `tenant_domains` só com `app.konebras.com.br`, `homolog.` com 301 e login do PO ok. Dolibarr e Konebras UI desligados e removidos da VPS (~20:30 UTC) com backup final e restauração testada, no lugar do "só leitura em `adm.`". A GOL-01a fechou com os desvios da story; a GOL-01b segue com a primeira semana, o checklist "Antes da primeira operação fiscal e bancária", a cópia do Dolibarr fora da VPS (5 anos) e a retirada dos DNS de `erp.` e `adm.`. Registro em [go-live.md](../operacao/go-live.md) §12.
 
 ## Checklist de go-live (resumo; detalhe na GOL-01a e na GOL-01b)
 Critérios de entrada com evidência e "Go" do PO (Fases 0 a 8 concluídas; P-02; P-19 e P-20 aplicadas; contagem física do estoque com saldo inicial; usuários do chão de fábrica, P-24; folha do mês anterior pela RH-02c; Configurações → Fiscal sem campo crítico "A confirmar com a contadora"; certificado A1 válido no cofre do EmissorFiscal; lacunas do Emissor e provider de Caçapava entregues; Inter de produção testado no D−1; linha de base da métrica "desvio da data prevista ≤ 15%") → **ambiente de produção novo** (catálogo novo só com o `konebras`, key ring, certificado do Data Protection e segredos novos) → **restauração e rollback ensaiados numa cópia, obrigatórios** → D−1 backups extras → congelamento do Dolibarr, carga final só dos cadastros alterados → `DROP USER` com revogação na rede, `DOLAPIKEY` regenerada, Dolibarr em `adm.` só leitura com allowlist → **todas as famílias de refresh revogadas e security stamp de todos subido**; convites, redefinições, PINs, aparelhos e quiosques expirados → webhooks e Inter de sandbox para produção → primeira nota e primeiro boleto reais com o PO; envio de WhatsApp aos clientes ligado → rollback possível até o fim do primeiro dia útil → primeira semana acompanhada → Dolibarr desligado depois do primeiro fechamento ou em até 3 meses, backup por 5 anos. A virada da folha calculada (FLH-06) é operação e não segura o go-live.
@@ -986,3 +988,76 @@ As 2 stories tiveram **10/10 e `Ready (pré-condição externa)`**: a trilha ext
 | §4.4 (design) | Padrões comuns das Fases 4 a 8 e achados pontuais |
 | §5 (ADRs) | ADRs 0027 a 0042 e adendos às 0003, 0006, 0007, 0008, 0009, 0025 e 0026 |
 | §6 (ordem) | Substituída pela ordem da D1 mudada |
+
+---
+
+# Pós-go-live: documentos e exportação
+
+Pedido do PO de 02/11/2026, depois da virada: (1) todo documento gerado tem PDF para imprimir; (2) exportação PDF/Excel nas listas e nas etapas-chave, com o financeiro primeiro. Base: a auditoria de PDF e exportação de 02/11/2026 (inventário de 39 documentos, 15 com PDF e 24 sem; nenhuma lista com xlsx). As ondas EXP-02 a EXP-05 dependem da EXP-01 (template `PdfDocumentFrame`, `ITabularExporter` com ClosedXML, `GET .../export?format=xlsx|pdf`, `GET .../{id}/pdf`, `<DocumentActions>` e `<ExportMenu>`, tetos de 10.000 linhas no xlsx e 2.000 no PDF com 422, máscara por permissão **sem 2FA** (decisão do PO de 02/11/2026) e auditoria de exportação).
+
+## Índice
+| Ordem | ID | Título | Tam. | Status | Requisitos | Depende de | Arquivo |
+|---|---|---|---|---|---|---|---|
+| 1 | EXP-01 | Base de exportação e template de PDF (piloto: lista de A pagar e PDF da ordem de pagamento) | M | InProgress | Pedido do PO de 02/11/2026, R-COM-3, PRD §6 LGPD, R-SEC-5 | ADR 0022 | [EXP-01](EXP-01-base-pdf-exportacao.md) |
+| 2 | EXP-02 | Onda 1: exportação do financeiro (extrato, extrato do banco, conciliação, ordens, a receber, DRE, fluxo de caixa e inadimplência), PDF do extrato, da conciliação e do DRE do período | G | Ready | Pedido do PO, R-FIN-13, R-FIN-12, R-FIN-5, R-COM-3, PRD §6, R-SEC-5 | EXP-01 | [EXP-02](EXP-02-exportacao-financeiro.md) |
+| 3 | EXP-03 | Onda 1: PDF do pedido de cotação e do mapa comparativo, pedido de compra no template com prévia "Rascunho", "Baixar PDF" no cabeçalho do orçamento, romaneio com `DocumentActions` e ficha da OS de fabricação (sem custo) | M | Ready | Pedido do PO, R-CMP-2, R-CMP-3, R-COML-5, R-PRD-1, R-ENG-6, R-PRD-8, R-COM-3, R-SEC-5 | EXP-01 | [EXP-03](EXP-03-pdf-compras-orcamento-os-fabricacao.md) |
+| 4 | EXP-04 | Onda 2: PDFs do contrato, aditivo, OS de instalação e termo de aceite em branco, recebimento, requisição, ajuste, inventário (folha cega e resultado) e NC; xlsx das listas de compras, estoque, comercial e produção; "Baixar holerite" e atalho na ficha; boleto à mão | G | Ready | Pedido do PO, R-PRJ-3, R-PRJ-6, R-CMP-5, R-EST-6, R-EST-9, R-RH-5, R-COM-3, PRD §6 LGPD, R-SEC-5 | EXP-01, EXP-03 | [EXP-04](EXP-04-pdf-comercial-producao-estoque-listas.md) |
+| 5 | EXP-05 | Onda 3: PDFs restantes (BOM, roteiro, projeto, SC, títulos, OS de manutenção, inspeção, painel, prévia do 13º); xlsx de RH (CPF e salário mascarados sem `hr.view_sensitive`), fiscal, patrimônio e cadastros; migração dos 11 layouts antigos restantes para o template | M | Ready | Pedido do PO, R-ENG-1, R-PRJ-2, R-CMP-1, R-FIN-2, R-FIN-4, R-RH-5, PRD §5.14, R-COM-3, PRD §6 LGPD, R-SEC-5 | EXP-01, EXP-03, EXP-04 | [EXP-05](EXP-05-pdf-restantes-excel-rh-cadastros-migracao.md) |
+
+Total: 5 stories (M: 3 · G: 2): EXP-01 `InProgress`; EXP-02 a EXP-05 `Ready`.
+
+## Padrões comuns das ondas
+1. **Onde fica o botão:** documento → `<DocumentActions>` no cabeçalho, à direita do título, primeiro botão secundário ("Baixar PDF" e "Imprimir"); lista → "Exportar" (`<ExportMenu>`) no slot `toolbar` do `DataTable`, à direita da busca. No celular, os dois vão para "Mais ações".
+2. **Permissão:** a mesma da tela (`view` do módulo); nenhuma ação nova no `ModuleCatalog`. Coluna ou bloco que a tela esconde sai mascarado ou some, pela mesma regra (`hr.view_sensitive`, `hr.view_health`, `quotes.view_cost`, `projects.view_cost`, `assets.edit`, `finance.view`).
+3. **Marcas por situação:** `PdfMark` padrão em todas as páginas: **Rascunho** (documento ainda não aprovado), **Prévia** (resultado que ainda muda: conciliação não fechada, mapa de cotação aberto, ajuste pendente, inspeção não decidida), **Simulação** (prévia do 13º, termo de rescisão) e **Cancelado** (cancelado, recusado, estornado). Situação informativa sem efeito (provisório, vencido, aguardando aprovação) vai numa faixa, sem marca d'água.
+4. **Conteúdo:** a exportação usa o mesmo serviço da tela, sem paginação e com os mesmos filtros; a contagem e os totais do arquivo são os da tela. Documento impresso para o chão de fábrica, almoxarifado ou fornecedor nunca leva custo.
+5. **Testes:** integração do endpoint e do conteúdo (xlsx lido com ClosedXML, PDF com texto extraído na imagem Alpine); Vitest do botão na tela; E2E com download só em 1 ou 2 fluxos-chave por story. Acesso por rota fica com a varredura (`EndpointAuthorizationTests`).
+6. **Ajuda:** toda tela que ganha botão ganha a seção "Imprimir e exportar" na `Ajuda/<chave>.md` do mesmo commit (o teste de cobertura não detecta seção faltando: item do DoD).
+
+---
+
+# Pós-go-live: usuários e funcionários
+
+Decisões do PO de 14/11/2026: o desligamento do funcionário desativa o login vinculado automaticamente; o vínculo usuário ↔ funcionário continua opcional (usuário externo, ex.: a contadora).
+
+## Índice
+| Ordem | ID | Título | Tam. | Status | Requisitos | Depende de | Arquivo |
+|---|---|---|---|---|---|---|---|
+| 1 | USR-01 | Usuário ↔ funcionário: convite com funcionário, "Convidar como usuário" na ficha, coluna e filtros na lista de usuários e desligamento que desativa o login | M | Done | Decisões do PO de 14/11/2026, FND-06c, CAD-04b CA 17 a 20, R-SEC-5, R-PRP-2 | FND-06c, CAD-04b, FLH-05 | [USR-01](USR-01-usuario-funcionario.md) |
+
+---
+
+# Pós-go-live: custo orçado do projeto
+
+Decisão do PO de 15/11/2026: o custo orçado do projeto é informado ou corrigido por edição direta no projeto, com permissão própria e auditoria, sem fluxo de aprovação.
+
+## Índice
+| Ordem | ID | Título | Tam. | Status | Requisitos | Depende de | Arquivo |
+|---|---|---|---|---|---|---|---|
+| 1 | COM-09 | Editar o custo orçado do projeto: por natureza, com permissão própria, motivo, versão e histórico | P | Done | Decisão do PO de 15/11/2026, DSH-02, R-SEC-5, D7 | COM-04a, COM-05, COM-07, DSH-02 | [COM-09](COM-09-editar-custo-orcado.md) |
+
+---
+
+# Pós-go-live: autoaprovação configurável
+
+Pedido do PO de 27/11/2026 (BemAqui, empresa de uma pessoa): quem solicitou pode aprovar a própria ordem de pagamento, conforme um parâmetro de três opções, sem esconder a autoaprovação ([ADR 0054](../adr/0054-autoaprovacao-configuravel.md)). A FIN-10 foi dividida na revisão de 27/11/2026.
+
+## Índice
+| Ordem | ID | Título | Tam. | Status | Requisitos | Depende de | Arquivo |
+|---|---|---|---|---|---|---|---|
+| 1 | FIN-10a | Autoaprovação configurável da ordem de pagamento: Nunca / Só o Proprietário / Qualquer aprovador (só no 1º nível), padrão de tenant novo pelo provisionamento, troca com o código do autenticador | P | Done | R-FIN-5, R-SEC-5, FIN-03a D6, ADR 0008 | FIN-03a, FIN-03b, FND-05 | [FIN-10a](FIN-10a-autoaprovacao-da-op.md) |
+| 2 | FIN-10b | Autoconfirmação configurável da conciliação | P | Draft | R-FIN-8, R-FIN-5, BNK-03b D13 | FIN-10a, BNK-03b | [FIN-10b](FIN-10b-autoconfirmacao-da-conciliacao.md) |
+
+---
+
+# Pós-go-live: melhorias do produto (custo e preço)
+
+Bloco "Pós-go-live: melhorias do produto" do backlog, pela [proposta de produto, custo e preço](../produto/produto-custo-preco.md) (decisões do PO de 27/11/2026, §14).
+
+## Índice
+| Ordem | ID | Título | Tam. | Status | Requisitos | Depende de | Arquivo |
+|---|---|---|---|---|---|---|---|
+| 1 | PRC-00 | Orçamento busca item cadastrado: busca única por código, nome e GTIN; vínculo, descrição, unidade e tipo pelo item; "Digitar à mão" mantido | P | Done | COM-01a CA 7, D7, ADR 0006 | COM-01a, CAD-02a, CAT-01 | [PRC-00](PRC-00-orcamento-busca-item.md) |
+| 3 | PRC-01 | Precificação: módulo `pricing` em todos os perfis (aguardando configuração até gravar a política), motor único `PriceFormation` (markup divisor), política de preço com exceções por categoria do Estoque e cópia da margem do Catálogo | M | Done | Proposta §14, ADR 0055, ADR 0046 | PRC-00 | [PRC-01](PRC-01-precificacao-politica-motor.md) |
+| 4 | PRC-02 | Ficha de custo padrão do item: aba "Custo e preço" no item (e seção no produto), linhas por natureza com custos vivos das fontes ou fixados, componente pela ficha dele (até 5 níveis, ciclo recusado), exceções do item, custo de referência, sugerido, mínimo e margem em `item_prices`; versionada e auditada | M | Done | Proposta §4, §5 e §14, ADR 0055 | PRC-01 | [PRC-02](PRC-02-ficha-de-custo-do-item.md) |
+| 2 | REC-01a | Item recorrente no orçamento (plano = Serviço recorrente), condições da assinatura, aprovação que gera contrato + assinatura (sem projeto quando só há planos), início por evento, PDF e conclusão do contrato | M | Done | Proposta §4.3 e §7.1, ADR 0056 | PRC-00, EXE-05a, COM-04a/b | [REC-01a](REC-01a-contrato-assinatura-orcamento.md) |
