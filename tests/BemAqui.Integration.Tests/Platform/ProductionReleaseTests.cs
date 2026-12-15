@@ -25,7 +25,7 @@ using static BemAqui.Integration.Tests.Finance.BankIntegrationFixture;
 namespace BemAqui.Integration.Tests.Platform;
 
 /// <summary>
-/// LIB-01 (ADR 0063), integração com Testcontainers e o fake do Inter: pedir (Proprietário, ciência, 2FA, pré-condições, um pendente), aprovar com o 2FA
+/// LIB-01 (ADR 0064), integração com Testcontainers e o fake do Inter: pedir (Proprietário, ciência, 2FA, pré-condições, um pendente), aprovar com o 2FA
 /// do super admin (vale sem deploy, aviso e auditoria), recusar com motivo, o pedido que cai com a troca do certificado, suspender (inclusive a liberação
 /// feita por SQL), o token de aplicativo que não pede, e nenhum segredo no pedido, na auditoria ou no log.
 /// </summary>
@@ -359,15 +359,25 @@ public sealed class ProductionReleaseTests(BankIntegrationFixture fixture) : ICl
             await fixture.Tenancy.SetStatusAsync(tenant.Id, suspended: false);
         }
 
-        // Empresa de teste: não aprova.
-        await CatalogAsync(db => db.Database.ExecuteSqlInterpolatedAsync($"UPDATE catalog.tenants SET is_sandbox = true WHERE id = {tenant.Id}"));
+        // Empresa de teste (a marca de teste é imutável no catálogo: um tenant de teste só no catálogo, com um pedido pendente): não aprova.
+        var key = "sbx-lib" + Guid.NewGuid().ToString("N")[..8];
+        var sandbox = Tenant.CreateSandbox(Guid.CreateVersion7(), key, "Empresa de teste LIB", "tenant_" + key.Replace('-', '_'), "cifra-de-teste", DateTimeOffset.UtcNow, "dev@parceiro.test");
+        var sandboxRequest = new ProductionReleaseRequest { TenantId = sandbox.Id, Kind = "bank", RequestedAt = DateTimeOffset.UtcNow, Evidence = "{}", Fingerprint = "x" };
+        await CatalogAsync(async db =>
+        {
+            db.Tenants.Add(sandbox);
+            await db.SaveChangesAsync();
+            db.ProductionReleaseRequests.Add(sandboxRequest);
+            return await db.SaveChangesAsync();
+        });
         try
         {
-            Code(await JsonAsync(await platform.PostAsJsonAsync(approve, new { totpCode = "000000" }))).Should().Be("live_only");
+            Code(await JsonAsync(await platform.PostAsJsonAsync($"/api/v1/platform/releases/{sandboxRequest.Id}/approve", new { totpCode = "000000" }))).Should().Be("live_only");
         }
         finally
         {
-            await CatalogAsync(db => db.Database.ExecuteSqlInterpolatedAsync($"UPDATE catalog.tenants SET is_sandbox = false WHERE id = {tenant.Id}"));
+            await CatalogAsync(db => db.ProductionReleaseRequests.Where(r => r.TenantId == sandbox.Id).ExecuteDeleteAsync());
+            await CatalogAsync(db => db.Tenants.Where(t => t.Id == sandbox.Id).ExecuteDeleteAsync());
         }
 
         (await CatalogAsync(db => db.ProductionReleaseRequests.Where(r => r.Id == id).Select(r => r.Status).SingleAsync())).Should().Be(ProductionReleaseStatus.Pending);

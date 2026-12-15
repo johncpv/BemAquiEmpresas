@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging;
 namespace BemAqui.Platform.Application.Releases;
 
 /// <summary>
-/// Lado da plataforma da liberação (LIB-01 CA 4 a 8; ADR 0063 §4 e §5): fila de pedidos, aba "Liberações" do tenant, aprovar, recusar e suspender, com o 2FA no
+/// Lado da plataforma da liberação (LIB-01 CA 4 a 8; ADR 0064 §4 e §5): fila de pedidos, aba "Liberações" do tenant, aprovar, recusar e suspender, com o 2FA no
 /// ato do super admin. Aprovar relê a evidência no escopo do tenant e só liga a marca com a mesma impressão digital; a marca vale sem deploy (invalidação do
 /// resolvedor aqui e NOTIFY do catálogo nas outras instâncias).
 /// </summary>
@@ -291,9 +291,9 @@ public sealed partial class ProductionReleaseAdmin(
         }
 
         var tenant = await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == request.TenantId, cancellationToken);
-        if (forApproval && tenant.IsSandbox)
+        if (forApproval && (tenant.IsSandbox || tenant.Kind != TenantKind.Live))
         {
-            return (null, null, SandboxErrors.LiveOnly("Empresa de teste não recebe liberação: o banco e a nota são simulados."));
+            return (null, null, SandboxErrors.LiveOnly("Empresa de teste ou de demonstração não recebe liberação: o banco e a nota são simulados."));
         }
 
         return forApproval && tenant.Status != TenantLifecycle.Active ? (null, null, TenantNotActive) : (request, tenant, null);

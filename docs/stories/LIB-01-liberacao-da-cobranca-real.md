@@ -1,7 +1,7 @@
 # LIB-01 — Pedido de liberação da cobrança real e aprovação no painel da plataforma (M)
 
 - Situação: implementada (14/12/2026), aguardando revisão, merge e deploy.
-- Decisão: [ADR 0063](../adr/0063-liberacao-da-cobranca-real-e-da-emissao-fiscal-pela-tela.md) (revisa a ADR 0032 §8 e o adendo de 02/11 da ADR 0034).
+- Decisão: [ADR 0064](../adr/0064-liberacao-da-cobranca-real-e-da-emissao-fiscal-pela-tela.md) (revisa a ADR 0032 §8 e o adendo de 02/11 da ADR 0034).
 
 ## História
 Como Proprietário, quero pedir a liberação da cobrança real pela tela e ver a situação do pedido, para não depender de adivinhar com quem falar.

@@ -7,7 +7,7 @@ using FluentAssertions;
 
 namespace BemAqui.Integration.Tests.Platform;
 
-/// <summary>LIB-01 (ADR 0063), regra pura: as pré-condições da cobrança real uma a uma, a situação mostrada a partir da marca e dos pedidos, e o motivo.</summary>
+/// <summary>LIB-01 (ADR 0064), regra pura: as pré-condições da cobrança real uma a uma, a situação mostrada a partir da marca e dos pedidos, e o motivo.</summary>
 public sealed class ProductionReleaseUnitTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 14, 15, 0, 0, TimeSpan.Zero);

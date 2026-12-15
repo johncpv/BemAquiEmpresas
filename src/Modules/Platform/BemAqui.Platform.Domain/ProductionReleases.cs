@@ -2,7 +2,7 @@ using BemAqui.SharedKernel;
 
 namespace BemAqui.Platform.Domain;
 
-/// <summary>Situação do pedido de liberação (ADR 0063 §1).</summary>
+/// <summary>Situação do pedido de liberação (ADR 0064 §1).</summary>
 public enum ProductionReleaseStatus
 {
     /// <summary>Aguardando o BemAqui (um por tipo e tenant).</summary>
@@ -22,7 +22,7 @@ public enum ProductionReleaseStatus
 }
 
 /// <summary>
-/// Pedido de liberação da cobrança real ou da emissão fiscal (<c>catalog.production_release_requests</c>, LIB-01, ADR 0063): quem pediu no tenant, a
+/// Pedido de liberação da cobrança real ou da emissão fiscal (<c>catalog.production_release_requests</c>, LIB-01, ADR 0064): quem pediu no tenant, a
 /// evidência fotografada (JSON sem segredo), a impressão digital da credencial e do certificado e a decisão do super admin. <see cref="Manual"/> marca a
 /// linha criada pela suspensão de uma liberação feita por SQL, sem pedido.
 /// </summary>
@@ -30,7 +30,7 @@ public sealed class ProductionReleaseRequest : Entity
 {
     public Guid TenantId { get; init; }
 
-    /// <summary><c>bank</c> ou <c>fiscal</c> (<c>ProductionReleaseKinds</c>, ADR 0063).</summary>
+    /// <summary><c>bank</c> ou <c>fiscal</c> (<c>ProductionReleaseKinds</c>, ADR 0064).</summary>
     public required string Kind { get; init; }
 
     /// <summary>Número legível do pedido ("pedido nº 12"), sequencial no catálogo.</summary>

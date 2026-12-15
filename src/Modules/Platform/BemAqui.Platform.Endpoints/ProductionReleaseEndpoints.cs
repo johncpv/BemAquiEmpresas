@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Routing;
 namespace BemAqui.Platform.Endpoints;
 
 /// <summary>
-/// Liberação da cobrança real e da emissão fiscal pela tela (LIB-01, ADR 0063). No tenant: ver com <c>settings.view</c> ou a leitura do módulo dono; pedir com
+/// Liberação da cobrança real e da emissão fiscal pela tela (LIB-01, ADR 0064). No tenant: ver com <c>settings.view</c> ou a leitura do módulo dono; pedir com
 /// <c>settings.edit</c>, a prova recente do 2FA e, no serviço, o grupo Proprietário e a ciência. Na plataforma: fila, aba do tenant, aprovar, recusar e suspender,
 /// com a sessão do super admin, o filtro de origem e o 2FA no ato (código no corpo). Respostas sem cache.
 /// </summary>

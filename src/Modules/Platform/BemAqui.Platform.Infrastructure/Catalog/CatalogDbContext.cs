@@ -99,7 +99,7 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     /// <summary>Índice de vendedores de canal: em qual empresa cada conta de vendedor está ativa, sem dado pessoal (MKT-00b1).</summary>
     public DbSet<MarketplaceSellerIndexEntry> MarketplaceSellerIndex => Set<MarketplaceSellerIndexEntry>();
 
-    /// <summary>Pedidos de liberação da cobrança real e da emissão fiscal (LIB-01, ADR 0063): evidência sem segredo e decisão do super admin.</summary>
+    /// <summary>Pedidos de liberação da cobrança real e da emissão fiscal (LIB-01, ADR 0064): evidência sem segredo e decisão do super admin.</summary>
     public DbSet<ProductionReleaseRequest> ProductionReleaseRequests => Set<ProductionReleaseRequest>();
 
     /// <summary>Auditoria das alterações do catálogo (ex.: suspensão de tenant), imutável como a dos tenants.</summary>
@@ -391,7 +391,7 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.Property(e => e.LastError).HasMaxLength(MarketplaceMissedNoticeRun.ErrorMax);
         });
 
-        // LIB-01 (ADR 0063 §1): um pedido pendente por tipo e tenant (índice único parcial); número legível pela identidade.
+        // LIB-01 (ADR 0064 §1): um pedido pendente por tipo e tenant (índice único parcial); número legível pela identidade.
         modelBuilder.Entity<ProductionReleaseRequest>(b =>
         {
             b.ToTable("production_release_requests");

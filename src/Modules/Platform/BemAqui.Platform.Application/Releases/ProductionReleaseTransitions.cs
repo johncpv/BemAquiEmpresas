@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace BemAqui.Platform.Application.Releases;
 
 /// <summary>
-/// Fechamento do pedido pendente (ADR 0063 §5): todo "Aprovar", "Recusar" e "caiu" é um UPDATE condicional <c>WHERE id = @id AND status = 'Pending'</c>.
+/// Fechamento do pedido pendente (ADR 0064 §5): todo "Aprovar", "Recusar" e "caiu" é um UPDATE condicional <c>WHERE id = @id AND status = 'Pending'</c>.
 /// Duas decisões ao mesmo tempo nunca se sobrescrevem: a que chega depois afeta 0 linhas e responde "não está mais aguardando".
 /// </summary>
 internal static class ProductionReleaseTransitions

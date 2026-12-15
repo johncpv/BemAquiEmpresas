@@ -80,5 +80,5 @@
   - **Backup só por dump antes do deploy, na própria VPS**, até o B2 da fase 2: perder a VPS perde os dumps.
 - **Alternativa considerada:** manter a virada pelo ambiente novo (§2), depois do ensaio numa cópia; não escolhida pelo PO em 02/11/2026. A volta ficou garantida pelos dumps de antes da virada e pelo vhost antigo guardado (`go-live.md` §12).
 
-## Adendo de 14/12/2026 (ADR 0063): as marcas ligam pela tela
-- As marcas `bank_production_allowed` e `fiscal_environment_allowed = 'Production'` do checklist "Antes da primeira operação fiscal e bancária" deixam de ser ligadas por SQL: o Proprietário pede pela tela e o super admin aprova, recusa ou suspende no painel da plataforma, com o 2FA de novo dos dois lados ([ADR 0063](0063-liberacao-da-cobranca-real-e-da-emissao-fiscal-pela-tela.md)). O SQL do `go-live.md` fica como contingência, com registro manual.
+## Adendo de 14/12/2026 (ADR 0064): as marcas ligam pela tela
+- As marcas `bank_production_allowed` e `fiscal_environment_allowed = 'Production'` do checklist "Antes da primeira operação fiscal e bancária" deixam de ser ligadas por SQL: o Proprietário pede pela tela e o super admin aprova, recusa ou suspende no painel da plataforma, com o 2FA de novo dos dois lados ([ADR 0064](0064-liberacao-da-cobranca-real-e-da-emissao-fiscal-pela-tela.md)). O SQL do `go-live.md` fica como contingência, com registro manual.

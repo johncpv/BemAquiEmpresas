@@ -683,7 +683,7 @@ const platformRoute = createRoute({
 const platformIndexRoute = createRoute({ getParentRoute: () => platformRoute, path: '/', beforeLoad: () => { throw redirect({ to: '/plataforma/tenants' }) } })
 const tenantsRoute = createRoute({ getParentRoute: () => platformRoute, path: 'tenants', component: TenantsPage })
 const platformConectaRoute = createRoute({ getParentRoute: () => platformRoute, path: 'conecta', component: PlatformConectaPage })
-// Fila de liberações (LIB-01, ADR 0063): cobrança real e emissão fiscal pedidas pelas empresas.
+// Fila de liberações (LIB-01, ADR 0064): cobrança real e emissão fiscal pedidas pelas empresas.
 const platformReleasesRoute = createRoute({ getParentRoute: () => platformRoute, path: 'liberacoes', component: PlatformReleasesPage })
 const platformMarketplacesRoute = createRoute({ getParentRoute: () => platformRoute, path: 'canais-de-venda', component: PlatformMarketplacesPage })
 const platformNoticeSourcesRoute = createRoute({ getParentRoute: () => platformRoute, path: 'canais-de-venda/origens', component: PlatformNoticeSourcesPage })

@@ -3,7 +3,7 @@ using System.Text;
 
 namespace BemAqui.BuildingBlocks.Integration;
 
-/// <summary>Tipos de liberação para produção (ADR 0063): a cobrança real pelo banco e a emissão com valor fiscal.</summary>
+/// <summary>Tipos de liberação para produção (ADR 0064): a cobrança real pelo banco e a emissão com valor fiscal.</summary>
 public static class ProductionReleaseKinds
 {
     public const string Bank = "bank";
@@ -17,14 +17,14 @@ public static class ProductionReleaseKinds
     public static string Label(string kind) => kind == Fiscal ? "emissão com valor fiscal" : "cobrança real";
 }
 
-/// <summary>Uma pré-condição da liberação (ADR 0063 §2): o que se confere, se está atendida e, se não, o que fazer. Sem segredo.</summary>
+/// <summary>Uma pré-condição da liberação (ADR 0064 §2): o que se confere, se está atendida e, se não, o que fazer. Sem segredo.</summary>
 public sealed record ProductionReleaseCheck(string Code, string Label, bool Ok, string? Detail = null);
 
 /// <summary>Um fato da evidência fotografada no pedido (ex.: "Ambiente" = "Produção"), já em texto para a tela. Sem segredo.</summary>
 public sealed record ProductionReleaseFact(string Label, string Value);
 
 /// <summary>
-/// Evidência da liberação (ADR 0063 §3), calculada agora no banco do tenant pelo módulo dono: as pré-condições, os fatos para o super admin conferir e a
+/// Evidência da liberação (ADR 0064 §3), calculada agora no banco do tenant pelo módulo dono: as pré-condições, os fatos para o super admin conferir e a
 /// impressão digital da credencial e do certificado. Nunca leva segredo (client secret, certificado, chave, senha, token, chave do Emissor).
 /// </summary>
 public sealed record ProductionReleaseEvidence(
@@ -43,7 +43,7 @@ public sealed record ProductionReleaseEvidence(
 }
 
 /// <summary>
-/// Quem calcula, dentro do banco do tenant, a evidência de uma liberação (ADR 0063 §2). A plataforma não lê tabela de tenant: o Financeiro implementa
+/// Quem calcula, dentro do banco do tenant, a evidência de uma liberação (ADR 0064 §2). A plataforma não lê tabela de tenant: o Financeiro implementa
 /// o banco e o Fiscal implementa a nota; a plataforma chama no escopo do tenant (<see cref="Tenancy.ITenantScopeFactory"/>) para conferir antes de aprovar.
 /// Só leitura e sem depender de quem está logado (a plataforma chama com a sessão do super admin).
 /// </summary>

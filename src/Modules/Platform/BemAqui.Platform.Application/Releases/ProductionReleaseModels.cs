@@ -22,7 +22,7 @@ public interface IProductionReleasesDb
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
 
-/// <summary>Situação da liberação na tela (LIB-01 CA 1 e 7; ADR 0063 §5).</summary>
+/// <summary>Situação da liberação na tela (LIB-01 CA 1 e 7; ADR 0064 §5).</summary>
 public static class ProductionReleaseStates
 {
     public const string NotReleased = "NotReleased";
@@ -89,13 +89,13 @@ public sealed record RefuseReleaseRequest(string? Reason, string? TotpCode);
 
 public sealed record SuspendReleaseRequest(string? Reason, string? TotpCode);
 
-/// <summary>Regras puras da liberação (LIB-01; ADR 0063): situação, motivo, ciência e as pré-condições que valem só no pedido.</summary>
+/// <summary>Regras puras da liberação (LIB-01; ADR 0064): situação, motivo, ciência e as pré-condições que valem só no pedido.</summary>
 public static class ProductionReleaseRules
 {
     public const int MinReason = 10;
     public const int MaxReason = 300;
 
-    /// <summary>Teto de pedidos por tipo e tenant em 24 horas (ADR 0063 §1).</summary>
+    /// <summary>Teto de pedidos por tipo e tenant em 24 horas (ADR 0064 §1).</summary>
     public const int DailyLimit = 5;
 
     /// <summary>Pré-condição conferida só no pedido: "Testar conexão" nas últimas 24 horas (a aprovação pode vir depois de um dia).</summary>

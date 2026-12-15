@@ -14,7 +14,7 @@ using Microsoft.EntityFrameworkCore;
 namespace BemAqui.Platform.Application.Releases;
 
 /// <summary>
-/// Lado do tenant da liberação (LIB-01 CA 1 a 3, 6, 8 e 9; ADR 0063): mostra a situação e as pré-condições de agora e grava o pedido no catálogo. Só membro do
+/// Lado do tenant da liberação (LIB-01 CA 1 a 3, 6, 8 e 9; ADR 0064): mostra a situação e as pré-condições de agora e grava o pedido no catálogo. Só membro do
 /// Proprietário pede, com a prova recente do 2FA (no endpoint) e a ciência; token de aplicativo nunca pede. A evidência vem do módulo dono, sem segredo.
 /// </summary>
 public sealed class ProductionReleaseRequests(
@@ -84,9 +84,9 @@ public sealed class ProductionReleaseRequests(
             return OwnerOnly;
         }
 
-        if (resolved.IsSandbox)
+        if (!SandboxEffects.IsLive(resolved))
         {
-            return SandboxErrors.LiveOnly("Empresa de teste não pede liberação: o banco e a nota são simulados.");
+            return SandboxErrors.LiveOnly("Empresa de teste ou de demonstração não pede liberação: o banco e a nota são simulados.");
         }
 
         if (!acknowledged)
@@ -191,7 +191,7 @@ public sealed class ProductionReleaseRequests(
         var open = state is ProductionReleaseStates.NotReleased or ProductionReleaseStates.Refused or ProductionReleaseStates.Suspended;
         var shown = state is ProductionReleaseStates.Pending or ProductionReleaseStates.Released or ProductionReleaseStates.Refused or ProductionReleaseStates.Suspended ? row : null;
         return new ProductionReleaseView(kind, state, ProductionReleaseRules.ReasonOf(state, row), notice, shown?.Number, shown?.RequestedAt, shown?.RequestedByName,
-            shown?.DecidedAt ?? shown?.SuspendedAt, state == ProductionReleaseStates.Pending ? row?.SubjectName : null, checks, ready, owner, owner && open && ready && !(tenant.Resolved?.IsSandbox ?? true),
+            shown?.DecidedAt ?? shown?.SuspendedAt, state == ProductionReleaseStates.Pending ? row?.SubjectName : null, checks, ready, owner, owner && open && ready && SandboxEffects.IsLive(tenant.Resolved),
             ProductionReleaseRules.Acknowledgement(kind));
     }
 

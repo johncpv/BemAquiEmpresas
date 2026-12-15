@@ -12,7 +12,7 @@ import { isReleased, releaseState } from '@/lib/production-release'
 const DICA = 'Enquanto a cobrança real não é liberada pelo BemAqui, a conexão pode ser testada, mas boleto, webhook e extrato ficam bloqueados. Quem pede é o Proprietário; quem aprova é o BemAqui.'
 
 /**
- * Bloco "Cobrança real" da conta do Inter (LIB-01 CA 1, 2, 3, 6 e 7; ADR 0063): situação, pré-condições de agora uma a uma, e "Pedir liberação da cobrança real"
+ * Bloco "Cobrança real" da conta do Inter (LIB-01 CA 1, 2, 3, 6 e 7; ADR 0064): situação, pré-condições de agora uma a uma, e "Pedir liberação da cobrança real"
  * para o Proprietário, com a ciência e o 2FA de novo (o servidor pede; o diálogo do 2FA abre sozinho). Quem não é Proprietário vê a situação e quem pede.
  */
 export function BankReleaseSection({ bankAccountId, stamp, className }: { bankAccountId: string; stamp?: string | null; className?: string }) {

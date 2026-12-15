@@ -53,7 +53,7 @@ export function PendingActions({ row, onDone }: { row: PlatformReleaseRequestRow
 }
 
 /**
- * Aba "Liberações" do tenant (LIB-01 CA 4, 5 e 8; ADR 0063): cobrança real e emissão fiscal com a situação, o pedido pendente com a evidência, "Aprovar",
+ * Aba "Liberações" do tenant (LIB-01 CA 4, 5 e 8; ADR 0064): cobrança real e emissão fiscal com a situação, o pedido pendente com a evidência, "Aprovar",
  * "Recusar" e "Suspender" (todos com o 2FA), e o histórico. Liberação feita por SQL aparece como "Liberada (sem pedido registrado)" e pode ser suspensa.
  */
 export function TenantReleasesTab({ tenantKey }: { tenantKey: string }) {

@@ -263,7 +263,7 @@ public static class FinanceInfrastructure
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Integration.IPartnerEvidenceSource,
             BemAqui.Finance.Application.PartnerHealth.PartnerFinanceEvidence>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, BemAqui.Finance.Application.PartnerHealth.PartnerBatchAgendaSource>());
-        // LIB-01 (ADR 0063): pré-condições e evidência da cobrança real, lidas pela tela do tenant e pela plataforma antes de aprovar.
+        // LIB-01 (ADR 0064): pré-condições e evidência da cobrança real, lidas pela tela do tenant e pela plataforma antes de aprovar.
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Integration.IProductionReleaseEvidenceSource, BemAqui.Finance.Application.Inter.BankProductionEvidence>());
         services.TryAddScoped<IPartnerClosings>(sp => sp.GetRequiredService<PartnerClosingService>());
         services.AddAuditableEntity<PartnerPeriodClosing>("finance");

@@ -1,4 +1,4 @@
-# ADR 0063: Liberação da cobrança real e da emissão fiscal pela tela
+# ADR 0064: Liberação da cobrança real e da emissão fiscal pela tela
 
 - Status: Aceita (14/12/2026). Decisões do PO (John): aprovação **sempre humana** (super admin da plataforma) nas duas liberações, sem aprovação automática; quem pede é só membro do Proprietário do tenant, com o 2FA de novo e a ciência marcada; quem aprova é o super admin, com o 2FA de novo; token de aplicativo nunca pede nem aprova.
 - Contexto: proposta "Integrações: como o cliente liga uma integração, do começo ao fim" (14/12/2026), seções 6.2 e 7 (LIB-01 e LIB-02). Até aqui `catalog.tenants.bank_production_allowed` e `catalog.tenants.fiscal_environment_allowed` eram ligados pelo super admin por SQL (`docs/operacao/go-live.md` §2.2 B4 e §2.1 F9), sem pedido, sem registro e sem aviso. Em 14/12/2026 o tenant `bemaqui` do SaaS teve `bank_production_allowed = true` ligado assim, sem pedido registrado.

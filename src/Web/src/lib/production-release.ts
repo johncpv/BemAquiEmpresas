@@ -1,6 +1,6 @@
 import type { StatusTone } from '@/components/ui/status-chip'
 
-/** Situação da liberação (LIB-01 CA 7; ADR 0063 §5), igual à do servidor. */
+/** Situação da liberação (LIB-01 CA 7; ADR 0064 §5), igual à do servidor. */
 export type ReleaseState = 'NotReleased' | 'Pending' | 'Released' | 'ReleasedWithoutRequest' | 'Refused' | 'Suspended'
 
 const STATES: Record<ReleaseState, { tone: StatusTone; label: string }> = {

@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BemAqui.Platform.Application.Releases;
 
-/// <summary>Decisão da plataforma avisada ao tenant (LIB-01 CA 5 e 8; ADR 0063 §6).</summary>
+/// <summary>Decisão da plataforma avisada ao tenant (LIB-01 CA 5 e 8; ADR 0064 §6).</summary>
 public enum ProductionReleaseDecision
 {
     Approved,

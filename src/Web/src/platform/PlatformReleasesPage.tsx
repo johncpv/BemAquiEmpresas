@@ -9,7 +9,7 @@ import { PageHeading } from '@/shell/PageHeading'
 import { PendingActions, ReleaseEvidence } from './TenantReleasesTab'
 
 /**
- * Fila "Liberações" da plataforma (LIB-01 CA 4 e 5; ADR 0063): pedidos de cobrança real e de emissão fiscal de todas as empresas, os pendentes primeiro,
+ * Fila "Liberações" da plataforma (LIB-01 CA 4 e 5; ADR 0064): pedidos de cobrança real e de emissão fiscal de todas as empresas, os pendentes primeiro,
  * com a evidência do pedido e "Aprovar" ou "Recusar" com o 2FA. A suspensão fica na aba "Liberações" do tenant.
  */
 export function PlatformReleasesPage() {

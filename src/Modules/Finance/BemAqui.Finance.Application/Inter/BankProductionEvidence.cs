@@ -22,7 +22,7 @@ public sealed record BankReleaseFacts(
     string? CompanyCnpj,
     IReadOnlyList<string> BillingToConfirm);
 
-/// <summary>Pré-condições da cobrança real (LIB-01 CA 1; ADR 0063 §2), regra pura: cada uma com "sim" ou "não" e o que fazer.</summary>
+/// <summary>Pré-condições da cobrança real (LIB-01 CA 1; ADR 0064 §2), regra pura: cada uma com "sim" ou "não" e o que fazer.</summary>
 public static class BankReleaseChecks
 {
     public const int MinCertificateDays = 30;
@@ -61,7 +61,7 @@ public static class BankReleaseChecks
         ];
     }
 
-    /// <summary>Impressão digital do pedido (ADR 0063 §3): integração, ambiente, fim do client id, configuração, troca e certificado. Sem segredo.</summary>
+    /// <summary>Impressão digital do pedido (ADR 0064 §3): integração, ambiente, fim do client id, configuração, troca e certificado. Sem segredo.</summary>
     public static string Fingerprint(BankIntegration integration)
     {
         ArgumentNullException.ThrowIfNull(integration);
@@ -72,7 +72,7 @@ public static class BankReleaseChecks
 }
 
 /// <summary>
-/// Evidência da cobrança real no banco do tenant (LIB-01, ADR 0063 §2 e §3): a conta do Inter, as pré-condições e os fatos para o super admin (ambiente, último
+/// Evidência da cobrança real no banco do tenant (LIB-01, ADR 0064 §2 e §3): a conta do Inter, as pré-condições e os fatos para o super admin (ambiente, último
 /// teste, escopos, validade, titular e impressão digital do certificado, fim do client id). Nunca decifra nada; não depende de quem está logado.
 /// </summary>
 public sealed class BankProductionEvidence(IFinanceDb db, ICompanyIdentity company, IOptions<InterOptions> options, TimeProvider clock) : IProductionReleaseEvidenceSource
