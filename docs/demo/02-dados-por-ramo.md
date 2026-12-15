@@ -310,7 +310,7 @@ uma "semana de campanha" em D-25 a D-19: +30%
 
 **A empresa.** Fábrica de plataformas elevatórias de carga e mezaninos metálicos sob encomenda. Projeta, fabrica e entrega instalado, com instalação terceirizada. Lucro presumido. Dono: Sr. Ivo Modelo. Vinte e dois funcionários.
 
-A história é parecida com a da [operação demo](../apresentacao/operacao-demo.md) atual, sem usar o nome nem os produtos da Konebras.
+A história é parecida com a da [operação demo](../apresentacao/operacao-demo.md) antiga, sem usar nome nem produto de cliente real. O roteiro em código é o da DEMO-10 (`src/Demo/BemAqui.DemoScripts/Industria`).
 
 **Cadastro**
 
@@ -330,19 +330,20 @@ A história é parecida com a da [operação demo](../apresentacao/operacao-demo
 - 38 OS no Kanban, com apontamentos diários no app do operador; qualidade com uma reprovação e retrabalho na pintura.
 - Compras vinculadas aos projetos, com cotação; o aço sobe 12% em D-50, depois de dois contratos fechados com preço antigo.
 - Instalação terceirizada com OS de instalação, termo de entrega e NFS-e (homologação).
-- Financeiro: entrada de 40% no contrato, 40% na expedição e 20% na entrega, por boleto do Inter (sandbox). Uma parcela de R$ 59.200 vencida há 12 dias.
-- Folha calculada nos três meses.
+- Financeiro: entrada de 40% no contrato, 40% na fabricação concluída e 20% no aceite técnico (no MZ-2, 30% no contrato, 50% numa data combinada e 20% no aceite). O boleto não sai na demonstração enquanto o sandbox do Inter (D5) não estiver ligado. A parcela da fabricação do PC-2, de R$ 66.788, vencida há 10 dias.
+- Despesas fixas (aluguel, energia, contabilidade) e o investimento do trimestre (uma dobradeira usada de R$ 150 mil em duas parcelas), pagos por ordem de pagamento.
+- **A folha não é rodada pelo roteiro** (lacuna da DEMO-10: o fechamento exige as tabelas e o cálculo do mês); por isso o fluxo de caixa não tem a folha.
 
 **Números-alvo**
 
 | Indicador | Alvo |
 |---|---|
-| Contratos no período | 5, somando R$ 740.000 (ticket de R$ 148.000) |
+| Contratos no período | 5, somando cerca de R$ 840.000 (ticket de R$ 168.000; resultado do roteiro: o preço sai do custo da estrutura e das horas) |
 | Margem orçada | 28% |
-| Margem real do projeto "PC-2 Logística Exemplo" | 17% (aço 12% mais caro e 46 horas de retrabalho) |
-| Ocupação da fábrica | 82%, com a solda acima de 100% em duas semanas |
-| Caixa projetado | Vale de R$ −38.000 na sétima semana à frente, entre a compra de material e a parcela de expedição |
-| A receber vencido | R$ 59.200 |
+| Margem projetada do projeto "PC-2 Logística Exemplo" | 17% a 18% (aço 12% mais caro, retrabalho da pintura e solda dos conjuntos acima do padrão); o roteiro chega a 17,95% |
+| Ocupação da fábrica | A solda como o posto mais carregado (o plano é finito: nenhum posto passa de 100%); não conferido pelo teste |
+| Caixa projetado | Vale de R$ −38.000 na sétima semana à frente (o roteiro chega a R$ −37.485), entre as compras de aço e a parcela combinada do MZ-2 |
+| A receber vencido | R$ 66.788 (parcela da fabricação do PC-2) |
 
 **Usuários:** dono, comercial, engenharia, PCP, operador (PIN no app do operador), compras, financeiro.
 
