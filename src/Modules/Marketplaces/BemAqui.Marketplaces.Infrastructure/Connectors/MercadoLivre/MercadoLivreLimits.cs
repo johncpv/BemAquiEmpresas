@@ -208,6 +208,42 @@ public static class MercadoLivreLimits
     /// <summary>MKT-01i: intervalo entre as voltas da varredura de ocorrências por conta (o prazo de resposta do canal é de dias; regra do ERP).</summary>
     public static readonly TimeSpan IncidentSweepInterval = TimeSpan.FromHours(4);
 
+    // ---- nota do pedido (MKT-01f)
+
+    /// <summary>Marca do que a nota do pedido usa sem fonte lida com login: a confirmar na MKT-000b com usuário de teste.</summary>
+    public const string InvoiceToConfirm = "A confirmar na MKT-000b";
+
+    /// <summary>Recurso de dados fiscais do envio (F14): o XML vai no corpo, como <c>application/xml</c>; o GET do mesmo caminho devolve a nota que o envio tem.</summary>
+    public const string InvoicePathTemplate = "/shipments/{shipment}/invoice_data/?siteId=" + BrazilSite;
+
+    /// <summary>
+    /// Teto do XML enviado (regra do ERP, o mesmo do XML que o lojista envia, 2 MiB): acima disso a chamada nem sai. O teto do canal não é documentado.
+    /// </summary>
+    public const int MaxInvoiceXmlBytes = 2 * 1024 * 1024;
+
+    /// <summary>Teto do corpo da resposta do envio do XML e da conferência da nota (regra do ERP).</summary>
+    public const int MaxInvoiceResponseBytes = 64 * 1024;
+
+    /// <summary>Pedidos do carrinho lidos para achar o envio (regra do ERP); carrinho maior sem o envio do carrinho informado vai para "envie a nota no canal".</summary>
+    public const int InvoicePackOrderReads = 3;
+
+    /// <summary>Chamadas de uma entrega, no máximo: o carrinho, os pedidos lidos, o envio, o envio do XML e a conferência da nota depois de "já existe" (revisão M1). Regra do ERP.</summary>
+    public const int SendInvoiceCalls = 4 + InvoicePackOrderReads;
+
+    /// <summary>Espera entre as tentativas com o envio ainda em preparação (regra do ERP).</summary>
+    public static readonly TimeSpan InvoiceNotReadyWait = TimeSpan.FromHours(1);
+
+    /// <summary>Quantas esperas antes de "Nota não entregue ao canal" (regra do ERP: 48 horas de espera, a 1 hora cada).</summary>
+    public const int InvoiceNotReadyMaxWaits = 48;
+
+    /// <summary>
+    /// Prazo para o canal aceitar a nota entregue antes do alerta (regra do ERP). O prazo do canal para a NF-e não é documentado (F14 só traz o da DC-e, 3 dias):
+    /// o que governa é o "Despachar até" do envio.
+    /// </summary>
+    public static readonly TimeSpan InvoiceAcceptanceWait = TimeSpan.FromHours(2);
+
+    private const string F14 = "F14 https://developers.mercadolivre.com.br/pt_br/importar-nota-fiscal (página sem data)";
+
     private const string PostSale = "documentação pública de pós-venda (reclamações e devoluções) e benchmark §4, sem página oficial lida com login";
 
     private const string F15 = "F15 https://developers.mercadolivre.com.br/pt_br/gestao-packs (atualizada em 29/12/2025)";
@@ -314,6 +350,17 @@ public static class MercadoLivreLimits
         new("IncidentReasons", "reason_id pelo prefixo: PNR → produto não recebido, PDD → produto diferente ou com defeito, CS → cancelamento da compra; o resto, o código (" + ToConfirm + ")", PostSale + "; " + ToConfirm, ReadOn),
         new("IncidentAmount", "a reclamação não traz o valor em disputa: a ocorrência entra sem valor e o dinheiro aparece no repasse (" + ToConfirm + ")", PostSale + "; " + ToConfirm, ReadOn),
         new("IncidentNotice", "tópico de aviso de reclamações sem fonte (benchmark §6): não assinado; a varredura é o caminho (" + ToConfirm + ")", Benchmark + "; " + ToConfirm, ReadOn),
+        // MKT-01f: nota do pedido. Caminho, situações, campos e códigos A confirmar na MKT-000b (D-01) e na homologação (MKT-01z); entrega desligada por padrão.
+        new("InvoicePath", "POST " + InvoicePathTemplate + " com o XML no corpo (application/xml); GET no mesmo caminho devolve a nota do envio (fiscal_key) (" + InvoiceToConfirm + ")", F14 + "; " + InvoiceToConfirm, ReadOn),
+        new("InvoiceShipment", "ready_to_ship com substatus invoice_pending espera o XML; nas logísticas drop_off, xd_drop_off, cross_docking e xd_same_day; fulfillment (Full), self_service, custom e not_specified não recebem nota pelo sistema; outra logística ou nenhuma é desconhecida; pending e handling ainda não aceitam; shipped, delivered, not_delivered e cancelled: não precisa", F14 + "; " + InvoiceToConfirm, ReadOn),
+        new("InvoiceAcceptance", "sem sinal documentado de aceitação: resposta 2xx do envio conta como aceita (status pending ou processing, aguardando); na releitura, envio que saiu de invoice_pending conta como aceito e invoice_rejected como recusado (o envio recusado recebe a nota corrigida, e a conferência nunca o dá por aceito); logística ou situação fora das conhecidas avisa na Saúde e espera (" + InvoiceToConfirm + ")", InvoiceToConfirm, ReadOn),
+        new("InvoiceErrors", "error e cause[].code: invalid_xml/invalid_file/invalid_invoice/invalid_fiscal_document → arquivo inválido; invalid_issuer/issuer_mismatch/invalid_seller_document → emitente; invalid_amount/amount_mismatch → valor; invalid_receiver/receiver_mismatch/invalid_buyer_document → destinatário; 409 ou invoice_already_exists/already_exists/duplicated_invoice → já existe, conferido pela chave da nota do envio (a tabela de recusas vem antes do 409); invalid_shipment_status/shipment_not_ready/invoice_not_allowed → envio ainda não aceita; o resto, \"O canal recusou a nota\" com o código na Saúde (" + InvoiceToConfirm + ")", InvoiceToConfirm, ReadOn),
+        new("InvoicePack", "carrinho: GET /packs/{id} (orders[], shipment.id) e até " + InvoicePackOrderReads + " pedidos; um envio só recebe uma nota; mais de um envio: a pessoa envia no canal", F15 + "; " + InvoiceToConfirm, ReadOn),
+        new(nameof(MaxInvoiceXmlBytes), "2 MiB por XML (o mesmo teto do XML do lojista)", Erp, ReadOn),
+        new(nameof(SendInvoiceCalls), SendInvoiceCalls + " chamadas por entrega, no máximo; as não usadas voltam ao orçamento", Erp, ReadOn),
+        new(nameof(ConnectorLimits.InvoiceNotReadyWait), "1 hora entre as tentativas com o envio em preparação; " + InvoiceNotReadyMaxWaits + " esperas, depois \"Nota não entregue ao canal\"", Erp, ReadOn),
+        new(nameof(ConnectorLimits.InvoiceNotReadyMaxWaits), InvoiceNotReadyMaxWaits + " esperas com o envio em preparação (48 horas, a 1 hora cada)", Erp, ReadOn),
+        new(nameof(ConnectorLimits.InvoiceAcceptanceWait), "2 horas para o canal aceitar a nota entregue antes do alerta; prazo da NF-e no canal " + NotDocumented + " (DC-e: 3 dias corridos)", Erp + ", sobre " + F14, ReadOn),
         new("RateLimitScope", "429 é principalmente por aplicativo (Client ID): a fila pausa o aplicativo; sem cabeçalho de espera documentado. Exceção: 429 de /user-products/*/stock tem limite próprio e adia só o pedido", F3, ReadOn),
     ];
 
@@ -336,5 +383,8 @@ public static class MercadoLivreLimits
         TestUserLimit = TestUserLimit,
         IncidentWindow = IncidentWindow,
         IncidentSweepInterval = IncidentSweepInterval,
+        InvoiceNotReadyWait = InvoiceNotReadyWait,
+        InvoiceNotReadyMaxWaits = InvoiceNotReadyMaxWaits,
+        InvoiceAcceptanceWait = InvoiceAcceptanceWait,
     };
 }

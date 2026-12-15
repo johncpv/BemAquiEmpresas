@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { resendChannelOrderInvoice, sendChannelOrderExternalInvoice } from '@/api/generated/bemaqui'
 import type { ChannelOrderInvoiceView } from '@/api/generated/model'
@@ -8,7 +9,7 @@ import { Dica } from '@/help/Dica'
 import { MOBILE, useMediaQuery } from '@/hooks/useMediaQuery'
 import { formatDateTime } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
-import { DESKTOP_ONLY, EXTERNAL, externalDifferences, INVOICE_DICAS, RESEND, sendStatusLook } from './invoices'
+import { DESKTOP_ONLY, EXTERNAL, externalDifferences, IN_CHANNEL_HINT, INVOICE_DICAS, NEXT_LABEL, RESEND, sendStatusLook } from './invoices'
 
 const primary = 'inline-flex min-h-11 items-center rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60'
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-60'
@@ -50,6 +51,15 @@ export function ChannelOrderInvoice({ channelOrderId, invoice, onDone }: { chann
       {invoice.accessKey ? <p className="break-all text-xs text-muted-foreground tabular-nums">Chave {invoice.accessKey}</p> : null}
       {external && invoice.externalAt ? <p className="tabular-nums">XML enviado em {formatDateTime(invoice.externalAt)}</p> : null}
       {invoice.sentAt ? <p className="tabular-nums">Enviada em {formatDateTime(invoice.sentAt)}{invoice.acceptedAt ? ` · aceita em ${formatDateTime(invoice.acceptedAt)}` : ''}</p> : null}
+      {invoice.sendStatus === 'InChannel' ? (
+        <>
+          {invoice.sendError ? <p className="text-warn-ink">{invoice.sendError}</p> : null}
+          <p className="text-muted-foreground">{IN_CHANNEL_HINT}</p>
+        </>
+      ) : null}
+      {invoice.sendStatus === 'Accepted' ? (
+        <p><Link to="/app/canais/pedidos" search={{ etapa: 'ToLabel' } as never} className="font-semibold text-primary">Próximo passo: {NEXT_LABEL}</Link></p>
+      ) : null}
       {invoice.sendStatus === 'Failed' ? (
         <>
           {invoice.sendError ? <p className="text-crit-ink">{invoice.sendError}</p> : null}

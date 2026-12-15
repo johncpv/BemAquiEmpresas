@@ -233,6 +233,42 @@ internal sealed class FakeMercadoLivre
     /// <summary>Resposta forçada por caminho (o status e o corpo cru), para erros e corpos malformados.</summary>
     public ConcurrentDictionary<string, (HttpStatusCode Status, string Body)> Forced { get; } = new(StringComparer.Ordinal);
 
+    // ---- MKT-01f: a nota do envio (respostas montadas; a MKT-000b ainda não gravou respostas reais)
+
+    /// <summary>A nota que o envio já tem (<c>GET /shipments/{id}/invoice_data/</c>); sem a chave, 404.</summary>
+    public ConcurrentDictionary<string, JsonObject> InvoiceData { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Resposta ao envio do XML por envio (status e corpo cru); sem a chave, 200 com a chave enviada.</summary>
+    public ConcurrentDictionary<string, (HttpStatusCode Status, string Body)> InvoiceUpload { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Envio montado com a subsituação (F14: <c>ready_to_ship</c>/<c>invoice_pending</c> espera a nota).</summary>
+    public static JsonObject InvoiceShipmentJson(long id, string seller, string logistic = "drop_off", string status = "ready_to_ship", string? substatus = "invoice_pending")
+    {
+        var shipment = ShipmentJson(id, logistic, status);
+        shipment["substatus"] = substatus;
+        shipment["sender_id"] = long.Parse(seller, System.Globalization.CultureInfo.InvariantCulture);
+        return shipment;
+    }
+
+    private HttpResponseMessage Invoice(HttpRequestMessage request, string path, string body)
+    {
+        var shipment = path.Split('/', StringSplitOptions.RemoveEmptyEntries)[1];
+        if (request.Method == HttpMethod.Get)
+        {
+            return InvoiceData.TryGetValue(shipment, out var data)
+                ? Json(HttpStatusCode.OK, data.ToJsonString())
+                : Json(HttpStatusCode.NotFound, """{"message":"not found","error":"not_found","status":404,"cause":[]}""");
+        }
+
+        if (InvoiceUpload.TryGetValue(shipment, out var forced))
+        {
+            return Json(forced.Status, forced.Body);
+        }
+
+        var key = System.Text.RegularExpressions.Regex.Match(body, @"<chNFe>(\d{44})</chNFe>").Groups[1].Value;
+        return Json(HttpStatusCode.OK, new JsonObject { ["fiscal_key"] = key, ["status"] = "ok" }.ToJsonString());
+    }
+
     // ---- MKT-01i: reclamações e devoluções montadas (ids e dados fictícios)
 
     /// <summary>Reclamações por pedido (<c>/post-purchase/v1/claims/search?resource_id=…</c>); sem a chave, a lista vazia.</summary>
@@ -488,6 +524,11 @@ internal sealed class FakeMercadoLivre
         if (request.Method == HttpMethod.Get && path == "/missed_feeds")
         {
             return MissedFeeds(request.RequestUri!, request.Headers.Authorization?.ToString());
+        }
+
+        if (path.StartsWith("/shipments/", StringComparison.Ordinal) && path.EndsWith("/invoice_data/", StringComparison.Ordinal))
+        {
+            return Invoice(request, path, body);
         }
 
         if (request.Method == HttpMethod.Get && (path.StartsWith("/orders/", StringComparison.Ordinal) || path.StartsWith("/packs/", StringComparison.Ordinal)

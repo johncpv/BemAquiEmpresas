@@ -18,6 +18,10 @@ export const PREVIEW_ERROR = 'Não foi possível montar a prévia. Tente de novo
 export const DESKTOP_ONLY = 'Disponível no computador'
 export const RESEND = 'Reenviar nota'
 
+/** MKT-01f CA 14: o próximo passo depois de "Nota aceita pelo canal" e o que fazer quando a nota não vai pelo sistema. */
+export const NEXT_LABEL = 'Imprimir etiqueta'
+export const IN_CHANNEL_HINT = 'Envie a nota no painel do canal e depois marque "Já fiz" na pendência do pedido.'
+
 export const INVOICE_DICAS = {
   aguardando: 'A nota foi autorizada e enviada ao canal. Falta o canal confirmar que aceitou; depois disso o pedido passa a "Imprimir etiqueta".',
   apartir: 'Quando o pedido entra em "Emitir nota": assim que é pago no canal, ou só depois de separado. Vale para os pedidos que ainda não têm nota.',
@@ -68,6 +72,7 @@ const SEND_STATUS: Record<string, { label: string; tone: 'ok' | 'warn' | 'crit' 
   Failed: { label: 'Nota não entregue ao canal', tone: 'crit' },
   NotRequired: { label: 'Não precisa enviar', tone: 'neutral' },
   Cancelled: { label: 'Nota cancelada', tone: 'neutral' },
+  InChannel: { label: 'Envie a nota no canal', tone: 'warn' },
 }
 
 /** Situação da entrega da nota ao canal, sempre com texto. */

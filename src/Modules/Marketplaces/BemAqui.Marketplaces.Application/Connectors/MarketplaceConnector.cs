@@ -133,6 +133,22 @@ public sealed record ConnectorLimits(
 
     /// <summary>MKT-01i: de quanto em quanto tempo a varredura de ocorrências recomeça para cada conta (uma volta inteira pelos pedidos da janela).</summary>
     public TimeSpan IncidentSweepInterval { get; init; } = TimeSpan.FromHours(4);
+
+    /// <summary>
+    /// MKT-01f CA 4: espera até a próxima tentativa quando o envio ainda não aceita a nota no canal (pagamento ou envio em preparação). Não conta como falha.
+    /// </summary>
+    public TimeSpan InvoiceNotReadyWait { get; init; } = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// MKT-01f CA 4: quantas vezes a entrega espera o envio ficar pronto antes de desistir com "Nota não entregue ao canal" (nunca em laço). Zero: não espera.
+    /// </summary>
+    public int InvoiceNotReadyMaxWaits { get; init; }
+
+    /// <summary>
+    /// MKT-01f CA 3: depois de entregue, quanto tempo esperar o canal aceitar a nota antes do alerta "O canal ainda não aceitou a nota" (sem reenviar). Zero: sem
+    /// alerta (o canal responde na hora).
+    /// </summary>
+    public TimeSpan InvoiceAcceptanceWait { get; init; }
 }
 
 /// <summary>A conta como o conector a enxerga: só o id da conta no ERP e o id do vendedor no canal. Nunca credencial.</summary>
@@ -337,10 +353,28 @@ public sealed record ChannelStockWrite(decimal? Quantity);
 /// <summary>Resposta do canal à nota entregue (MKT-00p): aceita na hora ou ainda aguardando.</summary>
 public sealed record ChannelInvoiceReceipt(bool Accepted);
 
-/// <summary>Código do conflito "nota já enviada" (conta como aceita, MKT-00p CA 14).</summary>
+/// <summary>
+/// Código do conflito "nota já enviada" (conta como aceita, MKT-00p CA 14). O conector só devolve depois de conferir no canal que a nota do envio é a mesma (chave
+/// igual); sem conferir, devolve passageira (revisão de segurança M1 da MKT-01f).
+/// </summary>
 public static class ChannelInvoiceCodes
 {
     public const string AlreadySent = "invoice_already_sent";
+
+    /// <summary>MKT-01f CA 5 e 8: <c>ConflictError</c> — o envio já saiu, foi entregue ou cancelado, ou é do centro do canal: a nota não é mais necessária.</summary>
+    public const string NotRequired = "invoice_not_required";
+
+    /// <summary>MKT-01f CA 4: <c>ConflictError</c> — o envio ainda não aceita a nota (pagamento ou envio em preparação): a base espera e tenta de novo.</summary>
+    public const string NotReady = "invoice_not_ready";
+
+    /// <summary>MKT-01f CA 8: <c>RejectedError</c> — a nota não vai pelo sistema (pedido com mais de um envio): a pessoa a envia no painel do canal.</summary>
+    public const string SendInChannel = "invoice_send_in_channel";
+
+    /// <summary>
+    /// MKT-01f (revisão de segurança B3): <c>ConflictError</c> — o canal não informou uma situação conhecida do envio ou da nota. A base avisa na Saúde e espera, com
+    /// o teto de esperas; nunca libera a nota como "não precisa" em silêncio.
+    /// </summary>
+    public const string StateUnknown = "invoice_state_unknown";
 }
 
 /// <summary>O que o canal aceitou na gravação do preço (MKT-00h): o preço que ele diz ter gravado, se informar (entrada não confiável, conferida no núcleo, CA 20).</summary>
@@ -680,6 +714,21 @@ public interface IMarketplaceConnector
     Task<ConnectorResult<ChannelInvoiceReceipt>> SendInvoiceAsync(ChannelCall call, string orderId, ReadOnlyMemory<byte> xml, string accessKey,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<ChannelInvoiceReceipt>.Fail(ConnectorError.Rejected("invoice_not_supported", "Este canal ainda não recebe a nota.")));
+
+    /// <summary>
+    /// A mesma entrega contando as chamadas feitas de fato no medidor (MKT-01f): o conector que relê o pedido e o envio antes de mandar o XML conta cada uma; a fila
+    /// devolve ao orçamento o que foi declarado em <see cref="SendInvoiceCalls"/> e não foi usado. Padrão: a forma simples acima, contada como uma chamada.
+    /// </summary>
+    Task<ConnectorResult<ChannelInvoiceReceipt>> SendInvoiceAsync(ChannelCall call, string orderId, ReadOnlyMemory<byte> xml, string accessKey, ChannelCallMeter meter,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(meter);
+        meter.Count();
+        return SendInvoiceAsync(call, orderId, xml, accessKey, cancellationToken);
+    }
+
+    /// <summary>Quantas chamadas uma entrega de nota faz, no máximo (a fila desconta antes e devolve o que não foi usado). Padrão: uma.</summary>
+    int SendInvoiceCalls => 1;
 
     // -- preço publicado (MKT-00h)
 

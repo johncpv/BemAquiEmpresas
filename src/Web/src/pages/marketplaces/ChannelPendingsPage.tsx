@@ -214,6 +214,7 @@ export function PendingActions({ pending, onDone }: { pending: ChannelPendingIte
           case 'reserve_other':
             return pending.salesOrderId ? <Link key={action} to={'/app/loja/pedidos/$id' as never} params={{ id: pending.salesOrderId } as never} className={cls}>{label}</Link> : null
           case 'cancel_in_channel':
+          case 'send_invoice_in_channel':
             return pending.panelUrl ? <a key={action} href={pending.panelUrl} target="_blank" rel="noopener noreferrer" className={cls}>{label}</a> : null
           case 'done':
             return canEdit && !pending.awaitingChannel

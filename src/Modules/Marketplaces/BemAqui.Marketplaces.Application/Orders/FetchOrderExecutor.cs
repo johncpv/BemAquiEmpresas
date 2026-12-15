@@ -153,6 +153,7 @@ public sealed class FetchOrderExecutor(
         // MKT-00k1: o cancelamento só vale depois desta reconsulta, com a credencial da conta dona (nunca pelo corpo do aviso, CA 20); as ocorrências entram depois.
         await cancellation.ApplyAsync(account, mirrorKey, cancellationToken);
         await incidents.RecordAsync(account, mirrorKey, incidentData, cancellationToken);
+        await InvoiceStateAsync(account.Id, mirrorKey, number, data.InvoiceState, cancellationToken);
         var after = await FeesTriggerAsync(account.Id, mirrorKey, cancellationToken);
         if (after is { ImportState: ChannelOrderImportState.Imported } && after != before)
         {
@@ -247,6 +248,33 @@ public sealed class FetchOrderExecutor(
         {
             await services.GetRequiredService<ISyncQueue>().EnqueueAsync(
                 new SyncEnqueueRequest(accountId, OrderSyncKinds.Fetch, fetchKey, SyncRequestOrigin.System, NotBefore: clock.GetUtcNow() + BillingRetryDelay), cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// MKT-01f CA 3: a releitura traz a situação da nota no envio. Só a nota entregue e aguardando o canal muda (aceita, ou recusada com "Reenviar nota"); nada
+    /// mudou, nada é gravado. O alerta "O canal ainda não aceitou a nota" fecha quando o canal decide. Nunca reenvia.
+    /// </summary>
+    private async Task InvoiceStateAsync(Guid accountId, string mirrorKey, string number, ChannelInvoiceState? state, CancellationToken cancellationToken)
+    {
+        if (state is null or ChannelInvoiceState.Awaiting)
+        {
+            return;
+        }
+
+        var order = await db.ChannelOrders.Include(o => o.Pendings)
+            .FirstOrDefaultAsync(o => o.AccountId == accountId && o.ExternalId == mirrorKey && o.InvoiceSendStatus == ChannelInvoiceSendStatus.Sent, cancellationToken);
+        if (order is null || !order.ApplyChannelInvoiceState(state, clock.GetUtcNow()))
+        {
+            return;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        await health.ResolveAsync(accountId, HealthKinds.OrderInvoiceNotAccepted, mirrorKey, cancellationToken);
+        if (state == ChannelInvoiceState.Refused)
+        {
+            await health.RecordAsync(accountId, HealthKinds.OrderInvoiceRefused, "refused_after_send", HealthSeverity.Warning,
+                "Pedido " + number + ": " + ChannelOrder.RefusedAfterSend, cancellationToken);
         }
     }
 

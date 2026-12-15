@@ -63,8 +63,14 @@ public sealed class ChannelOrderPendingService(
     IItems items,
     ICurrentUser currentUser,
     BemAqui.BuildingBlocks.Authorization.IPermissionChecker permissions,
+    BemAqui.BuildingBlocks.Tenancy.TenantContextHolder tenant,
     TimeProvider clock)
 {
+    /// <summary>MKT-01f (revisão de segurança B6): "Já fiz" na nota enviada no canal pede a permissão de emitir notas, como o XML de fora.</summary>
+    public const string InvoiceInChannelForbidden = "Você precisa da permissão de emitir notas no Fiscal para marcar a nota como enviada no canal.";
+
+    public const string InvoiceInChannelClosed = "A nota deste pedido não está mais para enviar no canal (foi cancelada ou trocada). Confira o pedido.";
+
     public const string GenericOffCode = "generic_product_off";
     public const string GenericConfirmText =
         "O pedido entra agora com o produto genérico. O estoque do produto real não será baixado e a nota fiscal do pedido só poderá ser emitida depois de trocar o produto genérico pelo real.";
@@ -154,6 +160,27 @@ public sealed class ChannelOrderPendingService(
         if (pending.ResolvedAt is not null)
         {
             return Error.Conflict("pending_resolved", "Pendência resolvida.");
+        }
+
+        if (pending.Kind == ChannelOrderPendingKinds.InvoiceInChannel)
+        {
+            // MKT-01f CA 8: a pessoa enviou a nota no painel do canal; "Já fiz" fecha e conta como aceita (o pedido segue para a etiqueta). Revisão B6: pede
+            // fiscal.create (com o Fiscal liberado), e a nota cancelada ou trocada não fecha (422, nada gravado).
+            if (tenant.Resolved?.IsReleased(ChannelInvoiceService.FiscalModule) == true
+                && !await permissions.HasPermissionAsync(ChannelInvoiceService.FiscalModule, BemAqui.BuildingBlocks.Authorization.StandardActions.Create, cancellationToken))
+            {
+                return Error.Forbidden(Error.Codes.Forbidden, InvoiceInChannelForbidden);
+            }
+
+            if (!order.MarkInvoiceSentInChannel(clock.GetUtcNow()))
+            {
+                return Error.Validation("invoice_not_in_channel", InvoiceInChannelClosed);
+            }
+
+            pending.MarkDone(me, clock.GetUtcNow());
+            pending.Resolve(clock.GetUtcNow(), me);
+            await db.SaveChangesAsync(cancellationToken);
+            return await ItemAsync(pending.Id, cancellationToken);
         }
 
         pending.MarkDone(me, clock.GetUtcNow());
@@ -544,6 +571,7 @@ public sealed class ChannelOrderPendingService(
         ChannelOrderPendingKinds.InvoiceBlocked => "Nota bloqueada",
         ChannelOrderPendingKinds.InvoiceNotSent => "Nota não entregue ao canal",
         ChannelOrderPendingKinds.InvoiceCancelled => "Nota cancelada depois de entregue",
+        ChannelOrderPendingKinds.InvoiceInChannel => "Enviar a nota no canal",
         ChannelOrderPendingKinds.PayoutRefund => "Estorno no repasse",
         ChannelOrderPendingKinds.DuplicateInvoice => "Nota do sistema a cancelar",
         _ => "Pendência",
@@ -570,6 +598,7 @@ public sealed class ChannelOrderPendingService(
         ChannelOrderPendingKinds.InvoiceBlocked => "A nota deste pedido não sai pelo sistema: emita por fora e envie o XML da nota no pedido.",
         ChannelOrderPendingKinds.InvoiceNotSent => "Sem a nota, o canal pode não liberar a etiqueta: reenvie a nota.",
         ChannelOrderPendingKinds.InvoiceCancelled => "A nota foi cancelada: confira o pedido no canal. O ERP não retira nada do canal sozinho.",
+        ChannelOrderPendingKinds.InvoiceInChannel => "A nota não vai pelo sistema para este pedido: envie a nota no painel do canal e marque Já fiz. Depois disso o pedido segue para a etiqueta.",
         ChannelOrderPendingKinds.DuplicateInvoice => "O pedido tem duas notas autorizadas: a enviada por XML vale no canal. Cancele a nota do sistema no Fiscal e marque como visto.",
         ChannelOrderPendingKinds.PayoutRefund => "O canal estornou valor deste pedido no repasse. A venda não foi estornada e o título não mudou: confira o pedido.",
         _ => "O pedido ficou só no espelho, sem pedido de venda.",
@@ -592,6 +621,7 @@ public sealed class ChannelOrderPendingService(
         ChannelOrderPendingKinds.InvoiceBlocked => ["send_external_invoice", "view_order"],
         ChannelOrderPendingKinds.InvoiceNotSent => ["resend_invoice", "view_order"],
         ChannelOrderPendingKinds.InvoiceCancelled => ["done", "view_order"],
+        ChannelOrderPendingKinds.InvoiceInChannel => ["send_invoice_in_channel", "done", "view_order"],
         ChannelOrderPendingKinds.PayoutRefund or ChannelOrderPendingKinds.DuplicateInvoice => ["mark_seen", "view_order"],
         _ => ["retry"],
     };

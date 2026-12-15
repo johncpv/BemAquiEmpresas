@@ -66,7 +66,8 @@ public sealed record ChannelOrderData(
     DateTimeOffset? CancelledAt = null,
     IReadOnlyList<ChannelIncidentData>? Incidents = null,
     decimal? PaidAmount = null,
-    IReadOnlyList<ChannelOrderNote>? Notes = null);
+    IReadOnlyList<ChannelOrderNote>? Notes = null,
+    ChannelInvoiceState? InvoiceState = null);
 
 /// <summary>
 /// Observação neutra do conector sobre o pedido (MKT-01e): a base registra na saúde e nunca muda o que é gravado por causa dela. <see cref="Code"/> é o código do
