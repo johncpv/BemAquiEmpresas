@@ -852,6 +852,37 @@ public interface IMarketplaceConnector
     int CategoryAttributesCalls => 1;
 
     /// <summary>
+    /// As leituras de categoria contando cada chamada que sai em <paramref name="meter"/> (MKT-06h1 B3): o job de plataforma devolve à cota do aplicativo o que
+    /// reservou e não foi feito (recusa sem chamada, falha no meio). Padrão: a raiz e a categoria contam uma; os atributos, <see cref="CategoryAttributesCalls"/>.
+    /// </summary>
+    Task<ConnectorResult<IReadOnlyList<ChannelCategoryNodeData>>> ListRootCategoriesAsync(ChannelCall call, ChannelCallMeter meter, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(meter);
+        meter.Count();
+        return ListRootCategoriesAsync(call, cancellationToken);
+    }
+
+    /// <inheritdoc cref="ListRootCategoriesAsync(ChannelCall, ChannelCallMeter, CancellationToken)"/>
+    Task<ConnectorResult<ChannelCategoryData>> GetCategoryAsync(ChannelCall call, string categoryId, ChannelCallMeter meter, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(meter);
+        meter.Count();
+        return GetCategoryAsync(call, categoryId, cancellationToken);
+    }
+
+    /// <inheritdoc cref="ListRootCategoriesAsync(ChannelCall, ChannelCallMeter, CancellationToken)"/>
+    Task<ConnectorResult<IReadOnlyList<ChannelAttributeData>>> GetCategoryAttributesAsync(ChannelCall call, string categoryId, ChannelCallMeter meter, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(meter);
+        for (var i = 0; i < Math.Max(1, CategoryAttributesCalls); i++)
+        {
+            meter.Count();
+        }
+
+        return GetCategoryAttributesAsync(call, categoryId, cancellationToken);
+    }
+
+    /// <summary>
     /// Sugestões de categoria pelo título (MKT-06b CA 4b, capability <see cref="ConnectorCapabilities.CategoryPredict"/>), com a conta: o resultado vale só para
     /// a ficha e nunca vai ao cache comum (R-07).
     /// </summary>

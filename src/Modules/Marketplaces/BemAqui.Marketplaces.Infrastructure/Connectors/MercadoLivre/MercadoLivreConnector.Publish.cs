@@ -22,6 +22,11 @@ public sealed partial class MercadoLivreConnector
 
     public const string AppAccessRequiredMessage = "A leitura de categorias do canal é feita só pela plataforma.";
 
+    /// <summary>O que é por conta (sugestões, tipos de anúncio, conferência, foto, descrição) nunca sai com o acesso do aplicativo (R-07): recusado sem chamada.</summary>
+    public const string AccountAccessRequiredCode = "account_access_required";
+
+    public const string AccountAccessRequiredMessage = "Esta chamada é da conta conectada: o acesso do aplicativo não serve.";
+
     /// <summary>403 de um recurso que não é o principal: recusa do canal, sem repassar o corpo.</summary>
     public const string PublishForbiddenCode = "publish_resource_forbidden";
 
@@ -71,9 +76,14 @@ public sealed partial class MercadoLivreConnector
     // ---- categorias (CA 3): só com o acesso do aplicativo, pelo job de plataforma
 
     /// <summary>A raiz da árvore do Brasil (<c>GET /sites/MLB/categories</c>), com o acesso do aplicativo.</summary>
-    public async Task<ConnectorResult<IReadOnlyList<ChannelCategoryNodeData>>> ListRootCategoriesAsync(ChannelCall call, CancellationToken cancellationToken = default)
+    public Task<ConnectorResult<IReadOnlyList<ChannelCategoryNodeData>>> ListRootCategoriesAsync(ChannelCall call, CancellationToken cancellationToken = default) =>
+        ListRootCategoriesAsync(call, new ChannelCallMeter(), cancellationToken);
+
+    /// <summary>A raiz, contando a chamada em <paramref name="meter"/> só quando ela sai (B3).</summary>
+    public async Task<ConnectorResult<IReadOnlyList<ChannelCategoryNodeData>>> ListRootCategoriesAsync(ChannelCall call, ChannelCallMeter meter, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(call);
+        ArgumentNullException.ThrowIfNull(meter);
         if (!IsAppCall(call))
         {
             return AppOnly<IReadOnlyList<ChannelCategoryNodeData>>();
@@ -81,16 +91,21 @@ public sealed partial class MercadoLivreConnector
 
         var read = await PublishGetAsync(call, "/sites/" + MercadoLivreLimits.BrazilSite + "/categories",
             root => MercadoLivrePublish.ReadRoots(root) is { } nodes ? new Box<IReadOnlyList<ChannelCategoryNodeData>>(nodes) : null,
-            app: true, forbiddenIsNotFound: false, MercadoLivreLimits.MaxCategoryResponseBytes, cancellationToken);
+            app: true, forbiddenIsNotFound: false, MercadoLivreLimits.MaxCategoryResponseBytes, cancellationToken, meter);
         return Unbox(read);
     }
 
     /// <summary>
     /// A categoria (<c>GET /categories/{id}</c>), com o acesso do aplicativo; id fora de <c>^MLB[0-9]{1,12}$</c> nem sai. 404: a categoria não existe mais.
     /// </summary>
-    public async Task<ConnectorResult<ChannelCategoryData>> GetCategoryAsync(ChannelCall call, string categoryId, CancellationToken cancellationToken = default)
+    public Task<ConnectorResult<ChannelCategoryData>> GetCategoryAsync(ChannelCall call, string categoryId, CancellationToken cancellationToken = default) =>
+        GetCategoryAsync(call, categoryId, new ChannelCallMeter(), cancellationToken);
+
+    /// <summary>A categoria, contando a chamada em <paramref name="meter"/> só quando ela sai (B3).</summary>
+    public async Task<ConnectorResult<ChannelCategoryData>> GetCategoryAsync(ChannelCall call, string categoryId, ChannelCallMeter meter, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(call);
+        ArgumentNullException.ThrowIfNull(meter);
         if (!IsAppCall(call))
         {
             return AppOnly<ChannelCategoryData>();
@@ -102,16 +117,21 @@ public sealed partial class MercadoLivreConnector
         }
 
         return await PublishGetAsync(call, "/categories/" + categoryId, root => MercadoLivrePublish.ReadCategory(root, categoryId), app: true, forbiddenIsNotFound: false,
-            MercadoLivreLimits.MaxCategoryResponseBytes, cancellationToken);
+            MercadoLivreLimits.MaxCategoryResponseBytes, cancellationToken, meter);
     }
 
     /// <summary>
     /// Os atributos (<c>GET /categories/{id}/attributes</c>) e as condições de venda de garantia e prazo (<c>GET /categories/{id}/sale_terms</c>): duas chamadas
     /// (<see cref="CategoryAttributesCalls"/>), com o acesso do aplicativo. Categoria sem condições de venda (404 na segunda) fica só com os atributos.
     /// </summary>
-    public async Task<ConnectorResult<IReadOnlyList<ChannelAttributeData>>> GetCategoryAttributesAsync(ChannelCall call, string categoryId, CancellationToken cancellationToken = default)
+    public Task<ConnectorResult<IReadOnlyList<ChannelAttributeData>>> GetCategoryAttributesAsync(ChannelCall call, string categoryId, CancellationToken cancellationToken = default) =>
+        GetCategoryAttributesAsync(call, categoryId, new ChannelCallMeter(), cancellationToken);
+
+    /// <summary>Os atributos e as condições de venda, contando em <paramref name="meter"/> cada chamada que sai (B3: falha na primeira, a segunda nem conta).</summary>
+    public async Task<ConnectorResult<IReadOnlyList<ChannelAttributeData>>> GetCategoryAttributesAsync(ChannelCall call, string categoryId, ChannelCallMeter meter, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(call);
+        ArgumentNullException.ThrowIfNull(meter);
         if (!IsAppCall(call))
         {
             return AppOnly<IReadOnlyList<ChannelAttributeData>>();
@@ -124,7 +144,7 @@ public sealed partial class MercadoLivreConnector
 
         var attributes = Unbox(await PublishGetAsync(call, "/categories/" + categoryId + "/attributes",
             root => MercadoLivrePublish.ReadAttributes(root) is { } list ? new Box<IReadOnlyList<ChannelAttributeData>>(list) : null,
-            app: true, forbiddenIsNotFound: false, MercadoLivreLimits.MaxCategoryResponseBytes, cancellationToken));
+            app: true, forbiddenIsNotFound: false, MercadoLivreLimits.MaxCategoryResponseBytes, cancellationToken, meter));
         if (!attributes.IsSuccess)
         {
             return attributes;
@@ -132,7 +152,7 @@ public sealed partial class MercadoLivreConnector
 
         var terms = Unbox(await PublishGetAsync(call, "/categories/" + categoryId + "/sale_terms",
             root => MercadoLivrePublish.ReadAttributes(root, MercadoLivrePublish.SaleTerms) is { } list ? new Box<IReadOnlyList<ChannelAttributeData>>(list) : null,
-            app: true, forbiddenIsNotFound: false, MercadoLivreLimits.MaxCategoryResponseBytes, cancellationToken));
+            app: true, forbiddenIsNotFound: false, MercadoLivreLimits.MaxCategoryResponseBytes, cancellationToken, meter));
         if (!terms.IsSuccess)
         {
             return terms.Error is ConnectorError.NotFoundError ? attributes : terms;
@@ -151,6 +171,11 @@ public sealed partial class MercadoLivreConnector
     public async Task<ConnectorResult<IReadOnlyList<CategoryPredictionData>>> PredictCategoryAsync(ChannelCall call, string title, int limit, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(call);
+        if (IsAppCall(call))
+        {
+            return AccountOnly<IReadOnlyList<CategoryPredictionData>>();
+        }
+
         if (MercadoLivrePublish.PredictTitle(title) is not { } query)
         {
             return Invalid<IReadOnlyList<CategoryPredictionData>>();
@@ -168,6 +193,11 @@ public sealed partial class MercadoLivreConnector
     public async Task<ConnectorResult<IReadOnlyList<ListingTypeData>>> ListListingTypesAsync(ChannelCall call, string categoryId, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(call);
+        if (IsAppCall(call))
+        {
+            return AccountOnly<IReadOnlyList<ListingTypeData>>();
+        }
+
         if (!IsNumericId(call.Account.SellerId) || !MercadoLivrePublish.IsCategoryId(categoryId))
         {
             return Invalid<IReadOnlyList<ListingTypeData>>();
@@ -186,6 +216,11 @@ public sealed partial class MercadoLivreConnector
     public async Task<ConnectorResult<IReadOnlyList<ListingCheckCauseData>>> ValidateListingAsync(ChannelCall call, ListingDraftData draft, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(call);
+        if (IsAppCall(call))
+        {
+            return AccountOnly<IReadOnlyList<ListingCheckCauseData>>();
+        }
+
         ArgumentNullException.ThrowIfNull(draft);
         if (!MercadoLivrePublish.IsCategoryId(draft.CategoryId))
         {
@@ -214,6 +249,11 @@ public sealed partial class MercadoLivreConnector
     public async Task<ConnectorResult<ChannelPictureData>> UploadPictureAsync(ChannelCall call, ReadOnlyMemory<byte> content, string contentType, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(call);
+        if (IsAppCall(call))
+        {
+            return AccountOnly<ChannelPictureData>();
+        }
+
         if (!MercadoLivrePublish.IsAcceptedPicture(content.Span, contentType))
         {
             return ConnectorResult<ChannelPictureData>.Fail(ConnectorError.Rejected(PictureFormatCode, PictureFormatMessage));
@@ -244,6 +284,11 @@ public sealed partial class MercadoLivreConnector
     public async Task<ConnectorResult<ChannelDescriptionWrite>> SetDescriptionAsync(ChannelCall call, string listingId, string text, ChannelCallMeter meter, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(call);
+        if (IsAppCall(call))
+        {
+            return AccountOnly<ChannelDescriptionWrite>();
+        }
+
         ArgumentNullException.ThrowIfNull(meter);
         if (!MercadoLivreListings.IsListingId(listingId) || MercadoLivrePublish.PlainText(text) is not { } plain)
         {
@@ -282,6 +327,8 @@ public sealed partial class MercadoLivreConnector
     /// <summary>A chamada é do job de plataforma (sem conta): só ela lê categoria (R-07).</summary>
     private static bool IsAppCall(ChannelCall call) => call.Account.AccountId == Guid.Empty && string.IsNullOrEmpty(call.Account.SellerId);
 
+    private static ConnectorResult<T> AccountOnly<T>() => ConnectorResult<T>.Fail(ConnectorError.Rejected(AccountAccessRequiredCode, AccountAccessRequiredMessage));
+
     private static ConnectorResult<T> AppOnly<T>() => ConnectorResult<T>.Fail(ConnectorError.Rejected(AppAccessRequiredCode, AppAccessRequiredMessage));
 
     private static ConnectorResult<T> Invalid<T>() => ConnectorResult<T>.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
@@ -307,9 +354,11 @@ public sealed partial class MercadoLivreConnector
     };
 
     private async Task<ConnectorResult<T>> PublishGetAsync<T>(
-        ChannelCall call, string path, Func<JsonElement, T?> read, bool app, bool forbiddenIsNotFound, int maxBytes, CancellationToken cancellationToken)
+        ChannelCall call, string path, Func<JsonElement, T?> read, bool app, bool forbiddenIsNotFound, int maxBytes, CancellationToken cancellationToken,
+        ChannelCallMeter? meter = null)
         where T : class
     {
+        meter?.Count();
         using var request = new HttpRequestMessage(HttpMethod.Get, "https://" + ApiHost + path);
         await call.Authenticator.ApplyAsync(request, cancellationToken);
         return await SendAsync(request, body => Parse(body, read), Errors(app, forbiddenIsNotFound), cancellationToken, maxBytes);

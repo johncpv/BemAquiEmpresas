@@ -517,6 +517,14 @@ public static class ListingSpecIssues
 
     public const string ConditionalCheckMessage = "Não deu para conferir os obrigatórios condicionais: tente de novo.";
 
+    /// <summary>
+    /// Causa do canal "falta este atributo para este produto" (MKT-06h1 CA 5): o conector manda só o código e o id; a mensagem é escrita aqui com o nome do cache da
+    /// categoria (ou o id, se o cache não tem), nunca com o nome que veio na resposta.
+    /// </summary>
+    public const string ConditionalRequiredCode = "conditional_required";
+
+    public static string ConditionalRequiredMessage(string name) => "Falta preencher \"" + name + "\": o canal exige para este produto.";
+
     public static IReadOnlyList<DraftIssue> Compute(SpecIssueFacts facts)
     {
         ArgumentNullException.ThrowIfNull(facts);
@@ -618,8 +626,11 @@ public static class ListingSpecIssues
 
         foreach (var cause in facts.Causes.Where(c => c.Blocking).Take(ListingSpecLimits.MaxCauses))
         {
+            var message = cause.Code == ConditionalRequiredCode && cause.AttributeId is { } attributeId
+                ? ConditionalRequiredMessage(facts.Category?.Attributes.FirstOrDefault(a => a.Id == attributeId)?.Name ?? attributeId)
+                : cause.Message;
             issues.Add(Issue(cause.AttributeId is null ? "category" : "attributes", "channel_check",
-                cause.Message, cause.AttributeId is null ? Actions.CheckChannel : Actions.EditAttributes, cause.AttributeId is null ? "Conferir de novo" : "Corrigir a ficha técnica"));
+                message, cause.AttributeId is null ? Actions.CheckChannel : Actions.EditAttributes, cause.AttributeId is null ? "Conferir de novo" : "Corrigir a ficha técnica"));
         }
 
         return issues;

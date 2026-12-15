@@ -138,10 +138,12 @@ public static class MarketplacesInfrastructure
         if (configuration is not null)
         {
             services.Configure<ListingPublishOptions>(configuration.GetSection(ListingPublishOptions.Section));
+            services.Configure<ListingSpecOptions>(configuration.GetSection(ListingSpecOptions.Section));
         }
         else
         {
             services.AddOptions<ListingPublishOptions>();
+            services.AddOptions<ListingSpecOptions>();
         }
 
         services.TryAddScoped<ListingPublishPlanner>();

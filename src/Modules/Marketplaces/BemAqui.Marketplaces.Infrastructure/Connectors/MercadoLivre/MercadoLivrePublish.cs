@@ -17,23 +17,23 @@ namespace BemAqui.Marketplaces.Infrastructure.Connectors.MercadoLivre;
 public static partial class MercadoLivrePublish
 {
     /// <summary>Forma do id de categoria do Brasil (CA 3).</summary>
-    [GeneratedRegex("^MLB[0-9]{1,12}$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex("^MLB[0-9]{1,12}\\z", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex CategoryIdPattern();
 
     /// <summary>Forma do id de atributo e de condição de venda (CA 3).</summary>
-    [GeneratedRegex("^[A-Z0-9_]{1,40}$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex("^[A-Z0-9_]{1,40}\\z", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex AttributeIdPattern();
 
     /// <summary>Forma do id do valor de um atributo (números no canal).</summary>
-    [GeneratedRegex("^[0-9]{1,20}$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex("^[0-9]{1,20}\\z", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex ValueIdPattern();
 
     /// <summary>Forma do id da foto devolvido pelo envio direto (ex.: <c>123456-MLB12345678901_122026</c>); a confirmar na MKT-06z.</summary>
-    [GeneratedRegex("^[0-9]{1,15}-[A-Z]{3}[0-9]{1,20}(_[0-9]{1,10})?$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex("^[0-9]{1,15}-[A-Z]{3}[0-9]{1,20}(_[0-9]{1,10})?\\z", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex PictureIdPattern();
 
     /// <summary>Forma do id do tipo de anúncio (<c>gold_special</c>, <c>gold_pro</c>, <c>free</c>).</summary>
-    [GeneratedRegex("^[a-z_]{1,30}$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex("^[a-z_]{1,30}\\z", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex ListingTypePattern();
 
     public static bool IsCategoryId(string? value) => value is not null && CategoryIdPattern().IsMatch(value);
@@ -352,9 +352,8 @@ public static partial class MercadoLivrePublish
                 continue;
             }
 
-            var name = element.ValueKind == JsonValueKind.Object ? ChannelText.Clean(Text(element, "name"), 60) : null;
-            causes.Add(new ListingCheckCauseData(id, "conditional_required",
-                ChannelText.Clean("Falta preencher \"" + (name ?? id) + "\": o canal exige para este produto.", MercadoLivreLimits.MessageMax)!, true));
+            // B6: o nome que veio na resposta não vai à pendência; o núcleo escreve a mensagem com o nome do cache da categoria (ou o id).
+            causes.Add(new ListingCheckCauseData(id, ListingSpecIssues.ConditionalRequiredCode, ListingSpecIssues.ConditionalRequiredMessage(id!), true));
         }
 
         return causes.Take(ListingSpecLimits.MaxCauses).ToList();

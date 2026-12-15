@@ -331,8 +331,9 @@ public class MercadoLivrePublishContractTests
         var draft = new ListingDraftData("Furadeira", null, Leaf, [new ListingDraftFeature("BRAND", "1000201", null), new ListingDraftFeature("bad-id", null, "x")],
             ListingCondition.New, 12, 0, "gold_special", [], "FX-200", 150m, 3, []);
         var result = await Connector(handler).ValidateListingAsync(Call(), draft);
-        result.Value.Should().ContainSingle().Which.Should().Be(new ListingCheckCauseData("GTIN", "conditional_required",
-            "Falta preencher \"Código universal\": o canal exige para este produto.", true));
+        // B6: o nome que veio na resposta não vai à pendência (o núcleo troca pelo nome do cache).
+        result.Value.Should().ContainSingle().Which.Should().Be(new ListingCheckCauseData("GTIN", ListingSpecIssues.ConditionalRequiredCode,
+            "Falta preencher \"GTIN\": o canal exige para este produto.", true));
         var sent = handler.Requests.Should().ContainSingle().Subject;
         sent.Method.Should().Be(HttpMethod.Post);
         sent.Uri.Should().Be("https://api.mercadolibre.com/categories/" + Leaf + "/attributes/conditional");
@@ -352,6 +353,76 @@ public class MercadoLivrePublishContractTests
             && i.Message == "Não deu para conferir os obrigatórios condicionais: tente de novo." && i.Action == ListingSpecIssues.Actions.CheckChannel);
         ListingSpecIssues.Compute(facts with { ChannelChecked = true }).Should().BeEmpty();
         ListingSpecIssues.Compute(facts with { Rules = MercadoLivrePublish.Rules with { ConditionalNeedsChannelCheck = false } }).Should().BeEmpty("só quando o conector declara");
+
+        // A causa do canal vira pendência com o nome do cache da categoria; sem o atributo no cache, o id. Nunca o nome da resposta.
+        var causes = new List<SpecCheckCause>
+        {
+            new("GTIN", ListingSpecIssues.ConditionalRequiredCode, "Falta preencher \"<b>nome do canal</b>\"", true),
+            new("OTHER_X", ListingSpecIssues.ConditionalRequiredCode, "Falta preencher \"nome do canal\"", true),
+        };
+        ListingSpecIssues.Compute(facts with { ChannelChecked = true, Causes = causes }).Select(i => i.Message).Should().BeEquivalentTo(
+            "Falta preencher \"Código universal\": o canal exige para este produto.", "Falta preencher \"OTHER_X\": o canal exige para este produto.");
+    }
+
+    // ---- revisão de segurança: B1 (fim de texto), B3 (medidor) e B5 (o que é por conta não sai com o acesso do aplicativo)
+
+    [Fact]
+    public async Task Id_com_quebra_de_linha_no_fim_nao_passa_pela_forma()
+    {
+        var none = new Recorder(_ => throw new InvalidOperationException("não pode sair"));
+        Rejected((await Connector(none).GetCategoryAsync(AppCall(), Leaf + "\n")).Error).Code.Should().Be(ConnectorGuard.InvalidValueCode);
+        Rejected((await Connector(none).GetCategoryAttributesAsync(AppCall(), Leaf + "\n")).Error).Code.Should().Be(ConnectorGuard.InvalidValueCode);
+        Rejected((await Connector(none).ListListingTypesAsync(Call(), Leaf + "\n")).Error).Code.Should().Be(ConnectorGuard.InvalidValueCode);
+        none.Requests.Should().BeEmpty();
+        MercadoLivrePublish.IsCategoryId(Leaf + "\n").Should().BeFalse();
+        Rejected((await Connector(new Recorder(_ => Ok("{\"id\":\"123456-MLB1000000701_122026\\n\"}"))).UploadPictureAsync(Call(), Jpeg, "image/jpeg")).Error).Code
+            .Should().Be(ConnectorGuard.InvalidValueCode);
+    }
+
+    [Fact]
+    public async Task Medidor_conta_so_as_chamadas_que_sairam_nas_leituras_de_categoria()
+    {
+        IMarketplaceConnector ok = Connector(new Recorder(r => r.RequestUri!.AbsolutePath.EndsWith("/sale_terms", StringComparison.Ordinal) ? Ok(SaleTermsJson()) : Ok(AttributesJson())));
+        var both = new ChannelCallMeter();
+        (await ok.GetCategoryAttributesAsync(AppCall(), Leaf, both)).IsSuccess.Should().BeTrue();
+        both.Made.Should().Be(2);
+
+        IMarketplaceConnector failing = Connector(new Recorder(_ => Status(HttpStatusCode.InternalServerError)));
+        var first = new ChannelCallMeter();
+        (await failing.GetCategoryAttributesAsync(AppCall(), Leaf, first)).IsSuccess.Should().BeFalse();
+        first.Made.Should().Be(1, "a segunda nem sai: o job devolve uma à cota");
+
+        IMarketplaceConnector none = Connector(new Recorder(_ => throw new InvalidOperationException("não pode sair")));
+        var refused = new ChannelCallMeter();
+        (await none.GetCategoryAsync(Call(), Leaf, refused)).IsSuccess.Should().BeFalse();
+        (await none.GetCategoryAttributesAsync(Call(), Leaf, refused)).IsSuccess.Should().BeFalse();
+        (await none.ListRootCategoriesAsync(Call(), refused)).IsSuccess.Should().BeFalse();
+        (await none.GetCategoryAsync(AppCall(), "MLA1", refused)).IsSuccess.Should().BeFalse();
+        refused.Made.Should().Be(0, "recusa antes da chamada não gasta cota");
+
+        var category = new ChannelCallMeter();
+        (await Connector(new Recorder(_ => Ok(CategoryJson(Leaf)))).GetCategoryAsync(AppCall(), Leaf, category)).IsSuccess.Should().BeTrue();
+        category.Made.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task O_que_e_por_conta_nao_sai_com_o_acesso_do_aplicativo()
+    {
+        var none = new Recorder(_ => throw new InvalidOperationException("não pode sair"));
+        var draft = new ListingDraftData("Furadeira", null, Leaf, [], ListingCondition.New, 12, 0, "gold_special", [], "FX-200", 150m, 3, []);
+        var meter = new ChannelCallMeter();
+        var errors = new ConnectorError?[]
+        {
+            (await Connector(none).PredictCategoryAsync(AppCall(), "Furadeira", 3)).Error,
+            (await Connector(none).ListListingTypesAsync(AppCall(), Leaf)).Error,
+            (await Connector(none).ValidateListingAsync(AppCall(), draft)).Error,
+            (await Connector(none).UploadPictureAsync(AppCall(), Jpeg, "image/jpeg")).Error,
+            (await Connector(none).SetDescriptionAsync(AppCall(), Listing, "Texto")).Error,
+            (await Connector(none).SetDescriptionAsync(AppCall(), Listing, "Texto", meter)).Error,
+        };
+        errors.Should().OnlyContain(e => e is ConnectorError.RejectedError && ((ConnectorError.RejectedError)e).Code == MercadoLivreConnector.AccountAccessRequiredCode);
+        none.Requests.Should().BeEmpty();
+        meter.Made.Should().Be(0);
     }
 
     // ---- CA 4 e 6: preditor e tipos de anúncio, por conta

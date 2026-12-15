@@ -77,8 +77,16 @@ public sealed partial class ChannelCategoryRefresh(
         }
 
         var result = new ChannelCategoryRunResult(channel, ChannelCategoryRunResult.Done);
-        foreach (var id in claimed)
+        for (var index = 0; index < claimed.Count; index++)
         {
+            var id = claimed[index];
+            if (result.Outcome == ChannelCategoryRunResult.AppUnavailable)
+            {
+                // B4: o canal recusou o acesso do aplicativo: os itens que sobraram do lote ficam para depois, sem chamada (a cota é de todas as empresas).
+                await cache.FailAsync(channel, id, "app_access", clock.GetUtcNow() + RetryAfter, false, cancellationToken);
+                continue;
+            }
+
             // MKT-06h1: a reserva é o que a leitura pode gastar (a árvore: uma; a categoria: ela e os atributos, que o conector declara), e o que não for usado
             // (galho sem atributos, categoria sumida, falha no meio) volta à cota do aplicativo.
             var declared = id is null ? 1 : 1 + Math.Max(1, connector.CategoryAttributesCalls);
@@ -114,8 +122,7 @@ public sealed partial class ChannelCategoryRefresh(
         IMarketplaceConnector connector, ChannelCall call, ChannelCallMeter meter, ChannelCategoryRunResult result, CancellationToken cancellationToken)
     {
         var channel = connector.Channel;
-        meter.Count();
-        var roots = await connector.ListRootCategoriesAsync(call, cancellationToken);
+        var roots = await connector.ListRootCategoriesAsync(call, meter, cancellationToken);
         if (roots is null || !roots.IsSuccess || roots.Value is null)
         {
             return await FailAsync(channel, null, roots?.Error, result, cancellationToken);
@@ -132,8 +139,7 @@ public sealed partial class ChannelCategoryRefresh(
     {
         var channel = connector.Channel;
         var now = clock.GetUtcNow();
-        meter.Count();
-        var read = await connector.GetCategoryAsync(call, categoryId, cancellationToken);
+        var read = await connector.GetCategoryAsync(call, categoryId, meter, cancellationToken);
         if (read is { Error: ConnectorError.NotFoundError })
         {
             // Sumiu do canal: "Não aceita mais anúncios"; as fichas em Rascunho ou Pronta ganham a pendência no próximo recálculo (CA 3).
@@ -180,12 +186,7 @@ public sealed partial class ChannelCategoryRefresh(
         var truncated = false;
         if (isLeaf)
         {
-            for (var i = 0; i < Math.Max(1, connector.CategoryAttributesCalls); i++)
-            {
-                meter.Count();
-            }
-
-            var read2 = await connector.GetCategoryAttributesAsync(call, categoryId, cancellationToken);
+            var read2 = await connector.GetCategoryAttributesAsync(call, categoryId, meter, cancellationToken);
             if (read2 is null || !read2.IsSuccess || read2.Value is null)
             {
                 return await FailAsync(channel, categoryId, read2?.Error, result, cancellationToken);
@@ -286,7 +287,9 @@ public sealed partial class ChannelCategoryRefresh(
         var code = Notices.AppMissedNoticesConference.ErrorCode(error);
         await cache.FailAsync(channel, categoryId, code, clock.GetUtcNow() + RetryAfter, false, cancellationToken);
         LogFailed(logger, channel, code);
-        return result with { Failed = result.Failed + 1 };
+        return error is ConnectorError.AppUnauthorizedError
+            ? result with { Failed = result.Failed + 1, Outcome = ChannelCategoryRunResult.AppUnavailable }
+            : result with { Failed = result.Failed + 1 };
     }
 
     private async Task<ChannelCall?> AppCallAsync(IMarketplaceConnector connector, MarketplaceAppInfo app, CancellationToken cancellationToken)

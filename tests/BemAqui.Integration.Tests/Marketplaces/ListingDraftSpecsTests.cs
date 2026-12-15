@@ -147,6 +147,83 @@ public class ListingDraftSpecsTests(TenancyFixture tenancy) : IClassFixture<Tena
     }
 
     [Fact]
+    public async Task Job_de_categorias_para_o_lote_no_primeiro_acesso_do_aplicativo_recusado()
+    {
+        var ids = Enumerable.Range(0, 3).Select(_ => "SPR" + Guid.NewGuid().ToString("N")[..8]).ToArray();
+        foreach (var id in ids)
+        {
+            SpecTestConnector.AppRefusedCategories[id] = 0;
+            await _s.RequestAsync(id);
+        }
+
+        try
+        {
+            // B4: a primeira recusa do acesso do aplicativo para o lote; o resto fica para depois, sem chamada (a cota é de todas as empresas).
+            (await _s.RunPlatformJobAsync()).Outcome.Should().Be(ChannelCategoryRunResult.AppUnavailable);
+            ids.Sum(id => SpecTestConnector.AppRefusedCategories[id]).Should().Be(1);
+            (await _s.WithCatalogAsync(db => db.ChannelCategoryRequests.AsNoTracking()
+                .CountAsync(r => r.Channel == ListingSpecsHarness.Channel && ids.Contains(r.CategoryId!) && r.NextAttemptAt > DateTimeOffset.UtcNow))).Should().Be(3);
+        }
+        finally
+        {
+            foreach (var id in ids)
+            {
+                SpecTestConnector.AppRefusedCategories.TryRemove(id, out _);
+            }
+
+            await _s.WithCatalogAsync(async db =>
+            {
+                db.ChannelCategoryRequests.RemoveRange(await db.ChannelCategoryRequests.Where(r => ids.Contains(r.CategoryId!)).ToListAsync());
+                return await db.SaveChangesAsync();
+            });
+        }
+    }
+
+    [Fact]
+    public async Task Sugestao_recusada_pelo_canal_nao_volta_a_fila_a_cada_leitura_ate_o_fim_da_espera()
+    {
+        await _s.CachedLeafAsync();
+        var (account, _, product, _) = await _s.ScenarioAsync(A);
+        var client = await H.ClientAsync(A);
+        var created = await JsonAsync(await client.PostAsJsonAsync(Drafts(account), new { productId = product }));
+        var draft = created.GetProperty("id").GetGuid();
+        var title = created.GetProperty("title").GetString()!;
+        SpecTestConnector.RefusedPredictions[title] = 0;
+        var key = draft.ToString();
+        Task<int> PredictRequestsAsync() => H.WithDbAsync(A, db => db.SyncRequests.AsNoTracking().CountAsync(r => r.AccountId == account && r.Key == key && r.Kind == ListingSpecSyncKinds.Predict));
+
+        try
+        {
+            // 1ª leitura pede; o canal recusa (o pedido termina como falha, sem leitura gravada).
+            (await JsonAsync(await client.GetAsync(Draft(account, draft) + "/specs"))).GetProperty("suggestionsPending").GetBoolean().Should().BeTrue();
+            await H.RunAsync(A, account);
+            SpecTestConnector.RefusedPredictions[title].Should().Be(1);
+            (await H.WithDbAsync(A, db => db.SyncRequests.AsNoTracking().SingleAsync(r => r.AccountId == account && r.Key == key && r.Kind == ListingSpecSyncKinds.Predict)))
+                .Status.Should().Be(SyncRequestStatus.Failed);
+
+            // M1: leituras repetidas dentro da espera não criam pedido novo nem chamam o canal (a cota do aplicativo é de todas as empresas).
+            for (var i = 0; i < 5; i++)
+            {
+                (await JsonAsync(await client.GetAsync(Draft(account, draft) + "/specs"))).GetProperty("suggestionsPending").GetBoolean().Should().BeFalse();
+            }
+
+            await H.RunAsync(A, account);
+            (await PredictRequestsAsync()).Should().Be(1);
+            SpecTestConnector.RefusedPredictions[title].Should().Be(1);
+
+            // Passada a espera (15 min por padrão), a leitura pede de novo.
+            await H.WithDbAsync(A, db => db.SyncRequests.Where(r => r.AccountId == account && r.Key == key && r.Kind == ListingSpecSyncKinds.Predict)
+                .ExecuteUpdateAsync(u => u.SetProperty(r => r.UpdatedAt, DateTimeOffset.UtcNow.AddMinutes(-16))));
+            await client.GetAsync(Draft(account, draft) + "/specs");
+            (await PredictRequestsAsync()).Should().Be(2);
+        }
+        finally
+        {
+            SpecTestConnector.RefusedPredictions.TryRemove(title, out _);
+        }
+    }
+
+    [Fact]
     public async Task Ficha_tecnica_vem_do_produto_do_lembrado_e_do_digitado_e_recalcula_quando_o_produto_muda()
     {
         var leaf = await _s.CachedLeafAsync();

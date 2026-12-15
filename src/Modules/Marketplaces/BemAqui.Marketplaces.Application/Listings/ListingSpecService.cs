@@ -5,6 +5,7 @@ using BemAqui.Marketplaces.Domain;
 using BemAqui.Platform.Contracts;
 using BemAqui.SharedKernel;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace BemAqui.Marketplaces.Application.Listings;
 
@@ -49,6 +50,15 @@ public sealed record ListingDraftSpecsDto(
     int? ManufacturingDaysMax, int? RefurbishedMinWarrantyDays, IReadOnlyList<SpecWarningDto> Warnings, DateTimeOffset? CheckedAt, bool CheckPending,
     bool CanCheckWithChannel, IReadOnlyList<ListingDraftIssueDto> Issues, string? CatalogOnlyUrl, string NextStep, bool SuggestionsEmpty = false);
 
+/// <summary>Parâmetros da ficha técnica (seção <c>Marketplaces:Specs</c>).</summary>
+public sealed class ListingSpecOptions
+{
+    public const string Section = "Marketplaces:Specs";
+
+    /// <summary>Espera, em minutos, depois de uma leitura por conta (sugestões, tipos de anúncio) que falhou, antes de o GET da ficha pedir de novo (MKT-06h1 M1).</summary>
+    public int FailedReadCooldownMinutes { get; set; } = 15;
+}
+
 /// <summary>Trocar a categoria (CA 6): a nova, a versão lida e a confirmação de apagar os valores que não existem na nova.</summary>
 public sealed record SetDraftCategoryInput(string CategoryId, uint Version, bool ConfirmDrop);
 
@@ -65,7 +75,7 @@ public sealed record SaveDraftAttributesInput(IReadOnlyList<DraftAttributeInput>
 /// </summary>
 public sealed class ListingSpecService(
     IMarketplacesDb db, ConnectorResolver connectors, ListingSpecReader specs, IChannelCategoryCatalog categories, ISyncQueue queue, ListingDraftIssueCalculator issues, ListingPictureUploads pictures,
-    ICurrentUser currentUser, BemAqui.BuildingBlocks.Tenancy.ITenantContext tenant, TimeProvider clock)
+    ICurrentUser currentUser, BemAqui.BuildingBlocks.Tenancy.ITenantContext tenant, IOptions<ListingSpecOptions> options, TimeProvider clock)
 {
     public const string CategoryDropsValuesCode = "category_drops_values";
     public const string CategoryNotChoosableCode = "category_not_choosable";
@@ -449,15 +459,30 @@ public sealed class ListingSpecService(
         }
 
         var key = draft.Id.ToString();
-        if (draft.CategoryId is null && !state.SuggestionsCurrent && connectors.SupportsCategoryPredict(account.Channel) && (draft.Title ?? draft.GroupName) is { Length: > 0 })
+        if (draft.CategoryId is null && !state.SuggestionsCurrent && connectors.SupportsCategoryPredict(account.Channel) && (draft.Title ?? draft.GroupName) is { Length: > 0 }
+            && !await FailedRecentlyAsync(account.Id, ListingSpecSyncKinds.Predict, draft, cancellationToken))
         {
             await queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, ListingSpecSyncKinds.Predict, key, SyncRequestOrigin.System), cancellationToken);
         }
 
-        if (draft.CategoryId is not null && state.Category is { DetailLoaded: true } && state.ListingTypes is null)
+        if (draft.CategoryId is not null && state.Category is { DetailLoaded: true } && state.ListingTypes is null
+            && !await FailedRecentlyAsync(account.Id, ListingSpecSyncKinds.ListingTypes, draft, cancellationToken))
         {
             await queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, ListingSpecSyncKinds.ListingTypes, key, SyncRequestOrigin.System), cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// A leitura do mesmo tipo para esta ficha falhou (recusa ou fim das tentativas) há menos de <see cref="ListingSpecOptions.FailedReadCooldownMinutes"/> e a ficha
+    /// não mudou desde então: o GET não pede de novo (cota do aplicativo é de todas as empresas). Mudou o título ou a categoria depois da falha: pede.
+    /// </summary>
+    private async Task<bool> FailedRecentlyAsync(Guid accountId, string kind, ListingDraft draft, CancellationToken cancellationToken)
+    {
+        var since = clock.GetUtcNow().AddMinutes(-Math.Max(0, options.Value.FailedReadCooldownMinutes));
+        var changedAt = draft.UpdatedAt;
+        var key = draft.Id.ToString();
+        return await db.SyncRequests.AsNoTracking().AnyAsync(r => r.AccountId == accountId && r.Kind == kind && r.Key == key
+            && (r.Status == SyncRequestStatus.Failed || r.Status == SyncRequestStatus.DeadLettered) && r.UpdatedAt >= since && r.UpdatedAt >= changedAt, cancellationToken);
     }
 
     private async Task<ListingDraftSpecsDto> DtoAsync(ChannelAccount account, ListingDraft draft, DraftSpecState state, CancellationToken cancellationToken)
