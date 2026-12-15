@@ -318,7 +318,7 @@ public sealed class ListingDraftService(
             return Changed();
         }
 
-        if (!draft.CanDelete || await AnySentAsync(draftId, cancellationToken))
+        if (!draft.CanDelete || (draft.HasGrade && await AnySentAsync(draftId, cancellationToken)))
         {
             return Error.Conflict(DraftPublishedCode, "Ficha que já foi publicada não é excluída: encerre o anúncio.");
         }
@@ -333,15 +333,16 @@ public sealed class ListingDraftService(
     /// "Corrigir" (M3): ficha Reprovada pelo canal ou Não publicada por erro volta a Rascunho e as pendências são recalculadas. Com <c>marketplaces.edit</c>.
     /// </summary>
     public async Task<Result<ListingDraftDto>> ReopenAsync(Guid accountId, Guid draftId, uint version, CancellationToken cancellationToken = default) =>
-        await AnySentAsync(draftId, cancellationToken) ? Error.Conflict(VariationsSentCode, ListingVariationRules.SentNote) : await MoveAsync(accountId, draftId, version, d => d.Reopen(clock.GetUtcNow()), recalculate: true, cancellationToken);
+        await MoveAsync(accountId, draftId, version, d => d.Reopen(clock.GetUtcNow()), recalculate: true, SentGuard.AnySent, cancellationToken);
 
     /// <summary>
     /// "Encerrar" (M3) a ficha Reprovada pelo canal ou Não publicada por erro: vai para Encerrado, sem chamar o canal (nada ficou no ar), e libera o produto para
     /// uma ficha nova. Encerrar anúncio publicado é a 06f, com <c>marketplaces.publish</c>.
     /// </summary>
     public async Task<Result<ListingDraftDto>> CloseAsync(Guid accountId, Guid draftId, uint version, CancellationToken cancellationToken = default) =>
-        await AnySentAsync(draftId, cancellationToken) ? Error.Conflict(VariationsSentCode, ListingVariationRules.SentNote) : await MoveAsync(accountId, draftId, version, d => d.IsStuck ? d.TransitionTo(ListingDraftStatus.Closed, clock.GetUtcNow())
-            : Error.Conflict(ListingDraft.InvalidTransitionCode, "Só a ficha reprovada pelo canal ou com erro ao publicar é encerrada aqui."), recalculate: false, cancellationToken);
+        await MoveAsync(accountId, draftId, version, d => d.IsStuck ? d.TransitionTo(ListingDraftStatus.Closed, clock.GetUtcNow())
+            : Error.Conflict(ListingDraft.InvalidTransitionCode, "Só a ficha reprovada pelo canal ou com erro ao publicar é encerrada aqui."), recalculate: false, SentGuard.AnyLive,
+            cancellationToken);
 
     /// <summary>MKT-06e (revisão A1): a família com variação já enviada ao canal não volta a Rascunho, não é encerrada aqui nem excluída.</summary>
     public const string VariationsSentCode = "variations_sent";
@@ -351,10 +352,21 @@ public sealed class ListingDraftService(
 
     private Task<bool> AnySentAsync(Guid draftId, CancellationToken cancellationToken) =>
         db.ListingDraftVariations.AnyAsync(v => v.DraftId == draftId
-            && (v.CreateSentAt != null || v.Status == DraftVariationStatus.Checking || v.Status == DraftVariationStatus.Published), cancellationToken);
+            && (v.FirstSentAt != null || v.CreateSentAt != null || v.Status == DraftVariationStatus.Checking || v.Status == DraftVariationStatus.Published), cancellationToken);
+
+    /// <summary>Encerrar só trava com variação publicada ou ainda conferindo: com tudo falho, a ficha encerra (revisão 2).</summary>
+    private Task<bool> AnyLiveAsync(Guid draftId, CancellationToken cancellationToken) =>
+        db.ListingDraftVariations.AnyAsync(v => v.DraftId == draftId && (v.Status == DraftVariationStatus.Checking || v.Status == DraftVariationStatus.Published),
+            cancellationToken);
+
+    private enum SentGuard
+    {
+        AnySent,
+        AnyLive,
+    }
 
     private async Task<Result<ListingDraftDto>> MoveAsync(
-        Guid accountId, Guid draftId, uint version, Func<ListingDraft, Result> move, bool recalculate, CancellationToken cancellationToken)
+        Guid accountId, Guid draftId, uint version, Func<ListingDraft, Result> move, bool recalculate, SentGuard guard, CancellationToken cancellationToken)
     {
         var account = await db.ChannelAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId, cancellationToken);
         if (account is null)
@@ -371,6 +383,12 @@ public sealed class ListingDraftService(
         if (draft.Version != version)
         {
             return Changed();
+        }
+
+        // Revisão A1: conferido depois de achar a ficha nesta conta (a de outra conta é 404, nunca 409).
+        if (draft.HasGrade && (guard == SentGuard.AnySent ? await AnySentAsync(draftId, cancellationToken) : await AnyLiveAsync(draftId, cancellationToken)))
+        {
+            return Error.Conflict(VariationsSentCode, ListingVariationRules.SentNote);
         }
 
         var moved = move(draft);

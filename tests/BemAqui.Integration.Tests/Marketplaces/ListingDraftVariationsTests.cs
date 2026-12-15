@@ -42,6 +42,9 @@ internal sealed class VariationTestConnector(string channel) : IMarketplaceConne
     /// <summary>SKUs que a procura ainda não acha (o anúncio criado demora a aparecer no canal).</summary>
     public static ConcurrentDictionary<string, bool> Hidden { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>A procura por um SKU devolve o anúncio de outro (o canal achou o anúncio da variação irmã).</summary>
+    public static ConcurrentDictionary<string, string> Alias { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     public static TimeProvider Clock { get; set; } = TimeProvider.System;
 
     public string Channel { get; } = channel;
@@ -96,7 +99,7 @@ internal sealed class VariationTestConnector(string channel) : IMarketplaceConne
 
     public Task<ConnectorResult<IReadOnlyList<ChannelListingMatch>>> FindListingsBySkuAsync(ChannelCall call, string sku, DateTimeOffset since, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<IReadOnlyList<ChannelListingMatch>>.Ok(Shelf.GetValueOrDefault(call.Account.SellerId)?
-            .Where(s => s.Listing.SellerSku == sku && s.CreatedAt >= since && !Hidden.ContainsKey(sku)).Select(s => new ChannelListingMatch(s.Listing, s.CreatedAt, null, s.Key)).ToList() ?? []));
+            .Where(s => s.Listing.SellerSku == Alias.GetValueOrDefault(sku, sku) && s.CreatedAt >= since && !Hidden.ContainsKey(sku)).Select(s => new ChannelListingMatch(s.Listing, s.CreatedAt, null, s.Key)).ToList() ?? []));
 
     public Task<ConnectorResult<ChannelDescriptionWrite>> SetDescriptionAsync(ChannelCall call, string listingId, string text, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<ChannelDescriptionWrite>.Ok(new(true)));
@@ -123,6 +126,18 @@ public class ListingDraftVariationsTests(TenancyFixture tenancy) : IClassFixture
     private async Task<(Guid Account, string Seller, Guid Draft, Guid Parent, Guid List, List<Variant> Variants, HttpClient Client)> GradeAsync(
         VariationShape shape, params (string Color, decimal Price, decimal Stock)[] grade)
     {
+        var (parent, list, variants) = await ParentAsync(grade);
+        var (account, seller) = await _h.AccountAsync(A, list, channel: VariationTestConnector.ChannelCode);
+        VariationTestConnector.Shapes[seller] = shape;
+        var client = await _h.ClientAsync(A);
+        var draft = (await JsonAsync(await client.PostAsJsonAsync($"/api/v1/marketplaces/accounts/{account}/drafts",
+            new { productId = parent, confirmOtherType = true }))).GetProperty("id").GetGuid();
+        await _h.RunAsync(A, account);
+        return (account, seller, draft, parent, list, variants, client);
+    }
+
+    private async Task<(Guid Parent, Guid List, List<Variant> Variants)> ParentAsync(params (string Color, decimal Price, decimal Stock)[] grade)
+    {
         VariationTestConnector.Clock = _h.Clock;
         var (parent, _, _) = await _h.ProductAsync(A, 0m);
         var variants = new List<Variant>();
@@ -148,13 +163,7 @@ public class ListingDraftVariationsTests(TenancyFixture tenancy) : IClassFixture
             return 0;
         });
         var list = await _h.PriceListAsync(A, variants.Select((v, i) => (v.Product, grade[i].Price)).ToDictionary(p => p.Product, p => p.Item2));
-        var (account, seller) = await _h.AccountAsync(A, list, channel: VariationTestConnector.ChannelCode);
-        VariationTestConnector.Shapes[seller] = shape;
-        var client = await _h.ClientAsync(A);
-        var draft = (await JsonAsync(await client.PostAsJsonAsync($"/api/v1/marketplaces/accounts/{account}/drafts",
-            new { productId = parent, confirmOtherType = true }))).GetProperty("id").GetGuid();
-        await _h.RunAsync(A, account);
-        return (account, seller, draft, parent, list, variants, client);
+        return (parent, list, variants);
     }
 
     private static async Task<JsonElement> VariationsAsync(HttpClient client, Guid account, Guid draft) =>
@@ -359,6 +368,107 @@ public class ListingDraftVariationsTests(TenancyFixture tenancy) : IClassFixture
         var done = await _h.DraftAsync(A, draft);
         done.Status.Should().Be(ListingDraftStatus.Published);
         done.PublishNote.Should().Contain(ListingVariationRules.ShapeChangedNote);
+    }
+
+    [Fact]
+    public async Task Variacao_enviada_sem_resposta_e_nunca_achada_trava_corrigir_e_excluir_mas_encerra_sem_nada_publicado()
+    {
+        var (account, seller, draft, _, _, variants, client) = await GradeAsync(VariationShape.ListingPerVariation, ("Azul", 90m, 5m), ("Preto", 95m, 3m));
+        VariationTestConnector.Modes[variants[0].Code] = VariationTestConnector.CreateMode.Lost;
+        VariationTestConnector.Hidden[variants[0].Code] = true;
+        VariationTestConnector.Modes[variants[1].Code] = VariationTestConnector.CreateMode.Reject;
+        (await PublishAsync(client, account, draft)).StatusCode.Should().Be(HttpStatusCode.OK);
+        for (var i = 0; i < 8; i++)
+        {
+            await _h.RunAsync(A, account);
+            _h.Clock.Advance(TimeSpan.FromMinutes(61));
+        }
+
+        // As 4 conferências não acharam a primeira: a ficha fica "Não publicado: erro", mas a variação foi enviada (a marca permanente fica).
+        var failed = await _h.DraftAsync(A, draft);
+        failed.Status.Should().Be(ListingDraftStatus.Failed);
+        (await _h.WithDbAsync(A, db => db.ListingDraftVariations.SingleAsync(v => v.DraftId == draft && v.ProductId == variants[0].Product))).FirstSentAt
+            .Should().NotBeNull();
+        var reopen = await client.PostAsJsonAsync(Draft(account, draft) + "/reopen", new { version = failed.Version });
+        reopen.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await reopen.Content.ReadAsStringAsync()).Should().Contain("variations_sent");
+        (await client.PostAsJsonAsync(Draft(account, draft) + "/delete", new { version = failed.Version })).StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        // De outra conta, a mesma ficha é 404 (nunca 409, que diria que ela existe).
+        var (otherAccount, _) = await _h.AccountAsync(A, channel: VariationTestConnector.ChannelCode);
+        (await client.PostAsJsonAsync(Draft(otherAccount, draft) + "/reopen", new { version = failed.Version })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // "Tentar de novo" procura antes de criar: achou a primeira, nada em dobro.
+        VariationTestConnector.Hidden.TryRemove(variants[0].Code, out _);
+        (await client.PostAsJsonAsync(Draft(account, draft) + "/retry", new { version = failed.Version })).StatusCode.Should().Be(HttpStatusCode.OK);
+        for (var i = 0; i < 3; i++)
+        {
+            await _h.RunAsync(A, account);
+            _h.Clock.Advance(TimeSpan.FromMinutes(2));
+        }
+
+        CreatesOf(seller, variants[0].Code).Should().Be(1, "a variação enviada é procurada, nunca recriada às cegas");
+        (await _h.DraftAsync(A, draft)).Status.Should().Be(ListingDraftStatus.Published);
+    }
+
+    [Fact]
+    public async Task Ficha_com_tudo_recusado_encerra_e_a_publicada_nao()
+    {
+        var (account, _, draft, _, _, variants, client) = await GradeAsync(VariationShape.ListingPerVariation, ("Azul", 90m, 5m));
+        VariationTestConnector.Modes[variants[0].Code] = VariationTestConnector.CreateMode.Reject;
+        (await PublishAsync(client, account, draft)).StatusCode.Should().Be(HttpStatusCode.OK);
+        for (var i = 0; i < 3; i++)
+        {
+            await _h.RunAsync(A, account);
+            _h.Clock.Advance(TimeSpan.FromMinutes(2));
+        }
+
+        // Recusada pelo canal antes de criar: nada ficou no ar, a ficha encerra.
+        var failed = await _h.DraftAsync(A, draft);
+        failed.Status.Should().Be(ListingDraftStatus.Failed);
+        (await client.PostAsJsonAsync(Draft(account, draft) + "/close", new { version = failed.Version })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await _h.DraftAsync(A, draft)).Status.Should().Be(ListingDraftStatus.Closed);
+    }
+
+    [Fact]
+    public async Task Procura_que_acha_o_anuncio_da_variacao_irma_nao_religa_o_vinculo()
+    {
+        var (account, seller, draft, _, _, variants, client) = await GradeAsync(VariationShape.ListingPerVariation, ("Azul", 90m, 5m), ("Preto", 95m, 3m));
+        VariationTestConnector.Modes[variants[1].Code] = VariationTestConnector.CreateMode.Reject;
+        (await PublishAsync(client, account, draft)).StatusCode.Should().Be(HttpStatusCode.OK);
+        for (var i = 0; i < 3; i++)
+        {
+            await _h.RunAsync(A, account);
+            _h.Clock.Advance(TimeSpan.FromMinutes(2));
+        }
+
+        // M2: no "só as que faltam", a procura pelo SKU da Preto devolve o anúncio da Azul (já ligado a ela): a Preto fica com o motivo, o vínculo da Azul fica.
+        var partial = await _h.DraftAsync(A, draft);
+        VariationTestConnector.Alias[variants[1].Code] = variants[0].Code;
+        VariationTestConnector.Modes[variants[1].Code] = VariationTestConnector.CreateMode.Ok;
+        (await client.PostAsJsonAsync(Draft(account, draft) + "/variations/retry", new { version = partial.Version })).StatusCode.Should().Be(HttpStatusCode.OK);
+        for (var i = 0; i < 3; i++)
+        {
+            await _h.RunAsync(A, account);
+            _h.Clock.Advance(TimeSpan.FromMinutes(2));
+        }
+
+        var links = await _h.WithDbAsync(A, db => db.ListingLinks.AsNoTracking().Where(k => k.AccountId == account && !k.IsDeleted).ToListAsync());
+        links.Should().ContainSingle().Which.ProductId.Should().Be(variants[0].Product);
+        (await _h.WithDbAsync(A, db => db.ListingDraftVariations.SingleAsync(v => v.DraftId == draft && v.ProductId == variants[1].Product))).Status
+            .Should().Be(DraftVariationStatus.Failed);
+        CreatesOf(seller, variants[1].Code).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Produto_com_grade_em_canal_sem_variacoes_nao_ganha_ficha()
+    {
+        var (parent, list, _) = await ParentAsync(("Azul", 90m, 5m));
+        var (account, _) = await _h.AccountAsync(A, list, channel: PublishTestConnector.ChannelCode);
+        var client = await _h.ClientAsync(A);
+        var response = await client.PostAsJsonAsync($"/api/v1/marketplaces/accounts/{account}/drafts", new { productId = parent, confirmOtherType = true });
+        response.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await response.Content.ReadAsStringAsync()).Should().Contain("variations_not_supported");
     }
 
     [Fact]

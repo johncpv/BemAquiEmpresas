@@ -154,6 +154,7 @@ public sealed class ListingFamilyPublisher(IMarketplacesDb db, IServiceProvider 
 
         if (error is ConnectorError.RejectedError rejected)
         {
+            pending.CreateNotSent(); // a recusa é resposta certa: nada foi criado nesta tentativa
             pending.MarkFailed("Recusada pelo canal: " + (ChannelText.Clean(rejected.SafeMessage, ListingDraftRules.MessageMax - 40) ?? "o canal não disse o motivo."), now);
             await db.SaveChangesAsync(cancellationToken);
             await AgainAsync(account, draft, now, cancellationToken);

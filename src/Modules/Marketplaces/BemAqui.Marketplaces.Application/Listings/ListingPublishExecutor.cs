@@ -71,7 +71,7 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
         // inteira: o que sair da regra falha só nas variações que faltam, e a família termina com o que foi publicado.
         var family = draft.HasGrade && draft.PreviewShape == VariationShape.ListingPerVariation;
         var anySent = family && await db.ListingDraftVariations.AnyAsync(v => v.DraftId == draftId
-            && (v.CreateSentAt != null || v.Status == DraftVariationStatus.Checking || v.Status == DraftVariationStatus.Published), cancellationToken);
+            && (v.FirstSentAt != null || v.CreateSentAt != null || v.Status == DraftVariationStatus.Checking || v.Status == DraftVariationStatus.Published), cancellationToken);
 
         // MKT-06e (revisão M1): produto com grade só em canal que declara variações.
         if (draft.HasGrade && !connector.Capabilities.HasFlag(ConnectorCapabilities.Variations))
@@ -79,9 +79,12 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
             if (!anySent)
             {
                 await StopAsync(draft, ListingVariationRules.NotSupportedNote, cancellationToken);
+                return SyncExecution.NoCall;
             }
 
-            return SyncExecution.NoCall;
+            // Revisão 2 (item 5): com variação enviada, as que faltam ficam "Não publicadas" e a família termina (conferindo o que ficou incerto).
+            await FailPendingAsync(draft, ListingVariationRules.NotSupportedNote, cancellationToken);
+            return await Family.ExecuteAsync(context, account, draft, await Planner.PlanAsync(account, draft, cancellationToken), cost, 0, true, cancellationToken);
         }
 
         // (a) Relê tudo antes de qualquer chamada. Perfil de publicação vencido (B5): pede a leitura pela fila e volta em 2 minutos, com o teto da tentativa.
@@ -260,10 +263,22 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
 
         var draft = await db.ListingDrafts.FirstOrDefaultAsync(d => d.Id == draftId && d.AccountId == accountId && !d.IsDeleted && d.Status == ListingDraftStatus.Publishing,
             cancellationToken);
-        if (draft is not null)
+        if (draft is null)
         {
-            await FailAsync(draft, "O canal não respondeu depois de várias tentativas. Confira no canal e use Tentar de novo.", cancellationToken);
+            return;
         }
+
+        // Revisão 2: família com variação enviada: só as que faltam ficam "Não publicadas" e a família volta à fila para terminar (confere as incertas).
+        if (draft.HasGrade && draft.PreviewShape == VariationShape.ListingPerVariation
+            && await db.ListingDraftVariations.AnyAsync(v => v.DraftId == draftId && (v.FirstSentAt != null || v.CreateSentAt != null || v.Status == DraftVariationStatus.Checking || v.Status == DraftVariationStatus.Published), cancellationToken))
+        {
+            await FailPendingAsync(draft, "O canal não respondeu depois de várias tentativas.", cancellationToken);
+            await Queue.EnqueueAsync(new SyncEnqueueRequest(accountId, Kind, draft.Id.ToString(), SyncRequestOrigin.System,
+                NotBefore: clock.GetUtcNow() + ListingPublishRules.CheckOffsets[0]), cancellationToken);
+            return;
+        }
+
+        await FailAsync(draft, "O canal não respondeu depois de várias tentativas. Confira no canal e use Tentar de novo.", cancellationToken);
     }
 
     private Task FailAsync(ListingDraft draft, string note, CancellationToken cancellationToken) =>
@@ -334,6 +349,15 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
             var error = ConnectorGuard.CheckError(result.Error);
             if (ListingPublishFlow.IsFinal(error))
             {
+                if (anySent)
+                {
+                    // Revisão 2: com variação enviada, só as que faltam ficam "Não publicadas"; a família segue para terminar.
+                    await FailPendingAsync(draft, ListingPublishFlow.FinalNote("A leitura do formato da conta", error), cancellationToken);
+                    draft.ShapeChecked(clock.GetUtcNow());
+                    await db.SaveChangesAsync(cancellationToken);
+                    return null;
+                }
+
                 await FailAsync(draft, ListingPublishFlow.FinalNote("A leitura do formato da conta", error), cancellationToken);
             }
 

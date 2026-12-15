@@ -1,6 +1,7 @@
 using System.Globalization;
 using BemAqui.BuildingBlocks.Authorization;
 using BemAqui.BuildingBlocks.Identity;
+using BemAqui.BuildingBlocks.Persistence;
 using BemAqui.Marketplaces.Application.Connectors;
 using BemAqui.Marketplaces.Application.Queue;
 using BemAqui.Marketplaces.Domain;
@@ -371,7 +372,16 @@ public sealed class ListingPublishService(
             return started.Error!;
         }
 
-        return await EnqueueAsync(account, draft, input.Version, cancellationToken);
+        try
+        {
+            return await EnqueueAsync(account, draft, input.Version, cancellationToken);
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, ListingDraftVariation.DraftProductIndex))
+        {
+            // Revisão 3: duplo clique em Publicar: as linhas das variações já foram gravadas pelo outro pedido.
+            db.ChangeTracker.Clear();
+            return Changed();
+        }
     }
 
     /// <summary>"Tentar de novo" (CA 8): nova chave e procura antes de criar; nunca sai sozinha.</summary>

@@ -62,6 +62,13 @@ public sealed class ListingDraftVariation : Entity, IAuditable, IConcurrencyVers
     [NotAudited]
     public DateTimeOffset? CreateSentAt { get; private set; }
 
+    /// <summary>
+    /// A primeira vez que a criação desta variação saiu para o canal. Permanente (revisão A1): nem o erro nem uma tentativa nova apagam, e a ficha com variação
+    /// já enviada nunca volta a Rascunho nem cria às cegas.
+    /// </summary>
+    [NotAudited]
+    public DateTimeOffset? FirstSentAt { get; private set; }
+
     /// <summary>Quantas conferências no canal já foram feitas nesta tentativa (1 a 4).</summary>
     [NotAudited]
     public int CheckRound { get; private set; }
@@ -89,7 +96,7 @@ public sealed class ListingDraftVariation : Entity, IAuditable, IConcurrencyVers
     public bool IsPublished => Status == DraftVariationStatus.Published && ExternalId is not null;
 
     /// <summary>Já foi ao canal (marca de criação, conferindo ou publicada): nunca volta a ser criada às cegas nem deixa a ficha voltar a Rascunho (revisão A1).</summary>
-    public bool IsSent => CreateSentAt is not null || Status is DraftVariationStatus.Checking or DraftVariationStatus.Published;
+    public bool IsSent => FirstSentAt is not null || CreateSentAt is not null || Status is DraftVariationStatus.Checking or DraftVariationStatus.Published;
 
     public static ListingDraftVariation Create(Guid draftId, Guid productId, bool selected, DateTimeOffset at) =>
         new() { DraftId = draftId, ProductId = productId, Selected = selected, CreatedAt = at, UpdatedAt = at };
@@ -155,10 +162,10 @@ public sealed class ListingDraftVariation : Entity, IAuditable, IConcurrencyVers
 
         Selected = true;
         Status = DraftVariationStatus.Pending;
+        SearchFirst = AttemptKey is not null; // já tentou antes: procura no canal antes de criar
         AttemptKey = attemptKey;
         CreateSentAt = null;
         CheckRound = 0;
-        SearchFirst = false;
         ExternalId = null;
         Note = null;
         PreviewPrice = price;
@@ -185,9 +192,21 @@ public sealed class ListingDraftVariation : Entity, IAuditable, IConcurrencyVers
         return true;
     }
 
-    public void MarkCreateSent(DateTimeOffset at) => CreateSentAt = at;
+    public void MarkCreateSent(DateTimeOffset at)
+    {
+        CreateSentAt = at;
+        FirstSentAt ??= at;
+    }
 
-    public void CreateNotSent() => CreateSentAt = null;
+    public void CreateNotSent()
+    {
+        if (FirstSentAt == CreateSentAt)
+        {
+            FirstSentAt = null; // recusado antes de criar e era o primeiro envio: nada ficou no canal
+        }
+
+        CreateSentAt = null;
+    }
 
     public void SearchDone() => SearchFirst = false;
 

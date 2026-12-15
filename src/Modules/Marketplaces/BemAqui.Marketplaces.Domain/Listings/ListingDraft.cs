@@ -572,7 +572,8 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
         }
 
         PublishAttemptKey = attemptKey;
-        PublishStartedAt = at;
+        // Revisão A1: na ficha de grade que já tentou, o início do ciclo fica (a procura cobre as tentativas anteriores).
+        PublishStartedAt = HasGrade && PublishStartedAt is not null ? PublishStartedAt : at;
         PublishAttemptAt = at;
         FollowUpAt = null;
         CreateSentAt = null;
