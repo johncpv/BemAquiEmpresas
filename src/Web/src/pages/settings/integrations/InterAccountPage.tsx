@@ -22,6 +22,7 @@ import { useSandbox } from '@/lib/sandbox'
 import { useCanSettings } from '../use-can-settings'
 import { InterCredentialsForm } from './InterCredentialsForm'
 import { IntegrationsNav } from './IntegrationsNav'
+import { BankReleaseSection } from './BankReleaseSection'
 import { PaymentNoticeSection } from './PaymentNoticeSection'
 import { environmentLabel, expiryText, HINTS, PRODUCTION_HOW_TO_ASK, PRODUCTION_NOT_ALLOWED, scopeLabel, situationOf, SLOW_AFTER_MS, TEST_PHASE_TEXT, type TestPhase, WAITING_AFTER_MS } from './inter'
 
@@ -238,6 +239,7 @@ export function InterAccountPage() {
             ) : <p className="text-sm text-muted-foreground">—</p>}
           </Section>
           <PaymentNoticeSection bankAccountId={contaId} canEdit={canEdit} tested={detail.lastTest?.outcome === 'Ok'} productionAllowed={detail.productionAllowed} />
+          <BankReleaseSection bankAccountId={contaId} stamp={`${detail.version ?? ''}|${detail.lastTest?.at ?? ''}`} className="lg:col-span-2" />
           {canEdit ? (
             <div className="flex flex-wrap items-start gap-2 lg:col-span-2">
               <button type="button" onClick={() => setEditing('rotate')} className="min-h-11 rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground">Trocar credenciais</button>

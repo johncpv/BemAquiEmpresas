@@ -98,13 +98,15 @@ docker exec -i bqe-prod-postgres psql -U postgres -d catalog -v ON_ERROR_STOP=1 
 | B1 | **Conta PJ do Inter com API de produção** (P-08) | Confirmação do Inter | | Konebras + PO | Pendente |
 | B2 | **Fluxo do sandbox no `demo`** (BNK-01b, BNK-02, BNK-03a, BNK-03b), se ainda não foi feito: boleto, webhook, baixa com reconsulta, extrato, conciliação ([banco-inter.md](banco-inter.md), "Pré-condição externa") | Itens 1 a 7 do runbook do Inter registrados | | PO | Pendente |
 | B3 | **Credencial de produção só com cobrança, extrato e webhook**, salva em Produção na conta do `konebras` (Configurações → Integrações → Banco Inter, 2FA) e **"Testar conexão" aprovado** (token + leitura do saldo, sem efeito). Credencial que paga ou envia Pix é recusada | Tela com o último teste OK | | Proprietário + PO | Pendente |
-| B4 | **Marca de produção bancária** ligada pelo super admin: `bank_production_allowed = true` | Comando abaixo | | PO (super admin) | Pendente |
+| B4 | **Cobrança real liberada pela tela** (LIB-01, ADR 0064): o Proprietário clica em **Pedir liberação da cobrança real** na conta do Inter (todas as pré-condições com "sim", ciência e 2FA); um super admin, com outro login, confere a evidência em **Plataforma → Liberações** e clica em **Aprovar** (2FA). Vale na hora, sem deploy | Número do pedido e print da aba Liberações do tenant ("Liberada") | | Proprietário + PO (super admin) | Pendente |
 | B5 | **Webhook do Inter** registrado no host de produção (BNK-02), com o token novo; aviso de teste chegando em "Eventos recebidos" | Print | | Proprietário + PO | Pendente |
 | B6 | **Extrato** importado pela API e **saldo da conta igual ao Internet Banking** | Conferência do dia | | Financeiro | Pendente |
 | B7 | **Primeiro boleto real** com o PO acompanhando: aparece no Internet Banking; a baixa, quando paga, chega pelo webhook com reconsulta mTLS. **Ponto sem retorno** | "Seu número" e data | | Financeiro + PO | Pendente |
 
+**Contingência do B4** (só se a tela estiver fora do ar; ADR 0064 §7): o SQL abaixo liga a marca sem pedido. A tela passa a mostrar "Liberada (sem pedido registrado)" e a suspensão funciona normalmente. Registre na linha do B4 a hora, quem rodou e o motivo (registro manual). Para desfazer, use **Suspender** na aba Liberações do tenant.
+
 ```bash
-# B4: no Postgres da produção, catálogo
+# B4 (contingência): no Postgres da produção, catálogo
 docker exec -i bqe-prod-postgres psql -U postgres -d catalog -v ON_ERROR_STOP=1 \
   -c "UPDATE catalog.tenants SET bank_production_allowed = true WHERE key = 'konebras' RETURNING key, bank_production_allowed;"
 ```

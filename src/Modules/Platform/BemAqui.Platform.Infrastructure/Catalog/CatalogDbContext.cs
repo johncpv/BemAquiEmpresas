@@ -10,7 +10,8 @@ namespace BemAqui.Platform.Infrastructure.Catalog;
 
 /// <summary>Banco de catálogo (schema <c>catalog</c>): tenants, domínios e planos (ADRs 0001 e 0004).</summary>
 public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
-    : DbContext(options), IPlatformAuthDb, ITenantModulesDb, IPlatformTenantsDb, IConectaRegistrationDb, Application.PartnerApps.IPartnerAppsDb, Application.Marketplaces.IMarketplaceCatalogDb
+    : DbContext(options), IPlatformAuthDb, ITenantModulesDb, IPlatformTenantsDb, IConectaRegistrationDb, Application.PartnerApps.IPartnerAppsDb, Application.Marketplaces.IMarketplaceCatalogDb,
+      Application.Releases.IProductionReleasesDb
 {
     public const string Schema = "catalog";
     public const string ChangeChannel = "tenant_changed";
@@ -97,6 +98,9 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
 
     /// <summary>Índice de vendedores de canal: em qual empresa cada conta de vendedor está ativa, sem dado pessoal (MKT-00b1).</summary>
     public DbSet<MarketplaceSellerIndexEntry> MarketplaceSellerIndex => Set<MarketplaceSellerIndexEntry>();
+
+    /// <summary>Pedidos de liberação da cobrança real e da emissão fiscal (LIB-01, ADR 0064): evidência sem segredo e decisão do super admin.</summary>
+    public DbSet<ProductionReleaseRequest> ProductionReleaseRequests => Set<ProductionReleaseRequest>();
 
     /// <summary>Auditoria das alterações do catálogo (ex.: suspensão de tenant), imutável como a dos tenants.</summary>
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
@@ -385,6 +389,26 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.HasIndex(e => e.Channel).IsUnique().HasDatabaseName(MarketplaceMissedNoticeRun.ChannelIndex);
             b.Property(e => e.Cursor).HasMaxLength(MarketplaceMissedNoticeRun.CursorMax);
             b.Property(e => e.LastError).HasMaxLength(MarketplaceMissedNoticeRun.ErrorMax);
+        });
+
+        // LIB-01 (ADR 0064 §1): um pedido pendente por tipo e tenant (índice único parcial); número legível pela identidade.
+        modelBuilder.Entity<ProductionReleaseRequest>(b =>
+        {
+            b.ToTable("production_release_requests");
+            b.Property(e => e.Kind).HasMaxLength(16);
+            b.Property(e => e.Number).UseIdentityByDefaultColumn();
+            b.HasIndex(e => e.Number).IsUnique();
+            b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+            b.Property(e => e.SubjectName).HasMaxLength(200);
+            b.Property(e => e.Evidence).HasColumnType("jsonb");
+            b.Property(e => e.Fingerprint).HasMaxLength(64);
+            b.Property(e => e.RequestedByName).HasMaxLength(200);
+            b.Property(e => e.DecisionReason).HasMaxLength(300);
+            b.Property(e => e.SuspensionReason).HasMaxLength(300);
+            b.Property(e => e.PreviousValue).HasMaxLength(16);
+            b.HasIndex(e => new { e.TenantId, e.Kind }).IsUnique().HasFilter("status = 'Pending'").HasDatabaseName("ux_production_release_requests_pending");
+            b.HasIndex(e => new { e.TenantId, e.Kind, e.RequestedAt });
+            b.HasOne<Tenant>().WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Restrict); // o histórico de liberação não some com o tenant
         });
 
         modelBuilder.Entity<SandboxInviteAddress>(b =>
