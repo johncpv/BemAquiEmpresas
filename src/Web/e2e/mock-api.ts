@@ -30,6 +30,10 @@ export async function mockApi(page: Page, overrides: Record<string, Handler> = {
     // "Última compra" na página do item (CMP-04 CA 15): por padrão o item ainda não foi comprado.
     // Seções que entraram depois em telas já cobertas: a resposta vazia válida de cada uma. Sem isto o "{}" genérico derruba a tela inteira
     // (lista que não é lista), e o spec da tela falha por causa de uma seção que ele nem testa.
+    // Liberação em produção (LIB-01/02): estado inicial "não liberada", para as telas que ganharam o bloco depois do spec.
+    'GET /api/v1/settings/integrations/releases/*': (r) => json(r, { kind: 'bank', state: 'NotReleased', reason: null, notice: null, number: null, requestedAt: null, requestedByName: null, decidedAt: null, pendingSubjectName: null, checks: [], ready: false, isOwner: false, canRequest: false, acknowledgement: '' }),
+    'GET /api/v1/platform/tenants/*/releases': (r) => json(r, { tenantKey: 'konebras', isSandbox: false, kinds: [], history: [] }),
+    'GET /api/v1/platform/releases': (r) => json(r, []),
     'GET /api/v1/hr/employees/invitable': (r) => json(r, []),
     'GET /api/v1/hr/employees/*/payslips': (r) => json(r, []),
     'GET /api/v1/finance/parties/*/collection': (r) => json(r, { ruleActive: false, sentThisMonth: 0, notices: [], activePause: null, pauses: [], canEdit: false }),
