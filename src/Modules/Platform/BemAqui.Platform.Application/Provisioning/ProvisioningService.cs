@@ -347,6 +347,12 @@ public sealed partial class ProvisioningService(
                 return await ApplyProfilesAsync(tenant, request, cancellationToken);
             case ProvisioningSteps.CreateRole:
                 await admin.EnsureRoleAsync(tenant.DbName, connection, cancellationToken);
+                if (tenant.IsDemo)
+                {
+                    // B1 da revisão do #484: o motor copia os bancos com o bemaqui_demo_admin, membro só dos roles das demonstrações.
+                    await admin.GrantToDemoAdminAsync(tenant.DbName, cancellationToken);
+                }
+
                 break;
             case ProvisioningSteps.CreateDatabase:
                 await admin.EnsureDatabaseAsync(tenant.DbName, tenant.DbName, cancellationToken);

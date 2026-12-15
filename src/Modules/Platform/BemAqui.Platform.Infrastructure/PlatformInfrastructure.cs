@@ -77,6 +77,9 @@ public static class PlatformInfrastructure
         // DEMO-02: ambientes de demonstração (desligados por padrão; só o SaaS liga).
         services.Configure<BemAqui.BuildingBlocks.Demo.DemoOptions>(configuration.GetSection(BemAqui.BuildingBlocks.Demo.DemoOptions.Section));
         services.AddHostedService<Demo.DemoStartupCheck>();
+        services.TryAddScoped<BemAqui.Platform.Application.Demo.IDemoCatalog, Demo.EfDemoCatalog>(); // DEMO-03: motor de demonstração
+        services.TryAddSingleton<BemAqui.Platform.Application.Demo.IDemoDatabaseAdmin, Demo.PostgresDemoDatabaseAdmin>();
+        services.TryAddSingleton<BemAqui.Platform.Application.Demo.IDemoBranchLock, Demo.PostgresDemoBranchLock>();
         return services;
     }
 }

@@ -140,6 +140,10 @@ public sealed class Tenant : Entity, IAuditable
     public void Activate() => Status = TenantLifecycle.Active;
 
     public void Suspend() => Status = TenantLifecycle.Suspended;
+
+    /// <summary>Vitrine ou laboratório em preparo (DEMO-03 CA 10): a API responde 503 <c>demo_preparing</c> até a fumaça passar. Só demonstração.</summary>
+    public void BeginDemoPreparation() =>
+        Status = IsDemo ? TenantLifecycle.Provisioning : throw new InvalidOperationException("Só ambiente de demonstração entra em preparo.");
 }
 
 /// <summary>Host que resolve o tenant (<c>catalog.tenant_domains</c>), ex.: <c>app.konebras.com.br</c> (ADR 0004).</summary>
@@ -228,4 +232,85 @@ public sealed class SandboxInviteAddress : Entity
     public DateTimeOffset ApprovedAt { get; init; }
 
     public Guid? ApprovedByAdminId { get; init; }
+}
+
+/// <summary>
+/// Estado do tenant-modelo de um ramo (<c>catalog.demo_models</c>, DEMO-03): a versão do roteiro que o gerou e o primeiro e o último dia simulados. Mudou a
+/// versão, o modelo é refeito do zero.
+/// </summary>
+public sealed class DemoModel
+{
+    /// <summary>O tenant-modelo (papel <c>Model</c>): um por ramo.</summary>
+    public Guid TenantId { get; init; }
+
+    public required string Branch { get; init; }
+
+    public int ScriptVersion { get; set; }
+
+    public DateOnly? FirstDay { get; set; }
+
+    public DateOnly? LastDay { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>Tipo de execução do motor de demonstração.</summary>
+public enum DemoRunKind
+{
+    ModelBuild,
+    ModelAdvance,
+    ShowcaseRestore,
+    LabReload,
+}
+
+public enum DemoRunStatus
+{
+    Running,
+    Succeeded,
+    Failed,
+}
+
+/// <summary>
+/// Uma execução do motor (<c>catalog.demo_runs</c>, DEMO-03 CA 10): o tenant alvo, as etapas com início, fim e resultado (uma linha por etapa no
+/// <see cref="Steps"/>) e o erro, como o log do provisionamento.
+/// </summary>
+public sealed class DemoRun : Entity
+{
+    public const int MaxSteps = 8000;
+
+    public Guid TenantId { get; init; }
+
+    public DemoRunKind Kind { get; init; }
+
+    public DemoRunStatus Status { get; private set; } = DemoRunStatus.Running;
+
+    /// <summary>Quem pediu: <c>job</c>, <c>cli</c> ou o e-mail do super admin.</summary>
+    public required string RequestedBy { get; init; }
+
+    public DateTimeOffset StartedAt { get; init; }
+
+    public DateTimeOffset? FinishedAt { get; private set; }
+
+    public string Steps { get; private set; } = string.Empty;
+
+    public string? Error { get; private set; }
+
+    public void Step(string step, DateTimeOffset started, DateTimeOffset finished, string result)
+    {
+        var line = $"{started:O} {step} {(finished - started).TotalSeconds:0.0}s {result}\n";
+        Steps = (Steps + line).Length <= MaxSteps ? Steps + line : Steps;
+    }
+
+    public void Succeed(DateTimeOffset now)
+    {
+        Status = DemoRunStatus.Succeeded;
+        FinishedAt = now;
+    }
+
+    public void Fail(DateTimeOffset now, string error)
+    {
+        Status = DemoRunStatus.Failed;
+        FinishedAt = now;
+        Error = error.Length > 2000 ? error[..2000] : error;
+    }
 }

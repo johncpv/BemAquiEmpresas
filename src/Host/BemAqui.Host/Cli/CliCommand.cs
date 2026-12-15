@@ -40,7 +40,7 @@ public static class CliCommand
     ];
 
     public static bool IsCli(string[] args) => args is ["migrate", ..] or ["tenant", "provision", ..] or ["tenant", "invite-owner", ..] or ["tenant", "import-dolibarr", ..] or ["platform-admin", "create", ..] or ["alert", "raise", ..] or ["reencrypt-secrets", ..]
-        or ["tenant", "promote", ..] or ["tenant", "copy-files", ..];
+        or ["tenant", "promote", ..] or ["tenant", "copy-files", ..] or ["demo", ..];
 
     public static async Task<int> RunAsync(string[] args, Action<IConfigurationBuilder>? configure = null, TextWriter? output = null)
     {
@@ -53,6 +53,13 @@ public static class CliCommand
             ContentRootPath = AppContext.BaseDirectory,
             EnvironmentName = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT") ?? Environments.Production,
         });
+        var demo = args[0] == "demo";
+        if (demo)
+        {
+            // DEMO-03: o CLI só enfileira; o roteiro roda no servidor de jobs da API (que compõe todos os módulos).
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Jobs:ServerEnabled"] = "false" });
+        }
+
         if (migrate)
         {
             // O migrator é quem migra catálogo e key ring; a API em homolog/prod não migra sozinha.
@@ -75,6 +82,10 @@ public static class CliCommand
         builder.Services.Configure<BemAqui.Host.Tenancy.PlatformHostOptions>(builder.Configuration.GetSection(BemAqui.Host.Tenancy.PlatformHostOptions.Section));
         builder.Services.AddSingleton<ITenantDatabaseMigrator, TenantDatabaseMigrator>();
         builder.Services.AddScoped<TenantMigrationRunner>();
+        if (demo)
+        {
+            BemAqui.BuildingBlocks.Jobs.JobsServiceCollectionExtensions.AddBemAquiJobs(builder.Services, builder.Configuration);
+        }
 
         using var host = builder.Build();
         await host.StartAsync();
@@ -84,6 +95,7 @@ public static class CliCommand
             return args[0] switch
             {
                 "migrate" => await MigrateAsync(scope.ServiceProvider, output),
+                "demo" => await DemoCommand.RunAsync(scope.ServiceProvider, args, output),
                 "reencrypt-secrets" => await Reencryption.ReencryptSecretsCommand.RunAsync(scope.ServiceProvider, new CliArguments(args.Skip(1).ToList()), output),
                 "tenant" when args[1] == "import-dolibarr" => await DolibarrImportCommand.RunAsync(scope.ServiceProvider, new CliArguments(args.Skip(2).ToList()), output),
                 "tenant" when args[1] == "promote" => await GoLive.TenantPromoteCommand.RunAsync(scope.ServiceProvider, new CliArguments(args.Skip(2).ToList()), output),

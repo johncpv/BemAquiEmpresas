@@ -18,6 +18,7 @@ namespace BemAqui.Integration.Tests.Tenancy;
 public sealed class TenancyFixture : IAsyncLifetime
 {
     public const string ProvisionerPassword = "provisionador-teste";
+    public const string DemoAdminPassword = "demo-admin-teste";
 
     private readonly PostgresFixture _postgres = new();
 
@@ -31,6 +32,8 @@ public sealed class TenancyFixture : IAsyncLifetime
 
     public string ProvisionerConnection { get; private set; } = string.Empty;
 
+    public string DemoAdminConnection { get; private set; } = string.Empty;
+
     public string RoleAConnectionToB { get; private set; } = string.Empty;
 
     public async ValueTask InitializeAsync()
@@ -42,10 +45,17 @@ public sealed class TenancyFixture : IAsyncLifetime
             await admin.OpenAsync();
             await using var command = new NpgsqlCommand($"CREATE ROLE bemaqui_provisioner LOGIN CREATEDB CREATEROLE NOSUPERUSER PASSWORD '{ProvisionerPassword}'", admin);
             await command.ExecuteNonQueryAsync();
+
+            // DEMO-03 (B1 da revisão do #484): o motor copia os bancos das demonstrações com um role próprio, sem CREATEROLE, membro só dos roles delas.
+            await using var demo = new NpgsqlCommand($"CREATE ROLE bemaqui_demo_admin LOGIN CREATEDB NOCREATEROLE NOSUPERUSER INHERIT PASSWORD '{DemoAdminPassword}'", admin);
+            await demo.ExecuteNonQueryAsync();
         }
 
         ProvisionerConnection = new NpgsqlConnectionStringBuilder(_postgres.ConnectionString) { Database = "postgres", Username = "bemaqui_provisioner", Password = ProvisionerPassword }.ConnectionString;
-        Factory = HostSmokeTests.Factory(CatalogConnection).WithWebHostBuilder(b => b.UseSetting("ConnectionStrings:Provisioner", ProvisionerConnection));
+        DemoAdminConnection = new NpgsqlConnectionStringBuilder(_postgres.ConnectionString) { Database = "postgres", Username = "bemaqui_demo_admin", Password = DemoAdminPassword }.ConnectionString;
+        Factory = HostSmokeTests.Factory(CatalogConnection).WithWebHostBuilder(b => b
+            .UseSetting("ConnectionStrings:Provisioner", ProvisionerConnection)
+            .UseSetting("ConnectionStrings:DemoAdmin", DemoAdminConnection));
         _ = Factory.Server;
 
         TenantA = await ProvisionAsync("empresa-a", "Empresa A Ltda", "a.localhost");

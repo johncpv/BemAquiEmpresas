@@ -2471,6 +2471,72 @@
         }
       }
     },
+    "/api/v1/platform/tenants/{key}/demo/restore": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "RestoreDemoShowcase",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DemoActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          }
+        }
+      }
+    },
+    "/api/v1/platform/tenants/{key}/demo/reload": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "ReloadDemoLab",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DemoActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          }
+        }
+      }
+    },
     "/api/v1/platform/conecta": {
       "get": {
         "tags": [
@@ -91447,6 +91513,17 @@
           "AtRisk",
           "Late"
         ]
+      },
+      "DemoActionRequest": {
+        "required": [
+          "confirmation"
+        ],
+        "type": "object",
+        "properties": {
+          "confirmation": {
+            "type": "string"
+          }
+        }
       },
       "DependentKinship": {
         "enum": [

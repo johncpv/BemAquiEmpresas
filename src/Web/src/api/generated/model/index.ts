@@ -574,6 +574,7 @@ export * from './deleteTermsTemplateParams';
 export * from './deleteVariableInput';
 export * from './deliveriesCard';
 export * from './deliveryRisk';
+export * from './demoActionRequest';
 export * from './dependentKinship';
 export * from './deviceEventOutcome';
 export * from './deviceKind';
