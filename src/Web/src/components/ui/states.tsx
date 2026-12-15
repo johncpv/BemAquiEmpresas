@@ -20,7 +20,7 @@ export function EmptyState({ title, description, action, className }: { title: s
 }
 
 /** Erro com o que houve e como resolver, e "Tentar de novo" ligado ao refetch do TanStack Query. */
-export function ErrorState({ title = 'Não foi possível carregar.', message, onRetry, className }: { title?: string; message?: string; onRetry?: () => void; className?: string }) {
+export function ErrorState({ title = 'Não foi possível carregar.', message, onRetry, retryLabel = 'Tentar de novo', className }: { title?: string; message?: string; onRetry?: () => void; retryLabel?: string; className?: string }) {
   return (
     <div role="alert" className={cn('flex flex-col items-center gap-2 rounded-md border border-crit-soft bg-card px-6 py-10 text-center', className)}>
       <AlertTriangle aria-hidden="true" className="size-6 text-crit-ink" />
@@ -28,7 +28,7 @@ export function ErrorState({ title = 'Não foi possível carregar.', message, on
       <p className="max-w-md text-sm text-muted-foreground">{message ?? 'Verifique a conexão e tente de novo. Se continuar, fale com o suporte.'}</p>
       {onRetry ? (
         <button type="button" onClick={onRetry} className="mt-2 min-h-11 rounded-md border border-border bg-card px-3 py-1.5 text-sm font-semibold">
-          Tentar de novo
+          {retryLabel}
         </button>
       ) : null}
     </div>

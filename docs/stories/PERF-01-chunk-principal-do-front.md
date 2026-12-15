@@ -35,3 +35,8 @@ Como **time de produto**, quero **o chunk principal do front folgado dentro do l
 - O precache do /fab baixa todos os chunks na instalação (total parecido com o de antes, em mais arquivos); a navegação sem rede continua coberta.
 - Fora do escopo: dividir o cliente da API gerado (`bemaqui-*.js`, 632 kB, compartilhado por todas as telas) e carregar sob demanda a Início e o shell.
 - O `tsc -b` precisa de mais memória que o padrão do Node localmente (`NODE_OPTIONS=--max-old-space-size=8192`).
+
+## Deploy com a aba aberta (chunk de hash antigo)
+- Com uma tela por chunk, quem está com a aba aberta durante um deploy pede um chunk que o container novo não tem mais (404, "Failed to fetch dynamically imported module").
+- `src/lib/chunk-reload.ts`: o listener `vite:preloadError` (registrado no `main.tsx`) e o `lazyPage` (usado em `router-pages.ts`) recarregam a página uma única vez, com marca de tempo em `sessionStorage` (`bq:chunk-reload`); a marca vale 10 s e é limpa depois de 10 s sem erro. Na segunda falha o erro sobe para o `RouteError` (`defaultErrorComponent` do router): "O sistema foi atualizado." / "Recarregue a página para continuar." com o botão "Recarregar".
+- Service worker do /fab: `skipWaiting`, `clientsClaim` e `cleanupOutdatedCaches` já estão ligados e não há cache em tempo de execução. Uma aba do /fab continua com o precache da versão antiga (index.html e chunks juntos, sem descompasso) até o novo service worker assumir; quando assume, apaga o precache antigo, e um chunk antigo que falte cai na recarga única, que já pega o index.html novo. O /pdv tem service worker próprio e não entra nisso.

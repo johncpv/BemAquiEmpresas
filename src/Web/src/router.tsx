@@ -1,6 +1,7 @@
 import { createRootRoute, createRoute, createRouter, Outlet, redirect } from '@tanstack/react-router'
 import { lazy, Suspense } from 'react'
 import { RouteLoading } from '@/components/ui/states'
+import { RouteError } from '@/shell/RouteError'
 import {
   AccountPage,
   AccountSecurityPage,
@@ -756,7 +757,7 @@ export const routeTree = rootRoute.addChildren([
 ])
 
 export function createAppRouter(history?: Parameters<typeof createRouter>[0]['history']) {
-  return createRouter({ routeTree, history, defaultPreload: 'intent' })
+  return createRouter({ routeTree, history, defaultPreload: 'intent', defaultErrorComponent: RouteError })
 }
 
 export const router = createAppRouter()
