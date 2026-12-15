@@ -72,7 +72,7 @@ Como **dono de uma loja**, quero **mudar foto, descrição e ficha técnica do a
 - **Vitest:** bloco do que muda, travas, chips, menu no celular, estados.
 
 ## Fora do escopo
-- Adotar anúncio importado para editar o conteúdo (P6-05, possível MKT-06i).
+- Adotar anúncio importado para editar o conteúdo (P6-05, aprovada pelo PO em 14/12/2026: [MKT-06i](MKT-06i-adotar-anuncio-importado.md)).
 - Republicar anúncio encerrado (o canal cria outro): "Criar outra ficha a partir desta" cobre.
 - Estoque e preço (já entregues).
 
@@ -81,7 +81,7 @@ Como **dono de uma loja**, quero **mudar foto, descrição e ficha técnica do a
 - Pausa pelo ERP e pausa pelo canal confundidas: chips diferentes e a ajuda com o exemplo.
 
 ## Perguntas [PO]
-- **P6-05** Adotar anúncio importado? **Recomendação: fora do M6**, MKT-06i se a leitura da 06a mostrar que é piso.
+- **P6-05** Adotar anúncio importado? **Aprovada pelo PO em 14/12, MKT-06i** (a 06f segue sem editar o importado; a adoção entra depois da 06h2).
 - **P6-12** Encerrar com 2FA? **Recomendação: sim.**
 
 ## Change Log
