@@ -40,6 +40,15 @@ O Inter avisa o sistema quando o cliente paga o boleto ou o Pix do boleto, e o t
 ## A cobrança real ainda não foi liberada
 Com a credencial de produção salva e testada, a tela (ou o boleto, o aviso e o extrato) pode dizer que a cobrança real ainda não foi liberada. **É esperado**: a liberação é uma etapa do BemAqui, feita depois de o teste da conexão passar, para evitar cobrança real sem conferência. Como pedir: **fale com o suporte do BemAqui**, diga que o teste da conexão passou e peça a liberação da cobrança real. Liberada, volte aqui e clique em **Ativar aviso de pagamento**. A mensagem da tela é "A cobrança real desta empresa ainda não foi liberada pelo BemAqui.", seguida de como pedir.
 
+## Cobrança real
+O bloco **Cobrança real** mostra se esta empresa pode emitir boleto de verdade: **Não liberada**, **Aguardando o BemAqui**, **Liberada**, **Recusada** (com o motivo) ou **Suspensa** (com o motivo).
+- **O que precisa antes de pedir** (cada item aparece com "sim" ou "não" e o que fazer): credencial salva em **Produção**; **Testar conexão** aprovado nas últimas 24 horas; escopos de cobrança, extrato e webhook concedidos e nenhum escopo de pagamento; certificado com mais de 30 dias de validade e do mesmo CNPJ da empresa; multa e juros marcados como conferidos em Configurações → Cobrança.
+- **Pedir liberação da cobrança real**: só uma pessoa do grupo **Proprietário** pede. Marque a ciência ("A partir da liberação, os boletos são cobrança de verdade.") e confirme o código do aplicativo autenticador. O pedido vai ao BemAqui com a evidência da conta (ambiente, último teste, escopos, validade e impressão digital do certificado), **sem nenhum segredo**.
+- **Resposta**: o BemAqui confere e aprova ou recusa. Os Proprietários recebem o aviso no sino e por e-mail, com o próximo passo. Aprovada, vale na hora, sem esperar atualização do sistema.
+- **O pedido caiu?** Se a credencial, o certificado ou a configuração mudar depois do pedido, ele deixa de valer. Confira e peça de novo.
+- **Vale para a empresa inteira**: a liberação é da empresa, não só desta conta. Outra conta do Inter do mesmo CNPJ já nasce liberada, sem pedido novo.
+- **Liberada (sem pedido registrado)**: a liberação foi feita pelo BemAqui direto no cadastro, antes desta tela existir. Vale como liberada.
+
 ## Perguntas frequentes
 **Por que pede o código de novo?** Salvar, trocar e desligar mexem com a chave da conta da empresa. O sistema pede o código do aplicativo autenticador, e a confirmação vale por 15 minutos.
 

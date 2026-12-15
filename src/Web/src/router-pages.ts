@@ -53,6 +53,7 @@ export const ProjectResultsPage = lazyPage(() => import('@/pages/dashboard/resul
 export const PlatformLayout = lazyPage(() => import('@/platform/PlatformLayout').then((m) => ({ default: m.PlatformLayout })))
 export const PlatformConectaPage = lazyPage(() => import('@/platform/PlatformConectaPage').then((m) => ({ default: m.PlatformConectaPage })))
 export const PlatformMarketplacesPage = lazyPage(() => import('@/platform/PlatformMarketplacesPage').then((m) => ({ default: m.PlatformMarketplacesPage })))
+export const PlatformReleasesPage = lazyPage(() => import('@/platform/PlatformReleasesPage').then((m) => ({ default: m.PlatformReleasesPage })))
 export const PlatformNoticeSourcesPage = lazyPage(() => import('@/platform/PlatformNoticeSourcesPage').then((m) => ({ default: m.PlatformNoticeSourcesPage })))
 export const NewPartnerAppPage = lazyPage(() => import('@/platform/partner-apps/NewPartnerAppPage').then((m) => ({ default: m.NewPartnerAppPage })))
 export const PartnerAppDetailPage = lazyPage(() => import('@/platform/partner-apps/PartnerAppDetailPage').then((m) => ({ default: m.PartnerAppDetailPage })))

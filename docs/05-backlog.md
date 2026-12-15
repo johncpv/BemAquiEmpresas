@@ -1555,7 +1555,7 @@ Ordem sugerida: ITG-00 → ITG-01 → LIB-01 → LIB-02 → ITG-02 → ITG-03 �
 
 ### Épico B: Liberação pela tela (onda 1)
 
-**LIB-01 [ ] Pedido de liberação da cobrança real e aprovação no painel da plataforma (M)**
+**LIB-01 [x] Pedido de liberação da cobrança real e aprovação no painel da plataforma (M)** — [story](stories/LIB-01-liberacao-da-cobranca-real.md)
 - Como Proprietário, quero pedir a liberação da cobrança real pela tela e ver a situação do pedido, para não depender de adivinhar com quem falar.
 - CA 1: pré-condições da proposta (seção 6.2) calculadas e mostradas uma a uma; o botão só habilita com todas atendidas.
 - CA 2: "Pedir liberação da cobrança real" exige Proprietário, 2FA de novo e a ciência marcada; grava o pedido com a evidência (sem segredo) no catálogo.
@@ -1570,7 +1570,7 @@ Ordem sugerida: ITG-00 → ITG-01 → LIB-01 → LIB-02 → ITG-02 → ITG-03 �
 - Testes: integração com Testcontainers para pedir, aprovar, recusar, invalidar e suspender; unidade para as pré-condições.
 - Dependências: ADR novo aceito; ITG-01. Tabela nova no catálogo (aditiva).
 
-**LIB-02 [ ] Pedido de liberação da emissão com valor fiscal (P)**
+**LIB-02 [x] Pedido de liberação da emissão com valor fiscal (P)** — [story](stories/LIB-02-liberacao-da-emissao-fiscal.md)
 - CA 1: mesmo fluxo da LIB-01 para `fiscal_environment_allowed = 'Production'`, com as pré-condições fiscais da proposta (seção 6.2).
 - CA 2: aprovado, o próximo passo é o diálogo "Ligar a emissão com valor fiscal", que já existe.
 - CA 3: o pedido mostra à plataforma o PDF "Baixar para a contadora" do momento (campos conferidos, por quem e quando).

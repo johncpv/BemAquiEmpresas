@@ -62,6 +62,10 @@ public static partial class InterCertificateValidator
     [GeneratedRegex(@"(?<!\d)(\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2})(?!\d)")]
     private static partial Regex CnpjInText();
 
+    /// <summary>CNPJs (só dígitos) escritos no titular do certificado; vazio quando o titular não traz CNPJ (LIB-01, pré-condição do CNPJ).</summary>
+    public static IReadOnlyList<string> CnpjsIn(string? subject) =>
+        CnpjInText().Matches(subject ?? string.Empty).Select(m => Digits(m.Value)).Where(d => d.Length == 14).Distinct(StringComparer.Ordinal).ToList();
+
     public static Result<ValidatedInterCertificate> Validate(InterCertificateUpload upload, string? tenantCnpj, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(upload);
