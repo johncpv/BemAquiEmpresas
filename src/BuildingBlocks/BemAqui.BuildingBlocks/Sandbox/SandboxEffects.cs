@@ -22,8 +22,15 @@ public enum SandboxEgressKind
     Exempt,
 }
 
-/// <summary>Uma saída da lista: nome, tipo, onde a decisão acontece e o porquê.</summary>
-public sealed record SandboxEgress(string Name, SandboxEgressKind Kind, string DecisionPoint, string Reason);
+/// <summary>
+/// Uma saída da lista: nome, tipo na empresa de teste, onde a decisão acontece e o porquê; e o mesmo para a demonstração (DEMO-02 CA 11, ADR 0063 §2): toda saída
+/// declara os três tipos (na empresa real, sai). Saída nova sem a coluna da demonstração não compila.
+/// </summary>
+public sealed record SandboxEgress(string Name, SandboxEgressKind Kind, string DecisionPoint, string Reason, SandboxEgressKind DemoKind, string DemoDecisionPoint, string DemoReason)
+{
+    /// <summary>O tipo desta saída para o tipo de empresa: <see cref="Kind"/> na de teste, <see cref="DemoKind"/> na de demonstração.</summary>
+    public SandboxEgressKind For(SharedKernel.TenantKind tenantKind) => tenantKind == SharedKernel.TenantKind.Demo ? DemoKind : Kind;
+}
 
 /// <summary>
 /// Política das saídas para fora (INT-12a CA 10): toda saída está numa das listas, declaradas aqui; cada ponto de decisão listado aplica a recusa no próprio
@@ -52,24 +59,41 @@ public static class SandboxEffects
 
     public static IReadOnlyList<SandboxEgress> All { get; } =
     [
-        new(Bank, SandboxEgressKind.Barred, "BankIntegrationService (EffectsAllowedAsync e BankEffectGuard: só a integração Simulada passa, e só em empresa de teste; Save/Rotate/Test; Open sem decifrar para a Simulada), BankBillingProviderRouter e InterApiClient", "Cobrança real e credencial real não existem no ambiente de teste; lá o banco é simulado, sem rede (INT-12b CA 1 e 2)."),
-        new(FiscalEmitter, SandboxEgressKind.Barred, "EmissorFiscalEmitterFactory/EmissorFiscalHttpEmitter e FiscalIntegrationService (chave, teste, certificado); FiscalEmitterAccess.CurrentAsync devolve o SimulatedFiscalEmitter (sem rede) em empresa de teste e recusa sem tenant", "Nota real não sai do ambiente de teste; lá a nota é simulada (INT-12b CA 6 e 7)."),
-        new(BusinessEmail, SandboxEgressKind.Barred, "SendEmailJob pela SandboxEmailGuard (IEmailSendGuard de todos os modelos)", "Cobrança, nota e pedido por e-mail não saem."),
-        new(WhatsApp, SandboxEgressKind.Barred, "WhatsAppDispatcher.ChannelAsync e o módulo conecta (não liberável)", "Mensagem real não sai."),
-        new(Ai, SandboxEgressKind.Barred, "HttpAiProvider (cada provedor)", "Desligada pela P9: custo e dado de terceiro."),
-        new(CompanyWebhooks, SandboxEgressKind.Barred, "OutboundSubscriptionService.UpdateAsync (cadastro pela empresa) e a entrega (primeira parte recusada)", "P15: webhooks configurados pela empresa ficam barrados."),
-        new(IncomingFiscal, SandboxEgressKind.Barred, "IncomingInvoiceService (importar XML e ler PDF)", "Desligada pela P9."),
+        new(Bank, SandboxEgressKind.Barred, "BankIntegrationService (EffectsAllowedAsync e BankEffectGuard: só a integração Simulada passa, e só em empresa de teste; Save/Rotate/Test; Open sem decifrar para a Simulada), BankBillingProviderRouter e InterApiClient", "Cobrança real e credencial real não existem no ambiente de teste; lá o banco é simulado, sem rede (INT-12b CA 1 e 2).",
+            SandboxEgressKind.Barred, "BankIntegrationService (só a integração Simulada passa, como na empresa de teste) e InterApiClient (recusa tenant que não é real)", "D5: banco simulado até o sandbox do Inter para o BemAqui ser liberado; credencial e host de produção recusados."),
+        new(FiscalEmitter, SandboxEgressKind.Barred, "EmissorFiscalEmitterFactory/EmissorFiscalHttpEmitter e FiscalIntegrationService (chave, teste, certificado); FiscalEmitterAccess.CurrentAsync devolve o SimulatedFiscalEmitter (sem rede) em empresa de teste e recusa sem tenant", "Nota real não sai do ambiente de teste; lá a nota é simulada (INT-12b CA 6 e 7).",
+            SandboxEgressKind.Barred, "FiscalEmitterAccess.CurrentAsync devolve o SimulatedFiscalEmitter; EmissorFiscalHttpEmitter recusa tenant que não é real; o CHECK do catálogo impede Production", "D4: nota sem valor fiscal; a homologação pelo emitente de teste do EmissorFiscal liga numa entrega seguinte, sem mudar o roteiro."),
+        new(BusinessEmail, SandboxEgressKind.Barred, "SendEmailJob pela SandboxEmailGuard (IEmailSendGuard de todos os modelos)", "Cobrança, nota e pedido por e-mail não saem.",
+            SandboxEgressKind.Barred, "SendEmailJob pela SandboxEmailGuard e o transporte (segunda barreira)", "Nada chega ao destinatário (ADR 0063 §2); a Caixa de demonstração mostra a mensagem numa entrega seguinte."),
+        new(WhatsApp, SandboxEgressKind.Barred, "WhatsAppDispatcher.ChannelAsync e o módulo conecta (não liberável)", "Mensagem real não sai.",
+            SandboxEgressKind.Barred, "WhatsAppDispatcher.ChannelAsync (RefusesBarred)", "D6: não chama o Conecta."),
+        new(Ai, SandboxEgressKind.Barred, "HttpAiProvider (cada provedor)", "Desligada pela P9: custo e dado de terceiro.",
+            SandboxEgressKind.Barred, "HttpAiProvider (cada provedor)", "D7 (IA com teto diário) liga numa entrega seguinte; até lá, barrada."),
+        new(CompanyWebhooks, SandboxEgressKind.Barred, "OutboundSubscriptionService.UpdateAsync (cadastro pela empresa) e a entrega (primeira parte recusada)", "P15: webhooks configurados pela empresa ficam barrados.",
+            SandboxEgressKind.Barred, "OutboundSubscriptionService.UpdateAsync e a entrega", "Webhooks da empresa barrados (ADR 0063 §2)."),
+        new(IncomingFiscal, SandboxEgressKind.Barred, "IncomingInvoiceService (importar XML e ler PDF)", "Desligada pela P9.",
+            SandboxEgressKind.Allowed, "IncomingInvoiceService (importar XML e ler PDF): SandboxEffects.Refuses", "ADR 0063 §2: o XML é enviado pela pessoa e nada sai."),
         new(SalesChannels, SandboxEgressKind.Barred, "ConnectorResolver.Resolve (empresa de teste não resolve conector de canal: não conecta conta nem chama o canal)",
-            "MKT-01a: o canal de venda não tem ambiente de teste; a conta conectada é real, com anúncios, estoque e pedidos reais."),
-        new(PublicData, SandboxEgressKind.Limited, "PublicDataHttp", "A cota do provedor é do IP do SaaS, compartilhada com as empresas reais: 10 por dia por empresa de teste."),
-        new(AccountEmail, SandboxEgressKind.Allowed, "SendEmailJob pela SandboxEmailGuard", "Convite e recuperação de senha, só para usuário da empresa, com as travas do CA 14."),
-        new(PartnerWebhooks, SandboxEgressKind.Allowed, "OutboundWebhookDelivery", "Avisos ao aplicativo parceiro, com as guardas de hoje e o cabeçalho BemAqui-Environment."),
-        new(CentralBankIndexes, SandboxEgressKind.Platform, "BcbIndexProvider (job de plataforma, sem tenant)", "Índice público, não é por tenant."),
-        new(ConectaRegistration, SandboxEgressKind.Platform, "HttpConectaRegistrationClient (registro do ambiente, só no painel da plataforma)", "Não é por tenant."),
-        new(NoticeSources, SandboxEgressKind.Platform, "HttpNoticeSourceFetcher (\"Sincronizar\" das origens confiáveis, só no painel da plataforma; endereço fixo no conector)", "MKT-00c3: página pública do canal, não é por tenant."),
-        new(PlatformAlerts, SandboxEgressKind.Platform, "CatalogAlertSink pelo IPlatformEmailTransport", "Alerta aos super admins, com transporte próprio; o transporte dos tenants continua exigindo tenant."),
-        new(LegacyImport, SandboxEgressKind.Exempt, "MariaDbSnapshotSource (CLI de migração)", "Roda só pela CLI, no servidor, fora da API."),
-        new(Antivirus, SandboxEgressKind.Exempt, "ClamAvScanner", "Antivírus da própria stack (rede interna do compose): o arquivo não sai do servidor."),
+            "MKT-01a: o canal de venda não tem ambiente de teste; a conta conectada é real, com anúncios, estoque e pedidos reais.",
+            SandboxEgressKind.Barred, "ConnectorResolver.Resolve e IsChannelReleased (só empresa real resolve conector)", "Conta real de canal nunca; o usuário de teste do Mercado Livre liga numa entrega seguinte."),
+        new(PublicData, SandboxEgressKind.Limited, "PublicDataHttp", "A cota do provedor é do IP do SaaS, compartilhada com as empresas reais: 10 por dia por empresa de teste.",
+            SandboxEgressKind.Limited, "PublicDataHttp", "30 consultas por dia por tenant de demonstração (ADR 0063 §2)."),
+        new(AccountEmail, SandboxEgressKind.Allowed, "SendEmailJob pela SandboxEmailGuard", "Convite e recuperação de senha, só para usuário da empresa, com as travas do CA 14.",
+            SandboxEgressKind.Barred, "SendEmailJob pela SandboxEmailGuard", "Usuários de demonstração nascem com a senha definida, sem convite nem link (decisão do PO de 15/12/2026)."),
+        new(PartnerWebhooks, SandboxEgressKind.Allowed, "OutboundWebhookDelivery", "Avisos ao aplicativo parceiro, com as guardas de hoje e o cabeçalho BemAqui-Environment.",
+            SandboxEgressKind.Barred, "OutboundWebhookDelivery (só empresa real ou de teste)", "Não há aplicativo parceiro em demonstração (ADR 0063 §2)."),
+        new(CentralBankIndexes, SandboxEgressKind.Platform, "BcbIndexProvider (job de plataforma, sem tenant)", "Índice público, não é por tenant.",
+            SandboxEgressKind.Platform, "BcbIndexProvider", "Não é por tenant."),
+        new(ConectaRegistration, SandboxEgressKind.Platform, "HttpConectaRegistrationClient (registro do ambiente, só no painel da plataforma)", "Não é por tenant.",
+            SandboxEgressKind.Platform, "HttpConectaRegistrationClient", "Não é por tenant."),
+        new(NoticeSources, SandboxEgressKind.Platform, "HttpNoticeSourceFetcher (\"Sincronizar\" das origens confiáveis, só no painel da plataforma; endereço fixo no conector)", "MKT-00c3: página pública do canal, não é por tenant.",
+            SandboxEgressKind.Platform, "HttpNoticeSourceFetcher", "Não é por tenant."),
+        new(PlatformAlerts, SandboxEgressKind.Platform, "CatalogAlertSink pelo IPlatformEmailTransport", "Alerta aos super admins, com transporte próprio; o transporte dos tenants continua exigindo tenant.",
+            SandboxEgressKind.Platform, "CatalogAlertSink", "Não é por tenant."),
+        new(LegacyImport, SandboxEgressKind.Exempt, "MariaDbSnapshotSource (CLI de migração)", "Roda só pela CLI, no servidor, fora da API.",
+            SandboxEgressKind.Exempt, "MariaDbSnapshotSource (CLI de migração)", "Só pela CLI."),
+        new(Antivirus, SandboxEgressKind.Exempt, "ClamAvScanner", "Antivírus da própria stack (rede interna do compose): o arquivo não sai do servidor.",
+            SandboxEgressKind.Exempt, "ClamAvScanner", "O arquivo não sai do servidor."),
     ];
 
     /// <summary>
@@ -109,8 +133,32 @@ public static class SandboxEffects
     /// <summary>Tenant do escopo, ou null quando não há tenant resolvido.</summary>
     public static ResolvedTenant? Of(ITenantContext? tenant) => (tenant as TenantContextHolder)?.Resolved;
 
-    /// <summary>Empresa real resolvida: a única situação em que uma saída barrada pode sair (falha fechada: sem tenant, não sai).</summary>
-    public static bool IsLive(ResolvedTenant? tenant) => tenant is { IsSandbox: false };
+    /// <summary>
+    /// Empresa real resolvida: a única situação em que uma saída barrada pode sair (falha fechada: sem tenant, não sai). Demonstração não é real (DEMO-02): o tipo
+    /// <c>Live</c> e a marca de teste desligada, os dois.
+    /// </summary>
+    public static bool IsLive(ResolvedTenant? tenant) => tenant is { IsSandbox: false, Kind: SharedKernel.TenantKind.Live };
+
+    /// <summary>
+    /// A saída <paramref name="egress"/> é barrada para este tenant? Empresa real nunca; sem tenant, sempre; nas outras, pela coluna do tipo (teste ou
+    /// demonstração). Use nos pontos em que a demonstração difere da empresa de teste (ex.: importação de XML).
+    /// </summary>
+    public static bool Refuses(string egress, ResolvedTenant? tenant)
+    {
+        if (IsLive(tenant))
+        {
+            return false;
+        }
+
+        if (tenant is null)
+        {
+            return true;
+        }
+
+        return Find(egress).For(tenant.IsSandbox ? SharedKernel.TenantKind.Sandbox : tenant.Kind) == SandboxEgressKind.Barred;
+    }
+
+    public static bool Refuses(string egress, ITenantContext? tenant) => Refuses(egress, Of(tenant));
 
     /// <summary>Saída barrada recusa aqui? Empresa de teste ou sem tenant resolvido.</summary>
     public static bool RefusesBarred(ResolvedTenant? tenant) => !IsLive(tenant);

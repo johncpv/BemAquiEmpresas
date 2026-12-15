@@ -132,6 +132,13 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.Property(e => e.FiscalEnvironmentAllowed).HasConversion<string>().HasMaxLength(16);
             // INT-12a CA 1: marca da empresa de teste e o e-mail do Proprietário (as garantias fortes são gatilho e CHECK, na migration).
             b.Property(e => e.SandboxOwnerEmail).HasMaxLength(320);
+            // DEMO-02 (ADR 0063 §1 e §4): tipo, papel, ramo e modo do 2FA; as garantias fortes (imutável, CHECKs) estão na migration (DemoCatalogSql).
+            b.Property(e => e.Kind).HasConversion<string>().HasMaxLength(16).HasDefaultValue(BemAqui.SharedKernel.TenantKind.Live).HasSentinel(BemAqui.SharedKernel.TenantKind.Live);
+            b.Property(e => e.DemoRole).HasConversion<string>().HasMaxLength(16);
+            b.Property(e => e.DemoBranch).HasMaxLength(32);
+            b.Property(e => e.TwoFactorMode).HasConversion<string>().HasMaxLength(8).HasDefaultValue(BemAqui.SharedKernel.TwoFactorMode.Rules).HasSentinel(BemAqui.SharedKernel.TwoFactorMode.Rules);
+            b.Property(e => e.TwoFactorModeReason).HasMaxLength(500);
+            b.Ignore(e => e.IsDemo);
             b.HasOne<Plan>().WithMany().HasForeignKey(e => e.PlanId).OnDelete(DeleteBehavior.Restrict);
             b.HasMany(e => e.Domains).WithOne().HasForeignKey(d => d.TenantId).OnDelete(DeleteBehavior.Cascade);
         });

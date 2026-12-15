@@ -35,9 +35,12 @@ public interface IPlatformTenantsDb
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
 
-/// <summary>Linha da lista de tenants; <c>IsSandbox</c> marca a empresa de teste (chip "Teste", INT-12a CA 7).</summary>
+/// <summary>
+/// Linha da lista de tenants; <c>IsSandbox</c> marca a empresa de teste (chip "Teste", INT-12a CA 7). <c>Kind</c> (<c>Live</c>, <c>Sandbox</c>, <c>Demo</c>), o papel
+/// (<c>Showcase</c>, <c>Lab</c>, <c>Model</c>) e o ramo marcam os ambientes de demonstração (DEMO-02, pedido do PO de 15/12/2026).
+/// </summary>
 public sealed record TenantRow(Guid Id, string Key, string LegalName, string? TradeName, string? Document, string? PrimaryHost, string? Plan, string Status, string? SchemaVersion, DateTimeOffset CreatedAt,
-    bool IsSandbox = false);
+    bool IsSandbox = false, string Kind = "Live", string? DemoRole = null, string? DemoBranch = null);
 
 public sealed record ProvisioningLogRow(string Step, string Status, string? Message, DateTimeOffset At);
 
@@ -52,6 +55,9 @@ public sealed partial class TenantAdminService(IPlatformTenantsDb db, ITenantRes
 
     public const string KindReal = "real";
 
+    /// <summary>Filtro "Demonstração" (DEMO-02): vitrines, laboratórios e modelos.</summary>
+    public const string KindDemo = "demonstracao";
+
     public async Task<PagedList<TenantRow>> ListAsync(PageRequest page, string? q, string? kind = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(page);
@@ -59,7 +65,8 @@ public sealed partial class TenantAdminService(IPlatformTenantsDb db, ITenantRes
         tenants = kind switch
         {
             KindSandbox => tenants.Where(t => t.IsSandbox),
-            KindReal => tenants.Where(t => !t.IsSandbox),
+            KindReal => tenants.Where(t => t.Kind == BemAqui.SharedKernel.TenantKind.Live),
+            KindDemo => tenants.Where(t => t.Kind == BemAqui.SharedKernel.TenantKind.Demo),
             _ => tenants,
         };
         if (!string.IsNullOrWhiteSpace(q))
@@ -94,7 +101,7 @@ public sealed partial class TenantAdminService(IPlatformTenantsDb db, ITenantRes
         var domains = await db.TenantDomains.Where(d => d.TenantId == row.Id).OrderByDescending(d => d.IsPrimary).Select(d => d.Host).ToListAsync(cancellationToken);
         var log = await db.ProvisioningLogs.Where(l => l.TenantId == row.Id).OrderBy(l => l.At)
             .Select(l => new ProvisioningLogRow(l.Step, l.Status.ToString(), l.Message, l.At)).ToListAsync(cancellationToken);
-        return new TenantDetail(row, domains, log, ProvisioningSteps.For(row.IsSandbox));
+        return new TenantDetail(row, domains, log, ProvisioningSteps.For(Enum.Parse<BemAqui.SharedKernel.TenantKind>(row.Kind)));
     }
 
     public async Task<IReadOnlyList<string>> PlansAsync(CancellationToken cancellationToken = default) =>
@@ -153,5 +160,5 @@ public sealed partial class TenantAdminService(IPlatformTenantsDb db, ITenantRes
             t.Id, t.Key, t.LegalName, t.TradeName, t.Document,
             db.TenantDomains.Where(d => d.TenantId == t.Id && d.IsPrimary).Select(d => d.Host).FirstOrDefault(),
             db.Plans.Where(p => p.Id == t.PlanId).Select(p => p.Name).FirstOrDefault(),
-            t.Status.ToString(), t.SchemaVersion, t.CreatedAt, t.IsSandbox));
+            t.Status.ToString(), t.SchemaVersion, t.CreatedAt, t.IsSandbox, t.Kind.ToString(), t.DemoRole.HasValue ? t.DemoRole.Value.ToString() : null, t.DemoBranch));
 }

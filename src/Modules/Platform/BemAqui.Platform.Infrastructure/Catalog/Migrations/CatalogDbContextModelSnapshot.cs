@@ -1727,6 +1727,16 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         .HasColumnType("character varying(63)")
                         .HasColumnName("db_name");
 
+                    b.Property<string>("DemoBranch")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("demo_branch");
+
+                    b.Property<string>("DemoRole")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("demo_role");
+
                     b.Property<string>("Document")
                         .HasMaxLength(18)
                         .HasColumnType("character varying(18)")
@@ -1747,6 +1757,14 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         .HasMaxLength(63)
                         .HasColumnType("character varying(63)")
                         .HasColumnName("key");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("Live")
+                        .HasColumnName("kind");
 
                     b.Property<string>("LegalName")
                         .IsRequired()
@@ -1782,6 +1800,27 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("trade_name");
+
+                    b.Property<string>("TwoFactorMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasDefaultValue("Rules")
+                        .HasColumnName("two_factor_mode");
+
+                    b.Property<DateTimeOffset?>("TwoFactorModeChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("two_factor_mode_changed_at");
+
+                    b.Property<Guid?>("TwoFactorModeChangedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("two_factor_mode_changed_by");
+
+                    b.Property<string>("TwoFactorModeReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("two_factor_mode_reason");
 
                     b.Property<string>("WebhookKey")
                         .HasMaxLength(32)

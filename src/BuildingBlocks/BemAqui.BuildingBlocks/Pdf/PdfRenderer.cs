@@ -50,8 +50,8 @@ public sealed class QuestPdfRenderer : IPdfRenderer
     {
         ArgumentNullException.ThrowIfNull(document);
         cancellationToken.ThrowIfCancellationRequested();
-        var sandbox = SandboxEffects.Of(_tenant) is { IsSandbox: true };
-        return Task.Run(() => sandbox ? WithSandboxMark(document) : document.GeneratePdf(), cancellationToken);
+        var mark = SandboxPdfMark.For(document, SandboxEffects.Of(_tenant)); // INT-12b CA 8 e DEMO-02 CA 13
+        return Task.Run(() => mark is not null ? WithSandboxMark(document, mark) : document.GeneratePdf(), cancellationToken);
     }
 
     /// <summary>
@@ -60,7 +60,7 @@ public sealed class QuestPdfRenderer : IPdfRenderer
     /// todas as páginas. A marca é texto do PDF (dá para achar e não some ao imprimir). Os arquivos temporários têm nome aleatório e são apagados
     /// no fim, com erro ou sem.
     /// </summary>
-    private static byte[] WithSandboxMark(IDocument document)
+    private static byte[] WithSandboxMark(IDocument document, string text)
     {
         var folder = Path.GetTempPath();
         var id = Guid.NewGuid().ToString("N");
@@ -70,7 +70,7 @@ public sealed class QuestPdfRenderer : IPdfRenderer
         try
         {
             document.GeneratePdf(source);
-            new SandboxMarkDocument(SandboxPdfMark.For(document)).GeneratePdf(mark);
+            new SandboxMarkDocument(text).GeneratePdf(mark);
             DocumentOperation.LoadFile(source)
                 .OverlayFile(new DocumentOperation.LayerConfiguration { FilePath = mark, RepeatSourcePages = "1" })
                 .Save(output);

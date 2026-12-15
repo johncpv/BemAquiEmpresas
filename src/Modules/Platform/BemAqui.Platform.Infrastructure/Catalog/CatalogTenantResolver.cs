@@ -14,7 +14,8 @@ namespace BemAqui.Platform.Infrastructure.Catalog;
 /// (host aleatório não enche a memória). O LISTEN/NOTIFY do catálogo chama <see cref="Invalidate"/>,
 /// então a suspensão vale em segundos (FND-02 CA 4).
 /// </summary>
-public sealed class CatalogTenantResolver(IServiceScopeFactory scopes, TimeProvider clock, IOptions<SandboxOptions> sandbox) : ITenantResolver, ITenantDirectory
+public sealed class CatalogTenantResolver(IServiceScopeFactory scopes, TimeProvider clock, IOptions<SandboxOptions> sandbox, IOptions<BemAqui.BuildingBlocks.Demo.DemoOptions> demo)
+    : ITenantResolver, ITenantDirectory
 {
     public static readonly TimeSpan PositiveTtl = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan NegativeTtl = TimeSpan.FromSeconds(30);
@@ -62,8 +63,10 @@ public sealed class CatalogTenantResolver(IServiceScopeFactory scopes, TimeProvi
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
         var sandboxEnabled = sandbox.Value.Enabled;
+        var demoEnabled = demo.Value.Enabled;
         return await db.Tenants.AsNoTracking()
-            .Where(t => t.Status == TenantLifecycle.Active && (!t.IsSandbox || sandboxEnabled)) // INT-12a CA 3: sandbox desligado = empresa de teste suspensa
+            .Where(t => t.Status == TenantLifecycle.Active && (!t.IsSandbox || sandboxEnabled) // INT-12a CA 3: sandbox desligado = empresa de teste suspensa
+                && (t.Kind != BemAqui.SharedKernel.TenantKind.Demo || demoEnabled)) // DEMO-02 CA 3: demonstração desligada = suspensa
             .Select(t => new TenantInfo(t.Id, t.Key, TenantStatus.Active))
             .ToListAsync(cancellationToken);
     }
@@ -74,9 +77,11 @@ public sealed class CatalogTenantResolver(IServiceScopeFactory scopes, TimeProvi
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
         var sandboxEnabled = sandbox.Value.Enabled;
+        var demoEnabled = demo.Value.Enabled;
         return await db.Tenants.AsNoTracking()
             .Where(t => t.Status == TenantLifecycle.Active || t.Status == TenantLifecycle.Suspended)
-            .Select(t => new TenantInfo(t.Id, t.Key, t.Status == TenantLifecycle.Active && (!t.IsSandbox || sandboxEnabled) ? TenantStatus.Active : TenantStatus.Suspended))
+            .Select(t => new TenantInfo(t.Id, t.Key, t.Status == TenantLifecycle.Active && (!t.IsSandbox || sandboxEnabled)
+                && (t.Kind != BemAqui.SharedKernel.TenantKind.Demo || demoEnabled) ? TenantStatus.Active : TenantStatus.Suspended))
             .ToListAsync(cancellationToken);
     }
 
@@ -113,6 +118,11 @@ public sealed class CatalogTenantResolver(IServiceScopeFactory scopes, TimeProvi
             status = TenantStatus.Suspended; // INT-12a CA 3: com o sandbox desligado, a empresa de teste é tratada como suspensa (403)
         }
 
+        if (tenant.IsDemo && !demo.Value.Enabled)
+        {
+            status = TenantStatus.Suspended; // DEMO-02 CA 3: fora do SaaS (dedicado), tenant de demonstração é tratado como suspenso
+        }
+
         var released = await db.TenantModules.AsNoTracking().Where(m => m.TenantId == tenant.Id && m.Enabled).Select(m => m.ModuleCode).ToListAsync(cancellationToken);
         var active = await db.TenantProfiles.AsNoTracking().Where(p => p.TenantId == tenant.Id && p.RemovedAt == null).Select(p => new { p.ProfileCode, p.Segment }).ToListAsync(cancellationToken);
         var profiles = active.Select(p => p.ProfileCode).Distinct(StringComparer.Ordinal).ToList();
@@ -132,6 +142,10 @@ public sealed class CatalogTenantResolver(IServiceScopeFactory scopes, TimeProvi
             BankProductionAllowed = tenant.BankProductionAllowed,
             ReleasedPartnerApps = partnerApps.ToHashSet(StringComparer.Ordinal),
             IsSandbox = tenant.IsSandbox, // INT-12a CA 2: só do catálogo
+            Kind = tenant.Kind, // DEMO-02: tipo, papel, ramo e modo do 2FA, só do catálogo
+            DemoRole = tenant.DemoRole,
+            DemoBranch = tenant.DemoBranch,
+            TwoFactorMode = tenant.TwoFactorMode,
         };
     }
 

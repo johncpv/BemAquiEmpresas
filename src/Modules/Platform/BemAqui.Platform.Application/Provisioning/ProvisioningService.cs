@@ -32,7 +32,8 @@ public sealed partial class ProvisioningService(
     ISecretProtector protector,
     TimeProvider clock,
     IOptions<SandboxOptions> sandboxOptions,
-    IEnumerable<ISandboxSeedPackage> sandboxPackages)
+    IEnumerable<ISandboxSeedPackage> sandboxPackages,
+    IOptions<BemAqui.BuildingBlocks.Demo.DemoOptions> demoOptions)
 {
     [GeneratedRegex("^[a-z][a-z0-9-]{1,29}[a-z0-9]$")]
     private static partial Regex KeyPattern();
@@ -50,6 +51,23 @@ public sealed partial class ProvisioningService(
     {
         ArgumentNullException.ThrowIfNull(request);
         var sandbox = sandboxOptions.Value;
+        var demo = demoOptions.Value;
+        if (request.IsDemo)
+        {
+            // DEMO-02 CA 3 e 4: só onde a demonstração está ligada (o SaaS); a chave e o host saem do papel e do ramo.
+            if (DemoProblem(request, demo) is { } demoProblem)
+            {
+                return Failure(demoProblem);
+            }
+
+            request = request with
+            {
+                Key = DemoTenants.KeyFor(request.DemoRole!.Value, request.DemoBranch!),
+                OwnerEmail = string.IsNullOrWhiteSpace(request.OwnerEmail) ? DemoTenants.OwnerEmail : request.OwnerEmail,
+                Profiles = request.Profiles is { Count: > 0 } ? request.Profiles : DemoBranchProfiles(request.DemoBranch!),
+            };
+        }
+
         if (request.Sandbox && !request.Resume && !sandbox.Enabled)
         {
             return Failure("O ambiente de teste não está ligado neste servidor (Platform:Sandbox:Enabled).");
@@ -57,8 +75,9 @@ public sealed partial class ProvisioningService(
 
         // INT-12a CA 5: o host da empresa de teste é montado aqui; o informado no pedido é ignorado.
         var host = request.Sandbox ? sandbox.HostFor(request.Key ?? string.Empty)
+            : request.IsDemo ? demo.HostFor(request.DemoRole!.Value, request.DemoBranch!)
             : string.IsNullOrWhiteSpace(request.Host) ? string.Empty : TenantDomain.Normalize(request.Host);
-        var invalid = Validate(request, host) ?? SandboxProblem(request, host, sandbox);
+        var invalid = Validate(request, host) ?? SandboxProblem(request, host, sandbox) ?? ReservedForDemo(request, host, demo);
         if (invalid is not null)
         {
             return Failure(invalid);
@@ -80,7 +99,12 @@ public sealed partial class ProvisioningService(
             return Failure("O ambiente de teste não está ligado neste servidor (Platform:Sandbox:Enabled).");
         }
 
-        if (tenant is null && await catalog.HostInUseAsync(host, cancellationToken))
+        if (tenant is { IsDemo: true } && !demo.Enabled)
+        {
+            return Failure(DemoDisabledMessage);
+        }
+
+        if (tenant is null && host.Length > 0 && await catalog.HostInUseAsync(host, cancellationToken))
         {
             return Failure("O endereço " + host + " já está em uso por outro tenant.");
         }
@@ -89,7 +113,9 @@ public sealed partial class ProvisioningService(
         if (tenant is null)
         {
             var registerStarted = Stopwatch.GetTimestamp();
-            tenant = request.Sandbox ? await RegisterSandboxAsync(request, host, sandbox, cancellationToken) : await RegisterAsync(request, host, cancellationToken);
+            tenant = request.Sandbox ? await RegisterSandboxAsync(request, host, sandbox, cancellationToken)
+                : request.IsDemo ? await RegisterDemoAsync(request, host, cancellationToken)
+                : await RegisterAsync(request, host, cancellationToken);
             if (tenant is null)
             {
                 return Failure("O limite de " + sandbox.MaxTenants + " empresas de teste foi atingido. Suspenda ou reaproveite uma antes de criar outra.");
@@ -101,7 +127,7 @@ public sealed partial class ProvisioningService(
         var connection = protector.Unprotect(SecretScope.ForTenant(tenant.Id), SecretKind.TenantConnection, tenant.ConnectionSecret).Reveal();
         var completed = await catalog.CompletedStepsAsync(tenant.Id, cancellationToken);
 
-        foreach (var step in ProvisioningSteps.For(tenant.IsSandbox).Skip(1))
+        foreach (var step in ProvisioningSteps.For(tenant.Kind).Skip(1))
         {
             if (completed.Contains(step))
             {
@@ -128,6 +154,13 @@ public sealed partial class ProvisioningService(
         }
 
         var primary = tenant.Domains.FirstOrDefault(d => d.IsPrimary)?.Host ?? host;
+        if (tenant.IsDemo)
+        {
+            return new ProvisioningResult(true, tenant.Id, steps, null, tenant.DemoRole == DemoRole.Model
+                ? "Modelo pronto. Gere os dados e os usuários com: demo model build --branch " + tenant.DemoBranch
+                : "Tenant de demonstração criado em https://" + primary + ". Copie o modelo com: demo showcase restore --branch " + tenant.DemoBranch);
+        }
+
         return new ProvisioningResult(true, tenant.Id, steps, null,
             "Convite enviado para " + request.OwnerEmail + ". Acesse https://" + primary + " para concluir o cadastro.");
     }
@@ -167,6 +200,95 @@ public sealed partial class ProvisioningService(
         var value = (name ?? string.Empty).Trim();
         const string prefix = "Empresa de teste — ";
         return value.StartsWith(prefix, StringComparison.Ordinal) ? value : prefix + value;
+    }
+
+    /// <summary>Perfil e segmento de cada ramo de demonstração (plano, §2; ADR 0046).</summary>
+    public static IReadOnlyList<ProfileChoice> DemoBranchProfiles(string branch) => branch switch
+    {
+        "lanchonete" => [new(BusinessProfileCatalog.Retail, "snack_bar")],
+        "restaurante" => [new(BusinessProfileCatalog.Retail, "restaurant")],
+        "supermercado" => [new(BusinessProfileCatalog.Retail, "supermarket")],
+        "oficina" => [new(BusinessProfileCatalog.Services, "workshop")],
+        "loja" => [new(BusinessProfileCatalog.Retail, "counter"), new(BusinessProfileCatalog.Ecommerce, null)],
+        _ => [new(BusinessProfileCatalog.Factory, null)],
+    };
+
+    public const string DemoDisabledMessage = "Os ambientes de demonstração não estão ligados neste servidor (Platform:Demo:Enabled).";
+
+    /// <summary>Pedido de demonstração (DEMO-02 CA 3 e 4): ligada no servidor, papel e ramo conhecidos, chave coerente, host configurado (o modelo não tem).</summary>
+    private static string? DemoProblem(ProvisionRequest request, BemAqui.BuildingBlocks.Demo.DemoOptions demo)
+    {
+        if (!demo.Enabled)
+        {
+            return DemoDisabledMessage;
+        }
+
+        if (request.Sandbox)
+        {
+            return "Um tenant não é de teste e de demonstração ao mesmo tempo.";
+        }
+
+        if (!DemoTenants.IsKnownBranch(request.DemoBranch))
+        {
+            return "Ramo desconhecido: use " + string.Join(", ", DemoTenants.Branches) + ".";
+        }
+
+        var key = DemoTenants.KeyFor(request.DemoRole!.Value, request.DemoBranch!);
+        if (!string.IsNullOrWhiteSpace(request.Key) && request.Key != key)
+        {
+            return "A chave deste tenant de demonstração é " + key + ".";
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.Host) && !request.Resume)
+        {
+            return "O endereço do tenant de demonstração é montado pelo servidor; não informe --host.";
+        }
+
+        return request.DemoRole != DemoRole.Model && demo.HostFor(request.DemoRole!.Value, request.DemoBranch!).Length == 0
+            ? "Configure os sufixos dos endereços de demonstração (Platform:Demo:ShowcaseHostSuffix e LabHostSuffix)."
+            : null;
+    }
+
+    /// <summary>Chave e endereço reservados à demonstração não vão para empresa real ou de teste (DEMO-02, ADR 0063 §6).</summary>
+    private static string? ReservedForDemo(ProvisionRequest request, string host, BemAqui.BuildingBlocks.Demo.DemoOptions demo)
+    {
+        if (request.Resume || request.IsDemo)
+        {
+            return null;
+        }
+
+        if (DemoTenants.IsReservedKey(request.Key))
+        {
+            return "As chaves demo-, lab- e modelo- são reservadas aos ambientes de demonstração.";
+        }
+
+        return demo.IsReservedHost(host) ? "Este endereço é reservado aos ambientes de demonstração." : null;
+    }
+
+    /// <summary>
+    /// Tenant de demonstração (DEMO-02 CA 4): tipo, papel e ramo na linha, 2FA desligado e fiscal em homologação (o banco confere de novo); o modelo nasce sem
+    /// domínio. Plano pedido ou o padrão.
+    /// </summary>
+    private async Task<Tenant> RegisterDemoAsync(ProvisionRequest request, string host, CancellationToken cancellationToken)
+    {
+        var id = Guid.CreateVersion7();
+        var role = request.DemoRole!.Value;
+        var database = DatabaseName(request.Key);
+        var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        var connection = admin.TenantConnectionString(database, database, password);
+        var tenant = Tenant.CreateDemo(id, role, request.DemoBranch!, request.LegalName.Trim(), database,
+            protector.Protect(SecretScope.ForTenant(id), SecretKind.TenantConnection, new Secret(connection)), clock.GetUtcNow());
+        tenant.TradeName = string.IsNullOrWhiteSpace(request.TradeName) ? null : request.TradeName.Trim();
+        tenant.PlanId = await catalog.EnsurePlanAsync(request.Plan, cancellationToken);
+        if (role != DemoRole.Model)
+        {
+            tenant.Domains.Add(new TenantDomain { TenantId = id, Host = host, IsPrimary = true });
+        }
+
+        await catalog.AddTenantAsync(tenant, cancellationToken);
+        await catalog.LogAsync(id, ProvisioningSteps.Register, ProvisioningStatus.Succeeded, null, cancellationToken);
+        resolver.Invalidate();
+        return tenant;
     }
 
     private async Task<Tenant> RegisterAsync(ProvisionRequest request, string host, CancellationToken cancellationToken)
@@ -382,7 +504,7 @@ public sealed partial class ProvisioningService(
             return "Informe a razão social (--legal-name).";
         }
 
-        if (host != "localhost" && !HostPattern().IsMatch(host))
+        if (host != "localhost" && !HostPattern().IsMatch(host) && !(request.DemoRole == DemoRole.Model && host.Length == 0)) // o modelo não tem domínio
         {
             return "Endereço inválido: " + request.Host + ".";
         }

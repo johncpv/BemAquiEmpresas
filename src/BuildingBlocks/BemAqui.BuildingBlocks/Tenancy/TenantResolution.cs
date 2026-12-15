@@ -64,6 +64,33 @@ public sealed record ResolvedTenant(TenantInfo Tenant, string LegalName, string?
     /// configuração de tenant decide isto. Com <c>Platform:Sandbox:Enabled</c> desligado, a empresa de teste chega como suspensa (CA 3).
     /// </summary>
     public bool IsSandbox { get; init; }
+
+    /// <summary>
+    /// Tipo da empresa (DEMO-02, ADR 0063 §1), só do catálogo. A empresa só é "real" com <c>Live</c> e sem a marca de teste (<see cref="Sandbox.SandboxEffects.IsLive"/>):
+    /// qualquer outra combinação se comporta como a mais restrita.
+    /// </summary>
+    public SharedKernel.TenantKind Kind { get; init; } = SharedKernel.TenantKind.Live;
+
+    /// <summary>Papel do tenant de demonstração (vitrine, laboratório ou modelo); nulo fora da demonstração.</summary>
+    public SharedKernel.DemoRole? DemoRole { get; init; }
+
+    /// <summary>Ramo do tenant de demonstração (<see cref="SharedKernel.DemoTenants.Branches"/>).</summary>
+    public string? DemoBranch { get; init; }
+
+    /// <summary>Modo do 2FA do catálogo (ADR 0063 §4). Quem decide é a <see cref="Identity.TwoFactorPolicy"/>, nunca o chamador.</summary>
+    public SharedKernel.TwoFactorMode TwoFactorMode { get; init; } = SharedKernel.TwoFactorMode.Rules;
+
+    /// <summary>Tenant de demonstração (ADR 0063).</summary>
+    public bool IsDemo => Kind == SharedKernel.TenantKind.Demo;
+
+    /// <summary>Vitrine de demonstração: usuários compartilhados e fixos (ADR 0063 §2).</summary>
+    public bool IsDemoShowcase => IsDemo && DemoRole == SharedKernel.DemoRole.Showcase;
+
+    /// <summary>
+    /// Usa os simuladores de banco e de emissor (INT-12b) no lugar dos provedores: empresa de teste e, enquanto o sandbox do Inter e a homologação pelo emitente
+    /// de teste não estiverem ligados (D5), a demonstração.
+    /// </summary>
+    public bool UsesSimulators => IsSandbox || IsDemo;
 }
 
 /// <summary>Resolve o tenant pelo host ou pelo id, com cache; <see cref="Invalidate"/> é chamado ao mudar o catálogo.</summary>

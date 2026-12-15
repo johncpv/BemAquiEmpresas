@@ -81,7 +81,7 @@ public static class WhatsAppEndpoints
         var optOuts = api.MapGroup("/whatsapp-opt-outs").RequireModule(Modules.ModuleCatalog.ConectaCode).WithTags("WhatsApp");
         // Revisão E2: o "Pediu para voltar" exige o 2FA recente (o mesmo 403 two_factor_required do RequireRecentTwoFactor; o front pede o código e repete).
         optOuts.MapPost(string.Empty, async (WhatsAppOptOutInput input, HttpContext http, TimeProvider clock, WhatsAppOptOutService service, CancellationToken ct) =>
-                WhatsAppOptOutService.NormalizedAction(input?.Action) == WhatsAppOptOutService.Resume && !RecentTwoFactorEndpoints.HasRecentProof(http.User, clock.GetUtcNow())
+                WhatsAppOptOutService.NormalizedAction(input?.Action) == WhatsAppOptOutService.Resume && !RecentTwoFactorEndpoints.IsSatisfied(http, clock.GetUtcNow())
                     ? RecentTwoFactorEndpoints.Refused(http.User)
                     : (await service.MarkAsync(input!, ct)).ToHttpResult())
             .RequirePermission("settings.edit").WithName("MarkWhatsAppOptOut").Produces<WhatsAppOptOutView>();

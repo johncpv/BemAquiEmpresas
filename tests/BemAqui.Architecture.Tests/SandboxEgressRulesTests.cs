@@ -91,6 +91,10 @@ public partial class SandboxEgressRulesTests
     {
         SandboxEffects.All.Should().OnlyHaveUniqueItems(e => e.Name);
         SandboxEffects.All.Should().OnlyContain(e => e.DecisionPoint.Length > 0 && e.Reason.Length > 0);
+        // DEMO-02 CA 11: toda saída declara também o comportamento na demonstração (a coluna é obrigatória no construtor; aqui, com ponto e motivo).
+        SandboxEffects.All.Should().OnlyContain(e => e.DemoDecisionPoint.Length > 0 && e.DemoReason.Length > 0);
+        SandboxEffects.All.Where(e => e.Kind == SandboxEgressKind.Barred && e.Name != SandboxEffects.IncomingFiscal)
+            .Should().OnlyContain(e => e.DemoKind == SandboxEgressKind.Barred, "o que é barrado na empresa de teste continua barrado na demonstração, salvo a importação de XML (ADR 0063 §2)");
         SandboxEffects.HttpClients.Values.Concat(SandboxEffects.NonHttp.Values.Select(v => v.Split(':')[0].Split(" / ")[0]))
             .Should().OnlyContain(name => SandboxEffects.All.Any(e => e.Name == name));
     }

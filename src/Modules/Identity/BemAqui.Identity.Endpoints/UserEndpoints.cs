@@ -1,3 +1,4 @@
+using BemAqui.BuildingBlocks.Demo;
 using BemAqui.BuildingBlocks.Identity;
 using BemAqui.BuildingBlocks.Modules;
 using BemAqui.BuildingBlocks.Tenancy;
@@ -43,22 +44,22 @@ internal static class UserEndpoints
             .RequirePermission("identity.view").WithName("ListUsers").Produces<IReadOnlyList<UserRow>>();
         users.MapPost("/invite", async (InviteUserRequest request, ICurrentUser user, UserService service, CancellationToken ct) =>
                 (await service.InviteAsync(request, user.UserId!.Value, ct)).ToHttpResult(invited => Results.Created("/api/v1/identity/users/" + invited.Id, invited)))
-            .RequirePermission("identity.create").WithName("InviteUser").Produces<UserInvited>(201);
+            .RequirePermission("identity.create").LockedOnDemoShowcase().WithName("InviteUser").Produces<UserInvited>(201);
         users.MapPost("/{id:guid}/resend-invite", async (Guid id, ICurrentUser user, UserService service, CancellationToken ct) =>
                 (await service.ResendInviteAsync(id, user.UserId!.Value, ct)).ToHttpResult())
-            .RequirePermission("identity.edit").WithName("ResendInvite");
+            .RequirePermission("identity.edit").LockedOnDemoShowcase().WithName("ResendInvite");
         users.MapPost("/{id:guid}/cancel-invite", async (Guid id, ICurrentUser user, UserService service, CancellationToken ct) =>
                 (await service.CancelInviteAsync(id, user.UserId!.Value, ct)).ToHttpResult())
-            .RequirePermission("identity.edit").WithName("CancelInvite");
+            .RequirePermission("identity.edit").LockedOnDemoShowcase().WithName("CancelInvite");
         users.MapPost("/{id:guid}/deactivate", async (Guid id, ICurrentUser user, UserService service, CancellationToken ct) =>
                 (await service.DeactivateAsync(id, user.UserId!.Value, ct)).ToHttpResult())
-            .RequirePermission("identity.edit").WithName("DeactivateUser");
+            .RequirePermission("identity.edit").LockedOnDemoShowcase().WithName("DeactivateUser");
         users.MapPost("/{id:guid}/reactivate", async (Guid id, ICurrentUser user, UserService service, CancellationToken ct) =>
                 (await service.ReactivateAsync(id, user.UserId!.Value, ct)).ToHttpResult())
-            .RequirePermission("identity.edit").WithName("ReactivateUser");
+            .RequirePermission("identity.edit").LockedOnDemoShowcase().WithName("ReactivateUser");
         users.MapPut("/{id:guid}/groups", async (Guid id, SetUserGroupsRequest request, ICurrentUser user, UserService service, CancellationToken ct) =>
                 (await service.SetGroupsAsync(id, request.GroupIds, user.UserId!.Value, ct)).ToHttpResult())
-            .RequirePermission("identity.edit").WithName("SetUserGroups");
+            .RequirePermission("identity.edit").LockedOnDemoShowcase().WithName("SetUserGroups");
         // CFG-03a (S-6): registro profissional copiado para o memorial de cálculo na validação; só quem administra usuários grava.
         users.MapPut("/{id:guid}/professional-register", async (Guid id, SetProfessionalRegisterRequest request, UserService service, CancellationToken ct) =>
                 (await service.SetProfessionalRegisterAsync(id, request, ct)).ToHttpResult())

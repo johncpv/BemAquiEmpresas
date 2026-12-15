@@ -86,12 +86,12 @@ public sealed partial class BankIntegrationService(
         var integration = await db.BankIntegrations.AsNoTracking().FirstOrDefaultAsync(i => i.BankAccountId == bankAccountId, cancellationToken);
         if (integration is null)
         {
-            return resolved.IsSandbox
+            return resolved.UsesSimulators
                 ? BemAqui.BuildingBlocks.Sandbox.SandboxErrors.LiveOnly(BemAqui.BuildingBlocks.Sandbox.SandboxErrors.BankMessage)
                 : await NotInterAsync(bankAccountId, cancellationToken);
         }
 
-        return BankEffectGuard.Check(integration, ProductionAllowed, clock.GetUtcNow(), resolved.IsSandbox) is { } refused ? refused : integration;
+        return BankEffectGuard.Check(integration, ProductionAllowed, clock.GetUtcNow(), resolved.UsesSimulators) is { } refused ? refused : integration;
     }
 
     /// <summary>
@@ -100,7 +100,7 @@ public sealed partial class BankIntegrationService(
     /// </summary>
     public async Task<(BankAccount Account, BankIntegration Integration)?> SimulatedAccountAsync(Guid bankAccountId, CancellationToken cancellationToken = default)
     {
-        if (tenant.Resolved is not { IsSandbox: true })
+        if (tenant.Resolved is not { UsesSimulators: true }) // DEMO-02: demonstração usa o banco simulado (D5)
         {
             return null;
         }
@@ -220,7 +220,7 @@ public sealed partial class BankIntegrationService(
         // INT-12b CA 1: a Simulada não tem credencial e nada é decifrado; só existe em empresa de teste (falha fechada).
         if (integration.IsSimulated)
         {
-            if (tenant.Resolved is not { IsSandbox: true })
+            if (tenant.Resolved is not { UsesSimulators: true }) // DEMO-02: demonstração usa o banco simulado (D5)
             {
                 throw new BemAqui.BuildingBlocks.Sandbox.SandboxRefusedException(BemAqui.BuildingBlocks.Sandbox.SandboxEffects.Bank);
             }

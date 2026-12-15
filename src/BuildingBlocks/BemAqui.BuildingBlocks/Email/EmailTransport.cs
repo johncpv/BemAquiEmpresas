@@ -72,7 +72,7 @@ public sealed class SmtpEmailTransport(IOptions<EmailOptions> options, IServiceP
         if (email.TenantId is not { } tenantId
             || services.GetService(typeof(Tenancy.ITenantResolver)) is not Tenancy.ITenantResolver resolver
             || await resolver.FindByIdAsync(tenantId, cancellationToken) is not { } tenant
-            || (tenant.IsSandbox && email.SandboxClearance?.Covers(email, tenantId) != true))
+            || (!Sandbox.SandboxEffects.IsLive(tenant) && !(tenant.IsSandbox && email.SandboxClearance?.Covers(email, tenantId) == true)))
         {
             throw new Sandbox.SandboxRefusedException(Sandbox.SandboxEffects.BusinessEmail);
         }

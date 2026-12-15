@@ -125,6 +125,12 @@ public sealed class ConnectorResolver(ConnectorRegistry registry, TenantContextH
             return BemAqui.BuildingBlocks.Sandbox.SandboxErrors.LiveOnly("Os canais de venda não funcionam no ambiente de teste: a conta do canal seria a real.");
         }
 
+        // DEMO-02 CA 7: conta real de canal nunca em demonstração (o usuário de teste do canal liga numa entrega seguinte). Falha fechada: só empresa real resolve.
+        if (!BemAqui.BuildingBlocks.Sandbox.SandboxEffects.IsLive(resolved))
+        {
+            return BemAqui.BuildingBlocks.Sandbox.SandboxErrors.LiveOnly(BemAqui.BuildingBlocks.Demo.DemoErrors.ChannelMessage);
+        }
+
         return Result<IMarketplaceConnector>.Success(connector);
     }
 
@@ -133,7 +139,7 @@ public sealed class ConnectorResolver(ConnectorRegistry registry, TenantContextH
     /// barrada no ambiente de teste (<c>SandboxEffects</c>, "canais-de-venda"), e renovação, fila e desconexão passam por aqui (MKT-01a, revisão de segurança B2).
     /// </summary>
     public bool IsChannelReleased(string channel) =>
-        tenant.Resolved is { IsSandbox: false } resolved && registry.Find(channel) is { } connector && resolved.IsReleased(connector.RequiredModule);
+        BemAqui.BuildingBlocks.Sandbox.SandboxEffects.IsLive(tenant.Resolved) && tenant.Resolved is { } resolved && registry.Find(channel) is { } connector && resolved.IsReleased(connector.RequiredModule);
 
     /// <summary>O canal guarda os avisos que não conseguiu entregar e deixa consultar (MKT-01b): só então a conferência dos perdidos roda para as contas dele.</summary>
     public bool SupportsMissedNotices(string channel) => registry.Find(channel)?.Capabilities.HasFlag(ConnectorCapabilities.MissedNotifications) == true;

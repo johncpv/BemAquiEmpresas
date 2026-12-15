@@ -31,4 +31,15 @@ public static class ProvisioningSteps
 
     /// <summary>As etapas do tipo de empresa: a empresa real não tem a <see cref="SandboxSeed"/> (nada muda no provisionamento dela).</summary>
     public static IReadOnlyList<string> For(bool sandbox) => sandbox ? Ordered : [.. Ordered.Where(s => s != SandboxSeed)];
+
+    /// <summary>
+    /// As etapas pelo tipo (DEMO-02): a demonstração não tem pacote de exemplo nem convite (os usuários nascem com a senha pelo roteiro de dados, decisão do PO
+    /// de 15/12/2026).
+    /// </summary>
+    public static IReadOnlyList<string> For(BemAqui.SharedKernel.TenantKind kind) => kind switch
+    {
+        BemAqui.SharedKernel.TenantKind.Sandbox => Ordered,
+        BemAqui.SharedKernel.TenantKind.Demo => [.. Ordered.Where(s => s is not (SandboxSeed or CreateOwner or SendInvite))],
+        _ => For(sandbox: false),
+    };
 }

@@ -1,3 +1,4 @@
+using BemAqui.BuildingBlocks.Demo;
 using BemAqui.BuildingBlocks.Identity;
 using BemAqui.BuildingBlocks.Web;
 using BemAqui.Identity.Application;
@@ -43,7 +44,7 @@ internal static class GroupEndpoints
 
         groups.MapPut("/{id:guid}/members", async (Guid id, SetGroupMembersRequest request, ICurrentUser user, GroupService service, CancellationToken ct) =>
                 (await service.SetMembersAsync(id, request.UserIds, user.UserId!.Value, ct)).ToHttpResult())
-            .RequirePermission("identity.edit").WithName("SetGroupMembers").Produces<GroupSaved>();
+            .RequirePermission("identity.edit").LockedOnDemoShowcase().WithName("SetGroupMembers").Produces<GroupSaved>();
 
         return api;
     }

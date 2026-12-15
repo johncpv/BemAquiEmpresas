@@ -51,9 +51,15 @@ public sealed class SandboxEmailGuard(ITenantContext tenant, IServiceProvider se
     public async Task<string?> SkipReasonAsync(EmailLog log, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(log);
-        if (SandboxEffects.Of(tenant) is { IsSandbox: false })
+        var resolved = SandboxEffects.Of(tenant);
+        if (SandboxEffects.IsLive(resolved))
         {
             return null;
+        }
+
+        if (resolved is { IsDemo: true })
+        {
+            return Demo.DemoErrors.EmailSkippedReason; // DEMO-02 CA 8: em demonstração, nada chega ao destinatário (conta ou negócio)
         }
 
         return await ClearAsync(log, cancellationToken) is null ? SandboxErrors.EmailSkippedReason : null;

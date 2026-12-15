@@ -59,7 +59,7 @@ internal static partial class FinanceEndpoints
                 CancellationToken ct) =>
             {
                 // D6: lançar sem OP a partir de uma saída pede a prova recente do 2FA; a entrada não.
-                if (await service.IsDebitAsync(id, lineId, ct) == true && !RecentTwoFactorEndpoints.HasRecentProof(http.User, clock.GetUtcNow()))
+                if (await service.IsDebitAsync(id, lineId, ct) == true && !RecentTwoFactorEndpoints.IsSatisfied(http, clock.GetUtcNow()))
                 {
                     return RecentTwoFactorEndpoints.Refused(http.User);
                 }

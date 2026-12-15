@@ -6,7 +6,7 @@
 | Título | A empresa ganha no catálogo um **tipo** (`live`, `sandbox`, `demo`), imutável, que estende o `is_sandbox`. Em empresa de demonstração: nota só em **homologação**, Inter só em **sandbox**, Mercado Livre só com **usuário de teste**, e-mail e WhatsApp **desviados** para a "Caixa de demonstração", faixa fixa **"Ambiente de demonstração"**, PDFs com marca d'água, 2FA desligado e, na vitrine, usuários fixos |
 | Tamanho | G |
 | Entrega | Ambientes de demonstração — Fase 1 (fundação) |
-| Status | Draft (escrita em 15/12/2026) |
+| Status | Em revisão (PR da fundação, 15/12/2026): núcleo entregue; Caixa de demonstração, IA com teto, usuário de teste do canal e homologação pelo emitente de teste ficam para um PR seguinte (ver Change Log) |
 | Requisitos | [ADR 0063](../adr/0063-ambientes-de-demonstracao.md) §1, §2, §3, §7 e §8 · INT-12a e INT-12b (empresa de teste) · ADR 0058 §18 |
 | Dependências | DEMO-01; ADR 0063 aceita; respostas D4, D5, D6 e D7 |
 | Bloqueia | DEMO-03, DEMO-04 |
@@ -100,3 +100,4 @@ Como **PO do BemAqui**, quero **que uma empresa marcada como demonstração não
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 15/12/2026 | 0.1 | História escrita a partir da ADR 0063 e da leitura do código da empresa de teste. | Claude |
+| 15/12/2026 | 0.2 | Núcleo implementado: `kind`/`demo_role`/`demo_branch`/`two_factor_mode` no catálogo com `CHECK` e gatilho (CA 1, 2, 5); `Platform:Demo:Enabled` (CA 3); provisionamento por papel e ramo, modelo sem domínio, chaves e hosts reservados (CA 4); banco e emissor **simulados** na demonstração (D5; homologação pelo emitente de teste depois, D4); canais, webhooks, WhatsApp, IA e todo e-mail **barrados** (CA 7 a 10, por ora sem desvio para a Caixa); importação de XML/PDF liberada; consulta pública com teto de 30; coluna da demonstração obrigatória em toda saída (CA 11); faixa no app, no login e no caixa (CA 12); marca d'água "DEMONSTRAÇÃO" (CA 13); 2FA desligado em todas as regras e por ação pela política única (CA 15); vitrine travada (CA 16); cota de 500 MB (CA 17). Pendentes para o PR seguinte: Caixa de demonstração (CA 8, 9 e 14), IA com teto (D7), conexão de usuário de teste do Mercado Livre (CA 7) e convite no laboratório. | Claude |
