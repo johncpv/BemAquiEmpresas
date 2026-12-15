@@ -177,7 +177,7 @@ Formato de cada passo: **quem** (usuário) · **onde** (tela) · **o que faz** �
 
 ## 6. Indústria sob encomenda — Amostra Plataformas e Estruturas (15 minutos)
 
-**A história.** O Sr. Ivo fabrica plataformas de carga sob encomenda. Cada venda é um projeto de R$ 150 mil. Ele orça com 28% de margem e, quando entrega, não sabe quanto ganhou.
+**A história.** O Sr. Ivo fabrica plataformas de carga sob encomenda. Cada venda é um projeto de R$ 145 a 200 mil. Ele orça com 28% de margem e, quando entrega, não sabe quanto ganhou.
 
 | # | Quem | Onde | O que faz | O que fala |
 |---|---|---|---|---|
@@ -199,7 +199,9 @@ Formato de cada passo: **quem** (usuário) · **onde** (tela) · **o que faz** �
 - A folha não é rodada pelo roteiro (o fechamento exige as tabelas e o cálculo do mês). O fluxo de caixa mostra só o que está lançado: material, contas fixas e parcelas; o vale real seria mais fundo.
 - O produto acabado fica no estoque: a expedição com romaneio não é simulada. Mostre a expedição só se houver tempo, criando uma na hora.
 
-**Momento uau.** "Este projeto foi vendido com 28% e está fechando com 17%. São R$ 16 mil a menos, e dá para ver de onde: o aço, comprado 12% mais caro depois do contrato, e 46 horas de retrabalho na pintura. O Sr. Ivo vê isso **durante** a obra, não seis meses depois. E daqui a sete semanas o caixa fica R$ 38 mil negativo, entre a compra de material de dois projetos e a parcela da expedição. Ele tem sete semanas para antecipar uma parcela ou segurar uma compra."
+**Momento uau.** "Este projeto foi vendido com 28% e está fechando com 18%. São quase R$ 17 mil a menos, e dá para ver de onde: o aço, comprado 12% mais caro depois do contrato, o retrabalho da pintura (a reprovação no teste e a repintura) e a solda dos conjuntos acima do padrão. O Sr. Ivo vê isso **durante** a obra, não seis meses depois. E o cliente deste projeto está com a parcela da fabricação, R$ 66,8 mil, vencida há 10 dias. Daqui a sete semanas o caixa fica R$ 37 mil negativo, entre as compras de aço de dois projetos e a dobradeira que ele comprou, até a parcela combinada do mezanino. Ele tem sete semanas para cobrar, antecipar uma parcela ou segurar uma compra."
+
+**Números do roteiro em código (DEMO-10, conferidos pelo teste de 90 dias):** PC-2 com receita de R$ 166.969, custo orçado de R$ 120.218 (28%) e projetado de R$ 136.994 (17,95%, estouro de R$ 16.776); parcela vencida de R$ 66.788; vale de R$ −37.485 na sétima semana. Variam um pouco com o dia em que a vitrine é refeita; o teste aceita ±2,5 pontos na margem e ±R$ 12 mil no vale.
 
 **Perguntas comuns**
 

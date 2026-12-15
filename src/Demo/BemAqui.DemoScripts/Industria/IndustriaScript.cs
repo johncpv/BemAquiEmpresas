@@ -36,6 +36,7 @@ public sealed class IndustriaScript : IDemoScript
     {
         ArgumentNullException.ThrowIfNull(day);
         Notes[day.TenantId] = new ConcurrentQueue<string>();
+        Diagnostics.Clear();
         return new IndustriaRun(day, cancellationToken).SeedAsync();
     }
 
