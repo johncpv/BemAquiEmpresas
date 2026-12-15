@@ -1,3 +1,4 @@
+using BemAqui.BuildingBlocks.Demo;
 using BemAqui.BuildingBlocks.Identity;
 using BemAqui.BuildingBlocks.Modules;
 using BemAqui.BuildingBlocks.Security;
@@ -70,10 +71,10 @@ internal static class PosPinEndpoints
             .RequirePermission("pos.create").WithName("GetMyPosPin").Produces<MyPosPin>();
         mine.MapPut(string.Empty, async (SetPosPinInput input, HttpContext http, ICurrentUser user, PosPinService service, CancellationToken ct) =>
                 (await service.SetMineAsync(user.UserId!.Value, ShopfloorDeviceEndpoints.IsFullSession(http.User), input, ct)).ToHttpResult())
-            .RequirePermission("pos.create").WithName("SetMyPosPin").Produces<MyPosPin>();
+            .RequirePermission("pos.create").WithName("SetMyPosPin").LockedOnDemoShowcase().Produces<MyPosPin>();
         mine.MapDelete(string.Empty, async (ICurrentUser user, PosPinService service, CancellationToken ct) =>
                 (await service.DeleteMineAsync(user.UserId!.Value, ct)).ToHttpResult())
-            .RequirePermission("pos.create").WithName("DeleteMyPosPin");
+            .RequirePermission("pos.create").WithName("DeleteMyPosPin").LockedOnDemoShowcase();
 
         // OFF-03 (PP-39): o código de aprovação sem internet do supervisor, separado do PIN; login completo.
         mine.MapPut("/offline-code", async (SetOfflineCodeInput input, HttpContext http, ICurrentUser user, PosOfflineAccessService service, PosPinService pins, CancellationToken ct) =>
@@ -81,10 +82,10 @@ internal static class PosPinEndpoints
                 var set = await service.SetMineAsync(user.UserId!.Value, ShopfloorDeviceEndpoints.IsFullSession(http.User), input, ct);
                 return set.IsFailure ? set.Error!.ToProblem() : Results.Ok(await pins.MineAsync(user.UserId!.Value, ct));
             })
-            .RequirePermission("pos.create").WithName("SetMyPosOfflineCode").Produces<MyPosPin>();
+            .RequirePermission("pos.create").WithName("SetMyPosOfflineCode").LockedOnDemoShowcase().Produces<MyPosPin>();
         mine.MapDelete("/offline-code", async (ICurrentUser user, PosOfflineAccessService service, CancellationToken ct) =>
                 (await service.DeleteMineAsync(user.UserId!.Value, ct)).ToHttpResult())
-            .RequirePermission("pos.create").WithName("DeleteMyPosOfflineCode");
+            .RequirePermission("pos.create").WithName("DeleteMyPosOfflineCode").LockedOnDemoShowcase();
 
         // Usuário de operação (ADR 0049): na tela de Usuários, só no Comércio.
         var operation = api.MapGroup("/identity/operation-users").WithTags("Usuários e acessos").RequireModule("identity")
@@ -93,13 +94,13 @@ internal static class PosPinEndpoints
             .RequirePermission("identity.create").WithName("ListOperationUserStores").Produces<IReadOnlyList<OperationStoreOption>>();
         operation.MapPost(string.Empty, async (CreateOperationUserRequest request, ICurrentUser user, OperationUserService service, CancellationToken ct) =>
                 (await service.CreateAsync(request, user.UserId!.Value, ct)).ToHttpResult(created => Results.Created("/api/v1/identity/users/" + created.Id, created)))
-            .RequirePermission("identity.create").WithName("CreateOperationUser").Produces<OperationUserCreated>(StatusCodes.Status201Created);
+            .RequirePermission("identity.create").WithName("CreateOperationUser").LockedOnDemoShowcase().Produces<OperationUserCreated>(StatusCodes.Status201Created);
         operation.MapPut("/{id:guid}", async (Guid id, UpdateOperationUserRequest request, ICurrentUser user, OperationUserService service, CancellationToken ct) =>
                 (await service.UpdateAsync(id, request, user.UserId!.Value, ct)).ToHttpResult())
-            .RequirePermission("identity.create").WithName("UpdateOperationUser");
+            .RequirePermission("identity.create").WithName("UpdateOperationUser").LockedOnDemoShowcase();
         operation.MapPost("/{id:guid}/pin", async (Guid id, ResetOperationPinRequest request, ICurrentUser user, OperationUserService service, CancellationToken ct) =>
                 (await service.ResetPinAsync(id, request, user.UserId!.Value, ct)).ToHttpResult())
-            .RequirePermission("identity.create").WithName("ResetOperationUserPin");
+            .RequirePermission("identity.create").WithName("ResetOperationUserPin").LockedOnDemoShowcase();
         return api;
     }
 

@@ -202,7 +202,15 @@ public static class CliCommand
             args.Get("owner-email") ?? string.Empty,
             args.Get("plan"),
             args.Has("resume"),
-            Sandbox: args.Has("sandbox")); // INT-12a CA 4: sem 2FA (quem roda a CLI já está no servidor); o host é montado pelo serviço
+            Sandbox: args.Has("sandbox"), // INT-12a CA 4: sem 2FA (quem roda a CLI já está no servidor); o host é montado pelo serviço
+            // DEMO-02 CA 4: --demo-role showcase|lab|model --demo-branch <ramo>; a chave e o host saem do papel e do ramo.
+            DemoRole: BemAqui.SharedKernel.DemoTenants.ParseRole(args.Get("demo-role")),
+            DemoBranch: args.Get("demo-branch"));
+        if (args.Get("demo-role") is { } role && request.DemoRole is null)
+        {
+            await output.WriteLineAsync("Papel de demonstração inválido: " + role + ". Use showcase, lab ou model.");
+            return 1;
+        }
 
         var result = await services.GetRequiredService<ProvisioningService>().ProvisionAsync(request);
         foreach (var step in result.Steps)

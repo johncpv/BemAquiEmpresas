@@ -74,6 +74,9 @@ public static class PlatformInfrastructure
         services.Configure<BemAqui.BuildingBlocks.Sandbox.SandboxOptions>(configuration.GetSection(BemAqui.BuildingBlocks.Sandbox.SandboxOptions.Section));
         services.TryAddSingleton<BemAqui.BuildingBlocks.Sandbox.ISandboxDirectory, Sandbox.CatalogSandboxDirectory>();
         services.AddHostedService<Sandbox.SandboxStartupCheck>();
+        // DEMO-02: ambientes de demonstração (desligados por padrão; só o SaaS liga).
+        services.Configure<BemAqui.BuildingBlocks.Demo.DemoOptions>(configuration.GetSection(BemAqui.BuildingBlocks.Demo.DemoOptions.Section));
+        services.AddHostedService<Demo.DemoStartupCheck>();
         return services;
     }
 }

@@ -41,6 +41,7 @@ public partial class SandboxWatermarkTests
         holder.Set(new ResolvedTenant(new TenantInfo(Guid.CreateVersion7(), sandbox ? "teste" : "real", TenantStatus.Active), "Empresa Exemplo Ltda", null, "x.localhost", "x")
         {
             IsSandbox = sandbox,
+            Kind = sandbox ? BemAqui.SharedKernel.TenantKind.Sandbox : BemAqui.SharedKernel.TenantKind.Live,
         });
         return holder;
     }

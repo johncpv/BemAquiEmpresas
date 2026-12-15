@@ -128,7 +128,7 @@ public class InterClientUnitTests
         public Task<BemAqui.BuildingBlocks.Tenancy.ResolvedTenant?> ResolveByHostAsync(string host, CancellationToken cancellationToken = default) => FindByIdAsync(Guid.Empty, cancellationToken);
 
         public Task<BemAqui.BuildingBlocks.Tenancy.ResolvedTenant?> FindByIdAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
-            Task.FromResult<BemAqui.BuildingBlocks.Tenancy.ResolvedTenant?>(new(new BemAqui.BuildingBlocks.Tenancy.TenantInfo(tenantId, "a", BemAqui.BuildingBlocks.Tenancy.TenantStatus.Active), "A", null, "a.localhost", "x"));
+            Task.FromResult<BemAqui.BuildingBlocks.Tenancy.ResolvedTenant?>(new(new BemAqui.BuildingBlocks.Tenancy.TenantInfo(tenantId, "a", BemAqui.BuildingBlocks.Tenancy.TenantStatus.Active), "A", null, "a.localhost", "x") { Kind = BemAqui.SharedKernel.TenantKind.Live });
 
         public void Invalidate()
         {

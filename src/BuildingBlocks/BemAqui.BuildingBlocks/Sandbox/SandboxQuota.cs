@@ -8,12 +8,13 @@ namespace BemAqui.BuildingBlocks.Sandbox;
 /// segurança, I3). Por processo e por dia UTC; reiniciar o processo zera o dia (aceito: é teto de abuso, não de cobrança; ADR 0058 §18). Empresa real nunca
 /// passa por aqui.
 /// </summary>
-public sealed class SandboxQuota(IOptions<SandboxOptions> options, TimeProvider clock)
+public sealed class SandboxQuota(IOptions<SandboxOptions> options, TimeProvider clock, IOptions<Demo.DemoOptions>? demo = null)
 {
     private readonly ConcurrentDictionary<string, int> used = new(StringComparer.Ordinal);
 
     /// <summary>Consome uma consulta pública do dia; falso quando o teto do dia acabou.</summary>
-    public bool TryTakePublicLookup(Guid tenantId) => TryTake("lookup", tenantId, options.Value.PublicLookupsPerDay);
+    public bool TryTakePublicLookup(Guid tenantId, bool demoTenant = false) =>
+        TryTake("lookup", tenantId, demoTenant ? (demo?.Value ?? new Demo.DemoOptions()).PublicLookupsPerDay : options.Value.PublicLookupsPerDay);
 
     /// <summary>Consome uma escrita do dia na API de integração; falso quando o teto do dia acabou.</summary>
     public bool TryTakeIntegrationWrite(Guid tenantId) => TryTake("write", tenantId, options.Value.IntegrationWritesPerDay);

@@ -73,7 +73,7 @@ public class EmailTemplateTests
     public void Link_usa_o_host_primario_do_tenant()
     {
         var holder = new TenantContextHolder();
-        holder.Set(new ResolvedTenant(new TenantInfo(Guid.CreateVersion7(), "konebras", TenantStatus.Active), "WSP", "Konebras", "app.konebras.com.br", "cifrado"));
+        holder.Set(new ResolvedTenant(new TenantInfo(Guid.CreateVersion7(), "konebras", TenantStatus.Active), "WSP", "Konebras", "app.konebras.com.br", "cifrado") { Kind = BemAqui.SharedKernel.TenantKind.Live });
 
         new TenantLinks(holder).Absolute("/convite/xyz").Should().Be("https://app.konebras.com.br/convite/xyz");
         FluentActions.Invoking(() => new TenantLinks(new TenantContextHolder()).Absolute("/x")).Should().Throw<InvalidOperationException>();

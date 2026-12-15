@@ -43,6 +43,11 @@ public sealed partial class TenantAdminService
         {
             fields["key"] = [request.Sandbox ? "A chave da empresa de teste começa por " + SandboxOptions.KeyPrefix + "." : "A chave " + SandboxOptions.KeyPrefix + "… é reservada à empresa de teste."];
         }
+        else if (DemoTenants.IsReservedKey(key))
+        {
+            // Revisão de segurança do #483 (B3): os prefixos demo-, lab- e modelo- são dos ambientes de demonstração, criados só pelo CLI.
+            fields["key"] = ["As chaves demo-…, lab-… e modelo-… são reservadas aos ambientes de demonstração."];
+        }
         else if (await db.Tenants.AnyAsync(t => t.Key == key, cancellationToken))
         {
             fields["key"] = ["Já existe um tenant com essa chave."];
@@ -59,6 +64,10 @@ public sealed partial class TenantAdminService
         else if (!request.Sandbox && sandbox.IsReservedHost(host))
         {
             fields["host"] = [ProvisioningService.ReservedHostMessage];
+        }
+        else if (demoOptions?.Value.IsReservedHost(host) == true)
+        {
+            fields["host"] = ["Esse endereço é reservado aos ambientes de demonstração."];
         }
         else if (!HostPattern().IsMatch(host))
         {

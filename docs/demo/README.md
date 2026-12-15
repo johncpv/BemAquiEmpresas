@@ -7,7 +7,7 @@ Pedido do PO (John) de 14/12/2026. Este documento é o plano para o time. Os det
 | [01-lacunas-por-ramo.md](01-lacunas-por-ramo.md) | DEMO-00: o que o sistema já tem × o piso do mercado, por ramo, e a resposta fiscal |
 | [02-dados-por-ramo.md](02-dados-por-ramo.md) | A empresa fictícia, o cadastro, os 90 dias de movimento e os números-alvo de cada ramo |
 | [03-roteiros-de-apresentacao.md](03-roteiros-de-apresentacao.md) | Um roteiro de 10 a 15 minutos por ramo (serve também de treinamento) |
-| [ADR 0063](../adr/0063-ambientes-de-demonstracao.md) | As decisões técnicas (**proposta**, aguarda o PO) |
+| [ADR 0063](../adr/0063-ambientes-de-demonstracao.md) | As decisões técnicas (**aceita** pelo PO em 15/12/2026) |
 | [Backlog, frente DEMO](../05-backlog.md) | As stories DEMO-00 a DEMO-0z e a ordem |
 
 ## 1. Visão
@@ -31,14 +31,14 @@ Cada ambiente é um **tenant do SaaS** (VPS 2.25.82.127, um banco por tenant), c
 
 | Ramo | Perfil / segmento | Vitrine | Laboratório | Empresa fictícia |
 |---|---|---|---|---|
-| Lanchonete | `retail` / `snack_bar` | `demo-lanchonete.bemaquiapp.com.br` | `lab-lanchonete.bemaquiapp.com.br` | Lanches Faz de Conta (DEMO) |
-| Restaurante | `retail` / `restaurant` | `demo-restaurante.bemaquiapp.com.br` | `lab-restaurante.bemaquiapp.com.br` | Restaurante Sabor Inventado (DEMO) |
-| Supermercado | `retail` / `supermarket` | `demo-supermercado.bemaquiapp.com.br` | `lab-supermercado.bemaquiapp.com.br` | Mercado Bairro Modelo (DEMO) |
-| Oficina mecânica | `services` / `workshop` | `demo-oficina.bemaquiapp.com.br` | `lab-oficina.bemaquiapp.com.br` | Oficina Roda Fictícia (DEMO) |
-| Loja (balcão, e-commerce e marketplaces) | `retail` / `counter` + `ecommerce` | `demo-loja.bemaquiapp.com.br` | `lab-loja.bemaquiapp.com.br` | Casa Exemplo Utilidades (DEMO) |
-| Indústria sob encomenda | `factory` | `demo-industria.bemaquiapp.com.br` | `lab-industria.bemaquiapp.com.br` | Amostra Plataformas e Estruturas (DEMO) |
+| Lanchonete | `retail` / `snack_bar` | `lanchonete.demo.bemaquiapp.com.br` | `lanchonete.lab.bemaquiapp.com.br` | Lanches Faz de Conta (DEMO) |
+| Restaurante | `retail` / `restaurant` | `restaurante.demo.bemaquiapp.com.br` | `restaurante.lab.bemaquiapp.com.br` | Restaurante Sabor Inventado (DEMO) |
+| Supermercado | `retail` / `supermarket` | `supermercado.demo.bemaquiapp.com.br` | `supermercado.lab.bemaquiapp.com.br` | Mercado Bairro Modelo (DEMO) |
+| Oficina mecânica | `services` / `workshop` | `oficina.demo.bemaquiapp.com.br` | `oficina.lab.bemaquiapp.com.br` | Oficina Roda Fictícia (DEMO) |
+| Loja (balcão, e-commerce e marketplaces) | `retail` / `counter` + `ecommerce` | `loja.demo.bemaquiapp.com.br` | `loja.lab.bemaquiapp.com.br` | Casa Exemplo Utilidades (DEMO) |
+| Indústria sob encomenda | `factory` | `industria.demo.bemaquiapp.com.br` | `industria.lab.bemaquiapp.com.br` | Amostra Plataformas e Estruturas (DEMO) |
 
-**Endereços.** O curinga `*.bemaquiapp.com.br` já aponta para a VPS (15/12/2026) e o nginx recusa todo subdomínio sem vhost e certificado próprios. Os nomes acima são os decididos pelo PO e pedem um certificado com os 12 nomes. A ADR 0063 §6 recomenda trocar para `<ramo>.demo.bemaquiapp.com.br` e `<ramo>.lab.bemaquiapp.com.br`, com certificado curinga e vhost em regex, igual ao das empresas de teste (`*.sandbox`): um ramo novo não exigiria mexer no servidor. É a pergunta D1.
+**Endereços.** O curinga `*.bemaquiapp.com.br` já aponta para a VPS (15/12/2026) e o nginx recusa todo subdomínio sem vhost e certificado próprios. Decisão do PO (D1, 15/12/2026): `<ramo>.demo.bemaquiapp.com.br` (vitrine) e `<ramo>.lab.bemaquiapp.com.br` (laboratório), com dois certificados curinga (DNS-01) e um vhost em regex, igual ao das empresas de teste (`*.sandbox`). Ramo novo não exige mexer no servidor. As chaves dos tenants continuam `demo-<ramo>`, `lab-<ramo>` e `modelo-<ramo>`.
 
 **Parentesco com a empresa de teste.** O tipo "demonstração" estende a marca `is_sandbox` das empresas de teste dos parceiros (INT-12a) e reaproveita as travas dela. A diferença: a empresa de teste **simula** banco e nota; a demonstração usa os **ambientes de teste reais** dos provedores.
 

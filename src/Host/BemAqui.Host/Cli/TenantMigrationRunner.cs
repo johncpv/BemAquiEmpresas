@@ -25,7 +25,7 @@ public sealed class TenantMigrationRunner(CatalogDbContext catalog, ITenantDatab
     {
         var tenants = await catalog.Tenants
             .Where(t => t.Status != TenantLifecycle.Provisioning)
-            .OrderBy(t => t.IsSandbox) // INT-12a CA 31: empresas reais primeiro; as de teste depois
+            .OrderBy(t => t.Kind != BemAqui.SharedKernel.TenantKind.Live) // INT-12a CA 31 e DEMO-02: empresas reais primeiro; as de teste e de demonstração depois
             .ThenBy(t => t.Key)
             .ToListAsync(cancellationToken);
 
@@ -57,11 +57,11 @@ public sealed class TenantMigrationRunner(CatalogDbContext catalog, ITenantDatab
                     }
                 }
 
-                reports.Add(new TenantMigrationReport(tenant.Key, from, to, true, Stopwatch.GetElapsedTime(started), null, tenant.IsSandbox));
+                reports.Add(new TenantMigrationReport(tenant.Key, from, to, true, Stopwatch.GetElapsedTime(started), null, tenant.IsSandbox || tenant.IsDemo));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                reports.Add(new TenantMigrationReport(tenant.Key, tenant.SchemaVersion, null, false, Stopwatch.GetElapsedTime(started), ex.Message, tenant.IsSandbox));
+                reports.Add(new TenantMigrationReport(tenant.Key, tenant.SchemaVersion, null, false, Stopwatch.GetElapsedTime(started), ex.Message, tenant.IsSandbox || tenant.IsDemo));
             }
         }
 
