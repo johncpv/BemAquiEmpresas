@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BemAqui.Host.Persistence.Migrations
 {
     [DbContext(typeof(TenantDbContext))]
-    [Migration("20261215062555_VariationsMkt06e")]
+    [Migration("20261215224419_VariationsMkt06e")]
     partial class VariationsMkt06e
     {
         /// <inheritdoc />
@@ -23674,6 +23674,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
                         .HasColumnName("external_id");
+
+                    b.Property<DateTimeOffset?>("FirstSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_sent_at");
 
                     b.Property<string>("Note")
                         .HasMaxLength(200)

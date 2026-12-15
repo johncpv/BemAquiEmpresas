@@ -48,6 +48,7 @@ namespace BemAqui.Host.Persistence.Migrations
                     status = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
                     attempt_key = table.Column<Guid>(type: "uuid", nullable: true),
                     create_sent_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    first_sent_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     check_round = table.Column<int>(type: "integer", nullable: false),
                     search_first = table.Column<bool>(type: "boolean", nullable: false),
                     external_id = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: true),

@@ -23672,6 +23672,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("external_id");
 
+                    b.Property<DateTimeOffset?>("FirstSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_sent_at");
+
                     b.Property<string>("Note")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
