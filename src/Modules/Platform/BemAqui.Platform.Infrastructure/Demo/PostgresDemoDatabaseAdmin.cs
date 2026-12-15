@@ -67,6 +67,15 @@ public sealed partial class PostgresDemoDatabaseAdmin(IConfiguration configurati
         {
             await using var inside = await OpenAsync(fresh, cancellationToken);
             await using var transaction = await inside.BeginTransactionAsync(cancellationToken);
+            // Os schemas primeiro: mudar o dono de uma tabela exige que o novo dono tenha CREATE no schema dela, e o REASSIGN não garante a ordem (o
+            // schema audit falhava com 42501). Nomes de role já validados pelo CheckRole.
+            await ExecuteAsync(inside, $"""
+                DO $$ DECLARE s text; BEGIN
+                  FOR s IN SELECT nspname FROM pg_namespace WHERE nspowner = '{template.Owner}'::regrole LOOP
+                    EXECUTE format('ALTER SCHEMA %I OWNER TO %I', s, '{target.Owner}');
+                  END LOOP;
+                END $$;
+                """, cancellationToken);
             await ExecuteAsync(inside, $"REASSIGN OWNED BY {template.Owner} TO {target.Owner}", cancellationToken);
             await ExecuteAsync(inside, $"DROP OWNED BY {template.Owner}", cancellationToken);
             await ExecuteAsync(inside, $"ALTER DATABASE {template.Name} OWNER TO {template.Owner}", cancellationToken);
