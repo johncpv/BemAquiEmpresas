@@ -333,7 +333,7 @@ public class ChannelPayoutImportTests(TenancyFixture tenancy) : IClassFixture<Te
         await ForcePurgeAsync(first.Id);
         (await ImportsAsync(A, account)).Single().AttachmentPurgedAt.Should().NotBeNull();
 
-        var other = await _h.UserAsync(A, "marketplaces.view,marketplaces.edit");
+        var other = await _h.UserAsync(A, "marketplaces.view,marketplaces.edit,marketplaces.approve");
         (await UploadAsync(other, account, File(seller, FileLine(id, net: 239m)))).StatusCode.Should().Be(HttpStatusCode.OK);
         var corrected = (await ImportsAsync(A, account)).Single();
         corrected.FileAttachmentId.Should().NotBe(first.FileAttachmentId!.Value);

@@ -129991,6 +129991,22 @@
           },
           "acceptsFile": {
             "type": "boolean"
+          },
+          "channelName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reportPageUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reportGenerating": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -130714,6 +130730,10 @@
             "type": "string"
           },
           "lateMovements": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "duplicatesDropped": {
             "type": "integer",
             "format": "int32"
           }

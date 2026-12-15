@@ -78,7 +78,8 @@ public sealed class ChannelInvoiceService(
 
         return order.InvoiceSendStatus switch
         {
-            ChannelInvoiceSendStatus.Pending or ChannelInvoiceSendStatus.Sent or ChannelInvoiceSendStatus.Failed => ChannelOrderStage.AwaitingChannel,
+            ChannelInvoiceSendStatus.Pending or ChannelInvoiceSendStatus.Sent or ChannelInvoiceSendStatus.Failed or ChannelInvoiceSendStatus.InChannel
+                => ChannelOrderStage.AwaitingChannel,
             // MKT-00p3: com o XML de fora aceito (ou sem precisar), o pedido segue para a etiqueta sem nota do sistema (o pedido de venda não passa a faturado).
             ChannelInvoiceSendStatus.Accepted or ChannelInvoiceSendStatus.NotRequired when sales is SalesOrderStatus.Invoiced || order.HasExternalInvoice => ChannelOrderStage.ToLabel,
             _ => sales switch

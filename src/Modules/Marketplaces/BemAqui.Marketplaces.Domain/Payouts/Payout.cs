@@ -88,9 +88,11 @@ public sealed record PayoutLineRaw(string? ExternalRef, string? Kind, string? Fe
 
 /// <summary>
 /// O relatório do canal como o conector o traduziu (entrada não confiável): o vendedor dono do relatório, a moeda, o período, as linhas e, quando o relatório traz,
-/// o total líquido declarado (conferido com o recalculado pelo ERP).
+/// o total líquido declarado (conferido com o recalculado pelo ERP). <see cref="SellerId"/> nulo: o arquivo não diz de quem é (MKT-01h CA 11): só vale para arquivo
+/// enviado por pessoa, e a base confere a conta pelos pedidos. <see cref="DuplicatesDropped"/>: linhas idênticas repetidas que o conector descartou (CA 17).
 /// </summary>
-public sealed record PayoutReportRaw(string? SellerId, string? Currency, DateOnly From, DateOnly To, IReadOnlyList<PayoutLineRaw>? Lines, decimal? DeclaredNet = null);
+public sealed record PayoutReportRaw(string? SellerId, string? Currency, DateOnly From, DateOnly To, IReadOnlyList<PayoutLineRaw>? Lines, decimal? DeclaredNet = null,
+    int DuplicatesDropped = 0);
 
 /// <summary>Linha saneada. <see cref="Net"/> tem o sinal do efeito no saldo do canal (entrada +, saída −).</summary>
 public sealed record PayoutLine(string ExternalRef, string Kind, string? FeeKind, string? OrderId, decimal Gross, decimal Fee, decimal Net, DateOnly ReleasedOn);
@@ -125,11 +127,15 @@ public static partial class PayoutInput
     [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$")]
     private static partial Regex RefPattern();
 
-    public static (PayoutReport? Report, PayoutRejection? Rejection) Sanitize(PayoutReportRaw raw, string sellerId, PayoutLimits limits)
+    /// <param name="sellerUnknownAllowed">
+    /// Arquivo enviado por pessoa cujo layout não traz o vendedor (MKT-01h CA 11): o vendedor nulo passa daqui e quem chama confere a conta pelos pedidos
+    /// (<see cref="PayoutOwnership"/>). Vendedor informado e diferente recusa sempre.
+    /// </param>
+    public static (PayoutReport? Report, PayoutRejection? Rejection) Sanitize(PayoutReportRaw raw, string sellerId, PayoutLimits limits, bool sellerUnknownAllowed = false)
     {
         ArgumentNullException.ThrowIfNull(raw);
         ArgumentNullException.ThrowIfNull(limits);
-        if (!string.Equals(raw.SellerId, sellerId, StringComparison.Ordinal))
+        if (!(raw.SellerId is null && sellerUnknownAllowed) && !string.Equals(raw.SellerId, sellerId, StringComparison.Ordinal))
         {
             return Reject("payout_other_seller", "O relatório é de outra conta do canal.");
         }
@@ -251,6 +257,36 @@ public static partial class PayoutInput
     private static bool Cents(decimal value) => decimal.Round(value, 2) == value && Math.Abs(value) <= ChannelOrderInput.MaxAmount;
 
     private static (PayoutReport?, PayoutRejection?) Reject(string code, string message) => (null, new PayoutRejection(code, message));
+}
+
+/// <summary>
+/// O relatório é desta conta? (MKT-01h CA 11, S-10): quando o arquivo não traz o vendedor, a proporção das referências de pedido do relatório que existem na conta
+/// precisa chegar ao mínimo da configuração. Sem nenhuma referência de pedido não há como conferir: recusa (o lojista envia o relatório com vendas).
+/// </summary>
+public static class PayoutOwnership
+{
+    public const string Code = "payout_other_account";
+    public const string Message = "Este relatório não parece ser desta conta.";
+
+    /// <param name="orderRefs">As referências de pedido distintas do relatório.</param>
+    /// <param name="found">Quantas delas existem nesta conta.</param>
+    /// <param name="minShare">O mínimo, de 0 a 1 (configuração).</param>
+    /// <param name="minFound">O mínimo absoluto de pedidos encontrados (configuração; nunca menos de 1).</param>
+    public static bool Belongs(int orderRefs, int found, decimal minShare, int minFound = 1) =>
+        orderRefs > 0 && found >= Math.Max(1, minFound) && found <= orderRefs && (decimal)found / orderRefs >= Math.Clamp(minShare, 0m, 1m);
+
+    /// <summary>
+    /// A parte em valor das movimentações sem pedido que a pessoa vai classificar (ajustes e tarifas avulsas; o saque fica de fora, é a transferência para o banco)
+    /// sobre o valor de todas as movimentações, sem o saque, fica dentro do teto (0 a 1). Sem movimentação com valor: dentro.
+    /// </summary>
+    public static bool FreeLinesWithin(IReadOnlyList<PayoutLine> lines, decimal maxShare)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        var counted = lines.Where(l => l.Kind != PayoutReleaseKinds.Withdrawal).ToList();
+        var all = counted.Sum(l => Math.Abs(l.Net));
+        var free = counted.Where(l => l.OrderId is null).Sum(l => Math.Abs(l.Net));
+        return all == 0 || free <= all * Math.Clamp(maxShare, 0m, 1m);
+    }
 }
 
 /// <summary>O pedido do ERP que a liberação aponta: o espelho, o título contra o canal (nulo = ainda sem título), o líquido esperado e se o título já tem baixa.</summary>

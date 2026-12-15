@@ -72,6 +72,7 @@ describe('textos das pendências', () => {
     expect(shipByText('2026-12-05T17:30:00Z')).toBe('Despachar até 05/12 às 14h30')
     expect(actionLabel('cancel_in_channel', 'Canal Teste')).toBe('Cancelar no Canal Teste (abre em outra aba)')
     expect(actionLabel('done', 'Canal Teste')).toBe('Já fiz')
+    expect(actionLabel('send_invoice_in_channel', 'Canal Teste')).toBe('Enviar a nota no Canal Teste (abre em outra aba)')
     expect(actionLabel('mark_seen', 'Canal Teste')).toBe('Marcar como visto')
     expect(actionLabel('new_sales_order', 'Canal Teste')).toBe('Lançar pedido de venda')
     expect(moreText(3)).toBe('e mais 3 pendências: filtre por conta, canal ou tipo')

@@ -78,6 +78,8 @@ public partial class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IC
         ["terceiro_comum_sem_mascara"] = (s, factory, retail) => s.CommonPartyUnmaskedAsync(factory, retail),
         // MKT-00p CA 1: sem o módulo, nenhum intermediador nem bloqueio vem do canal, e a nota autorizada não vai a pedido do canal nem à fila.
         ["nota_do_pedido_do_canal_ausente"] = (s, factory, retail) => s.ChannelInvoiceAbsentAsync(factory, retail),
+        // MKT-01f CA 1: sem o módulo, a nota de pedido do Mercado Livre não vai à fila nem ao canal.
+        ["nota_ao_mercado_livre_sem_chamada"] = (s, factory, retail) => s.MercadoLivreInvoiceAbsentAsync(factory, retail),
         // MKT-00m1 CA 1: sem o módulo, nenhum job de repasse enfileira nem importa; contas a receber, conciliação e DRE seguem como hoje.
         ["repasse_sem_importacao"] = (s, factory, retail) => s.PayoutAbsentAsync(factory, retail),
         // MKT-06a CA 2: sem o módulo, os avisos de produto, preço e disponível não recalculam ficha, o item da ficha não quer aviso e o anúncio importado fica como está.

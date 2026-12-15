@@ -18,7 +18,7 @@ import { useNavigation } from '@/navigation/navigation-context'
 import { PageHeading } from '@/shell/PageHeading'
 import { ConfirmManyBar } from './ChannelPayoutConfirm'
 import {
-  ALREADY_IMPORTED, BY_PAYOUT, BY_WEEK, coveragePhrase, DESKTOP_ONLY, FORECAST_EMPTY, FORECAST_TAB, CONFIRM_DICAS, CONFIRM_NONE, NEXT_STEP_CONFIRM, NOT_READY, OPEN_EXISTING, outcomeMessage,
+  ALREADY_IMPORTED, BY_PAYOUT, BY_WEEK, coveragePhrase, DESKTOP_ONLY, duplicatesText, OPENS_NEW_TAB, REPORT_GENERATING, UNREADABLE, FORECAST_EMPTY, FORECAST_TAB, CONFIRM_DICAS, CONFIRM_NONE, NEXT_STEP_CONFIRM, NOT_READY, OPEN_EXISTING, outcomeMessage,
   PAYOUT_DICAS, PAYOUTS_EMPTY, SELECT_NO_DIFFERENCE, PAYOUTS_ERROR, PAYOUTS_TAB, PAYOUTS_TITLE, READ_NOW, RETRY, SEND_FILE, SET_RECEIVING, signedMoney, situationLook, uploadedSeal, weekLabel,
 } from './payouts'
 
@@ -82,7 +82,7 @@ export function NotReadyNotice({ accounts }: { accounts: PayoutAccountState[] })
   )
 }
 
-/** "Enviar o arquivo do canal" e "Ler os repasses agora" (CA 4 e 19); no celular, o envio de arquivo fica "Disponível no computador". */
+/** "Enviar o relatório do canal" e "Ler os repasses agora" (CA 4 e 19); no celular, o envio de arquivo fica "Disponível no computador". */
 function ImportActions({ overview }: { overview: PayoutOverviewDto }) {
   const ready = overview.accounts.filter((a) => a.ready)
   const [accountId, setAccountId] = useState(ready[0]?.accountId ?? '')
@@ -93,6 +93,7 @@ function ImportActions({ overview }: { overview: PayoutOverviewDto }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [existing, setExisting] = useState<string | null>(null)
+  const [unreadable, setUnreadable] = useState(false)
   if (!account) return null
 
   const refresh = async () => {
@@ -103,6 +104,7 @@ function ImportActions({ overview }: { overview: PayoutOverviewDto }) {
     if (!file) return
     setMessage(null)
     setExisting(null)
+    setUnreadable(false)
     if (file.size > overview.maxFileBytes) {
       setMessage(`O arquivo precisa ter até ${Math.floor(overview.maxFileBytes / 1024 / 1024)} MB.`)
       return
@@ -111,12 +113,16 @@ function ImportActions({ overview }: { overview: PayoutOverviewDto }) {
     try {
       const result = await uploadChannelPayoutFile(account.accountId, { file })
       await refresh()
-      notifySuccess(outcomeMessage(result.outcome, result.number))
+      const dropped = result.duplicatesDropped ?? 0
+      notifySuccess(dropped > 0 ? `${outcomeMessage(result.outcome, result.number)} (${duplicatesText(dropped)})` : outcomeMessage(result.outcome, result.number))
       void navigate({ to: '/app/canais/repasses/$id', params: { id: result.importId } })
     } catch (e) {
       if (e instanceof ApiError && e.code === 'payout_already_imported') {
         setMessage(ALREADY_IMPORTED)
         setExisting(typeof e.data.importId === 'string' ? e.data.importId : null)
+      } else if (e instanceof ApiError && e.code === 'payout_unreadable' && account.channelName) {
+        setMessage(UNREADABLE(account.channelName))
+        setUnreadable(true)
       } else setMessage(e instanceof ApiError ? e.message : 'O relatório do canal não pôde ser lido: tente de novo.')
     } finally {
       setBusy(false)
@@ -143,6 +149,7 @@ function ImportActions({ overview }: { overview: PayoutOverviewDto }) {
           </select>
         </label>
       ) : null}
+      {account.reportGenerating ? <StatusChip tone="info">{REPORT_GENERATING}</StatusChip> : null}
       {account.readsByApi ? <button type="button" className={secondary} disabled={busy} onClick={() => void readNow()}>{READ_NOW}</button> : null}
       {mobile ? (
         <span className="text-sm text-muted-foreground">{SEND_FILE}: {DESKTOP_ONLY}</span>
@@ -154,6 +161,7 @@ function ImportActions({ overview }: { overview: PayoutOverviewDto }) {
       <p role="alert" className="w-full text-sm text-crit-ink empty:hidden">
         {message}
         {existing ? <> <Link to="/app/canais/repasses/$id" params={{ id: existing }} className="font-semibold text-primary">{OPEN_EXISTING}</Link></> : null}
+        {unreadable && account.reportPageUrl ? <> <a href={account.reportPageUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary">Abrir os relatórios do canal {OPENS_NEW_TAB}</a></> : null}
       </p>
     </section>
   )

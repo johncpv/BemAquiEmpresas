@@ -405,7 +405,7 @@ Tela `/app/canais/repasses` (`marketplaces.view`; importar e subir arquivo exige
 | Origem | "Importado do canal" ou o selo **"Arquivo enviado por Ana"** (S-10) |
 | Ação | "Abrir", "Confirmar" |
 
-**Importar.** Sozinho, todo dia; "Importar repasses agora"; ou "Enviar o arquivo do canal". **Importar já torna o resultado "realizado"**: a tela diz "Resultado atualizado com as tarifas reais. Falta confirmar para baixar os títulos."
+**Importar.** Sozinho, todo dia; "Importar repasses agora"; ou "Enviar o relatório do canal". **Importar já torna o resultado "realizado"**: a tela diz "Resultado atualizado com as tarifas reais. Falta confirmar para baixar os títulos."
 
 **Detalhe do repasse** (`/app/canais/repasses/$id`):
 

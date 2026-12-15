@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as api from '@/api/generated/bemaqui'
 import type { PayoutConfirmationPreview, PayoutDetailDto, PayoutListRow, PayoutOverviewDto, PayoutWeekRow } from '@/api/generated/model'
+import { ApiError } from '@/api/http'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { buildNavigation, type PermissionModule } from '@/navigation/modules'
 import { NavigationContext, type NavigationValue } from '@/navigation/navigation-context'
@@ -12,7 +13,7 @@ import { ThemeProvider } from '@/theme/ThemeProvider'
 import { PayoutDetail } from './ChannelPayoutPage'
 import { ChannelPayoutsPage, PayoutCard, PayoutList, WeekCard } from './ChannelPayoutsPage'
 import {
-  CONFIRM, coveragePhrase, LINE_CHOICE, statementLineText, DESKTOP_ONLY, effectText, FEE_SEAL, manyResultText, NEXT_STEP_CONFIRM, SEE_RESULT, SELF_CONFIRMED, UNDO, FORECAST_TAB, NO_STATEMENT, NOT_READY, PAYOUTS_EMPTY, PAYOUTS_ERROR, PAYOUTS_TAB, SEND_FILE, signedMoney, situationLook, uploadedSeal, weekLabel,
+  CONFIRM, coveragePhrase, LINE_CHOICE, statementLineText, DESKTOP_ONLY, effectText, FEE_SEAL, manyResultText, NEXT_STEP_CONFIRM, SEE_RESULT, SELF_CONFIRMED, UNDO, FORECAST_TAB, NO_STATEMENT, NOT_READY, OPENS_NEW_TAB, REPORT_GENERATING, UNREADABLE, PAYOUTS_EMPTY, PAYOUTS_ERROR, PAYOUTS_TAB, SEND_FILE, signedMoney, situationLook, uploadedSeal, weekLabel,
 } from './payouts'
 
 vi.mock('@/api/generated/bemaqui', async (original) => ({
@@ -26,6 +27,7 @@ vi.mock('@/api/generated/bemaqui', async (original) => ({
   confirmChannelPayout: vi.fn(),
   confirmChannelPayouts: vi.fn(),
   undoChannelPayoutConfirmation: vi.fn(),
+  uploadChannelPayoutFile: vi.fn(),
   useGetTenantPublicContext: () => ({ data: { name: 'Empresa A' } }),
 }))
 vi.mock('@/hooks/useMediaQuery', async (original) => ({
@@ -123,6 +125,23 @@ describe('Repasses: tela (CA 3, 13, 14, 15 e 19)', () => {
     await renderUi(() => <ChannelPayoutsPage />)
     expect(screen.getByText(new RegExp(DESKTOP_ONLY))).not.toBeNull()
     vi.mocked(useMediaQuery).mockReturnValue(false)
+  })
+
+  it('relatório sendo gerado e arquivo não reconhecido com o link para baixar de novo', async () => {
+    const account = { accountId: 'acc-1', name: 'Loja Teste', channel: 'test', ready: true, notReadyMessage: null, readsByApi: true, acceptsFile: true, channelName: 'Canal Teste', reportPageUrl: 'https://canal.example/relatorios', reportGenerating: true }
+    vi.mocked(api.useGetChannelPayoutOverview).mockReturnValue(query(overview({ accounts: [account] })))
+    vi.mocked(api.useListChannelPayoutWeeks).mockReturnValue(query([week]))
+    vi.mocked(api.useListChannelPayoutForecast).mockReturnValue(query([]))
+    vi.mocked(api.uploadChannelPayoutFile).mockRejectedValue(new ApiError(422, { code: 'payout_unreadable', detail: 'x' }))
+    const { container } = await renderUi(() => <ChannelPayoutsPage />)
+    expect(screen.getByText(REPORT_GENERATING)).not.toBeNull()
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement
+    fireEvent.change(input, { target: { files: [new File(['a'], 'r.csv', { type: 'text/csv' })] } })
+    await waitFor(() => expect(screen.getByText(UNREADABLE('Canal Teste'))).not.toBeNull())
+    const link = screen.getAllByRole('link').find((a) => a.textContent?.includes(OPENS_NEW_TAB))
+    expect(link?.getAttribute('href')).toBe('https://canal.example/relatorios')
+    expect(link?.getAttribute('target')).toBe('_blank')
+    expect(link?.getAttribute('rel')).toContain('noopener')
   })
 
   it('cartão do repasse com o selo do arquivo e a situação em texto', async () => {
