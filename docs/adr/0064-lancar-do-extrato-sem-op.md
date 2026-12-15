@@ -20,6 +20,20 @@ Na conta Inter de uma empresa, saídas como o Pix de R$ 599,60 em 12/12 para "Tt
 6. **Regra "Lembrar":** a caixa guarda uma regra do extrato (palavra → categoria) com os tipos `OtherOut` (saída) e `OtherIn` (entrada), pelo mecanismo que já existe; a próxima linha com a palavra vem com a categoria sugerida. Exige `finance.edit`.
 7. **Desfazer:** a conciliação do lançamento oferece "Estornar também o título e a transação": transação inversa e título cancelado, juntos, com motivo.
 
+## Revisão de segurança de 15/12/2026
+
+Decisões que endurecem o desenho acima (relatório de segurança, Opus):
+
+- **A1 desfazer e estornar é atômico:** `UndoCoreAsync` abre transação (a do chamador, se houver) e só confirma no fim; o limite de cancelamento é checado antes de qualquer estorno.
+- **M1 estorno exige aprovador e 2FA:** `reverseLaunch` pede `finance.approve` e o 2FA de novo (rota de desfazer), aplica `CancelApprovalAmount` e avisa o Proprietário (despesa e receita).
+- **M2 alçada igual à da OP:** a resolução usa o solicitante (autoaprovação da OP, solicitante só no nível 1), exige revisão quando há mais de um nível e usa o valor de referência com a soma de 30 dias por fornecedor e por contraparte do extrato (CNPJ/CPF, senão o nome), contra o fracionamento.
+- **M3 quem lançou não revisa:** `review_by_author` (403), salvo a regra de autoaprovação da OP (Proprietário único ou o parâmetro).
+- **M4 a fila não se lava por desfazer:** desfazer sem estorno um lançamento (ou aplicação) a revisar é recusado (`review_pending`); com estorno, o lançamento sai da fila porque o dinheiro volta.
+- **M5 contraparte mascarada (LGPD):** sem `finance.edit` o servidor nunca usa o nome do extrato; exige `partyId` ou nome digitado.
+- **M6 a Aplicação (BNK-05c) entra na mesma alçada e na fila a revisar, e pede 2FA** (é saída de dinheiro). A fila só existe nesta entrega, então a correção vive aqui.
+- **B1** lançar ou aplicar recusa (409 `possible_duplicate`, com confirmação) quando há transação em aberto de mesmo valor a até 3 dias; **B2** `PayFromStatementAsync` é `internal` e um teste de arquitetura garante o único chamador; **B3** a palavra de Lembrar tem 5 caracteres no mínimo e não reativa regra inativa; **B4** conta fora da DRE (Retirada de sócios) sempre vai para a revisão; **B8** teste de corrida com duas requisições na mesma linha.
+- Fora desta rodada: B5, B6, B7 e B9 do relatório.
+
 ## Consequências
 
 - O título pago sem OP **não tem baixa em `payable_settlements`** (a tabela é amarrada à OP). O DRE por competência lê o título; a parte de juros e multa, só da baixa, é zero aqui. Sem migration na tabela de baixas.

@@ -20,7 +20,7 @@ public sealed partial class PayableService
     /// linha, com a transação de saída, sem OP nem aprovação. Chamado só pela conciliação (que confere <c>finance.pay</c>, o 2FA, a alçada e o período); nunca por rota
     /// própria. Valem as validações do título manual (fornecedor, conta do plano, centro de custo e valor). Usa a transação de quem chama.
     /// </summary>
-    public async Task<Result<StatementPaymentResult>> PayFromStatementAsync(StatementPaymentInput input, CancellationToken cancellationToken = default)
+    internal async Task<Result<StatementPaymentResult>> PayFromStatementAsync(StatementPaymentInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
         var created = await CreateAsync(new PayableInput(input.PartyId, input.Description, input.AccountId, input.CostCenterId, input.Amount, input.Date, input.Date, 0, 0, 0, 0, null), cancellationToken);
@@ -61,6 +61,13 @@ public sealed partial class PayableService
             return Error.Conflict("statement_payment_not_reversible", "Este título não é um pagamento lançado a partir do extrato, ou já foi estornado.");
         }
 
+        // Revisão de segurança (15/12): o estorno de pagamento sem OP tem o mesmo limite de cancelamento do título e avisa o Proprietário.
+        var limits = await parameters.LimitsAsync(cancellationToken);
+        if (payable.NetAmount > limits.CancelApprovalAmount && !await permissions.HasPermissionAsync("finance", "approve", cancellationToken))
+        {
+            return Error.Forbidden("cancel_requires_approval", $"Valor acima de {ReceivableService.Money(limits.CancelApprovalAmount)}: só quem aprova em Caixa e pagamentos pode estornar.");
+        }
+
         db.FinancialTransactions.Add(new FinancialTransaction
         {
             BankAccountId = payment.BankAccountId, Date = Today, Amount = -payment.Amount, Type = TransactionType.Payment, Description = $"Estorno do pagamento {payable.Number} ({StatementPaymentOrigin})",
@@ -71,6 +78,12 @@ public sealed partial class PayableService
         payable.CancelReason = reason.Length > 200 ? reason[..200] : reason;
         payable.CancelledAt = clock.GetUtcNow();
         payable.CancelledBy = currentUser.UserId;
+        var who = currentUser.UserId is { } me ? await users.DisplayNameAsync(me, cancellationToken) ?? "um usuário" : "o sistema";
+        foreach (var owner in await users.OwnerIdsAsync(cancellationToken))
+        {
+            notifications.Notify(owner, NotificationType, $"Pagamento {payable.Number} de {ReceivableService.Money(payable.NetAmount)} lançado a partir do extrato foi estornado por {who}: {payable.CancelReason}", "/app/financeiro/pagar/" + payable.Id);
+        }
+
         return true;
     }
 }

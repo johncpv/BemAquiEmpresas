@@ -129,7 +129,7 @@ function BankOnlyRow({ item, view, canEdit, canPay, canApprove, canCreate, canCr
           {/* CX-03 CA 8: um depósito da maquininha baixa vários recebíveis de cartão (perfis que vendem). */}
           {sells && line.amount > 0 ? <CardDepositDialog accountId={view.accountId} line={line} onDone={() => onChanged()} /> : null}
           {!investment && canPay && (line.amount > 0 || action?.kind !== 'BankEntry') && action?.kind !== 'Settle' ? (
-            <LaunchDialog accountId={view.accountId} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} canCreateParty={canCreateParty} canRemember={canEdit} needsDateReason={needsDateReason}
+            <LaunchDialog accountId={view.accountId} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} canCreateParty={canCreateParty} canRemember={canEdit} needsDateReason={needsDateReason} masked={view.counterpartyMasked}
               primaryAction={line.amount < 0} onDone={() => onChanged()} />
           ) : null}
           {action?.kind === 'PaymentOrder' ? (

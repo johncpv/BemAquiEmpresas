@@ -62,7 +62,8 @@ public sealed partial class ReconciliationService
             return closed;
         }
 
-        var rule = input.RememberRule ? RuleError(input, line) : null;
+        var full = await CanAsync(StandardActions.Edit, cancellationToken);
+        var rule = input.RememberRule ? RuleError(input, line, full) : null;
         if (rule is not null)
         {
             return rule;
@@ -78,14 +79,20 @@ public sealed partial class ReconciliationService
             return Error.Forbidden("forbidden", "Cadastrar o fornecedor ou cliente novo exige poder criar terceiros. Escolha um que já existe.");
         }
 
+        if (await DuplicateAsync(accountId, line.Amount, line.Date, input.ConfirmDuplicate, "lançar", cancellationToken) is { } duplicate)
+        {
+            return duplicate;
+        }
+
         var role = expense ? PartyRoleKind.Supplier : PartyRoleKind.Customer;
-        var review = await ReviewRequiredAsync(amount, input.AccountId, cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        var party = await PartyForLaunchAsync(input, line, role, cancellationToken);
+        var party = await PartyForLaunchAsync(input, line, role, full, cancellationToken);
         if (party.IsFailure)
         {
             return party.Error!;
         }
+
+        var review = await ReviewRequiredAsync(line, amount, expense, input.AccountId, expense ? party.Value : null, cancellationToken);
 
         var description = Cut(string.IsNullOrWhiteSpace(input.Note) ? line.Description : input.Note.Trim(), 200);
         FinancialTransaction movement;
@@ -123,7 +130,7 @@ public sealed partial class ReconciliationService
 
         if (input.RememberRule)
         {
-            await RememberRuleAsync(input, line, expense, cancellationToken);
+            await RememberRuleAsync(input, line, expense, full, cancellationToken);
         }
 
         var closedReason = await period.IsClosedAsync(accountId, line.Date, cancellationToken) ? input.BackdateReason?.Trim() : null;
@@ -131,7 +138,7 @@ public sealed partial class ReconciliationService
         var reconciliation = Record(accountId, ReconciliationKind.Launch, null, text, closedReason, [line], [movement], reviewRequired: review);
         if (review)
         {
-            await NotifyReviewAsync(accountId, number, amount, expense, cancellationToken);
+            await NotifyReviewAsync(accountId, $"{(expense ? "a despesa" : "a receita")} {number}", amount, cancellationToken);
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -142,13 +149,19 @@ public sealed partial class ReconciliationService
     private async Task<bool> CanPartiesCreateAsync(CancellationToken ct) => await permissions.HasPermissionAsync("parties", StandardActions.Create, ct);
 
     /// <summary>O fornecedor (ou cliente) escolhido, ou o criado só com o nome: o digitado, senão a contraparte do extrato, senão a descrição da linha.</summary>
-    private async Task<Result<Guid>> PartyForLaunchAsync(LineLaunchInput input, BankStatementLine line, PartyRoleKind role, CancellationToken ct)
+    private async Task<Result<Guid>> PartyForLaunchAsync(LineLaunchInput input, BankStatementLine line, PartyRoleKind role, bool full, CancellationToken ct)
     {
         if (input.PartyId is { } id)
         {
             return await parties.FindAsync(id, ct) is { IsActive: true, IsDeleted: false }
                 ? id
                 : ReceivableService.Invalid("partyId", role == PartyRoleKind.Supplier ? "Escolha um fornecedor ativo da lista." : "Escolha um cliente ativo da lista.");
+        }
+
+        // Revisão de segurança M5 (LGPD): quem não vê a contraparte inteira (sem finance.edit) nunca a usa para cadastrar; precisa escolher o terceiro ou digitar o nome.
+        if (string.IsNullOrWhiteSpace(input.PartyName) && !full)
+        {
+            return ReceivableService.Invalid("partyName", "Você vê a contraparte mascarada: escolha o fornecedor ou cliente da lista ou digite o nome.");
         }
 
         var name = !string.IsNullOrWhiteSpace(input.PartyName) ? input.PartyName.Trim() : !string.IsNullOrWhiteSpace(line.CounterpartyName) ? line.CounterpartyName.Trim() : line.Description.Trim();
@@ -160,26 +173,34 @@ public sealed partial class ReconciliationService
         return await quickParties.EnsureByNameAsync(name.Length > 100 ? name[..100] : name, role, ct);
     }
 
-    private static Error? RuleError(LineLaunchInput input, BankStatementLine line)
+    /// <summary>Palavra mínima da regra "Lembrar" (revisão de segurança B3): curta demais casaria com extrato demais.</summary>
+    public const int RuleKeywordMin = 5;
+
+    private static Error? RuleError(LineLaunchInput input, BankStatementLine line, bool full)
     {
-        var keyword = RuleKeywordOf(input, line);
-        return keyword is { Length: >= 3 and <= 60 } ? null : ReceivableService.Invalid("ruleKeyword", "Para lembrar, informe uma palavra de 3 a 60 caracteres.");
+        var keyword = RuleKeywordOf(input, line, full);
+        return keyword is { Length: >= RuleKeywordMin and <= 60 } ? null : ReceivableService.Invalid("ruleKeyword", $"Para lembrar, informe uma palavra de {RuleKeywordMin} a 60 caracteres.");
     }
 
-    private static string? RuleKeywordOf(LineLaunchInput input, BankStatementLine line) =>
-        (!string.IsNullOrWhiteSpace(input.RuleKeyword) ? input.RuleKeyword : !string.IsNullOrWhiteSpace(input.PartyName) ? input.PartyName : line.CounterpartyName ?? line.Description)?.Trim();
+    /// <summary>A palavra da regra: a digitada, senão o nome digitado, senão a contraparte (só para quem a vê inteira) ou a descrição.</summary>
+    private static string? RuleKeywordOf(LineLaunchInput input, BankStatementLine line, bool full) =>
+        (!string.IsNullOrWhiteSpace(input.RuleKeyword) ? input.RuleKeyword : !string.IsNullOrWhiteSpace(input.PartyName) ? input.PartyName : full ? line.CounterpartyName ?? line.Description : line.Description)?.Trim();
 
     /// <summary>A regra "Lembrar" (Outra saída ou Outra entrada → categoria): atualiza a que tem a mesma palavra e o mesmo sentido; senão cria.</summary>
-    private async Task RememberRuleAsync(LineLaunchInput input, BankStatementLine line, bool expense, CancellationToken ct)
+    private async Task RememberRuleAsync(LineLaunchInput input, BankStatementLine line, bool expense, bool full, CancellationToken ct)
     {
-        var keyword = RuleKeywordOf(input, line)!;
+        var keyword = RuleKeywordOf(input, line, full)!;
         var kind = expense ? BankEntryKind.OtherOut : BankEntryKind.OtherIn;
         var existing = (await db.BankStatementRules.Where(r => r.EntryKind == kind && r.LineKind == null && r.Keyword != null).ToListAsync(ct))
             .FirstOrDefault(r => string.Equals(r.Keyword, keyword, StringComparison.OrdinalIgnoreCase));
         if (existing is not null)
         {
-            existing.AccountId = input.AccountId;
-            existing.IsActive = true;
+            // Revisão de segurança B3: a regra que alguém desativou fica como está (não reativa).
+            if (existing.IsActive)
+            {
+                existing.AccountId = input.AccountId;
+            }
+
             return;
         }
 
@@ -187,33 +208,83 @@ public sealed partial class ReconciliationService
     }
 
     /// <summary>
-    /// Alçada (BNK-05a): quem lançou consegue aprovar este valor? Pelas regras de alçada da OP: se alguma faixa que vale para o valor e para a conta tem aprovador que não
-    /// é quem lançou, o lançamento fica "a revisar". Sem regra que cubra o valor, também.
+    /// Alçada (BNK-05a, revisão de segurança M2 e B4): o lançamento fica "a revisar" quando a conta é fora da DRE (Retirada de sócios), quando a regra de alçada da OP não cobre
+    /// o valor de referência, quando pede mais de um nível ou quando quem lançou não é o aprovador do nível 1 (com as mesmas exceções de autoaprovação da OP). O valor de
+    /// referência é o maior entre o valor e a soma de 30 dias para o mesmo fornecedor (pagamentos da conta) ou a mesma contraparte do extrato (CNPJ/CPF, senão o nome), com este
+    /// lançamento: o fracionamento em vários Pix pequenos sobe de faixa.
     /// </summary>
-    private async Task<bool> ReviewRequiredAsync(decimal amount, Guid accountId, CancellationToken ct)
+    private async Task<bool> ReviewRequiredAsync(BankStatementLine line, decimal amount, bool expense, Guid? chartAccountId, Guid? partyId, CancellationToken ct)
     {
         if (currentUser.UserId is not { } me)
         {
             return true;
         }
 
-        var resolved = await approvals.ResolveRulesAsync(ApprovalDocumentTypes.PaymentOrder, amount, amount, accountId, null, ct);
-        return resolved.IsFailure || !resolved.Value!.Levels.All(l => l.Eligible.Contains(me));
+        if (chartAccountId is { } chart && await db.Accounts.AsNoTracking().AnyAsync(a => a.Id == chart && a.DreGroup == DreGroup.OutsideDre, ct))
+        {
+            return true;
+        }
+
+        var since = Today.AddDays(-30);
+        var partySum = 0m;
+        if (partyId is { } party)
+        {
+            partySum = -await (from t in db.FinancialTransactions.AsNoTracking()
+                               join p in db.Payables.AsNoTracking() on t.PayableId equals p.Id
+                               where t.Amount != 0 && t.Date >= since && p.PartyId == party
+                               select t.Amount).SumAsync(ct);
+        }
+
+        var counterparty = db.BankStatementLines.AsNoTracking()
+            .Where(l => l.BankAccountId == line.BankAccountId && l.Status == StatementLineStatus.Reconciled && l.Id != line.Id && l.Date >= since && (l.Amount < 0) == expense);
+        var document = line.CounterpartyDocument;
+        var name = line.CounterpartyName?.Trim();
+        var counterpartySum = !string.IsNullOrWhiteSpace(document)
+            ? Math.Abs(await counterparty.Where(l => l.CounterpartyDocument == document).SumAsync(l => l.Amount, ct))
+            : !string.IsNullOrWhiteSpace(name) ? Math.Abs(await counterparty.Where(l => l.CounterpartyName == name).SumAsync(l => l.Amount, ct)) : 0m;
+        var reference = ApprovalRules.Reference(amount, amount, Math.Max(partySum, counterpartySum) + amount);
+        var resolved = await approvals.ResolveRulesAsync(ApprovalDocumentTypes.PaymentOrder, reference, amount, chartAccountId, me, ct);
+        return resolved.IsFailure || resolved.Value!.Levels.Count != 1 || !resolved.Value.Levels[0].Eligible.Contains(me);
     }
 
-    private async Task NotifyReviewAsync(Guid accountId, string number, decimal amount, bool expense, CancellationToken ct)
+    /// <summary>Avisa o Proprietário: lançamento (ou aplicação) a partir do extrato acima da alçada de quem fez; <paramref name="what"/> diz o quê ("a despesa X").</summary>
+    private async Task NotifyReviewAsync(Guid accountId, string what, decimal amount, CancellationToken ct)
     {
         var who = currentUser.UserId is { } me ? await users.DisplayNameAsync(me, ct) ?? "um usuário" : "o sistema";
         foreach (var owner in await users.OwnerIdsAsync(ct))
         {
-            notifications.Notify(owner, NotificationType, $"{who} lançou a {(expense ? "despesa" : "receita")} {number} de {ReceivableService.Money(amount)} a partir do extrato, acima da alçada dele: revise.", Link(accountId));
+            notifications.Notify(owner, NotificationType, $"{who} lançou {what} de {ReceivableService.Money(amount)} a partir do extrato, acima da alçada dele: revise.", Link(accountId));
         }
     }
 
-    /// <summary>"Revisado" (BNK-05a): o aprovador marca o lançamento a partir do extrato como visto. Só com <c>finance.approve</c> (no endpoint).</summary>
+    /// <summary>
+    /// Revisão de segurança B1: transação em aberto de mesmo valor e sentido, a até 3 dias da data da linha, nesta conta (e ainda não estornada): provavelmente é o par que a
+    /// conciliação acharia, e lançar de novo dobraria o dinheiro. Recusa com 409 até o usuário confirmar (<c>confirmDuplicate</c>).
+    /// </summary>
+    private async Task<Error?> DuplicateAsync(Guid accountId, decimal signedAmount, DateOnly date, bool confirmed, string verb, CancellationToken ct)
+    {
+        if (confirmed)
+        {
+            return null;
+        }
+
+        var from = date.AddDays(-3);
+        var to = date.AddDays(3);
+        var open = await db.FinancialTransactions.AsNoTracking().Where(t => t.BankAccountId == accountId && !t.Reconciled && t.ReversesTransactionId == null && t.Amount == signedAmount && t.Date >= from && t.Date <= to
+            && !db.FinancialTransactions.Any(r => r.ReversesTransactionId == t.Id)).Select(t => new { t.Date, t.Description }).FirstOrDefaultAsync(ct);
+        return open is null
+            ? null
+            : Error.Conflict(PossibleDuplicateCode, $"Já existe uma transação em aberto de {ReceivableService.Money(Math.Abs(signedAmount))} em {open.Date:dd/MM/yyyy} nesta conta ({Cut(open.Description, 60)}). Se for a mesma, concilie com ela em vez de {verb} de novo; se for outra, confirme para {verb} mesmo assim.");
+    }
+
+    public const string PossibleDuplicateCode = "possible_duplicate";
+    public const string ReviewPendingCode = "review_pending";
+    public const string ReviewByAuthorCode = "review_by_author";
+
+    /// <summary>"Revisado" (BNK-05a): o aprovador marca o lançamento (ou a aplicação) a partir do extrato como visto. Só com <c>finance.approve</c> (no endpoint) e nunca por quem lançou (M3), salvo a autoaprovação da OP.</summary>
     public async Task<Result<ReconcileResult>> MarkReviewedAsync(Guid reconciliationId, CancellationToken cancellationToken = default)
     {
-        var reconciliation = await db.BankReconciliations.FirstOrDefaultAsync(r => r.Id == reconciliationId && r.Kind == ReconciliationKind.Launch && r.ReviewRequired, cancellationToken);
+        var reconciliation = await db.BankReconciliations.FirstOrDefaultAsync(r => r.Id == reconciliationId && (r.Kind == ReconciliationKind.Launch || r.Kind == ReconciliationKind.Application) && r.ReviewRequired, cancellationToken);
         if (reconciliation is null)
         {
             return Error.NotFound(Error.Codes.NotFound, "Lançamento a revisar não encontrado.");
@@ -224,15 +295,27 @@ public sealed partial class ReconciliationService
             return Error.Conflict("already_reviewed", "Este lançamento já foi revisado.");
         }
 
+        if (reconciliation.CreatedBy is { } author && author == currentUser.UserId && !await SelfReviewAllowedAsync(author, cancellationToken))
+        {
+            return Error.Forbidden(ReviewByAuthorCode, "Quem lançou não revisa o próprio lançamento: peça a outro aprovador.");
+        }
+
         reconciliation.MarkReviewed(currentUser.UserId, clock.GetUtcNow());
         await db.SaveChangesAsync(cancellationToken);
         return new ReconcileResult(reconciliation.Id, reconciliation.Kind, 1, 1, 0, false);
     }
 
+    /// <summary>A mesma regra de autoaprovação da OP (D6): o Proprietário único, ou o que o parâmetro permitir.</summary>
+    private async Task<bool> SelfReviewAllowedAsync(Guid me, CancellationToken ct)
+    {
+        var owners = await users.OwnerIdsAsync(ct);
+        return PaymentOrderRules.CanDecide(true, owners.Contains(me), owners.Count, (await parameters.LimitsAsync(ct)).SelfApprovalMode).Allowed;
+    }
+
     /// <summary>A fila do aprovador (BNK-05a): lançamentos a partir do extrato, acima da alçada de quem lançou, ainda sem "Revisado" (e não desfeitos).</summary>
     public async Task<IReadOnlyList<LaunchReviewItem>> ToReviewAsync(CancellationToken cancellationToken = default)
     {
-        var rows = await db.BankReconciliations.AsNoTracking().Where(r => r.Kind == ReconciliationKind.Launch && r.ReviewRequired && r.ReviewedAt == null && r.UndoneAt == null)
+        var rows = await db.BankReconciliations.AsNoTracking().Where(r => (r.Kind == ReconciliationKind.Launch || r.Kind == ReconciliationKind.Application) && r.ReviewRequired && r.ReviewedAt == null && r.UndoneAt == null)
             .OrderBy(r => r.CreatedAt).Take(100).ToListAsync(cancellationToken);
         var names = new Dictionary<Guid, string>();
         foreach (var id in rows.Select(r => r.CreatedBy).OfType<Guid>().Distinct())
@@ -249,6 +332,13 @@ public sealed partial class ReconciliationService
     /// <summary>Desfazer com "estornar": o título e a transação saem juntos (despesa: estorno do pagamento e título cancelado; receita: estorno da baixa e título cancelado).</summary>
     private async Task<Error?> ReverseLaunchAsync(List<FinancialTransaction> transactions, string reason, CancellationToken ct)
     {
+        // Limite de cancelamento antes de mexer em qualquer coisa (A1): a transação do desfazer desfaz tudo, mas a recusa tem de vir limpa.
+        var limits = await parameters.LimitsAsync(ct);
+        if (transactions.Any(t => Math.Abs(t.Amount) > limits.CancelApprovalAmount) && !await CanAsync(StandardActions.Approve, ct))
+        {
+            return Error.Forbidden("cancel_requires_approval", $"Valor acima de {ReceivableService.Money(limits.CancelApprovalAmount)}: só quem aprova em Caixa e pagamentos pode estornar.");
+        }
+
         foreach (var transaction in transactions)
         {
             if (transaction.PayableId is { } payableId)

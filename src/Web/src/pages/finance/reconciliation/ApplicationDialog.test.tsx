@@ -46,7 +46,7 @@ describe('Aplicação financeira (BNK-05c)', () => {
     expect((screen.getByLabelText(/^Valor aplicado/) as HTMLInputElement).value).toBe('1.000,00')
     await waitFor(() => expect(confirm().disabled).toBe(false))
     fireEvent.click(confirm())
-    await waitFor(() => expect(api.apply).toHaveBeenCalledWith('a1', 'l1', { toAccountId: 'inv1', newAccountName: null, amount: 1000, backdateReason: null, lineVersion: 5, openingBalance: null }))
+    await waitFor(() => expect(api.apply).toHaveBeenCalledWith('a1', 'l1', { toAccountId: 'inv1', newAccountName: null, amount: 1000, backdateReason: null, lineVersion: 5, openingBalance: null, confirmDuplicate: false }))
     await waitFor(() => expect(onDone).toHaveBeenCalled())
   })
 

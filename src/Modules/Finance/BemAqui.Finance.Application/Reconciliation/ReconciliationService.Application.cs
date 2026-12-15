@@ -71,6 +71,11 @@ public sealed partial class ReconciliationService
             return Error.Forbidden(OfxCapCode, $"Aplicação acima de {ReceivableService.Money(cap)} a partir de linha de OFX: só quem aprova em Caixa e pagamentos pode confirmar.");
         }
 
+        if (await DuplicateAsync(accountId, line.Amount, line.Date, input.ConfirmDuplicate, "aplicar", cancellationToken) is { } duplicate)
+        {
+            return duplicate;
+        }
+
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var to = input.ToAccountId;
         if (to is null)
@@ -93,10 +98,17 @@ public sealed partial class ReconciliationService
 
         var leg = await db.FinancialTransactions.FirstAsync(t => t.TransferId == transfer.Value!.Id && t.BankAccountId == accountId && t.ReversesTransactionId == null, cancellationToken);
         var closedReason = await period.IsClosedAsync(accountId, line.Date, cancellationToken) ? input.BackdateReason?.Trim() : null;
-        var reconciliation = Record(accountId, ReconciliationKind.Application, null, $"Aplicação financeira: {ReceivableService.Money(value)} de transferência para a conta de aplicação", closedReason, [line], [leg]);
+        // Revisão de segurança M6: a aplicação é saída de dinheiro como qualquer lançamento; acima da alçada de quem aplicou (e com fracionamento) vai para "a revisar".
+        var review = await ReviewRequiredAsync(line, value, true, null, null, cancellationToken);
+        var reconciliation = Record(accountId, ReconciliationKind.Application, null, $"Aplicação financeira: {ReceivableService.Money(value)} de transferência para a conta de aplicação", closedReason, [line], [leg], reviewRequired: review);
+        if (review)
+        {
+            await NotifyReviewAsync(accountId, "a aplicação financeira", value, cancellationToken);
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return Result(reconciliation, [line], [leg]);
+        return Result(reconciliation, [line], [leg]) with { ReviewRequired = review };
     }
 
     /// <summary>O valor da aplicação (BNK-05c), a mesma regra da tela: maior que zero, centavos, dentro do teto e igual ao valor da linha. Nulo quando bate.</summary>

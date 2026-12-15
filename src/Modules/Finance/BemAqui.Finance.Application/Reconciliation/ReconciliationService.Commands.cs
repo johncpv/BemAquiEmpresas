@@ -183,6 +183,8 @@ public sealed partial class ReconciliationService
         }
 
         db.Entry(reconciliation).Property(r => r.Version).OriginalValue = input.Version;
+        // A1 (revisão de segurança): desfazer e estornar é tudo ou nada. Sem a transação, o estorno da baixa gravava e o cancelamento do título podia falhar depois.
+        await using var undoTransaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         if (reconciliation.IsUndone)
         {
             return Error.Conflict("reconciliation_undone", "Esta conciliação já foi desfeita. Recarregue.");
@@ -192,6 +194,20 @@ public sealed partial class ReconciliationService
         if (reason.Length is 0 or > 200)
         {
             return ReceivableService.Invalid("reason", "Informe o motivo (até 200 caracteres).");
+        }
+
+        var reversing = input.ReverseLaunch && reconciliation.Kind == ReconciliationKind.Launch;
+        if (reversing && !await CanAsync(StandardActions.Approve, cancellationToken))
+        {
+            return Error.Forbidden("reverse_requires_approval", "Estornar o título e a transação exige quem aprova em Caixa e pagamentos. Desfaça sem estornar ou peça a quem aprova.");
+        }
+
+        // M4: o lançamento (ou a aplicação) que espera revisão não sai da fila por um desfazer sem estorno.
+        if (reconciliation.Kind is ReconciliationKind.Launch or ReconciliationKind.Application && reconciliation.ReviewRequired && reconciliation.ReviewedAt is null && !reversing)
+        {
+            return Error.Conflict(ReviewPendingCode, reconciliation.Kind == ReconciliationKind.Launch
+                ? "Este lançamento ainda espera a revisão do aprovador. Desfaça estornando o título e a transação, ou peça a revisão antes."
+                : "Esta aplicação ainda espera a revisão do aprovador. Peça a revisão antes de desfazer.");
         }
 
         var links = await db.BankReconciliationLinks.AsNoTracking().Where(k => k.ReconciliationId == reconciliationId).ToListAsync(cancellationToken);
@@ -215,13 +231,18 @@ public sealed partial class ReconciliationService
         }
 
         reconciliation.Undo(currentUser.UserId, clock.GetUtcNow(), reason);
-        if (input.ReverseLaunch && reconciliation.Kind == ReconciliationKind.Launch && await ReverseLaunchAsync(transactions, reason, cancellationToken) is { } reverseError)
+        if (reversing && await ReverseLaunchAsync(transactions, reason, cancellationToken) is { } reverseError)
         {
             return reverseError;
         }
 
         await RecalculateGroupsAsync(reconciliation.Id, transactions, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        if (undoTransaction is not null)
+        {
+            await undoTransaction.CommitAsync(cancellationToken);
+        }
+
         return Result(reconciliation, lines, transactions);
     }
 

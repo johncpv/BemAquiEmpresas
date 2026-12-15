@@ -15,10 +15,10 @@ namespace BemAqui.Integration.Tests.Finance;
 public partial class ReconciliationTests
 {
     private static Task<HttpResponseMessage> ApplicationAsync(HttpClient client, Guid account, Guid line, uint version, decimal amount, Guid? to = null, string? newAccountName = null,
-        decimal? openingBalance = null) =>
+        decimal? openingBalance = null, bool confirmDuplicate = false) =>
         client.PostAsJsonAsync(Account(account) + $"/reconciliation/lines/{line}/application", new
         {
-            toAccountId = to, newAccountName, amount, backdateReason = (string?)null, lineVersion = version, openingBalance,
+            toAccountId = to, newAccountName, amount, backdateReason = (string?)null, lineVersion = version, openingBalance, confirmDuplicate,
         });
 
     private static async Task<decimal> BalanceOfAsync(HttpClient client, Guid account)
@@ -134,7 +134,7 @@ public partial class ReconciliationTests
     {
         var (_, owner, account) = await AccountAsync();
         // Quem cadastra e paga, mas não aprova: a conta nova tem menos de 30 dias, então a transferência é recusada depois de a conta ser criada.
-        var (_, payer, _) = await UserAsync(false, "finance.view", "finance.edit", "finance.pay", "finance.create");
+        var (_, payer, _) = await UserAsync(true, "finance.view", "finance.edit", "finance.pay", "finance.create");
         var lines = await LinesAsync(account, StatementSource.Api, null, new L(-1000m, -1, "APLICACAO CDB", StatementLineKind.Other));
         var view = await ViewAsync(owner, account);
         var name = "Aplicação " + Guid.NewGuid().ToString("N")[..6];
@@ -147,8 +147,41 @@ public partial class ReconciliationTests
         (await DbAsync(db => db.BankStatementLines.AsNoTracking().SingleAsync(l => l.Id == lines[0]))).Status.Should().Be(StatementLineStatus.Pending);
 
         // Sem finance.create, nem tenta criar a conta.
-        var (_, onlyPay, _) = await UserAsync(false, "finance.view", "finance.edit", "finance.pay");
+        var (_, onlyPay, _) = await UserAsync(true, "finance.view", "finance.edit", "finance.pay");
         (await ProblemAsync(await ApplicationAsync(onlyPay, account, lines[0], VersionOf(view, lines[0]), 1000m, newAccountName: name), HttpStatusCode.Forbidden))
             .GetProperty("code").GetString().Should().Be("forbidden");
+    }
+
+    [Fact]
+    public async Task Aplicacao_pede_2FA_vai_para_a_revisao_acima_da_alcada_e_nao_sai_da_fila_por_desfazer()
+    {
+        var (_, owner, account) = await AccountAsync();
+        var investment = await InvestmentAccountAsync(owner);
+        // Conta de aplicação com mais de 30 dias: quem paga, sem aprovar, pode transferir para ela.
+        await DbAsync(db => db.BankAccounts.Where(a => a.Id == investment).ExecuteUpdateAsync(a => a.SetProperty(x => x.CreatedAt, DateTimeOffset.UtcNow.AddDays(-40))));
+        var (_, payer, _) = await UserAsync(true, "finance.view", "finance.edit", "finance.pay");
+        var (_, noOtp, _) = await UserAsync(false, "finance.view", "finance.edit", "finance.pay");
+        var lines = await LinesAsync(account, StatementSource.Api, null, new L(-9000m, -2, "APLICACAO CDB", StatementLineKind.Other, "11222333000181", "Banco Exemplo"), new L(-50m, -2, "APLICACAO CDB 2", StatementLineKind.Other));
+        var view = await ViewAsync(owner, account);
+
+        // M6: a aplicação é saída de dinheiro, então pede o 2FA de novo; sem ele nada acontece.
+        (await ApplicationAsync(noOtp, account, lines[0], VersionOf(view, lines[0]), 9000m, investment)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await DbAsync(db => db.BankTransfers.CountAsync(t => t.FromAccountId == account))).Should().Be(0);
+
+        // Quem aplica mas não é aprovador deixa a aplicação "a revisar"; o Proprietário é avisado e ela entra na fila.
+        var done = await OkAsync(await ApplicationAsync(payer, account, lines[0], VersionOf(view, lines[0]), 9000m, investment));
+        done.GetProperty("reviewRequired").GetBoolean().Should().BeTrue();
+        var rid = done.GetProperty("reconciliationId").GetGuid();
+        (await OkAsync(await owner.GetAsync("/api/v1/finance/reconciliations/to-review"))).EnumerateArray().Select(i => i.GetProperty("reconciliationId").GetGuid()).Should().Contain(rid);
+
+        // M4: desfazer a aplicação ainda não revisada é recusado; revisada, desfaz.
+        await ProblemAsync(await UndoAsync(owner, account, rid, await ReconciliationVersionAsync(rid), false), HttpStatusCode.Conflict);
+        await OkAsync(await owner.PostAsync($"/api/v1/finance/reconciliations/{rid}/reviewed", null));
+        await OkAsync(await UndoAsync(owner, account, rid, await ReconciliationVersionAsync(rid), false));
+
+        // B1: transação em aberto igual, perto da data, pede confirmação.
+        await TxAsync(account, -50m, -3, "Já registrado");
+        (await ProblemAsync(await ApplicationAsync(owner, account, lines[1], VersionOf(await ViewAsync(owner, account), lines[1]), 50m, investment), HttpStatusCode.Conflict)).GetProperty("code").GetString().Should().Be("possible_duplicate");
+        await OkAsync(await ApplicationAsync(owner, account, lines[1], VersionOf(await ViewAsync(owner, account), lines[1]), 50m, investment, confirmDuplicate: true));
     }
 }

@@ -44,6 +44,16 @@ export function ApplicationDialog({ accountId, accountName, item, cap, canApprov
   const overCap = line.source === 'Ofx' && value > cap
   const target = creating ? newName.trim() || 'conta nova' : investments.find((x) => x.id === chosenTo)?.name ?? ''
 
+  const submit = async (confirmDuplicate: boolean) => {
+    await createApplicationFromLine(accountId, line.id, {
+      toAccountId: creating ? null : chosenTo, newAccountName: creating ? newName.trim() : null, amount: a, backdateReason: backdate.trim() || null, lineVersion: line.version,
+      openingBalance: creating ? o : null, confirmDuplicate,
+    })
+    if (creating) await queryClient.invalidateQueries({ queryKey: getListBankAccountsQueryKey() })
+    await queryClient.invalidateQueries({ queryKey: getGetBankBalancesQueryKey() })
+    await onDone()
+  }
+
   return (
     <ConfirmDialog size="lg" verb="Conciliar a aplicação" done="Aplicação conciliada" title="Aplicação financeira"
       description="O valor sai desta conta como transferência para a conta de aplicação, fora da DRE. Não é despesa nem receita."
@@ -62,15 +72,8 @@ export function ApplicationDialog({ accountId, accountName, item, cap, canApprov
           <dt className="font-semibold">Efeito na DRE</dt><dd className="text-right font-semibold">nenhum</dd>
         </dl>
       )}
-      onConfirm={async () => {
-        await createApplicationFromLine(accountId, line.id, {
-          toAccountId: creating ? null : chosenTo, newAccountName: creating ? newName.trim() : null, amount: a, backdateReason: backdate.trim() || null, lineVersion: line.version,
-          openingBalance: creating ? o : null,
-        })
-        if (creating) await queryClient.invalidateQueries({ queryKey: getListBankAccountsQueryKey() })
-        await queryClient.invalidateQueries({ queryKey: getGetBankBalancesQueryKey() })
-        await onDone()
-      }}
+      recovery={{ verb: 'Aplicar mesmo assim', done: 'Aplicação conciliada', when: (code) => code === 'possible_duplicate', onSelect: () => submit(true) }}
+      onConfirm={() => submit(false)}
       trigger={<button type="button" disabled={line.blocked} title={line.blocked ? line.blockedReason ?? undefined : undefined} className={primary}>Aplicação financeira</button>}>
       {/* O exemplo fica escrito (não numa Dica): o diálogo põe o foco no primeiro botão, e a Dica abriria sozinha. */}
       <p className="mt-3 text-sm text-warn-ink">{APPLICATION_WARNING}</p>

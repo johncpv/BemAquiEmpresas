@@ -68,4 +68,17 @@ public class FinanceRulesTests
     public void So_a_OP_muda_o_titulo_para_aguardando_aprovado_ou_pago() =>
         FilesContaining("Status = PayableStatus.AwaitingApproval", "Status = PayableStatus.Approved", "? PayableStatus.Paid", "Status = PayableStatus.Paid")
             .Should().BeSubsetOf(PayableStatusWriters, "a situação do título é derivada da OP (ADR 0019 §2)");
+
+    /// <summary>
+    /// BNK-05a, revisão de segurança B2: o pagamento sem OP (<c>PayFromStatementAsync</c>) é <c>internal</c> e só o "Lançar despesa" da conciliação o chama; o limite
+    /// da alçada, o 2FA e a revisão ficam nesse caminho único.
+    /// </summary>
+    [Fact]
+    public void So_o_lancar_despesa_da_conciliacao_chama_o_pagamento_sem_OP()
+    {
+        FilesContaining("PayFromStatementAsync(").Should().BeSubsetOf(
+            ["Finance/BemAqui.Finance.Application/PayableService.StatementPayment.cs", "Finance/BemAqui.Finance.Application/Reconciliation/ReconciliationService.Launch.cs"]);
+        File.ReadAllText(Path.Combine(Solution.RootDirectory, "src", "Modules", "Finance", "BemAqui.Finance.Application", "PayableService.StatementPayment.cs"))
+            .Should().Contain("internal async Task<Result<StatementPaymentResult>> PayFromStatementAsync(");
+    }
 }

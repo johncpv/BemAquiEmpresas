@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using BemAqui.BuildingBlocks.Time;
+using BemAqui.Finance.Application;
 using BemAqui.Finance.Contracts;
 using BemAqui.Finance.Domain;
 using BemAqui.Host.Persistence;
@@ -52,6 +53,8 @@ public partial class ReconciliationTests(BankIntegrationFixture fixture) : IClas
     private async Task<(Guid OwnerId, HttpClient Owner, Guid Account)> AccountAsync()
     {
         var (ownerId, owner, _) = await fixture.ActorAsync(fixture.Tenancy.TenantA, HostA, owner: true, recentTwoFactor: true);
+        // Vários Proprietários neste tenant de teste: o padrão (Nunca) não deixaria nenhum aprovar o que ele mesmo lançou; a revisão de segurança testa o modo Nunca à parte.
+        await SetOwnerModeAsync(SelfApprovalMode.AnyApprover);
         return (ownerId, owner, await BankAccountAsync(owner, "341"));
     }
 

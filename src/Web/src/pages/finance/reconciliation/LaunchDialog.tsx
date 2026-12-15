@@ -5,7 +5,7 @@ import { inputClass } from '@/components/form/form-utils'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Money } from '@/components/ui/money'
 import { formatDate } from '@/lib/format'
-import { launchKeyword, LAUNCH_NEW_PARTY } from './reconciliation'
+import { launchKeyword, LAUNCH_NEW_PARTY, RULE_KEYWORD_MIN } from './reconciliation'
 
 const primary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50'
 const secondary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-50'
@@ -16,8 +16,8 @@ const NEW = '__novo__'
  * (ou cliente) vem sugerido pelo CNPJ ou nome do Pix, é opcional e, se não existe, nasce só com o nome; a categoria é obrigatória e vem da regra "Lembrar"
  * quando há. Um clique cria o título já pago (ou recebido), a transação e a conciliação. `needsDateReason`: o motivo da data só aparece quando o servidor o exige.
  */
-export function LaunchDialog({ accountId, item, cap, canApprove, canCreateParty, canRemember, needsDateReason, primaryAction, onDone }: {
-  accountId: string; item: ReconUnpairedLine; cap: number; canApprove: boolean; canCreateParty: boolean; canRemember: boolean; needsDateReason: boolean; primaryAction: boolean; onDone: () => Promise<void>
+export function LaunchDialog({ accountId, item, cap, canApprove, canCreateParty, canRemember, needsDateReason, masked = false, primaryAction, onDone }: {
+  accountId: string; item: ReconUnpairedLine; cap: number; canApprove: boolean; canCreateParty: boolean; canRemember: boolean; needsDateReason: boolean; masked?: boolean; primaryAction: boolean; onDone: () => Promise<void>
 }) {
   const line = item.line
   const expense = line.amount < 0
@@ -25,7 +25,10 @@ export function LaunchDialog({ accountId, item, cap, canApprove, canCreateParty,
   const partyId = useId()
   const chart = useListAccounts()
   const centers = useListCostCenters()
-  const hint = line.counterpartyDocument ?? line.counterpartyName ?? ''
+  // Revisão de segurança M5: quem vê a contraparte mascarada não usa o nome nem o documento do extrato (mascarados) para sugerir nem cadastrar.
+  const counterpartyName = masked ? null : line.counterpartyName
+  const counterpartyDocument = masked ? null : line.counterpartyDocument
+  const hint = counterpartyDocument ?? counterpartyName ?? ''
   const suppliers = useListFinanceSuppliers({ q: hint || undefined })
   const customers = useListFinanceCustomers({ q: hint || undefined })
   const matches = ((expense ? suppliers.data : customers.data) ?? []) as { id: string; name: string; document: string | null }[]
@@ -39,17 +42,25 @@ export function LaunchDialog({ accountId, item, cap, canApprove, canCreateParty,
   const [remember, setRemember] = useState(false)
   const [backdate, setBackdate] = useState('')
 
-  const exact = matches.find((m) => line.counterpartyDocument && m.document?.replace(/\D/g, '') === line.counterpartyDocument.replace(/\D/g, ''))
+  const exact = matches.find((m) => counterpartyDocument && m.document?.replace(/\D/g, '') === counterpartyDocument.replace(/\D/g, ''))
   const chosenParty = party || exact?.id || NEW
   const creating = chosenParty === NEW
-  const typedName = partyName || line.counterpartyName || ''
+  const typedName = partyName || counterpartyName || ''
   const chosenAccount = account || item.launchAccountId || ''
   const accountView = options.find((a) => a.id === chosenAccount)
   const outsideDre = accountView?.dreGroup === 'OutsideDre'
   const overCap = line.source === 'Ofx' && value > cap
-  const keyword = launchKeyword(creating ? typedName : matches.find((m) => m.id === chosenParty)?.name ?? '', line.counterpartyName, line.description)
+  const keyword = launchKeyword(creating ? typedName : matches.find((m) => m.id === chosenParty)?.name ?? '', counterpartyName, line.description)
   const noun = expense ? 'fornecedor' : 'cliente'
   const verb = expense ? 'Lançar despesa' : 'Lançar receita'
+
+  const submit = async (confirmDuplicate: boolean) => {
+    await createLaunchFromLine(accountId, line.id, {
+      partyId: creating ? null : chosenParty, partyName: creating ? typedName.trim() || null : null, accountId: chosenAccount, costCenterId: center || null, note: note.trim() || null,
+      rememberRule: remember, ruleKeyword: remember ? keyword : null, backdateReason: backdate.trim() || null, lineVersion: line.version, confirmDuplicate,
+    })
+    await onDone()
+  }
 
   return (
     <ConfirmDialog size="lg" verb={verb} done={expense ? 'Despesa lançada' : 'Receita lançada'} title={verb}
@@ -62,6 +73,8 @@ export function LaunchDialog({ accountId, item, cap, canApprove, canCreateParty,
         { ok: !overCap || canApprove, text: `Linha de OFX acima de ${cap.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}: só quem aprova em Caixa e pagamentos confirma.` },
         { ok: !!chosenAccount, text: 'Categoria escolhida.' },
         { ok: !creating || canCreateParty, text: `Cadastrar ${noun} novo exige poder criar terceiros: escolha um da lista.` },
+        { ok: !creating || typedName.trim().length > 0, text: `Escolha o ${noun} da lista ou digite o nome (a contraparte do extrato está mascarada para o seu perfil).` },
+        { ok: !remember || keyword.length >= RULE_KEYWORD_MIN, text: `Para lembrar, a palavra precisa ter ${RULE_KEYWORD_MIN} ou mais caracteres: digite o nome do ${noun}.` },
         { ok: !needsDateReason || backdate.trim().length > 0, text: 'Motivo da data (data antiga ou período fechado).' },
       ]}
       impact={(
@@ -71,13 +84,8 @@ export function LaunchDialog({ accountId, item, cap, canApprove, canCreateParty,
           <dt className="font-semibold">Efeito na DRE</dt><dd className="text-right font-semibold">{outsideDre ? 'nenhum (fora da DRE)' : expense ? 'despesa na categoria' : 'receita na categoria'}</dd>
         </dl>
       )}
-      onConfirm={async () => {
-        await createLaunchFromLine(accountId, line.id, {
-          partyId: creating ? null : chosenParty, partyName: creating ? typedName.trim() || null : null, accountId: chosenAccount, costCenterId: center || null, note: note.trim() || null,
-          rememberRule: remember, ruleKeyword: remember ? keyword : null, backdateReason: backdate.trim() || null, lineVersion: line.version,
-        })
-        await onDone()
-      }}
+      recovery={{ verb: 'Lançar mesmo assim', done: expense ? 'Despesa lançada' : 'Receita lançada', when: (code) => code === 'possible_duplicate', onSelect: () => submit(true) }}
+      onConfirm={() => submit(false)}
       trigger={<button type="button" disabled={line.blocked} title={line.blocked ? line.blockedReason ?? undefined : undefined} className={primaryAction ? primary : secondary}>{verb}</button>}>
       <p className="mt-3 text-xs text-muted-foreground">{expense ? 'Gasto pessoal dos sócios não é despesa da empresa: escolha "Retirada de sócios", que fica fora da DRE.' : 'Receita lançada daqui não passa por pedido ou contrato: use para o que já entrou no banco sem registro.'}</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -89,7 +97,7 @@ export function LaunchDialog({ accountId, item, cap, canApprove, canCreateParty,
           </select>
         </div>
         {creating ? (
-          <label className="space-y-1 text-sm font-medium sm:col-span-2">Nome do {noun} novo<input value={partyName || line.counterpartyName || ''} maxLength={100} onChange={(e) => setPartyName(e.target.value)} className={inputClass} /></label>
+          <label className="space-y-1 text-sm font-medium sm:col-span-2">Nome do {noun} novo<input value={partyName || counterpartyName || ''} maxLength={100} onChange={(e) => setPartyName(e.target.value)} className={inputClass} /></label>
         ) : null}
         <label className="space-y-1 text-sm font-medium sm:col-span-2">Categoria
           <select value={chosenAccount} onChange={(e) => setAccount(e.target.value)} className={inputClass}>

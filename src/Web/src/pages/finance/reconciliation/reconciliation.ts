@@ -176,6 +176,9 @@ export function balanceAfterText(balance: number, what: string): string {
 /** BNK-05a: a opção de criar o fornecedor ou cliente só com o nome, em vez de escolher um cadastrado. */
 export const LAUNCH_NEW_PARTY = 'Não cadastrado: criar só com o nome'
 
+/** Revisão de segurança B3: a palavra mínima da regra "Lembrar" (o servidor recusa menos). */
+export const RULE_KEYWORD_MIN = 5
+
 /** BNK-05a: a palavra da regra "Lembrar": o nome do fornecedor, senão a contraparte do extrato, senão o começo da descrição (3 a 60 caracteres). */
 export function launchKeyword(partyName: string, counterparty: string | null | undefined, description: string): string {
   const raw = (partyName.trim() || counterparty?.trim() || description.trim()).replace(/\s+/g, ' ')

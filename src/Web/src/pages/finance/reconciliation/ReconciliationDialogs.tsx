@@ -253,17 +253,18 @@ export function RuleDialog({ line, onDone }: { line: ReconLine; onDone: () => Pr
 /** "Desfazer conciliação" (CA 10): com motivo, sem estornar nada; no período fechado, só quem aprova (o servidor confere). */
 export function UndoDialog({ accountId, done, canApprove, onDone }: { accountId: string; done: ReconDone; canApprove: boolean; onDone: () => Promise<void> }) {
   const [reason, setReason] = useState('')
-  const [reverse, setReverse] = useState(true)
+  const [reverse, setReverse] = useState(canApprove)
   const launched = done.kind === 'Launch'
   return (
-    <ConfirmDialog destructive verb="Desfazer conciliação" done="Conciliação desfeita" title="Desfazer esta conciliação?" onOpen={() => { setReason(''); setReverse(true) }}
+    <ConfirmDialog destructive verb="Desfazer conciliação" done="Conciliação desfeita" title="Desfazer esta conciliação?" onOpen={() => { setReason(''); setReverse(canApprove) }}
       description={launched ? LAUNCH_UNDO : done.kind === 'Redemption' ? REDEMPTION_UNDO : done.kind === 'Application' ? APPLICATION_UNDO : "A linha volta a pendente e as transações a não conciliadas. Nada é estornado: um lançamento ou uma baixa feitos pela conciliação só saem pelo estorno."}
       impact={<ul className="list-disc space-y-1 pl-5">{done.lines.map((l) => <li key={l.id}>{formatDate(l.date)} · {l.description} · <Money value={l.amount} /></li>)}</ul>}
       preconditions={[{ ok: !done.inClosedPeriod || canApprove, text: 'Período fechado: só quem aprova em Caixa e pagamentos desfaz.' }, { ok: reason.trim().length > 0, text: 'Motivo escrito.' }]}
-      onConfirm={async () => { await undoReconciliation(accountId, done.id, { reason: reason.trim(), version: done.version, reverseLaunch: launched && reverse }); await onDone() }}
+      onConfirm={async () => { await undoReconciliation(accountId, done.id, { reason: reason.trim(), version: done.version, reverseLaunch: launched && canApprove && reverse }); await onDone() }}
       trigger={<button type="button" className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-crit-ink hover:underline">Desfazer conciliação</button>}>
       <label className="mt-3 block space-y-1 text-sm font-medium">Motivo<input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} className={inputClass} /></label>
-      {launched ? <label className="mt-2 flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" className="size-5 accent-primary" checked={reverse} onChange={(e) => setReverse(e.target.checked)} />Estornar também o título e a transação</label> : null}
+      {launched && canApprove ? <label className="mt-2 flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" className="size-5 accent-primary" checked={reverse} onChange={(e) => setReverse(e.target.checked)} />Estornar também o título e a transação</label> : null}
+      {launched && !canApprove ? <p className="mt-2 text-xs text-muted-foreground">Estornar o título e a transação exige quem aprova em Caixa e pagamentos (e o código do 2FA). Sem a aprovação, só se desfaz a conciliação.</p> : null}
     </ConfirmDialog>
   )
 }

@@ -32,14 +32,14 @@ const chart = [
   { id: 'rev', code: '1.4', name: 'Outras receitas', type: 'Revenue', dreGroup: 'OtherResults', acceptsEntries: true, isActive: true },
 ]
 
-const open = async (item: ReconUnpairedLine, over: { needsDateReason?: boolean; canCreateParty?: boolean } = {}) => {
+const open = async (item: ReconUnpairedLine, over: { needsDateReason?: boolean; canCreateParty?: boolean; masked?: boolean } = {}) => {
   api.chart.mockResolvedValue(chart)
   api.centers.mockResolvedValue([])
   api.suppliers.mockResolvedValue([{ id: 'sup1', name: 'Ttrs Servicos Ltda', document: '11222333000181', defaultPaymentTermId: null }])
   api.customers.mockResolvedValue([])
   const onDone = vi.fn(async () => {})
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(<QueryClientProvider client={client}><LaunchDialog accountId="a1" item={item} cap={500} canApprove={false} canCreateParty={over.canCreateParty ?? true} canRemember needsDateReason={over.needsDateReason ?? false} primaryAction onDone={onDone} /></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><LaunchDialog accountId="a1" item={item} cap={500} canApprove={false} canCreateParty={over.canCreateParty ?? true} canRemember needsDateReason={over.needsDateReason ?? false} masked={over.masked ?? false} primaryAction onDone={onDone} /></QueryClientProvider>)
   fireEvent.click(screen.getByRole('button', { name: item.line.amount < 0 ? 'Lançar despesa' : 'Lançar receita' }))
   await waitFor(() => expect(api.chart).toHaveBeenCalled())
   return onDone
@@ -61,7 +61,7 @@ describe('Lançar despesa e receita do extrato (BNK-05a)', () => {
     await waitFor(() => expect((screen.getAllByRole('button', { name: 'Lançar despesa' }).at(-1) as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(screen.getAllByRole('button', { name: 'Lançar despesa' }).at(-1)!)
     await waitFor(() => expect(api.launch).toHaveBeenCalledWith('a1', 'l1', {
-      partyId: 'sup1', partyName: null, accountId: 'wd', costCenterId: null, note: null, rememberRule: true, ruleKeyword: 'Ttrs Servicos Ltda', backdateReason: null, lineVersion: 7,
+      partyId: 'sup1', partyName: null, accountId: 'wd', costCenterId: null, note: null, rememberRule: true, ruleKeyword: 'Ttrs Servicos Ltda', backdateReason: null, lineVersion: 7, confirmDuplicate: false,
     }))
     await waitFor(() => expect(onDone).toHaveBeenCalled())
   })
@@ -79,6 +79,24 @@ describe('Lançar despesa e receita do extrato (BNK-05a)', () => {
     item.line = { ...item.line, counterpartyDocument: null }
     await open(item, { canCreateParty: false })
     await waitFor(() => expect(screen.getByText(/Cadastrar fornecedor novo exige poder criar terceiros/)).toBeTruthy())
+  })
+
+  it('contraparte mascarada: não usa o nome do extrato e pede o fornecedor da lista ou o nome digitado', async () => {
+    const item = line(-10)
+    item.line = { ...item.line, counterpartyName: 'T*** S***', counterpartyDocument: '11.***.***/****-**' }
+    await open(item, { masked: true })
+    await waitFor(() => expect(screen.getByText(/mascarada para o seu perfil/)).toBeTruthy())
+    expect((screen.getByLabelText(/Nome do fornecedor novo/) as HTMLInputElement).value).toBe('')
+    fireEvent.change(screen.getByLabelText(/Nome do fornecedor novo/), { target: { value: 'Ttrs Servicos' } })
+    await waitFor(() => expect(screen.queryByText(/mascarada para o seu perfil/)).toBeNull())
+  })
+
+  it('Lembrar exige palavra de 5 caracteres ou mais', async () => {
+    const item = line(-10, { launchAccountId: 'exp' })
+    item.line = { ...item.line, counterpartyName: 'Abc', counterpartyDocument: null, description: 'Pix' }
+    await open(item)
+    fireEvent.click(screen.getByLabelText(/Lembrar:/))
+    await waitFor(() => expect(screen.getByText(/a palavra precisa ter 5 ou mais caracteres/)).toBeTruthy())
   })
 
   it('a palavra do Lembrar vem do fornecedor, senão da contraparte, senão da descrição, com até 60 letras', () => {

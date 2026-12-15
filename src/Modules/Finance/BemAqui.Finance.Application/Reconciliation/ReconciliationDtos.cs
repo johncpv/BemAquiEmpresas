@@ -107,7 +107,7 @@ public sealed record LineRedemptionInput(
 /// nova com <see cref="NewAccountName"/>). <see cref="Amount"/> precisa ser o valor da linha. Na conta nova, <see cref="OpeningBalance"/> é quanto já
 /// estava aplicado antes (nulo: zero), gravado como saldo inicial na data da linha.
 /// </summary>
-public sealed record LineApplicationInput(Guid? ToAccountId, string? NewAccountName, decimal Amount, string? BackdateReason, uint LineVersion, decimal? OpeningBalance = null);
+public sealed record LineApplicationInput(Guid? ToAccountId, string? NewAccountName, decimal Amount, string? BackdateReason, uint LineVersion, decimal? OpeningBalance = null, bool ConfirmDuplicate = false);
 
 /// <summary>"Baixar o título" a partir da linha (CA 7): o diálogo da FIN-01 com a data e a conta da linha; o total precisa ser o valor da linha.</summary>
 public sealed record LineSettlementInput(
@@ -162,7 +162,7 @@ public sealed record ReconcileGroupResult(Guid ReconciliationId, int Lines, deci
 /// "palavra → categoria" (<see cref="RuleKeyword"/>, ou o nome do fornecedor ou da contraparte). Valor e data são os da linha.
 /// </summary>
 public sealed record LineLaunchInput(
-    Guid? PartyId, string? PartyName, Guid AccountId, Guid? CostCenterId, string? Note, bool RememberRule, string? RuleKeyword, string? BackdateReason, uint LineVersion);
+    Guid? PartyId, string? PartyName, Guid AccountId, Guid? CostCenterId, string? Note, bool RememberRule, string? RuleKeyword, string? BackdateReason, uint LineVersion, bool ConfirmDuplicate = false);
 
 /// <summary>Lançamento a partir do extrato que espera o "Revisado" do aprovador (BNK-05a).</summary>
 public sealed record LaunchReviewItem(Guid ReconciliationId, Guid BankAccountId, string BankAccountName, string Description, decimal Amount, string? LaunchedByName, DateTimeOffset LaunchedAt);
