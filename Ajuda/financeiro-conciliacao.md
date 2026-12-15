@@ -42,7 +42,21 @@ Conferir, lado a lado, o extrato que o banco informou com o que o sistema regist
     A DRE de dezembro mostra só os R$ 12,00 de rendimento. O caixa disponível cai R$ 1.000,00 em 12/12 e volta em 20/12; no meio, os R$ 1.000,00 aparecem em **Aplicações financeiras**.
   - Entrada de um cliente com título em aberto do mesmo valor: **Baixar título**. A baixa usa a data e a conta da linha; juros, multa e desconto seguem os limites do financeiro.
   - Depósito da maquininha (lojas que vendem): **Baixar recebíveis de cartão**. Um depósito baixa vários recebíveis de cartão de uma maquininha, cada um pelo líquido previsto; se o depósito vier menor, a diferença fica em aberto no último.
-  - Outra saída: o sistema **não** cria pagamento. Use **Vincular a uma OP paga** (a transação do pagamento já existe) ou **Abrir OP para regularizar** (o título segue a aprovação e só depois é pago; a linha espera pendente).
+  - **Lançar despesa** (saída) e **Lançar receita** (entrada): para o que o banco já registrou e o sistema não. Um clique cria o título **já pago** (ou já recebido) na data do extrato, a transação e a conciliação, sem ordem de pagamento e sem aprovação. O diálogo traz o valor e a data da linha (travados); o **fornecedor** (ou cliente) vem sugerido pelo CNPJ ou pelo nome do Pix, é opcional e, se não existe, nasce só com o nome (quem pode criar terceiros); a **categoria** é obrigatória; centro de custo e observação são opcionais. A caixa **Lembrar: <palavra> → esta categoria** guarda uma regra: a próxima linha com a palavra já vem com a categoria. Lançar é de quem paga em Caixa e pagamentos e, numa saída, o sistema pede de novo o código da verificação em duas etapas. Se o valor está acima da alçada de quem lançou, o lançamento acontece mesmo assim (o dinheiro já saiu) e fica em **A revisar**: quem aprova em Caixa e pagamentos vê a lista no alto da conciliação e marca **Revisado**; abaixo da alçada, nada é marcado.
+
+    Exemplo: em 12/12 saiu um Pix de R$ 599,60 para Ttrs Servicos, o passeio dos sócios.
+
+    ```
+    Linha do banco: PIX TTRS SERVICOS   -R$ 599,60   (12/12)
+    └── Lançar despesa
+        ├── Fornecedor  Ttrs Servicos (criado só com o nome)
+        ├── Categoria   5.3 Retirada de sócios   (fora da DRE)
+        ├── [x] Lembrar: Ttrs Servicos → Retirada de sócios
+        └── cria: título já pago em 12/12 + transação de saída + linha conciliada
+    ```
+
+    **Por que "Retirada de sócios" e não uma despesa?** Gasto pessoal dos sócios não é despesa da empresa: lançá-lo como despesa baixaria o lucro e o imposto sem motivo. A categoria **Retirada de sócios** fica fora da DRE (é uma retirada, não um custo). Confirme com o contador como tratar cada caso.
+  - Outra saída: o sistema **não** cria pagamento sem a sua confirmação. Use **Lançar despesa** (acima), **Vincular a uma OP paga** (a transação do pagamento já existe) ou **Abrir OP para regularizar** (o título segue a aprovação e só depois é pago; a linha espera pendente).
 - **No sistema, não no banco** lista o que o sistema registrou e ainda não apareceu no extrato. Há mais de 5 dias, a transação fica em alerta: abra a origem e confira.
 - **Grupos do lote do aplicativo** aparece quando um aplicativo parceiro mandou o lote de liquidação do dia: cada linha do lote vira um **lançamento resumido** (por exemplo, "Repasse a terceiros, 38 movimentos, R$ 3.800,00"), e o banco mostra as 38 saídas uma a uma. O sistema sugere o grupo: as linhas do extrato do **mesmo dia e sentido** cuja soma é o valor do lançamento, com a **soma**, a **quantidade** e a **diferença**.
   - Marque ou desmarque as linhas: tire do grupo a que não é da operação (um fornecedor pago no mesmo dia, por exemplo). O sistema já tenta deixá-la de fora quando a soma bate sem ela.
@@ -63,7 +77,7 @@ Conferir, lado a lado, o extrato que o banco informou com o que o sistema regist
   ```
 
   Se só 37 Pix tivessem caído no dia: soma -R$ 3.700,00, diferença -R$ 100,00 → **Confirmar parcial**; o lote fica "Parcialmente conciliado" até o 38º aparecer.
-- **Desfazer conciliação** solta a linha e as transações, com motivo, sem estornar nada. No resgate de aplicação, estorne também a transferência e o rendimento no extrato da conta antes de conciliar de novo; na aplicação financeira, estorne a transferência. Um lançamento ou uma baixa feitos pela conciliação só saem pelo estorno no extrato da conta ou no título. A conciliação de um repasse de canal de venda confirmado não se desfaz aqui: use **Desfazer a confirmação** no repasse, em Canais de venda.
+- **Desfazer conciliação** solta a linha e as transações, com motivo, sem estornar nada. No resgate de aplicação, estorne também a transferência e o rendimento no extrato da conta antes de conciliar de novo; na aplicação financeira, estorne a transferência. Um lançamento ou uma baixa feitos pela conciliação só saem pelo estorno no extrato da conta ou no título. Num lançamento feito por **Lançar despesa** ou **Lançar receita**, marque **Estornar também o título e a transação**: o título é cancelado e a transação estornada juntos, com o motivo. A conciliação de um repasse de canal de venda confirmado não se desfaz aqui: use **Desfazer a confirmação** no repasse, em Canais de venda.
 - **Fechar conciliação** aparece quando a conta está "Conciliada até dd/mm/aaaa": todas as linhas até o dia estão conciliadas ou ignoradas e o saldo do banco no dia é igual ao do sistema.
 
 ## Imprimir e exportar

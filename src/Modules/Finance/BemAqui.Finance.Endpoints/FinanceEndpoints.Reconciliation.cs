@@ -71,6 +71,18 @@ internal static partial class FinanceEndpoints
         account.MapPost("/reconciliation/lines/{lineId:guid}/redemption", async (Guid id, Guid lineId, LineRedemptionInput input, ReconciliationService service, CancellationToken ct) =>
                 (await service.RedemptionAsync(id, lineId, input, ct)).ToHttpResult())
             .RequirePermission("finance.pay").WithName("CreateRedemptionFromLine").Produces<ReconcileResult>();
+        // BNK-05a: "Lançar despesa" (saída) ou "Lançar receita" (entrada) a partir da linha sem par; a saída pede o 2FA de novo, como o lançamento sem OP (D6).
+        account.MapPost("/reconciliation/lines/{lineId:guid}/launch", async (Guid id, Guid lineId, LineLaunchInput input, ReconciliationService service, HttpContext http, TimeProvider clock,
+                CancellationToken ct) =>
+            {
+                if (await service.IsDebitAsync(id, lineId, ct) == true && !RecentTwoFactorEndpoints.IsSatisfied(http, clock.GetUtcNow()))
+                {
+                    return RecentTwoFactorEndpoints.Refused(http.User);
+                }
+
+                return (await service.LaunchAsync(id, lineId, input, ct)).ToHttpResult();
+            })
+            .RequirePermission("finance.pay").WithName("CreateLaunchFromLine").Produces<ReconcileResult>();
         // BNK-05c: aplicação financeira (transferência para a conta de aplicação), a mesma permissão do resgate e sem o 2FA de novo (a transferência não pede).
         account.MapPost("/reconciliation/lines/{lineId:guid}/application", async (Guid id, Guid lineId, LineApplicationInput input, ReconciliationService service, CancellationToken ct) =>
                 (await service.ApplicationAsync(id, lineId, input, ct)).ToHttpResult())
@@ -92,6 +104,12 @@ internal static partial class FinanceEndpoints
 
         finance.MapGet("/bank-statement-rules", async (ReconciliationService service, CancellationToken ct) => Results.Ok(await service.RulesAsync(ct)))
             .RequirePermission("finance.view").WithName("ListBankStatementRules").Produces<IReadOnlyList<BankStatementRuleView>>();
+        // BNK-05a: a fila do aprovador, os lançamentos a partir do extrato acima da alçada de quem lançou, e o "Revisado".
+        finance.MapGet("/reconciliations/to-review", async (ReconciliationService service, CancellationToken ct) => Results.Ok(await service.ToReviewAsync(ct)))
+            .RequirePermission("finance.approve").WithName("ListLaunchesToReview").Produces<IReadOnlyList<LaunchReviewItem>>();
+        finance.MapPost("/reconciliations/{reconciliationId:guid}/reviewed", async (Guid reconciliationId, ReconciliationService service, CancellationToken ct) =>
+                (await service.MarkReviewedAsync(reconciliationId, ct)).ToHttpResult())
+            .RequirePermission("finance.approve").WithName("MarkLaunchReviewed").Produces<ReconcileResult>();
         finance.MapPost("/bank-statement-rules", async (BankStatementRuleInput input, ReconciliationService service, CancellationToken ct) => (await service.CreateRuleAsync(input, ct)).ToHttpResult())
             .RequirePermission("finance.edit").WithName("CreateBankStatementRule").Produces<BankStatementRuleView>();
         finance.MapPut("/bank-statement-rules/{ruleId:guid}", async (Guid ruleId, BankStatementRuleInput input, ReconciliationService service, CancellationToken ct) =>

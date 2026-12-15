@@ -215,6 +215,11 @@ public sealed partial class ReconciliationService
         }
 
         reconciliation.Undo(currentUser.UserId, clock.GetUtcNow(), reason);
+        if (input.ReverseLaunch && reconciliation.Kind == ReconciliationKind.Launch && await ReverseLaunchAsync(transactions, reason, cancellationToken) is { } reverseError)
+        {
+            return reverseError;
+        }
+
         await RecalculateGroupsAsync(reconciliation.Id, transactions, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return Result(reconciliation, lines, transactions);
@@ -306,12 +311,12 @@ public sealed partial class ReconciliationService
     /// <summary>Grava a conciliação, os vínculos (o valor do lado "muitos") e marca as linhas e as transações.</summary>
     private BankReconciliation Record(
         Guid accountId, ReconciliationKind kind, ReconciliationConfidence? confidence, string? reason, string? closedPeriodReason, List<BankStatementLine> lines,
-        List<FinancialTransaction> transactions, SelfApprovalMode? selfMode = null)
+        List<FinancialTransaction> transactions, SelfApprovalMode? selfMode = null, bool reviewRequired = false)
     {
         var reconciliation = new BankReconciliation
         {
             BankAccountId = accountId, Kind = kind, Confidence = confidence, Reason = reason is null ? null : Cut(reason, 200), ClosedPeriodReason = closedPeriodReason,
-            CreatedAt = clock.GetUtcNow(), CreatedBy = currentUser.UserId, SelfConfirmed = selfMode is not null, SelfConfirmMode = selfMode,
+            CreatedAt = clock.GetUtcNow(), CreatedBy = currentUser.UserId, SelfConfirmed = selfMode is not null, SelfConfirmMode = selfMode, ReviewRequired = reviewRequired,
         };
         db.BankReconciliations.Add(reconciliation);
         if (lines.Count == 1)

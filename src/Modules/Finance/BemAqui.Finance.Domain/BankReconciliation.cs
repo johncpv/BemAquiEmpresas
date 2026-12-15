@@ -24,6 +24,9 @@ public enum ReconciliationKind
 
     /// <summary>BNK-05c: aplicação financeira, a linha de saída com a transferência desta conta para a conta de aplicação (sem receita nem despesa).</summary>
     Application,
+
+    /// <summary>BNK-05a: "Lançar despesa" ou "Lançar receita" a partir da linha sem par: título já pago (ou recebido), transação e conciliação, sem OP.</summary>
+    Launch,
 }
 
 /// <summary>Confiança da sugestão (CA 1): Alta ou Média. Linha "não verificada pelo banco" nunca tem Alta.</summary>
@@ -72,6 +75,19 @@ public sealed class BankReconciliation : Entity, IAuditable, IConcurrencyVersion
 
     /// <summary>INT-14b: quanto faltava para a soma bater depois desta confirmação (lançamento − linhas ligadas); zero no grupo completo, nulo fora do grupo.</summary>
     public decimal? Difference { get; private set; }
+
+    /// <summary>BNK-05a: lançado a partir do extrato acima da alçada de quem lançou: aparece para o aprovador até alguém marcar "Revisado".</summary>
+    public bool ReviewRequired { get; init; }
+
+    public DateTimeOffset? ReviewedAt { get; private set; }
+
+    public Guid? ReviewedBy { get; private set; }
+
+    public void MarkReviewed(Guid? by, DateTimeOffset at)
+    {
+        ReviewedAt = at;
+        ReviewedBy = by;
+    }
 
     public DateTimeOffset? UndoneAt { get; private set; }
 

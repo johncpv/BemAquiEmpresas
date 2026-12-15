@@ -1651,7 +1651,7 @@ Na conta Inter de uma empresa, "Sem par no banco" mostrou resgates de CDB oferec
 
 Registradas para não se perderem; **não implementar** sem a revisão (arquitetura, UX, cyber) e a ordem do PO.
 
-- **BNK-05a [ ] Registrar pagamento já feito a partir da linha de saída do extrato (M)** — **Dívida de produto** — `Draft` — [story](stories/BNK-05a-registrar-pagamento-ja-feito.md)
+- **BNK-05a [ ] Lançar despesa e receita direto da linha do extrato, sem OP (M)** — `In Review` — [story](stories/BNK-05a-lancar-despesa-e-receita-do-extrato.md) · [ADR 0064](adr/0064-lancar-do-extrato-sem-op.md) — decisão do PO de 15/12/2026: título já pago (ou recebido), transação e conciliação numa transação só; acima da alçada de quem lançou, "a revisar" para o aprovador; categoria "Retirada de sócios" fora da DRE; regra "Lembrar"; desfazer pode estornar tudo junto
   - CA: na linha de saída sem par, um diálogo cria título, OP e pagamento com a data, o valor e o recebedor (nome e documento) do extrato, forma "Já pago no banco" sem chave Pix, e concilia a linha de uma vez; aprovação e 2FA continuam como confirmação, respeitando a autoaprovação da FIN-10a e a segregação de função; sem autoaprovação, a OP aguarda e a linha fica reservada; tudo auditado.
 
 ---

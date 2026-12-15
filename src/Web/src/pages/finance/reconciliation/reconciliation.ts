@@ -15,6 +15,7 @@ export const KIND_LABEL: Record<string, string> = {
   SettlementGroup: 'Grupo do lote do aplicativo',
   Redemption: 'Resgate de aplicação',
   Application: 'Aplicação financeira',
+  Launch: 'Lançado a partir do extrato',
 }
 
 /** Tipos do lançamento sem OP que a conciliação aceita (CA 8): na saída, só tarifa, IOF e juros. */
@@ -171,6 +172,18 @@ export function balanceAfterText(balance: number, what: string): string {
   if (rounded < 0) return `a conta fica negativa (${brl(rounded)}) depois ${what}: confira o valor informado`
   return `a conta fica com ${brl(rounded)} depois ${what}`
 }
+
+/** BNK-05a: a opção de criar o fornecedor ou cliente só com o nome, em vez de escolher um cadastrado. */
+export const LAUNCH_NEW_PARTY = 'Não cadastrado: criar só com o nome'
+
+/** BNK-05a: a palavra da regra "Lembrar": o nome do fornecedor, senão a contraparte do extrato, senão o começo da descrição (3 a 60 caracteres). */
+export function launchKeyword(partyName: string, counterparty: string | null | undefined, description: string): string {
+  const raw = (partyName.trim() || counterparty?.trim() || description.trim()).replace(/\s+/g, ' ')
+  return raw.slice(0, 60).trim()
+}
+
+/** BNK-05a: desfazer um lançamento a partir do extrato oferece estornar o título e a transação juntos. */
+export const LAUNCH_UNDO = 'A linha volta a pendente. Marque "Estornar também o título e a transação" para cancelar o título e estornar a transação juntos; sem a marca, nada é estornado.'
 
 /** BNK-05c: o aviso da saída que parece aplicação financeira. */
 export const APPLICATION_WARNING = 'Aplicação financeira não é despesa: o dinheiro sai da conta corrente para a conta de aplicação, como transferência, e não entra na DRE.'

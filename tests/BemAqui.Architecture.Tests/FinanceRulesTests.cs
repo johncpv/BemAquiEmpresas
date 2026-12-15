@@ -12,6 +12,8 @@ public class FinanceRulesTests
     [
         "Finance/BemAqui.Finance.Application/PaymentOrderService.Pay.cs",
         "Finance/BemAqui.Finance.Application/PaymentOrderService.Reverse.cs",
+        // BNK-05a (ADR 0064): o pagamento sem OP lançado a partir do extrato, decisão do PO; só a conciliação o chama.
+        "Finance/BemAqui.Finance.Application/PayableService.StatementPayment.cs",
     ];
 
     private static readonly string[] PayableStatusWriters =
@@ -20,6 +22,7 @@ public class FinanceRulesTests
         "Finance/BemAqui.Finance.Application/PaymentOrderService.Decide.cs",
         "Finance/BemAqui.Finance.Application/PaymentOrderService.Pay.cs",
         "Finance/BemAqui.Finance.Application/PaymentOrderService.Reverse.cs",
+        "Finance/BemAqui.Finance.Application/PayableService.StatementPayment.cs",
     ];
 
     private static List<string> FilesContaining(params string[] texts)

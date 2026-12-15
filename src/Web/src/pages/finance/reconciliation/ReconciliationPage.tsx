@@ -32,6 +32,8 @@ import {
   SELF_CONFIRMED,
 } from './reconciliation'
 import { ApplicationDialog } from './ApplicationDialog'
+import { LaunchDialog } from './LaunchDialog'
+import { LaunchReviewSection } from './LaunchReview'
 import { RedemptionDialog } from './RedemptionDialog'
 import {
   LineEntryDialog, LineSettleDialog, LinesForTransactionDialog, LineSummary, ManualDialog, NOT_VERIFIED, RuleDialog, SEGREGATION, TransactionSummary, UndoDialog,
@@ -88,8 +90,8 @@ function PairRow({ pair, canEdit, mode, onAccept, manual }: { pair: ReconPair; c
   )
 }
 
-function BankOnlyRow({ item, view, canEdit, canPay, canApprove, canCreate, onChanged }: {
-  item: ReconUnpairedLine; view: ReconciliationView; canEdit: boolean; canPay: boolean; canApprove: boolean; canCreate: boolean; onChanged: (label?: string) => Promise<void>
+function BankOnlyRow({ item, view, canEdit, canPay, canApprove, canCreate, canCreateParty, onChanged }: {
+  item: ReconUnpairedLine; view: ReconciliationView; canEdit: boolean; canPay: boolean; canApprove: boolean; canCreate: boolean; canCreateParty: boolean; onChanged: (label?: string) => Promise<void>
 }) {
   const line = item.line
   const action = item.action
@@ -126,6 +128,10 @@ function BankOnlyRow({ item, view, canEdit, canPay, canApprove, canCreate, onCha
           {action?.kind === 'Settle' ? <LineSettleDialog needsDateReason={needsDateReason} accountId={view.accountId} item={item} onDone={() => onChanged()} /> : null}
           {/* CX-03 CA 8: um depósito da maquininha baixa vários recebíveis de cartão (perfis que vendem). */}
           {sells && line.amount > 0 ? <CardDepositDialog accountId={view.accountId} line={line} onDone={() => onChanged()} /> : null}
+          {!investment && canPay && (line.amount > 0 || action?.kind !== 'BankEntry') && action?.kind !== 'Settle' ? (
+            <LaunchDialog accountId={view.accountId} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} canCreateParty={canCreateParty} canRemember={canEdit} needsDateReason={needsDateReason}
+              primaryAction={line.amount < 0} onDone={() => onChanged()} />
+          ) : null}
           {action?.kind === 'PaymentOrder' ? (
             <>
               <ManualDialog accountId={view.accountId} line={line} paymentsOnly onDone={() => onChanged()} trigger={<button type="button" disabled={line.blocked} className={secondary}>Vincular a uma OP paga</button>} />
@@ -257,6 +263,7 @@ export function ReconciliationPage() {
   const canPay = useCan('finance.pay')
   const canApprove = useCan('finance.approve')
   const canCreate = useCan('finance.create')
+  const canCreateParty = useCan('parties.create')
   const accounts = useListBankAccounts({ pageSize: 100 })
   const active = (accounts.data?.items ?? []).filter((a) => a.isActive)
   const accountId = search.conta ?? active.find((a) => a.isDefault)?.id ?? active[0]?.id
@@ -359,9 +366,10 @@ export function ReconciliationPage() {
                 }} />)}</ul>
             </Section>
           ) : null}
+          {canApprove ? <LaunchReviewSection /> : null}
           {v.bankOnly.length ? (
             <Section title="Sem par no banco" count={v.bankOnly.length}>
-              <ul className="grid gap-2 lg:grid-cols-2">{v.bankOnly.map((u) => <BankOnlyRow key={u.line.id} item={u} view={v} canEdit={canEdit} canPay={canPay} canApprove={canApprove} canCreate={canCreate} onChanged={refresh} />)}</ul>
+              <ul className="grid gap-2 lg:grid-cols-2">{v.bankOnly.map((u) => <BankOnlyRow key={u.line.id} item={u} view={v} canEdit={canEdit} canPay={canPay} canApprove={canApprove} canCreate={canCreate} canCreateParty={canCreateParty} onChanged={refresh} />)}</ul>
             </Section>
           ) : null}
           {v.systemOnly.length ? (
