@@ -13,6 +13,11 @@ describe('mutator do Orval (FND-09c CA 3)', () => {
     setAccessToken(null)
   })
 
+  it('200 sem corpo devolve null, não undefined (a consulta não vira erro)', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response(null, { status: 200 })))
+    await expect(apiFetch('/api/v1/finance/payables/x/payment-method')).resolves.toBeNull()
+  })
+
   it('401 faz um único refresh e repete a requisição com o token novo', async () => {
     setAccessToken('velho')
     const fetchMock = vi.fn().mockResolvedValueOnce(json(401, {})).mockResolvedValueOnce(json(200, { accessToken: 'novo' })).mockResolvedValueOnce(json(200, { ok: true }))

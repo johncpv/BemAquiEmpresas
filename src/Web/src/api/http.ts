@@ -125,7 +125,9 @@ async function exchange(url: string, options: RequestInit): Promise<{ response: 
 
   trackPermVersion(response.headers.get('X-Perm-Version'))
   const text = response.status === 204 ? '' : await response.text()
-  return { response, body: text ? JSON.parse(text) : undefined }
+  // Corpo vazio vira null, não undefined: o TanStack Query trata undefined como erro ("Query data cannot be undefined"),
+  // e a tela mostrava "Não foi possível carregar" quando o recurso existe mas ainda está vazio (ex.: título sem forma de pagamento).
+  return { response, body: text ? JSON.parse(text) : null }
 }
 
 /**
