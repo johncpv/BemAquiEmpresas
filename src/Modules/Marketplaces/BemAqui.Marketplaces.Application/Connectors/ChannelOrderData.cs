@@ -125,3 +125,14 @@ public sealed record ChannelFeeData(string Kind, decimal Amount, ChannelFeeDirec
 /// é uma delas) e as datas previstas de repasse e de entrega, quando o canal as dá. Entrada não confiável: o núcleo saneia antes de gravar (CA 7).
 /// </summary>
 public sealed record ChannelFeesData(string Currency, decimal? OrderTotal, IReadOnlyList<ChannelFeeData> Fees, DateOnly? ExpectedPayoutDate = null, DateOnly? ExpectedDeliveryDate = null);
+
+/// <summary>
+/// Um passo da leitura do relatório de repasses pelo acesso da conta (MKT-01h CA 7): pronto (<see cref="Report"/>) ou "ainda gerando no canal", com a marca do passo
+/// (<see cref="Pending"/>, só letras, dígitos, <c>_</c>, <c>.</c> e <c>-</c>; a base confere antes de guardar na fila) e a espera sugerida. Entrada não confiável.
+/// </summary>
+public sealed record PayoutReportStep(PayoutReportRaw? Report, string? Pending, TimeSpan? RetryAfter)
+{
+    public static PayoutReportStep Ready(PayoutReportRaw report) => new(report ?? throw new ArgumentNullException(nameof(report)), null, null);
+
+    public static PayoutReportStep Generating(string pending, TimeSpan? retryAfter = null) => new(null, pending, retryAfter);
+}

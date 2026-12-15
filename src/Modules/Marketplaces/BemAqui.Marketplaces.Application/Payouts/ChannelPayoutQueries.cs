@@ -14,7 +14,12 @@ using Microsoft.Extensions.Options;
 namespace BemAqui.Marketplaces.Application.Payouts;
 
 /// <summary>Uma conta do canal na tela Repasses (CA 3): pronta para conferir ou o aviso com o link para o parâmetro.</summary>
-public sealed record PayoutAccountState(Guid AccountId, string Name, string Channel, bool Ready, string? NotReadyMessage, bool ReadsByApi, bool AcceptsFile);
+/// <remarks>
+/// MKT-01h CA 20: <c>ChannelName</c> e <c>ReportPageUrl</c> montam "Relatório não reconhecido: baixe de novo no {canal} (abre em outra aba)"; <c>ReportGenerating</c>
+/// mostra "O relatório ainda está sendo gerado pelo canal" enquanto a leitura pelo acesso da conta espera o canal.
+/// </remarks>
+public sealed record PayoutAccountState(Guid AccountId, string Name, string Channel, bool Ready, string? NotReadyMessage, bool ReadsByApi, bool AcceptsFile,
+    string? ChannelName = null, string? ReportPageUrl = null, bool ReportGenerating = false);
 
 /// <summary>Cabeçalho da tela: com nenhuma conta pronta, só a aba Previsão aparece (CA 3).</summary>
 public sealed record PayoutOverviewDto(IReadOnlyList<PayoutAccountState> Accounts, bool FinanceReleased, bool AnyReady, bool CanImport, long MaxFileBytes);
@@ -117,10 +122,16 @@ public sealed class ChannelPayoutQueries(
     public async Task<PayoutOverviewDto> OverviewAsync(CancellationToken cancellationToken = default)
     {
         var accounts = await db.ChannelAccounts.AsNoTracking().Where(a => a.Status != ChannelAccountStatus.Disconnected).ToListAsync(cancellationToken);
+        var ids = accounts.Select(a => a.Id).ToList();
+        var generating = await db.HealthEvents.AsNoTracking()
+            .Where(h => ids.Contains(h.AccountId) && h.Kind == ImportPayoutsExecutor.GeneratingKind && h.ResolvedAt == null).Select(h => h.AccountId).Distinct().ToListAsync(cancellationToken);
+        // MKT-01h (revisão M2): enviar o arquivo exige também a ação de aprovar dos repasses (o arquivo já aplica as tarifas finais nos pedidos).
+        var canSendFile = await permissions.HasPermissionAsync("marketplaces", "approve", cancellationToken);
         var states = accounts.Where(a => connectors.IsChannelReleased(a.Channel)).OrderBy(a => a.DisplayName, StringComparer.CurrentCulture).Select(a =>
         {
             var notReady = importer.Readiness(a);
-            return new PayoutAccountState(a.Id, a.DisplayName, a.Channel, notReady is null, notReady?.Message, reader.ReadsByApi(a.Channel), reader.AcceptsFile(a.Channel));
+            return new PayoutAccountState(a.Id, a.DisplayName, a.Channel, notReady is null, notReady?.Message, reader.ReadsByApi(a.Channel), canSendFile && reader.AcceptsFile(a.Channel),
+                reader.ChannelName(a.Channel), reader.ReportPageUrl(a.Channel), generating.Contains(a.Id));
         }).ToList();
         var canImport = await permissions.HasPermissionAsync("marketplaces", "edit", cancellationToken);
         return new PayoutOverviewDto(states, FinanceReleased, states.Any(s => s.Ready), canImport, options.Value.MaxFileBytes);
