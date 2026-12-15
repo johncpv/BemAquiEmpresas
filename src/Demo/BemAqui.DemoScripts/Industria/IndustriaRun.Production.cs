@@ -225,9 +225,10 @@ internal sealed partial class IndustriaRun
             }
 
             // No retrabalho, as etapas da pintura ao teste valem de novo a cada tentativa (o apontado soma as tentativas).
-            var attempts = deal.Rework && i >= 3 && i <= 5 ? order.QualityAttempt : 1;
+            // O teste é uma inspeção por tentativa (não soma o apontado das anteriores), e cabe num dia.
+            var attempts = deal.Rework && i >= 3 && i <= 4 ? order.QualityAttempt : 1;
             var target = s.StandardHours * LaborFactor(order.Number, s.Code, deal) * attempts;
-            var remaining = (int)Math.Ceiling((target - s.AppliedHours) * 60m);
+            var remaining = (int)Math.Ceiling((s.IsQualityStep ? target : target - s.AppliedHours) * 60m);
             planned.Steps.Add(new PlanStep
             {
                 Id = s.Id, Code = s.Code, Center = s.WorkCenterId, Quality = s.IsQualityStep, Remaining = Math.Max(remaining, 15), Index = i, Order = planned,
