@@ -16,6 +16,7 @@ public static class DemoScriptsServiceCollectionExtensions
         services.TryAddTransient<DemoLabReloadJob>();
         services.TryAddTransient<DemoNightlyJob>();
         services.TryAddScoped<BemAqui.Platform.Application.Demo.IDemoActions, DemoActions>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IDemoScript, Industria.IndustriaScript>());
         return services;
     }
 }

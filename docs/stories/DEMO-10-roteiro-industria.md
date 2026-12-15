@@ -6,7 +6,7 @@
 | Título | Roteiro `factory`: dois produtos configuráveis, 14 orçamentos, 5 contratos, 38 OS com apontamentos diários, compras por projeto com o aço 12% mais caro, instalação terceirizada com NFS-e, recebimento em três marcos e um projeto que fecha com 17% de margem contra 28% orçados |
 | Tamanho | G |
 | Entrega | Ambientes de demonstração — roteiros de dados por ramo |
-| Status | Draft (escrita em 15/12/2026) |
+| Status | Em revisão (PR, 15/12/2026) |
 | Requisitos | [Dados por ramo](../demo/02-dados-por-ramo.md) §6 e regras gerais · [roteiro de apresentação](../demo/03-roteiros-de-apresentacao.md) §6 · [lacunas](../demo/01-lacunas-por-ramo.md) §6 · [ADR 0063](../adr/0063-ambientes-de-demonstracao.md) §5 |
 | Dependências | DEMO-03 (motor) e DEMO-04 (tenants) |
 | Bloqueia | DEMO-0z |
@@ -72,3 +72,4 @@ Nenhuma ação nova no catálogo. O roteiro cria usuários e grupos pelos casos 
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 15/12/2026 | 0.1 | História escrita a partir da especificação de dados e do roteiro de apresentação. | Claude |
+| 15/12/2026 | 0.2 | Roteiro em código (`src/Demo/BemAqui.DemoScripts/Industria`), testes de 7 dias (PR) e de 90 dias (carga). Configurador liberado por exceção só na demo da indústria. Roteiro de apresentação conferido com as telas de hoje (docs/demo/03 §6). Lacunas encontradas: boleto, NF-e e NFS-e não saem enquanto D4 e D5 não ligarem os ambientes de teste; a folha não é rodada (o fechamento exige tabelas e cálculo do mês), então o fluxo de caixa não tem a folha; o planejamento finito não passa de 100% (a solda aparece lotada, não acima); o PIN exige aparelho registrado; a expedição não é simulada; o contrato novo a cada 18 dias (risco do vale relativo a hoje) fica para depois. | Claude |

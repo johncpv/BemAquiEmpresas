@@ -181,14 +181,23 @@ Formato de cada passo: **quem** (usuário) · **onde** (tela) · **o que faz** �
 
 | # | Quem | Onde | O que faz | O que fala |
 |---|---|---|---|---|
-| 1 | Comercial | Configurador | Configura uma plataforma de 3 paradas | "Capacidade, curso, paradas, acabamento: preço, custo e margem na hora, com a estrutura e o roteiro prontos." |
-| 2 | Comercial | Orçamento | Gera a proposta | "A proposta sai com o que foi configurado. Aprovada, vira contrato e projeto." |
-| 3 | PCP | Projeto e Kanban | Indicador de etapa; OS atrasada | "Cada projeto mostra em que andar está." Mostre a faixa vermelha. |
-| 4 | Operador | App do operador | Aponta uma etapa com o PIN | "O operador aponta no celular. É daí que vem o custo real." |
-| 5 | PCP | Capacidade | Solda acima de 100% | "Antes de prometer prazo, o sistema mostra onde não cabe." |
-| 6 | Compras | Cotação | Cotação de aço | "A compra é do projeto. O aço subiu 12%." |
-| 7 | Dono | Projeto → Orçado × real | Projeto PC-2 | **Momento uau (parte 1)** |
-| 8 | Dono | Fluxo de caixa | Sétima semana | **Momento uau (parte 2)** |
+| 1 | Comercial (vendas@) | Orçamentos → orçamento em rascunho de hoje → aba Itens → **Configurar novo item** | Configura uma plataforma de 3 paradas | "Capacidade, curso, paradas, acabamento: preço, custo e margem na hora, com a estrutura e o roteiro prontos." |
+| 2 | Comercial | O mesmo orçamento → **Marcar como enviado** (o e-mail não sai na demonstração) | Gera a proposta | "A proposta sai com o que foi configurado. Aprovada, vira contrato e projeto." |
+| 3 | PCP (producao@) | Projetos → PC-2 (indicador de etapa) e Produção → Kanban | Indicador de etapa; OS atrasada | "Cada projeto mostra em que andar está." Mostre a faixa vermelha. |
+| 4 | Operador | App do operador (`/fab`, aparelho já registrado) | Aponta uma etapa com o PIN | "O operador aponta no celular. É daí que vem o custo real." |
+| 5 | PCP | Produção → Planejamento → aba **Ocupação** | Solda no topo da ocupação | "Antes de prometer prazo, o sistema mostra onde não cabe." |
+| 6 | Compras (compras@) | Compras → Cotações → cotação do aço do PC-2 | Cotação de aço | "A compra é do projeto. O aço subiu 12%." |
+| 7 | Dono (dono@) | Projetos → PC-2 → aba **Custos** (e Projetos → Margens) | Projeto PC-2 | **Momento uau (parte 1)** |
+| 8 | Dono | Financeiro → Fluxo de caixa ("Menor saldo previsto") | Sétima semana | **Momento uau (parte 2)** |
+
+**Conferência das telas (DEMO-10, 15/12/2026).** Os caminhos acima são os do front de hoje. O que mudou em relação à primeira versão deste roteiro:
+- Não há tela "Configurador" para o comercial: o configurador abre dentro do orçamento (**Configurar novo item**). `Configurador → Modelos` é a tela de quem mantém as regras.
+- "Capacidade" é a aba **Ocupação** do Planejamento da produção. A tela `Estoque → Capacidade de produzir` é outra coisa (quantas unidades o estoque permite).
+- O planejamento é de capacidade finita: a fila empurra as etapas para frente e nenhum centro passa de 100%. A solda aparece como o centro mais carregado e com a fila mais longa, não "acima de 100%". Fale "a solda está lotada pelas próximas semanas".
+- O PIN só funciona em aparelho registrado: sem registro, `/fab` diz "Este aparelho não está registrado.". Antes de cada apresentação, entre uma vez no `/fab` do celular com o login completo do supervisor (producao@), que registra o aparelho; a vitrine refeita de madrugada não guarda o registro.
+- Boleto, NF-e e NFS-e não saem na demonstração enquanto os ambientes de teste dos provedores (D4 e D5) não estiverem ligados: as parcelas existem em Contas a receber, sem boleto.
+- A folha não é rodada pelo roteiro (o fechamento exige as tabelas e o cálculo do mês). O fluxo de caixa mostra só o que está lançado: material, contas fixas e parcelas; o vale real seria mais fundo.
+- O produto acabado fica no estoque: a expedição com romaneio não é simulada. Mostre a expedição só se houver tempo, criando uma na hora.
 
 **Momento uau.** "Este projeto foi vendido com 28% e está fechando com 17%. São R$ 16 mil a menos, e dá para ver de onde: o aço, comprado 12% mais caro depois do contrato, e 46 horas de retrabalho na pintura. O Sr. Ivo vê isso **durante** a obra, não seis meses depois. E daqui a sete semanas o caixa fica R$ 38 mil negativo, entre a compra de material de dois projetos e a parcela da expedição. Ele tem sete semanas para antecipar uma parcela ou segurar uma compra."
 
@@ -203,7 +212,7 @@ Formato de cada passo: **quem** (usuário) · **onde** (tela) · **o que faz** �
 | Serve para produção em série? | "O foco é sob encomenda." |
 | A instalação é terceirizada? | Sim: OS de instalação, termo de entrega e nota de serviço. Mostre se houver tempo. |
 
-**O que evitar:** MRP, Bloco K, portal. Não use nomes nem produtos da Konebras.
+**O que evitar:** MRP, Bloco K, portal. Não use nomes nem produtos de clientes reais.
 
 ---
 
