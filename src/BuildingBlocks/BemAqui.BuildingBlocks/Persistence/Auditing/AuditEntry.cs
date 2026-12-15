@@ -38,4 +38,19 @@ public static class AuditActions
 
     /// <summary>Importação de arquivo (RH-02a CA 9): quem, quando, onde, o formato e quantas linhas, sem o arquivo nem os valores.</summary>
     public const string Imported = "Imported";
+
+    /// <summary>Anonimização do titular (LGPD-01b CA 6): quais campos foram trocados pelo marcador, sem o valor anterior nem o novo.</summary>
+    public const string Anonymized = "Anonymized";
+
+    /// <summary>Prévia da anonimização (LGPD-01b CA 11): quem pediu, quando e o resumo por módulo, sem dado pessoal.</summary>
+    public const string AnonymizationPreviewed = "AnonymizationPreviewed";
+
+    /// <summary>Código de identidade pedido por aplicativo (INT-04 CA 12): canal e destino mascarado, nunca o código.</summary>
+    public const string IdentityChallenge = "IdentityChallenge";
+
+    /// <summary>Código de identidade conferido (INT-04 CA 13): se conferiu e as tentativas restantes, nunca o código informado.</summary>
+    public const string IdentityVerification = "IdentityVerification";
+
+    /// <summary>SAIR ou VOLTAR do WhatsApp informado pelo Conecta (ATD-06a CA 9): ação, categoria e o telefone em hash, nunca o texto do cliente.</summary>
+    public const string WhatsAppOptOut = "WhatsAppOptOut";
 }

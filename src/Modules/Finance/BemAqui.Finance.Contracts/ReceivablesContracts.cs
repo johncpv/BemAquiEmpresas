@@ -39,10 +39,29 @@ public sealed record ReceivableSettled(
     decimal Principal,
     bool IsReversal) : IIntegrationEvent;
 
-/// <summary>Parâmetros do Finance (ADR 0016 adendo M6): limites de desconto, cancelamento e data retroativa (FIN-01 CA 13, 14 e 18).</summary>
+/// <summary>
+/// Parâmetros do Finance (ADR 0016 adendo M6): limites de desconto, cancelamento e data retroativa (FIN-01 CA 13, 14 e 18).
+/// <c>SelfApprovalMode</c> (FIN-10a, ADR 0054): quem solicitou a OP pode aprová-la; <c>OwnerCanApproveOwn</c> é derivado
+/// (<c>modo != Never</c>) e o aditivo e a pauta do Comercial o usam só para quem já é do Proprietário.
+/// <c>ReconciliationSelfConfirm</c>, <c>ReconciliationSelfConfirmCap</c> e <c>ReconciliationSelfConfirmDailyCap</c> (FIN-10b): quem importou
+/// o OFX confirma a conciliação dele (mesma codificação; desligado por padrão em todos os tenants), até que valor por par e até quanto por dia.
+/// </summary>
 public sealed record FinanceLimits(
     decimal DiscountApprovalPct, decimal DiscountApprovalAmount, decimal CancelApprovalAmount, int BackdateDays, bool OwnerCanApproveOwn = false, decimal PaymentTolerance = 0, decimal TransferNotifyAmount = 10_000,
-    decimal AdjustedDefaultThresholdPct = 20);
+    decimal AdjustedDefaultThresholdPct = 20, decimal OfxBankEntryCap = 500, SelfApprovalMode SelfApprovalMode = SelfApprovalMode.Never,
+    SelfApprovalMode ReconciliationSelfConfirm = SelfApprovalMode.Never, decimal ReconciliationSelfConfirmCap = 1000, decimal ReconciliationSelfConfirmDailyCap = 5000);
+
+/// <summary>
+/// Autoaprovação da OP (FIN-10a, ADR 0054), gravada em <c>finance.owner_can_approve_own</c> como 0, 1 ou 2: Nunca (só a exceção do
+/// Proprietário único, FIN-03a D6 a), Só o Proprietário e Qualquer aprovador (só no 1º nível da alçada).
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<SelfApprovalMode>))]
+public enum SelfApprovalMode
+{
+    Never = 0,
+    OwnerOnly = 1,
+    AnyApprover = 2,
+}
 
 /// <summary>Leitura dos parâmetros do Finance pelos outros módulos e telas (Configurações → Parâmetros, seção Financeiro).</summary>
 public interface IFinanceParameters
@@ -68,9 +87,13 @@ public interface IReceivables
     Task<IReadOnlyDictionary<Guid, decimal>> ReceivedByProjectsAsync(IReadOnlyCollection<Guid> projectIds, CancellationToken cancellationToken = default);
 }
 
-/// <summary>Parcela do contrato vista pelo Commercial (COM-04b CA 14 e 16): o marco é o <c>origin_id</c>.</summary>
+/// <summary>
+/// Parcela do contrato vista pelo Commercial (COM-04b CA 14 e 16): o marco é o <c>origin_id</c>; <c>HasBillingSlip</c> = boleto em andamento
+/// (EXE-01a CA 15, aditivo).
+/// </summary>
 public sealed record ContractReceivable(
-    Guid Id, string Number, Guid MilestoneId, ReceivableStatus Status, DateOnly? DueDate, decimal Amount, decimal Balance, bool HasSettlement, string? Description = null, DateTimeOffset? CreatedAt = null);
+    Guid Id, string Number, Guid MilestoneId, ReceivableStatus Status, DateOnly? DueDate, decimal Amount, decimal Balance, bool HasSettlement, string? Description = null, DateTimeOffset? CreatedAt = null,
+    bool HasBillingSlip = false);
 
 /// <summary>Implantação financeira (FIN-00) vista pelos outros módulos: a data de corte limita o "recebido antes" (COM-04c CA 1, 3, 7).</summary>
 public sealed record FinancialOpeningInfo(DateOnly? CutoverDate, DateTimeOffset? CompletedAt);

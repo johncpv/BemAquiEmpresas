@@ -11,7 +11,11 @@ public sealed partial class ReceivableService
     /// Baixa (CA 8 a 10, 13 a 15, 24): baixa, transação de entrada e título na mesma gravação; o xmin do título barra a
     /// segunda baixa simultânea.
     /// </summary>
-    public async Task<Result<ReceivableDetail>> SettleAsync(Guid id, SettlementInput input, CancellationToken cancellationToken = default)
+    public Task<Result<ReceivableDetail>> SettleAsync(Guid id, SettlementInput input, CancellationToken cancellationToken = default) =>
+        SettleAsync(id, input, SettlementSource.Manual, cancellationToken);
+
+    /// <summary>A baixa com a origem dada: <see cref="SettlementSource.Channel"/> só pela confirmação do repasse (MKT-00m2).</summary>
+    internal async Task<Result<ReceivableDetail>> SettleAsync(Guid id, SettlementInput input, SettlementSource source, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
         var receivable = await db.Receivables.FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
@@ -38,6 +42,13 @@ public sealed partial class ReceivableService
         if (input.Principal <= 0)
         {
             return Invalid("principal", "Informe o valor recebido de principal.");
+        }
+
+        // MKT-00l (revisão M3): até a confirmação do repasse (MKT-00m2), o título contra o canal só baixa o principal; desconto, juros e multa mudariam o líquido
+        // que o repasse confere.
+        if (ReceivableOriginTraits.For(receivable.Origin).ManualEdit == ManualEditRule.ByChannel && (input.Interest != 0 || input.Fine != 0 || input.Discount != 0))
+        {
+            return ChannelProtected();
         }
 
         if (input.Principal > receivable.Balance)
@@ -72,6 +83,12 @@ public sealed partial class ReceivableService
             return overLimit;
         }
 
+        // BNK-03b CA 11: recebimento com data no período de conciliação fechado da conta.
+        if (await period.CheckAsync(account.Id, input.Date, input.BackdateReason, "backdateReason", "baixar um título", cancellationToken) is { } closed)
+        {
+            return closed;
+        }
+
         if (await billing.SettlementGuardAsync(receivable, input.CancelBillingSlip, cancellationToken) is { } slipOpen)
         {
             return slipOpen;
@@ -81,7 +98,7 @@ public sealed partial class ReceivableService
         var settlement = new ReceivableSettlement
         {
             ReceivableId = receivable.Id, BankAccountId = account.Id, Date = input.Date, Principal = input.Principal, Interest = input.Interest, Fine = input.Fine,
-            Discount = input.Discount, Total = total, BalanceBefore = receivable.Balance, Kind = SettlementKind.Settlement, BackdateReason = input.BackdateReason?.Trim(),
+            Discount = input.Discount, Total = total, BalanceBefore = receivable.Balance, Kind = SettlementKind.Settlement, Source = source, BackdateReason = input.BackdateReason?.Trim(),
             CreatedAt = clock.GetUtcNow(), CreatedBy = currentUser.UserId,
         };
         var transaction = new FinancialTransaction
@@ -111,6 +128,12 @@ public sealed partial class ReceivableService
         if (!receivable.IsOpen)
         {
             return NotOpen(receivable);
+        }
+
+        // MKT-00l (revisão M3): "Quitar o saldo com desconto" não vale para o título contra o canal; a diferença se acerta no repasse (MKT-00m2).
+        if (ReceivableOriginTraits.For(receivable.Origin).ManualEdit == ManualEditRule.ByChannel)
+        {
+            return ChannelProtected();
         }
 
         if (await DateErrorAsync(input.Date, input.BackdateReason, null, cancellationToken) is { } badDate)
@@ -148,7 +171,19 @@ public sealed partial class ReceivableService
 
     public const string BankSettlementRequiresApproval = "bank_settlement_requires_approval";
 
-    public async Task<Result<ReceivableDetail>> ReverseAsync(Guid id, Guid settlementId, ReasonInput input, bool bankReversal, CancellationToken cancellationToken = default)
+    public Task<Result<ReceivableDetail>> ReverseAsync(Guid id, Guid settlementId, ReasonInput input, bool bankReversal, CancellationToken cancellationToken = default) =>
+        ReverseCoreAsync(id, settlementId, input, bankReversal, channel: false, cancellationToken);
+
+    public const string ChannelSettlementCode = "settlement_from_channel_payout";
+
+    /// <summary>Estorno da baixa feita pela confirmação do repasse (MKT-00m2): só pelo "Desfazer a confirmação", com a versão atual do título.</summary>
+    internal async Task<Result<ReceivableDetail>> ReverseFromChannelAsync(Guid id, Guid settlementId, string reason, CancellationToken cancellationToken)
+    {
+        var version = await db.Receivables.Where(r => r.Id == id).Select(r => (uint?)r.Version).FirstOrDefaultAsync(cancellationToken);
+        return await ReverseCoreAsync(id, settlementId, new ReasonInput(reason, version ?? 0), bankReversal: false, channel: true, cancellationToken);
+    }
+
+    private async Task<Result<ReceivableDetail>> ReverseCoreAsync(Guid id, Guid settlementId, ReasonInput input, bool bankReversal, bool channel, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
         var receivable = await db.Receivables.FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
@@ -163,12 +198,27 @@ public sealed partial class ReceivableService
             return stale;
         }
 
-        if (settlement.Source == SettlementSource.Bank && !bankReversal)
+        // INT-08b CA 4: a baixa informada pelo aplicativo parceiro segue a regra da baixa do banco (finance.approve e o 2FA de novo).
+        var requiresApproval = settlement.Source is SettlementSource.Bank or SettlementSource.PartnerApp;
+        if (requiresApproval && !bankReversal)
         {
-            return Error.Forbidden(BankSettlementRequiresApproval, "Este pagamento foi confirmado pelo Inter: o estorno pede quem aprova em Caixa e pagamentos e o código do 2FA.");
+            return Error.Forbidden(BankSettlementRequiresApproval, settlement.Source == SettlementSource.Bank
+                ? "Este pagamento foi confirmado pelo Inter: o estorno pede quem aprova em Caixa e pagamentos e o código do 2FA."
+                : "Este recebimento foi informado pelo aplicativo: o estorno pede quem aprova em Caixa e pagamentos e o código do 2FA.");
         }
 
-        if (settlement.Source != SettlementSource.Bank && bankReversal)
+        if (settlement.Source == SettlementSource.Pos)
+        {
+            return Error.Conflict("settlement_from_cash_closing", "Esta baixa vem do fechamento do caixa. Para desfazer, reabra o caixa.");
+        }
+
+        // MKT-00m2: a baixa do repasse sai só junto com o repasse (baixas, despesas e conciliação), nunca sozinha.
+        if ((settlement.Source == SettlementSource.Channel) != channel)
+        {
+            return Error.Conflict(ChannelSettlementCode, "Esta baixa vem da confirmação do repasse do canal. Para desfazer, use Desfazer a confirmação no repasse.");
+        }
+
+        if (!requiresApproval && bankReversal)
         {
             return Error.Conflict("settlement_not_from_bank", "Esta baixa não veio do banco: use o estorno comum.");
         }
@@ -181,6 +231,12 @@ public sealed partial class ReceivableService
         if (ReasonError(input.Reason) is { } missing)
         {
             return missing;
+        }
+
+        if (settlement.TransactionId is not null && settlement.BankAccountId is { } reversedAccount
+            && await period.CheckAsync(reversedAccount, Today, input.Reason, "reason", "estornar uma baixa", cancellationToken) is { } closed)
+        {
+            return closed;
         }
 
         Expect(receivable, input.Version);
@@ -199,9 +255,10 @@ public sealed partial class ReceivableService
             settlement.ReversalTransactionId = inverse.Id;
         }
 
+        var wasPaid = receivable.Status == ReceivableStatus.Paid; // INT-10: só o estorno que reabre título quitado avisa issued
         await RecalculateAsync(receivable, null, cancellationToken);
         await NotifyOwnersAsync($"Baixa de {receivable.Number} estornada por {await WhoAsync(cancellationToken)}: {settlement.ReversalReason}", receivable.Id, cancellationToken);
-        Publish(receivable, settlement, true);
+        await PublishAsync(receivable, settlement, true, cancellationToken, wasPaid);
         await db.SaveChangesAsync(cancellationToken);
         return (await DetailsAsync([receivable], cancellationToken))[0];
     }
@@ -220,7 +277,7 @@ public sealed partial class ReceivableService
             await NotifyOwnersAsync($"Baixa de {receivable.Number} com data de {settlement.Date:dd/MM/yyyy}, lançada por {await WhoAsync(ct)}.", receivable.Id, ct);
         }
 
-        Publish(receivable, settlement, false);
+        await PublishAsync(receivable, settlement, false, ct);
         await db.SaveChangesAsync(ct);
         return (await DetailsAsync([receivable], ct))[0];
     }
@@ -237,8 +294,16 @@ public sealed partial class ReceivableService
         receivable.Recalculate(all);
     }
 
-    private void Publish(Receivable receivable, ReceivableSettlement settlement, bool reversal) =>
+    private async Task PublishAsync(Receivable receivable, ReceivableSettlement settlement, bool reversal, CancellationToken ct, bool wasPaid = false)
+    {
         events.Publish(new ReceivableSettled(receivable.Id, settlement.Id, receivable.PartyId, receivable.ProjectId, receivable.DueDate, settlement.Date, settlement.Principal, reversal));
+        // INT-10 CA 1 e 6: título de aplicativo quitado (banco ou manual) avisa settled; estorno que reabre título quitado avisa issued de novo, com a situação
+        // aberta. Estorno de baixa parcial (o título já estava aberto) não avisa nada.
+        if (PartnerReceivables.PartnerReceivableNoticeRules.AfterSettlement(receivable.Status, reversal, wasPaid) is { } notice)
+        {
+            await partnerNotices.RaiseAsync(receivable, notice, settlement.Date, ct);
+        }
+    }
 
     /// <summary>Data da baixa (CA 10, 14 e 24): nunca futura; mais de N dias no passado exige motivo; nunca antes do saldo inicial.</summary>
     private async Task<Error?> DateErrorAsync(DateOnly date, string? reason, DateOnly? openingDate, CancellationToken ct)

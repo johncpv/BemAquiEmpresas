@@ -2,9 +2,10 @@ import { Link } from '@tanstack/react-router'
 import { Receipt } from 'lucide-react'
 import { useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
-import { useListPaymentsToReview, useListReceivables } from '@/api/generated/bemaqui'
+import { getExportReceivablesUrl, useListPaymentsToReview, useListReceivables } from '@/api/generated/bemaqui'
 import type { ReceivableDetail } from '@/api/generated/model'
 import { DataTable } from '@/components/data-table/DataTable'
+import { ExportMenu } from '@/components/ui/export-menu'
 import { useTableFilters, useTableSearch } from '@/components/data-table/table-search'
 import { Money } from '@/components/ui/money'
 import { StatusChip } from '@/components/ui/status-chip'
@@ -12,15 +13,18 @@ import { Tag } from '@/components/ui/tag'
 import { formatDate } from '@/lib/format'
 import { Can } from '@/pages/ModuleGate'
 import { PageHeading } from '@/shell/PageHeading'
-import { FinanceTabs } from '../FinanceTabs'
 import { Dica } from '@/help/Dica'
 import { useCan } from '@/pages/use-can'
 import { BatchBillingDialog } from './BatchBillingDialog'
+import { BillingSlipShortcut } from './billing-slip-download'
 import { slipStatus } from './billing-slips'
+import { SubscriptionBillingAlert } from '../subscriptions/SubscriptionBillingAlert'
 import { DeadLetterBanner } from './DeadLetterBanner'
 import { REVIEW_DICAS, REVIEW_FILTER } from './payment-review'
 import { PaymentReviewList } from './PaymentReviewList'
-import { awaits, RECEIVABLE_DICAS, situation, SITUATION_OPTIONS, today } from './receivables'
+import { COMMERCE_PROFILES } from '@/navigation/modules'
+import { useHasProfile } from '@/navigation/navigation-context'
+import { awaits, CARDS_DICA, channelLabel, ORIGIN_OPTIONS, originFilter, RECEIVABLE_DICAS, SALES_DICA, situation, SITUATION_OPTIONS, today } from './receivables'
 
 const PERIODS = [
   { value: 'ontem', label: 'Venceram ontem' },
@@ -44,11 +48,14 @@ function period(value: string | undefined): { dueFrom?: string; dueTo?: string }
 /** Financeiro → A receber (FIN-01): o que os clientes devem, por vencimento; "Vencido" calculado; totais do filtro no rodapé. */
 export function ReceivablesPage() {
   const [search] = useTableSearch()
-  const { situacao, vencimento, cliente, contrato, boleto, filtro, conferir } = useTableFilters(['situacao', 'vencimento', 'cliente', 'contrato', 'boleto', 'filtro', 'conferir'])
+  const { situacao, vencimento, cliente, contrato, boleto, filtro, conferir, origem } = useTableFilters(['situacao', 'vencimento', 'cliente', 'contrato', 'boleto', 'filtro', 'conferir', 'origem'])
+  // VND-01: recebível de venda (filtro "Origem: Vendas" e coluna "Canal") só para os perfis de comércio; a fábrica não vê nada disso.
+  const sells = useHasProfile(COMMERCE_PROFILES)
   const reviewing = filtro === REVIEW_FILTER
   const toReview = useListPaymentsToReview()
   const reviewCount = toReview.data?.count ?? 0
-  const query = useListReceivables({ q: search.q, situation: situacao || undefined, partyId: cliente || undefined, contractId: contrato || undefined, withBillingSlip: boleto === 'com' ? true : undefined, ...period(vencimento), page: search.page, pageSize: search.pageSize, sort: search.sort })
+  const filters = { q: search.q, situation: situacao || undefined, partyId: cliente || undefined, contractId: contrato || undefined, withBillingSlip: boleto === 'com' ? true : undefined, origin: originFilter(sells, origem), ...period(vencimento), sort: search.sort }
+  const query = useListReceivables({ ...filters, page: search.page, pageSize: search.pageSize })
   const table = { ...query, data: query.data?.page }
   const totals = query.data?.totals
   const canEdit = useCan('finance.edit')
@@ -71,23 +78,24 @@ export function ReceivablesPage() {
       const wait = awaits(r)
       return <span className="flex flex-col items-start gap-0.5"><StatusChip tone={s.tone}>{s.label}</StatusChip>{wait ? <span className="text-xs text-muted-foreground">{wait}</span> : null}</span>
     } },
+    { id: 'slip', header: 'Boleto', meta: { secondary: true }, cell: ({ row: { original: r } }) => <BillingSlipShortcut receivable={r} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary sm:min-h-0" /> },
   ]
+  if (sells) columns.splice(2, 0, { id: 'channel', header: 'Canal', meta: { secondary: true }, cell: ({ row: { original: r } }) => channelLabel(r.saleChannel) })
+  // CX-03: o líquido previsto (bruto menos a taxa da maquininha) dos recebíveis de venda.
+  if (sells) columns.splice(columns.findIndex((c) => c.id === 'amount') + 1, 0, { id: 'net', header: 'Líquido previsto', meta: { numeric: true, secondary: true }, cell: ({ row: { original: r } }) => (r.netAmount != null ? <Money value={r.netAmount} /> : '—') })
 
   return (
     <>
-      <PageHeading title="Financeiro: A receber">
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-muted-foreground">O que os clientes devem à empresa, por vencimento.</p>
-          <div className="flex flex-wrap gap-2">
+      <PageHeading title="Financeiro: A receber" description="O que os clientes devem à empresa, por vencimento." actions={
+          <>
             <Link to="/app/financeiro/receber/descontos-e-cancelamentos" className="rounded-md border border-border px-3 py-2 text-sm font-semibold">Descontos e cancelamentos</Link>
             <Can perm="finance.create">
               <Link to="/app/financeiro/receber/novo" className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Novo título a receber</Link>
             </Can>
-          </div>
-        </div>
-      </PageHeading>
-      <FinanceTabs />
+          </>
+      } />
       <DeadLetterBanner />
+      <SubscriptionBillingAlert />
       {reviewing || reviewCount > 0 ? (
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <Link to={'/app/financeiro/receber' as never} search={((prev: Record<string, unknown>) => ({ ...prev, filtro: reviewing ? undefined : REVIEW_FILTER, conferir: undefined, page: undefined })) as never}
@@ -103,6 +111,16 @@ export function ReceivablesPage() {
         <p role="note" className="mb-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           Mostrando as parcelas de um contrato.<Dica nome="Previsto" texto={RECEIVABLE_DICAS.previsto} />
           <Link to={'/app/financeiro/receber' as never} search={((prev: Record<string, unknown>) => ({ ...prev, contrato: undefined })) as never} className="font-semibold text-primary hover:underline">Ver todos os títulos</Link>
+        </p>
+      ) : null}
+      {sells && origem === 'vendas' ? (
+        <p role="note" className="mb-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          Mostrando os recebíveis das vendas.<Dica nome="Recebível de venda" texto={SALES_DICA} />
+        </p>
+      ) : null}
+      {sells && origem === 'cartoes' ? (
+        <p role="note" className="mb-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          Mostrando os recebíveis de cartão, contra a maquininha. Baixe pelo depósito em Conciliação.<Dica nome="Recebível de cartão" texto={CARDS_DICA} />
         </p>
       ) : null}
       {cliente ? (
@@ -127,7 +145,8 @@ export function ReceivablesPage() {
         selectable={canEdit ? { selected, onChange: setSelected, rowLabel: (r) => `título ${r.number}` } : undefined}
         rowClassName={(r) => (r.isOverdue ? 'border-l-4 border-l-crit' : undefined)}
         searchPlaceholder="Buscar pelo número ou descrição"
-        filters={[{ key: 'situacao', label: 'Situação', options: SITUATION_OPTIONS }, { key: 'vencimento', label: 'Vencimento', options: PERIODS }, { key: 'boleto', label: 'Boleto', options: [{ value: 'com', label: 'Com boleto' }] }]}
+        toolbar={<Can perm="finance.view"><ExportMenu fileBase="contas-a-receber" empty={query.data?.page.total === 0} url={(format) => getExportReceivablesUrl({ ...filters, format })} /></Can>}
+        filters={[{ key: 'situacao', label: 'Situação', options: SITUATION_OPTIONS }, { key: 'vencimento', label: 'Vencimento', options: PERIODS }, { key: 'boleto', label: 'Boleto', options: [{ value: 'com', label: 'Com boleto' }] }, ...(sells ? [{ key: 'origem', label: 'Origem', options: ORIGIN_OPTIONS }] : [])]}
         totals={totals ? { balance: <span className="block">Em aberto <Money value={totals.open} /><br /><span className="text-crit-ink">Vencido <Money value={totals.overdue} /></span></span> } : undefined}
         empty={{
           title: 'Lance o primeiro título a receber ou aprove um orçamento para gerar as parcelas do contrato.',

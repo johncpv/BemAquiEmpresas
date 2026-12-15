@@ -61,6 +61,7 @@ export function DreCellPanel({ target, from, to, onClose }: { target: DreCellTar
     from,
     to,
     sort,
+    costCenters: target.costCenters,
   })
   let body
   if (query.isPending) body = <Skeleton className="h-40" />
@@ -81,7 +82,7 @@ export function DreCellPanel({ target, from, to, onClose }: { target: DreCellTar
   }
 
   return (
-    <SidePanel open onOpenChange={(o) => { if (!o) onClose() }} title={query.data?.label ?? row.label} description={target.month ? undefined : 'Período inteiro'}
+    <SidePanel open onOpenChange={(o) => { if (!o) onClose() }} title={query.data?.label ?? row.label} description={[target.month ? null : 'Período inteiro', target.costCenterLabel ?? null].filter(Boolean).join(' · ') || undefined}
       footer={query.data ? <p className="flex w-full items-center justify-between text-sm font-semibold"><span>Total da célula</span><Money value={query.data.total} /></p> : undefined}>
       {body}
     </SidePanel>

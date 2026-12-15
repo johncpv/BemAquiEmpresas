@@ -12,6 +12,8 @@ import { ModuleNotReleased } from '../../ModulePage'
 import { dayLabel, entryLabel, formatTime, groupByDay, locationText, NOT_LINKED, sourceLabel, TIME_CLOCK_DICAS } from './time-clock'
 import type { AdjustmentMode, VoidTarget } from './AdjustmentDialogs'
 import { MyAdjustmentDialog, MyTimeAdjustments } from './MyTimeAdjustments'
+import { MyTimesheet } from './MyTimesheet'
+import { MyVacations } from '../vacations/MyVacations'
 import { TimeClockPanel } from './TimeClockPanel'
 
 /** "Minhas marcações" (CA 13): as próprias dos últimos 60 dias, com a própria localização; só carrega quando a pessoa abre. */
@@ -51,7 +53,7 @@ function MyEntries({ onVoid }: { onVoid: (target: VoidTarget) => void }) {
 
 /**
  * "Meu ponto" no backoffice e no celular (/app/meu-ponto, RH-01a, ADR 0035): o mesmo painel do tablet e, abaixo, "Minhas marcações" e
- * (RH-01b) "Pedir ajuste" e "Meus pedidos" (?aba=pedidos abre os pedidos).
+ * (RH-01b) "Pedir ajuste" e "Meus pedidos" (?aba=pedidos abre os pedidos) e (RH-01c) "Meu espelho" com "Li e confirmo" (?aba=espelho).
  * Do funcionário, sem ação no grupo; a página confere o módulo liberado e o vínculo vem da API.
  */
 export function MyTimeClockPage() {
@@ -61,17 +63,18 @@ export function MyTimeClockPage() {
   const [showMine, setShowMine] = useState(false)
   const [request, setRequest] = useState<{ mode: AdjustmentMode; target?: VoidTarget } | null>(null)
   if (status === 'loading') return null
-  if (hr?.locked) return <ModuleNotReleased module={hr} />
+  if (hr?.locked || hr?.partial) return <ModuleNotReleased module={hr} />
   return (
     <>
-      <PageHeading title="Meu ponto">
-        <p className="mt-1 inline-flex items-center text-sm text-muted-foreground">
+      <PageHeading title="Meu ponto" description={
+        <span className="inline-flex items-center text-sm">
           <Lock aria-hidden="true" className="mr-1 size-4" />
           Só você e o RH veem as suas marcações.
           <Dica nome="Hora do servidor" texto={TIME_CLOCK_DICAS.horaServidor} />
-        </p>
-      </PageHeading>
-      <div className="max-w-xl space-y-6">
+        </span>
+      } />
+      {/* Página pessoal (rota form, ADR 0044): uma coluna alinhada ao título, com o relógio e os blocos um abaixo do outro. */}
+      <div className="max-w-4xl space-y-6">
         <TimeClockPanel onRequestAdjustment={() => setRequest({ mode: 'add' })} />
         <section aria-labelledby="minhas-marcacoes" className="space-y-2">
           <div className="flex items-center justify-between gap-2">
@@ -82,6 +85,8 @@ export function MyTimeClockPage() {
           </div>
           {showMine ? <MyEntries onVoid={(target) => setRequest({ mode: 'void', target })} /> : null}
         </section>
+        <MyTimesheet initiallyOpen={search.aba === 'espelho'} />
+        <MyVacations />
         <MyTimeAdjustments initiallyOpen={search.aba === 'pedidos'} />
         <MyAdjustmentDialog mode={request?.mode ?? null} target={request?.target} onClose={() => setRequest(null)} />
       </div>

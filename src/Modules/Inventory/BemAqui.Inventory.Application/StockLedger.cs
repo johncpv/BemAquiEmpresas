@@ -18,13 +18,17 @@ namespace BemAqui.Inventory.Application;
 /// <c>stock_positions</c>, <c>stock_balances</c> nem <c>items.average_cost</c> (teste de arquitetura).
 /// </summary>
 public sealed class StockLedger(
-    IInventoryDb db, INumberSequence numbers, IEventPublisher events, ICurrentUser currentUser, TimeProvider clock, ReservationAllocator reservations)
+    IInventoryDb db, INumberSequence numbers, IEventPublisher events, ICurrentUser currentUser, TimeProvider clock, ReservationAllocator reservations,
+    StockAvailabilityNotifier availability)
     : IStockMovements, IStockBalances
 {
     public const string DocType = "MOV";
     public const string InsufficientStockCode = "insufficient_stock";
 
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
+
+    /// <summary>PRC-05 (M4): itens que já publicaram <see cref="ItemAverageCostChanged"/> na transação corrente (um evento por item por transação).</summary>
+    private readonly HashSet<(Guid Transaction, Guid Item)> _costChanged = [];
 
     public async Task<Result<StockMovementResult>> PostAsync(StockPosting posting, CancellationToken cancellationToken = default)
     {
@@ -120,8 +124,8 @@ public sealed class StockLedger(
         var onHand = await OnHandAsync(item.Id, cancellationToken);
         var reversesEntry = original.Quantity > 0;
         var average = AverageCostCalculator.Next(original.Type, onHand, item.AverageCost, quantity, original.UnitCost, reversesEntry);
-        position.ApplyOnHand(quantity);
-        balance.ApplyOnHand(quantity);
+        ApplyOnHand(position, balance, quantity);
+        PublishCostChange(item, average);
         item.ApplyAverageCost(average);
         var now = clock.GetUtcNow();
         var movement = StockMovement.Create(
@@ -166,6 +170,20 @@ public sealed class StockLedger(
         var originals = await db.StockMovements.AsNoTracking()
             .Where(m => m.PostedSeq > afterPostedSeq && m.ProjectId != null && m.ReversesMovementId == null && (m.Type == StockMovementType.Issue || m.Type == StockMovementType.Return))
             .OrderBy(m => m.PostedSeq).Take(Math.Clamp(take, 1, 1000)).ToListAsync(cancellationToken);
+        return await FactsAsync(originals, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<ProjectStockMovement>> ProjectMovementsForOrderAsync(Guid productionOrderId, CancellationToken cancellationToken = default)
+    {
+        var originals = await db.StockMovements.AsNoTracking()
+            .Where(m => m.ProductionOrderId == productionOrderId && m.ProjectId != null && m.ReversesMovementId == null
+                && (m.Type == StockMovementType.Issue || m.Type == StockMovementType.Return))
+            .OrderBy(m => m.PostedSeq).ToListAsync(cancellationToken);
+        return await FactsAsync(originals, cancellationToken);
+    }
+
+    private async Task<IReadOnlyList<ProjectStockMovement>> FactsAsync(List<StockMovement> originals, CancellationToken cancellationToken)
+    {
         var ids = originals.Select(m => m.Id).ToList();
         var reversals = await db.StockMovements.AsNoTracking().Where(m => m.ReversesMovementId != null && ids.Contains(m.ReversesMovementId.Value))
             .ToDictionaryAsync(m => m.ReversesMovementId!.Value, cancellationToken);
@@ -228,6 +246,9 @@ public sealed class StockLedger(
     public static Error Insufficient(decimal available, string unit, string item, string location) =>
         Error.Conflict(InsufficientStockCode, $"Saldo insuficiente: há {available.ToString("N4", PtBr)} {unit} de {item} em {location}.");
 
+    /// <summary>CAT-09: o item de um kit não tem estoque próprio.</summary>
+    public const string KitHasNoStockMessage = "Kit não tem estoque próprio: movimente os componentes.";
+
     private void RequireTransaction()
     {
         if (db.Database.CurrentTransaction is null)
@@ -276,6 +297,11 @@ public sealed class StockLedger(
             return Field("itemId", "Serviço não tem estoque.");
         }
 
+        if (item.IsKit)
+        {
+            return Field("itemId", KitHasNoStockMessage);
+        }
+
         if (item.TracksLot && posting.LotId is null)
         {
             return Field("lotNumber", "Este item controla lote: informe o lote.");
@@ -292,6 +318,12 @@ public sealed class StockLedger(
         }
 
         var (position, balance) = await LockPositionAsync(item.Id, posting.LocationId, posting.LotId, ct);
+        // VND-02a CA 22: a saída do documento que reservou consome a própria reserva antes da conferência do disponível (o reservado desce junto).
+        if (posting.Quantity < 0 && posting.ReservationSourceType is { } reservationType && posting.ReservationSourceId is { } reservationSource)
+        {
+            await reservations.ConsumeForSourceAsync(position, reservationType, reservationSource, -posting.Quantity, ct);
+        }
+
         if (posting.Quantity < 0 && (Allowance(position, posting.SourceType) + posting.Quantity < 0 || balance.QuantityOnHand + posting.Quantity < 0))
         {
             return await InsufficientAsync(item, posting.LocationId, position, balance, posting.SourceType, ct);
@@ -301,8 +333,8 @@ public sealed class StockLedger(
         var entry = posting.Quantity > 0 && posting.Type != StockMovementType.Transfer;
         var unitCost = entry ? posting.UnitCost ?? item.AverageCost : item.AverageCost;
         var average = AverageCostCalculator.Next(posting.Type, onHand, item.AverageCost, posting.Quantity, unitCost, reversesEntry: false);
-        position.ApplyOnHand(posting.Quantity);
-        balance.ApplyOnHand(posting.Quantity);
+        ApplyOnHand(position, balance, posting.Quantity);
+        PublishCostChange(item, average);
         item.ApplyAverageCost(average);
         var now = clock.GetUtcNow();
         var movement = StockMovement.Create(
@@ -311,7 +343,17 @@ public sealed class StockLedger(
             posting.At ?? now, now, currentUser.UserId, posting.SourceNumber);
         db.StockMovements.Add(movement);
         PublishProjectEvent(movement, seq: 1, previous: 0m, next: Math.Abs(movement.TotalCost), now);
-        return await SaveAndCompleteAsync(item, movement, posting.ProductionOrderId, ct);
+        return await SaveAndCompleteAsync(item, movement, posting.ReservationOriginOrderId ?? posting.ProductionOrderId, ct);
+    }
+
+    /// <summary>
+    /// O único ponto que muda o físico (MKT-00f CA 14): registra a posição tocada (o disponível de antes) e só então muda a posição e o lote.
+    /// </summary>
+    private void ApplyOnHand(StockPosition position, StockBalance balance, decimal delta)
+    {
+        availability.Touch(position);
+        position.ApplyOnHand(delta);
+        balance.ApplyOnHand(delta);
     }
 
     /// <summary>
@@ -428,6 +470,25 @@ public sealed class StockLedger(
         var available = Math.Max(Math.Min(Allowance(position, sourceType), balance.QuantityOnHand), 0);
         var reserved = sourceType == StockSources.Requisition ? 0m : position.QuantityReserved;
         return reserved > 0 ? Reserved(available, reserved, unit) : Insufficient(available, unit, item.Name, location);
+    }
+
+    /// <summary>
+    /// PRC-05: o custo médio mudou → <see cref="ItemAverageCostChanged"/> no outbox, na mesma transação do movimento. Coalescido (M4): um evento
+    /// por item por transação (a nota com o mesmo item em várias linhas sai com um só); transação nova (ou refeita) publica de novo.
+    /// </summary>
+    private void PublishCostChange(Item item, decimal average)
+    {
+        if (average == item.AverageCost)
+        {
+            return;
+        }
+
+        if (db.Database.CurrentTransaction is { } transaction && !_costChanged.Add((transaction.TransactionId, item.Id)))
+        {
+            return;
+        }
+
+        events.Publish(new ItemAverageCostChanged(item.Id));
     }
 
     /// <summary>Saída ou devolução com projeto (CA 25, ADR 0025 §2): valor anterior e novo da fonte, no outbox da transação.</summary>

@@ -8,7 +8,6 @@ import { StatusChip } from '@/components/ui/status-chip'
 import { formatDate } from '@/lib/format'
 import { Can } from '@/pages/ModuleGate'
 import { PageHeading } from '@/shell/PageHeading'
-import { FinanceTabs } from '../FinanceTabs'
 import { RecurringPanel } from './RecurringPanel'
 
 /** Financeiro → Recorrentes (FIN-02 CA 16 a 20): despesas fixas que viram títulos a pagar todo mês. */
@@ -47,13 +46,7 @@ export function RecurringExpensesPage() {
 
   return (
     <>
-      <PageHeading title="Financeiro: Recorrentes">
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-muted-foreground">Despesas fixas, como aluguel e internet, lançadas em A pagar todo mês.</p>
-          {newButton}
-        </div>
-      </PageHeading>
-      <FinanceTabs />
+      <PageHeading title="Financeiro: Recorrentes" description="Despesas fixas, como aluguel e internet, lançadas em A pagar todo mês." actions={newButton} />
       {body}
       {editing ? <RecurringPanel expense={editing.expense} onClose={() => setEditing(null)} onSaved={refresh} /> : null}
     </>

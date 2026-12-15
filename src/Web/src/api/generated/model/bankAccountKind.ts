@@ -11,4 +11,6 @@ export type BankAccountKind = typeof BankAccountKind[keyof typeof BankAccountKin
 export const BankAccountKind = {
   Bank: 'Bank',
   Cash: 'Cash',
+  Gateway: 'Gateway',
+  Investment: 'Investment',
 } as const;

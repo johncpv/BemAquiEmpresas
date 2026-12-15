@@ -1,10 +1,11 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
-import { useListPayables } from '@/api/generated/bemaqui'
+import { getExportPayablesUrl, useListPayables } from '@/api/generated/bemaqui'
 import type { PayableDetail, PayablePayrollGroup } from '@/api/generated/model'
 import { Dica } from '@/help/Dica'
 import { DataTable } from '@/components/data-table/DataTable'
+import { ExportMenu } from '@/components/ui/export-menu'
 import { useTableFilters, useTableSearch } from '@/components/data-table/table-search'
 import { Money } from '@/components/ui/money'
 import { StatusChip } from '@/components/ui/status-chip'
@@ -12,7 +13,6 @@ import { Tag } from '@/components/ui/tag'
 import { formatDate } from '@/lib/format'
 import { Can } from '@/pages/ModuleGate'
 import { PageHeading } from '@/shell/PageHeading'
-import { FinanceTabs } from '../FinanceTabs'
 import { useCan } from '@/pages/use-can'
 import { today } from '../receivables/receivables'
 import { METHOD_LABELS, ORIGIN_LABELS, PAYABLE_SITUATIONS, payableSituation } from './payables'
@@ -66,15 +66,11 @@ export function PayablesPage() {
 
   return (
     <>
-      <PageHeading title="Financeiro: A pagar">
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-muted-foreground">O que a empresa precisa pagar, por vencimento.</p>
-          <Can perm="finance.create">
-            <Link to="/app/financeiro/pagar/novo" className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Novo título a pagar</Link>
-          </Can>
-        </div>
-      </PageHeading>
-      <FinanceTabs />
+      <PageHeading title="Financeiro: A pagar" description="O que a empresa precisa pagar, por vencimento." actions={
+        <Can perm="finance.create">
+          <Link to="/app/financeiro/pagar/novo" className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Novo título a pagar</Link>
+        </Can>
+      } />
       {canCreate ? (
         <div className="mb-3 flex flex-wrap items-center gap-2">
           {dueSoon.length > 0 ? <button type="button" onClick={() => setSelected([...new Set([...selected, ...dueSoon])])} className="rounded-md border border-border px-3 py-1.5 text-sm font-semibold">Selecionar os que vencem até {formatDate(limit)}</button> : null}
@@ -92,6 +88,7 @@ export function PayablesPage() {
         rowClassName={(p) => (p.isOverdue ? 'border-l-4 border-l-crit' : undefined)}
         searchPlaceholder="Buscar pelo número ou descrição"
         filters={[{ key: 'situacao', label: 'Situação', options: PAYABLE_SITUATIONS }]}
+        toolbar={<ExportMenu fileBase="contas-a-pagar" url={(format) => getExportPayablesUrl({ q: search.q, situation: situacao || undefined, sort: search.sort, format })} />}
         totals={totals ? { net: <span className="block">Em aberto <Money value={totals.open} /><br /><span className="text-crit-ink">Vencido <Money value={totals.overdue} /></span></span> } : undefined}
         empty={{
           title: 'Lance a primeira conta a pagar ou cadastre as despesas fixas do mês.',

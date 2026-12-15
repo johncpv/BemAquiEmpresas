@@ -7,6 +7,9 @@ public enum BankProvider
 {
     None,
     Inter,
+
+    /// <summary>Banco simulado da empresa de teste (INT-12b CA 1): implementação local, sem rede. Recusado e tratado como desligado em empresa real.</summary>
+    Simulated,
 }
 
 /// <summary>Ambiente do banco: Sandbox (testes no tenant <c>demo</c>) ou Produção (cobrança real, só depois da GOL-01b).</summary>
@@ -14,6 +17,9 @@ public enum BankEnvironment
 {
     Sandbox,
     Production,
+
+    /// <summary>Banco simulado da empresa de teste (INT-12b CA 1). Não é o <see cref="Sandbox"/>, que é o sandbox do Inter.</summary>
+    Simulated,
 }
 
 /// <summary>Formato do certificado do mTLS enviado: <c>.crt</c> + <c>.key</c> (PEM) ou <c>.pfx</c> com senha (BNK-01a CA 4).</summary>
@@ -174,6 +180,23 @@ public sealed class BankIntegration : Entity, IAuditable, IConcurrencyVersioned
     public bool IsExpired(DateTimeOffset now) => CertificateNotAfter is { } notAfter && notAfter <= now;
 
     public static BankIntegration For(Guid bankAccountId) => new() { BankAccountId = bankAccountId };
+
+    /// <summary>
+    /// Integração do banco simulado (INT-12b CA 1): <c>Provider</c> e <c>Environment</c> <c>Simulated</c>, sem client id, segredo nem certificado, com o
+    /// teste aprovado (a conta aparece no "Emitir boleto"). Só o pacote de exemplo da empresa de teste grava.
+    /// </summary>
+    public static BankIntegration SimulatedFor(Guid bankAccountId, DateTimeOffset at)
+    {
+        var integration = new BankIntegration
+        {
+            BankAccountId = bankAccountId, Provider = BankProvider.Simulated, Environment = BankEnvironment.Simulated, ConfiguredAt = at,
+        };
+        integration.RecordTest(at, BankTestOutcome.Ok, null, null);
+        return integration;
+    }
+
+    /// <summary>Simulada por qualquer um dos dois campos (na dúvida, simulada: nunca vira cobrança real).</summary>
+    public bool IsSimulated => Provider == BankProvider.Simulated || Environment == BankEnvironment.Simulated;
 
     /// <summary>Grava (primeira configuração ou religar) as credenciais já cifradas e o retrato do certificado.</summary>
     public void Configure(BankIntegrationSecrets secrets, BankCertificateInfo certificate, string? grantedScopes, Guid? by, DateTimeOffset at)

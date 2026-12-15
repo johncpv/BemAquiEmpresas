@@ -10,7 +10,7 @@
    - nova tabela `catalog.tenant_domains` (`tenant_id`, `host`, `is_primary`, `verified_at`), com host único;
    - o middleware procura o host da requisição em `tenant_domains`. Host desconhecido → 404;
    - tenants futuros podem usar o próprio domínio (como a Konebras) ou um subdomínio do domínio da plataforma, a definir quando houver o segundo tenant. Os dois casos são só linhas em `tenant_domains`.
-4. **Infraestrutura:** a VPS Hostinger da Konebras (2.25.82.127, acesso descrito em `D:\GIT\Konebras\CLAUDE.md`) é compartilhada com outros projetos e já tem um `stack-nginx` com Let's Encrypt (certbot, volume `stack_certbot-etc`) na rede Docker `stack_stack`. **Não usar o Caddy.** O BemAqui Empresas entra como mais um projeto:
+4. **Infraestrutura:** a VPS Hostinger da Konebras (2.25.82.127, acesso descrito em `docs/infra/vps.md`) é compartilhada com outros projetos e já tem um `stack-nginx` com Let's Encrypt (certbot, volume `stack_certbot-etc`) na rede Docker `stack_stack`. **Não usar o Caddy.** O BemAqui Empresas entra como mais um projeto:
    - compose próprio em `/opt/projetos/bemaqui-empresas/` (api, web e postgres 17 próprio), ligado à rede externa `stack_stack`;
    - virtual host `app.konebras.com.br` no `stack-nginx` (`/opt/infra/nginx/conf.d/`), com o padrão `resolver 127.0.0.11` + `set $upstream`, `nginx -t` antes do reload, e WebSocket liberado para o SignalR;
    - um certificado por host, emitido pelo certbot no volume existente. Não há wildcard.

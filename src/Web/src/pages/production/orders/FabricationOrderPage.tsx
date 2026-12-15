@@ -2,10 +2,12 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { useState } from 'react'
 import {
-  getGetFabricationOrderCompletionQueryKey, getGetFabricationOrderQueryKey, getGetOrderSerialsQueryKey, getListFabricationOrdersQueryKey, getGetOrderMaterialQueryKey, useGetFabricationOrder,
+  getDownloadFabricationOrderPdfUrl, getGetFabricationOrderCompletionQueryKey, getGetFabricationOrderQueryKey, getGetOrderSerialsQueryKey, getListFabricationOrdersQueryKey, getGetOrderMaterialQueryKey, useGetFabricationOrder,
   useGetOrderMaterial,
 } from '@/api/generated/bemaqui'
 import type { OrderCompletionPreview } from '@/api/generated/model'
+import { apiBlobUrl } from '@/api/http'
+import { DocumentActions } from '@/components/ui/document-actions'
 import { FactsBar } from '@/components/ui/facts-bar'
 import { NextSteps } from '@/components/ui/next-steps'
 import { OrderHeader } from '@/components/ui/order-header'
@@ -20,18 +22,35 @@ import { orderShortageSummary, RESERVATION_DICAS } from '@/pages/inventory/stock
 import { useCan } from '@/pages/use-can'
 import { MaterialTab } from './MaterialTab'
 import { OrderDocuments } from '../OrderDocuments'
-import { CompleteOrderDialog, ReverseCompletionDialog } from './CompletionDialogs'
-import { CancelFabricationDialog, ChangeRoutingDialog } from './FabricationActions'
+import { ChooseProductDialog, CompleteOrderDialog, ReverseCompletionDialog } from './CompletionDialogs'
+import { BringContractChecklistDialog, CancelFabricationDialog, ChangeRoutingDialog } from './FabricationActions'
+import { ComponentOrdersBlock } from './ComponentOrders'
 import { FabricationHistory } from './FabricationHistory'
 import { FabricationSteps } from './FabricationSteps'
 import { FabricationCostsTab } from './labor-costs'
 import { LaborEntriesTab } from './LaborEntriesTab'
 import { OrderQualityTab } from '../quality/OrderQualityTab'
 import { QUALITY_DICAS } from '../quality/quality'
-import { canChangeSteps, delayLabel, FABRICATION_DICAS, FABRICATION_STATUS, FINISHED_GOODS, hours, quantity } from './fabrication'
+import { canChangeSteps, delayLabel, FABRICATION_DICAS, FABRICATION_STATUS, FINISHED_GOODS, hours, needsProduct, printReady, quantity } from './fabrication'
 import { SerialsTab } from './SerialsTab'
+import { MemorialRoutingBanner } from './MemorialRoutingBanner'
 import { orderEndText, PLANNING_DICAS } from '../planning/planning'
 import { useOrderForecasts } from '../planning/use-forecasts'
+
+/** Abre o PDF numa aba nova para imprimir (a aba abre no clique, antes do servidor, para não cair no bloqueio de pop-up). */
+async function printPdf(url: string) {
+  const tab = window.open('about:blank', '_blank')
+  try {
+    const href = await apiBlobUrl(url)
+    if (tab) {
+      tab.opener = null
+      tab.location.href = href
+    }
+    setTimeout(() => URL.revokeObjectURL(href), 60_000)
+  } catch {
+    tab?.close()
+  }
+}
 
 /**
  * OS de fabricação (PRD-01 CA 10): OrderHeader e FactsBar comuns com a OS de instalação; abas na ordem do padrão 10 (as das
@@ -40,7 +59,7 @@ import { useOrderForecasts } from '../planning/use-forecasts'
  */
 export function FabricationOrderPage() {
   const { id } = useParams({ strict: false }) as { id: string }
-  const { gerada } = useSearch({ strict: false }) as { gerada?: unknown }
+  const { gerada, conjunto } = useSearch({ strict: false }) as { gerada?: unknown; conjunto?: unknown }
   const navigate = useNavigate()
   const client = useQueryClient()
   const canEdit = useCan('production.edit')
@@ -51,6 +70,8 @@ export function FabricationOrderPage() {
   const canShip = useCan('production.create')
   const [completeOpen, setCompleteOpen] = useState(false)
   const [readyDismissed, setReadyDismissed] = useState(false)
+  const [printDismissed, setPrintDismissed] = useState(false)
+  const [choosingProduct, setChoosingProduct] = useState(false)
   const query = useGetFabricationOrder(id)
   const forecast = useOrderForecasts([id]).get(id)
   // EST-02 CA 14: aba Material e o total de faltas no cabeçalho, com o módulo Estoque liberado (a aba aceita production.view).
@@ -100,19 +121,32 @@ export function FabricationOrderPage() {
           </span>
         )}
         actions={(
-          <span className="flex flex-wrap gap-2">
+          <span className="flex flex-wrap items-start gap-2">
+            {/* EXP-03 CA 10: a ficha da OS (etapas, checklist, materiais, desenhos listados e QR por etapa), sem custo. */}
+            <span className="inline-flex items-start">
+              <DocumentActions url={getDownloadFabricationOrderPdfUrl(id)} fileName={`${o.number}.pdf`} />
+              <Dica nome="QR da etapa" texto={FABRICATION_DICAS.qrEtapa} />
+            </span>
             <CompleteOrderDialog order={o} open={completeOpen} onOpenChange={setCompleteOpen} onDone={async (preview) => { setCompleted(preview ?? null); await refresh() }} />
             <ReverseCompletionDialog order={o} onDone={async () => { setCompleted(null); await refresh() }} />
             {editable && canEdit ? <ChangeRoutingDialog order={o} onDone={refresh} /> : null}
+            {editable && canEdit && o.contract?.canBring ? <BringContractChecklistDialog order={o} onDone={refresh} /> : null}
             <CancelFabricationDialog order={o} onDone={refresh} />
           </span>
         )} />
+      {o.contract?.notice ? <p role="note" className="mb-4 rounded-md border border-warn-soft bg-warn-soft p-3 text-sm text-warn-ink">{o.contract.notice}</p> : null}
       {justCreated ? (
         <div className="mb-4"><NextSteps onDismiss={() => setJustCreated(false)} steps={[
           ...(editable && canEdit ? [{ label: 'Ajustar as etapas', onSelect: () => { setJustCreated(false); void navigate({ to: '.', search: { aba: 'etapas' } } as never) } }] : []),
           { label: 'Ver projeto', onSelect: () => void navigate({ to: '/app/projetos/$id', params: { id: o.projectId }, search: { aba: 'itens' } } as never) },
           { label: 'Ver OS de fabricação', onSelect: () => void navigate({ to: '/app/producao/os' } as never) },
           { label: 'Ver no Kanban', onSelect: () => void navigate({ to: '/app/producao/kanban', search: o.routingTemplateId ? { roteiro: o.routingTemplateId } : {} } as never) },
+        ]} /></div>
+      ) : null}
+      {/* EXP-03 (propositivo): com a BOM liberada e o material reservado, o próximo passo é levar a ficha para o chão de fábrica. */}
+      {printReady(o.status, material.data) && !justCreated && !printDismissed ? (
+        <div className="mb-4"><NextSteps onDismiss={() => setPrintDismissed(true)} steps={[
+          { label: 'Imprimir a ficha da OS', onSelect: () => void printPdf(getDownloadFabricationOrderPdfUrl(id)) },
         ]} /></div>
       ) : null}
       {/* PRD-06b CA 9 (D4): a última etapa ("Expedição": preparar e embalar) finalizada deixa a OS pronta para concluir; o próximo passo é concluir. */}
@@ -146,7 +180,22 @@ export function FabricationOrderPage() {
           {canEdit ? <ChangeRoutingDialog order={o} onDone={refresh} label="Escolher roteiro" /> : null}
         </div>
       ) : null}
+      {/* PRD-06a2 CA 1: com o Estoque liberado, a OS sem item de estoque do produto não conclui; o aviso vem antes, com o atalho. */}
+      {needsProduct(o, stockReleased) ? (
+        <div role="note" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-l-4 border-warn-soft border-l-warn bg-warn-soft px-3 py-2 text-sm text-warn-ink">
+          <span className="inline-flex items-center">Antes de concluir a OS: escolha o item do produto.<Dica nome="Item do produto" texto={FABRICATION_DICAS.semProduto} /></span>
+          {canEdit ? (
+            <>
+              <button type="button" onClick={() => setChoosingProduct(true)} className="font-semibold text-primary underline">Escolher item do produto</button>
+              <ChooseProductDialog order={o} open={choosingProduct} onOpenChange={setChoosingProduct} onDone={refresh} />
+            </>
+          ) : null}
+        </div>
+      ) : null}
       {o.started && o.status !== 'Cancelled' ? <p role="note" className="mb-4 rounded-md border border-border bg-muted px-3 py-2 text-sm">A OS já começou. As etapas seguem o roteiro gravado.</p> : null}
+      {/* CFG-05b B-5 e B-7: as OS dos conjuntos desta OS (ou, na OS do conjunto, a OS de origem); ?conjunto=<item> abre "Gerar OS dos conjuntos" com o item. */}
+      <ComponentOrdersBlock orderId={id} orderNumber={o.number} closed={o.status === 'Completed' || o.status === 'Cancelled'}
+        initialItemId={typeof conjunto === 'string' ? conjunto : undefined} />
       <FactsBar facts={[
         { label: 'Prometido', dica: FABRICATION_DICAS.prometido, value: <span className="tabular-nums">{o.promisedDate ? formatDate(o.promisedDate) : '—'}{delayLabel(o.delayDays) ? <span className="block text-xs font-semibold text-crit-ink">{delayLabel(o.delayDays)}</span> : null}</span> },
         // PLN-01a CA 16: "Fim previsto" lido do plano (nunca das colunas da OS); sem data, o motivo.
@@ -158,7 +207,7 @@ export function FabricationOrderPage() {
         { label: 'Roteiro', value: o.routingTemplateName ?? (noRouting ? 'Sem roteiro' : 'Roteiro excluído') },
       ]} />
       <UrlTabs label="Seções da OS" fallback="etapas" tabs={[
-        { id: 'etapas', label: 'Etapas', content: <FabricationSteps key={o.version} order={o} onSaved={refresh} forecast={forecast} /> },
+        { id: 'etapas', label: 'Etapas', content: <div className="space-y-3"><MemorialRoutingBanner key={o.version} orderId={o.id} version={o.version} onApplied={refresh} /><FabricationSteps key={o.version} order={o} onSaved={refresh} forecast={forecast} /></div> }, // CFG-06: faixa do memorial
         // ENG-02 (padrão 10): a aba BOM vem depois de Etapas, só com engineering.view.
         ...(canSeeBom ? [{ id: 'bom', label: 'BOM', content: <BomTab orderId={id} /> }] : []),
         // EST-02 CA 14: necessidade, reservado, baixado e falta por linha da BOM.

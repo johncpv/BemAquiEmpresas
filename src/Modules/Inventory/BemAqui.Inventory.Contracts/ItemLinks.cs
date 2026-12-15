@@ -60,4 +60,7 @@ public interface IItemUnits
 
     /// <summary>Código de cada unidade (inclusive inativas); unidade que não existe fica fora.</summary>
     Task<IReadOnlyDictionary<Guid, string>> CodesAsync(IReadOnlyCollection<Guid> unitIds, CancellationToken cancellationToken = default);
+
+    /// <summary>Unidades ativas pelo código exato (CFG-02e: a importação do configurador leva a unidade da regra pelo código); código que não existe fica fora.</summary>
+    Task<IReadOnlyDictionary<string, Guid>> IdsByCodesAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken = default);
 }

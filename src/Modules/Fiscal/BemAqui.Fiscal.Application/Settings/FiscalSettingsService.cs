@@ -235,6 +235,11 @@ public sealed class FiscalSettingsService(
         // A conferência do 2FA grava no mesmo contexto: ela roda antes de qualquer valor ser aplicado à linha rastreada.
         var storedEnvironment = await db.FiscalSettings.AsNoTracking().Select(s => (FiscalEnvironment?)s.Environment).FirstOrDefaultAsync(cancellationToken) ?? FiscalEnvironment.Homologation;
         var turningOnProduction = storedEnvironment != FiscalEnvironment.Production && request.Values.Environment == FiscalEnvironment.Production;
+        if (turningOnProduction && BemAqui.BuildingBlocks.Sandbox.SandboxEffects.Of(tenant) is { IsDemo: true })
+        {
+            return BemAqui.BuildingBlocks.Demo.DemoErrors.OnlyHomologation; // DEMO-02 CA 5: antes de qualquer outra regra
+        }
+
         if (turningOnProduction)
         {
             // CA 8 (D6, ADR 0034, ADR 0042 §2): só com a marca do catálogo, com 2FA de novo e com os campos críticos conferidos.

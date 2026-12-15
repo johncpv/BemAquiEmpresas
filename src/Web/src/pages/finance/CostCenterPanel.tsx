@@ -1,9 +1,11 @@
+import * as Dialog from '@radix-ui/react-dialog'
 import { useState } from 'react'
 import { createCostCenter, deleteCostCenter, inactivateCostCenter, reactivateCostCenter, updateCostCenter, useSuggestCostCenter } from '@/api/generated/bemaqui'
 import type { CostCenterDetail } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { Field, FormError } from '@/components/form/form'
 import { inputClass } from '@/components/form/form-utils'
+import { saveOnEnter } from '@/components/form/save-on-enter'
 import { RecordHistory } from '@/components/history/RecordHistory'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { SidePanel } from '@/components/ui/side-panel'
@@ -11,9 +13,20 @@ import { notifySuccess } from '@/components/ui/messages'
 import { Can } from '@/pages/ModuleGate'
 import { useCan } from '@/pages/use-can'
 
-/** Painel do centro de custo (CAD-05a CA 16): as mesmas regras do plano de contas, com o código sugerido. */
-export function CostCenterPanel({ center, parent, all, onClose, onSaved }: { center: CostCenterDetail | null; parent: CostCenterDetail | null; all: CostCenterDetail[]; onClose: () => void; onSaved: () => void }) {
-  const start = { code: center?.code ?? '', name: center?.name ?? '', parentId: center ? center.parentId ?? '' : parent?.id ?? '' }
+/**
+ * Painel do centro de custo (CAD-05a CA 16): as mesmas regras do plano de contas, com o código sugerido. O mesmo painel serve ao cadastro
+ * rápido (UX-02b): `defaultName` vem do termo e `onCreated` recebe o centro criado (sem ele, a criação chama `onSaved`, como antes).
+ */
+export function CostCenterPanel({ center, parent, all, onClose, onSaved, onCreated, defaultName = '' }: {
+  center: CostCenterDetail | null
+  parent: CostCenterDetail | null
+  all: CostCenterDetail[]
+  onClose: () => void
+  onSaved: () => void
+  onCreated?: (created: CostCenterDetail) => void
+  defaultName?: string
+}) {
+  const start = { code: center?.code ?? '', name: center?.name ?? defaultName.slice(0, 100), parentId: center ? center.parentId ?? '' : parent?.id ?? '' }
   const [draft, setDraft] = useState(start)
   const [initial, setInitial] = useState(start)
   const [applied, setApplied] = useState(!!center)
@@ -31,10 +44,10 @@ export function CostCenterPanel({ center, parent, all, onClose, onSaved }: { cen
   const save = async () => {
     const input = { code: draft.code.trim(), name: draft.name.trim(), parentId: draft.parentId || null }
     try {
-      if (center) await updateCostCenter(center.id, input)
-      else await createCostCenter(input)
+      const created = center ? (await updateCostCenter(center.id, input), undefined) : await createCostCenter(input)
       notifySuccess('Centro de custo salvo')
-      onSaved()
+      if (created && onCreated) onCreated(created)
+      else onSaved()
       return true
     } catch (e) {
       setError(e instanceof ApiError ? { message: e.message, fields: e.fields } : { message: 'Não foi possível salvar o centro de custo.', fields: {} })
@@ -60,16 +73,17 @@ export function CostCenterPanel({ center, parent, all, onClose, onSaved }: { cen
   ) : null
 
   return (
-    <SidePanel open onOpenChange={(o) => !o && onClose()} title={center ? `Centro de custo ${center.code}` : parent ? `Novo centro filho de ${parent.code}` : 'Novo centro de custo'} dirty={dirty && canWrite} onSave={save}
+    <SidePanel open onOpenChange={(o) => !o && onClose()} title={center ? `Centro de custo ${center.code}` : parent ? `Novo centro filho de ${parent.code}` : 'Novo centro de custo'} dirty={dirty && canWrite} onSave={save} initialFocus="first-field"
       footer={(
         <>
           {actions}
-          <button type="button" onClick={onClose} className="rounded-md border border-border px-3 py-2 text-sm font-semibold">Voltar</button>
+          {/* Dialog.Close: o "Voltar" passa pela guarda de alteração, como o Esc (UX-02b CA 6). */}
+          <Dialog.Close asChild><button type="button" className="rounded-md border border-border px-3 py-2 text-sm font-semibold">Voltar</button></Dialog.Close>
           {canWrite ? <button type="button" onClick={() => void save()} className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Salvar centro de custo</button> : null}
         </>
       )}
     >
-      <fieldset disabled={!canWrite} className="space-y-3">
+      <fieldset disabled={!canWrite} onKeyDown={saveOnEnter(save)} className="space-y-3">
         <FormError message={error && Object.keys(error.fields).length === 0 ? error.message : undefined} />
         <Field label="Centro pai" error={error?.fields.parentId?.[0]} hint="Vazio = centro de primeiro nível.">
           {(p) => (

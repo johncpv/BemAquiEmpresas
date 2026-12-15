@@ -27,6 +27,14 @@ internal sealed class PartyConfiguration : IEntityTypeConfiguration<Party>
         b.Property(e => e.Phone).HasMaxLength(11);
         b.Property(e => e.Notes).HasMaxLength(2000);
         b.Property(e => e.ImportSource).HasMaxLength(100);
+        // PERF-04: terceiro do pacote do Comércio (adquirente "Maquininha"), uma vez por tenant, mesmo excluído.
+        b.Property(e => e.SeedKey).HasMaxLength(50);
+        b.HasIndex(e => e.SeedKey).IsUnique().HasFilter("seed_key IS NOT NULL").HasDatabaseName("ix_parties_seed_key");
+        b.Property(e => e.Origin).HasMaxLength(20);
+        b.Property(e => e.OriginChannel).HasMaxLength(32);
+        b.Property(e => e.OriginExternalId).HasMaxLength(40);
+        b.HasIndex(e => new { e.OriginChannel, e.OriginExternalId }).IsUnique().HasFilter("origin_channel IS NOT NULL AND origin_external_id IS NOT NULL").HasDatabaseName("ux_parties_origin_channel_external"); // MKT-00j1
+        b.Property(e => e.AnonymizationRequest).HasMaxLength(20);
 
         // Um documento por cadastro não excluído (CA 4 e 5); sem documento é permitido (tabela 1.1).
         // Índices com nome: o EF fundiria dois índices sem nome na mesma coluna (e GIN não pode ser único).
@@ -93,5 +101,37 @@ internal sealed class CnpjLookupCacheConfiguration : IEntityTypeConfiguration<Cn
         b.Property(e => e.Payload).HasColumnType("jsonb");
         b.HasIndex(e => e.Document).IsUnique().HasDatabaseName("ix_cnpj_lookups_document");
         b.HasIndex(e => e.LookedUpAt);
+    }
+}
+
+/// <summary>Código de identidade (INT-04 CA 12 e 13): só o HMAC com sal; limites por cliente e por conexão contam pela hora de criação.</summary>
+internal sealed class IdentityChallengeConfiguration : IEntityTypeConfiguration<IdentityChallenge>
+{
+    public void Configure(EntityTypeBuilder<IdentityChallenge> b)
+    {
+        b.ToTable("identity_challenges", PartiesSchema.Name);
+        b.Property(e => e.Id).ValueGeneratedNever();
+        b.Property(e => e.Channel).HasConversion<string>().HasMaxLength(8);
+        b.Property(e => e.Status).HasConversion<string>().HasMaxLength(10);
+        b.Property(e => e.Salt).HasMaxLength(16);
+        b.Property(e => e.CodeHash).HasMaxLength(32);
+        b.HasIndex(e => new { e.PartyId, e.CreatedAt });
+        b.HasIndex(e => new { e.AppId, e.CreatedAt });
+        b.HasOne<Party>().WithMany().HasForeignKey(e => e.PartyId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+/// <summary>Ligação <c>externalId</c> ↔ terceiro (INT-07a): única por aplicativo e <c>externalId</c>; o terceiro apagado leva a ligação junto.</summary>
+internal sealed class PartyExternalRefConfiguration : IEntityTypeConfiguration<PartyExternalRef>
+{
+    public void Configure(EntityTypeBuilder<PartyExternalRef> b)
+    {
+        b.ToTable("party_external_refs", PartiesSchema.Name);
+        b.Property(e => e.Id).ValueGeneratedNever();
+        b.Property(e => e.ExternalId).HasMaxLength(PartyExternalRef.MaxExternalIdLength);
+        b.Property(e => e.Origin).HasConversion<string>().HasMaxLength(10);
+        b.HasIndex(e => new { e.AppId, e.ExternalId }).IsUnique().HasDatabaseName("ix_party_external_refs_app_external");
+        b.HasIndex(e => e.PartyId);
+        b.HasOne<Party>().WithMany().HasForeignKey(e => e.PartyId).OnDelete(DeleteBehavior.Cascade);
     }
 }

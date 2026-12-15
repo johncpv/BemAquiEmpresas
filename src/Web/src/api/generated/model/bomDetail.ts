@@ -4,7 +4,9 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { BomExcludedLine } from './bomExcludedLine';
 import type { BomLineView } from './bomLineView';
+import type { BomMemorialOrigin } from './bomMemorialOrigin';
 import type { BomStatus } from './bomStatus';
 
 export interface BomDetail {
@@ -31,4 +33,13 @@ export interface BomDetail {
   estimatedCost: number | null;
   version: number;
   createdAt: string;
+  /** @nullable */
+  copiedFromStandardBomId?: string | null;
+  /** @nullable */
+  copiedFromStandardRevision?: number | null;
+  /** @nullable */
+  copiedFromConfigurationId?: string | null;
+  configuration?: null | BomMemorialOrigin;
+  /** @nullable */
+  configurationExcluded?: BomExcludedLine[] | null;
 }

@@ -1,9 +1,13 @@
+import { Link } from '@tanstack/react-router'
+import * as Dialog from '@radix-ui/react-dialog'
 import { useState } from 'react'
+import { useListWorkCenterDowntimes } from '@/api/generated/bemaqui'
 import { createWorkCenter, deleteWorkCenter, inactivateWorkCenter, reactivateWorkCenter, updateWorkCenter } from '@/api/generated/bemaqui'
 import type { Shift, WorkCenterDetail } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { Field, FormError } from '@/components/form/form'
 import { inputClass } from '@/components/form/form-utils'
+import { saveOnEnter } from '@/components/form/save-on-enter'
 import { TimeInput } from '@/components/form/inputs'
 import { RowsEditor } from '@/components/form/rows-editor'
 import { RecordHistory } from '@/components/history/RecordHistory'
@@ -21,10 +25,18 @@ const toDraft = (c: WorkCenterDetail | null, suggested: Shift[]): Draft => ({
 
 /**
  * Painel do centro (CAD-03 CA 12 a 14): turnos no RowsEditor com o total ao vivo; as horas por dia saem dos turnos. Centro
- * novo vem com os turnos do último cadastrado (propositivo).
+ * novo vem com os turnos do último cadastrado (propositivo). O mesmo painel serve ao cadastro rápido (UX-02b): `defaultName` vem do
+ * termo e `onCreated` recebe o centro criado (sem ele, `onSaved(true)`, como antes).
  */
-export function WorkCenterPanel({ center, suggested, onClose, onSaved }: { center: WorkCenterDetail | null; suggested: Shift[]; onClose: () => void; onSaved: (created: boolean) => void }) {
-  const [initial] = useState(() => toDraft(center, suggested))
+export function WorkCenterPanel({ center, suggested, onClose, onSaved, onCreated, defaultName = '' }: {
+  center: WorkCenterDetail | null
+  suggested: Shift[]
+  onClose: () => void
+  onSaved: (created: boolean) => void
+  onCreated?: (created: WorkCenterDetail) => void
+  defaultName?: string
+}) {
+  const [initial] = useState(() => (center ? toDraft(center, suggested) : { ...toDraft(null, suggested), name: defaultName.slice(0, 100) }))
   const [draft, setDraft] = useState<Draft>(initial)
   const [error, setError] = useState<{ message: string; fields: Record<string, string[]> } | null>(null)
   const [touched, setTouched] = useState(false)
@@ -38,10 +50,10 @@ export function WorkCenterPanel({ center, suggested, onClose, onSaved }: { cente
     if (shiftsError(draft.shifts)) return false
     const input = { name: draft.name.trim(), line: draft.line.trim() || null, shifts: draft.shifts }
     try {
-      if (center) await updateWorkCenter(center.id, input)
-      else await createWorkCenter(input)
+      const created = center ? (await updateWorkCenter(center.id, input), undefined) : await createWorkCenter(input)
       notifySuccess('Centro de trabalho salvo')
-      onSaved(!center)
+      if (created && onCreated) onCreated(created)
+      else onSaved(!center)
       return true
     } catch (e) {
       setError(e instanceof ApiError ? { message: e.message, fields: e.fields } : { message: 'Não foi possível salvar o centro.', fields: {} })
@@ -50,16 +62,17 @@ export function WorkCenterPanel({ center, suggested, onClose, onSaved }: { cente
   }
 
   return (
-    <SidePanel open onOpenChange={(o) => !o && onClose()} title={center ? `Centro ${center.name}` : 'Novo centro de trabalho'} dirty={dirty && canWrite} onSave={save}
+    <SidePanel open onOpenChange={(o) => !o && onClose()} title={center ? `Centro ${center.name}` : 'Novo centro de trabalho'} dirty={dirty && canWrite} onSave={save} initialFocus="first-field"
       footer={(
         <>
           {center ? <WorkCenterActions center={center} onDone={() => onSaved(false)} /> : null}
-          <button type="button" onClick={onClose} className="rounded-md border border-border px-3 py-2 text-sm font-semibold">Voltar</button>
+          {/* Dialog.Close: o "Voltar" passa pela guarda de alteração, como o Esc (UX-02b CA 6). */}
+          <Dialog.Close asChild><button type="button" className="rounded-md border border-border px-3 py-2 text-sm font-semibold">Voltar</button></Dialog.Close>
           {canWrite ? <button type="button" onClick={() => void save()} className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Salvar centro de trabalho</button> : null}
         </>
       )}
     >
-      <fieldset disabled={!canWrite} className="space-y-3">
+      <fieldset disabled={!canWrite} onKeyDown={saveOnEnter(save)} className="space-y-3">
         <FormError message={error && Object.keys(error.fields).length === 0 ? error.message : undefined} />
         <Field label="Nome" required error={field('name')} hint="Ex.: Corte, Dobra, Montagem.">
           {(p) => <input {...p} value={draft.name} maxLength={100} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className={inputClass} />}
@@ -79,6 +92,7 @@ export function WorkCenterPanel({ center, suggested, onClose, onSaved }: { cente
           {localShiftError ?? field('shifts') ? <p role="alert" className="text-sm text-crit-ink">{localShiftError ?? field('shifts')}</p> : null}
         </div>
       </fieldset>
+      {center ? <CenterDowntimes centerId={center.id} /> : null}
       {center ? (
         <details className="mt-5 rounded-md border border-border bg-card px-3 py-2 text-sm">
           <summary className="cursor-pointer font-semibold">Histórico de alterações</summary>
@@ -109,5 +123,37 @@ function WorkCenterActions({ center, onDone }: { center: WorkCenterDetail; onDon
           trigger={<button type="button" className="rounded-md border border-border px-3 py-2 text-sm font-semibold text-crit-ink">Excluir centro</button>} />
       </Can>
     </span>
+  )
+}
+
+/**
+ * "Paradas por manutenção" do centro (PAT-03b CA 10): as OS de manutenção das máquinas do centro, com o período e as horas paradas por dia
+ * que saem da capacidade (de 30 dias atrás a 180 à frente). Só leitura: a parada muda pela OS de manutenção.
+ */
+function CenterDowntimes({ centerId }: { centerId: string }) {
+  const query = useListWorkCenterDowntimes(centerId)
+  const date = (v: string) => { const [y, m, d] = v.split('-').map(Number); return new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d))) }
+  return (
+    <section aria-label="Paradas por manutenção" className="mt-5 space-y-2 text-sm">
+      <h3 className="font-semibold">Paradas por manutenção</h3>
+      {query.isPending ? <p className="text-muted-foreground">Carregando as paradas…</p>
+        : query.isError || !query.data ? <p role="alert" className="text-crit-ink">Não foi possível carregar as paradas. <button type="button" onClick={() => void query.refetch()} className="min-h-11 font-semibold underline">Tentar de novo</button></p>
+        : query.data.length === 0 ? <p className="text-muted-foreground">Nenhuma parada por manutenção no período. As OS de manutenção das máquinas deste centro aparecem aqui.</p> : (
+          <ul className="divide-y divide-border rounded-md border border-border bg-card">
+            {query.data.map((d) => (
+              <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
+                <span>
+                  <Link to={'/app/patrimonio/manutencao/$id' as never} params={{ id: d.orderId } as never} className="font-semibold text-primary hover:underline">{d.orderNumber ?? 'OS de manutenção'}</Link>
+                  <span className="block text-xs text-muted-foreground">{d.assetTag ? `${d.assetTag} · ${d.assetName}` : ''}</span>
+                </span>
+                <span className="text-right tabular-nums">
+                  {d.hoursPerDay.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} h por dia
+                  <span className="block text-xs text-muted-foreground">{date(d.startsOn)}{d.endsOn !== d.startsOn ? ` a ${date(d.endsOn)}` : ''}{d.ongoing ? ' · em andamento' : d.ended ? ' · encerrada' : ''}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+    </section>
   )
 }

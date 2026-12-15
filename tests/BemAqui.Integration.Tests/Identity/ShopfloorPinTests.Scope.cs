@@ -49,6 +49,8 @@ public partial class ShopfloorPinTests
         var outside = Endpoints()
             .Where(e => e.Metadata.GetMetadata<IAllowAnonymous>() is null && e.Metadata.GetMetadata<PinSessionAllowedAttribute>() is null)
             .Where(e => e.RoutePattern.RawText!.StartsWith("/api/v1/", StringComparison.Ordinal) && !e.RoutePattern.RawText.StartsWith("/api/v1/platform", StringComparison.Ordinal))
+            // Rotas de simulação do sandbox respondem 404 em empresa real antes de qualquer autenticação (INT-12a, CA 27): nem existem para esta sessão.
+            .Where(e => !e.RoutePattern.RawText!.StartsWith("/api/v1/integration/sandbox/", StringComparison.Ordinal))
             .ToList();
         outside.Should().HaveCountGreaterThan(100);
         var failures = new List<string>();

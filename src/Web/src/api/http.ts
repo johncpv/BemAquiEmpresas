@@ -21,19 +21,45 @@ export class ApiError extends Error {
 const REFRESH = '/api/v1/auth/refresh'
 let refreshing: Promise<boolean> | null = null
 
-/** Um único refresh por vez, mesmo com várias chamadas recebendo 401 juntas (FND-09c CA 3). */
-function refreshSession(): Promise<boolean> {
-  refreshing ??= fetch(REFRESH, { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF': '1' } })
-    .then(async (r) => {
-      if (!r.ok) return false
-      const body = (await r.json()) as { accessToken?: string }
-      setAccessToken(body.accessToken ?? null)
-      return !!body.accessToken
-    })
-    .catch(() => false)
-    .finally(() => {
-      refreshing = null
-    })
+/** Falha passageira do refresh (rede, 408, 429 do limite de /api/v1/auth, 5xx): a sessão pode estar boa, vale tentar de novo. */
+const transient = (status: number) => status === 408 || status === 429 || status >= 500
+
+/** Espera antes da segunda tentativa: o Retry-After do 429, no máximo 3 s; sem ele, 1 s. */
+function retryDelay(response: Response | null): number {
+  const seconds = Number(response?.headers.get('Retry-After'))
+  return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, 3) * 1000 : 1000
+}
+
+async function postRefresh(): Promise<Response | null> {
+  try {
+    return await fetch(REFRESH, { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF': '1' } })
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Renova a sessão pelo cookie de refresh (HttpOnly). Uma única ida por vez para o app inteiro (FND-09c CA 3): o guarda de rota, a
+ * retomada ao abrir a página e o 401 de qualquer chamada esperam a mesma promessa. Antes eram três chamadores com travas
+ * separadas, e cada carga de página fazia dois POST /auth/refresh, gastando em dobro o limite de /api/v1/auth (20 por minuto por
+ * IP e tenant); o 429 levava ao login com a sessão válida. Falha passageira tenta de novo uma vez; a recusa do servidor
+ * (422 auth.session_expired) não.
+ */
+export function renewSession(): Promise<boolean> {
+  refreshing ??= (async () => {
+    let response = await postRefresh()
+    if (!response || transient(response.status)) {
+      await new Promise((resolve) => setTimeout(resolve, retryDelay(response)))
+      response = await postRefresh()
+    }
+
+    if (!response?.ok) return false
+    const body = (await response.json().catch(() => ({}))) as { accessToken?: string }
+    setAccessToken(body.accessToken ?? null)
+    return !!body.accessToken
+  })().finally(() => {
+    refreshing = null
+  })
   return refreshing
 }
 
@@ -47,6 +73,8 @@ export const FAB_ENTRY = '/fab/entrar'
 /** Sem sessão: vai para o login (do tenant ou da plataforma) guardando a rota para voltar depois. */
 export function redirectToLogin(login = '/entrar'): void {
   setAccessToken(null)
+  // Caixa do PDV (PDV-01 CA 11): sem sessão, o /pdv volta à lista de operadores dele, nunca ao login da retaguarda.
+  if (login === '/entrar' && window.location.pathname.startsWith('/pdv')) return
   if (login === '/entrar' && window.location.pathname.startsWith('/fab')) {
     if (!window.location.pathname.startsWith(FAB_ENTRY)) window.location.assign(FAB_ENTRY)
     return
@@ -61,11 +89,14 @@ const PLATFORM = '/api/v1/platform/'
 /** API do quiosque (TV): sem refresh nem login no 401; a TV mostra o estado da tela (ADR 0030). */
 export const isKioskUrl = (url: string) => url.startsWith('/api/v1/kiosk/')
 
+/** Sincronização do caixa (PDV-01, ADR 0048): a sessão é o aparelho (cookie __Host-bq_pos + assinatura), nunca o token de um usuário; 401 não leva ao login. */
+export const isDeviceUrl = (url: string) => url.startsWith('/api/v1/pos/sync/')
+
 async function send(url: string, options: RequestInit): Promise<Response> {
   const headers = new Headers(options.headers)
   const token = getAccessToken()
   // Painel da TV (PNL-01a): a sessão é o cookie __Host-bq_kiosk; o token de um usuário nunca vai para a API do quiosque.
-  if (token && !isKioskUrl(url)) headers.set('Authorization', 'Bearer ' + token)
+  if (token && !isKioskUrl(url) && !isDeviceUrl(url)) headers.set('Authorization', 'Bearer ' + token)
   // As rotas do PIN (GET /auth/pin/users) também exigem o X-CSRF: o navegador não manda Origin num GET da mesma origem.
   if ((options.method && options.method !== 'GET') || url.startsWith('/api/v1/auth/')) headers.set('X-CSRF', '1')
   try {
@@ -82,8 +113,8 @@ async function exchange(url: string, options: RequestInit): Promise<{ response: 
   // Plataforma (FND-13): a sessão é o cookie do super admin, sem refresh; 401 leva ao login da plataforma.
   if (response.status === 401 && url.startsWith(PLATFORM) && !url.startsWith(PLATFORM + 'auth/')) {
     redirectToLogin('/plataforma/entrar')
-  } else if (response.status === 401 && !url.startsWith('/api/v1/auth/') && !url.startsWith(PLATFORM) && !isKioskUrl(url)) {
-    if (await refreshSession()) {
+  } else if (response.status === 401 && !url.startsWith('/api/v1/auth/') && !url.startsWith(PLATFORM) && !isKioskUrl(url) && !isDeviceUrl(url)) {
+    if (await renewSession()) {
       response = await send(url, options)
     }
 
@@ -94,7 +125,9 @@ async function exchange(url: string, options: RequestInit): Promise<{ response: 
 
   trackPermVersion(response.headers.get('X-Perm-Version'))
   const text = response.status === 204 ? '' : await response.text()
-  return { response, body: text ? JSON.parse(text) : undefined }
+  // Corpo vazio vira null, não undefined: o TanStack Query trata undefined como erro ("Query data cannot be undefined"),
+  // e a tela mostrava "Não foi possível carregar" quando o recurso existe mas ainda está vazio (ex.: título sem forma de pagamento).
+  return { response, body: text ? JSON.parse(text) : null }
 }
 
 /**
@@ -120,10 +153,18 @@ export async function apiFetch<T>(url: string, options: RequestInit = {}): Promi
 
 export default apiFetch
 
-/** Baixa um arquivo autenticado (ex.: comprovante da OP) e oferece para salvar com o nome dado. */
+/**
+ * Baixa um arquivo autenticado (ex.: comprovante da OP) e oferece para salvar com o nome dado. No 403 two_factor_required (ex.: exportar o arquivo
+ * do configurador, CFG-02e), abre o passo "Confirme o código" e, confirmado, repete o download uma vez.
+ */
 export async function apiDownload(url: string, fileName: string): Promise<void> {
   let response = await send(url, {})
-  if (response.status === 401 && (await refreshSession())) response = await send(url, {})
+  if (response.status === 401 && (await renewSession())) response = await send(url, {})
+  if (response.status === 403) {
+    const problem = (await response.clone().json().catch(() => ({}))) as { code?: string; enrolled?: boolean }
+    if (problem.code === TWO_FACTOR_REQUIRED && (await requestStepUp(problem.enrolled === true))) response = await send(url, {})
+  }
+
   if (!response.ok) {
     const text = await response.text()
     throw new ApiError(response.status, (text ? JSON.parse(text) : {}) as ConstructorParameters<typeof ApiError>[1])
@@ -140,7 +181,7 @@ export async function apiDownload(url: string, fileName: string): Promise<void> 
 /** Arquivo autenticado como endereço local (blob:) para abrir na tela, ex.: desenho da OS no app do operador (PRD-03a CA 6). */
 export async function apiBlobUrl(url: string): Promise<string> {
   let response = await send(url, {})
-  if (response.status === 401 && (await refreshSession())) response = await send(url, {})
+  if (response.status === 401 && (await renewSession())) response = await send(url, {})
   if (!response.ok) {
     const text = await response.text()
     throw new ApiError(response.status, (text ? JSON.parse(text) : {}) as ConstructorParameters<typeof ApiError>[1])
