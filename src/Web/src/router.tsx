@@ -100,6 +100,7 @@ import {
   DrePage,
   AgingPage,
   StatementPage,
+  ReconciliationPage,
   SettlementBatchesPage,
   ComparePage,
   QuotePage,
@@ -247,7 +248,6 @@ import { ModulePage, NotFound } from '@/pages/ModulePage'
 import { getPlatformCurrentAdmin } from '@/api/generated/bemaqui'
 import { ComponentsMold, CreateMold, DetailMold, PanelMold } from '@/dev/molds/lazy'
 import { ChannelAccountPage, ChannelHealthPage, ChannelHeldPage, ChannelIncidentsPage, ChannelListingPage, ChannelListingsPage, ChannelOrdersPage, ChannelPayoutPage, ChannelPayoutsPage, ChannelPendingsPage, ChannelResultPage, ListingDraftNewPage, ListingDraftPage } from '@/pages/marketplaces/lazy'
-import { ReconciliationPage } from '@/pages/finance/reconciliation/lazy'
 import { AppShell } from '@/shell/AppShell'
 import { FloorHelp } from '@/help/FloorHelp'
 
@@ -635,7 +635,7 @@ const stageTemplateRoute = createRoute({ getParentRoute: () => appRoute, staticD
 // Extrato da conta (FIN-04).
 const statementRoute = createRoute({ getParentRoute: () => appRoute, staticData: FULL, path: 'financeiro/contas/$id/extrato', component: gated('finance', StatementPage) })
 // Conciliação bancária (BNK-03b): ?conta=, ?de= e ?ate=.
-const reconciliationRoute = createRoute({ getParentRoute: () => appRoute, staticData: FULL, path: 'financeiro/conciliacao', component: gated('finance', () => <Suspense fallback={null}><ReconciliationPage /></Suspense>) })
+const reconciliationRoute = createRoute({ getParentRoute: () => appRoute, staticData: FULL, path: 'financeiro/conciliacao', component: gated('finance', ReconciliationPage) })
 // Liquidações do aplicativo parceiro (INT-14a): lotes diários por conta e data.
 const settlementBatchesRoute = createRoute({ getParentRoute: () => appRoute, path: 'financeiro/liquidacoes', component: gated('finance', SettlementBatchesPage) })
 // Ordens de pagamento (FIN-03a).
