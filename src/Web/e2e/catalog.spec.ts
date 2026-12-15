@@ -54,8 +54,8 @@ function catalogApi() {
       products[0] = { ...products[0], price: body.price, priceListVersion: (products[0].priceListVersion as number) + 1 }
       return json(r, products[0])
     },
-    // Galeria de fotos (CAT-10b) e marcas (CAT-10a): seções que entraram depois; sem mock o "{}" genérico derruba a ficha inteira.
-    'GET /api/v1/catalog/products/*/gallery': (r) => json(r, { productId: 'p1', fromParent: false, version: '1', maxPhotos: 10, uploadsLeftThisHour: null, photos: [], attributes: [] }),
+    // Galeria de fotos (GET .../photos, CAT-10b) e marcas (CAT-10a): seções que entraram depois; sem mock o "{}" genérico derruba a ficha inteira.
+    'GET /api/v1/catalog/products/*/photos': (r) => json(r, { productId: 'p1', fromParent: false, version: '1', maxPhotos: 10, uploadsLeftThisHour: null, photos: [], attributes: [] }),
     'GET /api/v1/catalog/brands': (r) => json(r, []),
     'GET /api/v1/catalog/products/*/barcodes': (r) => json(r, products[0]?.barcodes ?? []),
   }
