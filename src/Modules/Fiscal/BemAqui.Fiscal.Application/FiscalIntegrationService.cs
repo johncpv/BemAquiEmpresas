@@ -16,7 +16,7 @@ namespace BemAqui.Fiscal.Application;
 
 /// <summary>
 /// Configurações → Integrações → Emissor fiscal, como a tela lê (CA 7 e 8): nunca a chave nem o segredo, só as datas. Sem permissão no
-/// ambiente (<see cref="Allowed"/> falso), a tela mostra "A emissão desta empresa só liga na virada para a produção." sem o formulário.
+/// ambiente (<see cref="Allowed"/> falso), a tela mostra "A emissão com valor fiscal desta empresa ainda não foi liberada pelo BemAqui. Para pedir a liberação, fale com o suporte do BemAqui." sem o formulário.
 /// </summary>
 public sealed record FiscalIntegrationView(
     bool Configured,

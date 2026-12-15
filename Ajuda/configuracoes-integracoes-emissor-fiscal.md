@@ -43,7 +43,7 @@ Só o Proprietário salva e testa. Quem só vê as Configurações enxerga a tel
 
 **Apareceu "O emitente do Emissor Fiscal não é o CNPJ desta empresa."** A chave é de outra empresa. Fale com o suporte do BemAqui.
 
-**Apareceu "A emissão desta empresa só liga na virada para a produção."** O ambiente fiscal desta empresa ainda não foi liberado. A produção é liberada pelo BemAqui depois de tudo conferido: fale com o suporte do BemAqui.
+**Apareceu "A emissão com valor fiscal desta empresa ainda não foi liberada pelo BemAqui."** O ambiente fiscal desta empresa ainda não foi liberado. A produção é liberada pelo BemAqui depois de tudo conferido: fale com o suporte do BemAqui.
 
 **O que é a faixa "Ambiente de homologação da SEFAZ"?** O emitente está no ambiente de teste da SEFAZ: as notas saem, mas não têm valor fiscal.
 

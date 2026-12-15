@@ -32,7 +32,7 @@ public sealed partial class BankIntegrationService(
     public const string InterBankCode = "077";
     public const string TestRateLimitPolicy = "bank-integration-test";
     public const string NotFoundMessage = "Conta do Inter não encontrada.";
-    public const string ProductionNotAllowedMessage = "A cobrança real será ligada na virada do sistema.";
+    public const string ProductionNotAllowedMessage = "A cobrança real desta empresa ainda não foi liberada pelo BemAqui. Para pedir a liberação, fale com o suporte do BemAqui.";
     public const string ProductionConfirmMessage = "Boletos emitidos em produção são cobranças reais ao cliente.";
     public const string NotificationType = "finance.bank_integration";
 

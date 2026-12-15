@@ -20,7 +20,7 @@ Tudo já vem **preenchido com os valores propostos** (por exemplo, Lucro Presumi
 
 ## Homologação e produção
 - Em **homologação** (padrão), as notas não têm valor fiscal e os valores a confirmar não bloqueiam a emissão: só aparece o aviso.
-- **Produção** só liga na virada para a produção da empresa e depois que todos os campos críticos da NF-e estão conferidos. Ao trocar, o diálogo **Ligar a emissão com valor fiscal** pede o código do aplicativo autenticador.
+- **Produção** só liga depois que o BemAqui libera a emissão com valor fiscal da empresa (fale com o suporte do BemAqui) e depois que todos os campos críticos da NF-e estão conferidos. Ao trocar, o diálogo **Ligar a emissão com valor fiscal** pede o código do aplicativo autenticador.
 - Os campos da NFS-e (item da LC 116, código municipal, CTN, NBS, ISS e retenções) só bloqueiam a NFS-e.
 
 ## Entrada

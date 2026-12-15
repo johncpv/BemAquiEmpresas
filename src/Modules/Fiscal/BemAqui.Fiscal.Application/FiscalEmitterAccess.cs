@@ -20,7 +20,7 @@ public sealed class FiscalEmitterAccess(
 {
     public const string NotConfiguredMessage = "Conecte o Emissor Fiscal para emitir notas.";
     public const string InactiveMessage = "A integração fiscal ainda não foi testada. Use \"Testar conexão\".";
-    public const string EnvironmentMessage = "A emissão desta empresa só liga na virada para a produção.";
+    public const string EnvironmentMessage = "A emissão com valor fiscal desta empresa ainda não foi liberada pelo BemAqui. Para pedir a liberação, fale com o suporte do BemAqui.";
 
     /// <summary>Emissor pronto para uso; com <paramref name="requireActive"/> falso, vale também antes do primeiro teste aprovado.</summary>
     public async Task<Result<IFiscalEmitter>> CurrentAsync(bool requireActive = true, CancellationToken cancellationToken = default)
