@@ -56,6 +56,7 @@ public sealed class PlatformModule : IModule
         endpoints.MapConectaRegistrationEndpoints();
         endpoints.MapPartnerAppEndpoints();
         endpoints.MapMarketplaceAppEndpoints();
+        endpoints.MapProductionReleaseEndpoints();
     }
 }
 

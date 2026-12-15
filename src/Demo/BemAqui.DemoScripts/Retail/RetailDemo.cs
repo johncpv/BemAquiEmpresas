@@ -24,49 +24,11 @@ internal static class RetailDemo
 
     public const string OperatorPin = "739204";
 
-    /// <summary>
-    /// CPF sintético e válido no dígito, na faixa 000.000.0NN (reservada à demonstração): nunca de pessoa real. Marcado como fictício pela própria faixa.
-    /// </summary>
-    internal static string TestCpf(int seed)
-    {
-        var digits = seed.ToString("000000000", CultureInfo.InvariantCulture).Select(c => c - '0').ToList();
-        for (var round = 0; round < 2; round++)
-        {
-            var sum = 0;
-            for (var i = 0; i < digits.Count; i++)
-            {
-                sum += digits[i] * (digits.Count + 1 - i);
-            }
+    /// <summary>CPF sintético e válido (faixa 000.000.0NN): ver <see cref="DemoDocuments.Cpf"/>.</summary>
+    internal static string TestCpf(int seed) => DemoDocuments.Cpf(seed);
 
-            var rest = sum % 11;
-            digits.Add(rest < 2 ? 0 : 11 - rest);
-        }
-
-        return string.Concat(digits);
-    }
-
-    /// <summary>
-    /// CNPJ sintético e válido no dígito, na faixa 90.000.NNN/0001-DD (base inventada para a demonstração): nunca de empresa real. O cadastro leva a observação
-    /// "fictício" e o nome da empresa também.
-    /// </summary>
-    internal static string TestCnpj(int seed)
-    {
-        var digits = ("90000" + seed.ToString("000", CultureInfo.InvariantCulture) + "0001").Select(c => c - '0').ToList();
-        int[][] weights = [[5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2], [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]];
-        foreach (var w in weights)
-        {
-            var sum = 0;
-            for (var i = 0; i < w.Length; i++)
-            {
-                sum += digits[i] * w[i];
-            }
-
-            var rest = sum % 11;
-            digits.Add(rest < 2 ? 0 : 11 - rest);
-        }
-
-        return string.Concat(digits);
-    }
+    /// <summary>CNPJ sintético e válido (faixa 90.000.NNN/0001-DD): ver <see cref="DemoDocuments.Cnpj"/>.</summary>
+    internal static string TestCnpj(int seed) => DemoDocuments.Cnpj(seed);
 
     /// <summary>
     /// GTIN-13 de uso interno da loja (prefixo 2, faixa 20 a 29 que a GS1 reserva à numeração própria): válido no dígito, nunca de produto de marca. A sequência

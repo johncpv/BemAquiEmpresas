@@ -12,12 +12,18 @@
     <ProjectReference Include="..\..\Modules\Inventory\BemAqui.Inventory.Application\BemAqui.Inventory.Application.csproj" />
     <ProjectReference Include="..\..\Modules\Catalog\BemAqui.Catalog.Application\BemAqui.Catalog.Application.csproj" />
     <ProjectReference Include="..\..\Modules\Pos\BemAqui.Pos.Application\BemAqui.Pos.Application.csproj" />
+    <ProjectReference Include="..\..\Modules\Sales\BemAqui.Sales.Application\BemAqui.Sales.Application.csproj" />
+    <ProjectReference Include="..\..\Modules\Engineering\BemAqui.Engineering.Application\BemAqui.Engineering.Application.csproj" />
+    <ProjectReference Include="..\..\Modules\Configurator\BemAqui.Configurator.Application\BemAqui.Configurator.Application.csproj" />
+    <ProjectReference Include="..\..\Modules\Commercial\BemAqui.Commercial.Application\BemAqui.Commercial.Application.csproj" />
+    <ProjectReference Include="..\..\Modules\Production\BemAqui.Production.Application\BemAqui.Production.Application.csproj" />
     <ProjectReference Include="..\..\Modules\Purchasing\BemAqui.Purchasing.Application\BemAqui.Purchasing.Application.csproj" />
     <ProjectReference Include="..\..\Modules\Finance\BemAqui.Finance.Application\BemAqui.Finance.Application.csproj" />
     <ProjectReference Include="..\..\Modules\HR\BemAqui.HR.Application\BemAqui.HR.Application.csproj" />
-    <ProjectReference Include="..\..\Modules\Sales\BemAqui.Sales.Application\BemAqui.Sales.Application.csproj" />
+    <ProjectReference Include="..\..\Modules\Pricing\BemAqui.Pricing.Application\BemAqui.Pricing.Application.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Industria\*.json" LogicalName="Industria.%(Filename).json" />
     <InternalsVisibleTo Include="BemAqui.Integration.Tests" />
   </ItemGroup>
 </Project>

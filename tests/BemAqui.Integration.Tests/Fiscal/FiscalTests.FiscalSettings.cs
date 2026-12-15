@@ -296,7 +296,7 @@ public partial class FiscalTests
         {
             var noFlag = await PutSettingsAsync(owner, values, await code());
             noFlag.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-            (await JsonAsync(noFlag)).GetProperty("detail").GetString().Should().Be("A emissão desta empresa só liga na virada para a produção.");
+            (await JsonAsync(noFlag)).GetProperty("detail").GetString().Should().Be("A emissão com valor fiscal desta empresa ainda não foi liberada pelo BemAqui. Para pedir a liberação, fale com o suporte do BemAqui.");
 
             await fixture.SetAllowanceAsync(tenant, FiscalEnvironmentAllowance.Production);
             var noCode = await PutSettingsAsync(owner, values);

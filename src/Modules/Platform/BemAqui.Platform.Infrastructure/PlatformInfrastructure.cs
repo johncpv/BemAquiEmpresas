@@ -49,6 +49,10 @@ public static class PlatformInfrastructure
         services.TryAddScoped<BemAqui.Platform.Application.Modules.TenantProfileSeeding>();
         services.TryAddScoped<BemAqui.Platform.Application.Tenants.IPlatformTenantsDb>(sp => sp.GetRequiredService<CatalogDbContext>());
         services.TryAddScoped<BemAqui.Platform.Application.Tenants.TenantAdminService>();
+        // LIB-01 (ADR 0064): pedido de liberação da cobrança real e da emissão fiscal, no tenant e no painel.
+        services.TryAddScoped<BemAqui.Platform.Application.Releases.IProductionReleasesDb>(sp => sp.GetRequiredService<CatalogDbContext>());
+        services.TryAddScoped<BemAqui.Platform.Application.Releases.ProductionReleaseRequests>();
+        services.TryAddScoped<BemAqui.Platform.Application.Releases.ProductionReleaseAdmin>();
         services.TryAddTransient<Provisioning.ProvisionTenantJob>();
 
         // Login do super admin (FND-13).

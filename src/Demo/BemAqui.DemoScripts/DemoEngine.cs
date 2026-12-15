@@ -177,7 +177,8 @@ public sealed partial class DemoEngine(
 
         var info = new TenantInfo(tenant.Id, tenant.Key, TenantStatus.Active);
         await using var scope = await scopes.CreateScopeAsync(info, cancellationToken);
-        // Mesmo ajuste do #486 (DEMO-10), copiado para unificar no merge: o modelo não tem domínio, mas os casos de uso montam links de e-mail com o host primário.
+        // O modelo não tem domínio, mas os casos de uso montam links de e-mail (TenantLinks) com o host primário: no quadro, o modelo usa o host da
+        // vitrine, que é para onde o banco dele é copiado (o e-mail não sai na demonstração; o link só fica coerente depois da cópia).
         var holder = scope.ServiceProvider.GetRequiredService<TenantContextHolder>();
         if (tenant.DemoRole == DemoRole.Model && string.IsNullOrEmpty(holder.Resolved!.PrimaryHost) && tenant.DemoBranch is { } branch)
         {

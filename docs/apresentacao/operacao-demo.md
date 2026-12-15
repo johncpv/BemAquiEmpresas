@@ -1,5 +1,7 @@
 # Operação demo — como montar o tenant `demo` para a apresentação
 
+> **Substituído (DEMO-10, 15/12/2026).** Esta montagem à mão foi substituída pelo roteiro em código da indústria (`src/Demo/BemAqui.DemoScripts/Industria`), que monta a empresa de demonstração `demo-industria` com 90 dias de história e a refaz toda madrugada. Para apresentar, use o [roteiro de apresentação](../demo/03-roteiros-de-apresentacao.md) §6. Este documento fica só como referência histórica; o tenant `demo` antigo é desativado com o OK do PO.
+
 Objetivo: deixar cada ato do [`roteiro-apresentacao.md`](roteiro-apresentacao.md) com o dado certo, no estado certo, no dia. Os valores abaixo são de exemplo, plausíveis para a Konebras, e fecham entre si (orçamento, BOM, custo-hora e margem).
 
 **Data da apresentação = D.** As datas são relativas a D. Comece a montagem em **D-8** (dia útil): o supervisor só lança apontamento retroativo de até 7 dias, e a história precisa de horas reais.

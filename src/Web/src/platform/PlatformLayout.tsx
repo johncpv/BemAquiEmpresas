@@ -20,6 +20,7 @@ export function PlatformLayout() {
           </span>
           <nav aria-label="Plataforma" className="flex gap-1 border-l border-border pl-3">
             <Link to="/plataforma/tenants" className={link} activeProps={{ 'aria-current': 'page' }}>Tenants</Link>
+            <Link to="/plataforma/liberacoes" className={link} activeProps={{ 'aria-current': 'page' }}>Liberações</Link>
             <Link to="/plataforma/aplicativos-parceiros" className={link} activeProps={{ 'aria-current': 'page' }}>Aplicativos parceiros</Link>
             <Link to="/plataforma/conecta" className={link} activeProps={{ 'aria-current': 'page' }}>Conecta</Link>
             <Link to="/plataforma/canais-de-venda" className={link} activeProps={{ 'aria-current': 'page' }}>Canais de venda</Link>
