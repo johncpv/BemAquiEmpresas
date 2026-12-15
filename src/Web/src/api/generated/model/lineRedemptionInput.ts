@@ -19,4 +19,6 @@ export interface LineRedemptionInput {
   /** @nullable */
   backdateReason: string | null;
   lineVersion: number;
+  /** @nullable */
+  openingBalance?: number | null;
 }

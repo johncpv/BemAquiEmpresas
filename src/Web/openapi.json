@@ -69114,6 +69114,10 @@
           },
           "openingMissing": {
             "type": "boolean"
+          },
+          "investment": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -69133,6 +69137,11 @@
           "consolidated": {
             "type": "number",
             "format": "double"
+          },
+          "investments": {
+            "type": "number",
+            "format": "double",
+            "default": 0
           }
         }
       },
@@ -79604,6 +79613,11 @@
               "null",
               "string"
             ]
+          },
+          "investments": {
+            "type": "number",
+            "format": "double",
+            "default": 0
           }
         }
       },
@@ -109153,6 +109167,13 @@
           "lineVersion": {
             "type": "integer",
             "format": "uint32"
+          },
+          "openingBalance": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
