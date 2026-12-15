@@ -99,7 +99,7 @@ internal sealed partial class SupermercadoRun
                 events.Add(RetailTill.Seal(tills[r], PosEventIngestion.SaleKind, payload, now));
             }
 
-            await RetailTill.FlushAsync(ingestion, tills[r], events, _ => { }, ct);
+            await RetailTill.FlushAsync(ingestion, Get<SyncDivergenceService>(), tills[r], events, _ => { }, ct);
         }
     }
 }

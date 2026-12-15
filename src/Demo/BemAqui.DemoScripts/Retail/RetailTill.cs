@@ -162,7 +162,7 @@ internal static class RetailTill
         };
 
     /// <summary>Sobe os eventos na ordem da cadeia e recusa o que não for aceito (a venda concluída nunca deveria ser recusada).</summary>
-    public static async Task<IReadOnlyList<PosSyncEventResult>> FlushAsync(PosEventIngestion ingestion, TillState till, IReadOnlyList<TillEvent> events, Action<DateTimeOffset> advance, CancellationToken ct)
+    public static async Task<IReadOnlyList<PosSyncEventResult>> FlushAsync(PosEventIngestion ingestion, SyncDivergenceService divergences, TillState till, IReadOnlyList<TillEvent> events, Action<DateTimeOffset> advance, CancellationToken ct)
     {
         var results = new List<PosSyncEventResult>();
         foreach (var chunk in events.OrderBy(e => e.Input.Seq).Chunk(40))
@@ -180,7 +180,9 @@ internal static class RetailTill
         var refused = results.Where(r => r.Outcome == DeviceEventOutcome.Quarantined).ToList();
         if (refused.Count > 0)
         {
-            throw new InvalidOperationException($"Roteiro do varejo: {refused.Count} evento(s) do caixa {till.RegisterNumber:00} foram para a quarentena (primeiro seq {refused[0].Seq}).");
+            var why = await divergences.ListAsync(new SyncDivergenceFilter(null, null, till.StoreId, till.RegisterId), ct);
+            var reasons = string.Join(" | ", why.Items.Where(d => d.Quarantined).Take(3).Select(d => $"{d.EventKind} seq {d.Seq}: {d.Summary}"));
+            throw new InvalidOperationException($"Roteiro do varejo: {refused.Count} evento(s) do caixa {till.RegisterNumber:00} foram para a quarentena (primeiro seq {refused[0].Seq}). Motivos: {reasons}");
         }
 
         return results;

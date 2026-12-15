@@ -116,7 +116,7 @@ internal sealed partial class SupermercadoRun
 
             var batch = pending[register].ToList();
             pending[register].Clear();
-            await RetailTill.FlushAsync(ingestion, tills[register], batch, AdvanceTo, ct);
+            await RetailTill.FlushAsync(ingestion, Get<SyncDivergenceService>(), tills[register], batch, AdvanceTo, ct);
         }
 
         foreach (var (register, e, held, last) in events.OrderBy(x => x.Event.At).ThenBy(x => x.Register))
