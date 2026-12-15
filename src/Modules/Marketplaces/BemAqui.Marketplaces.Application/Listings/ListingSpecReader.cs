@@ -74,7 +74,7 @@ public sealed class ListingSpecReader(
             var types = typesRead is null ? null : Parse<SpecListingType>(typesRead.Data, ListingSpecLimits.MaxListingTypes);
             var causes = checkRead is null ? [] : Parse<SpecCheckCause>(checkRead.Data, ListingSpecLimits.MaxCauses);
             var facts = new SpecIssueFacts(rules, channelName, draft.CategoryId, category, sheet, draft.Title, assignsTitle, draft.ListingType, types, draft.Condition,
-                draft.WarrantyMonths, draft.ManufacturingDays, causes);
+                draft.WarrantyMonths, draft.ManufacturingDays, causes) { ChannelChecked = checkRead is not null };
             result[draft.Id] = new DraftSpecState(rules, category, sheet, product,
                 suggestionsRead is null ? [] : Parse<SpecSuggestion>(suggestionsRead.Data, ListingSpecLimits.MaxSuggestions), suggestionsCurrent, types, causes,
                 checkRead?.ReadAt, fingerprint, ListingSpecIssues.Compute(facts));

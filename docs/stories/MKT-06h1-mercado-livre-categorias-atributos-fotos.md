@@ -6,7 +6,7 @@
 | Título | O conector do Mercado Livre implementa a parte de leitura e preparo da publicação: perfil da conta (modelo antigo ou novo), preditor e árvore de categorias, atributos e obrigatórios condicionais, tipos de anúncio da conta, mapa dos atributos neutros (marca, código de barras, SKU, embalagem, condição, garantia, prazo), envio direto de foto e descrição em texto simples, com os números transcritos do 08 para a tabela de limites |
 | Tamanho | M |
 | Entrega | M6 — Publicar anúncio |
-| Status | Draft (revisada em 12/12/2026) |
+| Status | Done (14/12/2026) |
 | Requisitos | [M6](../integracoes/marketplaces/09-publicar-anuncio.md) §2, §5 e §7 (R-02, R-03, R-07, R-18, R-19) · [achados de publicação](../integracoes/marketplaces/08-achados-publicacao-mercado-livre.md) §2 a §6 e §8 · [achados do Mercado Livre](../integracoes/marketplaces/07-achados-mercado-livre.md) §1 (escopos) e §3 (limites) · MKT-01a (conector e limites), MKT-01b2 (acesso do aplicativo) · MKT-06a, 06b, 06c |
 | Dependências | MKT-06b, MKT-06c, MKT-01a, MKT-01b2 (acesso do aplicativo para o job de plataforma) |
 | Bloqueia | MKT-06h2 |
@@ -71,6 +71,8 @@ Como **dono de uma loja que vende no Mercado Livre**, quero **que o sistema fale
 ## Riscos
 - A página "Custos por vender" e o tamanho da descrição não foram lidos: ficam marcados e a MKT-06z confere.
 - Etiqueta `user_product_seller` ausente na resposta de uma conta já migrada: a recusa por formato na 06h2 cobre.
+- Revisão de segurança (B2): o "descrição já existe" é reconhecido por trecho do código de erro (`already`/`exist`), o que é frágil. A MKT-06z casa o código exato com a resposta gravada.
+- Revisão de segurança (B7): o GET da ficha que grava pedido de leitura na fila é um padrão que já existia (MKT-06b), não foi criado aqui. A espera depois de uma falha (M1) limita o efeito.
 
 ## Perguntas [PO]
 - Nenhuma nova.
@@ -80,3 +82,5 @@ Como **dono de uma loja que vende no Mercado Livre**, quero **que o sistema fale
 |---|---|---|---|
 | 12/12/2026 | 0.1 | História escrita a partir do plano do M6 e da leitura pública de publicação do Mercado Livre (08), com o contexto conferido no código. | Claude |
 | 12/12/2026 | 0.2 | Revisão adversarial do M6 (09 §7): cache comum só pelo acesso do aplicativo e tipos de anúncio por conta (R-07); foto só por bytes, URLs do canal descartadas (R-02); texto do canal limpo e corpo limitado (R-03); números com fonte na tabela de limites (R-18); perfil por etiqueta da conta (R-19). | Claude |
+| 14/12/2026 | 1.0 | Implementada: conector do Mercado Livre com perfil, árvore e atributos (com condições de venda) pelo acesso do aplicativo, preditor, condicionais, tipos de anúncio, foto por bytes e descrição (POST e, se já existe, PUT); custo declarado por chamada (atributos 2, descrição 2) com reserva exata e devolução no job de categorias; obrigatórios condicionais conferidos antes de "Pronta" (opt-in do conector); "Nenhuma sugestão: escolha na árvore." na tela. Sem capacidade nova; publicar segue na MKT-06h2. | Claude |
+| 15/12/2026 | 1.1 | Revisão de segurança: leitura por conta que falhou não volta à fila pelo GET da ficha por 15 min (`Marketplaces:Specs:FailedReadCooldownMinutes`), salvo se a ficha mudou depois da falha (M1); fim de texto `\z` nos ids (B1); medidor nas leituras de categoria (B3); lote do job para no primeiro acesso do aplicativo recusado (B4); o que é por conta recusado com o acesso do aplicativo (B5); pendência condicional com o nome do cache (B6). B2 e B7 registrados em Riscos. | Claude |

@@ -157,6 +157,9 @@ public sealed class ListingDescriptionExecutor(IMarketplacesDb db, ListingMediaR
 
     public IReadOnlyCollection<string> PayloadKeys => [];
 
+    /// <summary>O que o conector declara (MKT-06h1); o que não for usado volta ao orçamento.</summary>
+    public int CallCost(IMarketplaceConnector connector) => Math.Max(1, connector?.SetDescriptionCalls ?? 1);
+
     public async Task<SyncExecution> ExecuteAsync(SyncContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -181,27 +184,34 @@ public sealed class ListingDescriptionExecutor(IMarketplacesDb db, ListingMediaR
             return SyncExecution.NoCall;
         }
 
-        var result = await context.Connector.SetDescriptionAsync(context.Call, listing.ExternalId, text, cancellationToken);
+        // MKT-06h1: o conector conta cada chamada (criar e, se já existe, trocar); a fila devolve o declarado e não feito, também na falha.
+        var meter = new ChannelCallMeter();
+        var cost = CallCost(context.Connector);
+        var result = await context.Connector.SetDescriptionAsync(context.Call, listing.ExternalId, text, meter, cancellationToken);
+        SyncExecution Charged(SyncExecution execution) => meter.Made > cost
+            ? execution with { CallsExtra = meter.Made - cost }
+            : execution with { CallsUnused = cost - meter.Made };
+
         if (result is null || (result.IsSuccess && result.Value is null))
         {
-            return SyncExecution.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
+            return Charged(SyncExecution.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage)));
         }
 
         if (result.IsSuccess)
         {
             draft.DescriptionSent(clock.GetUtcNow());
             await db.SaveChangesAsync(cancellationToken);
-            return SyncExecution.Ok;
+            return Charged(SyncExecution.Ok);
         }
 
         if (result.Error is ConnectorError.RejectedError rejected)
         {
             draft.DescriptionRejected(ChannelText.Clean(rejected.SafeMessage, ListingMediaLimits.ReasonMax) ?? "o canal não disse o motivo.", clock.GetUtcNow());
             await db.SaveChangesAsync(cancellationToken);
-            return SyncExecution.Ok;
+            return Charged(SyncExecution.Ok);
         }
 
-        return SyncExecution.Fail(ConnectorGuard.CheckError(result.Error));
+        return Charged(SyncExecution.Fail(ConnectorGuard.CheckError(result.Error)));
     }
 }
 

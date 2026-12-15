@@ -84,6 +84,8 @@ export function DraftCategorySection({ accountId, draftId, editable }: Props) {
             </ul>
           </div>
         ) : null}
+        {editable && !specs.category && specs.suggestionsEmpty && specs.suggestions.length === 0 && !specs.suggestionsPending
+          ? <p className="text-sm text-muted-foreground">Nenhuma sugestão: escolha na árvore.</p> : null}
         {editable ? <button type="button" className={linkButton} onClick={() => setBrowsing(!browsing)}>{browsing ? 'Fechar a árvore' : 'Procurar na árvore'}</button> : null}
         {browsing ? <CategoryBrowser accountId={accountId} onChoose={(id) => void choose(id)} /> : null}
       </div>

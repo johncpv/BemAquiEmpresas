@@ -110000,6 +110000,10 @@
           },
           "nextStep": {
             "type": "string"
+          },
+          "suggestionsEmpty": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

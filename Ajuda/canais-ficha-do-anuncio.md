@@ -83,7 +83,7 @@ Depois de publicado, se o canal recusar a descrição, aparece "Descrição não
 ## Categoria e ficha técnica
 O canal organiza os anúncios em **categorias** (por exemplo Casa > Ferramentas > Furadeiras) e cada categoria tem a sua **ficha técnica**: marca, modelo, voltagem, peso da embalagem e outros campos. O campo marcado **Obrigatório para o canal** precisa estar preenchido para publicar.
 
-1. Na seção **Categoria e ficha técnica**, escolha uma das **sugestões**. Elas vêm do título (o canal sugere) e da categoria que você usou antes para produtos da mesma categoria do sistema nesta conta (aparece como **Usada da última vez**). Se nenhuma servir, use **Procurar na árvore** ou a busca por nome.
+1. Na seção **Categoria e ficha técnica**, escolha uma das **sugestões**. Elas vêm do título (o canal sugere) e da categoria que você usou antes para produtos da mesma categoria do sistema nesta conta (aparece como **Usada da última vez**). Se nenhuma servir, use **Procurar na árvore** ou a busca por nome. Quando o canal não acha nada pelo título, aparece **Nenhuma sugestão: escolha na árvore.**
 2. Só a categoria final (sem subcategorias) pode ser escolhida. Se ela só aceitar anúncio de catálogo, a lista do que falta avisa e traz o link para publicar pelo próprio canal.
 3. A ficha técnica aparece com os obrigatórios primeiro e o contador, por exemplo "12 de 14 obrigatórios". Cada valor mostra de onde veio:
    - **Do produto**: marca, código de barras, SKU, peso e medidas da embalagem vêm do cadastro do produto, já na unidade do canal. Mudou o produto, a ficha acompanha.
@@ -111,6 +111,8 @@ Com muitas categorias pedidas ao canal ao mesmo tempo, a tela avisa "Muitas cate
 O **tipo de anúncio** define a exposição no canal (por exemplo Clássico ou Premium) e é lido do canal para a sua conta, depois de escolher a categoria. A tela mostra também as condições aceitas pela categoria, o prazo de fabricação máximo e a garantia mínima para recondicionado, quando o canal exige.
 
 **Conferir com o canal** manda a ficha para o canal conferir sem publicar. O botão aparece quando a ficha não tem mais nada a resolver por aqui. O resultado aparece em alguns minutos: erros entram na lista do que falta e avisos aparecem separados, sem bloquear. A conferência vale para o conteúdo conferido: mudou a ficha, confira de novo. Quando o canal não responde, a ficha continua salva; tente de novo em alguns minutos.
+
+Alguns canais têm **obrigatórios condicionais**: atributos que só passam a ser exigidos conforme o que você preencheu (por exemplo, o código de barras para certas marcas). Nesses canais, o sistema confere sozinho com o canal depois que você salva a ficha, e ela só fica **Pronta** depois dessa conferência. Se a conferência não deu certo, aparece **"Não deu para conferir os obrigatórios condicionais: tente de novo."** com o botão **Conferir com o canal**. Exemplo: você preenche a marca Ferrax, salva, e o canal responde que para essa marca o código universal é obrigatório; o campo entra na lista do que falta.
 
 ## Nome do grupo
 Em algumas contas o canal monta o título sozinho, a partir do nome do grupo e da ficha técnica. Nesse caso o campo **Título** vira **Nome do grupo**. O sistema lê esse formato da conta e confere de novo quando a leitura tem mais de 24 horas.

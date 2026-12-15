@@ -5,6 +5,7 @@ using BemAqui.Marketplaces.Domain;
 using BemAqui.Platform.Contracts;
 using BemAqui.SharedKernel;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace BemAqui.Marketplaces.Application.Listings;
 
@@ -40,13 +41,23 @@ public sealed record SpecWarningDto(string? AttributeId, string Message);
 /// <summary>
 /// A seção "Categoria e ficha técnica" e "Tipo de anúncio e condições" da ficha (MKT-06b CA 4 a 16). <c>UsesCategories</c> falso: o canal não tem categoria.
 /// Os <c>*Pending</c> dizem que a leitura do canal está na fila. <c>CatalogOnlyUrl</c>: onde publicar no canal quando a categoria é só de catálogo.
+/// <c>SuggestionsEmpty</c>: o canal já respondeu às sugestões para o título de agora e não sugeriu nada (MKT-06h1 CA 4: "escolha na árvore").
 /// </summary>
 public sealed record ListingDraftSpecsDto(
     Guid DraftId, uint Version, bool Editable, bool UsesCategories, string ChannelName, ChosenCategoryDto? Category, IReadOnlyList<CategoryOptionDto> Suggestions,
     bool SuggestionsPending, IReadOnlyList<SpecFieldDto> Fields, int RequiredCount, int RequiredFilled, IReadOnlyList<ListingTypeOptionDto>? ListingTypes,
     bool ListingTypesPending, string? ListingType, IReadOnlyList<string> Conditions, string Condition, int? WarrantyMonths, int? ManufacturingDays,
     int? ManufacturingDaysMax, int? RefurbishedMinWarrantyDays, IReadOnlyList<SpecWarningDto> Warnings, DateTimeOffset? CheckedAt, bool CheckPending,
-    bool CanCheckWithChannel, IReadOnlyList<ListingDraftIssueDto> Issues, string? CatalogOnlyUrl, string NextStep);
+    bool CanCheckWithChannel, IReadOnlyList<ListingDraftIssueDto> Issues, string? CatalogOnlyUrl, string NextStep, bool SuggestionsEmpty = false);
+
+/// <summary>Parâmetros da ficha técnica (seção <c>Marketplaces:Specs</c>).</summary>
+public sealed class ListingSpecOptions
+{
+    public const string Section = "Marketplaces:Specs";
+
+    /// <summary>Espera, em minutos, depois de uma leitura por conta (sugestões, tipos de anúncio) que falhou, antes de o GET da ficha pedir de novo (MKT-06h1 M1).</summary>
+    public int FailedReadCooldownMinutes { get; set; } = 15;
+}
 
 /// <summary>Trocar a categoria (CA 6): a nova, a versão lida e a confirmação de apagar os valores que não existem na nova.</summary>
 public sealed record SetDraftCategoryInput(string CategoryId, uint Version, bool ConfirmDrop);
@@ -64,7 +75,7 @@ public sealed record SaveDraftAttributesInput(IReadOnlyList<DraftAttributeInput>
 /// </summary>
 public sealed class ListingSpecService(
     IMarketplacesDb db, ConnectorResolver connectors, ListingSpecReader specs, IChannelCategoryCatalog categories, ISyncQueue queue, ListingDraftIssueCalculator issues, ListingPictureUploads pictures,
-    ICurrentUser currentUser, BemAqui.BuildingBlocks.Tenancy.ITenantContext tenant, TimeProvider clock)
+    ICurrentUser currentUser, BemAqui.BuildingBlocks.Tenancy.ITenantContext tenant, IOptions<ListingSpecOptions> options, TimeProvider clock)
 {
     public const string CategoryDropsValuesCode = "category_drops_values";
     public const string CategoryNotChoosableCode = "category_not_choosable";
@@ -389,6 +400,15 @@ public sealed class ListingSpecService(
             // MKT-06c CA 4: a ficha ficou "Pronta": as fotos escolhidas que ainda não estão no canal desta conta vão pela fila.
             await pictures.QueueAsync(account, draft, cancellationToken);
         }
+        else if (draft.Status != ListingDraftStatus.Ready && draft.IsEditable)
+        {
+            // MKT-06h1 CA 5: o que falta é só a conferência dos obrigatórios condicionais com o canal: ela é pedida pela fila (prioridade baixa, uma por ficha).
+            var state = await specs.LoadAsync(account, draft, cancellationToken);
+            if (state.Issues.Any(i => i.Code == ListingSpecIssues.ConditionalCheckCode) && CanCheck(account, draft, state))
+            {
+                await queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, ListingSpecSyncKinds.Validate, draft.Id.ToString(), SyncRequestOrigin.System), cancellationToken);
+            }
+        }
     }
 
     private async Task<Result<ListingDraftSpecsDto>> AfterChangeAsync(ChannelAccount account, ListingDraft draft, CancellationToken cancellationToken)
@@ -402,7 +422,7 @@ public sealed class ListingSpecService(
     private bool CanCheck(ChannelAccount account, ListingDraft draft, DraftSpecState state) =>
         draft.IsEditable && state.Sheet is not null && account.Status == ChannelAccountStatus.Connected && connectors.SupportsListingValidate(account.Channel)
         && connectors.IsChannelReleased(account.Channel)
-        && state.Issues.All(i => i.Code == "channel_check");
+        && state.Issues.All(i => i.Code is "channel_check" or ListingSpecIssues.ConditionalCheckCode);
 
     /// <summary>"Lembrado" (CA 10): os valores da última ficha desta conta na mesma categoria do canal, só dos atributos que não vêm do produto nem o identificam.</summary>
     private async Task RememberValuesAsync(ChannelAccount account, ListingDraft draft, SpecCategory category, ListingSpecRules rules, DateTimeOffset now, CancellationToken cancellationToken)
@@ -439,15 +459,30 @@ public sealed class ListingSpecService(
         }
 
         var key = draft.Id.ToString();
-        if (draft.CategoryId is null && !state.SuggestionsCurrent && connectors.SupportsCategoryPredict(account.Channel) && (draft.Title ?? draft.GroupName) is { Length: > 0 })
+        if (draft.CategoryId is null && !state.SuggestionsCurrent && connectors.SupportsCategoryPredict(account.Channel) && (draft.Title ?? draft.GroupName) is { Length: > 0 }
+            && !await FailedRecentlyAsync(account.Id, ListingSpecSyncKinds.Predict, draft, cancellationToken))
         {
             await queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, ListingSpecSyncKinds.Predict, key, SyncRequestOrigin.System), cancellationToken);
         }
 
-        if (draft.CategoryId is not null && state.Category is { DetailLoaded: true } && state.ListingTypes is null)
+        if (draft.CategoryId is not null && state.Category is { DetailLoaded: true } && state.ListingTypes is null
+            && !await FailedRecentlyAsync(account.Id, ListingSpecSyncKinds.ListingTypes, draft, cancellationToken))
         {
             await queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, ListingSpecSyncKinds.ListingTypes, key, SyncRequestOrigin.System), cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// A leitura do mesmo tipo para esta ficha falhou (recusa ou fim das tentativas) há menos de <see cref="ListingSpecOptions.FailedReadCooldownMinutes"/> e a ficha
+    /// não mudou desde então: o GET não pede de novo (cota do aplicativo é de todas as empresas). Mudou o título ou a categoria depois da falha: pede.
+    /// </summary>
+    private async Task<bool> FailedRecentlyAsync(Guid accountId, string kind, ListingDraft draft, CancellationToken cancellationToken)
+    {
+        var since = clock.GetUtcNow().AddMinutes(-Math.Max(0, options.Value.FailedReadCooldownMinutes));
+        var changedAt = draft.UpdatedAt;
+        var key = draft.Id.ToString();
+        return await db.SyncRequests.AsNoTracking().AnyAsync(r => r.AccountId == accountId && r.Kind == kind && r.Key == key
+            && (r.Status == SyncRequestStatus.Failed || r.Status == SyncRequestStatus.DeadLettered) && r.UpdatedAt >= since && r.UpdatedAt >= changedAt, cancellationToken);
     }
 
     private async Task<ListingDraftSpecsDto> DtoAsync(ChannelAccount account, ListingDraft draft, DraftSpecState state, CancellationToken cancellationToken)
@@ -484,15 +519,18 @@ public sealed class ListingSpecService(
         var fields = state.Sheet?.Fields.Select(f => new SpecFieldDto(f.Attribute.Id, f.Attribute.Name, f.Attribute.Type.ToString(), f.Required, f.Locked, f.Attribute.Units,
             f.Attribute.MaxLength, f.Attribute.Values.Select(v => new SpecValueDto(v.Id, v.Name)).ToList(), f.ValueId, f.Value, f.Unit, f.Origin?.ToString(),
             OriginLabel(f.Origin), f.Problem, f.Source is not null)).ToList() ?? [];
+        var pendingKinds = await db.SyncRequests.AsNoTracking()
+            .Where(r => r.AccountId == account.Id && r.Key == draft.Id.ToString() && (r.Status == SyncRequestStatus.Pending || r.Status == SyncRequestStatus.Running))
+            .Select(r => r.Kind).ToListAsync(cancellationToken);
+        var checking = pendingKinds.Contains(ListingSpecSyncKinds.Validate);
         var preview = draft.IsEditable ? await issues.PreviewAsync(account, draft, cancellationToken) : [];
+        // MKT-06h1 CA 5: com a conferência na fila, "Não deu para conferir" ainda não vale (a tela mostra "Conferindo no canal…").
         var draftIssues = preview.Where(i => ListingDraftRules.SectionOf(i.Field) is "category" or "terms" || i.Field == "title")
+            .Where(i => !checking || i.Code != ListingSpecIssues.ConditionalCheckCode)
             .OrderBy(i => i.Field, StringComparer.Ordinal).ThenBy(i => i.Code, StringComparer.Ordinal)
             .Select(i => new ListingDraftIssueDto(i.Field, ListingDraftRules.SectionOf(i.Field), i.Code, i.Message, i.Action, i.ActionLabel)).ToList();
         var conditions = state.Category is { Conditions.Count: > 0 } cat ? cat.Conditions.Select(x => x.ToString()).ToList()
             : Enum.GetNames<ListingCondition>().ToList();
-        var pendingKinds = await db.SyncRequests.AsNoTracking()
-            .Where(r => r.AccountId == account.Id && r.Key == draft.Id.ToString() && (r.Status == SyncRequestStatus.Pending || r.Status == SyncRequestStatus.Running))
-            .Select(r => r.Kind).ToListAsync(cancellationToken);
         var sheet = state.Sheet;
         var nextStep = draft.CategoryId is null || state.Category is not { DetailLoaded: true } ? NextStepCategory
             : sheet is not null && sheet.RequiredFilled == sheet.RequiredCount ? NextStepPictures : NextStepAttributes;
@@ -502,8 +540,9 @@ public sealed class ListingSpecService(
             state.ListingTypes?.Select(t => new ListingTypeOptionDto(t.Id, t.Name, t.Note)).ToList(), pendingKinds.Contains(ListingSpecSyncKinds.ListingTypes),
             draft.ListingType, conditions, draft.Condition.ToString(), draft.WarrantyMonths, draft.ManufacturingDays,
             rules.ManufacturingDaysMax > 0 ? rules.ManufacturingDaysMax : null, rules.RefurbishedMinWarrantyDays, warnings, state.CheckedAt,
-            pendingKinds.Contains(ListingSpecSyncKinds.Validate), CanCheck(account, draft, state),
-            draftIssues, state.Category is { CatalogOnly: true } ? connectors.CreateListingUrlOf(account.Channel) : null, nextStep);
+            checking, CanCheck(account, draft, state),
+            draftIssues, state.Category is { CatalogOnly: true } ? connectors.CreateListingUrlOf(account.Channel) : null, nextStep,
+            state.SuggestionsCurrent && state.Suggestions.Count == 0);
     }
 
     private static string StateLabel(SpecCategory category) => category.State switch
