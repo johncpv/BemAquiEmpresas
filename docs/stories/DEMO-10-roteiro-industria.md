@@ -1,0 +1,74 @@
+# DEMO-10 — Roteiro de dados: indústria sob encomenda (Amostra Plataformas e Estruturas)
+
+| Campo | Valor |
+|---|---|
+| ID | DEMO-10 |
+| Título | Roteiro `factory`: dois produtos configuráveis, 14 orçamentos, 5 contratos, 38 OS com apontamentos diários, compras por projeto com o aço 12% mais caro, instalação terceirizada com NFS-e, recebimento em três marcos e um projeto que fecha com 17% de margem contra 28% orçados |
+| Tamanho | G |
+| Entrega | Ambientes de demonstração — roteiros de dados por ramo |
+| Status | Draft (escrita em 15/12/2026) |
+| Requisitos | [Dados por ramo](../demo/02-dados-por-ramo.md) §6 e regras gerais · [roteiro de apresentação](../demo/03-roteiros-de-apresentacao.md) §6 · [lacunas](../demo/01-lacunas-por-ramo.md) §6 · [ADR 0063](../adr/0063-ambientes-de-demonstracao.md) §5 |
+| Dependências | DEMO-03 (motor) e DEMO-04 (tenants) |
+| Bloqueia | DEMO-0z |
+| Repositórios | ERP |
+| Ordem | 5 da frente DEMO (Fase 2, primeiro ramo) |
+
+## User story
+Como **quem apresenta o BemAqui para indústria sob encomenda**, quero **uma empresa de exemplo com 90 dias de história coerente e um problema financeiro escondido nos números**, para **mostrar em 15 minutos o que o dono não enxerga hoje**.
+
+## Contexto
+- É o ramo mais completo e o primeiro a entrar. Substitui a montagem manual do tenant `demo` ([operação demo](../apresentacao/operacao-demo.md), 17 etapas), que serve de referência de ordem dos casos de uso. **Não reaproveita nome, produto, cliente nem fornecedor da Konebras.**
+- O módulo `configurator` é liberado por exceção manual (DEMO-04).
+- Existem: configurador com regras, orçamento, contrato e projeto, estrutura e roteiro pela configuração, OS e Kanban, apontamento no app do operador (PIN), capacidade e Gantt, qualidade, compras com cotação, expedição com romaneio, OS de instalação, NFS-e, recebíveis por marco, boleto, folha calculada, custo orçado × real.
+- Não existem: MRP, Bloco K, portal do cliente, assinatura digital.
+
+## Critérios de aceite
+
+### Cadastro
+1. **Dado** o modelo vazio, **quando** `SeedAsync` roda, **então** existem os 2 produtos configuráveis (Plataforma de carga PC e Mezanino MZ) com perguntas, regras, casos de teste e revisão liberada; 160 itens; 3 estruturas padrão; o roteiro de 7 etapas; 6 postos; 22 funcionários (12 operadores com PIN); 24 clientes; 20 fornecedores; 3 instaladores; 7 usuários por papel (teste: integração de contagem; os casos de teste do configurador passam).
+
+### Movimento
+2. **Dado** os 90 dias, **quando** o roteiro roda, **então** nascem 14 orçamentos pelo configurador (5 viram contrato, 3 recusados, 6 em negociação), 5 projetos nos estágios descritos (2 entregues e instalados, 2 em fabricação com um atrasado, 1 em engenharia) e 38 OS (teste: carga, por contagem e estágio).
+3. **Dado** um dia útil, **quando** `RunDayAsync` roda, **então** os operadores apontam as etapas das OS em andamento pelo caso de uso do app do operador, respeitando o roteiro e a capacidade dos postos; há uma reprovação de qualidade na pintura com retrabalho de 46 horas no projeto PC-2 (teste: integração de um dia; integração do retrabalho).
+4. **[Dinheiro]** **Dado** as compras dos projetos, **quando** são lançadas, **então** passam por cotação e pedido vinculados ao projeto; o aço sobe 12% em D-50, depois de dois contratos fechados (teste: integração).
+5. **[Dinheiro]** **Dado** os contratos, **quando** são aprovados, **então** geram os recebíveis de 40%, 40% e 20% com boleto (banco simulado ou sandbox, D5); uma parcela de R$ 59.200 fica vencida há 12 dias (teste: integração).
+6. **[Fiscal]** **Dado** os dois projetos entregues, **quando** o roteiro fatura, **então** a NF-e do equipamento e a NFS-e da instalação saem em homologação pelo emitente de teste, na série da empresa (teste: integração com o emissor simulado; uma conferência manual em homologação registrada no PR).
+
+### Números-alvo e momento uau
+7. **[Dinheiro]** **Dado** o projeto "PC-2 Logística Exemplo", **quando** abro orçado × real, **então** a margem orçada é 28% e a real 17%, com a diferença explicada pelo aço e pelas horas de retrabalho, em ±2 pontos (teste: carga).
+8. **Dado** a capacidade, **quando** abro a ocupação, **então** a fábrica está em cerca de 82% e a solda passa de 100% em duas semanas (teste: carga).
+9. **[Dinheiro]** **Dado** o fluxo de caixa projetado, **quando** abro, **então** há um vale de cerca de R$ −38.000 na sétima semana à frente (teste: carga, ±10%).
+10. **Dado** `OpenTodayAsync`, **quando** a vitrine abre, **então** há uma OS atrasada no Kanban e no Painel da TV, operadores com etapa em andamento e um orçamento em rascunho pronto para configurar na apresentação (teste: integração).
+
+### Aposentar a montagem manual
+11. **Dado** o `demo-industria` no ar e o roteiro de apresentação conferido, **quando** a story fecha, **então** `docs/apresentacao/operacao-demo.md` ganha o aviso de que foi substituído pelo roteiro em código, e o tenant `demo` antigo é desativado com o OK do PO (teste: revisão).
+
+### Regras de todo roteiro
+- **Dado** o roteiro, **quando** o teste de arquitetura e o de nomes rodam, **então** ele só chama casos de uso, nenhum nome bate com a lista proibida, e-mails terminam em `.example` e documentos são da lista de teste (teste: os da DEMO-03, sem teste novo).
+- **Dado** o roteiro rodado duas vezes, **quando** comparo, **então** os totais são iguais (teste: o de determinismo da DEMO-03, com este roteiro num período de 7 dias).
+- **Dado** uma lacuna do ramo, **quando** o roteiro é escrito, **então** ele **não** simula a funcionalidade que não existe; o contorno usado é o descrito em [lacunas](../demo/01-lacunas-por-ramo.md).
+- **Dado** os usuários por papel, **quando** cada um faz login na vitrine, **então** vê só o que o grupo permite; grupo que não vem do pacote do perfil é criado pelo roteiro, pelo caso de uso de grupos (teste: integração de um login por papel).
+- **Dado** o roteiro de apresentação do ramo, **quando** alguém do time o executa na vitrine com cronômetro, **então** cada passo abre a tela e mostra o dado descrito, dentro do tempo; o que divergir é corrigido no roteiro de dados ou no de apresentação, no mesmo PR.
+
+## Permissões
+Nenhuma ação nova no catálogo. O roteiro cria usuários e grupos pelos casos de uso do Identity; só roda em empresa de demonstração e só pelo motor (super admin ou job).
+
+## Plano de testes
+- **Integração (Testcontainers), com 7 dias de roteiro:** cadastros criados; um dia gera as contagens esperadas; números-alvo proporcionais dentro da tolerância; login por papel.
+- **Carga (`[Trait(LoadTest.Trait, LoadTest.Value)]`, só na rodada completa):** os 90 dias inteiros, com o tempo registrado e os números-alvo do mês fechado em ±5%.
+- Sem E2E aqui: o E2E da vitrine é da DEMO-0z.
+
+## Fora do escopo
+- Implementar qualquer lacuna do ramo. Material comercial (slides, vídeo).
+
+## Riscos
+- **Vale de caixa relativo a hoje:** depende de datas futuras; o avanço diário mantém os marcos à frente (o roteiro abre um contrato novo a cada 18 dias, em ciclo).
+- **Configurador:** as regras dos dois produtos são conteúdo novo; ficam versionadas com os casos de teste.
+
+## Perguntas [PO]
+- Plataforma de carga e mezanino servem como produtos de exemplo, ou o PO prefere outro produto sob encomenda (portões, esquadrias, móveis)? **Recomendação:** manter; ficam perto do que o configurador já prova, sem usar o produto da Konebras.
+
+## Change Log
+| Data | Versão | Descrição | Autor |
+|---|---|---|---|
+| 15/12/2026 | 0.1 | História escrita a partir da especificação de dados e do roteiro de apresentação. | Claude |
