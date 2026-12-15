@@ -494,6 +494,12 @@ internal sealed partial class IndustriaRun
         foreach (var order in plan)
         {
             var draft = await requisitions.DraftAsync(order.Detail.Id, ct);
+            if (order.Deal.Rework && order.Detail.ProductCode is "PC-STD" or "TOR")
+            {
+                IndustriaScript.Diagnostics.Enqueue(draft.IsFailure ? $"{day.Date:MM-dd} baixa {order.Detail.Number}: {draft.Error!.Message}" : string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"{day.Date:MM-dd} baixa {order.Detail.Number}: BOM {draft.Value.BomReleased} fechada {draft.Value.OrderClosed} linhas {draft.Value.Lines.Count} com reserva {draft.Value.Lines.Count(l => l.ReservationId is not null)} reservado {draft.Value.Lines.Sum(l => l.Reserved):0.#} prateleira {draft.Value.Lines.Sum(l => l.OnHand):0.#}"));
+            }
+
             if (draft.IsFailure || !draft.Value.BomReleased || draft.Value.OrderClosed)
             {
                 continue;

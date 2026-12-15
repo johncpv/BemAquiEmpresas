@@ -144,6 +144,7 @@ internal sealed partial class IndustriaRun
         var receipts = Get<GoodsReceiptService>();
         var location = await DefaultLocationAsync();
         var page = await orders.ListAsync(new PurchaseOrderListQuery(PurchaseOrderService.All, null, null, project.Id, null), new PageRequest(1, 50), ct);
+        IndustriaScript.Diagnostics.Enqueue($"{deal.Key} recebimento {day.Date:MM-dd}: pedidos {string.Join(", ", page.Items.Select(o => o.Number + " " + o.Status))}");
         foreach (var summary in page.Items.Where(o => o.Status is PurchaseOrderStatus.Approved or PurchaseOrderStatus.Sent or PurchaseOrderStatus.PartiallyReceived))
         {
             var detail = Ok(await orders.DetailAsync(summary.Id, ct), "pedido " + summary.Number);
