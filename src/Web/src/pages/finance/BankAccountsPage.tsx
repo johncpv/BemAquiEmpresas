@@ -43,7 +43,7 @@ export function BankAccountsPage() {
         <ImportedTag source={a.importSource} />
       </span>
     ) },
-    { id: 'kind', header: 'Tipo', cell: ({ row: { original: a } }) => (a.kind === 'Bank' ? 'Banco' : 'Caixa') },
+    { id: 'kind', header: 'Tipo', cell: ({ row: { original: a } }) => (a.kind === 'Bank' ? 'Banco' : a.kind === 'Gateway' ? 'Gateway' : a.kind === 'Investment' ? 'Aplicação' : 'Caixa') },
     { id: 'bank', header: 'Banco, agência e conta', meta: { secondary: true }, cell: ({ row: { original: a } }) => (a.kind === 'Bank' ? <span className="tabular-nums">{a.bankCode} {a.bankName} · {a.agency} · {a.account}</span> : '—') },
     {
       id: 'opening', header: 'Saldo inicial', meta: { numeric: true }, cell: ({ row: { original: a } }) => (a.openingBalance === null
@@ -81,7 +81,9 @@ export function BankAccountsPage() {
           </Can>
         ) : null}
       </div>
-      <DataTable totals={typeof balances.data?.consolidated === 'number' ? { current: <span>Consolidado <Money value={balances.data.consolidated} highlightNegative /></span> } : undefined} label="Contas e caixas" columns={columns} query={query} getRowId={(a) => a.id} inactiveFilter searchPlaceholder="Buscar pelo nome"
+      <DataTable totals={typeof balances.data?.consolidated === 'number' ? {
+        current: <span className="flex flex-col items-end"><span>Consolidado <Money value={balances.data.consolidated} highlightNegative /></span>{balances.data.investments ? <span className="text-xs text-muted-foreground">Aplicações financeiras <Money value={balances.data.investments} highlightNegative /></span> : null}</span>,
+      } : undefined} label="Contas e caixas" columns={columns} query={query} getRowId={(a) => a.id} inactiveFilter searchPlaceholder="Buscar pelo nome"
         empty={{
           title: 'Cadastre a primeira conta bancária ou o caixa da empresa.',
           description: 'O saldo inicial é opcional: dá para informar depois.',

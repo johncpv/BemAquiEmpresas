@@ -23,16 +23,22 @@ public static class PurchasingInfrastructure
     public static IServiceCollection AddPurchasingInfrastructure(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
+        // CAD-07 (revisão de segurança B3): o Parties só apaga o logo trocado que nenhum pedido aprovado congelou.
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IPartyLogoReferences, PurchasingPartyLogoReferences>());
         // LGPD-01a: pedidos do fornecedor PF e envios por e-mail ao titular.
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Privacy.IPersonalDataProvider, PurchasingPersonalDataProvider>());
         services.TryAddScoped<PurchasingParametersService>();
         services.TryAddScoped<PurchaseRequestService>();
         services.TryAddScoped<ShortageRecomposer>();
         services.TryAddScoped<StockShortageChangedHandler>();
+        services.TryAddScoped<ItemSupplyModeChangedHandler>(); // CFG-05a
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.Inventory.Contracts.IItemSupplyImpactProvider, PurchasingSupplyImpact>());
         services.TryAddScoped<ShortageBackfill>();
         services.TryAddScoped<MinStockPurchaseRequests>();
         services.TryAddScoped<IPurchaseRequests, PurchaseRequestsContract>();
         services.TryAddScoped<PurchaseOrderService>();
+        services.TryAddScoped<PurchaseOrderTermsHandler>(); // COM-10b
+        services.TryAddScoped<RfqTermsHandler>(); // COM-10b
         // Minha pauta (DSH-04): pedido aguardando a aprovação da pessoa e falta da OS sem solicitação.
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, PurchasingAgendaSource>());
         services.TryAddScoped<PurchaseOrdersContract>();

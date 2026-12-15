@@ -12,4 +12,4 @@ public sealed record QuoteDocuments(IReadOnlyList<AttachmentDto> Generated, IRea
 public sealed record QuoteSendInput(string To, IReadOnlyList<string>? Cc, string? Message, bool ConfirmRecipient, uint Version);
 
 /// <summary>Sugestões do diálogo de envio (CA 7): destinatário, assunto e mensagem padrão.</summary>
-public sealed record QuoteSendDraft(string? To, string Subject, string Message, IReadOnlyList<string> CustomerEmails);
+public sealed record QuoteSendDraft(string? To, string Subject, string Message, IReadOnlyList<string> CustomerEmails, string? ConfigurationNotice = null);

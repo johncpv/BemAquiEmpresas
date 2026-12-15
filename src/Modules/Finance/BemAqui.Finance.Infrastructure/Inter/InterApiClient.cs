@@ -15,18 +15,32 @@ namespace BemAqui.Finance.Infrastructure.Inter;
 /// Cliente da API do Inter (BNK-01a CA 7 a 11, ADR 0032 §2 e §3): OAuth2 <c>client_credentials</c> com mTLS, um handler por conta em
 /// cache (<see cref="InterHandlerCache"/>), token em cache até 60 s antes de vencer, renovado sob lock e uma vez de novo num 401, URL
 /// base fixa por ambiente. O log de cada chamada traz só tenant, integração, operação, método, situação HTTP, id de correlação do
-/// Inter e duração: nunca token, client secret, <c>Authorization</c>, corpo ou certificado.
+/// Inter e duração; em erro (4xx e 5xx), também um resumo limpo do corpo (<see cref="InterErrorBody"/>). Nunca token, client secret, <c>Authorization</c>, corpo inteiro ou certificado.
 /// </summary>
 public sealed partial class InterApiClient(
-    InterHandlerCache handlers, InterTokenCache tokens, IInterHandlerFactory factory, IOptions<InterOptions> options, TimeProvider clock, ILogger<InterApiClient> logger)
+    InterHandlerCache handlers, InterTokenCache tokens, IInterHandlerFactory factory, IOptions<InterOptions> options, TimeProvider clock, ILogger<InterApiClient> logger,
+    BemAqui.BuildingBlocks.Tenancy.ITenantResolver resolver)
     : IInterApiClient
 {
+    /// <summary>
+    /// Última barreira do banco no ambiente de teste (INT-12a CA 11): a empresa da credencial vem do catálogo; empresa de teste ou desconhecida não abre conexão
+    /// (falha fechada).
+    /// </summary>
+    private async Task EnsureLiveAsync(InterCredentials credentials, CancellationToken cancellationToken)
+    {
+        if (!BemAqui.BuildingBlocks.Sandbox.SandboxEffects.IsLive(await resolver.FindByIdAsync(credentials.TenantId, cancellationToken)))
+        {
+            throw new BemAqui.BuildingBlocks.Sandbox.SandboxRefusedException(BemAqui.BuildingBlocks.Sandbox.SandboxEffects.Bank);
+        }
+    }
+
     /// <summary>Cabeçalhos de correlação que o Inter pode devolver (o primeiro presente vai para o log).</summary>
     private static readonly string[] CorrelationHeaders = ["x-correlation-id", "x-request-id", "x-inter-correlation-id", "x-amzn-requestid"];
 
     public async Task<InterResult<InterTokenInfo>> ProbeAsync(InterCredentials credentials, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(credentials);
+        await EnsureLiveAsync(credentials, cancellationToken);
         // Credencial nova: handler próprio, sem cache, descartado no fim (a atual continua intacta, CA 14).
         using var certificate = credentials.LoadCertificate();
         using var handler = factory.Create(certificate);
@@ -38,6 +52,7 @@ public sealed partial class InterApiClient(
     public async Task<InterResult<InterConnectionCheck>> TestConnectionAsync(InterCredentials credentials, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(credentials);
+        await EnsureLiveAsync(credentials, cancellationToken);
         var invoker = handlers.Get(credentials);
         var (probe, failure) = await ProbeTokenAsync(invoker, credentials, cancellationToken);
         if (probe is null)
@@ -66,6 +81,7 @@ public sealed partial class InterApiClient(
     public async Task<InterResult<InterResponse>> SendAsync(InterCredentials credentials, InterRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(credentials);
+        await EnsureLiveAsync(credentials, cancellationToken);
         ArgumentNullException.ThrowIfNull(request);
         var invoker = handlers.Get(credentials);
         InterAccessToken? stale = null;
@@ -188,6 +204,11 @@ public sealed partial class InterApiClient(
             var correlation = Correlation(response);
             var elapsed = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
             LogCall(logger, credentials.TenantId, credentials.IntegrationId, operation, message.Method.Method, (int)response.StatusCode, correlation, elapsed);
+            if ((int)response.StatusCode >= 400)
+            {
+                await LogErrorBodyAsync(response, credentials, operation, message.Method.Method, correlation, timeout.Token);
+            }
+
             return (response, null);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -204,6 +225,32 @@ public sealed partial class InterApiClient(
             LogFailure(logger, credentials.TenantId, credentials.IntegrationId, operation, message.Method.Method, reason, elapsed);
             return (null, new InterFailure(InterFailureKind.Unreachable, "Não foi possível conectar ao Inter com este certificado.",
                 "Confira se o certificado é o da integração gerada no Inter e tente de novo em alguns minutos."));
+        }
+    }
+
+    /// <summary>
+    /// CA 6 da ITG-01: quando o Inter responde erro, grava o status e os campos de diagnóstico do corpo (título, detalhe, violações), truncados e
+    /// limpos de segredo (<see cref="InterErrorBody"/>). Falha ao ler o corpo nunca atrapalha a chamada.
+    /// </summary>
+    private async Task LogErrorBodyAsync(HttpResponseMessage response, InterCredentials credentials, string operation, string method, string? correlation, CancellationToken cancellationToken)
+    {
+        try
+        {
+            // Corpo declarado acima de 64 KB não vale o diagnóstico (e não é lido aqui).
+            if (response.Content.Headers.ContentLength is > 65_536)
+            {
+                return;
+            }
+
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (InterErrorBody.Summarize(body, credentials.ClientSecret.Reveal(), credentials.ClientId) is { } summary)
+            {
+                LogErrorDetail(logger, credentials.TenantId, credentials.IntegrationId, operation, method, (int)response.StatusCode, summary, correlation);
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or InvalidOperationException or IOException)
+        {
+            // Sem diagnóstico do corpo; o status já foi registrado.
         }
     }
 
@@ -239,6 +286,9 @@ public sealed partial class InterApiClient(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Inter {Operation} {Method} → {Status} (tenant {TenantId}, integração {IntegrationId}, correlação {Correlation}, {ElapsedMs} ms)")]
     private static partial void LogCall(ILogger logger, Guid tenantId, Guid integrationId, string operation, string method, int status, string? correlation, long elapsedMs);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Inter {Operation} {Method} → {Status} com erro: {Detail} (tenant {TenantId}, integração {IntegrationId}, correlação {Correlation})")]
+    private static partial void LogErrorDetail(ILogger logger, Guid tenantId, Guid integrationId, string operation, string method, int status, string detail, string? correlation);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Inter {Operation} {Method} falhou: {Reason} (tenant {TenantId}, integração {IntegrationId}, {ElapsedMs} ms)")]
     private static partial void LogFailure(ILogger logger, Guid tenantId, Guid integrationId, string operation, string method, string reason, long elapsedMs);

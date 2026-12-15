@@ -23,7 +23,11 @@ namespace BemAqui.Commercial.Application;
 public sealed partial class QuoteService(
     ICommercialDb db, IParties parties, IItems items, IHourlyCost hourlyCost, IPositions positions, IWorkCenters workCenters, ITenantParameters tenantParameters,
     ICommercialParameters commercialParameters, INumberSequence numbers, IPermissionChecker permissions, ICurrentUser currentUser, IPaymentTerms paymentTerms, IEventPublisher events,
-    IUserDirectory users, TimeProvider clock)
+    IUserDirectory users, TimeProvider clock, BemAqui.BuildingBlocks.Tenancy.TenantContextHolder tenant, BemAqui.Pricing.Contracts.IPricingPolicy pricingPolicy, MilestoneStages milestoneStages,
+    QuotePricingSource pricingSource, QuoteSubscriptionPlans plans, IStageTemplates stageTemplates, BemAqui.BuildingBlocks.Persistence.Auditing.AuditOrigin auditOrigin,
+    BemAqui.BuildingBlocks.Terms.TermsTemplateService termsTemplates, BemAqui.Pricing.Contracts.IMinimumPrices minimums,
+    BemAqui.BuildingBlocks.Notifications.INotificationService notifications, BemAqui.BuildingBlocks.Persistence.Auditing.IAuditWriter audit,
+    BemAqui.Configurator.Contracts.IProductConfigurations configs, QuoteConfigurationGate configGate)
 {
     public const string DocType = "ORC";
 
@@ -60,7 +64,7 @@ public sealed partial class QuoteService(
         var names = await NamesAsync(rows.Select(r => r.Quote.PartyId), cancellationToken);
         return new QuotePage(
             rows.Select(r => new QuoteSummary(r.Quote.Id, r.Quote.Number, r.Quote.Revision, r.Quote.Status, r.Quote.PartyId, names.GetValueOrDefault(r.Quote.PartyId, string.Empty), r.Main,
-                r.Quote.TotalPrice, r.Quote.SentAt, r.Quote.CreatedAt, r.Quote.ValidUntil, r.Quote.LostReason, r.Revisions)).ToList(),
+                r.Quote.TotalPrice, r.Quote.SentAt, r.Quote.CreatedAt, r.Quote.ValidUntil, r.Quote.LostReason, r.Revisions, r.Quote.Origin)).ToList(),
             page.Page, page.PageSize, total);
     }
 
@@ -73,16 +77,25 @@ public sealed partial class QuoteService(
     private async Task<QuoteDetail> DetailAsync(Quote quote, CancellationToken ct)
     {
         var lines = await db.QuoteItems.AsNoTracking().Where(i => i.QuoteId == quote.Id).OrderBy(i => i.Sequence).ToListAsync(ct);
-        var itemNames = (await items.FindAsync(lines.Where(l => l.ItemId != null).Select(l => l.ItemId!.Value).Distinct().ToList(), ct)).ToDictionary(i => i.Id, i => i.Name);
+        var itemNames = (await items.FindAsync(lines.Where(l => l.ItemId != null).Select(l => l.ItemId!.Value).Distinct().ToList(), ct)).ToDictionary(i => i.Id);
         var party = await parties.FindAsync(quote.PartyId, ct);
+        // REC-01a CA 4: a linha de assinatura sai marcada e a mensalidade fica fora do total à vista/marcos.
+        var subscribed = (await db.QuoteSubscriptions.AsNoTracking().Where(s => s.QuoteId == quote.Id).Select(s => s.QuoteItemId).ToListAsync(ct)).ToHashSet();
+        var below = BelowLines(lines).ToHashSet();
+        var showMinimum = await CanSeeMinimumAsync(ct);
+        var configurations = await ConfigurationViewsAsync(lines, ct);
         return new QuoteDetail(
             quote.Id, quote.Number, quote.Revision, quote.Status, quote.PartyId, party is null ? string.Empty : party.TradeName ?? party.LegalName, quote.ContactId, quote.SiteAddressId,
             quote.DeliveryDays, quote.Notes, quote.PricingMode,
-            lines.Select(l => new QuoteItemView(l.Id, l.Sequence, l.Kind, l.ItemId, l.ItemId is { } i ? itemNames.GetValueOrDefault(i) : null, l.Description, l.Quantity, l.UnitPrice,
-                l.PriceOverridden, QuotePricing.Money(l.Quantity * l.UnitPrice))).ToList(),
+            lines.Select((l, index) => new QuoteItemView(l.Id, l.Sequence, l.Kind, l.ItemId, l.ItemId is { } i ? itemNames.GetValueOrDefault(i)?.Name : null, l.Description, l.Quantity, l.UnitPrice,
+                l.PriceOverridden, QuotePricing.Money(l.Quantity * l.UnitPrice), l.ItemId is { } u ? itemNames.GetValueOrDefault(u)?.UnitCode : null, l.PriceSource, subscribed.Contains(l.Id), l.PriceListName,
+                showMinimum ? l.MinimumPrice : null, below.Contains(index), configurations.GetValueOrDefault(l.Id))).ToList(),
             quote.TotalPrice, quote.SentAt, quote.CreatedAt, quote.ValidUntil, quote.LostReason, quote.LostDetail,
             quote.IsCurrent, quote.ParentQuoteId,
-            quote.CopiedFromQuoteId is { } from ? await db.Quotes.IgnoreQueryFilters().Where(x => x.Id == from).Select(x => x.Number).FirstOrDefaultAsync(ct) : null, quote.Version);
+            quote.CopiedFromQuoteId is { } from ? await db.Quotes.IgnoreQueryFilters().Where(x => x.Id == from).Select(x => x.Number).FirstOrDefaultAsync(ct) : null, quote.Version,
+            // EXE-01b CA 15: o tipo pelos itens agora (a mesma regra da aprovação), para os rótulos do marco.
+            ExecutionKindRule.For(tenant.Resolved?.HasFeature(BemAqui.BuildingBlocks.Modules.BusinessProfileCatalog.ServiceExecutionFeature) == true, lines.Where(l => !subscribed.Contains(l.Id)).Select(l => l.Kind).ToList()),
+            QuotePricing.Money(lines.Where(l => subscribed.Contains(l.Id)).Sum(l => l.Quantity * l.UnitPrice)), quote.Origin, await PriceFloorViewAsync(quote, below.Count, ct));
     }
 
     /// <summary>Refaz custo, preço e margem do orçamento com as fórmulas do CA 15 (o servidor grava, o front só mostra).</summary>
@@ -90,13 +103,17 @@ public sealed partial class QuoteService(
     {
         // Carrega os itens no contexto: os novos e os removidos ainda não gravados entram certo na conta.
         await db.QuoteItems.Where(i => i.QuoteId == quote.Id).LoadAsync(ct);
-        var all = db.QuoteItems.Local.Where(i => i.QuoteId == quote.Id && db.Entry(i).State != EntityState.Deleted).ToList();
+        // REC-01a CA 4: a mensalidade (linha de assinatura) fica fora do custo, do preço e dos marcos.
+        var subscribed = await SubscriptionLinesAsync(quote.Id, ct);
+        var all = db.QuoteItems.Local.Where(i => i.QuoteId == quote.Id && db.Entry(i).State != EntityState.Deleted && !subscribed.Contains(i.Id)).ToList();
         (quote.TotalCost, quote.TotalPrice, quote.MarginPct) = QuotePricing.Totals(all.Select(i => (i.Quantity, i.UnitCost, i.UnitPrice)));
+        // PRC-04 CA 2, 8 e 9: o mínimo na linha; mudou o preço ou as linhas, a aprovação cai.
+        await MarkPriceFloorAsync(quote, db.QuoteItems.Local.Where(i => i.QuoteId == quote.Id && db.Entry(i).State != EntityState.Deleted).OrderBy(i => i.Sequence).ToList(), ct);
         await RecalculateMilestonesAsync(quote, ct);
     }
 
     /// <summary>Rascunho editável, na versão que o usuário abriu (CA 17 e 21).</summary>
-    private async Task<Result<Quote>> EditableAsync(Guid id, uint version, CancellationToken ct)
+    internal async Task<Result<Quote>> EditableAsync(Guid id, uint version, CancellationToken ct)
     {
         var quote = await db.Quotes.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (quote is null)

@@ -12,13 +12,13 @@ import { Dica } from '@/help/Dica'
 import { formatDate } from '@/lib/format'
 import { toNumber } from '../receivables/receivables'
 import { LINE_KIND } from '../statement/bank-statement'
-import { entryKindsFor, ruleKeyword, sumMismatch } from './reconciliation'
+import { entryKindsFor, REDEMPTION_UNDO, ruleKeyword, sumMismatch } from './reconciliation'
 
 const link = 'inline-flex min-h-11 items-center px-2 text-sm font-semibold text-primary hover:underline disabled:opacity-50 disabled:no-underline'
 const secondary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-50'
 
 export const NOT_VERIFIED = 'Linha de um arquivo OFX importado como contingência numa conta com API: não veio do banco pela API. Nunca tem confiança Alta.'
-export const SEGREGATION = 'Quem importou um arquivo OFX não confirma a conciliação dele: outra pessoa do Financeiro (ou o Proprietário) confirma.'
+export const SEGREGATION = 'Quem importou um arquivo OFX não confirma a conciliação dele: outra pessoa do Financeiro confirma. O Proprietário pode liberar em Parâmetros só o par exato e único, até um valor máximo, e fica registrado.'
 const ENTRY_HINT = 'Tarifa, IOF, juros ou rendimento lançado direto na conta, sem ordem de pagamento. O Proprietário é avisado e o lançamento entra em "Movimentos sem OP". Numa saída, o sistema pede de novo o código da verificação em duas etapas.'
 
 /** Lado do banco num par ou numa lista: data, descrição, tipo, contraparte e o valor. */
@@ -121,7 +121,7 @@ export function LinesForTransactionDialog({ accountId, tx, onDone }: { accountId
  * "Lançar sem OP" (CA 6): o diálogo da FIN-04 com a data e o valor da linha travados; tipo e conta do plano vindos da sugestão. Saída só
  * como tarifa, IOF ou juros; o 2FA de novo é pedido pelo servidor e repetido pelo cliente gerado.
  */
-export function LineEntryDialog({ accountId, item, cap, canApprove, onDone }: { accountId: string; item: ReconUnpairedLine; cap: number; canApprove: boolean; onDone: () => Promise<void> }) {
+export function LineEntryDialog({ accountId, item, cap, canApprove, onDone, label = 'Lançar sem OP' }: { accountId: string; item: ReconUnpairedLine; cap: number; canApprove: boolean; onDone: () => Promise<void>; label?: string }) {
   const line = item.line
   const kindId = useId()
   const chart = useListAccounts()
@@ -151,7 +151,7 @@ export function LineEntryDialog({ accountId, item, cap, canApprove, onDone }: { 
         await createBankEntryFromLine(accountId, line.id, { kind, accountId: chosen || null, costCenterId: center || null, reason: reason.trim(), backdateReason: backdate.trim() || null, lineVersion: line.version })
         await onDone()
       }}
-      trigger={<button type="button" disabled={line.blocked} title={line.blocked ? line.blockedReason ?? undefined : undefined} className={secondary}>Lançar sem OP</button>}>
+      trigger={<button type="button" disabled={line.blocked} title={line.blocked ? line.blockedReason ?? undefined : undefined} className={secondary}>{label}</button>}>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         {/* A Dica fica fora do <label>: botão dentro do rótulo rouba o nome e o clique do campo. */}
         <div className="space-y-1 text-sm font-medium"><span className="inline-flex items-center"><label htmlFor={kindId}>Tipo</label><Dica nome="Lançar sem OP" texto={ENTRY_HINT} /></span>
@@ -255,7 +255,7 @@ export function UndoDialog({ accountId, done, canApprove, onDone }: { accountId:
   const [reason, setReason] = useState('')
   return (
     <ConfirmDialog destructive verb="Desfazer conciliação" done="Conciliação desfeita" title="Desfazer esta conciliação?" onOpen={() => setReason('')}
-      description="A linha volta a pendente e as transações a não conciliadas. Nada é estornado: um lançamento ou uma baixa feitos pela conciliação só saem pelo estorno."
+      description={done.kind === 'Redemption' ? REDEMPTION_UNDO : "A linha volta a pendente e as transações a não conciliadas. Nada é estornado: um lançamento ou uma baixa feitos pela conciliação só saem pelo estorno."}
       impact={<ul className="list-disc space-y-1 pl-5">{done.lines.map((l) => <li key={l.id}>{formatDate(l.date)} · {l.description} · <Money value={l.amount} /></li>)}</ul>}
       preconditions={[{ ok: !done.inClosedPeriod || canApprove, text: 'Período fechado: só quem aprova em Caixa e pagamentos desfaz.' }, { ok: reason.trim().length > 0, text: 'Motivo escrito.' }]}
       onConfirm={async () => { await undoReconciliation(accountId, done.id, { reason: reason.trim(), version: done.version }); await onDone() }}

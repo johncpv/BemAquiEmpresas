@@ -35,6 +35,18 @@ public static class StockSources
     public const string Sale = "Sale";
     /// <summary>Saldo inicial da importação de produtos por planilha (CAT-02): <c>SourceId</c> é o produto, então reimportar não lança de novo.</summary>
     public const string CatalogImport = "CatalogImport";
+
+    /// <summary>
+    /// Baixa aplicada de uma falta de saldo (PDV-05, opção B da PP-02): <c>SourceId</c> é a falta (<c>inventory.stock_shortfalls</c>), e o
+    /// <c>SourceNumber</c>, o número da venda que faltou.
+    /// </summary>
+    public const string StockShortfall = "StockShortfall";
+
+    /// <summary>
+    /// Devolução de venda (PDV-06): a entrada de devolução (tipo <c>Return</c>) e, no item avariado, a baixa de perda (tipo <c>Adjustment</c>, perna 2);
+    /// <c>SourceId</c> é a devolução e o <c>SourceNumber</c>, o número dela.
+    /// </summary>
+    public const string SaleReturn = "SaleReturn";
 }
 
 /// <summary>
@@ -42,7 +54,10 @@ public static class StockSources
 /// saída negativa); custo unitário só nas entradas (a saída usa o custo médio do momento). A chave de idempotência é
 /// <c>(SourceType, SourceId, Leg, Type)</c>. <c>Number</c> nulo gera um número <c>MOV</c> novo; as pernas do mesmo lançamento
 /// repetem o número da primeira. <c>At</c> é a data de negócio (nulo = agora). <c>SourceNumber</c> é o número legível do
-/// documento de origem (ex.: <c>REQ-2026-0001</c>), para o link e a mensagem "Estorne pelo documento de origem".
+/// documento de origem (ex.: <c>REQ-2026-0001</c>), para o link e a mensagem "Estorne pelo documento de origem". <c>ReservationSourceType</c>/<c>Id</c>
+/// (VND-02a): a saída consome a reserva desse documento no item e local (o reservado desce junto com o físico, no mesmo movimento).
+/// <c>ReservationOriginOrderId</c> (CFG-05b, ADR 0061 §6): na entrada, a OS cuja falta é completada primeiro, no lugar de <c>ProductionOrderId</c>
+/// (o conjunto concluído vai primeiro para a OS de origem, não para a OS do conjunto que o produziu).
 /// </summary>
 public sealed record StockPosting(
     StockMovementType Type,
@@ -60,7 +75,10 @@ public sealed record StockPosting(
     DateTimeOffset? At = null,
     string? Reason = null,
     Guid? SerialId = null,
-    string? SourceNumber = null);
+    string? SourceNumber = null,
+    string? ReservationSourceType = null,
+    Guid? ReservationSourceId = null,
+    Guid? ReservationOriginOrderId = null);
 
 /// <summary>
 /// Estorno de um movimento pelo documento de origem (ADR 0023 §4): só o dono da origem estorna (<c>SourceType</c> e
@@ -103,6 +121,12 @@ public interface IStockMovements
     /// lançamento, a partir de <paramref name="afterPostedSeq"/>, até <paramref name="take"/> movimentos originais.
     /// </summary>
     Task<IReadOnlyList<ProjectStockMovement>> ProjectMovementsAsync(long afterPostedSeq, int take, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// As mesmas saídas e devoluções com projeto, só as de uma OS (CFG-05b, ADR 0061 §4): o Commercial recompõe no projeto o material da OS do
+    /// conjunto cancelada, que tinha ficado fora dele.
+    /// </summary>
+    Task<IReadOnlyList<ProjectStockMovement>> ProjectMovementsForOrderAsync(Guid productionOrderId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -137,10 +161,23 @@ public sealed record StockReturned(
     decimal PreviousAmount, decimal NewAmount, DateTimeOffset At) : IIntegrationEvent;
 
 /// <summary>
+/// O custo médio do item mudou (PRC-05, proposta §8): o motor de estoque publica no outbox, na transação do movimento, só quando o valor muda.
+/// Só o id: quem consome (a Precificação) lê o custo atual pelos contratos.
+/// </summary>
+public sealed record ItemAverageCostChanged(Guid ItemId) : IIntegrationEvent;
+
+/// <summary>
 /// Custo médio atual por item (<c>numeric(18,6)</c>, ADR 0023 §3), para o custo previsto da BOM (ENG-02), que só aparece para quem tem
 /// <c>projects.view_cost</c> e nunca é gravado. Item que não existe fica fora do dicionário.
 /// </summary>
 public interface IItemCosts
 {
     Task<IReadOnlyDictionary<Guid, decimal>> AverageCostsAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// O custo médio só dos itens com custo conhecido (MKT-00n A2): fica fora o item sem nenhuma entrada com custo (custo médio zero sem histórico), para quem grava o
+    /// custo de uma saída não tomar zero por custo ("Sem custo" até a entrada chegar). O padrão deixa fora o custo médio zero.
+    /// </summary>
+    async Task<IReadOnlyDictionary<Guid, decimal>> KnownAverageCostsAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default) =>
+        (await AverageCostsAsync(itemIds, cancellationToken)).Where(c => c.Value > 0m).ToDictionary(c => c.Key, c => c.Value);
 }

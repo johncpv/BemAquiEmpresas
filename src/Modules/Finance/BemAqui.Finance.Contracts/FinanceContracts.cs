@@ -2,12 +2,21 @@ using System.Text.Json.Serialization;
 
 namespace BemAqui.Finance.Contracts;
 
-/// <summary>Tipo de conta (CAD-05b CA 2): só Banco e Caixa.</summary>
+/// <summary>Tipo de conta (CAD-05b CA 2, BNK-04): Banco, Caixa e Conta de pagamento (gateway), esta sem banco, agência ou integração.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<BankAccountKind>))]
 public enum BankAccountKind
 {
     Bank,
     Cash,
+
+    /// <summary>Conta de pagamento de um gateway (BNK-04): entra no saldo, no fluxo de caixa e na conciliação; sem integração de cobrança nem de pagamento.</summary>
+    Gateway,
+
+    /// <summary>
+    /// Aplicação financeira (BNK-05b): CDB, LCI, LCA, poupança ou fundo. O resgate volta para a conta corrente como transferência (fora da DRE);
+    /// só o rendimento é receita. Sem banco, agência, extrato, boleto nem pagamento pelo sistema.
+    /// </summary>
+    Investment,
 }
 
 /// <summary>Parcela de uma condição: dias a partir da data base e percentual (<c>numeric(7,4)</c>, soma 100).</summary>

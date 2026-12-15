@@ -18,6 +18,12 @@ public interface IIdentityDb
     /// <summary>PIN do caixa do PDV, um por usuário (PDV-01 CA 11).</summary>
     DbSet<PosPin> PosPins { get; }
 
+    /// <summary>Verificadores sem rede entregues a cada aparelho de caixa (OFF-03).</summary>
+    DbSet<DevicePinVerifier> DevicePinVerifiers { get; }
+
+    /// <summary>Retratos das permissões por versão (OFF-02): a permissão no instante do evento do caixa.</summary>
+    DbSet<PermissionSnapshot> PermissionSnapshots { get; }
+
     /// <summary>Telas de TV (<c>identity.kiosk_tokens</c>, PNL-01a).</summary>
     DbSet<KioskScreen> KioskScreens { get; }
 
@@ -57,6 +63,17 @@ public interface IIdentityDb
 
     /// <summary>Pedidos do titular (<c>settings.privacy_requests</c>, LGPD-01a).</summary>
     DbSet<PrivacyRequest> PrivacyRequests { get; }
+
+    /// <summary>Aplicativos conectados (INT-01, ADR 0053): o aplicativo, a intenção de conexão, o código, a conexão e os tokens opacos.</summary>
+    DbSet<ConnectedApp> ConnectedApps { get; }
+
+    DbSet<AppConnectIntent> AppConnectIntents { get; }
+
+    DbSet<AppAuthorizationCode> AppAuthorizationCodes { get; }
+
+    DbSet<AppConnection> AppConnections { get; }
+
+    DbSet<AppToken> AppTokens { get; }
 
     DbSet<RetentionRule> RetentionRules { get; }
 

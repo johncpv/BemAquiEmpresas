@@ -32,7 +32,9 @@ public static class IdentityInfrastructure
         services.TryAddScoped<TwoFactorRequirement>();
         services.TryAddScoped<TwoFactorService>();
         // 2FA de novo antes de ação sensível (D6): o webhook da FND-16 e, na BNK-01a, as credenciais do Inter.
-        services.AddScoped<BemAqui.BuildingBlocks.Identity.IStepUpTwoFactor>(sp => sp.GetRequiredService<TwoFactorService>());
+        // DEMO-02 CA 15: pela política única; com o 2FA desligado no tenant (demonstração), a ação segue sem código.
+        services.AddScoped<BemAqui.BuildingBlocks.Identity.IStepUpTwoFactor>(sp => new BemAqui.BuildingBlocks.Identity.PolicyStepUpTwoFactor(
+            sp.GetRequiredService<TwoFactorService>(), sp.GetService<BemAqui.BuildingBlocks.Tenancy.ITenantContext>(), sp.GetService<Microsoft.AspNetCore.Http.IHttpContextAccessor>()));
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Tenancy.ITenantSeeder, ModuleCatalogSeeder>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Tenancy.ITenantSeeder, GroupSeeder>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Tenancy.IProfileSeedPackage, IdentityRetailSeedPackage>()); // PERF-04
@@ -43,6 +45,10 @@ public static class IdentityInfrastructure
         services.TryAddScoped<GroupService>();
         services.TryAddScoped<BemAqui.BuildingBlocks.Identity.IUserDirectory, UserDirectory>();
         services.TryAddScoped<UserService>();
+        services.TryAddScoped<DemoUsers>(); // DEMO-03: usuários prontos dos ambientes de demonstração
+        services.TryAddScoped<SandboxInviteGate>(); // INT-12a CA 14
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<BemAqui.BuildingBlocks.Sandbox.ISandboxSeedPackage, IdentitySandboxSeedPackage>()); // INT-12a CA 8
+        services.TryAddScoped<BemAqui.BuildingBlocks.Sandbox.ISandboxAccountRecipients, SandboxAccountRecipients>(); // INT-12a CA 10
         services.TryAddScoped<SecuritySettings>();
         services.TryAddScoped<Preferences>();
         services.TryAddScoped<Profile>();
@@ -51,6 +57,7 @@ public static class IdentityInfrastructure
 
         // Permissão real no lugar do DenyAll e entidades com histórico consultável (FND-07 + FND-06c).
         services.AddScoped<BemAqui.BuildingBlocks.Authorization.IPermissionChecker, CurrentUserPermissionChecker>();
+        services.AddScoped<BemAqui.BuildingBlocks.Privacy.IBuyerDataAccess, CurrentUserBuyerDataAccess>(); // MKT-00o: comprador do canal inteiro
         services.AddAuditableEntity<Group>("identity");
         services.AddAuditableEntity<User>("identity");
         services.AddAuditableEntity<TenantSetting>("settings");
@@ -67,7 +74,8 @@ public static class IdentityInfrastructure
         services.AddAuditableEntity<CompanyProfile>("settings");
         services.AddAuditableEntity<BemAqui.BuildingBlocks.Persistence.Numbering.NumberFormatOverride>("settings");
         services.AddAttachmentOwner(CompanyProfile.LogoOwnerType, new AttachmentOwnerRules("settings", CompanySettings.LogoTypes, CompanySettings.LogoMaxSize, CompanySettings.LogoMaxSide,
-            async (sp, id, ct) => await sp.GetRequiredService<IIdentityDb>().CompanyProfiles.AnyAsync(p => p.Id == id, ct)));
+            async (sp, id, ct) => await sp.GetRequiredService<IIdentityDb>().CompanyProfiles.AnyAsync(p => p.Id == id, ct),
+            MaxImagePixels: CompanySettings.LogoMaxPixels));
         services.AddAuditableEntity<AiSettings>("settings");
         services.TryAddScoped<BemAqui.Platform.Contracts.ITenantOwnerOnboarding, IdentityOwnerOnboarding>();
         // Chão de fábrica (PRD-03b, ADR 0026): aparelho registrado, PIN e sessão por PIN conferida a cada request.
@@ -89,6 +97,11 @@ public static class IdentityInfrastructure
         services.TryAddScoped<Application.Shopfloor.PosStoreOperators>();
         services.TryAddScoped<BemAqui.Identity.Contracts.IPosStoreOperators>(sp => sp.GetRequiredService<Application.Shopfloor.PosStoreOperators>()); // OFF-01
         services.TryAddScoped<Application.Shopfloor.PosPinService>();
+        services.TryAddScoped<BemAqui.Identity.Contracts.IPosSupervisorPins>(sp => sp.GetRequiredService<Application.Shopfloor.PosPinService>()); // PDV-04: PIN do supervisor no balcão
+        services.TryAddScoped<BemAqui.Identity.Contracts.IPosRegisterDevice, Application.Shopfloor.PosRegisterDeviceResolver>(); // PDV-06: o caixa da devolução
+        services.TryAddScoped<BemAqui.Identity.Contracts.IPosOperatorHistory, Application.Shopfloor.PosOperatorHistory>(); // OFF-02: operador e permissão no instante
+        services.TryAddScoped<Application.Shopfloor.PosOfflineAccessService>();
+        services.TryAddScoped<BemAqui.Identity.Contracts.IPosOfflineAccess>(sp => sp.GetRequiredService<Application.Shopfloor.PosOfflineAccessService>()); // OFF-03: PIN sem rede
         services.TryAddScoped<OperationUserService>();
         services.AddAuditableEntity<PosPin>("identity");
         // Painel da TV (PNL-01a, ADR 0030): telas com token de uso único, sessão de quiosque conferida a cada request e a troca da rota.
@@ -113,12 +126,43 @@ public static class IdentityInfrastructure
         services.TryAddScoped<Application.Privacy.RetentionRuleService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Tenancy.ITenantSeeder, RetentionRulesSeeder>());
         services.AddAuditableEntity<RetentionRule>("settings");
-        services.TryAddSingleton<BemAqui.BuildingBlocks.Pdf.IPdfRenderer, BemAqui.BuildingBlocks.Pdf.QuestPdfRenderer>();
+        services.TryAddScoped<BemAqui.BuildingBlocks.Pdf.IPdfRenderer, BemAqui.BuildingBlocks.Pdf.QuestPdfRenderer>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Privacy.IPersonalDataProvider, Application.Privacy.IdentityPersonalDataProvider>());
         services.AddAttachmentOwner(PrivacyRequest.OwnerType, new AttachmentOwnerRules("settings", ["application/zip"],
             OwnerExists: async (sp, id, ct) => await sp.GetRequiredService<IIdentityDb>().PrivacyRequests.AnyAsync(r => r.Id == id, ct),
             CanAttach: SystemOnly, CheckedOnly: true));
+        AddConnectedApps(services);
         return services;
+    }
+
+    /// <summary>
+    /// Aplicativos conectados (INT-01, ADR 0053): o Conecta pela configuração do ambiente, o servidor de autorização, o esquema <c>App</c> (achado
+    /// pelo hash com cache de 30 s), a vida da conexão e a rotina diária. A inscrição de avisos (INT-02) vem do BuildingBlocks; aqui, a reavaliação da conexão (<c>IConnectedAppAccess</c>).
+    /// </summary>
+    private static void AddConnectedApps(IServiceCollection services)
+    {
+        services.AddOptions<Application.ConnectedApps.ConnectedAppOptions>().BindConfiguration(Application.ConnectedApps.ConnectedAppOptions.Section);
+        // INT-05 CA 17 e 18: o IOptions efetivo soma o registro no Conecta (em memória) à variável do ambiente, a cada leitura.
+        services.AddSingleton<Microsoft.Extensions.Options.IOptions<Application.ConnectedApps.ConnectedAppOptions>>(sp => new BemAqui.BuildingBlocks.Integration.EffectiveOptions<Application.ConnectedApps.ConnectedAppOptions>(
+            () => Application.ConnectedApps.ConnectedAppOptions.Merge(sp.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<Application.ConnectedApps.ConnectedAppOptions>>().CurrentValue,
+                sp.GetService<BemAqui.BuildingBlocks.Integration.IConectaRegistrationState>()?.Current)));
+        // INT-06a-1: o Conecta é a única definição, montada das duas IOptions efetivas (mesmo cache e mesma invalidação de hoje).
+        services.TryAddSingleton<BemAqui.BuildingBlocks.Integration.IAppDefinitions, Application.ConnectedApps.ConfiguredAppDefinitions>();
+        services.TryAddSingleton<Application.ConnectedApps.AppConnectionCache>();
+        services.TryAddScoped<BemAqui.BuildingBlocks.Security.ConnectedAppContext>();
+        services.TryAddScoped<BemAqui.BuildingBlocks.Integration.IConnectedAppAccess, Application.ConnectedApps.ConnectedAppAccess>();
+        services.TryAddScoped<Application.ConnectedApps.AppConnectionLifecycle>();
+        services.TryAddScoped<Application.ConnectedApps.OAuthAuthorizeService>();
+        services.TryAddScoped<Application.ConnectedApps.OAuthTokenService>();
+        services.TryAddScoped<Application.ConnectedApps.AppConnectService>();
+        services.TryAddScoped<Application.ConnectedApps.PartnerAppAccess>();
+        services.TryAddScoped<BemAqui.BuildingBlocks.Integration.IPartnerAppAccess>(sp => sp.GetRequiredService<Application.ConnectedApps.PartnerAppAccess>());
+        services.TryAddScoped<Application.ConnectedApps.ConnectedAppMaintenance>();
+        services.TryAddScoped<BemAqui.BuildingBlocks.Integration.IPartnerAppTenantOps, Application.ConnectedApps.PartnerAppTenantOps>(); // INT-11
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Integration.IPartnerEvidenceSource, Application.ConnectedApps.PartnerConnectionEvidence>()); // INT-17
+        services.TryAddScoped<BemAqui.BuildingBlocks.Identity.IConnectedAppAuthenticator, Application.ConnectedApps.AppTokenAuthenticator>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Tenancy.ITenantSeeder, ConnectedAppSeeder>());
+        services.AddAuditableEntity<AppConnection>("settings");
     }
 
     private static Task<BemAqui.SharedKernel.Error?> SystemOnly(IServiceProvider services, Guid ownerId, CancellationToken cancellationToken) =>

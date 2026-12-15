@@ -75,7 +75,7 @@ public abstract class StockTenantTests(TenancyFixture tenancy)
         var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
         var unit = await db.Units.Where(u => u.Code == "UN").Select(u => u.Id).SingleAsync();
         var item = new Item { Type = ItemType.RawMaterial, Code = "T-" + Guid.NewGuid().ToString("N")[..8], Name = "Item de teste", UnitId = unit, Ncm = "84313110", CreatedAt = DateTimeOffset.UtcNow };
-        var location = new Location { Code = "T-" + Guid.NewGuid().ToString("N")[..6], Name = "Local de teste", CreatedAt = DateTimeOffset.UtcNow };
+        var location = new Location { Code = "T-" + Guid.NewGuid().ToString("N")[..10], Name = "Local de teste", CreatedAt = DateTimeOffset.UtcNow };
         db.Items.Add(item);
         db.Locations.Add(location);
         await db.SaveChangesAsync();

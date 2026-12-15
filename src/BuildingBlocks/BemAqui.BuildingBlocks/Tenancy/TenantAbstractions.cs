@@ -16,6 +16,12 @@ public interface ITenantDirectory
 {
     Task<IReadOnlyList<TenantInfo>> GetActiveAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Ativos e suspensos (MKT-00o, revisão B6): só para a rotina com prazo legal que precisa correr mesmo com a empresa suspensa (a eliminação do dado do
+    /// comprador). O padrão devolve só os ativos.
+    /// </summary>
+    Task<IReadOnlyList<TenantInfo>> GetActiveAndSuspendedAsync(CancellationToken cancellationToken = default) => GetActiveAsync(cancellationToken);
+
     Task<TenantInfo?> FindAsync(Guid tenantId, CancellationToken cancellationToken = default);
 }
 

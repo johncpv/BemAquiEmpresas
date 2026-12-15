@@ -22,15 +22,36 @@ public partial class KioskTests
     private static readonly TimeSpan CloseWindow = TimeSpan.FromSeconds(40);
     private static readonly TimeSpan PushBudget = TimeSpan.FromSeconds(5);
 
-    /// <summary>Conexão da TV: só o cookie da sessão, nenhum token na query.</summary>
-    private HubConnection KioskHubFor(string cookie, string host = Host, string? ip = null) =>
+    /// <summary>
+    /// Conexão da TV: só o cookie da sessão, nenhum token na query. Por padrão, long polling. Com <paramref name="webSockets"/>, o transporte
+    /// que a TV usa em produção (o padrão do cliente SignalR): a sessão é conferida uma vez, no upgrade, e quem avisa e fecha é o hub.
+    /// </summary>
+    /// <remarks>
+    /// No long polling cada busca é um request novo, que passa de novo pela autenticação e pela policy <c>kiosk</c>. Desligado o módulo (ou
+    /// revogada a sessão), a busca que sai logo depois do handshake recebe 403 (ou 401) antes de a revalidação mandar o <c>KioskRevoked</c>: a
+    /// conexão cai sem o aviso e o teste do aviso falhava de vez em quando no CI. Os testes que conferem o aviso de fim usam WebSockets.
+    /// </remarks>
+    private HubConnection KioskHubFor(string cookie, string host = Host, string? ip = null, bool webSockets = false) =>
         new HubConnectionBuilder()
             .WithUrl($"http://{host}{KioskHub.Path}", o =>
             {
                 o.HttpMessageHandlerFactory = _ => Factory.Server.CreateHandler();
                 o.Headers["Cookie"] = KioskCookie + "=" + cookie;
                 o.Headers["X-Forwarded-For"] = ip ?? _ip;
-                o.Transports = HttpTransportType.LongPolling;
+                o.Transports = webSockets ? HttpTransportType.WebSockets : HttpTransportType.LongPolling;
+                if (webSockets)
+                {
+                    o.WebSocketFactory = async (context, cancellationToken) =>
+                    {
+                        var client = Factory.Server.CreateWebSocketClient();
+                        client.ConfigureRequest = r =>
+                        {
+                            r.Headers.Cookie = KioskCookie + "=" + cookie;
+                            r.Headers["X-Forwarded-For"] = ip ?? _ip;
+                        };
+                        return await client.ConnectAsync(context.Uri, cancellationToken);
+                    };
+                }
             })
             .Build();
 
@@ -195,7 +216,7 @@ public partial class KioskTests
     public async Task Revogar_com_a_conexao_aberta_envia_KioskRevoked_e_fecha_a_conexao_na_hora()
     {
         var (row, cookie, manager) = await PairedAsync();
-        await using var hub = KioskHubFor(cookie);
+        await using var hub = KioskHubFor(cookie, webSockets: true);
         var received = Listen(hub);
         await StartedAsync(hub);
         var id = Id(row);
@@ -217,7 +238,7 @@ public partial class KioskTests
     public async Task Suspender_o_tenant_ou_tirar_o_modulo_fecha_a_conexao_na_revalidacao()
     {
         var (tenant, host, _, cookie, _) = await PairedInOwnTenantAsync();
-        await using var hub = KioskHubFor(cookie, host);
+        await using var hub = KioskHubFor(cookie, host, webSockets: true);
         var received = Listen(hub);
         await StartedAsync(hub);
 
@@ -232,7 +253,7 @@ public partial class KioskTests
             await SetKioskReleasedAsync(tenant.Id, released: true);
         }
 
-        await using var back = KioskHubFor(cookie, host);
+        await using var back = KioskHubFor(cookie, host, webSockets: true);
         var backReceived = Listen(back);
         await StartedAsync(back);
         await Tenancy.SetStatusAsync(tenant.Id, suspended: true);

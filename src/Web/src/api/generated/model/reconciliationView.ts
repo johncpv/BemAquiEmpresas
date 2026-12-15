@@ -5,10 +5,12 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { ReconDone } from './reconDone';
+import type { ReconGroup } from './reconGroup';
 import type { ReconPair } from './reconPair';
 import type { ReconTotals } from './reconTotals';
 import type { ReconUnpairedLine } from './reconUnpairedLine';
 import type { ReconUnpairedTransaction } from './reconUnpairedTransaction';
+import type { SelfApprovalMode } from './selfApprovalMode';
 
 export interface ReconciliationView {
   accountId: string;
@@ -27,4 +29,7 @@ export interface ReconciliationView {
   closedUntil: string | null;
   ofxBankEntryCap: number;
   counterpartyMasked: boolean;
+  groups: ReconGroup[];
+  selfConfirmMode?: SelfApprovalMode;
+  selfConfirmCap?: number;
 }

@@ -56,27 +56,7 @@ public partial class PayrollCalculationTests(TenancyFixture tenancy) : IClassFix
         GC.SuppressFinalize(this);
     }
 
-    private sealed class Authenticator(byte[] secret)
-    {
-        private long _last = long.MinValue;
-
-        public string Next()
-        {
-            // O servidor aceita o passo anterior, o atual e o próximo; o código sai do passo anterior (sobram dois à frente). Nos últimos 10 s
-            // do passo, ele venceria no meio da requisição quando o relógio vira (2FA "inválido" intermitente): espera o passo virar antes.
-            var wait = Totp.StepSeconds - (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() % (Totp.StepSeconds * 1000L)) / 1000.0;
-            if (wait < 10)
-            {
-                Thread.Sleep(TimeSpan.FromSeconds(wait + 0.2));
-            }
-
-            var step = Math.Max(_last + 1, Totp.StepAt(DateTimeOffset.UtcNow) - 1);
-            _last = step;
-            return Totp.Code(secret, step);
-        }
-    }
-
-    private sealed record Actor(Guid Id, HttpClient Client, Authenticator? Codes);
+    private sealed record Actor(Guid Id, HttpClient Client, TestAuthenticator? Codes);
 
     private static async Task<JsonElement> JsonAsync(HttpResponseMessage response) => await response.Content.ReadFromJsonAsync<JsonElement>();
 
@@ -142,7 +122,7 @@ public partial class PayrollCalculationTests(TenancyFixture tenancy) : IClassFix
         var client = Factory.CreateClient();
         client.DefaultRequestHeaders.Host = host;
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenant.Id, host, userId: id, stamp: stamp, otpAt: DateTimeOffset.UtcNow));
-        return new Actor(id, client, totp ? new Authenticator(secret) : null);
+        return new Actor(id, client, totp ? new TestAuthenticator(secret) : null);
     }
 
     private const string Rh = "hr:view,create,edit,view_sensitive";

@@ -16,4 +16,5 @@ export interface MyPermissionsResponse {
   profiles: string[];
   areaLabels: MyPermissionsResponseAreaLabels;
   vocabulary: MyPermissionsResponseVocabulary;
+  sandbox?: boolean;
 }

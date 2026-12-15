@@ -22,6 +22,7 @@ import { OrderDocuments } from './OrderDocuments'
 import { OrderDecisions, OrderHistory, OrderItems, OrderLevels, OrderPayables, OrderReceipts } from './OrderTabs'
 import { SendOrderDialog } from './SendOrderDialog'
 import { closedLabel, lateLabel, ORDER_DICAS, ORDER_STATUS, orderDestination } from './purchase-orders'
+import { PurchaseOrderTermsTab } from '@/components/terms/DocumentTermsTabs'
 
 /** Faixa do estado em modo leitura (padrão de tela da Fase 3). */
 function readOnlyBand(o: PurchaseOrderDetail): string | null {
@@ -123,6 +124,8 @@ export function PurchaseOrderPage() {
         { id: 'decisoes', label: 'Decisões', content: <OrderDecisions orderId={o.id} /> },
         { id: 'recebimentos', label: 'Recebimentos', content: <OrderReceipts order={o} /> },
         { id: 'financeiro', label: 'Financeiro', disabled: !canFinance, content: <OrderPayables orderId={o.id} /> },
+        // COM-10b: condições gerais de compra (editáveis no rascunho nunca aprovado; congeladas na primeira aprovação).
+        { id: 'termos', label: 'Termos', content: <PurchaseOrderTermsTab orderId={o.id} onSaved={refresh} /> },
         { id: 'documentos', label: 'Documentos', content: <OrderDocuments order={o} onDispatch={() => setSendOpen(true)} /> },
         { id: 'historico', label: 'Histórico de alterações', content: <OrderHistory orderId={o.id} /> },
       ]} />

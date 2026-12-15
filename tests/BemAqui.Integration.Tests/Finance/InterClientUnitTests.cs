@@ -122,6 +122,19 @@ public class InterClientUnitTests
         InterScopes.MissingMessage(missing.Missing).Should().StartWith("Faltam escopos na credencial: Cobrança (consultar boletos)");
     }
 
+    /// <summary>Toda credencial é de empresa real aqui (a recusa do ambiente de teste é coberta no SandboxEgressTests).</summary>
+    private sealed class LiveResolver : BemAqui.BuildingBlocks.Tenancy.ITenantResolver
+    {
+        public Task<BemAqui.BuildingBlocks.Tenancy.ResolvedTenant?> ResolveByHostAsync(string host, CancellationToken cancellationToken = default) => FindByIdAsync(Guid.Empty, cancellationToken);
+
+        public Task<BemAqui.BuildingBlocks.Tenancy.ResolvedTenant?> FindByIdAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<BemAqui.BuildingBlocks.Tenancy.ResolvedTenant?>(new(new BemAqui.BuildingBlocks.Tenancy.TenantInfo(tenantId, "a", BemAqui.BuildingBlocks.Tenancy.TenantStatus.Active), "A", null, "a.localhost", "x") { Kind = BemAqui.SharedKernel.TenantKind.Live });
+
+        public void Invalidate()
+        {
+        }
+    }
+
     private sealed record Kit(InterApiClient Client, FakeInter Fake, InterHandlerCache Handlers, InterTokenCache Tokens, MutableClock Clock, CapturingLogger<InterApiClient> Logger);
 
     private static Kit NewKit()
@@ -132,7 +145,7 @@ public class InterClientUnitTests
         var handlers = new InterHandlerCache(fake, options);
         var tokens = new InterTokenCache(clock);
         var logger = new CapturingLogger<InterApiClient>();
-        return new Kit(new InterApiClient(handlers, tokens, fake, options, clock, logger), fake, handlers, tokens, clock, logger);
+        return new Kit(new InterApiClient(handlers, tokens, fake, options, clock, logger, new LiveResolver()), fake, handlers, tokens, clock, logger);
     }
 
     private static InterCredentials Credentials(TestInterCertificate c, string clientId = "cliente-a", string secret = "segredo-de-teste", Guid? tenant = null, Guid? integration = null, BankEnvironment environment = BankEnvironment.Sandbox) =>
@@ -272,6 +285,56 @@ public class InterClientUnitTests
         log.Should().Contain("token").And.Contain("saldo").And.Contain("corr-", "id de correlação do Inter");
         log.Should().NotContain("CANARIO-SEGREDO-123").And.NotContain("tok-").And.NotContain("Bearer").And.NotContain("PRIVATE KEY")
             .And.NotContain("Maria da Silva").And.NotContain("52998224725").And.NotContain("client_secret").And.NotContain(c.Thumbprint);
+    }
+
+    /// <summary>Inter que responde o token e devolve erro (com corpo) em qualquer outra rota.</summary>
+    private sealed class ErroInter(HttpStatusCode status, string body) : IInterHandlerFactory
+    {
+        public HttpMessageHandler Create(System.Security.Cryptography.X509Certificates.X509Certificate2 clientCertificate) => new Stub(status, body);
+
+        private sealed class Stub(HttpStatusCode status, string body) : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+                Task.FromResult(request.RequestUri!.AbsolutePath.EndsWith(InterEnvironments.TokenPath, StringComparison.Ordinal)
+                    ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"access_token\":\"tok-abc\",\"expires_in\":3600,\"scope\":\"extrato.read\"}", Encoding.UTF8, "application/json") }
+                    : new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
+        }
+    }
+
+    [Fact]
+    public async Task Erro_do_Inter_vai_para_o_log_com_status_e_campos_sem_segredo_nem_dado_do_boleto()
+    {
+        var c = TestInterCertificate.Create();
+        var body = "{\"title\":\"Servico indisponivel\",\"detail\":\"Falha com CANARIO-SEGREDO-123 para o CPF 529.982.247-25 e Bearer tok-vazado\","
+            + "\"violacoes\":[{\"razao\":\"valor invalido\",\"propriedade\":\"seuNumero\",\"valor\":\"CANARIO-DADO-BOLETO\"}],"
+            + "\"pagador\":{\"nome\":\"Maria da Silva\",\"cpfCnpj\":\"52998224725\"},\"access_token\":\"tok-segredo\"}";
+        var options = Options.Create(new InterOptions { HandlerDisposeDelay = TimeSpan.Zero });
+        var fake = new ErroInter(HttpStatusCode.ServiceUnavailable, body);
+        var logger = new CapturingLogger<InterApiClient>();
+        var clock = new MutableClock(Now);
+        var client = new InterApiClient(new InterHandlerCache(fake, options), new InterTokenCache(clock), fake, options, clock, logger, new LiveResolver());
+
+        var result = await client.SendAsync(Credentials(c, secret: "CANARIO-SEGREDO-123"), new InterRequest("extrato", HttpMethod.Get, InterEnvironments.BalancePath));
+
+        result.Value!.Status.Should().Be(503);
+        var log = string.Join('\n', logger.Lines);
+        log.Should().Contain("503").And.Contain("title=Servico indisponivel").And.Contain("violacao=seuNumero: valor invalido");
+        log.Should().NotContain("CANARIO-SEGREDO-123").And.NotContain("CANARIO-DADO-BOLETO").And.NotContain("52998224725").And.NotContain("529.982.247-25")
+            .And.NotContain("Maria da Silva").And.NotContain("Bearer").And.NotContain("tok-").And.NotContain("PRIVATE KEY");
+    }
+
+    [Fact]
+    public void Resumo_do_corpo_de_erro_trunca_ignora_o_que_nao_e_json_e_limpa_codigos_longos()
+    {
+        InterErrorBody.Summarize("<html>503</html>").Should().BeNull();
+        InterErrorBody.Summarize("").Should().BeNull();
+        InterErrorBody.Summarize("{\"outro\":\"x\"}").Should().BeNull();
+
+        var summary = InterErrorBody.Summarize("{\"detail\":\"" + string.Concat(Enumerable.Repeat("erro de teste ", 100)) + "\"}")!;
+        summary.Length.Should().BeLessThanOrEqualTo("detail=".Length + InterErrorBody.FieldMaxLength + 1);
+        summary.Should().EndWith("…");
+
+        InterErrorBody.Summarize("{\"title\":\"abcdefghijklmnopqrstuvwxyz0123456789ABCDEF\"}").Should().Be("title=[omitido]");
     }
 
     [Theory]

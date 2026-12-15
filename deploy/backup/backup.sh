@@ -47,14 +47,21 @@ case "$MODE" in
   daily)
     remote dumps
     if pg_dumpall --globals-only | age -R "$RECIPIENTS" | send "globals-$STAMP.sql.age"; then echo "OK     globals"; else failed="$failed globals"; fi
-    dbs="$(psql -At -c "select datname from pg_database where not datistemplate and datname <> 'postgres' order by 1")" || { echo "Não foi possível listar os bancos." >&2; exit 1; }
+    # INT-12a CA 31: bancos de empresa de teste (tenant_sbx_*) ficam fora do backup.
+    dbs="$(psql -At -c "select datname from pg_database where not datistemplate and datname <> 'postgres' and datname not like 'tenant\_sbx\_%' order by 1")" || { echo "Não foi possível listar os bancos." >&2; exit 1; }
     for db in $dbs; do
       dump "$db"
     done
     # Arquivos (anexos, XML das notas, holerites, PDFs), GOL-01a: o volume da API montado só leitura em FILES_DIR. Um tar inteiro por dia,
     # no mesmo bucket e com a mesma retenção dos dumps; sem FILES_DIR (homologação antiga), fica de fora.
     if [ -n "${FILES_DIR:-}" ]; then
-      if [ -d "$FILES_DIR" ] && tar -C "$FILES_DIR" -cf - . | age -R "$RECIPIENTS" | send "files-$STAMP.tar.age"; then
+      # INT-12a CA 15 e 31: a pasta de cada empresa de teste (o id sem hífens) fica fora. Sem a coluna (catálogo antigo), não exclui nada.
+      excludes=""
+      for sbx in $(psql -At -d "$CATALOG_DB" -c "select replace(id::text, '-', '') from catalog.tenants where is_sandbox" 2>/dev/null || true); do
+        excludes="$excludes --exclude=./$sbx"
+      done
+      # shellcheck disable=SC2086
+      if [ -d "$FILES_DIR" ] && tar -C "$FILES_DIR" $excludes -cf - . | age -R "$RECIPIENTS" | send "files-$STAMP.tar.age"; then
         echo "OK     files"
       else
         echo "FALHOU files" >&2

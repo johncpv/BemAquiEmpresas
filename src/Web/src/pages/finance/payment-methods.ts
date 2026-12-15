@@ -1,6 +1,6 @@
 import type { AcquirerFeeView, CardBrand, PaymentMethodType } from '@/api/generated/model'
 
-/** Rótulos dos tipos (PAG-01 CA 1), na ordem do seletor. */
+/** Rótulos dos tipos (PAG-01 CA 1), na ordem do seletor (o seletor deixa de fora os de sistema, SYSTEM_TYPES). */
 export const TYPE_LABELS: Record<PaymentMethodType, string> = {
   Cash: 'Dinheiro',
   Pix: 'Pix',
@@ -10,7 +10,13 @@ export const TYPE_LABELS: Record<PaymentMethodType, string> = {
   Voucher: 'Vale',
   StoreCredit: 'Vale-troca',
   OnAccount: 'Fiado',
+  BankSlip: 'Boleto com Pix',
+  // MKT-00i1: forma de sistema (venda do pedido pago fora); não é oferecida no formulário.
+  PaidExternally: 'Pago fora',
 }
+
+/** Tipos de sistema (MKT-00i1): a forma nasce sozinha e não se cria nem se edita na tela. */
+export const SYSTEM_TYPES: readonly PaymentMethodType[] = ['PaidExternally']
 
 export const BRAND_LABELS: Record<CardBrand, string> = {
   Any: 'Qualquer bandeira',
@@ -54,6 +60,8 @@ export function defaultNfeCode(type: PaymentMethodType): string {
     case 'StoreCredit': case 'OnAccount': return '05'
     case 'Voucher': return '10'
     case 'Pix': return '17'
+    case 'BankSlip': return '15'
+    case 'PaidExternally': return '99'
   }
 }
 

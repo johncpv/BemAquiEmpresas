@@ -9,6 +9,20 @@ import { pwaOptions } from './pwa.config.ts'
 export default defineConfig({
   // PWA só do /fab (PRD-03b): manifesto "BemAqui Fábrica" e service worker que guarda só o shell, nunca /api/*.
   plugins: [react(), tailwindcss(), VitePWA(pwaOptions)],
+  // PERF-01: as telas carregam sob demanda (src/router-pages.ts) e o bundle principal fica abaixo de 3 MB (scripts/check-bundle-size.mjs). Recharts e dnd-kit
+  // não têm grupo fixo: o rolldown os deixa nos chunks das telas que os usam, e o index.html não os pré-carrega.
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id: string) {
+          if (!id.includes('node_modules')) return undefined
+          if (['react-dom', '/react/', 'scheduler'].some((k) => id.includes(k))) return 'vendor-react'
+          if (id.includes('@tanstack')) return 'vendor-tanstack'
+          return undefined
+        },
+      },
+    },
+  },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
     port: 5173,

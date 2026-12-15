@@ -34,11 +34,12 @@ public sealed partial class ReceivableService(
     IProjects projects,
     BillingSlipReactions billing,
     Reconciliation.ReconciliationPeriodGuard period,
+    PartnerReceivables.PartnerReceivableNotices partnerNotices,
     TimeProvider clock)
 {
     public const string NumberIndex = "ix_receivables_number";
     public const string ContractMilestoneIndex = "ux_receivables_contract_milestone";
-    public const string TriggerEventIndex = "ux_project_trigger_events_project_event";
+    public const string TriggerEventIndex = "ux_project_trigger_events_project_event_stage";
     public const string DocType = "CR";
     public const string NotificationType = "finance.receivable";
 
@@ -76,6 +77,13 @@ public sealed partial class ReceivableService(
         return (total, await DetailsAsync(items, cancellationToken), totals);
     }
 
+    /// <summary>Filtro "Origem" (MKT-00l0): "vendas", "cartoes" e a visão padrão vêm da tabela de características; a consulta vira <c>IN</c>.</summary>
+    private static readonly DocumentOrigin[] SalesFilter = ReceivableOriginTraits.OriginsWhere(t => t.ListFilters.Sales);
+
+    private static readonly DocumentOrigin[] CardsFilter = ReceivableOriginTraits.OriginsWhere(t => t.ListFilters.Cards);
+
+    private static readonly DocumentOrigin[] DefaultView = ReceivableOriginTraits.OriginsWhere(t => !t.ListFilters.OutOfDefaultView);
+
     private IQueryable<Receivable> Filter(ReceivableListQuery query, DateOnly today)
     {
         var receivables = db.Receivables.AsNoTracking();
@@ -91,7 +99,16 @@ public sealed partial class ReceivableService(
 
         if (string.Equals(query.Origin, "vendas", StringComparison.Ordinal))
         {
-            receivables = receivables.Where(r => r.Origin == DocumentOrigin.Sale || r.Origin == DocumentOrigin.CardSettlement);
+            receivables = receivables.Where(r => SalesFilter.Contains(r.Origin));
+        }
+        else if (string.Equals(query.Origin, "cartoes", StringComparison.Ordinal))
+        {
+            receivables = receivables.Where(r => CardsFilter.Contains(r.Origin));
+        }
+        else if (query.PartyId is null && query.ContractId is null)
+        {
+            // CX-03: o título contra a adquirente fica fora da visão padrão de clientes (filtro "Origem: Cartões" ou "Vendas").
+            receivables = receivables.Where(r => DefaultView.Contains(r.Origin));
         }
 
         if (query.WithBillingSlip)
@@ -178,16 +195,25 @@ public sealed partial class ReceivableService(
         var accountIds = receivables.Select(r => r.AccountId).Distinct().ToList();
         var accounts = (await chart.FindAsync(accountIds, ct)).ToDictionary(a => a.Id, a => a.Code + " " + a.Name);
         var projectIds = receivables.Where(r => r.ProjectId is not null).Select(r => r.ProjectId!.Value).Distinct().ToList();
-        var projectNumbers = (await projects.FindManyAsync(projectIds, ct)).ToDictionary(p => p.Id, p => p.Number);
+        var projectRows = (await projects.FindManyAsync(projectIds, ct)).ToDictionary(p => p.Id);
+        var projectNumbers = projectRows.ToDictionary(p => p.Key, p => p.Value.Number);
         var slipIds = receivables.Where(r => r.BillingSlipId is not null).Select(r => r.BillingSlipId!.Value).ToList();
         var slipStatus = slipIds.Count == 0 ? new Dictionary<Guid, BillingSlipStatus>() : await db.BillingSlips.AsNoTracking().Where(s => slipIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Status, ct);
+        // INT-18 CA 27: a faixa "Recebimento informado pelo aplicativo aguardando aprovação".
+        var partnerIds = receivables.Where(r => r.Origin == DocumentOrigin.PartnerApp).Select(r => r.Id).ToList();
+        var awaiting = partnerIds.Count == 0 ? [] : (await db.PartnerPendingOperations.AsNoTracking()
+            .Where(o => partnerIds.Contains(o.ReceivableId) && o.Status == PartnerOperationStatuses.Pending).Select(o => o.ReceivableId).Distinct().ToListAsync(ct)).ToHashSet();
         return receivables.Select(r => new ReceivableDetail(
             r.Id, r.Number, r.PartyId, (r.IsFromSales && r.PartyId == Guid.Empty ? NoPartySales : names.GetValueOrDefault(r.PartyId, string.Empty)), r.Description, r.AccountId, accounts.GetValueOrDefault(r.AccountId, string.Empty),
             r.CostCenterId, r.ProjectId, r.Amount, r.PaidAmount, r.Balance, r.Interest, r.Fine, r.Discount, r.IssueDate, r.DueDate, r.Status,
             r.IsOverdue(today), r.IsDueToday(today), r.Origin, r.OriginId, r.OpeningReference, r.InstallmentGroupId, r.CancelReason, r.CancelledAt, r.Version,
             r.ProjectId is { } project ? projectNumbers.GetValueOrDefault(project) : null, r.TriggerEvent, r.ContractId,
             r.BillingSlipId, r.BillingSlipId is { } slip && slipStatus.TryGetValue(slip, out var st) ? (BillingSlipStatus?)st : null,
-            r.SaleChannel, r.GrossAmount, r.ExpectedFee)).ToList();
+            r.SaleChannel, r.GrossAmount, r.ExpectedFee, r.CashSessionId, r.NetAmount,
+            // EXE-01b CA 15: o chip "Aguarda: aceite do cliente" segue o tipo do projeto (só "Service" muda o rótulo).
+            r.ProjectId is { } kindOf && projectRows.TryGetValue(kindOf, out var head) ? head.ExecutionKind : null,
+            // EXE-05a: "Aguarda: conclusão da etapa X".
+            r.TriggerStageCode, awaiting.Contains(r.Id))).ToList();
     }
 
     private async Task NotifyOwnersAsync(string title, Guid receivableId, CancellationToken ct)

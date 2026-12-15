@@ -249,6 +249,7 @@ internal static class ReencryptSecretsCommand
         private string Protect(SecretColumn column, Guid tenantId, Guid rowId, Secret secret) => column.Purpose switch
         {
             SecretPurpose.Platform => _new.Protect(SecretScope.Platform, column.Kind, secret),
+            SecretPurpose.PlatformItem => _new.Protect(SecretScope.Platform, column.Kind, rowId, secret),
             SecretPurpose.TenantRow => _new.Protect(SecretScope.ForTenant(rowId), column.Kind, secret),
             SecretPurpose.TenantItem => _new.Protect(SecretScope.ForTenant(tenantId), column.Kind, rowId, secret),
             _ => _new.Protect(SecretScope.ForTenant(tenantId), column.Kind, secret),
@@ -261,6 +262,7 @@ internal static class ReencryptSecretsCommand
                 return (column.Purpose switch
                 {
                     SecretPurpose.Platform => protector.Unprotect(SecretScope.Platform, column.Kind, cipher),
+                    SecretPurpose.PlatformItem => protector.Unprotect(SecretScope.Platform, column.Kind, rowId, cipher),
                     SecretPurpose.TenantRow => protector.Unprotect(SecretScope.ForTenant(rowId), column.Kind, cipher),
                     SecretPurpose.TenantItem => protector.Unprotect(SecretScope.ForTenant(tenantId), column.Kind, rowId, cipher),
                     _ => protector.Unprotect(SecretScope.ForTenant(tenantId), column.Kind, cipher),

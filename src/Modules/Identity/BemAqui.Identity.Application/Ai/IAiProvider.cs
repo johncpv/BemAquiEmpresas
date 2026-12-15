@@ -16,6 +16,9 @@ public enum AiFailureKind
     Timeout,
     RateLimited,
     Provider,
+
+    /// <summary>Desligada no ambiente de teste (INT-12a CA 13) ou sem empresa resolvida: nada sai para o provedor.</summary>
+    Unavailable,
 }
 
 public sealed class AiProviderException(AiFailureKind kind, string detail) : Exception(detail)
@@ -29,6 +32,7 @@ public sealed class AiProviderException(AiFailureKind kind, string detail) : Exc
         AiFailureKind.Network => "Não foi possível falar com o provedor. Verifique a rede e tente de novo.",
         AiFailureKind.Timeout => "O provedor demorou demais para responder. Tente de novo em instantes.",
         AiFailureKind.RateLimited => "O provedor recusou por excesso de uso ou falta de saldo. Confira a conta no provedor.",
+        AiFailureKind.Unavailable => BemAqui.BuildingBlocks.Sandbox.SandboxErrors.UnavailableMessage,
         _ => "O provedor respondeu com erro. Tente de novo em instantes.",
     };
 }

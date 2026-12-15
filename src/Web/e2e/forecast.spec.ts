@@ -65,6 +65,9 @@ function forecastApi() {
 
 test.describe('Entrega prevista e risco (PLN-01b)', () => {
   test('apontamento acima do padrão muda a entrega prevista e o projeto fica Em risco', async ({ page }) => {
+    // Três cargas inteiras do app (page.goto) no servidor de desenvolvimento do Vite: cada uma rebaixa o grafo de módulos, ~8 s no
+    // runner do CI. Os 30 s padrão são de uma tela; a rodada noturna estourava só por isso (as asserções têm o prazo próprio de 5 s).
+    test.setTimeout(60_000)
     const { api, sent } = forecastApi()
     await mockApi(page, api)
 

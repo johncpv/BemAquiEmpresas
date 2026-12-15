@@ -9,11 +9,13 @@ namespace BemAqui.Commercial.Application;
 
 /// <summary>
 /// Linha da lista de projetos (COM-05 CA 1; PLN-01b CA 8 e 9): a entrega prevista, a folga (prometido − previsto, dias corridos), o risco e o
-/// motivo da previsão vazia saem da mesma função do Projeto 360 e do Kanban; o atraso também.
+/// motivo da previsão vazia saem da mesma função do Projeto 360 e do Kanban; o atraso também. EXE-03c CA 6: <c>StageDelay</c> = pior prazo entre as
+/// etapas do projeto de serviço ("Atrasado" ou "Em risco").
 /// </summary>
 public sealed record ProjectListRow(
     Guid Id, string Number, string Name, Guid PartyId, string PartyName, ProjectStatus Status, DateOnly? PromisedDate, int? DelayDays, decimal ContractValue, Guid? ManagerUserId,
-    string? ManagerName, Guid ContractId, DateOnly? ForecastDate = null, int? SlackDays = null, DeliveryRisk Risk = DeliveryRisk.None, string? ForecastReason = null);
+    string? ManagerName, Guid ContractId, DateOnly? ForecastDate = null, int? SlackDays = null, DeliveryRisk Risk = DeliveryRisk.None, string? ForecastReason = null,
+    ExecutionKind ExecutionKind = ExecutionKind.Fabrication, ProjectStage? Stage = null, StageDelay StageDelay = StageDelay.None);
 
 public sealed record ProjectListPage(IReadOnlyList<ProjectListRow> Items, int Page, int PageSize, int Total);
 
@@ -40,7 +42,7 @@ public sealed record ProjectFinancial(
 public sealed record ProjectCostView(
     IReadOnlyList<ProjectMarginLine> Lines, ProjectMarginLine Total, decimal Revenue, decimal? BudgetedMarginPct, decimal? ProjectedMarginPct, decimal BudgetedMargin,
     decimal RealizedMargin, decimal? RealizedMarginPct, decimal ProjectedMargin, decimal? MarginDeviationPp, ProjectTaxBasis TaxBasis, decimal TaxGuides, int NonConformityCount,
-    decimal NonConformityCost, bool NoCostBudget = false);
+    decimal NonConformityCost, bool NoCostBudget = false, int ComponentOrderCount = 0, decimal ComponentCostInProgress = 0);
 
 /// <summary>Título a pagar com o projeto, como o cálculo do custo enxerga (somado pelo Finance, nunca copiado).</summary>
 public sealed record CostPayable(CostType? CostType, DocumentOrigin Origin, PayableStatus Status, decimal Amount);

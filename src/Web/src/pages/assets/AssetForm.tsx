@@ -10,6 +10,7 @@ import { Field, FormGridItem, FormSection } from '@/components/form/form'
 import { inputClass } from '@/components/form/form-utils'
 import { DateInput, MoneyInput } from '@/components/form/inputs'
 import { notifyError, notifySuccess } from '@/components/ui/messages'
+import { QuickCreate } from '@/pages/quick-create/QuickCreate'
 import { ASSET_DICAS, type AssetDraft, applySuggestion, invoiceLabel, TYPE_OPTIONS } from './assets'
 
 interface Props {
@@ -115,7 +116,8 @@ export function AssetForm({ draft, onChange, errors, canEditValue, disabled, ter
           </FormGridItem>
         ) : null}
         <fieldset disabled={!!placementLocked} className="contents">
-        <Field label="Centro de trabalho" size="lg" dica={ASSET_DICAS.centro} error={errors.workCenterId}>
+        <Field label="Centro de trabalho" size="lg" dica={ASSET_DICAS.centro} error={errors.workCenterId}
+          action={placementLocked || disabled ? undefined : <QuickCreate kind="workCenter" onCreated={(o) => void chooseCenter(o.id)} />}>
           {(p) => (
             <select {...p} value={draft.workCenterId} onChange={(e) => void chooseCenter(e.target.value)} className={inputClass}>
               <option value="">Sem centro</option>

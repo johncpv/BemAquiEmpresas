@@ -14,7 +14,7 @@ public sealed class ReceivablesContract(IFinanceDb db) : IReceivables
             : db.Receivables.AsNoTracking().CountAsync(r => r.Origin == origin && r.OriginId == originId, cancellationToken);
 
     public async Task<IReadOnlyList<ContractReceivable>> ForContractAsync(Guid contractId, CancellationToken cancellationToken = default) =>
-        await Views(db.Receivables.Where(r => r.Origin == DocumentOrigin.Contract && r.ContractId == contractId)).ToListAsync(cancellationToken);
+        await Views(db.Receivables.Where(r => r.Origin == DocumentOrigin.Contract && r.ContractId == contractId)).Take(5_000).ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<ContractReceivable>> ByProjectAsync(Guid projectId, CancellationToken cancellationToken = default) =>
         await Views(db.Receivables.Where(r => r.ProjectId == projectId)).ToListAsync(cancellationToken);
@@ -37,5 +37,5 @@ public sealed class ReceivablesContract(IFinanceDb db) : IReceivables
 
     private static IQueryable<ContractReceivable> Views(IQueryable<Receivable> receivables) =>
         receivables.AsNoTracking().OrderBy(r => r.DueDate == null).ThenBy(r => r.DueDate).ThenBy(r => r.Number)
-            .Select(r => new ContractReceivable(r.Id, r.Number, r.OriginId ?? Guid.Empty, r.Status, r.DueDate, r.Amount, r.Amount - r.PaidAmount, r.PaidAmount > 0, r.Description, r.CreatedAt));
+            .Select(r => new ContractReceivable(r.Id, r.Number, r.OriginId ?? Guid.Empty, r.Status, r.DueDate, r.Amount, r.Amount - r.PaidAmount, r.PaidAmount > 0, r.Description, r.CreatedAt, r.BillingSlipId != null));
 }

@@ -3,10 +3,10 @@ import type { ProjectResultLine } from '@/api/generated/model'
 import type { TreeNode } from '@/components/ui/tree-table'
 import { addMonths, currentMonth } from '@/pages/finance/dre/dre'
 
-const KEYS = ['situacao', 'cliente', 'clienteNome', 'de', 'ate'] as const
+const KEYS = ['situacao', 'cliente', 'clienteNome', 'de', 'ate', 'tipo'] as const
 export type ResultFilters = Partial<Record<(typeof KEYS)[number], string>>
 
-/** Filtros na URL (situação, cliente e período, padrão os 12 meses até o mês corrente). */
+/** Filtros na URL (situação, cliente, período, padrão os 12 meses até o mês corrente, e tipo, EXE-07). */
 export function useResultFilters(): [ResultFilters, (patch: ResultFilters) => void, { from: string; to: string }] {
   const raw = useSearch({ strict: false }) as Record<string, unknown>
   const navigate = useNavigate()

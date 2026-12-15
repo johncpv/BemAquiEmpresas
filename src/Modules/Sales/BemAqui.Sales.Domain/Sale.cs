@@ -49,6 +49,26 @@ public sealed class Sale : Entity, IAuditable, IConcurrencyVersioned
 
     public decimal ServiceFee { get; private set; }
 
+    /// <summary>MKT-00i2: frete cobrado do comprador (campo próprio, nunca somado ao preço da linha); soma no total e aparece à parte na receita.</summary>
+    public decimal ShippingAmount { get; private set; }
+
+    /// <summary>
+    /// MKT-00i2 (A-6): venda sem movimento de estoque (a mercadoria saiu do centro de quem vendeu): a baixa não roda, nada é reservado nem estornado; o custo
+    /// das linhas é o médio do item no momento (para a margem). Só o pedido pago fora marca.
+    /// </summary>
+    public bool WithoutStockMovement { get; private set; }
+
+    /// <summary>MKT-00i2: marca a venda sem movimento de estoque, antes da baixa (na mesma transação da criação).</summary>
+    public void MarkWithoutStockMovement()
+    {
+        if (StockStatus != SaleStockStatus.Pending)
+        {
+            throw new InvalidOperationException("Só a venda ainda não baixada fica sem movimento de estoque.");
+        }
+
+        WithoutStockMovement = true;
+    }
+
     public decimal Total { get; private set; }
 
     /// <summary>Capturado líquido do troco − total, gravado quando a venda do aparelho chega com divergência (CA 5); nulo quando bate.</summary>
@@ -86,21 +106,24 @@ public sealed class Sale : Entity, IAuditable, IConcurrencyVersioned
             CompletedAtDevice = completedAtDevice, ReceivedAt = receivedAt, CreatedBy = createdBy,
         };
 
-    /// <summary>Totais a partir das linhas: subtotal = Σ preço × quantidade; desconto = Σ desconto; total = subtotal − desconto + taxa de serviço.</summary>
-    public void ApplyTotals(IEnumerable<SaleLine> lines, decimal serviceFee)
+    /// <summary>
+    /// Totais a partir das linhas: subtotal = Σ preço × quantidade; desconto = Σ desconto; total = subtotal − desconto + taxa de serviço + frete (MKT-00i2).
+    /// </summary>
+    public void ApplyTotals(IEnumerable<SaleLine> lines, decimal serviceFee, decimal shippingAmount = 0)
     {
         ArgumentNullException.ThrowIfNull(lines);
         var list = lines.ToList();
         Subtotal = SaleRules.Money(list.Sum(l => l.Gross));
         DiscountTotal = SaleRules.Money(list.Sum(l => l.Discount));
         ServiceFee = SaleRules.Money(serviceFee);
-        Total = SaleRules.Money(Subtotal - DiscountTotal + ServiceFee);
+        ShippingAmount = SaleRules.Money(shippingAmount);
+        Total = SaleRules.Money(Subtotal - DiscountTotal + ServiceFee + ShippingAmount);
     }
 
     /// <summary>Situação pelo que foi capturado: nada = aberta; parte = parcialmente paga; tudo = concluída (uma vez só).</summary>
     public bool ApplyPayments(decimal capturedNet, DateTimeOffset at, DateOnly businessDate)
     {
-        if (Status is SaleStatus.Completed or SaleStatus.Cancelled)
+        if (Status is SaleStatus.Completed or SaleStatus.Cancelled or SaleStatus.PartiallyReturned or SaleStatus.Returned)
         {
             return false;
         }
@@ -123,6 +146,17 @@ public sealed class Sale : Entity, IAuditable, IConcurrencyVersioned
         Status = SaleStatus.Completed;
         CompletedAt = at;
         BusinessDate = businessDate;
+    }
+
+    /// <summary>PDV-06 CA 6: devolução concluída; a venda fica parcialmente devolvida ou devolvida (continua feita: nada é apagado nem estornado aqui).</summary>
+    public void MarkReturned(SaleStatus status)
+    {
+        if (status is not (SaleStatus.PartiallyReturned or SaleStatus.Returned) || !ReturnRules.Done.Contains(Status))
+        {
+            throw new InvalidOperationException("Só a venda feita passa a devolvida.");
+        }
+
+        Status = status;
     }
 
     public void Cancel(string reason, Guid? by, DateTimeOffset at)
@@ -166,18 +200,40 @@ public sealed class SaleLine : Entity
 
     public string? Note { get; init; }
 
+    /// <summary>
+    /// CAT-09: composição do kit que a baixa usou (item e quantidade por kit, só componentes de estoque), gravada pelo consumidor da baixa; nula fora
+    /// de kit. A devolução e a nota da venda usam esta, não a composição atual do Catálogo.
+    /// </summary>
+    [NotAudited]
+    public List<SaleLineKitComponent>? KitComponents { get; set; }
+
     public string? Seat { get; init; }
+
+    /// <summary>PDV-04 CA 3: o preço da tabela quando o praticado (<see cref="UnitPrice"/>) foi trocado no caixa; nulo sem troca.</summary>
+    public decimal? ListUnitPrice { get; init; }
+
+    /// <summary>PDV-04 CA 1: o motivo do desconto (da lista do caixa, ou "Outro" com o texto). O desconto no total chega rateado nas linhas.</summary>
+    public string? DiscountReason { get; init; }
+
+    /// <summary>PDV-04 CA 3: o motivo da troca de preço.</summary>
+    public string? PriceReason { get; init; }
+
+    public const int MaxReasonLength = 140;
 
     public decimal Gross => SaleRules.Money(Quantity * UnitPrice);
 
     public static SaleLine Create(Guid id, Guid saleId, int lineNumber, Guid productId, Guid? parentProductId, Guid? itemId, string description, string unitCode, decimal quantity,
-        decimal unitPrice, decimal discount, string? note, string? seat) =>
+        decimal unitPrice, decimal discount, string? note, string? seat, decimal? listUnitPrice = null, string? discountReason = null, string? priceReason = null) =>
         new()
         {
             Id = id, SaleId = saleId, LineNumber = lineNumber, ProductId = productId, ParentProductId = parentProductId, ItemId = itemId, Description = description, UnitCode = unitCode,
             Quantity = quantity, UnitPrice = unitPrice, Discount = discount, Total = SaleRules.Money((quantity * unitPrice) - discount), Note = note, Seat = seat,
+            ListUnitPrice = listUnitPrice, DiscountReason = discountReason, PriceReason = priceReason,
         };
 }
+
+/// <summary>Componente de kit gravado na linha da venda (CAT-09): item e quantidade por kit (unidade de estoque).</summary>
+public sealed record SaleLineKitComponent(Guid ItemId, decimal Quantity);
 
 /// <summary>Parte da venda (<c>sales.sale_parts</c>): split por pessoa; venda sem split tem uma parte só.</summary>
 public sealed class SalePart : Entity
@@ -210,6 +266,9 @@ public sealed class SalePayment : Entity
     public Guid PaymentMethodId { get; init; }
 
     public decimal Amount { get; init; }
+
+    /// <summary>Título do Financeiro que já representa este pagamento (o boleto do pedido de venda, VND-02a CA 23): fora da recomposição do recebível.</summary>
+    public Guid? ReceivableId { get; set; }
 
     public decimal ChangeAmount { get; init; }
 
@@ -287,8 +346,9 @@ public enum SaleStockPostingStatus
 }
 
 /// <summary>
-/// Baixa de estoque da venda (<c>sales.stock_postings</c>): no canal sem caixa, uma por venda e item, com o movimento do estoque e o custo
-/// unitário (<c>decimal(18,6)</c>). A forma agregada do PDV (por item, caixa e janela) sai do SPK-03 e da PDV-05.
+/// Baixa de estoque da venda (<c>sales.stock_postings</c>): uma por venda e item, com o movimento do estoque e o custo unitário
+/// (<c>decimal(18,6)</c>). No PDV a baixa também é por venda (SPK-03, item 7) e nunca recusa: sai o que há em saldo (<see cref="StockMovementId"/>)
+/// e o restante (<see cref="ShortfallQuantity"/>) fica numa falta aberta no Estoque até alguém aplicar a baixa (PDV-05, opção B da PP-02).
 /// </summary>
 public sealed class SaleStockPosting : Entity
 {
@@ -299,6 +359,9 @@ public sealed class SaleStockPosting : Entity
     public Guid LocationId { get; init; }
 
     public decimal Quantity { get; init; }
+
+    /// <summary>PDV-05: a parte da quantidade que ainda não saiu do estoque (falta aberta); zero quando tudo baixou.</summary>
+    public decimal ShortfallQuantity { get; set; }
 
     public decimal? UnitCost { get; set; }
 

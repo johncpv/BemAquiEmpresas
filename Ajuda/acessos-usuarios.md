@@ -16,6 +16,7 @@ Convidar as pessoas da equipe, escolher os grupos de cada uma, ver quem é funci
 - A coluna **Funcionário** mostra a quem o login está ligado (o nome leva à ficha, para quem vê o RH) ou **Externo** quando não há vínculo.
 - **Mostrar:** filtre por **Sem funcionário** (logins externos) ou **Sem grupo** (pessoas que ainda não veem nada no sistema).
 - **Editar grupos:** pelo menu da linha. A mudança vale no próximo acesso.
+- **Registro profissional:** pelo menu da linha. Informe o registro de quem valida memoriais de cálculo (ex.: CREA-SC 123456/D), até 40 caracteres. Ele é copiado para cada memorial que a pessoa validar. Deixe vazio para tirar.
 - **Reenviar convite** gera um link novo e invalida o anterior. **Cancelar convite** invalida o link.
 - **Desativar** tira o acesso na hora, mas mantém o nome da pessoa no histórico. **Reativar** devolve o acesso com os mesmos grupos.
 

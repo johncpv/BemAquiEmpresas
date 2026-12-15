@@ -32,6 +32,7 @@ export function SendQuoteDialog({ quote, onSent }: { quote: QuoteDetail; onSent:
       }}
       trigger={<button type="button" className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Enviar por e-mail</button>}>
       <div className="mt-3 space-y-3">
+        {draft.data?.configurationNotice ? <p role="status" className="rounded border border-warn-soft bg-warn-soft px-2 py-1 text-sm text-warn-ink">{draft.data.configurationNotice}</p> : null}
         <label className="block space-y-1 text-sm font-medium">Para<input type="email" value={toValue} maxLength={254} onChange={(e) => { setTo(e.target.value); setConfirm(false) }} className={inputClass} /></label>
         <label className="block space-y-1 text-sm font-medium">Cópia (até 3, separados por vírgula)<input value={cc} onChange={(e) => { setCc(e.target.value); setConfirm(false) }} className={inputClass} /></label>
         {stranger ? (

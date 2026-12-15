@@ -15,10 +15,42 @@ Conferir, lado a lado, o extrato que o banco informou com o que o sistema regist
 - **Escolher à mão** abre as transações não conciliadas da conta para você marcar uma ou mais. A soma precisa ser igual ao valor da linha. Também dá para juntar várias linhas do banco numa só transação, em "No sistema, não no banco" → **Escolher linhas**.
 - **Sem par no banco** lista as linhas do banco sem transação no sistema:
   - Tarifa, IOF, juros ou rendimento: **Lançar sem OP**. O diálogo vem com o tipo, a conta do plano mais usada e a data e o valor da linha (travados). Lançar é de quem paga em Caixa e pagamentos; numa saída, o sistema pede de novo o código da verificação em duas etapas. O Proprietário é avisado e o lançamento entra em "Movimentos sem OP" no extrato da conta.
+  - Resgate de aplicação (a descrição tem CDB, LCI, LCA, resgate ou poupança, ou "aplicação" ou "fundo" com contexto financeiro, como "Aplicação automática" ou "Fundo DI"; ou a linha é do tipo Rendimento): a linha mostra o aviso **"Resgate de aplicação não é receita"**. Use **Resgate de aplicação**: o valor aplicado volta como **transferência** da conta de aplicação para esta conta (fora da DRE) e só o **rendimento** entra como receita, pela conta de receita financeira mais usada. O diálogo vem com a linha inteira como valor aplicado; informe o rendimento e o valor aplicado acompanha. A soma precisa ser igual à linha. Sem conta de aplicação, quem cadastra contas cria a "Conta de aplicação" ali mesmo, marcando a confirmação, e informa **quanto estava aplicado antes deste resgate** (vem com o valor aplicado que voltou, e a conta fica em zero depois do resgate); esse valor vira o saldo inicial da conta na data da linha. Se a conta de aplicação escolhida for ficar negativa, o diálogo avisa e oferece **Ajustar saldo**. Lançar é de quem paga em Caixa e pagamentos, como a transferência. Se a linha for só o rendimento (sem dinheiro aplicado voltando), use **Só rendimento (sem resgate)**. Na linha do tipo Rendimento sem palavra de resgate, **Só rendimento** vem primeiro, e o resgate, se escolhido, não vem com a linha inteira como valor aplicado.
+
+    Exemplo: você aplicou R$ 400,00 e resgatou R$ 400,80.
+
+    ```
+    Linha do banco: Cdb Credito Banco Inter S A   +R$ 400,80
+    ├── Transferência  Conta de aplicação Inter → Inter   R$ 400,00  (fora da DRE)
+    └── Rendimento sem OP  1.3 Receitas financeiras       R$   0,80  (receita na DRE)
+    Soma R$ 400,80 = linha  →  Conciliar o resgate
+    ```
+
+    Lançar os R$ 400,80 inteiros como Rendimento faria a DRE mostrar R$ 400,80 de receita que é só o seu dinheiro voltando.
   - Entrada de um cliente com título em aberto do mesmo valor: **Baixar título**. A baixa usa a data e a conta da linha; juros, multa e desconto seguem os limites do financeiro.
+  - Depósito da maquininha (lojas que vendem): **Baixar recebíveis de cartão**. Um depósito baixa vários recebíveis de cartão de uma maquininha, cada um pelo líquido previsto; se o depósito vier menor, a diferença fica em aberto no último.
   - Outra saída: o sistema **não** cria pagamento. Use **Vincular a uma OP paga** (a transação do pagamento já existe) ou **Abrir OP para regularizar** (o título segue a aprovação e só depois é pago; a linha espera pendente).
 - **No sistema, não no banco** lista o que o sistema registrou e ainda não apareceu no extrato. Há mais de 5 dias, a transação fica em alerta: abra a origem e confira.
-- **Desfazer conciliação** solta a linha e as transações, com motivo, sem estornar nada. Um lançamento ou uma baixa feitos pela conciliação só saem pelo estorno no extrato da conta ou no título.
+- **Grupos do lote do aplicativo** aparece quando um aplicativo parceiro mandou o lote de liquidação do dia: cada linha do lote vira um **lançamento resumido** (por exemplo, "Repasse a terceiros, 38 movimentos, R$ 3.800,00"), e o banco mostra as 38 saídas uma a uma. O sistema sugere o grupo: as linhas do extrato do **mesmo dia e sentido** cuja soma é o valor do lançamento, com a **soma**, a **quantidade** e a **diferença**.
+  - Marque ou desmarque as linhas: tire do grupo a que não é da operação (um fornecedor pago no mesmo dia, por exemplo). O sistema já tenta deixá-la de fora quando a soma bate sem ela.
+  - **Conciliar o grupo**, com a soma igual, liga todas as linhas ao lançamento de uma vez.
+  - Com a soma diferente, a tela mostra quanto falta e só oferece **Confirmar parcial**: as linhas marcadas ficam conciliadas, o lançamento continua aberto com o que falta e o lote fica **Parcialmente conciliado**. Quando o resto aparecer no extrato, o grupo volta sugerindo só o que falta. Linhas que somam **mais** que o lançamento não são aceitas.
+  - Linha que já está conciliada não aparece em outro grupo.
+  - **Desfazer conciliação** do grupo (em Conciliadas, com motivo) solta todas as linhas de uma vez, sem estornar nada, e a situação do lote volta.
+  - Quem importou o OFX de alguma linha do grupo não confirma o grupo, mesmo com a regra "Quem importou o extrato pode confirmar a conciliação dele?" ligada (ela vale só para uma linha com uma transação). Peça a outra pessoa do Financeiro.
+
+  Exemplo: no dia 04/12 o aplicativo mandou o repasse de R$ 3.800,00 (38 movimentos). No extrato há 38 Pix de R$ 100,00 e um pagamento de R$ 1.234,56 a um fornecedor.
+
+  ```
+  Lançamento resumido: Repasse a terceiros · 38 mov. · -R$ 3.800,00
+  ├── [x] PIX ENVIADO        -R$ 100,00   (38 linhas marcadas)
+  ├── ...
+  └── [ ] PAGTO FORNECEDOR   -R$ 1.234,56 (fica de fora)
+  Soma -R$ 3.800,00 · 38 linhas · diferença R$ 0,00  →  Conciliar o grupo
+  ```
+
+  Se só 37 Pix tivessem caído no dia: soma -R$ 3.700,00, diferença -R$ 100,00 → **Confirmar parcial**; o lote fica "Parcialmente conciliado" até o 38º aparecer.
+- **Desfazer conciliação** solta a linha e as transações, com motivo, sem estornar nada. No resgate de aplicação, estorne também a transferência e o rendimento no extrato da conta antes de conciliar de novo. Um lançamento ou uma baixa feitos pela conciliação só saem pelo estorno no extrato da conta ou no título. A conciliação de um repasse de canal de venda confirmado não se desfaz aqui: use **Desfazer a confirmação** no repasse, em Canais de venda.
 - **Fechar conciliação** aparece quando a conta está "Conciliada até dd/mm/aaaa": todas as linhas até o dia estão conciliadas ou ignoradas e o saldo do banco no dia é igual ao do sistema.
 
 ## Imprimir e exportar
@@ -33,9 +65,21 @@ Conferir, lado a lado, o extrato que o banco informou com o que o sistema regist
 ## Perguntas frequentes
 **O que é a confiança?** Alta: o boleto do Inter com o mesmo identificador do banco, ou o mesmo valor e a mesma data sem outra transação igual. Média: mesmo valor com até 3 dias de diferença e o CPF/CNPJ do terceiro ou o número do título ou da OP na descrição. Linha "não verificada pelo banco" (OFX de contingência) nunca tem confiança Alta.
 
-**Por que não consigo conciliar uma linha?** Quem importou um arquivo OFX não confirma a conciliação dele. Peça a outra pessoa do Financeiro (o Proprietário também pode).
+**Por que não consigo conciliar uma linha?** Quem importou um arquivo OFX não confirma a conciliação dele. Peça a outra pessoa do Financeiro. A linha mostra o motivo exato.
+
+**Sou a única pessoa da empresa. Como concilio o extrato que eu mesmo importei?** O Proprietário pode ligar, em Configurações → Parâmetros → Limites do financeiro, "Quem importou o extrato pode confirmar a conciliação dele?" (**Só o Proprietário** ou **Qualquer aprovador**), com o código do autenticador. Vem desligado. Mesmo ligado, vale só para quem aprova em Caixa e pagamentos e só para casar a linha com uma transação que já existe e que **outra pessoa** lançou, baixou ou pagou (o que você mesmo lançou, baixou ou pagou e também importou precisa de outra pessoa para conferir): o par exato e único (sugestão de confiança alta, sem outro valor igual perto da data), até o valor máximo por par e o valor máximo do dia; na saída, só com o pagamento de uma OP, um lançamento sem OP ou uma transferência; na entrada, só com o recebimento de um título, de um boleto ou de uma liquidação (nunca um estorno). Lançar ou baixar **a partir da linha** continua com outra pessoa: lance pelo Financeiro e depois concilie a linha com a transação. Numa conta sem integração com o banco, o arquivo OFX conta como verificado pelo banco, por isso esses limites são a proteção. Na tela, o Proprietário vê o atalho **Permitir que eu confirme o que importei**.
+
+**O que é o selo "Confirmada por quem importou o extrato"?** A conciliação foi confirmada pela mesma pessoa que importou o arquivo OFX, com a regra ligada. O selo aparece na lista de conciliadas e no histórico, a auditoria guarda quem, quando e a regra, e os outros Proprietários recebem um aviso (num lote grande, um aviso a cada 50 conciliações). Com um único Proprietário, não há a quem avisar: só a auditoria registra. Para conferir de novo, use **Desfazer conciliação**: a linha volta a pendente e, a partir daí, só outra pessoa a confirma. O valor desfeito continua contando no valor máximo do dia.
+
+**O que é um lançamento resumido?** É um lançamento só para tudo o que uma linha do lote do aplicativo resume (por exemplo, os 38 repasses do dia). Ele não é conciliado com uma linha do extrato, e sim com o **grupo** das linhas do dia que somam o valor dele.
+
+**A conta do gateway não tem extrato. Como fecho o lote?** Em Financeiro → Liquidações do aplicativo, quem aprova em Caixa e pagamentos marca o lote como **Conferido sem extrato**, com o motivo. Só vale para conta de gateway sem nenhuma linha de extrato no dia.
 
 **Por que pede aprovação para lançar uma tarifa?** A partir de uma linha de arquivo OFX, valor acima do teto (padrão R$ 500,00, em Configurações → Parâmetros, limites do financeiro) só com quem aprova em Caixa e pagamentos.
+
+**O resgate do CDB é receita?** Não. O valor que você aplicou é seu e só volta para a conta: é transferência entre contas. Receita é só o rendimento (a diferença). Por isso a linha de resgate oferece primeiro **Resgate de aplicação**.
+
+**Já lancei o resgate inteiro como Rendimento. Como corrijo?** Em Conciliadas, use **Desfazer conciliação** (com motivo) e estorne o lançamento sem OP no extrato da conta. A linha volta a "Sem par no banco"; aí use **Resgate de aplicação**.
 
 **Como o sistema reconhece uma tarifa?** Pelo tipo que o banco informou ou pelas regras do extrato. Quando o mesmo tipo de linha se repete, use **Criar regra a partir desta linha**: a palavra da descrição, o tipo do lançamento e a conta do plano ficam guardados para as próximas.
 

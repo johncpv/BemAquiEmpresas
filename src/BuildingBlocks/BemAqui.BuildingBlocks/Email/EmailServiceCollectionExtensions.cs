@@ -14,6 +14,8 @@ public static class EmailServiceCollectionExtensions
         services.Configure<EmailOptions>(configuration.GetSection(EmailOptions.Section));
         services.TryAddSingleton<EmailTemplateRenderer>();
         services.TryAddSingleton<IEmailTransport, SmtpEmailTransport>();
+        services.TryAddSingleton<IPlatformEmailTransport, SmtpPlatformEmailTransport>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IEmailSendGuard, SandboxEmailGuard>()); // INT-12a CA 14
         services.TryAddScoped<TenantLinks>();
         services.TryAddScoped<IEmailSender, OutboxEmailSender>();
         services.TryAddScoped<EmailLogReader>();
@@ -28,6 +30,7 @@ public static class EmailServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(configuration);
         services.Configure<EmailOptions>(configuration.GetSection(EmailOptions.Section));
         services.TryAddSingleton<IEmailTransport, SmtpEmailTransport>();
+        services.TryAddSingleton<IPlatformEmailTransport, SmtpPlatformEmailTransport>();
         return services;
     }
 

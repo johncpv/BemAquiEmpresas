@@ -10,7 +10,7 @@ namespace BemAqui.Engineering.Application.Documents;
 /// </summary>
 public sealed record BomPdfModel(
     string OrderNumber, string Product, decimal OrderQuantity, int Revision, BomStatus Status, string StatusLabel, string? ReleasedBy, DateTimeOffset? ReleasedAt,
-    int? SupersededBy, string? CopiedFrom, IReadOnlyList<BomPdfLine> Lines, DateOnly IssueDate);
+    int? SupersededBy, string? CopiedFrom, IReadOnlyList<BomPdfLine> Lines, DateOnly IssueDate, string? Memorial = null);
 
 public sealed record BomPdfLine(int Sequence, string Code, string Description, decimal Quantity, string Unit, decimal ScrapPct, decimal Required, string StockUnit, string? Notes);
 
@@ -47,9 +47,22 @@ public static class BomPdf
         ArgumentNullException.ThrowIfNull(order);
         var product = order.ProductName is { Length: > 0 } name ? (order.ProductCode is { Length: > 0 } code ? $"{code} · {name}" : name) : "Sem item de estoque";
         var copied = bom.CopiedFromOrderNumber is { } from ? $"{from}, revisão {bom.CopiedFromRevision}" : null;
-        var lines = bom.Lines.Select(l => new BomPdfLine(l.Sequence, l.ItemCode, l.ItemName, l.Quantity, l.UnitCode, l.ScrapPct, l.RequiredQuantity, l.StockUnitCode, l.Notes)).ToList();
+        var lines = bom.Lines.Select(l => new BomPdfLine(l.Sequence, l.ItemCode, l.ItemName, l.Quantity, l.UnitCode, l.ScrapPct, l.RequiredQuantity, l.StockUnitCode, Notes(l))).ToList();
         return new BomPdfModel(order.Number, product, order.Quantity, bom.Revision, bom.Status, StatusLabel(bom.Status), bom.ReleasedByName, bom.ReleasedAt,
-            bom.Status == BomStatus.Superseded ? SupersededBy(bom.Revision, revisions) : null, copied, lines, today);
+            bom.Status == BomStatus.Superseded ? SupersededBy(bom.Revision, revisions) : null, copied, lines, today, Memorial(bom.Configuration));
+    }
+
+    /// <summary>CFG-04a CA 19: "CFG-…, rev. N, validado por {nome} em {data}" (data no fuso de São Paulo).</summary>
+    public static string? Memorial(BomMemorialOrigin? origin) =>
+        origin is null
+            ? null
+            : $"{origin.Number}, rev. {origin.Revision.ToString(PdfTheme.PtBr)}{(origin.ValidatedByName is { } by ? ", validado por " + by : string.Empty)}{(origin.ValidatedAt is { } at ? " em " + PdfTheme.DateTime(at) : string.Empty)}";
+
+    /// <summary>A observação da linha; a de ajuste manual do memorial (CFG-04a) leva a marca na frente.</summary>
+    public static string? Notes(BomLineView line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        return line.FromConfigurationOverride ? (line.Notes is { Length: > 0 } notes ? "Ajuste manual: " + notes : "Ajuste manual") : line.Notes;
     }
 
     /// <summary>Nome do arquivo: <c>BOM-{OS}-rev{n}.pdf</c>.</summary>

@@ -17,11 +17,13 @@ import { formatDateTime, formatInstantDate } from '@/lib/format'
 import { useNavigation } from '@/navigation/navigation-context'
 import { ModuleNotReleased } from '@/pages/ModulePage'
 import { PageHeading } from '@/shell/PageHeading'
+import { SandboxSimulatedCard } from '@/components/ui/sandbox-simulated'
+import { useSandbox } from '@/lib/sandbox'
 import { useCanSettings } from '../use-can-settings'
 import { InterCredentialsForm } from './InterCredentialsForm'
 import { IntegrationsNav } from './IntegrationsNav'
 import { PaymentNoticeSection } from './PaymentNoticeSection'
-import { environmentLabel, expiryText, HINTS, scopeLabel, situationOf, SLOW_AFTER_MS, TEST_PHASE_TEXT, type TestPhase, WAITING_AFTER_MS } from './inter'
+import { environmentLabel, expiryText, HINTS, PRODUCTION_HOW_TO_ASK, PRODUCTION_NOT_ALLOWED, scopeLabel, situationOf, SLOW_AFTER_MS, TEST_PHASE_TEXT, type TestPhase, WAITING_AFTER_MS } from './inter'
 
 function Section({ title, dica, children }: { title: string; dica?: string; children: React.ReactNode }) {
   return (
@@ -115,7 +117,9 @@ export function InterAccountPage() {
   const canEdit = useCanSettings('edit')
   const { all } = useNavigation()
   const finance = all.find((m) => m.code === 'finance')
-  const query = useGetBankIntegration(contaId, { query: { retry: false } })
+  // INT-12b CA 14: na empresa de teste, só o cartão "Banco simulado".
+  const sandboxTenant = useSandbox()
+  const query = useGetBankIntegration(contaId, { query: { retry: false, enabled: !sandboxTenant } })
   const [editing, setEditing] = useState<'save' | 'rotate' | null>(null)
   const [steps, setSteps] = useState<'saved' | 'tested' | null>(null)
   const [disabling, setDisabling] = useState(false)
@@ -152,6 +156,7 @@ export function InterAccountPage() {
     </>
   )
 
+  if (sandboxTenant) return <>{header}<SandboxSimulatedCard service="bank" /></>
   if (query.isPending) return <>{header}<div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-24" />)}</div></>
   if (query.isError || !detail) {
     const notFound = query.error instanceof ApiError && query.error.status === 404
@@ -186,7 +191,7 @@ export function InterAccountPage() {
         canEdit ? (
           <EmptyState
             title="Esta conta ainda não está ligada ao Inter."
-            description="Tenha à mão o client id, o client secret e o certificado gerados no Internet Banking do Inter. O ambiente começa em Sandbox."
+            description="Tenha à mão o client id, o client secret e o certificado gerados no Internet Banking do Inter. Escolha Produção; Sandbox é só para quem tem credencial de teste do Inter."
             action={<button type="button" onClick={() => setEditing('save')} className="min-h-11 rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground">Configurar integração</button>}
           />
         ) : (
@@ -211,7 +216,7 @@ export function InterAccountPage() {
           </Section>
           <Section title="Ambiente" dica={HINTS.environment}>
             <p className="text-sm font-medium">{environmentLabel(detail.environment)}</p>
-            {detail.environment === 'Production' && !detail.productionAllowed ? <p className="text-sm text-muted-foreground">A cobrança real será ligada na virada do sistema. Até lá, a conexão pode ser testada.</p> : null}
+            {detail.environment === 'Production' && !detail.productionAllowed ? <p role="status" className="text-sm text-muted-foreground">{PRODUCTION_NOT_ALLOWED} {PRODUCTION_HOW_TO_ASK} Enquanto isso, a conexão pode ser testada.</p> : null}
           </Section>
           <Section title="Credenciais" dica={HINTS.clientSecret}>
             <dl className="space-y-1">
@@ -232,7 +237,7 @@ export function InterAccountPage() {
               </dl>
             ) : <p className="text-sm text-muted-foreground">—</p>}
           </Section>
-          <PaymentNoticeSection bankAccountId={contaId} canEdit={canEdit} tested={detail.lastTest?.outcome === 'Ok'} />
+          <PaymentNoticeSection bankAccountId={contaId} canEdit={canEdit} tested={detail.lastTest?.outcome === 'Ok'} productionAllowed={detail.productionAllowed} />
           {canEdit ? (
             <div className="flex flex-wrap items-start gap-2 lg:col-span-2">
               <button type="button" onClick={() => setEditing('rotate')} className="min-h-11 rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground">Trocar credenciais</button>

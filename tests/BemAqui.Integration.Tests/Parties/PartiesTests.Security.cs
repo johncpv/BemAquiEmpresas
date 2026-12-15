@@ -109,8 +109,9 @@ public partial class PartiesTests
 
         await using var scope = await ScopeAsync();
         var audit = string.Join("\n", await scope.ServiceProvider.GetRequiredService<BemAquiDbContext>().AuditEntries.Where(a => a.Entity == "Party" || a.Entity == "PartyContact").Select(a => a.Changes).ToListAsync());
-        audit.Should().Contain("Pessoa Canário", "o que não é sensível aparece no histórico");
-        foreach (var canary in new[] { cpf, email, phone, "Contato Canário Secreto", "Observação canário" })
+        audit.Should().Contain("legalName", "a mudança aparece no histórico, mascarada");
+        // ADR 0037, adendo de 08/12/2026 (S-7, MKT-00j2): o nome do terceiro também é dado pessoal e sai mascarado.
+        foreach (var canary in new[] { cpf, email, phone, "Contato Canário Secreto", "Observação canário", "Pessoa Canário", "pessoa canario" })
         {
             audit.Should().NotContain(canary);
         }

@@ -64,6 +64,22 @@ public static class PlatformInfrastructure
 
         services.AddHostedService<CatalogMigrationService>();
         services.AddHostedService<CatalogChangeListener>();
+        // INT-05: registro deste ambiente no Conecta (depois da migração do catálogo).
+        Conecta.ConectaRegistrationSetup.AddConectaRegistration(services, configuration);
+        // INT-06a-2: foto dos aplicativos parceiros do catálogo (recarga por NOTIFY e a cada 30 s).
+        PartnerApps.PartnerAppSetup.AddPartnerApps(services, configuration);
+        // MKT-00b1: aplicativo do canal de venda e índice de vendedores.
+        Marketplaces.MarketplaceCatalogSetup.AddMarketplaceCatalog(services, configuration);
+        // INT-12a: ambiente de teste (desligado por padrão; só o SaaS liga).
+        services.Configure<BemAqui.BuildingBlocks.Sandbox.SandboxOptions>(configuration.GetSection(BemAqui.BuildingBlocks.Sandbox.SandboxOptions.Section));
+        services.TryAddSingleton<BemAqui.BuildingBlocks.Sandbox.ISandboxDirectory, Sandbox.CatalogSandboxDirectory>();
+        services.AddHostedService<Sandbox.SandboxStartupCheck>();
+        // DEMO-02: ambientes de demonstração (desligados por padrão; só o SaaS liga).
+        services.Configure<BemAqui.BuildingBlocks.Demo.DemoOptions>(configuration.GetSection(BemAqui.BuildingBlocks.Demo.DemoOptions.Section));
+        services.AddHostedService<Demo.DemoStartupCheck>();
+        services.TryAddScoped<BemAqui.Platform.Application.Demo.IDemoCatalog, Demo.EfDemoCatalog>(); // DEMO-03: motor de demonstração
+        services.TryAddSingleton<BemAqui.Platform.Application.Demo.IDemoDatabaseAdmin, Demo.PostgresDemoDatabaseAdmin>();
+        services.TryAddSingleton<BemAqui.Platform.Application.Demo.IDemoBranchLock, Demo.PostgresDemoBranchLock>();
         return services;
     }
 }

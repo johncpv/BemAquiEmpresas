@@ -52,7 +52,7 @@ public sealed partial class ReconciliationService
         var orderIds = settlements.Values.Distinct().ToList();
         var orders = await db.PaymentOrders.AsNoTracking().Where(o => orderIds.Contains(o.Id)).ToDictionaryAsync(o => o.Id, o => o.Number, ct);
         var partyIds = titles.Values.Select(t => t.PartyId).Concat(payables.Values.Where(p => p.PartyId != null).Select(p => p.PartyId!.Value)).Distinct().ToList();
-        var documents = (await parties.FindManyAsync(partyIds, ct)).ToDictionary(p => p.Id, p => p.Document);
+        var documents = (await parties.FindManyUnmaskedAsync(partyIds, ct)).ToDictionary(p => p.Id, p => p.Document);
 
         foreach (var t in transactions)
         {
@@ -133,7 +133,7 @@ public sealed partial class ReconciliationService
             var ownLines = own.Select(k => k.StatementLineId).Distinct().Select(id => lineViews[id]).ToList();
             var ownTransactions = own.Select(k => k.TransactionId).Distinct().Select(id => context.View(byId[id])).ToList();
             var closed = closedUntil is { } until && ownLines.Any(l => l.Date <= until);
-            return new ReconDone(r.Id, r.Kind, r.Confidence, r.Reason, ownLines, ownTransactions, r.CreatedBy is { } by ? names.GetValueOrDefault(by) : null, r.CreatedAt, closed, r.Version);
+            return new ReconDone(r.Id, r.Kind, r.Confidence, r.Reason, ownLines, ownTransactions, r.CreatedBy is { } by ? names.GetValueOrDefault(by) : null, r.CreatedAt, closed, r.Version, r.SelfConfirmed);
         }).ToList();
     }
 }

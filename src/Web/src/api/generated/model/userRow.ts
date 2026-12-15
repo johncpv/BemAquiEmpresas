@@ -29,4 +29,6 @@ export interface UserRow {
   /** @nullable */
   operationStoreIds?: string[] | null;
   hasPosPin?: boolean;
+  /** @nullable */
+  professionalRegister?: string | null;
 }

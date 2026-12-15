@@ -181,7 +181,7 @@ A story [PDV-05](stories/PDV-05-baixa-estoque-sem-bloquear.md) está escrita par
 | PP-39 | PIN offline: o mesmo PIN do online ou um separado | (a) o mesmo PIN, com limites de valor e de quantidade para aprovações offline; (b) um código de aprovação offline separado para supervisor; (c) operador com o mesmo PIN e supervisor com código separado | (c). O PIN de 6 dígitos guardado no aparelho é quebrável com acesso físico; se for o mesmo do online, quebrar o de um supervisor rende uma credencial de aprovação que vale com rede. Com código separado, o estrago fica nos limites offline. Nas três opções valem os limites e a revisão na sincronização | OFF-03 | **Decidida em 15/11/2026: (c)** |
 | PP-40 | Sentido de "CPD" | (a) central de distribuição que abastece as lojas; (b) retaguarda do varejo | — | Fase 12 | 15/11/2026 (John): **(b). CPD é o Centro de Processamento de Dados no sentido do varejo: a retaguarda**, onde se faz o controle geral (lançar as notas de entrada, precificar, cadastrar, entre outras). Não é centro de distribuição. O depósito central e a transferência entre lojas continuam como capacidade de multiloja (CPD-06) |
 | PP-41 | Exceção à regra "construção depois do go-live" | (a) nenhuma; (b) só o EmissorFiscal; (c) também os spikes deste repositório | — | SPK-02, NFCE-00 | 15/11/2026 (John): **(b). O trabalho no EmissorFiscal pode começar antes do go-live da Konebras**, em outra frente. Para este repositório a regra continua: construção depois do go-live, SPK-01 e SPK-03 incluídos, salvo nova exceção. **16/11/2026 (John): nova exceção — a construção começa já, na `main`, com os módulos novos desligados por tenant; o go-live tem prioridade** |
-| PP-42 | Acesso por loja | (a) quem tem o módulo vê todas as lojas, como hoje; (b) restringir usuário a lojas | Decidir com o piloto. O modelo de permissões é `modulo.acao`, sem escopo por loja; (b) pede ADR. Sem ela, um gerente vê as vendas e os caixas das outras lojas, o que enfraquece o item 27 do piso (multiloja) | PDV-07, CPD-05 | |
+| PP-42 | Acesso por loja | (a) quem tem o módulo vê todas as lojas, como hoje; (b) restringir usuário a lojas | Decidir com o piloto. O modelo de permissões é `modulo.acao`, sem escopo por loja; (b) pede ADR. Sem ela, um gerente vê as vendas e os caixas das outras lojas, o que enfraquece o item 27 do piso (multiloja) | PDV-07, CPD-05 | **Recomendação aceita (PO 25/11/2026):** opção (a) no MVP, como diz a PDV-07 CA 7; (b) volta com ADR se o piloto pedir |
 
 #### PP-07: o que foi aceito ao ficar na VPS atual
 
@@ -202,6 +202,58 @@ A análise do EmissorFiscal encontrou em `D:\GIT\EmissorFiscal\docs\Certificado\
 - **Não estão versionados** (`git ls-files` vazio) e **não foram abertos** nesta análise.
 - Mesmo fora do git, certificado e senha juntos numa pasta de projeto ficam ao alcance de backup, sincronização de nuvem, busca de arquivos e de qualquer ferramenta que leia o diretório. A regra do `CLAUDE.md` do Emissor pede que não fiquem no repositório.
 - **Recomendação:** tirar os dois da pasta do projeto e guardar o certificado em cofre, com a senha em outro lugar; conferir se a pasta está no `.gitignore`; e, se houver dúvida sobre cópias, considerar revogar e reemitir o A1. A decisão é do PO.
+
+#### Decidido na PDV-07 (25/11/2026)
+
+| # | O que | Como ficou na PDV-07 | Quem decide |
+|---|---|---|---|
+| PP-22 (alerta) | Cancelamentos acima de X% das vendas do turno | **Decidida pelo PO em 24/11/2026 (3%)**. Campo `pos.stores.cancel_alert_percent` (padrão 3, zero desliga), editável em Loja → Lojas. O caixa aberto ganha o chip "Cancelamentos acima de 3%" no card "Caixas abertos" quando o **valor** das vendas canceladas na sessão passa do percentual de (feitas + canceladas). Item cancelado antes de concluir a venda não entra (segue no relatório de aprovações) | Decidido |
+| PP-42 | Acesso por loja | Confirmada pelo PO em 25/11/2026: quem tem `sales.view` vê as vendas de todas as lojas | Decidido no MVP |
+| CA 6 (CPF no detalhe) | Mostrar o documento inteiro no detalhe | Confirmada pelo PO em 25/11/2026: o detalhe abre mascarado e o inteiro vem de uma rota à parte (`GET /sales/sales/{id}/customer-document`), exigindo a **ação específica `sales.view_customer_document`** (LGPD, ADR 0003; sem seed patch: nasce só com o Proprietário) e limitada a cerca de 20 leituras por minuto por usuário (429), com `SensitiveRead` a cada leitura (referência: número da venda). Confirmada pelo PO em 25/11/2026. O CNPJ também sai mascarado na lista e no arquivo | Decidido |
+| CA 10 (fila do aparelho) | Saber se há vendas na fila do caixa | O servidor não guarda a fila do aparelho. Confirmada pelo PO em 25/11/2026: o aviso aparece quando algum caixa aberto está há mais de 10 minutos sem contato (último evento, sincronização ou sinal do aparelho; com rede ele conversa a cada 1 a 5 minutos) | Decidido |
+
+#### Em aberto na PDV-04 (24/11/2026; PP-22 decidida pelo PO no mesmo dia)
+
+| # | O que falta | Como ficou na PDV-04 | Quem decide |
+|---|---|---|---|
+| PP-22 (desconto) | **Decidida pelo PO em 24/11/2026:** o padrão de **0%** fica | Campo `pos.stores.discount_limit_percent` editável na tela da loja, com **0 como padrão** (todo desconto pede `pos.discount` ou o supervisor) | Decidido |
+| PP-22 (alerta) | **Decidida pelo PO em 24/11/2026:** X = **3% das vendas do turno** | **Fora** da PDV-04: entra na **PDV-07** (indicador por caixa no turno). Até lá, o relatório de aprovações mostra os cancelamentos por operador, supervisor e tipo, sem o alerta | Decidido |
+| Aprovação sem rede | A aprovação do supervisor sem conexão | Revisão de segurança, achado 2 (recomendação aceita pelo PO em 24/11/2026): ação que pede supervisor sem `approvalId` (autorizada por outra pessoa) vai para a **quarentena**, nunca só para a divergência; a liberação é do Proprietário. A aprovação sem rede fica para a **OFF-03** | OFF-03 |
+| PP-38 (faixa por papel) | Limite diferente por papel dentro da loja (a PP-38 "aceita", não exige) | Fora: um limite por loja | PO, se o lojista pedir |
+| PP-11 (motivos) | A lista de motivos de desconto, troca de preço e cancelamento | Lista fixa no caixa com "Outro" e texto (CA 1); vira configuração se o lojista pedir | PO |
+
+#### Riscos aceitos na PDV-04 (revisão de segurança de 24/11/2026)
+
+| Achado | Risco | Por que fica | Mitigação |
+|---|---|---|---|
+| 5 | O estorno de cartão no cancelamento é confirmado pelo próprio aparelho, e o NSU do estorno é texto livre (a maquininha externa não conversa com o sistema) | Sem TEF integrado não há como o servidor conferir o estorno | Cancelamento sempre com a aprovação de um supervisor diferente do operador, o NSU na trilha `pos.supervisor_approvals` e o aviso ao Proprietário (CA 9); a conciliação do cartão aponta o estorno que não houve |
+| 8 | O relatório "Aprovações de supervisor" tem o escopo do tenant (quem tem `sales.view` vê todas as lojas), sem escopo por loja | A retaguarda inteira já é por tenant, sem recorte por loja; o recorte por loja seria uma regra nova só aqui | Filtro por loja na tela; o acesso continua pelas três camadas (`sales.view`) |
+
+#### Decidido e em aberto na OFF-03 (24/11/2026)
+
+| # | O que | Como ficou na OFF-03 | Quem decide |
+|---|---|---|---|
+| PP-22 (limites sem rede) | **Confirmada pelo PO em 25/11/2026**, conservadora e editável por loja em Lojas e caixas | **R$ 50,00 por aprovação** sem rede (a diferença entre antes e depois: o desconto, o item ou a venda cancelados); **5 aprovações** e **R$ 150,00 somados por turno**; acima de **R$ 100,00** aprovados sem rede no turno, o fechamento vai para `PendingReview` (CX-02 CA 6); **cancelamento de venda sem rede só da venda paga toda em dinheiro** (pode ser desligado); **troca de preço só com rede** (rascunho A, item 11); zero no teto desliga a aprovação sem rede. Por quê: o código sem internet é quebrável com o aparelho na mão (RP-08); com esses tetos, o estrago máximo de um aparelho perdido num turno fica em R$ 150,00 e tudo é reconferido na subida | Decidido (confirmada pelo PO em 25/11/2026) |
+| PP-10 (padrão) | Já decidido (18/11/2026): padrão e teto de 7 dias | "Tempo máximo sem internet" em horas (1 a 168) na loja; a janela conta do último horário do servidor, com piso contra relógio atrasado | Decidido |
+| PP-39 | Já decidido (15/11/2026): operador com o mesmo PIN; supervisor com o código sem internet separado | O código é criado em Meu perfil → Segurança, depois do PIN; nunca vale com rede | Decidido |
+| Abertura sem rede fora da janela | O servidor não recusa a abertura que chegou depois da janela (só o aparelho bloqueia) | Risco aceito até a revisão de segurança: o relógio do aparelho é a única prova do instante; a sequência e o hash da OFF-02 mostram a ordem | Revisão de segurança |
+| PIN trocado com eventos na fila | Quem trocou o PIN com rede depois de entrar sem rede, antes de a fila subir, tem a entrada marcada e as vendas na quarentena | Fica assim: o servidor não guarda o PIN antigo para conferir a prova; o Proprietário libera em Pendências do PDV | PO, se incomodar no piloto |
+| Quem recebe verificador e aprova sem rede | Igual à regra com rede (PDV-01/PDV-04, `PosStoreOperators` e lista de supervisores): usuário de operação só da loja dele; usuário normal ativo vale em qualquer loja da empresa | Mantido (revisão de segurança 24/11/2026, achado 5): espelha a regra com rede | PO, se quiser restringir usuário normal por loja |
+| Bloqueio e contadores locais (risco aceito, achado 8) | O bloqueio por 5 erros e os contadores de aprovações do turno ficam no armazenamento do aparelho: quem controla o aparelho pode apagá-los | Risco aceito: os limites por aprovação, por turno e a prova são reconferidos no servidor na subida; o bloqueio é só freio local | Revisão de segurança |
+| Marca `offline` e instante vindos do aparelho (risco aceito, achado 9) | O `"offline": true` e o `at` dos eventos são declarados pelo aparelho | Risco aceito: servem para relatório e conferência; a sequência e o hash da OFF-02, a tolerância de relógio e a prova assinada limitam o abuso | Revisão de segurança |
+
+#### Decidido e em aberto na PDV-06, revisão de segurança (25/11/2026)
+
+| # | O que | Como ficou | Quem decide |
+|---|---|---|---|
+| Devolução em outra loja | **Confirmada pelo PO em 25/11/2026**: a devolução só acontece na loja da venda (a busca e o pedido não acham venda de outra loja) | Devolução em qualquer loja da rede fica para depois, com o estoque e o caixa da loja que recebe | PO, quando houver rede de lojas |
+| Vale-troca em qualquer loja | Mantido: o vale é aceito em qualquer loja do tenant (o passivo é do tenant, a conta Vales-troca é única) | A reemissão do código perdido é só na loja que emitiu o vale | PO, se pedir vale por loja |
+| Troca ligada à venda nova | A venda nova só fica ligada à devolução quando usa o vale emitido por aquela devolução (o vínculo sai do vale, nunca do corpo) | Documentado, sem mudança | — |
+| Abatimento órfão do vale | A venda do caixa só existe no aparelho até concluir: o abatimento fica preso ao caixa e à sessão aberta; sem venda concluída em 24 h, um job horário devolve o valor ao vale e a venda que subir depois vai para a quarentena | Venda que ficar mais de 24 h sem subir com o vale usado cai na quarentena para conferência | — |
+| Reembolso em dinheiro | Só até o que a venda recebeu em dinheiro (líquido do troco) menos o já devolvido em dinheiro; cartão volta no estorno ou em vale; vale e Pix só em vale | A forma "Dinheiro" desativada depois da venda não conta (regra conservadora: sobra o vale) | — |
+| Estorno no cartão com título liquidado | O título da adquirente já liquidado (ou que recusa a regravação) não trava o evento: vira pendência `pos-return-pending:<devolução>` nos parâmetros do Financeiro (auditada, com o valor) e aviso no log | Falta a tela de pendências de conciliação do caixa | PO, com a conciliação |
+| Teto de busca por CPF | Além do limite por usuário e aparelho, 20 buscas por CPF a cada 10 min por caixa (em memória, como o rate limit) | Com mais de uma instância da API, o teto vale por instância | — |
+| Reemissão do código do vale | Rota pronta (`POST /pos/returns/{id}/store-credit/reissue`, PIN do supervisor, ação `CreditReissue`) | Falta o botão no caixa (achar a devolução da venda e chamar o supervisor) | Próxima story do PDV |
 
 ## 4. Perguntas para a contadora
 

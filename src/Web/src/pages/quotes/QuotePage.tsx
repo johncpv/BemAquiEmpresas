@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { CalendarClock } from 'lucide-react'
 import { useState } from 'react'
-import { deleteQuote, getDownloadQuotePdfUrl, getGetQuoteCostsQueryKey, getGetQuoteQueryKey, markQuoteSent, useGetQuote, useGetQuoteContract, useGetQuoteCosts } from '@/api/generated/bemaqui'
+import { approveQuotePriceFloor, deleteQuote, getDownloadQuotePdfUrl, requestQuotePriceFloorApproval, getGetQuoteCostsQueryKey, getGetQuoteQueryKey, markQuoteSent, useGetQuote, useGetQuoteContract, useGetQuoteCosts } from '@/api/generated/bemaqui'
 import type { ApprovalResult } from '@/api/generated/model'
 import { RecordHistory } from '@/components/history/RecordHistory'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -12,9 +12,11 @@ import { ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { UrlTabs } from '@/components/ui/url-tabs'
 import { Dica } from '@/help/Dica'
+import { OriginChip } from './OriginChip'
 import { useNavigation } from '@/navigation/navigation-context'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
+import { PriceFloorBanner } from '@/components/ui/price-floor'
 import { ApproveDialog } from './ApproveDialog'
 import { ConditionsTab } from './ConditionsTab'
 import { DocumentsTab } from './DocumentsTab'
@@ -22,6 +24,7 @@ import { CopyQuoteDialog } from './CopyQuoteDialog'
 import { ItemsTab } from './ItemsTab'
 import { LoseDialog } from './LoseDialog'
 import { QuoteHeaderTab } from './QuoteHeaderTab'
+import { QuoteTermsTab } from './QuoteTermsTab'
 import { QUOTE_STATUS } from './quotes'
 import { QuoteTotals } from './QuoteTotals'
 import { RefreshCostsDialog } from './RefreshCostsDialog'
@@ -74,7 +77,7 @@ export function QuotePage() {
   return (
     <>
       <PageHeading title={`${quote.number}${quote.revision > 0 ? ` rev. ${quote.revision}` : ''} — ${quote.partyName}`}
-        meta={<StatusChip tone={QUOTE_STATUS[quote.status]?.tone ?? 'neutral'}>{QUOTE_STATUS[quote.status]?.label ?? quote.status}</StatusChip>}
+        meta={<span className="inline-flex flex-wrap items-center gap-2"><StatusChip tone={QUOTE_STATUS[quote.status]?.tone ?? 'neutral'}>{QUOTE_STATUS[quote.status]?.label ?? quote.status}</StatusChip><OriginChip origin={quote.origin} /></span>}
         actions={
           <>
             {/* EXP-03 CA 7: baixa direto o PDF desta revisão, gerado na hora e sem gravar no histórico (o "Gerar PDF" da aba Documentos grava). */}
@@ -111,8 +114,17 @@ export function QuotePage() {
       ]} /></div> : null}
       {costs.data?.staleLaborCosts && quote.copiedFromNumber ? <p role="note" className="mb-4 rounded-md border border-warn-soft bg-warn-soft px-3 py-2 text-sm text-warn-ink">Custos copiados de {quote.copiedFromNumber}. Confira com 'Atualizar custos'.</p> : null}
       {approved ? (
-        <div className="mb-4"><NextSteps onDismiss={() => setApproved(null)} steps={[
-          { label: 'Ver projeto criado', onSelect: () => void navigate({ to: '/app/projetos/$id', params: { id: approved.projectId } } as never) },
+        <div className="mb-4 space-y-2">
+        {/* REC-01a: com assinatura, o e-mail de cobrança do cliente é o que leva os boletos; o alerta leva direto ao cadastro. */}
+        {approved.billingEmailMissing && approved.partyId ? (
+          <p role="alert" className="rounded-md border border-warn-soft bg-warn-soft px-3 py-2 text-sm text-warn-ink">
+            Cadastre o e-mail de cobrança de {quote.partyName} para enviar os boletos.{' '}
+            <button type="button" className="font-semibold underline" onClick={() => void navigate({ to: '/app/cadastros/terceiros/$id', params: { id: approved.partyId! } } as never)}>Abrir o cadastro</button>
+          </p>
+        ) : null}
+        <NextSteps onDismiss={() => setApproved(null)} steps={[
+          ...(approved.projectId ? [{ label: 'Ver projeto criado', onSelect: () => void navigate({ to: '/app/projetos/$id', params: { id: approved.projectId! } } as never) }] : []),
+          ...(approved.subscriptions ? [{ label: 'Ver assinatura', onSelect: () => void navigate({ to: '/app/contratos/$id', params: { id: approved.contractId }, search: { aba: 'assinatura' } } as never) }] : []),
           { label: 'Ver contrato', onSelect: () => void navigate({ to: '/app/contratos/$id', params: { id: approved.contractId } } as never) },
           { label: 'Anexar contrato assinado', onSelect: () => void navigate({ to: '/app/contratos/$id', params: { id: approved.contractId }, search: { aba: 'documentos' } } as never) },
         ]} /></div>
@@ -126,10 +138,18 @@ export function QuotePage() {
       {quote.status === 'Rejected' ? <p role="note" className="mb-4 rounded-md border border-border bg-muted px-3 py-2 text-sm">Orçamento perdido{quote.lostDetail ? `: ${quote.lostDetail}` : ''}. Só para consulta; dá para copiar para um novo.</p> : null}
       {!quote.isCurrent ? <p role="note" className="mb-4 rounded-md border border-border bg-muted px-3 py-2 text-sm">Há uma revisão mais recente deste orçamento. Esta fica só para consulta; veja a aba Revisões.</p> : null}
       {quote.status === 'Sent' && quote.isCurrent ? <p role="note" className="mb-4 rounded-md border border-border bg-muted px-3 py-2 text-sm">Orçamento enviado: só para consulta. Para mudar, crie uma nova revisão.</p> : null}
+      {/* PRC-04: abaixo do mínimo, enviar e aprovar pedem a aprovação de outra pessoa; o vendedor pede e segue editando. */}
+      {quote.isCurrent && (quote.status === 'Draft' || quote.status === 'Sent') ? (
+        <PriceFloorBanner floor={quote.priceFloor} canEdit={editable} canApprove={canApprove && quote.status === 'Draft'}
+          onRequest={async () => { await requestQuotePriceFloorApproval(id, { version: quote.version }); await refresh() }}
+          onApprove={async () => { await approveQuotePriceFloor(id, { version: quote.version }); await refresh() }} />
+      ) : null}
       <UrlTabs label="Seções do orçamento" fallback="dados" tabs={[
         { id: 'dados', label: 'Dados', content: <QuoteHeaderTab key={quote.version} quote={quote} editable={editable} refresh={refresh} proposedDays={proposal} onSaved={proposalSaved} /> },
         { id: 'itens', label: 'Itens', content: <ItemsTab quote={quote} costs={costs.data} editable={editable} refresh={refresh} /> },
         { id: 'condicoes', label: 'Condições', content: <ConditionsTab quote={quote} editable={editable} refresh={refresh} /> },
+        // COM-10a: termos do orçamento e cláusulas do contrato (editáveis no rascunho, congelados na aprovação).
+        { id: 'termos', label: 'Termos', content: <QuoteTermsTab quoteId={id} onSaved={refresh} /> },
         { id: 'documentos', label: 'Documentos', content: <DocumentsTab quote={quote} refresh={refresh} /> },
         { id: 'revisoes', label: 'Revisões', content: <RevisionsTab quoteId={id} /> },
         { id: 'historico', label: 'Histórico de alterações', content: <RecordHistory entity="Quote" id={id} /> },

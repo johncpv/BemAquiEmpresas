@@ -16,6 +16,22 @@ internal static partial class FinanceEndpoints
 {
     private static void MapReconciliation(RouteGroupBuilder finance)
     {
+        // CX-03 CA 8: um depósito da adquirente baixa vários recebíveis de cartão (só nos perfis que vendem, como o filtro "Origem: Vendas").
+        var cards = finance.MapGroup("/bank-accounts/{id:guid}/reconciliation")
+            .RequireProfileFeature("finance", BemAqui.BuildingBlocks.Modules.BusinessProfileCatalog.SaleReceivablesFeature);
+        cards.MapGet("/card-receivables", async (Guid id, DateOnly? until, ReconciliationService service, CancellationToken ct) =>
+                (await service.CardCandidatesAsync(id, until, ct)).ToHttpResult())
+            .RequirePermission("finance.view").WithName("ListCardReceivablesToSettle").Produces<IReadOnlyList<CardReceivableCandidate>>();
+        cards.MapPost("/lines/{lineId:guid}/settle-cards", async (Guid id, Guid lineId, LineCardSettlementInput input, ReconciliationService service, CancellationToken ct) =>
+                (await service.SettleCardsAsync(id, lineId, input, ct)).ToHttpResult())
+            .RequirePermission("finance.edit").WithName("SettleCardsFromLine").Produces<CardSettlementResult>();
+
+        // CX-03: o que o fechamento de uma sessão de caixa lançou no Financeiro (seção "No financeiro" da sessão).
+        finance.MapGroup("/cash-sessions").RequireProfileFeature("finance", BemAqui.BuildingBlocks.Modules.BusinessProfileCatalog.SaleReceivablesFeature)
+            .MapGet("/{sessionId:guid}", async (Guid sessionId, BemAqui.Finance.Application.CashSessionFinanceService service, CancellationToken ct) =>
+                Results.Ok(await service.ViewAsync(sessionId, ct)))
+            .RequirePermission("finance.view").WithName("GetCashSessionFinance").Produces<BemAqui.Finance.Application.CashSessionFinanceView>();
+
         var account = finance.MapGroup("/bank-accounts/{id:guid}");
         account.MapGet("/reconciliation", async (Guid id, DateOnly? from, DateOnly? to, ReconciliationService service, CancellationToken ct) =>
                 (await service.ViewAsync(id, from, to, ct)).ToHttpResult())
@@ -34,11 +50,16 @@ internal static partial class FinanceEndpoints
         account.MapPost("/reconciliations/{rid:guid}/undo", async (Guid id, Guid rid, UndoReconciliationInput input, ReconciliationService service, CancellationToken ct) =>
                 (await service.UndoAsync(id, rid, input, ct)).ToHttpResult())
             .RequirePermission("finance.edit").WithName("UndoReconciliation").Produces<ReconcileResult>();
+
+        // INT-14b: várias linhas do extrato com um lançamento resumido do lote de liquidação (completo ou parcial); desfazer é o de cima.
+        account.MapPost("/reconciliations/settlement-group", async (Guid id, ReconcileGroupInput input, ReconciliationService service, CancellationToken ct) =>
+                (await service.ReconcileGroupAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("finance.edit").WithName("ReconcileSettlementGroup").Produces<ReconcileGroupResult>();
         account.MapPost("/reconciliation/lines/{lineId:guid}/bank-entry", async (Guid id, Guid lineId, LineBankEntryInput input, ReconciliationService service, HttpContext http, TimeProvider clock,
                 CancellationToken ct) =>
             {
                 // D6: lançar sem OP a partir de uma saída pede a prova recente do 2FA; a entrada não.
-                if (await service.IsDebitAsync(id, lineId, ct) == true && !RecentTwoFactorEndpoints.HasRecentProof(http.User, clock.GetUtcNow()))
+                if (await service.IsDebitAsync(id, lineId, ct) == true && !RecentTwoFactorEndpoints.IsSatisfied(http, clock.GetUtcNow()))
                 {
                     return RecentTwoFactorEndpoints.Refused(http.User);
                 }
@@ -46,6 +67,10 @@ internal static partial class FinanceEndpoints
                 return (await service.BankEntryAsync(id, lineId, input, ct)).ToHttpResult();
             })
             .RequirePermission("finance.pay").WithName("CreateBankEntryFromLine").Produces<ReconcileResult>();
+        // BNK-05b: resgate de aplicação (transferência + rendimento sem OP), a mesma permissão das duas; só entrada, sem o 2FA de novo (D6).
+        account.MapPost("/reconciliation/lines/{lineId:guid}/redemption", async (Guid id, Guid lineId, LineRedemptionInput input, ReconciliationService service, CancellationToken ct) =>
+                (await service.RedemptionAsync(id, lineId, input, ct)).ToHttpResult())
+            .RequirePermission("finance.pay").WithName("CreateRedemptionFromLine").Produces<ReconcileResult>();
         account.MapPost("/reconciliation/lines/{lineId:guid}/settle", async (Guid id, Guid lineId, LineSettlementInput input, ReconciliationService service, CancellationToken ct) =>
                 (await service.SettleAsync(id, lineId, input, ct)).ToHttpResult())
             .RequirePermission("finance.edit").WithName("SettleFromLine").Produces<ReconcileResult>();

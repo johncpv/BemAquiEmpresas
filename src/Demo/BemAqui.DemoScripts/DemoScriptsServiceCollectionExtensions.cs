@@ -1,0 +1,21 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace BemAqui.DemoScripts;
+
+public static class DemoScriptsServiceCollectionExtensions
+{
+    /// <summary>Motor e roteiros dos ambientes de demonstração (DEMO-03). Os roteiros de ramo entram aqui, um por ramo.</summary>
+    public static IServiceCollection AddBemAquiDemoScripts(this IServiceCollection services)
+    {
+        services.TryAddScoped<DemoEngine>();
+        services.TryAddScoped<DemoRestore>();
+        services.TryAddTransient<DemoModelBuildJob>();
+        services.TryAddTransient<DemoModelAdvanceJob>();
+        services.TryAddTransient<DemoShowcaseRestoreJob>();
+        services.TryAddTransient<DemoLabReloadJob>();
+        services.TryAddTransient<DemoNightlyJob>();
+        services.TryAddScoped<BemAqui.Platform.Application.Demo.IDemoActions, DemoActions>();
+        return services;
+    }
+}

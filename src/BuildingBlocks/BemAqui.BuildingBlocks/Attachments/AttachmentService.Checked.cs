@@ -74,7 +74,18 @@ public sealed partial class AttachmentService
             return Error.Validation("attachment.size", "O arquivo precisa ter até 25 MB e não pode estar vazio.");
         }
 
+        if (await SandboxRefusalAsync(buffer.Length, cancellationToken) is { } sandboxTooLarge)
+        {
+            return sandboxTooLarge;
+        }
+
         var head = buffer.GetBuffer().AsSpan(0, (int)Math.Min(HeadSize, buffer.Length));
+        // Revisão de segurança da UX-01: SVG não é aceito em dono nenhum (a tela converte).
+        if (AttachmentPolicy.LooksLikeSvg(fileName, head))
+        {
+            return Error.Validation("attachment.svg_not_accepted", AttachmentPolicy.SvgRefusedMessage);
+        }
+
         var type = AttachmentPolicy.Match(fileName, head, rules.ExtraTypes);
         if (type is null)
         {
@@ -94,7 +105,7 @@ public sealed partial class AttachmentService
         buffer.Position = 0;
         var sha256 = Convert.ToHexStringLower(await System.Security.Cryptography.SHA256.HashDataAsync(buffer, cancellationToken));
         buffer.Position = 0;
-        var path = await storage.SaveAsync(buffer, storagePrefix, cancellationToken);
+        var path = await storage.SaveAsync(buffer, SandboxPrefix(storagePrefix)!, cancellationToken);
         buffer.Position = 0;
         var scan = await scanner.ScanAsync(buffer, cancellationToken);
         if (scan.Verdict is ScanVerdict.Infected or ScanVerdict.TooLarge)
@@ -146,5 +157,42 @@ public sealed partial class AttachmentService
         var ids = ownerIds.ToList();
         return (await db.Attachments.AsNoTracking().Where(a => a.OwnerType == ownerType && ids.Contains(a.OwnerId) && a.ScanStatus != ScanStatus.Infected)
             .Select(a => a.OwnerId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
+    }
+
+    /// <summary>
+    /// Situação de anexos conhecidos pelo id, do dono dado, numa consulta só (CAD-07: o logo atual de cada terceiro da lista): true = limpo, false = ainda na
+    /// varredura (ou falhou); infectado, apagado (LGPD) ou de outro dono não aparece.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, bool>> ScanStatesAsync(string ownerType, IReadOnlyCollection<Guid> attachmentIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(attachmentIds);
+        if (attachmentIds.Count == 0)
+        {
+            return new Dictionary<Guid, bool>();
+        }
+
+        var ids = attachmentIds.Distinct().ToList();
+        return await db.Attachments.AsNoTracking()
+            .Where(a => a.OwnerType == ownerType && ids.Contains(a.Id) && a.ScanStatus != ScanStatus.Infected && a.ContentRemovedAt == null)
+            .ToDictionaryAsync(a => a.Id, a => a.ScanStatus == ScanStatus.Clean, cancellationToken);
+    }
+
+    /// <summary>
+    /// Hash e situação de anexos do dono dado, numa consulta só (MKT-06c: a ficha do anúncio guarda a foto pelo hash do arquivo): infectado, apagado (LGPD) ou
+    /// de outro dono não aparece; <c>Clean</c> falso = ainda na varredura; <c>Size</c> = bytes gravados no envio.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, (string Sha256, bool Clean, long Size)>> HashesAsync(string ownerType, IReadOnlyCollection<Guid> attachmentIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(attachmentIds);
+        if (attachmentIds.Count == 0)
+        {
+            return new Dictionary<Guid, (string, bool, long)>();
+        }
+
+        var ids = attachmentIds.Distinct().ToList();
+        var rows = await db.Attachments.AsNoTracking()
+            .Where(a => a.OwnerType == ownerType && ids.Contains(a.Id) && a.ScanStatus != ScanStatus.Infected && a.ContentRemovedAt == null)
+            .Select(a => new { a.Id, a.Sha256, Clean = a.ScanStatus == ScanStatus.Clean, a.Size }).ToListAsync(cancellationToken);
+        return rows.ToDictionary(a => a.Id, a => (a.Sha256, a.Clean, a.Size));
     }
 }

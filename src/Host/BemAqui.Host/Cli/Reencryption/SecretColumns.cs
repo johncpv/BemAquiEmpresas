@@ -23,6 +23,9 @@ internal enum SecretPurpose
 
     /// <summary><c>bemaqui → tenant:{id} → {tipo} → {id da linha} → v1</c> (Inter por integração de conta, ADR 0007 adendo).</summary>
     TenantItem,
+
+    /// <summary><c>bemaqui → platform → {tipo} → {id da linha} → v1</c> (aplicativo do canal de venda, MKT-00b1).</summary>
+    PlatformItem,
 }
 
 /// <summary>Uma coluna cifrada pelo Data Protection, com o tipo do segredo e o jeito de montar o propósito.</summary>
@@ -46,6 +49,12 @@ internal static class SecretColumns
     [
         TenantConnection,
         new(SecretDatabase.Catalog, "catalog", "platform_admins", "totp_secret_cipher", SecretKind.TotpSecret, SecretPurpose.Platform),
+        // INT-05: token de confirmação do registro no Conecta (vive até a confirmação).
+        new(SecretDatabase.Catalog, "catalog", "conecta_registrations", "confirm_token_cipher", SecretKind.ConectaConfirmToken, SecretPurpose.Platform),
+        // MKT-00b1: segredo do aplicativo do ERP em cada canal de venda (item = o aplicativo).
+        new(SecretDatabase.Catalog, "catalog", "marketplace_apps", "credentials_cipher", SecretKind.MarketplaceAppCredentials, SecretPurpose.PlatformItem),
+        // MKT-00b2: o segredo anterior durante a troca (mesmo tipo e item do atual).
+        new(SecretDatabase.Catalog, "catalog", "marketplace_apps", "previous_credentials_cipher", SecretKind.MarketplaceAppCredentials, SecretPurpose.PlatformItem),
         new(SecretDatabase.Tenant, "identity", "users", "totp_secret_cipher", SecretKind.TotpSecret, SecretPurpose.Tenant),
         new(SecretDatabase.Tenant, "identity", "ai_settings", "api_key_cipher", SecretKind.AiApiKey, SecretPurpose.Tenant),
         new(SecretDatabase.Tenant, "fiscal", "integration_settings", "api_key_cipher", SecretKind.FiscalApiKey, SecretPurpose.Tenant),
@@ -56,6 +65,16 @@ internal static class SecretColumns
         new(SecretDatabase.Tenant, "finance", "bank_integrations", "certificate_cipher", SecretKind.InterCertificate, SecretPurpose.TenantItem),
         new(SecretDatabase.Tenant, "finance", "bank_integrations", "private_key_cipher", SecretKind.InterCertificate, SecretPurpose.TenantItem),
         new(SecretDatabase.Tenant, "finance", "bank_integrations", "certificate_password_cipher", SecretKind.InterCertificate, SecretPurpose.TenantItem),
+        // OFF-02 CA 17 (PP-26): CPF/CNPJ do consumidor da venda, por linha, e a chave do índice cego do tenant.
+        new(SecretDatabase.Tenant, "sales", "sale_customer_documents", "document_cipher", SecretKind.CustomerDocument, SecretPurpose.TenantItem),
+        new(SecretDatabase.Tenant, "sales", "blind_index_keys", "key_cipher", SecretKind.BlindIndexKey, SecretPurpose.Tenant),
+        // INT-02 (ADR 0053): segredo de assinatura dos avisos de saída por inscrição, e o anterior durante as 24 h da troca.
+        new(SecretDatabase.Tenant, "shared", "outbound_webhook_subscriptions", "secret_cipher", SecretKind.OutboundWebhookSecret, SecretPurpose.Tenant),
+        new(SecretDatabase.Tenant, "shared", "outbound_webhook_subscriptions", "previous_secret_cipher", SecretKind.OutboundWebhookSecret, SecretPurpose.Tenant),
+        // MKT-00b1: tokens da conta de canal (item = a conta, que é o id da linha) e o verificador do PKCE (item = o oauth_state).
+        new(SecretDatabase.Tenant, "marketplaces", "channel_account_tokens", "access_cipher", SecretKind.MarketplaceToken, SecretPurpose.TenantItem),
+        new(SecretDatabase.Tenant, "marketplaces", "channel_account_tokens", "refresh_cipher", SecretKind.MarketplaceRefreshToken, SecretPurpose.TenantItem),
+        new(SecretDatabase.Tenant, "marketplaces", "oauth_states", "pkce_verifier_cipher", SecretKind.MarketplaceToken, SecretPurpose.TenantItem),
     ];
 
     public static IEnumerable<SecretColumn> In(SecretDatabase database) => All.Where(c => c.Database == database);

@@ -46,7 +46,7 @@ test.describe('Configurações → Integrações → Eventos recebidos (FND-16)'
     await mockApi(page, api)
     await page.goto('/app/configuracoes/integracoes')
     await expect(page).toHaveURL(/\/app\/configuracoes\/integracoes\/eventos\?situacao=DeadLettered$/)
-    await expect(page.getByRole('heading', { level: 1, name: 'Avisos recebidos de sistemas externos' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Avisos de sistemas externos' })).toBeVisible()
     await expect(page.getByRole('navigation', { name: 'Telas de Configurações' }).getByRole('link', { name: 'Integrações' })).toHaveAttribute('aria-current', 'page')
     const table = page.getByRole('table', { name: 'Eventos recebidos' })
     await expect(table.getByText('Parado', { exact: true })).toBeVisible()

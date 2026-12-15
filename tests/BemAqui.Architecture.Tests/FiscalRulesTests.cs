@@ -293,7 +293,7 @@ public class FiscalRulesTests
         verdict.Ok.Should().Be(ok);
         if (!ok)
         {
-            verdict.Message.Should().Be("A emissão desta empresa só liga na virada para a produção.");
+            verdict.Message.Should().Be("A emissão com valor fiscal desta empresa ainda não foi liberada pelo BemAqui. Para pedir a liberação, fale com o suporte do BemAqui.");
         }
         else
         {

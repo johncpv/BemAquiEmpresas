@@ -68,6 +68,26 @@ public partial class CompanySettingsTests
         (await Anonymous().SendAsync(again)).StatusCode.Should().Be(HttpStatusCode.NotModified, "ETag (CA 7)");
     }
 
+    /// <summary>
+    /// UX-01, revisão de segurança (C1): o servidor não aceita SVG no logo da empresa (nem limpo, nem o PoC de &lt;use&gt; encadeado); a tela
+    /// converte em PNG ou WebP antes de enviar.
+    /// </summary>
+    [Fact]
+    public async Task Logo_svg_e_recusado_com_a_mensagem_de_converter()
+    {
+        var owner = await ClientAsync();
+        (await owner.PutAsJsonAsync("/api/v1/settings/company", Profile("Fantasia SVG"))).EnsureSuccessStatusCode();
+        _scanner.Verdict = ScanVerdict.Clean;
+        var clean = Encoding.UTF8.GetBytes("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 40\"><rect width=\"100\" height=\"40\" fill=\"#2148c0\"/></svg>");
+        foreach (var (content, name) in new[] { (clean, "logo.svg"), (Parties.TestImages.UseBombSvg(), "logo.svg"), (Parties.TestImages.UseBombSvg(), "logo.png") })
+        {
+            var sent = await owner.PostAsync("/api/v1/settings/company/logo", File(content, name));
+            var body = await sent.Content.ReadAsStringAsync();
+            sent.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, body);
+            body.Should().Contain("O sistema converte o SVG automaticamente quando você usa a tela.");
+        }
+    }
+
     [Theory]
     [InlineData("svg", "logo.svg")]
     [InlineData("html", "logo.png")]

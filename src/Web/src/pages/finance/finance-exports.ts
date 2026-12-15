@@ -1,5 +1,6 @@
 import {
-  getDownloadBankStatementPdfUrl, getDownloadDrePdfUrl, getDownloadReconciliationPdfUrl, getExportBankStatementUrl, getExportDreUrl, getExportReconciliationUrl,
+  getDownloadBankStatementPdfUrl, getDownloadDrePdfUrl, getDownloadReconciliationPdfUrl, getExportBankStatementUrl, getExportDreComparisonUrl, getExportDreUrl,
+  getExportReconciliationUrl,
 } from '@/api/generated/bemaqui'
 import type { ExportFormat } from '@/components/ui/export-menu'
 
@@ -13,5 +14,8 @@ export const statementExportUrl = (accountId: string, filters: { from: string; t
 export const reconciliationExportUrl = (accountId: string, filters: { from: string; to: string }) => (format: ExportFormat) =>
   format === 'pdf' ? getDownloadReconciliationPdfUrl(accountId, filters) : getExportReconciliationUrl(accountId, { ...filters, format })
 
-export const dreExportUrl = (filters: { from: string; to: string }) => (format: ExportFormat) =>
+export const dreExportUrl = (filters: { from: string; to: string; costCenters?: string }) => (format: ExportFormat) =>
   format === 'pdf' ? getDownloadDrePdfUrl(filters) : getExportDreUrl({ ...filters, format })
+
+/** "Comparar centros de custo" (FIN-11 CA 6): a planilha e o PDF de lista, com os centros da comparação. */
+export const dreComparisonExportUrl = (filters: { from: string; to: string; costCenters?: string }) => (format: ExportFormat) => getExportDreComparisonUrl({ ...filters, format })

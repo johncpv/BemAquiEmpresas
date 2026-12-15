@@ -719,5 +719,941 @@ Decisão do PO de 15/11/2026: edição direta do custo orçado no projeto, prote
 
 ---
 
+## Pós-go-live: ambiente SaaS
+
+Decisão do PO de 25/11/2026 ([ADR 0051](adr/0051-ambiente-saas-multitenant.md)): modelo híbrido de instalação; o padrão é um ambiente SaaS multi-tenant novo, com stack e PostgreSQL próprios na VPS compartilhada, e a Konebras segue na stack dela.
+
+**SAAS-01 [x] Ambiente SaaS multi-tenant: compose, deploy, vhosts em template e runbook (M)** — Pós-go-live, ordem 1 — SAAS-01a [x] (repositório: `deploy/saas/`, `scripts/deploy-saas.sh`, CI e runbook "Ambiente SaaS" em `docs/operacao/deploy.md`) · SAAS-01b [x] (VPS em 25/11/2026: plataforma.bemaquiapp.com.br e erp.bemaquiapp.com.br com certificado, tenant `bemaqui` provisionado pelo painel com o perfil Prestação de serviços; SMTP ainda provisório, convite do proprietário por `tenant invite-owner`)
+- Requisitos: ADR 0051, ADR 0004, ADR 0015, ADR 0020, ADR 0034.
+- CA: stack `bqe-saas` em `/opt/projetos/bemaqui-saas` com o endurecimento da produção e sem nada compartilhado com `bqe-homolog-*`; catálogo, key ring e certificado novos; vhosts com `__PLATFORM_HOST__`, `__APP_HOST__` e `__TENANT_HOST__` validados no CI; deploy com dump de `catalog` e de todo `tenant_*`, migrator e fumaça; backup externo desligado até o primeiro cliente com dado real; ordem de deploy SaaS → Konebras com o mesmo SHA; tenant `bemaqui` provisionado pelo painel (SAAS-01b).
+- Observações do PO no primeiro provisionamento (25/11/2026), a rever:
+  - O campo "Endereço" do diálogo de provisionar (e as colunas "Endereço"/"Endereços" da lista e do detalhe do tenant) confunde com endereço físico. O que se espera é o domínio, sem `https://` (ex.: `erp.bemaquiapp.com.br`): trocar o rótulo para "Domínio de acesso" e a dica para dizer isso.
+  - No detalhe do tenant, a "Versão do banco" mostra o nome inteiro da migration e invade a coluna "Criado em": encurtar (como na lista) ou quebrar a linha.
+
+**FND-17 [ ] Role de provisionamento restrito: o `bemaqui_provisioner` deixa de alcançar os bancos das empresas (M)** — Pós-go-live, ordem 2 — sem dependência de código — `Rascunho (aguardando revisão)`; **exige adendo de ADR, revisão de segurança própria e o ensaio O1 (PostgreSQL 17) antes de codar** — [story](stories/FND-17-role-de-provisionamento-restrito.md)
+- Origem: achado O9 da [INT-12c](stories/INT-12c-sandbox-zerar-cota-fila.md) (revisão adversarial de 03/12/2026); o PO aprovou pôr na fila em 03/12/2026. Vale para o SaaS e para a Konebras.
+- Requisitos: FND-03a CA 7, ADR 0006, ADR 0007, ADR 0015, ADR 0051, R-SEC-5.
+- **CA (resumo):** o provisionamento concede ao `provisioner` só o `SET` necessário para o `CREATE DATABASE … OWNER`, desfaz na mesma etapa e **sela** o role da empresa real (retira também o `ADMIN OPTION` automático, por função `SECURITY DEFINER` que só revoga); com a credencial do `provisioner`, apagar, conectar, renomear, copiar por `TEMPLATE`, `SET ROLE`, reconceder e trocar a senha de empresa real são recusados pelo PostgreSQL; migração, seeds e `pg_trgm` seguem pelo role do tenant; retomada idempotente; sem a função, falha fechada; conferência no deploy (aborta antes de migrar), na subida da API (alerta e recusa de novo provisionamento) e em teste com Testcontainers; inventário só de leitura e correção única das empresas existentes com `globals`, `--dry-run` e arquivo de desfazer.
+- **Não faz:** role de execução da API separado do dono do banco; tirar a credencial do `provisioner` da API; `bemaqui_sandbox_reaper` e `DROP DATABASE` (INT-12c). Empresas de teste ficam sem o selo, só com `ADMIN OPTION`.
+- **Decisões do PO em aberto:** P1 a P7 (momento, troca da senha do `provisioner`, empresa de ensaio na fumaça, credencial na API, janela, deploy aborta, role de execução).
+
+---
+
+## Pós-go-live: execução depois do contrato (antes da F2 do Conecta)
+
+Decisões do PO de 27/11/2026 ([proposta e decisões](produto/execucao-pos-contrato.md), adendo de 27/11/2026 à [ADR 0046](adr/0046-perfis-de-negocio-e-modulo-oculto.md)). O projeto ganha o tipo **Fabricação** ou **Serviço**; o de serviço anda por etapas de um modelo sugerido pelo perfil, recebe horas com custo pelo cargo e libera parcelas por etapa, entrega ou aceite do cliente. **Prioridade: EXE-01a a EXE-05 antes do código da F2 do Conecta.** Tudo atrás do recurso por perfil `projects.service_execution` (`services`): **a Konebras não vê nada** (migrations aditivas, regressão na cópia do `konebras`). A EXE-01a destrava a BlockWay (CTR-2026-0001 vira Serviço sem ação manual). A EXE-01 foi dividida em 01a (motor) e 01b (telas) nas revisões de 27/11/2026 (arquitetura, segurança e UX).
+
+Ordem: EXE-01a → FIN-10a (pedido do PO, destrava o BemAqui) → EXE-01b (em andamento) → EXE-RH → EXE-02 → EXE-03a → EXE-03b → EXE-05a → EXE-03c → EXE-04a → EXE-04b → EXE-05b (revisão combinada de arquitetura, segurança e UX de 28/11/2026: EXE-03, 04 e 05 divididas e o RH em story própria; EXE-06 a EXE-09 no bloco "Pós-go-live: melhorias do produto").
+
+Decisões do mantenedor na revisão de 28/11/2026 (o PO pode rever): etapa com marco financeiro ligado só conclui ou reabre com `projects.approve` (2FA de login), `Idempotency-Key`, situação esperada e a regra de data retroativa da EXE-01a; etapa sem marco, com `projects.edit`. Horas previstas do modelo e do item são **por unidade** (a quantidade multiplica). Autoaprovação de etapa pelo modo configurável da FIN-10a. Custo de lançamento retroativo = custo-hora de hoje. Reabrir a Entrega é proibido quando o contrato tem parcela ligada à entrega, ao aceite ou à fabricação.
+
+- **EXE-01a [x] Projeto de serviço (motor): tipo do projeto, backfill, início, entrega e aceite do cliente separados (M)** — ordem 1 — [story](stories/EXE-01a-projeto-de-servico-motor.md)
+  - CA: `execution_kind` com a regra única (recurso do tenant + todos os itens `Service`) na aprovação e no backfill de uma execução por tenant (só projetos sem OS e sem fabricação; aceite herdado nos entregues; zero evento e zero título alterado); tabela de transições com "Iniciar execução", "Registrar entrega", "Registrar aceite do cliente" e "Desfazer aceite", `Idempotency-Key`, data retroativa até 30 dias com motivo; ação nova `projects.register_acceptance` (só Proprietário, com 2FA de login), segregação opcional; `ProjectFabricated` de compatibilidade só com marco antigo pendente; desfazer com revalidação sob lock no Finance e versão nos eventos; contrato conclui com aceite quando há marco de aceite; validador único de marco por tipo; `executionKind` nos DTOs e na API v1 do Conecta.
+- **FIN-10a [x] Autoaprovação configurável da ordem de pagamento (P)** — logo depois da EXE-01a e antes da EXE-01b (pedido do PO de 27/11/2026, destrava o BemAqui; a FIN-10 foi dividida na revisão de 27/11: a conciliação foi para a FIN-10b) — [story](stories/FIN-10a-autoaprovacao-da-op.md)
+  - CA: "Quem solicitou a ordem pode aprová-la?" em Configurações → Parâmetros → Financeiro com Nunca / Só o Proprietário / Qualquer aprovador (só no 1º nível); tenants existentes (Konebras) ficam como estão, tenants provisionados daqui em diante nascem com "Só o Proprietário" (passo do provisionamento só para tenant em Provisioning, nunca seeder nem retomada de tenant ativo); selo "Aprovada pelo próprio solicitante" na lista, detalhe, histórico, PDF e exportação; pagar continua com o 2FA; autoaprovação só no nível 1, o mesmo usuário nunca decide dois níveis; trocar o modo só pelo Proprietário, com o código do autenticador, concorrência otimista (409), auditoria antes/depois e aviso aos outros Proprietários; PUT legado compatível; aditivo e pauta do Comercial continuam "só Proprietário".
+- **EXE-01b [x] Projeto de serviço (telas): página do projeto, lista, margens, painel do dono, PDFs, rótulos, pauta e ajuda (M)** — ordem 2 — depende de EXE-01a — [story](stories/EXE-01b-projeto-de-servico-telas.md)
+  - CA: um próximo passo por estado com linha de contexto; indicador P · I · E · A · C ("A" dispensado sem aceite exigido); diálogos com o bloco "efeito nas parcelas" (prévia do servidor) e caixa de aceite sempre desmarcada; desfazer em "Mais ações"; lista, margens e cartões do painel por tipo; PDF do resumo, exportações e rótulos de marco por tipo; pauta "Aceite do cliente pendente" (com parcela desde a entrega, sem parcela após 7 dias); ajuda por tela e aba.
+- **EXE-RH [x] Cargos e funcionários do RH para o perfil Serviços, sem folha nem ponto (P)** — ordem 3 — depende de EXE-01a — [story](stories/EXE-RH-cadastro-de-pessoas-servicos.md)
+  - CA: recurso `hr.people_registry` libera só Cargos, Funcionários e o parâmetro de encargos; custo-hora pelo salário de referência + encargos ou manual, visto e editado só com `hr.edit`; `hr.view_sensitive` e `hr.view_health` continuam exigidos; menu "Pessoas" com só os dois itens; `tenant_modules` da Konebras inalterado.
+- **EXE-02 [x] Modelos de etapas do projeto de serviço (M)** — ordem 4 — depende de EXE-01a e EXE-RH — [story](stories/EXE-02-modelos-de-etapas.md)
+  - CA: Projetos → Modelos de etapas (letra, nome, papel, horas por unidade, cargo pelo lookup do Commercial sem custo, checklist, aprovação, marcos sugeridos); Aceite exige Entrega e nada de Execução depois da Entrega; padrão único com teste de corrida; seed não toma o padrão nem ressuscita excluído; vínculo só com item de serviço; revisão do modelo e `IStageTemplates`.
+- **EXE-03a [x] Etapas no projeto: estrutura, cópia do modelo, edição antes de começar e leitura (M)** — ordem 5 — depende de EXE-02 e EXE-01b — [story](stories/EXE-03a-etapas-estrutura-e-leitura.md)
+  - CA: etapas congeladas no snapshot; "Usar um modelo" (projeto já entregue sem evento nem título alterado; recusa encerrado/cancelado); edição antes de começar com checagem de marcos; aba Etapas em leitura; `currentStage` separado da `ProjectStageMap`, na API v1 e no PDF sem o responsável.
+- **EXE-03b [x] Etapas no projeto: iniciar, checklist, concluir e aprovar (M)** — ordem 6 — depende de EXE-03a — [story](stories/EXE-03b-etapas-andamento.md)
+  - CA: iniciar pelo `StartAsync` da EXE-01a; Entrega e Aceite pelos serviços da EXE-01a; `completion_version` e `ProjectStageCompleted` com versão; trava do projeto em todo comando (paralelo: um 409); etapa com marco exige `projects.approve`; autoaprovação pelo modo da FIN-10a.
+- **EXE-05a [x] Marco "ao concluir a etapa": gatilho `StageCompleted` de ponta a ponta (M)** — ordem 7 — depende de EXE-03b — [story](stories/EXE-05a-gatilho-de-etapa-ponta-a-ponta.md)
+  - CA: `StageCode` no `IProjectMilestoneReached`, registro e índice por etapa; fora de ordem; reabertura pelo consumidor de reversão generalizado (tudo ou nada, lock, baixa/boleto/NF bloqueiam e avisam `finance.edit`); aditivo com etapa já concluída; tipo sempre calculado; `StageCompleted` recusado em Fabricação; teste na cópia do `konebras`.
+- **EXE-03c [x] Etapas no projeto: reabrir em cascata, atraso, pauta e linha do tempo (M)** — ordem 8 — depende de EXE-05a — [story](stories/EXE-03c-etapas-reabrir-atraso-pauta.md)
+  - CA: reabrir tudo ou nada com validação antes e eventos em ordem inversa; reabrir a Entrega proibido com parcela ligada (sem parcela, `ProjectDeliveryReverted`); "Em risco" parametrizável; pauta e linha do tempo.
+- **EXE-04a [ ] Horas: lançamento manual, custo pelo cargo e aba Horas (M)** — ordem 9 — depende de EXE-RH, EXE-03b e USR-01 — [story](stories/EXE-04a-horas-lancamento-e-custo.md)
+  - CA: `projects.log_time` com seed patch; lançar, corrigir e excluir com `Idempotency-Key` e versão; razão com `seq` n+1 e exclusão negativa; cargo e custo em snapshot (retroativo usa o custo de hoje); visibilidade por pessoa só com `projects.edit`/`view_cost`; descrição como dado pessoal; projeto encerrado congela.
+- **EXE-04b [ ] Horas: cronômetro, Minhas horas, recomposição e avisos (M)** — ordem 10 — depende de EXE-04a — [story](stories/EXE-04b-horas-cronometro-minhas-horas.md)
+  - CA: duração só pelo relógio do servidor, teto de 24 h, parada automática; Minhas horas; recomposição dos sem custo pelo `HourlyCostChanged`; avisos na pauta; Excel respeitando `view_cost`.
+- **EXE-05b [ ] Orçamento que sugere a execução: "Como será executado", preencher marcos e mão de obra (M)** — ordem 11 — depende de EXE-05a e EXE-02 — [story](stories/EXE-05b-orcamento-sugere-a-execucao.md)
+  - CA: tipo calculado e modelo trocável; preencher marcos com escolha explícita por marco afetado e auditoria; revalidação na aprovação; mão de obra por unidade com custo-hora de hoje, botão desabilitado com motivo.
+
+---
+
+## Pós-go-live: integrações (Conecta, marketplaces e API pública)
+
+Decisões do PO de 26/11/2026 ([ADR 0052](adr/0052-integracoes-conecta-e-marketplaces.md), [plano e cronograma](integracoes/00-plano-integracoes.md)). Prioridade: antes das pendências do PDV que aguardam loja parceira. Pré-requisitos dos cadastros nos marketplaces em [integracoes/cadastros/](integracoes/cadastros/00-pre-requisitos.md).
+
+**F1 — Base no ERP**
+- **VND-02a [x] Pedido de venda (núcleo): rascunho, reserva, cobrança Pix/boleto do Inter, pagamento e conversão em venda (G−)** — ordem 1 ([story](stories/VND-02a-pedido-de-venda-nucleo.md))
+- **VND-02b-1 [x] Pedido de venda: separação, envio e entrega, sem fiscal (M)** — ordem 1b-1 ([story](stories/VND-02b-1-pedido-separacao-envio-entrega.md); pré-requisito do M2 de marketplaces)
+- **VND-02b-2 [x] Pedido de venda: nota da venda (NF-e), "Emitir nota", nota informada por fora, "Enviar sem nota" e frete (M)** — ordem 1b-2, depois da VND-02b-1 ([story](stories/VND-02b-2-pedido-nota-fiscal.md); absorve a antiga VND-02b-3, frete; índice em [VND-02b](stories/VND-02b-pedido-separacao-nota-envio.md))
+- **INT-01 [x] Aplicativos conectados: OAuth 2.0 com PKCE, escopos `modulo.acao`, consentimento com 2FA, revogação e auditoria (M)** — ordem 2 ([story](stories/INT-01-aplicativos-conectados.md), [ADR 0053](adr/0053-aplicativos-conectados.md))
+- **INT-02 [x] Avisos de saída (webhooks): inscrição na conexão, assinatura HMAC, nova tentativa e registro de entregas (M)** — ordem 3
+- **INT-03 [x] API de integração v1: catálogo, estoque, clientes, pedidos, cobranças e notas (M)** — ordem 4 ([story](stories/INT-03-api-integracao-v1.md), contrato em [integracoes/openapi-integration-v1.json](integracoes/openapi-integration-v1.json))
+
+**F2 — Conecta** (repositório do Conecta e ERP). Revisada em 27/11/2026 (arquitetura, segurança, UX) com as decisões do PO: prova de identidade por código, pareamento, pedido do aplicativo + empresa, SAIR por categoria e VOLTAR geral (revisto em 28/11/2026). Ordem: INT-04 → ATD-01 → ATD-02 → ATD-03a → ATD-07 → ATD-05a (a ATD-07 não depende do ERP e pode começar já, em paralelo com a ATD-01); em paralelo, o ERP da ATD-03b e a ATD-06a; ATD-04 depois da ATD-03a; depois ATD-05b, ATD-06b e o fechamento ATD-99.
+- **INT-04 [x] Ajustes da base para o Conecta: avisos, segredo, dono do pedido, escopos novos, pareamento e prova de identidade (M)** — ordem 0, ERP ([story](stories/INT-04-ajustes-avisos-e-conexao.md))
+- **ATD-01 [x] Conectar com um clique (começa no ERP), credencial cifrada e recebimento de eventos (M)** — ordem 1 ([story](stories/ATD-01-conectar-conecta-ao-erp.md))
+- **ATD-02 [x] Painel do cliente na conversa: pedidos, cobranças, notas e 2ª via (M)** — ordem 2 ([story](stories/ATD-02-painel-do-cliente-na-conversa.md); nota do pedido com a VND-02b-2)
+- **ATD-03a [x] Criar pedido e mandar a cobrança pelo atendente (M)** — ordem 3 ([story](stories/ATD-03a-pedido-e-cobranca-pelo-atendente.md))
+- **ATD-07 [ ] Opt-out e bloqueios unificados no Conecta: registro único, porta única, SAIR por categoria, janela por tela e telas (G)** — ordem 3b, antes da ATD-05a; funciona sem o ERP ([story](stories/ATD-07-opt-out-e-bloqueios-unificados-no-conecta.md)) — *situação em 08/12/2026: parcial: o CA 17 no sentido ERP para Conecta em PR (#424 e Conecta #6); parte web do plano de testes (Vitest) em PR (Conecta #7)*
+- **ATD-05a [x] Avisos automáticos ao cliente e consentimento (M)** — ordem 5, depois da ATD-07 ([story](stories/ATD-05a-avisos-ao-cliente-consentimento-e-sair.md); separado, enviado e entregue com a VND-02b-1; nota com a VND-02b-2)
+- **ATD-03b [x] Pedido de orçamento para fábrica pelo Conecta (M)** — ERP em paralelo depois da INT-04; Conecta depois da ATD-03a ([story](stories/ATD-03b-pedido-de-orcamento-fabrica.md))
+- **ATD-06a [ ] WhatsApp do ERP pelo Conecta: lado do BemAqui Empresas, fecha o P-29 (M)** — em paralelo depois da INT-04 ([story](stories/ATD-06a-whatsapp-do-erp-pelo-conecta-erp.md)) — *situação em 08/12/2026: parcial: CA 11 (`whatsapp_opt_out.changed`) em PR (#424 e Conecta #6); falta o "Testar envio" do CA 6*
+- **ATD-04 [ ] Ferramentas do agente de IA no lugar do bloco `[PEDIDO]` (M)** — depois da ATD-03a ([story](stories/ATD-04-ferramentas-do-agente-de-ia.md)) — *situação em 08/12/2026: parcial: falta o CA 2 (suboperadores de IA em documento)*
+- **ATD-05b [x] Funil por evento e gatilho "Evento do BemAqui Empresas" (P)** — depois da ATD-05a ([story](stories/ATD-05b-funil-e-gatilho-por-evento.md))
+- **ATD-06b [x] WhatsApp do ERP pelo Conecta: lado do Conecta (M)** — depois da ATD-06a e da ATD-07 ([story](stories/ATD-06b-whatsapp-do-erp-pelo-conecta-conecta.md))
+- **INT-05 [x] Registro de ambiente ERP pelo sistema: código de uso único, 2FA, prova de domínio, segredo só no Conecta, rotacionar e revogar (M)** — ERP e Conecta ([story](stories/INT-05-registro-de-ambiente-erp.md))
+- **ATD-99 [ ] Fechamento da F2: E2E ponta a ponta e roteiro do piloto (P)** — última ([story](stories/ATD-99-fechamento-f2-e2e-e-piloto.md)) — *situação em 09/12/2026: parcial: CA 2 com merge; CA 1 (E2E do ERP com Conecta falso e testes ponta a ponta do Conecta com ERP falso) e roteiro e modelo do relatório do piloto (CA 3 e 4) em PR; faltam o piloto (21/12 a 23/12) e o relatório*
+
+**F3 — Marketplaces**
+- **MKT-00 [ ] Base de canais: domínio central de integrações, anúncio ↔ SKU, estoque por canal, pedido importado, tarifas e repasse (G)**
+  - preço por canal ([proposta de custo e preço](produto/produto-custo-preco.md) §7): cada conta de marketplace tem a sua tabela de preço (canal Marketplace, CAT-03a), fixa ou derivada da padrão; a tarifa do canal entra como despesa % "por dentro" na formação (PRC-01), para o sugerido por canal; o anúncio recebe o preço resolvido pelo `IPriceResolver` e nunca é publicado abaixo do mínimo (PRC-04). Depende de CAT-03a e PRC-04.
+- **Plano detalhado (03/12/2026):** [plano](integracoes/marketplaces/00-plano.md) · [revisão](integracoes/marketplaces/05-revisao.md) (prevalece) · [ADR 0060](adr/0060-marketplaces-base-de-canais.md) · [dúvidas do PO](integracoes/marketplaces/duvidas.md). MKT-00 e MKT-01 viraram 37 histórias P/M, em entregas; só começa com as decisões de `duvidas.md` (D-01 e D-20 antes de tudo).
+  - **M0 — Preparação:** MKT-000a (leitura pública) [x] → MKT-000b (depois do cadastro, D-01)
+    - **MKT-000b1 [x] Criar usuário de teste pela plataforma (P)** — parte da MKT-000b, 13/12/2026. Plataforma → Canais de venda → "Usuários de teste": o Mercado Livre não tem tela para isso (`POST /users/test_user`, senha uma única vez, sem listagem, até 10 por conta, removido após 60 dias sem uso). Fluxo: "Criar usuário de teste" leva à página do canal para a **conta dona do aplicativo** autorizar (state da plataforma, PKCE, cookie de início; a volta passa pelo roteador do host de integrações e cai na tela da plataforma); na volta, tipo (vendedor ou comprador) + **2FA no ato**; o código é trocado pelo token do dono **só em memória**, o canal cria e o token é descartado. Só o operador da plataforma; aplicativo em Rascunho, pausado ou sem segredo recusa; conector sem a capability `TestUsers` responde 409 `test_users_not_supported`. Apelido e senha aparecem uma vez (Copiar, "Guarde agora; não aparece de novo"); grava só id, apelido, tipo, quem e quando (`catalog.marketplace_test_users`), com "faltam N" pela contagem local e "Tirar da lista" (2FA) para o que o canal removeu. Auditoria no catálogo com quem, quando, canal e id, nunca a senha. Revisão de segurança: só a **conta dona registrada** (`marketplace_apps.owner_seller_id`, travada na primeira criação, "Trocar conta dona" com 2FA) cria; conta diferente (o `user_id` do token) é recusada com 409 `not_app_owner` antes do `POST /users/test_user`, sem gravar nada; o limite é contado por dona; a vaga é reservada com o aplicativo travado (`FOR UPDATE`) antes de chamar o canal, e a senha volta com aviso se a gravação final falhar; cookie de início `__Secure-`. **Dúvida para a MKT-000b:** a documentação (F6) só diz "você deve ter um token"; se o `client_credentials` da MKT-01b2 também serve no `/users/test_user`, o passo da autorização pode sair. Também a gravar: a resposta real e o código de erro do limite de 10.
+  - **M1 — Conectar e vincular:** MKT-00a → 00b1 → 00b2 → 00c1 → 00d1 → 00c2 → 00c3 [x] → 00d2 → 00e1 → 00e2 · MKT-01a → 01b [x] → 01c [x] → 01b2 [ ]
+    - **MKT-00c3 [x] Origens confiáveis por canal (P)** — aprovada pelo PO em 07/12/2026 (D-24): tela da plataforma com a lista de IPs de onde vêm os avisos de cada canal, "Sincronizar" com a página oficial (pode falhar: a do Mercado Livre recusa leitura automática com 403) e colagem à mão (caminho principal); prévia do que entra e sai, 2FA para salvar, auditoria no catálogo; lista vazia mantém a recepção do canal desligada em produção ([story](stories/MKT-00c3-origens-confiaveis-por-canal.md))
+    - **MKT-01b2 [x] Conferência dos avisos perdidos por aplicativo (P)** — [story](stories/MKT-01b2-conferencia-dos-avisos-perdidos-por-aplicativo.md) — acompanhamento da revisão de segurança da MKT-01b (M1): **uma** conferência de `/missed_feeds` por aplicativo (job de plataforma com o token do dono do aplicativo), roteando cada aviso pelo índice de vendedores para a caixa de entrada, no lugar da conferência por conta (hoje desligada por padrão, `Marketplaces:Queue:MissedNoticesEnabled=false`). Só liga depois de a MKT-000b confirmar, com usuário de teste, quem pode ler `/missed_feeds` ([story da MKT-01b](stories/MKT-01b-avisos-do-mercado-livre-e-reconsulta.md), decisão 9)
+  - **M2 — Pedidos e resultado previsto:** MKT-00i1 [x] → 00i2 [x] → 00j1 [x] → 00j2 [x] → 00k1 [x] → 00o [x] → 00l0 [x] → 00l [x] → 00n [x] · MKT-01e [x] → 01i [x] (depende da VND-02b-1)
+  - **M3 — Estoque e preço:** MKT-00f [x] → 00g1 [x] → 00g2 [x] → 00h → 00h2 [x] · MKT-01d
+    - **MKT-00h2 [x] Memória do disjuntor de preço e lote no caminho do evento (P)** — acompanhamento da revisão de segurança da MKT-00h (M2): a queda é medida contra o maior preço publicado nas últimas 24 h (quedas fatiadas somam; a aprovação zera a memória do vínculo) e as quedas por aviso de produto passam pelo lote da conta numa janela de 10 min, com reserva atômica ([story](stories/MKT-00h2-memoria-do-disjuntor-de-preco.md))
+    - **Requisitos da MKT-00g2 vindos da revisão da MKT-00f:** chamar `IStockAvailabilityInterestCache.Invalidate()` depois do commit (`IAfterCommit`) que muda o vínculo; o cache é por processo, então a varredura de conferência cobre o atraso de até a validade (60 s) nos outros processos; consulta de interesse indexada pelo item; responder vazio sem consultar quando o módulo não está liberado; importação por linha não gera o evento de volume.
+  - **M4 — Nota e envio:** MKT-00p1 [x] → 00p2 [x] → 00p3 [x] → 00k2 [x] · MKT-01f [x] → 01g (depende da VND-02b-2 (frete absorvido) e do DIFAL)
+  - **M5 — Repasse:** MKT-00m1 [x] → 00m2 [x] · MKT-01h [x]
+  - **M6 — Publicar anúncio (obrigatória, decisão do PO D-05 de 03/12/2026):** CAT-10a → CAT-10b → MKT-06a → 06b → 06c → 06d → 06e → 06f → 06g → 06h1 → 06h2 → 06i → 06z; a frente C não fecha sem ela. Histórias detalhadas e revisadas em 12/12/2026 ([plano do M6, perguntas P6-01 a P6-12 e revisão adversarial](integracoes/marketplaces/09-publicar-anuncio.md) · [leitura pública da publicação no Mercado Livre](integracoes/marketplaces/08-achados-publicacao-mercado-livre.md)); 13 histórias (12 M e 1 P), 6 a 8 semanas; CAT-10a e CAT-10b andam já, sem depender do MKT-01
+    - **CAT-10a [x] Produto: marca, peso e medidas da embalagem, prazo de fabricação e descrição de venda (M)** — [story](stories/CAT-10a-marca-peso-dimensoes-descricao.md) — opcionais no cadastro, exigidos só para publicar; marca em tabela com "Sem marca" (P6-09 a P6-11)
+    - **CAT-10b [x] Produto: galeria de fotos com envio seguro (M)** — [story](stories/CAT-10b-galeria-de-fotos.md) — até 20 fotos, principal, foto da variação, JPEG para canal, pelo mesmo caminho seguro da foto de hoje (antivírus, sem EXIF, sem SVG, limite de pixels)
+    - **MKT-06a [x] Ficha do anúncio: rascunho neutro por conta, contrato de publicação e permissão (M)** — [story](stories/MKT-06a-ficha-do-anuncio-rascunho-neutro.md) — ficha sem preço nem quantidade; perfil de publicação por conta; ação `marketplaces.publish` (P6-01); reconfere o piso dos concorrentes antes de codar
+    - **MKT-06b [x] Categoria e atributos obrigatórios do canal (M)** — [story](stories/MKT-06b-categoria-e-atributos-do-canal.md) — cache na plataforma escrito só por job de plataforma; sugestão, memória, ficha técnica preenchida pelo produto, tipos de anúncio por conta, validação
+    - **MKT-06c [x] Fotos e descrição enviadas (M)** — [story](stories/MKT-06c-fotos-e-descricao-enviadas.md) — só foto limpa, por bytes (nunca URL), memória por hash e conta; descrição em texto simples
+    - **MKT-06d [x] Publicar e acompanhar a moderação (M)** — [story](stories/MKT-06d-publicar-e-acompanhar-a-moderacao.md) — prévia com quanto sobra por tipo de anúncio (P6-06); nunca abaixo do mínimo; criação nunca repetida às cegas ("Conferindo no canal"); vínculo nascido; "Em revisão no canal" e "Reprovado pelo canal"
+    - **MKT-06e [ ] Variações (M)** — [story](stories/MKT-06e-variacoes.md) — anúncio com variações ou família de anúncios, conforme a conta
+    - **MKT-06f [ ] Editar, pausar, reativar e encerrar (M)** — [story](stories/MKT-06f-editar-pausar-e-encerrar.md) — "Alterado no canal" sem sobrescrever calado; encerrar com 2FA (P6-12)
+    - **MKT-06g [ ] Publicar em lote (M)** — [story](stories/MKT-06g-publicar-em-lote.md) — tetos por envio e por dia, retenção para `approve`, resumo diário aos Proprietários (P6-07)
+    - **MKT-06h1 [x] Mercado Livre: categorias, atributos, tipos de anúncio, fotos e descrição (M)** — [story](stories/MKT-06h1-mercado-livre-categorias-atributos-fotos.md)
+    - **MKT-06h2 [ ] Mercado Livre: validar, criar, conferir sem duplicar, moderação, custo de vender, editar e encerrar (M)** — [story](stories/MKT-06h2-mercado-livre-publicar-moderar-editar.md)
+    - **MKT-06i [ ] Adotar anúncio importado (M)** — [story](stories/MKT-06i-adotar-anuncio-importado.md) — o ERP lê o anúncio do canal (saneado), cria a ficha e passa a editá-lo pelas 06f e 06h2; adotar não muda nada no canal; abaixo do mínimo bloqueia o envio; fotos por referência; lote com teto; `edit` adota e `publish` envia (P6-05, aprovada em 14/12)
+    - **MKT-06z [ ] Fechamento do M6: homologação, E2E e implantação (P)** — [story](stories/MKT-06z-fechamento-m6-e2e-implantacao.md)
+  - **Fechamento:** MKT-01z
+  - Histórias em `stories/MKT-0*.md`; tabela completa com dependências no plano §8.
+- **MKT-01 [ ] Mercado Livre (G)** · **MKT-02 [ ] Shopee (M)** · **MKT-03 [ ] Amazon (M)** · **MKT-04 [ ] Magalu (M)** · **MKT-05 [ ] TikTok Shop, sob demanda (M)**
+
+**F4 — API pública**
+- **API-01 [ ] API pública e cadastro de aplicativo de terceiros (M)** · **API-02 [ ] Servidor MCP (M)**
+  - A base de vários aplicativos, o cadastro pela plataforma, o sandbox e a documentação pública foram antecipados no bloco [API de integração financeira para aplicativos parceiros](#pós-go-live-api-de-integração-financeira-para-aplicativos-parceiros) (INT-06a, INT-11, INT-12, INT-16). A API-01 fica com o **portal self-service** e o cadastro de aplicativo pelo Proprietário.
+
+**Pré-requisitos dos cadastros**
+- **INT-00 [ ] Site do BemAqui Empresas, política de privacidade e termos de uso (P)**
+
+---
+
+## Pós-go-live: API de integração financeira para aplicativos parceiros
+
+Decisões do PO de 30/11 e 01/12/2026 ([plano](integracoes/api-financeira/00-plano.md), [ADR 0058](adr/0058-api-de-integracao-financeira-para-aplicativos-parceiros.md), em **Proposta**). O ERP passa a administrar empresas cuja operação roda em outro sistema: o parceiro manda cliente, contrato, títulos, um lote de liquidação por dia e um fechamento por mês; o ERP faz DRE, caixa, conciliação, cobrança, assinatura e nota. **É produto genérico:** nada do primeiro integrador (Squad Services) entra em código, módulo, permissão ou rota. Nível de abertura: **parceiro homologado**. O ERP não paga terceiros e não recebe dado de pessoa física terceira.
+
+**Antes de codar:** ADR 0058 aceita e stories do M1 revisadas (arquitetura, segurança e UX). **Não repetir teste de padrão:** as três camadas, as rotas anônimas e a cobertura de ajuda já são varridas. **E2E só na INT-99.** Toda migration é aditiva; nenhum outro tenant percebe mudança (o módulo `partner_apps` fica fora de todos os perfis).
+
+**Ordem de execução (uma story por PR):**
+
+| Marco | Ordem | Entrega |
+|---|---|---|
+| M1 — Base de parceiros ✅ (concluído em 04/12/2026) | INT-06a-1 → INT-06a-2 → INT-06b → INT-11 → INT-12a | Um segundo aplicativo conecta, com credencial de teste e sandbox |
+| M2 — Cadastro e cobrança | INT-13 → INT-07a → INT-07b → INT-08a → INT-10 → INT-08b | Cliente, contrato e título pela API; boleto com Pix; avisos e releitura |
+| M3 — Caixa | BNK-04 → INT-14a → INT-14b | Lote diário conciliado com o extrato |
+| M4 — Competência | INT-09a → INT-09b → REC-01g → FIN-11 | Fechamento com trava, assinatura por quantidade, DRE por centro de custo |
+| M5 — Abertura | INT-15 → INT-16 → INT-17 → INT-18 → INT-99 | Saúde, documentação pública, homologação e E2E |
+| Primeiro integrador | SQD-00a (em paralelo desde o M2) → SQD-00b (depois do M5) | Tenant configurado e virada |
+| Fora do marco | FIS-07 | NFS-e consolidada; Ready (revisada 08/12/2026; base configurável no mapa de contas) |
+
+Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo SHA).
+
+### Épico A — Plataforma de aplicativos parceiros
+
+**Feature A1 — Vários aplicativos, cada um com os seus escopos**
+
+- A INT-06a foi dividida em 06a-1 e 06a-2 depois da [revisão de arquitetura e segurança de 02/12/2026](revisoes/2026-12-02-revisao-int-06a.md); a ADR 0058 ganhou o §22 (contrato por rota).
+
+- **INT-06a-1 [x] Definição do aplicativo: o Conecta deixa de ser fixo no código, sem mudar comportamento (M)** — ordem 1 — `Done` — em produção 03/12/2026 (0774e0a8) — [story](stories/INT-06a1-definicao-do-aplicativo.md)
+  - **Como** operador da plataforma, **quero** que tudo o que hoje é "do Conecta" venha de uma definição de aplicativo, **para** ligar outros aplicativos depois sem que o Conecta perceba mudança.
+  - **CA (resumo):** suítes do Conecta sem asserção alterada e `integration-v1` sem diferença; sem migration; camada 1, `/oauth/*`, avisos de saída, administração dos avisos, manutenção diária, conexão própria, origem e auditoria lendo a definição; contrato por rota (`integration-v1`) e rotas exclusivas da primeira parte; reservas num lugar só; `client_id` do Conecta reservado.
+  - **Não faz:** catálogo, parceiro, tela.
+
+- **INT-06a-2 [x] Aplicativos parceiros no motor: catálogo, liberação por empresa, segredo por credencial e isolamento (M)** — ordem 2 — `Done` — em produção 03/12/2026 (15aa4681) — [story](stories/INT-06a2-aplicativos-parceiros-motor.md)
+  - **Como** operador da plataforma, **quero** que o motor aceite aplicativos parceiros, cada um com credencial, módulo, escopos e contrato próprios, isolados entre si, **para** ligar parceiros sem código por parceiro.
+  - **CA (resumo):** tabelas do catálogo com o esquema completo; Conecta resolvido primeiro e imune a catálogo fora do ar; módulo `partner_apps`; liberação por empresa no `ResolvedTenant`; segredo por credencial com vencimento; credencial de teste recusada até a INT-12; `client_id` desconhecido sem enumeração; suspensão em até 30 s com avisos retidos; concessão e permissão efetiva com os permitidos atuais; parceiro barrado fora do `partner-finance-v1`; avisos com dono; idempotência, `externalId`, conexão, inscrição e tetos isolados por aplicativo; varredura de nomes por hash.
+  - **Escopos e permissões:** módulo novo `partner_apps` (`view`, `edit`), fora de todos os perfis. Nenhum escopo novo de negócio.
+  - **Não faz:** tela (INT-06b), cadastro pela plataforma (INT-11), sandbox (INT-12), rota financeira.
+
+- **INT-06b [x] Integrações: lista de aplicativos, página por aplicativo, consentimento e avisos por aplicativo (M)** — ordem 2 — `Done` — em produção 03/12/2026 (5379e341) — depende de INT-06a-2 — [story](stories/INT-06b-integracoes-lista-de-aplicativos.md)
+  - **Como** Proprietário, **quero** ver os aplicativos disponíveis para a minha empresa e conectar cada um vendo o que ele poderá fazer, **para** decidir com segurança quem acessa o financeiro.
+  - **CA (resumo; os 23 CA estão na story):**
+    1. A tela "Aplicativos conectados" (`/app/configuracoes/integracoes/aplicativos`) vira a lista **Aplicativos**, em cartões: o Conecta (se liberado) e cada parceiro Homologado e liberado para a empresa, com logo, nome, descrição, chip de situação e "Conectado em dd/mm/aaaa por Fulano". O filtro é do servidor; aplicativo em Rascunho, Em teste ou não liberado nunca vem.
+    2. Página do parceiro em `/app/configuracoes/integracoes/aplicativos/{clientId}`, com as abas Visão geral e Eventos enviados. `clientId` inexistente, do Conecta ou não liberado responde 404 igual (página, logo, desconectar e entregas).
+    3. **Conectar** segue o fluxo da INT-01 (intenção de 10 min, consentimento com 2FA de novo). A página já mostra, antes, o que o aplicativo pode pedir e o que não será concedido; o consentimento usa o nome do aplicativo em todos os textos.
+    4. Conectado: escopos concedidos, validade, último uso, "pode ganhar" com **Autorizar de novo**, e **Desconectar** (revoga, manda `app.disconnected`, confirma "Desconectado" e oferece "Conectar de novo").
+    5. Situação fora do normal (suspensa, vencida, desconectada por segurança, aplicativo suspenso pelo BemAqui) com texto simples e uma ação que resolve.
+    6. Eventos enviados só do aplicativo, com detalhe e "Reenviar"; entrega de outro aplicativo responde 404.
+    7. **B2 da INT-06a-2:** gatilhos no catálogo tornam o `client_id` imutável e impedem apagar aplicativo que já saiu de Rascunho.
+    8. Estados de carregando, vazio ("Nenhum aplicativo disponível para a sua empresa.") e erro; `ModuleNotReleased` para `partner_apps`.
+    9. A página e o consentimento do Conecta ficam iguais (testes de hoje sem asserção alterada).
+  - **Escopos e permissões:** ver parceiro: `partner_apps.view`; conectar, autorizar de novo e desconectar parceiro: `settings.edit` (Proprietário) **e** `partner_apps.edit`, com 2FA no consentimento; reenviar aviso: `partner_apps.edit`. O Conecta continua com as regras de hoje.
+  - **Auditoria:** conectar, autorizar de novo e desconectar, com quem e quando (já gravados pelo motor).
+  - **Ajuda:** `Ajuda/configuracoes-integracoes-aplicativos.md` reescrita; novas `Ajuda/configuracoes-integracoes-aplicativo.md` e `Ajuda/configuracoes-integracoes-aplicativo-eventos.md`.
+  - **Migration:** só no catálogo (gatilhos), não destrutiva.
+  - **Não faz:** cadastro e logo pela plataforma (INT-11), chip "Em teste" (INT-12), mapa de contas (INT-13), saúde, "Enviar teste" e "Trocar segredo" por aplicativo (INT-15).
+  - **Decisões tomadas sem o PO** (D1 a D10 na story), a confirmar antes de implementar.
+
+**Feature A2 — Parceiro homologado**
+
+- **INT-11 [x] Cadastro de aplicativo parceiro na plataforma: credencial por ambiente, escopos, situação e liberação por empresa (M)** — ordem 3 — Em revisão (implementada em 03/12/2026) — depende de INT-06a — [story](stories/INT-11-cadastro-aplicativo-parceiro-plataforma.md)
+  - **Como** operador da plataforma, **quero** cadastrar um aplicativo parceiro e controlar credencial, escopos e quais empresas o enxergam, **para** abrir a API só a quem foi homologado.
+  - **CA:**
+    1. Dado o super admin no host da plataforma, quando abre Plataforma → Aplicativos parceiros, então vê a lista com nome, `client_id`, situação (Rascunho, Em teste, Em homologação, Homologado, Suspenso), empresas liberadas e última chamada.
+    2. Dado "Novo aplicativo", quando informa nome, descrição, logo, contato técnico, URIs de retorno (`https`, exatas), URL de avisos e escopos permitidos, então o aplicativo nasce em Rascunho; escopo nunca concedido é recusado na tela e na API.
+    3. Dado "Gerar credencial de teste" (ou "de produção", só em Homologado), quando confirma com o 2FA de novo, então o segredo aparece **uma vez**; o banco guarda só o SHA-256.
+    4. Dado "Trocar segredo", quando confirma com 2FA, então o anterior vale por 24 h e depois some.
+    5. Dado "Liberar para empresa", quando escolhe o tenant, então o aplicativo passa a aparecer na lista de Integrações dele; credencial de teste só libera para tenant de teste.
+    6. Dado "Suspender", quando confirma com 2FA e motivo, então toda conexão do aplicativo para de autenticar em até 30 s e os Proprietários são avisados.
+    7. Dado qualquer ação, então entra na auditoria do catálogo, sem segredo nem hash.
+    8. Fora do host da plataforma, as rotas não existem (404).
+  - **Escopos e permissões:** super admin da plataforma (FND-13), com 2FA de novo nas ações de credencial, liberação e suspensão.
+  - **Auditoria:** criado, alterado, credencial gerada, segredo trocado, liberado, suspenso, reativado.
+  - **Ajuda:** `Ajuda/plataforma-aplicativos-parceiros.md`.
+  - **Herdado da INT-06b:** aplicativo nunca é apagado e o `client_id` nunca muda (gatilhos no catálogo); a tela não tem "Excluir", só descartar Rascunho nunca promovido. Decidir se retirar a liberação de uma empresa revoga a conexão dela (recomendado).
+  - **Não faz:** autocadastro pelo parceiro (API-01), checklist (INT-17), cobrança do parceiro.
+
+- A INT-12 foi dividida em três depois da revisão adversarial de 03/12/2026 (a confirmar pelo PO, P1 da INT-12a): as rotas de simulação por título e por extrato dependem de recursos do M2 e do M3, e o código que apaga banco não entra no M1.
+
+- **INT-12a [x] Sandbox: empresa de teste, credencial por ambiente e nada sai para fora (M)** — ordem 4 — depende de INT-11 — `Done (em produção no SaaS em 04/12/2026, sandbox ligado só no SaaS; Konebras sem sandbox)` — [story](stories/INT-12a-sandbox-empresa-de-teste.md)
+  - **Como** desenvolvedor de um parceiro, **quero** uma empresa de teste onde o meu aplicativo conecta com a credencial de teste, **para** desenvolver sem tocar em empresa real.
+  - **CA (resumo; os 33 CA estão na story):** `catalog.tenants.is_sandbox` imutável, amarrado à chave `sbx-` e ao nome do banco por `CHECK`; `Platform:Sandbox:Enabled` desligado por padrão (ligado só no SaaS); provisionamento com 2FA, host fixo `{chave}.{sufixo}` (sufixo recusado para empresa real), e-mail do Proprietário no catálogo, teto de 20 e dados de exemplo sem pessoa física; credencial de teste só autentica em empresa de teste e a de produção só em empresa real (ADR 0058 §18), com resposta decidida pelo prefixo; aplicativo Em teste e Em homologação vale só em empresa de teste (`AcceptedStatuses`); um aplicativo por empresa de teste; banco, emissor, WhatsApp, IA e webhooks da empresa **barrados** (409 `live_only`), certificado recusado antes de ler o arquivo; e-mail só de conta, com travas no convite; faixa "Ambiente de teste"; `POST /integration/sandbox/events` (404 em empresa real, antes da autenticação); limite de taxa próprio; bancos de teste fora do backup.
+  - **Escopos e permissões:** super admin para provisionar (2FA); a rota de simulação exige o escopo do tipo de aviso.
+  - **Auditoria:** provisionamento (com o e-mail do Proprietário), endereço de convite aprovado e cada aviso de exemplo.
+  - **Ajuda:** `Ajuda/plataforma-empresa-de-teste.md`; conteúdo para a seção "Ambiente de teste" do guia (INT-16).
+  - **Não faz:** simuladores e rotas por recurso (INT-12b); zerar, cota e fila (INT-12c). Até a INT-12c, recomeçar é criar outra empresa de teste.
+
+- **INT-12b [x] Sandbox: banco e emissor simulados, marca d'água e rotas de simulação por recurso (M)** — depende de INT-12a, INT-07b e INT-08a (`statement-lines`: INT-14a) — `Done (PR aberto em 07/12/2026)` — [story](stories/INT-12b-sandbox-simuladores-e-rotas.md)
+  - **Como** desenvolvedor de um parceiro, **quero** simular pagamento, vencimento e extrato, **para** testar a integração de ponta a ponta sem banco nem prefeitura.
+  - **CA (resumo; os 15 CA estão na story):** integração Simulada com `Environment` e `BankCode` próprios, tratada sem decifrar credencial e recusada em empresa real; `FiscalEmitterAccess` devolve o emissor simulado antes de olhar a configuração; boleto sem código de barras e sem QR, nota com chave de DV inválido e XML sem assinatura; marca d'água em todo PDF, por varredura de todo `IDocument`; `ISandboxBank` pelo caminho do aviso do banco; `POST /integration/sandbox/receivables/{externalId}/pay` e `/overdue`, `POST /integration/sandbox/statement-lines`; nota sem rota de simulação.
+  - **Escopos e permissões:** `finance.create` nas rotas de simulação.
+  - **Não faz:** sandbox do Inter e homologação da SEFAZ; simulação pela tela.
+
+- **INT-12c [ ] Sandbox: zerar dados de teste, cota de dados e fila própria (M)** — depende de INT-12a — fora do M1 — `Rascunho (aguardando revisão)`; **exige adendo de ADR e revisão de segurança próprios antes de codar** — [story](stories/INT-12c-sandbox-zerar-cota-fila.md)
+  - **Como** operador da plataforma, **quero** zerar uma empresa de teste e limitar o que ela consome, **para** o sandbox não pesar no SaaS nem pôr um banco real em risco.
+  - **CA (resumo; os 14 CA estão na story):** `run_id` no log de etapas do provisionamento; role `bemaqui_sandbox_reaper`, membro só dos roles `tenant_sbx_*`, com conferência no deploy; "Zerar dados de teste" com 2FA e chave digitada, recriando o banco (guarda de cinco condições, job sem nova tentativa, retomada manual, 409 em empresa suspensa, 404 em empresa real); cota de 500 MB de banco mais arquivos (403 `sandbox_quota_exceeded`); fila `sandbox` em servidor de jobs dedicado com 1 *worker*.
+  - **Escopos e permissões:** super admin, com 2FA no zerar.
+  - **Auditoria:** zerar pedido, concluído e falho; cota estourada.
+  - **Não faz:** limpeza seletiva; dados de teste em tenant real.
+
+- **INT-17 [x] Homologação: checklist conferido pelo sistema e promoção a produção (P)** — ordem 20 — depende de INT-12b, INT-15 e de todas as rotas do Épico B — `Done (PR aberto em 07/12/2026)`
+  - **Como** operador da plataforma, **quero** ver quais itens do checklist o parceiro já cumpriu no sandbox, **para** liberar produção com evidência e não por conversa.
+  - **CA:**
+    1. Dado um aplicativo Em homologação, quando abro o checklist, então cada item do plano §8 aparece como Cumprido, Pendente ou Manual, com a evidência (data e chamada).
+    2. Dado os itens automáticos, quando o parceiro executa o passo no sandbox, então o item vira Cumprido sem ação humana.
+    3. Dado um item manual, quando o super admin marca com observação, então fica registrado quem marcou.
+    4. Dado item pendente, quando tento "Promover a Homologado", então o botão está desabilitado com o motivo.
+    5. Dado tudo cumprido, quando promovo com 2FA, então a situação muda e "Gerar credencial de produção" libera.
+  - **Escopos e permissões:** super admin, com 2FA na promoção.
+  - **Auditoria:** item manual marcado, promoção e volta a "Em teste".
+  - **Ajuda:** `Ajuda/plataforma-homologacao-de-parceiro.md`.
+  - **Não faz:** teste de carga do parceiro, revisão de código do parceiro.
+  - **Decisões tomadas sem o PO (opção conservadora):** evidência só das empresas de teste liberadas ao aplicativo, dos últimos 30 dias (retenção de tokens, idempotência e recusas), lida na hora e nunca gravada; passo cujo escopo o aplicativo não tem e passos de aviso sem URL de avisos "não se aplicam"; item 7 é Manual com `subscriptions.edit` até a rota de uso (REC-01g) existir; 8b pede a falha de entrega simulada (sistema) e a marca do super admin; item 2 = renovação depois de o acesso vencer; item 8 = aviso entregue com 2xx em até 10 s (a assinatura não é observável); 429 gravado nas recusas só em empresa de teste (`Retry-After` na mensagem); reenvio idempotente marcado em `shared.idempotency_records.replayed_at`; marcas manuais continuam na volta para Em teste; marcar e desmarcar sem 2FA (o 2FA fica na promoção). Migrations aditivas: `IdempotencyReplayInt17` (tenant) e `PartnerChecklistInt17` (catálogo).
+
+**Feature A3 — Operação e documentação**
+
+- **INT-15 [x] Saúde da integração: última atividade, pendências, erros e conferências por aplicativo (M)** — ordem 18 — depende de INT-14b e INT-09b — `Done (implementada em 06/12/2026; aguarda revisão)` — [story](stories/INT-15-saude-da-integracao.md)
+  - **Como** financeiro, **quero** ver num lugar se o aplicativo está mandando tudo e o que está pendente, **para** agir antes de o mês não fechar.
+  - **CA:**
+    1. Dado `partner_apps.view`, quando abro a aba "Saúde" do aplicativo, então vejo: conexão (situação e validade), último lote por conta, dias sem lote, títulos recusados nos últimos 7 dias, competência aberta e o último fechamento, avisos com falha de entrega e chaves sem mapa.
+    2. Dado um dia útil sem lote numa conta com extrato, quando passa o prazo configurado (padrão: 2 dias úteis), então aparece "Falta o lote de dd/mm" e o item entra na pauta de quem tem `finance.view`.
+    3. Dado um item, quando clico, então vou direto à ação (mapa, conciliação, fechamento, eventos enviados).
+    4. Dado uma chamada recusada, quando abro "Últimas recusas", então vejo data, rota, `code` e mensagem, sem corpo e sem dado pessoal.
+    5. Dado as conferências do plano §5.3, então cada uma mostra "Confere" ou a diferença em valor.
+    6. Estados de carregando, vazio ("Ainda não recebemos nada deste aplicativo.") e erro. Resposta em menos de 2 s com 12 meses de dados.
+  - **Escopos e permissões:** `partner_apps.view`; valores só com `finance.view`.
+  - **Auditoria:** leitura não audita; ações levam às telas donas.
+  - **Ajuda:** `Ajuda/configuracoes-integracoes-saude.md` (aba).
+  - **Herdado e feito:** "Enviar teste" e "Trocar segredo" dos avisos por aplicativo (INT-06b D7; Proprietário, 2FA, segredo nunca na tela); prazo do lote por aplicativo.
+  - **Não faz:** painel para o parceiro (portal futuro); alerta por WhatsApp; reenviar ao endereço novo os avisos retidos e propagar o endereço (INT-11 O2 e P13: a decisão foi reter); alerta de inatividade da empresa de teste (INT-12a P10, tela da plataforma: INT-17 ou INT-12c). Decisões D1 a D15 na story.
+
+- **INT-16 [x] Documentação pública: OpenAPI `partner-finance-v1` versionada, guia do integrador e changelog (M)** — ordem 19 — depende de todas as rotas do Épico B
+  - **Como** desenvolvedor de um parceiro, **quero** a especificação e um guia com exemplos, **para** integrar sem depender de conversa com o time do BemAqui.
+  - **CA:**
+    1. Dado o host da plataforma, quando abro `/developers`, então vejo o guia e o OpenAPI `partner-finance-v1` para baixar, sem login e sem dado de tenant.
+    2. Dado o documento, então ele tem só as rotas do contrato financeiro, os escopos, os erros (`x-error-codes`) e um exemplo por rota e por aviso.
+    3. Dado uma mudança que remove ou renomeia rota, campo, erro ou aviso, quando o teste de contrato roda, então falha.
+    4. Dado o guia, então cobre: conectar, idempotência e `externalId`, fila de envio e nova tentativa, mapa de contas, um caminho só para cada efeito, validar a assinatura dos avisos, sandbox, limites, erros e o checklist.
+    5. Dado uma mudança aditiva, então o `CHANGELOG` do contrato ganha uma linha com data.
+    6. Dado o benchmark do plano §9, então foi conferido nas documentações atuais e o plano foi atualizado.
+  - **Escopos e permissões:** rota pública só de leitura (adendo à ADR 0009).
+  - **Auditoria:** não se aplica.
+  - **Ajuda:** o próprio guia; `Ajuda/plataforma-aplicativos-parceiros.md` aponta para ele.
+  - **Não faz:** portal com login, SDK, console de teste.
+  - **Feito (07/12/2026):** `/developers` e `/developers/{arquivo}` no host da plataforma (adendo à ADR 0009, rotas anônimas no `EndpointAuthorizationTests`); OpenAPI derivado do `integration-v1` pelas rotas que declaram `partner-finance-v1` mais `partner-finance-v1.exemplos.json` (`OpenApiDocumentTests` e `PartnerFinanceDocumentationTests`); guia, changelog com impressão do contrato e benchmark conferido em `docs/integracoes/api-financeira`.
+
+- **INT-18 [x] Teto de baixas automáticas por aplicativo: aguardando aprovação acima do limite (G)** — ordem 20b — depende de INT-08b, INT-10 e INT-15 — `Done (PR aberto em 07/12/2026)` — [story](stories/INT-18-teto-de-baixas-automaticas.md)
+  - **Como** Proprietário, **quero** limitar quanto cada aplicativo parceiro baixa sozinho por dia, **para** um aplicativo comprometido ou com defeito não esvaziar a cobrança nem criar caixa fictício.
+  - **CA (resumo; os 21 CA estão na story):** seção "Limites de baixa automática" por aplicativo (3 limites: baixas por dia, valor por dia, valor máximo de uma baixa), vale para baixa de título e título já liquidado (INT-08b) e cancelamento acima da alçada do tenant (INT-08a); estatística de 3 meses (média, maior dia, p95) e sugestão de 2 x p95; acima do teto nada é recusado: 202 `pending_approval`, aprovação individual ou em lote com `finance.approve`, aviso ao parceiro; aviso propositivo com 80% do teto em 5 dias do mês; app novo nasce ligado; dia de São Paulo; contador transacional que impede furar o teto em corrida [Segurança].
+  - **Escopos e permissões:** ação nova `partner_apps.set_limits` (2FA, auditoria antes/depois, aviso aos Proprietários); aprovar: `finance.approve`.
+  - **Auditoria:** limite alterado, operação pendente criada, aprovada, recusada e não executada.
+  - **Ajuda:** `Ajuda/configuracoes-integracoes-limites-de-baixa.md`, `Ajuda/financeiro-aprovacoes-baixas-de-aplicativos.md`.
+  - **Não faz:** recusa automática; limite por conta ou usuário; aprendizado automático do teto.
+  - **Pendente de confirmação do PO:** valores iniciais do app novo (D8), nomes dos avisos (D12), expiração da operação aguardando (D9), segregação de quem alterou o limite (D13).
+
+### Épico B — Contrato financeiro v1
+
+**Feature B1 — Mapa de contas**
+
+- **INT-13 [x] Mapa de contas do aplicativo: tipo e categoria → conta e centro de custo; chave de conta → conta financeira (M)** — ordem 5 — depende de INT-06b — [story](stories/INT-13-mapa-de-contas-do-aplicativo.md)
+  - **Como** financeiro, **quero** dizer em tela para qual conta e centro de custo vai cada tipo de linha do aplicativo, **para** o parceiro não precisar conhecer o meu plano de contas.
+  - **CA:**
+    1. Dado `partner_apps.edit` e `finance.edit`, quando abro a aba "Mapa de contas" do aplicativo, então vejo as linhas por caminho (Título, Liquidação, Fechamento), tipo e categoria, com conta, centro de custo e situação.
+    2. Dado um tipo sem categoria mapeado, quando chega linha com categoria sem mapa próprio, então vale o mapa do tipo.
+    3. Dado uma linha sem nenhum mapa, quando o aplicativo envia, então 422 `account_mapping_missing` com as chaves, e a chave aparece na tela como "Pendente: o aplicativo enviou em dd/mm".
+    4. Dado o caminho Liquidação, quando escolho a conta, então só entram contas do grupo Fora da DRE; para Fechamento, só contas de resultado.
+    5. Dado a mesma categoria apontando para conta de resultado em Título e em Fechamento, então a tela avisa "Risco de contar duas vezes" e pede confirmação.
+    6. Dado "Centro de custo padrão do aplicativo", então é obrigatório e recebe a linha sem contrato (ex.: `repasse_terceiros` de bônus de campanha).
+    6b. Dado "Contas financeiras", quando ligo uma `accountKey` a uma conta do ERP, então lotes e títulos liquidados nessa chave usam essa conta; chave sem conta: 422 `unknown_account_key`.
+    7. Dado uma mudança no mapa, então vale para o que chegar depois; o que já entrou não muda.
+    8. Dado um tenant novo com o aplicativo, então o mapa vem sugerido pelo plano de contas padrão, marcado "A confirmar com a contadora" (ADR 0042), com "Marcar como conferido".
+  - **Escopos e permissões:** `partner_apps.edit` + `finance.edit` para alterar; `partner_apps.view` + `finance.view` para ver.
+  - **Auditoria:** toda mudança, com antes e depois.
+  - **Ajuda:** `Ajuda/configuracoes-integracoes-mapa-de-contas.md` (aba), com `<Dica>` em "categoria" e "chave de conta".
+  - **Não faz:** criar conta do plano pela API; reclassificar o que já entrou.
+
+**Feature B2 — Cliente e contrato**
+
+- **INT-07a [x] Cliente pagador (PJ ou PF) pela API, por `externalId` (P)** — ordem 6 — depende de INT-06a — [story](stories/INT-07a-cliente-pagador-pela-api.md)
+  - **Como** aplicativo parceiro, **quero** enviar meus clientes por um id meu, **para** referenciá-los em contratos e títulos sem guardar ids do ERP.
+  - **CA:**
+    1. Dado `PUT /integration/parties/{externalId}` com CNPJ ou CPF novo, então cria o terceiro com papel cliente e responde `created`.
+    2. Dado documento que já existe no tenant, então **liga** o `externalId` ao cadastro existente (`matched`) e só preenche contato vazio.
+    3. Dado documento inválido, então 422 `validation`.
+    4. Dado o mesmo `externalId` com outro documento, então 409 `field_change_requires_backoffice`.
+    5. Dado `GET` do mesmo `externalId`, então devolve o cliente; `externalId` de outro aplicativo responde 404.
+    6. Dado contato gravado por aplicativo, então fica marcado "informado por aplicativo" (regra da INT-04).
+    7. **[LGPD]** Dado cliente PF, quando o aplicativo lê pelo `GET`, então o CPF sai mascarado; nenhum aviso leva nome, documento ou contato.
+    8. **[LGPD]** Dado o contrato da rota, então só existe papel **cliente pagador**: não há campo de chave Pix, dado bancário nem papel de prestador; o guia e o termo de parceiro proíbem enviar prestador terceiro como cliente, e a plataforma pode suspender o aplicativo (INT-11).
+  - **Escopos e permissões:** `parties.create` (novo), `parties.edit` (completar), `parties.view` (GET).
+  - **Auditoria:** criação e alteração com a origem do aplicativo.
+  - **Ajuda:** sem tela nova.
+  - **Não faz:** prestador terceiro (promotor, entregador), em nenhuma forma; fornecedor; mudar documento.
+
+- **INT-07b [x] Contrato externo com projeto de serviço, sem orçamento (M)** — ordem 7 — depende de INT-07a — [story](stories/INT-07b-contrato-externo.md)
+  - **Como** dono, **quero** que cada contrato do meu cliente no sistema do parceiro vire um contrato com projeto no ERP, **para** ver o resultado por contrato.
+  - **CA:**
+    0. Dado o `externalId` do contrato, então ele é **estável pelo pagador**: um contrato por cliente pagador; quando o aplicativo reenvia com outro `agreement` (acordo comercial vigente: referência, início e fim), então o contrato é o mesmo, o acordo novo vale dali em diante e o anterior fica no histórico. Nenhum contrato nem projeto novo nasce.
+    1. Dado `PUT /integration/contracts/{externalId}` com cliente conhecido, então cria Contrato (numeração do tenant, origem "Aplicativo {nome}") e Projeto de serviço, sem orçamento, sem orçado e sem marco.
+    2. Dado o contrato criado, quando abro o Comercial, então ele aparece com o chip "Contrato externo" e o link "Ver no {aplicativo}" não existe (o ERP não guarda URL do parceiro); relatórios que partem do orçamento não o contam.
+    3. Dado o bloco `subscriptions`, então cria a assinatura do contrato com um ou mais itens recorrentes (`itemCode`, preço unitário, quantidade) e dia de vencimento, por **mês calendário** (regras da REC-01a e da REC-01g); `itemCode` desconhecido: 422.
+    4. Dado `status: ended`, quando não há título em aberto nem fechamento pendente, então o contrato conclui; senão 409 com o motivo.
+    5. Dado cliente desconhecido, então 422 `validation` apontando `partyExternalId`.
+    6. Dado o contrato, quando abro a aba Resultado (EXE-07), então ela mostra receita, custo e margem, vindos dos títulos e dos fechamentos.
+    7. Dado contrato externo, quando alguém tenta editá-lo no ERP, então título, vigência e cliente são só leitura, com a `<Dica>` "Este contrato vem do {aplicativo}".
+  - **Escopos e permissões:** ação específica nova `projects.register_external` (seed patch: só o Proprietário); `projects.view` para o GET.
+  - **Auditoria:** criação, alteração e conclusão, com a origem.
+  - **Ajuda:** `Ajuda/comercial-contratos.md` e a ajuda da aba Resultado atualizadas.
+  - **Não faz:** orçamento, marcos, etapas, horas; aditivo.
+
+**Feature B3 — Título a receber e avisos**
+
+- **INT-08a [x] Título a receber pela API: aberto, com boleto com Pix e régua do ERP, alteração e cancelamento (M)** — ordem 8 — depende de INT-07b e INT-13 — `Done (implementada em 06/12/2026; aguarda revisão)` — [story](stories/INT-08a-titulo-a-receber-pela-api.md)
+  - **Como** financeiro, **quero** que a fatura fechada no sistema do parceiro vire um título cobrado pelo ERP, **para** ter cobrança, baixa e inadimplência num lugar só.
+  - **CA:**
+    1. Dado `PUT /integration/receivables/{externalId}` com `collection: erp`, então nasce o título com cliente, contrato, projeto, conta e centro de custo do mapa, origem e aplicativo; o boleto com Pix é emitido e o título entra na régua (FIN-09).
+    1b. Dado `composition` com `receita_propria` e `repasse_terceiros`, então a soma é o valor do título (senão 422), cada parte vai para a conta do mapa (a de terceiros, Fora da DRE) e só a `receita_propria` conta como receita e como base da nota (premissa fiscal, FIS-07); sem composição, tudo é `receita_propria`.
+    1c. Dado `GET /integration/receivables/{externalId}`, então devolve situação, valor, vencimento, pagamento, boleto e Pix (linha digitável, copia e cola, link do PDF) e a nota ligada; é a leitura que o parceiro usa antes de bloquear um cliente.
+    2. Dado o tenant sem integração bancária, então o título nasce e a cobrança fica "Pendente de configuração", sem erro para o aplicativo.
+    3. Dado título aberto sem pagamento, quando o aplicativo reenvia com outro vencimento ou valor, então o título muda e o boleto é cancelado e emitido de novo; título pago: 409 `receivable_not_editable`.
+    4. Dado `POST …/cancel` com motivo, quando não há pagamento, então o título e o boleto são cancelados; pago: 409 `receivable_not_cancellable`.
+    5. Dado título de aplicativo, quando uma pessoa o abre no ERP, então valor e vencimento são só leitura; baixar, estornar e cancelar seguem as regras de hoje.
+    6. Dado a mesma `Idempotency-Key`, então a resposta é a mesma e nada duplica; em paralelo, um 409 `idempotency_in_progress`.
+    7. Dado competência já fechada para o aplicativo, então 409 `period_closed`.
+    8. Dado o título, então entra no fluxo de caixa projetado e no DRE pela regra do mapa.
+  - **Escopos e permissões:** `finance.create` (criar e alterar), `finance.edit` (cancelar), `finance.view` (GET).
+  - **Auditoria:** criação, alteração, cancelamento e emissão da cobrança.
+  - **Ajuda:** `Ajuda/financeiro-contas-a-receber.md` atualizada (origem "Aplicativo").
+  - **Não faz:** título já liquidado (INT-08b); nota (FIS-07); cartão.
+
+- **INT-10 [x] Avisos de título (emitido, pago, vencido e cancelado) e releitura de avisos por `GET /events` (M)** — ordem 9 — depende de INT-08a
+  - **Como** aplicativo parceiro, **quero** ser avisado quando o título muda, **para** liberar ou suspender o acesso do meu cliente sem consultar o ERP.
+  - **CA:**
+    1. Dado título de aplicativo, quando a cobrança é emitida, baixada (banco ou manual) ou cancelada, então sai `receivable.issued`, `receivable.settled` ou `receivable.cancelled` pelo outbox, na mesma transação.
+    2. Dado título vencido sem baixa, quando a rotina diária do tenant roda, então sai **um** `receivable.overdue` por título; baixa estornada e novo vencimento permitem outro.
+    3. Dado o corpo, então só leva `id`, `external_id`, `number`, `status`, `amount`, `due_date`, `paid_on` e `party_id`; o teste de campos proibidos passa.
+    4. Dado título que **não** é de aplicativo, então nenhum aviso `receivable.*` sai.
+    5. Dado a conexão sem `finance.view`, então a entrega fica `Skipped` com o motivo (regra da INT-02).
+    6. Dado baixa estornada, então sai `receivable.issued` de novo com a situação aberta.
+    7. Dado `GET /integration/events?since=<cursor>`, então devolve os avisos da conexão em ordem, paginados, com o cursor seguinte; sem `since`, os mais antigos guardados; guarda 90 dias.
+    8. Dado a leitura, então só traz tipos que a concessão permite, com o mesmo corpo do aviso entregue; aviso de outro aplicativo nunca aparece.
+    9. Dado um aviso que falhou em todas as tentativas, então continua relível pelo `/events` (aviso perdido não deixa cliente bloqueado).
+  - **Escopos e permissões:** `finance.view` na inscrição.
+  - **Auditoria:** registro de entregas existente.
+  - **Ajuda:** `Ajuda/configuracoes-integracoes-eventos.md` com os tipos novos.
+  - **Não faz:** aviso por parcela de régua; aviso de boleto (os `billing_slip.*` continuam); reenvio do aviso a pedido do parceiro (portal futuro).
+
+- **INT-08b [x] Título já liquidado pela API (P)** — ordem 10 — depende de INT-08a — `Done (implementada em 06/12/2026; aguarda revisão)` — [story](stories/INT-08b-titulo-ja-liquidado-pela-api.md)
+  - **Como** financeiro, **quero** registrar um recebimento que já aconteceu fora do ERP, **para** o contas a receber e o caixa ficarem completos.
+  - **CA:**
+    1. Dado `PUT …/receivables` com `settlement`, então o título nasce baixado na conta da `accountKey`, na data paga, com origem de baixa "Aplicativo".
+    2. Dado `settlement.amount` diferente do título, então 422 (baixa parcial fica fora).
+    3. Dado título aberto de aplicativo, quando reenviado com `settlement`, então é baixado; se já tem baixa, 409 `receivable_not_editable`.
+    4. Dado a baixa de aplicativo, quando uma pessoa a estorna, então exige `finance.approve` com 2FA, como a baixa do banco.
+    5. Dado a baixa, então aparece na conciliação da conta como lançamento a parear com o extrato.
+  - **Escopos e permissões:** `finance.create`.
+  - **Auditoria:** criação com baixa; estorno.
+  - **Ajuda:** nota em `Ajuda/financeiro-contas-a-receber.md`.
+  - **Não faz:** baixa parcial; juros e multa pela API.
+
+**Feature B4 — Liquidação e conciliação**
+
+- **BNK-04 [x] Conta de gateway: tipo de conta, saldo, extrato por arquivo e transferência para o banco (P)** — ordem 11 — sem dependência — `Done` — [story](stories/BNK-04-conta-de-gateway.md)
+  - **Como** financeiro, **quero** cadastrar a conta do gateway de pagamento como conta financeira, **para** ver o saldo parado lá e conciliar o que ele repassa.
+  - **CA:**
+    1. Dado o cadastro de contas, quando escolho o tipo "Conta de pagamento (gateway)", então a conta entra no saldo, no fluxo de caixa e na conciliação.
+    2. Dado a conta, quando importo o extrato por arquivo (OFX ou CSV no modelo), então as linhas entram como no banco.
+    3. Dado uma transferência do gateway para o banco, então é um par de lançamentos (sai de uma, entra na outra), fora da DRE.
+    4. Dado a conta de gateway, então não há integração de cobrança nem de pagamento nela.
+  - **Escopos e permissões:** as do cadastro de contas (`finance.edit`).
+  - **Auditoria:** a do cadastro.
+  - **Ajuda:** `Ajuda/financeiro-contas.md` e `Ajuda/financeiro-contas-extrato-banco.md` atualizadas (a tela das contas bancárias fica em `/app/financeiro/contas`).
+  - **Não faz:** API de gateway nenhum; split.
+
+- **INT-14a [x] Lote de liquidação diário (entrada): linhas tipadas viram lançamentos resumidos (M)** — ordem 12 — depende de INT-13 e BNK-04 — `Done (implementada em 05/12/2026; aguarda revisão)` — [story](stories/INT-14a-lote-de-liquidacao-diario.md)
+  - **Como** financeiro, **quero** receber por dia e por conta o resumo do que entrou e saiu pela operação do parceiro, **para** ter o caixa certo sem milhares de lançamentos.
+  - **CA:**
+    1. Dado `POST /integration/settlement-batches` válido, então cada linha vira um lançamento na conta da `accountKey`, na data do lote, na conta do mapa, pendente de conciliação, com contrato e centro de custo.
+    2. Dado soma das linhas diferente dos `totals`, então 422 `totals_mismatch` e nada grava.
+    2b. Dado linha `adiantamento_cliente` (recarga pré-paga), então exige contrato, entra na conta de adiantamentos (passivo, Fora da DRE) e soma no saldo de adiantamentos do contrato; nunca é receita.
+    2c. Dado linha `recebimento`, então a data do lote é a de **disponibilidade do dinheiro na conta** (o guia explica o cartão parcelado); o ERP não recalcula a data.
+    2d. Dado linha `repasse_terceiros` sem contrato, então é aceita e vai para o centro de custo padrão do aplicativo (INT-13).
+    2e. Dado linha `ajuste` com valor negativo, então é saída; os demais tipos recusam valor negativo.
+    3. Dado linha `recebimento` com `receivableExternalIds`, então a linha **é** a baixa desses títulos; título já baixado: 409 `receivable_already_settled`; soma diferente dos títulos: 422.
+    4. Dado linha `transferencia`, então sai da conta do lote e entra na `counterAccountKey`, fora da DRE.
+    5. Dado o mesmo `externalId` reenviado com outro corpo, quando a competência da data está aberta, então o lote **substitui** o anterior: os lançamentos são refeitos, linha igual e já conciliada continua conciliada, linha alterada volta a pendente e a tela mostra "Lote substituído em dd/mm". Outro `externalId` para a mesma conta e data: 409.
+    6. Dado data futura ou fora da janela (padrão: 45 dias), então 422 `date_out_of_window`.
+    7. Dado lote (novo ou reenviado) com data em competência travada, então 409 `period_closed`.
+    8. Dado a tela Financeiro → Liquidações do aplicativo, então vejo os lotes por conta e data, as linhas, a situação e o link para a conciliação; estados de carregando, vazio e erro.
+    9. Dado `memo` com CPF, telefone, e-mail ou chave Pix, então 422 `personal_data_not_allowed`.
+  - **Escopos e permissões:** `finance.create`; tela com `finance.view`.
+  - **Auditoria:** lote recebido, substituído (com a versão anterior guardada) e cada lançamento, com a origem.
+  - **Ajuda:** `Ajuda/financeiro-liquidacoes.md`.
+  - **Não faz:** conciliar (INT-14b); linha por operação; pagar.
+
+- **INT-14b [x] Conciliação do lote com o extrato: várias linhas do extrato ↔ um lançamento resumido (M)** — ordem 13 — depende de INT-14a e BNK-03b — `Done (implementada em 06/12/2026; aguarda revisão)` — [story](stories/INT-14b-conciliacao-do-lote-com-o-extrato.md)
+  - **Como** financeiro, **quero** ligar de uma vez as 38 saídas do extrato ao lançamento de repasse do dia, **para** conciliar em minutos.
+  - **CA:**
+    1. Dado um lançamento resumido de R$ X com `count: 38` e 38 linhas do extrato no mesmo dia e sentido somando X, quando abro a conciliação, então o sistema **sugere** o grupo e mostra soma, quantidade e diferença.
+    2. Dado a sugestão, quando confirmo, então as 38 linhas ficam conciliadas com o lançamento; a confirmação segue a segregação da BNK-03b e da FIN-10b.
+    3. Dado soma diferente, então a tela mostra a diferença e só deixa confirmar parcial; o lote fica "Parcialmente conciliado".
+    4. Dado um grupo conciliado, quando desfaço, então todas as linhas voltam a pendente e o lote muda de situação.
+    5. Dado linha do extrato que não é da operação (ex.: fornecedor pago no mesmo dia), então posso tirá-la do grupo antes de confirmar.
+    6. Dado a conta de gateway sem extrato, então o lote pode ser marcado "Conferido sem extrato", com motivo e `finance.approve`.
+    7. Dado 500 linhas de extrato num dia, então a sugestão responde em menos de 2 s (teste de carga marcado `LoadTest`).
+  - **Escopos e permissões:** as da conciliação (`finance.edit`; `finance.approve` onde a BNK-03b exige).
+  - **Auditoria:** confirmar, desfazer e "Conferido sem extrato".
+  - **Ajuda:** `Ajuda/financeiro-conciliacao.md` atualizada, com `<Dica>` em "lançamento resumido".
+  - **Não faz:** conciliar sozinho sem confirmação; identificar quem recebeu cada Pix.
+
+**Feature B5 — Fechamento de competência**
+
+- **INT-09a [x] Fechamento de competência (entrada): linhas por contrato, conferência e recusa com motivo por contrato (M)** — ordem 14 — depende de INT-07b e INT-13 — [story](stories/INT-09a-fechamento-de-competencia-entrada.md)
+  - **Como** financeiro, **quero** receber o resultado do mês por contrato já conferido, **para** não aceitar número que não fecha.
+  - **CA:**
+    1. Dado `POST /integration/period-closings` válido, então o fechamento fica "Aguardando aceite" e **nada** entra no DRE.
+    2. Dado contrato desconhecido ou inativo, chave sem mapa ou soma diferente dos totais, então 422 `closing_rejected` com a lista por contrato; nada grava como fechamento válido, e a recusa aparece na saúde.
+    3. Dado competência futura, em andamento ou com a anterior ainda aberta, então 422 `previous_period_open` ou `validation`.
+    4. Dado competência já fechada, então 409 `period_closed`.
+    5. Dado linha `ajuste`, então exige `adjustsCompetence` anterior e aceita valor negativo.
+    5b. Dado `totals.customerAdvances` (saldo inicial, recargas, consumo e saldo final, no total e por contrato), então o ERP confere a conta e compara com o saldo acumulado dos lotes `adiantamento_cliente`; diferença recusa o contrato com `advances_mismatch`.
+    6. Dado `cashCheck`, então a diferença para a soma dos lotes do mês aparece como aviso "Em trânsito: R$ X", sem recusar.
+    7. Dado a tela Financeiro → Fechamentos do aplicativo, então vejo por competência a situação, os totais por tipo, as linhas por contrato e as conferências do plano §5.3; estados de carregando, vazio e erro.
+    8. Dado 2.000 linhas, então a validação responde em menos de 5 s (teste `LoadTest`).
+  - **Escopos e permissões:** `finance.create`; tela com `finance.view`.
+  - **Auditoria:** fechamento recebido e recusado, com os motivos.
+  - **Ajuda:** `Ajuda/financeiro-fechamentos.md`.
+  - **Não faz:** aceitar, travar, lançar no DRE (INT-09b).
+
+- **INT-09b [x] Fechamento de competência: aceite, trava, lançamentos no DRE e no resultado do contrato, ajustes e avisos (M)** — ordem 15 — depende de INT-09a — `Done (implementada em 06/12/2026; aguarda revisão)` — [story](stories/INT-09b-fechamento-aceite-trava-dre.md)
+  - **Como** dono, **quero** aceitar o fechamento do mês e ver o resultado por contrato, **para** saber o lucro de cada cliente com o mês travado.
+  - **CA:**
+    1. Dado fechamento "Aguardando aceite", quando alguém com `finance.approve` clica **Aceitar fechamento** e confirma os totais, então as linhas viram lançamentos de resultado na competência, a competência trava para o aplicativo e sai `period_closing.accepted`.
+    1b. Dado o consumo de adiantamentos do fechamento aceito, então o adiantamento de cada contrato é baixado pelo consumo, contra a receita do mês: o passivo diminui, a receita não entra duas vezes e a linha "Adiantamentos de clientes" do DRE mostra o saldo final.
+    2. Dado "Recusar" com motivo, então nada entra no DRE, sai `period_closing.rejected` e o aplicativo pode mandar outro com `externalId` novo.
+    3. Dado o parâmetro "Aceitar sozinho quando não há divergência" ligado (só o Proprietário, com 2FA), então o aceite acontece na chegada e fica marcado "Aceito automaticamente".
+    4. Dado competência travada, quando o aplicativo envia título, lote (novo ou reenviado) com data ou fechamento nela, então 409 `period_closed`; lançamento manual do tenant **não** é afetado.
+    5. Dado o DRE, então as linhas do fechamento aparecem nas contas do mapa, com drill-down até o fechamento e o contrato.
+    6. Dado o resultado do contrato (EXE-07), então receita, deduções, custo de repasse e taxa do fechamento entram por contrato, com a origem "Fechamento {competência}" e sem título a pagar por trás.
+    7. Dado linha `ajuste` de competência anterior, então entra na competência do fechamento atual, com a origem visível.
+    8. Dado aceite em paralelo por duas pessoas, então um vence e o outro recebe 409 `concurrency_conflict`.
+    9. Dado "Reabrir competência", então **não existe**: a correção é por ajuste.
+  - **Escopos e permissões:** `finance.approve` para aceitar e recusar (nunca concedida a aplicativo); parâmetro de aceite automático só o Proprietário com 2FA.
+  - **Auditoria:** aceite, recusa, parâmetro trocado (antes e depois) e cada lançamento.
+  - **Ajuda:** `Ajuda/financeiro-fechamentos.md` atualizada; ajuda do DRE e da aba Resultado.
+  - **Não faz:** fechar o financeiro manual do tenant; reabrir competência; nota (FIS-07).
+
+**Feature B6 — Assinatura por quantidade**
+
+- **REC-01g [x] Assinatura com vários itens e quantidade variável, por mês calendário, com uso informado por aplicativo (M)** — ordem 16 — depende de REC-01b, INT-07b e da ADR 0058 (revisa a ADR 0056 §2)
+  - **Como** financeiro, **quero** cobrar a assinatura por quantidade (usuários, unidades), informada todo mês pelo sistema que mede o uso, **para** a fatura sair certa sem digitação.
+  - **CA:**
+    1. Dado uma assinatura, quando edito, então há um ou mais itens, cada um com quantidade e preço unitário (ex.: usuário administrativo e usuário operacional); a mensalidade é a soma; assinatura antiga fica com um item, quantidade 1 e o mesmo valor (regressão).
+    2. Dado `POST /integration/subscriptions/{externalId}/usage` com `items[]` (`itemCode` + `quantity`), então a quantidade de cada item na competência é gravada; reenvio antes do título substitui; `itemCode` fora da assinatura: 422.
+    2b. Dado a competência, então é sempre o **mês calendário**; assinatura criada por aplicativo não tem aniversário por cliente (o integrador se adapta), e o título continua único por assinatura e mês, com uma linha por item.
+    3. Dado o título da competência já gerado, então 409 `usage_period_billed`.
+    4. Dado a rotina da REC-01b, quando gera o título, então usa a quantidade informada; sem uso, a última.
+    5. Dado variação acima do limite configurado (padrão: 30%), então o título **não** é gerado sozinho: entra na pauta "Confirmar quantidade da assinatura" para quem tem `subscriptions.approve`.
+    6. Dado o painel de receita recorrente (REC-01f), então MRR e a série refletem a quantidade, com a variação por expansão e contração.
+    7. Dado o orçamento e o PDF, então mostram quantidade × preço unitário.
+  - **Escopos e permissões:** `subscriptions.edit` (uso), `subscriptions.view` (GET), `subscriptions.approve` (confirmar variação; nunca concedida a aplicativo).
+  - **Auditoria:** uso informado, confirmado e alterado à mão.
+  - **Ajuda:** ajuda de assinatura no contrato e no orçamento atualizada.
+  - **Não faz:** cobrança por faixa; aniversário por cliente; pró-rata no meio do mês; cartão.
+  - **Feito (07/12/2026):** story detalhada em [`docs/stories/REC-01g-assinatura-por-itens-e-uso.md`](stories/REC-01g-assinatura-por-itens-e-uso.md). Itens em `commercial.subscription_items`, uso em `subscription_usages`/`subscription_usage_lines`, linhas do título em `finance.subscription_invoice_lines`; limite em Parâmetros (`subscriptions.usage_variation_pct`, padrão 30%); pauta `subscriptions.usage_pending`. Sem ação nova no catálogo. Migration aditiva `SubscriptionItemsUsageRec01g` (tenant). **Decisões tomadas sem o PO (opção conservadora), pendentes de confirmação:** uso só na assinatura criada por aplicativo; variação sobre o valor total do mês (anterior zero conta como acima); competência até 3 meses à frente; a assinatura de aplicativo passa a ser cobrada pela rotina a partir do mês seguinte à migration (sem cobrança retroativa); linhas legadas da INT-07b unidas numa assinatura por `externalId` (as outras ficam Encerradas com `merged_into_id`); mês com valor zero vira cortesia; confirmar exige 2FA e não há "recusar" (o aplicativo reenvia).
+
+### Épico C — Gestão
+
+- **FIN-11 [ ] DRE e fluxo de caixa por centro de custo (P)** — ordem 17 — sem dependência (pode entrar antes, em paralelo) — [story](stories/FIN-11-dre-fluxo-centro-custo.md)
+  - **Como** dono, **quero** filtrar e quebrar o DRE e o caixa por centro de custo, **para** ver o resultado de cada linha de negócio.
+  - **CA:**
+    1. Dado o DRE, quando escolho um ou mais centros de custo, então os valores são só deles; "Sem centro de custo" é uma opção.
+    2. Dado "Comparar centros de custo", então há uma coluna por centro no período escolhido, com o total.
+    3. Dado o fluxo de caixa, então o mesmo filtro vale para realizado e projetado.
+    4. Dado o drill-down, então respeita o filtro.
+    5. Dado tenant sem centro de custo, então nada muda na tela (regressão da Konebras).
+    6. Dado a exportação, então leva o filtro e o nome do centro.
+  - **Escopos e permissões:** `finance.view`.
+  - **Auditoria:** não se aplica.
+  - **Ajuda:** `Ajuda/financeiro-dre.md` e a do fluxo de caixa atualizadas.
+  - **Não faz:** rateio; orçamento por centro de custo.
+
+- **FIS-07 [ ] NFS-e mensal consolidada por cliente, a partir do fechamento (G)** — **Ready (revisada 08/12/2026)**; desbloqueada em 07/12/2026 (PO): a base da nota é configurável (marca "entra na base da NFS-e" por categoria no mapa de contas, INT-13); a resposta da contadora a P-31 e P-32 vira configuração, não código. Município do primeiro integrador: São José dos Campos/SP (IBGE 3549904), Emissor Nacional (padrão NACIONAL) via EmissorFiscal; antes da primeira nota real, emissão em produção restrita conferida e registrada no roteiro de operação — depende de INT-09b, FIS-06 e das lacunas do EmissorFiscal (competência `dCompet` no `NfseIssueRequest`; evento de cancelamento e substituição `chSubstda` do padrão Nacional), em andamento no EmissorFiscal (autorizado em 08/12/2026). P1 a P5 confirmadas pelo PO em 08/12/2026; a P3 (contadora) segue como pré-condição de produção. Story completa: [FIS-07](stories/FIS-07-nfse-consolidada-do-fechamento.md) (revisão de segurança aplicada: 31 critérios)
+  - **Como** financeiro, **quero** emitir uma nota de serviço por cliente e por mês com a receita do fechamento, **para** faturar a operação sem nota por transação.
+  - **Premissa fiscal (padrão da marca no mapa; ajustável, a confirmar com a contadora):** receita de marketplace = intermediação; NFS-e mensal, consolidada por cliente, **só sobre a `receita_propria`** (a parte `repasse_terceiros` dos títulos fica fora da base); título é cobrança.
+  - **CA (resumo; valem os 31 da [story](stories/FIS-07-nfse-consolidada-do-fechamento.md)):**
+    1. Dado fechamento aceito, quando abro "Notas do mês", então o sistema **sugere** uma nota por cliente com a base (a `receita_propria` do mês: do fechamento e da composição dos títulos, nas categorias marcadas como faturáveis no mapa), mostrando ao lado o `repasse_terceiros` que ficou de fora.
+    2. Dado a sugestão, quando alguém com `fiscal.create` confirma, então as notas vão ao emissor; nada é emitido sozinho.
+    3. Dado nota autorizada, então sai `invoice.authorized` e a nota fica ligada ao fechamento e ao cliente.
+    4. Dado cliente sem dado fiscal completo, então a nota dele fica de fora, com o motivo e o atalho para o cadastro.
+    5. Dado competência já faturada, então não sugere de novo.
+  - **Escopos e permissões:** `fiscal.create` para emitir; `fiscal.view` para o aplicativo.
+  - **Auditoria:** sugestão confirmada, nota emitida e cancelada.
+  - **Ajuda:** `Ajuda/fiscal-notas-do-mes.md`.
+  - **Não faz:** nota por operação; NF-e; retenções além das que o emissor já calcula.
+
+### Épico D — Primeiro integrador e fechamento da feature
+
+- **SQD-00a [ ] Tenant do primeiro integrador (Squad): plano de contas, centros de custo, contas, mapa e saldos de abertura (P)** — em paralelo desde o M2 — depende de BNK-04 (conta de gateway) e INT-13 (mapa) para concluir
+  - **Como** dono da Squad, **quero** a empresa configurada no ERP, **para** começar o mês em paralelo.
+  - **CA:**
+    1. Dado o ambiente SaaS, então o tenant existe com o perfil Prestação de serviços e o módulo `partner_apps` por exceção.
+    2. Dado o plano §13.3, então plano de contas, centros de custo (Marketplace, SaaS, Agências, Administrativo), conta Inter (cobrança e extrato, sem pagamento) e conta de gateway estão cadastrados.
+    3. Dado o mapa de contas do aplicativo, então todas as chaves do plano §13.2 têm conta e centro de custo, marcadas "A confirmar com a contadora".
+    4. Dado a data de corte, então saldos das contas, títulos em aberto e adiantamentos de clientes entraram pela implantação financeira (FIN-00) e batem com o extrato.
+    5. Dado os grupos, então o Financeiro não tem `finance.approve` e a Diretoria só lê.
+    6. **Nenhuma linha de código muda nesta story.** É configuração, registrada num roteiro em `docs/operacao/`.
+  - **Escopos e permissões:** super admin (provisionar) e Proprietário (configurar).
+  - **Auditoria:** a das telas usadas.
+  - **Ajuda:** não se aplica.
+  - **Não faz:** importar histórico; configurar NFS-e consolidada (FIS-07).
+
+- **INT-99 [ ] Fechamento da feature: E2E do fluxo completo no sandbox e rodada completa do CI (P)** — ordem 21 — depende de INT-06a a INT-17 (menos FIS-07) — `E2E dos CA 1 a 3 escritos em 07/12/2026 (partner-connect-billing, partner-cash e partner-competence); CA 4: o E2E do Conecta (`conecta-f2.spec.ts`, ATD-99) entrou em 09/12/2026 e roda na mesma rodada completa; fecha com a rodada completa verde (CA 5)`
+  - **Como** mantenedor, **quero** um E2E por fluxo principal, **para** liberar o deploy do marco com a rodada completa verde.
+  - **CA:**
+    1. E2E "Conectar e cobrar": plataforma cadastra e libera o aplicativo; Proprietário conecta com 2FA; aplicativo falso envia cliente, contrato e título; título é pago no sandbox; aviso chega assinado.
+    2. E2E "Caixa": aplicativo falso envia o lote; extrato simulado entra; a conciliação N ↔ 1 é confirmada na tela.
+    3. E2E "Competência": fechamento recusado, corrigido, aceito na tela; DRE e resultado do contrato mostram os valores; nova escrita na competência dá 409.
+    4. E2E "Conecta continua": o fluxo da ATD-99 passa sem mudança.
+    5. A rodada completa (`workflow_dispatch`: E2E e carga) está verde antes do deploy.
+  - **Escopos e permissões:** não se aplica.
+  - **Auditoria:** não se aplica.
+  - **Ajuda:** o teste de cobertura da ajuda passa com todas as rotas novas.
+  - **Não faz:** teste com o sistema real do parceiro (é da SQD-00b).
+
+- **SQD-00b [ ] Roteiro de virada do primeiro integrador: 1 mês em paralelo ao Nibo, conferências e decisão (P)** — última — depende de INT-99, SQD-00a e do lado do parceiro pronto
+  - **Como** dono da Squad, **quero** rodar um mês com os dois sistemas e critérios claros, **para** desligar o Nibo sem cobrar em dobro nem perder dado.
+  - **CA:**
+    1. Dado o roteiro do plano §13.4, então existe em `docs/operacao/` com dono, data e critério de cada passo.
+    2. Dado o mês em paralelo, então os títulos entram com `collection: none` e nenhum boleto sai pelo ERP.
+    3. Dado cada semana, então caixa (ERP × Nibo × extrato) e contas a receber (ERP × Nibo) foram comparados e a diferença registrada.
+    4. Dado duas semanas seguidas sem diferença de caixa e o primeiro fechamento aceito, então a decisão de virada é registrada pelo PO.
+    5. Dado a virada, então cada fatura é cobrada por um sistema só, e a volta atrás está descrita.
+    6. Dado o fim do mês 2, então o Nibo está desligado e a exportação final arquivada.
+  - **Escopos e permissões:** não se aplica.
+  - **Auditoria:** não se aplica.
+  - **Ajuda:** não se aplica.
+  - **Não faz:** mudança no sistema do parceiro (backlog dele); NFS-e consolidada.
+
+**Fase futura (só listado, sem story):** portal self-service do integrador (autocadastro, chaves, registros e reenvio de avisos pelo parceiro; parte da API-01) · aplicativo privado cadastrado pelo Proprietário · leitura ampla do financeiro e contas a pagar pela API · servidor MCP (API-02) · SDKs · limites e preço por plano · página pública de situação da API.
+
+**Lado do parceiro** (repositório dele; aqui só para referência): fila de envio com nova tentativa, recebedor de avisos, envio diário do lote, fechamento mensal, tela de conexão. O plano do Squad Services usa os mesmos nomes do contrato v1; as diferenças estão no [plano, seção 15](integracoes/api-financeira/00-plano.md#15-mudanças-no-contrato-v1).
+
+## Pós-go-live: melhorias do produto (pedido do PO de 27/11/2026)
+
+Anotadas pelo PO ao usar o ERP no próprio BemAqui (contrato CTR-2026-0001 do Conecta com a BlockWay). Valem para o **produto inteiro**: todos os tenants (Konebras inclusive), todos os perfis e os documentos de todos os módulos. **Ordem: depois da F2 do Conecta** (decisão do PO de 27/11). Cada uma vira story revisada (arquitetura, UX, cyber) antes de codar, com benchmark (Nibo, Conta Azul, Omie, Bling) para não ficar abaixo do piso de mercado.
+
+Decisões do PO (27/11/2026):
+- Assinatura: todo mês o ERP gera o título, emite o boleto com Pix do Inter e envia ao cliente; NFS-e mensal automática fica para uma etapa seguinte (depende da NFS-e da prefeitura no Emissor). 1º mês: escolha por contrato, padrão mês cheio. Reajuste: índice no contrato (IPCA, IGP-M, % fixo ou "sem reajuste"), proposta 30 dias antes do aniversário, confirmada por alguém, com aviso ao cliente.
+- Termos: editor com formatação simples e campos automáticos; congelam na aprovação.
+- Logo: o sistema ajusta sozinho e mostra prévia; nunca recusa por tamanho.
+- Logo do terceiro: no cadastro e no cabeçalho dos documentos feitos para ele; nota fiscal e boleto seguem o padrão oficial.
+- Cadastro rápido: painel lateral sobre a tela, componente único.
+- Produto, custo e preço ([proposta](produto/produto-custo-preco.md) §14): Precificação (`pricing`) para **todos os perfis desde o início, inclusive a Fábrica**, oculta até alguém configurar e sem efeito visível na Konebras enquanto não configurada (teste de regressão do perfil `factory`); a PRC-00 vale para todos. Impostos, comissão, despesas e tarifa do canal são % "por dentro" na política (markup divisor), com exceção por categoria e por item; com 0% o preço fica igual ao de hoje. Preço mínimo bloqueia sem aprovação (as aprovações que já existem; supervisor no PDV; Conecta e IA nunca confirmam abaixo do mínimo); sem margem mínima, não há mínimo. Base de custo padrão = custo médio; a tabela vence a ficha; tabela por cliente (grupo só com caso real); a tabela não muda sozinha quando o custo muda (vai para "Preços a revisar").
+
+Ordem dentro do bloco: PRC-00 → REC-01a → REC-01b → REC-01c → REC-01d → REC-01e → REC-01f → PRC-01 → PRC-02 → PRC-03 → EXE-06 → EXE-07 → COM-10 → UX-02 → UX-01 → CAD-07 → CAT-08 → CAT-03a → PRC-04 → PRC-05 → ENG-03 → CAT-09, tudo antes do MKT-00 (EXE-08 e EXE-09 opcionais, por decisão).
+
+- **PRC-00 [x] Orçamento busca item cadastrado (P)** — correção da COM-01a CA 7; todos os perfis, Konebras inclusive ([story](stories/PRC-00-orcamento-busca-item.md))
+  - "Adicionar item" com busca única por código, nome e GTIN (`IItems` e, onde houver Catálogo, o produto), mostrando tipo, unidade e, com `quotes.view_cost`, o custo médio;
+  - escolhido o item: vínculo (`item_id`), descrição, unidade e tipo (Serviço → Serviço, Produto acabado → Equipamento, demais → Produto); **"Digitar à mão"** continua (item sem vínculo);
+  - a composição **não** muda nesta story (o custo do material segue a COM-01a CA 11); cadastro rápido de item fica para a UX-02.
+
+- **REC-01 Contrato de assinatura de serviços (receita recorrente)** — dividida em seis stories (revisão de 28/11/2026), em sequência: **REC-01a → REC-01b → REC-01c → REC-01d → REC-01e → REC-01f**. Módulo novo `subscriptions` (Assinaturas) dentro do Commercial; Finance cobra pelo contrato público; um plano = um título por mês. **Inter:** a cobrança real (boleto com Pix) só funciona depois da aprovação do Inter (pedida em 27/11, até 30 dias úteis); o código e os testes com Inter falso ficam prontos antes, e sem a aprovação o título é gerado e o boleto fica pendente. Fora de todas: NFS-e mensal automática (etapa seguinte), cartão e Pix recorrente.
+  - **REC-01a [x] Item recorrente no orçamento, contrato com assinatura, PDF e aprovação sem projeto (M)** — depende de PRC-00 e EXE-05a ([story](stories/REC-01a-contrato-assinatura-orcamento.md))
+    - plano = item de Serviço marcado recorrente (busca da PRC-00); condições no orçamento (mensalidade, dia de vencimento, início por data ou evento da EXE-05a, fidelidade, carência, 1º mês cheio ou proporcional, índice de reajuste, multa e aviso prévio) convivendo com marcos de setup;
+    - aprovação só de recorrentes não cria projeto (contrato + assinatura); mista gera os dois; início por evento ativa a assinatura uma vez; PDF com plano e mensalidade; a conclusão do contrato passa a olhar a assinatura.
+  - **REC-01b [ ] Cobrança mensal automática: título, boleto com Pix e e-mail (M)** — depende de REC-01a, BNK-01b, BNK-02, FIN-09; **a emissão real depende da aprovação do Inter** ([story](stories/REC-01b-cobranca-mensal-automatica.md))
+    - rotina diária por tenant (Hangfire com `tenantId`) gera o título da competência com antecedência configurável, idempotente por (assinatura, competência) com testes em paralelo e com dois tenants; emite o bolepix e envia por e-mail (falha nunca perde o título);
+    - entra na régua (FIN-09), no fluxo de caixa projetado e no DRE em conta própria "Receita de assinaturas".
+  - **REC-01c [ ] Migração dos títulos lançados à mão, sem cobrar em dobro (M)** — depende de REC-01b ([story](stories/REC-01c-migracao-titulos-manuais.md))
+    - assistente que vincula os títulos existentes (ex.: CR-2026-00004 em diante) às competências, com prévia do que não será gerado; nunca cancela nem altera título; trava de dupla cobrança.
+  - **REC-01d [ ] Reajuste anual por índice (M)** — depende de REC-01b e COM-07 ([story](stories/REC-01d-reajuste-anual.md))
+    - IPCA e IGP-M das séries do Banco Central com valor editável, proposta 30 dias antes, confirmação com `subscriptions.approve` e 2FA recente, aviso ao cliente, registro como aditivo.
+  - **REC-01e [ ] Troca de plano, suspensão, cancelamento com multa e encerramento (M)** — depende de REC-01b e COM-07 ([story](stories/REC-01e-aditivo-suspensao-cancelamento.md))
+    - aditivo de troca, suspensão (por atraso só sugerida), cancelamento com aviso prévio e multa de fidelidade calculada (`subscriptions.cancel` + 2FA recente), título da multa, encerramento e conclusão do contrato.
+  - **REC-01f [ ] Painel de receita recorrente (M)** — depende de REC-01b, REC-01d e REC-01e ([story](stories/REC-01f-painel-receita-recorrente.md))
+    - MRR, ARR, novas, canceladas (churn), em atraso, próximas renovações e reajustes, por plano e cliente, com série de 12 meses.
+- **PRC-01 [x] Precificação: módulo, política de preço e motor único (M)** — depende de PRC-00; ADR 0055
+  - módulo `pricing` nas cinco camadas, no `ModuleCatalog` (`pricing.view`, que inclui ver custo, e `pricing.edit`) e em **todos os perfis**, `factory` inclusive; oculto no menu até a política ser configurada por quem tem `pricing.edit` (entrada em Configurações), sem nada visível na Konebras enquanto isso; teste de regressão do perfil `factory`;
+  - `PriceFormation` (código puro no `SharedKernel`) no lugar do `QuotePricing` e do `MarginRules`: markup divisor com impostos, comissão, despesas e tarifa do canal "por dentro"; com 0% dá o mesmo preço de hoje (regressão com orçamentos reais);
+  - tela "Política de preço": base de custo (padrão: custo médio; opções: última compra, manual), modo e % (nascem de `pricing.mode` e `pricing.default_pct`), impostos %, comissão %, despesas %, arredondamento, margem mínima (vazia = sem mínimo), limite do aviso de custo; exceções por categoria do Estoque; a margem por categoria do Catálogo é copiada para elas (campos antigos só leitura).
+- **PRC-02 [x] Ficha de custo padrão do item (M)** — depende de PRC-01 ([story](stories/PRC-02-ficha-de-custo-do-item.md))
+  - aba "Custo e preço" no item (e no produto do Catálogo): linhas por natureza com o editor do orçamento (material, mão de obra por cargo, instalação, frete, impostos, outros) e as despesas % à parte; nasce pelo tipo (revenda: "o próprio item" no custo de referência; serviço: horas por cargo; acabado: material e horas);
+  - custos unitários vivos das fontes (custo médio, última compra, custo-hora do cargo), salvo o fixado à mão; componente com ficha própria entra pelo custo de referência dele (até 5 níveis, ciclo recusado);
+  - custo de referência, sugerido, mínimo e margem gravados em `pricing.item_prices`; ficha versionada e auditada; sem `pricing.view`, custo e margem ficam ausentes.
+- **PRC-03 [ ] Orçamento traz a ficha e o preço (M)** — depende de PRC-02
+  - escolhido o item, o orçamento **copia** a ficha (snapshot editável, origem "Ficha do item, versão N"), a margem/markup e as despesas %; item sem ficha de revenda nasce com "o próprio item" no custo de referência;
+  - preço: tabela do cliente/"Venda direta"/padrão quando houver (a tabela vence a ficha; a resolução completa chega na CAT-03a), senão o sugerido; chip de origem ("Da tabela", "Sugerido", "Digitado à mão");
+  - na aprovação, as despesas % viram valores por natureza (impostos → `Tax`, demais → `Other`) para o orçado do projeto fechar com o preço; "Atualizar custos" passa a olhar material e ficha, no rascunho, sem mexer em preço digitado;
+  - na Fábrica: sem política configurada, o orçamento segue exatamente como hoje.
+- **COM-10 [ ] Modelos de termos e condições nos documentos (M)**
+  - cadastro de modelos em Configurações por tipo de documento (orçamento, contrato, aditivo, pedido de venda, pedido de compra, cotação, OS de instalação e de manutenção) e por perfil de negócio, com um padrão por tipo;
+  - editor com formatação simples (títulos, negrito, listas, cláusulas numeradas) e campos automáticos clicáveis (`{cliente}`, `{cnpj}`, `{valor}`, `{marcos}`, `{mensalidade}`, `{fidelidade}`, `{validade}`…); campo desconhecido é recusado; texto sanitizado (sem HTML livre);
+  - o documento escolhe o modelo (o padrão vem sugerido), pode ajustar o texto antes de enviar e o texto **congela** na aprovação (versão guardada); mudança depois só por aditivo;
+  - sai no PDF de cada documento e entra na ajuda; seeds sugeridos por perfil (fábrica: fabricação, instalação e garantia; serviço/software: adesão, assinatura, SLA e LGPD), marcados "a revisar pelo jurídico".
+- **UX-02 [ ] Cadastro rápido no próprio formulário (M)**
+  - componente único: ao lado de um campo de escolha, "+ Nova …" abre o cadastro num painel lateral; ao salvar, fecha e o item novo fica selecionado; nada do formulário de baixo se perde;
+  - só aparece para quem tem a permissão de criar daquele módulo (camadas 1 a 3); usa o mesmo formulário e validação da tela de cadastro (sem duplicar regra);
+  - primeira leva: condição de pagamento, forma de pagamento, cliente/fornecedor, item, unidade, categoria, conta do plano de contas, centro de custo, conta bancária, cargo, local de estoque e centro de trabalho; o padrão fica documentado para as próximas telas.
+- **UX-01 [ ] Upload de imagem que se ajusta sozinho (P)**
+  - no navegador: reduz ao tamanho máximo, comprime, corta a margem vazia em volta e aceita PNG, JPG, WebP e SVG (SVG sanitizado no servidor); prévia no tema claro e escuro antes de salvar;
+  - o servidor revalida tipo, tamanho e dimensão (o ajuste do navegador não substitui a checagem);
+  - componente reaproveitado no logo da empresa, no logo do terceiro (CAD-07) e nas outras imagens do sistema (foto de bem, avatar).
+- **CAD-07 [ ] Logo do cliente e do fornecedor nos documentos (P)** — depende da UX-01
+  - logo opcional no cadastro do terceiro (Parties), com o mesmo componente;
+  - aparece na ficha e nas listas e no cabeçalho dos documentos feitos para ele, ao lado do logo da empresa: orçamento, contrato e aditivo (cliente); pedido de compra e cotação (fornecedor). Nota fiscal e boleto seguem o padrão oficial, sem logo do terceiro;
+  - o logo usado num documento aprovado fica congelado com ele (trocar o logo depois não muda o PDF já emitido).
+
+**Execução depois do contrato, continuação** ([proposta](produto/execucao-pos-contrato.md); EXE-01 a EXE-05 na seção própria, antes da F2 do Conecta)
+- **EXE-06 [ ] Termo de aceite e recusa do cliente (M)** — depende de EXE-03c
+  - termo de aceite em PDF gerado pelo sistema (etapas, checklist, entregáveis, observações), enviado por e-mail; "Registrar recusa" com motivo volta o projeto à etapa escolhida (padrão da reprovação de qualidade, PRD-05);
+  - aceite por link com código por e-mail (reaproveita a POR-02) **só depois**, quando o Portal estiver no plano do tenant (decisão do PO de 27/11/2026).
+- **EXE-07 [x] Resultado do contrato (M)** — `Done` — [story](stories/EXE-07-resultado-do-contrato.md) — depende de EXE-04a; a parte da assinatura, de REC-01a e REC-01f
+  - aba "Resultado" no contrato: receita contratada (marcos + mensalidades emitidas), faturada, recebida, custo (projeto + custos lançados no contrato), margem prevista × atual e MRR do contrato; filtro por tipo (Fabricação/Serviço) no Resultado por projeto do Painel do proprietário.
+- **EXE-08 [ ] Projeto de serviço na fábrica (P)** — opcional; depende de EXE-03b e de um caso real da Konebras (decisão do PO de 27/11/2026: não usa agora)
+  - liberar o recurso `projects.service_execution` para `factory` (ex.: modernização ou conserto sob contrato), com teste de regressão da Konebras.
+- **EXE-09 [ ] Faturar por horas (M)** — opcional, depois; depende de EXE-04a
+  - marco "por horas lançadas no período" (tempo e material), com aprovação das horas faturáveis antes de gerar o título.
+
+**Produto, custo e preço, continuação** ([proposta](produto/produto-custo-preco.md); PRC-00 a PRC-03 acima; tudo antes do MKT-00)
+- **CAT-08 [ ] Catálogo usa a formação de preço (P)** — depende de PRC-02
+  - o produto mostra a ficha (custo de referência, sugerido, mínimo, margem atual) e "Aplicar sugerido" na tabela escolhida, com prévia do impacto na margem (`catalog.edit_price`, pelo `PriceService`, com versão e `PriceChanged`); a margem por categoria do Catálogo deixa de calcular.
+- **CAT-03a [ ] Tabelas de preço por canal e cliente, derivadas, vigência e resolvedor (M)** — depende de CAT-08; parte da CAT-03 (atacado, promoção por regra e remarcação em lote ficam na CAT-03b, fase do PDV)
+  - tipos: padrão, canal (PDV, loja virtual, delivery, **Venda direta**, **Marketplace** por conta, **Aplicativo conectado** por conexão), cliente (`customer_price_lists` no Catálogo, por `party_id`) e promoção com vigência;
+  - tabela derivada: "base ± x%" de outra tabela (acompanha sozinha) ou "custo de referência com margem y%" (não muda sozinha), com arredondamento e exceção por item;
+  - `IPriceResolver` (promoção vigente > cliente > canal/loja > padrão) usado pelo orçamento, pelo pedido de venda (no lugar de sempre a padrão) e pela API de integração (tabela da conexão); o documento grava tabela, versão e origem.
+- **PRC-04 [ ] Preço mínimo e alçada (M)** — depende de PRC-03 e CAT-03a
+  - mínimo = preço com a margem mínima (política, categoria, item) ou valor fixo na ficha; sem margem mínima, não há mínimo; gravado na linha do documento;
+  - abaixo do mínimo (líquido de desconto) bloqueia sem aprovação: orçamento enviar/aprovar com `quotes.approve`, pedido confirmar com `sales.approve`, PDV com supervisor (PDV-04; o feed offline leva só o mínimo, nunca o custo); Conecta e agente de IA nunca confirmam abaixo do mínimo (rascunho "para aprovar"); a auditoria mostra preço, mínimo e quem aprovou.
+- **PRC-05 [ ] Custo mudou: recálculo e "Preços a revisar" (M)** — depende de PRC-02 e CAT-03a
+  - o motor de estoque publica `ItemAverageCostChanged` (outbox); com ele, o custo-hora do cargo, a estrutura padrão liberada e a ficha gravada disparam o recálculo por job Hangfire por tenant (com `tenantId`, idempotente, agrupado), inclusive das fichas que usam o item como componente;
+  - lista "Preços a revisar" e sino para quem tem `catalog.edit_price`: margem abaixo da meta, abaixo do mínimo ou sugerido mudou acima do limite; "Aplicar sugerido" (um ou em lote, com prévia) ou "Manter preço"; a tabela nunca muda sozinha por causa do custo;
+  - orçamento em rascunho ganha a faixa "O custo de N itens mudou" com "Atualizar custos"; enviado, contrato, pedido confirmado, venda e assinatura nunca mudam.
+- **ENG-03 [x] Estrutura padrão do produto acabado (M)** — depende de PRC-02 — [story](stories/ENG-03-estrutura-padrao-do-produto.md)
+  - BOM-modelo por item acabado, da Engenharia, com revisão e liberação; alimenta o material da ficha por contrato (`IStandardBoms`, sem cópia: "Da estrutura padrão, rev. N") e vira o ponto de partida da BOM da OS (o ENG-02 passa a copiar também dela);
+  - sem estrutura padrão, a BOM da OS e o orçamento da Fábrica seguem como hoje; teste de regressão do perfil `factory`.
+- **CAT-09 [x] Kit (M)** — depende de PRC-02 e CAT-03a — [story](stories/CAT-09-kit.md)
+  - produto marcado Kit com componentes (itens e quantidades); a venda baixa os componentes; o disponível é o menor entre os componentes; a ficha nasce dos componentes; CAT-05 (combos) e CAT-06 (ficha técnica) passam a reusar a mesma ficha.
+
+**Financeiro, continuação da FIN-10a**
+- **FIN-10b [ ] Autoconfirmação configurável da conciliação (P, Draft a revisar)** — depende de FIN-10a — [story](stories/FIN-10b-autoconfirmacao-da-conciliacao.md)
+  - CA: "Quem importou o extrato pode confirmar a conciliação?" com Nunca / Só o Proprietário / Qualquer aprovador; selo e modo em todos os caminhos que chamam a segregação (conciliar, lançar e baixar pela linha, cartões e aceite em lote); "Qualquer aprovador" exige `finance.approve`, mantém o teto `ofx_bank_entry_cap` e tem CA de segurança contra fraude de extrato.
+
+---
+
+## Pós-go-live: Configurador de produto
+
+Pedido do PO de 02/12/2026 ([plano](produto/configurador/00-plano.md), [benchmark](produto/configurador/01-benchmark.md), [revisão independente](produto/configurador/05-revisao.md), [ADR 0059](adr/0059-configurador-de-produto-motor-declarativo.md), **aceita** em 02/12/2026). Fábrica sob encomenda calcula a lista de materiais de cada pedido numa planilha e copia o resultado à mão para o orçamento, a BOM e o checklist. O configurador recebe as respostas da obra e entrega produto, especificação e lista de materiais como **sugestão a validar pelo responsável técnico**, com quem validou registrado. **É produto genérico:** nada do tenant piloto entra em código, seed ou teste. **É módulo próprio e opcional** (`configurator`, fora de todos os perfis): fábrica de produto padronizado segue como hoje, sem vê-lo.
+
+**Antes de codar:** nada pendente do PO: a ADR 0059 foi aceita e as decisões de [duvidas.md](produto/configurador/duvidas.md) confirmadas em 02/12/2026. As pendências da área técnica do tenant piloto (P-34 e P-35) só bloqueiam a implantação. As histórias já passaram pela revisão independente de segurança, UX e arquitetura (02/12/2026). **Não repetir teste de padrão.** **E2E só na CFG-E1 e na CFG-E2.** Toda migration é aditiva, exceto a CFG-05b, que pede ADR própria.
+
+**Duas entregas (decisão do PO de 02/12/2026).** A primeira já aposenta a planilha; a segunda completa o plano, e as histórias dela são priorizadas uma a uma.
+
+| Entrega | Ordem | Resultado |
+|---|---|---|
+| 1 — Configurar com regras prontas (6 a 8 semanas) | CFG-01a → CFG-01c → CFG-01b → CFG-02a → CFG-02b → CFG-02e → CFG-03a → CFG-03b → CFG-03d → CFG-04a → CFG-E1 | A Engenharia monta o configurador com regras prontas e simula; o vendedor configura no orçamento; a Engenharia valida com 2FA; a BOM da OS nasce em rascunho do memorial |
+| 2 — Plano completo (3 a 4 semanas) | CFG-02c, CFG-02d, CFG-03c, CFG-04b, CFG-04c, CFG-05a, CFG-06, CFG-E2 (independentes entre si) | Casos de teste que travam a liberação, editor avançado, fila na Minha pauta, revisão depois da visita técnica, checklist de Qualidade pelo contrato, fabricado × comprado, roteiro pela configuração |
+| Liberada | CFG-05b | [ADR 0061](adr/0061-os-do-conjunto-fabricado.md) aceita em 06/12/2026 (OS do conjunto ligada à OS de origem) |
+
+### Entrega 1
+
+- **CFG-01a [x] Módulo `configurator` e motor de regras (G)** — [story](stories/CFG-01a-modulo-configurador-e-motor-de-regras.md)
+  - Módulo fora de todos os perfis, oculto por padrão, com as ações `view/create/edit/approve/delete` e `configure`; motor de expressões próprio e fechado (sem executar código), com limites, estados "Fora das regras" e "Valor não cadastrado" e explicação por linha.
+- **CFG-01c [x] Regras prontas: geradores (M)** — depende de CFG-01a — [story](stories/CFG-01c-regras-prontas-geradores.md)
+  - Os tipos de regra em português claro ("Uma por…", "Conta simples", "Comprimento com folga", "Peças por comprimento", "Escolher pela faixa", "Valor conforme a condição" e os demais), cada um gerando a fórmula no servidor.
+- **CFG-01b [x] Configurador: perguntas, constantes e tabelas técnicas (G)** — depende de CFG-01a — [story](stories/CFG-01b-configurador-perguntas-parametros-tabelas.md)
+  - Cadastro com revisão e liberação (2FA no ato); definição guardada como documento; tabela técnica com "Colar da planilha".
+- **CFG-02a [x] Cálculos, regras de material e verificações por regras prontas (G)** — depende de CFG-01b e CFG-01c — [story](stories/CFG-02a-calculos-materiais-verificacoes-por-regras-prontas.md)
+  - Regra de material lida como frase: qual item, quanto e quando entra; fórmula livre só como modo avançado.
+- **CFG-02b [x] Simular, com cenários (M)** — depende de CFG-02a — [story](stories/CFG-02b-simular.md)
+  - Resultado na hora, "Por quê?" em cada linha, cenários salvos e comparação com a lista esperada.
+- **CFG-02e [x] Exportar e importar configurador, com um exemplo pronto (M)** — depende de CFG-02a — [story](stories/CFG-02e-exportar-e-importar-configurador.md)
+  - Arquivo com esquema validado; "Começar por um exemplo" no vazio da lista.
+- **CFG-03a [x] Memorial de cálculo: calcular, validar e ajustar (G)** — depende de CFG-02b — [story](stories/CFG-03a-configuracao-calcular-validar-ajustar.md)
+  - Sugestão a validar; validação nominal com 2FA no ato, ajuste manual com motivo, "Pedir validação" e lista "A validar".
+- **CFG-03b [x] "Configurar" no item do orçamento (G)** — depende de CFG-03a — [story](stories/CFG-03b-configurar-no-orcamento.md)
+  - Produto recomendado, custo e preço sugerido com confirmação; trava de envio ou aprovação conforme o parâmetro do tenant (padrão: antes de enviar).
+- **CFG-03d [x] Especificação no PDF e no contrato (M)** — depende de CFG-03b — [story](stories/CFG-03d-especificacao-no-pdf-e-no-contrato.md)
+  - Bloco próprio no PDF do orçamento e do contrato; o contrato guarda o memorial vendido.
+- **CFG-04a [x] BOM da OS pelo memorial validado (M)** — depende de CFG-03d — [story](stories/CFG-04a-bom-da-os-pela-configuracao.md)
+  - "Criar pelo memorial" na aba BOM, sempre em rascunho, com a liberação de hoje.
+- **CFG-E1 [x] Fechamento da Entrega 1 (P)** — [story](stories/CFG-E1-fechamento-da-entrega-1.md)
+  - E2E do fluxo principal, rodada completa do CI e roteiro de implantação no tenant piloto (importação do configurador e conferência do gabarito). Roteiro em [operacao/configurador-implantacao.md](operacao/configurador-implantacao.md). Pendente só a rodada completa verde (E2E e carga) antes do deploy.
+
+### Entrega 2
+
+- **CFG-02c [x] Casos de teste e trava na liberação (M)** — [story](stories/CFG-02c-casos-de-teste-e-trava-na-liberacao.md)
+- **CFG-02d [x] Editor avançado e comparar revisões (M)** — [story](stories/CFG-02d-editor-avancado-e-comparar-revisoes.md)
+- **CFG-03c [x] Fila de validação na Minha pauta e avisos (P)** — [story](stories/CFG-03c-2fa-no-ato-e-fila-de-validacao.md)
+- **CFG-04b [x] Revisão depois da visita técnica e aviso de aditivo (M)** — [story](stories/CFG-04b-revisao-pos-visita-e-aviso-de-aditivo.md)
+- **CFG-04c [x] Checklist de Qualidade conforme o contrato (P)** — [story](stories/CFG-04c-checklist-de-qualidade-conforme-contrato.md)
+- **CFG-05a [x] "Como é suprido" no item: fabricado × comprado (M)** — não depende do módulo `configurator` — [story](stories/CFG-05a-como-e-suprido-fabricado-comprado.md)
+- **CFG-05b [x] Estrutura de componente e OS dos conjuntos (G)** — depende de CFG-05a — [story](stories/CFG-05b-estrutura-de-componente-e-os-dos-conjuntos.md) · [ADR 0061 (aceita)](adr/0061-os-do-conjunto-fabricado.md)
+- **CFG-06 [x] Roteiro pela configuração (M)** — [story](stories/CFG-06-roteiro-pela-configuracao.md)
+- **CFG-E2 [ ] Fechamento da Entrega 2 (P)** — [story](stories/CFG-E2-fechamento-da-entrega-2.md)
+
+---
+
+## Pós-go-live: Assinatura de documentos (aguardando início, depois dos Marketplaces)
+
+Pedido do PO de 12/12/2026 ([plano](assinatura/00-plano.md), [perguntas ao PO](assinatura/perguntas-po.md), [ADR 0062](adr/0062-assinatura-digital-de-documentos.md), **proposta**). Módulo `signature` ("Assinatura de documentos", ligável por cliente): enviar para assinar por link os documentos que o ERP gera (orçamento, contrato, aditivo, termos de aceite, OS, pedido de compra, romaneio e outros) e PDFs de fora, com ou sem vínculo a projeto e derivados. Motor próprio para a assinatura simples e a avançada, com trilha, hash, página de assinaturas e verificação pública; porta `IDocumentSigner` para provedor externo nos níveis com selfie, biometria e ICP-Brasil. Não confundir com o módulo "Assinaturas" (planos mensais, ADR 0056).
+
+**Situação: aguardando início, depois dos Marketplaces.** **Antes de codar:** ADR 0062 aceita e as perguntas P1, P2, P3 e P14 respondidas; revisão jurídica (P16) antes de produção. **Não repetir teste de padrão.** **E2E só nas SIG-E1, SIG-E2 e SIG-E3.**
+
+| Entrega | Ordem | Resultado |
+|---|---|---|
+| 1 — Núcleo (13 stories) | SIG-00 → SIG-01 → SIG-02 → SIG-03 → SIG-04 → SIG-05 → SIG-06 → SIG-07 → SIG-08 → SIG-09 → SIG-10 → SIG-11 → SIG-E1 | PDF de fora, orçamento, contrato e aditivo assinados por link, com código por e-mail, trilha, PDF com página de assinaturas e verificação pública; o sistema sugere o próximo passo |
+| 2 — Demais documentos, canais e gestão (10 stories) | SIG-12 a SIG-20 (independentes entre si depois da SIG-09), SIG-E2 | Termos de aceite, compras, expedição, manutenção, qualidade, pedido de venda e RH; WhatsApp pelo Conecta; modelos, lote e presencial; avisos de saída e API; LGPD; consumo |
+| 3 — Níveis superiores (3 stories; SIG-21 a 23 fora por decisão do PO de 13/12/2026) | SIG-24; SIG-25; SIG-E3 | Provedor externo, ICP-Brasil, selfie e biometria, carimbo do tempo e assinatura pelo Portal do cliente |
+
+### Entrega 1
+
+- **SIG-00 [ ] Spike: PDF (manifesto, selo e normalização) e cotação de provedores (P)** — [story](stories/SIG-00-spike-pdf-selo-e-cotacao.md)
+- **SIG-01 [ ] Módulo `signature`: catálogo, permissões, perfis e Configurações (M)** — depende da ADR 0062 aceita — [story](stories/SIG-01-modulo-signature-e-configuracoes.md)
+- **SIG-02 [ ] Envelope em rascunho com PDF externo e vínculos (M)** — depende de SIG-00 e SIG-01 — [story](stories/SIG-02-envelope-com-pdf-externo.md)
+- **SIG-03 [ ] Signatários, ordem, papéis e envio por e-mail (M)** — depende de SIG-02 — [story](stories/SIG-03-signatarios-ordem-e-envio.md)
+- **SIG-04 [ ] Página do signatário: sessão por link, código, assinar e recusar (G)** — depende de SIG-03; adendo à ADR 0009 — [story](stories/SIG-04-pagina-do-signatario.md)
+- **SIG-05 [ ] Trilha encadeada, conclusão e PDF assinado com manifesto e selo (G)** — depende de SIG-00 e SIG-04 — [story](stories/SIG-05-trilha-conclusao-e-pdf-assinado.md)
+- **SIG-06 [ ] Verificação pública por código, QR code e hash (M)** — depende de SIG-05 — [story](stories/SIG-06-verificacao-publica.md)
+- **SIG-07 [ ] Lista e detalhe de envelopes: reenviar, trocar signatário e cancelar (M)** — depende de SIG-03 — [story](stories/SIG-07-lista-e-detalhe-de-envelopes.md)
+- **SIG-08 [ ] Lembretes, prazo e expiração (P)** — depende de SIG-03 — [story](stories/SIG-08-lembretes-prazo-e-expiracao.md)
+- **SIG-09 [ ] Documentos do ERP: orçamento, contrato e aditivo, com congelamento e invalidação (G)** — depende de SIG-05 — [story](stories/SIG-09-documentos-do-erp-orcamento-contrato-aditivo.md)
+- **SIG-10 [ ] Efeitos propositivos no Comercial (M)** — depende de SIG-09 — [story](stories/SIG-10-efeitos-propositivos-comercial.md)
+- **SIG-11 [ ] Assinatura de usuário interno e do representante da empresa (M)** — depende de SIG-05 — [story](stories/SIG-11-assinatura-interna-e-representante.md)
+- **SIG-E1 [ ] Fechamento da Entrega 1 (P)** — [story](stories/SIG-E1-fechamento-da-entrega-1.md)
+
+### Entrega 2
+
+- **SIG-12 [ ] Termos de aceite: instalação e projeto de serviço (M)** — [story](stories/SIG-12-termos-de-aceite.md)
+- **SIG-13 [ ] Pedido de compra, romaneio, OS de manutenção e qualidade (M)** — [story](stories/SIG-13-compras-expedicao-manutencao-qualidade.md)
+- **SIG-14 [ ] Pedido de venda: PDF do pedido e assinatura (M)** — [story](stories/SIG-14-pedido-de-venda.md)
+- **SIG-15 [ ] Convite e código por WhatsApp (Conecta) (M)** — adendo à ADR 0041 — [story](stories/SIG-15-whatsapp-pelo-conecta.md)
+- **SIG-16 [ ] Modelos de envelope, envio em lote e assinatura presencial (M)** — [story](stories/SIG-16-modelos-lote-e-presencial.md)
+- **SIG-17 [ ] Avisos de saída (webhooks) e API de integração (M)** — [story](stories/SIG-17-avisos-de-saida-e-api.md)
+- **SIG-18 [ ] LGPD: retenção, exportação e eliminação (M)** — adendo às ADR 0018 e 0037 — [story](stories/SIG-18-lgpd-retencao-e-titular.md)
+- **SIG-19 [ ] Consumo por envelope e limites (M)** — [story](stories/SIG-19-consumo-e-limites.md)
+- **SIG-20 [ ] Documentos do RH (M)** — depende de SIG-11 e SIG-16 — [story](stories/SIG-20-documentos-do-rh.md)
+- **SIG-E2 [ ] Fechamento da Entrega 2 (P)** — [story](stories/SIG-E2-fechamento-da-entrega-2.md)
+
+### Entrega 3
+
+- **SIG-21 [ ] Provedor externo atrás do `IDocumentSigner` (G)** — depende da cotação (SIG-00) e da decisão P7 — [story](stories/SIG-21-provedor-externo.md) — **fora do plano (decisão do PO de 13/12/2026: sem provedor externo; opção futura)**
+- **SIG-22 [ ] Assinatura qualificada ICP-Brasil (G)** — depende de SIG-21 — [story](stories/SIG-22-assinatura-qualificada-icp-brasil.md) — **fora do plano (decisão do PO de 13/12/2026: sem provedor externo; opção futura)**
+- **SIG-23 [ ] Selfie com documento e biometria (M)** — depende de SIG-21 — [story](stories/SIG-23-selfie-e-biometria.md) — **fora do plano (decisão do PO de 13/12/2026: sem provedor externo; opção futura)**
+- **SIG-24 [ ] Carimbo do tempo de autoridade (P)** — [story](stories/SIG-24-carimbo-do-tempo.md)
+- **SIG-25 [ ] Assinar pelo Portal do cliente (P)** — depende do Portal (POR-01) — [story](stories/SIG-25-assinar-pelo-portal-do-cliente.md)
+- **SIG-E3 [ ] Fechamento da Entrega 3 (P)** — [story](stories/SIG-E3-fechamento-da-entrega-3.md)
+
+---
+
+## Pós-go-live: termos e cadastros base por perfil de negócio (D1, D3 e D4 decididas em 15/12)
+
+Pedido do PO de 12/12/2026 ([revisão](perfis/revisao-termos-por-perfil.md)). Cliente de Comércio, Serviços ou E-commerce ainda vê termos e cadastros base de fábrica nos módulos comuns: o vocabulário tem 1 chave de 30 e os dados iniciais básicos não olham o perfil. A revisão lista 33 achados com arquivo e linha, a matriz perfil × termo e cadastro, 10 chaves novas de vocabulário e as stories **PERF-10 a PERF-19** (10 stories: 4 P, 5 M, 1 G), que são detalhadas depois das respostas T1 a T9. Regra de todas: a Konebras (perfil Fábrica) não percebe nenhuma mudança.
+
+---
+
+## Pós-go-live: ambientes de demonstração (aguardando as respostas do PO)
+
+Pedido do PO de 14/12/2026 ([plano](demo/README.md), [lacunas por ramo](demo/01-lacunas-por-ramo.md), [dados por ramo](demo/02-dados-por-ramo.md), [roteiros de apresentação](demo/03-roteiros-de-apresentacao.md), [ADR 0063](adr/0063-ambientes-de-demonstracao.md), **proposta**). Doze tenants no SaaS, dois por ramo (lanchonete, restaurante, supermercado, oficina, loja e indústria): a **vitrine**, que volta ao estado inicial toda madrugada a partir de um tenant-modelo, e o **laboratório**, que guarda os dados. O tipo "demonstração" no catálogo estende o `is_sandbox` e trava todo efeito externo real (nota só em homologação, Inter em sandbox, Mercado Livre só com usuário de teste, e-mail e WhatsApp desviados, faixa fixa na tela, 2FA desligado). Os dados nascem de roteiros em código, pelos casos de uso, com 90 dias de história. Servem para validar, amadurecer o produto por ramo e, depois, apresentar a clientes.
+
+**Situação: planejada; aguardando a ADR 0063 e as respostas D1 a D10.** **Antes de codar:** ADR 0063 aceita; D3 respondida para a DEMO-01; D4 a D7 para a DEMO-02; D1 para a DEMO-04. **Nunca dado de teste no tenant `konebras`.** **Não repetir teste de padrão.** **E2E só na DEMO-0z.** **Deploy só com OK do PO.**
+
+| Fase | Ordem | Resultado |
+|---|---|---|
+| 0 — Planejamento | DEMO-00 | O que já temos × o piso do mercado por ramo, a resposta fiscal e as candidatas a story |
+| 1 — Fundação (4 stories) | DEMO-01 → DEMO-02 → DEMO-03; DEMO-04 em paralelo com a DEMO-03 | 2FA com modos; tipo "demonstração" com as travas; motor de roteiros, tenant-modelo e volta diária; os 12 tenants no ar, vazios |
+| 2 — Ramos mais prontos (3 stories) | DEMO-10; DEMO-07 → DEMO-09 | Indústria, supermercado (com a base comum do varejo) e loja com Mercado Livre |
+| 3 — Demais ramos (3 stories) | DEMO-05; DEMO-08; DEMO-06 | Lanchonete, oficina e restaurante (só retaguarda) |
+| 4 — Fechamento | DEMO-0z | E2E da vitrine, roteiros cronometrados, registro de acertos e lacunas e apresentação ao time |
+
+- **DEMO-00 [x] Lacunas por ramo: o que já temos × o piso do mercado (P)** — [story](stories/DEMO-00-lacunas-por-ramo.md) · [documento](demo/01-lacunas-por-ramo.md)
+- **DEMO-01 [ ] 2FA com modos "regras de segurança" e "desligado", só pelo super admin (M)** — depende da ADR 0063 aceita e da D3 — [story](stories/DEMO-01-2fa-modos-e-super-admin.md)
+- **DEMO-02 [ ] Tipo "demonstração" no catálogo e travas de efeito externo (G)** — depende de DEMO-01 — [story](stories/DEMO-02-tipo-demonstracao-e-travas.md)
+- **DEMO-03 [ ] Motor de roteiros de dados, tenant-modelo e volta diária da vitrine (G)** — depende de DEMO-02; começa por um spike do relógio — [story](stories/DEMO-03-motor-de-roteiros-modelo-e-volta-diaria.md)
+- **DEMO-04 [ ] Provisionar os 12 tenants: endereços, certificado, nginx e usuários (P)** — depende de DEMO-02, DEMO-03 e da D1 — [story](stories/DEMO-04-provisionamento-dos-12-tenants.md)
+- **DEMO-10 [ ] Roteiro de dados: indústria sob encomenda (G)** — primeiro ramo; aposenta a montagem manual do tenant `demo` — [story](stories/DEMO-10-roteiro-industria.md)
+- **DEMO-07 [ ] Roteiro de dados: supermercado, com a base comum do varejo (M)** — [story](stories/DEMO-07-roteiro-supermercado.md)
+- **DEMO-09 [ ] Roteiro de dados: loja com balcão e Mercado Livre (G)** — depende de DEMO-07 — [story](stories/DEMO-09-roteiro-loja.md)
+- **DEMO-05 [ ] Roteiro de dados: lanchonete (M)** — depende de DEMO-07 — [story](stories/DEMO-05-roteiro-lanchonete.md)
+- **DEMO-08 [ ] Roteiro de dados: oficina mecânica (M)** — [story](stories/DEMO-08-roteiro-oficina.md)
+- **DEMO-06 [ ] Roteiro de dados: restaurante, só retaguarda (M)** — depende de DEMO-05 e da D8 — [story](stories/DEMO-06-roteiro-restaurante.md)
+- **DEMO-0z [ ] Fechamento: E2E da vitrine, roteiros cronometrados e apresentação ao time (M)** — [story](stories/DEMO-0z-fechamento-e2e-e-apresentacao.md)
+
+**Candidatas saídas da DEMO-00 (para o PO priorizar; nenhuma vira story agora).** A lista completa, com os ramos e a prioridade, está em [lacunas por ramo](demo/01-lacunas-por-ramo.md) §8. As de prioridade A: NFC-e (NFCE-00 a 08, já no backlog do PDV); assistente fiscal de primeira emissão com certificado A1 em parceria e CSC por estado (nova); NFS-e no padrão nacional (nova, EmissorFiscal); TEF e Pix dinâmico (PAG-02, PAG-03); balança e etiquetas (IMP-04 a 06, CAT-04); adicionais e combos (CAT-05); cozinha (KDS-01 a 03); mesas e comandas (MESA-01 a 05); iFood e delivery (DLV-01 a 05); OS de oficina com veículo e placa (OFI-01 a 05); aprovação de orçamento por link (POR-02); Shopee e Amazon (MKT-02, MKT-03); MRP e Bloco K (novas).
+
+## Pós-go-live: guia de integrações
+
+Proposta de 14/12/2026: o cliente trava no que fica **fora** do sistema (pedir ao banco, esperar a aprovação, trazer o certificado) e na liberação da cobrança real e do fiscal, hoje um SQL do super admin. Decisões do PO: a aprovação da liberação continua **humana**; o formulário do Inter abre em **Produção** quando o tenant não é de teste; até a LIB-01 existir, o canal para pedir a liberação é "fale com o suporte do BemAqui". Prefixos novos: **ITG** (guia e Central de integrações) e **LIB** (liberação). Uma story por PR. E2E só no fechamento (ITG-99). Não repetir teste de padrão.
+
+**Regra de pronto proposta para toda integração futura (MKT-01 em diante, PAG, ECM-07, API de parceiros), ainda a aprovar pelo PO:** a story só fecha com (a) a ajuda com "Antes de começar (fora do sistema)", prazo e "o que não marcar"; (b) o checklist na Central; (c) o roteiro em PDF saindo dele.
+
+Ordem sugerida: ITG-00 → ITG-01 → LIB-01 → LIB-02 → ITG-02 → ITG-03 → ITG-04 → ITG-05 → ITG-06 → ITG-99, com a ITG-07 quando o Inter responder.
+
+### Épico A: Conteúdo (onda 0, sem código de aplicação)
+
+**ITG-00 [x] Roteiros de integração e ajuda corrigida (P)** — só conteúdo
+- Como Proprietário, quero saber o que fazer fora e dentro do sistema antes de começar, para não travar no meio.
+- CA 1: `docs/integracoes/roteiros/` com um roteiro por integração em uso: Banco Inter, Emissor fiscal e certificado A1, Conecta e WhatsApp. Cada um com: quem faz, o que marcar e o que **não** marcar, prazo, passos de dentro, "se der errado", renovação e como desligar.
+- CA 2: `Ajuda/configuracoes-integracoes-inter.md` e `-inter-conta.md` ganham "Antes de começar (fora do sistema)" com as opções da tela do Inter, o prazo (até 30 dias úteis; o nosso levou 11), a situação "Novo" e o aviso "escolha **Produção**; Sandbox é só para quem tem credencial de teste".
+- CA 3: a ajuda explica a mensagem "A cobrança real será ligada…": o que é, que depende do BemAqui e como pedir (enquanto a LIB-01 não existe, o canal é "fale com o suporte do BemAqui", decisão do PO).
+- CA 4: `Ajuda/configuracoes-integracoes-emissor-fiscal.md` troca "peça ao administrador do Emissor Fiscal" por quem é de fato (hoje, o suporte do BemAqui) e lista o que o cliente precisa trazer (A1, respostas da contadora, dados da prefeitura).
+- CA 5: o teste de cobertura da ajuda continua verde; o "Pergunte ao BemAqui" responde "como peço a integração no Inter?" citando a seção nova.
+- Dependências: nenhuma. Feita em 14/12/2026 (roteiros em `docs/integracoes/roteiros/`).
+
+**ITG-01 [ ] Mensagens de liberação com ação (P)** — código pequeno, sem migration
+- CA 1: no lugar de "A cobrança real será ligada na virada do sistema", a tela diz "A cobrança real desta empresa ainda não foi liberada pelo BemAqui." e mostra como pedir (texto e canal; vira botão na LIB-01).
+- CA 2: o mesmo para "A emissão desta empresa só liga na virada para a produção."
+- CA 3: o diálogo "Ativar aviso de pagamento" mostra a liberação como pré-condição (sim ou não), ao lado de "Conexão testada", em vez de falhar depois.
+- CA 4: o estado vazio da conta deixa de dizer "O ambiente começa em Sandbox"; o formulário abre em Produção quando o tenant não é de teste (decisão do PO: Produção quando o tenant não é de teste; no tenant de teste segue como hoje).
+- CA 5: ajuda e E2E existente (`fiscal-integration.spec.ts`) atualizados no mesmo commit.
+- Dependências: nenhuma.
+
+### Épico B: Liberação pela tela (onda 1)
+
+**LIB-01 [ ] Pedido de liberação da cobrança real e aprovação no painel da plataforma (M)**
+- Como Proprietário, quero pedir a liberação da cobrança real pela tela e ver a situação do pedido, para não depender de adivinhar com quem falar.
+- CA 1: pré-condições da proposta (seção 6.2) calculadas e mostradas uma a uma; o botão só habilita com todas atendidas.
+- CA 2: "Pedir liberação da cobrança real" exige Proprietário, 2FA de novo e a ciência marcada; grava o pedido com a evidência (sem segredo) no catálogo.
+- CA 3: um pedido pendente por tipo e por tenant; repetir responde o pedido existente.
+- CA 4: Plataforma → tenant → aba **Liberações** e fila de pedidos; **Aprovar** e **Recusar** (motivo obrigatório) com 2FA de novo do super admin.
+- CA 5: aprovar liga `bank_production_allowed`, vale sem deploy (tempo de propagação a medir na story, como na liberação de módulo) e avisa os Proprietários (sino e e-mail) com o próximo passo.
+- CA 6: credencial ou certificado trocado depois do pedido invalida o pedido (impressão digital diferente).
+- CA 7: a plataforma pode **Suspender** a liberação com motivo; boleto, aviso e extrato voltam a responder 409, com o motivo na tela do cliente.
+- CA 8: auditoria no tenant e no catálogo; alerta aos super admins no pedido novo; nenhum segredo em log, pedido ou auditoria.
+- CA 9: token de aplicativo não pede nem aprova (teste próprio); runbook `go-live.md` §2.2 B4 passa a apontar a tela, com o SQL como contingência.
+- CA 10: ajuda das duas telas (tenant e plataforma) no mesmo commit.
+- Testes: integração com Testcontainers para pedir, aprovar, recusar, invalidar e suspender; unidade para as pré-condições.
+- Dependências: ADR novo aceito; ITG-01. Tabela nova no catálogo (aditiva).
+
+**LIB-02 [ ] Pedido de liberação da emissão com valor fiscal (P)**
+- CA 1: mesmo fluxo da LIB-01 para `fiscal_environment_allowed = 'Production'`, com as pré-condições fiscais da proposta (seção 6.2).
+- CA 2: aprovado, o próximo passo é o diálogo "Ligar a emissão com valor fiscal", que já existe.
+- CA 3: o pedido mostra à plataforma o PDF "Baixar para a contadora" do momento (campos conferidos, por quem e quando).
+- CA 4: `go-live.md` §2.1 F9 passa a apontar a tela.
+- Dependências: LIB-01.
+
+**LIB-03 [ ] Pedir um módulo que não está no plano (P)** — opcional, depende de decisão do PO
+- CA 1: na tela "Funcionalidade não liberada nessa versão do sistema.", módulo **com cadeado** ganha "Pedir liberação" (Proprietário), que cai na mesma fila da plataforma.
+- CA 2: módulo **oculto** continua oculto (ADR 0046), salvo decisão em contrário.
+- Dependências: LIB-01; decisão do PO.
+
+### Épico C: Central de integrações (onda 2)
+
+**ITG-02 [ ] Central de integrações: página de entrada com cartões e situação (M)**
+- Como Proprietário, quero ver num lugar só quais integrações tenho, o que falta e o que está parado.
+- CA 1: Configurações → Integrações abre na Central; as abas atuais continuam. Um cartão por integração dos módulos visíveis ao usuário (ADR 0046).
+- CA 2: chip de situação e próximo passo calculados do dado (sem estado digitado).
+- CA 3: catálogo de integrações declarado em código (como o `ModuleCatalog`): chave, módulo dono, passos, de onde vem a situação de cada passo, chave da ajuda. Sem tabela de conteúdo.
+- CA 4: o texto de cada passo vem da ajuda (`Ajuda/*.md`), com os termos do `BusinessVocabulary` onde couber.
+- CA 5: estados de carregando, vazio ("Nenhuma integração disponível no seu plano", com o que existe) e erro; 400 px; tema claro e escuro; nenhuma cor literal.
+- CA 6: quem só vê Configurações enxerga a situação; ações só do Proprietário.
+- CA 7: item na pauta do Proprietário quando uma integração está parada (certificado vencendo, pedido recusado, aviso sem chegar).
+- Dependências: revisão de UX com o protótipo. Não depende da LIB-01, mas fica melhor depois dela.
+
+**ITG-03 [ ] Checklist guiado do Banco Inter (M)**
+- CA 1: passos de fora (pedir a integração, aguardar a aprovação, baixar certificado e chaves) e de dentro (conta 077, credencial, teste, liberação, aviso de pagamento, cobrança conferida, primeiro boleto), na ordem.
+- CA 2: passo de dentro marca sozinho; passo de fora é marcado pelo Proprietário com a data ("Pedi ao Inter em…"), só anotação, com auditoria.
+- CA 3: com o pedido anotado, a tela mostra "há N dias úteis; o Inter informa até 30" e, passado o prazo, sugere o texto pronto para cobrar o banco.
+- CA 4: lista "Marque" e "**Não marque**" com os nomes da tela do Inter; link do Internet Banking; texto pronto para copiar.
+- CA 5: o passo "Liberação" usa a LIB-01 (ou o texto da ITG-01, se ela ainda não existir).
+- CA 6: uma conta por checklist (a integração é por conta, ADR 0032).
+- CA 7: depois de funcionando, mostra validade do certificado, último aviso e última conferência.
+- Dependências: ITG-02. Melhor com a LIB-01.
+
+**ITG-04 [ ] Checklist guiado do fiscal: Emissor, certificado A1 e contadora (M)**
+- CA 1: passos de fora (A1, respostas da contadora, dados da prefeitura para NFS-e, CNAE) e de dentro (integração ativa, campos conferidos, A1 enviado, regras ativas, liberação, ligar a emissão, primeira nota).
+- CA 2: o passo da contadora oferece "Baixar para a contadora" e mostra quantos campos faltam conferir.
+- CA 3: o passo "chave do Emissor" diz quem faz (o BemAqui) e a situação.
+- CA 4: o passo "Liberação" usa a LIB-02.
+- Dependências: ITG-02. Melhor com a LIB-02.
+
+**ITG-05 [ ] Checklist do Conecta e do WhatsApp (P)**
+- CA 1: código de pareamento, conectar, autorizar, ativar o número no Conecta, ligar os avisos; com a situação da conexão (Suspensa, vence em N dias).
+- CA 2: só aparece com o módulo `conecta` visível.
+- Dependências: ITG-02.
+
+**ITG-06 [ ] Baixar roteiro em PDF (P)**
+- CA 1: "Baixar roteiro" em cada checklist gera PDF (QuestPDF) com os passos, o que marcar e não marcar, a situação de hoje e a data. Sem nenhum segredo.
+- CA 2: serve sem login a quem recebe (é um arquivo): gerente do banco, contadora, financeiro.
+- Dependências: ITG-03.
+
+**ITG-07 [ ] Renovação do certificado do Inter com antecedência maior (P)** — depende de confirmar com o Inter
+- CA 1: se a renovação exigir integração nova com aprovação, o primeiro aviso sai 60 dias antes e o checklist reabre os passos de fora.
+- CA 2: se não exigir, fica como está e registra-se a confirmação no runbook.
+- Dependências: resposta do Inter (a confirmar com o Inter).
+
+**ITG-99 [ ] Fechamento: E2E do Inter ponta a ponta com liberação e rodada completa (P)**
+- CA 1: um E2E por fluxo principal: pedir, aprovar e ativar o aviso; checklist marcando sozinho.
+- Dependências: todas acima.
+
+---
+
+## Pós-go-live: conciliação bancária (pedido do PO de 15/12/2026)
+
+Na conta Inter de uma empresa, "Sem par no banco" mostrou resgates de CDB oferecidos como "Lançar como Rendimento sem OP" (o principal inflaria a receita na DRE) e saídas que já aconteceram, que hoje só se regularizam em seis passos.
+
+**BNK-05b [x] Resgate de aplicação na conciliação: aviso "resgate não é receita" e conciliação como transferência mais rendimento (P)** — `Done` — sem story própria (pedido do PO de 15/12/2026, CA abaixo)
+- Requisitos: R-FIN-8, R-FIN-2, R-PRP-1, objetivo central (visibilidade financeira).
+- CA: a linha de entrada com tipo "Rendimento" ou descrição com CDB, aplicação, resgate, LCI, LCA, poupança ou fundo mostra o aviso "Resgate de aplicação não é receita" com `<Dica>` e exemplo; a ação **Resgate de aplicação** concilia a linha com a transferência da conta de aplicação (o principal, pelo `TransferAsync`) e o rendimento sem OP (a diferença, pelo `CreateEntryAsync`, conta de receita mais usada), na mesma transação, com a soma igual à linha (422) e sem dupla conciliação (409); tipo de conta novo "Aplicação financeira" (`Investment`, coluna de texto, sem migration), criada no diálogo com `finance.create`; "Lançar sem OP" vira "Só rendimento (sem resgate)" nessas linhas; `finance.pay` como a transferência e o lançamento sem OP, sem ação nova.
+- Revisão de segurança do #482 (15/12/2026): M1 (conta nova com "quanto estava aplicado" como saldo inicial; aviso de saldo negativo com "Ajustar saldo"; aplicações fora do caixa disponível, numa linha à parte na lista de contas e no fluxo de caixa), M2 (conta com integração não muda de ou para gateway ou aplicação), M3 (testes), B1, B3, B5 e B6 entregues no mesmo PR.
+- Pendências registradas da revisão, para uma story futura: **B2**, o estorno da transferência ou do lançamento sem OP não confere se a transação está conciliada (vinha de antes da BNK-05b, vale para todo lançamento a partir da linha); **B4**, item B4 da revisão de segurança do #482, registrado para triagem com o revisor.
+
+**PERF-01 [x] Reduzir o chunk principal do front: telas sob demanda e trava de tamanho no build (M)** — `Done` — [story](stories/PERF-01-chunk-principal-do-front.md)
+- Requisitos: desempenho do front, PWA do operador e PDV offline (precache de 4 MiB). Principal de 4.147 kB para 451 kB; `check-bundle-size.mjs` no `pnpm build` falha acima de 3 MB.
+
+### Dívidas de produto
+
+Registradas para não se perderem; **não implementar** sem a revisão (arquitetura, UX, cyber) e a ordem do PO.
+
+- **BNK-05a [ ] Registrar pagamento já feito a partir da linha de saída do extrato (M)** — **Dívida de produto** — `Draft` — [story](stories/BNK-05a-registrar-pagamento-ja-feito.md)
+  - CA: na linha de saída sem par, um diálogo cria título, OP e pagamento com a data, o valor e o recebedor (nome e documento) do extrato, forma "Já pago no banco" sem chave Pix, e concilia a linha de uma vez; aprovação e 2FA continuam como confirmação, respeitando a autoaprovação da FIN-10a e a segregação de função; sem autoaprovação, a OP aguarda e a linha fica reservada; tudo auditado.
+
+---
+
 ## Fase 9 — Evolução
 Ponto como registro oficial (REP-P / Portaria 671; P-26, depois do MVP) · Depreciação · Retalhos de corte · Etapas terceirizadas · SSO · Contratos de manutenção recorrente (se validado).

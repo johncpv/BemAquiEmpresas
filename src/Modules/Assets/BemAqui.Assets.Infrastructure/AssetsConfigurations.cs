@@ -1,3 +1,4 @@
+using BemAqui.BuildingBlocks.Terms;
 using System.Text.Json;
 using BemAqui.Assets.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -141,6 +142,7 @@ internal sealed class MaintenanceOrderConfiguration : IEntityTypeConfiguration<M
 {
     public void Configure(EntityTypeBuilder<MaintenanceOrder> b)
     {
+        b.HasTermsColumns(); // COM-10b: termos e condições
         b.ToTable("maintenance_orders", AssetsSchema.Name, t =>
             t.HasCheckConstraint("ck_maintenance_orders_status", "status IN ('Open', 'InProgress', 'Done', 'Cancelled')"));
         b.Property(e => e.Number).HasMaxLength(20);

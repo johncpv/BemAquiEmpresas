@@ -21,4 +21,10 @@ export interface TenantRow {
   /** @nullable */
   schemaVersion: string | null;
   createdAt: string;
+  isSandbox?: boolean;
+  kind?: string;
+  /** @nullable */
+  demoRole?: string | null;
+  /** @nullable */
+  demoBranch?: string | null;
 }

@@ -8,7 +8,7 @@ import { formatDate, formatDateTime } from '@/lib/format'
 import { Tag } from '@/components/ui/tag'
 import { Dica } from '@/help/Dica'
 import { useCan } from '@/pages/use-can'
-import { REVIEW_DICAS } from './payment-review'
+import { REVIEW_DICAS, reversalNeedsApproval } from './payment-review'
 import { BankReverseDialog, ReverseDialog } from './ReceivableDialogs'
 
 /** Aba Baixas (CA 16 e 27): baixas, quitações e estornos com usuário e data; estornar com motivo. */
@@ -41,7 +41,7 @@ export function ReceivableSettlements({ receivable, onDone, onReload }: { receiv
             {query.data.map((s) => (
               <tr key={s.id} className="border-b border-border last:border-0">
                 <td className="px-3 py-2 tabular-nums">{formatDate(s.date)}</td>
-                <td className="px-3 py-2">{s.kind === 'DiscountWriteOff' ? 'Quitação com desconto' : 'Recebimento'}{s.source === 'Bank' ? <span className="ml-1 inline-flex items-center"><Tag>Banco Inter</Tag><Dica nome="Banco Inter" texto={REVIEW_DICAS.banco} /></span> : null}</td>
+                <td className="px-3 py-2">{s.kind === 'DiscountWriteOff' ? 'Quitação com desconto' : 'Recebimento'}{s.source === 'Bank' ? <span className="ml-1 inline-flex items-center"><Tag>Banco Inter</Tag><Dica nome="Banco Inter" texto={REVIEW_DICAS.banco} /></span> : null}{reversalNeedsApproval(s.source) && s.source !== 'Bank' ? <span className="ml-1 inline-flex items-center"><Tag>Aplicativo</Tag><Dica nome="Aplicativo" texto={REVIEW_DICAS.aplicativo} /></span> : null}</td>
                 <td className="hidden px-3 py-2 sm:table-cell">{s.bankAccountName ?? '—'}</td>
                 <td className="px-3 py-2 text-right"><Money value={s.principal} /></td>
                 <td className="hidden px-3 py-2 text-right sm:table-cell"><Money value={s.interest + s.fine} /></td>
@@ -52,15 +52,15 @@ export function ReceivableSettlements({ receivable, onDone, onReload }: { receiv
                   <span className="block text-xs text-muted-foreground">{formatDateTime(s.createdAt)}{s.reversalReason ? ` · ${s.reversalReason}` : ''}</span>
                 </td>
                 <td className="px-3 py-2 text-right">
-                  {(s.source === 'Bank' ? canApprove : canEdit) && !s.reversedAt ? <button type="button" onClick={() => setReversing(s)} className="rounded-md border border-border px-2.5 py-1 text-sm font-semibold text-crit-ink">Estornar baixa</button> : null}
+                  {(reversalNeedsApproval(s.source) ? canApprove : canEdit) && !s.reversedAt ? <button type="button" onClick={() => setReversing(s)} className="rounded-md border border-border px-2.5 py-1 text-sm font-semibold text-crit-ink">Estornar baixa</button> : null}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {reversing?.source === 'Bank' ? <BankReverseDialog receivable={receivable} settlement={reversing} open onOpenChange={(o) => { if (!o) setReversing(null) }} onDone={(r) => { setReversing(null); onDone(r); void query.refetch() }} onReload={onReload} /> : null}
-      {reversing && reversing.source !== 'Bank' ? <ReverseDialog receivable={receivable} settlement={reversing} open onOpenChange={(o) => { if (!o) setReversing(null) }} onDone={(r) => { setReversing(null); onDone(r); void query.refetch() }} onReload={onReload} /> : null}
+      {reversing && reversalNeedsApproval(reversing.source) ? <BankReverseDialog receivable={receivable} settlement={reversing} open onOpenChange={(o) => { if (!o) setReversing(null) }} onDone={(r) => { setReversing(null); onDone(r); void query.refetch() }} onReload={onReload} /> : null}
+      {reversing && !reversalNeedsApproval(reversing.source) ? <ReverseDialog receivable={receivable} settlement={reversing} open onOpenChange={(o) => { if (!o) setReversing(null) }} onDone={(r) => { setReversing(null); onDone(r); void query.refetch() }} onReload={onReload} /> : null}
     </>
   )
 }

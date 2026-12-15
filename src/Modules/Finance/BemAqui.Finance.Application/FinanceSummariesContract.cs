@@ -23,7 +23,7 @@ public sealed class FinanceSummariesContract(IFinanceDb db, BankStatementService
     {
         var report = (await aging.ReportAsync("-total", cancellationToken)).Value;
         var today = report.Today;
-        var largest = await db.Receivables.AsNoTracking().Where(r => Open.Contains(r.Status) && r.DueDate != null && r.DueDate < today)
+        var largest = await db.Receivables.AsNoTracking().Where(r => Open.Contains(r.Status) && r.DueDate != null && r.DueDate < today && Domain.ReceivableOriginTraits.OverdueInSummaries.Contains(r.Origin))
             .OrderByDescending(r => r.Amount - r.PaidAmount).ThenBy(r => r.DueDate).ThenBy(r => r.Number)
             .Select(r => new { r.Id, r.Number, r.PartyId, Balance = r.Amount - r.PaidAmount, Due = r.DueDate!.Value })
             .FirstOrDefaultAsync(cancellationToken);

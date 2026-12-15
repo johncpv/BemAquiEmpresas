@@ -13,10 +13,14 @@ export interface ProvisionTenantRequest {
   tradeName: string | null;
   /** @nullable */
   document: string | null;
-  host: string;
+  /** @nullable */
+  host: string | null;
   ownerEmail: string;
   /** @nullable */
   plan: string | null;
   /** @nullable */
   profiles?: ProfileChoice[] | null;
+  sandbox?: boolean;
+  /** @nullable */
+  totpCode?: string | null;
 }

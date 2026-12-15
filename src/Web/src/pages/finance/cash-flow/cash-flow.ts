@@ -77,21 +77,21 @@ export function chartSeries(scenario: Scenario, hasAdjusted: boolean): ChartSeri
 }
 
 /** Linha de hoje e do menor saldo no gráfico, no rótulo do período que contém cada data. */
-export function chartReferences(flow: Pick<CashFlowResult, 'periods' | 'view' | 'lowest' | 'today'>, adjusted?: CashFlowAdjusted | null) {
+export function chartReferences(flow: Pick<CashFlowResult, 'periods' | 'view' | 'lowest' | 'today'> & { costCenterLabel?: string | null }, adjusted?: CashFlowAdjusted | null) {
   const at = (date: string) => flow.periods.find((p) => p.start <= date && date <= p.end)
   const refs: { x: string; label: string }[] = []
   const today = at(flow.today)
   if (today) refs.push({ x: periodLabel(today, flow.view), label: 'Hoje' })
   const lowestPoint = adjusted?.lowest ?? flow.lowest
   const lowest = lowestPoint ? at(lowestPoint.date) : undefined
-  if (lowest && lowest !== today) refs.push({ x: periodLabel(lowest, flow.view), label: adjusted?.lowest ? 'Menor saldo ajustado' : 'Menor saldo' })
+  if (lowest && lowest !== today) refs.push({ x: periodLabel(lowest, flow.view), label: adjusted?.lowest ? 'Menor saldo ajustado' : flow.costCenterLabel ? 'Menor acumulado' : 'Menor saldo' })
   return refs
 }
 
 /** Resumo textual acima do gráfico (FIN-07 CA 11): os dois menores saldos. */
-export function chartSummary(flow: Pick<CashFlowResult, 'lowest'>, adjusted?: CashFlowAdjusted | null) {
+export function chartSummary(flow: Pick<CashFlowResult, 'lowest'> & { costCenterLabel?: string | null }, adjusted?: CashFlowAdjusted | null) {
   if (!flow.lowest) return undefined
   const base = `${formatDate(flow.lowest.date)}: ${formatMoney(flow.lowest.balance)}`
-  if (!adjusted?.lowest) return `Menor saldo previsto em ${base}.`
+  if (!adjusted?.lowest) return flow.costCenterLabel ? `Menor acumulado previsto em ${base}.` : `Menor saldo previsto em ${base}.`
   return `Menor saldo ajustado em ${formatDate(adjusted.lowest.date)}: ${formatMoney(adjusted.lowest.balance)}; na base, em ${base}.`
 }

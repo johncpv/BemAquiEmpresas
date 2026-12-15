@@ -24,8 +24,21 @@ public static class CatalogInfrastructure
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddScoped<CatalogDefaults>();
         services.TryAddScoped<CategoryService>();
+        services.TryAddScoped<BrandService>();
+        services.TryAddScoped<PriceListPrices>(); // CAT-03a: preço efetivo (derivada)
         services.TryAddScoped<PriceService>();
+        services.TryAddScoped<PriceListService>(); // CAT-03a: tabelas por canal, cliente e promoção
+        services.TryAddScoped<IPriceResolver, PriceResolver>(); // CAT-03a: resolvedor para os outros módulos
+        services.TryAddScoped<KitsContract>(); // CAT-09: composição e disponível do kit
+        services.TryAddScoped<IKits>(sp => sp.GetRequiredService<KitsContract>());
+        services.TryAddScoped<KitService>();
+        services.AddAuditableEntity<KitComponent>(ProductService.Module);
+        services.TryAddScoped<ProductPricingService>(); // CAT-08: formação de preço no produto
+        services.TryAddScoped<IItemListPrices, ItemListPricesContract>(); // PRC-05: "Preços a revisar" lê e aplica na tabela padrão
+        services.TryAddScoped<IItemListPriceReader, ItemListPricesContract>(); // PRC-05 (M5): o recálculo só lê
         services.TryAddScoped<ProductPhotoService>();
+        services.TryAddScoped<IProductPhotos>(sp => sp.GetRequiredService<ProductPhotoService>()); // CAT-10b: galeria para o módulo de canais
+        services.AddAuditableEntity<ProductPhoto>(ProductService.Module);
         services.TryAddScoped<ProductService>();
         services.TryAddScoped<ProductExportService>();
         services.TryAddScoped<ProductImportService>();
@@ -33,6 +46,8 @@ public static class CatalogInfrastructure
         services.TryAddScoped<ISellableProducts>(sp => sp.GetRequiredService<CatalogReadContract>());
         services.TryAddScoped<ICatalogLookup>(sp => sp.GetRequiredService<CatalogReadContract>());
         services.TryAddScoped<ICatalogStatus>(sp => sp.GetRequiredService<CatalogReadContract>());
+        services.TryAddScoped<IProductBarcodes>(sp => sp.GetRequiredService<CatalogReadContract>()); // PRC-00: GTIN na busca do orçamento
+        services.TryAddScoped<ICatalogCategoryMargins, CatalogCategoryMarginsContract>(); // PRC-01: cópia da margem por categoria na Precificação
         services.TryAddScoped<IPriceLists, PriceListsContract>(); // PDV-01: a tabela padrão da loja
         services.TryAddScoped<IPosCatalogFeed, PosCatalogFeed>(); // OFF-01: fonte do modelo de leitura do caixa
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IItemUsageProvider, CatalogItemUsage>());
@@ -42,8 +57,10 @@ public static class CatalogInfrastructure
         services.AddAuditableEntity<ProductBarcode>(ProductService.Module);
         services.AddAuditableEntity<PriceList>(ProductService.Module);
         services.AddAuditableEntity<PriceListItem>(ProductService.Module);
+        services.AddAuditableEntity<CustomerPriceList>(ProductService.Module);
         services.AddAttachmentOwner(ProductPhotoService.Owner, new AttachmentOwnerRules(ProductService.Module, ["image/png", "image/jpeg", "image/webp"], 5 * 1024 * 1024,
-            OwnerExists: ProductExists, CanAttach: ByProductOnly, StripImageMetadata: true));
+            AttachmentImageLimits.PhotoMaxSide, OwnerExists: ProductExists, CanAttach: ByProductOnly, StripImageMetadata: true, MaxImagePixels: AttachmentImageLimits.PhotoMaxPixels,
+            CheckedOnly: true)); // CAT-10b B1: as rotas genéricas de anexos recusam sempre; leitura e escrita só pela rota do produto
         return services;
     }
 

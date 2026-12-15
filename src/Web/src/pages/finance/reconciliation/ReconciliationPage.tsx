@@ -20,10 +20,18 @@ import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
 import { formatDate, formatDateTime } from '@/lib/format'
+import { COMMERCE_PROFILES } from '@/navigation/modules'
+import { useHasProfile, useNavigation } from '@/navigation/navigation-context'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { today } from '../receivables/receivables'
-import { CONFIDENCE, fullDate, KIND_LABEL, nextPeriod } from './reconciliation'
+import { CardDepositDialog } from './CardDepositDialog'
+import { SettlementGroupCard } from './SettlementGroups'
+import {
+  canConfirm, CONFIDENCE, fullDate, investmentSignal, KIND_LABEL, nextPeriod, ONLY_YIELD, REDEMPTION_DICA, REDEMPTION_WARNING, RESUMIDO_DICA, SELF_CONFIRM_SHORTCUT, SELF_CONFIRM_WARNING,
+  SELF_CONFIRMED,
+} from './reconciliation'
+import { RedemptionDialog } from './RedemptionDialog'
 import {
   LineEntryDialog, LineSettleDialog, LinesForTransactionDialog, LineSummary, ManualDialog, NOT_VERIFIED, RuleDialog, SEGREGATION, TransactionSummary, UndoDialog,
 } from './ReconciliationDialogs'
@@ -36,24 +44,31 @@ const monthEnd = (iso: string) => { const [y, m] = iso.split('-').map(Number); r
 const CONFIDENCE_HINT = 'Alta: boleto do Inter com o mesmo identificador do banco, ou mesmo valor e mesma data sem outra transação igual. Média: mesmo valor com até 3 dias de diferença e o CPF/CNPJ do terceiro ou o número do título ou da OP na descrição. Linha não verificada pelo banco nunca tem Alta.'
 const CLOSE_HINT = 'Com tudo conciliado ou ignorado e o saldo do banco igual ao do sistema, quem aprova em Caixa e pagamentos fecha o período. Depois, desfazer, ignorar linha ou lançar com data no período pede aprovação e motivo, e o Proprietário é avisado.'
 
-function Flags({ line }: { line: ReconPair['line'] }) {
+/** Avisos da linha: não verificada pelo banco e a segregação (FIN-10b: o aviso da autoconfirmação ou o motivo, e o atalho do Proprietário). */
+function Flags({ line, selfConfirm = false, mode }: { line: ReconPair['line']; selfConfirm?: boolean; mode?: string }) {
+  const { isOwner } = useNavigation()
   return (
     <span className="flex flex-wrap items-center gap-1.5">
       {line.bankVerified ? null : <span className="inline-flex items-center"><StatusChip tone="warn">Não verificada pelo banco</StatusChip><Dica nome="Não verificada pelo banco" texto={NOT_VERIFIED} /></span>}
-      {line.blocked ? <span className="inline-flex items-center text-xs text-warn-ink">{line.blockedReason}<Dica nome="Quem importou não confirma" texto={SEGREGATION} /></span> : null}
+      {line.blocked && selfConfirm ? <span className="text-xs text-warn-ink">{SELF_CONFIRM_WARNING}</span> : null}
+      {line.blocked && !selfConfirm ? (
+        <span className="inline-flex flex-wrap items-center text-xs text-warn-ink">{line.blockedReason}<Dica nome="Quem importou não confirma" texto={SEGREGATION} />
+          {isOwner && mode === 'Never' ? <Link to={'/app/configuracoes/parametros' as never} className="ml-1 font-semibold text-primary underline">{SELF_CONFIRM_SHORTCUT}</Link> : null}
+        </span>
+      ) : null}
     </span>
   )
 }
 
 /** Uma linha por par (§4.4): banco à esquerda, motivo e confiança no meio, sistema à direita; Enter na linha concilia (atalho). */
-function PairRow({ pair, canEdit, onAccept, manual }: { pair: ReconPair; canEdit: boolean; onAccept: (p: ReconPair) => Promise<void>; manual: React.ReactNode }) {
+function PairRow({ pair, canEdit, mode, onAccept, manual }: { pair: ReconPair; canEdit: boolean; mode?: string; onAccept: (p: ReconPair) => Promise<void>; manual: React.ReactNode }) {
   const confidence = CONFIDENCE[pair.confidence] ?? { label: pair.confidence, tone: 'neutral' as const }
-  const disabled = !canEdit || pair.line.blocked
+  const disabled = !canEdit || !canConfirm(pair)
   return (
     <li tabIndex={0} aria-keyshortcuts="Enter" aria-label={`Par de ${formatDate(pair.line.date)}: ${pair.reason}`}
       onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget && !disabled) void onAccept(pair) }}
       className="grid gap-2 rounded-md border border-border bg-card p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary sm:grid-cols-[1fr_minmax(10rem,14rem)_1fr] sm:items-center">
-      <div><LineSummary line={pair.line} /><Flags line={pair.line} /></div>
+      <div><LineSummary line={pair.line} /><Flags line={pair.line} selfConfirm={!!pair.selfConfirm} mode={mode} /></div>
       <div className="space-y-1 text-sm sm:text-center">
         <StatusChip tone={confidence.tone}>Confiança {confidence.label}</StatusChip>
         <p className="text-xs text-muted-foreground">{pair.reason}</p>
@@ -64,7 +79,7 @@ function PairRow({ pair, canEdit, onAccept, manual }: { pair: ReconPair; canEdit
         {canEdit ? (
           <span className="flex flex-wrap items-center justify-end gap-1">
             {manual}
-            <button type="button" disabled={disabled} title={pair.line.blocked ? pair.line.blockedReason ?? undefined : undefined} onClick={() => void onAccept(pair)} className={primary}>Conciliar</button>
+            <button type="button" disabled={disabled} title={disabled && pair.line.blocked ? pair.line.blockedReason ?? undefined : undefined} onClick={() => void onAccept(pair)} className={primary}>Conciliar</button>
           </span>
         ) : null}
       </div>
@@ -72,26 +87,45 @@ function PairRow({ pair, canEdit, onAccept, manual }: { pair: ReconPair; canEdit
   )
 }
 
-function BankOnlyRow({ item, view, canEdit, canPay, canApprove, onChanged }: { item: ReconUnpairedLine; view: ReconciliationView; canEdit: boolean; canPay: boolean; canApprove: boolean; onChanged: (label?: string) => Promise<void> }) {
+function BankOnlyRow({ item, view, canEdit, canPay, canApprove, canCreate, onChanged }: {
+  item: ReconUnpairedLine; view: ReconciliationView; canEdit: boolean; canPay: boolean; canApprove: boolean; canCreate: boolean; onChanged: (label?: string) => Promise<void>
+}) {
   const line = item.line
   const action = item.action
   const newOrder = `/app/financeiro/pagar/novo`
+  const sells = useHasProfile(COMMERCE_PROFILES)
+  // BNK-05b: entrada que parece aplicação financeira: o resgate vem antes e o "Lançar sem OP" vira "Só rendimento (sem resgate)".
+  // Revisão B5: só o tipo Rendimento, sem palavra de resgate: "Só rendimento" vem primeiro e o resgate fica como segunda opção.
+  const signal = investmentSignal(line)
+  const investment = signal !== null
   return (
     <li className="space-y-2 rounded-md border border-border bg-card p-3">
       <LineSummary line={line} />
-      <Flags line={line} />
-      {action ? <p className="text-sm font-medium">{action.text}</p> : <p className="text-sm text-muted-foreground">Sem sugestão. Escolha à mão a transação do sistema.</p>}
+      <Flags line={line} mode={view.selfConfirmMode} />
+      {investment ? (
+        <p className="inline-flex flex-wrap items-center text-sm font-medium text-warn-ink">{REDEMPTION_WARNING}<Dica nome="Resgate de aplicação" texto={REDEMPTION_DICA} /></p>
+      ) : action ? <p className="text-sm font-medium">{action.text}</p> : <p className="text-sm text-muted-foreground">Sem sugestão. Escolha à mão a transação do sistema.</p>}
       {canEdit ? (
         <span className="flex flex-wrap items-center gap-1">
-          {action?.kind === 'BankEntry' && canPay ? <LineEntryDialog accountId={view.accountId} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} onDone={() => onChanged()} /> : null}
+          {investment && canPay ? (
+            <>
+              {signal === 'yield' ? <LineEntryDialog accountId={view.accountId} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} onDone={() => onChanged()} label={ONLY_YIELD} /> : null}
+              <RedemptionDialog accountId={view.accountId} accountName={view.accountName} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} canCreate={canCreate}
+                onlyYield={signal === 'yield'} onDone={() => onChanged()} />
+              {signal === 'redemption' ? <LineEntryDialog accountId={view.accountId} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} onDone={() => onChanged()} label={ONLY_YIELD} /> : null}
+            </>
+          ) : null}
+          {!investment && action?.kind === 'BankEntry' && canPay ? <LineEntryDialog accountId={view.accountId} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} onDone={() => onChanged()} /> : null}
           {action?.kind === 'Settle' ? <LineSettleDialog accountId={view.accountId} item={item} onDone={() => onChanged()} /> : null}
+          {/* CX-03 CA 8: um depósito da maquininha baixa vários recebíveis de cartão (perfis que vendem). */}
+          {sells && line.amount > 0 ? <CardDepositDialog accountId={view.accountId} line={line} onDone={() => onChanged()} /> : null}
           {action?.kind === 'PaymentOrder' ? (
             <>
               <ManualDialog accountId={view.accountId} line={line} paymentsOnly onDone={() => onChanged()} trigger={<button type="button" disabled={line.blocked} className={secondary}>Vincular a uma OP paga</button>} />
-              <Link to={newOrder as never} search={{ valor: Math.abs(line.amount), vencimento: line.date, descricao: line.description } as never} className={link}>Abrir OP para regularizar</Link>
+              <Link to={newOrder as never} search={{ valor: String(Math.abs(line.amount)), vencimento: line.date, descricao: line.description } as never} className={link}>Abrir OP para regularizar</Link>
             </>
           ) : null}
-          {!action && item.canBankEntry && line.amount > 0 && canPay ? <LineEntryDialog accountId={view.accountId} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} onDone={() => onChanged()} /> : null}
+          {!investment && !action && item.canBankEntry && line.amount > 0 && canPay ? <LineEntryDialog accountId={view.accountId} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} onDone={() => onChanged()} /> : null}
           <ManualDialog accountId={view.accountId} line={line} onDone={() => onChanged()} trigger={<button type="button" disabled={line.blocked} className={link}>Escolher à mão</button>} />
           {item.suggestRule ? <RuleDialog line={line} onDone={() => onChanged()} /> : null}
         </span>
@@ -126,7 +160,7 @@ function History({ accountId, lineId }: { accountId: string; lineId: string }) {
       <ul className="space-y-1">
         {data.entries.map((e) => (
           <li key={e.reconciliationId}>
-            {KIND_LABEL[e.kind] ?? e.kind}{e.confidence ? ` (confiança ${CONFIDENCE[e.confidence]?.label ?? e.confidence})` : ''}: {e.reason} · {e.createdByName ?? 'o sistema'} em {formatDateTime(e.createdAt)}
+            {e.selfConfirmed ? <><StatusChip tone="info">{SELF_CONFIRMED}</StatusChip>{' '}</> : null}{KIND_LABEL[e.kind] ?? e.kind}{e.confidence ? ` (confiança ${CONFIDENCE[e.confidence]?.label ?? e.confidence})` : ''}: {e.reason} · {e.createdByName ?? 'o sistema'} em {formatDateTime(e.createdAt)}
             {e.closedPeriodReason ? ` · período fechado: ${e.closedPeriodReason}` : ''}
             {e.undoneAt ? ` · desfeita por ${e.undoneByName ?? 'o sistema'} em ${formatDateTime(e.undoneAt)}: ${e.undoReason}` : ''}
           </li>
@@ -144,6 +178,7 @@ function DoneRow({ done, view, canEdit, canApprove, onChanged }: { done: ReconDo
         <div className="space-y-1">{done.lines.map((l) => <LineSummary key={l.id} line={l} />)}</div>
         <div className="space-y-1">{done.transactions.map((t) => <TransactionSummary key={t.id} tx={t} />)}</div>
       </div>
+      {done.selfConfirmed ? <StatusChip tone="info">{SELF_CONFIRMED}</StatusChip> : null}
       <p className="text-xs text-muted-foreground">{KIND_LABEL[done.kind] ?? done.kind}{done.reason ? `: ${done.reason}` : ''} · {done.createdByName ?? 'o sistema'} em {formatDateTime(done.createdAt)}</p>
       <span className="flex flex-wrap items-center gap-1">
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={link}>Histórico</button>
@@ -184,7 +219,7 @@ function CloseDialog({ view, onDone }: { view: ReconciliationView; onDone: (unti
 }
 
 function AcceptHighDialog({ view, onDone }: { view: ReconciliationView; onDone: (n: number) => Promise<void> }) {
-  const high = view.pairs.filter((p) => p.confidence === 'High' && !p.line.blocked)
+  const high = view.pairs.filter((p) => p.confidence === 'High' && canConfirm(p))
   if (high.length === 0) return null
   return (
     <ConfirmDialog size="lg" verb="Aceitar todas de confiança alta" done="Conciliado" title={`Conciliar ${high.length} pares de confiança alta?`}
@@ -214,6 +249,7 @@ export function ReconciliationPage() {
   const canEdit = useCan('finance.edit')
   const canPay = useCan('finance.pay')
   const canApprove = useCan('finance.approve')
+  const canCreate = useCan('finance.create')
   const accounts = useListBankAccounts({ pageSize: 100 })
   const active = (accounts.data?.items ?? []).filter((a) => a.isActive)
   const accountId = search.conta ?? active.find((a) => a.isDefault)?.id ?? active[0]?.id
@@ -262,7 +298,7 @@ export function ReconciliationPage() {
     const v = query.data!
     const t = v.totals
     const statementLink = `/app/financeiro/contas/${v.accountId}/extrato`
-    const nothing = v.pairs.length === 0 && v.bankOnly.length === 0 && v.systemOnly.length === 0
+    const nothing = v.pairs.length === 0 && v.bankOnly.length === 0 && v.systemOnly.length === 0 && v.groups.length === 0
     body = !v.hasStatement
       ? <EmptyState title="Importe o extrato para conciliar." action={<Link to={statementLink as never} search={{ aba: 'extrato-banco' } as never} className={primary}>Abrir o extrato do banco</Link>} />
       : (
@@ -303,13 +339,22 @@ export function ReconciliationPage() {
           {nothing ? <EmptyState title="Nada a conciliar neste período." action={<button type="button" onClick={() => { const d = new Date(Date.parse(from + 'T00:00:00Z') - 86_400_000).toISOString().slice(0, 10); set({ de: monthStart(d), ate: monthEnd(d) }) }} className={secondary}>Ver mês anterior</button>} /> : null}
           {v.pairs.length ? (
             <Section title="Pares sugeridos" count={v.pairs.length} hint={CONFIDENCE_HINT}>
-              <ul className="space-y-2">{v.pairs.map((p) => <PairRow key={p.line.id} pair={p} canEdit={canEdit} onAccept={accept}
+              <ul className="space-y-2">{v.pairs.map((p) => <PairRow key={p.line.id} pair={p} canEdit={canEdit} mode={v.selfConfirmMode} onAccept={accept}
                 manual={<ManualDialog accountId={v.accountId} line={p.line} onDone={() => refresh()} trigger={<button type="button" disabled={p.line.blocked} className={link}>Escolher outra</button>} />} />)}</ul>
+            </Section>
+          ) : null}
+          {v.groups.length ? (
+            <Section title="Grupos do lote do aplicativo" count={v.groups.length} hint={RESUMIDO_DICA}>
+              <ul className="space-y-2">{v.groups.map((g) => <SettlementGroupCard key={`${g.transaction.id}:${g.transaction.version}:${g.remaining}:${g.candidates.length}`} accountId={v.accountId} group={g} canEdit={canEdit}
+                onDone={async (label) => {
+                  await refresh(label)
+                  setNext([{ label: 'Ver as liquidações do aplicativo', onSelect: () => void navigate({ to: '/app/financeiro/liquidacoes' as never }) }])
+                }} />)}</ul>
             </Section>
           ) : null}
           {v.bankOnly.length ? (
             <Section title="Sem par no banco" count={v.bankOnly.length}>
-              <ul className="grid gap-2 lg:grid-cols-2">{v.bankOnly.map((u) => <BankOnlyRow key={u.line.id} item={u} view={v} canEdit={canEdit} canPay={canPay} canApprove={canApprove} onChanged={refresh} />)}</ul>
+              <ul className="grid gap-2 lg:grid-cols-2">{v.bankOnly.map((u) => <BankOnlyRow key={u.line.id} item={u} view={v} canEdit={canEdit} canPay={canPay} canApprove={canApprove} canCreate={canCreate} onChanged={refresh} />)}</ul>
             </Section>
           ) : null}
           {v.systemOnly.length ? (

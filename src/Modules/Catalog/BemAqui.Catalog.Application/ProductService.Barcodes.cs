@@ -102,6 +102,11 @@ public sealed partial class ProductService
             return NotFound();
         }
 
+        if (parent.IsKit)
+        {
+            return Invalid("variants", "Kit não tem grade. Desligue o kit antes de criar variações.");
+        }
+
         if (parent.VariantOfProductId is not null)
         {
             return Invalid("attributes", "Esta já é uma variação. Gere a grade no produto pai.");

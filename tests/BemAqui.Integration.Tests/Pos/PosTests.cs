@@ -29,6 +29,9 @@ public partial class PosTests(TenancyFixture tenancy) : IClassFixture<TenancyFix
 
     private static string Unique(string prefix, int size = 4) => prefix + Guid.NewGuid().ToString("N")[..size].ToUpperInvariant();
 
+    /// <summary>Código de loja único (6 caracteres, [A-Z0-9]): "S" + 5 em base 36 (~60 milhões), para não colidir entre os muitos testes do mesmo banco.</summary>
+    private static string StoreCode() => "S" + System.Security.Cryptography.RandomNumberGenerator.GetString("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", 5);
+
     private static async Task<JsonElement> JsonAsync(HttpResponseMessage response) => await response.Content.ReadFromJsonAsync<JsonElement>();
 
     private static async Task<JsonElement> OkAsync(HttpResponseMessage response, HttpStatusCode status = HttpStatusCode.OK)
@@ -95,7 +98,7 @@ public partial class PosTests(TenancyFixture tenancy) : IClassFixture<TenancyFix
     {
         await using var scope = await ScopeAsync();
         var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
-        var location = new Location { Code = Unique("L"), Name = "Loja " + Unique(string.Empty), CreatedAt = DateTimeOffset.UtcNow };
+        var location = new Location { Code = Unique("L", 12), Name = "Loja " + Unique(string.Empty, 8), CreatedAt = DateTimeOffset.UtcNow };
         db.Locations.Add(location);
         var cash1 = new BemAqui.Finance.Domain.BankAccount { Name = Unique("Caixa "), Kind = BankAccountKind.Cash, CreatedAt = DateTimeOffset.UtcNow };
         var cash2 = new BemAqui.Finance.Domain.BankAccount { Name = Unique("Caixa "), Kind = BankAccountKind.Cash, CreatedAt = DateTimeOffset.UtcNow };
@@ -112,7 +115,7 @@ public partial class PosTests(TenancyFixture tenancy) : IClassFixture<TenancyFix
     private async Task<(Guid Store, Guid Register, string Code)> StoreAsync(HttpClient owner)
     {
         var (location, cash, _, _) = await SetupAsync();
-        var code = Unique("S", 5);
+        var code = StoreCode();
         var store = await OkAsync(await owner.PostAsJsonAsync("/api/v1/pos/stores", new { code, name = "Loja " + code, stockLocationId = location, defaultPriceListId = await DefaultListAsync(owner) }), HttpStatusCode.Created);
         var withRegister = await OkAsync(await owner.PostAsJsonAsync($"/api/v1/pos/stores/{store.GetProperty("id").GetGuid()}/registers", new { number = 1, cashAccountId = cash, uiMode = "Keyboard" }), HttpStatusCode.Created);
         return (store.GetProperty("id").GetGuid(), withRegister.GetProperty("registers")[0].GetProperty("id").GetGuid(), code);

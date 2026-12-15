@@ -59,6 +59,12 @@ public sealed class PurchaseOrderPdfDocument : PdfDocumentFrame
             col.Item().Text("Observações").SemiBold();
             col.Item().Text(model.Notes);
         }
+
+        // COM-10b: condições gerais de compra depois das observações; sem termos, nada muda.
+        if (model.Terms is { Count: > 0 } terms)
+        {
+            col.Item().PaddingTop(4).Element(c => BemAqui.BuildingBlocks.Terms.TermsPdf.Compose(c, "Condições gerais de compra", terms));
+        }
     });
 
     private void Lines(IContainer c) => c.Table(table =>

@@ -1,7 +1,7 @@
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { createEmployee, getPositionSalary, useListPositions, useListSchedules } from '@/api/generated/bemaqui'
-import type { PositionSalaryDetail } from '@/api/generated/model'
+import type { PositionDetail, PositionSalaryDetail } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { Field, FormActions, FormError, FormSection } from '@/components/form/form'
 import { inputClass } from '@/components/form/form-utils'
@@ -10,32 +10,45 @@ import { UnsavedChangesGuard } from '@/components/form/UnsavedChangesGuard'
 import { FormLayout } from '@/components/layout/form-layout'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { notifySuccess } from '@/components/ui/messages'
-import { useCan } from '@/pages/use-can'
+import { QuickCreate } from '@/pages/quick-create/QuickCreate'
+import { useQuickCreate } from '@/pages/quick-create/use-quick-create'
+import { useCan, usePartial } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { type EmployeeDraft, employeeDraftErrors, emptyEmployeeDraft, outsideRange, todayIso, withPosition } from './employee'
 
 /** Novo funcionário (CAD-04b CA 1 a 5): página única com o obrigatório, em Identificação e Contrato. */
 export function NewEmployeePage() {
   const { cargo } = useSearch({ strict: false }) as { cargo?: string }
+  const navigate = useNavigate()
   const canSensitive = useCan('hr.view_sensitive')
   const positions = useListPositions({ pageSize: 100 })
-  const schedules = useListSchedules()
+  // EXE-RH: só com o cadastro de pessoas (sem o RH no plano), a jornada não aparece nem é pedida.
+  const partial = usePartial('hr')
+  const schedules = useListSchedules({ query: { enabled: !partial } })
   if (!canSensitive) return <EmptyState title="Cadastrar funcionário exige ver dados sensíveis." description="CPF e salário são obrigatórios e protegidos. Peça ao administrador a permissão Ver dados sensíveis do RH." />
-  if (positions.isPending || schedules.isPending) return <Skeleton className="h-96 max-w-4xl" />
-  if (positions.isError || schedules.isError) return <ErrorState onRetry={() => { void positions.refetch(); void schedules.refetch() }} />
+  if (positions.isPending || (!partial && schedules.isPending)) return <Skeleton className="h-96 max-w-4xl" />
+  if (positions.isError || (!partial && schedules.isError)) return <ErrorState onRetry={() => { void positions.refetch(); void schedules.refetch() }} />
   const active = positions.data.items.filter((p) => p.isActive)
   if (active.length === 0) {
-    return <EmptyState title="Cadastre um cargo antes do funcionário." description="O cargo sugere a jornada e o salário." action={<Link to="/app/rh/cargos" className="text-sm font-semibold text-primary">Ir para Cargos</Link>} />
+    // UX-02b: o cargo criado aqui já vem escolhido no formulário (?cargo=), como no atalho do painel do cargo.
+    return <EmptyState title="Cadastre um cargo antes do funcionário." description="O cargo sugere a jornada e o salário."
+      action={(
+        <span className="flex flex-wrap items-center gap-4">
+          <QuickCreate kind="position" onCreated={(o) => void navigate({ to: '.', search: { cargo: o.id }, replace: true } as never)} />
+          <Link to="/app/rh/cargos" className="text-sm font-semibold text-primary">Ir para Cargos</Link>
+        </span>
+      )} />
   }
 
-  return <NewEmployeeForm initialPositionId={active.some((p) => p.id === cargo) ? cargo : undefined} positions={active} schedules={schedules.data.filter((s) => s.isActive)} />
+  return <NewEmployeeForm initialPositionId={active.some((p) => p.id === cargo) ? cargo : undefined} positions={active} schedules={partial ? null : (schedules.data ?? []).filter((s) => s.isActive)} />
 }
 
 interface FormProps {
   /** ?cargo= vindo do painel do cargo: já escolhido, com as sugestões. */
   initialPositionId?: string
   positions: { id: string; name: string; workScheduleId: string | null }[]
-  schedules: { id: string; name: string }[]
+  /** null: sem a jornada (EXE-RH, só o cadastro de pessoas). */
+  schedules: { id: string; name: string }[] | null
 }
 
 function NewEmployeeForm({ initialPositionId, positions, schedules }: FormProps) {
@@ -50,8 +63,9 @@ function NewEmployeeForm({ initialPositionId, positions, schedules }: FormProps)
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial)
   const set = (patch: Partial<EmployeeDraft>) => { setServer(null); setDraft((d) => ({ ...d, ...patch })) }
 
-  const choosePosition = async (id: string) => {
-    const position = positions.find((p) => p.id === id)
+  // `known`: o cargo recém-criado no cadastro rápido (a lista desta renderização ainda não o tem).
+  const choosePosition = async (id: string, known?: FormProps['positions'][number]) => {
+    const position = known ?? positions.find((p) => p.id === id)
     const salary = position ? await getPositionSalary(position.id).catch(() => null) : null
     setRange(salary)
     setServer(null)
@@ -63,6 +77,12 @@ function NewEmployeeForm({ initialPositionId, positions, schedules }: FormProps)
     // Só na montagem: o cargo do link é a primeira escolha.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Cadastro rápido (UX-02b): o cargo criado já fica escolhido e puxa a jornada e o salário de referência, como na escolha manual.
+  const quickPosition = useQuickCreate('position', (o) => {
+    const p = o.raw as PositionDetail
+    void choosePosition(p.id, { id: p.id, name: p.name, workScheduleId: p.workScheduleId ?? null })
+  })
 
   const save = async () => {
     setSubmitted(true)
@@ -88,6 +108,7 @@ function NewEmployeeForm({ initialPositionId, positions, schedules }: FormProps)
       <FormLayout>
       <form noValidate onSubmit={(e) => { e.preventDefault(); void save() }} className="space-y-5">
         <UnsavedChangesGuard when={dirty} onSave={save} />
+        {quickPosition.panel}
         <FormError message={server && Object.keys(server.fields).length === 0 ? server.message : undefined} />
         {/* Nome 8 · CPF 4 (span: a linha fecha em 12) / Nascimento 3 */}
         <FormSection title="Identificação" grid="form">
@@ -100,7 +121,7 @@ function NewEmployeeForm({ initialPositionId, positions, schedules }: FormProps)
         {/* Admissão 3 · Cargo 6 / Jornada 4 · Salário base 3 */}
         <FormSection title="Contrato" grid="form">
           <Field label="Admissão" required size="sm" error={errors.admissionDate}>{(p) => <DateInput {...p} value={draft.admissionDate} onChange={(admissionDate) => set({ admissionDate })} />}</Field>
-          <Field label="Cargo" required size="lg" error={errors.positionId} hint="Sugere a jornada e o salário de referência.">
+          <Field label="Cargo" required size="lg" error={errors.positionId} hint="Sugere a jornada e o salário de referência." action={quickPosition.button}>
             {(p) => (
               <select {...p} value={draft.positionId} onChange={(e) => void choosePosition(e.target.value)} className={inputClass}>
                 <option value="">Escolha</option>
@@ -108,14 +129,14 @@ function NewEmployeeForm({ initialPositionId, positions, schedules }: FormProps)
               </select>
             )}
           </Field>
-          <Field label="Jornada" size="md" hint={draft.touched.schedule ? undefined : 'A do cargo, enquanto você não trocar.'}>
+          {schedules === null ? null : <Field label="Jornada" size="md" hint={draft.touched.schedule ? undefined : 'A do cargo, enquanto você não trocar.'}>
             {(p) => (
               <select {...p} value={draft.workScheduleId} onChange={(e) => set({ workScheduleId: e.target.value, touched: { ...draft.touched, schedule: true } })} className={inputClass}>
                 <option value="">Sem jornada</option>
                 {schedules.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             )}
-          </Field>
+          </Field>}
           <Field label="Salário base" required size="sm" error={errors.baseSalary} warning={outsideRange(draft.baseSalary, range)} hint={draft.touched.salary ? undefined : 'O de referência do cargo, enquanto você não trocar.'}>
             {(p) => <MoneyInput {...p} value={draft.baseSalary} onChange={(baseSalary) => set({ baseSalary, touched: { ...draft.touched, salary: true } })} />}
           </Field>

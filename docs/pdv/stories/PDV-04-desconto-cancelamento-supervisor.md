@@ -5,7 +5,7 @@
 | ID | PDV-04 |
 | Título | Desconto por item e no total com limite por grupo, troca de preço, cancelamento de item e de venda paga, e aprovação por PIN de supervisor com motivo e trilha |
 | Tamanho | M |
-| Status | Draft (plano proposto em 15/11/2026; aguarda a aprovação do PO) |
+| Status | Em produção (main `4e202ab5`, 24/11/2026) |
 | Fase | 11 — PDV balcão com cupom não fiscal e offline (marco MVP) |
 | Requisitos | [PRD do PDV](../01-PRD.md) seções 6.4 e 6.5 · [Fluxos](../04-fluxos-estados.md#6-cancelamento-devolução-estorno-e-troca) · ADR 0008 e ADR 0026 (exceção a registrar) · PP-11 |
 | Dependências | PDV-03, CX-01; PP-11 e PP-38 decididas; PP-22 (valores padrão) |
@@ -84,3 +84,4 @@ Como **dono**, quero **que desconto alto, troca de preço e cancelamento só pas
 |---|---|---|---|
 | 15/11/2026 | 0.1 | Story escrita como parte do plano do PDV (proposta). Aguarda a aprovação do plano e as decisões citadas em "Pontos em aberto" para sair de `Draft`. | Claude (planejamento) |
 | 15/11/2026 | 0.2 | Revista depois da revisão independente e das decisões do PO do mesmo dia ([o que mudou](../README.md#7-revisão-independente-de-15112026-achados-e-o-que-foi-aplicado)). | Claude (planejamento) |
+| 24/11/2026 | 0.3 | Correções da revisão de segurança. Achado 1: a aprovação só vale para a linha aprovada (linha nula só na ação da venda ou do total) e com os valores aplicados iguais, ao centavo, aos aprovados (antes e depois; no cancelamento, o total da venda). Achado 2 (recomendação aceita pelo PO em 24/11/2026): ação que pede supervisor autorizada por outra pessoa sem `approvalId` vai para a quarentena, não mais para a divergência "Autorização sem supervisor"; a aprovação sem rede fica para a OFF-03. Achado 3: o desconto no total somado aos dos itens respeita o limite sobre a base bruta (o desconto de item já aprovado fica fora da conta), no servidor e no caixa. Achado 4: quem não tem a ação de supervisor pedida recebe a resposta do PIN errado, sem o PIN conferido e sem contar falha no usuário nem no aparelho; a mensagem do usuário inexistente e a do PIN errado não foram unificadas porque o "Restam N tentativas" do supervisor válido (CA 12) só revela o que a lista de supervisores já mostra. Achado 6: a ação tem de acontecer até 10 minutos depois da aprovação (`SupervisorApproval.MaxUseDelay`). Achado 7: os valores da aprovação combinam com a ação (desconto e cancelamento de item não aumentam o valor, troca de preço muda o preço, cancelamento de venda vai a zero). Achados 5 e 8 viraram riscos aceitos no 06. PP-22 decidida pelo PO: limite padrão 0%; alerta de cancelamentos em 3% das vendas do turno, na PDV-07. | Claude (dev) |

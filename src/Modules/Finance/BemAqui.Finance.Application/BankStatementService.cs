@@ -15,14 +15,15 @@ public sealed partial class BankStatementService(IFinanceDb db, CashFlowService 
     {
         var today = BusinessTime.Today(clock);
         var accounts = await db.BankAccounts.AsNoTracking().Where(a => a.IsActive).OrderBy(a => a.Name)
-            .Select(a => new { a.Id, a.Name, Missing = a.OpeningBalance == null }).ToListAsync(cancellationToken);
+            .Select(a => new { a.Id, a.Name, Missing = a.OpeningBalance == null, a.Kind }).ToListAsync(cancellationToken);
         var list = new List<AccountBalance>();
         foreach (var a in accounts)
         {
-            list.Add(new AccountBalance(a.Id, a.Name, await balances.BankBalanceAsync([a.Id], today, cancellationToken), a.Missing));
+            list.Add(new AccountBalance(a.Id, a.Name, await balances.BankBalanceAsync([a.Id], today, cancellationToken), a.Missing, a.Kind == Contracts.BankAccountKind.Investment));
         }
 
-        return new AccountBalances(list, list.Sum(a => a.CurrentBalance));
+        // BNK-05b: o consolidado é o caixa disponível; as aplicações ficam à parte, sem sumir do patrimônio.
+        return new AccountBalances(list, list.Where(a => !a.Investment).Sum(a => a.CurrentBalance), list.Where(a => a.Investment).Sum(a => a.CurrentBalance));
     }
 
     public async Task<Result<StatementResult>> StatementAsync(Guid accountId, DateOnly? from, DateOnly? to, bool withoutOrder, PageRequest page, CancellationToken cancellationToken = default)

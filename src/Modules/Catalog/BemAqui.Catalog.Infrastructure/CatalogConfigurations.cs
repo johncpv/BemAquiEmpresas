@@ -57,6 +57,43 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         b.HasIndex(e => e.SearchText).HasDatabaseName("ix_products_search_text_trgm").HasMethod("gin").HasOperators("gin_trgm_ops");
         b.HasIndex(e => e.VariantOfProductId).HasFilter("variant_of_product_id IS NOT NULL").HasDatabaseName("ix_products_variant_of_product_id");
         b.HasIndex(e => e.CategoryId).HasDatabaseName("ix_products_category_id");
+
+        // CAT-10a: marca, embalagem (gramas e cm fixos), prazo e descrição de venda; tudo anulável (a migration não muda produto existente).
+        b.Property(e => e.PackageHeightCm).HasPrecision(7, 1);
+        b.Property(e => e.PackageWidthCm).HasPrecision(7, 1);
+        b.Property(e => e.PackageLengthCm).HasPrecision(7, 1);
+        b.Property(e => e.SaleDescription).HasColumnType("text");
+        b.ToTable(t => t.HasCheckConstraint("ck_products_sale_description_length", "char_length(sale_description) <= 5000"));
+        b.HasOne<Brand>().WithMany().HasForeignKey(e => e.BrandId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => e.BrandId).HasFilter("brand_id IS NOT NULL").HasDatabaseName("ix_products_brand_id");
+    }
+}
+
+/// <summary>
+/// <c>catalog_products.brands</c> (CAT-10a, P6-09): nome normalizado (sem maiúscula, acento e espaço sobrando) único entre as não excluídas;
+/// <see cref="BrandService.NameIndex"/> segura a criação simultânea.
+/// </summary>
+internal sealed class BrandConfiguration : IEntityTypeConfiguration<Brand>
+{
+    public void Configure(EntityTypeBuilder<Brand> b)
+    {
+        b.ToTable("brands", CatalogSchema.Name);
+        b.Property(e => e.Name).HasMaxLength(BrandRules.NameMax);
+        b.Property(e => e.NormalizedName).HasMaxLength(BrandRules.NameMax);
+        b.HasIndex(e => e.NormalizedName).IsUnique().HasFilter("NOT is_deleted").HasDatabaseName(BrandService.NameIndex);
+    }
+}
+
+/// <summary><c>catalog_products.kit_components</c> (CAT-09): um por produto e item; quantidade por kit em <c>numeric(18,4)</c>; índice por item (delta do caixa).</summary>
+internal sealed class KitComponentConfiguration : IEntityTypeConfiguration<KitComponent>
+{
+    public void Configure(EntityTypeBuilder<KitComponent> b)
+    {
+        b.ToTable("kit_components", CatalogSchema.Name);
+        b.Property(e => e.Quantity).HasPrecision(18, 4);
+        b.HasOne<Product>().WithMany().HasForeignKey(e => e.ProductId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.ProductId, e.ItemId }).IsUnique().HasDatabaseName("ix_kit_components_product_item");
+        b.HasIndex(e => e.ItemId).HasDatabaseName("ix_kit_components_item_id");
     }
 }
 
@@ -84,6 +121,28 @@ internal sealed class PriceListConfiguration : IEntityTypeConfiguration<PriceLis
         b.Property(e => e.Channel).HasConversion<string>().HasMaxLength(20);
         b.Property(e => e.SeedKey).HasMaxLength(50);
         b.HasIndex(e => e.SeedKey).IsUnique().HasFilter("seed_key IS NOT NULL").HasDatabaseName("ix_price_lists_seed_key");
+
+        // CAT-03a: tipo, regra derivada e aplicativo. A migration grava "Default"/"Fixed"/"Cent" na "Balcão" existente.
+        b.Property(e => e.Kind).HasConversion<string>().HasMaxLength(20);
+        b.Property(e => e.RuleKind).HasConversion<string>().HasMaxLength(20);
+        b.Property(e => e.Rounding).HasConversion<string>().HasMaxLength(10);
+        b.Property(e => e.AdjustPct).HasPrecision(9, 4);
+        b.Property(e => e.AdjustAmount).HasPrecision(18, 2);
+        b.Property(e => e.MarginPct).HasPrecision(9, 4);
+        b.HasOne<PriceList>().WithMany().HasForeignKey(e => e.BaseListId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => e.BaseListId).HasDatabaseName("ix_price_lists_base_list_id");
+    }
+}
+
+/// <summary><c>catalog_products.customer_price_lists</c> (CAT-03a CA 6): uma tabela por cliente (<c>party_id</c> único).</summary>
+internal sealed class CustomerPriceListConfiguration : IEntityTypeConfiguration<CustomerPriceList>
+{
+    public void Configure(EntityTypeBuilder<CustomerPriceList> b)
+    {
+        b.ToTable("customer_price_lists", CatalogSchema.Name);
+        b.HasOne<PriceList>().WithMany().HasForeignKey(e => e.PriceListId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => e.PartyId).IsUnique().HasDatabaseName("ix_customer_price_lists_party_id");
+        b.HasIndex(e => e.PriceListId).HasDatabaseName("ix_customer_price_lists_price_list_id");
     }
 }
 

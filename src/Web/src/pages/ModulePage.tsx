@@ -8,19 +8,26 @@ import { PageHeading } from '@/shell/PageHeading'
 export const NOT_RELEASED_MESSAGE = 'Funcionalidade não liberada nessa versão do sistema.'
 export const ACCESS_DENIED_MESSAGE = 'Você não tem acesso a esta funcionalidade. Fale com o administrador.'
 
+/** Corpo da tela padrão de módulo não liberado: a mensagem exata e o que o módulo fará. Também usado fora do menu (tela de autorizar, INT-11 CA 28). */
+export function ModuleNotReleasedNotice({ module }: { module: Pick<NavModule, 'description'> }) {
+  return (
+    <div className="max-w-xl space-y-2 rounded-md border border-border bg-card p-6">
+      <Lock aria-hidden="true" className="size-6 text-muted-foreground" />
+      <p className="font-semibold">{NOT_RELEASED_MESSAGE}</p>
+      {module.description ? <p className="text-sm text-muted-foreground">{module.description}</p> : null}
+      <p className="text-sm text-muted-foreground">Quando o módulo for liberado, o administrador habilita o acesso no grupo de usuários.</p>
+      <Link to="/app" className="inline-block pt-2 text-sm font-semibold text-primary">Voltar ao início</Link>
+    </div>
+  )
+}
+
 /** Tela padrão de módulo não liberado (CLAUDE.md, FND-06d CA 2): nome, a mensagem exata e o que o módulo fará. */
 export function ModuleNotReleased({ module }: { module: Pick<NavModule, 'name' | 'description'> }) {
   useHelpTab('nao-liberado')
   return (
     <>
       <PageHeading title={module.name} />
-      <div className="max-w-xl space-y-2 rounded-md border border-border bg-card p-6">
-        <Lock aria-hidden="true" className="size-6 text-muted-foreground" />
-        <p className="font-semibold">{NOT_RELEASED_MESSAGE}</p>
-        {module.description ? <p className="text-sm text-muted-foreground">{module.description}</p> : null}
-        <p className="text-sm text-muted-foreground">Quando o módulo for liberado, o administrador habilita o acesso no grupo de usuários.</p>
-        <Link to="/app" className="inline-block pt-2 text-sm font-semibold text-primary">Voltar ao início</Link>
-      </div>
+      <ModuleNotReleasedNotice module={module} />
     </>
   )
 }

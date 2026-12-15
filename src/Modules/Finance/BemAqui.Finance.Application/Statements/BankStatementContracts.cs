@@ -52,7 +52,7 @@ public sealed record BankStatementBatchView(
 public sealed record BankStatementView(
     Guid AccountId, string AccountName, string Provider, bool ApiConnected, string? Environment, bool OfxAllowed, OfxContingencyView? Contingency, DateOnly From, DateOnly To,
     BankBalanceDay? Latest, IReadOnlyList<BankBalanceDay> Balances, IReadOnlyList<BankStatementLineView> Lines, int Total, int PendingCount, bool CounterpartyMasked,
-    IReadOnlyList<BankStatementBatchView> Batches, DateTimeOffset? LastFetchAt, DateTimeOffset? NextFetchAt);
+    IReadOnlyList<BankStatementBatchView> Batches, DateTimeOffset? LastFetchAt, DateTimeOffset? NextFetchAt, string AccountKind);
 
 /// <summary>Resumo de uma importação (CA 5): "{n} novas, {m} já importadas, {k} recusadas" e os motivos.</summary>
 public sealed record BankStatementImportResult(

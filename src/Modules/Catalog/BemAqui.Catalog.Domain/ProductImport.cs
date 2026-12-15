@@ -22,7 +22,7 @@ public enum ProductImportAction
     Update,
 }
 
-/// <summary>Uma linha da planilha como veio, em texto (as 9 colunas do modelo, na ordem de <see cref="ProductImportColumns"/>).</summary>
+/// <summary>Uma linha da planilha como veio, em texto (as colunas do modelo, na ordem de <see cref="ProductImportColumns"/>; as de antes da CAT-10a têm 9).</summary>
 public sealed record ProductImportRow(int Line, IReadOnlyList<string?> Cells, ProductImportAction Action);
 
 /// <summary>Uma linha com erro: o número da linha, o motivo em português e o que veio nela (para a planilha de correção).</summary>
@@ -110,9 +110,18 @@ public static class ProductImportColumns
     public const int Cost = 6;
     public const int Stock = 7;
     public const int Category = 8;
+    public const int Brand = 9;
+    public const int Weight = 10;
+    public const int Height = 11;
+    public const int Width = 12;
+    public const int Length = 13;
+    public const int ManufacturingDays = 14;
 
     public static readonly IReadOnlyList<string> Headers =
-        ["Código interno", "Nome", "Unidade", "NCM", "Código de barras", "Preço de venda", "Custo", "Saldo inicial", "Categoria"];
+        [
+            "Código interno", "Nome", "Unidade", "NCM", "Código de barras", "Preço de venda", "Custo", "Saldo inicial", "Categoria",
+            "Marca", "Peso (g)", "Altura (cm)", "Largura (cm)", "Comprimento (cm)", "Prazo de fabricação (dias)",
+        ];
 
     /// <summary>Índice da coluna pelo texto do cabeçalho; -1 se não for do modelo.</summary>
     public static int IndexOf(string? header)
@@ -240,8 +249,61 @@ public static class ProductImportRules
             }
         }
 
-        return Cell(cells, ProductImportColumns.Category) is { Length: > 80 } ? $"Linha {line}: categoria com mais de 80 caracteres." : null;
+        if (Cell(cells, ProductImportColumns.Category) is { Length: > 80 })
+        {
+            return $"Linha {line}: categoria com mais de 80 caracteres.";
+        }
+
+        return ValidateSaleData(line, cells);
     }
+
+    /// <summary>CAT-10a CA 12: marca (mesma regra do nome), embalagem (as quatro ou nenhuma, gramas inteiros e cm com 1 casa) e prazo (0 a 365).</summary>
+    private static string? ValidateSaleData(int line, IReadOnlyList<string?> cells)
+    {
+        if (Cell(cells, ProductImportColumns.Brand) is { } brand && !IsBrandNone(brand) && BrandRules.Validate(brand) is { } badBrand)
+        {
+            return $"Linha {line}: marca inválida. {badBrand}";
+        }
+
+        var texts = new[] { ProductImportColumns.Weight, ProductImportColumns.Height, ProductImportColumns.Width, ProductImportColumns.Length }.Select(c => Cell(cells, c)).ToList();
+        if (texts.Any(t => t is not null))
+        {
+            if (texts.Any(t => t is null))
+            {
+                return $"Linha {line}: {PackageRules.AllOrNoneMessage}";
+            }
+
+            if (ParseNumber(texts[0]) is not { } weight || decimal.Round(weight, 0) != weight || weight < PackageRules.WeightMin || weight > PackageRules.WeightMax)
+            {
+                return $"Linha {line}: peso inválido. Use gramas inteiros, de 1 a 1.000.000.";
+            }
+
+            if (texts.Skip(1).Any(t => ParseNumber(t) is not { } side || !PackageRules.IsValidSide(side)))
+            {
+                return $"Linha {line}: medida da embalagem inválida. Use cm de 0,1 a 1.000, com até 1 casa.";
+            }
+        }
+
+        if (Cell(cells, ProductImportColumns.ManufacturingDays) is { } daysText
+            && (ParseNumber(daysText) is not { } days || decimal.Round(days, 0) != days || days < 0m || days > PackageRules.DaysMax))
+        {
+            return $"Linha {line}: prazo de fabricação inválido. Use dias inteiros, de 0 a {PackageRules.DaysMax}.";
+        }
+
+        return null;
+    }
+
+    /// <summary>"Sem marca" na coluna Marca é a escolha explícita, não uma marca cadastrada.</summary>
+    public static bool IsBrandNone(string text) => BrandRules.Normalize(text) == BrandRules.Normalize(BrandRules.NoneLabel);
+
+    /// <summary>Embalagem da linha (já conferida); null quando as quatro colunas estão vazias.</summary>
+    public static PackageDimensions? Package(IReadOnlyList<string?> cells) =>
+        ParseNumber(Cell(cells, ProductImportColumns.Weight)) is { } w && ParseNumber(Cell(cells, ProductImportColumns.Height)) is { } h
+        && ParseNumber(Cell(cells, ProductImportColumns.Width)) is { } wd && ParseNumber(Cell(cells, ProductImportColumns.Length)) is { } l
+            ? new PackageDimensions((int)w, h, wd, l)
+            : null;
+
+    public static int? ManufacturingDays(IReadOnlyList<string?> cells) => ParseNumber(Cell(cells, ProductImportColumns.ManufacturingDays)) is { } d ? (int)d : null;
 
     public static decimal? Price(IReadOnlyList<string?> cells) => ParseNumber(Cell(cells, ProductImportColumns.Price));
 

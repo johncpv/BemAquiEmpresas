@@ -18,7 +18,7 @@ public sealed record GroupChip(Guid Id, string Name);
 public sealed record UserRow(
     Guid Id, string Name, string Email, IReadOnlyList<GroupChip> Groups, string TwoFactor, DateTimeOffset? LastLoginAt, string Status, bool InviteOpen,
     DateTimeOffset? AnonymizedAt = null, string? AnonymizationRequest = null, Guid? EmployeeId = null, string? EmployeeName = null, bool EmployeeTerminated = false,
-    bool IsOperationUser = false, IReadOnlyList<Guid>? OperationStoreIds = null, bool HasPosPin = false);
+    bool IsOperationUser = false, IReadOnlyList<Guid>? OperationStoreIds = null, bool HasPosPin = false, string? ProfessionalRegister = null);
 
 /// <summary>Convite (FND-06c); <c>EmployeeId</c> opcional liga o usuário ao funcionário já na criação (USR-01 CA 1 a 4).</summary>
 public sealed record InviteUserRequest(string Name, string Email, IReadOnlyList<Guid>? GroupIds, Guid? EmployeeId = null);
@@ -31,7 +31,7 @@ public sealed record UserInvited(Guid Id, string Email);
 /// </summary>
 public sealed partial class UserService(
     IIdentityDb db, Invites invites, GroupService groups, UserLifecycle lifecycle, IPermissionService permissions, TwoFactorRequirement twoFactor,
-    IPermissionChecker checker, IEmployees employees, TimeProvider clock)
+    IPermissionChecker checker, IEmployees employees, TimeProvider clock, SandboxInviteGate sandbox)
 {
     public const string OwnerNeedsActiveMember = "O grupo Proprietário precisa ter ao menos um membro ativo.";
     public const string EmployeeAlreadyLinkedMessage = "Este funcionário já tem um usuário vinculado. Desvincule antes.";
@@ -61,7 +61,7 @@ public sealed partial class UserService(
             var employee = user.EmployeeId is { } employeeId ? staff.GetValueOrDefault(employeeId) : null;
             rows.Add(new UserRow(user.Id, user.Name, user.IsOperationUser ? string.Empty : user.Email, chips, tfa, user.LastLoginAt, user.Status.ToString(), open.Contains(user.Id),
                 user.AnonymizedAt, user.AnonymizationRequest, user.EmployeeId, employee?.Name, employee is { Status: EmployeeSituation.Terminated },
-                user.IsOperationUser, user.IsOperationUser ? user.OperationStoreIds : null, posPins.Contains(user.Id)));
+                user.IsOperationUser, user.IsOperationUser ? user.OperationStoreIds : null, posPins.Contains(user.Id), user.ProfessionalRegister));
         }
 
         return rows;
@@ -87,6 +87,12 @@ public sealed partial class UserService(
             {
                 Fields = new Dictionary<string, string[]> { ["userId"] = [existing.ToString()] },
             };
+        }
+
+        // INT-12a CA 14: na empresa de teste, domínio, aprovação e tetos antes de criar o convite.
+        if (await sandbox.RefusalAsync(email, newUser: true, cancellationToken) is { } sandboxRefused)
+        {
+            return sandboxRefused;
         }
 
         var groupIds = request.GroupIds ?? [];
@@ -124,6 +130,11 @@ public sealed partial class UserService(
         if (user is null || user.Status != UserStatus.Invited)
         {
             return Error.Validation("user_not_invited", "Só dá para reenviar convite de quem ainda não entrou.");
+        }
+
+        if (await sandbox.RefusalAsync(user.Email, newUser: false, cancellationToken) is { } sandboxRefused)
+        {
+            return sandboxRefused; // INT-12a CA 14: o reenvio conta no teto do dia
         }
 
         var last = await db.UserInvites.Where(i => i.UserId == userId).OrderByDescending(i => i.CreatedAt).FirstOrDefaultAsync(cancellationToken);

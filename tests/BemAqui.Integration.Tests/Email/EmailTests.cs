@@ -59,7 +59,7 @@ public class EmailTests(PostgresFixture postgres, MailpitFixture mailpit) : ICla
         {
             (await scope.ServiceProvider.GetRequiredService<BemAquiDbContext>().OutboxMessages.SingleAsync()).Type.Should().EndWith(nameof(EmailQueued));
             var holder = scope.ServiceProvider.GetRequiredService<TenantContextHolder>();
-            holder.Set(new ResolvedTenant(EmailHarness.Tenant, "WSP", "Konebras", "app.konebras.com.br", "x"));
+            holder.Set(new ResolvedTenant(EmailHarness.Tenant, "WSP", "Konebras", "app.konebras.com.br", "x") { Kind = BemAqui.SharedKernel.TenantKind.Live });
             await new EmailQueuedConsumer(jobs, holder).HandleAsync(new EmailQueued(id), CancellationToken.None);
         }
 

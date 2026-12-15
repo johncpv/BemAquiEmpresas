@@ -22,4 +22,8 @@ export const DocumentOrigin = {
   IncomingInvoice: 'IncomingInvoice',
   Sale: 'Sale',
   CardSettlement: 'CardSettlement',
+  SalesOrder: 'SalesOrder',
+  Subscription: 'Subscription',
+  PartnerApp: 'PartnerApp',
+  MarketplaceOrder: 'MarketplaceOrder',
 } as const;

@@ -30,6 +30,16 @@ public sealed record ResolvedTenant(TenantInfo Tenant, string LegalName, string?
     public bool HasFeature(string feature) => Modules.BusinessProfileCatalog.HasFeature(Profiles, feature);
 
     /// <summary>
+    /// Módulo não liberado com parte aberta por um recurso do perfil (EXE-RH: Cargos e Funcionários do RH no perfil Serviços). Só as rotas com
+    /// <c>RequireModuleOrProfileFeature</c> respondem; o resto do módulo continua 403 <c>module_not_released</c>.
+    /// </summary>
+    public bool IsPartiallyReleased(string moduleCode) =>
+        !IsReleased(moduleCode) && Modules.BusinessProfileCatalog.PartialModuleFeatures.Any(f => f.Value == moduleCode && HasFeature(f.Key));
+
+    /// <summary>Liberado ou com parte aberta pelo recurso: as ações do módulo entram na permissão efetiva e no editor de grupos.</summary>
+    public bool IsAccessible(string moduleCode) => IsReleased(moduleCode) || IsPartiallyReleased(moduleCode);
+
+    /// <summary>
     /// Vocabulário dos perfis do tenant (PERF-03, ADR 0046 §6), só com o que difere do padrão: a fábrica recebe vazio. Vem de
     /// <c>tenant_profiles</c>, então troca de perfil chega pelo mesmo NOTIFY que recarrega o tenant.
     /// </summary>
@@ -40,6 +50,47 @@ public sealed record ResolvedTenant(TenantInfo Tenant, string LegalName, string?
     /// sem ela, a integração bancária de produção só é salva e testada (BNK-01a CA 12).
     /// </summary>
     public bool BankProductionAllowed { get; init; }
+
+    /// <summary>
+    /// Aplicativos parceiros liberados para a empresa (<c>catalog.tenant_partner_apps</c>, ADR 0058 §3), pelo <c>client_id</c>. Vem do mesmo NOTIFY que recarrega
+    /// o tenant, então liberar ou tirar vale na requisição seguinte (INT-06a-2 CA 9).
+    /// </summary>
+    public IReadOnlySet<string> ReleasedPartnerApps { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
+    public bool IsPartnerAppReleased(string clientId) => ReleasedPartnerApps.Contains(clientId);
+
+    /// <summary>
+    /// Empresa de teste (INT-12a CA 2): lida só de <c>catalog.tenants.is_sandbox</c> pelo resolvedor do catálogo. Nenhum cabeçalho, corpo, parâmetro, claim nem
+    /// configuração de tenant decide isto. Com <c>Platform:Sandbox:Enabled</c> desligado, a empresa de teste chega como suspensa (CA 3).
+    /// </summary>
+    public bool IsSandbox { get; init; }
+
+    /// <summary>
+    /// Tipo da empresa (DEMO-02, ADR 0063 §1), só do catálogo. A empresa só é "real" com <c>Live</c> e sem a marca de teste (<see cref="Sandbox.SandboxEffects.IsLive"/>):
+    /// qualquer outra combinação se comporta como a mais restrita. Obrigatório (revisão de segurança do #483, B4): ninguém monta um tenant sem dizer o tipo.
+    /// </summary>
+    public required SharedKernel.TenantKind Kind { get; init; }
+
+    /// <summary>Papel do tenant de demonstração (vitrine, laboratório ou modelo); nulo fora da demonstração.</summary>
+    public SharedKernel.DemoRole? DemoRole { get; init; }
+
+    /// <summary>Ramo do tenant de demonstração (<see cref="SharedKernel.DemoTenants.Branches"/>).</summary>
+    public string? DemoBranch { get; init; }
+
+    /// <summary>Modo do 2FA do catálogo (ADR 0063 §4). Quem decide é a <see cref="Identity.TwoFactorPolicy"/>, nunca o chamador.</summary>
+    public SharedKernel.TwoFactorMode TwoFactorMode { get; init; } = SharedKernel.TwoFactorMode.Rules;
+
+    /// <summary>Tenant de demonstração (ADR 0063).</summary>
+    public bool IsDemo => Kind == SharedKernel.TenantKind.Demo;
+
+    /// <summary>Vitrine de demonstração: usuários compartilhados e fixos (ADR 0063 §2).</summary>
+    public bool IsDemoShowcase => IsDemo && DemoRole == SharedKernel.DemoRole.Showcase;
+
+    /// <summary>
+    /// Usa os simuladores de banco e de emissor (INT-12b) no lugar dos provedores: empresa de teste e, enquanto o sandbox do Inter e a homologação pelo emitente
+    /// de teste não estiverem ligados (D5), a demonstração.
+    /// </summary>
+    public bool UsesSimulators => IsSandbox || IsDemo;
 }
 
 /// <summary>Resolve o tenant pelo host ou pelo id, com cache; <see cref="Invalidate"/> é chamado ao mudar o catálogo.</summary>

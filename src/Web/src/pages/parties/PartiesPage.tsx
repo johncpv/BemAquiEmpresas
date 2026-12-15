@@ -10,6 +10,7 @@ import { Tag } from '@/components/ui/tag'
 import { Can } from '@/pages/ModuleGate'
 import { PageHeading } from '@/shell/PageHeading'
 import { ROLE_LABELS } from './labels'
+import { PartyLogoThumb } from './PartyLogo'
 import { useRoleOptions } from './role-options'
 
 /** Cadastros → Terceiros (CAD-01a CA 16 e 17): lista server-side com busca, filtro por papel e inativos na URL. */
@@ -24,9 +25,12 @@ export function PartiesPage() {
   const columns: ColumnDef<PartyListItem>[] = [
     {
       id: 'name', header: 'Nome', meta: { sortField: 'name' }, cell: ({ row: { original: p } }) => (
-        <span>
-          <span className="block">{p.legalName}</span>
-          {p.tradeName ? <span className="block text-xs font-normal text-muted-foreground">{p.tradeName}</span> : null}
+        <span className="flex items-center gap-2">
+          <PartyLogoThumb partyId={p.id} logoId={p.logoId} />
+          <span>
+            <span className="block">{p.legalName}</span>
+            {p.tradeName ? <span className="block text-xs font-normal text-muted-foreground">{p.tradeName}</span> : null}
+          </span>
         </span>
       ),
     },

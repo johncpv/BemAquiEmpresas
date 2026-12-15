@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build && vite build -c vite.pdv.config.ts && node scripts/check-pwa-build.mjs",
+    "build": "tsc -b && vite build && vite build -c vite.pdv.config.ts && node scripts/check-pwa-build.mjs && node scripts/check-bundle-size.mjs",
     "lint": "oxlint --deny-warnings && node scripts/no-hex-colors.mjs && node scripts/no-raw-fetch.mjs && node scripts/no-raw-indexeddb.mjs && node scripts/check-contrast.mjs",
     "test": "vitest run",
     "preview": "vite preview",
@@ -17,6 +17,9 @@
     "@dnd-kit/sortable": "10.0.0",
     "@dnd-kit/utilities": "3.2.2",
     "@fontsource-variable/archivo": "^5.3.0",
+    "@fontsource-variable/host-grotesk": "^5.3.1",
+    "@fontsource-variable/outfit": "^5.3.1",
+    "@fontsource-variable/sora": "^5.3.1",
     "@hookform/resolvers": "^5.9.2",
     "@microsoft/signalr": "8.0.7",
     "@radix-ui/react-dialog": "^1.3.1",
@@ -31,7 +34,7 @@
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "dexie": "4.4.7",
-    "lucide-react": "^1.59.0",
+    "lucide-react": "^1.73.0",
     "qrcode": "^1.5.4",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
@@ -66,7 +69,9 @@
   },
   "pnpm": {
     "overrides": {
-      "undici@>=7.18.0 <7.30.1": "^7.30.1"
+      "undici@>=7.18.0 <7.30.1": "^7.30.1",
+      "cross-spawn@>=7.0.0 <7.1.0": "^7.1.0",
+      "ws@>=7.0.0 <7.5.14": "^7.5.14"
     },
     "auditConfig": {
       "ignoreGhsas": [

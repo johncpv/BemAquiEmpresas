@@ -126,16 +126,16 @@ test.describe('tema (FND-09a)', () => {
     await page.waitForLoadState('load')
     await page.getByRole('heading', { level: 1 }).waitFor()
     const background = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--background').trim())
-    expect(background).toBe('#0e1419')
+    expect(background).toBe('#17100c')
   })
 
   test('Automático acompanha o sistema sem recarregar (CA 10)', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' })
     await page.goto('/app')
     const bg = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--background').trim())
-    expect(await bg()).toBe('#e9edf1')
+    expect(await bg()).toBe('#f4f1ee')
     await page.emulateMedia({ colorScheme: 'dark' })
-    expect(await bg()).toBe('#0e1419')
+    expect(await bg()).toBe('#17100c')
   })
 
   test('galeria nos dois temas (CA 16, screenshots para comparar com o protótipo)', async ({ page }, info) => {

@@ -108,7 +108,7 @@ public sealed partial class ReceivableService
 
         db.ReceivableSettlements.Add(settlement);
         await RecalculateAsync(receivable, settlement, cancellationToken);
-        Publish(receivable, settlement, false);
+        await PublishAsync(receivable, settlement, false, cancellationToken);
         return settlement;
     }
 }
