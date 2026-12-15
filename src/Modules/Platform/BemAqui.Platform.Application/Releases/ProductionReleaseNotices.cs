@@ -29,14 +29,17 @@ public static class ProductionReleaseNotices
     public const string Template = "production-release-decided";
     public const string Origin = "Plataforma BemAqui";
 
-    /// <summary>Tela do bloco no tenant (banco: a conta do pedido; fiscal: a integração com o Emissor).</summary>
-    public static string LinkFor(string kind, Guid? subjectId, ProductionReleaseDecision decision) => kind == ProductionReleaseKinds.Fiscal
-        ? "/app/configuracoes/integracoes/emissor-fiscal" + (decision == ProductionReleaseDecision.Approved ? "?acao=producao" : string.Empty)
+    /// <summary>Configurações → Fiscal: o bloco da liberação e o diálogo "Ligar a emissão com valor fiscal" (LIB-02 CA 2).</summary>
+    public const string FiscalLink = "/app/configuracoes/fiscal";
+
+    /// <summary>Tela do bloco no tenant (banco: a conta do pedido; fiscal: Configurações → Fiscal, onde se liga o ambiente Produção).</summary>
+    public static string LinkFor(string kind, Guid? subjectId) => kind == ProductionReleaseKinds.Fiscal
+        ? FiscalLink
         : subjectId is { } account ? "/app/configuracoes/integracoes/inter/" + account : "/app/configuracoes/integracoes/inter";
 
     public static string NextStep(string kind, ProductionReleaseDecision decision) => decision switch
     {
-        ProductionReleaseDecision.Approved when kind == ProductionReleaseKinds.Fiscal => "Ligar a emissão com valor fiscal em Configurações → Integrações → Emissor fiscal.",
+        ProductionReleaseDecision.Approved when kind == ProductionReleaseKinds.Fiscal => "Ligar a emissão com valor fiscal em Configurações → Fiscal (ambiente Produção).",
         ProductionReleaseDecision.Approved => "Ativar o aviso de pagamento na conta do Inter.",
         ProductionReleaseDecision.Refused => "Corrigir o que o BemAqui apontou e pedir de novo.",
         _ => "Ver o motivo e falar com o suporte do BemAqui antes de pedir de novo.",
@@ -64,7 +67,7 @@ public static class ProductionReleaseNotices
         var links = tenantScope.GetRequiredService<TenantLinks>();
         var clock = tenantScope.GetRequiredService<TimeProvider>();
         var resolved = tenantScope.GetRequiredService<TenantContextHolder>().Resolved;
-        var link = LinkFor(kind, subjectId, decision);
+        var link = LinkFor(kind, subjectId);
         var title = Title(kind, decision, reason);
         var model = new Dictionary<string, object?>(StringComparer.Ordinal)
         {

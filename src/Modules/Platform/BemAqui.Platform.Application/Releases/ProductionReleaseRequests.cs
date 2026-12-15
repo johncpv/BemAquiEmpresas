@@ -24,6 +24,7 @@ public sealed class ProductionReleaseRequests(
     IPermissionService permissions,
     IUserDirectory users,
     IEnumerable<IProductionReleaseEvidenceSource> sources,
+    IEnumerable<IProductionReleaseDocumentSource> documents,
     IAuditWriter audit,
     IAlertSink alerts,
     TimeProvider clock)
@@ -128,7 +129,26 @@ public sealed class ProductionReleaseRequests(
             Evidence = ProductionReleaseRules.Serialize(evidence), Fingerprint = evidence.Fingerprint, RequestedAt = now, RequestedByUserId = userId,
             RequestedByName = Trim(name, 200),
         };
+        ProductionReleaseDocument? document = null;
+        if (documents.FirstOrDefault(d => d.Kind == kind) is { } source)
+        {
+            // LIB-02 CA 3: o PDF da contadora do momento do pedido, gravado junto (o super admin confere o mesmo que a empresa marcou).
+            var content = await source.RenderAsync(cancellationToken);
+            if (content.Length > ProductionReleaseRules.MaxDocumentBytes)
+            {
+                return Error.Conflict("production_release_document_too_large",
+                    "O PDF para a contadora passou de 2 MB e não pode ir com o pedido. Fale com o suporte do BemAqui.");
+            }
+
+            document = new ProductionReleaseDocument { RequestId = request.Id, Content = content, FileName = source.FileName, CreatedAt = now };
+        }
+
         db.ProductionReleaseRequests.Add(request);
+        if (document is not null)
+        {
+            db.ProductionReleaseDocuments.Add(document);
+        }
+
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -137,6 +157,11 @@ public sealed class ProductionReleaseRequests(
         {
             // Dois pedidos ao mesmo tempo: o índice único parcial deixa um; o outro recebe o pendente.
             db.ProductionReleaseRequests.Entry(request).State = EntityState.Detached;
+            if (document is not null)
+            {
+                db.ProductionReleaseDocuments.Entry(document).State = EntityState.Detached;
+            }
+
             return await GetAsync(kind, subjectId, cancellationToken);
         }
 

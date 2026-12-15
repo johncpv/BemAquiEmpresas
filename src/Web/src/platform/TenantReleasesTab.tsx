@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, XCircle } from 'lucide-react'
+import { CheckCircle2, Download, XCircle } from 'lucide-react'
 import {
-  approveProductionRelease, getGetTenantProductionReleasesQueryKey, getListProductionReleaseRequestsQueryKey, refuseProductionRelease, suspendProductionRelease,
+  approveProductionRelease, getDownloadProductionReleaseDocumentUrl, getGetTenantProductionReleasesQueryKey, getListProductionReleaseRequestsQueryKey, refuseProductionRelease, suspendProductionRelease,
   useGetTenantProductionReleases,
 } from '@/api/generated/bemaqui'
 import type { PlatformReleaseRequestRow } from '@/api/generated/model'
@@ -14,10 +14,15 @@ import { ActionDialog } from './partner-apps/ActionDialog'
 const PRIMARY = 'min-h-11 rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground'
 const SECONDARY = 'min-h-11 rounded-md border border-border px-3 text-sm font-semibold'
 
-/** Evidência do momento do pedido (sem segredo): pré-condições e fatos para conferir. */
+/** Evidência do momento do pedido (sem segredo): pré-condições e fatos para conferir; no fiscal, o PDF para a contadora gravado no pedido (LIB-02 CA 3). */
 export function ReleaseEvidence({ row }: { row: PlatformReleaseRequestRow }) {
   return (
     <div className="grid gap-3 text-sm md:grid-cols-2">
+      {row.hasDocument ? (
+        <a href={getDownloadProductionReleaseDocumentUrl(row.id)} download className="flex min-h-11 items-center gap-1 font-semibold text-primary underline md:col-span-2">
+          <Download aria-hidden className="size-4" />Baixar o PDF para a contadora (do momento do pedido)
+        </a>
+      ) : null}
       <ul aria-label="Pré-condições no pedido" className="space-y-1">
         {row.checks.map((c) => (
           <li key={c.code} className="flex gap-2">

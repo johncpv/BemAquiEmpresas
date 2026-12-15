@@ -4110,6 +4110,54 @@
         }
       }
     },
+    "/api/v1/settings/integrations/releases/fiscal": {
+      "get": {
+        "tags": [
+          "Configura\u00E7\u00F5es"
+        ],
+        "operationId": "GetFiscalProductionRelease",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionReleaseView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Configura\u00E7\u00F5es"
+        ],
+        "operationId": "RequestFiscalProductionRelease",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FiscalProductionReleaseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionReleaseView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/platform/releases": {
       "get": {
         "tags": [
@@ -4241,6 +4289,30 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/releases/{id}/document": {
+      "get": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "DownloadProductionReleaseDocument",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
           }
         }
       }
@@ -96948,6 +97020,17 @@
           }
         }
       },
+      "FiscalProductionReleaseInput": {
+        "required": [
+          "acknowledged"
+        ],
+        "type": "object",
+        "properties": {
+          "acknowledged": {
+            "type": "boolean"
+          }
+        }
+      },
       "FiscalReviewState": {
         "enum": [
           "ToConfirm",
@@ -137050,7 +137133,8 @@
           "suspendedByEmail",
           "suspensionReason",
           "checks",
-          "facts"
+          "facts",
+          "hasDocument"
         ],
         "type": "object",
         "properties": {
@@ -137142,6 +137226,9 @@
             "items": {
               "$ref": "#/components/schemas/ProductionReleaseFact"
             }
+          },
+          "hasDocument": {
+            "type": "boolean"
           }
         }
       },

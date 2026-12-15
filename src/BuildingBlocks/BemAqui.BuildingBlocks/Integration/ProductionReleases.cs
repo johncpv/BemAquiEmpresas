@@ -55,6 +55,20 @@ public interface IProductionReleaseEvidenceSource
     Task<ProductionReleaseEvidence?> CollectAsync(Guid? subjectId, CancellationToken cancellationToken = default);
 }
 
+/// <summary>
+/// Documento que o módulo dono fotografa no momento do pedido (LIB-02 CA 3): no fiscal, o PDF "Baixar para a contadora". Roda no escopo do tenant, na
+/// requisição de quem pede; a plataforma guarda o arquivo com o pedido e o super admin baixa na fila.
+/// </summary>
+public interface IProductionReleaseDocumentSource
+{
+    string Kind { get; }
+
+    /// <summary>Nome do arquivo para o download (ex.: <c>configuracao-fiscal-para-a-contadora.pdf</c>).</summary>
+    string FileName { get; }
+
+    Task<byte[]> RenderAsync(CancellationToken cancellationToken = default);
+}
+
 /// <summary>Códigos de pré-condição que os dois lados (módulo dono e plataforma) precisam conhecer.</summary>
 public static class ProductionReleaseCheckCodes
 {

@@ -768,6 +768,7 @@ export * from './fiscalEventType';
 export * from './fiscalEventView';
 export * from './fiscalIntegrationView';
 export * from './fiscalPrecondition';
+export * from './fiscalProductionReleaseInput';
 export * from './fiscalReviewState';
 export * from './fiscalSettingReview';
 export * from './fiscalSettingSectionView';

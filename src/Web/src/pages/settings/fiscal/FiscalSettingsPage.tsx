@@ -23,6 +23,7 @@ import { ToConfirmChip } from '@/components/ui/to-confirm-chip'
 import { Dica } from '@/help/Dica'
 import { useNavigation } from '@/navigation/navigation-context'
 import { ModuleNotReleased } from '@/pages/ModulePage'
+import { FiscalReleaseSection } from './FiscalReleaseSection'
 import { PageHeading } from '@/shell/PageHeading'
 import { FiscalNav } from './FiscalNav'
 import { confirmedText, CRT_LABEL, crtOf, COST_TAX_OPTIONS, DICAS, INPUT_TAX_CREDIT_OPTIONS, fieldAnchor, FIRST_CONFIGURATION, formatCnae, parseCnaes, PRODUCTION_TEXT, SECTION_FIELDS, turnsOnProduction, type FieldConfig } from './fiscal-settings'
@@ -78,6 +79,8 @@ function FiscalForm({ view }: { view: FiscalSettingsView }) {
   const [formError, setFormError] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState<Pending>(null)
+  // LIB-02 CA 2: o bloco da liberação abre o diálogo "Ligar a emissão com valor fiscal" com o ambiente Produção; cancelar volta o campo.
+  const [fromRelease, setFromRelease] = useState(false)
   const [code, setCode] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
   const [sectionToConfirm, setSectionToConfirm] = useState<string | null>(null)
@@ -126,6 +129,13 @@ function FiscalForm({ view }: { view: FiscalSettingsView }) {
     }
   }
 
+  const turnOn = () => {
+    set('environment', 'Production')
+    setFromRelease(true)
+    setCode('')
+    setPending({ kind: 'production' })
+  }
+
   const confirmKeys = async (keys: string[]) => store(await confirmFiscalSettings({ keys }))
   const undo = async (key: string) => {
     store(await undoFiscalSettingConfirmation(key))
@@ -143,6 +153,7 @@ function FiscalForm({ view }: { view: FiscalSettingsView }) {
   return (
     <div className="space-y-4">
       <EnvironmentBanner service="sefaz" test={view.values.environment !== 'Production'} />
+      <FiscalReleaseSection production={view.values.environment === 'Production'} canEdit={canEdit} onTurnOn={turnOn} stamp={String(view.confirmedCount)} />
       <div className={view.firstConfiguration ? 'rounded-md border border-warn-soft bg-warn-soft p-3' : 'rounded-md border border-border bg-card p-3'}>
         {view.firstConfiguration ? <p className="text-sm font-semibold text-warn-ink">{FIRST_CONFIGURATION}</p> : null}
         <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
@@ -258,7 +269,14 @@ function FiscalForm({ view }: { view: FiscalSettingsView }) {
 
       <ConfirmDialog
         open={pending?.kind === 'production'}
-        onOpenChange={(o) => { if (!o) setPending(null) }}
+        onOpenChange={(o) => {
+          if (o) return
+          setPending(null)
+          if (fromRelease) {
+            set('environment', view.values.environment)
+            setFromRelease(false)
+          }
+        }}
         verb="Ligar a emissão com valor fiscal"
         done="Configuração fiscal salva"
         title="Ligar a emissão com valor fiscal"

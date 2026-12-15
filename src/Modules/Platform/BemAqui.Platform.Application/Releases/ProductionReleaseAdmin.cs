@@ -276,6 +276,24 @@ public sealed partial class ProductionReleaseAdmin(
         return await TenantAsync(key, cancellationToken);
     }
 
+    /// <summary>
+    /// "Baixar o PDF para a contadora" do pedido (LIB-02 CA 3): o arquivo gravado no momento do pedido, não o de agora. Cada download fica na auditoria do catálogo.
+    /// </summary>
+    public async Task<Result<ProductionReleaseDocumentFile>> DocumentAsync(Guid adminId, Guid requestId, string? ip, CancellationToken cancellationToken = default)
+    {
+        var request = await db.ProductionReleaseRequests.AsNoTracking().FirstOrDefaultAsync(r => r.Id == requestId, cancellationToken);
+        var document = request is null ? null : await db.ProductionReleaseDocuments.AsNoTracking().FirstOrDefaultAsync(d => d.RequestId == requestId, cancellationToken);
+        if (request is null || document is null)
+        {
+            return Error.NotFound(Error.Codes.NotFound, "Este pedido não tem documento.");
+        }
+
+        var tenant = await db.Tenants.AsNoTracking().Where(t => t.Id == request.TenantId).Select(t => t.Key).FirstOrDefaultAsync(cancellationToken);
+        Audit(request.Id, "ProductionReleaseDocumentDownloaded", adminId, ip, new { tenant, kind = request.Kind, number = request.Number, file = document.FileName });
+        await db.SaveChangesAsync(cancellationToken);
+        return new ProductionReleaseDocumentFile(document.Content, document.FileName);
+    }
+
     /// <summary>Pedido pendente e o tenant dele; para aprovar, a empresa precisa ser real e estar ativa (recusar vale sempre).</summary>
     private async Task<(ProductionReleaseRequest? Request, Tenant? Tenant, Error? Refused)> PendingAsync(Guid requestId, bool forApproval, CancellationToken cancellationToken)
     {
@@ -345,13 +363,15 @@ public sealed partial class ProductionReleaseAdmin(
         var tenants = await db.Tenants.AsNoTracking().Where(t => tenantIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, cancellationToken);
         var adminIds = rows.SelectMany(r => new[] { r.DecidedByAdminId, r.SuspendedByAdminId }).OfType<Guid>().Distinct().ToList();
         var admins = await db.PlatformAdmins.AsNoTracking().Where(a => adminIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Email, cancellationToken);
+        var requestIds = rows.Select(r => r.Id).ToList();
+        var documents = (await db.ProductionReleaseDocuments.AsNoTracking().Where(d => requestIds.Contains(d.RequestId)).Select(d => d.RequestId).ToListAsync(cancellationToken)).ToHashSet();
         return rows.Select(r =>
         {
             var tenant = tenants.GetValueOrDefault(r.TenantId);
             var (checks, facts) = ProductionReleaseRules.Deserialize(r.Evidence);
             return new PlatformReleaseRequestRow(r.Id, r.Number, tenant?.Key ?? string.Empty, tenant?.TradeName ?? tenant?.LegalName ?? string.Empty, r.Kind, r.Status.ToString(), r.Manual,
                 r.RequestedAt, r.RequestedByName, r.SubjectName, r.DecidedAt, r.DecidedByAdminId is { } d ? admins.GetValueOrDefault(d) : null, r.DecisionReason, r.SuspendedAt,
-                r.SuspendedByAdminId is { } s ? admins.GetValueOrDefault(s) : null, r.SuspensionReason, checks, facts);
+                r.SuspendedByAdminId is { } s ? admins.GetValueOrDefault(s) : null, r.SuspensionReason, checks, facts, documents.Contains(r.Id));
         }).ToList();
     }
 
