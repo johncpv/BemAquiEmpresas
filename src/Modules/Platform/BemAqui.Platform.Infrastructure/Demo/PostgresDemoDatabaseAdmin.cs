@@ -98,6 +98,10 @@ public sealed partial class PostgresDemoDatabaseAdmin(IConfiguration configurati
                 await ExecuteAsync(connection, $"DROP DATABASE IF EXISTS {previous} WITH (FORCE)", cancellationToken);
             }
         }
+
+        // As conexões do pool apontavam para o banco que saiu (encerradas acima): sem limpar, o próximo uso do tenant pega uma morta (57P01). Fecha só as
+        // ociosas; as em uso são descartadas ao voltar para o pool.
+        NpgsqlConnection.ClearAllPools();
     }
 
     public async Task DropModelAsync(DemoDatabase database, CancellationToken cancellationToken)
