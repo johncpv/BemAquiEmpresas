@@ -69,7 +69,7 @@ describe('Lançar despesa e receita do extrato (BNK-05a)', () => {
   it('receita: só categorias de receita, categoria vinda da regra e motivo da data só quando exigido', async () => {
     await open(line(1000, { launchAccountId: 'rev' }), { needsDateReason: true })
     expect(screen.queryByRole('option', { name: /Administrativas/ })).toBeNull()
-    expect((screen.getByLabelText('Categoria') as HTMLSelectElement).value).toBe('rev')
+    await waitFor(() => expect((screen.getByLabelText('Categoria') as HTMLSelectElement).value).toBe('rev'))
     expect(screen.getByLabelText(/Motivo da data/)).toBeTruthy()
     expect((screen.getAllByRole('button', { name: 'Lançar receita' }).at(-1) as HTMLButtonElement).disabled).toBe(true)
   })
