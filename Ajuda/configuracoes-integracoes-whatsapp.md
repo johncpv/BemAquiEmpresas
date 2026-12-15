@@ -26,6 +26,10 @@ Se o cliente mudar de ideia, use **Marcar que pediu para voltar** e escreva o mo
 - No máximo **500 mensagens por dia** pela conexão e **3 por dia** para o mesmo telefone. Passou disso, a mensagem fica para o dia seguinte e os Proprietários recebem um aviso. Volume fora do normal pode ser abuso.
 - A mensagem que o Conecta não confirma em 15 minutos é avisada de novo uma vez. Passado o prazo dela, fica como "O Conecta não confirmou o envio".
 
+## Passos na Central
+- Conecta conectado e autorizado a mandar WhatsApp.
+- Avisos pelo WhatsApp ligados nesta tela.
+
 ## Perguntas frequentes
 **Quanto custa?** As mensagens são cobradas pela Meta na conta do WhatsApp que a empresa usa no Conecta.
 

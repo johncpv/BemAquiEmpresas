@@ -1,0 +1,57 @@
+namespace BemAqui.BuildingBlocks.Integration.Overview;
+
+/// <summary>
+/// Catálogo das integrações da Central (ITG-02 CA 3), declarado em código como o <c>ModuleCatalog</c>, sem tabela: só o que existe (decisão 1 do PO). Integração
+/// nova entra aqui, com a fonte no módulo dono e a seção "Passos na Central" na ajuda (um item por passo, na ordem; o teste de arquitetura confere).
+/// Os checklists da ITG-03 a 05 acrescentam passos (os de fora ganham anotação lá); a ITG-06 gera o PDF a partir destes passos.
+/// </summary>
+public static class IntegrationCatalog
+{
+    public const string Inter = "inter";
+    public const string Fiscal = "fiscal";
+    public const string Conecta = "conecta";
+    public const string WhatsApp = "whatsapp";
+    public const string PartnerApps = "partner_apps";
+    public const string Channels = "marketplaces";
+    public const string Events = "events";
+
+    /// <summary>Título da seção da ajuda com o texto dos passos (CA 4).</summary>
+    public const string StepsSection = "Passos na Central";
+
+    /// <summary>Certificado "vencendo" (decisão 3 do PO): 30 dias, no Inter e no A1.</summary>
+    public const int ExpiringDays = 30;
+
+    /// <summary>Aviso de pagamento "sem chegar" (decisão 2 do PO): nenhum aviso em 3 dias úteis com boleto emitido no período.</summary>
+    public const int SilentBusinessDays = 3;
+
+    private static IntegrationStepDefinition Data(string code) => new(code, IntegrationStepOrigin.Data);
+
+    private static IntegrationStepDefinition Outside(string code) => new(code, IntegrationStepOrigin.Outside);
+
+    public static IReadOnlyList<IntegrationDefinition> All { get; } =
+    [
+        new(Inter, "finance", "Banco Inter", "/app/configuracoes/integracoes/inter", "configuracoes-integracoes-inter", ["settings.view", "finance.view"],
+            [Data("account"), Outside("bank_request"), Data("credentials"), Data("test"), Data("release"), Data("payment_notice")], CanStall: true),
+        new(Fiscal, "fiscal", "Emissor fiscal e certificado A1", "/app/configuracoes/integracoes/emissor-fiscal", "configuracoes-integracoes-emissor-fiscal", ["settings.view"],
+            [Outside("accountant"), Data("emitter_key"), Data("connection"), Data("certificate"), Data("release")], CanStall: true),
+        new(Conecta, "conecta", "Conecta", "/app/configuracoes/integracoes/conecta", "configuracoes-integracoes-conecta", ["settings.view", "conecta.view"],
+            [Outside("pairing_code"), Data("connected")]),
+        new(WhatsApp, "conecta", "WhatsApp", "/app/configuracoes/integracoes/whatsapp", "configuracoes-integracoes-whatsapp", ["settings.view"],
+            [Data("conecta_ready"), Data("enabled")]),
+        new(PartnerApps, "partner_apps", "Aplicativos parceiros", "/app/configuracoes/integracoes/aplicativos", "configuracoes-integracoes-aplicativos", ["partner_apps.view"],
+            [Data("connected")]),
+        new(Channels, "marketplaces", "Canais de venda", "/app/configuracoes/integracoes/canais", "integracoes-canais", ["marketplaces.view"],
+            [Data("account")]),
+        new(Events, "settings", "Eventos recebidos", "/app/configuracoes/integracoes/eventos", "configuracoes-integracoes-eventos", ["settings.view"], []),
+    ];
+
+    public static IntegrationDefinition? Find(string key) => All.FirstOrDefault(d => d.Key == key);
+
+    /// <summary>Passos declarados com a situação de agora; o código fora do catálogo é erro da fonte.</summary>
+    public static IReadOnlyList<IntegrationStepState> Steps(string key, IReadOnlyDictionary<string, bool?> done)
+    {
+        ArgumentNullException.ThrowIfNull(done);
+        var definition = Find(key) ?? throw new ArgumentException("Integração fora do catálogo: " + key, nameof(key));
+        return [.. definition.Steps.Select(s => new IntegrationStepState(s.Code, s.Origin, s.Origin == IntegrationStepOrigin.Outside ? null : done.GetValueOrDefault(s.Code)))];
+    }
+}

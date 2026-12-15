@@ -53,6 +53,9 @@ public static class PlatformInfrastructure
         services.TryAddScoped<BemAqui.Platform.Application.Releases.IProductionReleasesDb>(sp => sp.GetRequiredService<CatalogDbContext>());
         services.TryAddScoped<BemAqui.Platform.Application.Releases.ProductionReleaseRequests>();
         services.TryAddScoped<BemAqui.Platform.Application.Releases.ProductionReleaseAdmin>();
+        // ITG-02: a liberação para a Central de integrações (Financeiro e Fiscal leem pelo contrato) e o item "Integrações paradas" da pauta.
+        services.TryAddScoped<BemAqui.BuildingBlocks.Integration.Overview.IProductionReleaseSnapshots, BemAqui.Platform.Application.Releases.ProductionReleaseSnapshots>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, BemAqui.Platform.Application.Releases.IntegrationsAgendaSource>());
         services.TryAddTransient<Provisioning.ProvisionTenantJob>();
 
         // Login do super admin (FND-13).

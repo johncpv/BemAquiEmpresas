@@ -28,6 +28,7 @@ public static class MarketplacesInfrastructure
         services.AddHostedService<ConnectorRegistryStartupCheck>();
         services.TryAddScoped<ConnectorResolver>();
         services.TryAddScoped<ChannelAccountService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Integration.Overview.IIntegrationStatusSource, ChannelsIntegrationStatusSource>()); // ITG-02
         // MKT-00b1: autorização da conta (state, PKCE, cookie de início), serviço de tokens e o que a plataforma pede ao módulo.
         services.TryAddSingleton<BemAqui.Marketplaces.Application.Authorization.OAuthStateCodec>();
         services.TryAddScoped<ChannelTokenStore>();

@@ -32,6 +32,14 @@ Este passo é feito **no Internet Banking do Inter**, não no BemAqui, e o banco
 - **Certificado vence em breve**: faltam 30 dias ou menos. Troque as credenciais antes de vencer.
 - **Certificado vencido**: a emissão de boletos para até as credenciais serem trocadas.
 
+## Passos na Central
+- Conta do Banco Inter (banco 077) cadastrada em Financeiro → Contas e caixas.
+- Integração pedida e aprovada no Internet Banking do Inter (fora do sistema; veja "Antes de começar").
+- Credencial e certificado salvos na conta, em **Produção**.
+- Conexão testada com **Testar conexão**.
+- Cobrança real liberada pelo BemAqui (pedido pelo Proprietário na conta).
+- Aviso de pagamento ativo, para a baixa do boleto pago ser automática.
+
 ## Perguntas frequentes
 **Quem pode configurar?** Só os membros do Proprietário, com a confirmação do código da verificação em duas etapas. Quem vê o Financeiro ou as Configurações enxerga a situação, sem nenhum segredo.
 

@@ -36,6 +36,13 @@ Só o Proprietário salva e testa. Quem só vê as Configurações enxerga a tel
 - **Recusada no teste**: o motivo aparece em vermelho, com o que fazer.
 - **Ativa**: a chave foi conferida e as notas podem ser emitidas.
 
+## Passos na Central
+- Certificado A1 e respostas da contadora em mãos (fora do sistema; veja "O que trazer antes de começar").
+- Chave do Emissor salva (quem gera a chave é o suporte do BemAqui).
+- Conexão com o Emissor testada e ativa.
+- Certificado digital A1 enviado e dentro da validade.
+- Emissão com valor fiscal liberada pelo BemAqui (pedido pelo Proprietário).
+
 ## Perguntas frequentes
 **Apareceu "Use uma chave sem o escopo admin."** A chave tem poder de administrador no Emissor. Peça ao suporte do BemAqui uma chave nova só com emitir, eventos e consultar e troque aqui.
 

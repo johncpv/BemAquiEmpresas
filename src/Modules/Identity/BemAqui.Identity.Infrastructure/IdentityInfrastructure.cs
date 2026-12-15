@@ -155,6 +155,7 @@ public static class IdentityInfrastructure
         services.TryAddScoped<Application.ConnectedApps.OAuthAuthorizeService>();
         services.TryAddScoped<Application.ConnectedApps.OAuthTokenService>();
         services.TryAddScoped<Application.ConnectedApps.AppConnectService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Integration.Overview.IIntegrationStatusSource, Application.ConnectedApps.ConnectedAppsIntegrationStatusSource>()); // ITG-02
         services.TryAddScoped<Application.ConnectedApps.PartnerAppAccess>();
         services.TryAddScoped<BemAqui.BuildingBlocks.Integration.IPartnerAppAccess>(sp => sp.GetRequiredService<Application.ConnectedApps.PartnerAppAccess>());
         services.TryAddScoped<Application.ConnectedApps.ConnectedAppMaintenance>();

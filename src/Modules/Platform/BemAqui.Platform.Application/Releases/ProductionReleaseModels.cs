@@ -27,15 +27,15 @@ public interface IProductionReleasesDb
 /// <summary>Situação da liberação na tela (LIB-01 CA 1 e 7; ADR 0064 §5).</summary>
 public static class ProductionReleaseStates
 {
-    public const string NotReleased = "NotReleased";
-    public const string Pending = "Pending";
-    public const string Released = "Released";
+    public const string NotReleased = BemAqui.BuildingBlocks.Integration.Overview.ProductionReleaseStateCodes.NotReleased;
+    public const string Pending = BemAqui.BuildingBlocks.Integration.Overview.ProductionReleaseStateCodes.Pending;
+    public const string Released = BemAqui.BuildingBlocks.Integration.Overview.ProductionReleaseStateCodes.Released;
 
     /// <summary>Marca ligada por SQL, sem pedido registrado (o caso do tenant <c>bemaqui</c> em 14/12/2026).</summary>
-    public const string ReleasedWithoutRequest = "ReleasedWithoutRequest";
+    public const string ReleasedWithoutRequest = BemAqui.BuildingBlocks.Integration.Overview.ProductionReleaseStateCodes.ReleasedWithoutRequest;
 
-    public const string Refused = "Refused";
-    public const string Suspended = "Suspended";
+    public const string Refused = BemAqui.BuildingBlocks.Integration.Overview.ProductionReleaseStateCodes.Refused;
+    public const string Suspended = BemAqui.BuildingBlocks.Integration.Overview.ProductionReleaseStateCodes.Suspended;
 }
 
 /// <summary>Bloco "Cobrança real" (ou "Emissão com valor fiscal") na tela do tenant: situação, pré-condições de agora e se o usuário pode pedir.</summary>

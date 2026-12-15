@@ -45,6 +45,10 @@ As buscas de cliente por CPF, CNPJ ou telefone têm limite por minuto e um teto 
 - **Desconectada por segurança**: o Conecta usou uma credencial antiga, o que pode indicar vazamento. Conecte de novo.
 - **Desconectada**: alguém desconectou aqui, ou o Conecta desconectou do lado dele.
 
+## Passos na Central
+- Código de pareamento gerado no Conecta (fora do sistema).
+- Conecta conectado e autorizado aqui, com o código da verificação em duas etapas.
+
 ## Perguntas frequentes
 **Quem pode conectar e desconectar?** Só os membros do Proprietário, com a verificação em duas etapas ativa. Quem vê as Configurações enxerga a situação.
 

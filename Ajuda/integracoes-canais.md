@@ -17,6 +17,9 @@ Resume, dentro de Integrações, as contas de canais de venda da empresa. É só
 - Depois de salvar, o próximo passo é **Ver quem tem acesso ao dado do comprador** (Usuários e acessos → Grupos) e, na primeira vez, **Criar o grupo Expedição**, que já vem com ver os canais, imprimir a etiqueta e corrigir o endereço de entrega, sem ver o documento do comprador.
 - A eliminação roda uma vez por dia, mesmo com a conta desconectada ou o módulo desligado: ela só apaga e nunca chama o canal. Se falhar num pedido, tenta de novo no dia seguinte e avisa na Saúde da integração.
 
+## Passos na Central
+- Conta de vendedor do canal conectada e autorizada em Canais de venda → Contas.
+
 ## Perguntas frequentes
 **Por que esta opção não aparece?** Ela só existe quando o módulo Canais de venda foi liberado para a sua empresa.
 

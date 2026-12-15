@@ -3,6 +3,7 @@ using BemAqui.BuildingBlocks.Attachments;
 using BemAqui.BuildingBlocks.Email;
 using BemAqui.BuildingBlocks.Export;
 using BemAqui.BuildingBlocks.Identity;
+using BemAqui.BuildingBlocks.Integration.Overview;
 using BemAqui.BuildingBlocks.Jobs;
 using BemAqui.BuildingBlocks.Logging;
 using BemAqui.BuildingBlocks.Lookups;
@@ -139,6 +140,7 @@ try
     builder.Services.AddBemAquiExport(builder.Configuration); // EXP-01 (ADR 0045): exportação de listas (xlsx e PDF) e o modelo único de PDF
     builder.Services.AddBemAquiMessaging(builder.Configuration, HostEvents.Register);
     builder.Services.AddBemAquiAgenda(builder.Configuration); // Minha pauta (DSH-04): o agregador; as fontes vêm dos módulos
+    builder.Services.AddBemAquiIntegrationOverview(builder.Configuration); // Central de integrações (ITG-02): o agregador; as fontes vêm dos módulos
     // Webhooks de entrada (FND-16, ADR 0031): rota pública validada, evento e outbox na mesma transação, processamento por fila.
     builder.Services.AddBemAquiWebhooks(builder.Configuration);
     // Avisos de saída para os aplicativos conectados (INT-02, ADR 0053): inscrição, assinatura HMAC, envio com nova tentativa e SSRF.
@@ -238,6 +240,7 @@ builder.Services.AddDeviceAuthentication();
     api.MapAttachmentEndpoints();
     api.MapNotificationEndpoints();
     api.MapAgendaEndpoints();
+    api.MapIntegrationOverviewEndpoints(); // ITG-02: Central de integrações
     api.MapWebhookSettingsEndpoints();
     api.MapOutboundWebhookEndpoints();
     api.MapSandboxSampleEventEndpoints(); // INT-12a CA 29: 404 fora de empresa de teste (middleware)
