@@ -291,7 +291,7 @@ internal sealed partial class OficinaRun
             As(current.Role == StageRole.Delivery ? OficinaData.Owner : OficinaData.Mechanic);
             if (current.Status == ProjectStageStatus.Ready)
             {
-                view = Ok(await stages.StartStageAsync(row.Id, current.Id, new ProjectStageStartInput(view.Version, null, day.Date), ct), $"início da etapa {current.Name} ({row.Number})");
+                view = Ok(await stages.StartStageAsync(row.Id, current.Id, new ProjectStageStartInput(view.Version, await StatusAsync(row), day.Date), ct), $"início da etapa {current.Name} ({row.Number})");
                 current = view.Stages.First(s => s.Id == current.Id);
             }
 
@@ -300,15 +300,13 @@ internal sealed partial class OficinaRun
                 view = Ok(await stages.MarkAsync(row.Id, current.Id, check.Sequence, new ProjectStageCheckInput(StageChecklistResult.Done, view.Version), ct), $"checklist de {current.Name} ({row.Number})");
             }
 
-            ProjectStatus? seen = null;
-            if (current.Role == StageRole.Delivery)
-            {
-                seen = Ok(await Get<ProjectService>().GetAsync(row.Id, ct), "projeto " + row.Number).Status;
-            }
-
+            var seen = await StatusAsync(row);
             view = Ok(await stages.CompleteStageAsync(row.Id, current.Id, new ProjectStageCompleteInput(day.Date, view.Version, seen), ct), $"conclusão da etapa {current.Name} ({row.Number})");
         }
     }
+
+    /// <summary>A situação do projeto que o usuário viu na tela: as etapas com marco ou entrega pedem a situação para não agir sobre tela velha.</summary>
+    private async Task<ProjectStatus> StatusAsync(ProjectListRow row) => Ok(await Get<ProjectService>().GetAsync(row.Id, ct), "projeto " + row.Number).Status;
 
     /// <summary>Serviço de peça sob encomenda (a família não fica no estoque) ou 27% dos demais: a decisão sai do número do projeto, sem estado entre os dias.</summary>
     private static bool NeedsPart(ProjectListRow row) => ServicesOf(row.Name).Any(s => s.OnDemand) || OficinaData.Hash(row.Number) % 100 < OficinaData.ExtraOnDemandPct;
