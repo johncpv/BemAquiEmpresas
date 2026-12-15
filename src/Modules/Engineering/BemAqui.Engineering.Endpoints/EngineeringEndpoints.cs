@@ -22,6 +22,7 @@ internal static class EngineeringEndpoints
         var engineering = api.MapGroup("/engineering").WithTags("Engenharia").RequireModule("engineering");
         MapRoutingTemplates(engineering.MapGroup("/routing-templates"));
         MapBoms(engineering.MapGroup("/boms"));
+        MapStandardBoms(engineering.MapGroup("/standard-boms"));
         return api;
     }
 
@@ -47,6 +48,10 @@ internal static class EngineeringEndpoints
             .RequirePermission("engineering.view").WithName("ListBomItemOptions").Produces<IReadOnlyList<BomItemOption>>();
         boms.MapGet("/orders/{orderId:guid}/copy-sources", async (Guid orderId, string? q, BomService service, CancellationToken ct) => (await service.CopySourcesAsync(orderId, q, ct)).ToHttpResult())
             .RequirePermission("engineering.view").WithName("ListBomCopySources").Produces<IReadOnlyList<BomCopySource>>();
+        // CFG-04a CA 20: a OS do item do projeto e a BOM dela, para a tela do memorial (atalho e próximo passo).
+        boms.MapGet("/memorial-links", async (Guid projectId, Guid projectItemId, BomService service, CancellationToken ct) =>
+                Results.Ok(await service.MemorialLinksAsync(projectId, projectItemId, ct)))
+            .RequirePermission("engineering.view").WithName("ListBomMemorialLinks").Produces<IReadOnlyList<BomMemorialLink>>();
         boms.MapGet("/compare", async (Guid from, Guid to, BomService service, CancellationToken ct) => (await service.CompareAsync(from, to, ct)).ToHttpResult())
             .RequirePermission("engineering.view").WithName("CompareBoms").Produces<BomComparison>();
         boms.MapGet("/{id:guid}", async (Guid id, BomService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())
@@ -72,6 +77,52 @@ internal static class EngineeringEndpoints
             .RequirePermission("engineering.approve").WithName("ReleaseBom").Produces<BomDetail>();
         boms.MapPost("/{id:guid}/discard", async (Guid id, BomVersionInput input, BomService service, CancellationToken ct) => (await service.DiscardAsync(id, input, ct)).ToHttpResult())
             .RequirePermission("engineering.delete").WithName("DiscardBom");
+        boms.MapPost("/{id:guid}/copy-standard", async (Guid id, BomCopyStandardInput input, BomService service, CancellationToken ct) =>
+                (await service.CopyStandardAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("engineering.edit").WithName("CopyBomFromStandard").Produces<BomDetail>();
+        // CFG-04a CA 9: "Copiar do memorial" (também exige configurator.view, conferido no serviço: 403 forbidden).
+        boms.MapPost("/{id:guid}/copy-configuration", async (Guid id, BomCopyConfigurationInput input, BomService service, CancellationToken ct) =>
+                (await service.CopyConfigurationAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("engineering.edit").WithName("CopyBomFromConfiguration").Produces<BomDetail>();
+    }
+
+    private static readonly string[] StandardHistoryChildren = [nameof(StandardBomLine)];
+
+    /// <summary>
+    /// Estrutura padrão do produto acabado (ENG-03 CA 10): ver com engineering.view, criar com engineering.create, salvar e revisar com
+    /// engineering.edit, liberar com engineering.approve (2FA, ADR 0008) e descartar o rascunho com engineering.delete. O produto e as linhas são
+    /// conferidos no Estoque; a estrutura de outro tenant ou inexistente responde 404.
+    /// </summary>
+    private static void MapStandardBoms(RouteGroupBuilder standard)
+    {
+        standard.MapGet(string.Empty, async (string? q, int? page, int? pageSize, StandardBomService service, CancellationToken ct) =>
+                Results.Ok(await service.ListAsync(q, new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize).Normalize(), ct)))
+            .RequirePermission("engineering.view").WithName("ListStandardBoms").Produces<PagedList<StandardBomSummary>>();
+        standard.MapGet("/product-options", async (string? q, StandardBomService service, CancellationToken ct) => Results.Ok(await service.ProductOptionsAsync(q, ct)))
+            .RequirePermission("engineering.view").WithName("ListStandardBomProductOptions").Produces<IReadOnlyList<StandardBomProductOption>>();
+        standard.MapGet("/items/{itemId:guid}", async (Guid itemId, StandardBomService service, CancellationToken ct) => (await service.GetItemAsync(itemId, ct)).ToHttpResult())
+            .RequirePermission("engineering.view").WithName("GetItemStandardBom").Produces<StandardBomItemView>();
+        standard.MapGet("/items/{itemId:guid}/item-options", async (Guid itemId, string? q, StandardBomService service, CancellationToken ct) =>
+                (await service.ItemOptionsAsync(itemId, q, ct)).ToHttpResult())
+            .RequirePermission("engineering.view").WithName("ListStandardBomItemOptions").Produces<IReadOnlyList<BomItemOption>>();
+        standard.MapGet("/items/{itemId:guid}/history", async (Guid itemId, int? page, int? pageSize, AuditHistory history, CancellationToken ct) =>
+                (await history.GetByParentAsync(nameof(StandardBom), "itemId", itemId.ToString(), StandardHistoryChildren, "standardBomId",
+                    new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize).Normalize(), ct)).ToHttpResult())
+            .RequirePermission("engineering.view").WithName("GetItemStandardBomHistory").Produces<PagedList<RelatedAuditEntryDto>>();
+        standard.MapGet("/{id:guid}", async (Guid id, StandardBomService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())
+            .RequirePermission("engineering.view").WithName("GetStandardBom").Produces<StandardBomDetail>();
+        standard.MapPost(string.Empty, async (StandardBomCreateInput input, StandardBomService service, CancellationToken ct) =>
+                (await service.CreateAsync(input, ct)).ToHttpResult(saved => Results.Created("/api/v1/engineering/standard-boms/" + saved.Id, saved)))
+            .RequirePermission("engineering.create").RequireIdempotencyKey().WithName("CreateStandardBom").Produces<StandardBomDetail>(StatusCodes.Status201Created);
+        standard.MapPut("/{id:guid}", async (Guid id, StandardBomUpdate input, StandardBomService service, CancellationToken ct) => (await service.SaveAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("engineering.edit").WithName("SaveStandardBom").Produces<StandardBomDetail>();
+        standard.MapPost("/{id:guid}/revise", async (Guid id, BomVersionInput input, StandardBomService service, CancellationToken ct) =>
+                (await service.ReviseAsync(id, input, ct)).ToHttpResult(saved => Results.Created("/api/v1/engineering/standard-boms/" + saved.Id, saved)))
+            .RequirePermission("engineering.edit").RequireIdempotencyKey().WithName("ReviseStandardBom").Produces<StandardBomDetail>(StatusCodes.Status201Created);
+        standard.MapPost("/{id:guid}/release", async (Guid id, BomVersionInput input, StandardBomService service, CancellationToken ct) => (await service.ReleaseAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("engineering.approve").WithName("ReleaseStandardBom").Produces<StandardBomDetail>();
+        standard.MapPost("/{id:guid}/discard", async (Guid id, BomVersionInput input, StandardBomService service, CancellationToken ct) => (await service.DiscardAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("engineering.delete").WithName("DiscardStandardBom");
     }
 
     private static IResult Pdf(HttpContext http, Result<(byte[] Content, string FileName)> result)

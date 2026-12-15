@@ -4,6 +4,8 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { ReceiptPrintMode } from './receiptPrintMode';
+import type { StoreFiscalMode } from './storeFiscalMode';
 
 export interface PosSyncStore {
   id: string;
@@ -15,4 +17,19 @@ export interface PosSyncStore {
   cashBreakToleranceCents: number;
   exchangeDays: number;
   cashDropAlertCents: number;
+  /** @nullable */
+  cashCeilingCents: number | null;
+  /** @nullable */
+  companyName?: string | null;
+  /** @nullable */
+  companyDocument?: string | null;
+  fiscalMode?: StoreFiscalMode;
+  canSell?: boolean;
+  receiptPrintMode?: ReceiptPrintMode;
+  freeRemoveLast?: boolean;
+  discountLimitPercent?: number;
+  offlineApprovalMaxCents?: number;
+  offlineApprovalSessionCents?: number;
+  offlineApprovalSessionCount?: number;
+  offlineCancelSaleAllowed?: boolean;
 }

@@ -46,7 +46,7 @@ public sealed partial class OutgoingInvoiceEffects(
                 Notify(invoice, RejectedType, invoice.Type == InvoiceType.NFSe
                     ? $"A prefeitura rejeitou a NFS-e da {invoice.InstallationOrderNumber ?? "instalação"}: {invoice.RejectionReason ?? "veja o motivo"}"
                     : $"A SEFAZ rejeitou a nota {Label(invoice)}: {invoice.RejectionReason ?? "veja o motivo"}");
-                events.Publish(new InvoiceRejected(invoice.Id, invoice.Type, invoice.ProjectId, invoice.RejectionCode));
+                events.Publish(new InvoiceRejected(invoice.Id, invoice.Type, invoice.ProjectId, invoice.RejectionCode, invoice.SaleId));
                 break;
             case OutgoingInvoiceStatus.Cancelled:
                 await CancelledAsync(invoice, emitter, cancellationToken);
@@ -54,14 +54,15 @@ public sealed partial class OutgoingInvoiceEffects(
             case OutgoingInvoiceStatus.Denied when before != OutgoingInvoiceStatus.Denied:
                 await GapAsync(invoice, NumberGapReasons.Denied, cancellationToken);
                 Notify(invoice, DeniedType, $"A SEFAZ denegou a nota {Label(invoice)}. Fale com a contadora.");
-                events.Publish(new InvoiceDenied(invoice.Id, invoice.Type, invoice.ProjectId, invoice.PartyId));
+                events.Publish(new InvoiceDenied(invoice.Id, invoice.Type, invoice.ProjectId, invoice.PartyId, invoice.SaleId));
                 break;
         }
     }
 
     private async Task AuthorizedAsync(OutgoingInvoice invoice, IFiscalEmitter emitter, CancellationToken ct)
     {
-        if (invoice.DanfeAttachmentId is null && invoice.AccessKey is { } key && invoice.ShipmentId is not null)
+        // VND-02b-2 (M7): a nota da venda também guarda o DANFE (a informada por fora não tem DANFE do Emissor).
+        if (invoice.DanfeAttachmentId is null && invoice.AccessKey is { } key && (invoice.ShipmentId is not null || invoice.SaleId is not null) && !invoice.IssuedOutside)
         {
             var pdf = await emitter.GetDanfePdfAsync(key, ct);
             if (pdf.IsSuccess && pdf.Value.Content.Length > 4 && pdf.Value.Content.AsSpan(0, 4).SequenceEqual("%PDF"u8))
@@ -96,7 +97,8 @@ public sealed partial class OutgoingInvoiceEffects(
         }
 
         var applies = false;
-        if (invoice.Environment == FiscalEnvironment.Production)
+        // VND-02b-2 CA 7 (A1): a nota da venda nunca grava o corte de tributos do projeto nem entra no custo dele.
+        if (invoice.Environment == FiscalEnvironment.Production && !invoice.IsSale)
         {
             // ADR 0025 adendo: a primeira nota real em produção (NF-e ou NFS-e) grava a data de corte; homologação nunca entra no custo nem na receita.
             var settings = await db.FiscalSettings.FirstOrDefaultAsync(cancellationToken);
@@ -108,14 +110,14 @@ public sealed partial class OutgoingInvoiceEffects(
         var taxes = items.SelectMany(i => i.Taxes).Where(t => t.Code != TaxCodes.Difal).GroupBy(t => (t.Code, t.InProjectCost))
             .Select(g => new InvoiceTaxAmount(g.Key.Code, g.Sum(t => t.Amount), g.Key.InProjectCost)).OrderBy(t => Array.IndexOf(TaxCodes.Order, t.Tax)).ToList();
         events.Publish(new InvoiceAuthorized(invoice.Id, invoice.Type, invoice.ProjectId, invoice.ShipmentId, invoice.PartyId, issuedOn, invoice.TotalAmount, taxes,
-            invoice.CostTaxAmount, applies));
+            invoice.CostTaxAmount, applies, invoice.SaleId));
     }
 
     /// <summary>A nota contou no custo do projeto? (produção, com data a partir da data de corte): o reverso do cancelamento segue a mesma regra.</summary>
     public async Task<bool> CountsInProjectAsync(OutgoingInvoice invoice, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(invoice);
-        if (invoice.Environment != FiscalEnvironment.Production || invoice.IssuedOn is not { } issuedOn)
+        if (invoice.Environment != FiscalEnvironment.Production || invoice.IssuedOn is not { } issuedOn || invoice.IsSale)
         {
             return false;
         }

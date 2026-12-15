@@ -12,6 +12,19 @@ namespace BemAqui.Fiscal.Application.Invoices;
 /// </summary>
 public sealed class OutgoingInvoicesContract(IFiscalDb db) : IOutgoingInvoices
 {
+    public async Task<DateOnly?> AuthorizedIssuedOnAsync(Guid? salesOrderId, Guid? saleId, CancellationToken cancellationToken = default)
+    {
+        if (salesOrderId is null && saleId is null)
+        {
+            return null;
+        }
+
+        return await db.OutgoingInvoices.AsNoTracking()
+            .Where(i => ((salesOrderId != null && i.SalesOrderId == salesOrderId) || (saleId != null && i.SaleId == saleId))
+                && i.Environment == FiscalEnvironment.Production && i.Status == OutgoingInvoiceStatus.Authorized && i.DiscardedAt == null && i.IssuedOn != null)
+            .MaxAsync(i => i.IssuedOn, cancellationToken);
+    }
+
     public async Task<OutgoingInvoiceSummary?> ActiveForShipmentAsync(Guid shipmentId, CancellationToken cancellationToken = default) =>
         (await ActiveForShipmentsAsync([shipmentId], cancellationToken)).GetValueOrDefault(shipmentId);
 
@@ -66,15 +79,79 @@ public sealed class OutgoingInvoicesContract(IFiscalDb db) : IOutgoingInvoices
     public async Task<DateOnly?> CutoverOnAsync(CancellationToken cancellationToken = default) =>
         await db.FiscalSettings.AsNoTracking().Select(s => s.ProjectTaxCutoverOn).FirstOrDefaultAsync(cancellationToken);
 
-    /// <summary>Autorizadas, de produção e com data: as que contam como faturamento.</summary>
-    private IQueryable<OutgoingInvoice> Counted() =>
-        db.OutgoingInvoices.AsNoTracking().Where(i => i.Status == OutgoingInvoiceStatus.Authorized && i.Environment == FiscalEnvironment.Production && i.IssuedOn != null);
+    public async Task<OutgoingInvoiceSummary?> FindProductionAsync(Guid invoiceId, CancellationToken cancellationToken = default) =>
+        await db.OutgoingInvoices.AsNoTracking().Where(i => i.Id == invoiceId && i.DiscardedAt == null && i.Environment == FiscalEnvironment.Production)
+            .FirstOrDefaultAsync(cancellationToken) is { } invoice ? Summary(invoice) : null;
 
-    public static OutgoingInvoiceSummary Summary(OutgoingInvoice i)
+    /// <summary>INT-03 CA 18: a nota de produção do pedido (a de homologação fica de fora).</summary>
+    public Task<OutgoingInvoiceSummary?> ForSalesOrderAsync(Guid orderId, CancellationToken cancellationToken = default) => ForSalesOrderAsync(orderId, false, cancellationToken);
+
+    /// <summary>
+    /// VND-02b-2 CA 22: a nota atual do pedido (a mais recente não descartada, em qualquer situação, inclusive <c>Processing</c>), com a tentativa sobre a venda
+    /// e o prazo de cancelamento da autorizada (o da configuração fiscal, MKT-00k1).
+    /// </summary>
+    public async Task<OutgoingInvoiceSummary?> ForSalesOrderAsync(Guid orderId, bool includeHomologation, CancellationToken cancellationToken = default)
+    {
+        var query = db.OutgoingInvoices.AsNoTracking().Where(i => i.SalesOrderId == orderId && i.DiscardedAt == null);
+        if (!includeHomologation)
+        {
+            // A API de integração não vê o rascunho (sem valor fiscal, ainda não foi à SEFAZ): só a nota a partir do envio.
+            query = query.Where(i => i.Environment == FiscalEnvironment.Production && i.Status != OutgoingInvoiceStatus.Draft);
+        }
+
+        var invoice = await query.OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id).FirstOrDefaultAsync(cancellationToken);
+        if (invoice is null)
+        {
+            return null;
+        }
+
+        var window = invoice.Status == OutgoingInvoiceStatus.Authorized && !invoice.IssuedOutside
+            ? await db.FiscalSettings.AsNoTracking().Select(s => (int?)s.CancellationWindowHours).FirstOrDefaultAsync(cancellationToken) ?? 24
+            : (int?)null;
+        return Summary(invoice, window is { } hours ? FiscalEventRules.Deadline(invoice.AuthorizedAt, hours) : null);
+    }
+
+    /// <summary>MKT-00p: a nota atual de cada pedido numa consulta só (a lista de pedidos do canal). MKT-00k1 (revisão B5): com o prazo de cancelamento da autorizada, como a de um pedido só.</summary>
+    public async Task<IReadOnlyDictionary<Guid, OutgoingInvoiceSummary>> ForSalesOrdersAsync(IReadOnlyCollection<Guid> orderIds, bool includeHomologation,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(orderIds);
+        var ids = orderIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new Dictionary<Guid, OutgoingInvoiceSummary>();
+        }
+
+        var query = db.OutgoingInvoices.AsNoTracking().Where(i => i.SalesOrderId != null && ids.Contains(i.SalesOrderId.Value) && i.DiscardedAt == null);
+        if (!includeHomologation)
+        {
+            query = query.Where(i => i.Environment == FiscalEnvironment.Production && i.Status != OutgoingInvoiceStatus.Draft);
+        }
+
+        var rows = await query.ToListAsync(cancellationToken);
+        var latest = rows.GroupBy(i => i.SalesOrderId!.Value).Select(g => g.OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id).First()).ToList();
+        int? window = latest.Any(i => i.Status == OutgoingInvoiceStatus.Authorized && !i.IssuedOutside)
+            ? await db.FiscalSettings.AsNoTracking().Select(s => (int?)s.CancellationWindowHours).FirstOrDefaultAsync(cancellationToken) ?? 24
+            : null;
+        return latest.ToDictionary(i => i.SalesOrderId!.Value, i => Summary(i,
+            i.Status == OutgoingInvoiceStatus.Authorized && !i.IssuedOutside && window is { } hours ? FiscalEventRules.Deadline(i.AuthorizedAt, hours) : null));
+    }
+
+    /// <summary>
+    /// Autorizadas, de produção e com data: as que contam como faturamento. VND-02b-2 CA 7 e 8 (A1): a nota da venda fica de fora (a receita vem do
+    /// <c>ISalesRevenue</c>, sem contar duas vezes).
+    /// </summary>
+    private IQueryable<OutgoingInvoice> Counted() =>
+        db.OutgoingInvoices.AsNoTracking().Where(i => i.Status == OutgoingInvoiceStatus.Authorized && i.Environment == FiscalEnvironment.Production && i.IssuedOn != null && i.SaleId == null);
+
+    public static OutgoingInvoiceSummary Summary(OutgoingInvoice i) => Summary(i, null);
+
+    public static OutgoingInvoiceSummary Summary(OutgoingInvoice i, DateTimeOffset? cancellationDeadline)
     {
         ArgumentNullException.ThrowIfNull(i);
         return new(i.Id, i.Type, i.Status.ToString(), i.Series, i.Number, i.AccessKey, i.ProjectId, i.ShipmentId, i.PartyId, i.IssuedOn, i.TotalAmount, i.Environment.ToString(),
-            OutgoingInvoiceEffects.LinkOf(i));
+            OutgoingInvoiceEffects.LinkOf(i), i.SaleId, i.SaleAttempt, cancellationDeadline, i.IssuedOutside, i.RejectionReason, i.XmlAttachmentId is not null,
+            i.DanfeAttachmentId is not null, i.Version, i.CalculationError);
     }
 }
 

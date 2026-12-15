@@ -89,3 +89,51 @@
   lote (`StoreScreenedAsync`), na mesma transação. A rota genérica de anexos recusa o dono (o arquivo entra só por "Importar extrato").
 - Parser próprio e restrito: 2.x com `DtdProcessing.Prohibit` e sem resolver; qualquer `<!DOCTYPE`/`<!ENTITY` recusa; limite de lançamentos e de
   tempo (10 s).
+
+## Adendo de 26/11/2026: rotas de cliente OAuth (ADR 0053)
+- Entram na lista de rotas anônimas **`POST /api/v1/oauth/token`** e **`POST /api/v1/oauth/revoke`**: sem sessão de pessoa, mas **autenticadas pelo cliente** (`client_secret_basic`), com rate limit próprio (`oauth-token`) e corpo fora do request logging. Detalhes na [ADR 0053](0053-aplicativos-conectados.md).
+- As rotas de aplicativo (`/api/v1/integration/*`) **não** são anônimas: usam o esquema `App`, reconhecido pelo teste de rotas.
+
+## Adendo de 29/11/2026: imagens de logo e foto (UX-01, CAD-07)
+- **SVG não é aceito no servidor; o navegador converte.** Nenhum dono aceita SVG (nem `TenantLogo` nem `PartyLogo`): pelo nome (`.svg`, `.svgz`) ou pelo conteúdo (texto com `<svg`), a API responde 422 `attachment.svg_not_accepted` com "Envie a imagem em PNG, JPG ou WebP. O sistema converte o SVG automaticamente quando você usa a tela." O componente de imagem da interface lê o SVG e envia PNG ou WebP.
+  - Motivo (revisão de segurança da UX-01/CAD-07): um SVG pequeno (105 KB, ~4.400 elementos, 400 níveis de `<use>` com 10 cópias) passava pelo limpador e, no PDF, derrubava o processo do Host com erro nativo do Skia (0xC0000409), que o `try/catch` não pega; um só arquivo afetaria todos os tenants. Tirar o SVG da superfície de ataque é mais seguro que limitar a expansão de `<use>`. Por isso o `SvgSanitizer` foi removido.
+  - No PDF, o `PdfLogo` só desenha raster (PNG, JPEG, WebP, conferido pelos primeiros bytes). Outro conteúdo (um SVG gravado por outro caminho, por exemplo) deixa o PDF sem o logo e gera um aviso no log, sem nenhum dado do arquivo.
+- Imagens dos donos de logo e de foto têm limite de **pixels** (`MaxImagePixels`, pela leitura do cabeçalho, sem decodificar) além do maior lado: logo 1024 px e 1 MP; foto 8192 px e 40 MP (bomba de descompressão).
+- Limpeza de metadados (`StripImageMetadata`) por **allowlist**: PNG só com IHDR, PLTE, IDAT, IEND, tRNS, gAMA, cHRM, sRGB, iCCP, pHYs, sBIT, bKGD, acTL, fcTL e fdAT; WebP só com VP8, VP8L, VP8X, ALPH, ANIM, ANMF e ICCP; JPEG termina no primeiro EOI real (os dados comprimidos são percorridos, com o escape `FF 00` e os RSTn) e o APP2 fica só com o perfil ICC (o MPF sai).
+
+## Adendo de 30/11/2026 (INT-05): prova de domínio do registro no Conecta
+
+Entra na lista de rotas anônimas `GET /api/v1/public/conecta-registration/{proofId}`, só em host de tenant: devolve uma vez o `binding` (HMAC-SHA256 com o código de registro como chave) da prova criada pelo super admin com 2FA, em até 2 min e só para o host da prova; qualquer outro caso, 404 padrão, sem o `binding`. Guarda só o hash do `proofId`, limite de 20 por minuto por IP (`conecta-registration-proof`), `Cache-Control: no-store`.
+
+## Adendo de 06/12/2026 (MKT-00c1, A-12 da ADR 0060): volta da autorização dos canais de venda
+
+Entra na lista de rotas anônimas `GET /oauth/{canal}/callback`, fora de `/api/v1` e do OpenAPI, **só no host de integrações** (`Marketplaces:IntegrationsHost`) e só com `Marketplaces:CallbackRouterEnabled=true`. Esse host é um terceiro tipo de host no `TenantResolutionMiddleware`: nele só existe essa rota (todo o resto, `/health` inclusive, 404), e a rota responde 404 em todos os outros hosts e com o roteador desligado (padrão).
+
+- Só confere o `state` (assinado e cifrado pelo Data Protection, propósito próprio, 10 minutos), o canal da rota e o tenant ativo no catálogo, e responde 302 para a **rota de tela** `/app/canais/contas/retorno` do host do tenant **sob o domínio da plataforma** (`Marketplaces:PlatformDomain`), lido do catálogo. Nada da requisição decide o destino; parâmetro com cara de destino na consulta, `code` ou `state` repetido, tenant só com domínio próprio e host fora do sufixo levam à página de erro, sem redirecionar.
+- Não troca o código, não consome o `state`, não grava e não abre banco de tenant. O uso único e o cookie de início de quem começou são conferidos na conclusão, no host do tenant (MKT-00b1).
+- Erro do canal segue só como código neutro de lista fixa (`access_denied` ou `channel_error`); nenhum texto do canal é refletido.
+- Sem cookie e sem CSRF; `Cache-Control: no-store`, `Referrer-Policy: no-referrer`; limite de taxa próprio por IP (`marketplaces-callback-router`), aplicado antes de qualquer leitura do catálogo; recusa com a mesma página HTML estática (status 400, CSP só com o hash do próprio estilo).
+- `code` e `state` fora dos logs da aplicação (só o caminho) e do nginx (`bqe_masked`). Infraestrutura em `docs/infra/host-integracoes.md`.
+
+## Adendo de 06/12/2026 (MKT-00c2, A-12 da ADR 0060): avisos dos canais de venda
+
+Entra na lista de rotas anônimas `POST /webhooks/{canal}`, fora de `/api/v1` e do OpenAPI, **só no host de integrações** e só com `Marketplaces:Notices:Enabled=true` (padrão desligado; 404 em todo outro host, o da plataforma inclusive; outro método, 405). A origem não é provada por assinatura (o canal não assina): a defesa é o caminho da ADR 0031 (adendo de 06/12/2026): limite por origem e por vendedor, `Content-Type` e 64 KB antes de ler o corpo, só quatro campos conferidos pelo formato do tópico, aplicativo do corpo igual ao nosso, lista de endereços por canal, a mesma resposta 200 sem corpo e o mesmo tempo mínimo para todo aviso, e a empresa achada depois, pelo job, **só pelo índice de vendedores**. A rota não abre banco de empresa, não decifra segredo e não consulta módulo; o aviso nunca é verdade (o módulo só pede a reconsulta com a credencial da conta dona).
+
+## Adendo de 07/12/2026 (INT-16, plano da API financeira §7): documentação pública do integrador
+
+Entram na lista de rotas anônimas `GET /developers` e `GET /developers/{arquivo}`, fora de `/api/v1` e do OpenAPI, **só no host da plataforma** (em host de tenant e no host de integrações, 404). São rotas de leitura de documentação pública: o guia do integrador em HTML, o OpenAPI `partner-finance-v1`, o changelog do contrato e o guia em Markdown.
+
+- Servem só arquivos do repositório embutidos no build (`docs/integracoes/api-financeira`), escolhidos por nome de uma **lista fixa**; nome fora da lista, 404 com texto fixo. Nada vem do banco, do catálogo, do tenant ou da requisição; sem cookie, sem sessão e sem CSRF (só GET).
+- Ficam **fora da allowlist de IP** do painel da plataforma (na app, como `/webhooks/`, e no `stack-nginx`, com `location` própria só para GET e HEAD).
+- O Markdown vira HTML pelo Markdig com **HTML cru desligado**; a página não tem script e usa a CSP padrão da API (o estilo vem de `/developers/estilo.css`). `Cache-Control: public, max-age=300` e `ETag`.
+- Os exemplos do OpenAPI e do guia usam valores fictícios: nenhum dado de empresa, segredo, nome de cliente ou de parceiro real. O teste da documentação (`PartnerFinanceDocumentationTests`) recusa documento válido de CPF ou CNPJ nos exemplos.
+- Nova dependência: **Markdig** (licença BSD-2-Clause), só no Host, só para esta página.
+
+## Adendo de 13/12/2026: teste preso e dependência circular via fábrica
+
+De 09/12 a 13/12, três blocos do CI ficaram presos até o limite de 6 h do GitHub por um ciclo que o contêiner de DI não detecta, porque passa por um registro de fábrica: `ISyncQueue` (fábrica) → `SyncQueueService` → `SyncKindCatalog` → executores → `FetchOrderExecutor` → `ChannelOrderCancellation` → `ISyncQueue`. A correção foi resolver a fila na hora do uso. O PR #457 pôs `timeout-minutes` nos jobs. Este adendo fecha o resto:
+
+- **Regra:** dependência que fecharia um ciclo é resolvida na hora do uso (`IServiceProvider`), nunca no construtor.
+- **Teste do grafo (`DependencyGraphTests`, bloco "resto"):** copia os registros reais do Host para um contêiner à parte. Cada registro passa por um guarda que empilha a resolução da thread, e registro que reaparece na própria pilha reprova na hora, com a cadeia (sem recursão, que derrubaria o processo com StackOverflow). Cada serviço é resolvido num escopo próprio, com tenant e `HttpContext` de mentira, numa thread com 30 s de limite. Ficam de fora os genéricos abertos, as instâncias prontas e os serviços só do framework (tipo, implementação e fábrica fora de `BemAqui.*`; o `AuthorizationPolicyCache` lê os endpoints do Host original e travou no CI). O guarda continua valendo para o framework no meio de uma cadeia nossa. Serviço que lança exceção fora de um request só é anotado na saída. Com o ciclo da 00k1 reintroduzido, o teste reprova em cerca de 40 s com `StockAvailabilityConsumer → ISyncQueue (fábrica) → SyncQueueService → SyncKindCatalog → ISyncExecutor (FetchOrderExecutor) → ChannelOrderCancellation → ISyncQueue (fábrica)`.
+- **Validação da subida:** `ValidateOnBuild` e `ValidateScopes` ficam explícitos em `Program.cs`, só em Development. O mesmo teste roda essa validação sobre os registros reais, cerca de 1.850 em menos de 0,1 s. Ela não vê o ciclo via fábrica, e por isso existe o guarda. Em produção fica desligada: o CI já valida, e uma diferença de registro só de produção derrubaria a subida no deploy.
+- **Teste preso:** `Microsoft.Testing.Extensions.HangDump` (MIT, mesma versão do Microsoft.Testing.Platform do xunit.v3) em todos os projetos de teste. O CI e o `scripts/test-docker.sh` rodam com `--hangdump --hangdump-type Mini`. O limite conta o tempo sem andamento de nenhum teste: 10 min no PR e no dia a dia, 30 min na rodada completa e com `BQ_CARGA=1`, por causa dos testes de carga. Ao estourar, o processo morre e o nome do teste em andamento fica em `test-results/*_hang.log`. No CI, esse nome aparece como anotação de erro, e o log e o minidump sobem como artefato só quando o job falha, com retenção de 3 dias.

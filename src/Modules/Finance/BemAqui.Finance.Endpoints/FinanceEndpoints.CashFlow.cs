@@ -13,11 +13,11 @@ internal static partial class FinanceEndpoints
 {
     private static void MapCashFlow(RouteGroupBuilder cashFlow)
     {
-        cashFlow.MapGet(string.Empty, async (string? view, int? days, Guid? bankAccountId, DateOnly? from, string? scenario, CashFlowService service, CancellationToken ct) =>
-                (await service.BuildAsync(new CashFlowQuery(view, days, bankAccountId, from, scenario), ct)).ToHttpResult())
+        cashFlow.MapGet(string.Empty, async (string? view, int? days, Guid? bankAccountId, DateOnly? from, string? scenario, string? costCenters, CashFlowService service, CancellationToken ct) =>
+                (await service.BuildAsync(new CashFlowQuery(view, days, bankAccountId, from, scenario, costCenters), ct)).ToHttpResult())
             .RequirePermission("finance.view").WithName("GetCashFlow").Produces<CashFlowResult>();
-        cashFlow.MapGet("/day", async (DateOnly date, Guid? bankAccountId, string? sort, string? scenario, CashFlowService service, CancellationToken ct) =>
-                (await service.DayAsync(date, bankAccountId, sort, scenario, ct)).ToHttpResult())
+        cashFlow.MapGet("/day", async (DateOnly date, Guid? bankAccountId, string? sort, string? scenario, string? costCenters, CashFlowService service, CancellationToken ct) =>
+                (await service.DayAsync(date, bankAccountId, sort, scenario, costCenters, ct)).ToHttpResult())
             .RequirePermission("finance.view").WithName("GetCashFlowDay").Produces<CashFlowDay>();
         // Resumo para o painel do dono (FIN-07 CA 14): 30, 60 ou 90 dias; os mesmos números da tela.
         cashFlow.MapGet("/summary", async (int? days, ICashForecast forecast, CancellationToken ct) =>

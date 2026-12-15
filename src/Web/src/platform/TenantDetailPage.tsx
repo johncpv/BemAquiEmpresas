@@ -13,10 +13,13 @@ import { STEP_LABEL, TENANT_STATUS, type TenantStatusName } from './status'
 import { TenantActions } from './TenantActions'
 import { TenantModulesTab } from './TenantModulesTab'
 import { TenantProfilesTab } from './TenantProfilesTab'
+import { SandboxChip } from './SandboxChip'
+import { TenantSandboxTab } from './TenantSandboxTab'
 
 /**
  * Detalhe do tenant (FND-03b CA 2, 4 a 6): progresso por etapa (consulta a cada 3 s enquanto provisiona), ações, a aba "Perfis" (PERF-02) e a aba
- * "Módulos" (FND-06). Ao concluir o provisionamento, oferece liberar módulos (próximo passo).
+ * "Módulos" (FND-06). Ao concluir o provisionamento, oferece liberar módulos (próximo passo). Empresa de teste: chip "Teste", aba "Ambiente de teste"
+ * (?aba=teste, INT-12a CA 7) e, ao concluir, o próximo passo é liberar um aplicativo.
  */
 export function TenantDetailPage() {
   const { key } = useParams({ strict: false }) as { key: string }
@@ -52,18 +55,20 @@ export function TenantDetailPage() {
     <>
       <PageHeading title={tenant.tradeName || tenant.legalName}>
         <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <StatusChip tone={tone}>{label}</StatusChip> {tenant.legalName} · {tenant.document ?? 'sem CNPJ'} · {domains[0] ?? 'sem endereço'}
+          <StatusChip tone={tone}>{label}</StatusChip><SandboxChip tenant={tenant} /> {tenant.legalName} · {tenant.document ?? 'sem CNPJ'} · {domains[0] ?? 'sem endereço'}
         </p>
       </PageHeading>
-      {provisioned ? <div className="mb-4"><NextSteps onDismiss={() => setProvisioned(false)} steps={[{ label: 'Liberar módulos', onSelect: () => { setProvisioned(false); tab('modulos') } }]} /></div> : null}
+      {provisioned ? <div className="mb-4"><NextSteps onDismiss={() => setProvisioned(false)} steps={[tenant.isSandbox
+        ? { label: 'Liberar um aplicativo para esta empresa', onSelect: () => { setProvisioned(false); void navigate({ to: '/plataforma/aplicativos-parceiros' }) } }
+        : { label: 'Liberar módulos', onSelect: () => { setProvisioned(false); tab('modulos') } }]} /></div> : null}
       <nav aria-label="Seções do tenant" className="mb-4 flex gap-1 border-b border-border">
-        {[['geral', 'Visão geral'], ['perfis', 'Perfis'], ['modulos', 'Módulos']].map(([id, text]) => (
+        {[['geral', 'Visão geral'], ['perfis', 'Perfis'], ['modulos', 'Módulos'], ...(tenant.isSandbox ? [['teste', 'Ambiente de teste']] : [])].map(([id, text]) => (
           <button key={id} type="button" onClick={() => tab(id)} aria-current={(aba ?? 'geral') === id ? 'page' : undefined} className="border-b-2 border-transparent px-3 pb-2 text-sm font-medium text-muted-foreground aria-[current=page]:border-signal aria-[current=page]:text-foreground">
             {text}
           </button>
         ))}
       </nav>
-      {aba === 'modulos' ? <TenantModulesTab tenantId={tenant.id} /> : aba === 'perfis' ? <TenantProfilesTab tenantId={tenant.id} /> : (
+      {aba === 'teste' && tenant.isSandbox ? <TenantSandboxTab tenantKey={tenant.key} /> : aba === 'modulos' ? <TenantModulesTab tenantId={tenant.id} /> : aba === 'perfis' ? <TenantProfilesTab tenantId={tenant.id} /> : (
         <div className="space-y-4">
           <section className="grid gap-3 rounded-md border border-border bg-card p-4 text-sm sm:grid-cols-4">
             <p><span className="block text-xs text-muted-foreground">Plano</span>{tenant.plan ?? '—'}</p>

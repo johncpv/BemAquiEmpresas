@@ -2,7 +2,8 @@ import Dexie, { type Table } from 'dexie'
 import { uuidv7 } from '@/pdv/uuid-v7'
 import { CatalogMemory } from './catalog-memory'
 import { CATALOG_COLLECTIONS, type CatalogChange, type CatalogCollection, type CatalogData, type CatalogState, type CatalogVersion, emptyCatalog } from './catalog-types'
-import { type LocalStore, type MetaKey, type OutboxEntry, type PendingSummary, ReadOnlyStoreError } from './local-store'
+import { CHAIN_META, type ChainHead, type LocalStore, type MetaKey, type OutboxDraft, type OutboxEntry, type OutboxSeal, type PendingSummary, ReadOnlyStoreError } from './local-store'
+import type { ClosedSale, CustomerDocumentRecord, SaleJournalEvent } from './sale-journal-types'
 import type { WriterLock } from './writer-lock'
 
 /** Banco local do caixa (um por origem, ou seja, por empresa). A chave do aparelho fica à parte, em `bemaqui-pdv` (PDV-01). */
@@ -16,8 +17,12 @@ export const OVERLAY_COMPACT_AT = 2_000
 type MetaRow = { k: string; v: unknown }
 type ChunkRow = { k: string; collection: CatalogCollection; records: { id: string }[] }
 type OverlayRow = { k: string; collection: CatalogCollection; id: string; record: { id: string } | null }
-type OutboxRow = { seq?: number; id: string; kind: string; createdAt: string; payload: unknown }
+type OutboxRow = { seq?: number; id: string; kind: string; createdAt: string; payload: unknown; seal?: OutboxSeal }
 type CatalogMeta = Omit<CatalogState, 'counts'>
+type SaleEventRow = SaleJournalEvent & { seq?: number }
+
+/** Último número de venda usado por este caixa (o próximo é este + 1). */
+export const SALE_SEQ_META = 'sale.seq'
 
 export function chunkOf(id: string): number {
   let h = 0
@@ -30,11 +35,15 @@ class PdvDatabase extends Dexie {
   catalogChunks!: Table<ChunkRow, string>
   catalogOverlay!: Table<OverlayRow, string>
   outbox!: Table<OutboxRow, number>
+  saleEvents!: Table<SaleEventRow, number>
+  customerDocs!: Table<CustomerDocumentRecord, string>
 
   constructor(name: string, deps?: { indexedDB: IDBFactory; IDBKeyRange: typeof IDBKeyRange }) {
     // 'strict': cada transação concluída já está no disco (fsync) antes de a promessa resolver; o caixa não perde venda concluída numa queda.
     super(name, { chromeTransactionDurability: 'strict', ...(deps ?? {}) })
     this.version(1).stores({ meta: 'k', catalogChunks: 'k', catalogOverlay: 'k', outbox: '++seq' })
+    // PDV-02: diário da venda em andamento e documento do consumidor cifrado (só acréscimo; nada da versão 1 muda).
+    this.version(2).stores({ meta: 'k', catalogChunks: 'k', catalogOverlay: 'k', outbox: '++seq', saleEvents: '++seq, saleId', customerDocs: 'id' })
   }
 }
 
@@ -117,8 +126,23 @@ export class DexieLocalStore implements LocalStore {
     await this.db.meta.put({ k: key, v: value })
   }
 
+  async updateMeta(key: MetaKey, update: (current: unknown) => unknown, entry?: OutboxDraft | ((next: unknown, previous: unknown) => OutboxDraft | null)): Promise<OutboxEntry | null> {
+    this.assertWritable()
+    return this.db.transaction('rw', this.db.meta, this.db.outbox, async () => {
+      const previous = (await this.db.meta.get(key))?.v
+      const next = update(previous)
+      if (next === null || next === undefined) await this.db.meta.delete(key)
+      else await this.db.meta.put({ k: key, v: next })
+      const draft = typeof entry === 'function' ? entry(next, previous) : entry ?? null
+      if (!draft) return null
+      const row: OutboxRow = { id: uuidv7(Date.parse(draft.at)), kind: draft.kind, createdAt: draft.at, payload: draft.payload }
+      const seq = await this.db.outbox.add(row)
+      return { ...row, seq }
+    })
+  }
+
   catalogState(): CatalogState | null {
-    return this.meta ? { ...this.meta, counts: this.memory.counts() } : null
+    return this.meta ? { ...this.meta, cashLimits: this.meta.cashLimits ?? null, storeSettings: this.meta.storeSettings ?? null, counts: this.memory.counts() } : null
   }
 
   async replaceCatalog(version: CatalogVersion & { storeId: string; storeName?: string | null }, data: CatalogData, syncedAt: string): Promise<void> {
@@ -138,7 +162,7 @@ export class DexieLocalStore implements LocalStore {
 
     const meta: CatalogMeta = {
       schemaVersion: version.schemaVersion, cursor: version.cursor, storeId: version.storeId, storeName: version.storeName ?? null,
-      offlineWindowDays: version.offlineWindowDays ?? null, syncedAt,
+      offlineWindowDays: version.offlineWindowDays ?? null, cashLimits: version.cashLimits ?? null, storeSettings: version.storeSettings ?? null, syncedAt,
     }
     await this.db.transaction('rw', this.db.catalogChunks, this.db.catalogOverlay, this.db.meta, async () => {
       await this.db.catalogChunks.clear()
@@ -157,6 +181,8 @@ export class DexieLocalStore implements LocalStore {
     const meta: CatalogMeta = {
       ...this.meta, schemaVersion: version.schemaVersion, cursor: version.cursor, syncedAt,
       offlineWindowDays: version.offlineWindowDays === undefined ? this.meta.offlineWindowDays : version.offlineWindowDays,
+      cashLimits: version.cashLimits === undefined ? this.meta.cashLimits ?? null : version.cashLimits,
+      storeSettings: version.storeSettings === undefined ? this.meta.storeSettings ?? null : version.storeSettings,
     }
     const rows: OverlayRow[] = changes.map((c) => c.op === 'upsert'
       ? { k: `${c.collection}:${c.record.id}`, collection: c.collection, id: c.record.id, record: c.record }
@@ -194,6 +220,7 @@ export class DexieLocalStore implements LocalStore {
   list<K extends CatalogCollection>(collection: K) { return this.memory.list(collection) }
   get<K extends CatalogCollection>(collection: K, id: string) { return this.memory.get(collection, id) }
   findByBarcode(code: string) { return this.memory.findByBarcode(code) }
+  lookupBarcode(code: string) { return this.memory.lookupBarcode(code) }
   priceOf(itemId: string) { return this.memory.priceOf(itemId) }
   searchItems(term: string, limit?: number) { return this.memory.searchItems(term, limit) }
 
@@ -204,9 +231,77 @@ export class DexieLocalStore implements LocalStore {
     return { ...row, seq }
   }
 
+  async outbox(limit = 500): Promise<OutboxEntry[]> {
+    const rows = await this.db.outbox.orderBy('seq').limit(limit).toArray()
+    return rows.map((r) => ({ ...r, seq: r.seq! }))
+  }
+
+  async sealOutbox(seals: readonly { seq: number; seal: OutboxSeal }[], expected: ChainHead | null, next: ChainHead): Promise<boolean> {
+    this.assertWritable()
+    return this.db.transaction('rw', this.db.meta, this.db.outbox, async () => {
+      const current = ((await this.db.meta.get(CHAIN_META))?.v as ChainHead | undefined) ?? null
+      if (JSON.stringify(current) !== JSON.stringify(expected)) return false
+      for (const { seq, seal } of seals) {
+        const row = await this.db.outbox.get(seq)
+        if (!row || row.seal) return false
+        await this.db.outbox.put({ ...row, seal })
+      }
+
+      await this.db.meta.put({ k: CHAIN_META, v: next })
+      return true
+    })
+  }
+
+  async removeOutbox(seqs: readonly number[]): Promise<void> {
+    this.assertWritable()
+    if (seqs.length === 0) return
+    await this.db.outbox.bulkDelete([...seqs])
+  }
+
   async pendingSummary(): Promise<PendingSummary> {
     const [count, oldest] = await this.db.transaction('r', this.db.outbox, async () => [await this.db.outbox.count(), await this.db.outbox.orderBy('seq').first()] as const)
     return { count, oldestAt: oldest?.createdAt ?? null }
+  }
+
+  async appendSaleEvents(events: readonly SaleJournalEvent[]): Promise<void> {
+    this.assertWritable()
+    if (events.length === 0) return
+    await this.db.transaction('rw', this.db.saleEvents, async () => { await this.db.saleEvents.bulkAdd(events.map((e) => ({ ...e }))) })
+  }
+
+  async saleJournal(): Promise<SaleJournalEvent[]> {
+    const rows = await this.db.saleEvents.orderBy('seq').toArray()
+    return rows.map(({ seq: _seq, ...event }) => event)
+  }
+
+  async closeSale(saleId: string, build: (number: number, events: SaleJournalEvent[]) => ClosedSale, deleteDocumentId?: string | null): Promise<{ number: number; entry: OutboxEntry }> {
+    this.assertWritable()
+    return this.db.transaction('rw', [this.db.meta, this.db.saleEvents, this.db.outbox, this.db.customerDocs], async () => {
+      const last = Number((await this.db.meta.get(SALE_SEQ_META))?.v ?? 0)
+      const number = last + 1
+      const rows = await this.db.saleEvents.where('saleId').equals(saleId).sortBy('seq')
+      const closed = build(number, rows.map(({ seq: _seq, ...event }) => event))
+      const row: OutboxRow = { id: uuidv7(Date.parse(closed.at)), kind: closed.kind, createdAt: closed.at, payload: closed.payload }
+      const seq = await this.db.outbox.add(row)
+      await this.db.saleEvents.where('saleId').equals(saleId).delete()
+      await this.db.meta.put({ k: SALE_SEQ_META, v: number })
+      if (deleteDocumentId) await this.db.customerDocs.delete(deleteDocumentId)
+      return { number, entry: { ...row, seq } }
+    })
+  }
+
+  async putCustomerDocument(doc: CustomerDocumentRecord): Promise<void> {
+    this.assertWritable()
+    await this.db.customerDocs.put(doc)
+  }
+
+  async getCustomerDocument(id: string): Promise<CustomerDocumentRecord | null> {
+    return (await this.db.customerDocs.get(id)) ?? null
+  }
+
+  async deleteCustomerDocument(id: string): Promise<void> {
+    this.assertWritable()
+    await this.db.customerDocs.delete(id)
   }
 
   close(): void {

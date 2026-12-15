@@ -50,6 +50,8 @@ export function BoardCard({ card, canApprove, onChanged }: { card: Card; canAppr
       </div>
       <p className="mt-0.5 font-medium">{card.productName || 'Produto'}<span className="text-muted-foreground tabular-nums"> · Qtd. {quantity(card.quantity)}</span></p>
       <p className="truncate text-xs text-muted-foreground">{card.projectNumber} · {card.partyName}</p>
+      {/* CFG-05b B-5: a OS do conjunto mostra de qual OS ela é. */}
+      {card.parentOrderNumber ? <p className="mt-1"><StatusChip tone="info">de {card.parentOrderNumber}</StatusChip></p> : null}
       {card.stepNames.length > 0 ? <StageIndicator className="mt-2" stages={card.stepNames} letters={card.codes} current={card.currentStepIndex} /> : null}
       {card.currentStepId && !card.readyToComplete ? (
         <div className="mt-2">

@@ -44,7 +44,7 @@ public sealed class CatalogDefaults(ICatalogDb db, TimeProvider clock)
             return existing;
         }
 
-        var list = new PriceList { Name = DefaultListName, SeedKey = PriceList.DefaultSeedKey, IsDefault = true, Channel = PriceChannel.Pos, CreatedAt = clock.GetUtcNow() };
+        var list = new PriceList { Name = DefaultListName, SeedKey = PriceList.DefaultSeedKey, IsDefault = true, Kind = PriceListKind.Default, Channel = PriceChannel.Pos, CreatedAt = clock.GetUtcNow() };
         db.PriceLists.Add(list);
         try
         {

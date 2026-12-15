@@ -31,3 +31,5 @@ Ver e alterar os dados do bem: identificação e aquisição. Mostrar onde ele e
 **O que vai no QR code da etiqueta?** Só o endereço curto do bem (`/b/PAT-00001`), sem valor, série nem responsável. Quem lê precisa entrar no sistema.
 
 **Onde fica o valor de aquisição?** Na seção Aquisição, só para quem tem a permissão de editar o patrimônio. O valor da venda segue a mesma regra.
+
+**O centro de trabalho ainda não existe.** Na aba Dados, enquanto o lugar do bem não está travado pela movimentação, use **+ Novo centro** ao lado do campo Centro de trabalho: o cadastro abre num painel ao lado, com o mesmo formulário da tela de cadastro. Ao salvar, o painel fecha e o novo já fica escolhido; o que você já digitou continua aqui. Enter num campo do painel também salva. O botão só aparece para quem pode cadastrar naquele módulo.

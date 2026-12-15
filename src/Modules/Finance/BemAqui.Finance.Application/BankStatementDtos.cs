@@ -16,9 +16,11 @@ public sealed record StatementPage(IReadOnlyList<StatementLine> Items, int Page,
 public sealed record StatementResult(
     Guid AccountId, string AccountName, DateOnly From, DateOnly To, bool OpeningMissing, bool HasMovement, string StartLabel, decimal StartBalance, decimal EndBalance, StatementPage Lines);
 
-public sealed record AccountBalance(Guid Id, string Name, decimal CurrentBalance, bool OpeningMissing);
+/// <summary>Saldo de hoje da conta; <c>Investment</c>: conta de aplicação (BNK-05b), fora do consolidado.</summary>
+public sealed record AccountBalance(Guid Id, string Name, decimal CurrentBalance, bool OpeningMissing, bool Investment = false);
 
-public sealed record AccountBalances(IReadOnlyList<AccountBalance> Accounts, decimal Consolidated);
+/// <summary><c>Consolidated</c>: o caixa disponível (sem as contas de aplicação); <c>Investments</c>: as aplicações financeiras, à parte (BNK-05b).</summary>
+public sealed record AccountBalances(IReadOnlyList<AccountBalance> Accounts, decimal Consolidated, decimal Investments = 0);
 
 public sealed record TransferInput(Guid FromAccountId, Guid ToAccountId, decimal Amount, DateOnly Date, string? Description, string? BackdateReason);
 

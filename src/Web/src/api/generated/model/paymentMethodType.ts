@@ -17,4 +17,6 @@ export const PaymentMethodType = {
   Voucher: 'Voucher',
   StoreCredit: 'StoreCredit',
   OnAccount: 'OnAccount',
+  BankSlip: 'BankSlip',
+  PaidExternally: 'PaidExternally',
 } as const;

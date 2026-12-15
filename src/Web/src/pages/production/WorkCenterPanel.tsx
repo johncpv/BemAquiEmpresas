@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import * as Dialog from '@radix-ui/react-dialog'
 import { useState } from 'react'
 import { useListWorkCenterDowntimes } from '@/api/generated/bemaqui'
 import { createWorkCenter, deleteWorkCenter, inactivateWorkCenter, reactivateWorkCenter, updateWorkCenter } from '@/api/generated/bemaqui'
@@ -6,6 +7,7 @@ import type { Shift, WorkCenterDetail } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { Field, FormError } from '@/components/form/form'
 import { inputClass } from '@/components/form/form-utils'
+import { saveOnEnter } from '@/components/form/save-on-enter'
 import { TimeInput } from '@/components/form/inputs'
 import { RowsEditor } from '@/components/form/rows-editor'
 import { RecordHistory } from '@/components/history/RecordHistory'
@@ -23,10 +25,18 @@ const toDraft = (c: WorkCenterDetail | null, suggested: Shift[]): Draft => ({
 
 /**
  * Painel do centro (CAD-03 CA 12 a 14): turnos no RowsEditor com o total ao vivo; as horas por dia saem dos turnos. Centro
- * novo vem com os turnos do último cadastrado (propositivo).
+ * novo vem com os turnos do último cadastrado (propositivo). O mesmo painel serve ao cadastro rápido (UX-02b): `defaultName` vem do
+ * termo e `onCreated` recebe o centro criado (sem ele, `onSaved(true)`, como antes).
  */
-export function WorkCenterPanel({ center, suggested, onClose, onSaved }: { center: WorkCenterDetail | null; suggested: Shift[]; onClose: () => void; onSaved: (created: boolean) => void }) {
-  const [initial] = useState(() => toDraft(center, suggested))
+export function WorkCenterPanel({ center, suggested, onClose, onSaved, onCreated, defaultName = '' }: {
+  center: WorkCenterDetail | null
+  suggested: Shift[]
+  onClose: () => void
+  onSaved: (created: boolean) => void
+  onCreated?: (created: WorkCenterDetail) => void
+  defaultName?: string
+}) {
+  const [initial] = useState(() => (center ? toDraft(center, suggested) : { ...toDraft(null, suggested), name: defaultName.slice(0, 100) }))
   const [draft, setDraft] = useState<Draft>(initial)
   const [error, setError] = useState<{ message: string; fields: Record<string, string[]> } | null>(null)
   const [touched, setTouched] = useState(false)
@@ -40,10 +50,10 @@ export function WorkCenterPanel({ center, suggested, onClose, onSaved }: { cente
     if (shiftsError(draft.shifts)) return false
     const input = { name: draft.name.trim(), line: draft.line.trim() || null, shifts: draft.shifts }
     try {
-      if (center) await updateWorkCenter(center.id, input)
-      else await createWorkCenter(input)
+      const created = center ? (await updateWorkCenter(center.id, input), undefined) : await createWorkCenter(input)
       notifySuccess('Centro de trabalho salvo')
-      onSaved(!center)
+      if (created && onCreated) onCreated(created)
+      else onSaved(!center)
       return true
     } catch (e) {
       setError(e instanceof ApiError ? { message: e.message, fields: e.fields } : { message: 'Não foi possível salvar o centro.', fields: {} })
@@ -52,16 +62,17 @@ export function WorkCenterPanel({ center, suggested, onClose, onSaved }: { cente
   }
 
   return (
-    <SidePanel open onOpenChange={(o) => !o && onClose()} title={center ? `Centro ${center.name}` : 'Novo centro de trabalho'} dirty={dirty && canWrite} onSave={save}
+    <SidePanel open onOpenChange={(o) => !o && onClose()} title={center ? `Centro ${center.name}` : 'Novo centro de trabalho'} dirty={dirty && canWrite} onSave={save} initialFocus="first-field"
       footer={(
         <>
           {center ? <WorkCenterActions center={center} onDone={() => onSaved(false)} /> : null}
-          <button type="button" onClick={onClose} className="rounded-md border border-border px-3 py-2 text-sm font-semibold">Voltar</button>
+          {/* Dialog.Close: o "Voltar" passa pela guarda de alteração, como o Esc (UX-02b CA 6). */}
+          <Dialog.Close asChild><button type="button" className="rounded-md border border-border px-3 py-2 text-sm font-semibold">Voltar</button></Dialog.Close>
           {canWrite ? <button type="button" onClick={() => void save()} className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Salvar centro de trabalho</button> : null}
         </>
       )}
     >
-      <fieldset disabled={!canWrite} className="space-y-3">
+      <fieldset disabled={!canWrite} onKeyDown={saveOnEnter(save)} className="space-y-3">
         <FormError message={error && Object.keys(error.fields).length === 0 ? error.message : undefined} />
         <Field label="Nome" required error={field('name')} hint="Ex.: Corte, Dobra, Montagem.">
           {(p) => <input {...p} value={draft.name} maxLength={100} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className={inputClass} />}

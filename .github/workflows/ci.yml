@@ -28,6 +28,7 @@ jobs:
     # Rascunho não gasta minutos; os outros jobs dependem deste e são pulados junto.
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 20 || 120 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Actions fixadas por SHA
@@ -36,6 +37,8 @@ jobs:
   backend:
     name: Backend (.NET) — ${{ matrix.chunk.name }}
     runs-on: ubuntu-latest
+    # Teste preso falha em 40 min no PR (e não em 6 h); "resto" leva 60 (levou ~41 min). Rodada completa (carga): 120.
+    timeout-minutes: ${{ github.event_name == 'pull_request' && (matrix.chunk.timeout || 40) || 120 }}
     needs: supply-chain
     # A suíte inteira num processo só acumula memória do test host. Em blocos por namespace (como o suite-chunks local)
     # roda em paralelo e cada máquina fica leve. O bloco "resto" pega tudo que os outros excluem, inclusive unidade e
@@ -70,9 +73,19 @@ jobs:
               --filter-not-class "BemAqui.Integration.Tests.Production.FabricationDeliveryTests"
               --filter-not-class "BemAqui.Integration.Tests.Production.FabricationBoardTests"
           - name: estoque
+            filter: --filter-namespace "BemAqui.Integration.Tests.Inventory*"
+          # Compras ficou em dois blocos (estoque + compras juntos passavam de 25 min). "compras-2" pega o que "compras-1" exclui.
+          - name: compras-1
             filter: >-
-              --filter-namespace "BemAqui.Integration.Tests.Inventory*"
+              --filter-class "BemAqui.Integration.Tests.Purchasing.GoodsReceipt*"
+              --filter-class "BemAqui.Integration.Tests.Purchasing.InvoiceReceipt*"
+              --filter-class "BemAqui.Integration.Tests.Purchasing.Rfq*"
+          - name: compras-2
+            filter: >-
               --filter-namespace "BemAqui.Integration.Tests.Purchasing*"
+              --filter-not-class "BemAqui.Integration.Tests.Purchasing.GoodsReceipt*"
+              --filter-not-class "BemAqui.Integration.Tests.Purchasing.InvoiceReceipt*"
+              --filter-not-class "BemAqui.Integration.Tests.Purchasing.Rfq*"
           # RH e Fiscal + Patrimônio saíram do "resto": sozinhos eram metade dos testes dele, e o bloco passava de 20 min com os hosts de
           # teste disputando a CPU do runner (os testes com janela de tempo falhavam um por rodada).
           - name: rh
@@ -81,7 +94,17 @@ jobs:
             filter: >-
               --filter-namespace "BemAqui.Integration.Tests.Fiscal*"
               --filter-namespace "BemAqui.Integration.Tests.Assets*"
+          # Identity, Tenancy e Pos saíram do "resto" (cerca de 290 testes de integração de 630); o resto segue com unidade, arquitetura e o que sobrar.
+          - name: plataforma
+            filter: >-
+              --filter-namespace "BemAqui.Integration.Tests.Identity*"
+              --filter-namespace "BemAqui.Integration.Tests.Tenancy*"
+              --filter-namespace "BemAqui.Integration.Tests.Pos*"
+          # MKT-00a: Canais de venda (marketplaces). A varredura única "módulo desligado, nada muda" e a de dado real da MKT-000 rodam aqui.
+          - name: canais
+            filter: --filter-namespace "BemAqui.Integration.Tests.Marketplaces*"
           - name: resto
+            timeout: 60
             vuln: true
             filter: >-
               --filter-not-namespace "BemAqui.Integration.Tests.Finance*"
@@ -95,9 +118,13 @@ jobs:
               --filter-not-namespace "BemAqui.Integration.Tests.HR*"
               --filter-not-namespace "BemAqui.Integration.Tests.Fiscal*"
               --filter-not-namespace "BemAqui.Integration.Tests.Assets*"
+              --filter-not-namespace "BemAqui.Integration.Tests.Identity*"
+              --filter-not-namespace "BemAqui.Integration.Tests.Tenancy*"
+              --filter-not-namespace "BemAqui.Integration.Tests.Pos*"
+              --filter-not-namespace "BemAqui.Integration.Tests.Marketplaces*"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
       - name: Restore
@@ -108,10 +135,32 @@ jobs:
       # (128 instâncias de inotify). Sobe o limite e desliga o reload, que não serve para teste.
       - name: Limite de inotify
         run: sudo sysctl -w fs.inotify.max_user_instances=8192 fs.inotify.max_user_watches=524288
+      # Teste preso (ADR 0009, adendo de 13/12/2026): sem andamento de nenhum teste por 10 min (30 na rodada completa, que tem os de
+      # carga), o --hangdump derruba o processo e grava o nome do teste em andamento (*_hang.log) e um minidump em test-results.
       - name: Testes (unidade, arquitetura, integração com Testcontainers)
         env:
           DOTNET_hostBuilder__reloadConfigOnChange: "false"
-        run: dotnet test --solution BemAquiEmpresas.slnx --no-build -c Release --ignore-exit-code 8 ${{ matrix.chunk.filter }} ${{ github.event_name == 'pull_request' && '--filter-not-trait "Categoria=Carga"' || '' }}
+        run: >-
+          dotnet test --solution BemAquiEmpresas.slnx --no-build -c Release --ignore-exit-code 8 ${{ matrix.chunk.filter }}
+          ${{ github.event_name == 'pull_request' && '--filter-not-trait "Categoria=Carga"' || '' }}
+          --hangdump --hangdump-type Mini --hangdump-timeout ${{ github.event_name == 'pull_request' && '10m' || '30m' }}
+          --results-directory "${{ github.workspace }}/test-results"
+      - name: Teste preso (nome do culpado)
+        if: failure()
+        run: |
+          logs=$(find test-results -name '*_hang.log' 2>/dev/null || true)
+          if [ -z "$logs" ]; then echo "Nenhum teste preso (sem *_hang.log)."; exit 0; fi
+          for f in $logs; do echo "::error title=Teste preso::$(tr '\n' ' ' < "$f")"; cat "$f"; done
+      - name: Dump do teste preso
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hangdump-${{ matrix.chunk.name }}
+          path: |
+            test-results/**/*_hang.log
+            test-results/**/*_hang.dmp
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Pacotes vulneráveis (alta/crítica falham)
         if: matrix.chunk.vuln
         run: |
@@ -121,16 +170,17 @@ jobs:
   frontend:
     name: Frontend (Web)
     runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 20 || 120 }}
     needs: supply-chain
     defaults:
       run:
         working-directory: src/Web
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: src/Web/package.json
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
@@ -157,6 +207,7 @@ jobs:
   infra:
     name: Infra (compose, nginx e imagens)
     runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 20 || 120 }}
     needs: supply-chain
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -176,11 +227,22 @@ jobs:
         run: |
           docker compose -f deploy/prod/docker-compose.yml --env-file deploy/prod/.env.example --profile backup config --format json > compose-prod.json
           node scripts/check-compose.mjs compose-prod.json
+      - name: Compose do ambiente SaaS (ADR 0051; mesmo endurecimento da produção)
+        env:
+          IMAGE_TAG: "0000000000000000000000000000000000000000"
+          REGISTRY: ghcr.io/ci/saas
+          PLATFORM_HOST: plataforma.example.com
+          ALERT_RECIPIENT: ci@example.com
+          SMTP_HOST: smtp.example.com
+          SMTP_USERNAME: ci
+        run: |
+          docker compose -f deploy/saas/docker-compose.yml --env-file deploy/saas/.env.example --profile backup config --format json > compose-saas.json
+          node scripts/check-compose.mjs compose-saas.json
       - name: nginx -t dos vhosts (FND-10 CA 4; GOL-01a CA 3, com homologação, produção e Dolibarr juntos)
         run: sh scripts/check-nginx.sh
       - name: Scripts de shell
         run: |
-          for f in deploy/homolog/deploy.sh deploy/homolog/backup-cron.sh deploy/prod/deploy.sh deploy/prod/backup-cron.sh deploy/backup/backup.sh deploy/postgres/init-roles.sh scripts/smoke.sh scripts/deploy-homolog.sh scripts/check-nginx.sh scripts/dolibarr-snapshot.sh scripts/dolibarr/restore-snapshot.sh; do sh -n "$f"; done
+          for f in deploy/homolog/deploy.sh deploy/homolog/backup-cron.sh deploy/prod/deploy.sh deploy/prod/backup-cron.sh deploy/saas/deploy.sh deploy/saas/backup-cron.sh deploy/backup/backup.sh deploy/postgres/init-roles.sh scripts/smoke.sh scripts/deploy-homolog.sh scripts/deploy-saas.sh scripts/check-nginx.sh scripts/dolibarr-snapshot.sh scripts/dolibarr/restore-snapshot.sh; do sh -n "$f"; done
       - name: Imagens (api, web, backup)
         run: |
           for image in api web backup; do docker build -q -f "deploy/$image.Dockerfile" -t "bqe-ci-$image" .; done

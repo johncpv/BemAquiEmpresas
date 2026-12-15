@@ -15,9 +15,15 @@ public enum SaleChannel
     Delivery,
     Table,
     ServiceOrder,
+
+    /// <summary>MKT-00i1: venda de pedido pago num canal de venda de fora (sem caixa). A receita entra pela data da venda, como nos outros canais.</summary>
+    Marketplace,
 }
 
-/// <summary>Situação da venda: aberta (sem pagamento), parcialmente paga, concluída ou cancelada. Venda nunca é apagada.</summary>
+/// <summary>
+/// Situação da venda: aberta (sem pagamento), parcialmente paga, concluída ou cancelada. Venda nunca é apagada. PDV-06: a concluída passa a
+/// parcialmente devolvida ou devolvida com a devolução concluída; continua sendo venda feita (receita, recebível e baixa ficam).
+/// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<SaleStatus>))]
 public enum SaleStatus
 {
@@ -25,6 +31,8 @@ public enum SaleStatus
     PartiallyPaid,
     Completed,
     Cancelled,
+    PartiallyReturned,
+    Returned,
 }
 
 /// <summary>
@@ -75,7 +83,10 @@ public enum SaleStockStatus
 }
 
 /// <summary>Linha entregue pelo canal: produto vendável do catálogo (numa grade, a própria variação), quantidade (<c>decimal(18,4)</c>), preço e desconto (<c>decimal(18,2)</c>).</summary>
-public sealed record SaleLineInput(Guid Id, Guid ProductId, decimal Quantity, decimal UnitPrice, decimal Discount, string? Note = null, string? Seat = null);
+/// <remarks>PDV-04: <c>ListUnitPrice</c> é o preço da tabela quando o praticado mudou (troca de preço); os motivos do desconto e da troca, do caixa.</remarks>
+public sealed record SaleLineInput(
+    Guid Id, Guid ProductId, decimal Quantity, decimal UnitPrice, decimal Discount, string? Note = null, string? Seat = null, decimal? ListUnitPrice = null, string? DiscountReason = null,
+    string? PriceReason = null);
 
 /// <summary>Parte da venda (split por pessoa). Sem partes, a venda ganha uma parte única com o total.</summary>
 public sealed record SalePartInput(Guid Id, string Label, SalePartKind Kind, decimal Amount);
@@ -83,7 +94,9 @@ public sealed record SalePartInput(Guid Id, string Label, SalePartKind Kind, dec
 /// <summary>
 /// Pagamento entregue pelo canal. Do cartão só ficam bandeira, NSU, código de autorização e a referência do provedor (CA 8): não existe campo
 /// para número, validade, código de segurança nem trilha, e os campos livres recusam sequência que pareça número de cartão.
-/// <c>Amount</c> é o valor entregue; <c>ChangeAmount</c>, o troco (só em forma que dá troco).
+/// <c>Amount</c> é o valor entregue; <c>ChangeAmount</c>, o troco (só em forma que dá troco). <c>ConfirmedBy</c>: quem atestou
+/// (no caixa, o operador da sessão por PIN conferido na subida da OFF-02); nulo = o usuário do request. <c>ReceivableId</c> (VND-02a CA 23): o pagamento
+/// já é um título do Financeiro (o boleto do pedido de venda) e não gera outro recebível na recomposição do dia.
 /// </summary>
 public sealed record SalePaymentInput(
     Guid Id,
@@ -100,7 +113,9 @@ public sealed record SalePaymentInput(
     string? Nsu = null,
     string? AuthorizationCode = null,
     string? Txid = null,
-    string? EndToEndId = null);
+    string? EndToEndId = null,
+    Guid? ConfirmedBy = null,
+    Guid? ReceivableId = null);
 
 /// <summary>
 /// Venda concluída entregue por um módulo (VND-01 CA 3). <c>SaleId</c> é a chave de idempotência (no PDV, nasce no aparelho). <c>Number</c> é o
@@ -126,7 +141,8 @@ public sealed record SaleIngestionRequest(
     decimal ServiceFee = 0,
     bool FromDevice = false,
     DateTimeOffset? CompletedAtDevice = null,
-    long? PriceListVersion = null);
+    long? PriceListVersion = null,
+    decimal ShippingAmount = 0);
 
 /// <summary>Como a venda entrou: aceita, aceita com divergência de pagamento (só do aparelho do PDV).</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<SaleIngestionOutcome>))]
@@ -146,7 +162,7 @@ public sealed record SaleIngestionResult(Guid SaleId, string Number, SaleStatus 
 /// Cancelamento da venda (rascunho C §7). Venda com pagamento capturado exige o estorno de cada um: no manual, quem cancela confirma que estornou
 /// na maquininha (<c>CapturedRefundedOutside</c>). Nada é apagado.
 /// </summary>
-public sealed record SaleCancellationRequest(Guid SaleId, string Reason, bool CapturedRefundedOutside);
+public sealed record SaleCancellationRequest(Guid SaleId, string Reason, bool CapturedRefundedOutside, Guid? CancelledBy = null);
 
 /// <summary>
 /// Entrada das vendas no núcleo (VND-01, ADR das fronteiras: 02, seção 4.1). Grava venda, linhas, partes e pagamentos <b>na transação de quem
@@ -205,7 +221,7 @@ public interface IOrderPayments
 
 public sealed record SaleLineView(
     Guid Id, int LineNumber, Guid ProductId, Guid? ParentProductId, Guid? ItemId, string Description, string UnitCode, decimal Quantity, decimal UnitPrice, decimal Discount, decimal Total,
-    decimal? UnitCost, string? Note, string? Seat);
+    decimal? UnitCost, string? Note, string? Seat, decimal? ListUnitPrice = null, string? DiscountReason = null, string? PriceReason = null);
 
 public sealed record SalePartView(Guid Id, string Label, SalePartKind Kind, decimal Amount, bool Paid);
 
@@ -239,13 +255,16 @@ public sealed record SaleView(
     IReadOnlyList<SalePartView> Parts,
     IReadOnlyList<SalePaymentView> Payments,
     DateTimeOffset? CancelledAt = null,
-    string? CancelReason = null);
+    string? CancelReason = null,
+    decimal ShippingAmount = 0,
+    bool WithoutStockMovement = false);
 
 /// <summary>
 /// Pagamento capturado de venda concluída, líquido do troco (<c>Amount − ChangeAmount</c>), para o Financeiro montar o recebível por dia e canal
 /// (CA 11). <c>AcquirerPartyId</c> é o do pagamento (o provedor que capturou), quando informado.
 /// </summary>
-public sealed record SalePaymentFact(Guid SaleId, Guid PaymentId, Guid PaymentMethodId, Guid? AcquirerPartyId, string? CardBrand, int Installments, decimal Amount, Guid? CustomerId);
+public sealed record SalePaymentFact(
+    Guid SaleId, Guid PaymentId, Guid PaymentMethodId, Guid? AcquirerPartyId, string? CardBrand, int Installments, decimal Amount, Guid? CustomerId, Guid? ReceivableId = null);
 
 /// <summary>Leitura da venda pelos outros módulos (Financeiro, Fiscal, retaguarda), sem tocar nas tabelas <c>sales.*</c>.</summary>
 public interface ISaleLookup
@@ -257,10 +276,25 @@ public interface ISaleLookup
     /// vendas sem sessão de caixa.
     /// </summary>
     Task<IReadOnlyList<SalePaymentFact>> CapturedPaymentsAsync(DateOnly businessDate, SaleChannel channel, Guid? cashSessionId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Pagamentos capturados das vendas concluídas de uma sessão de caixa, com o dia de negócio de cada venda (CX-03: a taxa e o D+N são os
+    /// vigentes na data da venda, e a sessão pode passar da meia-noite).
+    /// </summary>
+    Task<IReadOnlyList<SessionPaymentFact>> SessionPaymentsAsync(Guid cashSessionId, CancellationToken cancellationToken = default);
 }
 
-/// <summary>Receita de vendas concluídas de um dia, por loja e canal (CA 12): bruto (preço × quantidade), descontos, taxa de serviço e líquido.</summary>
-public sealed record SalesRevenueLine(DateOnly Date, Guid? StoreId, SaleChannel Channel, int Sales, decimal Gross, decimal Discounts, decimal ServiceFees, decimal Net);
+/// <summary>Pagamento capturado de venda concluída de uma sessão de caixa (CX-03), com o dia de negócio da venda.</summary>
+public sealed record SessionPaymentFact(DateOnly BusinessDate, SalePaymentFact Payment);
+
+/// <summary>
+/// Receita de vendas concluídas de um dia, por loja e canal (CA 12): bruto (preço × quantidade), descontos, taxa de serviço, devoluções e líquido.
+/// PDV-06 (revisão de segurança, achado 6): <c>Returns</c> são as devoluções concluídas no dia (data de negócio da devolução, valor dos itens devolvidos,
+/// qualquer forma de reembolso); o líquido já vem sem elas (bruto − descontos + taxa − devoluções). MKT-00i2: <c>Shipping</c> é o frete cobrado do comprador, à
+/// parte da mercadoria; o líquido o inclui (bruto − descontos + taxa + frete − devoluções).
+/// </summary>
+public sealed record SalesRevenueLine(DateOnly Date, Guid? StoreId, SaleChannel Channel, int Sales, decimal Gross, decimal Discounts, decimal ServiceFees, decimal Net,
+    decimal Returns = 0m, decimal Shipping = 0m);
 
 /// <summary>Receita das vendas para o DRE por competência (CA 12): pela data de negócio da venda, sem as canceladas.</summary>
 public interface ISalesRevenue
@@ -270,7 +304,8 @@ public interface ISalesRevenue
 
 /// <summary>
 /// Venda concluída (outbox). Sem dado pessoal: o consumidor relê a venda pelo id. <c>CashSessionId</c> nulo = canal sem caixa (o estoque baixa
-/// por venda e o financeiro agrupa por dia e canal); com sessão, quem trata é o fechamento do caixa (CX-03) e a baixa agregada (PDV-05).
+/// por venda e o financeiro agrupa por dia e canal); com sessão, o recebível é do fechamento do caixa (CX-03) e o estoque também baixa por venda, sem
+/// nunca recusar (PDV-05: a falta vira divergência no Estoque).
 /// </summary>
 public sealed record SaleCompleted(Guid SaleId, string Number, SaleChannel Channel, Guid? StoreId, Guid? CashSessionId, DateOnly BusinessDate, decimal Total, DateTimeOffset CompletedAt)
     : IIntegrationEvent;
@@ -278,3 +313,53 @@ public sealed record SaleCompleted(Guid SaleId, string Number, SaleChannel Chann
 /// <summary>Venda cancelada (outbox): o estoque estorna a baixa e o financeiro refaz o recebível do dia e canal.</summary>
 public sealed record SaleCancelled(Guid SaleId, string Number, SaleChannel Channel, Guid? StoreId, Guid? CashSessionId, DateOnly BusinessDate, decimal Total, DateTimeOffset CancelledAt)
     : IIntegrationEvent;
+
+/// <summary>Documento do consumidor da venda do caixa (OFF-02 CA 17): <c>Kind</c> é <c>cpf</c> ou <c>cnpj</c>; <c>Value</c>, só para cifrar.</summary>
+public sealed record SaleCustomerDocumentInput(Guid SaleId, string Kind, string Value)
+{
+    /// <summary>Nunca o documento em texto em log ou exceção.</summary>
+    public override string ToString() => $"SaleCustomerDocumentInput {{ SaleId = {SaleId}, Kind = {Kind} }}";
+}
+
+/// <summary>
+/// CPF/CNPJ do consumidor da venda (OFF-02 CA 17, PP-26), em registro à parte e apagável: cifrado e com índice cego, fora do registro de eventos
+/// do caixa, do log e do outbox. O <c>Sales</c> é o dono de <c>sales.sale_customer_documents</c>; a gravação entra na transação de quem chama.
+/// </summary>
+public interface ISaleCustomerDocuments
+{
+    /// <summary>Grava o documento da venda (idempotente: a venda que já tem documento fica como está). Documento inválido: erro de validação.</summary>
+    Task<Result> AttachAsync(SaleCustomerDocumentInput input, CancellationToken cancellationToken = default);
+
+    /// <summary>As vendas com este documento, pelo índice cego (localizar a devolução, PP-26).</summary>
+    Task<IReadOnlyList<Guid>> FindSalesAsync(string document, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Vendas líquidas de uma forma de pagamento na sessão de caixa (pagamentos capturados − troco, sem as vendas canceladas).</summary>
+public sealed record CashSessionMethodTotal(Guid PaymentMethodId, decimal Amount);
+
+/// <summary>Pagamento manual (atestado pelo operador) de uma forma a conferir contra o extrato, na sessão (CX-02 CA 13).</summary>
+public sealed record CashSessionManualPayment(Guid PaymentId, Guid SaleId, string SaleNumber, Guid PaymentMethodId, decimal Amount, DateTimeOffset? ConfirmedAt, Guid? ConfirmedBy);
+
+/// <summary>
+/// Resumo das vendas de uma sessão de caixa para o fechamento (CX-02): quantidade, canceladas, descontos, total, as feitas sem rede (chegaram ao
+/// servidor mais de <see cref="CashSessionSalesSummary.OfflineAfter"/> depois de concluídas), o total por forma e os pagamentos manuais das formas
+/// pedidas (Pix a conferir).
+/// </summary>
+public sealed record CashSessionSalesSummary(
+    int Sales,
+    int Cancelled,
+    decimal CancelledTotal,
+    decimal Discounts,
+    decimal Total,
+    int Offline,
+    IReadOnlyList<CashSessionMethodTotal> ByMethod,
+    IReadOnlyList<CashSessionManualPayment> ManualPayments)
+{
+    public static readonly TimeSpan OfflineAfter = TimeSpan.FromMinutes(5);
+}
+
+/// <summary>Vendas da sessão de caixa para o fechamento do PDV (CX-02): o <c>Pos</c> não lê <c>sales.*</c>; pergunta por aqui.</summary>
+public interface ICashSessionSales
+{
+    Task<CashSessionSalesSummary> SummaryAsync(Guid cashSessionId, IReadOnlyCollection<Guid> reconcileMethodIds, CancellationToken cancellationToken = default);
+}

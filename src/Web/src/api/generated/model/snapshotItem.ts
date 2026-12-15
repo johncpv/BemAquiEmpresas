@@ -4,6 +4,7 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { SnapshotConfiguration } from './snapshotConfiguration';
 import type { SnapshotCost } from './snapshotCost';
 
 export interface SnapshotItem {
@@ -19,4 +20,5 @@ export interface SnapshotItem {
   unitCost: number | null;
   /** @nullable */
   costs: SnapshotCost[] | null;
+  configuration?: null | SnapshotConfiguration;
 }

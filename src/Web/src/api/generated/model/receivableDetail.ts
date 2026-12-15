@@ -59,4 +59,13 @@ export interface ReceivableDetail {
   grossAmount?: number | null;
   /** @nullable */
   expectedFee?: number | null;
+  /** @nullable */
+  cashSessionId?: string | null;
+  /** @nullable */
+  netAmount?: number | null;
+  /** @nullable */
+  projectExecutionKind?: string | null;
+  /** @nullable */
+  triggerStageCode?: string | null;
+  awaitingPartnerApproval?: boolean;
 }

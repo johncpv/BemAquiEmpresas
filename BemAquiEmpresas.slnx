@@ -4,6 +4,9 @@
     <Project Path="src/BuildingBlocks/BemAqui.BuildingBlocks/BemAqui.BuildingBlocks.csproj" />
     <Project Path="src/BuildingBlocks/BemAqui.SharedKernel/BemAqui.SharedKernel.csproj" />
   </Folder>
+  <Folder Name="/src/Demo/">
+    <Project Path="src/Demo/BemAqui.DemoScripts/BemAqui.DemoScripts.csproj" />
+  </Folder>
   <Folder Name="/src/Host/">
     <Project Path="src/Host/BemAqui.Host/BemAqui.Host.csproj" />
   </Folder>
@@ -28,6 +31,13 @@
     <Project Path="src/Modules/Commercial/BemAqui.Commercial.Domain/BemAqui.Commercial.Domain.csproj" />
     <Project Path="src/Modules/Commercial/BemAqui.Commercial.Endpoints/BemAqui.Commercial.Endpoints.csproj" />
     <Project Path="src/Modules/Commercial/BemAqui.Commercial.Infrastructure/BemAqui.Commercial.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Configurator/">
+    <Project Path="src/Modules/Configurator/BemAqui.Configurator.Application/BemAqui.Configurator.Application.csproj" />
+    <Project Path="src/Modules/Configurator/BemAqui.Configurator.Contracts/BemAqui.Configurator.Contracts.csproj" />
+    <Project Path="src/Modules/Configurator/BemAqui.Configurator.Domain/BemAqui.Configurator.Domain.csproj" />
+    <Project Path="src/Modules/Configurator/BemAqui.Configurator.Endpoints/BemAqui.Configurator.Endpoints.csproj" />
+    <Project Path="src/Modules/Configurator/BemAqui.Configurator.Infrastructure/BemAqui.Configurator.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Dashboard/">
     <Project Path="src/Modules/Dashboard/BemAqui.Dashboard.Application/BemAqui.Dashboard.Application.csproj" />
@@ -75,6 +85,13 @@
     <Project Path="src/Modules/Inventory/BemAqui.Inventory.Endpoints/BemAqui.Inventory.Endpoints.csproj" />
     <Project Path="src/Modules/Inventory/BemAqui.Inventory.Infrastructure/BemAqui.Inventory.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Marketplaces/">
+    <Project Path="src/Modules/Marketplaces/BemAqui.Marketplaces.Application/BemAqui.Marketplaces.Application.csproj" />
+    <Project Path="src/Modules/Marketplaces/BemAqui.Marketplaces.Contracts/BemAqui.Marketplaces.Contracts.csproj" />
+    <Project Path="src/Modules/Marketplaces/BemAqui.Marketplaces.Domain/BemAqui.Marketplaces.Domain.csproj" />
+    <Project Path="src/Modules/Marketplaces/BemAqui.Marketplaces.Endpoints/BemAqui.Marketplaces.Endpoints.csproj" />
+    <Project Path="src/Modules/Marketplaces/BemAqui.Marketplaces.Infrastructure/BemAqui.Marketplaces.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Parties/">
     <Project Path="src/Modules/Parties/BemAqui.Parties.Application/BemAqui.Parties.Application.csproj" />
     <Project Path="src/Modules/Parties/BemAqui.Parties.Contracts/BemAqui.Parties.Contracts.csproj" />
@@ -116,6 +133,13 @@
     <Project Path="src/Modules/Purchasing/BemAqui.Purchasing.Domain/BemAqui.Purchasing.Domain.csproj" />
     <Project Path="src/Modules/Purchasing/BemAqui.Purchasing.Endpoints/BemAqui.Purchasing.Endpoints.csproj" />
     <Project Path="src/Modules/Purchasing/BemAqui.Purchasing.Infrastructure/BemAqui.Purchasing.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Pricing/">
+    <Project Path="src/Modules/Pricing/BemAqui.Pricing.Application/BemAqui.Pricing.Application.csproj" />
+    <Project Path="src/Modules/Pricing/BemAqui.Pricing.Contracts/BemAqui.Pricing.Contracts.csproj" />
+    <Project Path="src/Modules/Pricing/BemAqui.Pricing.Domain/BemAqui.Pricing.Domain.csproj" />
+    <Project Path="src/Modules/Pricing/BemAqui.Pricing.Endpoints/BemAqui.Pricing.Endpoints.csproj" />
+    <Project Path="src/Modules/Pricing/BemAqui.Pricing.Infrastructure/BemAqui.Pricing.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Pos/">
     <Project Path="src/Modules/Pos/BemAqui.Pos.Application/BemAqui.Pos.Application.csproj" />

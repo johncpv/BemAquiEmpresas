@@ -25,7 +25,7 @@ import { IssueBillingSlipDialog } from './IssueBillingSlipDialog'
 import { CancelDialog, DueDateDialog, WriteOffDialog } from './ReceivableDialogs'
 import { ReceivableDataForm } from './ReceivableDataForm'
 import { ReceivableSettlements } from './ReceivableSettlements'
-import { situation } from './receivables'
+import { isFromChannel, isFromPartnerApp, originTag, situation } from './receivables'
 import { SettleDialog } from './SettleDialog'
 
 type Dialog = 'settle' | 'writeoff' | 'due' | 'cancel' | 'billing' | null
@@ -72,6 +72,8 @@ export function ReceivablePage() {
     ['Valor', <Money key="v" value={r.amount} />], ['Recebido', <Money key="p" value={r.paidAmount} />], ['Saldo', <Money key="b" value={r.balance} />],
     ['Vencimento', r.dueDate ? formatDate(r.dueDate) : '—'], ['Emissão', formatDate(r.issueDate)], ['Conta', r.accountName],
   ]
+  // CX-03: título contra a adquirente mostra bruto, taxa prevista e líquido; o da sessão de caixa leva à sessão (e dali às vendas).
+  if (r.grossAmount != null) facts.push(['Bruto', <Money key="g" value={r.grossAmount} />], ['Taxa prevista', <Money key="f" value={r.expectedFee ?? 0} />])
 
   return (
     <>
@@ -80,9 +82,10 @@ export function ReceivablePage() {
           <>
             <StatusChip tone={s.tone}>{s.label}</StatusChip>
             {slip ? <StatusChip tone={slip.tone}>{slip.label}</StatusChip> : null}
-            {r.origin === 'Opening' ? <Tag>Implantação</Tag> : r.origin === 'Contract' ? <Tag>Contrato</Tag> : null}
+            {originTag(r.origin) ? <Tag>{originTag(r.origin)}</Tag> : null}
             <span className="text-sm text-muted-foreground">{r.description}</span>
             {canFiscal && r.projectId ? <Link to={'/app/fiscal/saida' as never} search={{ aba: 'emitidas', projeto: r.projectId } as never} className="ml-2 text-sm font-semibold text-primary">Notas fiscais do projeto</Link> : null}
+            {r.cashSessionId ? <Link to={'/app/loja/caixas' as never} search={{ sessionId: r.cashSessionId } as never} className="ml-2 text-sm font-semibold text-primary">Ver a sessão de caixa e as vendas</Link> : null}
             <Link to="/app/financeiro/receber" className="ml-2 text-sm font-semibold text-primary">Voltar à lista</Link>
           </>
         }
@@ -95,14 +98,22 @@ export function ReceivablePage() {
                 <>
                   {canIssue ? <button type="button" onClick={issue} className={button}>Emitir boleto</button> : null}
                   {open ? <button type="button" onClick={() => setDialog('settle')} className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Dar baixa</button> : null}
-                  {open ? <button type="button" onClick={() => setDialog('writeoff')} className={button}>Quitar o saldo com desconto</button> : null}
-                  {r.status === 'Open' ? <button type="button" onClick={() => setDialog('due')} className={button}>Alterar vencimento</button> : null}
-                  {r.status !== 'Cancelled' ? <button type="button" onClick={() => setDialog('cancel')} className={button + ' text-crit-ink'}>Cancelar título</button> : null}
+                  {open && !isFromChannel(r) ? <button type="button" onClick={() => setDialog('writeoff')} className={button}>Quitar o saldo com desconto</button> : null}
+                  {r.status === 'Open' && !isFromPartnerApp(r) && !isFromChannel(r) ? <button type="button" onClick={() => setDialog('due')} className={button}>Alterar vencimento</button> : null}
+                  {r.status !== 'Cancelled' && !isFromChannel(r) ? <button type="button" onClick={() => setDialog('cancel')} className={button + ' text-crit-ink'}>Cancelar título</button> : null}
                 </>
               ) : null}
             </>
           } />
       {shown.length > 0 ? <div className="mb-4"><NextSteps onDismiss={() => setSteps(null)} steps={shown} /></div> : null}
+      {r.awaitingPartnerApproval ? (
+        // INT-18 CA 10: operação do aplicativo acima do teto, na fila de aprovação; o título não muda e a régua fica pausada enquanto espera.
+        <div role="note" className="mb-4 flex flex-wrap items-center gap-2 rounded-md border border-border border-l-4 border-l-warn bg-card px-3 py-2 text-sm">
+          <StatusChip tone="warn">Aguardando aprovação</StatusChip>
+          <span className="flex-1">O aplicativo informou uma operação neste título acima do teto de baixas do dia. Até alguém aprovar, o título não muda e a cobrança fica pausada.</span>
+          <Link to="/app/financeiro/baixas-de-aplicativos" className="font-semibold text-primary hover:underline">Ver a fila</Link>
+        </div>
+      ) : null}
       {r.status === 'Paid' || r.status === 'Cancelled' ? (
         <p role="note" className="mb-4 rounded-md border border-border bg-muted px-3 py-2 text-sm">
           {r.status === 'Paid' ? 'Título pago: para mudar, estorne a baixa na aba Baixas.' : `Título cancelado: ${r.cancelReason ?? ''}`}

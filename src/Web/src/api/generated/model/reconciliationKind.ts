@@ -13,4 +13,6 @@ export const ReconciliationKind = {
   Manual: 'Manual',
   BankEntry: 'BankEntry',
   Settlement: 'Settlement',
+  SettlementGroup: 'SettlementGroup',
+  Redemption: 'Redemption',
 } as const;

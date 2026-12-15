@@ -7,7 +7,6 @@ import { useNavigation } from '@/navigation/navigation-context'
 import { ThemeToggle } from '@/theme/ThemeToggle'
 import { NotificationsBell } from './NotificationsBell'
 import { UserMenu } from './UserMenu'
-import { TenantMark } from './TenantMark'
 
 interface TopbarProps {
   area?: NavArea
@@ -23,19 +22,15 @@ interface TopbarProps {
  * a página não repete as abas do módulo.
  */
 export function Topbar({ area, module, tab, onSearch, onHelp }: TopbarProps) {
-  const { tenantName, tenantLogo } = useNavigation()
+  const { tenantName } = useNavigation()
   const mobile = useMediaQuery(MOBILE)
   const iconButton = 'grid size-9 place-items-center rounded-sm border border-border bg-card'
 
   return (
     <header className="sticky top-0 z-10 border-b border-border bg-background/90 backdrop-blur">
       <div className="flex items-center gap-3 px-4 py-3 sm:gap-3.5 sm:px-6">
-        <Link to="/app" className="flex items-center gap-2.5">
-          <TenantMark name={tenantName} logoUrl={tenantLogo} />
-          <b className={mobile ? 'sr-only' : 'font-display text-[17px] font-bold font-wider'}>{tenantName}</b>
-        </Link>
-
-        <nav aria-label="Trilha" className="min-w-0 truncate border-l border-border pl-3.5 text-sm text-muted-foreground">
+        <nav aria-label="Trilha" className="min-w-0 truncate text-sm text-muted-foreground">
+          {mobile ? null : <><span>{tenantName}</span> › </>}
           {area ? <span>{area.name}</span> : <b className="font-semibold text-foreground">Início</b>}
           {module ? <> › <b className="font-semibold text-foreground">{module.name}</b></> : null}
           {tab ? <> › {tab.label}</> : null}
@@ -47,7 +42,7 @@ export function Topbar({ area, module, tab, onSearch, onHelp }: TopbarProps) {
               <Search aria-hidden="true" className="size-[18px]" strokeWidth={1.7} />
             </button>
           ) : (
-            <button type="button" onClick={onSearch} className="flex w-[min(320px,40vw)] items-center gap-2 rounded-sm border border-border bg-card px-2.5 py-[7px] text-muted-foreground">
+            <button type="button" onClick={onSearch} className="flex w-[min(280px,36vw)] items-center gap-2 rounded-[10px] border border-border bg-card px-3 py-2 text-muted-foreground">
               <Search aria-hidden="true" className="size-4" strokeWidth={1.7} />
               <span className="flex-1 text-left text-sm">Buscar tela ou módulo</span>
               <kbd className="rounded border border-border px-1.5 text-xs">Ctrl K</kbd>

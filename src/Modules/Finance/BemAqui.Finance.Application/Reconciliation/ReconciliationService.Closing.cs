@@ -46,6 +46,9 @@ public sealed partial class ReconciliationService
         var bank = (await BankBalancesAsync(accountId, until.AddDays(-1), until, 1, cancellationToken)).Select(b => (decimal?)b.Balance).FirstOrDefault();
         var system = await balances.BankBalanceAsync([accountId], until, cancellationToken);
         var counted = lines.Where(l => l.Status != StatementLineStatus.Ignored).ToList();
+        // INT-18 CA 28: recebimento informado pelo aplicativo nesta conta, até a data, aguardando aprovação: resolver antes de fechar.
+        var awaitingApp = await db.PartnerPendingOperations.AsNoTracking()
+            .CountAsync(o => o.BankAccountId == accountId && o.PaidOn != null && o.PaidOn <= until && o.Status == PartnerOperationStatuses.Pending, cancellationToken);
         string? refusal = null;
         if (closedUntil is { } closed && until <= closed)
         {
@@ -58,6 +61,10 @@ public sealed partial class ReconciliationService
         else if (pendingBefore > 0)
         {
             refusal = $"{pendingBefore} {(pendingBefore == 1 ? "linha pendente" : "linhas pendentes")} até {until:dd/MM/yyyy}: concilie ou ignore antes de fechar.";
+        }
+        else if (awaitingApp > 0)
+        {
+            refusal = PartnerClosingDecisionService.PendingOperationsMessage(awaitingApp).Replace(" nesta competência.", $" nesta conta até {until:dd/MM/yyyy}.", StringComparison.Ordinal);
         }
         else if (bank is null)
         {

@@ -39,4 +39,12 @@ public sealed class ItemUnitsContract(IInventoryDb db) : IItemUnits
             ? new Dictionary<Guid, string>()
             : await db.Units.IgnoreQueryFilters().AsNoTracking().Where(u => unitIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Code, cancellationToken);
     }
+
+    public async Task<IReadOnlyDictionary<string, Guid>> IdsByCodesAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(codes);
+        return codes.Count == 0
+            ? new Dictionary<string, Guid>()
+            : await db.Units.AsNoTracking().Where(u => u.IsActive && codes.Contains(u.Code)).ToDictionaryAsync(u => u.Code, u => u.Id, StringComparer.Ordinal, cancellationToken);
+    }
 }

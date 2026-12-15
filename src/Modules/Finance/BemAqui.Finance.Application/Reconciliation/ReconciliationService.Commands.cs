@@ -1,4 +1,5 @@
 using BemAqui.BuildingBlocks.Authorization;
+using BemAqui.Finance.Contracts;
 using BemAqui.Finance.Domain;
 using BemAqui.SharedKernel;
 using Microsoft.EntityFrameworkCore;
@@ -30,7 +31,9 @@ public sealed partial class ReconciliationService
             return Error.Validation("reconciliation_sum_mismatch", sum, new Dictionary<string, string[]> { ["transactions"] = [sum] });
         }
 
-        if (await SegregationAsync(lines, cancellationToken) is { } segregation)
+        // FIN-10b: quem importou o OFX só confirma com o parâmetro ligado e o par exato e único dentro do limite (selo e modo gravados).
+        var (segregation, selfMode) = await SelfConfirmAsync(lines, transactions, null, cancellationToken);
+        if (segregation is not null)
         {
             return segregation;
         }
@@ -42,7 +45,12 @@ public sealed partial class ReconciliationService
             (kind, confidence, reason) = (ReconciliationKind.Suggested, suggested.Confidence, suggested.Reason);
         }
 
-        var reconciliation = Record(accountId, kind, confidence, reason, null, lines, transactions);
+        var reconciliation = Record(accountId, kind, confidence, reason, null, lines, transactions, selfMode);
+        if (selfMode is not null)
+        {
+            await NotifySelfConfirmedAsync(accountId, 1, cancellationToken);
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         return Result(reconciliation, lines, transactions);
     }
@@ -71,8 +79,19 @@ public sealed partial class ReconciliationService
             : (await SuggestionsAsync(accountId, dates.Min(), dates.Max(), cancellationToken)).ToDictionary(s => s.LineId);
         var refused = new List<RefusedPair>();
         var done = 0;
+        var selfConfirmed = 0;
+        var index = 0;
         foreach (var pair in input.Pairs.DistinctBy(p => p.LineId))
         {
+            // FIN-10b, achados B2 e B3: a cada bloco de pares, o aviso do bloco já gravado sai e o modo e os limites são relidos (quem
+            // desliga a regra no meio de um lote grande vale para o resto dele).
+            if (NewSelfConfirmBlock(index++))
+            {
+                await FlushSelfConfirmedAsync(accountId, selfConfirmed, cancellationToken);
+                selfConfirmed = 0;
+                selfContext = null;
+            }
+
             if (!suggestions.TryGetValue(pair.LineId, out var s) || s.TransactionId != pair.TransactionId || s.Confidence != ReconciliationConfidence.High)
             {
                 refused.Add(new RefusedPair(pair.LineId, "O par não é mais uma sugestão de confiança alta. Recarregue."));
@@ -88,18 +107,28 @@ public sealed partial class ReconciliationService
             }
 
             var (lines, transactions) = loaded.Value!;
-            if (await SegregationAsync(lines, cancellationToken) is not null || lines[0].Amount != transactions[0].Amount)
+            if (lines[0].Amount != transactions[0].Amount)
             {
-                refused.Add(new RefusedPair(pair.LineId, lines[0].Amount != transactions[0].Amount ? "Os valores não batem." : SegregationMessage));
+                refused.Add(new RefusedPair(pair.LineId, "Os valores não batem."));
                 db.ChangeTracker.Clear();
                 continue;
             }
 
-            Record(accountId, ReconciliationKind.Suggested, s.Confidence, s.Reason, null, lines, transactions);
+            // FIN-10b CA 8: selo por par; o par do próprio importador que não passa nos limites volta recusado com o motivo.
+            var (segregation, selfMode) = await SelfConfirmAsync(lines, transactions, true, cancellationToken);
+            if (segregation is not null)
+            {
+                refused.Add(new RefusedPair(pair.LineId, segregation.Message));
+                db.ChangeTracker.Clear();
+                continue;
+            }
+
+            Record(accountId, ReconciliationKind.Suggested, s.Confidence, s.Reason, null, lines, transactions, selfMode);
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
                 done++;
+                selfConfirmed += selfMode is null ? 0 : 1;
             }
             catch (DbUpdateConcurrencyException)
             {
@@ -109,7 +138,21 @@ public sealed partial class ReconciliationService
             db.ChangeTracker.Clear();
         }
 
+        await FlushSelfConfirmedAsync(accountId, selfConfirmed, cancellationToken);
         return new AcceptHighResult(done, refused);
+    }
+
+    /// <summary>O aviso dos pares autoconfirmados de um bloco do lote já gravado (FIN-10b, achado B3).</summary>
+    private async Task FlushSelfConfirmedAsync(Guid accountId, int count, CancellationToken ct)
+    {
+        if (count == 0)
+        {
+            return;
+        }
+
+        await NotifySelfConfirmedAsync(accountId, count, ct);
+        await db.SaveChangesAsync(ct);
+        db.ChangeTracker.Clear();
     }
 
     /// <summary>
@@ -117,9 +160,22 @@ public sealed partial class ReconciliationService
     /// lançamento sem OP e a baixa criados pela conciliação continuam (saem só pelo estorno da FIN-04 ou da FIN-01). No período fechado,
     /// exige <c>finance.approve</c> e avisa o Proprietário (CA 11).
     /// </summary>
-    public async Task<Result<ReconcileResult>> UndoAsync(Guid accountId, Guid reconciliationId, UndoReconciliationInput input, CancellationToken cancellationToken = default)
+    public Task<Result<ReconcileResult>> UndoAsync(Guid accountId, Guid reconciliationId, UndoReconciliationInput input, CancellationToken cancellationToken = default) =>
+        UndoCoreAsync(accountId, reconciliationId, input, fromChannel: false, cancellationToken);
+
+    /// <summary>
+    /// <paramref name="fromChannel"/>: só a "Desfazer a confirmação" do repasse (MKT-00m2) desfaz a conciliação de um repasse do canal; pelo caminho comum, a baixa e a
+    /// despesa ficariam sem a linha (revisão M1), então recusa com <c>reconciliation_from_channel_payout</c>.
+    /// </summary>
+    internal async Task<Result<ReconcileResult>> UndoCoreAsync(Guid accountId, Guid reconciliationId, UndoReconciliationInput input, bool fromChannel,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
+        if (!fromChannel && await db.ChannelSettlements.AsNoTracking().AnyAsync(s => s.ReconciliationId == reconciliationId && s.UndoneAt == null, cancellationToken))
+        {
+            return Error.Conflict(ChannelReconciliationCode, "Esta conciliação é de um repasse do canal confirmado. Use \"Desfazer a confirmação\" no repasse, em Canais de venda.");
+        }
+
         var reconciliation = await db.BankReconciliations.FirstOrDefaultAsync(r => r.Id == reconciliationId && r.BankAccountId == accountId, cancellationToken);
         if (reconciliation is null)
         {
@@ -159,6 +215,7 @@ public sealed partial class ReconciliationService
         }
 
         reconciliation.Undo(currentUser.UserId, clock.GetUtcNow(), reason);
+        await RecalculateGroupsAsync(reconciliation.Id, transactions, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return Result(reconciliation, lines, transactions);
     }
@@ -212,26 +269,21 @@ public sealed partial class ReconciliationService
             return Error.Conflict("transaction_reconciled", "A transação já está conciliada. Recarregue.");
         }
 
+        // INT-14b: o lançamento resumido com grupo parcial só é completado pelo grupo (a soma conta as linhas já ligadas).
+        if ((await LinkedAsync(transactions, ct)).Count > 0)
+        {
+            // Corrida: outra conciliação gravou depois que as transações foram lidas; as linhas ligadas já aparecem, mas a marca "conciliada" lida está velha.
+            if (await db.FinancialTransactions.AsNoTracking().AnyAsync(t => transactionIds.Contains(t.Id) && t.Reconciled, ct))
+            {
+                return Error.Conflict("transaction_reconciled", "A transação já está conciliada. Recarregue.");
+            }
+
+            return Error.Conflict(PartiallyReconciledCode, "Este lançamento resumido já tem parte das linhas do extrato ligada. Complete pelo grupo do lançamento na conciliação.");
+        }
+
         var ordered = lineRefs.Select(r => r.Id).Distinct().Select(id => lines.First(l => l.Id == id)).ToList();
         var orderedTransactions = transactionRefs.Select(r => r.Id).Distinct().Select(id => transactions.First(t => t.Id == id)).ToList();
         return (ordered, orderedTransactions);
-    }
-
-    /// <summary>
-    /// Segregação (D13, CA 5): linha de OFX importada por quem está confirmando. Linhas da API (importadas pelo sistema ou pelo "Buscar
-    /// agora") não têm essa restrição; o Proprietário também não confirma o OFX que ele mesmo importou.
-    /// </summary>
-    private async Task<Error?> SegregationAsync(IReadOnlyCollection<BankStatementLine> lines, CancellationToken ct)
-    {
-        var batches = lines.Where(l => l.Source == StatementSource.Ofx).Select(l => l.BatchId).Distinct().ToList();
-        if (batches.Count == 0 || currentUser.UserId is not { } me)
-        {
-            return null;
-        }
-
-        return await db.BankStatementBatches.AsNoTracking().AnyAsync(b => batches.Contains(b.Id) && b.ImportedBy == me, ct)
-            ? Error.Forbidden(SegregationCode, SegregationMessage)
-            : null;
     }
 
     /// <summary>A sugestão de agora para a linha (a mesma do motor da tela, na janela da linha), para gravar "a sugestão aceita".</summary>
@@ -247,18 +299,19 @@ public sealed partial class ReconciliationService
         var open = await db.FinancialTransactions.AsNoTracking()
             .Where(t => t.BankAccountId == accountId && !t.Reconciled && t.Date >= from.AddDays(-3 * window) && t.Date <= to.AddDays(3 * window)).ToListAsync(ct);
         var context = await ContextAsync(open, ct);
-        return ReconciliationSuggester.Suggest(lines.Select(ToSuggestion), open.Select(context.ToSuggestion));
+        var linked = await LinkedAsync(open, ct);
+        return ReconciliationSuggester.Suggest(lines.Select(ToSuggestion), open.Where(t => !linked.ContainsKey(t.Id)).Select(context.ToSuggestion));
     }
 
     /// <summary>Grava a conciliação, os vínculos (o valor do lado "muitos") e marca as linhas e as transações.</summary>
     private BankReconciliation Record(
         Guid accountId, ReconciliationKind kind, ReconciliationConfidence? confidence, string? reason, string? closedPeriodReason, List<BankStatementLine> lines,
-        List<FinancialTransaction> transactions)
+        List<FinancialTransaction> transactions, SelfApprovalMode? selfMode = null)
     {
         var reconciliation = new BankReconciliation
         {
             BankAccountId = accountId, Kind = kind, Confidence = confidence, Reason = reason is null ? null : Cut(reason, 200), ClosedPeriodReason = closedPeriodReason,
-            CreatedAt = clock.GetUtcNow(), CreatedBy = currentUser.UserId,
+            CreatedAt = clock.GetUtcNow(), CreatedBy = currentUser.UserId, SelfConfirmed = selfMode is not null, SelfConfirmMode = selfMode,
         };
         db.BankReconciliations.Add(reconciliation);
         if (lines.Count == 1)

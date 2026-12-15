@@ -125,7 +125,9 @@ async function exchange(url: string, options: RequestInit): Promise<{ response: 
 
   trackPermVersion(response.headers.get('X-Perm-Version'))
   const text = response.status === 204 ? '' : await response.text()
-  return { response, body: text ? JSON.parse(text) : undefined }
+  // Corpo vazio vira null, não undefined: o TanStack Query trata undefined como erro ("Query data cannot be undefined"),
+  // e a tela mostrava "Não foi possível carregar" quando o recurso existe mas ainda está vazio (ex.: título sem forma de pagamento).
+  return { response, body: text ? JSON.parse(text) : null }
 }
 
 /**
@@ -151,10 +153,18 @@ export async function apiFetch<T>(url: string, options: RequestInit = {}): Promi
 
 export default apiFetch
 
-/** Baixa um arquivo autenticado (ex.: comprovante da OP) e oferece para salvar com o nome dado. */
+/**
+ * Baixa um arquivo autenticado (ex.: comprovante da OP) e oferece para salvar com o nome dado. No 403 two_factor_required (ex.: exportar o arquivo
+ * do configurador, CFG-02e), abre o passo "Confirme o código" e, confirmado, repete o download uma vez.
+ */
 export async function apiDownload(url: string, fileName: string): Promise<void> {
   let response = await send(url, {})
   if (response.status === 401 && (await renewSession())) response = await send(url, {})
+  if (response.status === 403) {
+    const problem = (await response.clone().json().catch(() => ({}))) as { code?: string; enrolled?: boolean }
+    if (problem.code === TWO_FACTOR_REQUIRED && (await requestStepUp(problem.enrolled === true))) response = await send(url, {})
+  }
+
   if (!response.ok) {
     const text = await response.text()
     throw new ApiError(response.status, (text ? JSON.parse(text) : {}) as ConstructorParameters<typeof ApiError>[1])

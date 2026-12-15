@@ -19,7 +19,8 @@ public sealed record MaintenancePdfCost(string Label, decimal Amount);
 public sealed record MaintenanceOrderPdfModel(
     string Number, MaintenanceOrderStatus Status, MaintenanceOrderType Type, string AssetTag, string AssetName, string? SiteName, string? WorkCenterName, string? PlanDescription,
     DateOnly ScheduledOn, string Executor, string Problem, bool MachineStopped, string? Meter, string? StartedAt, string? DoneAt, string? WorkDone, string? CancelledAt,
-    string? CancelReason, IReadOnlyList<MaintenancePdfCheck> Checklist, decimal? ContractValue, IReadOnlyList<MaintenancePdfCost>? Costs, decimal? CostTotal)
+    string? CancelReason, IReadOnlyList<MaintenancePdfCheck> Checklist, decimal? ContractValue, IReadOnlyList<MaintenancePdfCost>? Costs, decimal? CostTotal,
+    IReadOnlyList<BemAqui.BuildingBlocks.Terms.TermsBlock>? Terms = null)
 {
     /// <summary>Linhas que o PDF desenha (o teto de 300 da ADR 0045 vale para o checklist).</summary>
     public int Lines => Checklist.Count + (Costs?.Count ?? 0);
@@ -125,6 +126,12 @@ public sealed class MaintenanceOrderPdfDocument : PdfDocumentFrame
         {
             col.Item().Element(c => Section(c, "Custo"));
             col.Item().Element(Costs);
+        }
+
+        // COM-10b: termos do serviço antes das assinaturas; sem termos, nada muda.
+        if (m.Terms is { Count: > 0 } terms)
+        {
+            col.Item().PaddingTop(4).Element(c => BemAqui.BuildingBlocks.Terms.TermsPdf.Compose(c, "Termos do serviço", terms));
         }
 
         col.Item().PaddingTop(24).Row(row =>

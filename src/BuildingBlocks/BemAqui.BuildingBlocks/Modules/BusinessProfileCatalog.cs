@@ -32,14 +32,17 @@ public static class BusinessProfileCatalog
     public const string Services = "services";
     public const string Ecommerce = "ecommerce";
 
+    // PRC-01 (decisão do PO de 27/11/2026, ADR 0055): a Precificação (pricing) está em todos, a Fábrica inclusive, aguardando configuração até alguém
+    // gravar a política; sem ela, nada muda para a Konebras.
     // Módulos que todo perfil usa (PRD do PDV, seção 3.3). RH e Patrimônio entram como "opcional": no perfil, liberados pelo plano.
-    private static readonly string[] Core = ["dashboard", "parties", "finance", "fiscal", "identity", "settings", "inventory", "purchasing", "hr", "assets"];
+    private static readonly string[] Core = ["dashboard", "parties", "finance", "fiscal", "identity", "settings", "inventory", "purchasing", "hr", "assets", "pricing"];
 
     public static IReadOnlyList<BusinessProfileDefinition> All { get; } =
     [
-        // CA 3: exatamente os módulos que a Konebras tem hoje (os 16 da ADR 0010). Módulo novo só entra aqui por decisão explícita.
+        // CA 3: exatamente os módulos que a Konebras tem hoje (os 16 da ADR 0010) e a Precificação do núcleo (PRC-01). Módulo novo só entra aqui por decisão explícita.
         new(Factory, "Fábrica", "Indústria sob encomenda: orçamento, projeto, engenharia, produção e chão de fábrica.",
-            [.. Core, "quotes", "projects", "engineering", "production", "kiosk", "shopfloor"], [])
+            // REC-01a (ADR 0056, CA 14): Assinaturas nos perfis com orçamento, fora do menu até existir a primeira assinatura; sem item recorrente, nada muda.
+            [.. Core, "quotes", "projects", "engineering", "production", "kiosk", "shopfloor", "subscriptions"], [])
         {
             Vocabulary = BusinessVocabulary.Defaults, // a Fábrica fala como o sistema fala hoje: com ela, nenhum termo muda (PERF-03 CA 3)
         },
@@ -57,7 +60,7 @@ public static class BusinessProfileCatalog
             Vocabulary = BusinessVocabulary.Backoffice,
         },
         new(Services, "Prestação de serviços", "Serviço com orçamento e ordem de serviço.",
-            [.. Core, "quotes", "projects", "catalog", "sales"],
+            [.. Core, "quotes", "projects", "catalog", "sales", "subscriptions"],
             [new("workshop", "Oficina")])
         {
             Vocabulary = BusinessVocabulary.Backoffice,
@@ -85,7 +88,30 @@ public static class BusinessProfileCatalog
         [FirstStepsFeature] = [Retail],
         [PosDevicesFeature] = [Retail],
         [OperationUsersFeature] = [Retail],
+        [StockShortfallsFeature] = [Retail, Services, Ecommerce],
+        [ServiceExecutionFeature] = [Services],
+        [PeopleRegistryFeature] = [Services],
     };
+
+    /// <summary>
+    /// Cadastro de pessoas do RH (EXE-RH, adendo de 27/11/2026 da ADR 0046): com o módulo <c>hr</c> fora do plano, o perfil Serviços tem só
+    /// Cargos, Funcionários (cadastro mínimo e desligamento) e o parâmetro de encargos, para o custo-hora do cargo. Ponto, folha, férias,
+    /// afastamentos e o resto do RH continuam não liberados. A fábrica fica fora: o RH dela vem do plano. Nada é gravado em <c>tenant_modules</c>.
+    /// </summary>
+    public const string PeopleRegistryFeature = "hr.people_registry";
+
+    /// <summary>
+    /// Recursos que abrem parte de um módulo não liberado (regra "módulo liberado OU recurso", EXE-RH): recurso → módulo. Os demais recursos
+    /// valem só dentro do módulo liberado (regra "módulo liberado E recurso").
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> PartialModuleFeatures { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [PeopleRegistryFeature] = "hr",
+    };
+
+    /// <summary>O recurso abre parte do módulo quando ele não está liberado (<see cref="PartialModuleFeatures"/>).</summary>
+    public static bool OpensModule(string feature, string moduleCode) =>
+        PartialModuleFeatures.TryGetValue(feature, out var module) && string.Equals(module, moduleCode, StringComparison.Ordinal);
 
     /// <summary>
     /// Caixas da loja na lista de aparelhos de Configurações → Segurança (PDV-01): coluna Tipo, filtro por loja e a ajuda deles. Só o Comércio;
@@ -98,6 +124,15 @@ public static class BusinessProfileCatalog
 
     /// <summary>Checklist "Primeiros passos" do Início (PERF-04): só o Comércio, por enquanto; a fábrica não vê o cartão nem a ajuda.</summary>
     public const string FirstStepsFeature = "dashboard.first_steps";
+
+    /// <summary>Estoque → Divergências (PDV-05): faltas de saldo das vendas do caixa. Só os perfis que vendem; a fábrica (Konebras) não tem a tela nem a API.</summary>
+    public const string StockShortfallsFeature = "inventory.stock_shortfalls";
+
+    /// <summary>
+    /// Projeto de serviço (EXE-01a, adendo de 27/11/2026 da ADR 0046): tipo Serviço, início, entrega e aceite do cliente separados. Só o perfil
+    /// Serviços; a fábrica (Konebras) não vê nada.
+    /// </summary>
+    public const string ServiceExecutionFeature = "projects.service_execution";
 
     public static bool HasFeature(IEnumerable<string> profiles, string feature)
     {
@@ -123,8 +158,12 @@ public static class BusinessProfileCatalog
             : codes.Select(Find).OfType<BusinessProfileDefinition>().SelectMany(p => p.Modules).ToHashSet(StringComparer.Ordinal);
     }
 
-    /// <summary>No perfil: sem filtro (tenant sem perfil) ou o módulo está em algum perfil do tenant.</summary>
-    public static bool InProfile(IReadOnlySet<string>? profileModules, string moduleCode) => profileModules is null || profileModules.Contains(moduleCode);
+    /// <summary>
+    /// No perfil: sem filtro (tenant sem perfil) ou o módulo está em algum perfil do tenant. Módulo de exceção manual (<c>ManualOnly</c>) nunca
+    /// está em perfil, nem para o tenant sem perfil: sem a exceção ele fica oculto, não com cadeado (CFG-01a, revisão B5).
+    /// </summary>
+    public static bool InProfile(IReadOnlySet<string>? profileModules, string moduleCode) =>
+        profileModules is null ? ModuleCatalog.Find(moduleCode) is not { ManualOnly: true } : profileModules.Contains(moduleCode);
 
     /// <summary>Liberação herdada (sem exceção manual): no plano E em algum perfil (CA 5).</summary>
     public static bool Inherited(bool inPlan, bool inProfile) => inPlan && inProfile;

@@ -5,7 +5,7 @@
 | ID | OFF-02 |
 | Título | Sincronização idempotente: lote de eventos assinado pelo aparelho, registro imutável no servidor, projeção em vendas, regras de conflito e a tela "Pendências do PDV" |
 | Tamanho | G |
-| Status | Draft (plano proposto em 15/11/2026; aguarda a aprovação do PO) |
+| Status | Pronta para revisão (19/11/2026, branch `feat/off-02-sincronizacao`) |
 | Fase | 11 — PDV balcão com cupom não fiscal e offline (marco MVP) |
 | Requisitos | Pedido do PO de 15/11/2026 (item 5) · [Rascunho A](../adr/rascunho-A-offline.md) itens 6 e 8 · [Rascunho F](../adr/rascunho-F-escala-hospedagem.md) (ingestão em dois tempos) · [Fluxos](../04-fluxos-estados.md#8-sincronização-offline) |
 | Dependências | OFF-01, PDV-03, VND-01; SPK-03 concluído; PP-26 (CPF) |
@@ -77,19 +77,89 @@ Como **dono**, quero **que toda venda feita no caixa chegue ao sistema uma vez s
 - Particionamento de `device_events`.
 
 ## Pontos em aberto
-- O prazo de suporte a `schema_version` antiga (proposta: duas versões).
-- O limite de idade da tabela de preço e a tolerância de relógio, por loja (proposta: herdar os 2 min da ADR 0026 para o relógio).
+- O prazo de suporte a `schema_version` antiga (proposta: duas versões). **Decidido na [ADR 0050](../../adr/0050-subida-de-eventos-do-pdv.md): a versão atual e a anterior.**
+- O limite de idade da tabela de preço e a tolerância de relógio, por loja (proposta: herdar os 2 min da ADR 0026 para o relógio). **ADR 0050: relógio com 2 min para todas as lojas; preço desatualizado = versão da linha anterior à vigente com preço diferente.** Configurar por loja fica para quando houver pedido.
 
 ## Definition of Done
-- [ ] Critérios de aceite atendidos.
-- [ ] Testes de unidade e de integração (Testcontainers) passando; Vitest no front.
-- [ ] Migration criada; permissões só do `ModuleCatalog`.
-- [ ] Telas com estados de carregando, vazio e erro; ajuda escrita ou atualizada em `Ajuda/` no mesmo commit.
-- [ ] Padrões e próximo passo propositivos avaliados; auditoria ligada.
-- [ ] OpenAPI e cliente Orval regenerados; story marcada no backlog; decisões em ADR.
+- [x] Critérios de aceite atendidos.
+- [x] Testes de unidade e de integração (Testcontainers) passando; Vitest no front.
+- [x] Migration criada; permissões só do `ModuleCatalog`.
+- [x] Telas com estados de carregando, vazio e erro; ajuda escrita ou atualizada em `Ajuda/` no mesmo commit.
+- [x] Padrões e próximo passo propositivos avaliados; auditoria ligada.
+- [x] OpenAPI e cliente Orval regenerados; story marcada no backlog; decisões em ADR.
+
+## Requisitos de segurança vindos da PDV-02
+Da revisão de segurança da PDV-02 (18/11/2026), registrados lá em "Pendências de segurança":
+
+- **Achado 4 (requisitos da OFF-02, que o servidor deve cumprir na subida):** a regra da venda roda no aparelho, que não é confiável; na subida, o servidor:
+  - refaz o replay da venda a partir dos eventos, sem confiar no estado que o aparelho calculou;
+  - valida `last-item` (remoção) e `remove-last` (desfazer o último lançamento que somou na linha): só valem para o último lançamento de fato, e a redução de quantidade de outra linha só vale com autorização;
+  - lê o `freeRemoveLast` da configuração do servidor (a da loja ou do caixa), nunca o valor guardado no aparelho;
+  - exige quem autorizou em `authorized` (o supervisor, não só o operador) e confere, pelo histórico de permissões, que essa pessoa tinha `pos.cancel_item` no instante do evento;
+  - amarra o `operatorId` de cada evento ao log de sessões por PIN do aparelho (o operador tinha sessão aberta naquele caixa naquele horário);
+  - gera o relatório de exceções por operador (remoções, reduções, descartes e eventos recusados na validação).
+
+## Requisitos vindos da PDV-03 (pagamento)
+A venda concluída sobe como uma entrada `pos.sale` com `status: completed`, o número, `totalCents`, `changeCents` e os eventos (`PaymentStarted`, `TenderCaptured`, `TenderChanged`, `PaymentCancelled`, `SaleCompleted`). Na subida, o servidor:
+- refaz a soma: os `TenderCaptured` somam exatamente o total refeito das linhas; troco só em forma com `AllowsChange` (dinheiro) e o `amountCents` de cada pagamento nunca passa do que faltava;
+- confere que a forma (`methodId`) existe, estava ativa e que a bandeira está na tabela da forma (ou é "Outra");
+- recusa NSU, observação ou código de autorização com sequência de 13 dígitos ou mais (parece número de cartão) e nunca grava outro dado de cartão. Conta os dígitos depois da mesma normalização do aparelho (`looksLikeCardNumber`): NFKC, sem os caracteres `\p{Cf}`, qualquer não-alfanumérico entre dígitos tratado como separador e `\p{Nd}{13,}`; e recusa acima do tamanho máximo (140 na observação, 12 no NSU);
+- amarra o `confirmedBy` de cada pagamento e o `operatorId` do `PaymentStarted` e do `SaleCompleted` (e o `recoveredBy`, quando a venda foi concluída ao reabrir o caixa) ao log de sessões por PIN do aparelho; `operatorId` ou `confirmedBy` nulos são recusados;
+- projeta em `sales.sale_payments` com `integration = Manual`, "atestado pelo operador" e o Pix com `needsReconciliation` para a lista da CX-02;
+- trata `TenderChanged` com `Unknown` sem captura como pendência humana (não abate da venda).
+
+Da revisão de segurança da PDV-03 (18/11/2026, item 3), o servidor também:
+- confere o troco de cada pagamento: `changeCents == receivedCents − amountCents` e `receivedCents ≥ amountCents`, todos inteiros e ≥ 0; ignora os totais do topo do payload (`totalCents`, `changeCents`) e os recalcula dos eventos;
+- confere que o `PaymentStarted.totalCents` é igual ao total refeito das linhas;
+- refaz a máquina de estados por `tenderId` (`Created → Pending → Captured`, mais `Failed` e `Unknown`); `Captured → Voided/Refunded` só com a autorização da PDV-04 (quem autorizou, com a permissão no instante); `tenderId` único;
+- trata a venda como idempotente por `saleId` e pelo número `{loja}-{caixa}-{seq}` (reenvio não duplica; o mesmo número com outra venda é conflito);
+- define ele mesmo `integration`, `operatorAttested` e `needsReconciliation` (não confia no que veio); no modo Manual, `txid`, `endToEndId`, `provider`, `acquirerId` e `authorizationCode` têm de vir nulos;
+- confere que o `methodType` é o tipo da forma (`methodId`) no cadastro; `installments` só em cartão e ≤ `maxInstallments` da forma; bandeira só em cartão.
+
+## Requisitos vindos da CX-01 (sessão de caixa)
+A sessão de caixa nasce no aparelho (local-first) e sobe na fila de saída como entradas `pos.cash`, com o evento em `payload.type`: `CashSessionOpened` (`sessionId`, `registerId`, `deviceEpoch`, `operatorId`, `openingCents`, `openingMovementId`, `at`), `CashOutRecorded` e `CashInRecorded` (`sessionId`, `movementId`, `amountCents`, `reason`, `operatorId`, `aboveExpected`, `at`) e `CashSessionClosed` (`sessionId`, `operatorId`, `at`; provisório até a CX-02). A venda concluída (`pos.sale`) passa a levar o `cashSessionId`. Na subida, a OFF-02 chama o `CashSessionIngestion` do `Pos` (`OpenAsync`, `RecordMovementAsync`, `CloseAsync`), que já é idempotente pelo id do aparelho, recusa uma segunda sessão `Open` no caixa (índice único parcial) e publica o `CashMovementRecorded` para o Financeiro. Antes de chamar, o servidor:
+- tira o caixa (`registerId`) e a época do **principal do aparelho**, nunca do payload; o `registerId` do payload só é conferido contra o do principal;
+- amarra o `operatorId` de cada evento ao log de sessões por PIN do aparelho (o operador tinha sessão aberta naquele caixa naquele horário); `operatorId` nulo é recusado;
+- confere, pelo histórico de permissões, que o operador tinha `pos.create` na abertura, `pos.cash_out` na sangria e `pos.cash_in` no suprimento **no instante do evento** (com a PDV-04, quem autorizou no lugar dele);
+- confere os valores: inteiros em centavos, `openingCents ≥ 0`, sangria e suprimento `> 0`, até R$ 9.999.999,99; motivo obrigatório de 1 a 200 caracteres na sangria e no suprimento, sem dado de cartão (mesma normalização do `looksLikeCardNumber`);
+- não confia no `aboveExpected` do aparelho: recalcula o dinheiro da sessão (fundo + dinheiro das vendas da sessão − troco + suprimentos − sangrias) pela ordem dos eventos e marca a sangria acima do calculado; a CX-02 leva essa sessão a `PendingReview`;
+- trata movimento de sessão desconhecida ou já fechada como quarentena (divergência "Sessão de caixa"), nunca como descarte;
+- trata a segunda abertura no mesmo caixa (conflito `cash_session_open`) como divergência com quem abriu e desde quando, e põe em quarentena os movimentos dessa sessão;
+- confere a ordem: abertura antes dos movimentos, nada depois do fechamento, e o instante de cada evento dentro da tolerância de relógio.
+- (revisão de segurança da CX-01, 19/11/2026) o caixa é o do **aparelho autenticado**, ativo e de loja ativa, e o `DeviceEpoch` do evento é a época **atual** do caixa (época antiga vai para quarentena, como as vendas);
+- a sessão citada no `RecordMovementAsync` e no `CloseAsync` pertence ao caixa do aparelho (o `CashSessionIngestion` hoje só confere que ela existe e está aberta);
+- o operador vem da **sessão por PIN do servidor**, ativo e com acesso ao PDV, e `pos.cash_out`/`pos.cash_in` são conferidos no servidor, nunca pela marca do aparelho;
+- quem fecha é o operador da sessão ou um supervisor, e `closedAt ≥ OpenedAt` (o `CloseAsync` já recusa antes da abertura; guardar quem fechou fica para a CX-02);
+- janela de horário: o `CashSessionIngestion` já recusa (`invalid_time`) evento antes da abertura da sessão ou depois de agora + 2 min; a OFF-02 trata essa recusa como divergência "Relógio do aparelho" com quarentena, não como descarte;
+- `AboveExpected` é sempre recalculado no servidor (o valor do aparelho é só indício);
+- corrida entre sangria e fechamento da mesma sessão (o `RecordMovementAsync` lê a sessão sem trava): processar os eventos de um aparelho **em série**, na ordem do `seq`, ou travar a sessão (`SELECT … FOR UPDATE` ou trava de transação por sessão) antes de gravar o movimento ou o fechamento.
+
+## Requisitos vindos da IMP-01 (impressões)
+A impressão do cupom e a 2ª via sobem como `pos.print` (payload: `type` = `ReceiptPrinted` ou `ReceiptReprinted`, `id`, `registerId`, `printerId`, `kind`, `saleId`, `saleNumber`, `copy`, `operatorId`, `printedAt`). A OFF-02 chama o `PrinterService.RecordPrintAsync(registerId, operatorId, input)` (idempotente pelo `id`) e deve: passar o caixa do principal do aparelho (o `registerId` do payload só é conferido contra ele); passar o operador da sessão por PIN do aparelho (o `operatorId` do payload só é conferido). O serviço já confere que a venda (`saleId`), quando já subiu, é do mesmo caixa e com o mesmo número (`sale_other_register`). O payload nunca traz CPF nem o conteúdo do cupom.
+- (revisão de segurança da IMP-01, 19/11/2026) **Modo não fiscal na subida da venda.** O caixa offline, ou um aparelho adulterado, ignora o `canSell` do catálogo. Na subida de cada venda (`pos.sale`), o servidor confere, pelo histórico do aceite da loja (auditoria de `Store`: `FiscalMode` e `NonFiscalTermsVersion`), se a loja estava com o modo "só cupom não fiscal" ligado e aceito **na versão vigente do texto no `completedAt`** (até existir a NFC-e, Fase 13). Se não estava, a venda vai para quarentena ou para a pendência do Proprietário (divergência "Documento fiscal"), **nunca é descartada**.
+
+
+## Implementação (19/11/2026)
+- **Servidor:** `POST /api/v1/pos/sync/events` (`PosEventIngestion`), o único endpoint com `RequireDevice(allowRevoked: true)`. Cada evento numa transação curta, em série por caixa (`pg_advisory_xact_lock`), `INSERT … ON CONFLICT (event_id) DO NOTHING` em `pos.device_events` (imutável por trigger) e a projeção depois de um ponto de salvamento. Venda pelo `ISaleIngestion` (o `SaleCompleted` vai para o outbox na mesma transação), sessão de caixa pelo `CashSessionIngestion` e impressão pelo `PrinterService.RecordPrintAsync`, sempre com o caixa do principal. `PosSaleReplay` refaz a venda no servidor. Divergências e quarentena em `pos.sync_divergences` (auditada); exceções por operador em `pos.operator_incidents`; dinheiro das vendas por sessão em `pos.session_sales`.
+- **Requisitos herdados:** operador amarrado à sessão por PIN do aparelho no instante (família de refresh `PosPin`) e permissão no instante (`identity.permission_snapshots`, `IPosOperatorHistory`); `last-item`, `remove-last` e redução conferidos com o `free_remove_last` da loja; `authorizedBy` com `pos.cancel_item`; pagamento refeito (soma, troco, máquina de estados, campos de integração, forma, tipo, parcelas, bandeira, texto de cartão com a normalização do aparelho, removido antes de gravar); `integration`, `operatorAttested` e `needsReconciliation` definidos pelo servidor (manual); `confirmedBy` gravado como quem confirmou; sessão de caixa do caixa do aparelho, época atual, valores, motivo, `aboveExpected` recalculado, quem fecha, janela de horário como "Relógio do aparelho"; modo não fiscal aceito na versão vigente no `completedAt` pelo histórico da auditoria da loja.
+- **Dado pessoal:** CPF/CNPJ em `sales.sale_customer_documents` (cifrado, índice cego HMAC, chave do tenant em `sales.blind_index_keys`), expurgo em 5 anos; o nome do cliente não sobe.
+- **Aviso (CA 16):** no contato do aparelho (evento mais antigo da fila) e pelo job `pos-sync-alerts` (30 min), para quem tem `sales.approve`; o prazo é da loja (`sync_alert_hours`, padrão 4 h, na tela da loja junto com "Último item sem supervisor").
+- **Aparelho:** a fila de saída ganha o selo (seq da época e hash encadeado, `src/pdv/sync/event-chain.ts`), a subida em lotes a cada 20 s (`event-upload.ts`, `device-upload.ts`) e a faixa de estado mostra o motivo quando a subida pede ação. A remoção e a redução autorizadas levam `authorizedBy`; a remoção livre segue a regra da loja.
+- **Rotas:** as telas de retaguarda ficam em `/api/v1/pos/divergences` (não `sync-divergences`): todo caminho que começa com `/api/v1/pos/sync` é do aparelho (teste de varredura do esquema `Device`).
+- **Tela:** Loja → Pendências do PDV (`/app/loja/pendencias`), com chips por tipo, filtros, resolução com motivo, exportação e as exceções por operador; ajuda `Ajuda/loja-pendencias-pdv.md`.
+- **Testes (19/11/2026, contêiner Linux com Testcontainers):** `PosTests` + `PosSyncUnitTests` 50/50 (50 reenvios em paralelo, imutabilidade, outbox e CPF, conflitos de preço, relógio, sequência e versão, aparelho substituído e épocas, segurança herdada, liberar da quarentena e auditoria, aviso de caixa, sangria recalculada); `EndpointAuthorizationTests`, `SecretProtectorTests` e `OpenApiDocumentTests` verdes; `Architecture.Tests` verdes; Vitest 152 arquivos e 822 testes; lint e typecheck limpos.
 
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 15/11/2026 | 0.1 | Story escrita como parte do plano do PDV (proposta). Aguarda a aprovação do plano e as decisões citadas em "Pontos em aberto" para sair de `Draft`. | Claude (planejamento) |
 | 15/11/2026 | 0.2 | Revista depois da revisão independente e das decisões do PO do mesmo dia ([o que mudou](../README.md#7-revisão-independente-de-15112026-achados-e-o-que-foi-aplicado)). | Claude (planejamento) |
+| 18/11/2026 | 0.3 | Recebidos os requisitos de segurança da PDV-02 (achado 4 da revisão de 18/11): replay no servidor, validação de `last-item` e `remove-last`, `freeRemoveLast` do servidor, quem autorizou com a permissão no instante, `operatorId` amarrado às sessões PIN e relatório de exceções por operador. | Claude (dev) |
+| 18/11/2026 | 0.4 | Recebidos os requisitos da PDV-03: a venda concluída sobe com os pagamentos; o servidor refaz a soma, confere troco, forma e bandeira, recusa dado de cartão e amarra o `confirmedBy` às sessões por PIN. | Claude (dev) |
+| 18/11/2026 | 0.5 | Recebido o item 3 da revisão de segurança da PDV-03: troco coerente e totais do topo recalculados, `PaymentStarted.totalCents` conferido, máquina de estados por `tenderId` (saída de `Captured` só com a autorização da PDV-04), venda idempotente por `saleId` e número, campos de integração definidos pelo servidor, `methodType`, parcelas e bandeira conferidos, normalização do número de cartão com tamanho máximo e operador nulo recusado. | Claude (dev) |
+| 19/11/2026 | 0.6 | Recebidos os requisitos da CX-01: a sessão de caixa sobe como `pos.cash` (abertura, sangria, suprimento e fechamento) e a OFF-02 chama o `CashSessionIngestion`; caixa e época do principal, `operatorId` amarrado às sessões por PIN, permissão no instante, valores e motivo conferidos, `aboveExpected` recalculado no servidor, quarentena para sessão desconhecida ou segunda abertura. | Claude (dev) |
+| 19/11/2026 | 0.7 | Requisitos da revisão de segurança da CX-01: caixa do aparelho ativo e época atual, sessão do caixa do aparelho, operador da sessão por PIN do servidor com as permissões conferidas no servidor, quem fecha e `closedAt`, janela de horário, `AboveExpected` recalculado e eventos do aparelho em série (ou sessão travada). | Claude (dev) |
+| 19/11/2026 | 0.8 | Recebidos os requisitos da IMP-01: as impressões sobem como `pos.print` e a OFF-02 chama o `PrinterService.RecordPrintAsync`. | Claude (dev) |
+| 19/11/2026 | 0.9 | Requisitos da revisão de segurança da IMP-01: na subida da venda, o servidor confere pelo histórico do aceite que a loja tinha o modo não fiscal aceito na versão vigente no `completedAt` (senão, quarentena ou pendência do Proprietário, nunca descarte); `RecordPrintAsync` recebe caixa e operador do principal e da sessão de PIN. | Claude (dev) |
+| 19/11/2026 | 1.0 | Implementada (ADR 0050): subida, registro imutável, replay e conferência no servidor, quarentena, Pendências do PDV, aviso de caixa sem enviar vendas e o selo da fila no aparelho. | Claude (dev) |
+| 19/11/2026 | 1.1 | Revisão de segurança da OFF-02 (ADR 0050, adendo): preço sempre conferido com o catálogo ("Preço divergente"), instantes sem voltar no tempo e dentro da sessão, sessão por PIN de quem autoriza e autorização pelo próprio operador como pendência, rate limit e pendência única do aparelho revogado, CPF só com a venda aceita, aviso por janela do servidor, liberação com nova conferência e sem o próprio operador, limites, erro inesperado em quarentena, pagamento repetido com outro valor recusado, permissão sem retrato até o instante (com a folga de 2 min) recusada, varredura de cartão em todo texto. | Claude (dev) |

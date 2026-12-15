@@ -42,13 +42,13 @@ public static class AssetsInfrastructure
         services.AddAuditableEntity<AssetMovement>(AssetService.Module, "view", new Dictionary<string, string> { ["disposalValue"] = "edit" });
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Privacy.IPersonalDataProvider, AssetsPersonalDataProvider>());
         services.AddAttachmentOwner(AssetService.PhotoOwner, new AttachmentOwnerRules(AssetService.Module, ["image/png", "image/jpeg", "image/webp"], 5 * 1024 * 1024,
-            OwnerExists: AssetExists, CanAttach: ByAssetOnly, StripImageMetadata: true));
+            AttachmentImageLimits.PhotoMaxSide, OwnerExists: AssetExists, CanAttach: ByAssetOnly, StripImageMetadata: true, MaxImagePixels: AttachmentImageLimits.PhotoMaxPixels));
         services.AddAttachmentOwner(AssetService.DocumentOwner, new AttachmentOwnerRules(AssetService.Module, ["application/pdf", "image/png", "image/jpeg"], 10 * 1024 * 1024,
             OwnerExists: AssetExists, CanAttach: ByAssetOnly, StripImageMetadata: true));
 
         // Etiquetas (PAT-01b): o QR leva só a URL curta (TenantLinks, host primário do catálogo); o tamanho é o parâmetro assets.label_size
         // (auditado no dono settings); o PDF do lote é arquivo do sistema do dono AssetLabelBatch (o usuário que pediu), sem rota de envio.
-        services.TryAddSingleton<BemAqui.BuildingBlocks.Pdf.IPdfRenderer, BemAqui.BuildingBlocks.Pdf.QuestPdfRenderer>();
+        services.TryAddScoped<BemAqui.BuildingBlocks.Pdf.IPdfRenderer, BemAqui.BuildingBlocks.Pdf.QuestPdfRenderer>();
         services.TryAddScoped<AssetParametersService>();
         services.TryAddScoped<AssetLabelService>();
         services.AddAuditableEntity<AssetParameter>("settings");
@@ -57,6 +57,7 @@ public static class AssetsInfrastructure
         // (MaintenanceDueRecurringJob) avisa e abre a preventiva; a Minha pauta pelo IAgendaSource; fotos e relatório do prestador no dono
         // MaintenanceOrder (PNG, JPG, PDF até 10 MB, foto sem EXIF/GPS), gravados só pela rota da OS (CA 13).
         services.TryAddScoped<MaintenanceService>();
+        services.TryAddScoped<MaintenanceTermsHandler>(); // COM-10b
         // EXP-05 CA 8 e 17: PDF da OS de manutenção e a exportação de Bens, Manutenção e Custo pela mesma consulta das telas.
         services.TryAddScoped<MaintenanceOrderDocumentService>();
         services.TryAddScoped<AssetExportService>();

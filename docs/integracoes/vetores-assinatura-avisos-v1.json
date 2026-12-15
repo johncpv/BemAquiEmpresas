@@ -1,0 +1,82 @@
+{
+  "_aviso": "ARQUIVO DE TESTE. Segredos ficticios, nunca usados em produção. Mesmo conteúdo nos dois repositórios (BemAquiEmpresas: docs/integracoes/vetores-assinatura-avisos-v1.json; BemAquiAtende: bemaqui-atende-api/tests/BemAquiAtende.Tests/Contrato/vetores-assinatura-avisos-v1.json). Se mudar um, mude o outro e o SHA-256 fixo nos dois testes (ATD-99 CA 2).",
+  "algorithm": "BemAqui-Signature = v1=<hex minúsculo de HMAC-SHA256 de \"{timestamp}.{corpo cru UTF-8}\", chave = segredo em UTF-8>; na troca de segredo, v1=<nova>,v1=<anterior>. BemAqui-Event-Id (varia a cada aviso) fica fora dos vetores.",
+  "window_seconds": 300,
+  "vectors": [
+    {
+      "name": "opt_out_um_segredo",
+      "description": "Aviso de opt-out do ERP (ATD-06a CA 11), um segredo.",
+      "secret": "segredo-de-TESTE-ficticio-0001-nao-usar",
+      "previous_secret": null,
+      "timestamp": 1796731200,
+      "event_type": "whatsapp_opt_out.changed",
+      "connection_id": "0197a000-0000-7000-8000-000000000c01",
+      "environment": "live",
+      "body": "{\"id\":\"0197a000-0000-7000-8000-00000000a001\",\"type\":\"whatsapp_opt_out.changed\",\"contract\":1,\"occurred_at\":\"2026-12-08T12:00:00.000Z\",\"data\":{\"id\":\"0197a000-0000-7000-8000-00000000b001\",\"action\":\"stop\"},\"resource\":\"/api/v1/integration/whatsapp-opt-outs/0197a000-0000-7000-8000-00000000b001\"}",
+      "expected_headers": {
+        "User-Agent": "BemAqui-Webhooks/1",
+        "BemAqui-Event-Type": "whatsapp_opt_out.changed",
+        "BemAqui-Timestamp": "1796731200",
+        "BemAqui-Signature": "v1=80f64112a61d74a2c48aeb76a9d385953d6b1a17aeee09fef67e0bad7d44029b",
+        "BemAqui-Environment": "live",
+        "BemAqui-Connection": "0197a000-0000-7000-8000-000000000c01"
+      }
+    },
+    {
+      "name": "ping_em_ambiente_de_teste",
+      "description": "Ping do sandbox: ambiente test, sem conexão.",
+      "secret": "segredo-de-TESTE-ficticio-0001-nao-usar",
+      "previous_secret": null,
+      "timestamp": 1796731260,
+      "event_type": "ping",
+      "connection_id": null,
+      "environment": "test",
+      "body": "{\"id\":\"0197a000-0000-7000-8000-00000000a002\",\"type\":\"ping\",\"contract\":1,\"occurred_at\":\"2026-12-08T12:01:00.000Z\",\"data\":{\"connection_id\":\"0197a000-0000-7000-8000-000000000c01\"},\"resource\":\"/api/v1/integration/connection\"}",
+      "expected_headers": {
+        "User-Agent": "BemAqui-Webhooks/1",
+        "BemAqui-Event-Type": "ping",
+        "BemAqui-Timestamp": "1796731260",
+        "BemAqui-Signature": "v1=819897651daa8cb9738489baeb3d6009388afb548c884fa7b41b42d8ac42132b",
+        "BemAqui-Environment": "test"
+      }
+    },
+    {
+      "name": "rotacao_de_segredo",
+      "description": "Dois v1 na sobreposição da troca de segredo (nova e anterior).",
+      "secret": "segredo-de-TESTE-ficticio-0001-nao-usar",
+      "previous_secret": "segredo-de-TESTE-ficticio-0000-anterior",
+      "timestamp": 1796731320,
+      "event_type": "sales_order.paid",
+      "connection_id": "0197a000-0000-7000-8000-000000000c01",
+      "environment": "live",
+      "body": "{\"id\":\"0197a000-0000-7000-8000-00000000a003\",\"type\":\"sales_order.paid\",\"contract\":1,\"occurred_at\":\"2026-12-08T12:02:00.000Z\",\"data\":{\"id\":\"0197a000-0000-7000-8000-00000000c003\",\"number\":\"PED-2026-0007\",\"status\":\"paid\",\"total\":1234.56,\"party_id\":\"0197a000-0000-7000-8000-00000000d003\"},\"resource\":\"/api/v1/integration/orders/0197a000-0000-7000-8000-00000000c003\"}",
+      "expected_headers": {
+        "User-Agent": "BemAqui-Webhooks/1",
+        "BemAqui-Event-Type": "sales_order.paid",
+        "BemAqui-Timestamp": "1796731320",
+        "BemAqui-Signature": "v1=4afbd3b9a4d90d75f565ae01388485f33cee44edcc3f86fadc69a689fa6d6c88,v1=f68f8866e3fd1486eae3c2b38b23028df39b30113232e14fbd4a6832f9958d6c",
+        "BemAqui-Environment": "live",
+        "BemAqui-Connection": "0197a000-0000-7000-8000-000000000c01"
+      }
+    },
+    {
+      "name": "corpo_com_acentos",
+      "description": "Corpo com caracteres fora do ASCII (a assinatura é sobre os bytes UTF-8).",
+      "secret": "segredo-de-TESTE-ficticio-0001-nao-usar",
+      "previous_secret": null,
+      "timestamp": 1796731380,
+      "event_type": "sales_order.cancelled",
+      "connection_id": "0197a000-0000-7000-8000-000000000c01",
+      "environment": "live",
+      "body": "{\"id\":\"0197a000-0000-7000-8000-00000000a004\",\"type\":\"sales_order.cancelled\",\"contract\":1,\"data\":{\"status\":\"cancelada\",\"note\":\"ação não concluída – cliente desistiu\"}}",
+      "expected_headers": {
+        "User-Agent": "BemAqui-Webhooks/1",
+        "BemAqui-Event-Type": "sales_order.cancelled",
+        "BemAqui-Timestamp": "1796731380",
+        "BemAqui-Signature": "v1=6dfff8666e7d5deadf9e1106b9ff7d4135c075c8ee6661466d5d94eff5315bb5",
+        "BemAqui-Environment": "live",
+        "BemAqui-Connection": "0197a000-0000-7000-8000-000000000c01"
+      }
+    }
+  ]
+}

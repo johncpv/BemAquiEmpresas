@@ -1,3 +1,4 @@
+using BemAqui.BuildingBlocks.Demo;
 using BemAqui.BuildingBlocks.Web;
 using BemAqui.Identity.Application;
 using Microsoft.AspNetCore.Builder;
@@ -28,11 +29,11 @@ internal static class AccountEndpoints
     {
         auth.MapPost("/forgot-password", async (ForgotPasswordRequest request, AccountRecovery recovery, CancellationToken ct) =>
                 Results.Accepted(value: new MessageResponse(await recovery.ForgotAsync(request.Email, ct))))
-            .WithName("ForgotPassword").Produces<MessageResponse>(202);
+            .WithName("ForgotPassword").Produces<MessageResponse>(202).LockedOnDemoShowcase(); // vitrine: a senha é a mesma para todos (DEMO-02)
 
         auth.MapPost("/reset-password", async (ResetPasswordRequest request, HttpContext http, AccountRecovery recovery, CancellationToken ct) =>
                 (await recovery.ResetAsync(request.Token, request.Password, AuthEndpoints.Ip(http), ct)).ToHttpResult())
-            .WithName("ResetPassword");
+            .WithName("ResetPassword").LockedOnDemoShowcase();
 
         auth.MapPost("/invites/inspect", async (InviteTokenRequest request, Invites invites, CancellationToken ct) =>
                 Results.Ok(await invites.GetAsync(request.Token, ct)))
@@ -56,7 +57,7 @@ internal static class AccountEndpoints
                     return Results.Ok(new InviteAcceptedResponse(accepted.Value.Email, accepted.Value.OfferTwoFactor, response.AccessToken, response.ExpiresAt, response.TwoFactor));
                 });
             })
-            .WithName("AcceptInvite").Produces<InviteAcceptedResponse>();
+            .WithName("AcceptInvite").Produces<InviteAcceptedResponse>().LockedOnDemoShowcase();
 
         return auth;
     }

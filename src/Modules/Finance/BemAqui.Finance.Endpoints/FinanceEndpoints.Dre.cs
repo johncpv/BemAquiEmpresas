@@ -14,10 +14,14 @@ internal static partial class FinanceEndpoints
 {
     private static void MapDre(RouteGroupBuilder dre)
     {
-        dre.MapGet(string.Empty, async (DateOnly? from, DateOnly? to, DreService service, CancellationToken ct) => (await service.BuildAsync(new DreQuery(from, to), ct)).ToHttpResult())
+        dre.MapGet(string.Empty, async (DateOnly? from, DateOnly? to, string? costCenters, DreService service, CancellationToken ct) => (await service.BuildAsync(new DreQuery(from, to, costCenters), ct)).ToHttpResult())
             .RequirePermission("finance.view").WithName("GetDre").Produces<DreReport>();
-        dre.MapGet("/cells", async (Guid? accountId, string? group, DateOnly? month, DateOnly? from, DateOnly? to, string? sort, DreService service, CancellationToken ct) =>
-                (await service.CellAsync(new DreCellQuery(accountId, group, month, from, to, sort), ct)).ToHttpResult())
+        // FIN-11 CA 2: uma coluna por centro de custo no período, com o total.
+        dre.MapGet("/compare", async (DateOnly? from, DateOnly? to, string? costCenters, DreService service, CancellationToken ct) =>
+                (await service.CompareAsync(new DreQuery(from, to, costCenters), ct)).ToHttpResult())
+            .RequirePermission("finance.view").WithName("CompareDreByCostCenter").Produces<DreComparison>();
+        dre.MapGet("/cells", async (Guid? accountId, string? group, DateOnly? month, DateOnly? from, DateOnly? to, string? sort, string? costCenters, DreService service, CancellationToken ct) =>
+                (await service.CellAsync(new DreCellQuery(accountId, group, month, from, to, sort, costCenters), ct)).ToHttpResult())
             .RequirePermission("finance.view").WithName("GetDreCell").Produces<DreCell>();
         dre.MapGet("/changes", async (DateTimeOffset? since, DateOnly? from, DateOnly? to, DreService service, CancellationToken ct) =>
                 (since is { } s ? await service.ChangesSinceAsync(s, from, to, ct) : await service.ChangesAsync(from, to, ct)).ToHttpResult())

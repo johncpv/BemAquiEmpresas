@@ -31,6 +31,7 @@ public sealed partial class ProductImportService(
     ProductService products,
     PriceService prices,
     CategoryService categories,
+    BrandService brands,
     IItems items,
     IItemRegistration registration,
     ILocations locations,
@@ -245,13 +246,14 @@ public sealed partial class ProductImportService(
         {
             await defaults.EnsureAsync(cancellationToken);
             var categoryIds = await EnsureCategoriesAsync(rows, cancellationToken);
+            var brandIds = await EnsureBrandsAsync(rows, cancellationToken);
             for (var start = counters.Processed; start < rows.Count; start += Chunk)
             {
                 var block = rows.Skip(start).Take(Chunk).ToList();
                 var lookups = await LookupsAsync(block.Select(r => r.Cells).ToList(), cancellationToken);
                 foreach (var row in block)
                 {
-                    var failure = await ApplyRowAsync(run, row, lookups, categoryIds, counters, cancellationToken);
+                    var failure = await ApplyRowAsync(run, row, lookups, categoryIds, brandIds, counters, cancellationToken);
                     if (failure is not null)
                     {
                         errors.Add(new ProductImportError(row.Line, failure, row.Cells));

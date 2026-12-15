@@ -13,9 +13,10 @@ public sealed record ContractPdfModel(
     string Number, ContractStatus Status, string StatusLabel, string PartyLegalName, string? PartyDocument, string? PartyAddress, string? ProjectNumber, string? ProjectName,
     string QuoteNumber, int QuoteRevision, DateOnly SignedAt, decimal TotalValue, decimal CurrentValue, DateOnly? PromisedDate, int? DeliveryDays, string? SiteAddress,
     bool IsOnboarding, string? CancelReason, IReadOnlyList<ContractPdfItem> Items, IReadOnlyList<ContractPdfMilestone> Milestones, IReadOnlyList<ContractPdfAmendment> Amendments,
-    DateOnly IssueDate);
+    DateOnly IssueDate, IReadOnlyList<SubscriptionPdfBlock>? Subscriptions = null, IReadOnlyList<BemAqui.BuildingBlocks.Terms.TermsBlock>? Terms = null);
 
-public sealed record ContractPdfItem(int Sequence, string Description, decimal Quantity, decimal UnitPrice, decimal Total);
+/// <param name="Specification">Bloco "Especificação técnica" montado do snapshot (CFG-03d CA 11); nulo sem memorial vendido.</param>
+public sealed record ContractPdfItem(int Sequence, string Description, decimal Quantity, decimal UnitPrice, decimal Total, SpecPdfBlock? Specification = null);
 
 /// <param name="Due">"dd/MM/aaaa" do marco por data, ou "{n} dias após {evento}".</param>
 /// <param name="Parcel">Situação da parcela: "Prevista", "Em aberto", "Paga", "Cancelada", "Recebido antes da implantação"; "Parcela gerada" sem
@@ -31,7 +32,8 @@ public sealed record ContractPdfAmendment(int Number, DateOnly? ApprovedOn, stri
 public sealed record AmendmentPdfModel(
     string ContractNumber, int Number, AmendmentStatus Status, string StatusLabel, string PartyLegalName, string? PartyDocument, string? ProjectNumber, string Description,
     decimal ValueBefore, decimal ValueAfter, DateOnly? PromisedBefore, DateOnly? PromisedAfter, int DaysDelta, IReadOnlyList<ContractPdfMilestone> Milestones,
-    IReadOnlyList<AmendmentPdfReduction> Reductions, string? CreatedBy, string? ApprovedBy, DateTimeOffset? ApprovedAt, bool SelfApproved, string? RejectionComment, DateOnly IssueDate);
+    IReadOnlyList<AmendmentPdfReduction> Reductions, string? CreatedBy, string? ApprovedBy, DateTimeOffset? ApprovedAt, bool SelfApproved, string? RejectionComment, DateOnly IssueDate,
+    IReadOnlyList<BemAqui.BuildingBlocks.Terms.TermsBlock>? Terms = null);
 
 public sealed record AmendmentPdfReduction(string Number, decimal? CurrentAmount, decimal NewAmount);
 
@@ -75,20 +77,26 @@ public static class ContractPdf
         _ => "Reprovado",
     };
 
-    public static string EventLabel(TriggerEvent? trigger) => trigger switch
+    /// <summary>Evento no meio da frase; no serviço (EXE-01b CA 15), "o aceite do cliente" e "a conclusão da execução (antes: fabricação concluída)".</summary>
+    public static string EventLabel(TriggerEvent? trigger, ExecutionKind kind = ExecutionKind.Fabrication, string? stageCode = null, string? stageName = null) => trigger switch
     {
+        TriggerEvent.StageCompleted => "a " + MilestoneEventLabels.Lower(trigger, kind, stageCode, stageName),
         TriggerEvent.Signature => "a assinatura",
+        TriggerEvent.FabricationDone when kind == ExecutionKind.Service => "a " + MilestoneEventLabels.Lower(trigger, kind),
         TriggerEvent.FabricationDone => "a fabricação concluída",
         TriggerEvent.Delivered => "a entrega",
+        TriggerEvent.TechnicalAcceptance when kind == ExecutionKind.Service => "o aceite do cliente",
         TriggerEvent.TechnicalAcceptance => "o aceite técnico",
         _ => "o evento",
     };
 
     /// <summary>Prazo do marco como a tela: a data, ou "{n} dias após {evento}" (0 dias: "Na/No {evento}").</summary>
-    public static string Due(MilestoneTrigger trigger, TriggerEvent? triggerEvent, DateOnly? dueDate, int? daysAfter) =>
+    public static string Due(
+        MilestoneTrigger trigger, TriggerEvent? triggerEvent, DateOnly? dueDate, int? daysAfter, ExecutionKind kind = ExecutionKind.Fabrication, string? stageCode = null,
+        string? stageName = null) =>
         trigger == MilestoneTrigger.Date || triggerEvent is null
             ? dueDate is { } d ? PdfTheme.Date(d) : "—"
-            : daysAfter is > 0 ? $"{daysAfter} dias após {EventLabel(triggerEvent)}" : "Após " + EventLabel(triggerEvent);
+            : daysAfter is > 0 ? $"{daysAfter} dias após {EventLabel(triggerEvent, kind, stageCode, stageName)}" : "Após " + EventLabel(triggerEvent, kind, stageCode, stageName);
 
     /// <summary>Situação da parcela (CA 4): pelo título com <c>finance.view</c>; sem a ação, só "Parcela gerada", como a tela.</summary>
     public static string Parcel(ContractMilestoneView milestone)
@@ -111,11 +119,11 @@ public static class ContractPdf
         };
     }
 
-    /// <summary>Linhas somadas (itens, marcos e aditivos) para o limite do PDF (CA 1).</summary>
+    /// <summary>Linhas somadas (itens, linhas das especificações, marcos e aditivos) para o limite do PDF (CA 1; CFG-03d CA 11).</summary>
     public static int Lines(ContractDetail contract, int amendments)
     {
         ArgumentNullException.ThrowIfNull(contract);
-        return contract.Snapshot.Items.Count + contract.Milestones.Count + amendments;
+        return contract.Snapshot.Items.Count + contract.Snapshot.Items.Sum(i => i.Configuration is { } c ? SpecificationPdf.Build(c).LineCount : 0) + contract.Milestones.Count + amendments;
     }
 
     public static ContractPdfModel Build(
@@ -123,26 +131,30 @@ public static class ContractPdf
     {
         ArgumentNullException.ThrowIfNull(contract);
         ArgumentNullException.ThrowIfNull(amendments);
-        var items = contract.Snapshot.Items.OrderBy(i => i.Sequence).Select(i => new ContractPdfItem(i.Sequence, i.Description, i.Quantity, i.UnitPrice, i.Total)).ToList();
+        var items = contract.Snapshot.Items.OrderBy(i => i.Sequence).Select(i => new ContractPdfItem(i.Sequence, i.Description, i.Quantity, i.UnitPrice, i.Total, i.Configuration is { } c ? SpecificationPdf.Build(c) : null)).ToList();
         var milestones = contract.Milestones.OrderBy(m => m.Sequence)
-            .Select(m => new ContractPdfMilestone(m.Sequence, m.Description, m.Percent, m.Amount, Due(m.Trigger, m.TriggerEvent, m.DueDate, m.DaysAfterEvent), Parcel(m))).ToList();
+            .Select(m => new ContractPdfMilestone(m.Sequence, m.Description, m.Percent, m.Amount, Due(m.Trigger, m.TriggerEvent, m.DueDate, m.DaysAfterEvent, project?.ExecutionKind ?? ExecutionKind.Fabrication, m.TriggerStageCode, m.TriggerStageName), Parcel(m))).ToList();
         var approved = amendments.Where(a => a.Status == AmendmentStatus.Approved).OrderBy(a => a.Number)
             .Select(a => new ContractPdfAmendment(a.Number, a.ApprovedAt is { } at ? DateOnly.FromDateTime(BemAqui.BuildingBlocks.Time.BusinessTime.ToBusiness(at).DateTime) : null, a.Description, a.ValueDelta, a.DaysDelta)).ToList();
         return new ContractPdfModel(
             contract.Number, contract.Status, StatusLabel(contract.Status), legalName, contract.PartyDocument is { Length: > 0 } doc ? BrazilianDocuments.Format(doc) : null, partyAddress,
-            contract.ProjectNumber, contract.ProjectName, contract.QuoteNumber, contract.QuoteRevision, contract.SignedAt, contract.TotalValue, contract.CurrentValue ?? contract.TotalValue,
+            contract.ProjectNumber, contract.ProjectName, contract.QuoteNumber ?? string.Empty, contract.QuoteRevision ?? 0, contract.SignedAt, contract.TotalValue, contract.CurrentValue ?? contract.TotalValue,
             project?.PromisedDate, contract.Snapshot.DeliveryDays, project?.SiteAddress, contract.IsOnboarding || contract.Snapshot.IsOnboarding, contract.CancelReason, items, milestones,
-            approved, today);
+            approved, today, contract.Snapshot.Subscriptions is { Count: > 0 } plans
+                ? plans.OrderBy(p => p.Sequence).Select(p => SubscriptionPdf.Block(p.PlanName, p.Terms, project?.ExecutionKind ?? ExecutionKind.Service, null)).ToList()
+                : null,
+            contract.Terms);
     }
 
-    public static AmendmentPdfModel Build(AmendmentDetail amendment, string legalName, string? partyDocument, string? projectNumber, DateOnly today)
+    public static AmendmentPdfModel Build(
+        AmendmentDetail amendment, string legalName, string? partyDocument, string? projectNumber, DateOnly today, ExecutionKind kind = ExecutionKind.Fabrication)
     {
         ArgumentNullException.ThrowIfNull(amendment);
         return new AmendmentPdfModel(
             amendment.ContractNumber, amendment.Number, amendment.Status, StatusLabel(amendment.Status), legalName,
             partyDocument is { Length: > 0 } doc ? BrazilianDocuments.Format(doc) : null, projectNumber, amendment.Description, amendment.Preview.ValueBefore,
             amendment.Preview.ValueAfter, amendment.Preview.PromisedBefore, amendment.Preview.PromisedAfter, amendment.DaysDelta,
-            amendment.Milestones.OrderBy(m => m.Sequence).Select(m => new ContractPdfMilestone(m.Sequence, m.Description, m.Percent, m.Amount, Due(m.Trigger, m.TriggerEvent, m.DueDate, m.DaysAfterEvent), "—")).ToList(),
+            amendment.Milestones.OrderBy(m => m.Sequence).Select(m => new ContractPdfMilestone(m.Sequence, m.Description, m.Percent, m.Amount, Due(m.Trigger, m.TriggerEvent, m.DueDate, m.DaysAfterEvent, kind, m.TriggerStageCode, m.TriggerStageName), "—")).ToList(),
             amendment.Reductions.Select(r => new AmendmentPdfReduction(r.Number ?? "Título", r.CurrentAmount, r.NewAmount)).ToList(),
             amendment.CreatedByName, amendment.ApprovedByName, amendment.ApprovedAt, amendment.SelfApproved, amendment.RejectionComment, today);
     }

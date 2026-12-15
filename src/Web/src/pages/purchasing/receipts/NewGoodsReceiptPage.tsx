@@ -5,6 +5,7 @@ import type { GoodsReceiptDefaults, GoodsReceiptInput, GoodsReceiptPreview } fro
 import { ApiError } from '@/api/http'
 import { useIdempotencyKey } from '@/api/idempotency'
 import { Field, FormActions, FormGrid, FormGridItem } from '@/components/form/form'
+import { QuickCreateButton } from '@/components/form/quick-create'
 import { FormLayout } from '@/components/layout/form-layout'
 import { inputClass } from '@/components/form/form-utils'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -14,6 +15,7 @@ import { Tag } from '@/components/ui/tag'
 import { Dica } from '@/help/Dica'
 import { formatDate } from '@/lib/format'
 import { formatQuantity } from '@/pages/inventory/stock/stock'
+import { useQuickCreate } from '@/pages/quick-create/use-quick-create'
 import { PageHeading } from '@/shell/PageHeading'
 import { balanceLabel, proportionalShare, RECEIPT_DICAS, receiptTotals, toStock } from './receipts'
 
@@ -107,6 +109,11 @@ function ReceiptForm({ defaults: d, onReload }: { defaults: GoodsReceiptDefaults
   const [previewError, setPreviewError] = useState<string | undefined>()
 
   const set = (index: number, patch: Partial<LineDraft>) => setLines(lines.map((l, i) => (i === index ? { ...l, ...patch } : l)))
+  // Cadastro rápido do local (UX-02b): os locais vêm dos defaults do recebimento, que recarregam sem perder as linhas; o novo fica na linha que pediu.
+  const [quickLine, setQuickLine] = useState<number | null>(null)
+  const quickLocation = useQuickCreate('location', (o) => {
+    if (quickLine !== null) setLines((current) => current.map((l, i) => (i === quickLine ? { ...l, locationId: o.id } : l)))
+  }, { refresh: onReload })
   const stockQuantity = (l: LineDraft) => {
     const source = d.lines.find((x) => x.poLineId === l.poLineId)!
     return l.inSupplierUnit ? toStock(num(l.quantity), source.supplierFactor) : num(l.quantity)
@@ -178,6 +185,7 @@ function ReceiptForm({ defaults: d, onReload }: { defaults: GoodsReceiptDefaults
             <span className="inline-flex items-center">Tolerância: {d.tolerancePct.toLocaleString('pt-BR')}%<Dica nome="Tolerância" texto={RECEIPT_DICAS.tolerancia} /></span>
           </FormGridItem>
         </FormGrid>
+        {quickLocation.panel}
         <ul className="space-y-3" aria-label="Itens recebidos">
           {lines.map((l, i) => {
             const source = d.lines[i]
@@ -207,7 +215,8 @@ function ReceiptForm({ defaults: d, onReload }: { defaults: GoodsReceiptDefaults
                   <Field label="Validade do lote" size="sm" error={errors[`${i}.lotExpiry`]} hint="Opcional.">
                     {(p) => <input {...p} type="date" value={l.lotExpiry} disabled={!l.lotNumber.trim()} onChange={(e) => set(i, { lotExpiry: e.target.value })} className={inputClass + ' tabular-nums'} />}
                   </Field>
-                  <Field label="Local" size="md" error={errors[`${i}.locationId`]}>
+                  <Field label="Local" size="md" error={errors[`${i}.locationId`]}
+                    action={quickLocation.allowed ? <QuickCreateButton label="Novo local" ariaLabel={`Novo local para ${source.itemCode}`} onClick={() => { setQuickLine(i); quickLocation.start() }} /> : undefined}>
                     {(p) => (
                       <select {...p} value={l.locationId} onChange={(e) => set(i, { locationId: e.target.value })} className={inputClass}>
                         {d.locations.map((loc) => <option key={loc.id} value={loc.id}>{loc.code} — {loc.name}</option>)}

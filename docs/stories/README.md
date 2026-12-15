@@ -1035,3 +1035,29 @@ Decisão do PO de 15/11/2026: o custo orçado do projeto é informado ou corrigi
 | Ordem | ID | Título | Tam. | Status | Requisitos | Depende de | Arquivo |
 |---|---|---|---|---|---|---|---|
 | 1 | COM-09 | Editar o custo orçado do projeto: por natureza, com permissão própria, motivo, versão e histórico | P | Done | Decisão do PO de 15/11/2026, DSH-02, R-SEC-5, D7 | COM-04a, COM-05, COM-07, DSH-02 | [COM-09](COM-09-editar-custo-orcado.md) |
+
+---
+
+# Pós-go-live: autoaprovação configurável
+
+Pedido do PO de 27/11/2026 (BemAqui, empresa de uma pessoa): quem solicitou pode aprovar a própria ordem de pagamento, conforme um parâmetro de três opções, sem esconder a autoaprovação ([ADR 0054](../adr/0054-autoaprovacao-configuravel.md)). A FIN-10 foi dividida na revisão de 27/11/2026.
+
+## Índice
+| Ordem | ID | Título | Tam. | Status | Requisitos | Depende de | Arquivo |
+|---|---|---|---|---|---|---|---|
+| 1 | FIN-10a | Autoaprovação configurável da ordem de pagamento: Nunca / Só o Proprietário / Qualquer aprovador (só no 1º nível), padrão de tenant novo pelo provisionamento, troca com o código do autenticador | P | Done | R-FIN-5, R-SEC-5, FIN-03a D6, ADR 0008 | FIN-03a, FIN-03b, FND-05 | [FIN-10a](FIN-10a-autoaprovacao-da-op.md) |
+| 2 | FIN-10b | Autoconfirmação configurável da conciliação | P | Draft | R-FIN-8, R-FIN-5, BNK-03b D13 | FIN-10a, BNK-03b | [FIN-10b](FIN-10b-autoconfirmacao-da-conciliacao.md) |
+
+---
+
+# Pós-go-live: melhorias do produto (custo e preço)
+
+Bloco "Pós-go-live: melhorias do produto" do backlog, pela [proposta de produto, custo e preço](../produto/produto-custo-preco.md) (decisões do PO de 27/11/2026, §14).
+
+## Índice
+| Ordem | ID | Título | Tam. | Status | Requisitos | Depende de | Arquivo |
+|---|---|---|---|---|---|---|---|
+| 1 | PRC-00 | Orçamento busca item cadastrado: busca única por código, nome e GTIN; vínculo, descrição, unidade e tipo pelo item; "Digitar à mão" mantido | P | Done | COM-01a CA 7, D7, ADR 0006 | COM-01a, CAD-02a, CAT-01 | [PRC-00](PRC-00-orcamento-busca-item.md) |
+| 3 | PRC-01 | Precificação: módulo `pricing` em todos os perfis (aguardando configuração até gravar a política), motor único `PriceFormation` (markup divisor), política de preço com exceções por categoria do Estoque e cópia da margem do Catálogo | M | Done | Proposta §14, ADR 0055, ADR 0046 | PRC-00 | [PRC-01](PRC-01-precificacao-politica-motor.md) |
+| 4 | PRC-02 | Ficha de custo padrão do item: aba "Custo e preço" no item (e seção no produto), linhas por natureza com custos vivos das fontes ou fixados, componente pela ficha dele (até 5 níveis, ciclo recusado), exceções do item, custo de referência, sugerido, mínimo e margem em `item_prices`; versionada e auditada | M | Done | Proposta §4, §5 e §14, ADR 0055 | PRC-01 | [PRC-02](PRC-02-ficha-de-custo-do-item.md) |
+| 2 | REC-01a | Item recorrente no orçamento (plano = Serviço recorrente), condições da assinatura, aprovação que gera contrato + assinatura (sem projeto quando só há planos), início por evento, PDF e conclusão do contrato | M | Done | Proposta §4.3 e §7.1, ADR 0056 | PRC-00, EXE-05a, COM-04a/b | [REC-01a](REC-01a-contrato-assinatura-orcamento.md) |

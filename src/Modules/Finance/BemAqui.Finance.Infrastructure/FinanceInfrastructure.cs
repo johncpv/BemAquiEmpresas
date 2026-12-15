@@ -3,6 +3,7 @@ using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.BuildingBlocks.Webhooks;
 using BemAqui.Finance.Application;
+using BemAqui.Finance.Application.Reconciliation;
 using BemAqui.Finance.Contracts;
 using BemAqui.Finance.Domain;
 using BemAqui.Parties.Contracts;
@@ -27,11 +28,13 @@ public static class FinanceInfrastructure
         // PAG-01: formas de pagamento e taxas da adquirente; sem seed automático (as sugeridas só por ação do usuário ou, na PERF-04, do perfil Comércio).
         services.TryAddScoped<PaymentMethodService>();
         services.TryAddScoped<IPaymentMethods, PaymentMethodsContract>();
+        services.TryAddScoped<IPaidExternallyMethod, PaidExternallyMethodContract>(); // MKT-00i1: forma de sistema "Pago fora"
         services.TryAddScoped<RetailFinanceSeed>(); // PERF-04: pacote do Comércio
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IProfileSeedPackage, FinanceRetailSeedPackage>());
         services.TryAddScoped<IPaymentTermImport, PaymentTermImport>();
         services.TryAddScoped<IBankAccountImport, BankAccountImport>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITenantSeeder, PaymentTermSeeder>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<BemAqui.BuildingBlocks.Sandbox.ISandboxSeedPackage, FinanceSandboxSeedPackage>()); // INT-12a CA 8
         // Plano de contas e centros de custo (CAD-05a).
         services.TryAddScoped<AccountService>();
         services.TryAddScoped<IChartOfAccounts>(sp => sp.GetRequiredService<AccountService>());
@@ -44,6 +47,7 @@ public static class FinanceInfrastructure
         services.TryAddScoped<FinanceParametersService>();
         services.TryAddScoped<IFinanceParameters>(sp => sp.GetRequiredService<FinanceParametersService>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITenantSeeder, FinanceParametersSeeder>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ITenantProvisioningDefaults, FinanceProvisioningDefaults>()); // FIN-10a: só tenant novo
         services.TryAddScoped<FinanceUsage>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IBankAccountUsageProvider, FinanceUsage>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAccountUsageProvider, FinanceUsage>());
@@ -58,6 +62,15 @@ public static class FinanceInfrastructure
         // Recebível de venda (VND-01 CA 11 e 13): a escrita por origem de venda, usada pelo consumidor do canal sem caixa e, na CX-03, pelo fechamento do caixa.
         services.TryAddScoped<SaleReceivableWriter>();
         services.TryAddScoped<ISaleReceivables>(sp => sp.GetRequiredService<SaleReceivableWriter>());
+        // MKT-00l: o título contra o canal, um por pedido de venda (só o módulo de canais chama).
+        services.TryAddScoped<IChannelReceivables, ChannelReceivableWriter>();
+        services.TryAddScoped<IChannelPayoutReads, ChannelPayoutReads>(); // MKT-00m1: leituras da conferência do repasse
+        services.TryAddScoped<ChannelExpenseService>(); // MKT-00m2: despesa sem OP do canal e confirmação do repasse
+        services.TryAddScoped<IChannelExpenses>(sp => sp.GetRequiredService<ChannelExpenseService>());
+        services.TryAddScoped<IChannelSettlements, ChannelSettlements>();
+        // CX-03: o fechamento de caixa no Financeiro (seção "No financeiro" da sessão e a trava da reabertura).
+        services.TryAddScoped<CashSessionFinanceService>();
+        services.TryAddScoped<ICashSessionFinance>(sp => sp.GetRequiredService<CashSessionFinanceService>());
         // CA 12: a receita das vendas no DRE (ISalesRevenue), pelo roteador da receita.
         services.TryAddScoped<SalesRevenueSource>();
         services.TryAddScoped<IFinancialOpening, FinancialOpeningContract>();
@@ -91,6 +104,7 @@ public static class FinanceInfrastructure
         services.TryAddScoped<IRevenueCutover, FiscalRevenueCutover>();
         services.TryAddScoped<IProjectShipments, NoProjectShipments>();
         services.TryAddScoped<RevenueRecognitionRouter>();
+        services.TryAddScoped<CostCenterFilterReader>();
         services.TryAddScoped<DreService>();
         services.TryAddScoped<IRevenueSummary, RevenueSummaryContract>();
         // Ordens de pagamento (FIN-03a): comprovante só em OP paga, lido com finance.view e gravado com finance.pay.
@@ -130,6 +144,7 @@ public static class FinanceInfrastructure
         // Extrato do banco (BNK-03a): API do Inter e OFX (dono de anexo só com o OFX, ADR 0009 adendo), lote, linha, contingência e o job diário.
         services.AddOptions<BemAqui.Finance.Application.Statements.BankStatementOptions>().BindConfiguration(BemAqui.Finance.Application.Statements.BankStatementOptions.Section);
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.Finance.Application.Statements.IBankStatementProvider, Inter.InterStatementProvider>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.Finance.Application.Statements.IBankStatementProvider, Simulated.SimulatedBankStatementProvider>()); // INT-12b CA 11
         services.TryAddScoped<BemAqui.Finance.Application.Statements.BankStatementImportService>();
         services.AddAuditableEntity<BankStatementBatch>("finance");
         services.AddAuditableEntity<BankStatementLine>("finance");
@@ -141,7 +156,7 @@ public static class FinanceInfrastructure
         services.AddAuditableEntity<BankReconciliation>("finance");
         services.AddAuditableEntity<BankStatementRule>("finance");
         services.AddAuditableEntity<BankReconciliationClosing>("finance");
-        services.AddAttachmentOwner(BemAqui.Finance.Application.Statements.BankStatementImportService.AttachmentOwner, new AttachmentOwnerRules("finance", [AttachmentPolicy.Ofx.ContentType], 5 * 1024 * 1024,
+        services.AddAttachmentOwner(BemAqui.Finance.Application.Statements.BankStatementImportService.AttachmentOwner, new AttachmentOwnerRules("finance", [AttachmentPolicy.Ofx.ContentType, "text/csv"], 5 * 1024 * 1024,
             OwnerExists: async (sp, id, ct) => await sp.GetRequiredService<IFinanceDb>().BankStatementBatches.AnyAsync(b => b.Id == id, ct),
             ReadAction: "view", WriteAction: "edit",
             // O arquivo entra só pela importação (que lê, confere e grava junto com o lote); a rota genérica de anexos recusa.
@@ -156,13 +171,19 @@ public static class FinanceInfrastructure
         services.TryAddScoped<BillingSlipReactions>();
         services.TryAddScoped<BillingSlipService>();
         services.TryAddScoped<BillingSlipProcessor>();
-        services.TryAddScoped<IBankBillingProvider, Inter.InterBillingProvider>();
+        // INT-12b CA 2: na empresa de teste, o banco simulado (sem rede); em empresa real, o Inter.
+        services.TryAddScoped<Inter.InterBillingProvider>();
+        services.TryAddScoped<Simulated.SimulatedBankBillingProvider>();
+        services.TryAddScoped<IBankBillingProvider, Simulated.BankBillingProviderRouter>();
+        services.TryAddScoped<ISandboxBank, SandboxBank>();
         services.AddAuditableEntity<BillingSlip>("finance");
         // Aviso de pagamento do Inter (BNK-02): provedor inter da FND-16 (modo do token e id da entrega pela configuração, CA 2 e 6), reconsulta e
         // baixa pelo mesmo serviço, cadastro do aviso no banco e a conferência diária.
         services.AddWebhookProvider(BemAqui.Finance.Application.InterWebhook.Provider(
             BemAqui.Finance.Application.InterWebhook.ParseMode(configuration?["Inter:WebhookMode"]), configuration?["Inter:WebhookDeliveryIdHeader"]));
         services.TryAddScoped<BankPaymentService>();
+        services.TryAddScoped<OrderChargeService>(); // VND-02a: cobrança do pedido de venda (título SalesOrder + boleto)
+        services.TryAddScoped<IOrderCharges>(sp => sp.GetRequiredService<OrderChargeService>());
         services.TryAddScoped<InterWebhookService>();
         services.TryAddScoped<InterBillingReconciler>();
         services.AddAttachmentOwner(BillingSlipService.AttachmentOwner, new AttachmentOwnerRules("finance", ["application/pdf"], BillingSlipService.MaxPdfBytes,
@@ -180,6 +201,20 @@ public static class FinanceInfrastructure
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Email.IEmailSendGuard, CollectionReminderGuard>());
         services.AddAuditableEntity<CollectionRule>("settings");
         services.AddAuditableEntity<CollectionPause>("finance");
+        // Cobrança mensal das assinaturas (REC-01b): geração diária, boleto e e-mail pela BNK-01b, reenvio com recuo, parâmetros e a conta de receita.
+        services.TryAddScoped<SubscriptionSettingsService>();
+        services.TryAddScoped<SubscriptionInvoiceService>();
+        // REC-01d: a vigência do reajuste nunca cai em competência já cobrada ou que o job já alcança.
+        services.TryAddScoped<ISubscriptionBillingCalendar, SubscriptionBillingCalendar>();
+        services.TryAddScoped<SubscriptionBillingService>();
+        // REC-01e: títulos da assinatura para o ciclo de vida (cancelamento, multa, diferença) e o atraso que sugere a suspensão.
+        services.TryAddScoped<SubscriptionChargesService>();
+        services.TryAddScoped<ISubscriptionCharges>(sp => sp.GetRequiredService<SubscriptionChargesService>());
+        services.TryAddScoped<IOverdueReader>(sp => sp.GetRequiredService<SubscriptionChargesService>());
+        services.TryAddScoped<ISubscriptionTitles>(sp => sp.GetRequiredService<SubscriptionChargesService>());
+        services.TryAddScoped<ISubscriptionMigrationLedger, SubscriptionMigrationLedger>();
+        services.TryAddScoped<ISubscriptionBillingJobs, HangfireSubscriptionBillingJobs>();
+        services.AddAuditableEntity<SubscriptionInvoice>("finance");
         // Painel do proprietário (DSH-01a, ADR 0028 §1): resumos com a mesma fonte dos relatórios e as metas de faturamento.
         services.TryAddScoped<FinanceSummariesContract>();
         services.TryAddScoped<IBankBalances>(sp => sp.GetRequiredService<FinanceSummariesContract>());
@@ -188,6 +223,56 @@ public static class FinanceInfrastructure
         services.TryAddScoped<RevenueTargetService>();
         services.TryAddScoped<IRevenueTargets>(sp => sp.GetRequiredService<RevenueTargetService>());
         services.AddAuditableEntity<RevenueTarget>("settings");
+        services.TryAddScoped<PartnerAccountPendingStore>();
+        services.TryAddScoped<PartnerAccountMapService>(); // INT-13
+        services.TryAddScoped<IPartnerAccountMap>(sp => sp.GetRequiredService<PartnerAccountMapService>());
+        services.AddAuditableEntity<PartnerAccountRule>("finance");
+        services.AddAuditableEntity<PartnerAccountKey>("finance");
+        services.AddAuditableEntity<PartnerAccountSettings>("finance");
+        // INT-14a: lote de liquidação do aplicativo. O diretório de contratos é o do Commercial (AddScoped, que prevalece); este None só vale numa composição sem o Commercial.
+        services.TryAddScoped(_ => BemAqui.Commercial.Contracts.IPartnerContractDirectory.None);
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerSettlement.SettlementBatchService>();
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerSettlement.SettlementBatchQueries>();
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerSettlement.SettlementBatchCheckService>();
+        services.AddAuditableEntity<SettlementBatch>("finance");
+        services.AddAuditableEntity<SettlementBatchLine>("finance");
+        // INT-08a: título a receber pela API do aplicativo (boleto com Pix e régua do ERP) e a reemissão do boleto quando o título muda.
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerReceivables.PartnerReceivableService>();
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerReceivables.PartnerReceivableSlipConsumer>();
+        // INT-10: avisos receivable.* (outbox na transação da mudança), a rotina diária do vencido e o tradutor para o catálogo de avisos.
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerReceivables.PartnerReceivableNotices>();
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerReceivables.PartnerReceivableOverdueNotices>();
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerReceivables.PartnerReceivableWebhooks>();
+        services.AddAuditableEntity<PartnerReceivable>("finance");
+        services.AddAuditableEntity<PartnerReceivablePart>("finance");
+        // INT-18: teto de baixas automáticas por aplicativo (contador do dia, fila de aprovação, seção da página do aplicativo, pauta e avisos).
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerLimits.PartnerLimitGate>();
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerLimits.PartnerLimitService>();
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerLimits.PartnerPendingOperationService>();
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerLimits.PartnerLimitConnectionConsumer>();
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerLimits.PartnerOperationWebhooks>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, BemAqui.Finance.Application.PartnerLimits.PartnerLimitAgendaSource>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, BemAqui.Finance.Application.PartnerLimits.PartnerLimitNearAgendaSource>());
+        services.AddAuditableEntity<PartnerPendingOperation>("finance");
+        // INT-09a: fechamento de competência do aplicativo (entrada), conferido com os lotes de liquidação da INT-14a.
+        services.Replace(ServiceDescriptor.Scoped<IPartnerSettlementTotals, BemAqui.Finance.Application.PartnerSettlement.SettlementLedgerTotals>());
+        services.TryAddScoped<PartnerClosingService>();
+        // INT-15: saúde da integração por aplicativo e o lote que falta na Minha pauta (finance.view).
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerHealth.PartnerHealthService>();
+        // INT-17: evidência do checklist de homologação (títulos, lotes e fechamentos), lida pela plataforma no banco da empresa de teste.
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Integration.IPartnerEvidenceSource,
+            BemAqui.Finance.Application.PartnerHealth.PartnerFinanceEvidence>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, BemAqui.Finance.Application.PartnerHealth.PartnerBatchAgendaSource>());
+        services.TryAddScoped<IPartnerClosings>(sp => sp.GetRequiredService<PartnerClosingService>());
+        services.AddAuditableEntity<PartnerPeriodClosing>("finance");
+        services.AddAuditableEntity<PartnerClosingRefusal>("finance");
+        // INT-09b: aceite, recusa, aceite automático, trava da competência e saldo de abertura dos adiantamentos.
+        services.TryAddScoped<PartnerClosingDecisionService>();
+        services.TryAddScoped<IPartnerPeriodLocks>(sp => sp.GetRequiredService<PartnerClosingDecisionService>());
+        services.AddAuditableEntity<PartnerClosingEntry>("finance");
+        services.AddAuditableEntity<ChannelExpense>("finance"); // MKT-00m2
+        services.AddAuditableEntity<ChannelSettlement>("finance");
+        services.AddAuditableEntity<PartnerAdvanceOpening>("finance");
         services.AddAuditableEntity<OpeningSetup>("finance");
         services.AddAuditableEntity<OpeningBatch>("finance");
         services.AddAuditableEntity<Payable>("finance");

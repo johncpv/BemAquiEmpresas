@@ -34,6 +34,9 @@ const base = (perm: 'owner' | 'engineering') => ({
 
 test.describe('Projeto 360 (COM-05)', () => {
   test('lista com atraso e margem; abas pela URL; custos com desvio', async ({ page }, info) => {
+    // Três cargas inteiras do app (page.goto) no servidor de desenvolvimento do Vite: cada uma rebaixa o grafo de módulos, ~8 s no
+    // runner do CI. Os 30 s padrão são de uma tela; a rodada noturna estourava só por isso (as asserções têm o prazo próprio de 5 s).
+    test.setTimeout(60_000)
     const mobile = info.project.name === 'celular'
     await mockApi(page, base('owner'))
     await page.goto('/app/projetos')

@@ -70,6 +70,9 @@ public static class CompletionRules
     public const string ZeroCostWarning = "Custo da OS zerado: o produto entra no estoque com custo 0.";
     public const string CompletedMessage = "OS concluída. Produto acabado no estoque.";
     public const string ProductShipped = "O produto já foi expedido.";
+
+    /// <summary>CFG-05b: estorno da conclusão do conjunto já baixado na OS de origem.</summary>
+    public static string ComponentIssued(string parentNumber) => $"O conjunto já foi baixado na {parentNumber}.";
     public const string CompletedBeforeStock ="Concluída antes do controle de estoque: o produto não entrou no estoque.";
 
     /// <summary>PRD-06b: o produto da OS está num romaneio aberto (rascunho ou aguardando o estoque).</summary>

@@ -1,6 +1,6 @@
 import * as Popover from '@radix-ui/react-popover'
 import { Link } from '@tanstack/react-router'
-import { Lock, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { ChevronDown, Lock, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { type ComponentPropsWithRef, type KeyboardEvent, useState } from 'react'
 import { cn } from '@/lib/utils'
 import type { NavArea } from '@/navigation/modules'
@@ -10,6 +10,26 @@ import { usePeopleExtras } from './people-extras'
 
 /** Menu lateral recolhido (só os ícones das áreas), lembrado neste navegador: "1" recolhido, "0" aberto. */
 export const COLLAPSED_KEY = 'bq.menu.recolhido'
+
+/** Áreas fechadas pela pessoa no menu aberto (uma lista de ids), lembradas neste navegador. Sem escolha, todas abertas. */
+export const CLOSED_AREAS_KEY = 'bq.menu.areas-fechadas'
+
+function rememberedAreas(): string[] {
+  try {
+    const stored = JSON.parse(localStorage.getItem(CLOSED_AREAS_KEY) ?? '[]') as unknown
+    return Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function rememberAreas(ids: string[]) {
+  try {
+    localStorage.setItem(CLOSED_AREAS_KEY, JSON.stringify(ids))
+  } catch {
+    // Sem armazenamento: a escolha só não fica lembrada.
+  }
+}
 
 /** Abaixo disto (tablet), sem escolha guardada, o menu começa recolhido para sobrar largura para a tela. */
 const NARROW = '(max-width: 1023px)'
@@ -49,7 +69,7 @@ function moveFocus(event: KeyboardEvent<HTMLElement>) {
 }
 
 const link =
-  'relative flex items-center gap-2.5 rounded-[9px] py-[7px] pl-3 pr-2 text-[13.5px] font-medium text-rail-dim hover:bg-rail-hi hover:text-rail-ink focus-visible:outline-rail-ring aria-[current=page]:bg-rail-hi aria-[current=page]:text-rail-ink'
+  'relative flex items-center gap-2.5 rounded-[10px] py-2 pl-3.5 pr-2 text-[13.5px] text-rail-dim hover:bg-rail-hi hover:text-rail-ink focus-visible:outline-rail-ring aria-[current=page]:bg-rail-hi aria-[current=page]:text-rail-ink'
 
 /** Traço âmbar do item ativo (o mesmo sinal do dock), na borda esquerda. */
 const Mark = ({ className }: { className?: string }) => <span aria-hidden="true" className={cn('absolute rounded-[3px] bg-signal', className)} />
@@ -67,12 +87,24 @@ export function Sidebar({ activeAreaId, activeModuleCode, pathname }: { activeAr
     remember(!collapsed)
   }
   const Toggle = collapsed ? PanelLeftOpen : PanelLeftClose
+  const [closedAreas, setClosedAreas] = useState(rememberedAreas)
+  const toggleArea = (id: string) => {
+    const next = closedAreas.includes(id) ? closedAreas.filter((a) => a !== id) : [...closedAreas, id]
+    setClosedAreas(next)
+    rememberAreas(next)
+  }
 
   return (
-    <nav
-      aria-label="Navegação principal"
-      className={cn('sticky top-0 z-20 flex h-dvh shrink-0 flex-col bg-rail text-rail-ink', collapsed ? 'w-[68px]' : 'w-60')}
-    >
+    <div className={cn('sticky top-0 z-20 flex h-dvh shrink-0 flex-col border-r border-border bg-rail text-rail-ink', collapsed ? 'w-[68px]' : 'w-[232px]')}>
+      <Link to="/app" aria-label="bemaqui prumo, início" className={cn('flex shrink-0 items-end gap-1.5 px-5 pb-3 pt-5', collapsed && 'justify-center px-0')}>
+        {collapsed ? <span aria-hidden="true" className="grid size-9 place-items-center rounded-[10px] bg-signal font-display text-lg font-extrabold text-signal-foreground">b</span> : (
+          <>
+            <img src="/brand/bemaqui-laranja.png" alt="" className="h-[22px] w-auto" />
+            <span aria-hidden="true" className="pb-px font-brand text-[17px] leading-none text-rail-ring">prumo</span>
+          </>
+        )}
+      </Link>
+      <nav aria-label="Navegação principal" className="flex min-h-0 flex-1 flex-col">
       <div className="scrollbar-none flex-1 overflow-y-auto overscroll-contain p-2" onKeyDown={moveFocus}>
         {status === 'loading' ? (
           <div aria-hidden="true" className="space-y-2">
@@ -93,7 +125,7 @@ export function Sidebar({ activeAreaId, activeModuleCode, pathname }: { activeAr
           </ul>
         ) : (
           areas.map((area) => (
-            <AreaSection key={area.id} area={area} active={area.id === activeAreaId} activeModuleCode={activeModuleCode} pathname={pathname} />
+            <AreaSection key={area.id} area={area} active={area.id === activeAreaId} activeModuleCode={activeModuleCode} pathname={pathname} closed={closedAreas.includes(area.id)} onToggle={() => toggleArea(area.id)} />
           ))
         )}
       </div>
@@ -110,22 +142,28 @@ export function Sidebar({ activeAreaId, activeModuleCode, pathname }: { activeAr
           {collapsed ? null : 'Recolher'}
         </button>
       </div>
-    </nav>
+      </nav>
+    </div>
   )
 }
 
-/** Uma área aberta: o título (com o traço quando é a área atual) e os módulos dela. */
-function AreaSection({ area, active, activeModuleCode, pathname }: { area: NavArea; active: boolean; activeModuleCode?: string; pathname: string }) {
+/** Uma área do menu aberto: o título (com o traço quando é a área atual), que recolhe e abre os módulos dela. */
+function AreaSection({ area, active, activeModuleCode, pathname, closed, onToggle }: { area: NavArea; active: boolean; activeModuleCode?: string; pathname: string; closed: boolean; onToggle: () => void }) {
   const extras = usePeopleExtras(area)
   const titleId = `menu-area-${area.id}`
+  const listId = `menu-modulos-${area.id}`
   return (
-    <div className="pb-2.5">
-      <p id={titleId} className={cn('relative flex items-center gap-2 px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide', active ? 'text-rail-ink' : 'text-rail-dim')}>
-        {active ? <Mark className="left-0 top-[9px] h-3 w-[3px]" /> : null}
-        <area.icon aria-hidden="true" className="size-3.5" strokeWidth={1.8} />
-        {area.name}
+    <div className={closed ? 'pb-0.5' : 'pb-2.5'}>
+      <p id={titleId} className="relative">
+        {active ? <Mark className="left-0 top-[11px] h-3 w-[3px]" /> : null}
+        <button type="button" onClick={onToggle} aria-expanded={!closed} aria-controls={listId} data-menu-item=""
+          className={cn('flex min-h-8 w-full items-center gap-2 rounded-[9px] px-3 pb-1 pt-2 text-left text-[11px] font-semibold uppercase tracking-wide hover:text-rail-ink focus-visible:outline-rail-ring', active ? 'text-rail-ink' : 'text-rail-dim')}>
+          <area.icon aria-hidden="true" className="size-3.5" strokeWidth={1.8} />
+          <span className="min-w-0 flex-1 truncate">{area.name}</span>
+          <ChevronDown aria-hidden="true" className={cn('size-3.5 shrink-0 transition-transform', closed && '-rotate-90')} strokeWidth={2} />
+        </button>
       </p>
-      <ul aria-labelledby={titleId} className="space-y-px">
+      <ul id={listId} aria-labelledby={titleId} hidden={closed} className="space-y-px">
         {area.modules.map((m) => {
           const current = m.code === activeModuleCode
           return (
@@ -138,7 +176,6 @@ function AreaSection({ area, active, activeModuleCode, pathname }: { area: NavAr
                 className={link}
               >
                 {current ? <Mark className="left-0 top-2 bottom-2 w-[3px]" /> : null}
-                <m.icon aria-hidden="true" className="size-[18px] shrink-0" strokeWidth={1.7} />
                 <span className={cn('min-w-0 flex-1 truncate', m.locked && 'opacity-70')}>{m.name}</span>
                 {m.locked ? <Lock aria-hidden="true" className="size-3.5 shrink-0" /> : null}
                 {m.count ? (
@@ -154,7 +191,6 @@ function AreaSection({ area, active, activeModuleCode, pathname }: { area: NavAr
             <li key={e.to}>
               <Link to={e.to} data-menu-item="" aria-current={current ? 'page' : undefined} className={link}>
                 {current ? <Mark className="left-0 top-2 bottom-2 w-[3px]" /> : null}
-                <e.icon aria-hidden="true" className="size-[18px] shrink-0" strokeWidth={1.7} />
                 <span className="min-w-0 flex-1 truncate">{e.name}</span>
               </Link>
             </li>

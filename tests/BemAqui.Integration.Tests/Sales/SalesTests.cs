@@ -33,7 +33,7 @@ public partial class SalesTests(TenancyFixture tenancy) : IClassFixture<TenancyF
     /// <summary>Meio-dia (São Paulo) de um dia passado: o dia de negócio da venda do teste.</summary>
     private static DateTimeOffset NoonOf(DateOnly day) => BusinessTime.StartOfDayUtc(day).AddHours(12);
 
-    private static string Unique(string prefix) => prefix + "-" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+    private static string Unique(string prefix) => prefix + "-" + Guid.NewGuid().ToString("N")[..10].ToUpperInvariant();
 
     private static async Task<JsonElement> JsonAsync(HttpResponseMessage response) => await response.Content.ReadFromJsonAsync<JsonElement>();
 
@@ -169,7 +169,11 @@ public partial class SalesTests(TenancyFixture tenancy) : IClassFixture<TenancyF
         new(Guid.CreateVersion7(), method, amount, SalePaymentStatus.Captured, PaymentIntegration.Manual, change, CardBrand: brand);
 
     /// <summary>Ingestão como um módulo chamaria: numa transação própria, com commit só no sucesso.</summary>
-    private async Task<Result<SaleIngestionResult>> IngestAsync(SaleIngestionRequest request)
+    /// <summary>
+    /// Ingere a venda numa transação do teste. <paramref name="beforeCommit"/> olha o banco dentro dela, antes do commit: o dispatcher do outbox roda
+    /// em segundo plano no host de teste e, depois do commit, pode entregar o evento a qualquer momento.
+    /// </summary>
+    private async Task<Result<SaleIngestionResult>> IngestAsync(SaleIngestionRequest request, Func<TenantDbContext, Task>? beforeCommit = null)
     {
         await using var scope = await ScopeAsync();
         var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
@@ -177,6 +181,11 @@ public partial class SalesTests(TenancyFixture tenancy) : IClassFixture<TenancyF
         var result = await scope.ServiceProvider.GetRequiredService<ISaleIngestion>().IngestAsync(request);
         if (result.IsSuccess)
         {
+            if (beforeCommit is not null)
+            {
+                await beforeCommit(db);
+            }
+
             await transaction.CommitAsync();
         }
 

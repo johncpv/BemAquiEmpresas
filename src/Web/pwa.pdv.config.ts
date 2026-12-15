@@ -28,8 +28,8 @@ export const pdvPwaOptions: Partial<VitePWAOptions> = {
     scope: PDV_SCOPE,
     display: 'standalone',
     orientation: 'any',
-    background_color: '#0f1419',
-    theme_color: '#0f1419',
+    background_color: '#17100c',
+    theme_color: '#17100c',
     icons: [
       { src: '/pdv/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
       { src: '/pdv/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

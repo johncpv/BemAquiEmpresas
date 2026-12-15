@@ -92,7 +92,8 @@ public sealed class FiscalIntegrationService(
         var oldest = pendingCount == 0 ? null : await db.OutgoingInvoices.AsNoTracking().Where(i => Pending.Contains(i.Status))
             .OrderBy(i => i.ProcessingSince).Select(i => new { i.Id, i.ProcessingSince }).FirstOrDefaultAsync(cancellationToken);
         string? webhookUrl = null;
-        if (credential is not null)
+        // INT-12a (M8): empresa de teste não tem chave de webhook (o CHECK do catálogo recusa); o endereço do aviso não existe nela.
+        if (credential is not null && !BemAqui.BuildingBlocks.Sandbox.SandboxEffects.RefusesBarred(tenant))
         {
             var key = await webhookKeys.EnsureAsync(TenantId(), cancellationToken);
             // Endereço público do aviso: o host da plataforma, pelo stack-nginx (ADR 0031 §1); o Emissor só entrega em HTTPS pública.
@@ -128,6 +129,11 @@ public sealed class FiscalIntegrationService(
     public async Task<Result<FiscalIntegrationView>> SaveAsync(SaveFiscalIntegrationRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (BemAqui.BuildingBlocks.Sandbox.SandboxEffects.RefusesBarred(tenant))
+        {
+            return BemAqui.BuildingBlocks.Sandbox.SandboxErrors.LiveOnly(BemAqui.BuildingBlocks.Sandbox.SandboxErrors.FiscalMessage); // INT-12a CA 11
+        }
+
         var settings = await db.FiscalIntegrationSettings.FirstOrDefaultAsync(cancellationToken);
         var url = FiscalBaseUrl.Resolve(request.BaseUrl, options.Value);
         if (Validate(request, settings, url) is { } invalid)
@@ -208,6 +214,11 @@ public sealed class FiscalIntegrationService(
     /// <summary>"Testar conexão" (CA 8 e 9): chama o <c>GET /me</c> com a chave salva; aprovado, liga a integração; recusado, diz o motivo.</summary>
     public async Task<Result<FiscalConnectionTest>> TestAsync(CancellationToken cancellationToken = default)
     {
+        if (BemAqui.BuildingBlocks.Sandbox.SandboxEffects.RefusesBarred(tenant))
+        {
+            return BemAqui.BuildingBlocks.Sandbox.SandboxErrors.LiveOnly(BemAqui.BuildingBlocks.Sandbox.SandboxErrors.FiscalMessage); // INT-12a CA 11
+        }
+
         var settings = await db.FiscalIntegrationSettings.FirstOrDefaultAsync(cancellationToken);
         if (settings?.ApiKeyCipher is null)
         {
@@ -273,6 +284,11 @@ public sealed class FiscalIntegrationService(
     /// <summary>Segredo do webhook na credencial do provedor <c>emissor-fiscal</c> (FND-16): o anterior vale por mais 24 h.</summary>
     private async Task<bool> SetWebhookSecretAsync(Secret secret, Guid userId, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        if (BemAqui.BuildingBlocks.Sandbox.SandboxEffects.RefusesBarred(tenant))
+        {
+            throw new BemAqui.BuildingBlocks.Sandbox.SandboxRefusedException(BemAqui.BuildingBlocks.Sandbox.SandboxEffects.FiscalEmitter); // segunda barreira (M8)
+        }
+
         var tenantId = TenantId();
         await webhookKeys.EnsureAsync(tenantId, cancellationToken);
         var credential = await shared.WebhookCredentials.FirstOrDefaultAsync(c => c.Provider == EmissorFiscalWebhook.ProviderCode && c.ScopeId == Guid.Empty, cancellationToken);

@@ -21,11 +21,15 @@ Ver quanto entra, quanto sai e qual será o saldo dia a dia, para antecipar falt
 - **Risco de não receber no período:** quando a inadimplência do cliente passa do limite (20,00% no começo, em Configurações → Parâmetros), o ajustado conta só a parte que provavelmente entra. O quadro mostra o total e os clientes, com os links para a **Inadimplência** e para os títulos do cliente.
 - **Deslocado para depois de:** recebimentos que vencem no período, mas que, com o atraso de sempre, entram depois do fim do horizonte.
 - Troque a **visão** (diária, semanal ou mensal), o **horizonte** (30, 60 ou 90 dias) e a **conta** nos filtros do topo.
+- **Centro de custo:** quando a empresa usa centros de custo, escolha um ou mais centros, ou **Sem centro de custo**, no filtro do topo. O filtro vale para o realizado e o projetado, e para o que compõe cada dia. Cada centro leva os filhos. Empresa sem centro de custo não vê o filtro.
+  - O realizado de cada centro vem do documento de origem: o título recebido, o título pago ou o lançamento bancário. Transferência entre contas não é de nenhum centro e não entra.
+  - O saldo das contas não é de nenhum centro: com o filtro, a série parte de zero no início do período e o destaque vira **Acumulado do centro até hoje**. Como não há saldo de conta, os destaques mostram o **menor acumulado** e o **primeiro dia com acumulado negativo**, não o menor saldo. O aviso "Mudou desde a sua última consulta" do DRE é da empresa inteira, mesmo com o filtro.
+  - Com o filtro, só o cenário base: o ajustado é sempre da empresa inteira.
 - Na visão diária, clique no dia para ver o que compõe o valor, com o link de cada título. No ajustado, cada recebimento mostra o vencimento original, a data ajustada e o motivo, e os que saíram do dia aparecem à parte. O total do painel é o mesmo da tabela.
 - No celular, a tabela mostra o período e os saldos; toque em **Entradas e saídas** para ver o resto da linha.
 
 ## Imprimir e exportar
-- Clique em **Exportar**, ao lado dos filtros, e escolha **Excel (.xlsx)** ou **PDF**. Valem a visão, o horizonte, a conta e o cenário da tela.
+- Clique em **Exportar**, ao lado dos filtros, e escolha **Excel (.xlsx)** ou **PDF**. Valem a visão, o horizonte, a conta, o centro de custo e o cenário da tela. Com o filtro de centro de custo, o arquivo leva o filtro com o nome dos centros e a nota de que o saldo parte de zero.
 - Cada período é uma linha com início, fim, tipo (Realizado, Hoje ou Projetado), entradas, saídas, vencidos a receber e a pagar e o saldo do cenário escolhido; com **Os dois**, saem lado a lado "Saldo base", "Entradas ajustadas" e "Saldo ajustado".
 - A aba **Destaques** traz o saldo atual, o menor saldo e o primeiro dia negativo de cada cenário, a diferença causada por atrasos, o risco de não receber (com os clientes acima do limite) e o deslocado para depois do período. A aba **A receber sem data** lista as parcelas que esperam um marco.
 - O PDF sai em paisagem, com os destaques no topo e a tabela de períodos. O gráfico não vai para o arquivo; a tabela é a mesma da tela.
@@ -41,6 +45,8 @@ Ver quanto entra, quanto sai e qual será o saldo dia a dia, para antecipar falt
 **Como é calculado o atraso médio?** Pelos títulos quitados nos últimos 12 meses: dias entre o vencimento e a baixa, pesando pelo valor. Pagar antes do vencimento conta como zero. Os títulos da implantação não entram no cálculo, mas são deslocados como os outros. No deslocamento, o atraso é arredondado para dias inteiros.
 
 **Por que o ajustado está igual à base?** Ainda não há histórico de pagamento na empresa. A tela avisa: "Ainda não há histórico de pagamento: o ajustado é igual à base."
+
+**Onde entra o dinheiro aplicado (CDB, poupança, fundo)?** Fora do saldo do fluxo: o fluxo mostra o caixa disponível. As contas do tipo Aplicação financeira aparecem à parte, em **Aplicações financeiras**, ao lado do saldo atual. Aplicar é uma saída do caixa disponível e resgatar é uma entrada, sem passar pela DRE. Filtrando pela conta de aplicação, você vê o fluxo dela.
 
 **Por que, filtrando por conta, não aparece o previsto nem o ajustado?** Os títulos ainda não têm conta definida. A projeção, na base e no ajustado, é só no consolidado.
 

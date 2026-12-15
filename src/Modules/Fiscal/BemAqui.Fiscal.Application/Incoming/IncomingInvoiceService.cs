@@ -44,6 +44,10 @@ public sealed partial class IncomingInvoiceService(
     IncomingReadingDependencies reading)
 {
     public const string AttachmentOwner = "IncomingInvoice";
+
+    /// <summary>Importação fiscal de entrada e leitura de PDF desligadas no ambiente de teste (INT-12a CA 13, P9).</summary>
+    private static BemAqui.SharedKernel.Error SandboxOff => BemAqui.BuildingBlocks.Sandbox.SandboxErrors.LiveOnly(BemAqui.BuildingBlocks.Sandbox.SandboxErrors.UnavailableMessage);
+
     public const string RateLimitPolicy = "fiscal-incoming-import";
     public const string Link = "/app/fiscal/entrada/";
     public const string NotFoundCode = "incoming_invoice_not_found";
@@ -56,6 +60,11 @@ public sealed partial class IncomingInvoiceService(
     /// </summary>
     public async Task<Result<IncomingImportResult>> ImportAsync(string fileName, byte[] content, CancellationToken cancellationToken = default)
     {
+        if (BemAqui.BuildingBlocks.Sandbox.SandboxEffects.Of(tenant)?.IsSandbox == true)
+        {
+            return SandboxOff; // INT-12a CA 13
+        }
+
         ArgumentNullException.ThrowIfNull(content);
         if (content.Length == 0)
         {

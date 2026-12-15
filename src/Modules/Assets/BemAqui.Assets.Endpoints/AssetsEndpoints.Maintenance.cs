@@ -2,6 +2,7 @@ using BemAqui.Assets.Application;
 using BemAqui.Assets.Contracts;
 using BemAqui.BuildingBlocks.Attachments;
 using BemAqui.BuildingBlocks.Export;
+using BemAqui.BuildingBlocks.Terms;
 using BemAqui.BuildingBlocks.Web;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -41,6 +42,8 @@ internal static partial class AssetsEndpoints
             .RequirePermission("assets.view").WithName("ListMaintenanceOrders").Produces<MaintenanceOverview>();
         orders.MapGet("/{id:guid}", async (Guid id, MaintenanceService service, CancellationToken ct) => (await service.GetOrderAsync(id, ct)).ToHttpResult())
             .RequirePermission("assets.view").WithName("GetMaintenanceOrder").Produces<MaintenanceOrderDetail>();
+        // COM-10b: termos da OS de manutenção (ver com assets.view; mudar com assets.edit, só na OS aberta).
+        orders.MapDocumentTerms<MaintenanceTermsHandler, BemAqui.Assets.Domain.MaintenanceOrder>("MaintenanceOrder", "assets.view", "assets.edit");
         // EXP-05 CA 8: a OS em PDF (checklist com caixas, custo como a tela mostra, assinaturas), com a permissão da tela.
         orders.MapGet("/{id:guid}/pdf", async (Guid id, HttpContext http, MaintenanceOrderDocumentService service, CancellationToken ct) =>
             {

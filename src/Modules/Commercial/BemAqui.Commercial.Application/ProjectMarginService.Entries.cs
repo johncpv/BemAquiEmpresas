@@ -174,10 +174,19 @@ public sealed partial class ProjectMarginService
             entries.AddRange(await LaborEntriesAsync(labor, links, ct));
         }
 
+        entries.AddRange(TimeEntries(mine));
+
         var payables = await payableCosts.CostEntriesAsync(id, costType, ct);
         entries.AddRange(await PayableEntriesAsync(payables.Where(p => p.Bucket == PayableCostBucket.Confirmed).ToList(), links, ct));
         return new ProjectCostEntries(costType, ProjectCostColumn.Realized, realized, Ordered(entries), null, null);
     }
+
+    /// <summary>EXE-04a: horas lançadas nas etapas do projeto de serviço, uma linha por fonte (lançamentos e correções), sem nome nem custo-hora.</summary>
+    private static IEnumerable<ProjectCostEntry> TimeEntries(IEnumerable<LedgerRow> mine) =>
+        mine.Where(l => l.Source is ProjectCostSource.TimeEntry or ProjectCostSource.TimeEntryCorrection).GroupBy(l => l.Source)
+            .Select(g => new ProjectCostEntry(
+                g.Key == ProjectCostSource.TimeEntry ? ProjectCostEntryKind.Labor : ProjectCostEntryKind.LaborCorrection,
+                g.Key == ProjectCostSource.TimeEntry ? "Horas lançadas nas etapas" : "Correções e exclusões de horas lançadas", g.Max(l => l.OccurredOn), g.Sum(l => l.Amount), null, null));
 
     private async Task<ProjectCostEntries> CommittedEntriesAsync(Guid id, CostType costType, decimal committed, EntryLinks links, CancellationToken ct)
     {

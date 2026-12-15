@@ -66,16 +66,59 @@ public sealed class PermissionHandler : AuthorizationHandler<PermissionRequireme
         var resolved = http.RequestServices.GetRequiredService<TenantContextHolder>().Resolved;
         // Camada 1 primeiro: a rota de um módulo (RequireModule) não liberado responde module_not_released, mesmo que uma alternativa
         // de outro módulo esteja liberada (a autorização roda antes do filtro do RequireModule).
-        if (http.GetEndpoint()?.Metadata.GetMetadata<RequiresModuleMetadata>() is { } owner && resolved?.IsReleased(owner.ModuleCode) != true)
+        // EXE-RH: a rota com RequireModuleOrProfileFeature abre também pelo recurso do perfil (módulo liberado OU recurso).
+        var owner = http.GetEndpoint()?.Metadata.GetMetadata<RequiresModuleMetadata>();
+        if (owner is not null && !owner.IsOpenFor(resolved))
         {
             context.Fail(new AuthorizationFailureReason(this, NotReleasedReason + ":" + owner.ModuleCode));
             return;
         }
 
-        // Alternativas de módulos diferentes (RequireAnyPermissionOf): basta um dos módulos estar liberado.
-        if (!requirement.Alternatives.Any(a => resolved?.IsReleased(a[..a.IndexOf('.', StringComparison.Ordinal)]) == true))
+        // Rota de aplicativo (INT-06a-1 CA 4): o módulo exigido é o da definição do aplicativo do token, lido da concessão.
+        // Rota de pessoa de /oauth e /connected-apps: sem nenhum módulo de aplicativo liberado, 403 já aqui; o do aplicativo do pedido o serviço confere.
+        if (http.GetEndpoint()?.Metadata.GetMetadata<RequiresAppModuleMetadata>() is not null)
+        {
+            if (http.RequestServices.GetRequiredService<BemAqui.BuildingBlocks.Security.ConnectedAppContext>().Current is { } appGrant)
+            {
+                if (resolved?.IsReleased(appGrant.RequiredModule) != true)
+                {
+                    context.Fail(new AuthorizationFailureReason(this, NotReleasedReason + ":" + appGrant.RequiredModule));
+                    return;
+                }
+            }
+            else
+            {
+                var definitions = http.RequestServices.GetRequiredService<BemAqui.BuildingBlocks.Integration.IAppDefinitions>();
+                if (!definitions.All.Any(a => resolved?.IsReleased(a.RequiredModule) == true))
+                {
+                    context.Fail(new AuthorizationFailureReason(this, NotReleasedReason + ":" + definitions.Conecta.RequiredModule));
+                    return;
+                }
+            }
+        }
+
+        // Alternativas de módulos diferentes (RequireAnyPermissionOf): basta um dos módulos estar liberado; o da rota vale também aberto
+        // pelo recurso.
+        if (!requirement.Alternatives.Any(a => IsOpen(resolved, owner, a[..a.IndexOf('.', StringComparison.Ordinal)])))
         {
             context.Fail(new AuthorizationFailureReason(this, NotReleasedReason + ":" + requirement.Module));
+            return;
+        }
+
+        // Aplicativo conectado (INT-01 CA 16, ADR 0053 §6): a efetiva é a concessão ∩ as permissões atuais de quem autorizou (o PermissionService
+        // limita pelo ConnectedAppContext do request); sem a ação, 403 insufficient_scope com o escopo que falta. Perda de permissão vale já.
+        if (BemAqui.BuildingBlocks.Security.AppClaims.GrantorOf(context.User) is { } grantor)
+        {
+            var granted = await http.RequestServices.GetRequiredService<IPermissionService>().GetAsync(grantor, http.RequestAborted);
+            if (requirement.Alternatives.Any(granted.Has))
+            {
+                context.Succeed(requirement);
+            }
+            else
+            {
+                context.Fail(new AuthorizationFailureReason(this, InsufficientScopeReason + ":" + requirement.Alternatives[0]));
+            }
+
             return;
         }
 
@@ -91,6 +134,11 @@ public sealed class PermissionHandler : AuthorizationHandler<PermissionRequireme
             context.Succeed(requirement);
         }
     }
+
+    public const string InsufficientScopeReason = "insufficient_scope";
+
+    private static bool IsOpen(ResolvedTenant? resolved, RequiresModuleMetadata? owner, string module) =>
+        resolved?.IsReleased(module) == true || (owner is not null && owner.ModuleCode == module && owner.IsOpenFor(resolved));
 }
 
 /// <summary>Hub: módulo liberado no tenant, depois uma das ações na permissão efetiva (mesma ordem do <see cref="PermissionHandler"/>).</summary>
@@ -135,13 +183,16 @@ public sealed class PermissionResultHandler : IAuthorizationMiddlewareResultHand
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(authorizeResult);
-        if (authorizeResult.Forbidden && policy?.Requirements.Any(r => r is PermissionRequirement or HubAccessRequirement or KioskRequirement) == true)
+        if (authorizeResult.Forbidden && policy?.Requirements.Any(r => r is PermissionRequirement or HubAccessRequirement or KioskRequirement or ConnectedAppRequirement) == true)
         {
-            var notReleased = authorizeResult.AuthorizationFailure?.FailureReasons
-                .Select(r => r.Message).FirstOrDefault(m => m.StartsWith(PermissionHandler.NotReleasedReason + ":", StringComparison.Ordinal));
+            var reasons = authorizeResult.AuthorizationFailure?.FailureReasons.Select(r => r.Message).ToList() ?? [];
+            var notReleased = reasons.FirstOrDefault(m => m.StartsWith(PermissionHandler.NotReleasedReason + ":", StringComparison.Ordinal));
+            var scope = reasons.FirstOrDefault(m => m.StartsWith(PermissionHandler.InsufficientScopeReason + ":", StringComparison.Ordinal));
             await (notReleased is not null
                     ? ModuleEndpoints.NotReleased(notReleased[(PermissionHandler.NotReleasedReason.Length + 1)..])
-                    : Error.Forbidden(Error.Codes.Forbidden, ForbiddenMessage).ToProblem())
+                    : scope is not null
+                        ? ConnectedAppEndpoints.InsufficientScope(scope[(PermissionHandler.InsufficientScopeReason.Length + 1)..])
+                        : Error.Forbidden(Error.Codes.Forbidden, ForbiddenMessage).ToProblem())
                 .ExecuteAsync(context);
             return;
         }

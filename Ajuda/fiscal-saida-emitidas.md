@@ -10,7 +10,7 @@ modulo: fiscal
 Consultar todas as notas de saída: número, série, data, cliente, projeto, valor, ambiente e situação, com os totais do filtro (valor e impostos). Aqui também ficam os **pedidos de cancelamento** e os **números a inutilizar**.
 
 ## Como usar
-1. Filtre por período, situação, cliente ou projeto. Os filtros ficam no endereço da página: dá para salvar ou mandar o link.
+1. Filtre por período, situação, cliente, projeto ou **origem** (romaneio do projeto, pedido de venda ou instalação). A nota da venda mostra "Pedido PV-..." na origem. Os filtros ficam no endereço da página: dá para salvar ou mandar o link.
 2. Clique na nota para ver os dados, os itens e tributos, o XML e o DANFE, os eventos e o histórico.
 3. Na situação **Cancelamento pedido**, veja as notas com pedido de cancelamento pendente.
 

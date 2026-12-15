@@ -18,4 +18,6 @@ export interface ContractSummary {
   projectId: string | null;
   /** @nullable */
   projectNumber: string | null;
+  /** @nullable */
+  externalOrigin?: string | null;
 }

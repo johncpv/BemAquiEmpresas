@@ -9,9 +9,15 @@ modulo: fiscal
 ## Para que serve
 Ligar o BemAqui ao **Emissor Fiscal**, o serviço que monta, assina e transmite as notas à SEFAZ. O BemAqui calcula os impostos e manda a nota pronta; o Emissor guarda o certificado A1, numera, transmite e avisa quando a SEFAZ responde. O Emissor é um serviço na internet, usado por várias empresas, e o BemAqui fala com ele em conexão segura (HTTPS). Cada empresa do BemAqui tem a própria conta no Emissor, com uma chave só dela.
 
+## O que trazer antes de começar
+O Emissor é operado pelo BemAqui: a empresa não tem acesso ao painel dele. Para ligar a emissão, traga:
+- O **certificado digital e-CNPJ A1** (arquivo `.pfx` com senha, válido por 1 ano), do CNPJ da própria empresa.
+- As **respostas da contadora** aos campos fiscais (use **Baixar para a contadora** em Configurações → Fiscal).
+- Para NFS-e, os **dados da prefeitura** (usuário e códigos de contribuinte).
+
 ## Como usar
-1. Peça ao administrador do Emissor Fiscal uma **chave de API sem o escopo admin**, com os escopos emitir NF-e, cancelar e corrigir NF-e e consultar.
-2. Peça também que ele cadastre o **aviso (webhook)** no painel do Emissor com o **Endereço do aviso** que esta tela mostra depois de salvar (ele começa com `https://` e termina com o código desta empresa; use o botão de copiar). O Emissor mostra o **segredo do aviso** uma única vez: copie.
+1. Peça ao **suporte do BemAqui** uma **chave de API sem o escopo admin**, com os escopos emitir NF-e, cancelar e corrigir NF-e e consultar.
+2. Peça também que o suporte cadastre o **aviso (webhook)** no painel do Emissor com o **Endereço do aviso** que esta tela mostra depois de salvar (ele começa com `https://` e termina com o código desta empresa; use o botão de copiar). O Emissor mostra o **segredo do aviso** uma única vez: copie.
 3. Clique em **Configurar**, informe a chave e o segredo e clique em **Salvar integração fiscal**. O endereço do Emissor (`https://api.fiscal.bemaquiapp.com.br`) já vem definido pelo sistema. O sistema pede o código do aplicativo autenticador. Aparece "Integração fiscal salva".
 4. Clique em **Testar conexão**. O sistema confere a chave no Emissor e mostra o emitente, o ambiente e os escopos. Aprovado, aparece "Conexão testada" e a integração fica **Ativa**. O próximo passo é **Configurar o fiscal da empresa**.
 
@@ -31,13 +37,13 @@ Só o Proprietário salva e testa. Quem só vê as Configurações enxerga a tel
 - **Ativa**: a chave foi conferida e as notas podem ser emitidas.
 
 ## Perguntas frequentes
-**Apareceu "Use uma chave sem o escopo admin."** A chave tem poder de administrador no Emissor. Peça uma chave nova só com emitir, eventos e consultar e troque aqui.
+**Apareceu "Use uma chave sem o escopo admin."** A chave tem poder de administrador no Emissor. Peça ao suporte do BemAqui uma chave nova só com emitir, eventos e consultar e troque aqui.
 
-**Apareceu "Faltam os escopos ... nesta chave."** Peça ao administrador do Emissor que inclua os escopos listados.
+**Apareceu "Faltam os escopos ... nesta chave."** Peça ao suporte do BemAqui que inclua os escopos listados.
 
-**Apareceu "O emitente do Emissor Fiscal não é o CNPJ desta empresa."** A chave é de outra empresa. Confira com o administrador do Emissor.
+**Apareceu "O emitente do Emissor Fiscal não é o CNPJ desta empresa."** A chave é de outra empresa. Fale com o suporte do BemAqui.
 
-**Apareceu "A emissão desta empresa só liga na virada para a produção."** O ambiente fiscal desta empresa ainda não foi liberado. A homologação fica na empresa de demonstração, e a produção liga na virada do sistema.
+**Apareceu "A emissão desta empresa só liga na virada para a produção."** O ambiente fiscal desta empresa ainda não foi liberado. A produção é liberada pelo BemAqui depois de tudo conferido: fale com o suporte do BemAqui.
 
 **O que é a faixa "Ambiente de homologação da SEFAZ"?** O emitente está no ambiente de teste da SEFAZ: as notas saem, mas não têm valor fiscal.
 
@@ -46,3 +52,9 @@ Só o Proprietário salva e testa. Quem só vê as Configurações enxerga a tel
 **Mudou o endereço do Emissor e a integração voltou para "Aguardando o teste"?** Clique em **Testar conexão**: aprovado, ela volta a ficar **Ativa** no endereço novo.
 
 **Uma nota está "esperando a SEFAZ". Preciso emitir de novo?** Não. O sistema confere a nota sozinho a cada 10 minutos e nunca emite de novo; se a espera passar de 2 horas, quem edita o Fiscal recebe um aviso.
+
+## No ambiente de teste
+Numa empresa de teste, esta tela mostra o cartão **Emissor simulado**: a nota é autorizada aqui dentro, na hora, com a série 999 e o CNPJ fictício da empresa de teste. A chave do Emissor e o certificado não são aceitos. A importação de notas de entrada continua desligada.
+- A nota simulada não vale para o fisco: a chave de acesso tem o dígito verificador inválido, o XML não tem assinatura e o DANFE e o PDF da NFS-e trazem "SEM VALOR FISCAL — AMBIENTE DE TESTE".
+- Para forçar erro: total terminado em **,81** faz a nota ser rejeitada (código 999); **,82** deixa o emissor indisponível.
+- Não há rota de simulação para nota: o emissor simulado resolve na hora.

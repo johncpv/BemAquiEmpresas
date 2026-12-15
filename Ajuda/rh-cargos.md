@@ -4,6 +4,7 @@ rota: /app/rh/cargos
 aba: cargos
 padrao: true
 modulo: hr
+recurso: hr.people_registry
 ---
 
 ## Para que serve
@@ -14,6 +15,12 @@ Cadastrar os cargos da empresa e saber quanto custa cada hora trabalhada, já co
 - Clique em **Salvar cargo**.
 - Em **Faixa salarial**, informe o salário mínimo e o máximo. O salário de referência vem como a média da faixa, e a prévia mostra o custo-hora. Clique em **Salvar faixa salarial**.
 - Para usar um custo-hora diferente, informe o valor e clique em **Ajustar custo-hora**. **Voltar ao calculado** retoma a fórmula.
+
+## Para empresas de serviço sem folha
+Sem o RH completo no plano, a empresa de serviço tem só Cargos e Funcionários, para as horas da equipe virarem custo no projeto. A jornada não aparece: informe as horas mensais no cargo.
+- O custo-hora nasce de um dos dois jeitos: pela **Faixa salarial** (o salário de referência × (1 + % de encargos) ÷ horas mensais, para quem pode ver dados sensíveis) ou em **Ajustar custo-hora**, com o valor da hora digitado (quem edita o RH).
+- O % de encargos fica em **Configurações → Parâmetros**, seção Encargos.
+- Cargo sem salário de referência e sem valor ajustado aparece com o selo **Sem custo-hora** na lista. Defina o custo antes de lançar horas nesse cargo.
 
 ## Imprimir e exportar
 - **Exportar → Excel (.xlsx)**, na barra da lista, baixa os cargos com a busca e o filtro de inativos da tela: nome, CBO, centro padrão, jornada, horas no mês, salário base, custo-hora, funcionários e situação.
@@ -27,3 +34,5 @@ Cadastrar os cargos da empresa e saber quanto custa cada hora trabalhada, já co
 **Quando o % de encargos muda, o que acontece?** Os cargos com custo-hora calculado são recalculados sozinhos. Os ajustados à mão não mudam. Os apontamentos já fechados mantêm o custo-hora do dia do fechamento.
 
 **O que é "apontamentos deste cargo estão sem custo"?** Funcionários deste cargo apontaram horas enquanto o cargo estava sem custo-hora. Defina o custo-hora e clique em **Recalcular apontamentos sem custo** (quem aprova na produção): só esses apontamentos recebem o custo-hora atual.
+
+**O centro de trabalho padrão ainda não existe.** Use **+ Novo centro** ao lado do campo, no painel do cargo: o cadastro abre num painel ao lado, com o mesmo formulário da tela de cadastro. Ao salvar, o painel fecha e o novo já fica escolhido; o que você já digitou continua aqui. Enter num campo do painel também salva. O botão só aparece para quem pode cadastrar naquele módulo.

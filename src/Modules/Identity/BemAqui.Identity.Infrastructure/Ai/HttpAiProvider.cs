@@ -9,13 +9,19 @@ namespace BemAqui.Identity.Infrastructure.Ai;
 /// Base dos adaptadores (R-AJD-8): só <c>HttpClient</c>, chave sempre em cabeçalho (nunca na URL, que pode ir para log) e
 /// erros HTTP traduzidos em <see cref="AiFailureKind"/>. O corpo do erro não é guardado, porque alguns provedores o ecoam.
 /// </summary>
-internal abstract class HttpAiProvider(HttpClient http) : IAiProvider
+internal abstract class HttpAiProvider(HttpClient http, BemAqui.BuildingBlocks.Tenancy.ITenantContext tenant) : IAiProvider
 {
     public abstract string Code { get; }
 
     public async Task<AiCompletion> CompleteAsync(AiRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        // INT-12a CA 13: IA desligada no ambiente de teste; sem empresa resolvida também não sai (falha fechada).
+        if (BemAqui.BuildingBlocks.Sandbox.SandboxEffects.RefusesBarred(tenant))
+        {
+            throw new AiProviderException(AiFailureKind.Unavailable, "ambiente de teste ou sem empresa");
+        }
+
         using var message = Build(request);
         HttpResponseMessage response;
         try
@@ -69,7 +75,7 @@ internal abstract class HttpAiProvider(HttpClient http) : IAiProvider
 }
 
 /// <summary>Anthropic Messages API (<c>POST /v1/messages</c>).</summary>
-internal sealed class AnthropicProvider(HttpClient http) : HttpAiProvider(http)
+internal sealed class AnthropicProvider(HttpClient http, BemAqui.BuildingBlocks.Tenancy.ITenantContext tenant) : HttpAiProvider(http, tenant)
 {
     public override string Code => AiProviders.Anthropic;
 
@@ -100,7 +106,7 @@ internal sealed class AnthropicProvider(HttpClient http) : HttpAiProvider(http)
 }
 
 /// <summary>OpenAI Chat Completions (<c>POST /v1/chat/completions</c>).</summary>
-internal sealed class OpenAiProvider(HttpClient http) : HttpAiProvider(http)
+internal sealed class OpenAiProvider(HttpClient http, BemAqui.BuildingBlocks.Tenancy.ITenantContext tenant) : HttpAiProvider(http, tenant)
 {
     public override string Code => AiProviders.OpenAi;
 
@@ -129,7 +135,7 @@ internal sealed class OpenAiProvider(HttpClient http) : HttpAiProvider(http)
 }
 
 /// <summary>Google Gemini (<c>POST /v1beta/models/{modelo}:generateContent</c>), chave no cabeçalho <c>x-goog-api-key</c>.</summary>
-internal sealed class GeminiProvider(HttpClient http) : HttpAiProvider(http)
+internal sealed class GeminiProvider(HttpClient http, BemAqui.BuildingBlocks.Tenancy.ITenantContext tenant) : HttpAiProvider(http, tenant)
 {
     public override string Code => AiProviders.Gemini;
 

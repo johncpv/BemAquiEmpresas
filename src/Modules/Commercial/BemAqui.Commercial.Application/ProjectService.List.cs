@@ -9,7 +9,13 @@ namespace BemAqui.Commercial.Application;
 public sealed partial class ProjectService
 {
     /// <summary>Lista de projetos (COM-05 CA 1, 2): por página, com nomes resolvidos em lote; margem e recebido em rotas próprias.</summary>
-    public async Task<ProjectListPage> ListAsync(string? q, string? situation, Guid? partyId, Guid? managerId, PageRequest page, CancellationToken cancellationToken = default)
+    public async Task<ProjectListPage> ListAsync(
+        string? q, string? situation, Guid? partyId, Guid? managerId, PageRequest page, CancellationToken cancellationToken = default) =>
+        await ListAsync(q, situation, partyId, managerId, page, null, cancellationToken);
+
+    /// <summary>Lista com o filtro "Tipo" (EXE-01b CA 12): <c>fabricacao</c> ou <c>servico</c>; outro valor, todos.</summary>
+    public async Task<ProjectListPage> ListAsync(
+        string? q, string? situation, Guid? partyId, Guid? managerId, PageRequest page, string? kind, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(page);
         var projects = db.Projects.AsNoTracking();
@@ -19,6 +25,12 @@ public sealed partial class ProjectService
             "entregue" => projects.Where(p => p.Status == ProjectStatus.Delivered),
             "encerrado" => projects.Where(p => p.Status == ProjectStatus.Closed),
             "cancelado" => projects.Where(p => p.Status == ProjectStatus.Cancelled),
+            _ => projects,
+        };
+        projects = kind switch
+        {
+            "fabricacao" => projects.Where(p => p.ExecutionKind == ExecutionKind.Fabrication),
+            "servico" => projects.Where(p => p.ExecutionKind == ExecutionKind.Service),
             _ => projects,
         };
         if (partyId is { } party)
@@ -53,15 +65,45 @@ public sealed partial class ProjectService
         }
 
         // PLN-01b CA 8 e 9: entrega prevista, folga e risco pela mesma função do Projeto 360 e do Kanban.
-        var forecasts = await ForecastViewsAsync([.. rows.Select(r => (r.Project.Id, r.Project.Status, r.Project.PromisedDate))], cancellationToken);
+        var forecasts = await ForecastViewsAsync([.. rows.Select(r => (r.Project.Id, r.Project.Status, r.Project.PromisedDate, r.Project.ExecutionKind))], cancellationToken);
+        // EXE-01a CA 29: etapa pela função única; no serviço, o "A" depende do marco de aceite do contrato (uma consulta para a página).
+        var serviceContracts = rows.Where(r => r.Project.ExecutionKind == ExecutionKind.Service).Select(r => r.Project.ContractId).Distinct().ToList();
+        HashSet<Guid> withAcceptance = serviceContracts.Count == 0 ? [] : (await db.ContractMilestones.AsNoTracking()
+            .Where(m => serviceContracts.Contains(m.ContractId) && m.TriggerEvent == TriggerEvent.TechnicalAcceptance).Select(m => m.ContractId).Distinct().ToListAsync(cancellationToken))
+            .Concat(await (from m in db.ContractAmendmentMilestones.AsNoTracking()
+                           join a in db.ContractAmendments.AsNoTracking() on m.AmendmentId equals a.Id
+                           where serviceContracts.Contains(a.ContractId) && a.Status == AmendmentStatus.Approved && m.TriggerEvent == TriggerEvent.TechnicalAcceptance
+                           select a.ContractId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
+        var delays = await StageDelaysAsync([.. rows.Where(r => r.Project.ExecutionKind == ExecutionKind.Service).Select(r => r.Project.Id)], cancellationToken);
         return new ProjectListPage(rows.Select(r =>
         {
             var f = forecasts[r.Project.Id];
+            var stage = ProjectStageMap.For(r.Project.ExecutionKind, r.Project.Status, r.Project.AcceptedOn is not null, withAcceptance.Contains(r.Project.ContractId));
             return new ProjectListRow(
                 r.Project.Id, r.Project.Number, r.Project.Name, r.Project.PartyId, names.GetValueOrDefault(r.Project.PartyId, string.Empty), r.Project.Status, r.Project.PromisedDate,
                 f.DelayDays, r.TotalValue, r.Project.ManagerUserId, r.Project.ManagerUserId is { } m ? managers.GetValueOrDefault(m) : null, r.Project.ContractId,
-                f.ForecastDate, f.SlackDays, f.Risk, f.Reason);
+                f.ForecastDate, f.SlackDays, f.Risk, f.Reason, r.Project.ExecutionKind, stage, delays.GetValueOrDefault(r.Project.Id));
         }).ToList(), page.Page, page.PageSize, total);
+    }
+
+    /// <summary>
+    /// Pior prazo das etapas dos projetos de serviço da página (EXE-03c CA 6), com o recurso por perfil; encerrado ou cancelado fica no prazo.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<Guid, StageDelay>> StageDelaysAsync(IReadOnlyCollection<Guid> projectIds, CancellationToken ct)
+    {
+        if (projectIds.Count == 0 || !ServiceExecutionReleased)
+        {
+            return new Dictionary<Guid, StageDelay>();
+        }
+
+        var today = BusinessTime.Today(clock);
+        var riskDays = await CommercialParametersService.StageRiskDaysAsync(db, ct);
+        var rows = await (from s in db.ProjectServiceStages.AsNoTracking()
+                          join p in db.Projects.AsNoTracking() on s.ProjectId equals p.Id
+                          where projectIds.Contains(s.ProjectId) && s.Status != ProjectStageStatus.Done && s.PlannedEnd != null
+                              && p.Status != ProjectStatus.Closed && p.Status != ProjectStatus.Cancelled
+                          select new { s.ProjectId, s.Status, s.PlannedEnd }).ToListAsync(ct);
+        return rows.GroupBy(r => r.ProjectId).ToDictionary(g => g.Key, g => ServiceStageFlow.Worst(g.Select(r => ServiceStageFlow.Delay(r.Status, r.PlannedEnd, today, riskDays))));
     }
 
     /// <summary>Margem orçada dos projetos da página (CA 1), com <c>projects.view_cost</c>; sem orçamento de custo, null (não é 100%).</summary>

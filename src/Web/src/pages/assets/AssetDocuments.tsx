@@ -1,10 +1,12 @@
+import { useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { getDownloadAssetFileUrl, uploadAssetDocument, uploadAssetPhoto, useListAssetFiles } from '@/api/generated/bemaqui'
 import type { AssetDetail, AttachmentDto } from '@/api/generated/model'
-import { ApiError, apiDownload } from '@/api/http'
+import { ApiError, apiBlobUrl, apiDownload } from '@/api/http'
 import { FormError, FormSection } from '@/components/form/form'
 import { notifySuccess } from '@/components/ui/messages'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
+import { ImageUpload } from '@/components/ui/image-upload'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
 import { formatDateTime } from '@/lib/format'
@@ -25,14 +27,32 @@ export function AssetDocuments({ asset, canEdit, onPhotoChanged }: { asset: Asse
   return (
     <FormLayout>
       <div className="space-y-6">
-        <Upload title="Foto" titleDica={ASSET_DICAS.foto} description="PNG, JPG ou WEBP até 5 MB. A localização gravada na foto é apagada." accept=".png,.jpg,.jpeg,.webp" inputId="foto-bem" verb="Enviar foto"
-          canEdit={canEdit} items={files.data.photos} assetId={asset.id} empty="Sem foto. Uma foto ajuda a reconhecer o bem na lista."
-          send={async (file) => { await uploadAssetPhoto(asset.id, { file }); notifySuccess('Foto enviada'); await reload(); onPhotoChanged() }} />
+        <FormSection title="Foto" description="Qualquer foto do celular ou do computador: o sistema reduz e comprime e mostra a prévia antes de salvar. A localização gravada na foto é apagada." grid="none">
+          <div className="space-y-2">
+            <p className="inline-flex items-center text-xs text-muted-foreground">Sobre a foto<Dica nome="Foto" texto={ASSET_DICAS.foto} /></p>
+            <AssetPhotoUpload asset={asset} canEdit={canEdit} pending={!!files.data.photos[0] && files.data.photos[0].scanStatus !== 1}
+              onUpload={async (file) => { await uploadAssetPhoto(asset.id, { file }); notifySuccess('Foto salva'); await reload(); onPhotoChanged() }} />
+          </div>
+        </FormSection>
         <Upload title="Documentos" description="Nota, manual e garantia, em PDF, PNG ou JPG até 10 MB." accept=".pdf,.png,.jpg,.jpeg" inputId="documento-bem" verb="Anexar documento"
           canEdit={canEdit} items={files.data.documents} assetId={asset.id} empty="Nenhum documento anexado."
           send={async (file) => { await uploadAssetDocument(asset.id, { file }); notifySuccess('Documento anexado'); await reload() }} />
       </div>
     </FormLayout>
+  )
+}
+
+/** Foto do bem (UX-01): a atual (só a limpa, pela rota do bem) e o envio com ajuste e prévia. */
+function AssetPhotoUpload({ asset, canEdit, pending, onUpload }: { asset: AssetDetail; canEdit: boolean; pending: boolean; onUpload: (file: File) => Promise<void> }) {
+  const photo = useQuery({
+    queryKey: ['asset-photo', asset.id, asset.photoId],
+    queryFn: () => apiBlobUrl(getDownloadAssetFileUrl(asset.id, asset.photoId!)),
+    enabled: !!asset.photoId,
+    staleTime: Infinity,
+  })
+  return (
+    <ImageUpload preset="photo" noun="foto" canEdit={canEdit} pending={pending} currentUrl={photo.data ?? null} currentAlt={`Foto de ${asset.name}`}
+      loading={!!asset.photoId && photo.isPending} loadError={photo.isError} emptyText="Sem foto. Uma foto ajuda a reconhecer o bem na lista." onUpload={onUpload} />
   )
 }
 

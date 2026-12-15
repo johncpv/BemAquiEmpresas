@@ -28,6 +28,12 @@ public sealed class FabricationCompletionConsumers(
     public async Task HandleAsync(ProductionOrderCompleted integrationEvent, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
+        // CFG-05b (ADR 0061 §5, linha 9; decisão 4 do PO): o conjunto não faz o projeto "Fabricado"; só as OS de item de projeto contam.
+        if (integrationEvent.ParentOrderId is not null)
+        {
+            return;
+        }
+
         var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == integrationEvent.ProjectId, cancellationToken);
         if (project?.Status is not (ProjectStatus.Planned or ProjectStatus.InProgress))
         {
@@ -35,7 +41,7 @@ public sealed class FabricationCompletionConsumers(
         }
 
         var fabrication = (await orders.ByProjectAsync(project.Id, cancellationToken))
-            .Where(o => o.Type == ProductionOrderKind.Fabrication && o.Status != ProductionOrderState.Cancelled).ToList();
+            .Where(o => o.Type == ProductionOrderKind.Fabrication && o.Status != ProductionOrderState.Cancelled && o.ParentOrderId == null).ToList();
         if (!ProjectFabricationRules.AllCompleted(fabrication.Select(o => o.Status)))
         {
             return;
@@ -51,6 +57,11 @@ public sealed class FabricationCompletionConsumers(
     public async Task HandleAsync(ProductionOrderCompletionReversed integrationEvent, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
+        if (integrationEvent.ParentOrderId is not null)
+        {
+            return;
+        }
+
         var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == integrationEvent.ProjectId, cancellationToken);
         if (project is not { Status: ProjectStatus.Fabricated, FabricatedByOrders: true })
         {

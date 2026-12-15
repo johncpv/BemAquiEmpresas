@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { useSearch } from '@tanstack/react-router'
+import { Link, useSearch } from '@tanstack/react-router'
 import { getGetTenantParametersQueryKey, saveEmailDispatchLimit, savePayrollCharges, savePricingMode, useGetPositionsSummary, useGetTenantParameters } from '@/api/generated/bemaqui'
 import { PricingMode, type TenantParametersDto } from '@/api/generated/model'
 import { RecordHistory } from '@/components/history/RecordHistory'
@@ -15,15 +15,25 @@ import { PageHeading } from '@/shell/PageHeading'
 import { useCan } from '@/pages/use-can'
 import { AssetsParametersSection } from './AssetsParametersSection'
 import { CommercialPricingSection } from './CommercialPricingSection'
+import { SubscriptionUsageSection } from './SubscriptionUsageSection'
+import { ConfigurationGateSection } from './ConfigurationGateSection'
 import { DreParametersSection } from './DreParametersSection'
 import { FinanceLimitsSection } from './FinanceLimitsSection'
 import { HrParametersSection } from './HrParametersSection'
 import { ProductionParametersSection } from './ProductionParametersSection'
 import { PurchasingParametersSection } from './PurchasingParametersSection'
 import { RevenueTargetsSection } from './RevenueTargetsSection'
+import { SellWithoutStockSection } from './SellWithoutStockSection'
+import { StageRiskSection } from './StageRiskSection'
+import { StageSelfApprovalSection } from './StageSelfApprovalSection'
+import { SalesOrderParametersSection } from './SalesOrderParametersSection'
+import { COMMERCE_PROFILES } from '@/navigation/modules'
+import { useHasProfile } from '@/navigation/navigation-context'
 import { useCanSettings } from '../use-can-settings'
+import { POLICY_PATH, usePricingState } from '@/pages/pricing/pricing'
 
-const CHARGES_DICA = 'Custo-hora do cargo = salário × (1 + % de encargos) ÷ horas do mês. Valor sugerido. Confirme com a contadora.'
+// EXE-RH CA 5: a mesma dica para quem tem o RH completo e para quem tem só o cadastro de pessoas (perfil Serviços).
+const CHARGES_DICA = 'Encargos sobre o salário usados no custo-hora dos cargos: salário × (1 + % de encargos) ÷ horas do mês. Valor sugerido. Confirme com a contadora.'
 const MODES = [
   { value: PricingMode.Markup, label: 'Markup sobre o custo' },
   { value: PricingMode.Margin, label: 'Margem sobre o preço' },
@@ -34,6 +44,7 @@ export function ParametersPage() {
   const query = useGetTenantParameters()
   const canEdit = useCanSettings('edit')
   const search = useSearch({ strict: false }) as Record<string, unknown>
+  const commerce = useHasProfile(COMMERCE_PROFILES)
   const loaded = !!query.data
   // ?secao=rh (RH-02a CA 3): abre já na seção do módulo dono.
   useEffect(() => {
@@ -51,6 +62,10 @@ export function ParametersPage() {
           <ChargesSection key={`c${query.data.payrollChargesPct}`} params={query.data} canEdit={canEdit} />
           <PricingSection key={`p${query.data.pricingMode}`} params={query.data} canEdit={canEdit} />
           <CommercialPricingSection canEdit={canEdit} />
+          <SubscriptionUsageSection canEdit={canEdit} />
+          <ConfigurationGateSection canEdit={canEdit} />
+          <StageSelfApprovalSection />
+          <StageRiskSection canEdit={canEdit} />
           <FinanceLimitsSection canEdit={canEdit} />
           <DreParametersSection canEdit={canEdit} />
           <RevenueTargetsSection canEdit={canEdit} />
@@ -59,6 +74,8 @@ export function ParametersPage() {
           <HrParametersSection canEdit={canEdit} />
           <div id="secao-patrimonio"><AssetsParametersSection canEdit={canEdit} /></div>
           <EmailDispatchSection key={`e${query.data.emailDispatchMaxPerUserDay}`} params={query.data} canEdit={canEdit} />
+          {commerce ? <div id="secao-loja"><SellWithoutStockSection key={`s${String(query.data.sellWithoutStock)}`} params={query.data} canEdit={canEdit} /></div> : null}
+          <div id="secao-pedidos"><SalesOrderParametersSection canEdit={canEdit} /></div>
         </div>
       )}
       </FormLayout>
@@ -110,9 +127,17 @@ function ChargesSection({ params, canEdit }: { params: TenantParametersDto; canE
 function PricingSection({ params, canEdit }: { params: TenantParametersDto; canEdit: boolean }) {
   const [mode, setMode] = useState<PricingMode>(params.pricingMode)
   const saved = useSaved()
+  // PRC-01: configurada a política de preço, o modo é dela (só leitura aqui); antes, quem tem pricing.edit vê a chamada para configurar.
+  const pricing = usePricingState()
+  if (pricing.configured) return <PricingMovedSection canView={pricing.canView} />
   return (
     <FormSection title="Precificação" description="Como o orçamento sugere o preço a partir do custo. O % padrão entra com o módulo Comercial." grid="none">
       <div className="space-y-3">
+      {pricing.released && pricing.canEdit ? (
+        <p className="rounded-md border border-info-soft bg-card px-3 py-2 text-sm">
+          Quer impostos, comissão e despesas no preço? <Link to={POLICY_PATH} className="font-semibold text-primary underline">Configurar política de preço</Link>
+        </p>
+      ) : null}
       <div className="space-y-1">
         <p className="text-sm font-semibold">Modo de precificação</p>
         <ToggleGroup label="Modo de precificação" options={MODES} value={mode} onChange={setMode} disabled={!canEdit} />
@@ -127,6 +152,18 @@ function PricingSection({ params, canEdit }: { params: TenantParametersDto; canE
       ) : null}
       {params.pricingSettingId ? <History id={params.pricingSettingId} /> : null}
       </div>
+    </FormSection>
+  )
+}
+
+/** PRC-01 CA 10: depois de configurada, o modo e o % padrão moram na Política de preço. */
+function PricingMovedSection({ canView }: { canView: boolean }) {
+  return (
+    <FormSection title="Precificação" description="O modo e o % padrão do orçamento agora vêm da Política de preço." grid="none">
+      <p className="text-sm">
+        Agora em Precificação → Política de preço.{' '}
+        {canView ? <Link to={POLICY_PATH} className="font-semibold text-primary underline">Abrir a política</Link> : 'Peça a quem tem acesso à Precificação.'}
+      </p>
     </FormSection>
   )
 }

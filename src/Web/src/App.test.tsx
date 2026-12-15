@@ -22,10 +22,10 @@ function renderAt(path: string) {
 }
 
 describe('shell do backoffice (FND-09b)', () => {
-  // Sessão em memória e API respondendo vazio: o guarda de /app deixa passar.
+  // Sessão em memória e API respondendo vazio: o guarda de /app deixa passar. Rota que devolve lista responde [] (a de categorias alimenta o filtro de Itens).
   beforeEach(() => {
     setAccessToken('token-de-teste')
-    const body = (url: string) => (url.startsWith('/api/v1/me/permissions') ? { permissions: [], isOwner: true, version: '1', modules: SAMPLE_MODULES } : url.startsWith('/api/v1/ajuda') || url.startsWith('/api/v1/assets/sites') || url === '/api/v1/identity/groups' ? [] : {})
+    const body = (url: string) => (url.startsWith('/api/v1/me/permissions') ? { permissions: [], isOwner: true, version: '1', modules: SAMPLE_MODULES } : url.startsWith('/api/v1/ajuda') || url.startsWith('/api/v1/assets/sites') || url.startsWith('/api/v1/inventory/categories') || url === '/api/v1/identity/groups' ? [] : {})
     vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(body(url)), { status: 200, headers: { 'Content-Type': 'application/json' } })))
   })
 

@@ -42,7 +42,7 @@ public static class ProjectCostLedger
 /// pela regra do <c>seq</c> e pelo índice único (corrida entre a recomposição e o consumidor ao vivo: a segunda gravação falha, a
 /// mensagem volta e é ignorada). Lê só ids, valores e data do evento (CA 15).
 /// </summary>
-public sealed class LaborCostConsumer(ICommercialDb db, TimeProvider clock) : IIntegrationEventConsumer<LaborEntryClosed>, IIntegrationEventConsumer<LaborEntryCorrected>
+public sealed class LaborCostConsumer(ICommercialDb db, TimeProvider clock, IProductionOrders orders) : IIntegrationEventConsumer<LaborEntryClosed>, IIntegrationEventConsumer<LaborEntryCorrected>
 {
     public Task HandleAsync(LaborEntryClosed integrationEvent, CancellationToken cancellationToken)
     {
@@ -63,6 +63,12 @@ public sealed class LaborCostConsumer(ICommercialDb db, TimeProvider clock) : II
     private async Task RecordAsync(Guid entryId, Guid orderId, Guid projectId, int seq, decimal newAmount, DateOnly occurredOn, bool backfill, CancellationToken ct)
     {
         if (seq <= 0 || projectId == Guid.Empty || !await db.Projects.AnyAsync(p => p.Id == projectId, ct))
+        {
+            return;
+        }
+
+        // CFG-05b (ADR 0061 §4): hora de OS de conjunto aberta não entra no projeto; chega pela baixa do conjunto na OS de origem.
+        if (await ComponentOrderCosts.DeferredAsync(orders, orderId, ct))
         {
             return;
         }

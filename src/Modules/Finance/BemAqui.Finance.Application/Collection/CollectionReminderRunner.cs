@@ -145,8 +145,8 @@ public sealed partial class CollectionReminderRunner(
             return hit;
         }
 
-        var party = await parties.FindAsync(partyId, ct);
-        var contact = (await parties.ContactsAsync(partyId, ct)).FirstOrDefault(c => c.ReceivesBilling && c.Email is { Length: > 0 } e && EmailAddresses.IsPlain(e.Trim()));
+        var party = await parties.FindUnmaskedAsync(partyId, ct);
+        var contact = (await parties.ContactsUnmaskedAsync(partyId, ct)).FirstOrDefault(c => c.ReceivesBilling && c.Email is { Length: > 0 } e && EmailAddresses.IsPlain(e.Trim()));
         var result = (contact?.Email?.Trim(), EmailAddresses.OneLine(party is null ? string.Empty : party.TradeName ?? party.LegalName));
         cache[partyId] = result;
         return result;

@@ -24,6 +24,7 @@ import { RfqComparisonPdf, RfqRequestMenu } from './RfqPdf'
 import { RfqResponses } from './RfqResponses'
 import { RfqDocuments, RfqHistory } from './RfqTabs'
 import { RFQ_DICAS, RFQ_STATUS } from './rfqs'
+import { RfqTermsTab } from '@/components/terms/DocumentTermsTabs'
 
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border px-3 text-sm font-semibold'
 
@@ -114,7 +115,7 @@ export function RfqPage() {
       : rfq.status === 'Open' && responded === 0
         // EXP-03 (propositivo): sem resposta ainda, o pedido de cotação de cada fornecedor que aguarda, para mandar.
         ? [
-            ...rfq.suppliers.filter((s) => !s.responded && !s.declined).map((s) => ({ label: `Baixar pedido de cotação: ${s.partyName}`, onSelect: () => void downloadRfqRequest(rfq, s) })),
+            ...rfq.suppliers.filter((s) => !s.responded && !s.declined).map((s) => ({ label: `Baixar pedido de cotação: ${s.partyName}`, onSelect: () => void downloadRfqRequest(rfq, s, client) })),
             ...(criada ? [{ label: 'Registrar a primeira resposta', onSelect: go(`/app/compras/cotacoes/${id}`, { aba: 'respostas' }) }] : []),
           ]
         : rfq.status === 'Open' && responded > 0
@@ -147,6 +148,8 @@ export function RfqPage() {
       <UrlTabs label="Seções da cotação" fallback="respostas" tabs={[
         { id: 'respostas', label: 'Respostas', content: <RfqResponses rfq={rfq} set={set} /> },
         { id: 'comparativo', label: 'Comparativo', content: <RfqComparison key={`${rfq.version}`} rfq={rfq} set={set} /> },
+        // COM-10b: condições da cotação (editáveis até a primeira resposta).
+        { id: 'termos', label: 'Termos', content: <RfqTermsTab rfqId={rfq.id} onSaved={async () => { await refresh() }} /> },
         { id: 'documentos', label: 'Documentos', content: <RfqDocuments rfq={rfq} /> },
         { id: 'historico', label: 'Histórico de alterações', content: <RfqHistory rfqId={rfq.id} /> },
       ]} />

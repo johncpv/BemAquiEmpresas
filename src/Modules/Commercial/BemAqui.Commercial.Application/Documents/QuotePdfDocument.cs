@@ -57,11 +57,23 @@ public sealed class QuotePdfDocument : PdfDocumentFrame
                 cust.Item().Text("Contato: " + contact);
             }
         });
-        col.Item().Element(Items);
-        col.Item().AlignRight().Text("Total: " + Money(model.Total)).FontSize(12).Bold();
+        // REC-01a CA 4 e 11: com plano de assinatura, o total é só o à vista/marcos e a mensalidade vem no bloco "Assinatura"; sem plano, nada muda.
+        var plans = model.Subscriptions is { Count: > 0 } list ? list : null;
+        if (plans is null || model.Items.Count > 0)
+        {
+            col.Item().Element(Items);
+            col.Item().AlignRight().Text((plans is null ? "Total: " : "Total à vista/marcos: ") + Money(model.Total)).FontSize(12).Bold();
+        }
+
         if (model.Milestones.Count > 0)
         {
             col.Item().Element(Milestones);
+        }
+
+        if (plans is not null)
+        {
+            col.Item().Text("Assinatura").SemiBold();
+            col.Item().Element(c => SubscriptionPdf.Compose(c, plans));
         }
 
         col.Item().Text(t =>
@@ -73,6 +85,12 @@ public sealed class QuotePdfDocument : PdfDocumentFrame
         {
             col.Item().Text("Observações").SemiBold();
             col.Item().Text(model.Notes);
+        }
+
+        // COM-10a CA 14: termos do orçamento depois das observações; sem termos, nada muda.
+        if (model.Terms is { Count: > 0 } terms)
+        {
+            col.Item().PaddingTop(4).Element(c => BemAqui.BuildingBlocks.Terms.TermsPdf.Compose(c, "Termos e condições", terms));
         }
 
         col.Item().PaddingTop(6).Text(ClosingText(model.ValidUntil)).FontSize(PdfTheme.SmallFontSize).FontColor(PdfTheme.Muted);
@@ -102,8 +120,25 @@ public sealed class QuotePdfDocument : PdfDocumentFrame
             BodyCell(table.Cell()).Text(i.Description);
             BodyCell(table.Cell()).AlignRight().Text(Qty(i.Quantity));
             BodyCell(table.Cell()).PaddingLeft(4).Text(i.Unit ?? "un");
-            BodyCell(table.Cell()).AlignRight().Text(Money(i.UnitPrice));
+            if (i.Specification is { PriceSubjectToValidation: true })
+            {
+                // CFG-03d CA 5 (E-8): "Preço sujeito à validação técnica" junto ao preço do item.
+                BodyCell(table.Cell()).AlignRight().Column(price =>
+                {
+                    price.Item().Text(Money(i.UnitPrice));
+                    price.Item().Text(SpecificationPdf.PriceSubjectText).FontSize(PdfTheme.SmallFontSize).FontColor(PdfTheme.Muted);
+                });
+            }
+            else
+            {
+                BodyCell(table.Cell()).AlignRight().Text(Money(i.UnitPrice));
+            }
+
             BodyCell(table.Cell()).AlignRight().Text(Money(i.Total));
+            if (i.Specification is { } specification)
+            {
+                table.Cell().ColumnSpan(6).Element(c => SpecificationPdfBlock.Compose(c, specification));
+            }
         }
     });
 

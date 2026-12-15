@@ -10,7 +10,10 @@ namespace BemAqui.Pos.Application;
 /// <summary>Código de barras como desce para o caixa.</summary>
 public sealed record PosSyncBarcode(string Gtin, decimal PackQuantity);
 
-/// <summary>Conteúdo da linha de produto em <c>pos.catalog_items.payload</c> (OFF-01): já com o preço da tabela da loja, em centavos.</summary>
+/// <summary>
+/// Conteúdo da linha de produto em <c>pos.catalog_items.payload</c> (OFF-01): já com o preço da tabela da loja, em centavos. PRC-04: <c>MinimumCents</c> é o
+/// preço mínimo da Precificação por unidade (nulo = sem mínimo); nunca o custo.
+/// </summary>
 public sealed record PosItemPayload(
     Guid ProductId,
     Guid? ParentProductId,
@@ -21,10 +24,37 @@ public sealed record PosItemPayload(
     IReadOnlyList<PosSyncBarcode> Barcodes,
     long? PriceCents,
     Guid PriceListId,
-    long? PriceListVersion);
+    long? PriceListVersion,
+    long? MinimumCents = null);
 
-/// <summary>Conteúdo da linha de forma de pagamento em <c>pos.catalog_items.payload</c> (OFF-01). Sem taxa da adquirente (é custo).</summary>
-public sealed record PosPaymentMethodPayload(Guid Id, string Name, PaymentMethodType Type, bool AllowsChange, string NfePaymentCode, bool Confirmed);
+/// <summary>
+/// Conteúdo da linha de forma de pagamento em <c>pos.catalog_items.payload</c> (OFF-01). Sem taxa da adquirente (é custo). <c>CardBrands</c> e
+/// <c>MaxInstallments</c> (PDV-03 CA 4): as bandeiras da tabela da forma e o teto de parcelas; ausentes nas linhas gravadas antes da PDV-03.
+/// </summary>
+public sealed record PosPaymentMethodPayload(
+    Guid Id, string Name, PaymentMethodType Type, bool AllowsChange, string NfePaymentCode, bool Confirmed,
+    IReadOnlyList<CardBrand>? CardBrands = null, int? MaxInstallments = null);
+
+/// <summary>
+/// O que o caixa precisa para receber em cartão (PDV-03 CA 4), sem taxa nem prazo: as bandeiras que a forma tem na tabela da adquirente (sem o
+/// "qualquer bandeira"; vazio, o caixa mostra todas) e o teto de parcelas (12 no crédito parcelado, ou a maior faixa cadastrada acima disso; 1 nas
+/// outras formas).
+/// </summary>
+public static class PosCardTerms
+{
+    public const int DefaultMaxInstallments = 12;
+
+    public static bool IsCard(PaymentMethodType type) =>
+        type is PaymentMethodType.Debit or PaymentMethodType.Credit or PaymentMethodType.CreditInstallments or PaymentMethodType.Voucher;
+
+    public static IReadOnlyList<CardBrand> Brands(PaymentMethodInfo method) => IsCard(method.Type)
+        ? method.Fees.Select(f => f.Brand).Where(b => b != CardBrand.Any).Distinct().Order().ToList()
+        : [];
+
+    public static int MaxInstallments(PaymentMethodType type, IEnumerable<int> feeInstallments) => type == PaymentMethodType.CreditInstallments
+        ? Math.Max(DefaultMaxInstallments, feeInstallments.DefaultIfEmpty(1).Max())
+        : 1;
+}
 
 /// <summary>
 /// Gravação do modelo de leitura do caixa (<c>pos.catalog_items</c>, OFF-01 CA 9): pelos eventos <see cref="ProductChanged"/>,
@@ -37,8 +67,10 @@ public sealed record PosPaymentMethodPayload(Guid Id, string Name, PaymentMethod
 /// leu até N não perde uma mudança N-1 que ainda estava em andamento.
 /// </para>
 /// </summary>
-public sealed class PosCatalogProjector(IPosDb db, IPosCatalogFeed feed, IPaymentMethods paymentMethods, TimeProvider clock)
-    : IIntegrationEventConsumer<ProductChanged>, IIntegrationEventConsumer<PriceChanged>, IIntegrationEventConsumer<PaymentMethodChanged>
+public sealed class PosCatalogProjector(
+    IPosDb db, IPosCatalogFeed feed, IPaymentMethods paymentMethods, TimeProvider clock, BemAqui.Pricing.Contracts.IMinimumPrices minimums)
+    : IIntegrationEventConsumer<ProductChanged>, IIntegrationEventConsumer<PriceChanged>, IIntegrationEventConsumer<PriceListRepriced>,
+      IIntegrationEventConsumer<PaymentMethodChanged>
 {
     public const string LockKey = "pos.catalog";
     private const int Page = 1000;
@@ -65,6 +97,36 @@ public sealed class PosCatalogProjector(IPosDb db, IPosCatalogFeed feed, IPaymen
             if (stores.Count > 0)
             {
                 await RefreshProductsAsync([integrationEvent.ProductId], stores, cancellationToken);
+            }
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// CAT-03a (A1): a tabela inteira mudou (regra, cascata, geração pelo custo, desativação ou reativação). As lojas dela relêem da fonte todos os
+    /// produtos vendáveis, em páginas; como no <see cref="PriceChanged"/>, só a linha cujo conteúdo mudou ganha <c>change_seq</c> novo.
+    /// </summary>
+    public async Task HandleAsync(PriceListRepriced integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        await InTransactionAsync(async () =>
+        {
+            var stores = await StoresAsync(integrationEvent.PriceListId, cancellationToken);
+            if (stores.Count == 0)
+            {
+                return;
+            }
+
+            Guid? after = null;
+            while (true)
+            {
+                var ids = await feed.SellableIdsAsync(after, Page, cancellationToken);
+                if (ids.Count == 0)
+                {
+                    break;
+                }
+
+                await RefreshProductsAsync(ids, stores, cancellationToken);
+                after = ids[^1];
             }
         }, cancellationToken);
     }
@@ -155,6 +217,8 @@ public sealed class PosCatalogProjector(IPosDb db, IPosCatalogFeed feed, IPaymen
         }
 
         var products = (await feed.FindAsync(productIds, stores.Select(s => s.PriceListId).Distinct().ToList(), cancellationToken)).ToDictionary(p => p.ProductId);
+        // PRC-04 CA 11: o mínimo por item (vazio sem política ou sem mínimo configurado: nada muda no feed).
+        var floors = await minimums.ForItemsAsync(products.Values.Where(p => p.SellableAtPos).Select(p => p.ItemId).Distinct().ToList(), cancellationToken);
         var upserts = new List<Row>();
         var removals = new List<(Guid StoreId, Guid EntityId)>();
         foreach (var (storeId, priceListId) in stores)
@@ -171,7 +235,8 @@ public sealed class PosCatalogProjector(IPosDb db, IPosCatalogFeed feed, IPaymen
                 var payload = new PosItemPayload(
                     product.ProductId, product.ParentProductId, product.Description, product.UnitCode, product.IsWeighable, product.Plu,
                     product.Barcodes.Select(b => new PosSyncBarcode(b.Gtin, b.PackQuantity)).ToList(),
-                    price is null ? null : ToCents(price.Price), priceListId, price?.PriceListVersion);
+                    price is null ? null : ToCents(price.Price), priceListId, price?.PriceListVersion,
+                    floors.TryGetValue(product.ItemId, out var floor) ? ToCents(floor) : null);
                 upserts.Add(new Row(storeId, CatalogItemKind.Product, id, JsonSerializer.Serialize(payload, Json), price?.PriceListVersion));
             }
         }
@@ -189,7 +254,10 @@ public sealed class PosCatalogProjector(IPosDb db, IPosCatalogFeed feed, IPaymen
 
         var active = await paymentMethods.ActiveAsync(DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), cancellationToken);
         var rows = storeIds.SelectMany(store => active.Select(m => new Row(store, CatalogItemKind.PaymentMethod, m.Id,
-            JsonSerializer.Serialize(new PosPaymentMethodPayload(m.Id, m.Name, m.Type, m.AllowsChange, m.NfePaymentCode, m.Confirmed), Json), null))).ToList();
+            JsonSerializer.Serialize(
+                new PosPaymentMethodPayload(
+                    m.Id, m.Name, m.Type, m.AllowsChange, m.NfePaymentCode, m.Confirmed, PosCardTerms.Brands(m), PosCardTerms.MaxInstallments(m.Type, m.Fees.Select(f => f.Installments))),
+                Json), null))).ToList();
         await UpsertAsync(rows, cancellationToken);
         foreach (var store in storeIds)
         {

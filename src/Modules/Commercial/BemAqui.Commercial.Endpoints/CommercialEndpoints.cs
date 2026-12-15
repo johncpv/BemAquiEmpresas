@@ -31,9 +31,25 @@ internal static partial class CommercialEndpoints
             .RequirePermission("quotes.edit").WithName("UpdateQuote").Produces<QuoteDetail>();
         quotes.MapPost("/{id:guid}/send", async (Guid id, VersionInput input, QuoteService service, CancellationToken ct) => (await service.SendAsync(id, input, ct)).ToHttpResult())
             .RequirePermission("quotes.edit").WithName("MarkQuoteSent").Produces<QuoteDetail>();
+        // PRC-04 CA 7 e 8: pedir aprovação do preço abaixo do mínimo (quem edita) e aprovar (quotes.approve; quem pediu não aprova, no serviço).
+        quotes.MapPost("/{id:guid}/price-floor/request", async (Guid id, VersionInput input, QuoteService service, CancellationToken ct) =>
+                (await service.RequestPriceFloorApprovalAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("quotes.edit").WithName("RequestQuotePriceFloorApproval").Produces<QuoteDetail>();
+        quotes.MapPost("/{id:guid}/price-floor/approve", async (Guid id, VersionInput input, QuoteService service, CancellationToken ct) =>
+                (await service.ApprovePriceFloorAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("quotes.approve").WithName("ApproveQuotePriceFloor").Produces<QuoteDetail>();
         quotes.MapDelete("/{id:guid}", async (Guid id, uint version, QuoteService service, CancellationToken ct) => (await service.DeleteAsync(id, version, ct)).ToHttpResult())
             .RequirePermission("quotes.delete").WithName("DeleteQuote");
+        // COM-10a: termos do orçamento e cláusulas do contrato (ver e prévia com quotes.view; trocar modelo e salvar com quotes.edit, só no rascunho).
+        quotes.MapGet("/{id:guid}/terms", async (Guid id, QuoteTermsService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())
+            .RequirePermission("quotes.view").WithName("GetQuoteTerms").Produces<QuoteTermsView>();
+        quotes.MapPut("/{id:guid}/terms", async (Guid id, QuoteTermsInput input, QuoteTermsService service, CancellationToken ct) => (await service.UpdateAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("quotes.edit").WithName("UpdateQuoteTerms").Produces<QuoteTermsView>();
+        quotes.MapPost("/{id:guid}/terms/preview", async (Guid id, QuoteTermsPreviewInput input, QuoteTermsService service, CancellationToken ct) =>
+                (await service.PreviewAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("quotes.view").WithName("PreviewQuoteTerms").Produces<BemAqui.BuildingBlocks.Terms.TermsPreview>();
         MapItems(quotes);
+        MapConfiguration(quotes);
         MapConditions(quotes);
         MapRevisions(quotes);
         MapScheduleSimulation(quotes);
@@ -41,6 +57,10 @@ internal static partial class CommercialEndpoints
         MapDocuments(quotes);
         MapQuoteExports(quotes);
         MapContracts(api);
+        MapSubscriptions(api);
+        MapRecurringRevenue(api);
+        MapMyTime(api);
+        MapStageTemplates(api);
         MapLookups(quotes.MapGroup("/lookups"));
         var commercial = api.MapGroup("/commercial").WithTags("Orçamentos").RequireModule("settings");
         commercial.MapGet("/parameters", async (CommercialParametersService service, CancellationToken ct) => Results.Ok(await service.GetAsync(ct)))

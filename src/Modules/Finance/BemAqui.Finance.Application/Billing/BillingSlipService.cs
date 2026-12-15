@@ -105,7 +105,7 @@ public sealed partial class BillingSlipService(
             .Join(db.BankAccounts.AsNoTracking().Where(a => a.IsActive), i => i.BankAccountId, a => a.Id, (i, a) => new { a.Id, a.Name, a.IsDefault, i.Environment })
             .ToListAsync(ct);
         return rows.OrderByDescending(r => r.IsDefault).ThenBy(r => r.Name, StringComparer.CurrentCulture)
-            .Select((r, index) => new BillingAccountOption(r.Id, r.Name, r.Environment == BankEnvironment.Sandbox, index == 0)).ToList();
+            .Select((r, index) => new BillingAccountOption(r.Id, r.Name, r.Environment != BankEnvironment.Production, index == 0)).ToList();
     }
 
     /// <summary>
@@ -139,17 +139,23 @@ public sealed partial class BillingSlipService(
             items.Add(new BillingPrecondition("party_document", "O cliente está sem CPF/CNPJ.", "Corrigir cadastro do cliente", fix, true));
         }
 
-        var address = await parties.DefaultAddressAsync(receivable.PartyId, AddressKind.Billing, ct);
+        var address = await parties.DefaultAddressUnmaskedAsync(receivable.PartyId, AddressKind.Billing, ct);
         if (!AddressComplete(address))
         {
             items.Add(new BillingPrecondition("party_address", "O cliente está sem endereço de cobrança completo (CEP, rua, número, bairro, cidade e UF).", "Corrigir cadastro do cliente", fix, true));
         }
 
-        var contact = await parties.BillingContactAsync(receivable.PartyId, ct);
+        var contact = await parties.BillingContactUnmaskedAsync(receivable.PartyId, ct);
         var email = contact?.Email is { Length: > 0 } e && EmailAddresses.IsPlain(e.Trim()) ? e.Trim() : null;
         if (email is null)
         {
             items.Add(new BillingPrecondition("party_email", "O cliente está sem e-mail de cobrança: o boleto pode ser emitido, mas não sai por e-mail.", "Corrigir cadastro do cliente", fix, false));
+        }
+
+        // MKT-00o (revisão 2): a conferência usa o contato inteiro; o e-mail mostrado ao comprador do canal sai oculto para quem não tem a ação.
+        if (email is not null && party is { ChannelBuyer: true } && (await parties.BillingContactAsync(receivable.PartyId, ct))?.Email is null)
+        {
+            email = "•••";
         }
 
         return (items, email);
@@ -164,7 +170,7 @@ public sealed partial class BillingSlipService(
     internal async Task<BillingSlipView> ViewAsync(BillingSlip slip, CancellationToken ct)
     {
         var account = await db.BankAccounts.IgnoreQueryFilters().AsNoTracking().Where(a => a.Id == slip.BankAccountId).Select(a => a.Name).FirstOrDefaultAsync(ct);
-        var sandbox = await db.BankIntegrations.AsNoTracking().Where(i => i.BankAccountId == slip.BankAccountId).Select(i => i.Environment == BankEnvironment.Sandbox).FirstOrDefaultAsync(ct);
+        var sandbox = await db.BankIntegrations.AsNoTracking().Where(i => i.BankAccountId == slip.BankAccountId).Select(i => i.Environment != BankEnvironment.Production).FirstOrDefaultAsync(ct);
         var emails = (await emailLogs.ForAsync(AttachmentOwner, slip.Id, ct)).Select(l => new BillingSlipEmailView(l.Id, EmailAddresses.Mask(l.To), l.Status, l.CreatedAt, l.SentAt, l.Error)).ToList();
         async Task<string?> Name(Guid? id) => id is { } u ? await users.DisplayNameAsync(u, ct) : null;
         return new BillingSlipView(slip.Id, slip.ReceivableId, slip.BankAccountId, account ?? string.Empty, sandbox, slip.Status, slip.OurReference, slip.OurNumber, slip.Amount, slip.DueDate,

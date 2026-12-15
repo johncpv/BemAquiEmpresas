@@ -4,6 +4,7 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { ReceiptPrintMode } from './receiptPrintMode';
 
 export interface StoreRequest {
   code: string;
@@ -11,4 +12,31 @@ export interface StoreRequest {
   stockLocationId: string;
   defaultPriceListId: string;
   isActive?: boolean;
+  /** @nullable */
+  cashDropAlertAmount?: number | null;
+  /** @nullable */
+  cashCeilingAmount?: number | null;
+  receiptPrintMode?: null | ReceiptPrintMode;
+  /** @nullable */
+  freeRemoveLast?: boolean | null;
+  /** @nullable */
+  syncAlertHours?: number | null;
+  /** @nullable */
+  cashBreakTolerance?: number | null;
+  /** @nullable */
+  discountLimitPercent?: number | null;
+  /** @nullable */
+  offlineWindowHours?: number | null;
+  /** @nullable */
+  offlineApprovalMaxAmount?: number | null;
+  /** @nullable */
+  offlineApprovalSessionAmount?: number | null;
+  /** @nullable */
+  offlineApprovalSessionCount?: number | null;
+  /** @nullable */
+  offlineApprovalReviewAmount?: number | null;
+  /** @nullable */
+  offlineCancelSaleAllowed?: boolean | null;
+  /** @nullable */
+  cancelAlertPercent?: number | null;
 }

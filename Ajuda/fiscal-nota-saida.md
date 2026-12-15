@@ -35,6 +35,12 @@ Para corrigir um dado simples sem cancelar (ex.: volumes, peso, um texto das inf
 2. A carta **não pode mudar valores, impostos, quantidades, destinatário nem a data de emissão**. Se o texto parecer mudar um desses dados, o diálogo mostra um aviso âmbar; confira antes de registrar.
 3. Clique em **Registrar carta de correção**. A carta entra na aba Eventos com a sequência e o protocolo, e o XML do evento fica guardado. Cada nota aceita até 20 cartas; a última vale sobre as anteriores.
 
+## Nota informada por fora
+A nota de um pedido de venda emitida em outro sistema (ou pelo marketplace) e só registrada aqui. Ela **não é cancelada nem corrigida aqui**: "Esta nota foi informada por fora: cancele ou corrija no sistema que a emitiu."
+1. Se o registro está errado (chave de outro pedido, nota que não existe), quem aprova no Fiscal clica em **Desfazer registro**.
+2. Escreva o motivo (15 a 255 caracteres) e confirme. A nota fica **Cancelada** aqui, sem ir à SEFAZ, e o pedido volta a **Separado**. O motivo, quem e quando ficam no histórico, e os Proprietários são avisados.
+3. A mesma chave não pode ser registrada de novo. Se a nota existe de verdade, cancele-a no sistema que a emitiu.
+
 ## Situações
 - **Rejeitada**: o motivo e a ação sugerida aparecem em destaque. Use **Corrigir e emitir de novo**: a nota volta a rascunho com os dados; o número gasto vai para "Números a inutilizar".
 - **Denegada**: a SEFAZ denegou por irregularidade do destinatário. Fale com a contadora; a nota não volta.

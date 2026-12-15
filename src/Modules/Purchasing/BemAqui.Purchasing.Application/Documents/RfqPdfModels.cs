@@ -12,7 +12,7 @@ namespace BemAqui.Purchasing.Application.Documents;
 /// </summary>
 public sealed record RfqRequestPdfModel(
     string Number, DateOnly IssueDate, RfqRequestPdfSupplier Supplier, IReadOnlyList<RfqRequestPdfLine> Lines, string? DeliveryAddress, string? Notes, string BuyerName,
-    string? BuyerEmail);
+    string? BuyerEmail, IReadOnlyList<BemAqui.BuildingBlocks.Terms.TermsBlock>? Terms = null);
 
 public sealed record RfqRequestPdfSupplier(string Name, string LegalName, string? Document, string? Contact);
 

@@ -272,7 +272,7 @@ function ReadingForm({ reading }: { reading: IncomingReadingView }) {
         </div>
       </div>
 
-      <div className="sticky bottom-20 z-10 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-card px-4 py-2 shadow-sm">
+      <div className="sticky bottom-20 z-10 md:bottom-4 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-card px-4 py-2 shadow-sm">
         <p aria-live="polite" className={cn('text-sm font-semibold', pending > 0 ? 'text-warn-ink' : 'text-ok-ink')}>{pendingLabel(pending)}</p>
         {mismatch ? <p role="alert" className="text-sm text-crit-ink">{mismatch}</p> : null}
         {reading.can.import ? (

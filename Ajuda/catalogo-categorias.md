@@ -13,6 +13,7 @@ Organizar os produtos em grupos, como Bebidas › Refrigerantes. A categoria ord
 - Todo produto tem uma categoria. A **Geral** já existe e é a padrão: produto novo cai nela se você não escolher outra.
 - Clique em **Nova categoria**, dê o nome e, se quiser, escolha a categoria pai e a ordem.
 - Em **Preço sugerido por**, escolha **Margem padrão** ou **Markup padrão** e informe o percentual. A ficha do produto mostra o preço sugerido a partir do custo.
+- Depois que a **Política de preço** (Precificação) é configurada, a margem e o markup daqui ficam só leitura: na configuração, cada margem vira exceção da categoria do Estoque com o mesmo nome, e a mudança passa a ser feita lá.
 - Clique no nome de uma categoria para editar, desativar ou excluir.
 
 ## Perguntas frequentes

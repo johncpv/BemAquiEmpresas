@@ -21,6 +21,12 @@ public sealed partial class AmendmentService
             return Error.Conflict("contract_not_active", "Só o contrato ativo recebe aditivo.");
         }
 
+        // INT-07b ("Não faz: aditivo"): o contrato externo muda pelo aplicativo parceiro, nunca por aditivo.
+        if (contract.ExternalOrigin is not null)
+        {
+            return Error.Conflict("contract_external", "Contrato de aplicativo parceiro não recebe aditivo. As mudanças vêm do aplicativo.");
+        }
+
         var last = await db.ContractAmendments.Where(a => a.ContractId == contractId).Select(a => (int?)a.Number).MaxAsync(cancellationToken);
         var amendment = new ContractAmendment { ContractId = contractId, Number = (last ?? 0) + 1, CreatedAt = clock.GetUtcNow(), CreatedBy = currentUser.UserId };
         var validated = await ValidateAsync(contract, amendment, input, cancellationToken);
@@ -29,6 +35,7 @@ public sealed partial class AmendmentService
             return validated.Error!;
         }
 
+        await amendmentTerms.PrefillAsync(amendment, cancellationToken); // COM-10b: nasce com o modelo padrão; sem padrão, sem termos
         db.ContractAmendments.Add(amendment);
         Apply(amendment, input, validated.Value);
         await db.SaveChangesAsync(cancellationToken);
@@ -79,7 +86,7 @@ public sealed partial class AmendmentService
         db.ContractAmendmentMilestones.AddRange(v.Milestones.Select(m => new ContractAmendmentMilestone
         {
             AmendmentId = amendment.Id, Sequence = m.Sequence, Description = m.Description, Percent = m.Percent, Amount = m.Amount, Trigger = m.Trigger, TriggerEvent = m.TriggerEvent,
-            DueDate = m.DueDate, DaysAfterEvent = m.DaysAfterEvent,
+            DueDate = m.DueDate, DaysAfterEvent = m.DaysAfterEvent, TriggerStageCode = m.TriggerStageCode,
         }));
         db.ContractAmendmentReductions.AddRange(v.Reductions.Select(r => new ContractAmendmentReduction { AmendmentId = amendment.Id, ReceivableId = r.ReceivableId, NewAmount = r.NewAmount }));
     }

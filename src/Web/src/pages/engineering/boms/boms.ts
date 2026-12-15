@@ -40,6 +40,9 @@ export const BOM_DICAS = {
   semItem: 'Esta OS não tem o produto no estoque. Para concluir a OS, cadastre o item e ligue à OS.',
   substituida: 'Revisão que deixou de valer quando uma revisão mais nova foi liberada. Fica guardada para consulta.',
   primeiraEtapa: 'A primeira etapa da OS começa sem BOM. As seguintes só começam com a BOM liberada.',
+  porUnidade: 'Quantidade por unidade do produto × (1 + perda %), na unidade de estoque do componente. É o que a ficha de custo usa e o que a BOM da OS multiplica pela quantidade da OS.',
+  estrutura: 'Modelo do produto acabado ou do conjunto fabricado: os componentes e as quantidades para fazer uma unidade. A BOM de cada OS pode partir dela, e a ficha de custo pode usá-la no material.',
+  fabricado: 'Item que a fábrica faz aqui (no cadastro do item, "Como é suprido": Fabricado), como um conjunto (cabine, quadro, porta). Além do produto acabado, ele também pode ter estrutura padrão, e a ficha de custo do produto soma o conjunto pela estrutura dele.',
 }
 
 /** Linha do editor: valores normalizados em string (DecimalInput) e a unidade escolhida. */
@@ -59,6 +62,8 @@ export interface BomLineDraft {
   available: number | null
   onHand: number | null
   reserved: number | null
+  /** CFG-04a: linha que veio de ajuste manual do memorial (só leitura; o servidor guarda a marca pela linha). */
+  fromOverride?: boolean
 }
 
 export const emptyLine = (): BomLineDraft => ({
@@ -70,7 +75,7 @@ export const toDraft = (l: BomLineView): BomLineDraft => ({
   id: l.id, itemId: l.itemId, itemCode: l.itemCode, itemName: l.itemName, itemActive: l.itemActive, stockUnitId: l.stockUnitId, stockUnitCode: l.stockUnitCode,
   units: l.units.length > 0 ? l.units : [{ unitId: l.stockUnitId, code: l.stockUnitCode, isStockUnit: true, toStock: 1 }],
   unitId: l.unitId, quantity: l.quantity.toFixed(4), scrapPct: l.scrapPct.toFixed(2), notes: l.notes ?? '', available: l.available ?? null, onHand: l.onHand ?? null,
-  reserved: l.reserved ?? null,
+  reserved: l.reserved ?? null, fromOverride: l.fromConfigurationOverride ?? false,
 })
 
 export const draftLines = (bom: BomDetail | null | undefined) => (bom?.lines ?? []).map(toDraft)

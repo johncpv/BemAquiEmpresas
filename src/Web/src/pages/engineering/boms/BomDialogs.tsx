@@ -81,7 +81,7 @@ function ReleaseImpact({ preview }: { preview: BomReleasePreview }) {
                 {preview.isRevision ? <><td className={cell}>{qty(l.moreToReserve)}</td><td className={cell}>{qty(l.toRelease)}</td></> : null}
                 <td className={`${cell} max-sm:hidden`}>{qty(l.available)}</td>
                 {preview.reservationsConnected ? <td className={cell}>{qty(l.toReserve)}</td> : null}
-                <td className={cell}>{(l.shortage ?? 0) > 0 ? <StatusChip tone="crit">Falta {qty(l.shortage)}</StatusChip> : qty(l.shortage)}</td>
+                <td className={cell}>{(l.shortage ?? 0) > 0 ? <span className="inline-flex flex-wrap items-center gap-1"><StatusChip tone="crit">Falta {qty(l.shortage)}</StatusChip>{l.supplyMode === 'Make' ? <StatusChip tone="info">Fabricar</StatusChip> : null}</span> : qty(l.shortage)}</td>
               </tr>
             ))}
           </tbody>
@@ -89,6 +89,9 @@ function ReleaseImpact({ preview }: { preview: BomReleasePreview }) {
       </div>
       {preview.lines.filter((l) => l.issuedWarning).map((l) => <p key={l.itemId} role="note" className="rounded-md border border-warn-soft bg-warn-soft px-2 py-1 text-xs text-warn-ink">{l.issuedWarning}</p>)}
       {preview.stockConnected ? <p className="font-semibold">{preview.shortageCount === 0 ? 'Todo o material está disponível.' : `${preview.shortageCount} ${preview.shortageCount === 1 ? 'item em falta' : 'itens em falta'} pelo saldo disponível.`}</p> : null}
+      {preview.stockConnected && preview.shortageCount > 0 && preview.makeShortageCount > 0 ? (
+        <p className="text-sm tabular-nums">Para comprar: {preview.buyShortageCount} · Para fabricar: {preview.makeShortageCount}. O que é fabricado não vira solicitação de compra: vai para Produção, Fabricados em falta.</p>
+      ) : null}
     </div>
   )
 }

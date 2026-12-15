@@ -5,7 +5,9 @@ using BemAqui.BuildingBlocks.Messaging;
 using BemAqui.BuildingBlocks.Notifications;
 using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.BuildingBlocks.Persistence.Numbering;
+using BemAqui.BuildingBlocks.Terms;
 using BemAqui.BuildingBlocks.Webhooks;
+using BemAqui.BuildingBlocks.WhatsApp;
 using BemAqui.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
@@ -38,9 +40,28 @@ public abstract class BemAquiDbContext(DbContextOptions options) : DbContext(opt
 
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
 
+    /// <summary>Recusas da API dos aplicativos parceiros (INT-15 CA 4).</summary>
+    public DbSet<Integration.PartnerApiRefusal> PartnerApiRefusals => Set<Integration.PartnerApiRefusal>();
+
     public DbSet<WebhookEvent> WebhookEvents => Set<WebhookEvent>();
 
     public DbSet<WebhookCredential> WebhookCredentials => Set<WebhookCredential>();
+
+    public DbSet<OutboundSubscription> OutboundSubscriptions => Set<OutboundSubscription>();
+
+    public DbSet<OutboundEvent> OutboundEvents => Set<OutboundEvent>();
+
+    public DbSet<OutboundDelivery> OutboundDeliveries => Set<OutboundDelivery>();
+
+    public DbSet<OutboundAttempt> OutboundAttempts => Set<OutboundAttempt>();
+
+    public DbSet<WhatsAppLog> WhatsAppLogs => Set<WhatsAppLog>();
+
+    public DbSet<WhatsAppOptOut> WhatsAppOptOuts => Set<WhatsAppOptOut>();
+
+    public DbSet<WhatsAppSettings> WhatsAppSettingsRows => Set<WhatsAppSettings>();
+
+    public DbSet<TermsTemplate> TermsTemplates => Set<TermsTemplate>();
 
     /// <summary>Todo <see cref="DateTimeOffset"/> vai ao banco em UTC, venha com o offset que vier (<see cref="UtcDateTimeOffsetConverter"/>).</summary>
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
@@ -134,6 +155,20 @@ public abstract class BemAquiDbContext(DbContextOptions options) : DbContext(opt
             b.HasIndex(e => e.CreatedAt);
         });
 
+        // INT-15 CA 4: recusas da API dos aplicativos parceiros, sem corpo e sem dado pessoal; lidas por aplicativo, da mais nova para a mais antiga.
+        modelBuilder.Entity<Integration.PartnerApiRefusal>(b =>
+        {
+            b.ToTable("partner_api_refusals", SharedSchema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.ClientId).HasMaxLength(40);
+            b.Property(e => e.Method).HasMaxLength(10);
+            b.Property(e => e.Route).HasMaxLength(Integration.PartnerApiRefusalStore.MaxRouteLength);
+            b.Property(e => e.Code).HasMaxLength(60);
+            b.Property(e => e.Message).HasMaxLength(Integration.PartnerApiRefusalStore.MaxMessageLength);
+            b.HasIndex(e => new { e.ClientId, e.OccurredAt }).HasDatabaseName("ix_partner_api_refusals_client_at");
+            b.HasIndex(e => e.OccurredAt);
+        });
+
         modelBuilder.Entity<EmailLog>(b =>
         {
             b.ToTable("email_logs", SharedSchema);
@@ -179,6 +214,102 @@ public abstract class BemAquiDbContext(DbContextOptions options) : DbContext(opt
             b.Property(e => e.SecretCipher).HasMaxLength(1024);
             b.Property(e => e.PreviousSecretCipher).HasMaxLength(1024);
             b.HasIndex(e => new { e.Provider, e.ScopeId }).IsUnique();
+        });
+
+        // INT-02 (ADR 0053): avisos de saída para os aplicativos conectados (espelho da entrada).
+        modelBuilder.Entity<OutboundSubscription>(b =>
+        {
+            b.ToTable("outbound_webhook_subscriptions", SharedSchema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.ClientId).HasMaxLength(40);
+            b.Property(e => e.Url).HasMaxLength(OutboundSubscription.MaxUrlLength);
+            b.Property(e => e.Events).HasColumnType("text[]");
+            b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+            b.Property(e => e.SecretCipher).HasMaxLength(1024);
+            b.Property(e => e.PreviousSecretCipher).HasMaxLength(1024);
+            b.HasIndex(e => e.ConnectionId).IsUnique();
+            b.HasIndex(e => e.Status);
+        });
+
+        modelBuilder.Entity<OutboundEvent>(b =>
+        {
+            b.ToTable("outbound_webhook_events", SharedSchema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Type).HasMaxLength(64);
+            b.Property(e => e.Resource).HasMaxLength(200);
+            b.Property(e => e.Data).HasColumnType("text");
+            b.HasIndex(e => e.OccurredAt);
+            // Releitura GET /integration/events (INT-10 CA 7): filtra data IS NOT NULL e pagina por (created_at, id).
+            b.HasIndex(e => new { e.CreatedAt, e.Id }).HasFilter("data IS NOT NULL").HasDatabaseName(OutboundEventFeed.FeedIndex);
+        });
+
+        modelBuilder.Entity<OutboundDelivery>(b =>
+        {
+            b.ToTable("outbound_webhook_deliveries", SharedSchema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+            b.Property(e => e.LastError).HasMaxLength(OutboundDelivery.ErrorMaxLength);
+            b.HasIndex(e => new { e.EventId, e.SubscriptionId }).IsUnique();
+            b.HasIndex(e => new { e.SubscriptionId, e.Status, e.CreatedAt });
+            b.HasIndex(e => e.Status).HasFilter("status IN ('Pending','Retrying')").HasDatabaseName("ix_outbound_webhook_deliveries_open");
+        });
+
+        modelBuilder.Entity<OutboundAttempt>(b =>
+        {
+            b.ToTable("outbound_webhook_attempts", SharedSchema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Error).HasMaxLength(OutboundDelivery.ErrorMaxLength);
+            b.HasIndex(e => new { e.DeliveryId, e.Number });
+        });
+
+        // ATD-06a: WhatsApp do ERP pelo Conecta (mensagens, marca de saída por telefone e o "Enviar avisos pelo WhatsApp do Conecta").
+        modelBuilder.Entity<WhatsAppLog>(b =>
+        {
+            b.ToTable("whatsapp_logs", SharedSchema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.To).HasMaxLength(20);
+            b.Property(e => e.Template).HasMaxLength(64);
+            b.Property(e => e.Variables).HasColumnType("jsonb");
+            b.Property(e => e.RelatedType).HasMaxLength(64);
+            b.Property(e => e.DedupKey).HasMaxLength(200);
+            b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+            b.Property(e => e.ProviderMessageId).HasMaxLength(128);
+            b.Property(e => e.Error).HasMaxLength(WhatsAppLog.ErrorMaxLength);
+            b.Property(e => e.OptInTextVersion).HasMaxLength(32);
+            b.HasIndex(e => e.DedupKey).IsUnique();
+            b.HasIndex(e => new { e.Status, e.ScheduledFor });
+            b.HasIndex(e => new { e.To, e.ReleasedAt });
+            b.HasIndex(e => new { e.ConnectionId, e.ReleasedAt });
+            b.HasIndex(e => new { e.RelatedType, e.RelatedId });
+        });
+
+        modelBuilder.Entity<WhatsAppOptOut>(b =>
+        {
+            b.ToTable("whatsapp_opt_outs", SharedSchema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Phone).HasMaxLength(20);
+            b.Property(e => e.Source).HasMaxLength(16);
+            b.Property(e => e.ResumeSource).HasMaxLength(16);
+            b.HasIndex(e => e.Phone).IsUnique();
+        });
+
+        modelBuilder.Entity<WhatsAppSettings>(b =>
+        {
+            b.ToTable("whatsapp_settings", SharedSchema);
+            b.HasKey(e => e.Id);
+        });
+
+        // COM-10a: modelos de termos e condições, usados pelos documentos de vários módulos (cada documento guarda a própria cópia do texto).
+        modelBuilder.Entity<TermsTemplate>(b =>
+        {
+            b.ToTable("terms_templates", SharedSchema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.DocumentType).HasMaxLength(32);
+            b.Property(e => e.Name).HasMaxLength(TermsTemplateService.NameMaxLength);
+            b.Property(e => e.Profile).HasMaxLength(32);
+            b.Property(e => e.Text).HasMaxLength(TermsMarkup.MaxLength);
+            b.HasIndex(e => e.DocumentType).IsUnique().HasFilter("is_default AND NOT is_deleted").HasDatabaseName(TermsTemplateService.DefaultIndex);
+            b.HasIndex(e => new { e.DocumentType, e.Name });
         });
 
         ConfigureModules(modelBuilder);

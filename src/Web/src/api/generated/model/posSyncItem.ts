@@ -21,4 +21,6 @@ export interface PosSyncItem {
   /** @nullable */
   priceListVersion: number | null;
   changeSeq: number;
+  /** @nullable */
+  minimumCents?: number | null;
 }

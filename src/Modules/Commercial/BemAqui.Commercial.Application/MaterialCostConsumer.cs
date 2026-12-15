@@ -5,6 +5,7 @@ using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.BuildingBlocks.Time;
 using BemAqui.Commercial.Domain;
 using BemAqui.Inventory.Contracts;
+using BemAqui.Production.Contracts;
 using BemAqui.SharedKernel;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
@@ -20,22 +21,33 @@ namespace BemAqui.Commercial.Application;
 /// Idempotente pela inbox, pela regra do <c>seq</c> e pelo índice único (corrida com a recomposição: a segunda gravação falha, a
 /// mensagem volta e é ignorada). Só ids, quantidades e valores do evento; nada no Commercial lê <c>inventory.*</c>.
 /// </summary>
-public sealed class MaterialCostConsumer(ICommercialDb db, TimeProvider clock) : IIntegrationEventConsumer<StockIssued>, IIntegrationEventConsumer<StockReturned>
+public sealed class MaterialCostConsumer(ICommercialDb db, TimeProvider clock, IProductionOrders orders) : IIntegrationEventConsumer<StockIssued>, IIntegrationEventConsumer<StockReturned>
 {
-    public Task HandleAsync(StockIssued integrationEvent, CancellationToken cancellationToken)
+    public async Task HandleAsync(StockIssued integrationEvent, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var e = integrationEvent;
-        return MaterialCostLedger.RecordAsync(
+        // CFG-05b (ADR 0061 §4): material de OS de conjunto aberta não entra no projeto; chega pela baixa do conjunto na OS de origem.
+        if (await ComponentOrderCosts.DeferredAsync(orders, e.ProductionOrderId, cancellationToken))
+        {
+            return;
+        }
+
+        await MaterialCostLedger.RecordAsync(
             db, new ProjectStockMovement(e.MovementId, 0, StockMovementType.Issue, e.Seq, e.ProjectId, e.ProductionOrderId, e.ItemId, e.Quantity, e.PreviousAmount, e.NewAmount, e.At),
             backfill: false, clock, cancellationToken);
     }
 
-    public Task HandleAsync(StockReturned integrationEvent, CancellationToken cancellationToken)
+    public async Task HandleAsync(StockReturned integrationEvent, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var e = integrationEvent;
-        return MaterialCostLedger.RecordAsync(
+        if (await ComponentOrderCosts.DeferredAsync(orders, e.ProductionOrderId, cancellationToken))
+        {
+            return;
+        }
+
+        await MaterialCostLedger.RecordAsync(
             db, new ProjectStockMovement(e.MovementId, 0, StockMovementType.Return, e.Seq, e.ProjectId, e.ProductionOrderId, e.ItemId, e.Quantity, e.PreviousAmount, e.NewAmount, e.At),
             backfill: false, clock, cancellationToken);
     }
@@ -105,7 +117,7 @@ public static class MaterialCostLedger
 /// (inclusive o que o consumidor ao vivo gravou), e o índice único resolve a corrida com ele (a linha perdedora é ignorada). Só olha
 /// movimentos lançados há mais de uma hora, para não marcar como implantação o evento que ainda está no outbox.
 /// </summary>
-public sealed class MaterialCostBackfill(ICommercialDb db, IStockMovements movements, TenantContextHolder tenant, TimeProvider clock)
+public sealed class MaterialCostBackfill(ICommercialDb db, IStockMovements movements, TenantContextHolder tenant, TimeProvider clock, IProductionOrders orders)
 {
     public const int BatchSize = 500;
 
@@ -132,6 +144,12 @@ public sealed class MaterialCostBackfill(ICommercialDb db, IStockMovements movem
 
             foreach (var fact in facts.Where(f => f.At <= cutoff))
             {
+                // CFG-05b: a recomposição também deixa de fora o material de OS de conjunto aberta (ADR 0061 §4).
+                if (await ComponentOrderCosts.DeferredAsync(orders, fact.ProductionOrderId, cancellationToken))
+                {
+                    continue;
+                }
+
                 if (await MaterialCostLedger.RecordAsync(db, fact, backfill: true, clock, cancellationToken))
                 {
                     done++;

@@ -11,6 +11,8 @@ interface DocumentActionsProps {
   label?: string
   /** Mostra "Imprimir" (abre o PDF numa aba nova para o navegador imprimir). Padrão: sim. */
   print?: boolean
+  /** Depois de gerar (ex.: o PDF que congela os termos, COM-10b): recarrega a tela. */
+  onDone?: () => unknown
 }
 
 type Busy = 'download' | 'print' | null
@@ -21,7 +23,7 @@ const button = 'inline-flex min-h-10 items-center gap-1.5 rounded-md border bord
  * Ações do documento (EXP-01, ADR 0045 §4): "Baixar PDF" e "Imprimir" no cabeçalho, primeiro botão secundário à direita do título. Enquanto
  * gera, o botão fica ocupado ("Gerando PDF…", aria-busy); se falhar, a mensagem do servidor aparece abaixo com "Tentar de novo".
  */
-export function DocumentActions({ url, fileName, label = 'Baixar PDF', print = true }: DocumentActionsProps) {
+export function DocumentActions({ url, fileName, label = 'Baixar PDF', print = true, onDone }: DocumentActionsProps) {
   const [busy, setBusy] = useState<Busy>(null)
   const [error, setError] = useState<{ message: string; retry: Exclude<Busy, null> } | null>(null)
   const errorId = useId()
@@ -44,6 +46,7 @@ export function DocumentActions({ url, fileName, label = 'Baixar PDF', print = t
         }
         setTimeout(() => URL.revokeObjectURL(href), 60_000)
       }
+      void onDone?.()
     } catch (e) {
       tab?.close()
       setError({ message: e instanceof ApiError ? e.message : 'Não foi possível gerar o PDF. Verifique a conexão e tente de novo.', retry: kind })

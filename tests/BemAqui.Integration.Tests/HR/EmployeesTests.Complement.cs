@@ -37,29 +37,8 @@ public partial class EmployeesTests
     private const string AccountNumber = "7766554-3";
     private const string OtherCpf = "11144477735";
 
-    /// <summary>Códigos do aplicativo autenticador em sequência (o servidor recusa o mesmo intervalo duas vezes).</summary>
-    private sealed class Authenticator(byte[] secret)
-    {
-        private long _last = long.MinValue;
-
-        public string Next()
-        {
-            // O servidor aceita o passo anterior, o atual e o próximo; o código sai do passo anterior (sobram dois à frente). Nos últimos 10 s
-            // do passo, ele venceria no meio da requisição quando o relógio vira (2FA "inválido" intermitente): espera o passo virar antes.
-            var wait = Totp.StepSeconds - (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() % (Totp.StepSeconds * 1000L)) / 1000.0;
-            if (wait < 10)
-            {
-                Thread.Sleep(TimeSpan.FromSeconds(wait + 0.2));
-            }
-
-            var step = Math.Max(_last + 1, Totp.StepAt(DateTimeOffset.UtcNow) - 1);
-            _last = step;
-            return Totp.Code(secret, step);
-        }
-    }
-
     /// <summary>Liga o 2FA (gira o security stamp): o cliente ganha o token novo.</summary>
-    private async Task<Authenticator> TotpAsync(Guid userId, HttpClient client, Tenant? tenant = null)
+    private async Task<TestAuthenticator> TotpAsync(Guid userId, HttpClient client, Tenant? tenant = null)
     {
         var target = tenant ?? tenancy.TenantA;
         var secret = Totp.NewSecret();
@@ -72,7 +51,7 @@ public partial class EmployeesTests
         await db.SaveChangesAsync();
         var host = target.Id == tenancy.TenantB.Id ? "b.localhost" : Host;
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(target.Id, host, userId: userId, stamp: user.SecurityStamp));
-        return new Authenticator(secret);
+        return new TestAuthenticator(secret);
     }
 
     private static object Bank(uint version, string? code, string holderCpf, string pixType = "Cpf", string? pixKey = null, bool checkedWith = false, string? reason = null, string account = AccountNumber) =>

@@ -88,6 +88,36 @@ public sealed class Product : Entity, IAuditable, ISoftDeletable, IConcurrencyVe
     /// <summary>Pai de grade (tem ao menos uma variação não excluída): não é vendido nem achado pela consulta rápida.</summary>
     public bool HasVariants { get; set; }
 
+    /// <summary>
+    /// Kit (CAT-09): vendido como conjunto dos componentes (<see cref="KitComponent"/>); a venda baixa os componentes e o item do kit não tem estoque
+    /// próprio. Sem grade e sem venda por peso.
+    /// </summary>
+    public bool IsKit { get; set; }
+
+    /// <summary>Marca (CAT-10a, P6-09): da tabela de marcas; null com <see cref="BrandNone"/> falso = não informada. Na variação, vale a do pai.</summary>
+    public Guid? BrandId { get; set; }
+
+    /// <summary>"Sem marca" escolhido de propósito (não é marca cadastrada).</summary>
+    public bool BrandNone { get; set; }
+
+    /// <summary>Peso bruto da embalagem para envio, em gramas inteiros (CAT-10a). Os quatro campos da embalagem vêm juntos ou nenhum.</summary>
+    public int? PackageWeightG { get; set; }
+
+    /// <summary>Altura da embalagem em cm (<c>numeric(7,1)</c>).</summary>
+    public decimal? PackageHeightCm { get; set; }
+
+    /// <summary>Largura da embalagem em cm (<c>numeric(7,1)</c>).</summary>
+    public decimal? PackageWidthCm { get; set; }
+
+    /// <summary>Comprimento da embalagem em cm (<c>numeric(7,1)</c>).</summary>
+    public decimal? PackageLengthCm { get; set; }
+
+    /// <summary>Prazo de fabricação em dias (0 = pronto na hora; <c>smallint</c>); null = não informado.</summary>
+    public short? ManufacturingDays { get; set; }
+
+    /// <summary>Descrição de venda em texto simples (até 5.000 caracteres), nunca interpretada como HTML. Na variação, vale a do pai.</summary>
+    public string? SaleDescription { get; set; }
+
     public bool IsActive { get; set; } = true;
 
     public DateTimeOffset CreatedAt { get; init; }
@@ -109,6 +139,40 @@ public sealed class Product : Entity, IAuditable, ISoftDeletable, IConcurrencyVe
 }
 
 /// <summary>
+/// Marca (<c>catalog_products.brands</c>, CAT-10a, P6-09): tabela simples por empresa, criada no próprio campo do produto. Nome único entre as não
+/// excluídas sem diferença de maiúsculas, acentos e espaços (<see cref="NormalizedName"/>). Com produto, não é excluída, só desativada; desativada
+/// não aparece para escolha nova, mas continua nos produtos.
+/// </summary>
+[DocumentName("Marca")]
+public sealed class Brand : Entity, IAuditable, ISoftDeletable
+{
+    private string _name = string.Empty;
+
+    public string Name
+    {
+        get => _name;
+        set { _name = value; NormalizedName = BrandRules.Normalize(value); }
+    }
+
+    public string NormalizedName { get; private set; } = string.Empty;
+
+    public bool IsActive { get; set; } = true;
+
+    public DateTimeOffset CreatedAt { get; init; }
+
+    public bool IsDeleted { get; private set; }
+
+    public DateTimeOffset? DeletedAt { get; private set; }
+
+    public void MarkDeleted(DateTimeOffset at)
+    {
+        IsDeleted = true;
+        DeletedAt = at;
+        IsActive = false;
+    }
+}
+
+/// <summary>
 /// Código de barras do produto (<c>catalog_products.product_barcodes</c>, CA 5 a 7): vários por produto, cada um com a quantidade da embalagem
 /// (<c>numeric(18,4)</c>; 1 na unidade, 12 na caixa com 12). GTIN único no tenant, com o dígito verificador conferido.
 /// </summary>
@@ -123,19 +187,48 @@ public sealed class ProductBarcode : Entity, IAuditable
     public DateTimeOffset CreatedAt { get; init; }
 }
 
-/// <summary>Canal da tabela de preço.</summary>
+/// <summary>
+/// Canal da tabela de preço (CAT-03a): PDV, loja virtual, delivery, venda direta (orçamento e pedido do ERP), marketplace (reservado ao MKT-00)
+/// e aplicativo conectado (por aplicativo).
+/// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<PriceChannel>))]
 public enum PriceChannel
 {
     Pos,
     Online,
     Delivery,
+    DirectSale,
+    Marketplace,
+    ConnectedApp,
+}
+
+/// <summary>Tipo da tabela (CAT-03a): a padrão ("Balcão"), por canal, por cliente ou promoção com vigência.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<PriceListKind>))]
+public enum PriceListKind
+{
+    Default,
+    Channel,
+    Customer,
+    Promotion,
 }
 
 /// <summary>
-/// Tabela de preço (<c>catalog_products.price_lists</c>, CA 8). Nesta story existe só a padrão "Balcão" (<c>seed_key = balcao</c>), de todas as
-/// lojas e do canal Pos; tabelas por loja e canal chegam na CAT-03. <see cref="Version"/> sobe a cada mudança de preço (o aparelho informa
-/// a versão em que vendeu); a gravação trava a linha da tabela (<c>FOR UPDATE</c>), então duas mudanças simultâneas não perdem versão.
+/// Regra da tabela (CAT-03a): preço próprio por produto (<c>Fixed</c>), derivada de outra tabela com ± % ou ± R$ (<c>BaseList</c>, calculada na
+/// leitura, acompanha a base) ou pelo custo de referência com margem (<c>ReferenceCost</c>, gerada sob confirmação, não muda sozinha).
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<PriceRuleKind>))]
+public enum PriceRuleKind
+{
+    Fixed,
+    BaseList,
+    ReferenceCost,
+}
+
+/// <summary>
+/// Tabela de preço (<c>catalog_products.price_lists</c>, CA 8 e CAT-03a). A padrão "Balcão" (<c>seed_key = balcao</c>) nasce no primeiro uso; as
+/// outras são de canal, cliente ou promoção, com vigência opcional e regra (fixa, derivada da base ou pelo custo). <see cref="Version"/> sobe a cada
+/// mudança de preço efetivo (o aparelho informa a versão em que vendeu; a derivada sobe junto com a base); a gravação trava a linha da tabela
+/// (<c>FOR UPDATE</c>), então duas mudanças simultâneas não perdem versão.
 /// </summary>
 public sealed class PriceList : Entity, IAuditable
 {
@@ -143,14 +236,39 @@ public sealed class PriceList : Entity, IAuditable
 
     public string Name { get; set; } = string.Empty;
 
-    /// <summary>Loja da tabela; null = todas.</summary>
+    public PriceListKind Kind { get; set; } = PriceListKind.Channel;
+
+    /// <summary>Loja da tabela (canal PDV); null = todas.</summary>
     public Guid? StoreId { get; set; }
 
     public PriceChannel Channel { get; set; } = PriceChannel.Pos;
 
+    /// <summary>Promoção de todos os canais (CAT-03a); nas outras, falso.</summary>
+    public bool AllChannels { get; set; }
+
+    /// <summary>Aplicativo da tabela (canal <see cref="PriceChannel.ConnectedApp"/>): o aplicativo, não a conexão (reconectar não perde a tabela).</summary>
+    public Guid? AppId { get; set; }
+
     public DateOnly? ValidFrom { get; set; }
 
     public DateOnly? ValidTo { get; set; }
+
+    public PriceRuleKind RuleKind { get; set; } = PriceRuleKind.Fixed;
+
+    /// <summary>Tabela base da derivada (<see cref="PriceRuleKind.BaseList"/>).</summary>
+    public Guid? BaseListId { get; set; }
+
+    /// <summary>Acréscimo (+) ou desconto (−) em % sobre a base (<c>numeric(9,4)</c>); exclusivo com <see cref="AdjustAmount"/>.</summary>
+    public decimal? AdjustPct { get; set; }
+
+    /// <summary>Acréscimo (+) ou desconto (−) em R$ sobre a base (<c>numeric(18,2)</c>); exclusivo com <see cref="AdjustPct"/>.</summary>
+    public decimal? AdjustAmount { get; set; }
+
+    /// <summary>Margem de contribuição da tabela pelo custo (<see cref="PriceRuleKind.ReferenceCost"/>), em % (<c>numeric(9,4)</c>).</summary>
+    public decimal? MarginPct { get; set; }
+
+    /// <summary>Arredondamento do preço calculado (derivada e pelo custo); nunca do preço digitado.</summary>
+    public PriceRounding Rounding { get; set; } = PriceRounding.Cent;
 
     public long Version { get; private set; }
 
@@ -163,6 +281,21 @@ public sealed class PriceList : Entity, IAuditable
     public DateTimeOffset CreatedAt { get; init; }
 
     public long Bump() => ++Version;
+}
+
+/// <summary>
+/// Cliente → tabela (<c>catalog_products.customer_price_lists</c>, CAT-03a): um cliente tem no máximo uma tabela do tipo Cliente. A chave é o
+/// <c>party_id</c> (o Parties não depende do Catálogo); o cliente é conferido pelo contrato <c>IParties</c>.
+/// </summary>
+public sealed class CustomerPriceList : Entity, IAuditable
+{
+    public Guid PartyId { get; init; }
+
+    public Guid PriceListId { get; set; }
+
+    public DateTimeOffset CreatedAt { get; init; }
+
+    public Guid? CreatedBy { get; init; }
 }
 
 /// <summary>Preço de um produto numa tabela (<c>catalog_products.price_list_items</c>, CA 8): <c>numeric(18,2)</c>; a faixa de quantidade é da Fase 12.</summary>
@@ -180,6 +313,12 @@ public sealed class PriceListItem : Entity, IAuditable
     public DateTimeOffset UpdatedAt { get; set; }
 
     public Guid? UpdatedBy { get; set; }
+
+    /// <summary>
+    /// Exceção da regra (CAT-03a): preço fixo numa tabela derivada (vence a base) ou digitado numa tabela pelo custo (a geração não sobrescreve).
+    /// Falso nas linhas geradas pelo custo; irrelevante nas tabelas fixas.
+    /// </summary>
+    public bool IsException { get; set; }
 }
 
 /// <summary>
