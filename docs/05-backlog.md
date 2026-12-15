@@ -1517,7 +1517,7 @@ Pedido do PO de 14/12/2026 ([plano](demo/README.md), [lacunas por ramo](demo/01-
 - **DEMO-03 [ ] Motor de roteiros de dados, tenant-modelo e volta diária da vitrine (G)** — depende de DEMO-02; começa por um spike do relógio — [story](stories/DEMO-03-motor-de-roteiros-modelo-e-volta-diaria.md)
 - **DEMO-04 [ ] Provisionar os 12 tenants: endereços, certificado, nginx e usuários (P)** — depende de DEMO-02, DEMO-03 e da D1 — [story](stories/DEMO-04-provisionamento-dos-12-tenants.md)
 - **DEMO-10 [ ] Roteiro de dados: indústria sob encomenda (G)** — primeiro ramo; aposenta a montagem manual do tenant `demo` — [story](stories/DEMO-10-roteiro-industria.md)
-- **DEMO-07 [ ] Roteiro de dados: supermercado, com a base comum do varejo (M)** — [story](stories/DEMO-07-roteiro-supermercado.md)
+- **DEMO-07 [x] Roteiro de dados: supermercado, com a base comum do varejo (M)** — [story](stories/DEMO-07-roteiro-supermercado.md)
 - **DEMO-09 [ ] Roteiro de dados: loja com balcão e Mercado Livre (G)** — depende de DEMO-07 — [story](stories/DEMO-09-roteiro-loja.md)
 - **DEMO-05 [ ] Roteiro de dados: lanchonete (M)** — depende de DEMO-07 — [story](stories/DEMO-05-roteiro-lanchonete.md)
 - **DEMO-08 [ ] Roteiro de dados: oficina mecânica (M)** — [story](stories/DEMO-08-roteiro-oficina.md)
