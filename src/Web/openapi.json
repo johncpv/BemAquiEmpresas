@@ -63721,6 +63721,194 @@
         }
       }
     },
+    "/api/v1/marketplaces/accounts/{id}/drafts/{draftId}/variations": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelListingDraftVariations",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "draftId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingDraftVariationsDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "SelectChannelListingDraftVariations",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "draftId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelectListingDraftVariationsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingDraftVariationsDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/drafts/{draftId}/variations/links": {
+      "put": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "LinkChannelListingDraftVariations",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "draftId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkListingDraftVariationsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingDraftVariationsDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/drafts/{draftId}/variations/retry": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "RetryChannelListingDraftVariations",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "draftId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetryListingDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingPublishPreviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/marketplaces/accounts/{id}/categories": {
       "get": {
         "tags": [
@@ -91915,6 +92103,109 @@
           }
         }
       },
+      "DraftVariationDto": {
+        "required": [
+          "productId",
+          "code",
+          "label",
+          "active",
+          "selected",
+          "price",
+          "minimum",
+          "publishedStock",
+          "pictures",
+          "status",
+          "statusLabel",
+          "reason",
+          "note",
+          "suggestion",
+          "suggestionAction",
+          "values"
+        ],
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "selected": {
+            "type": "boolean"
+          },
+          "price": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "minimum": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "publishedStock": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "pictures": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "statusLabel": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "suggestion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "suggestionAction": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VariationValueDto"
+            }
+          }
+        }
+      },
       "DreAccountOption": {
         "required": [
           "id",
@@ -109230,6 +109521,39 @@
           }
         }
       },
+      "LinkListingDraftVariationsRequest": {
+        "required": [
+          "attributes",
+          "values",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "attributes": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/VariationAttributeInput"
+            }
+          },
+          "values": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/VariationValueInput"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
+      },
       "LinkListingRequest": {
         "required": [
           "listingId",
@@ -109604,6 +109928,9 @@
           },
           "nextStep": {
             "type": "string"
+          },
+          "hasGrade": {
+            "type": "boolean"
           }
         }
       },
@@ -110065,6 +110392,85 @@
           }
         }
       },
+      "ListingDraftVariationsDto": {
+        "required": [
+          "draftId",
+          "version",
+          "editable",
+          "shape",
+          "samePriceRequired",
+          "maxVariations",
+          "checkLinks",
+          "channelAttributes",
+          "attributes",
+          "variations",
+          "progress",
+          "nextStep"
+        ],
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "shape": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "samePriceRequired": {
+            "type": "boolean"
+          },
+          "maxVariations": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "checkLinks": {
+            "type": "boolean"
+          },
+          "channelAttributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VariationOptionDto"
+            }
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VariationAttributeLinkDto"
+            }
+          },
+          "variations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DraftVariationDto"
+            }
+          },
+          "progress": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "nextStep": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ListingDto": {
         "required": [
           "id",
@@ -110517,6 +110923,15 @@
             "items": {
               "type": "string"
             }
+          },
+          "progress": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "canRetryMissing": {
+            "type": "boolean"
           }
         }
       },
@@ -163929,6 +164344,30 @@
           }
         }
       },
+      "SelectListingDraftVariationsRequest": {
+        "required": [
+          "productIds",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "productIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
+      },
       "SelfApprovalMode": {
         "enum": [
           "Never",
@@ -181169,6 +181608,144 @@
               {
                 "$ref": "#/components/schemas/ProductCostView"
               }
+            ]
+          }
+        }
+      },
+      "VariationAttributeInput": {
+        "required": [
+          "name",
+          "attributeId"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "attributeId": {
+            "type": "string"
+          }
+        }
+      },
+      "VariationAttributeLinkDto": {
+        "required": [
+          "name",
+          "attributeId",
+          "attributeName",
+          "acceptsText",
+          "values"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "attributeId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "attributeName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "acceptsText": {
+            "type": "boolean"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VariationOptionDto"
+            }
+          }
+        }
+      },
+      "VariationOptionDto": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "VariationValueDto": {
+        "required": [
+          "name",
+          "value",
+          "attributeId",
+          "valueId",
+          "channelValue",
+          "problem"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "attributeId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "valueId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "channelValue": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "VariationValueInput": {
+        "required": [
+          "name",
+          "value",
+          "valueId",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "valueId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }
