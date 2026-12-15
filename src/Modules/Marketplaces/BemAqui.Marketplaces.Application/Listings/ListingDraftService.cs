@@ -130,6 +130,12 @@ public sealed class ListingDraftService(
             return Error.Validation(VariationNotAllowedCode, "Publique o produto inteiro, não uma variação sozinha.");
         }
 
+        // Revisão M1: grade só em canal que declara anúncio com variações.
+        if (grade is not null && !connectors.SupportsVariations(account.Channel))
+        {
+            return Error.Conflict(VariationsNotSupportedCode, ListingVariationRules.NotSupportedNote);
+        }
+
         if (!product.IsActive)
         {
             return Error.Validation(ProductInactiveCode, "O produto está inativo. Reative o produto para publicar.");
@@ -312,7 +318,7 @@ public sealed class ListingDraftService(
             return Changed();
         }
 
-        if (!draft.CanDelete)
+        if (!draft.CanDelete || await AnySentAsync(draftId, cancellationToken))
         {
             return Error.Conflict(DraftPublishedCode, "Ficha que já foi publicada não é excluída: encerre o anúncio.");
         }
@@ -327,15 +333,25 @@ public sealed class ListingDraftService(
     /// "Corrigir" (M3): ficha Reprovada pelo canal ou Não publicada por erro volta a Rascunho e as pendências são recalculadas. Com <c>marketplaces.edit</c>.
     /// </summary>
     public async Task<Result<ListingDraftDto>> ReopenAsync(Guid accountId, Guid draftId, uint version, CancellationToken cancellationToken = default) =>
-        await MoveAsync(accountId, draftId, version, d => d.Reopen(clock.GetUtcNow()), recalculate: true, cancellationToken);
+        await AnySentAsync(draftId, cancellationToken) ? Error.Conflict(VariationsSentCode, ListingVariationRules.SentNote) : await MoveAsync(accountId, draftId, version, d => d.Reopen(clock.GetUtcNow()), recalculate: true, cancellationToken);
 
     /// <summary>
     /// "Encerrar" (M3) a ficha Reprovada pelo canal ou Não publicada por erro: vai para Encerrado, sem chamar o canal (nada ficou no ar), e libera o produto para
     /// uma ficha nova. Encerrar anúncio publicado é a 06f, com <c>marketplaces.publish</c>.
     /// </summary>
     public async Task<Result<ListingDraftDto>> CloseAsync(Guid accountId, Guid draftId, uint version, CancellationToken cancellationToken = default) =>
-        await MoveAsync(accountId, draftId, version, d => d.IsStuck ? d.TransitionTo(ListingDraftStatus.Closed, clock.GetUtcNow())
+        await AnySentAsync(draftId, cancellationToken) ? Error.Conflict(VariationsSentCode, ListingVariationRules.SentNote) : await MoveAsync(accountId, draftId, version, d => d.IsStuck ? d.TransitionTo(ListingDraftStatus.Closed, clock.GetUtcNow())
             : Error.Conflict(ListingDraft.InvalidTransitionCode, "Só a ficha reprovada pelo canal ou com erro ao publicar é encerrada aqui."), recalculate: false, cancellationToken);
+
+    /// <summary>MKT-06e (revisão A1): a família com variação já enviada ao canal não volta a Rascunho, não é encerrada aqui nem excluída.</summary>
+    public const string VariationsSentCode = "variations_sent";
+
+    /// <summary>Revisão M1: produto com grade num canal sem a capability <c>Variations</c>.</summary>
+    public const string VariationsNotSupportedCode = "variations_not_supported";
+
+    private Task<bool> AnySentAsync(Guid draftId, CancellationToken cancellationToken) =>
+        db.ListingDraftVariations.AnyAsync(v => v.DraftId == draftId
+            && (v.CreateSentAt != null || v.Status == DraftVariationStatus.Checking || v.Status == DraftVariationStatus.Published), cancellationToken);
 
     private async Task<Result<ListingDraftDto>> MoveAsync(
         Guid accountId, Guid draftId, uint version, Func<ListingDraft, Result> move, bool recalculate, CancellationToken cancellationToken)

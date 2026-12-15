@@ -35,8 +35,11 @@ public sealed record VariationPublishRules(int? MaxPerListing, int? MaxPerFamily
 /// variação"; a variação, no "anúncio com variações"). Variação sem linha segue o padrão (marcada se pode publicar). Auditada.
 /// </summary>
 [DocumentName("Variação da ficha do anúncio")]
-public sealed class ListingDraftVariation : Entity, IAuditable
+public sealed class ListingDraftVariation : Entity, IAuditable, IConcurrencyVersioned
 {
+    /// <summary>xmin (ADR 0019): duas execuções da mesma variação nunca gravam a marca de criação as duas (R-05, revisão M3).</summary>
+    public uint Version { get; set; }
+
     public const string DraftProductIndex = "ux_listing_draft_variations_draft_product";
 
     public const int ChoicesMax = 8000;
@@ -84,6 +87,9 @@ public sealed class ListingDraftVariation : Entity, IAuditable
     public DateTimeOffset UpdatedAt { get; private set; }
 
     public bool IsPublished => Status == DraftVariationStatus.Published && ExternalId is not null;
+
+    /// <summary>Já foi ao canal (marca de criação, conferindo ou publicada): nunca volta a ser criada às cegas nem deixa a ficha voltar a Rascunho (revisão A1).</summary>
+    public bool IsSent => CreateSentAt is not null || Status is DraftVariationStatus.Checking or DraftVariationStatus.Published;
 
     public static ListingDraftVariation Create(Guid draftId, Guid productId, bool selected, DateTimeOffset at) =>
         new() { DraftId = draftId, ProductId = productId, Selected = selected, CreatedAt = at, UpdatedAt = at };
@@ -140,8 +146,13 @@ public sealed class ListingDraftVariation : Entity, IAuditable
     }
 
     /// <summary>"Publicar" confirmado (CA 6 e 7): a variação marcada entra na tentativa com chave própria e a prévia vista.</summary>
-    public void StartAttempt(Guid attemptKey, decimal price, int quantity, DateTimeOffset at)
+    public bool StartAttempt(Guid attemptKey, decimal price, int quantity, DateTimeOffset at)
     {
+        if (IsSent)
+        {
+            return false; // revisão A1: a publicada ou a que pode ter sido criada nunca recomeça
+        }
+
         Selected = true;
         Status = DraftVariationStatus.Pending;
         AttemptKey = attemptKey;
@@ -153,6 +164,7 @@ public sealed class ListingDraftVariation : Entity, IAuditable
         PreviewPrice = price;
         PreviewQuantity = quantity;
         UpdatedAt = at;
+        return true;
     }
 
     /// <summary>"Tentar de novo só as que faltam" (CA 8): a variação com erro volta à fila com chave nova e procura antes de criar. A publicada não muda.</summary>
@@ -252,7 +264,7 @@ public sealed class VariationMemory : Entity, IAuditable
 public sealed record VariantFacts(bool Active, decimal? Price, decimal? Minimum, decimal? PublishedStock);
 
 /// <summary>Uma variação como as pendências a veem (MKT-06e): o rótulo ("Azul M"), se está marcada, por que não publica, os problemas de ligação e o preço.</summary>
-public sealed record VariationLine(string Label, bool Selected, string? Reason, IReadOnlyList<string> Problems, decimal? Price);
+public sealed record VariationLine(string Label, bool Selected, string? Reason, IReadOnlyList<string> Problems, decimal? Price, string? Sku = null);
 
 /// <summary>O que as pendências de variação precisam saber (MKT-06e CA 1 a 5).</summary>
 public sealed record VariationIssueFacts(
@@ -279,6 +291,15 @@ public static class ListingVariationRules
 
     /// <summary>CA 9 (R-19): o formato relido difere do da prévia.</summary>
     public const string ShapeChangedNote = "O formato da sua conta no canal mudou: refaça a prévia.";
+
+    /// <summary>Revisão M1: produto com grade só ganha ficha em canal que declara anúncio com variações.</summary>
+    public const string NotSupportedNote = "Este canal não publica anúncio com variações: crie a ficha de cada variação.";
+
+    /// <summary>Revisão A1: parte da família já foi ao canal; a ficha não volta a Rascunho.</summary>
+    public const string SentNote = "Parte das variações já foi enviada ao canal: use Tentar de novo.";
+
+    /// <summary>Revisão M2: o código (SKU) acha a variação no canal; vazio ou repetido entre as marcadas, não há como achar.</summary>
+    public const string SkuClashNote = "Variações sem código ou com o mesmo código (SKU): dê um código diferente a cada uma no produto.";
 
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -459,6 +480,13 @@ public static class ListingVariationRules
         {
             issues.Add(Issue("variations_none", "Marque pelo menos uma variação para publicar.", Actions.EditVariations, "Escolher as variações"));
             return issues;
+        }
+
+        // Revisão M2: o SKU acha cada variação no canal; vazio ou repetido entre as marcadas, a publicação não sai.
+        var skus = selected.Select(l => l.Sku?.Trim() ?? string.Empty).ToList();
+        if (skus.Any(s => s.Length == 0) || skus.Distinct(StringComparer.OrdinalIgnoreCase).Count() < skus.Count)
+        {
+            issues.Add(Issue("variations_sku_clash", SkuClashNote, ListingDraftRules.Actions.OpenProduct, "Abrir o produto"));
         }
 
         foreach (var line in selected.Where(l => l.Reason is not null).Take(10))

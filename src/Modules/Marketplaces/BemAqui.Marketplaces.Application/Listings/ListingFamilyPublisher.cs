@@ -23,7 +23,7 @@ public sealed class ListingFamilyPublisher(IMarketplacesDb db, IServiceProvider 
     private ISyncQueue Queue => services.GetRequiredService<ISyncQueue>();
 
     public async Task<SyncExecution> ExecuteAsync(
-        SyncContext context, ChannelAccount account, ListingDraft draft, PublishPlan plan, int cost, int made, bool anyPublished, CancellationToken cancellationToken)
+        SyncContext context, ChannelAccount account, ListingDraft draft, PublishPlan plan, int cost, int made, bool anySent, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(account);
@@ -76,7 +76,7 @@ public sealed class ListingFamilyPublisher(IMarketplacesDb db, IServiceProvider 
                 : ListingPublishRules.WorseThanPreview(item.View.Price!.Value, item.View.Quantity, pending.PreviewPrice, pending.PreviewQuantity);
         if (blocked is not null)
         {
-            return await SkipAsync(account, draft, pending, item?.View.Label, blocked, anyPublished, cost - made, cancellationToken);
+            return await SkipAsync(account, draft, pending, item?.View.Label, blocked, anySent, cost - made, cancellationToken);
         }
 
         // "Tentar de novo só as que faltam" (CA 8): procura antes de criar.
@@ -115,14 +115,23 @@ public sealed class ListingFamilyPublisher(IMarketplacesDb db, IServiceProvider 
 
             if (ListingPublishFlow.Causes(checkedResult!.Value!).FirstOrDefault(c => c.Blocking) is { } cause)
             {
-                return await SkipAsync(account, draft, pending, item.View.Label, "o canal apontou o que corrigir: " + cause.Message, anyPublished, cost - made,
+                return await SkipAsync(account, draft, pending, item.View.Label, "o canal apontou o que corrigir: " + cause.Message, anySent, cost - made,
                     cancellationToken);
             }
         }
 
         // Cria. A marca da variação vai ao banco antes da chamada (R-05, por variação).
+        // Revisão M3: a linha tem versão (xmin); outra execução que já mandou criar esta variação faz este gravar falhar, e nada é criado em dobro.
         pending.MarkCreateSent(clock.GetUtcNow());
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return SyncExecution.Unused(cost - made);
+        }
+
         made++;
         var created = await connector.CreateListingAsync(context.Call, item!.Listing, pending.AttemptKey!.Value, cancellationToken);
         now = clock.GetUtcNow();
@@ -242,15 +251,15 @@ public sealed class ListingFamilyPublisher(IMarketplacesDb db, IServiceProvider 
     }
 
     /// <summary>
-    /// A variação saiu da regra (ou o canal apontou o que corrigir): sem nada publicado ainda, a publicação para inteira (a ficha volta a Rascunho com o motivo,
-    /// como na 06d); com parte publicada, só esta variação fica "Não publicada" com o motivo e a família segue.
+    /// A variação saiu da regra (ou o canal apontou o que corrigir): sem nada enviado ao canal ainda, a publicação para inteira (a ficha volta a Rascunho com o
+    /// motivo, como na 06d); com alguma variação enviada (marca de criação, conferindo ou publicada; revisão A1), só esta fica "Não publicada" e a família segue.
     /// </summary>
     private async Task<SyncExecution> SkipAsync(
-        ChannelAccount account, ListingDraft draft, ListingDraftVariation row, string? label, string reason, bool anyPublished, int unused, CancellationToken cancellationToken)
+        ChannelAccount account, ListingDraft draft, ListingDraftVariation row, string? label, string reason, bool anySent, int unused, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
         var note = (label is null ? string.Empty : label + ": ") + reason;
-        if (!anyPublished)
+        if (!anySent)
         {
             draft.StopPublish("A publicação parou: " + note, now);
             await db.SaveChangesAsync(cancellationToken);
@@ -294,7 +303,15 @@ public sealed class ListingFamilyPublisher(IMarketplacesDb db, IServiceProvider 
         }
     }
 
-    private async Task AgainAsync(ChannelAccount account, ListingDraft draft, DateTimeOffset at, CancellationToken cancellationToken) =>
-        await Queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, ListingPublishSyncKinds.Publish, draft.Id.ToString(), SyncRequestOrigin.System, NotBefore: at),
+    /// <summary>A próxima variação vai à fila. Revisão B1: a fila cheia não passa em silêncio; o aviso da conta diz que a família parou no meio.</summary>
+    private async Task AgainAsync(ChannelAccount account, ListingDraft draft, DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        var queued = await Queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, ListingPublishSyncKinds.Publish, draft.Id.ToString(), SyncRequestOrigin.System, NotBefore: at),
             cancellationToken);
+        if (queued.IsFailure)
+        {
+            await Notices.RecordAsync(account.Id, draft.Id, HealthKinds.ListingPublishChecking, HealthSeverity.Warning,
+                "A fila do canal está cheia: as variações que faltam seguem quando houver espaço. Se demorar, use Tentar de novo.", cancellationToken);
+        }
+    }
 }

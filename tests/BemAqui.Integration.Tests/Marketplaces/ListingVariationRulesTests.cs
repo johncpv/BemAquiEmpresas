@@ -50,7 +50,7 @@ public class ListingVariationRulesTests
     public void Teto_vem_da_categoria_ou_do_conector_conforme_o_formato()
     {
         var rules = new VariationPublishRules(100, 30, true, 6);
-        var lines = Enumerable.Range(1, 40).Select(i => new VariationLine("V" + i, true, null, [], 90m)).ToList();
+        var lines = Enumerable.Range(1, 40).Select(i => new VariationLine("V" + i, true, null, [], 90m, "S" + i)).ToList();
         Codes(new VariationIssueFacts(VariationShape.InListing, rules, 250, false, [], lines, 40)).Should().NotContain("variations_over_limit");
         Codes(new VariationIssueFacts(VariationShape.InListing, rules, 20, false, [], lines, 40)).Should().Contain("variations_over_limit");
         var family = ListingVariationRules.Issues(new VariationIssueFacts(VariationShape.ListingPerVariation, rules, 250, false, [], lines, 40));
@@ -61,13 +61,19 @@ public class ListingVariationRulesTests
     public void Mesmo_preco_vale_so_no_anuncio_com_variacoes_e_propoe_o_preco_mais_comum()
     {
         var rules = new VariationPublishRules(null, null, true, null);
-        List<VariationLine> lines = [new("Azul", true, null, [], 89.90m), new("Preto", true, null, [], 89.90m), new("Verde", true, null, [], 99.90m)];
+        List<VariationLine> lines = [new("Azul", true, null, [], 89.90m, "A"), new("Preto", true, null, [], 89.90m, "P"), new("Verde", true, null, [], 99.90m, "V")];
         var issue = ListingVariationRules.Issues(new VariationIssueFacts(VariationShape.InListing, rules, null, false, [], lines, 3)).Single();
         issue.Code.Should().Be("variations_price_differs");
         issue.ActionLabel.Should().Be("Publicar só as de R$ 89,90");
         Codes(new VariationIssueFacts(VariationShape.ListingPerVariation, rules, null, false, [], lines, 3)).Should().BeEmpty();
         Codes(new VariationIssueFacts(VariationShape.InListing, rules, null, false, [], [.. lines.Select(l => l with { Selected = false })], 3))
             .Should().Equal("variations_none");
+
+        // Revisão M2: SKU repetido (sem diferença de caixa) ou vazio entre as marcadas não acha a variação no canal.
+        Codes(new VariationIssueFacts(VariationShape.ListingPerVariation, rules, null, false, [], [lines[0], lines[1] with { Sku = "a" }], 3))
+            .Should().Equal("variations_sku_clash");
+        Codes(new VariationIssueFacts(VariationShape.ListingPerVariation, rules, null, false, [], [lines[0] with { Sku = " " }], 3))
+            .Should().Equal("variations_sku_clash");
     }
 
     [Fact]

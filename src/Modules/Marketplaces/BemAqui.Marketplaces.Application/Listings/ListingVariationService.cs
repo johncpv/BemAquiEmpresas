@@ -1,4 +1,5 @@
 using BemAqui.BuildingBlocks.Identity;
+using BemAqui.BuildingBlocks.Persistence;
 using BemAqui.Catalog.Contracts;
 using BemAqui.Marketplaces.Application.Price;
 using BemAqui.Marketplaces.Domain;
@@ -235,7 +236,18 @@ public sealed class ListingVariationService(
         {
             draft.Touch(now);
             db.Entry(draft).Property(d => d.Version).OriginalValue = version;
-            await db.SaveChangesAsync(cancellationToken);
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, ListingDraftVariation.DraftProductIndex)
+                || DbErrors.IsUniqueViolation(ex, VariationMemory.AccountCategoryNameIndex))
+            {
+                // Revisão B8: dois pedidos ao mesmo tempo gravaram a mesma variação ou a mesma ligação: o segundo recarrega, nunca 500.
+                db.ChangeTracker.Clear();
+                return Error.Conflict(BemAqui.BuildingBlocks.Web.ConcurrencyExceptionHandler.Code, "A ficha mudou desde que você abriu. Recarregue.");
+            }
+
             await specService.AfterSaveAsync(account, draft, cancellationToken);
         }
 

@@ -116,19 +116,19 @@ O **tipo de anúncio** define a exposição no canal (por exemplo Clássico ou P
 Em algumas contas o canal monta o título sozinho, a partir do nome do grupo e da ficha técnica. Nesse caso o campo **Título** vira **Nome do grupo**. O sistema lê esse formato da conta e confere de novo quando a leitura tem mais de 24 horas.
 
 ## Variações
-Produto com grade (cor, tamanho) é publicado com as variações que você escolher. A ficha do produto pai ganha a seção **Variações**, com cada variação, os valores, a ligação ao canal, o estoque publicado, o preço da tabela da conta, as fotos e a situação.
+Produto com grade (cor, tamanho) é publicado com as variações que você escolher, no canal que aceita anúncio com variações (nos outros, a ficha do produto com grade não é criada: crie a de cada variação). A ficha do produto pai ganha a seção **Variações**, com cada variação, os valores, a ligação ao canal, o estoque publicado, o preço da tabela da conta, as fotos e a situação.
 
 - **Quais vão**: vêm marcadas as que têm estoque publicado de 1 ou mais. Variação sem preço mínimo, abaixo do mínimo, sem estoque ou inativa aparece desmarcada com o motivo. Pelo menos uma marcada é obrigatória.
 - **Ligação ao canal**: cada atributo da grade (Cor, Tamanho) é ligado a um atributo do canal que aceita variação, e cada valor a um valor da lista do canal (ou a um texto, se o canal aceitar). O sistema sugere pelo nome e lembra a sua escolha para a mesma categoria nesta conta. Valor sem par vira pendência, por exemplo "'Grafite' não está na lista de 'Cor' do canal: escolha um valor".
 - **Teto**: o canal limita quantas variações cabem num anúncio (ou quantos anúncios por produto). Passou do teto, desmarque algumas ou publique em duas fichas.
-- **Cada variação leva** o SKU (o código do produto da variação), o código de barras e a embalagem dela (sem embalagem, a do produto pai), a ficha técnica do pai mais os atributos que variam e as fotos marcadas com o valor dela primeiro.
+- **Cada variação leva** o SKU (o código do produto da variação; cada uma precisa de um código diferente, senão vira pendência), o código de barras e a embalagem dela (sem embalagem, a do produto pai), a ficha técnica do pai mais os atributos que variam e as fotos marcadas com o valor dela primeiro.
 
 O formato é o da sua conta no canal, lido de novo antes de criar:
 
 - **Anúncio com variações**: um anúncio só, com todas as variações marcadas. **Mesmo preço para todas**: quando o canal exige o mesmo preço e as variações custam diferente na tabela, a prévia mostra a pendência com a faixa de preço e a saída "Publicar só as de R$ X". O sistema nunca escolhe o preço sozinho: você desmarca as outras ou ajusta a tabela.
 - **Família de anúncios**: um anúncio por variação, agrupados pelo canal com o mesmo nome do grupo. A prévia mostra o andamento ("3 de 5 publicadas"). Se parte falhar, a ficha fica "Publicado em parte: 4 de 5" com o motivo e o botão **Tentar de novo só as que faltam**, que nunca repete o que já foi publicado.
 
-Se a conta mudar de formato entre a prévia e a publicação, nada é criado e a ficha volta com "O formato da sua conta no canal mudou: refaça a prévia". Cada variação publicada nasce **vinculada** ao produto dela, com o estoque e o preço publicados por variação. Depois de publicado, variação nova no produto aparece como "Nova variação no produto" e variação desativada sugere "Tirar a variação do anúncio": as duas são feitas pela edição do anúncio, nunca sozinhas.
+Se a conta mudar de formato entre a prévia e a publicação, nada é criado e a ficha volta com "O formato da sua conta no canal mudou: refaça a prévia". Na família, quando parte das variações já foi enviada ao canal, a ficha nunca volta a Rascunho: as que faltam ficam "Não publicadas" com o motivo e a saída é **Tentar de novo**, que procura antes de criar. Cada variação publicada nasce **vinculada** ao produto dela, com o estoque e o preço publicados por variação. Depois de publicado, variação nova no produto aparece como "Nova variação no produto" e variação desativada sugere "Tirar a variação do anúncio": as duas são feitas pela edição do anúncio, nunca sozinhas.
 
 ## Publicar
 A seção **Prévia** mostra o anúncio como vai para o canal: o título, a categoria, o tipo de anúncio, as fotos, o preço da tabela (e o mínimo) e a quantidade. Nada aqui grava ou chama o canal: a tarifa é pedida ao canal pela fila e aparece em alguns segundos.

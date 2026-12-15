@@ -123,6 +123,11 @@ public sealed class ListingPublishPreviewReader(
             blockers.Add(new("listing_exists", "Este anúncio já está no canal: as mudanças vão pela edição do anúncio.", null, null, "preview"));
         }
 
+        if (draft.IsEditable && draft.HasGrade && !connectors.SupportsVariations(account.Channel))
+        {
+            blockers.Add(new(ListingDraftService.VariationsNotSupportedCode, ListingVariationRules.NotSupportedNote, null, null, "preview"));
+        }
+
         if (draft.IsEditable)
         {
             blockers.AddRange(plan.Issues.Select(i => new PublishBlockerDto(i.Code, i.Message, i.Action, i.ActionLabel, ListingDraftRules.SectionOf(i.Field))));
@@ -334,6 +339,13 @@ public sealed class ListingPublishService(
         {
             // MKT-06e: cada variação marcada entra na tentativa com chave própria e a prévia dela (preço e quantidade); o formato é o do perfil da prévia.
             var plan = await planner.PlanAsync(account, draft, cancellationToken);
+            // Revisão B4: o plano relido aqui é o mesmo da prévia confirmada; mudou entre as duas leituras, a prévia é refeita.
+            if (!plan.Publishable || !string.Equals(ListingPublishRules.PreviewVersion(draft.Version, plan.Price!.Value, plan.Minimum!.Value, plan.Quantity,
+                    account.PublishProfileReadAt, plan.ContentFingerprint), preview.PreviewVersion, StringComparison.Ordinal))
+            {
+                return Error.Conflict(PreviewStaleCode, "A prévia mudou: confira de novo.");
+            }
+
             shape = plan.Shape;
             var rows = await db.ListingDraftVariations.Where(v => v.DraftId == draftId).ToDictionaryAsync(v => v.ProductId, cancellationToken);
             foreach (var item in plan.Variants)
@@ -345,7 +357,11 @@ public sealed class ListingPublishService(
                     db.ListingDraftVariations.Add(row);
                 }
 
-                row.StartAttempt(Guid.CreateVersion7(), item.View.Price!.Value, item.View.Quantity, now);
+                // Revisão A1: a variação já enviada ao canal (conferindo ou publicada) nunca recomeça.
+                if (!row.StartAttempt(Guid.CreateVersion7(), item.View.Price!.Value, item.View.Quantity, now))
+                {
+                    return Error.Conflict(ListingDraftService.VariationsSentCode, ListingVariationRules.SentNote);
+                }
             }
         }
 

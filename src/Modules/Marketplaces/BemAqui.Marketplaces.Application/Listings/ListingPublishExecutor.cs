@@ -67,12 +67,35 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
             return SyncExecution.NoCall;
         }
 
+        // MKT-06e (revisão A1): na família, a variação que já foi ao canal (marca de criação, conferindo ou publicada) impede a ficha de voltar a Rascunho ou falhar
+        // inteira: o que sair da regra falha só nas variações que faltam, e a família termina com o que foi publicado.
+        var family = draft.HasGrade && draft.PreviewShape == VariationShape.ListingPerVariation;
+        var anySent = family && await db.ListingDraftVariations.AnyAsync(v => v.DraftId == draftId
+            && (v.CreateSentAt != null || v.Status == DraftVariationStatus.Checking || v.Status == DraftVariationStatus.Published), cancellationToken);
+
+        // MKT-06e (revisão M1): produto com grade só em canal que declara variações.
+        if (draft.HasGrade && !connector.Capabilities.HasFlag(ConnectorCapabilities.Variations))
+        {
+            if (!anySent)
+            {
+                await StopAsync(draft, ListingVariationRules.NotSupportedNote, cancellationToken);
+            }
+
+            return SyncExecution.NoCall;
+        }
+
         // (a) Relê tudo antes de qualquer chamada. Perfil de publicação vencido (B5): pede a leitura pela fila e volta em 2 minutos, com o teto da tentativa.
         var now = clock.GetUtcNow();
         if (account.ReadPublishProfile() is null || PublishProfile.IsStale(account.PublishProfileReadAt, now))
         {
             if (ListingPublishRules.AttemptWaited(draft.PublishAttemptAt, draft.PublishStartedAt, now, ListingPublishRules.PicturesWait))
             {
+                if (anySent)
+                {
+                    await FailPendingAsync(draft, "O formato de publicação da conta no canal não foi lido a tempo.", cancellationToken);
+                    return await Family.ExecuteAsync(context, account, draft, await Planner.PlanAsync(account, draft, cancellationToken), cost, 0, true, cancellationToken);
+                }
+
                 await FailAsync(draft, "O formato de publicação da conta no canal não foi lido a tempo. Use Tentar de novo.", cancellationToken);
                 return SyncExecution.NoCall;
             }
@@ -85,9 +108,7 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
         }
 
         var plan = await Planner.PlanAsync(account, draft, cancellationToken);
-        var family = draft.HasGrade && draft.PreviewShape == VariationShape.ListingPerVariation;
-        var anyPublished = family && await db.ListingDraftVariations.AnyAsync(v => v.DraftId == draftId && v.Status == DraftVariationStatus.Published, cancellationToken);
-        if (!plan.Publishable && !anyPublished)
+        if (!plan.Publishable && !anySent)
         {
             var reason = plan.Issues.Count > 0 ? plan.Issues[0].Message : "o preço ou o estoque saiu da regra de publicar.";
             await StopAsync(draft, "A publicação parou: " + reason, cancellationToken);
@@ -107,6 +128,12 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
             // M2: a espera conta do início desta tentativa; "Tentar de novo" ganha a espera inteira.
             if (ListingPublishRules.AttemptWaited(draft.PublishAttemptAt, draft.PublishStartedAt, now, ListingPublishRules.PicturesWait))
             {
+                if (anySent)
+                {
+                    await FailPendingAsync(draft, "As fotos não chegaram ao canal a tempo.", cancellationToken);
+                    return await Family.ExecuteAsync(context, account, draft, plan, cost, 0, true, cancellationToken);
+                }
+
                 await FailAsync(draft, "As fotos não chegaram ao canal a tempo. Use Tentar de novo.", cancellationToken);
                 return SyncExecution.NoCall;
             }
@@ -123,7 +150,7 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
         if (draft.HasGrade && draft.ShapeCheckedAt is null)
         {
             made++;
-            var shape = await CheckShapeAsync(context, draft, cancellationToken);
+            var shape = await CheckShapeAsync(context, draft, anySent, cancellationToken);
             if (shape is not null)
             {
                 return shape with { CallsUnused = cost - made };
@@ -132,7 +159,7 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
 
         if (family)
         {
-            return await Family.ExecuteAsync(context, account, draft, plan, cost, made, anyPublished, cancellationToken);
+            return await Family.ExecuteAsync(context, account, draft, plan, cost, made, anySent, cancellationToken);
         }
 
         // "Tentar de novo" (CA 8): procura antes de criar; achou, segue com ele; mais de um, fica conferindo com o alerta de dobro.
@@ -244,6 +271,24 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
 
     private ListingFamilyPublisher Family => services.GetRequiredService<ListingFamilyPublisher>();
 
+    /// <summary>Revisão A1: as variações da tentativa que ainda não foram ao canal ficam "Não publicadas" com o motivo; as enviadas seguem a conferência.</summary>
+    private async Task FailPendingAsync(ListingDraft draft, string note, CancellationToken cancellationToken)
+    {
+        var draftId = draft.Id;
+        var now = clock.GetUtcNow();
+        var rows = await db.ListingDraftVariations.Where(v => v.DraftId == draftId && v.Selected && v.AttemptKey != null
+            && v.Status == DraftVariationStatus.Pending && v.CreateSentAt == null).ToListAsync(cancellationToken);
+        foreach (var row in rows)
+        {
+            row.MarkFailed(note, now);
+        }
+
+        if (rows.Count > 0)
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+    }
+
     /// <summary>MKT-06e: no anúncio com variações, cada variação marcada também não pode estar pior que a prévia dela (preço diferente, estoque menor).</summary>
     private async Task<string?> VariantWorseAsync(ListingDraft draft, PublishPlan plan, CancellationToken cancellationToken)
     {
@@ -276,7 +321,7 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
     /// MKT-06e CA 9 (R-19): relê o formato da conta no canal (uma chamada) e grava na conta. Mudou desde a prévia: nada é criado e a ficha volta (a "Pronta",
     /// pelo recálculo) com "O formato da sua conta no canal mudou: refaça a prévia". Nulo: o formato confere e a publicação segue.
     /// </summary>
-    private async Task<SyncExecution?> CheckShapeAsync(SyncContext context, ListingDraft draft, CancellationToken cancellationToken)
+    private async Task<SyncExecution?> CheckShapeAsync(SyncContext context, ListingDraft draft, bool anySent, CancellationToken cancellationToken)
     {
         var result = await context.Connector.GetPublishProfileAsync(context.Call, cancellationToken);
         if (result is null || (result.IsSuccess && result.Value is not { IsValid: true }))
@@ -305,8 +350,14 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
 
         if (result.Value.VariationShape != draft.PreviewShape)
         {
-            await StopAsync(draft, ListingVariationRules.ShapeChangedNote, cancellationToken);
-            return SyncExecution.Ok;
+            if (!anySent)
+            {
+                await StopAsync(draft, ListingVariationRules.ShapeChangedNote, cancellationToken);
+                return SyncExecution.Ok;
+            }
+
+            // Revisão A1: parte já foi ao canal: nada novo é criado, as que faltam ficam "Não publicadas" com o motivo e a família termina com o que foi enviado.
+            await FailPendingAsync(draft, ListingVariationRules.ShapeChangedNote, cancellationToken);
         }
 
         draft.ShapeChecked(now);

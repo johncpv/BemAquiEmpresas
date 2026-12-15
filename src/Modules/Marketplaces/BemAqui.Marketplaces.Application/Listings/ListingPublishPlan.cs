@@ -286,10 +286,21 @@ public sealed class ListingPublishAdopter(
         var now = clock.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var listing = await db.Listings.FirstOrDefaultAsync(l => l.AccountId == account.Id && l.ExternalId == snapshot.ExternalId, cancellationToken);
+        var productId = planned.View.Variant.Product.ProductId;
         if (listing is null)
         {
             listing = Listing.Create(account.Id, snapshot, snapshot.Hash(), false, now);
             db.Listings.Add(listing);
+        }
+        else
+        {
+            // Revisão M2: o anúncio já ligado (confirmado) a outro produto nunca é religado a esta variação (SKU repetido ou procura que achou o da irmã).
+            var existingId = listing.Id;
+            if (await db.ListingLinks.AnyAsync(k => k.ListingId == existingId && k.VariationId == null && !k.IsDeleted && k.Status == ListingLinkStatus.Confirmed
+                    && k.ProductId != productId, cancellationToken))
+            {
+                return false;
+            }
         }
 
         if (!listing.MarkPublishedBy(draft.Id))
@@ -299,7 +310,6 @@ public sealed class ListingPublishAdopter(
 
         await db.SaveChangesAsync(cancellationToken);
         var listingId = listing.Id;
-        var productId = planned.View.Variant.Product.ProductId;
         var by = draft.PublishedBy ?? Guid.Empty;
         var link = await db.ListingLinks.FirstOrDefaultAsync(k => k.ListingId == listingId && k.VariationId == null && !k.IsDeleted, cancellationToken);
         if (link is null)
@@ -334,8 +344,14 @@ public sealed class ListingPublishAdopter(
         var rows = await db.ListingDraftVariations.Where(v => v.DraftId == draftId).ToDictionaryAsync(v => v.ProductId, cancellationToken);
         var channel = await db.ListingVariations.Where(v => v.ListingId == listingId && v.RemovedAt == null).ToListAsync(cancellationToken);
         var links = await db.ListingLinks.Where(k => k.ListingId == listingId && k.VariationId != null && !k.IsDeleted).ToListAsync(cancellationToken);
-        var bySku = variants.GroupBy(v => v.Data.Sku, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() == 1)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var groups = variants.GroupBy(v => v.Data.Sku.Trim(), StringComparer.OrdinalIgnoreCase).ToList();
+        var bySku = groups.Where(g => g.Key.Length > 0 && g.Count() == 1).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        // Revisão M2: SKU vazio ou repetido não acha o par no canal; a variação fica "Não publicada" com o motivo, nunca "Na fila" para sempre.
+        foreach (var clash in groups.Where(g => g.Key.Length == 0 || g.Count() > 1).SelectMany(g => g))
+        {
+            rows.GetValueOrDefault(clash.View.Variant.Product.ProductId)?.MarkFailed(ListingVariationRules.SkuClashNote, now);
+        }
         var done = new List<(ListingLink Link, PlannedVariant Planned, ListingVariation Variation)>();
         foreach (var variation in channel)
         {

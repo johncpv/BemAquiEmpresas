@@ -39,6 +39,9 @@ internal sealed class VariationTestConnector(string channel) : IMarketplaceConne
 
     public static ConcurrentQueue<(string Seller, ListingDraftData Data)> Creates { get; } = new();
 
+    /// <summary>SKUs que a procura ainda não acha (o anúncio criado demora a aparecer no canal).</summary>
+    public static ConcurrentDictionary<string, bool> Hidden { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     public static TimeProvider Clock { get; set; } = TimeProvider.System;
 
     public string Channel { get; } = channel;
@@ -93,7 +96,7 @@ internal sealed class VariationTestConnector(string channel) : IMarketplaceConne
 
     public Task<ConnectorResult<IReadOnlyList<ChannelListingMatch>>> FindListingsBySkuAsync(ChannelCall call, string sku, DateTimeOffset since, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<IReadOnlyList<ChannelListingMatch>>.Ok(Shelf.GetValueOrDefault(call.Account.SellerId)?
-            .Where(s => s.Listing.SellerSku == sku && s.CreatedAt >= since).Select(s => new ChannelListingMatch(s.Listing, s.CreatedAt, null, s.Key)).ToList() ?? []));
+            .Where(s => s.Listing.SellerSku == sku && s.CreatedAt >= since && !Hidden.ContainsKey(sku)).Select(s => new ChannelListingMatch(s.Listing, s.CreatedAt, null, s.Key)).ToList() ?? []));
 
     public Task<ConnectorResult<ChannelDescriptionWrite>> SetDescriptionAsync(ChannelCall call, string listingId, string text, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<ChannelDescriptionWrite>.Ok(new(true)));
@@ -284,6 +287,78 @@ public class ListingDraftVariationsTests(TenancyFixture tenancy) : IClassFixture
         var done = await _h.DraftAsync(A, draft);
         done.Status.Should().Be(ListingDraftStatus.Published);
         done.PublishNote.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Familia_com_variacao_conferindo_e_a_proxima_fora_da_regra_nao_volta_a_rascunho_nem_recria()
+    {
+        var (account, seller, draft, _, _, variants, client) = await GradeAsync(VariationShape.ListingPerVariation, ("Azul", 90m, 5m), ("Preto", 95m, 3m));
+        VariationTestConnector.Modes[variants[0].Code] = VariationTestConnector.CreateMode.Lost;
+        VariationTestConnector.Hidden[variants[0].Code] = true;
+        (await PublishAsync(client, account, draft)).StatusCode.Should().Be(HttpStatusCode.OK);
+        await _h.RunAsync(A, account);
+        (await _h.WithDbAsync(A, db => db.ListingDraftVariations.SingleAsync(v => v.DraftId == draft && v.ProductId == variants[0].Product))).Status
+            .Should().Be(DraftVariationStatus.Checking);
+
+        // A próxima saiu da regra (o mínimo passou do preço) com a primeira ainda conferindo: só ela fica "Não publicada"; a ficha segue publicando.
+        TestMinimumPrices.Minimums[variants[1].Item] = 200m;
+        for (var i = 0; i < 2; i++)
+        {
+            _h.Clock.Advance(TimeSpan.FromMinutes(2));
+            await _h.RunAsync(A, account);
+        }
+
+        (await _h.DraftAsync(A, draft)).Status.Should().Be(ListingDraftStatus.Publishing);
+        (await _h.WithDbAsync(A, db => db.ListingDraftVariations.SingleAsync(v => v.DraftId == draft && v.ProductId == variants[1].Product))).Status
+            .Should().Be(DraftVariationStatus.Failed);
+        var reopened = await client.PostAsJsonAsync(Draft(account, draft) + "/reopen", new { version = (await _h.DraftAsync(A, draft)).Version });
+        reopened.StatusCode.Should().Be(HttpStatusCode.Conflict, "com variação enviada ao canal a ficha não volta a Rascunho");
+
+        // A conferência acha o anúncio da primeira: publicada em parte, sem criar de novo.
+        VariationTestConnector.Hidden.TryRemove(variants[0].Code, out _);
+        for (var i = 0; i < 3; i++)
+        {
+            _h.Clock.Advance(TimeSpan.FromMinutes(16));
+            await _h.RunAsync(A, account);
+        }
+
+        CreatesOf(seller, variants[0].Code).Should().Be(1);
+        CreatesOf(seller, variants[1].Code).Should().Be(0);
+        var done = await _h.DraftAsync(A, draft);
+        done.Status.Should().Be(ListingDraftStatus.Published);
+        done.PublishNote.Should().StartWith("Publicado em parte: 1 de 2.");
+    }
+
+    [Fact]
+    public async Task Formato_que_mudou_no_tentar_so_as_que_faltam_nao_volta_a_rascunho()
+    {
+        var (account, seller, draft, _, _, variants, client) = await GradeAsync(VariationShape.ListingPerVariation, ("Azul", 90m, 5m), ("Preto", 95m, 3m));
+        VariationTestConnector.Modes[variants[1].Code] = VariationTestConnector.CreateMode.Reject;
+        (await PublishAsync(client, account, draft)).StatusCode.Should().Be(HttpStatusCode.OK);
+        for (var i = 0; i < 3; i++)
+        {
+            await _h.RunAsync(A, account);
+            _h.Clock.Advance(TimeSpan.FromMinutes(2));
+        }
+
+        var partial = await _h.DraftAsync(A, draft);
+        partial.Status.Should().Be(ListingDraftStatus.Published);
+
+        // O canal mudou de formato antes do "só as que faltam": nada novo é criado e a ficha fica publicada em parte, com o motivo.
+        VariationTestConnector.Shapes[seller] = VariationShape.InListing;
+        VariationTestConnector.Modes[variants[1].Code] = VariationTestConnector.CreateMode.Ok;
+        (await client.PostAsJsonAsync(Draft(account, draft) + "/variations/retry", new { version = partial.Version })).StatusCode.Should().Be(HttpStatusCode.OK);
+        for (var i = 0; i < 3; i++)
+        {
+            await _h.RunAsync(A, account);
+            _h.Clock.Advance(TimeSpan.FromMinutes(2));
+        }
+
+        CreatesOf(seller, variants[0].Code).Should().Be(1);
+        CreatesOf(seller, variants[1].Code).Should().Be(1);
+        var done = await _h.DraftAsync(A, draft);
+        done.Status.Should().Be(ListingDraftStatus.Published);
+        done.PublishNote.Should().Contain(ListingVariationRules.ShapeChangedNote);
     }
 
     [Fact]

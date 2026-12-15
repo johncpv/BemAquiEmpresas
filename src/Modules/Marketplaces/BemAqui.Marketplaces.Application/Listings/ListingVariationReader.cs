@@ -124,7 +124,7 @@ public sealed class ListingVariationReader(
             var unlinked = checkLinks ? links.Where(l => l.Value is null).Select(l => l.Key).ToList() : [];
             var activeCount = views.Count(v => v.Facts.Active);
             var issueFacts = new VariationIssueFacts(shape, rules, category?.MaxVariations, checkLinks, unlinked,
-                views.Select(v => new VariationLine(v.Label, v.Selected, v.Reason, v.Problems, v.Price)).ToList(), activeCount);
+                views.Select(v => new VariationLine(v.Label, v.Selected, v.Reason, v.Problems, v.Price, ListingDraftText.Line(v.Variant.Code, ListingDraftLimits.SkuMax))).ToList(), activeCount);
             var maxPictures = category?.MaxPicturesPerVariation is > 0 ? category.MaxPicturesPerVariation : rules.MaxPicturesPerVariation;
             result[draft.Id] = new DraftVariationState(grade, views, links, checkLinks, shape, rules, category?.MaxVariations, maxPictures,
                 ListingVariationRules.Issues(issueFacts));
