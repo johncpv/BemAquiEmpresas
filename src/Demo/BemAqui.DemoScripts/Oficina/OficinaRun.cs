@@ -153,8 +153,9 @@ internal sealed partial class OficinaRun(DemoDay day, CancellationToken ct)
         var groups = Get<GroupService>();
         async Task GroupAsync(string name, string description, IReadOnlyList<MatrixEntry> modules, params string[] emails)
         {
-            var saved = Ok(await groups.CreateAsync(new SaveGroupRequest(name, description, false, modules), owner, ct), "grupo " + name);
-            Ok(await groups.SetMembersAsync(saved.Id, emails.Select(day.UserId).ToList(), owner, ct), "membros do grupo " + name);
+            var existing = (await groups.ListAsync(ct)).FirstOrDefault(g => g.Name == name);
+            var groupId = existing?.Id ?? Ok(await groups.CreateAsync(new SaveGroupRequest(name, description, false, modules), owner, ct), "grupo " + name).Id;
+            Ok(await groups.SetMembersAsync(groupId, emails.Select(day.UserId).ToList(), owner, ct), "membros do grupo " + name);
         }
 
         await GroupAsync("Compras", "Solicitações, cotações e pedidos de compra.",
