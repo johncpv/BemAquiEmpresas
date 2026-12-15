@@ -206,19 +206,19 @@ uma "semana de campanha" em D-25 a D-19: +30%
 | Serviços | 30 | Troca de óleo e filtro, alinhamento e balanceamento, pastilhas dianteiras, embreagem, diagnóstico eletrônico |
 | Peças | 220, com garantia padrão | Filtro de óleo, pastilha de freio, correia dentada, amortecedor, bateria 60 Ah |
 | Clientes | 180 pessoas e 4 frotas | "Transportes Amostra" (frota de 9 veículos, faturamento mensal) |
-| Veículos | 210 (contorno) | Placa e modelo vão no título do orçamento e do projeto: "ABC1D23 — Hatch 1.0 2019". Placas no padrão de teste, modelos genéricos, sem marca |
-| Fornecedores | 9 | Autopeças Fictícia Distribuidora, Baterias Modelo |
+| Veículos | 210 (contorno, não são cadastro) | Placa e modelo vão no título do orçamento e do projeto: "ZZB1A07 — Sedã 1.6 2018 · Revisão preventiva (10 mil km)". Placas Mercosul na faixa "ZZ" (fictícias, nunca de veículo real), 6 classes de modelo genérico, sem marca. 24 são das frotas |
+| Fornecedores | 9 (mais 5 contas fixas: aluguel, energia, contabilidade, folha e impostos) | Autopeças Fictícia Distribuidora, Baterias Modelo |
 | Modelos de etapas | 3 | Revisão (recepção e checklist → diagnóstico → execução → teste → entrega), Reparo, Troca rápida |
 
 **Movimento de 90 dias**
 
 - 420 orçamentos (140 por mês): 78% aprovados, 14% recusados, 8% em aberto.
 - Cada orçamento aprovado vira um **projeto de serviço** com o modelo de etapas e o checklist; 310 concluídos, 12 em andamento hoje (3 parados em "aguardando peça").
-- Peças por pedido de compra sob demanda para 35% dos serviços; o resto sai do estoque.
-- Faturamento: NFS-e do serviço e NF-e das peças, em homologação; 20 no período pelo emissor, o resto registrado como recebimento sem nota (para não lotar a homologação). Ver a pergunta D4.
-- Recebimento: Pix e cartão no ato; frotas com boleto do Inter (sandbox) mensal. Uma frota com R$ 7.200 vencidos há 20 dias.
-- Dois retornos em garantia (serviço refeito sem cobrança, com custo de peça).
-- Folha lançada; comissão dos mecânicos lançada como despesa mensal (contorno).
+- Peças por pedido de compra sob demanda para 35% dos serviços (as famílias de embreagem, correia dentada, amortecedor, alternador, motor de partida e radiador nunca ficam no estoque, e 27% dos demais também esperam peça). O resto sai do estoque, que é reposto toda segunda-feira por um pedido de estoque geral (o projeto de serviço não baixa estoque: lacuna). A embreagem sobe 22% do dia 40 em diante.
+- Faturamento: NFS-e do serviço e NF-e das peças, em homologação; 20 no período pelo emissor, o resto registrado como recebimento sem nota (para não lotar a homologação). Ver a pergunta D4. **Nesta versão do roteiro nenhuma nota sai** (o emitente de teste ainda não está ligado nos tenants de demonstração, como na indústria); o recebimento fica sem nota.
+- Recebimento: no ato do cliente pessoa (o título nasce na entrega do carro e é baixado no dia; o produto não distingue Pix de cartão na baixa); as 4 frotas recebem uma fatura mensal de manutenção preventiva (R$ 7.200, 6.000, 4.500 e 3.600; títulos, **sem boleto do Inter** nesta versão), e a da Transportes Amostra do último ciclo fica com R$ 7.200 vencidos há 20 dias. Os serviços das frotas pagam 30 dias depois da entrega.
+- Dois retornos em garantia (serviço refeito sem cobrança, com custo de peça): lançados como despesa de R$ 590 cada, com a placa na descrição (não há OS de garantia no produto).
+- Despesas fixas do mês: uma despesa mensal de "folha dos 6 funcionários, encargos e comissão dos mecânicos" (contorno; a folha não é fechada), aluguel, energia, contabilidade e o DAS.
 
 **Números-alvo (mês fechado anterior)**
 
@@ -232,7 +232,7 @@ uma "semana de campanha" em D-25 a D-19: +30%
 | Custo de retorno em garantia | R$ 1.180 |
 | A receber vencido | R$ 7.200 (uma frota) |
 
-**Usuários:** dono, atendente (Comercial: orçamentos e clientes), mecânico (Execução: etapas e checklist), financeiro.
+**Usuários:** os da tabela do README (`dono@`, `financeiro@`, `vendas@`, `compras@`, `estoque@` e `mecanico@`). O mecânico fica nos grupos Operadores e Mecânica (criado pelo roteiro, com projetos: ver e editar), porque o grupo Operadores só tem o app do operador, que a oficina não usa. "Mês fechado" nos números-alvo é a janela dos últimos 30 dias da história.
 
 **O que mostrar em cada tela**
 
