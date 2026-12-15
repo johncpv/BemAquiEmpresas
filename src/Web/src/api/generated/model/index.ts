@@ -1159,6 +1159,7 @@ export * from './leaveInput';
 export * from './lineAction';
 export * from './lineActionKind';
 export * from './lineAdjustmentKind';
+export * from './lineApplicationInput';
 export * from './lineBankEntryInput';
 export * from './lineCardSettlementInput';
 export * from './lineDoc';

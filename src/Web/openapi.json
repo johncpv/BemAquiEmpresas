@@ -45253,6 +45253,56 @@
         }
       }
     },
+    "/api/v1/finance/bank-accounts/{id}/reconciliation/lines/{lineId}/application": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "CreateApplicationFromLine",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "lineId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LineApplicationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconcileResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/finance/bank-accounts/{id}/reconciliation/lines/{lineId}/settle": {
       "post": {
         "tags": [
@@ -109011,6 +109061,52 @@
           "Add"
         ]
       },
+      "LineApplicationInput": {
+        "required": [
+          "toAccountId",
+          "newAccountName",
+          "amount",
+          "backdateReason",
+          "lineVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "toAccountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "newAccountName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "backdateReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lineVersion": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "openingBalance": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "LineBankEntryInput": {
         "required": [
           "kind",
@@ -153824,7 +153920,8 @@
           "BankEntry",
           "Settlement",
           "SettlementGroup",
-          "Redemption"
+          "Redemption",
+          "Application"
         ]
       },
       "ReconciliationView": {
