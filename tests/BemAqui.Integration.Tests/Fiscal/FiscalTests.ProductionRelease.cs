@@ -4,6 +4,7 @@ using System.Text.Json;
 using BemAqui.Fiscal.Application;
 using BemAqui.Fiscal.Domain;
 using BemAqui.Integration.Tests.Platform;
+using BemAqui.Platform.Contracts;
 using BemAqui.Platform.Domain;
 using BemAqui.Platform.Infrastructure.Catalog;
 using FluentAssertions;
