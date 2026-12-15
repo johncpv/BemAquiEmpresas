@@ -168,6 +168,13 @@ public sealed class TenantResolutionMiddleware(
             return;
         }
 
+        if (tenant.Tenant.Status == TenantStatus.Provisioning && !publicContext && tenant.IsDemo)
+        {
+            // DEMO-03: a vitrine em restauração fica em preparo (nunca volta ao ar pela metade).
+            await Error.Unavailable(BemAqui.BuildingBlocks.Demo.DemoErrors.PreparingCode, BemAqui.BuildingBlocks.Demo.DemoErrors.PreparingMessage).ToProblem().ExecuteAsync(context);
+            return;
+        }
+
         if (tenant.Tenant.Status == TenantStatus.Provisioning && !publicContext)
         {
             await Error.Unavailable("tenant_provisioning", "Este ambiente ainda está sendo preparado. Tente de novo em alguns minutos.")
@@ -185,7 +192,7 @@ public sealed class TenantResolutionMiddleware(
         }
 
         // INT-12a CA 12: certificado e credencial real recusados em empresa de teste antes de ler o corpo (nada do arquivo chega à aplicação).
-        if (tenant.IsSandbox && BemAqui.BuildingBlocks.Sandbox.SandboxRoutes.IsCertificateUpload(context.Request))
+        if ((tenant.IsSandbox || tenant.IsDemo) && BemAqui.BuildingBlocks.Sandbox.SandboxRoutes.IsCertificateUpload(context.Request)) // DEMO-02: nem na demonstração
         {
             await BemAqui.BuildingBlocks.Sandbox.SandboxErrors.LiveOnly(BemAqui.BuildingBlocks.Sandbox.SandboxErrors.RealCredentialMessage).ToProblem().ExecuteAsync(context);
             return;

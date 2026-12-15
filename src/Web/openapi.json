@@ -176045,6 +176045,12 @@
           "sandbox": {
             "type": "boolean",
             "default": false
+          },
+          "demo": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -176113,6 +176119,22 @@
           "isSandbox": {
             "type": "boolean",
             "default": false
+          },
+          "kind": {
+            "type": "string",
+            "default": "Live"
+          },
+          "demoRole": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "demoBranch": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

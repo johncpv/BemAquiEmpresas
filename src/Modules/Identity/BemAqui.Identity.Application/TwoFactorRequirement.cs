@@ -22,10 +22,19 @@ public sealed class TenantRequiresTwoFactorRule(IIdentityDb db) : ITwoFactorRequ
     }
 }
 
-public sealed class TwoFactorRequirement(IEnumerable<ITwoFactorRequirementRule> rules)
+/// <summary>
+/// Soma das regras em OU, pela política única (DEMO-02 CA 15, ADR 0063 §4): com o 2FA desligado no tenant (demonstração), nenhuma regra obriga, nem a do
+/// Proprietário e do aprovador.
+/// </summary>
+public sealed class TwoFactorRequirement(IEnumerable<ITwoFactorRequirementRule> rules, BemAqui.BuildingBlocks.Tenancy.ITenantContext? tenant = null)
 {
     public async Task<bool> IsRequiredAsync(User user, CancellationToken cancellationToken = default)
     {
+        if (!BemAqui.BuildingBlocks.Identity.TwoFactorPolicy.LoginRulesApply(tenant))
+        {
+            return false;
+        }
+
         foreach (var rule in rules)
         {
             if (await rule.RequiresAsync(user, cancellationToken))

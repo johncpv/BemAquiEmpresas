@@ -42,7 +42,7 @@ public sealed partial class IncomingInvoiceService
     /// </summary>
     public async Task<Result<IncomingReadingView>> UploadPdfAsync(string fileName, byte[] content, CancellationToken cancellationToken = default)
     {
-        if (BemAqui.BuildingBlocks.Sandbox.SandboxEffects.RefusesBarred(tenant))
+        if (BemAqui.BuildingBlocks.Sandbox.SandboxEffects.Refuses(BemAqui.BuildingBlocks.Sandbox.SandboxEffects.IncomingFiscal, tenant)) // DEMO-02: liberada na demonstração
         {
             return SandboxOff; // INT-12a CA 13
         }
@@ -115,7 +115,7 @@ public sealed partial class IncomingInvoiceService
     /// </summary>
     public async Task CompleteReadingAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        if (BemAqui.BuildingBlocks.Sandbox.SandboxEffects.RefusesBarred(tenant))
+        if (BemAqui.BuildingBlocks.Sandbox.SandboxEffects.Refuses(BemAqui.BuildingBlocks.Sandbox.SandboxEffects.IncomingFiscal, tenant)) // DEMO-02: liberada na demonstração
         {
             return; // INT-12a CA 13: leitura de PDF desligada; nada vai ao leitor
         }

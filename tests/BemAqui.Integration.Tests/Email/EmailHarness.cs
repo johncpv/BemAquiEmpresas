@@ -61,7 +61,7 @@ public static class EmailHarness
     }
 
     /// <summary>Empresa real resolvida (INT-12a): a guarda do ambiente de teste e o SMTP dos tenants falham fechados sem ela.</summary>
-    public static ResolvedTenant Resolved { get; } = new(Tenant, "WSP", "Konebras", "app.konebras.com.br", "x");
+    public static ResolvedTenant Resolved { get; } = new(Tenant, "WSP", "Konebras", "app.konebras.com.br", "x") { Kind = BemAqui.SharedKernel.TenantKind.Live };
 
     private sealed class ResolvedScopeFactory(IServiceProvider root) : ITenantScopeFactory
     {

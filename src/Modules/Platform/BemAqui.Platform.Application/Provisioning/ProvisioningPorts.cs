@@ -10,7 +10,11 @@ namespace BemAqui.Platform.Application.Provisioning;
 /// Hangfire).
 /// </summary>
 public sealed record ProvisionRequest(string Key, string LegalName, string? Document, string Host, string OwnerEmail, string? Plan, bool Resume = false, string? TradeName = null,
-    IReadOnlyList<ProfileChoice>? Profiles = null, Guid? RequestedBy = null, bool Sandbox = false);
+    IReadOnlyList<ProfileChoice>? Profiles = null, Guid? RequestedBy = null, bool Sandbox = false, BemAqui.SharedKernel.DemoRole? DemoRole = null, string? DemoBranch = null)
+{
+    /// <summary>Pedido de tenant de demonstração (DEMO-02 CA 4): papel e ramo; a chave e o host são montados pelo serviço.</summary>
+    public bool IsDemo => DemoRole is not null;
+}
 
 /// <summary>Catálogo visto pelo provisionamento.</summary>
 public interface IProvisioningCatalog

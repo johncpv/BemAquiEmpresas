@@ -25,8 +25,9 @@ public sealed class PublicDataHttp(IHttpClientFactory factory, LookupGuard guard
         }
 
         // INT-12a CA 10: "permitida com limite" — empresa de teste tem teto diário próprio; sem empresa resolvida segue como hoje (o cadastro da plataforma usa).
-        if (services.GetService<TenantContextHolder>()?.Resolved is { IsSandbox: true } sandbox
-            && services.GetService<Sandbox.SandboxQuota>()?.TryTakePublicLookup(sandbox.Tenant.Id) != true)
+        // DEMO-02 CA 10: demonstração com teto próprio (30 por dia).
+        if (services.GetService<TenantContextHolder>()?.Resolved is { } limited && (limited.IsSandbox || limited.IsDemo)
+            && services.GetService<Sandbox.SandboxQuota>()?.TryTakePublicLookup(limited.Tenant.Id, limited.IsDemo) != true)
         {
             return (LookupStatus.Unavailable, null);
         }

@@ -64,7 +64,7 @@ public sealed class EmissorContractTests : IAsyncLifetime
     internal static BemAqui.BuildingBlocks.Tenancy.TenantContextHolder LiveTenant(Guid id)
     {
         var holder = new BemAqui.BuildingBlocks.Tenancy.TenantContextHolder();
-        holder.Set(new BemAqui.BuildingBlocks.Tenancy.ResolvedTenant(new BemAqui.BuildingBlocks.Tenancy.TenantInfo(id, "a", BemAqui.BuildingBlocks.Tenancy.TenantStatus.Active), "A", null, "a.localhost", "x"));
+        holder.Set(new BemAqui.BuildingBlocks.Tenancy.ResolvedTenant(new BemAqui.BuildingBlocks.Tenancy.TenantInfo(id, "a", BemAqui.BuildingBlocks.Tenancy.TenantStatus.Active), "A", null, "a.localhost", "x") { Kind = BemAqui.SharedKernel.TenantKind.Live });
         return holder;
     }
 

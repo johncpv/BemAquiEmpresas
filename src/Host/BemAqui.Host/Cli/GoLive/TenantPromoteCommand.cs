@@ -36,6 +36,12 @@ internal static class TenantPromoteCommand
             return 1;
         }
 
+        if (BemAqui.SharedKernel.DemoTenants.IsReservedKey(key))
+        {
+            await output.WriteLineAsync("As chaves demo-…, lab-… e modelo-… são dos ambientes de demonstração e não são promovidas. Nada foi gravado.");
+            return 1;
+        }
+
         if (!dryRun && args.Get("confirm-tenant") != key)
         {
             await output.WriteLineAsync("Para gravar, repita a chave em --confirm-tenant " + key + " (ou rode antes com --dry-run). Nada foi gravado.");
@@ -99,7 +105,8 @@ internal static class TenantPromoteCommand
                 m.Id, tenant.Id, m.Code, m.Enabled, m.IsException, (object?)m.ReleasedAt ?? DBNull.Value, (object?)m.UpdatedAt ?? DBNull.Value);
         }
 
-        var hostsInserted = await EnsureHostsAsync(db, tenant.Id, primary, extra, sandbox);
+        var demo = services.GetService<Microsoft.Extensions.Options.IOptions<BemAqui.BuildingBlocks.Demo.DemoOptions>>()?.Value ?? new BemAqui.BuildingBlocks.Demo.DemoOptions();
+        var hostsInserted = await EnsureHostsAsync(db, tenant.Id, primary, extra, sandbox, demo);
         await output.WriteLineAsync("Promoção do tenant " + key + " para o catálogo novo" + (dryRun ? " (simulação: nada é gravado)." : "."));
         await output.WriteLineAsync("  Tenant (mesmo id " + tenant.Id + "): " + (tenantInserted ? "criado, cobrança real e ambiente fiscal desligados" : "já existia, mantido como está"));
         await output.WriteLineAsync("  Plano: " + (plan is null ? "sem plano" : plan.Name + (planTarget!.Value.Created ? " (criado, " + plan.Modules.Count + " módulo(s))" : " (já existia)")));
@@ -164,11 +171,17 @@ internal static class TenantPromoteCommand
             t.ConnectionSecret, t.CreatedAt, (object?)t.SchemaVersion ?? DBNull.Value, (object?)t.MigratedAt ?? DBNull.Value) == 1;
 
     /// <summary>O host principal do parâmetro (os outros do tenant deixam de ser principais) e os extras; nenhum host da homologação.</summary>
-    private static async Task<int> EnsureHostsAsync(NpgsqlConnection db, Guid tenantId, string primary, List<string> extra, BemAqui.BuildingBlocks.Sandbox.SandboxOptions sandbox)
+    private static async Task<int> EnsureHostsAsync(NpgsqlConnection db, Guid tenantId, string primary, List<string> extra, BemAqui.BuildingBlocks.Sandbox.SandboxOptions sandbox,
+        BemAqui.BuildingBlocks.Demo.DemoOptions demo)
     {
         if (extra.Prepend(primary).Any(sandbox.IsReservedHost))
         {
             throw new InvalidOperationException("Host com o sufixo reservado ao ambiente de teste (INT-12a).");
+        }
+
+        if (extra.Prepend(primary).Any(demo.IsReservedHost))
+        {
+            throw new InvalidOperationException("Host com o sufixo reservado aos ambientes de demonstração (DEMO-02).");
         }
 
         var inserted = 0;

@@ -19,6 +19,7 @@ public class PartnerAppRulesTests
 
     private static ResolvedTenant Tenant(params string[] released) => new(new TenantInfo(Guid.NewGuid(), "a", TenantStatus.Active), "A", null, "a.localhost", "x")
     {
+        Kind = BemAqui.SharedKernel.TenantKind.Live,
         ReleasedPartnerApps = new HashSet<string>(released, StringComparer.Ordinal),
     };
 

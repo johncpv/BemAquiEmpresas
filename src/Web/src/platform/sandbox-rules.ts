@@ -9,6 +9,7 @@ export const SANDBOX_HOST_BY_SERVER = 'Montado pelo sistema'
 export const TENANT_KIND_OPTIONS = [
   { value: 'real', label: 'Reais' },
   { value: 'teste', label: 'De teste' },
+  { value: 'demonstracao', label: 'Demonstração' },
 ] as const
 
 /** Chave enviada ao servidor: o prefixo fixo e o que a pessoa digitou. */

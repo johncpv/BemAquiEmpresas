@@ -70,7 +70,7 @@ public sealed partial class ChannelAutoInvoiceRunner(
     public async Task<ChannelAutoInvoiceRun> RunAsync(CancellationToken cancellationToken = default)
     {
         // O job confere tudo de novo na hora: empresa de teste, módulos e a chave da plataforma.
-        if (tenant.Resolved is not { } resolved || resolved.IsSandbox || !resolved.IsReleased(ConnectorResolver.BaseModule)
+        if (tenant.Resolved is not { } resolved || !BemAqui.BuildingBlocks.Sandbox.SandboxEffects.IsLive(resolved) || !resolved.IsReleased(ConnectorResolver.BaseModule)
             || !resolved.IsReleased(ChannelInvoiceService.FiscalModule) || !options.CurrentValue.Enabled)
         {
             return Result(null);
@@ -392,6 +392,6 @@ public sealed class ChannelAutoInvoiceRecurringJob(ITenantDirectory directory, I
         }
 
         var resolved = await resolver.FindByIdAsync(tenant.Id, cancellationToken);
-        return resolved is { IsSandbox: false } && resolved.IsReleased(ConnectorResolver.BaseModule) && resolved.IsReleased(ChannelInvoiceService.FiscalModule);
+        return BemAqui.BuildingBlocks.Sandbox.SandboxEffects.IsLive(resolved) && resolved!.IsReleased(ConnectorResolver.BaseModule) && resolved.IsReleased(ChannelInvoiceService.FiscalModule);
     }
 }

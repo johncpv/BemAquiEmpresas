@@ -67,7 +67,7 @@ public class StandardBomRulesTests
         (await contract.ReleasedForItemsAsync([Guid.NewGuid()])).Should().BeEmpty("sem tenant resolvido com o módulo, nada sai (B5)");
 
         var holder = new TenantContextHolder();
-        holder.Set(new ResolvedTenant(new TenantInfo(Guid.NewGuid(), "t", default), "T", null, "t.local", "x") { ReleasedModules = new HashSet<string> { "pricing" } });
+        holder.Set(new ResolvedTenant(new TenantInfo(Guid.NewGuid(), "t", default), "T", null, "t.local", "x") { Kind = BemAqui.SharedKernel.TenantKind.Live, ReleasedModules = new HashSet<string> { "pricing" } });
         (await new StandardBomsContract(null!, holder).ReleasedForItemsAsync([Guid.NewGuid()])).Should().BeEmpty("engineering não liberado no tenant");
     }
 

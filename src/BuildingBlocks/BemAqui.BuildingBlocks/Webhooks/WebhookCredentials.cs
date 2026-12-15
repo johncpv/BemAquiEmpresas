@@ -85,7 +85,7 @@ public sealed class WebhookCredentialService(
         }
 
         // INT-12a (revisão de segurança, M8): webhook de entrada nunca resolve empresa de teste (sem chave no catálogo): 409 live_only, antes do 2FA.
-        if (Sandbox.SandboxEffects.Of(tenant) is { IsSandbox: true })
+        if (Sandbox.SandboxEffects.Of(tenant) is { IsSandbox: true } or { IsDemo: true }) // DEMO-02: demonstração também não recebe webhook de entrada
         {
             return Sandbox.SandboxErrors.LiveOnly(Sandbox.SandboxErrors.UnavailableMessage);
         }
