@@ -15,9 +15,12 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id: string) {
+          // Cliente gerado pelo Orval (folha: só usa o mutator): chunk próprio para o principal caber no precache (LIB-01).
+          if (id.includes('/src/api/generated/')) return 'api-client'
           if (!id.includes('node_modules')) return undefined
           if (['react-dom', '/react/', 'scheduler'].some((k) => id.includes(k))) return 'vendor-react'
           if (id.includes('@tanstack')) return 'vendor-tanstack'
+          if (id.includes('@radix-ui')) return 'vendor-radix'
           return undefined
         },
       },

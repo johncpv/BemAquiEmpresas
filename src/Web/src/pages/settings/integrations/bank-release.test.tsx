@@ -41,26 +41,26 @@ describe('situação da liberação (LIB-01 CA 7)', () => {
 describe('bloco "Cobrança real" (LIB-01 CA 1, 2 e 7)', () => {
   it('mostra o que falta e só habilita o pedido com tudo atendido', async () => {
     renderSection(view({}))
-    expect(await screen.findByText('Não liberada')).toBeInTheDocument()
-    expect(screen.getByText('Confira com a contadora e marque como conferidos: Multa.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Pedir liberação da cobrança real' })).toBeDisabled()
+    expect(await screen.findByText('Não liberada')).toBeTruthy()
+    expect(screen.getByText('Confira com a contadora e marque como conferidos: Multa.')).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Pedir liberação da cobrança real' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('com tudo atendido, o Proprietário pode pedir', async () => {
     renderSection(view({ ready: true, checks: [{ code: 'production', label: 'Credencial salva em Produção', ok: true, detail: null }] }))
-    expect(await screen.findByRole('button', { name: 'Pedir liberação da cobrança real' })).toBeEnabled()
+    expect(((await screen.findByRole('button', { name: 'Pedir liberação da cobrança real' })) as HTMLButtonElement).disabled).toBe(false)
   })
 
   it('quem não é Proprietário vê a situação, sem o botão', async () => {
     renderSection(view({ isOwner: false, canRequest: false }))
-    expect(await screen.findByText('Quem pede a liberação é uma pessoa do grupo Proprietário.')).toBeInTheDocument()
+    expect(await screen.findByText('Quem pede a liberação é uma pessoa do grupo Proprietário.')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Pedir liberação da cobrança real' })).toBeNull()
   })
 
   it('suspensa mostra o motivo e o pedido que caiu explica', async () => {
     renderSection(view({ state: 'Suspended', reason: 'Cobrança suspensa a pedido do financeiro', notice: 'O pedido nº 3 caiu porque a credencial, o certificado ou a configuração mudou depois dele. Confira e peça de novo.' }))
-    expect(await screen.findByText('Suspensa')).toBeInTheDocument()
-    expect(screen.getByText('Cobrança suspensa a pedido do financeiro')).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('O pedido nº 3 caiu')
+    expect(await screen.findByText('Suspensa')).toBeTruthy()
+    expect(screen.getByText('Cobrança suspensa a pedido do financeiro')).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toContain('O pedido nº 3 caiu')
   })
 })
