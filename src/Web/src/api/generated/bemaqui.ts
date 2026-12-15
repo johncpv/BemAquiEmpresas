@@ -364,6 +364,7 @@ import type {
   DeleteTermsTemplateParams,
   DeleteVariableInput,
   DeliveriesCard,
+  DemoActionRequest,
   DeviceThemeInput,
   DisableBankIntegrationParams,
   DisableTwoFactorRequest,
@@ -8643,6 +8644,172 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getReactivateTenantMutationOptions(options), queryClient);
+    }
+
+export const getRestoreDemoShowcaseUrl = (key: string,) => {
+
+
+
+
+  return `/api/v1/platform/tenants/${key}/demo/restore`
+}
+
+export const restoreDemoShowcase = async (key: string,
+    demoActionRequest: DemoActionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<void>(getRestoreDemoShowcaseUrl(key),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(demoActionRequest)
+  }
+);}
+
+
+
+
+
+export const getRestoreDemoShowcaseMutationKey = () => ['restoreDemoShowcase'] as const;
+
+export const getRestoreDemoShowcaseMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restoreDemoShowcase>>, TError,RestoreDemoShowcaseMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof restoreDemoShowcase>>, TError,RestoreDemoShowcaseMutationVariables, TContext> => {
+
+const mutationKey = getRestoreDemoShowcaseMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof restoreDemoShowcase>>, RestoreDemoShowcaseMutationVariables> = (props) => {
+          const {key,data} = props ?? {};
+
+          return  restoreDemoShowcase(key,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RestoreDemoShowcaseMutationResult = NonNullable<Awaited<ReturnType<typeof restoreDemoShowcase>>>
+    export type RestoreDemoShowcaseMutationBody = DemoActionRequest
+    export type RestoreDemoShowcaseMutationError = unknown
+    export type RestoreDemoShowcaseMutationVariables = {key: string;data: DemoActionRequest}
+
+    export const useRestoreDemoShowcase = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restoreDemoShowcase>>, TError,RestoreDemoShowcaseMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof restoreDemoShowcase>>,
+        TError,
+        RestoreDemoShowcaseMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRestoreDemoShowcaseMutationOptions(options), queryClient);
+    }
+
+export const getReloadDemoLabUrl = (key: string,) => {
+
+
+
+
+  return `/api/v1/platform/tenants/${key}/demo/reload`
+}
+
+export const reloadDemoLab = async (key: string,
+    demoActionRequest: DemoActionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<void>(getReloadDemoLabUrl(key),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(demoActionRequest)
+  }
+);}
+
+
+
+
+
+export const getReloadDemoLabMutationKey = () => ['reloadDemoLab'] as const;
+
+export const getReloadDemoLabMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reloadDemoLab>>, TError,ReloadDemoLabMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reloadDemoLab>>, TError,ReloadDemoLabMutationVariables, TContext> => {
+
+const mutationKey = getReloadDemoLabMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reloadDemoLab>>, ReloadDemoLabMutationVariables> = (props) => {
+          const {key,data} = props ?? {};
+
+          return  reloadDemoLab(key,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReloadDemoLabMutationResult = NonNullable<Awaited<ReturnType<typeof reloadDemoLab>>>
+    export type ReloadDemoLabMutationBody = DemoActionRequest
+    export type ReloadDemoLabMutationError = unknown
+    export type ReloadDemoLabMutationVariables = {key: string;data: DemoActionRequest}
+
+    export const useReloadDemoLab = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reloadDemoLab>>, TError,ReloadDemoLabMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reloadDemoLab>>,
+        TError,
+        ReloadDemoLabMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReloadDemoLabMutationOptions(options), queryClient);
     }
 
 export const getGetConectaRegistrationUrl = () => {
