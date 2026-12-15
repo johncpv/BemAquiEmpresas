@@ -35,12 +35,20 @@ public sealed class ExpireQuotesEveryDay(ITenantDirectory directory, IBackground
 
 public sealed class CapturingJobClient : IBackgroundJobClient
 {
+    private readonly object gate = new();
+
     public List<(Job Job, IState State)> Created { get; } = [];
+
+    /// <summary>Cópia segura dos jobs criados: o host dispara jobs em outras threads, e enumerar a lista no meio de um Add estoura.</summary>
+    public List<(Job Job, IState State)> Snapshot() { lock (gate) return [.. Created]; }
 
     public string Create(Job job, IState state)
     {
-        Created.Add((job, state));
-        return Created.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        lock (gate)
+        {
+            Created.Add((job, state));
+            return Created.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
     }
 
     public bool ChangeState(string jobId, IState state, string expectedState) => true;

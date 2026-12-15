@@ -66,6 +66,8 @@ test.describe('plataforma (FND-13, FND-03b, FND-06)', () => {
     await dialog.getByRole('button', { name: 'Avançar' }).click()
 
     // Plano: o que o plano não cobre vem avisado.
+    // O padrão é o Piloto (todos os módulos, sem aviso); escolher o Completo mostra o que ele não cobre.
+    await dialog.getByLabel('Plano').selectOption('Completo')
     await expect(dialog.getByRole('note')).toContainText('O plano Completo não cobre Catálogo')
     await dialog.getByRole('button', { name: 'Provisionar' }).click()
     await expect(page).toHaveURL(/\/plataforma\/tenants\/konebras/)
