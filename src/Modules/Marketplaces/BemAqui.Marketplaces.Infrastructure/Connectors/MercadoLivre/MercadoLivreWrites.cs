@@ -28,6 +28,13 @@ public sealed class MercadoLivreOptions
     /// estão a confirmar na MKT-000b. Desligada, a nota dos pedidos do Mercado Livre fica "não precisa" e a pessoa a envia no canal.
     /// </summary>
     public bool InvoiceUploadEnabled { get; set; }
+
+    /// <summary>
+    /// MKT-01h CA 7 e 8: ler o relatório de repasses do Mercado Pago com o acesso da conta do Mercado Livre (caminho A). <b>Desligado</b> até a MKT-000b confirmar
+    /// que o acesso alcança o relatório: desligado, o conector não declara <c>PayoutReport</c>, o host do relatório fica fora da lista do cliente HTTP e vale o
+    /// envio do arquivo por pessoa (caminho B). Nunca pede usuário, senha ou credencial do Mercado Pago.
+    /// </summary>
+    public bool PayoutReportByApi { get; set; }
 }
 
 /// <summary>

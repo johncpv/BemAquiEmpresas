@@ -45,7 +45,8 @@ public sealed partial class MercadoLivreConnector(IHttpClientFactory httpClients
     /// </summary>
     public ConnectorCapabilities Capabilities => ConnectorCapabilities.Pkce | ConnectorCapabilities.RefreshRotates | ConnectorCapabilities.MissedNotifications
         | ConnectorCapabilities.Variations | ConnectorCapabilities.ChannelFulfillment | ConnectorCapabilities.StockByOrigin | ConnectorCapabilities.TestUsers
-        | ConnectorCapabilities.Cart | (InvoiceUploadEnabled ? ConnectorCapabilities.InvoiceUpload : ConnectorCapabilities.None);
+        | ConnectorCapabilities.Cart | (InvoiceUploadEnabled ? ConnectorCapabilities.InvoiceUpload : ConnectorCapabilities.None)
+        | (PayoutByApi ? ConnectorCapabilities.PayoutReport : ConnectorCapabilities.None);
 
     public ConnectorLimits Limits => MercadoLivreLimits.Defaults;
 
@@ -343,7 +344,7 @@ public sealed partial class MercadoLivreConnector(IHttpClientFactory httpClients
         HttpRequestMessage request, Func<byte[], ConnectorResult<T>> read, ErrorMap errors, CancellationToken cancellationToken, int maxBytes = MercadoLivreLimits.MaxResponseBytes,
         Func<bool, ConnectorResult<T>>? overCap = null)
     {
-        if (!IsAllowedApiUri(request.RequestUri))
+        if (!IsAllowedApiUri(request.RequestUri) && !IsAllowedPayoutUri(request.RequestUri))
         {
             return ConnectorResult<T>.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
         }

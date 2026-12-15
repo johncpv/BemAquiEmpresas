@@ -38,6 +38,16 @@ Mostra os pedidos que chegaram do canal de venda e o que aconteceu com cada um a
 
 - **Prazo de eliminação:** depois do cancelamento, da entrega ou da devolução, o sistema elimina o dado do comprador no prazo que a empresa escolheu (Configurações → Integrações → Canais de venda; padrão 90 dias). O pedido enviado e nunca dado como entregue conta como encerrado 90 dias depois do envio; o pedido parado, 180 dias depois do último movimento. Pedido com ocorrência aberta (cancelado no canal depois do pedido de venda, estorno ou tarifa mudada depois da baixa, nota bloqueada pelo produto genérico) espera a ocorrência fechar. O pedido fica com **Dados do comprador eliminados em {data}**.
 
+## De onde vêm as tarifas
+O bloco **Tarifas do canal** do pedido mostra o que o canal cobra, sempre lido no canal (o sistema nunca calcula tarifa por percentual):
+
+- **Comissão:** a tarifa de venda de cada linha do pedido, informada pelo canal no próprio pedido. No Mercado Livre, a parte fixa vem dentro da comissão.
+- **Frete do vendedor:** o que você paga do envio, informado pelo canal no envio. Desconto ou bonificação de frete dada pelo canal aparece como **crédito**, separado, sem sumir dentro do custo.
+- **Outras tarifas:** tipo que o sistema ainda não conhece. Entra separado (nunca somado à comissão) e gera um aviso na Saúde da integração.
+- No **carrinho**, as tarifas de cada pedido do carrinho entram no mesmo pedido, ligadas à linha certa, e o frete do envio único entra uma vez.
+
+A origem aparece ao lado: **informada pelo canal** (lida no pedido e no envio) ou **trazida pelo repasse** (as finais, do relatório de repasses). A data prevista do repasse é a que o canal informa no pagamento; quando ele não informa, vale o prazo da conta do canal. Quando o canal não responde ou a leitura não fecha com o pedido de venda, o pedido fica com **Tarifas a confirmar** e o título nasce com tarifa zero, até a próxima leitura.
+
 ## Etapas e nota fiscal
 - Acima da lista ficam as **etapas** do trabalho, cada uma com quantos pedidos tem: **A separar**, **Emitir nota**, **Aguardando o canal aceitar a nota** e **Imprimir etiqueta**. Os pedidos de cada etapa vêm pelo prazo de despacho ("Despachar até"), o mais urgente primeiro. **Todos** volta à lista completa.
 - Quando o pedido entra em **Emitir nota** depende do parâmetro **Emitir a nota a partir de** da conta: **pago no canal** (o padrão) ou **separado**.

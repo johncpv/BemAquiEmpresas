@@ -13,4 +13,5 @@ export interface PayoutImportResult {
   totalNet: number;
   situation: string;
   lateMovements: number;
+  duplicatesDropped?: number;
 }

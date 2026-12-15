@@ -32,9 +32,20 @@ Sem "Onde o dinheiro cai", ou sem o Financeiro liberado, a tela mostra só a aba
 - No **detalhe do repasse**: esperado × repassado × diferença, as liberações por pedido com o motivo da diferença, as movimentações sem pedido, o bloco **Despesas** (tipo de tarifa → conta de "Onde lançar cada tarifa" → valor; quem não vê o Financeiro não vê este bloco) e a linha do extrato da conta "Onde o dinheiro cai" com o valor do saque, ou "Nenhuma linha do extrato encontrada".
 
 ### Como o repasse entra
-- **Pelo sistema:** todo dia, para as contas conectadas, o sistema lê o repasse do dia anterior com o acesso da conta. **Ler os repasses agora** pede a leitura dos últimos 7 dias.
-- **Por arquivo:** **Enviar o arquivo do canal** com o relatório de liberações baixado no painel do canal (até 5 MB, no computador; no celular aparece "Disponível no computador"). O repasse leva o selo **arquivo enviado por {pessoa}**, que não sai nem troca.
-- Arquivo de outra conta, ilegível ou de outro relatório é recusado e **nada é gravado**. O mesmo arquivo de novo mostra "Este repasse já foi importado". O relatório corrigido pelo canal substitui o repasse ainda não confirmado.
+- **Pelo sistema:** todo dia, para as contas conectadas, o sistema lê o repasse do dia anterior com o acesso da conta. **Ler os repasses agora** pede a leitura dos últimos 7 dias. Quando o canal gera o relatório sob pedido, a leitura volta sozinha depois de alguns minutos; enquanto isso, a tela mostra **O relatório ainda está sendo gerado pelo canal**. Se o canal não terminar a tempo, aparece um aviso na Saúde da integração e você pode enviar o relatório.
+- **Por arquivo:** **Enviar o relatório do canal** com o relatório de liberações baixado no painel do canal (até 5 MB, no computador; no celular aparece "Disponível no computador"). O repasse leva o selo **arquivo enviado por {pessoa}**, que não sai nem troca. Enviar o arquivo pede, além de editar os canais, a permissão de aprovar repasses, porque o arquivo já traz as tarifas finais dos pedidos.
+- Arquivo de outra conta, ilegível ou de outro relatório é recusado e **nada é gravado**. Quando o relatório não diz de qual conta é, o sistema confere pelos pedidos: o arquivo precisa ter pelo menos 3 pedidos desta conta, a maior parte dos pedidos dele precisa ser daqui, e as movimentações sem pedido (ajustes e tarifas avulsas) não podem passar de 20% do valor do relatório. Se não, aparece "Este relatório não parece ser desta conta". O mesmo arquivo de novo mostra "Este repasse já foi importado". O relatório corrigido pelo canal substitui o repasse ainda não confirmado. Nenhuma linha some sem aviso. Duas linhas iguais (por exemplo, dois estornos do mesmo valor no mesmo dia) contam as duas quando o relatório traz a linha de total, que confere a soma. Sem a linha de total, o relatório é recusado com "O relatório repete a mesma movimentação". Se uma movimentação já importada em outro repasse voltar com outro valor, o relatório é recusado e nada muda.
+
+### Como baixar o relatório de repasses no canal
+Vale para o canal que ainda não deixa o sistema ler o relatório com o acesso da conta (no Mercado Livre, o relatório é o de **liberações** do Mercado Pago).
+
+1. No painel do canal, abra os relatórios e escolha o relatório de **liberações** (o dinheiro que ficou disponível).
+2. Escolha o período (um dia ou uma semana) e gere o relatório em **CSV**, sem mudar as colunas.
+3. Baixe o arquivo e, aqui, use **Enviar o relatório do canal**, na conta certa.
+
+Se aparecer **Relatório não reconhecido**, o arquivo não é o relatório de liberações ou foi aberto e salvo de novo numa planilha (o que troca o separador e os números). Baixe de novo no canal, pelo link da mensagem, e envie o arquivo como veio.
+
+Os tipos aparecem assim: a venda é a **Liberação do pedido**, com a **Comissão** descontada; **Antecipação**, **Frete do vendedor**, **Impostos retidos** e **Outras tarifas** vêm como tarifas à parte do mesmo pedido; **Estorno**, **Contestação**, **Saque** e **Ajuste**. Movimentação sem número de pedido (por exemplo, uma venda fora do canal) entra como ajuste sem pedido, para você classificar na confirmação.
 
 ### Situações
 - **Repasse ainda não conferido:** tem pedido que ainda não virou título.

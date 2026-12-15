@@ -190,6 +190,15 @@ public static class MercadoLivreLimits
     /// <summary>Chamadas de uma releitura de pedido, no máximo: o pedido, o carrinho, o envio e o faturamento do comprador. Regra do ERP.</summary>
     public const int GetOrderCalls = 4;
 
+    /// <summary>MKT-01h: chamadas de uma leitura de tarifas de um pedido, no máximo: o pedido e os custos do envio. Regra do ERP.</summary>
+    public const int GetOrderFeesCalls = 2;
+
+    /// <summary>MKT-01h: chamadas de um passo do relatório de repasses, no máximo: a lista e o pedido de geração, ou a lista e o download. Regra do ERP.</summary>
+    public const int PayoutReportCalls = 2;
+
+    /// <summary>Pendência registrada na história: tudo que depende da resposta da MKT-000b sobre o acesso ao Mercado Pago.</summary>
+    public const string PayoutToConfirm = "a confirmar na MKT-000b";
+
     /// <summary>
     /// MKT-01i: janela da varredura de ocorrências, contada do pagamento. O canal aceita reclamação até cerca de 30 dias depois da entrega (a confirmar); 60 dias
     /// do pagamento cobrem a entrega e o prazo com folga. Regra do ERP.
@@ -321,6 +330,17 @@ public static class MercadoLivreLimits
         new(nameof(GetOrderCalls), "4 chamadas por releitura (pedido, carrinho, envio e faturamento), descontadas antes; cada membro do carrinho é 1 chamada (só o pedido), cobrada depois", Erp, ReadOn),
         new(nameof(MaxOrderResponseBytes), "1 MiB por resposta de pedido", Erp, ReadOn),
         new("OrderPanel", "https://www.mercadolivre.com.br/vendas/{order}/detalhe (" + ToConfirm + ")", Benchmark + "; " + ToConfirm, ReadOn),
+        // MKT-01h: tarifas do pedido e relatório de liberações do Mercado Pago. Caminhos, campos, tipos e layouts lidos na documentação pública, a confirmar na MKT-000b.
+        new("OrderFees", "GET /orders/{id}: order_items[].sale_fee = tarifa de venda POR UNIDADE (× quantity), ligada à linha (anúncio e variação) → Comissão; a parte fixa vem dentro dela (o pedido não a separa); payments[].money_release_date (aprovados, BRL) = data prevista do repasse, só quando todos a informam (" + PayoutToConfirm + ")", F18 + "; " + PayoutToConfirm, ReadOn),
+        new("ShipmentCosts", "GET /shipments/{id}/costs: senders[] do vendedor (user_id), cost = custo do vendedor DEPOIS dos descontos; discounts[].type (loyal, mandatory, promotion) e promoted_amount = crédito do frete; tipo fora da lista → Outras tarifas com alerta; no carrinho o envio é um só e entra uma vez (" + PayoutToConfirm + ")", F13 + "; " + PayoutToConfirm, ReadOn),
+        new(nameof(GetOrderFeesCalls), "2 chamadas por leitura de tarifas (pedido e custos do envio), descontadas antes; cada pedido a mais do carrinho é cobrado depois", Erp, ReadOn),
+        new("PayoutAccess", "o acesso (token) da conta do Mercado Livre alcança a API de relatórios do Mercado Pago? Desligado por padrão (Marketplaces:MercadoLivre:PayoutReportByApi = false): sem ele vale o arquivo enviado por pessoa; o host api.mercadopago.com só entra na lista com ele ligado (" + PayoutToConfirm + ")", PayoutToConfirm, ReadOn),
+        new("PayoutReportApi", "POST /v1/account/release_report {begin_date, end_date} gera; GET /v1/account/release_report/list (begin_date, end_date, file_name) acompanha; GET /v1/account/release_report/{file_name} baixa o CSV; 403 = o acesso não alcança o relatório; 404 no download = ainda gerando (" + PayoutToConfirm + ")", Benchmark + "; " + PayoutToConfirm, ReadOn),
+        new(nameof(PayoutReportCalls), "2 chamadas por passo do relatório (lista + pedido ou lista + download); o passo seguinte volta pela fila depois de Marketplaces:Payouts:ReportPollMinutes, até ReportMaxPolls voltas", Erp, ReadOn),
+        new("PayoutReportLayout", "CSV com cabeçalho, vírgula ou ponto e vírgula, UTF-8; obrigatórias DATE, SOURCE_ID, RECORD_TYPE, DESCRIPTION, NET_CREDIT_AMOUNT, NET_DEBIT_AMOUNT, GROSS_AMOUNT; opcionais MP_FEE_AMOUNT, FINANCING_FEE_AMOUNT, SHIPPING_FEE_AMOUNT, TAXES_AMOUNT, COUPON_AMOUNT, ORDER_ID, PACK_ID, CURRENCY; colunas do comprador (PAYER_*) nunca lidas; sem coluna do vendedor (a conta é conferida pelos pedidos) (" + PayoutToConfirm + ")", Benchmark + "; " + PayoutToConfirm, ReadOn),
+        new("PayoutReportRows", "RECORD_TYPE initial_available_balance pulado, total = total declarado; DESCRIPTION payment → liberação do pedido (MP_FEE = comissão; FINANCING_FEE = antecipação/parcelamento, SHIPPING_FEE = frete do vendedor, TAXES = impostos retidos e COUPON = outras tarifas, cada uma à parte), refund → estorno, chargeback → contestação, payout/withdrawal → saque, shipping, fee_release_in_advance, installment_fee e tax_withholding → tarifa à parte; o resto → ajuste com sinal; DATE = data de disponibilidade do dinheiro, sem fuso = UTC−3 (" + PayoutToConfirm + ")", Benchmark + "; " + PayoutToConfirm, ReadOn),
+        new("PayoutReportPage", "https://www.mercadopago.com.br/balance/reports/release (" + PayoutToConfirm + ")", Benchmark + "; " + PayoutToConfirm, ReadOn),
+
         // MKT-01i: reclamações e devoluções. Caminhos, campos, tipos, situações e motivos a confirmar na MKT-000b (D-01) e na homologação (MKT-01z).
         new(nameof(ConnectorLimits.IncidentWindow), "60 dias depois do pagamento; pedido com ocorrência aberta segue sendo relido (" + ToConfirm + ")", Erp + ", sobre " + PostSale, ReadOn),
         new(nameof(ConnectorLimits.IncidentSweepInterval), "4 horas entre as voltas da varredura de ocorrências; até 100 pedidos por conta a cada 30 minutos", Erp, ReadOn),
