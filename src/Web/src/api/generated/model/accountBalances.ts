@@ -9,4 +9,5 @@ import type { AccountBalance } from './accountBalance';
 export interface AccountBalances {
   accounts: AccountBalance[];
   consolidated: number;
+  investments?: number;
 }

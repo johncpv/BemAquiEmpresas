@@ -2471,6 +2471,72 @@
         }
       }
     },
+    "/api/v1/platform/tenants/{key}/demo/restore": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "RestoreDemoShowcase",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DemoActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          }
+        }
+      }
+    },
+    "/api/v1/platform/tenants/{key}/demo/reload": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "ReloadDemoLab",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DemoActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          }
+        }
+      }
+    },
     "/api/v1/platform/conecta": {
       "get": {
         "tags": [
@@ -3979,6 +4045,319 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MarketplaceTestUsersView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/integrations/releases/bank": {
+      "get": {
+        "tags": [
+          "Configura\u00E7\u00F5es"
+        ],
+        "operationId": "GetBankProductionRelease",
+        "parameters": [
+          {
+            "name": "bankAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionReleaseView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Configura\u00E7\u00F5es"
+        ],
+        "operationId": "RequestBankProductionRelease",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductionReleaseRequestInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionReleaseView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/integrations/releases/fiscal": {
+      "get": {
+        "tags": [
+          "Configura\u00E7\u00F5es"
+        ],
+        "operationId": "GetFiscalProductionRelease",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionReleaseView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Configura\u00E7\u00F5es"
+        ],
+        "operationId": "RequestFiscalProductionRelease",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FiscalProductionReleaseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionReleaseView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/releases": {
+      "get": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "ListProductionReleaseRequests",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformReleaseRequestRow"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/tenants/{key}/releases": {
+      "get": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "GetTenantProductionReleases",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformTenantReleases"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/releases/{id}/approve": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "ApproveProductionRelease",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveReleaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformReleaseRequestRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/releases/{id}/refuse": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "RefuseProductionRelease",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefuseReleaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformReleaseRequestRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/releases/{id}/document": {
+      "get": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "DownloadProductionReleaseDocument",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/platform/tenants/{key}/releases/{kind}/suspend": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "SuspendProductionRelease",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuspendReleaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformTenantReleases"
                 }
               }
             }
@@ -45137,6 +45516,56 @@
         }
       }
     },
+    "/api/v1/finance/bank-accounts/{id}/reconciliation/lines/{lineId}/redemption": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "CreateRedemptionFromLine",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "lineId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LineRedemptionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconcileResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/finance/bank-accounts/{id}/reconciliation/lines/{lineId}/settle": {
       "post": {
         "tags": [
@@ -69252,6 +69681,10 @@
           },
           "openingMissing": {
             "type": "boolean"
+          },
+          "investment": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -69271,6 +69704,11 @@
           "consolidated": {
             "type": "number",
             "format": "double"
+          },
+          "investments": {
+            "type": "number",
+            "format": "double",
+            "default": 0
           }
         }
       },
@@ -71946,6 +72384,20 @@
         },
         "additionalProperties": false
       },
+      "ApproveReleaseRequest": {
+        "required": [
+          "totpCode"
+        ],
+        "type": "object",
+        "properties": {
+          "totpCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ApproverOption": {
         "required": [
           "id",
@@ -74310,7 +74762,8 @@
         "enum": [
           "Bank",
           "Cash",
-          "Gateway"
+          "Gateway",
+          "Investment"
         ]
       },
       "BankBalanceDay": {
@@ -79741,6 +80194,11 @@
               "null",
               "string"
             ]
+          },
+          "investments": {
+            "type": "number",
+            "format": "double",
+            "default": 0
           }
         }
       },
@@ -91571,6 +92029,17 @@
           "Late"
         ]
       },
+      "DemoActionRequest": {
+        "required": [
+          "confirmation"
+        ],
+        "type": "object",
+        "properties": {
+          "confirmation": {
+            "type": "string"
+          }
+        }
+      },
       "DependentKinship": {
         "enum": [
           "Child",
@@ -96839,6 +97308,17 @@
           },
           "link": {
             "type": "string"
+          }
+        }
+      },
+      "FiscalProductionReleaseInput": {
+        "required": [
+          "acknowledged"
+        ],
+        "type": "object",
+        "properties": {
+          "acknowledged": {
+            "type": "boolean"
           }
         }
       },
@@ -109337,6 +109817,72 @@
           }
         }
       },
+      "LineRedemptionInput": {
+        "required": [
+          "fromAccountId",
+          "newAccountName",
+          "principal",
+          "yield",
+          "yieldAccountId",
+          "reason",
+          "backdateReason",
+          "lineVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "fromAccountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "newAccountName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "principal": {
+            "type": "number",
+            "format": "double"
+          },
+          "yield": {
+            "type": "number",
+            "format": "double"
+          },
+          "yieldAccountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "backdateReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lineVersion": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "openingBalance": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "LineSettlementInput": {
         "required": [
           "receivableId",
@@ -110327,6 +110873,10 @@
           },
           "nextStep": {
             "type": "string"
+          },
+          "suggestionsEmpty": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -136938,6 +137488,165 @@
           }
         }
       },
+      "PlatformReleaseKindView": {
+        "required": [
+          "kind",
+          "label",
+          "released",
+          "state",
+          "reason",
+          "pending"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "released": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pending": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlatformReleaseRequestRow"
+              }
+            ]
+          }
+        }
+      },
+      "PlatformReleaseRequestRow": {
+        "required": [
+          "id",
+          "number",
+          "tenantKey",
+          "tenantName",
+          "kind",
+          "status",
+          "manual",
+          "requestedAt",
+          "requestedByName",
+          "subjectName",
+          "decidedAt",
+          "decidedByEmail",
+          "decisionReason",
+          "suspendedAt",
+          "suspendedByEmail",
+          "suspensionReason",
+          "checks",
+          "facts",
+          "hasDocument"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tenantKey": {
+            "type": "string"
+          },
+          "tenantName": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "manual": {
+            "type": "boolean"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "requestedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "subjectName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "decidedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "decidedByEmail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "decisionReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "suspendedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "suspendedByEmail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "suspensionReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductionReleaseCheck"
+            }
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductionReleaseFact"
+            }
+          },
+          "hasDocument": {
+            "type": "boolean"
+          }
+        }
+      },
       "PlatformSetPasswordRequest": {
         "required": [
           "token",
@@ -136950,6 +137659,35 @@
           },
           "password": {
             "type": "string"
+          }
+        }
+      },
+      "PlatformTenantReleases": {
+        "required": [
+          "tenantKey",
+          "isSandbox",
+          "kinds",
+          "history"
+        ],
+        "type": "object",
+        "properties": {
+          "tenantKey": {
+            "type": "string"
+          },
+          "isSandbox": {
+            "type": "boolean"
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformReleaseKindView"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformReleaseRequestRow"
+            }
           }
         }
       },
@@ -141840,6 +142578,155 @@
               "string"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "ProductionReleaseCheck": {
+        "required": [
+          "code",
+          "label",
+          "ok"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ProductionReleaseFact": {
+        "required": [
+          "label",
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "ProductionReleaseRequestInput": {
+        "required": [
+          "bankAccountId",
+          "acknowledged"
+        ],
+        "type": "object",
+        "properties": {
+          "bankAccountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "acknowledged": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ProductionReleaseView": {
+        "required": [
+          "kind",
+          "state",
+          "reason",
+          "notice",
+          "number",
+          "requestedAt",
+          "requestedByName",
+          "decidedAt",
+          "pendingSubjectName",
+          "checks",
+          "ready",
+          "isOwner",
+          "canRequest",
+          "acknowledgement"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "notice": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "number": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "requestedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "requestedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "decidedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "pendingSubjectName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductionReleaseCheck"
+            }
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "isOwner": {
+            "type": "boolean"
+          },
+          "canRequest": {
+            "type": "boolean"
+          },
+          "acknowledgement": {
+            "type": "string"
           }
         }
       },
@@ -154026,7 +154913,8 @@
           "Manual",
           "BankEntry",
           "Settlement",
-          "SettlementGroup"
+          "SettlementGroup",
+          "Redemption"
         ]
       },
       "ReconciliationView": {
@@ -155043,6 +155931,27 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          }
+        }
+      },
+      "RefuseReleaseRequest": {
+        "required": [
+          "reason",
+          "totpCode"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "totpCode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -174868,6 +175777,27 @@
           }
         }
       },
+      "SuspendReleaseRequest": {
+        "required": [
+          "reason",
+          "totpCode"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "totpCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "SuspendSubscriptionInput": {
         "required": [
           "reason",
@@ -176352,6 +177282,12 @@
           "sandbox": {
             "type": "boolean",
             "default": false
+          },
+          "demo": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -176420,6 +177356,22 @@
           "isSandbox": {
             "type": "boolean",
             "default": false
+          },
+          "kind": {
+            "type": "string",
+            "default": "Live"
+          },
+          "demoRole": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "demoBranch": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

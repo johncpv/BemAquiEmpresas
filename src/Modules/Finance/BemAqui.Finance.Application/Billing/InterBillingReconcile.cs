@@ -43,7 +43,7 @@ public sealed partial class InterBillingReconciler(
     {
         // INT-12b (revisão M2): na empresa de teste, a conferência também passa pelo banco simulado (o roteador do provedor manda para o simulador); em empresa
         // real, só o Inter.
-        var sandbox = tenant is TenantContextHolder { Resolved.IsSandbox: true };
+        var sandbox = tenant is TenantContextHolder { Resolved.UsesSimulators: true }; // DEMO-02: e na demonstração (D5)
         var ids = await db.BankIntegrations.AsNoTracking()
             .Where(i => i.Status == BankIntegrationStatus.Active && (i.Provider == BankProvider.Inter || (sandbox && i.Provider == BankProvider.Simulated)))
             .Select(i => i.Id).ToListAsync(cancellationToken);

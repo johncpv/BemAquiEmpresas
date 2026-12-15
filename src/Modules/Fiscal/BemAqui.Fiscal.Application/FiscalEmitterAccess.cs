@@ -20,7 +20,7 @@ public sealed class FiscalEmitterAccess(
 {
     public const string NotConfiguredMessage = "Conecte o Emissor Fiscal para emitir notas.";
     public const string InactiveMessage = "A integração fiscal ainda não foi testada. Use \"Testar conexão\".";
-    public const string EnvironmentMessage = "A emissão desta empresa só liga na virada para a produção.";
+    public const string EnvironmentMessage = "A emissão com valor fiscal desta empresa ainda não foi liberada pelo BemAqui. Para pedir a liberação, fale com o suporte do BemAqui.";
 
     /// <summary>Emissor pronto para uso; com <paramref name="requireActive"/> falso, vale também antes do primeiro teste aprovado.</summary>
     public async Task<Result<IFiscalEmitter>> CurrentAsync(bool requireActive = true, CancellationToken cancellationToken = default)
@@ -28,7 +28,8 @@ public sealed class FiscalEmitterAccess(
         // INT-12b CA 6: empresa de teste usa o emissor simulado antes de qualquer configuração (ApiKeyCipher, Active, fiscal_environment_allowed, que
         // continua None, e BaseUrl): o real nunca é alcançado nela. Gravar chave, testar conexão e enviar certificado continuam recusados nos próprios serviços.
         var resolved = BemAqui.BuildingBlocks.Sandbox.SandboxEffects.Of(tenant);
-        if (resolved is { IsSandbox: true })
+        // DEMO-02 (D4): a demonstração também usa o simulado até a homologação pelo emitente de teste ser ligada.
+        if (resolved is { UsesSimulators: true })
         {
             return Result<IFiscalEmitter>.Success(simulated);
         }

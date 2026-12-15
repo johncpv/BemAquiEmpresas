@@ -253,7 +253,7 @@ public sealed class PartnerAppReleaseService(
     private async Task<Error?> RefusalAsync(PartnerAppStatus status, Guid appId, Tenant tenant, CancellationToken cancellationToken)
     {
         var tenantId = tenant.Id;
-        if (!PartnerAppLifecycle.CanRelease(status, tenant.IsSandbox))
+        if (tenant.IsDemo || !PartnerAppLifecycle.CanRelease(status, tenant.IsSandbox)) // DEMO-02: não há aplicativo parceiro em demonstração
         {
             return NotAllowed;
         }

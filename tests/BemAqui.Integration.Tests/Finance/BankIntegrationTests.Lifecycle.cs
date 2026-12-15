@@ -34,7 +34,7 @@ public partial class BankIntegrationTests
         {
             var effect = await scope.ServiceProvider.GetRequiredService<BankIntegrationService>().EffectsAllowedAsync(account);
             effect.Error!.Code.Should().Be("bank_production_not_allowed");
-            effect.Error.Message.Should().Be("A cobrança real será ligada na virada do sistema.");
+            effect.Error.Message.Should().Be("A cobrança real desta empresa ainda não foi liberada pelo BemAqui. Para pedir a liberação, fale com o suporte do BemAqui.");
         }
 
         // Com a flag (GOL-01b), ligar a produção pede o diálogo "Ligar a cobrança real".

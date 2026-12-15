@@ -36,6 +36,12 @@ x-api-env: &api-env
   # Empresas de teste (INT-12a, docs/operacao/ambiente-de-teste.md): ligar com SANDBOX_ENABLED=true no .env depois do vhost *.sandbox no stack-nginx.
   Platform__Sandbox__Enabled: ${SANDBOX_ENABLED:-false}
   Platform__Sandbox__HostSuffix: ${SANDBOX_HOST_SUFFIX:-sandbox.bemaquiapp.com.br}
+  # Ambientes de demonstração (DEMO-02 a 04, docs/operacao/ambientes-de-demonstracao.md): ligar com DEMO_ENABLED=true no .env depois do DNS, dos
+  # certificados *.demo e *.lab, do vhost bemaqui-demo.conf e do secret demo-admin-connection (role bemaqui_demo_admin). Desligado, os tenants de
+  # demonstração são tratados como suspensos e o motor não roda. Vale para a API (jobs da madrugada) e para o migrator (CLI demo ...).
+  Platform__Demo__Enabled: ${DEMO_ENABLED:-false}
+  Platform__Demo__ShowcaseHostSuffix: ${DEMO_SHOWCASE_HOST_SUFFIX:-demo.bemaquiapp.com.br}
+  Platform__Demo__LabHostSuffix: ${DEMO_LAB_HOST_SUFFIX:-lab.bemaquiapp.com.br}
   Alerts__Recipients__0: ${ALERT_RECIPIENT:?defina ALERT_RECIPIENT no .env}
   # Só o container stack-nginx é proxy confiável (D19): o nome é resolvido na subida, não a sub-rede inteira da stack_stack.
   ReverseProxy__KnownProxyHosts__0: stack-nginx
@@ -62,6 +68,8 @@ x-api-env: &api-env
 x-api-secrets: &api-secrets
   - { source: catalog-connection, target: ConnectionStrings__Catalog }
   - { source: provisioner-connection, target: ConnectionStrings__Provisioner }
+  # Role bemaqui_demo_admin (B1 da revisão do #484): só copia e troca os bancos das demonstrações. Arquivo vazio = demonstração sem banco (não roda).
+  - { source: demo-admin-connection, target: ConnectionStrings__DemoAdmin }
   - { source: auth-signing-key, target: Auth__SigningKey }
   - { source: smtp-password, target: Email__SmtpPassword }
   - { source: dp-cert, target: dp-cert.pfx }
@@ -243,6 +251,7 @@ volumes:
 secrets:
   catalog-connection: { file: ./secrets/catalog-connection }
   provisioner-connection: { file: ./secrets/provisioner-connection }
+  demo-admin-connection: { file: ./secrets/demo-admin-connection }
   auth-signing-key: { file: ./secrets/auth-signing-key }
   smtp-password: { file: ./secrets/smtp-password }
   dp-cert: { file: ./secrets/dp-cert.pfx }

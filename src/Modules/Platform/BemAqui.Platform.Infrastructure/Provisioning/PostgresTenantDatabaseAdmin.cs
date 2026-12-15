@@ -25,10 +25,14 @@ public sealed partial class PostgresTenantDatabaseAdmin(IConfiguration configura
             ?? throw new InvalidOperationException("Connection string do tenant sem senha.");
         await using var connection = await OpenAsync(cancellationToken);
         var exists = await ScalarAsync(connection, "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)", role, cancellationToken);
-        var verb = exists ? "ALTER" : "CREATE";
         // PASSWORD não aceita parâmetro: vai como literal escapado pelo próprio servidor (quote_literal).
         var literal = await ScalarTextAsync(connection, "SELECT quote_literal($1)", password, cancellationToken);
-        await using var command = new NpgsqlCommand($"{verb} ROLE {role} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT PASSWORD {literal}", connection);
+        // Role que já existe (retomada do provisionamento, modelo de demonstração refeito): só LOGIN e a senha. Repetir SUPERUSER/REPLICATION no ALTER,
+        // mesmo com NO, exige superuser (42501 "permission denied to alter role"); os atributos já nasceram assim no CREATE.
+        var sql = exists
+            ? $"ALTER ROLE {role} LOGIN PASSWORD {literal}"
+            : $"CREATE ROLE {role} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT PASSWORD {literal}";
+        await using var command = new NpgsqlCommand(sql, connection);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -46,6 +50,23 @@ public sealed partial class PostgresTenantDatabaseAdmin(IConfiguration configura
 
         await ExecuteAsync(connection, $"REVOKE CONNECT, TEMPORARY ON DATABASE {database} FROM PUBLIC", cancellationToken);
         await ExecuteAsync(connection, $"GRANT CONNECT ON DATABASE {database} TO {ownerRole}", cancellationToken);
+    }
+
+    public async Task GrantToDemoAdminAsync(string role, CancellationToken cancellationToken)
+    {
+        Check(role);
+        if (!role.StartsWith("tenant_demo_", StringComparison.Ordinal) && !role.StartsWith("tenant_lab_", StringComparison.Ordinal)
+            && !role.StartsWith("tenant_modelo_", StringComparison.Ordinal))
+        {
+            throw new ArgumentException("Só role de demonstração vai para o bemaqui_demo_admin: " + role);
+        }
+
+        var demoAdmin = configuration.GetConnectionString("DemoAdmin") is { Length: > 0 } value
+            ? new NpgsqlConnectionStringBuilder(value).Username ?? throw new InvalidOperationException("ConnectionStrings:DemoAdmin sem usuário.")
+            : throw new InvalidOperationException("ConnectionStrings:DemoAdmin não configurada (role bemaqui_demo_admin): a demonstração não nasce sem ela.");
+        Check(demoAdmin);
+        await using var connection = await OpenAsync(cancellationToken);
+        await ExecuteAsync(connection, $"GRANT {role} TO {demoAdmin}", cancellationToken);
     }
 
     public string TenantConnectionString(string database, string role, string password)

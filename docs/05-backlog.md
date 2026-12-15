@@ -826,7 +826,7 @@ Decisões do PO de 26/11/2026 ([ADR 0052](adr/0052-integracoes-conecta-e-marketp
     - **MKT-06e [x] Variações (M)** — [story](stories/MKT-06e-variacoes.md) — anúncio com variações ou família de anúncios, conforme a conta (relido antes de criar); vínculo por variação; mesmo preço só pela pessoa; "Publicado em parte" com "Tentar de novo só as que faltam"
     - **MKT-06f [ ] Editar, pausar, reativar e encerrar (M)** — [story](stories/MKT-06f-editar-pausar-e-encerrar.md) — "Alterado no canal" sem sobrescrever calado; encerrar com 2FA (P6-12)
     - **MKT-06g [ ] Publicar em lote (M)** — [story](stories/MKT-06g-publicar-em-lote.md) — tetos por envio e por dia, retenção para `approve`, resumo diário aos Proprietários (P6-07)
-    - **MKT-06h1 [ ] Mercado Livre: categorias, atributos, tipos de anúncio, fotos e descrição (M)** — [story](stories/MKT-06h1-mercado-livre-categorias-atributos-fotos.md)
+    - **MKT-06h1 [x] Mercado Livre: categorias, atributos, tipos de anúncio, fotos e descrição (M)** — [story](stories/MKT-06h1-mercado-livre-categorias-atributos-fotos.md)
     - **MKT-06h2 [ ] Mercado Livre: validar, criar, conferir sem duplicar, moderação, custo de vender, editar e encerrar (M)** — [story](stories/MKT-06h2-mercado-livre-publicar-moderar-editar.md)
     - **MKT-06i [ ] Adotar anúncio importado (M)** — [story](stories/MKT-06i-adotar-anuncio-importado.md) — o ERP lê o anúncio do canal (saneado), cria a ficha e passa a editá-lo pelas 06f e 06h2; adotar não muda nada no canal; abaixo do mínimo bloqueia o envio; fotos por referência; lote com teto; `edit` adota e `publish` envia (P6-05, aprovada em 14/12)
     - **MKT-06z [ ] Fechamento do M6: homologação, E2E e implantação (P)** — [story](stories/MKT-06z-fechamento-m6-e2e-implantacao.md)
@@ -1491,9 +1491,167 @@ Pedido do PO de 12/12/2026 ([plano](assinatura/00-plano.md), [perguntas ao PO](a
 
 ---
 
-## Pós-go-live: termos e cadastros base por perfil de negócio (aguardando as respostas do PO)
+## Pós-go-live: termos e cadastros base por perfil de negócio (D1, D3 e D4 decididas em 15/12)
 
 Pedido do PO de 12/12/2026 ([revisão](perfis/revisao-termos-por-perfil.md)). Cliente de Comércio, Serviços ou E-commerce ainda vê termos e cadastros base de fábrica nos módulos comuns: o vocabulário tem 1 chave de 30 e os dados iniciais básicos não olham o perfil. A revisão lista 33 achados com arquivo e linha, a matriz perfil × termo e cadastro, 10 chaves novas de vocabulário e as stories **PERF-10 a PERF-19** (10 stories: 4 P, 5 M, 1 G), que são detalhadas depois das respostas T1 a T9. Regra de todas: a Konebras (perfil Fábrica) não percebe nenhuma mudança.
+
+---
+
+## Pós-go-live: ambientes de demonstração (aguardando as respostas do PO)
+
+Pedido do PO de 14/12/2026 ([plano](demo/README.md), [lacunas por ramo](demo/01-lacunas-por-ramo.md), [dados por ramo](demo/02-dados-por-ramo.md), [roteiros de apresentação](demo/03-roteiros-de-apresentacao.md), [ADR 0063](adr/0063-ambientes-de-demonstracao.md), **proposta**). Doze tenants no SaaS, dois por ramo (lanchonete, restaurante, supermercado, oficina, loja e indústria): a **vitrine**, que volta ao estado inicial toda madrugada a partir de um tenant-modelo, e o **laboratório**, que guarda os dados. O tipo "demonstração" no catálogo estende o `is_sandbox` e trava todo efeito externo real (nota só em homologação, Inter em sandbox, Mercado Livre só com usuário de teste, e-mail e WhatsApp desviados, faixa fixa na tela, 2FA desligado). Os dados nascem de roteiros em código, pelos casos de uso, com 90 dias de história. Servem para validar, amadurecer o produto por ramo e, depois, apresentar a clientes.
+
+**Situação: planejada; aguardando a ADR 0063 e as respostas D1 a D10.** **Antes de codar:** ADR 0063 aceita; D3 respondida para a DEMO-01; D4 a D7 para a DEMO-02; D1 para a DEMO-04. **Nunca dado de teste no tenant `konebras`.** **Não repetir teste de padrão.** **E2E só na DEMO-0z.** **Deploy só com OK do PO.**
+
+| Fase | Ordem | Resultado |
+|---|---|---|
+| 0 — Planejamento | DEMO-00 | O que já temos × o piso do mercado por ramo, a resposta fiscal e as candidatas a story |
+| 1 — Fundação (4 stories) | DEMO-01 → DEMO-02 → DEMO-03; DEMO-04 em paralelo com a DEMO-03 | 2FA com modos; tipo "demonstração" com as travas; motor de roteiros, tenant-modelo e volta diária; os 12 tenants no ar, vazios |
+| 2 — Ramos mais prontos (3 stories) | DEMO-10; DEMO-07 → DEMO-09 | Indústria, supermercado (com a base comum do varejo) e loja com Mercado Livre |
+| 3 — Demais ramos (3 stories) | DEMO-05; DEMO-08; DEMO-06 | Lanchonete, oficina e restaurante (só retaguarda) |
+| 4 — Fechamento | DEMO-0z | E2E da vitrine, roteiros cronometrados, registro de acertos e lacunas e apresentação ao time |
+
+- **DEMO-00 [x] Lacunas por ramo: o que já temos × o piso do mercado (P)** — [story](stories/DEMO-00-lacunas-por-ramo.md) · [documento](demo/01-lacunas-por-ramo.md)
+- **DEMO-01 [ ] 2FA com modos "regras de segurança" e "desligado", só pelo super admin (M)** — depende da ADR 0063 aceita e da D3 — [story](stories/DEMO-01-2fa-modos-e-super-admin.md)
+- **DEMO-02 [ ] Tipo "demonstração" no catálogo e travas de efeito externo (G)** — depende de DEMO-01 — [story](stories/DEMO-02-tipo-demonstracao-e-travas.md)
+- **DEMO-03 [ ] Motor de roteiros de dados, tenant-modelo e volta diária da vitrine (G)** — depende de DEMO-02; começa por um spike do relógio — [story](stories/DEMO-03-motor-de-roteiros-modelo-e-volta-diaria.md)
+- **DEMO-04 [ ] Provisionar os 12 tenants: endereços, certificado, nginx e usuários (P)** — depende de DEMO-02, DEMO-03 e da D1 — [story](stories/DEMO-04-provisionamento-dos-12-tenants.md)
+- **DEMO-10 [ ] Roteiro de dados: indústria sob encomenda (G)** — primeiro ramo; aposenta a montagem manual do tenant `demo` — [story](stories/DEMO-10-roteiro-industria.md)
+- **DEMO-07 [ ] Roteiro de dados: supermercado, com a base comum do varejo (M)** — [story](stories/DEMO-07-roteiro-supermercado.md)
+- **DEMO-09 [ ] Roteiro de dados: loja com balcão e Mercado Livre (G)** — depende de DEMO-07 — [story](stories/DEMO-09-roteiro-loja.md)
+- **DEMO-05 [ ] Roteiro de dados: lanchonete (M)** — depende de DEMO-07 — [story](stories/DEMO-05-roteiro-lanchonete.md)
+- **DEMO-08 [ ] Roteiro de dados: oficina mecânica (M)** — [story](stories/DEMO-08-roteiro-oficina.md)
+- **DEMO-06 [ ] Roteiro de dados: restaurante, só retaguarda (M)** — depende de DEMO-05 e da D8 — [story](stories/DEMO-06-roteiro-restaurante.md)
+- **DEMO-0z [ ] Fechamento: E2E da vitrine, roteiros cronometrados e apresentação ao time (M)** — [story](stories/DEMO-0z-fechamento-e2e-e-apresentacao.md)
+
+**Candidatas saídas da DEMO-00 (para o PO priorizar; nenhuma vira story agora).** A lista completa, com os ramos e a prioridade, está em [lacunas por ramo](demo/01-lacunas-por-ramo.md) §8. As de prioridade A: NFC-e (NFCE-00 a 08, já no backlog do PDV); assistente fiscal de primeira emissão com certificado A1 em parceria e CSC por estado (nova); NFS-e no padrão nacional (nova, EmissorFiscal); TEF e Pix dinâmico (PAG-02, PAG-03); balança e etiquetas (IMP-04 a 06, CAT-04); adicionais e combos (CAT-05); cozinha (KDS-01 a 03); mesas e comandas (MESA-01 a 05); iFood e delivery (DLV-01 a 05); OS de oficina com veículo e placa (OFI-01 a 05); aprovação de orçamento por link (POR-02); Shopee e Amazon (MKT-02, MKT-03); MRP e Bloco K (novas).
+
+## Pós-go-live: guia de integrações
+
+Proposta de 14/12/2026: o cliente trava no que fica **fora** do sistema (pedir ao banco, esperar a aprovação, trazer o certificado) e na liberação da cobrança real e do fiscal, hoje um SQL do super admin. Decisões do PO: a aprovação da liberação continua **humana**; o formulário do Inter abre em **Produção** quando o tenant não é de teste; até a LIB-01 existir, o canal para pedir a liberação é "fale com o suporte do BemAqui". Prefixos novos: **ITG** (guia e Central de integrações) e **LIB** (liberação). Uma story por PR. E2E só no fechamento (ITG-99). Não repetir teste de padrão.
+
+**Regra de pronto proposta para toda integração futura (MKT-01 em diante, PAG, ECM-07, API de parceiros), ainda a aprovar pelo PO:** a story só fecha com (a) a ajuda com "Antes de começar (fora do sistema)", prazo e "o que não marcar"; (b) o checklist na Central; (c) o roteiro em PDF saindo dele.
+
+Ordem sugerida: ITG-00 → ITG-01 → LIB-01 → LIB-02 → ITG-02 → ITG-03 → ITG-04 → ITG-05 → ITG-06 → ITG-99, com a ITG-07 quando o Inter responder.
+
+### Épico A: Conteúdo (onda 0, sem código de aplicação)
+
+**ITG-00 [x] Roteiros de integração e ajuda corrigida (P)** — só conteúdo
+- Como Proprietário, quero saber o que fazer fora e dentro do sistema antes de começar, para não travar no meio.
+- CA 1: `docs/integracoes/roteiros/` com um roteiro por integração em uso: Banco Inter, Emissor fiscal e certificado A1, Conecta e WhatsApp. Cada um com: quem faz, o que marcar e o que **não** marcar, prazo, passos de dentro, "se der errado", renovação e como desligar.
+- CA 2: `Ajuda/configuracoes-integracoes-inter.md` e `-inter-conta.md` ganham "Antes de começar (fora do sistema)" com as opções da tela do Inter, o prazo (até 30 dias úteis; o nosso levou 11), a situação "Novo" e o aviso "escolha **Produção**; Sandbox é só para quem tem credencial de teste".
+- CA 3: a ajuda explica a mensagem "A cobrança real será ligada…": o que é, que depende do BemAqui e como pedir (enquanto a LIB-01 não existe, o canal é "fale com o suporte do BemAqui", decisão do PO).
+- CA 4: `Ajuda/configuracoes-integracoes-emissor-fiscal.md` troca "peça ao administrador do Emissor Fiscal" por quem é de fato (hoje, o suporte do BemAqui) e lista o que o cliente precisa trazer (A1, respostas da contadora, dados da prefeitura).
+- CA 5: o teste de cobertura da ajuda continua verde; o "Pergunte ao BemAqui" responde "como peço a integração no Inter?" citando a seção nova.
+- Dependências: nenhuma. Feita em 14/12/2026 (roteiros em `docs/integracoes/roteiros/`).
+
+**ITG-01 [ ] Mensagens de liberação com ação (P)** — código pequeno, sem migration
+- CA 1: no lugar de "A cobrança real será ligada na virada do sistema", a tela diz "A cobrança real desta empresa ainda não foi liberada pelo BemAqui." e mostra como pedir (texto e canal; vira botão na LIB-01).
+- CA 2: o mesmo para "A emissão desta empresa só liga na virada para a produção."
+- CA 3: o diálogo "Ativar aviso de pagamento" mostra a liberação como pré-condição (sim ou não), ao lado de "Conexão testada", em vez de falhar depois.
+- CA 4: o estado vazio da conta deixa de dizer "O ambiente começa em Sandbox"; o formulário abre em Produção quando o tenant não é de teste (decisão do PO: Produção quando o tenant não é de teste; no tenant de teste segue como hoje).
+- CA 5: ajuda e E2E existente (`fiscal-integration.spec.ts`) atualizados no mesmo commit.
+- Dependências: nenhuma.
+
+### Épico B: Liberação pela tela (onda 1)
+
+**LIB-01 [x] Pedido de liberação da cobrança real e aprovação no painel da plataforma (M)** — [story](stories/LIB-01-liberacao-da-cobranca-real.md)
+- Como Proprietário, quero pedir a liberação da cobrança real pela tela e ver a situação do pedido, para não depender de adivinhar com quem falar.
+- CA 1: pré-condições da proposta (seção 6.2) calculadas e mostradas uma a uma; o botão só habilita com todas atendidas.
+- CA 2: "Pedir liberação da cobrança real" exige Proprietário, 2FA de novo e a ciência marcada; grava o pedido com a evidência (sem segredo) no catálogo.
+- CA 3: um pedido pendente por tipo e por tenant; repetir responde o pedido existente.
+- CA 4: Plataforma → tenant → aba **Liberações** e fila de pedidos; **Aprovar** e **Recusar** (motivo obrigatório) com 2FA de novo do super admin.
+- CA 5: aprovar liga `bank_production_allowed`, vale sem deploy (tempo de propagação a medir na story, como na liberação de módulo) e avisa os Proprietários (sino e e-mail) com o próximo passo.
+- CA 6: credencial ou certificado trocado depois do pedido invalida o pedido (impressão digital diferente).
+- CA 7: a plataforma pode **Suspender** a liberação com motivo; boleto, aviso e extrato voltam a responder 409, com o motivo na tela do cliente.
+- CA 8: auditoria no tenant e no catálogo; alerta aos super admins no pedido novo; nenhum segredo em log, pedido ou auditoria.
+- CA 9: token de aplicativo não pede nem aprova (teste próprio); runbook `go-live.md` §2.2 B4 passa a apontar a tela, com o SQL como contingência.
+- CA 10: ajuda das duas telas (tenant e plataforma) no mesmo commit.
+- Testes: integração com Testcontainers para pedir, aprovar, recusar, invalidar e suspender; unidade para as pré-condições.
+- Dependências: ADR novo aceito; ITG-01. Tabela nova no catálogo (aditiva).
+
+**LIB-02 [x] Pedido de liberação da emissão com valor fiscal (P)** — [story](stories/LIB-02-liberacao-da-emissao-fiscal.md)
+- CA 1: mesmo fluxo da LIB-01 para `fiscal_environment_allowed = 'Production'`, com as pré-condições fiscais da proposta (seção 6.2).
+- CA 2: aprovado, o próximo passo é o diálogo "Ligar a emissão com valor fiscal", que já existe.
+- CA 3: o pedido mostra à plataforma o PDF "Baixar para a contadora" do momento (campos conferidos, por quem e quando).
+- CA 4: `go-live.md` §2.1 F9 passa a apontar a tela.
+- Dependências: LIB-01.
+
+**LIB-03 [ ] Pedir um módulo que não está no plano (P)** — opcional, depende de decisão do PO
+- CA 1: na tela "Funcionalidade não liberada nessa versão do sistema.", módulo **com cadeado** ganha "Pedir liberação" (Proprietário), que cai na mesma fila da plataforma.
+- CA 2: módulo **oculto** continua oculto (ADR 0046), salvo decisão em contrário.
+- Dependências: LIB-01; decisão do PO.
+
+### Épico C: Central de integrações (onda 2)
+
+**ITG-02 [ ] Central de integrações: página de entrada com cartões e situação (M)**
+- Como Proprietário, quero ver num lugar só quais integrações tenho, o que falta e o que está parado.
+- CA 1: Configurações → Integrações abre na Central; as abas atuais continuam. Um cartão por integração dos módulos visíveis ao usuário (ADR 0046).
+- CA 2: chip de situação e próximo passo calculados do dado (sem estado digitado).
+- CA 3: catálogo de integrações declarado em código (como o `ModuleCatalog`): chave, módulo dono, passos, de onde vem a situação de cada passo, chave da ajuda. Sem tabela de conteúdo.
+- CA 4: o texto de cada passo vem da ajuda (`Ajuda/*.md`), com os termos do `BusinessVocabulary` onde couber.
+- CA 5: estados de carregando, vazio ("Nenhuma integração disponível no seu plano", com o que existe) e erro; 400 px; tema claro e escuro; nenhuma cor literal.
+- CA 6: quem só vê Configurações enxerga a situação; ações só do Proprietário.
+- CA 7: item na pauta do Proprietário quando uma integração está parada (certificado vencendo, pedido recusado, aviso sem chegar).
+- Dependências: revisão de UX com o protótipo. Não depende da LIB-01, mas fica melhor depois dela.
+
+**ITG-03 [ ] Checklist guiado do Banco Inter (M)**
+- CA 1: passos de fora (pedir a integração, aguardar a aprovação, baixar certificado e chaves) e de dentro (conta 077, credencial, teste, liberação, aviso de pagamento, cobrança conferida, primeiro boleto), na ordem.
+- CA 2: passo de dentro marca sozinho; passo de fora é marcado pelo Proprietário com a data ("Pedi ao Inter em…"), só anotação, com auditoria.
+- CA 3: com o pedido anotado, a tela mostra "há N dias úteis; o Inter informa até 30" e, passado o prazo, sugere o texto pronto para cobrar o banco.
+- CA 4: lista "Marque" e "**Não marque**" com os nomes da tela do Inter; link do Internet Banking; texto pronto para copiar.
+- CA 5: o passo "Liberação" usa a LIB-01 (ou o texto da ITG-01, se ela ainda não existir).
+- CA 6: uma conta por checklist (a integração é por conta, ADR 0032).
+- CA 7: depois de funcionando, mostra validade do certificado, último aviso e última conferência.
+- Dependências: ITG-02. Melhor com a LIB-01.
+
+**ITG-04 [ ] Checklist guiado do fiscal: Emissor, certificado A1 e contadora (M)**
+- CA 1: passos de fora (A1, respostas da contadora, dados da prefeitura para NFS-e, CNAE) e de dentro (integração ativa, campos conferidos, A1 enviado, regras ativas, liberação, ligar a emissão, primeira nota).
+- CA 2: o passo da contadora oferece "Baixar para a contadora" e mostra quantos campos faltam conferir.
+- CA 3: o passo "chave do Emissor" diz quem faz (o BemAqui) e a situação.
+- CA 4: o passo "Liberação" usa a LIB-02.
+- Dependências: ITG-02. Melhor com a LIB-02.
+
+**ITG-05 [ ] Checklist do Conecta e do WhatsApp (P)**
+- CA 1: código de pareamento, conectar, autorizar, ativar o número no Conecta, ligar os avisos; com a situação da conexão (Suspensa, vence em N dias).
+- CA 2: só aparece com o módulo `conecta` visível.
+- Dependências: ITG-02.
+
+**ITG-06 [ ] Baixar roteiro em PDF (P)**
+- CA 1: "Baixar roteiro" em cada checklist gera PDF (QuestPDF) com os passos, o que marcar e não marcar, a situação de hoje e a data. Sem nenhum segredo.
+- CA 2: serve sem login a quem recebe (é um arquivo): gerente do banco, contadora, financeiro.
+- Dependências: ITG-03.
+
+**ITG-07 [ ] Renovação do certificado do Inter com antecedência maior (P)** — depende de confirmar com o Inter
+- CA 1: se a renovação exigir integração nova com aprovação, o primeiro aviso sai 60 dias antes e o checklist reabre os passos de fora.
+- CA 2: se não exigir, fica como está e registra-se a confirmação no runbook.
+- Dependências: resposta do Inter (a confirmar com o Inter).
+
+**ITG-99 [ ] Fechamento: E2E do Inter ponta a ponta com liberação e rodada completa (P)**
+- CA 1: um E2E por fluxo principal: pedir, aprovar e ativar o aviso; checklist marcando sozinho.
+- Dependências: todas acima.
+
+---
+
+## Pós-go-live: conciliação bancária (pedido do PO de 15/12/2026)
+
+Na conta Inter de uma empresa, "Sem par no banco" mostrou resgates de CDB oferecidos como "Lançar como Rendimento sem OP" (o principal inflaria a receita na DRE) e saídas que já aconteceram, que hoje só se regularizam em seis passos.
+
+**BNK-05b [x] Resgate de aplicação na conciliação: aviso "resgate não é receita" e conciliação como transferência mais rendimento (P)** — `Done` — sem story própria (pedido do PO de 15/12/2026, CA abaixo)
+- Requisitos: R-FIN-8, R-FIN-2, R-PRP-1, objetivo central (visibilidade financeira).
+- CA: a linha de entrada com tipo "Rendimento" ou descrição com CDB, aplicação, resgate, LCI, LCA, poupança ou fundo mostra o aviso "Resgate de aplicação não é receita" com `<Dica>` e exemplo; a ação **Resgate de aplicação** concilia a linha com a transferência da conta de aplicação (o principal, pelo `TransferAsync`) e o rendimento sem OP (a diferença, pelo `CreateEntryAsync`, conta de receita mais usada), na mesma transação, com a soma igual à linha (422) e sem dupla conciliação (409); tipo de conta novo "Aplicação financeira" (`Investment`, coluna de texto, sem migration), criada no diálogo com `finance.create`; "Lançar sem OP" vira "Só rendimento (sem resgate)" nessas linhas; `finance.pay` como a transferência e o lançamento sem OP, sem ação nova.
+- Revisão de segurança do #482 (15/12/2026): M1 (conta nova com "quanto estava aplicado" como saldo inicial; aviso de saldo negativo com "Ajustar saldo"; aplicações fora do caixa disponível, numa linha à parte na lista de contas e no fluxo de caixa), M2 (conta com integração não muda de ou para gateway ou aplicação), M3 (testes), B1, B3, B5 e B6 entregues no mesmo PR.
+- Pendências registradas da revisão, para uma story futura: **B2**, o estorno da transferência ou do lançamento sem OP não confere se a transação está conciliada (vinha de antes da BNK-05b, vale para todo lançamento a partir da linha); **B4**, item B4 da revisão de segurança do #482, registrado para triagem com o revisor.
+
+**PERF-01 [x] Reduzir o chunk principal do front: telas sob demanda e trava de tamanho no build (M)** — `Done` — [story](stories/PERF-01-chunk-principal-do-front.md)
+- Requisitos: desempenho do front, PWA do operador e PDV offline (precache de 4 MiB). Principal de 4.147 kB para 451 kB; `check-bundle-size.mjs` no `pnpm build` falha acima de 3 MB.
+
+### Dívidas de produto
+
+Registradas para não se perderem; **não implementar** sem a revisão (arquitetura, UX, cyber) e a ordem do PO.
+
+- **BNK-05a [ ] Registrar pagamento já feito a partir da linha de saída do extrato (M)** — **Dívida de produto** — `Draft` — [story](stories/BNK-05a-registrar-pagamento-ja-feito.md)
+  - CA: na linha de saída sem par, um diálogo cria título, OP e pagamento com a data, o valor e o recebedor (nome e documento) do extrato, forma "Já pago no banco" sem chave Pix, e concilia a linha de uma vez; aprovação e 2FA continuam como confirmação, respeitando a autoaprovação da FIN-10a e a segregação de função; sem autoaprovação, a OP aguarda e a linha fica reservada; tudo auditado.
 
 ---
 

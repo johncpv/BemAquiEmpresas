@@ -100,6 +100,10 @@ try
         checks.AddCheck<HangfireHealthCheck>("jobs", tags: ["ready"]);
     }
 
+    // Relógio único (DEMO-03): a hora do roteiro de demonstração dentro do quadro dele, a do sistema em todo o resto. Vem antes dos módulos,
+    // que registram TimeProvider.System com TryAdd.
+    builder.Services.AddSingleton<TimeProvider>(BemAqui.BuildingBlocks.Demo.ScopedTimeProvider.Instance);
+
     // Key ring no catálogo protegido por certificado; o Host não sobe sem ele (ADR 0007).
     builder.Services.AddBemAquiSecrets(builder.Configuration, builder.Environment);
 
@@ -127,6 +131,7 @@ try
     builder.Services.Configure<AttachmentOptions>(builder.Configuration.GetSection(AttachmentOptions.Section));
     builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
     builder.Services.AddTenantPersistence();
+    BemAqui.DemoScripts.DemoScriptsServiceCollectionExtensions.AddBemAquiDemoScripts(builder.Services); // DEMO-03: motor de roteiros de demonstração
     builder.Services.AddSingleton<BemAqui.Platform.Application.Provisioning.ITenantDatabaseMigrator, TenantDatabaseMigrator>();
     builder.Services.AddBemAquiEmail(builder.Configuration);
     builder.Services.AddBemAquiPrivacy(); // LGPD-01a: provedores de dado pessoal da base (e-mails e notificações)

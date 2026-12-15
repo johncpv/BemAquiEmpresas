@@ -342,7 +342,8 @@ public sealed class OutboundSubscriptionService(
     /// acha nas definições (falha fechada). Só a inscrição de aplicativo parceiro segue, com as guardas dele.
     /// </summary>
     private Error? CompanySideRefused(string? clientId) =>
-        Sandbox.SandboxEffects.Of(tenant)?.IsSandbox == true
+        Sandbox.SandboxEffects.Of(tenant)?.IsDemo == true // DEMO-02 CA 10: webhooks barrados em demonstração, dos dois lados
+        || Sandbox.SandboxEffects.Of(tenant)?.IsSandbox == true
         && (clientId is null || string.Equals(clientId, apps.Conecta.ClientId, StringComparison.Ordinal) || apps.Find(clientId) is not { IsFirstParty: false })
             ? Sandbox.SandboxErrors.LiveOnly(Sandbox.SandboxErrors.UnavailableMessage)
             : null;

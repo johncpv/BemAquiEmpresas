@@ -1,5 +1,6 @@
 import { RouterProvider } from '@tanstack/react-router'
 import { useGetTenantPublicContext } from '@/api/generated/bemaqui'
+import { DemoBanner } from '@/components/ui/demo-banner'
 import { TenantSandboxBanner } from '@/components/ui/sandbox-banner'
 import { NavigationProvider } from '@/navigation/NavigationProvider'
 import { router } from './router'
@@ -14,6 +15,8 @@ export function App({ appRouter = router }: { appRouter?: typeof router }) {
       sandbox={!platform && tenant.data?.sandbox === true}>
       {/* INT-12a CA 18: faixa da empresa de teste em todas as telas (login, backoffice, operador, TV, portal). */}
       {platform ? null : <TenantSandboxBanner />}
+      {/* DEMO-02 CA 12: faixa do ambiente de demonstração, também em todas as telas, pelo mesmo contexto público. */}
+      {platform ? null : <DemoBanner role={tenant.data?.demo} />}
       <RouterProvider router={appRouter} />
     </NavigationProvider>
   )

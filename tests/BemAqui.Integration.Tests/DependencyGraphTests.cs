@@ -127,7 +127,7 @@ public class DependencyGraphTests(PostgresFixture postgres)
         using var scope = provider.CreateScope();
         var cipher = scope.ServiceProvider.GetRequiredService<ISecretProtector>().Protect(
             SecretScope.ForTenant(id), SecretKind.TenantConnection, new BemAqui.SharedKernel.Secret("Host=127.0.0.1;Port=1;Database=di_grafo;Username=x;Password=x"));
-        return new ResolvedTenant(new TenantInfo(id, "di-grafo", TenantStatus.Active), "Grafo DI", null, "di-grafo.localhost", cipher);
+        return new ResolvedTenant(new TenantInfo(id, "di-grafo", TenantStatus.Active), "Grafo DI", null, "di-grafo.localhost", cipher) { Kind = BemAqui.SharedKernel.TenantKind.Live };
     }
 
     private static async Task<Outcome> ResolveAsync(ServiceProvider provider, ResolvedTenant tenant, ResolutionGuard guard, Type serviceType, object? key, bool keyed)

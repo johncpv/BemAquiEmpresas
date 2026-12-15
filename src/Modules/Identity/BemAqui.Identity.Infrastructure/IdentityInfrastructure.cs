@@ -32,7 +32,9 @@ public static class IdentityInfrastructure
         services.TryAddScoped<TwoFactorRequirement>();
         services.TryAddScoped<TwoFactorService>();
         // 2FA de novo antes de ação sensível (D6): o webhook da FND-16 e, na BNK-01a, as credenciais do Inter.
-        services.AddScoped<BemAqui.BuildingBlocks.Identity.IStepUpTwoFactor>(sp => sp.GetRequiredService<TwoFactorService>());
+        // DEMO-02 CA 15: pela política única; com o 2FA desligado no tenant (demonstração), a ação segue sem código.
+        services.AddScoped<BemAqui.BuildingBlocks.Identity.IStepUpTwoFactor>(sp => new BemAqui.BuildingBlocks.Identity.PolicyStepUpTwoFactor(
+            sp.GetRequiredService<TwoFactorService>(), sp.GetService<BemAqui.BuildingBlocks.Tenancy.ITenantContext>(), sp.GetService<Microsoft.AspNetCore.Http.IHttpContextAccessor>()));
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Tenancy.ITenantSeeder, ModuleCatalogSeeder>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Tenancy.ITenantSeeder, GroupSeeder>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Tenancy.IProfileSeedPackage, IdentityRetailSeedPackage>()); // PERF-04
@@ -43,6 +45,7 @@ public static class IdentityInfrastructure
         services.TryAddScoped<GroupService>();
         services.TryAddScoped<BemAqui.BuildingBlocks.Identity.IUserDirectory, UserDirectory>();
         services.TryAddScoped<UserService>();
+        services.TryAddScoped<DemoUsers>(); // DEMO-03: usuários prontos dos ambientes de demonstração
         services.TryAddScoped<SandboxInviteGate>(); // INT-12a CA 14
         services.TryAddEnumerable(ServiceDescriptor.Singleton<BemAqui.BuildingBlocks.Sandbox.ISandboxSeedPackage, IdentitySandboxSeedPackage>()); // INT-12a CA 8
         services.TryAddScoped<BemAqui.BuildingBlocks.Sandbox.ISandboxAccountRecipients, SandboxAccountRecipients>(); // INT-12a CA 10

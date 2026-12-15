@@ -25,4 +25,5 @@ export interface CashFlowResult {
   adjusted?: null | CashFlowAdjusted;
   /** @nullable */
   costCenterLabel?: string | null;
+  investments?: number;
 }

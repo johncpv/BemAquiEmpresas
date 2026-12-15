@@ -18,7 +18,7 @@ namespace BemAqui.Finance.Infrastructure.Simulated;
 /// </summary>
 public sealed class BankBillingProviderRouter(TenantContextHolder tenant, IServiceProvider services) : IBankBillingProvider
 {
-    private IBankBillingProvider Current => tenant.Resolved is { IsSandbox: true }
+    private IBankBillingProvider Current => tenant.Resolved is { UsesSimulators: true } // DEMO-02: demonstração no banco simulado (D5)
         ? services.GetRequiredService<SimulatedBankBillingProvider>()
         : services.GetRequiredService<InterBillingProvider>();
 

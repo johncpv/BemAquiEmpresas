@@ -115,6 +115,15 @@ public sealed partial class AttachmentService(
     /// </summary>
     private async Task<Error?> SandboxRefusalAsync(long length, CancellationToken cancellationToken)
     {
+        if (services.GetService(typeof(BemAqui.BuildingBlocks.Tenancy.TenantContextHolder)) is BemAqui.BuildingBlocks.Tenancy.TenantContextHolder { Resolved.IsDemo: true })
+        {
+            // DEMO-02 CA 17: demonstração com teto total próprio (padrão 500 MB), 409 demo_quota_exceeded.
+            var demoLimit = ((services.GetService(typeof(Microsoft.Extensions.Options.IOptions<BemAqui.BuildingBlocks.Demo.DemoOptions>)) as Microsoft.Extensions.Options.IOptions<BemAqui.BuildingBlocks.Demo.DemoOptions>)?.Value
+                ?? new BemAqui.BuildingBlocks.Demo.DemoOptions()).MaxStorageMb;
+            var demoUsed = await db.Attachments.AsNoTracking().Where(x => x.ContentRemovedAt == null).SumAsync(x => (long?)x.Size, cancellationToken) ?? 0L;
+            return demoUsed + length > demoLimit * 1024L * 1024L ? BemAqui.BuildingBlocks.Demo.DemoErrors.StorageQuotaExceeded(demoLimit) : null;
+        }
+
         if (services.GetService(typeof(BemAqui.BuildingBlocks.Tenancy.TenantContextHolder)) is not BemAqui.BuildingBlocks.Tenancy.TenantContextHolder { Resolved.IsSandbox: true })
         {
             return null;

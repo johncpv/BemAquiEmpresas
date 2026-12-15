@@ -11,6 +11,12 @@ public enum BankAccountKind
 
     /// <summary>Conta de pagamento de um gateway (BNK-04): entra no saldo, no fluxo de caixa e na conciliação; sem integração de cobrança nem de pagamento.</summary>
     Gateway,
+
+    /// <summary>
+    /// Aplicação financeira (BNK-05b): CDB, LCI, LCA, poupança ou fundo. O resgate volta para a conta corrente como transferência (fora da DRE);
+    /// só o rendimento é receita. Sem banco, agência, extrato, boleto nem pagamento pelo sistema.
+    /// </summary>
+    Investment,
 }
 
 /// <summary>Parcela de uma condição: dias a partir da data base e percentual (<c>numeric(7,4)</c>, soma 100).</summary>

@@ -867,6 +867,43 @@ public interface IMarketplaceConnector
         Task.FromResult(ConnectorResult<IReadOnlyList<ChannelAttributeData>>.Fail(ConnectorError.Rejected(SpecSupport.NotSupportedCode, SpecSupport.NotSupportedMessage)));
 
     /// <summary>
+    /// Quantas chamadas um <see cref="GetCategoryAttributesAsync"/> faz (MKT-06h1: atributos e condições de venda são dois recursos no canal). O job de plataforma
+    /// reserva isso da cota do aplicativo antes e devolve o que não usou. Padrão: uma.
+    /// </summary>
+    int CategoryAttributesCalls => 1;
+
+    /// <summary>
+    /// As leituras de categoria contando cada chamada que sai em <paramref name="meter"/> (MKT-06h1 B3): o job de plataforma devolve à cota do aplicativo o que
+    /// reservou e não foi feito (recusa sem chamada, falha no meio). Padrão: a raiz e a categoria contam uma; os atributos, <see cref="CategoryAttributesCalls"/>.
+    /// </summary>
+    Task<ConnectorResult<IReadOnlyList<ChannelCategoryNodeData>>> ListRootCategoriesAsync(ChannelCall call, ChannelCallMeter meter, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(meter);
+        meter.Count();
+        return ListRootCategoriesAsync(call, cancellationToken);
+    }
+
+    /// <inheritdoc cref="ListRootCategoriesAsync(ChannelCall, ChannelCallMeter, CancellationToken)"/>
+    Task<ConnectorResult<ChannelCategoryData>> GetCategoryAsync(ChannelCall call, string categoryId, ChannelCallMeter meter, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(meter);
+        meter.Count();
+        return GetCategoryAsync(call, categoryId, cancellationToken);
+    }
+
+    /// <inheritdoc cref="ListRootCategoriesAsync(ChannelCall, ChannelCallMeter, CancellationToken)"/>
+    Task<ConnectorResult<IReadOnlyList<ChannelAttributeData>>> GetCategoryAttributesAsync(ChannelCall call, string categoryId, ChannelCallMeter meter, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(meter);
+        for (var i = 0; i < Math.Max(1, CategoryAttributesCalls); i++)
+        {
+            meter.Count();
+        }
+
+        return GetCategoryAttributesAsync(call, categoryId, cancellationToken);
+    }
+
+    /// <summary>
     /// Sugestões de categoria pelo título (MKT-06b CA 4b, capability <see cref="ConnectorCapabilities.CategoryPredict"/>), com a conta: o resultado vale só para
     /// a ficha e nunca vai ao cache comum (R-07).
     /// </summary>
@@ -907,6 +944,20 @@ public interface IMarketplaceConnector
     /// </summary>
     Task<ConnectorResult<ChannelDescriptionWrite>> SetDescriptionAsync(ChannelCall call, string listingId, string text, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<ChannelDescriptionWrite>.Fail(ConnectorError.Rejected(PublishSupport.NotSupportedCode, PublishSupport.NotSupportedMessage)));
+
+    /// <summary>Quantas chamadas a gravação da descrição faz, no máximo (MKT-06h1: criar e, se já existe, trocar). A fila desconta antes e devolve o que não usou.</summary>
+    int SetDescriptionCalls => 1;
+
+    /// <summary>
+    /// A mesma gravação contando cada chamada que sai em <paramref name="meter"/> (MKT-06h1), para a fila devolver ao orçamento o que foi declarado em
+    /// <see cref="SetDescriptionCalls"/> e não foi feito. Padrão: uma chamada, a do método sem medidor.
+    /// </summary>
+    Task<ConnectorResult<ChannelDescriptionWrite>> SetDescriptionAsync(ChannelCall call, string listingId, string text, ChannelCallMeter meter, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(meter);
+        meter.Count();
+        return SetDescriptionAsync(call, listingId, text, cancellationToken);
+    }
 
     // -- publicar e acompanhar a moderação (MKT-06d)
 

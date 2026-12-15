@@ -15,6 +15,7 @@ public class ModuleReleaseFilterTests
         var holder = new TenantContextHolder();
         holder.Set(new ResolvedTenant(new TenantInfo(Guid.NewGuid(), "t", TenantStatus.Active), "T", null, "t.localhost", "x")
         {
+            Kind = BemAqui.SharedKernel.TenantKind.Live,
             ReleasedModules = released.ToHashSet(StringComparer.Ordinal),
         });
         var services = new ServiceCollection().AddSingleton(holder).AddLogging().AddProblemDetails().BuildServiceProvider();

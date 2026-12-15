@@ -82,7 +82,14 @@ public sealed partial class CashFlowService(
         // FIN-07: o ajustado só no consolidado (CA 10), sobre os mesmos totais da base; com filtro de centro de custo (FIN-11), só a base.
         var adjusted = consolidated && filter is null && scenario != ScenarioBase ? await AdjustedAsync(totals, from, today, to, balance, view, lowest, cancellationToken) : null;
         return new CashFlowResult(today, from, consolidated ? to : today, view, query.BankAccountId, current, consolidated, CashFlowSeries.Aggregate(days, view), lowest, negative, undated ?? new CashFlowUndated(0, 0), adjusted,
-            filter?.Label);
+            filter?.Label, consolidated && filter is null ? await InvestmentsBalanceAsync(today, cancellationToken) : 0);
+    }
+
+    /// <summary>BNK-05b: saldo de hoje das contas de aplicação ativas (fora do caixa disponível, dentro do patrimônio).</summary>
+    public async Task<decimal> InvestmentsBalanceAsync(DateOnly date, CancellationToken cancellationToken = default)
+    {
+        var ids = await db.BankAccounts.AsNoTracking().Where(a => a.IsActive && a.Kind == BankAccountKind.Investment).Select(a => a.Id).ToListAsync(cancellationToken);
+        return ids.Count == 0 ? 0 : await BankBalanceAsync(ids, date, cancellationToken);
     }
 
     /// <summary>
@@ -96,10 +103,14 @@ public sealed partial class CashFlowService(
         return opening + (moved ?? 0);
     }
 
-    /// <summary>Contas ativas do filtro; nulo quando a conta pedida não existe ou está inativa.</summary>
+    /// <summary>
+    /// Contas ativas do filtro; nulo quando a conta pedida não existe ou está inativa. No consolidado, só o caixa disponível: as contas de aplicação
+    /// (BNK-05b) ficam de fora e aparecem à parte em <see cref="InvestmentsBalanceAsync"/>; pedida pelo filtro, a conta de aplicação mostra o fluxo dela.
+    /// </summary>
     private async Task<List<Guid>?> AccountIdsAsync(Guid? bankAccountId, CancellationToken ct)
     {
-        var ids = await db.BankAccounts.AsNoTracking().Where(a => a.IsActive && (bankAccountId == null || a.Id == bankAccountId)).Select(a => a.Id).ToListAsync(ct);
+        var ids = await db.BankAccounts.AsNoTracking()
+            .Where(a => a.IsActive && (bankAccountId == null ? a.Kind != BankAccountKind.Investment : a.Id == bankAccountId)).Select(a => a.Id).ToListAsync(ct);
         return bankAccountId is not null && ids.Count == 0 ? null : ids;
     }
 

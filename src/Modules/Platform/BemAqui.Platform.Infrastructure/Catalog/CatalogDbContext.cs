@@ -10,7 +10,8 @@ namespace BemAqui.Platform.Infrastructure.Catalog;
 
 /// <summary>Banco de catálogo (schema <c>catalog</c>): tenants, domínios e planos (ADRs 0001 e 0004).</summary>
 public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
-    : DbContext(options), IPlatformAuthDb, ITenantModulesDb, IPlatformTenantsDb, IConectaRegistrationDb, Application.PartnerApps.IPartnerAppsDb, Application.Marketplaces.IMarketplaceCatalogDb
+    : DbContext(options), IPlatformAuthDb, ITenantModulesDb, IPlatformTenantsDb, IConectaRegistrationDb, Application.PartnerApps.IPartnerAppsDb, Application.Marketplaces.IMarketplaceCatalogDb,
+      Application.Releases.IProductionReleasesDb
 {
     public const string Schema = "catalog";
     public const string ChangeChannel = "tenant_changed";
@@ -27,6 +28,10 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     public DbSet<ProvisioningLog> ProvisioningLogs => Set<ProvisioningLog>();
 
     public DbSet<PlatformAlert> PlatformAlerts => Set<PlatformAlert>();
+
+    public DbSet<DemoModel> DemoModels => Set<DemoModel>();
+
+    public DbSet<DemoRun> DemoRuns => Set<DemoRun>();
 
     public DbSet<PlanModule> PlanModules => Set<PlanModule>();
 
@@ -94,6 +99,11 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     /// <summary>Índice de vendedores de canal: em qual empresa cada conta de vendedor está ativa, sem dado pessoal (MKT-00b1).</summary>
     public DbSet<MarketplaceSellerIndexEntry> MarketplaceSellerIndex => Set<MarketplaceSellerIndexEntry>();
 
+    /// <summary>Pedidos de liberação da cobrança real e da emissão fiscal (LIB-01, ADR 0064): evidência sem segredo e decisão do super admin.</summary>
+    public DbSet<ProductionReleaseRequest> ProductionReleaseRequests => Set<ProductionReleaseRequest>();
+
+    public DbSet<ProductionReleaseDocument> ProductionReleaseDocuments => Set<ProductionReleaseDocument>();
+
     /// <summary>Auditoria das alterações do catálogo (ex.: suspensão de tenant), imutável como a dos tenants.</summary>
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
@@ -132,6 +142,13 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.Property(e => e.FiscalEnvironmentAllowed).HasConversion<string>().HasMaxLength(16);
             // INT-12a CA 1: marca da empresa de teste e o e-mail do Proprietário (as garantias fortes são gatilho e CHECK, na migration).
             b.Property(e => e.SandboxOwnerEmail).HasMaxLength(320);
+            // DEMO-02 (ADR 0063 §1 e §4): tipo, papel, ramo e modo do 2FA; as garantias fortes (imutável, CHECKs) estão na migration (DemoCatalogSql).
+            b.Property(e => e.Kind).HasConversion<string>().HasMaxLength(16).HasDefaultValue(BemAqui.SharedKernel.TenantKind.Live).HasSentinel(BemAqui.SharedKernel.TenantKind.Live);
+            b.Property(e => e.DemoRole).HasConversion<string>().HasMaxLength(16);
+            b.Property(e => e.DemoBranch).HasMaxLength(32);
+            b.Property(e => e.TwoFactorMode).HasConversion<string>().HasMaxLength(8).HasDefaultValue(BemAqui.SharedKernel.TwoFactorMode.Rules).HasSentinel(BemAqui.SharedKernel.TwoFactorMode.Rules);
+            b.Property(e => e.TwoFactorModeReason).HasMaxLength(500);
+            b.Ignore(e => e.IsDemo);
             b.HasOne<Plan>().WithMany().HasForeignKey(e => e.PlanId).OnDelete(DeleteBehavior.Restrict);
             b.HasMany(e => e.Domains).WithOne().HasForeignKey(d => d.TenantId).OnDelete(DeleteBehavior.Cascade);
         });
@@ -155,6 +172,28 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.Property(e => e.Key).HasMaxLength(200);
             b.HasIndex(e => e.Key).IsUnique();
             b.Property(e => e.LastSummary).HasMaxLength(500);
+        });
+
+        // DEMO-03: estado dos modelos e execuções do motor de demonstração.
+        modelBuilder.Entity<DemoModel>(b =>
+        {
+            b.ToTable("demo_models");
+            b.HasKey(e => e.TenantId);
+            b.Property(e => e.Branch).HasMaxLength(32);
+            b.HasIndex(e => e.Branch).IsUnique();
+            b.HasOne<Tenant>().WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<DemoRun>(b =>
+        {
+            b.ToTable("demo_runs");
+            b.Property(e => e.Kind).HasConversion<string>().HasMaxLength(24);
+            b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+            b.Property(e => e.RequestedBy).HasMaxLength(320);
+            b.Property(e => e.Steps).HasMaxLength(DemoRun.MaxSteps);
+            b.Property(e => e.Error).HasMaxLength(2000);
+            b.HasIndex(e => new { e.TenantId, e.StartedAt });
+            b.HasOne<Tenant>().WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<ProvisioningLog>(b =>
@@ -352,6 +391,35 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.HasIndex(e => e.Channel).IsUnique().HasDatabaseName(MarketplaceMissedNoticeRun.ChannelIndex);
             b.Property(e => e.Cursor).HasMaxLength(MarketplaceMissedNoticeRun.CursorMax);
             b.Property(e => e.LastError).HasMaxLength(MarketplaceMissedNoticeRun.ErrorMax);
+        });
+
+        // LIB-01 (ADR 0064 §1): um pedido pendente por tipo e tenant (índice único parcial); número legível pela identidade.
+        modelBuilder.Entity<ProductionReleaseRequest>(b =>
+        {
+            b.ToTable("production_release_requests");
+            b.Property(e => e.Kind).HasMaxLength(16);
+            b.Property(e => e.Number).UseIdentityByDefaultColumn();
+            b.HasIndex(e => e.Number).IsUnique();
+            b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+            b.Property(e => e.SubjectName).HasMaxLength(200);
+            b.Property(e => e.Evidence).HasColumnType("jsonb");
+            b.Property(e => e.Fingerprint).HasMaxLength(64);
+            b.Property(e => e.RequestedByName).HasMaxLength(200);
+            b.Property(e => e.DecisionReason).HasMaxLength(300);
+            b.Property(e => e.SuspensionReason).HasMaxLength(300);
+            b.Property(e => e.PreviousValue).HasMaxLength(16);
+            b.HasIndex(e => new { e.TenantId, e.Kind }).IsUnique().HasFilter("status = 'Pending'").HasDatabaseName("ux_production_release_requests_pending");
+            b.HasIndex(e => new { e.TenantId, e.Kind, e.RequestedAt });
+            b.HasOne<Tenant>().WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Restrict); // o histórico de liberação não some com o tenant
+        });
+
+        // LIB-02 CA 3: o PDF da contadora do momento do pedido, um por pedido, fora da tabela do pedido (a fila não carrega o arquivo).
+        modelBuilder.Entity<ProductionReleaseDocument>(b =>
+        {
+            b.ToTable("production_release_documents");
+            b.Property(e => e.FileName).HasMaxLength(120);
+            b.HasIndex(e => e.RequestId).IsUnique();
+            b.HasOne<ProductionReleaseRequest>().WithMany().HasForeignKey(e => e.RequestId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_production_release_documents_request_id");
         });
 
         modelBuilder.Entity<SandboxInviteAddress>(b =>

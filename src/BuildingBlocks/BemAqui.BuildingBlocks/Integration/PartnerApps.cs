@@ -214,6 +214,7 @@ public static partial class PartnerAppRules
     {
         null => NoStatuses,
         { IsSandbox: true } => SandboxStatuses,
+        { IsDemo: true } => NoStatuses, // DEMO-02 CA 10: não há aplicativo parceiro em demonstração (ADR 0063 §2)
         _ => LiveStatuses,
     };
 
@@ -225,7 +226,7 @@ public static partial class PartnerAppRules
     public static bool IsAvailable(AppDefinition app, ResolvedTenant? tenant)
     {
         ArgumentNullException.ThrowIfNull(app);
-        if (tenant is null || (tenant.IsSandbox && (app.IsFirstParty || !app.RequiresTenantRelease)))
+        if (tenant is null || tenant.IsDemo || (tenant.IsSandbox && (app.IsFirstParty || !app.RequiresTenantRelease)))
         {
             return false;
         }
@@ -240,7 +241,7 @@ public static partial class PartnerAppRules
     public static IEnumerable<AppSecretHash> AcceptedSecrets(AppDefinition app, ResolvedTenant? tenant, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(app);
-        if (tenant is null)
+        if (tenant is null || tenant.IsDemo)
         {
             return [];
         }

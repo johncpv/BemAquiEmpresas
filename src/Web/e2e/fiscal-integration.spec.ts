@@ -59,7 +59,7 @@ test.describe('Configurações → Integrações → Emissor fiscal (FIS-01)', (
     await expect(page.getByRole('heading', { level: 1, name: 'Integrações: Emissor fiscal' })).toBeVisible()
     await expect(page.getByRole('navigation', { name: 'Integrações' }).getByRole('link', { name: 'Emissor fiscal' })).toHaveAttribute('aria-current', 'page')
     await expect(page.getByText('Ambiente de homologação da SEFAZ: as notas não têm valor fiscal.')).toBeVisible()
-    await expect(page.getByText('Conecte o Emissor Fiscal para emitir notas. Peça ao administrador do Emissor Fiscal uma chave sem o escopo admin.')).toBeVisible()
+    await expect(page.getByText('Conecte o Emissor Fiscal para emitir notas. Peça ao suporte do BemAqui uma chave sem o escopo admin.')).toBeVisible()
     await noSeriousViolations(page)
 
     await page.getByRole('button', { name: 'Configurar' }).click()
@@ -107,7 +107,7 @@ test.describe('Configurações → Integrações → Emissor fiscal (FIS-01)', (
     const { api } = fiscalApi(empty({ allowed: false, allowedEnvironment: 'None' }), (v) => ({ ok: false, result: '', message: '', integration: v }))
     await mockApi(page, api)
     await page.goto(PATH)
-    await expect(page.getByText('A emissão desta empresa só liga na virada para a produção.')).toBeVisible()
+    await expect(page.getByText('A emissão com valor fiscal desta empresa ainda não foi liberada pelo BemAqui. Para pedir a liberação, fale com o suporte do BemAqui.')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Configurar' })).toHaveCount(0)
   })
 

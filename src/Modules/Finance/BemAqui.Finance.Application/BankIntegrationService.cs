@@ -32,7 +32,7 @@ public sealed partial class BankIntegrationService(
     public const string InterBankCode = "077";
     public const string TestRateLimitPolicy = "bank-integration-test";
     public const string NotFoundMessage = "Conta do Inter não encontrada.";
-    public const string ProductionNotAllowedMessage = "A cobrança real será ligada na virada do sistema.";
+    public const string ProductionNotAllowedMessage = "A cobrança real desta empresa ainda não foi liberada pelo BemAqui. Para pedir a liberação, fale com o suporte do BemAqui.";
     public const string ProductionConfirmMessage = "Boletos emitidos em produção são cobranças reais ao cliente.";
     public const string NotificationType = "finance.bank_integration";
 
@@ -86,12 +86,12 @@ public sealed partial class BankIntegrationService(
         var integration = await db.BankIntegrations.AsNoTracking().FirstOrDefaultAsync(i => i.BankAccountId == bankAccountId, cancellationToken);
         if (integration is null)
         {
-            return resolved.IsSandbox
+            return resolved.UsesSimulators
                 ? BemAqui.BuildingBlocks.Sandbox.SandboxErrors.LiveOnly(BemAqui.BuildingBlocks.Sandbox.SandboxErrors.BankMessage)
                 : await NotInterAsync(bankAccountId, cancellationToken);
         }
 
-        return BankEffectGuard.Check(integration, ProductionAllowed, clock.GetUtcNow(), resolved.IsSandbox) is { } refused ? refused : integration;
+        return BankEffectGuard.Check(integration, ProductionAllowed, clock.GetUtcNow(), resolved.UsesSimulators) is { } refused ? refused : integration;
     }
 
     /// <summary>
@@ -100,7 +100,7 @@ public sealed partial class BankIntegrationService(
     /// </summary>
     public async Task<(BankAccount Account, BankIntegration Integration)?> SimulatedAccountAsync(Guid bankAccountId, CancellationToken cancellationToken = default)
     {
-        if (tenant.Resolved is not { IsSandbox: true })
+        if (tenant.Resolved is not { UsesSimulators: true }) // DEMO-02: demonstração usa o banco simulado (D5)
         {
             return null;
         }
@@ -220,7 +220,7 @@ public sealed partial class BankIntegrationService(
         // INT-12b CA 1: a Simulada não tem credencial e nada é decifrado; só existe em empresa de teste (falha fechada).
         if (integration.IsSimulated)
         {
-            if (tenant.Resolved is not { IsSandbox: true })
+            if (tenant.Resolved is not { UsesSimulators: true }) // DEMO-02: demonstração usa o banco simulado (D5)
             {
                 throw new BemAqui.BuildingBlocks.Sandbox.SandboxRefusedException(BemAqui.BuildingBlocks.Sandbox.SandboxEffects.Bank);
             }

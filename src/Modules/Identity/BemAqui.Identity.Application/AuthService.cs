@@ -76,7 +76,9 @@ public sealed partial class AuthService(
         var verified = hasher.VerifyHashedPassword(user, user.PasswordHash, password ?? string.Empty);
         if (verified == PasswordVerificationResult.Failed)
         {
-            var lockedNow = user.RegisterFailedLogin(now);
+            // Vitrine (DEMO-02, revisão M1): o usuário é compartilhado; bloquear por senha errada trancaria os outros visitantes. Ali vale só o limite por IP
+            // das rotas de autenticação (AuthRateLimiting, 20 por minuto).
+            var lockedNow = tenant is not BemAqui.BuildingBlocks.Tenancy.TenantContextHolder { Resolved.IsDemoShowcase: true } && user.RegisterFailedLogin(now);
             if (lockedNow)
             {
                 // Avisa o dono da conta: se não foi ele, o link leva direto à redefinição (propositivo).

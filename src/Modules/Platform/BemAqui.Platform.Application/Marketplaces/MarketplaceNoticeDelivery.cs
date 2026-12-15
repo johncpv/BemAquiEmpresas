@@ -212,7 +212,7 @@ public sealed partial class MarketplaceNoticeDelivery(
         }
 
         var tenant = await tenants.FindByIdAsync(owner.TenantId, cancellationToken);
-        if (tenant is null || tenant.Tenant.Status != TenantStatus.Active || tenant.IsSandbox)
+        if (tenant is null || tenant.Tenant.Status != TenantStatus.Active || !BemAqui.BuildingBlocks.Sandbox.SandboxEffects.IsLive(tenant))
         {
             return await DiscardAsync(row, row.Channel, NoticeDiscardReasons.TenantInactive, cancellationToken);
         }

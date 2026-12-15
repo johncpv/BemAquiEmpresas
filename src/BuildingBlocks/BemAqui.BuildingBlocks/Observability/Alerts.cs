@@ -43,6 +43,12 @@ public static class AlertKinds
     /// <summary>Ambiente de teste (INT-12a CA 3 e 31): empresa de teste com o sandbox desligado, ou migração de empresa de teste que falhou.</summary>
     public const string Sandbox = "sandbox";
 
+    /// <summary>Ambientes de demonstração (DEMO-02 CA 3, DEMO-03): tenant de demonstração com a demonstração desligada, ou falha no modelo ou na volta diária.</summary>
+    public const string Demo = "demo";
+
+    /// <summary>Pedido novo de liberação da cobrança real ou da emissão fiscal (LIB-01, ADR 0064 §6), com o link da fila da plataforma.</summary>
+    public const string ProductionRelease = "production_release";
+
     /// <summary>Tipos que podem vir de fora da API, pela CLI <c>alert raise</c> (FND-10).</summary>
     public static readonly string[] External = [BackupFailed];
 }

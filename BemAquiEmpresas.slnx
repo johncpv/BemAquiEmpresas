@@ -4,6 +4,9 @@
     <Project Path="src/BuildingBlocks/BemAqui.BuildingBlocks/BemAqui.BuildingBlocks.csproj" />
     <Project Path="src/BuildingBlocks/BemAqui.SharedKernel/BemAqui.SharedKernel.csproj" />
   </Folder>
+  <Folder Name="/src/Demo/">
+    <Project Path="src/Demo/BemAqui.DemoScripts/BemAqui.DemoScripts.csproj" />
+  </Folder>
   <Folder Name="/src/Host/">
     <Project Path="src/Host/BemAqui.Host/BemAqui.Host.csproj" />
   </Folder>

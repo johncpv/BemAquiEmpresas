@@ -16,6 +16,20 @@ export const ENVIRONMENTS = [
   { value: 'Production', label: 'Produção' },
 ] as const
 
+/** ITG-01: a cobrança real depende da liberação do BemAqui; o texto diz como pedir (até a LIB-01 virar botão). */
+export const PRODUCTION_NOT_ALLOWED = 'A cobrança real desta empresa ainda não foi liberada pelo BemAqui.'
+export const PRODUCTION_HOW_TO_ASK = 'Para pedir a liberação, fale com o suporte do BemAqui.'
+export const PRODUCTION_RELEASED = 'Cobrança real liberada pelo BemAqui para esta empresa.'
+
+/** ITG-01 CA 4: ambiente que o formulário abre: o já gravado; senão Produção (só a empresa de teste começa no Sandbox). */
+export const initialEnvironment = (saved: string | null | undefined, sandboxTenant: boolean) => saved || (sandboxTenant ? 'Sandbox' : 'Production')
+
+/** ITG-01 CA 3: pré-condições do "Ativar aviso de pagamento", a liberação ao lado da conexão testada. */
+export const noticePreconditions = (tested: boolean, productionAllowed: boolean) => [
+  { ok: tested, text: 'Conexão com o Inter testada e funcionando.' },
+  { ok: productionAllowed, text: productionAllowed ? PRODUCTION_RELEASED : `${PRODUCTION_NOT_ALLOWED} ${PRODUCTION_HOW_TO_ASK}` },
+]
+
 export const environmentLabel = (value: string | null | undefined) => (value === 'Production' ? 'Produção' : 'Sandbox (teste)')
 
 const SCOPE_LABELS: Record<string, string> = {
@@ -30,7 +44,7 @@ export const scopeLabel = (scope: string) => SCOPE_LABELS[scope] ?? scope
 
 /** Textos das dicas (story, "Ajuda"). */
 export const HINTS = {
-  environment: 'Sandbox é o ambiente de teste do Inter: nenhum boleto é cobrança real. Produção só emite depois da virada do sistema.',
+  environment: 'Produção é o Inter de verdade: a cobrança real só começa depois que o BemAqui libera a empresa. Sandbox é o ambiente de teste do Inter, só para quem tem credencial de teste: nenhum boleto é cobrança real.',
   certificate: 'O Inter gera o certificado junto com a integração: os arquivos .crt e .key, ou um .pfx com senha. Ele vale por um ano e fica guardado cifrado.',
   scopes: 'Só cobrança, extrato e webhook. Credencial que paga é recusada.',
   clientSecret: 'Gerado no Internet Banking do Inter, em Soluções para sua empresa → Nova integração.',

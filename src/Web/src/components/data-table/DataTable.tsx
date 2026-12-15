@@ -122,7 +122,7 @@ export function DataTable<T>({ columns, query, empty, filteredEmpty, label, sear
     )
   } else if (query.isError) {
     body = <ErrorState message={query.error instanceof ApiError ? query.error.message : undefined} onRetry={() => query.refetch()} className="m-3" />
-  } else if (!data || data.items.length === 0) {
+  } else if (!data || (data.items ?? []).length === 0) {
     body = filtered && filteredEmpty ? <EmptyState {...filteredEmpty} className="m-3" /> : filtered ? (
       <EmptyState title="Nenhum resultado para os filtros." className="m-3" action={<button type="button" onClick={clearFilters} className="text-sm font-semibold text-primary">Limpar filtros</button>} />
     ) : (

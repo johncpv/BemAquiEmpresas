@@ -49,6 +49,10 @@ public static class PlatformInfrastructure
         services.TryAddScoped<BemAqui.Platform.Application.Modules.TenantProfileSeeding>();
         services.TryAddScoped<BemAqui.Platform.Application.Tenants.IPlatformTenantsDb>(sp => sp.GetRequiredService<CatalogDbContext>());
         services.TryAddScoped<BemAqui.Platform.Application.Tenants.TenantAdminService>();
+        // LIB-01 (ADR 0064): pedido de liberação da cobrança real e da emissão fiscal, no tenant e no painel.
+        services.TryAddScoped<BemAqui.Platform.Application.Releases.IProductionReleasesDb>(sp => sp.GetRequiredService<CatalogDbContext>());
+        services.TryAddScoped<BemAqui.Platform.Application.Releases.ProductionReleaseRequests>();
+        services.TryAddScoped<BemAqui.Platform.Application.Releases.ProductionReleaseAdmin>();
         services.TryAddTransient<Provisioning.ProvisionTenantJob>();
 
         // Login do super admin (FND-13).
@@ -74,6 +78,12 @@ public static class PlatformInfrastructure
         services.Configure<BemAqui.BuildingBlocks.Sandbox.SandboxOptions>(configuration.GetSection(BemAqui.BuildingBlocks.Sandbox.SandboxOptions.Section));
         services.TryAddSingleton<BemAqui.BuildingBlocks.Sandbox.ISandboxDirectory, Sandbox.CatalogSandboxDirectory>();
         services.AddHostedService<Sandbox.SandboxStartupCheck>();
+        // DEMO-02: ambientes de demonstração (desligados por padrão; só o SaaS liga).
+        services.Configure<BemAqui.BuildingBlocks.Demo.DemoOptions>(configuration.GetSection(BemAqui.BuildingBlocks.Demo.DemoOptions.Section));
+        services.AddHostedService<Demo.DemoStartupCheck>();
+        services.TryAddScoped<BemAqui.Platform.Application.Demo.IDemoCatalog, Demo.EfDemoCatalog>(); // DEMO-03: motor de demonstração
+        services.TryAddSingleton<BemAqui.Platform.Application.Demo.IDemoDatabaseAdmin, Demo.PostgresDemoDatabaseAdmin>();
+        services.TryAddSingleton<BemAqui.Platform.Application.Demo.IDemoBranchLock, Demo.PostgresDemoBranchLock>();
         return services;
     }
 }

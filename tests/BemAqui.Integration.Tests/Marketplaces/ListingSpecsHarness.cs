@@ -29,6 +29,12 @@ internal sealed class SpecTestConnector(string channel) : IMarketplaceConnector
 
     public static ConcurrentDictionary<string, IReadOnlyList<CategoryPredictionData>> Predictions { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Categorias em que o canal recusa o acesso do aplicativo, com quantas chamadas chegaram (MKT-06h1 B4).</summary>
+    public static ConcurrentDictionary<string, int> AppRefusedCategories { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Títulos para os quais o canal recusa a sugestão (MKT-06h1 M1).</summary>
+    public static ConcurrentDictionary<string, int> RefusedPredictions { get; } = new(StringComparer.Ordinal);
+
     public static ConcurrentDictionary<string, IReadOnlyList<ListingTypeData>> ListingTypes { get; } = new(StringComparer.Ordinal);
 
     public static ConcurrentDictionary<string, IReadOnlyList<ListingCheckCauseData>> Causes { get; } = new(StringComparer.Ordinal);
@@ -130,6 +136,12 @@ internal sealed class SpecTestConnector(string channel) : IMarketplaceConnector
     public Task<ConnectorResult<ChannelCategoryData>> GetCategoryAsync(ChannelCall call, string categoryId, CancellationToken cancellationToken = default)
     {
         CategoryCallers.Add(Caller(call));
+        if (AppRefusedCategories.ContainsKey(categoryId))
+        {
+            AppRefusedCategories.AddOrUpdate(categoryId, 1, (_, n) => n + 1);
+            return Task.FromResult(ConnectorResult<ChannelCategoryData>.Fail(ConnectorError.AppUnauthorized()));
+        }
+
         return Task.FromResult(Categories.TryGetValue(categoryId, out var category)
             ? ConnectorResult<ChannelCategoryData>.Ok(category)
             : ConnectorResult<ChannelCategoryData>.Fail(ConnectorError.NotFound()));
@@ -144,6 +156,12 @@ internal sealed class SpecTestConnector(string channel) : IMarketplaceConnector
     public async Task<ConnectorResult<IReadOnlyList<CategoryPredictionData>>> PredictCategoryAsync(ChannelCall call, string title, int limit, CancellationToken cancellationToken = default)
     {
         await call.Authenticator.ApplyAsync(new HttpRequestMessage(), cancellationToken);
+        if (RefusedPredictions.ContainsKey(title))
+        {
+            RefusedPredictions.AddOrUpdate(title, 1, (_, n) => n + 1);
+            return ConnectorResult<IReadOnlyList<CategoryPredictionData>>.Fail(ConnectorError.Rejected("refused", "O canal recusou a sugestão."));
+        }
+
         return ConnectorResult<IReadOnlyList<CategoryPredictionData>>.Ok(Predictions.GetValueOrDefault(title) ?? []);
     }
 

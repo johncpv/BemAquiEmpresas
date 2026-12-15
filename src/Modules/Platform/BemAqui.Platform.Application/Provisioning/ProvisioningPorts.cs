@@ -10,7 +10,11 @@ namespace BemAqui.Platform.Application.Provisioning;
 /// Hangfire).
 /// </summary>
 public sealed record ProvisionRequest(string Key, string LegalName, string? Document, string Host, string OwnerEmail, string? Plan, bool Resume = false, string? TradeName = null,
-    IReadOnlyList<ProfileChoice>? Profiles = null, Guid? RequestedBy = null, bool Sandbox = false);
+    IReadOnlyList<ProfileChoice>? Profiles = null, Guid? RequestedBy = null, bool Sandbox = false, BemAqui.SharedKernel.DemoRole? DemoRole = null, string? DemoBranch = null)
+{
+    /// <summary>Pedido de tenant de demonstração (DEMO-02 CA 4): papel e ramo; a chave e o host são montados pelo serviço.</summary>
+    public bool IsDemo => DemoRole is not null;
+}
 
 /// <summary>Catálogo visto pelo provisionamento.</summary>
 public interface IProvisioningCatalog
@@ -45,6 +49,12 @@ public interface ITenantDatabaseAdmin
 
     /// <summary>Cria o banco com dono = role, se não existir, e aplica REVOKE CONNECT FROM PUBLIC.</summary>
     Task EnsureDatabaseAsync(string database, string ownerRole, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Torna o role <c>bemaqui_demo_admin</c> (<c>ConnectionStrings:DemoAdmin</c>) membro do role de um tenant de demonstração (B1): ele copia e troca só os
+    /// bancos das demonstrações. Sem a connection string, falha (a demonstração não nasce sem o role próprio).
+    /// </summary>
+    Task GrantToDemoAdminAsync(string role, CancellationToken cancellationToken);
 
     /// <summary>Connection string do banco do tenant, com o role dele.</summary>
     string TenantConnectionString(string database, string role, string password);

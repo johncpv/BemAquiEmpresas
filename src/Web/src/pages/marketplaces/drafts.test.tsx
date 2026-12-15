@@ -104,7 +104,7 @@ const specs = (over: Partial<ListingDraftSpecsDto> = {}): ListingDraftSpecsDto =
   draftId: 'd-1', version: 1, editable: true, usesCategories: true, channelName: 'Canal Teste', category: null, suggestions: [], suggestionsPending: false, fields: [],
   requiredCount: 0, requiredFilled: 0, listingTypes: null, listingTypesPending: false, listingType: null, conditions: [], condition: 'New', warrantyMonths: 12,
   manufacturingDays: 5, manufacturingDaysMax: null, refurbishedMinWarrantyDays: null, warnings: [], checkedAt: null, checkPending: false, canCheckWithChannel: false,
-  issues: [], catalogOnlyUrl: null, nextStep: 'Escolher a categoria', ...over,
+  issues: [], catalogOnlyUrl: null, nextStep: 'Escolher a categoria', suggestionsEmpty: false, ...over,
 })
 const preview = (over: Partial<ListingPublishPreviewDto> = {}): ListingPublishPreviewDto => ({
   draftId: 'd-1', accountId: 'acc-1', version: 3, status: 'Ready', statusLabel: 'Pronta para publicar', waitingAccount: false, channelName: 'Canal Teste',
@@ -257,6 +257,16 @@ describe('Categoria e ficha técnica (MKT-06b)', () => {
     expect(screen.getByText('Escolha a categoria para ver a ficha técnica.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Escolher' }))
     await waitFor(() => expect(api.setChannelListingDraftCategory).toHaveBeenCalledWith('acc-1', 'd-1', { categoryId: 'C1', version: 1, confirmDrop: false }))
+    expect(screen.queryByText('Nenhuma sugestão: escolha na árvore.')).toBeNull()
+  })
+
+  it('o canal não sugeriu nada: convida a escolher na árvore', async () => {
+    search.value = { conta: 'acc-1' }
+    vi.mocked(api.useGetChannelListingDraft).mockReturnValue(query(draft()))
+    vi.mocked(api.useGetChannelListingDraftSpecs).mockReturnValue(query(specs({ suggestionsEmpty: true })))
+    await render(() => <ListingDraftPage />)
+    expect(screen.getByText('Nenhuma sugestão: escolha na árvore.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Procurar na árvore' })).toBeTruthy()
   })
 
   it('trocar a categoria que apaga valores pede confirmação e repete com confirmDrop', async () => {

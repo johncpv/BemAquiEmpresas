@@ -26,7 +26,8 @@ export function BankAccountFields({ draft, onChange, readOnly, isDefault, focusB
       <Field label="Nome" required error={fieldError('name')} hint="Como a conta aparece nos lançamentos (ex.: Inter PJ, Caixa da fábrica).">
         {(p) => <input {...p} value={draft.name} onChange={(e) => onChange({ name: e.target.value })} maxLength={100} className={inputClass} />}
       </Field>
-      <ToggleGroup label="Tipo" value={draft.kind} onChange={(kind) => onChange({ kind })} disabled={readOnly} options={[{ value: 'Bank', label: 'Banco' }, { value: 'Cash', label: 'Caixa' }, { value: 'Gateway', label: 'Conta de pagamento (gateway)' }]} />
+      <ToggleGroup label="Tipo" value={draft.kind} onChange={(kind) => onChange({ kind })} disabled={readOnly} options={[{ value: 'Bank', label: 'Banco' }, { value: 'Cash', label: 'Caixa' }, { value: 'Gateway', label: 'Conta de pagamento (gateway)' }, { value: 'Investment', label: 'Aplicação financeira' }]} />
+      {draft.kind === 'Investment' ? <p className="text-sm text-muted-foreground">CDB, LCI, LCA, poupança ou fundo. O resgate volta para a conta corrente como transferência, fora da DRE; só o rendimento é receita. Não tem extrato, boleto nem pagamento pelo sistema.</p> : null}
       {draft.kind === 'Gateway' ? <p className="text-sm text-muted-foreground">Conta que guarda o saldo no gateway de pagamento. Entra no saldo, no fluxo de caixa e na conciliação, com o extrato por arquivo (OFX ou CSV). Não tem banco, agência, boleto nem pagamento pelo sistema.</p> : null}
       {draft.kind === 'Bank' ? (
         <>
