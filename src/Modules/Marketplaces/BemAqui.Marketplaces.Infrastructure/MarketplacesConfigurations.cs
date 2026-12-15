@@ -650,7 +650,7 @@ internal sealed class ListingDraftConfiguration : IEntityTypeConfiguration<Listi
         b.Property(e => e.ModerationRemedy).HasMaxLength(ListingModerationLimits.TextMax);
         b.Property(e => e.ModerationSection).HasMaxLength(ListingModerationLimits.SectionMax);
         b.Property(e => e.PublishNote).HasMaxLength(ListingDraftRules.MessageMax);
-        b.HasIndex(e => new { e.Status, e.UpdatedAt }).HasFilter("NOT is_deleted AND status IN ('UnderReview', 'Checking')").HasDatabaseName("ix_listing_drafts_follow_up");
+        b.HasIndex(e => new { e.Status, e.UpdatedAt }).HasFilter("NOT is_deleted AND status IN ('UnderReview', 'Checking', 'Publishing')").HasDatabaseName("ix_listing_drafts_follow_up");
         b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => new { e.AccountId, e.ProductId, e.ListingType }).IsUnique().AreNullsDistinct(false)
             .HasFilter("NOT is_deleted AND status <> 'Closed'").HasDatabaseName(ListingDraft.OpenIndex);

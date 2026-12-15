@@ -266,6 +266,19 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
     public DateTimeOffset? PublishStartedAt { get; private set; }
 
     /// <summary>
+    /// Quando a tentativa atual começou ("Publicar" ou "Tentar de novo"; revisão M2 da 06d): as esperas da tentativa (fotos, perfil, teto do "em dobro") contam
+    /// daqui. O <see cref="PublishStartedAt"/> fica só como o "desde" da procura.
+    /// </summary>
+    public DateTimeOffset? PublishAttemptAt { get; private set; }
+
+    /// <summary>
+    /// Última vez que a conferência diária pôs esta ficha na fila (revisão B3 da 06d): a rodada pega primeiro as que estão há mais tempo sem conferir, para que as
+    /// fichas além do teto da rodada também sejam relidas. Marca técnica, fora da auditoria.
+    /// </summary>
+    [NotAudited]
+    public DateTimeOffset? FollowUpAt { get; private set; }
+
+    /// <summary>
     /// A chamada de criar saiu para o canal e a resposta ainda não foi gravada (CA 7). Gravada antes da chamada: uma nova execução que encontra a marca nunca cria
     /// de novo, vai para "Conferindo no canal". Marca técnica, fora da auditoria.
     /// </summary>
@@ -549,6 +562,8 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
 
         PublishAttemptKey = attemptKey;
         PublishStartedAt = at;
+        PublishAttemptAt = at;
+        FollowUpAt = null;
         CreateSentAt = null;
         PublishSearchFirst = false;
         PreviewVersion = previewVersion;
@@ -579,6 +594,8 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
 
         PublishAttemptKey = attemptKey;
         PublishStartedAt ??= at;
+        PublishAttemptAt = at;
+        FollowUpAt = null;
         CreateSentAt = null;
         PublishSearchFirst = true;
         PublishedBy = by;
@@ -595,6 +612,9 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
 
     /// <summary>O erro veio antes do envio (sem acesso, limite de taxa): a criação não saiu e pode ser repetida pela fila (CA 9).</summary>
     public void CreateNotSent() => CreateSentAt = null;
+
+    /// <summary>A conferência diária pôs a ficha na fila agora (revisão B3): a próxima rodada começa pelas que estão há mais tempo sem conferir.</summary>
+    public void FollowedUp(DateTimeOffset at) => FollowUpAt = at;
 
     /// <summary>A procura antes de criar terminou sem achar: a criação segue.</summary>
     public void SearchDone() => PublishSearchFirst = false;
@@ -615,6 +635,7 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
         PublishStarted = false;
         PublishAttemptKey = null;
         PublishStartedAt = null;
+        PublishAttemptAt = null;
         CreateSentAt = null;
         PublishSearchFirst = false;
         PreviewVersion = null;

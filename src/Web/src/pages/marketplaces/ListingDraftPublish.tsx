@@ -14,14 +14,14 @@ import { Dica } from '@/help/Dica'
 import { formatMoney } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useCan } from '@/pages/use-can'
-import { draftStatusTone, feeLabel, moneyOr, PUBLISH_DICAS, twoFactorNeed } from './drafts'
+import { draftStatusTone, feeLabel, moneyOr, PUBLISH_DICAS, publishPollDelay, twoFactorNeed } from './drafts'
 
 const primary = 'inline-flex min-h-11 items-center rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60'
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-60'
 const linkButton = 'inline-flex min-h-11 items-center text-sm font-semibold text-primary'
 const input = 'min-h-11 w-40 rounded-md border border-input bg-card px-3 py-2 text-sm tabular-nums'
 
-/** A prévia ainda espera a tarifa ou o perfil do canal: a tela pede a leitura (fila) uma vez e confere de novo a cada 5 segundos. */
+/** A prévia ainda espera a tarifa ou o perfil do canal: a tela pede a leitura (fila) uma vez e confere de novo com espera crescente (publishPollDelay). */
 const WAITING_STATES = ['Publishing', 'Checking']
 
 const waiting = (preview: ListingPublishPreviewDto | undefined) => !!preview && (preview.refreshNeeded || WAITING_STATES.includes(preview.status))
@@ -33,7 +33,7 @@ const waiting = (preview: ListingPublishPreviewDto | undefined) => !!preview && 
  */
 export function DraftPublishSection({ accountId, draftId, title }: { accountId: string; draftId: string; title: string }) {
   const query = useGetChannelListingDraftPreview(accountId, draftId, {
-    query: { refetchInterval: (q) => (waiting(q.state.data) ? 5000 : false) },
+    query: { refetchInterval: (q) => (waiting(q.state.data) ? publishPollDelay(q.state.dataUpdateCount) : false) },
   })
   const preview = query.data
   const asked = useRef(false)

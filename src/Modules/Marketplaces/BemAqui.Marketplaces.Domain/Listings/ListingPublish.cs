@@ -20,6 +20,28 @@ public static class ListingPublishRules
     public static readonly TimeSpan PicturesWait = TimeSpan.FromMinutes(30);
 
     /// <summary>
+    /// "Publicando" sem andar há mais que isto (revisão M1 da 06d: conta desconectada com o pedido na fila, pedido perdido): a conferência diária põe a publicação
+    /// na fila de novo. A marca da criação (R-05) continua valendo: quem achar a marca vai para "Conferindo no canal".
+    /// </summary>
+    public static readonly TimeSpan StuckPublishing = TimeSpan.FromHours(2);
+
+    /// <summary>
+    /// Teto do "Conferindo no canal" com possível anúncio em dobro (revisão B2 da 06d): passados estes dias desde a tentativa, a ficha vai a "Não publicado: erro"
+    /// com o motivo, e o alerta de dobro fica aberto até alguém conferir.
+    /// </summary>
+    public static readonly TimeSpan DuplicateCeiling = TimeSpan.FromDays(3);
+
+    /// <summary>O motivo da ficha que passou do teto do "em dobro" (B2).</summary>
+    public const string DuplicateNote = "Possível anúncio em dobro: confira no canal antes de usar Tentar de novo.";
+
+    /// <summary>
+    /// A espera da tentativa atual passou do teto (M2): conta a partir do início <b>desta</b> tentativa (<paramref name="attemptAt"/>), e só na falta dele (ficha de
+    /// antes da coluna) do início do ciclo.
+    /// </summary>
+    public static bool AttemptWaited(DateTimeOffset? attemptAt, DateTimeOffset? startedAt, DateTimeOffset now, TimeSpan wait) =>
+        (attemptAt ?? startedAt) is { } since && now - since > wait;
+
+    /// <summary>
     /// Quanto sobra por unidade (glossário): preço − tarifa estimada − custo − imposto estimado. Sem custo, nulo ("Sem acesso ao custo" ou "Sem custo"). Sem
     /// imposto ("Sem imposto: falta a nota"), o imposto não entra. Dinheiro em decimal, 2 casas.
     /// </summary>

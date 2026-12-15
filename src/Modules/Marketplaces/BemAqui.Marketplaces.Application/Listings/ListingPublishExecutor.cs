@@ -8,11 +8,12 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BemAqui.Marketplaces.Application.Listings;
 
 /// <summary>
-/// <c>listing.publish</c> (MKT-06d CA 4 a 9, R-05): (a) relê preço, mínimo, estoque, perfil e pendências; algo saiu da regra ou pior que a prévia, para sem chamar o
+/// <c>listing.publish</c> (MKT-06d CA 4 a 9, R-05): (a) relê preço, mínimo, estoque, perfil (vencido: pede a leitura e espera) e pendências; algo saiu da regra ou pior que a prévia, para sem chamar o
 /// canal; (b) as fotos que faltam sobem antes (pela fila, 06c); (c) valida no canal; (d) cria com a chave da tentativa, <b>com a marca gravada antes</b>: uma nova
 /// execução que acha a marca nunca cria de novo, vai para "Conferindo no canal"; (e) a descrição vai pela fila. Erro de criação que pode ter criado
 /// (<c>Transient</c>, conflito, resposta fora da forma) vira procura; erro antes do envio segue a fila de sempre; recusa vira "Reprovado pelo canal".
-/// O custo declarado é o de verdade: procura (só em "Tentar de novo") + validação + criação; o que não foi usado volta ao orçamento.
+/// O custo declarado é o de verdade: procura (só em "Tentar de novo") + validação + criação; o que não foi usado volta ao orçamento. Erro sem volta (recusa,
+/// conflito, não achado) ou tentativas esgotadas nunca deixam a ficha em "Publicando": ela vai a "Não publicado: erro" com o motivo (revisão M1).
 /// </summary>
 public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider services, TimeProvider clock) : ISyncExecutor
 {
@@ -65,9 +66,24 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
             return SyncExecution.NoCall;
         }
 
-        // (a) Relê tudo antes de qualquer chamada.
-        var plan = await Planner.PlanAsync(account, draft, cancellationToken);
+        // (a) Relê tudo antes de qualquer chamada. Perfil de publicação vencido (B5): pede a leitura pela fila e volta em 2 minutos, com o teto da tentativa.
         var now = clock.GetUtcNow();
+        if (account.ReadPublishProfile() is null || PublishProfile.IsStale(account.PublishProfileReadAt, now))
+        {
+            if (ListingPublishRules.AttemptWaited(draft.PublishAttemptAt, draft.PublishStartedAt, now, ListingPublishRules.PicturesWait))
+            {
+                await FailAsync(draft, "O formato de publicação da conta no canal não foi lido a tempo. Use Tentar de novo.", cancellationToken);
+                return SyncExecution.NoCall;
+            }
+
+            await Queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, ListingDraftSyncKinds.Profile, ListingDraftSyncKinds.ProfileKey, SyncRequestOrigin.System),
+                cancellationToken);
+            await Queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, Kind, draft.Id.ToString(), SyncRequestOrigin.System, NotBefore: now + TimeSpan.FromMinutes(2)),
+                cancellationToken);
+            return SyncExecution.NoCall;
+        }
+
+        var plan = await Planner.PlanAsync(account, draft, cancellationToken);
         if (!plan.Publishable)
         {
             var reason = plan.Issues.Count > 0 ? plan.Issues[0].Message : "o preço ou o estoque saiu da regra de publicar.";
@@ -84,11 +100,10 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
         // (b) As fotos que faltam sobem antes (06c), pela fila; a publicação volta a rodar em 1 minuto, com teto de espera.
         if (plan.MissingPictures.Count > 0)
         {
-            if (now - (draft.PublishStartedAt ?? now) > ListingPublishRules.PicturesWait)
+            // M2: a espera conta do início desta tentativa; "Tentar de novo" ganha a espera inteira.
+            if (ListingPublishRules.AttemptWaited(draft.PublishAttemptAt, draft.PublishStartedAt, now, ListingPublishRules.PicturesWait))
             {
-                draft.MarkFailed("As fotos não chegaram ao canal a tempo. Use Tentar de novo.", now);
-                await db.SaveChangesAsync(cancellationToken);
-                await Notices.NotifyAsync(draft, "Anúncio não publicado: as fotos não chegaram ao canal", "pictures", cancellationToken);
+                await FailAsync(draft, "As fotos não chegaram ao canal a tempo. Use Tentar de novo.", cancellationToken);
                 return SyncExecution.NoCall;
             }
 
@@ -107,12 +122,17 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
             var search = await ListingPublishFlow.SearchAsync(db, connector, context.Call, account, draft, cancellationToken);
             if (search.Error is { } searchError)
             {
+                if (ListingPublishFlow.IsFinal(searchError))
+                {
+                    await FailAsync(draft, ListingPublishFlow.FinalNote("A procura no canal", searchError), cancellationToken);
+                }
+
                 return SyncExecution.Fail(searchError, cost - made);
             }
 
             if (search.Matches.Count > 0)
             {
-                await ListingPublishFlow.ResolveMatchesAsync(db, Queue, Notices, Adopter, connector, account, draft, search.Matches, plan.Price.Value, plan.Minimum,
+                await ListingPublishFlow.ResolveMatchesAsync(db, Notices, Adopter, connector, account, draft, search.Matches, plan.Price.Value, plan.Minimum,
                     plan.Quantity, plan.ContentFingerprint, clock.GetUtcNow(), cancellationToken);
                 return SyncExecution.Unused(cost - made);
             }
@@ -126,17 +146,21 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
         {
             made++;
             var checkedResult = await connector.ValidateListingAsync(context.Call, plan.Data, cancellationToken);
-            if (checkedResult is null || (checkedResult.IsSuccess && checkedResult.Value is null))
+            var checkError = checkedResult is null || (checkedResult.IsSuccess && checkedResult.Value is null)
+                ? ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage)
+                : checkedResult.IsSuccess ? null : ConnectorGuard.CheckError(checkedResult.Error);
+            if (checkError is not null)
             {
-                return SyncExecution.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage), cost - made);
+                // M1: recusa da validação (nada foi criado) tira a ficha de "Publicando" com o motivo; passageira, limite e acesso seguem a fila.
+                if (ListingPublishFlow.IsFinal(checkError))
+                {
+                    await FailAsync(draft, ListingPublishFlow.FinalNote("A validação no canal", checkError), cancellationToken);
+                }
+
+                return SyncExecution.Fail(checkError, cost - made);
             }
 
-            if (!checkedResult.IsSuccess)
-            {
-                return SyncExecution.Fail(ConnectorGuard.CheckError(checkedResult.Error), cost - made);
-            }
-
-            var causes = ListingPublishFlow.Causes(checkedResult.Value);
+            var causes = ListingPublishFlow.Causes(checkedResult!.Value!);
             if (causes.Any(c => c.Blocking))
             {
                 await ListingPublishFlow.SaveReadAsync(db, draft.Id, ListingDraftReadKind.Check, plan.Specs.Fingerprint, ListingSpecReader.Serialize(causes), now, cancellationToken);
@@ -179,6 +203,25 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
         return SyncExecution.Unused(cost - made);
     }
 
+    /// <summary>M1: tentativas esgotadas (o canal não respondeu) tiram a ficha de "Publicando"; "Tentar de novo" procura antes de criar.</summary>
+    public async Task OnDeadLetteredAsync(Guid accountId, string key, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(key, out var draftId))
+        {
+            return;
+        }
+
+        var draft = await db.ListingDrafts.FirstOrDefaultAsync(d => d.Id == draftId && d.AccountId == accountId && !d.IsDeleted && d.Status == ListingDraftStatus.Publishing,
+            cancellationToken);
+        if (draft is not null)
+        {
+            await FailAsync(draft, "O canal não respondeu depois de várias tentativas. Confira no canal e use Tentar de novo.", cancellationToken);
+        }
+    }
+
+    private Task FailAsync(ListingDraft draft, string note, CancellationToken cancellationToken) =>
+        ListingPublishFlow.FailAsync(db, Notices, draft, note, clock.GetUtcNow(), cancellationToken);
+
     private async Task StopAsync(ListingDraft draft, string note, CancellationToken cancellationToken)
     {
         draft.StopPublish(note, clock.GetUtcNow());
@@ -196,6 +239,8 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
 /// </summary>
 public sealed class ListingCheckExecutor(IMarketplacesDb db, IServiceProvider services, TimeProvider clock) : ISyncExecutor
 {
+    private ListingPublishPlanner Planner => services.GetRequiredService<ListingPublishPlanner>();
+
     private ListingPublishAdopter Adopter => services.GetRequiredService<ListingPublishAdopter>();
 
     private ListingPublishNotices Notices => services.GetRequiredService<ListingPublishNotices>();
@@ -234,18 +279,24 @@ public sealed class ListingCheckExecutor(IMarketplacesDb db, IServiceProvider se
         var round = int.TryParse(context.Payload.GetValueOrDefault(ListingPublishSyncKinds.RoundPayloadKey), NumberStyles.None, CultureInfo.InvariantCulture, out var r)
             ? Math.Clamp(r, 1, ListingPublishRules.CheckOffsets.Count) : 1;
         var search = await ListingPublishFlow.SearchAsync(db, context.Connector, context.Call, account, draft, cancellationToken);
+        var now = clock.GetUtcNow();
         if (search.Error is { } error)
         {
-            return SyncExecution.Fail(error); // só leitura: a fila repete com a espera de sempre
+            // Só leitura: a fila repete com a espera de sempre; erro sem volta tira a ficha da conferência (M1).
+            if (ListingPublishFlow.IsFinal(error))
+            {
+                await ListingPublishFlow.FailAsync(db, Notices, draft, ListingPublishFlow.FinalNote("A conferência no canal", error), now, cancellationToken);
+            }
+
+            return SyncExecution.Fail(error);
         }
 
-        var now = clock.GetUtcNow();
         if (search.Matches.Count > 0)
         {
-            var price = draft.PreviewPrice ?? 0m;
-            var quantity = draft.PreviewQuantity ?? 0;
-            await ListingPublishFlow.ResolveMatchesAsync(db, Queue, Notices, Adopter, context.Connector, account, draft, search.Matches, price, null, quantity,
-                draft.PublishedContentHash ?? string.Empty, now, cancellationToken);
+            // M3: o alvo vem do plano de agora (preço da tabela com o mínimo, estoque publicado), nunca da prévia sem mínimo; o publicado é o que o canal mostra.
+            var plan = await Planner.PlanAsync(account, draft, cancellationToken);
+            await ListingPublishFlow.ResolveMatchesAsync(db, Notices, Adopter, context.Connector, account, draft, search.Matches, plan.Price ?? draft.PreviewPrice ?? 0m,
+                plan.Minimum, plan.Quantity, draft.PublishedContentHash ?? plan.ContentFingerprint, now, cancellationToken);
             return SyncExecution.Ok;
         }
 
@@ -265,6 +316,23 @@ public sealed class ListingCheckExecutor(IMarketplacesDb db, IServiceProvider se
             "O anúncio não foi achado no canal depois da criação sem resposta: confira e use Tentar de novo.", cancellationToken);
         await Notices.NotifyAsync(draft, "Anúncio não publicado: confira no canal e tente de novo", "failed", cancellationToken);
         return SyncExecution.Ok;
+    }
+
+    /// <summary>M1: a conferência esgotou as tentativas (o canal não respondeu): a ficha sai de "Conferindo no canal" para "Não publicado: erro".</summary>
+    public async Task OnDeadLetteredAsync(Guid accountId, string key, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(key, out var draftId))
+        {
+            return;
+        }
+
+        var draft = await db.ListingDrafts.FirstOrDefaultAsync(d => d.Id == draftId && d.AccountId == accountId && !d.IsDeleted && d.Status == ListingDraftStatus.Checking,
+            cancellationToken);
+        if (draft is not null)
+        {
+            await ListingPublishFlow.FailAsync(db, Notices, draft, "Não conseguimos conferir no canal: ele não respondeu. Confira no canal antes de usar Tentar de novo.",
+                clock.GetUtcNow(), cancellationToken);
+        }
     }
 }
 
@@ -432,6 +500,7 @@ internal static class ListingPublishFlow
         IMarketplacesDb db, IMarketplaceConnector connector, ChannelCall call, ChannelAccount account, ListingDraft draft, CancellationToken cancellationToken)
     {
         var since = draft.PublishStartedAt ?? draft.UpdatedAt;
+        var key = draft.PublishAttemptKey?.ToString();
         var result = await connector.FindListingsBySkuAsync(call, draft.Sku, since, cancellationToken);
         if (result is null || (result.IsSuccess && result.Value is null))
         {
@@ -445,7 +514,9 @@ internal static class ListingPublishFlow
 
         var candidates = result.Value.Where(m => m?.Listing is not null && ChannelValues.IsExternalId(m.Listing.ExternalId)
                 && string.Equals(m.Listing.SellerId, account.SellerId, StringComparison.Ordinal)
-                && (m.Listing.SellerSku is null || string.Equals(m.Listing.SellerSku.Trim(), draft.Sku, StringComparison.OrdinalIgnoreCase))
+                && (m.Listing.SellerSku is null
+                    ? key is not null && string.Equals(m.AttemptKey, key, StringComparison.OrdinalIgnoreCase) // B1: sem SKU, só com a chave exata desta tentativa
+                    : string.Equals(m.Listing.SellerSku.Trim(), draft.Sku, StringComparison.OrdinalIgnoreCase))
                 && (m.CreatedAt is null || m.CreatedAt >= since - ClockSkew)
                 && (draft.ListingType is null || m.ListingType is null || string.Equals(m.ListingType, draft.ListingType, StringComparison.Ordinal)))
             .DistinctBy(m => m.Listing.ExternalId, StringComparer.Ordinal).Take(20).ToList();
@@ -462,14 +533,18 @@ internal static class ListingPublishFlow
         var excluded = known.Where(l => (l.DraftId is { } other && other != draftId) || (l.DraftId is null && l.FirstSeenAt < since - ClockSkew))
             .Select(l => l.ExternalId).ToHashSet(StringComparer.Ordinal);
         candidates = candidates.Where(m => !excluded.Contains(m.Listing.ExternalId)).ToList();
-        var key = draft.PublishAttemptKey?.ToString();
         var exact = key is null ? [] : candidates.Where(m => string.Equals(m.AttemptKey, key, StringComparison.OrdinalIgnoreCase)).ToList();
         return new(exact.Count == 1 ? exact : candidates, null);
     }
 
-    /// <summary>Um achado: segue a publicação com ele (CA 5). Mais de um: "Pode haver anúncio em dobro: confira no canal", com a lista para "Ver no canal".</summary>
+    /// <summary>
+    /// Um achado: segue a publicação com ele (CA 5); achado que não passa no saneamento não é "em dobro" (B2), fica conferindo com o aviso próprio. Mais de um:
+    /// "Pode haver anúncio em dobro: confira no canal", com a lista para "Ver no canal". Os dois casos têm teto (<see cref="ListingPublishRules.DuplicateCeiling"/>):
+    /// passado, a ficha vai a "Não publicado: erro" com o motivo e o alerta fica aberto. <paramref name="price"/>, <paramref name="minimum"/> e
+    /// <paramref name="quantity"/> são o alvo de agora; o publicado é o que o canal mostra (M3).
+    /// </summary>
     public static async Task ResolveMatchesAsync(
-        IMarketplacesDb db, ISyncQueue queue, ListingPublishNotices notices, ListingPublishAdopter adopter, IMarketplaceConnector connector, ChannelAccount account,
+        IMarketplacesDb db, ListingPublishNotices notices, ListingPublishAdopter adopter, IMarketplaceConnector connector, ChannelAccount account,
         ListingDraft draft, IReadOnlyList<ChannelListingMatch> matches, decimal price, decimal? minimum, int quantity, string contentHash, DateTimeOffset now,
         CancellationToken cancellationToken)
     {
@@ -480,14 +555,23 @@ internal static class ListingPublishFlow
             await db.SaveChangesAsync(cancellationToken);
         }
 
+        var expired = ListingPublishRules.AttemptWaited(draft.PublishAttemptAt, draft.PublishStartedAt, now, ListingPublishRules.DuplicateCeiling);
         if (matches.Count == 1)
         {
-            var found = matches[0].Listing;
-            var sent = found.Quantity is { } q && q >= 0m && q <= ListingPublishPlanner.MaxQuantity && decimal.Truncate(q) == q ? (int)q : quantity;
-            if (await adopter.AdoptAsync(account, draft, found, connector.ChannelHosts ?? [], price, minimum, sent, contentHash, cancellationToken))
+            if (await adopter.AdoptAsync(account, draft, matches[0].Listing, connector.ChannelHosts ?? [], price, minimum, quantity, contentHash, cancellationToken))
             {
                 return;
             }
+
+            await notices.RecordAsync(account.Id, draft.Id, HealthKinds.ListingPublishChecking, HealthSeverity.Warning,
+                "Achamos no canal um anúncio com este SKU que não deu para ligar a esta ficha: confira no canal.", cancellationToken);
+            if (expired)
+            {
+                await FailAsync(db, notices, draft, "Achamos no canal um anúncio com este SKU que não deu para ligar a esta ficha: confira no canal antes de usar Tentar de novo.",
+                    now, cancellationToken);
+            }
+
+            return;
         }
 
         var hosts = connector.ChannelHosts ?? [];
@@ -496,6 +580,31 @@ internal static class ListingPublishFlow
         await notices.RecordAsync(account.Id, draft.Id, HealthKinds.ListingPossibleDuplicate, HealthSeverity.Warning, "Pode haver anúncio em dobro: confira no canal.",
             cancellationToken);
         await notices.NotifyAsync(draft, "Pode haver anúncio em dobro: confira no canal", "duplicate", cancellationToken);
+        if (expired)
+        {
+            await FailAsync(db, notices, draft, ListingPublishRules.DuplicateNote, now, cancellationToken);
+        }
+    }
+
+    /// <summary>Erro do canal que não muda com nova tentativa (recusa, conflito, não achado): a ficha não fica esperando a fila (M1).</summary>
+    public static bool IsFinal(ConnectorError error) => error is ConnectorError.RejectedError or ConnectorError.ConflictError or ConnectorError.NotFoundError;
+
+    /// <summary>O motivo de um erro sem volta, com o texto seguro da recusa (nunca o texto cru do canal).</summary>
+    public static string FinalNote(string step, ConnectorError error) => error is ConnectorError.RejectedError rejected
+        ? step + " foi recusada: " + (ChannelText.Clean(rejected.SafeMessage, ListingDraftRules.MessageMax - 80) ?? "o canal não disse o motivo.") + " Use Tentar de novo depois de conferir."
+        : step + " não deu certo: o canal recusou o pedido. Confira no canal e use Tentar de novo.";
+
+    /// <summary>"Não publicado: erro" com o motivo e o aviso a quem publicou (M1). Ficha que já saiu daí: nada muda.</summary>
+    public static async Task FailAsync(IMarketplacesDb db, ListingPublishNotices notices, ListingDraft draft, string note, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (draft.MarkFailed(note, now).IsFailure)
+        {
+            return;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        await notices.NotifyAsync(draft, "Anúncio não publicado: veja o motivo e use Tentar de novo",
+            "failed:" + now.UtcTicks.ToString(CultureInfo.InvariantCulture), cancellationToken);
     }
 
     /// <summary>"Conferindo no canal" (CA 7): a criação não é repetida; a primeira conferência sai em 1 minuto.</summary>
@@ -547,6 +656,10 @@ internal static class ListingPublishFlow
         if (row is null)
         {
             db.ListingDraftChannelReads.Add(ListingDraftChannelRead.Create(draftId, kind, inputKey, data, now));
+        }
+        else if (string.Equals(row.InputKey, inputKey, StringComparison.Ordinal) && string.Equals(row.Data, data, StringComparison.Ordinal))
+        {
+            return; // B4: a mesma leitura de novo não grava
         }
         else
         {

@@ -109,6 +109,17 @@ export function feeLabel(fee: number | null | undefined, state: string): string 
   return `Tarifa estimada: ${moneyOr(fee, '')}`
 }
 
+/**
+ * Espera crescente da conferência da prévia (revisão B6 da 06d), pelo número de leituras já feitas: a cada 5 s no primeiro minuto, 15 s até uns 10 minutos,
+ * 1 min até uns 30 minutos, e depois para (a tela volta a conferir ao recarregar ou ao agir).
+ */
+export function publishPollDelay(updates: number): number | false {
+  if (updates < 12) return 5_000
+  if (updates < 52) return 15_000
+  if (updates < 72) return 60_000
+  return false
+}
+
 /** Lê o 403 de 2FA da publicação: precisa ativar (enrolled falso), precisa do código, ou código inválido. */
 export function twoFactorNeed(error: unknown): 'enroll' | 'code' | 'invalid' | null {
   if (!(error instanceof ApiError) || error.status !== 403) return null

@@ -65,4 +65,44 @@ public class ListingPublishRulesTests
         Regex.IsMatch(text, ChannelLinks.Pattern, RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, TimeSpan.FromSeconds(1)).Should().Be(link);
         (ChannelText.Clean(text, 200) != text.Trim()).Should().Be(link);
     }
+
+    [Fact]
+    public void Tentar_de_novo_conta_a_espera_da_tentativa_nova_e_mantem_o_desde_da_procura()
+    {
+        // M2: a primeira tentativa esperou as fotos até o teto e falhou; "Tentar de novo" ganha a espera inteira, e a procura continua desde o início do ciclo.
+        var draft = Ready();
+        draft.StartPublish(Guid.NewGuid(), "v", 150m, 9, null, Now).IsSuccess.Should().BeTrue();
+        ListingPublishRules.AttemptWaited(draft.PublishAttemptAt, draft.PublishStartedAt, Now.AddMinutes(31), ListingPublishRules.PicturesWait).Should().BeTrue();
+        draft.MarkFailed("As fotos não chegaram.", Now.AddMinutes(31)).IsSuccess.Should().BeTrue();
+        var retry = Now.AddMinutes(40);
+        draft.RetryPublish(Guid.NewGuid(), null, retry).IsSuccess.Should().BeTrue();
+        (draft.PublishStartedAt, draft.PublishAttemptAt).Should().Be((Now, retry));
+        ListingPublishRules.AttemptWaited(draft.PublishAttemptAt, draft.PublishStartedAt, retry.AddMinutes(5), ListingPublishRules.PicturesWait).Should().BeFalse();
+        ListingPublishRules.AttemptWaited(null, null, retry, ListingPublishRules.PicturesWait).Should().BeFalse("sem marco, nada venceu");
+
+        // M1 e B2: "Publicando" parado volta pela conferência diária depois de 2 h; o "em dobro" desiste depois de 3 dias.
+        ListingPublishRules.AttemptWaited(retry, Now, retry.AddHours(3), ListingPublishRules.StuckPublishing).Should().BeTrue();
+        ListingPublishRules.AttemptWaited(retry, Now, retry.AddDays(2), ListingPublishRules.DuplicateCeiling).Should().BeFalse();
+        ListingPublishRules.AttemptWaited(retry, Now, retry.AddDays(4), ListingPublishRules.DuplicateCeiling).Should().BeTrue();
+        draft.StopPublish("parou", retry).IsSuccess.Should().BeTrue();
+        draft.PublishAttemptAt.Should().BeNull();
+    }
+
+    [Fact]
+    public void Anuncio_adotado_grava_o_que_o_canal_mostra_e_nao_fica_em_dia_com_valor_que_o_canal_nao_tem()
+    {
+        // M3: achado a 90 (abaixo do mínimo 100) com 50 unidades (o disponível é 9): o alvo é o plano, o publicado é o do canal, e nada fica "Em dia".
+        var state = PublishedState.For(Guid.NewGuid());
+        BemAqui.Marketplaces.Application.Listings.ListingPublishAdopter.ApplyPublished(state, 90m, 50m, 150m, 100m, 9, Now);
+        (state.StockTarget, state.StockPublished, state.StockStatus).Should().Be((9m, 50m, PublishedStockStatus.Pending));
+        (state.PriceTarget, state.PricePublished, state.PriceMinimum, state.PriceStatus).Should().Be((150m, 90m, 100m, PublishedPriceStatus.Pending));
+
+        // O que o canal mostra é o alvo: "Em dia". Valor fora da forma não conta como publicado; sem mínimo, o preço fica fora do envio.
+        var same = PublishedState.For(Guid.NewGuid());
+        BemAqui.Marketplaces.Application.Listings.ListingPublishAdopter.ApplyPublished(same, 150m, 9m, 150m, 100m, 9, Now);
+        (same.StockStatus, same.PriceStatus).Should().Be((PublishedStockStatus.InSync, PublishedPriceStatus.InSync));
+        var odd = PublishedState.For(Guid.NewGuid());
+        BemAqui.Marketplaces.Application.Listings.ListingPublishAdopter.ApplyPublished(odd, 150.123m, 9.5m, 150m, null, 9, Now);
+        (odd.StockPublished, odd.StockStatus, odd.PricePublished, odd.PriceStatus).Should().Be(((decimal?)null, PublishedStockStatus.Pending, (decimal?)null, PublishedPriceStatus.Skipped));
+    }
 }

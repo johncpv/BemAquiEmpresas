@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BemAqui.Host.Persistence.Migrations
 {
     [DbContext(typeof(TenantDbContext))]
-    [Migration("20261214202638_ListingPublishMkt06d")]
+    [Migration("20261215012942_ListingPublishMkt06d")]
     partial class ListingPublishMkt06d
     {
         /// <inheritdoc />
@@ -23274,6 +23274,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("description_tried_at");
 
+                    b.Property<DateTimeOffset?>("FollowUpAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("follow_up_at");
+
                     b.Property<string>("GroupName")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
@@ -23340,6 +23344,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uuid")
                         .HasColumnName("product_id");
+
+                    b.Property<DateTimeOffset?>("PublishAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("publish_attempt_at");
 
                     b.Property<Guid?>("PublishAttemptKey")
                         .HasColumnType("uuid")
@@ -23413,7 +23421,7 @@ namespace BemAqui.Host.Persistence.Migrations
 
                     b.HasIndex("Status", "UpdatedAt")
                         .HasDatabaseName("ix_listing_drafts_follow_up")
-                        .HasFilter("NOT is_deleted AND status IN ('UnderReview', 'Checking')");
+                        .HasFilter("NOT is_deleted AND status IN ('UnderReview', 'Checking', 'Publishing')");
 
                     b.HasIndex("AccountId", "IsDeleted", "UpdatedAt")
                         .HasDatabaseName("ix_listing_drafts_account");

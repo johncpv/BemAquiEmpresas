@@ -25,6 +25,13 @@ namespace BemAqui.Host.Persistence.Migrations
                 type: "timestamp with time zone",
                 nullable: true);
 
+            migrationBuilder.AddColumn<DateTimeOffset>(
+                name: "follow_up_at",
+                schema: "marketplaces",
+                table: "listing_drafts",
+                type: "timestamp with time zone",
+                nullable: true);
+
             migrationBuilder.AddColumn<string>(
                 name: "moderation_reason",
                 schema: "marketplaces",
@@ -71,6 +78,13 @@ namespace BemAqui.Host.Persistence.Migrations
                 table: "listing_drafts",
                 type: "character varying(64)",
                 maxLength: 64,
+                nullable: true);
+
+            migrationBuilder.AddColumn<DateTimeOffset>(
+                name: "publish_attempt_at",
+                schema: "marketplaces",
+                table: "listing_drafts",
+                type: "timestamp with time zone",
                 nullable: true);
 
             migrationBuilder.AddColumn<Guid>(
@@ -123,7 +137,7 @@ namespace BemAqui.Host.Persistence.Migrations
                 schema: "marketplaces",
                 table: "listing_drafts",
                 columns: new[] { "status", "updated_at" },
-                filter: "NOT is_deleted AND status IN ('UnderReview', 'Checking')");
+                filter: "NOT is_deleted AND status IN ('UnderReview', 'Checking', 'Publishing')");
         }
 
         /// <inheritdoc />
@@ -141,6 +155,11 @@ namespace BemAqui.Host.Persistence.Migrations
 
             migrationBuilder.DropColumn(
                 name: "description_tried_at",
+                schema: "marketplaces",
+                table: "listing_drafts");
+
+            migrationBuilder.DropColumn(
+                name: "follow_up_at",
                 schema: "marketplaces",
                 table: "listing_drafts");
 
@@ -171,6 +190,11 @@ namespace BemAqui.Host.Persistence.Migrations
 
             migrationBuilder.DropColumn(
                 name: "preview_version",
+                schema: "marketplaces",
+                table: "listing_drafts");
+
+            migrationBuilder.DropColumn(
+                name: "publish_attempt_at",
                 schema: "marketplaces",
                 table: "listing_drafts");
 

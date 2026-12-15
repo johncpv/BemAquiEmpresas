@@ -50,6 +50,9 @@ internal sealed class PublishTestConnector(string channel) : IMarketplaceConnect
 
     public static ConcurrentQueue<(string Seller, string ListingId)> Descriptions { get; } = new();
 
+    /// <summary>Preço e quantidade que o canal mostra no anúncio criado, por vendedor (revisão M3: diferentes do enviado).</summary>
+    public static ConcurrentDictionary<string, (decimal Price, int Quantity)> Shown { get; } = new(StringComparer.Ordinal);
+
     public static TimeProvider Clock { get; set; } = TimeProvider.System;
 
     public string Channel { get; } = channel;
@@ -98,7 +101,8 @@ internal sealed class PublishTestConnector(string channel) : IMarketplaceConnect
         }
 
         var id = "PUB" + Guid.NewGuid().ToString("N")[..10];
-        var listing = Listing(seller, id, draft.Sku, Review.ContainsKey(seller) ? ListingStatus.UnderReview : ListingStatus.Active, draft.Price, draft.Quantity);
+        var (price, quantity) = Shown.GetValueOrDefault(seller, (draft.Price, draft.Quantity));
+        var listing = Listing(seller, id, draft.Sku, Review.ContainsKey(seller) ? ListingStatus.UnderReview : ListingStatus.Active, price, quantity);
         Shelf.GetOrAdd(seller, _ => []).Add((listing, Clock.GetUtcNow(), draft.ListingType, attemptKey.ToString()));
         return Task.FromResult(mode == CreateMode.Lost ? ConnectorResult<ListingData>.Fail(ConnectorError.Transient()) : ConnectorResult<ListingData>.Ok(listing));
     }
@@ -238,6 +242,7 @@ public class ListingPublishTests(TenancyFixture tenancy) : IClassFixture<Tenancy
     public async Task Criacao_sem_resposta_confere_no_canal_e_nunca_recria()
     {
         var (account, seller, draft, _, _, client) = await ScenarioAsync(PublishTestConnector.CreateMode.Lost);
+        PublishTestConnector.Shown[seller] = (90m, 50); // M3: o canal mostra preço abaixo do mínimo (100) e mais que o disponível (9)
         (await PublishAsync(client, account, draft)).EnsureSuccessStatusCode();
         await _h.RunAsync(A, account);
         (await _h.DraftAsync(A, draft)).Status.Should().Be(ListingDraftStatus.Checking);
@@ -249,6 +254,51 @@ public class ListingPublishTests(TenancyFixture tenancy) : IClassFixture<Tenancy
         (await _h.DraftAsync(A, draft)).Status.Should().Be(ListingDraftStatus.Published);
         CreatesOf(seller).Should().Be(1);
         (await _h.WithDbAsync(A, db => db.Listings.AsNoTracking().CountAsync(l => l.AccountId == account && l.DraftId == draft))).Should().Be(1);
+
+        // M3: a adoção grava como publicado o que o canal mostra e como alvo o plano (com o mínimo): nada fica "Em dia" com valor que o canal não tem.
+        var state = await _h.WithDbAsync(A, async db =>
+        {
+            var listingId = await db.Listings.AsNoTracking().Where(l => l.AccountId == account && l.DraftId == draft).Select(l => l.Id).SingleAsync();
+            var linkId = await db.ListingLinks.AsNoTracking().Where(k => k.ListingId == listingId && !k.IsDeleted).Select(k => k.Id).SingleAsync();
+            return await db.PublishedStates.AsNoTracking().SingleAsync(p => p.LinkId == linkId);
+        });
+        (state.PricePublished, state.PriceTarget, state.PriceMinimum, state.StockPublished, state.StockTarget).Should().Be(((decimal?)90m, (decimal?)150m, (decimal?)100m, (decimal?)50m, (decimal?)9m));
+        state.PriceStatus.Should().NotBe(PublishedPriceStatus.InSync);
+        state.StockStatus.Should().NotBe(PublishedStockStatus.InSync);
+    }
+
+    [Fact]
+    public async Task Publicando_parado_volta_pela_conferencia_diaria_e_tentativas_esgotadas_viram_erro()
+    {
+        // M1 (a): o pedido de publicar se perdeu (conta desconectada com ele na fila); a conferência diária põe de novo depois de 2 h, e a fila publica uma vez.
+        var (account, seller, draft, _, _, client) = await ScenarioAsync();
+        (await PublishAsync(client, account, draft)).EnsureSuccessStatusCode();
+        await _h.WithDbAsync(A, async db =>
+        {
+            (await db.SyncRequests.SingleAsync(r => r.AccountId == account && r.Kind == ListingPublishSyncKinds.Publish && r.Key == draft.ToString())).Complete(_h.Clock.GetUtcNow());
+            return await db.SaveChangesAsync();
+        });
+        _h.Clock.Advance(TimeSpan.FromHours(3));
+        await using (var scope = await _h.ScopeAsync(A))
+        {
+            await scope.ServiceProvider.GetRequiredService<ListingPublishTracker>().DailyAsync();
+        }
+
+        (await _h.DraftAsync(A, draft)).FollowUpAt.Should().BeCloseTo(_h.Clock.GetUtcNow(), TimeSpan.FromMilliseconds(1), "B3: a rodada carimba a conferência");
+        await _h.RunAsync(A, account);
+        (await _h.DraftAsync(A, draft)).Status.Should().Be(ListingDraftStatus.Published);
+        CreatesOf(seller).Should().Be(1);
+
+        // M1 (b): as tentativas esgotaram com a ficha em "Publicando": vai a "Não publicado: erro" com o motivo, e "Tentar de novo" fica à mão.
+        var (other, _, stuck, _, _, otherClient) = await ScenarioAsync();
+        (await PublishAsync(otherClient, other, stuck)).EnsureSuccessStatusCode();
+        await using (var scope = await _h.ScopeAsync(A))
+        {
+            await scope.ServiceProvider.GetServices<ISyncExecutor>().Single(e => e.Kind == ListingPublishSyncKinds.Publish).OnDeadLetteredAsync(other, stuck.ToString(), CancellationToken.None);
+        }
+
+        var failed = await _h.DraftAsync(A, stuck);
+        (failed.Status, failed.PublishNote).Should().Be((ListingDraftStatus.Failed, "O canal não respondeu depois de várias tentativas. Confira no canal e use Tentar de novo."));
     }
 
     [Fact]

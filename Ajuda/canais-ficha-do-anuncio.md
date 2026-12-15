@@ -39,7 +39,7 @@ Ficha do anúncio "Mesa de jantar 6 lugares"
 - **Em revisão no canal**: o canal recebeu o anúncio e está revisando.
 - **Publicado**: o anúncio está no canal, vinculado ao produto.
 - **Reprovado pelo canal**: o canal recusou ou pediu correção. O motivo e como corrigir aparecem na Prévia.
-- **Não publicado: erro**: o anúncio não foi achado depois de quatro conferências, ou as fotos não chegaram ao canal a tempo. Use **Tentar de novo**.
+- **Não publicado: erro**: o anúncio não foi achado depois de quatro conferências, as fotos não chegaram ao canal a tempo, o canal recusou a validação ou não respondeu depois de várias tentativas, ou um possível anúncio em dobro ficou 3 dias sem conferência. O motivo aparece na ficha. Use **Tentar de novo**: ele procura o anúncio antes de criar.
 - **Encerrado**: o canal cancelou o anúncio. Use **Criar outra ficha a partir desta**.
 
 ## O que o sistema confere
@@ -138,8 +138,13 @@ Prévia — Mesa de jantar 6 lugares
 Publicar ─► sem resposta ─► Conferindo no canal
                              ├── achou 1 ──► Publicado (ou Em revisão no canal)
                              ├── achou 2+ ─► "Pode haver anúncio em dobro: confira no canal"
+                             │                 └── 3 dias assim ► Não publicado: erro (o alerta fica aberto)
                              └── 4 sem achar ► Não publicado: erro ─► Tentar de novo (procura antes)
 ```
+
+Quando o sistema liga o anúncio achado à ficha, o preço e o estoque que o canal mostra ficam como **publicados**. Se forem diferentes da tabela ou do estoque de agora, ficam **Aguardando envio**, e o envio de preço e de estoque corrige.
+
+**Publicando** que não anda (por exemplo, a conta desconectou no meio) volta para a fila na conferência diária. **Tentar de novo** só sai com o canal liberado e o formato de publicação da conta lido há pouco: se ele venceu, o sistema pede a leitura e você tenta de novo em alguns minutos.
 
 **Em revisão no canal**: o sistema acompanha pelos avisos do canal e confere uma vez por dia. Aprovado, fica **Publicado**; pediu correção, fica **Reprovado pelo canal** com o motivo e como corrigir. Quem publicou recebe o aviso.
 

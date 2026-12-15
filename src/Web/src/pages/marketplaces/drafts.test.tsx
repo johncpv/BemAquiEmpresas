@@ -11,7 +11,7 @@ import { renderWithRouter } from '@/test-utils'
 import { ThemeProvider } from '@/theme/ThemeProvider'
 import { DraftsView } from './DraftsView'
 import {
-  descriptionCounter, DRAFT_DICAS, draftStripe, feeLabel, twoFactorNeed, EMPTY_DRAFTS_TITLE, issuesBySection, issuesLabel, issueTarget, MEDIA_EMPTY_TITLE, pictureChipTone, pictureCounter, picturesInOrder, readConflict,
+  descriptionCounter, DRAFT_DICAS, draftStripe, feeLabel, publishPollDelay, twoFactorNeed, EMPTY_DRAFTS_TITLE, issuesBySection, issuesLabel, issueTarget, MEDIA_EMPTY_TITLE, pictureChipTone, pictureCounter, picturesInOrder, readConflict,
   requiredLabel, specOriginTone, togglePicture,
 } from './drafts'
 import { DraftMediaSection } from './ListingDraftMedia'
@@ -454,6 +454,8 @@ describe('publicar e acompanhar (MKT-06d)', () => {
     expect(feeLabel(null, 'NotInformed')).toBe('Tarifa: o canal não informa antes da venda')
     expect(twoFactorNeed(new ApiError(403, { code: 'two_factor_required', enrolled: false }))).toBe('enroll')
     expect(twoFactorNeed(new ApiError(403, { code: 'two_factor_invalid' }))).toBe('invalid')
+    // B6: a conferência da prévia espera mais a cada rodada e para depois de uns 30 minutos.
+    expect([publishPollDelay(0), publishPollDelay(20), publishPollDelay(60), publishPollDelay(80)]).toEqual([5_000, 15_000, 60_000, false])
     expect(twoFactorNeed(new ApiError(403, { code: 'forbidden' }))).toBeNull()
   })
 

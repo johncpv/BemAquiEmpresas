@@ -100,8 +100,9 @@ public sealed class ListingPublishPlanner(ListingDraftIssueCalculator issues, Li
 
 /// <summary>
 /// O anúncio criado (ou achado pela conferência) entra no ERP numa transação (MKT-06d CA 5): o anúncio com origem "publicado pelo sistema" e a ficha, o vínculo
-/// confirmado com a fonte <c>Published</c> e 1 por unidade vendida, o estado publicado de estoque e preço com o que foi enviado, e a ficha com a situação lida do
-/// canal e a impressão digital do conteúdo. <b>Nenhum lançamento</b> financeiro, fiscal nem de estoque nasce aqui (CA 6). Depois: a descrição vai pela fila.
+/// confirmado com a fonte <c>Published</c> e 1 por unidade vendida, o estado publicado de estoque e preço, e a ficha com a situação lida do canal e a impressão
+/// digital do conteúdo. O estado publicado (revisão M3) grava como publicado <b>o que o canal mostra</b> e como alvo o plano de agora (com o mínimo): diferente,
+/// fica "Aguardando envio" para o envio de preço e de estoque, nunca "Em dia" com valor que o canal não tem. <b>Nenhum lançamento</b> financeiro, fiscal nem de estoque nasce aqui (CA 6). Depois: a descrição vai pela fila.
 /// </summary>
 public sealed class ListingPublishAdopter(
     IMarketplacesDb db, PublishedStateStore states, IOptions<ListingImportOptions> options, ISyncQueue queue, ListingPublishNotices notices, TimeProvider clock)
@@ -149,10 +150,7 @@ public sealed class ListingPublishAdopter(
 
         await db.SaveChangesAsync(cancellationToken);
         var state = await states.EnsureAsync(link.Id, cancellationToken);
-        state.Recalculated(quantity, now);
-        state.Published(quantity, now);
-        state.PriceCalculated(price, minimum, null, now);
-        state.PricePublishedAs(price, now);
+        ApplyPublished(state, snapshot.ChannelPrice, snapshot.ChannelQuantity, price, minimum, quantity, now);
         await states.SaveAsync(cancellationToken);
 
         var moved = draft.MarkCreated(snapshot.Status == ListingStatus.UnderReview, contentHash, now);
@@ -174,6 +172,45 @@ public sealed class ListingPublishAdopter(
 
         await notices.ResolveAsync(account.Id, draft.Id, cancellationToken);
         return true;
+    }
+
+    /// <summary>
+    /// M3: publicado = o que o canal mostra (valor lido e na forma; fora da forma, nada é dado como publicado); alvo = o plano. Preço sem mínimo fica fora do envio;
+    /// alvo abaixo do mínimo, "Abaixo do mínimo"; publicado diferente do alvo, "Aguardando envio". Estoque igual: "Em dia"; diferente ou não lido: "Aguardando envio".
+    /// </summary>
+    public static void ApplyPublished(PublishedState state, decimal? channelPrice, decimal? channelQuantity, decimal price, decimal? minimum, int quantity, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        state.Recalculated(quantity, now);
+        decimal? shown = channelQuantity is { } q && q >= 0m && q <= ListingPublishPlanner.MaxQuantity && decimal.Truncate(q) == q ? q : null;
+        if (shown is { } value)
+        {
+            state.Published(value, now);
+        }
+
+        if (shown != quantity)
+        {
+            state.Resend();
+        }
+
+        state.PriceCalculated(price, minimum, null, now);
+        if (PublishedPriceMath.IsReadable(channelPrice))
+        {
+            state.PricePublishedAs(channelPrice!.Value, now);
+        }
+
+        if (minimum is not { } min)
+        {
+            state.PriceSkip(PriceSkipReasons.NoMinimumPrice);
+        }
+        else if (BemAqui.SharedKernel.PriceFloor.IsBelow(price, min))
+        {
+            state.PriceBelowMinimum();
+        }
+        else
+        {
+            state.PricePending();
+        }
     }
 }
 

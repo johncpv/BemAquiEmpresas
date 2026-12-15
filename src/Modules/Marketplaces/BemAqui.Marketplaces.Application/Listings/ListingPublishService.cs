@@ -334,6 +334,18 @@ public sealed class ListingPublishService(
             return Error.Conflict(PublishBlockedCode, "A conta precisa estar Conectada para publicar.");
         }
 
+        // B5: as mesmas travas do "Publicar": canal liberado nesta versão e perfil de publicação lido há pouco (vencido, pede a leitura e avisa).
+        if (!connectors.IsChannelReleased(account.Channel))
+        {
+            return Error.Conflict(PublishBlockedCode, "Canal não liberado nesta versão do sistema.");
+        }
+
+        if (account.ReadPublishProfile() is null || PublishProfile.IsStale(account.PublishProfileReadAt, clock.GetUtcNow()))
+        {
+            await queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, ListingDraftSyncKinds.Profile, ListingDraftSyncKinds.ProfileKey, SyncRequestOrigin.System), cancellationToken);
+            return Error.Conflict(PublishBlockedCode, "Estamos lendo o formato de publicação da conta no canal. Tente de novo em alguns minutos.");
+        }
+
         var retried = draft.RetryPublish(Guid.CreateVersion7(), currentUser.UserId, clock.GetUtcNow());
         return retried.IsFailure ? retried.Error! : await EnqueueAsync(account, draft, version, cancellationToken);
     }
@@ -486,22 +498,54 @@ public sealed class ListingPublishTracker(IMarketplacesDb db, ISyncQueue queue, 
         await queue.EnqueueAsync(new SyncEnqueueRequest(accountId, ListingPublishSyncKinds.Moderation, draft.Id.ToString(), SyncRequestOrigin.System), cancellationToken);
     }
 
-    /// <summary>A conferência diária (CA 11): revisão parada há mais de 24 h e conferência sem resposta há mais de 2 h voltam à fila.</summary>
+    /// <summary>
+    /// A conferência diária (CA 11): revisão parada há mais de 24 h, conferência sem resposta há mais de 2 h e "Publicando" parado há mais de 2 h (M1: conta que
+    /// desconectou com o pedido na fila, pedido perdido) voltam à fila. Rodízio (B3): começa pelas que estão há mais tempo sem conferir e carimba a conferência,
+    /// para que as fichas além do teto da rodada entrem nas próximas.
+    /// </summary>
     public async Task DailyAsync(CancellationToken cancellationToken = default)
     {
         var now = clock.GetUtcNow();
         var reviewBefore = now - TimeSpan.FromHours(24);
         var checkBefore = now - TimeSpan.FromHours(2);
+        var stuckBefore = now - ListingPublishRules.StuckPublishing;
+        var followBefore = now - TimeSpan.FromHours(12);
         var drafts = await db.ListingDrafts.AsNoTracking()
-            .Where(d => !d.IsDeleted && ((d.Status == ListingDraftStatus.UnderReview && d.UpdatedAt < reviewBefore) || (d.Status == ListingDraftStatus.Checking && d.UpdatedAt < checkBefore)))
-            .OrderBy(d => d.UpdatedAt).Take(MaxPerRun).Select(d => new { d.Id, d.AccountId, d.Status }).ToListAsync(cancellationToken);
+            .Where(d => !d.IsDeleted && (d.FollowUpAt == null || d.FollowUpAt < followBefore)
+                && ((d.Status == ListingDraftStatus.UnderReview && d.UpdatedAt < reviewBefore) || (d.Status == ListingDraftStatus.Checking && d.UpdatedAt < checkBefore)
+                    || (d.Status == ListingDraftStatus.Publishing && (d.PublishAttemptAt ?? d.UpdatedAt) < stuckBefore)))
+            .OrderBy(d => d.FollowUpAt ?? d.UpdatedAt).Take(MaxPerRun).Select(d => new { d.Id, d.AccountId, d.Status }).ToListAsync(cancellationToken);
         foreach (var draft in drafts)
         {
-            var request = draft.Status == ListingDraftStatus.UnderReview
-                ? new SyncEnqueueRequest(draft.AccountId, ListingPublishSyncKinds.Moderation, draft.Id.ToString(), SyncRequestOrigin.System)
-                : new SyncEnqueueRequest(draft.AccountId, ListingPublishSyncKinds.Check, draft.Id.ToString(), SyncRequestOrigin.System,
-                    new Dictionary<string, string> { [ListingPublishSyncKinds.RoundPayloadKey] = ListingPublishRules.CheckOffsets.Count.ToString(CultureInfo.InvariantCulture) });
+            var request = draft.Status switch
+            {
+                ListingDraftStatus.UnderReview => new SyncEnqueueRequest(draft.AccountId, ListingPublishSyncKinds.Moderation, draft.Id.ToString(), SyncRequestOrigin.System),
+                ListingDraftStatus.Publishing => new SyncEnqueueRequest(draft.AccountId, ListingPublishSyncKinds.Publish, draft.Id.ToString(), SyncRequestOrigin.System),
+                _ => new SyncEnqueueRequest(draft.AccountId, ListingPublishSyncKinds.Check, draft.Id.ToString(), SyncRequestOrigin.System,
+                    new Dictionary<string, string> { [ListingPublishSyncKinds.RoundPayloadKey] = ListingPublishRules.CheckOffsets.Count.ToString(CultureInfo.InvariantCulture) }),
+            };
             await queue.EnqueueAsync(request, cancellationToken);
+        }
+
+        if (drafts.Count == 0)
+        {
+            return;
+        }
+
+        // O carimbo é só do rodízio: ficha que mudou no meio (a fila andou) fica para a próxima rodada, sem derrubar a conferência.
+        var ids = drafts.Select(d => d.Id).ToArray();
+        foreach (var draft in await db.ListingDrafts.Where(d => ids.Contains(d.Id)).ToListAsync(cancellationToken))
+        {
+            draft.FollowedUp(now);
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear();
         }
     }
 }
