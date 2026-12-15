@@ -1,21 +1,5 @@
 import { StatusChip } from '@/components/ui/status-chip'
-
-/** Rótulo do papel do tenant de demonstração (DEMO-02, pedido do PO de 15/12/2026). */
-export function demoRoleLabel(role: string | null | undefined): string | null {
-  if (role === 'Showcase') return 'Vitrine'
-  if (role === 'Lab') return 'Laboratório'
-  if (role === 'Model') return 'Modelo'
-  return null
-}
-
-/** Ramo de demonstração com acento, para a lista (o código no catálogo é sem acento). */
-const BRANCH_LABELS: Record<string, string> = {
-  lanchonete: 'Lanchonete', restaurante: 'Restaurante', supermercado: 'Supermercado', oficina: 'Oficina', loja: 'Loja', industria: 'Indústria',
-}
-
-export function demoBranchLabel(branch: string | null | undefined): string | null {
-  return branch ? (BRANCH_LABELS[branch] ?? branch) : null
-}
+import { demoBranchLabel, demoRoleLabel } from './demo-labels'
 
 /**
  * Chip "Teste" da empresa de teste (INT-12a CA 7), na lista de tenants e na busca de empresa da aba Empresas do aplicativo (CA 25); e, nos ambientes de

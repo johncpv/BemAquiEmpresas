@@ -10,7 +10,7 @@ namespace BemAqui.BuildingBlocks.Demo;
 public sealed record ShowcaseLockedMetadata;
 
 /// <summary>
-/// Vitrine com usuários compartilhados (ADR 0063 §2; DEMO-02 CA 16): convidar, desativar, mudar grupos e ativar 2FA respondem 409 <c>demo_showcase_locked</c>
+/// Vitrine com usuários compartilhados (ADR 0063 §2; DEMO-02 CA 16): convidar, aceitar convite, desativar, mudar grupos, ativar 2FA e recuperar a senha respondem 409 <c>demo_showcase_locked</c>
 /// ("Na vitrine, os usuários são fixos."), senão um visitante tranca os outros até a madrugada. No laboratório e nas demais empresas nada muda. Quem decide é o
 /// catálogo (o tenant resolvido), nunca o host.
 /// </summary>

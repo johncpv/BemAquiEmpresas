@@ -198,6 +198,6 @@ public sealed class DemoTenantEffectsTests(TenancyFixture tenancy) : IClassFixtu
             .Select(e => e.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName)
             .ToList();
         locked.Should().Contain(["InviteUser", "ResendInvite", "CancelInvite", "DeactivateUser", "ReactivateUser", "SetUserGroups", "SetGroupMembers",
-            "BeginTwoFactorSetup", "ConfirmTwoFactorSetup"]);
+            "BeginTwoFactorSetup", "ConfirmTwoFactorSetup", "ForgotPassword", "ResetPassword", "AcceptInvite"]);
     }
 }
