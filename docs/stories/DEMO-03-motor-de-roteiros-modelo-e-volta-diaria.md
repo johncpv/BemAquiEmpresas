@@ -6,7 +6,7 @@
 | Título | Um motor que executa **roteiros de dados em código**, pelos **casos de uso**, com relógio do dia simulado e resultado determinístico; um **tenant-modelo** por ramo, que avança um dia por madrugada; e o job que **recria a vitrine a partir do modelo** toda noite, sem nunca deixá-la pela metade |
 | Tamanho | G |
 | Entrega | Ambientes de demonstração — Fase 1 (fundação) |
-| Status | Draft (escrita em 15/12/2026) |
+| Status | Em revisão (motor no PR; roteiros de ramo nas DEMO-05 a 10) |
 | Requisitos | [ADR 0063](../adr/0063-ambientes-de-demonstracao.md) §3 e §5 · [dados por ramo](../demo/02-dados-por-ramo.md) (regras gerais e volume) · `docs/operacao/provisionamento.md` |
 | Dependências | DEMO-02 |
 | Bloqueia | DEMO-05 a DEMO-10 |
@@ -59,6 +59,24 @@ Como **quem apresenta o BemAqui**, quero **abrir a vitrine de manhã e encontrá
 15. **Dado** a Plataforma → Demonstração, **quando** abro, **então** vejo por ramo o estado do modelo, da vitrine e do laboratório, a última execução com as etapas, e as ações manuais; estados de carregando, vazio e erro; ajuda da tela escrita (teste: Vitest; cobertura de ajuda).
 16. **Dado** o dump antes do deploy e o backup, **quando** rodam, **então** pulam os tenants de papel `showcase` e `model` e incluem os `lab` (teste: revisão do script; teste do filtro).
 
+## Resultado do spike do relógio (15/12/2026)
+- **Como o relógio entra:** um único `TimeProvider` na aplicação (`ScopedTimeProvider`), registrado no Host antes dos módulos. Todo `TryAddSingleton(TimeProvider.System)` dos módulos vira nada. Dentro do quadro do roteiro (`ScriptScope`, por `AsyncLocal`), ele devolve a hora simulada; fora do quadro, a do sistema. Request de usuário nunca abre quadro.
+- **Quem age:** o `HttpCurrentUser`, sem request (job), devolve o ator do quadro. A auditoria e as regras de quem aprova enxergam o usuário do papel.
+- **Usam o `TimeProvider` (gravam o dia simulado):** vender no PDV, abrir e fechar caixa, pedido de venda, compra e recebimento, contas a pagar e a receber, baixa, orçamento, projeto (`ProjectStageService`), OS e apontamento (`LaborWorkflow`) e folha. A varredura não achou `DateTime.UtcNow` nesses casos de uso, nem `now()` como padrão de coluna no `TenantDbContext`. O teste `DemoEngineTests` confere o relógio e o ator dentro de cada dia.
+- **Usam a hora do sistema por fora (limite declarado, não corrigido aqui):**
+  - `PermissionService`: `valid_from` do retrato de permissões. Não é dado de negócio.
+  - `BillingSlipProcessor`: cancelamento de boleto sem data, só no simulador.
+  - Emissor HTTP, tokens e pedidos dos canais, aplicativo parceiro e webhooks: barrados na demonstração.
+- **Jobs agendados pelo próprio roteiro** (`Schedule` com atraso) rodam depois, na hora real e fora do quadro. O motor entrega o outbox dentro do dia, mas os roteiros não devem depender de job agendado.
+- **Arquivos:** os arquivos ficam no disco por caminho relativo, fora do banco. A cópia do banco leva as referências, mas não os arquivos. Por isso, nesta versão, **os roteiros não gravam arquivos** e a restauração não copia arquivos. O que um visitante sobe na vitrine fica órfão no disco até a limpeza: é limite declarado, com limpeza a fazer.
+- **Numeração fiscal:** com o emissor simulado (D5), a série recomeça todo dia, sem efeito na SEFAZ. Guardar e reaplicar os números entra junto com a homologação pelo emitente de teste (D4).
+
+## Decisões de implementação
+- O motor e os roteiros ficam em `src/Demo/BemAqui.DemoScripts`, fora de `src/Modules`. Os roteiros chamam serviços de aplicação de vários módulos, e a regra da ADR 0006 só deixa um módulo ver o `Contracts` de outro. O projeto compõe como o Host e nunca referencia `Infrastructure`, EF ou Npgsql (`DemoScriptRulesTests`).
+- A única operação de banco fica atrás de `IDemoDatabaseAdmin`, na Plataforma: `CREATE DATABASE … TEMPLATE`, `REASSIGN OWNED` para o dono do alvo, cópia `_antes` do laboratório e apagar o modelo para refazer. Ela só aceita bancos e roles `tenant_demo_*`, `tenant_lab_*` e `tenant_modelo_*`.
+- O **CLI só enfileira** (`demo model build`, `demo showcase restore`, `demo lab reload`). O roteiro roda no servidor de jobs da API, que compõe todos os módulos e o relógio. A senha comum vem de `BQ_DEMO_PASSWORD` ou de `--password-file`; só o hash vai para a fila. Para refazer o modelo do zero, o motor reaproveita o hash do dono.
+- Antes de recarregar, a cópia do laboratório é um banco `_antes` (TEMPLATE), não um `pg_dump`: a imagem da API não tem o binário, e a cópia volta mais rápido.
+
 ## Regras de negócio e técnicas
 - O relógio simulado existe só no escopo do job do roteiro; nenhum request de usuário o enxerga.
 - `CREATE DATABASE … TEMPLATE` é a única operação fora dos casos de uso: copia um banco inteiro que os casos de uso produziram.
@@ -96,3 +114,4 @@ Como **quem apresenta o BemAqui**, quero **abrir a vitrine de manhã e encontrá
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 15/12/2026 | 0.1 | História escrita a partir da ADR 0063 e da leitura do provisionamento. | Claude |
+| 15/12/2026 | 0.2 | Spike do relógio e motor entregues: relógio de escopo e ator do roteiro; `demo_models` e `demo_runs`; geração e avanço do modelo, que é refeito com versão nova ou história acima de 120 dias; restauração da vitrine e recarga do laboratório por TEMPLATE, com as etapas registradas e alerta na falha; madrugada, um ramo por vez; CLI; ações "Restaurar a vitrine agora" e "Recarregar do modelo" na Plataforma, com a chave digitada e auditoria; usuários de demonstração prontos (sem convite); testes `DemoEngineTests` e `DemoScriptRulesTests`.. Pendentes: tela Plataforma → Demonstração (CA 15), filtro do dump e do backup (CA 16), carga da madrugada (CA 13) e reaplicação da numeração fiscal (com a D4). | Claude |

@@ -6,11 +6,13 @@ using BemAqui.Platform.Application.Modules;
 using BemAqui.Platform.Application.Provisioning;
 using BemAqui.Platform.Application.Tenants;
 using BemAqui.Platform.Infrastructure.Provisioning;
+using BemAqui.SharedKernel;
 using Hangfire;
 using Hangfire.States;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BemAqui.Platform.Endpoints;
 
@@ -22,6 +24,9 @@ public sealed record ProvisionTenantRequest(string Key, string LegalName, string
     IReadOnlyList<ProfileChoice>? Profiles = null, bool Sandbox = false, string? TotpCode = null);
 
 public sealed record SuspendTenantRequest(string Reason);
+
+/// <summary>Confirmação das ações de demonstração: a chave da empresa digitada (DEMO-03).</summary>
+public sealed record DemoActionRequest(string Confirmation);
 
 public sealed record ProvisionAccepted(string Key);
 
@@ -113,7 +118,35 @@ internal static class PlatformTenantEndpoints
                 (await service.ReactivateAsync(key, AdminId(user), Ip(http), ct)).ToHttpResult())
             .WithName("ReactivateTenant");
 
+        // DEMO-03 CA 14 (pedido do PO de 15/12/2026): "Restaurar a vitrine agora" e "Recarregar do modelo" no laboratório, só super admin (a sessão da
+        // Plataforma), com a chave digitada e auditoria; o motor roda no job.
+        tenants.MapPost("/{key}/demo/restore", async (string key, DemoActionRequest body, ClaimsPrincipal user, HttpContext http, TenantAdminService service, IServiceProvider services,
+                CancellationToken ct) => await DemoActionAsync(key, body, user, http, service, services, "DemoShowcaseRestoreRequested", (a, by) => a.RestoreShowcaseAsync(key, body.Confirmation, by, ct), ct))
+            .WithName("RestoreDemoShowcase").Produces(StatusCodes.Status202Accepted);
+
+        tenants.MapPost("/{key}/demo/reload", async (string key, DemoActionRequest body, ClaimsPrincipal user, HttpContext http, TenantAdminService service, IServiceProvider services,
+                CancellationToken ct) => await DemoActionAsync(key, body, user, http, service, services, "DemoLabReloadRequested", (a, by) => a.ReloadLabAsync(key, body.Confirmation, by, ct), ct))
+            .WithName("ReloadDemoLab").Produces(StatusCodes.Status202Accepted);
+
         return api;
+    }
+
+    private static async Task<IResult> DemoActionAsync(string key, DemoActionRequest body, ClaimsPrincipal user, HttpContext http, TenantAdminService service, IServiceProvider services,
+        string auditAction, Func<BemAqui.Platform.Application.Demo.IDemoActions, string, Task<Result>> action, CancellationToken ct)
+    {
+        if (AdminId(user) is not { } adminId || services.GetService<BemAqui.Platform.Application.Demo.IDemoActions>() is not { } actions)
+        {
+            return Results.NotFound();
+        }
+
+        var result = await action(actions, "admin:" + adminId.ToString("D"));
+        if (result.IsFailure)
+        {
+            return result.ToHttpResult();
+        }
+
+        await service.AuditAsync(key, auditAction, adminId, Ip(http), new { key, confirmation = body.Confirmation }, ct);
+        return Results.Accepted("/api/v1/platform/tenants/" + key);
     }
 
     private static Guid? AdminId(ClaimsPrincipal user) => Guid.TryParse(user.FindFirstValue("sub"), out var id) ? id : null;

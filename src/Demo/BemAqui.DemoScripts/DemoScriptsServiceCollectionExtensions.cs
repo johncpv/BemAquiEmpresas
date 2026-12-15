@@ -13,7 +13,9 @@ public static class DemoScriptsServiceCollectionExtensions
         services.TryAddTransient<DemoModelBuildJob>();
         services.TryAddTransient<DemoModelAdvanceJob>();
         services.TryAddTransient<DemoShowcaseRestoreJob>();
+        services.TryAddTransient<DemoLabReloadJob>();
         services.TryAddTransient<DemoNightlyJob>();
+        services.TryAddScoped<BemAqui.Platform.Application.Demo.IDemoActions, DemoActions>();
         return services;
     }
 }

@@ -52,3 +52,16 @@ public interface IDemoCatalog
 
     Task SaveAsync(CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// Ações manuais da Plataforma nos ambientes de demonstração (DEMO-03 CA 14 e 15; pedido do PO de 15/12/2026): só enfileiram o job do motor (implementado
+/// em <c>BemAqui.DemoScripts</c>). A tela confirma pela chave digitada; o endpoint grava a auditoria.
+/// </summary>
+public interface IDemoActions
+{
+    /// <summary>"Restaurar a vitrine agora": só tenant de papel vitrine.</summary>
+    Task<SharedKernel.Result> RestoreShowcaseAsync(string key, string confirmation, string requestedBy, CancellationToken cancellationToken);
+
+    /// <summary>"Recarregar do modelo" (D10): só tenant de papel laboratório; guarda antes a cópia do banco.</summary>
+    Task<SharedKernel.Result> ReloadLabAsync(string key, string confirmation, string requestedBy, CancellationToken cancellationToken);
+}

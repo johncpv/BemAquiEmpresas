@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 namespace BemAqui.DemoScripts;
 
 /// <summary>Argumentos dos jobs do motor: sempre o tenant (regra dos jobs), mais quem pediu e o hash da senha quando o modelo nasce.</summary>
-public sealed record DemoJobArgs(Guid TenantId, string RequestedBy, string? PasswordHash = null, bool Rebuild = false, string? Branch = null);
+public sealed record DemoJobArgs(Guid TenantId, string RequestedBy, string? PasswordHash = null, bool Rebuild = false, string? Branch = null, string? Confirmation = null);
 
 /// <summary>
 /// <c>demo.model.build</c> (CA 7), disparado pelo CLI: o roteiro roda na API, que compõe todos os módulos. O <see cref="DemoJobArgs.TenantId"/> é
@@ -47,6 +47,22 @@ public sealed class DemoShowcaseRestoreJob(DemoRestore restore) : PlatformJob<De
     {
         ArgumentNullException.ThrowIfNull(args);
         var result = await restore.RestoreShowcaseAsync(args.TenantId, args.RequestedBy, cancellationToken);
+        if (result.IsFailure)
+        {
+            throw new InvalidOperationException(result.Error!.Message);
+        }
+    }
+}
+
+/// <summary>Recarga do laboratório (D10, CA 14): só a pedido (CLI ou super admin na Plataforma), com a chave digitada; sem nova tentativa automática.</summary>
+public sealed class DemoLabReloadJob(DemoRestore restore) : PlatformJob<DemoJobArgs>
+{
+    [AutomaticRetry(Attempts = 0)]
+    [Queue(JobQueues.Maintenance)]
+    public override async Task ExecuteAsync(DemoJobArgs args, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        var result = await restore.ReloadLabAsync(args.TenantId, args.Confirmation ?? string.Empty, args.RequestedBy, cancellationToken);
         if (result.IsFailure)
         {
             throw new InvalidOperationException(result.Error!.Message);
