@@ -84,6 +84,7 @@ import type {
   ApproveInput,
   ApprovePlanChangeInput,
   ApprovePublishStockRequest,
+  ApproveReleaseRequest,
   ApproveSandboxInviteAddressRequest,
   ApproveStepInput,
   ApproverOption,
@@ -506,6 +507,7 @@ import type {
   GetAccountantExportOverviewParams,
   GetAgingParams,
   GetAuditHistoryParams,
+  GetBankProductionReleaseParams,
   GetBankStatementLinesParams,
   GetBankStatementParams,
   GetBelowCostSalesReportParams,
@@ -1267,7 +1269,9 @@ import type {
   PlatformCurrentAdmin,
   PlatformLoginRequest,
   PlatformRecoveryCodesResponse,
+  PlatformReleaseRequestRow,
   PlatformSetPasswordRequest,
+  PlatformTenantReleases,
   PlatformTotpSetup,
   PlatformVerifyRequest,
   PosCatalogChanges,
@@ -1353,6 +1357,8 @@ import type {
   ProductionCard,
   ProductionParametersInput,
   ProductionParametersView,
+  ProductionReleaseRequestInput,
+  ProductionReleaseView,
   ProjectAcceptanceInput,
   ProjectAcceptanceRevertInput,
   ProjectBillingView,
@@ -1502,6 +1508,7 @@ import type {
   RecurringExpenseInput,
   RecurringRevenueView,
   RefusePrivacyRequestInput,
+  RefuseReleaseRequest,
   RegisterConectaRequest,
   RegisterDeviceInput,
   RegisterNfseCancellationRequest,
@@ -1760,6 +1767,7 @@ import type {
   SupplyModeBatchInput,
   SupplyModeBatchPreview,
   SupplyModeBatchResult,
+  SuspendReleaseRequest,
   SuspendSubscriptionInput,
   SuspendTenantRequest,
   SyncDivergenceList,
@@ -12399,6 +12407,631 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getResetMarketplaceTestUserOwnerMutationOptions(options), queryClient);
+    }
+
+export const getGetBankProductionReleaseUrl = (params?: GetBankProductionReleaseParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/settings/integrations/releases/bank?${stringifiedParams}` : `/api/v1/settings/integrations/releases/bank`
+}
+
+export const getBankProductionRelease = async (params?: GetBankProductionReleaseParams, options?: Parameters<typeof apiFetch>[1]): Promise<ProductionReleaseView> => {
+
+  return apiFetch<ProductionReleaseView>(getGetBankProductionReleaseUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBankProductionReleaseQueryKey = (params?: GetBankProductionReleaseParams,) => {
+    return [
+    `/api/v1/settings/integrations/releases/bank`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetBankProductionReleaseQueryOptions = <TData = Awaited<ReturnType<typeof getBankProductionRelease>>, TError = unknown>(params?: GetBankProductionReleaseParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBankProductionRelease>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBankProductionReleaseQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBankProductionRelease>>> = ({ signal }) => getBankProductionRelease(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBankProductionRelease>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetBankProductionReleaseQueryResult = NonNullable<Awaited<ReturnType<typeof getBankProductionRelease>>>
+export type GetBankProductionReleaseQueryError = unknown
+
+
+export function useGetBankProductionRelease<TData = Awaited<ReturnType<typeof getBankProductionRelease>>, TError = unknown>(
+ params: undefined |  GetBankProductionReleaseParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBankProductionRelease>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getBankProductionRelease>>,
+          TError,
+          Awaited<ReturnType<typeof getBankProductionRelease>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetBankProductionRelease<TData = Awaited<ReturnType<typeof getBankProductionRelease>>, TError = unknown>(
+ params?: GetBankProductionReleaseParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBankProductionRelease>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getBankProductionRelease>>,
+          TError,
+          Awaited<ReturnType<typeof getBankProductionRelease>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetBankProductionRelease<TData = Awaited<ReturnType<typeof getBankProductionRelease>>, TError = unknown>(
+ params?: GetBankProductionReleaseParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBankProductionRelease>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetBankProductionRelease<TData = Awaited<ReturnType<typeof getBankProductionRelease>>, TError = unknown>(
+ params?: GetBankProductionReleaseParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBankProductionRelease>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetBankProductionReleaseQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRequestBankProductionReleaseUrl = () => {
+
+
+
+
+  return `/api/v1/settings/integrations/releases/bank`
+}
+
+export const requestBankProductionRelease = async (productionReleaseRequestInput: ProductionReleaseRequestInput, options?: Parameters<typeof apiFetch>[1]): Promise<ProductionReleaseView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ProductionReleaseView>(getRequestBankProductionReleaseUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(productionReleaseRequestInput)
+  }
+);}
+
+
+
+
+
+export const getRequestBankProductionReleaseMutationKey = () => ['requestBankProductionRelease'] as const;
+
+export const getRequestBankProductionReleaseMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestBankProductionRelease>>, TError,RequestBankProductionReleaseMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestBankProductionRelease>>, TError,RequestBankProductionReleaseMutationVariables, TContext> => {
+
+const mutationKey = getRequestBankProductionReleaseMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestBankProductionRelease>>, RequestBankProductionReleaseMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  requestBankProductionRelease(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestBankProductionReleaseMutationResult = NonNullable<Awaited<ReturnType<typeof requestBankProductionRelease>>>
+    export type RequestBankProductionReleaseMutationBody = ProductionReleaseRequestInput
+    export type RequestBankProductionReleaseMutationError = unknown
+    export type RequestBankProductionReleaseMutationVariables = {data: ProductionReleaseRequestInput}
+
+    export const useRequestBankProductionRelease = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestBankProductionRelease>>, TError,RequestBankProductionReleaseMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof requestBankProductionRelease>>,
+        TError,
+        RequestBankProductionReleaseMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRequestBankProductionReleaseMutationOptions(options), queryClient);
+    }
+
+export const getListProductionReleaseRequestsUrl = () => {
+
+
+
+
+  return `/api/v1/platform/releases`
+}
+
+export const listProductionReleaseRequests = async ( options?: Parameters<typeof apiFetch>[1]): Promise<PlatformReleaseRequestRow[]> => {
+
+  return apiFetch<PlatformReleaseRequestRow[]>(getListProductionReleaseRequestsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListProductionReleaseRequestsQueryKey = () => {
+    return [
+    `/api/v1/platform/releases`
+    ] as const;
+    }
+
+
+export const getListProductionReleaseRequestsQueryOptions = <TData = Awaited<ReturnType<typeof listProductionReleaseRequests>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProductionReleaseRequests>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListProductionReleaseRequestsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listProductionReleaseRequests>>> = ({ signal }) => listProductionReleaseRequests({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listProductionReleaseRequests>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListProductionReleaseRequestsQueryResult = NonNullable<Awaited<ReturnType<typeof listProductionReleaseRequests>>>
+export type ListProductionReleaseRequestsQueryError = unknown
+
+
+export function useListProductionReleaseRequests<TData = Awaited<ReturnType<typeof listProductionReleaseRequests>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProductionReleaseRequests>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listProductionReleaseRequests>>,
+          TError,
+          Awaited<ReturnType<typeof listProductionReleaseRequests>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListProductionReleaseRequests<TData = Awaited<ReturnType<typeof listProductionReleaseRequests>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProductionReleaseRequests>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listProductionReleaseRequests>>,
+          TError,
+          Awaited<ReturnType<typeof listProductionReleaseRequests>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListProductionReleaseRequests<TData = Awaited<ReturnType<typeof listProductionReleaseRequests>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProductionReleaseRequests>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListProductionReleaseRequests<TData = Awaited<ReturnType<typeof listProductionReleaseRequests>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProductionReleaseRequests>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListProductionReleaseRequestsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetTenantProductionReleasesUrl = (key: string,) => {
+
+
+
+
+  return `/api/v1/platform/tenants/${key}/releases`
+}
+
+export const getTenantProductionReleases = async (key: string, options?: Parameters<typeof apiFetch>[1]): Promise<PlatformTenantReleases> => {
+
+  return apiFetch<PlatformTenantReleases>(getGetTenantProductionReleasesUrl(key),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetTenantProductionReleasesQueryKey = (key: string,) => {
+    return [
+    `/api/v1/platform/tenants/${key}/releases`
+    ] as const;
+    }
+
+
+export const getGetTenantProductionReleasesQueryOptions = <TData = Awaited<ReturnType<typeof getTenantProductionReleases>>, TError = unknown>(key: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTenantProductionReleases>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetTenantProductionReleasesQueryKey(key);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getTenantProductionReleases>>> = ({ signal }) => getTenantProductionReleases(key, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: key !== null && key !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getTenantProductionReleases>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetTenantProductionReleasesQueryResult = NonNullable<Awaited<ReturnType<typeof getTenantProductionReleases>>>
+export type GetTenantProductionReleasesQueryError = unknown
+
+
+export function useGetTenantProductionReleases<TData = Awaited<ReturnType<typeof getTenantProductionReleases>>, TError = unknown>(
+ key: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTenantProductionReleases>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getTenantProductionReleases>>,
+          TError,
+          Awaited<ReturnType<typeof getTenantProductionReleases>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetTenantProductionReleases<TData = Awaited<ReturnType<typeof getTenantProductionReleases>>, TError = unknown>(
+ key: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTenantProductionReleases>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getTenantProductionReleases>>,
+          TError,
+          Awaited<ReturnType<typeof getTenantProductionReleases>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetTenantProductionReleases<TData = Awaited<ReturnType<typeof getTenantProductionReleases>>, TError = unknown>(
+ key: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTenantProductionReleases>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetTenantProductionReleases<TData = Awaited<ReturnType<typeof getTenantProductionReleases>>, TError = unknown>(
+ key: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTenantProductionReleases>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetTenantProductionReleasesQueryOptions(key,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getApproveProductionReleaseUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/platform/releases/${id}/approve`
+}
+
+export const approveProductionRelease = async (id: string,
+    approveReleaseRequest: ApproveReleaseRequest, options?: Parameters<typeof apiFetch>[1]): Promise<PlatformReleaseRequestRow> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PlatformReleaseRequestRow>(getApproveProductionReleaseUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(approveReleaseRequest)
+  }
+);}
+
+
+
+
+
+export const getApproveProductionReleaseMutationKey = () => ['approveProductionRelease'] as const;
+
+export const getApproveProductionReleaseMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveProductionRelease>>, TError,ApproveProductionReleaseMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof approveProductionRelease>>, TError,ApproveProductionReleaseMutationVariables, TContext> => {
+
+const mutationKey = getApproveProductionReleaseMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof approveProductionRelease>>, ApproveProductionReleaseMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  approveProductionRelease(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApproveProductionReleaseMutationResult = NonNullable<Awaited<ReturnType<typeof approveProductionRelease>>>
+    export type ApproveProductionReleaseMutationBody = ApproveReleaseRequest
+    export type ApproveProductionReleaseMutationError = unknown
+    export type ApproveProductionReleaseMutationVariables = {id: string;data: ApproveReleaseRequest}
+
+    export const useApproveProductionRelease = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveProductionRelease>>, TError,ApproveProductionReleaseMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof approveProductionRelease>>,
+        TError,
+        ApproveProductionReleaseMutationVariables,
+        TContext
+      > => {
+      return useMutation(getApproveProductionReleaseMutationOptions(options), queryClient);
+    }
+
+export const getRefuseProductionReleaseUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/platform/releases/${id}/refuse`
+}
+
+export const refuseProductionRelease = async (id: string,
+    refuseReleaseRequest: RefuseReleaseRequest, options?: Parameters<typeof apiFetch>[1]): Promise<PlatformReleaseRequestRow> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PlatformReleaseRequestRow>(getRefuseProductionReleaseUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(refuseReleaseRequest)
+  }
+);}
+
+
+
+
+
+export const getRefuseProductionReleaseMutationKey = () => ['refuseProductionRelease'] as const;
+
+export const getRefuseProductionReleaseMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof refuseProductionRelease>>, TError,RefuseProductionReleaseMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof refuseProductionRelease>>, TError,RefuseProductionReleaseMutationVariables, TContext> => {
+
+const mutationKey = getRefuseProductionReleaseMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof refuseProductionRelease>>, RefuseProductionReleaseMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  refuseProductionRelease(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RefuseProductionReleaseMutationResult = NonNullable<Awaited<ReturnType<typeof refuseProductionRelease>>>
+    export type RefuseProductionReleaseMutationBody = RefuseReleaseRequest
+    export type RefuseProductionReleaseMutationError = unknown
+    export type RefuseProductionReleaseMutationVariables = {id: string;data: RefuseReleaseRequest}
+
+    export const useRefuseProductionRelease = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof refuseProductionRelease>>, TError,RefuseProductionReleaseMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof refuseProductionRelease>>,
+        TError,
+        RefuseProductionReleaseMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRefuseProductionReleaseMutationOptions(options), queryClient);
+    }
+
+export const getSuspendProductionReleaseUrl = (key: string,
+    kind: string,) => {
+
+
+
+
+  return `/api/v1/platform/tenants/${key}/releases/${kind}/suspend`
+}
+
+export const suspendProductionRelease = async (key: string,
+    kind: string,
+    suspendReleaseRequest: SuspendReleaseRequest, options?: Parameters<typeof apiFetch>[1]): Promise<PlatformTenantReleases> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PlatformTenantReleases>(getSuspendProductionReleaseUrl(key,kind),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(suspendReleaseRequest)
+  }
+);}
+
+
+
+
+
+export const getSuspendProductionReleaseMutationKey = () => ['suspendProductionRelease'] as const;
+
+export const getSuspendProductionReleaseMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof suspendProductionRelease>>, TError,SuspendProductionReleaseMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof suspendProductionRelease>>, TError,SuspendProductionReleaseMutationVariables, TContext> => {
+
+const mutationKey = getSuspendProductionReleaseMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof suspendProductionRelease>>, SuspendProductionReleaseMutationVariables> = (props) => {
+          const {key,kind,data} = props ?? {};
+
+          return  suspendProductionRelease(key,kind,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SuspendProductionReleaseMutationResult = NonNullable<Awaited<ReturnType<typeof suspendProductionRelease>>>
+    export type SuspendProductionReleaseMutationBody = SuspendReleaseRequest
+    export type SuspendProductionReleaseMutationError = unknown
+    export type SuspendProductionReleaseMutationVariables = {key: string;kind: string;data: SuspendReleaseRequest}
+
+    export const useSuspendProductionRelease = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof suspendProductionRelease>>, TError,SuspendProductionReleaseMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof suspendProductionRelease>>,
+        TError,
+        SuspendProductionReleaseMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSuspendProductionReleaseMutationOptions(options), queryClient);
     }
 
 export const getLoginUrl = () => {

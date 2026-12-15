@@ -1555,7 +1555,7 @@ Ordem sugerida: ITG-00 → ITG-01 → LIB-01 → LIB-02 → ITG-02 → ITG-03 �
 
 ### Épico B: Liberação pela tela (onda 1)
 
-**LIB-01 [ ] Pedido de liberação da cobrança real e aprovação no painel da plataforma (M)**
+**LIB-01 [x] Pedido de liberação da cobrança real e aprovação no painel da plataforma (M)** — [story](stories/LIB-01-liberacao-da-cobranca-real.md)
 - Como Proprietário, quero pedir a liberação da cobrança real pela tela e ver a situação do pedido, para não depender de adivinhar com quem falar.
 - CA 1: pré-condições da proposta (seção 6.2) calculadas e mostradas uma a uma; o botão só habilita com todas atendidas.
 - CA 2: "Pedir liberação da cobrança real" exige Proprietário, 2FA de novo e a ciência marcada; grava o pedido com a evidência (sem segredo) no catálogo.

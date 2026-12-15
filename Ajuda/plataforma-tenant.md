@@ -7,13 +7,14 @@ modulo: plataforma
 ---
 
 ## Para que serve
-Acompanhar o provisionamento, suspender ou reativar o acesso, mudar o perfil de negócio e liberar módulos para a empresa.
+Acompanhar o provisionamento, suspender ou reativar o acesso, mudar o perfil de negócio, liberar módulos e decidir a cobrança real e a emissão fiscal da empresa.
 
 ## Como usar
 - **Visão geral:** as etapas do provisionamento atualizam sozinhas. Se uma etapa falhar, corrija a causa e clique em **Retomar provisionamento**.
 - **Suspender:** informe o motivo. Os usuários veem a página "Acesso suspenso" em segundos. **Reativar** devolve o acesso.
 - **Perfis:** os perfis de negócio da empresa, com o histórico. Veja a ajuda da aba.
 - **Ambiente de demonstração:** na vitrine, **Restaurar a vitrine agora** a devolve ao estado do modelo de hoje, sem o que os visitantes fizeram (ela fica "em preparo" por alguns minutos). No laboratório, **Recarregar do modelo** faz o mesmo, mas guarda o laboratório atual como cópia (substituída a cada recarga). Nos dois casos, digite a chave da empresa para confirmar. O pedido fica na auditoria da Plataforma, mesmo quando é recusado.
+- **Liberações:** a cobrança real e a emissão com valor fiscal pedidas pela empresa: aprovar, recusar ou suspender, com o código do autenticador. Veja a ajuda da aba.
 - **Módulos:** ligue ou desligue cada módulo e clique em **Salvar liberação**. O que difere do plano fica marcado como **Exceção** e continua assim se o plano mudar.
 
 ## Perguntas frequentes
