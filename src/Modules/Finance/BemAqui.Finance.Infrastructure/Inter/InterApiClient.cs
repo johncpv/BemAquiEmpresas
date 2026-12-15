@@ -236,6 +236,12 @@ public sealed partial class InterApiClient(
     {
         try
         {
+            // Corpo declarado acima de 64 KB não vale o diagnóstico (e não é lido aqui).
+            if (response.Content.Headers.ContentLength is > 65_536)
+            {
+                return;
+            }
+
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
             if (InterErrorBody.Summarize(body, credentials.ClientSecret.Reveal(), credentials.ClientId) is { } summary)
             {

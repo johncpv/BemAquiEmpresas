@@ -92,7 +92,8 @@ public static partial class InterErrorBody
         }
 
         var cleaned = LongDigits().Replace(BearerToken().Replace(builder.ToString(), Omitted), "[número]");
-        cleaned = TokenLike().Replace(cleaned, Omitted).Replace('\r', ' ').Replace('\n', ' ');
+        cleaned = Email().Replace(TokenLike().Replace(cleaned, Omitted), "[e-mail]");
+        cleaned = LineBreaks().Replace(cleaned, " ");
         return cleaned.Length <= FieldMaxLength ? cleaned : cleaned[..FieldMaxLength] + "…";
     }
 
@@ -104,4 +105,12 @@ public static partial class InterErrorBody
 
     [GeneratedRegex(@"[A-Za-z0-9_\-+/=.]{32,}")]
     private static partial Regex TokenLike();
+
+    // Chave Pix de e-mail e contato do pagador.
+    [GeneratedRegex(@"[^\s@""']+@[^\s@""']+")]
+    private static partial Regex Email();
+
+    // Controles (\r, \n, \t, \u0085...) e separadores de linha/parágrafo Unicode: evita log injection.
+    [GeneratedRegex(@"[\p{Cc}  ]")]
+    private static partial Regex LineBreaks();
 }
