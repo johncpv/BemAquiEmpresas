@@ -6,7 +6,7 @@
 | Título | Os seis modelos, as seis vitrines e os seis laboratórios criados no SaaS, com perfil e segmento da ADR 0046, endereço com certificado, vhost no `stack-nginx`, série fiscal própria, módulos liberados e runbook |
 | Tamanho | P |
 | Entrega | Ambientes de demonstração — Fase 1 (fundação) |
-| Status | Draft (escrita em 15/12/2026) |
+| Status | Em revisão (15/12/2026): script, vhost e runbook prontos; nada aplicado na VPS |
 | Requisitos | [ADR 0063](../adr/0063-ambientes-de-demonstracao.md) §6 e §7 · `docs/infra/vps.md` · `docs/operacao/ambiente-de-teste.md` (padrão do curinga) · `docs/operacao/provisionamento.md` |
 | Dependências | DEMO-02 (tipo) e DEMO-03 (modelo); resposta D1 (formato do endereço) |
 | Bloqueia | DEMO-05 a DEMO-10 em produção; DEMO-0z |
@@ -73,3 +73,4 @@ Como **time do BemAqui**, quero **os 12 endereços no ar, com certificado válid
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 15/12/2026 | 0.1 | História escrita com o estado do DNS e do nginx de 15/12/2026. | Claude |
+| 15/12/2026 | 0.2 | `deploy/saas/demo-provisionar.sh`, `deploy/saas/nginx/bemaqui-demo.conf` (regex `*.demo` e `*.lab`), cenário no `check-nginx.sh` e runbook `docs/operacao/ambientes-de-demonstracao.md` (DNS, certificado curinga por DNS-01, senha fora do git, rollback). A aplicação na VPS fica com a sessão principal. | Claude |
