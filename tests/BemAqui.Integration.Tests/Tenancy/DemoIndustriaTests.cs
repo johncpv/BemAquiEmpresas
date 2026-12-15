@@ -71,7 +71,7 @@ public sealed class DemoIndustriaTests(TenancyFixture tenancy) : IClassFixture<T
         metrics.Items.Should().Be(160);
         metrics.Parties.Should().Be(IndustriaData.Customers.Count + IndustriaData.Suppliers.Count + IndustriaData.Installers.Count);
         metrics.Employees.Should().Be(22);
-        metrics.Quotes.Should().Be(2, "PC-1 (dia 1) e R-1 (dia 7)");
+        metrics.Quotes.Should().Be(1, "só o PC-1 nasce na primeira semana");
         metrics.QuotesApproved.Should().Be(1);
         metrics.Projects.Should().Be(1);
         metrics.FabricationOrders.Should().Be(8, "o equipamento e os 7 conjuntos do PC-1");
@@ -150,7 +150,7 @@ public sealed class DemoIndustriaLoadTests(TenancyFixture tenancy) : IClassFixtu
         m.Projects.Should().Be(5);
         m.FabricationOrders.Should().Be(38);
         m.Pc2BudgetedMarginPct.Should().BeApproximately(IndustriaData.TargetMarginPct, MarginTolerancePp);
-        m.Pc2RealizedMarginPct.Should().BeApproximately(17m, MarginTolerancePp);
+        m.Pc2ProjectedMarginPct.Should().BeApproximately(17m, MarginTolerancePp);
         m.Pc2Overrun.Should().BeApproximately(16_000m, MoneyTolerance);
         m.Pc2OverdueDays.Should().BeInRange(8, 16);
         m.LowestBalance.Should().BeApproximately(-38_000m, 2 * MoneyTolerance);

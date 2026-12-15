@@ -18,10 +18,10 @@ namespace BemAqui.DemoScripts.Industria;
 /// </summary>
 public sealed record IndustriaMetrics(
     DateOnly Day, int Items, int Parties, int Employees, int Quotes, int QuotesApproved, int QuotesLost, int QuotesOpen, int Projects, int FabricationOrders,
-    int FabricationCompleted, decimal? Pc2BudgetedMarginPct, decimal? Pc2RealizedMarginPct, decimal Pc2BudgetedCost, decimal Pc2RealizedCost, decimal Pc2Overdue,
+    int FabricationCompleted, decimal? Pc2BudgetedMarginPct, decimal? Pc2ProjectedMarginPct, decimal Pc2BudgetedCost, decimal Pc2ProjectedCost, decimal Pc2Overdue,
     int Pc2OverdueDays, decimal CurrentBalance, decimal? LowestBalance, DateOnly? LowestDate, int? LowestWeek, IReadOnlyList<decimal> WeeklyBalances, string ProjectLines)
 {
-    public decimal Pc2Overrun => Pc2RealizedCost - Pc2BudgetedCost;
+    public decimal Pc2Overrun => Pc2ProjectedCost - Pc2BudgetedCost;
 
     public string Describe()
     {
@@ -29,7 +29,7 @@ public sealed record IndustriaMetrics(
         var c = CultureInfo.InvariantCulture;
         b.Append(c, $"dia {Day:yyyy-MM-dd}: itens {Items}, terceiros {Parties}, funcionários {Employees}, orçamentos {Quotes} (aprovados {QuotesApproved}, perdidos {QuotesLost}, ");
         b.Append(c, $"em aberto {QuotesOpen}), projetos {Projects}, OS {FabricationOrders} (concluídas {FabricationCompleted}); ");
-        b.Append(c, $"PC-2 margem orçada {Pc2BudgetedMarginPct:0.00}% realizada {Pc2RealizedMarginPct:0.00}%, custo orçado {Pc2BudgetedCost:0.00} realizado {Pc2RealizedCost:0.00} ");
+        b.Append(c, $"PC-2 margem orçada {Pc2BudgetedMarginPct:0.00}% projetada {Pc2ProjectedMarginPct:0.00}%, custo orçado {Pc2BudgetedCost:0.00} projetado {Pc2ProjectedCost:0.00} ");
         b.Append(c, $"(estouro {Pc2Overrun:0.00}), vencido {Pc2Overdue:0.00} há {Pc2OverdueDays} dias; caixa {CurrentBalance:0.00}, menor {LowestBalance:0.00} em {LowestDate:yyyy-MM-dd} ");
         b.Append(c, $"(semana {LowestWeek}); semanas [{string.Join("; ", WeeklyBalances.Select(w => w.ToString("0", c)))}]; projetos: {ProjectLines}");
         return b.ToString();
@@ -73,13 +73,25 @@ internal sealed partial class IndustriaRun
             if (costs.IsSuccess)
             {
                 projects.Append(CultureInfo.InvariantCulture,
-                    $"{deal.Key} {project.Status} receita {costs.Value.Revenue:0} orçado {costs.Value.Total.Budgeted:0} real {costs.Value.Total.Realized:0} margem {costs.Value.BudgetedMarginPct:0.0}%→{costs.Value.RealizedMarginPct:0.0}% | ");
+                    $"{deal.Key} {project.Status} receita {costs.Value.Revenue:0} orçado {costs.Value.Total.Budgeted:0} real {costs.Value.Total.Realized:0} compr. {costs.Value.Total.Committed:0} proj. {costs.Value.Total.Projected:0} em conjuntos {costs.Value.ComponentCostInProgress:0} margem {costs.Value.BudgetedMarginPct:0.0}%→{costs.Value.ProjectedMarginPct:0.0}% (real {costs.Value.RealizedMarginPct:0.0}%) [");
+                foreach (var line in costs.Value.Lines)
+                {
+                    projects.Append(CultureInfo.InvariantCulture, $"{line.CostType} {line.Budgeted:0}/{line.Realized:0}/{line.Committed:0}/{line.Projected:0}; ");
+                }
+
+                projects.Append("] OS ");
+                foreach (var order in await OrdersOfAsync(project.Id))
+                {
+                    projects.Append(CultureInfo.InvariantCulture, $"{order.Number}:{order.ProductCode}:{order.Status}:{order.Steps.Count(st => st.Status == BemAqui.Production.Domain.ProductionStepStatus.Done)}/{order.Steps.Count}; ");
+                }
+
+                projects.Append(" | ");
                 if (deal.Rework)
                 {
                     budgetedPct = costs.Value.BudgetedMarginPct;
-                    realizedPct = costs.Value.RealizedMarginPct;
+                    realizedPct = costs.Value.ProjectedMarginPct;
                     budgeted = costs.Value.Total.Budgeted;
-                    realized = costs.Value.Total.Realized;
+                    realized = costs.Value.Total.Projected;
                 }
             }
 
