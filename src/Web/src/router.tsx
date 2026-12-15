@@ -107,7 +107,7 @@ import { CashFlowPage } from '@/pages/finance/cash-flow/CashFlowPage'
 import { DrePage } from '@/pages/finance/dre/DrePage'
 import { AgingPage } from '@/pages/finance/aging/AgingPage'
 import { StatementPage } from '@/pages/finance/statement/StatementPage'
-import { ReconciliationPage } from '@/pages/finance/reconciliation/ReconciliationPage'
+import { ReconciliationPage } from '@/pages/finance/reconciliation/lazy'
 import { SettlementBatchesPage } from '@/pages/finance/settlements/SettlementBatchesPage'
 import { ComparePage } from '@/pages/quotes/ComparePage'
 import { QuotePage } from '@/pages/quotes/QuotePage'
@@ -622,7 +622,7 @@ const stageTemplateRoute = createRoute({ getParentRoute: () => appRoute, staticD
 // Extrato da conta (FIN-04).
 const statementRoute = createRoute({ getParentRoute: () => appRoute, staticData: FULL, path: 'financeiro/contas/$id/extrato', component: gated('finance', StatementPage) })
 // Conciliação bancária (BNK-03b): ?conta=, ?de= e ?ate=.
-const reconciliationRoute = createRoute({ getParentRoute: () => appRoute, staticData: FULL, path: 'financeiro/conciliacao', component: gated('finance', ReconciliationPage) })
+const reconciliationRoute = createRoute({ getParentRoute: () => appRoute, staticData: FULL, path: 'financeiro/conciliacao', component: gated('finance', () => <Suspense fallback={null}><ReconciliationPage /></Suspense>) })
 // Liquidações do aplicativo parceiro (INT-14a): lotes diários por conta e data.
 const settlementBatchesRoute = createRoute({ getParentRoute: () => appRoute, path: 'financeiro/liquidacoes', component: gated('finance', SettlementBatchesPage) })
 // Ordens de pagamento (FIN-03a).

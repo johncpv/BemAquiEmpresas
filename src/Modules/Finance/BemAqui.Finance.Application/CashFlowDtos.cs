@@ -29,7 +29,8 @@ public sealed record CashFlowResult(
     CashFlowPoint? FirstNegative,
     CashFlowUndated UndatedReceivables,
     CashFlowAdjusted? Adjusted = null,
-    string? CostCenterLabel = null);
+    string? CostCenterLabel = null,
+    decimal Investments = 0);
 
 /// <summary>Recebíveis do ajustado que saíram do período (FIN-07 CA 5), pelo saldo.</summary>
 public sealed record CashFlowShifted(int Count, decimal Total);

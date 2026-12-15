@@ -12,4 +12,5 @@ export const BankAccountKind = {
   Bank: 'Bank',
   Cash: 'Cash',
   Gateway: 'Gateway',
+  Investment: 'Investment',
 } as const;

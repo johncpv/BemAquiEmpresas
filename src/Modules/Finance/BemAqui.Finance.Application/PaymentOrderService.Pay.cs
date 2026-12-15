@@ -125,9 +125,16 @@ public sealed partial class PaymentOrderService
 
     private async Task<Error?> PayInputErrorAsync(PayInput input, FinanceLimits limits, CancellationToken ct)
     {
-        if (!await db.BankAccounts.AnyAsync(a => a.Id == input.BankAccountId && a.IsActive, ct))
+        var kind = await db.BankAccounts.AsNoTracking().Where(a => a.Id == input.BankAccountId && a.IsActive).Select(a => (BankAccountKind?)a.Kind).FirstOrDefaultAsync(ct);
+        if (kind is null)
         {
             return ReceivableService.Invalid("bankAccountId", "Escolha uma conta ativa.");
+        }
+
+        // BNK-05b: a conta de aplicação não paga ordem.
+        if (kind == BankAccountKind.Investment)
+        {
+            return ReceivableService.Invalid("bankAccountId", FinanceValidation.InvestmentNoPaymentMessage);
         }
 
         if (input.Date > Today)

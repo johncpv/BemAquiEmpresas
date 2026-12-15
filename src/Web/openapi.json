@@ -45137,6 +45137,56 @@
         }
       }
     },
+    "/api/v1/finance/bank-accounts/{id}/reconciliation/lines/{lineId}/redemption": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "CreateRedemptionFromLine",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "lineId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LineRedemptionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconcileResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/finance/bank-accounts/{id}/reconciliation/lines/{lineId}/settle": {
       "post": {
         "tags": [
@@ -69064,6 +69114,10 @@
           },
           "openingMissing": {
             "type": "boolean"
+          },
+          "investment": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -69083,6 +69137,11 @@
           "consolidated": {
             "type": "number",
             "format": "double"
+          },
+          "investments": {
+            "type": "number",
+            "format": "double",
+            "default": 0
           }
         }
       },
@@ -74122,7 +74181,8 @@
         "enum": [
           "Bank",
           "Cash",
-          "Gateway"
+          "Gateway",
+          "Investment"
         ]
       },
       "BankBalanceDay": {
@@ -79553,6 +79613,11 @@
               "null",
               "string"
             ]
+          },
+          "investments": {
+            "type": "number",
+            "format": "double",
+            "default": 0
           }
         }
       },
@@ -109043,6 +109108,72 @@
           },
           "scrapMismatch": {
             "type": "boolean"
+          }
+        }
+      },
+      "LineRedemptionInput": {
+        "required": [
+          "fromAccountId",
+          "newAccountName",
+          "principal",
+          "yield",
+          "yieldAccountId",
+          "reason",
+          "backdateReason",
+          "lineVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "fromAccountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "newAccountName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "principal": {
+            "type": "number",
+            "format": "double"
+          },
+          "yield": {
+            "type": "number",
+            "format": "double"
+          },
+          "yieldAccountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "backdateReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lineVersion": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "openingBalance": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
@@ -153615,7 +153746,8 @@
           "Manual",
           "BankEntry",
           "Settlement",
-          "SettlementGroup"
+          "SettlementGroup",
+          "Redemption"
         ]
       },
       "ReconciliationView": {

@@ -46,6 +46,8 @@ Ver quanto entra, quanto sai e qual será o saldo dia a dia, para antecipar falt
 
 **Por que o ajustado está igual à base?** Ainda não há histórico de pagamento na empresa. A tela avisa: "Ainda não há histórico de pagamento: o ajustado é igual à base."
 
+**Onde entra o dinheiro aplicado (CDB, poupança, fundo)?** Fora do saldo do fluxo: o fluxo mostra o caixa disponível. As contas do tipo Aplicação financeira aparecem à parte, em **Aplicações financeiras**, ao lado do saldo atual. Aplicar é uma saída do caixa disponível e resgatar é uma entrada, sem passar pela DRE. Filtrando pela conta de aplicação, você vê o fluxo dela.
+
 **Por que, filtrando por conta, não aparece o previsto nem o ajustado?** Os títulos ainda não têm conta definida. A projeção, na base e no ajustado, é só no consolidado.
 
 **O que é "Estimado"?** Um título com data estimada, como o pagamento do instalador antes da OS terminar.

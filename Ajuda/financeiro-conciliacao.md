@@ -15,6 +15,18 @@ Conferir, lado a lado, o extrato que o banco informou com o que o sistema regist
 - **Escolher à mão** abre as transações não conciliadas da conta para você marcar uma ou mais. A soma precisa ser igual ao valor da linha. Também dá para juntar várias linhas do banco numa só transação, em "No sistema, não no banco" → **Escolher linhas**.
 - **Sem par no banco** lista as linhas do banco sem transação no sistema:
   - Tarifa, IOF, juros ou rendimento: **Lançar sem OP**. O diálogo vem com o tipo, a conta do plano mais usada e a data e o valor da linha (travados). Lançar é de quem paga em Caixa e pagamentos; numa saída, o sistema pede de novo o código da verificação em duas etapas. O Proprietário é avisado e o lançamento entra em "Movimentos sem OP" no extrato da conta.
+  - Resgate de aplicação (a descrição tem CDB, LCI, LCA, resgate ou poupança, ou "aplicação" ou "fundo" com contexto financeiro, como "Aplicação automática" ou "Fundo DI"; ou a linha é do tipo Rendimento): a linha mostra o aviso **"Resgate de aplicação não é receita"**. Use **Resgate de aplicação**: o valor aplicado volta como **transferência** da conta de aplicação para esta conta (fora da DRE) e só o **rendimento** entra como receita, pela conta de receita financeira mais usada. O diálogo vem com a linha inteira como valor aplicado; informe o rendimento e o valor aplicado acompanha. A soma precisa ser igual à linha. Sem conta de aplicação, quem cadastra contas cria a "Conta de aplicação" ali mesmo, marcando a confirmação, e informa **quanto estava aplicado antes deste resgate** (vem com o valor aplicado que voltou, e a conta fica em zero depois do resgate); esse valor vira o saldo inicial da conta na data da linha. Se a conta de aplicação escolhida for ficar negativa, o diálogo avisa e oferece **Ajustar saldo**. Lançar é de quem paga em Caixa e pagamentos, como a transferência. Se a linha for só o rendimento (sem dinheiro aplicado voltando), use **Só rendimento (sem resgate)**. Na linha do tipo Rendimento sem palavra de resgate, **Só rendimento** vem primeiro, e o resgate, se escolhido, não vem com a linha inteira como valor aplicado.
+
+    Exemplo: você aplicou R$ 400,00 e resgatou R$ 400,80.
+
+    ```
+    Linha do banco: Cdb Credito Banco Inter S A   +R$ 400,80
+    ├── Transferência  Conta de aplicação Inter → Inter   R$ 400,00  (fora da DRE)
+    └── Rendimento sem OP  1.3 Receitas financeiras       R$   0,80  (receita na DRE)
+    Soma R$ 400,80 = linha  →  Conciliar o resgate
+    ```
+
+    Lançar os R$ 400,80 inteiros como Rendimento faria a DRE mostrar R$ 400,80 de receita que é só o seu dinheiro voltando.
   - Entrada de um cliente com título em aberto do mesmo valor: **Baixar título**. A baixa usa a data e a conta da linha; juros, multa e desconto seguem os limites do financeiro.
   - Depósito da maquininha (lojas que vendem): **Baixar recebíveis de cartão**. Um depósito baixa vários recebíveis de cartão de uma maquininha, cada um pelo líquido previsto; se o depósito vier menor, a diferença fica em aberto no último.
   - Outra saída: o sistema **não** cria pagamento. Use **Vincular a uma OP paga** (a transação do pagamento já existe) ou **Abrir OP para regularizar** (o título segue a aprovação e só depois é pago; a linha espera pendente).
@@ -38,7 +50,7 @@ Conferir, lado a lado, o extrato que o banco informou com o que o sistema regist
   ```
 
   Se só 37 Pix tivessem caído no dia: soma -R$ 3.700,00, diferença -R$ 100,00 → **Confirmar parcial**; o lote fica "Parcialmente conciliado" até o 38º aparecer.
-- **Desfazer conciliação** solta a linha e as transações, com motivo, sem estornar nada. Um lançamento ou uma baixa feitos pela conciliação só saem pelo estorno no extrato da conta ou no título. A conciliação de um repasse de canal de venda confirmado não se desfaz aqui: use **Desfazer a confirmação** no repasse, em Canais de venda.
+- **Desfazer conciliação** solta a linha e as transações, com motivo, sem estornar nada. No resgate de aplicação, estorne também a transferência e o rendimento no extrato da conta antes de conciliar de novo. Um lançamento ou uma baixa feitos pela conciliação só saem pelo estorno no extrato da conta ou no título. A conciliação de um repasse de canal de venda confirmado não se desfaz aqui: use **Desfazer a confirmação** no repasse, em Canais de venda.
 - **Fechar conciliação** aparece quando a conta está "Conciliada até dd/mm/aaaa": todas as linhas até o dia estão conciliadas ou ignoradas e o saldo do banco no dia é igual ao do sistema.
 
 ## Imprimir e exportar
@@ -64,6 +76,10 @@ Conferir, lado a lado, o extrato que o banco informou com o que o sistema regist
 **A conta do gateway não tem extrato. Como fecho o lote?** Em Financeiro → Liquidações do aplicativo, quem aprova em Caixa e pagamentos marca o lote como **Conferido sem extrato**, com o motivo. Só vale para conta de gateway sem nenhuma linha de extrato no dia.
 
 **Por que pede aprovação para lançar uma tarifa?** A partir de uma linha de arquivo OFX, valor acima do teto (padrão R$ 500,00, em Configurações → Parâmetros, limites do financeiro) só com quem aprova em Caixa e pagamentos.
+
+**O resgate do CDB é receita?** Não. O valor que você aplicou é seu e só volta para a conta: é transferência entre contas. Receita é só o rendimento (a diferença). Por isso a linha de resgate oferece primeiro **Resgate de aplicação**.
+
+**Já lancei o resgate inteiro como Rendimento. Como corrijo?** Em Conciliadas, use **Desfazer conciliação** (com motivo) e estorne o lançamento sem OP no extrato da conta. A linha volta a "Sem par no banco"; aí use **Resgate de aplicação**.
 
 **Como o sistema reconhece uma tarifa?** Pelo tipo que o banco informou ou pelas regras do extrato. Quando o mesmo tipo de linha se repete, use **Criar regra a partir desta linha**: a palavra da descrição, o tipo do lançamento e a conta do plano ficam guardados para as próximas.
 

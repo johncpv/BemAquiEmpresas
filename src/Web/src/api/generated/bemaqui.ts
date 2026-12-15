@@ -746,6 +746,7 @@ import type {
   LeaveInput,
   LineBankEntryInput,
   LineCardSettlementInput,
+  LineRedemptionInput,
   LineSettlementInput,
   LinkBatchResult,
   LinkListingRequest,
@@ -112850,6 +112851,91 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getCreateBankEntryFromLineMutationOptions(options), queryClient);
+    }
+
+export const getCreateRedemptionFromLineUrl = (id: string,
+    lineId: string,) => {
+
+
+
+
+  return `/api/v1/finance/bank-accounts/${id}/reconciliation/lines/${lineId}/redemption`
+}
+
+export const createRedemptionFromLine = async (id: string,
+    lineId: string,
+    lineRedemptionInput: LineRedemptionInput, options?: Parameters<typeof apiFetch>[1]): Promise<ReconcileResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ReconcileResult>(getCreateRedemptionFromLineUrl(id,lineId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(lineRedemptionInput)
+  }
+);}
+
+
+
+
+
+export const getCreateRedemptionFromLineMutationKey = () => ['createRedemptionFromLine'] as const;
+
+export const getCreateRedemptionFromLineMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createRedemptionFromLine>>, TError,CreateRedemptionFromLineMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createRedemptionFromLine>>, TError,CreateRedemptionFromLineMutationVariables, TContext> => {
+
+const mutationKey = getCreateRedemptionFromLineMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createRedemptionFromLine>>, CreateRedemptionFromLineMutationVariables> = (props) => {
+          const {id,lineId,data} = props ?? {};
+
+          return  createRedemptionFromLine(id,lineId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateRedemptionFromLineMutationResult = NonNullable<Awaited<ReturnType<typeof createRedemptionFromLine>>>
+    export type CreateRedemptionFromLineMutationBody = LineRedemptionInput
+    export type CreateRedemptionFromLineMutationError = unknown
+    export type CreateRedemptionFromLineMutationVariables = {id: string;lineId: string;data: LineRedemptionInput}
+
+    export const useCreateRedemptionFromLine = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createRedemptionFromLine>>, TError,CreateRedemptionFromLineMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createRedemptionFromLine>>,
+        TError,
+        CreateRedemptionFromLineMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateRedemptionFromLineMutationOptions(options), queryClient);
     }
 
 export const getSettleFromLineUrl = (id: string,

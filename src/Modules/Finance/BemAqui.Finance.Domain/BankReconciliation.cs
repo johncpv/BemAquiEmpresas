@@ -18,6 +18,9 @@ public enum ReconciliationKind
 
     /// <summary>INT-14b: várias linhas do extrato com um lançamento resumido do lote de liquidação (o grupo, completo ou parcial).</summary>
     SettlementGroup,
+
+    /// <summary>BNK-05b: resgate de aplicação, a linha de entrada com a transferência da conta de aplicação (o principal) e, se houver, o rendimento sem OP.</summary>
+    Redemption,
 }
 
 /// <summary>Confiança da sugestão (CA 1): Alta ou Média. Linha "não verificada pelo banco" nunca tem Alta.</summary>

@@ -91,6 +91,16 @@ public sealed record UndoReconciliationInput(string Reason, uint Version);
 /// </summary>
 public sealed record LineBankEntryInput(BankEntryKind Kind, Guid? AccountId, Guid? CostCenterId, string? Reason, string? BackdateReason, uint LineVersion);
 
+/// <summary>
+/// "Resgate de aplicação" a partir da linha de entrada (BNK-05b): o principal volta como transferência da conta de aplicação
+/// (<see cref="FromAccountId"/>, ou uma nova com <see cref="NewAccountName"/>) e o rendimento, se maior que zero, entra como Rendimento sem OP
+/// na conta do plano <see cref="YieldAccountId"/> (nula: a mais usada). Principal + rendimento precisa ser o valor da linha. Na conta nova,
+/// <see cref="OpeningBalance"/> é quanto estava aplicado antes do resgate (nulo: o principal), gravado como saldo inicial na data da linha.
+/// </summary>
+public sealed record LineRedemptionInput(
+    Guid? FromAccountId, string? NewAccountName, decimal Principal, decimal Yield, Guid? YieldAccountId, string? Reason, string? BackdateReason, uint LineVersion,
+    decimal? OpeningBalance = null);
+
 /// <summary>"Baixar o título" a partir da linha (CA 7): o diálogo da FIN-01 com a data e a conta da linha; o total precisa ser o valor da linha.</summary>
 public sealed record LineSettlementInput(
     Guid ReceivableId, decimal Principal, decimal Interest, decimal Fine, decimal Discount, string? BackdateReason, uint ReceivableVersion, uint LineVersion, bool CancelBillingSlip = false);

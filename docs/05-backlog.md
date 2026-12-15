@@ -1633,5 +1633,24 @@ Ordem sugerida: ITG-00 → ITG-01 → LIB-01 → LIB-02 → ITG-02 → ITG-03 �
 
 ---
 
+## Pós-go-live: conciliação bancária (pedido do PO de 15/12/2026)
+
+Na conta Inter de uma empresa, "Sem par no banco" mostrou resgates de CDB oferecidos como "Lançar como Rendimento sem OP" (o principal inflaria a receita na DRE) e saídas que já aconteceram, que hoje só se regularizam em seis passos.
+
+**BNK-05b [x] Resgate de aplicação na conciliação: aviso "resgate não é receita" e conciliação como transferência mais rendimento (P)** — `Done` — sem story própria (pedido do PO de 15/12/2026, CA abaixo)
+- Requisitos: R-FIN-8, R-FIN-2, R-PRP-1, objetivo central (visibilidade financeira).
+- CA: a linha de entrada com tipo "Rendimento" ou descrição com CDB, aplicação, resgate, LCI, LCA, poupança ou fundo mostra o aviso "Resgate de aplicação não é receita" com `<Dica>` e exemplo; a ação **Resgate de aplicação** concilia a linha com a transferência da conta de aplicação (o principal, pelo `TransferAsync`) e o rendimento sem OP (a diferença, pelo `CreateEntryAsync`, conta de receita mais usada), na mesma transação, com a soma igual à linha (422) e sem dupla conciliação (409); tipo de conta novo "Aplicação financeira" (`Investment`, coluna de texto, sem migration), criada no diálogo com `finance.create`; "Lançar sem OP" vira "Só rendimento (sem resgate)" nessas linhas; `finance.pay` como a transferência e o lançamento sem OP, sem ação nova.
+- Revisão de segurança do #482 (15/12/2026): M1 (conta nova com "quanto estava aplicado" como saldo inicial; aviso de saldo negativo com "Ajustar saldo"; aplicações fora do caixa disponível, numa linha à parte na lista de contas e no fluxo de caixa), M2 (conta com integração não muda de ou para gateway ou aplicação), M3 (testes), B1, B3, B5 e B6 entregues no mesmo PR.
+- Pendências registradas da revisão, para uma story futura: **B2**, o estorno da transferência ou do lançamento sem OP não confere se a transação está conciliada (vinha de antes da BNK-05b, vale para todo lançamento a partir da linha); **B4**, item B4 da revisão de segurança do #482, registrado para triagem com o revisor.
+
+### Dívidas de produto
+
+Registradas para não se perderem; **não implementar** sem a revisão (arquitetura, UX, cyber) e a ordem do PO.
+
+- **BNK-05a [ ] Registrar pagamento já feito a partir da linha de saída do extrato (M)** — **Dívida de produto** — `Draft` — [story](stories/BNK-05a-registrar-pagamento-ja-feito.md)
+  - CA: na linha de saída sem par, um diálogo cria título, OP e pagamento com a data, o valor e o recebedor (nome e documento) do extrato, forma "Já pago no banco" sem chave Pix, e concilia a linha de uma vez; aprovação e 2FA continuam como confirmação, respeitando a autoaprovação da FIN-10a e a segregação de função; sem autoaprovação, a OP aguarda e a linha fica reservada; tudo auditado.
+
+---
+
 ## Fase 9 — Evolução
 Ponto como registro oficial (REP-P / Portaria 671; P-26, depois do MVP) · Depreciação · Retalhos de corte · Etapas terceirizadas · SSO · Contratos de manutenção recorrente (se validado).

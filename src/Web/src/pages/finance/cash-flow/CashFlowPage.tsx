@@ -37,7 +37,11 @@ function Highlights({ flow, adjusted }: { flow: CashFlowResult; adjusted: CashFl
     <section aria-label="Resumo" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {flow.costCenterLabel
         ? <Highlight label="Acumulado do centro até hoje" dica="Tudo o que entrou menos tudo o que saiu nos centros escolhidos, do início do período até hoje."><Money value={flow.currentBalance} highlightNegative className="block text-lg font-semibold" /></Highlight>
-        : <Highlight label="Saldo atual" dica="Saldo inicial das contas mais tudo o que entrou e saiu até hoje."><Money value={flow.currentBalance} highlightNegative className="block text-lg font-semibold" /></Highlight>}
+        : <Highlight label="Saldo atual" dica="Saldo inicial das contas mais tudo o que entrou e saiu até hoje. É o caixa disponível: as aplicações financeiras ficam à parte."><Money value={flow.currentBalance} highlightNegative className="block text-lg font-semibold" /></Highlight>}
+      {/* BNK-05b (revisão M1): as contas de aplicação ficam fora do caixa disponível, numa linha à parte (continuam no patrimônio). */}
+      {flow.consolidated && !flow.costCenterLabel && flow.investments ? (
+        <Highlight label="Aplicações financeiras" dica="Saldo das contas do tipo Aplicação financeira (CDB, poupança, fundo). Não entra no saldo do fluxo; aplicar é saída e resgatar é entrada do caixa disponível."><Money value={flow.investments} highlightNegative className="block text-lg font-semibold" /></Highlight>
+      ) : null}
       {adjusted ? (
         <>
           <Highlight label="Menor saldo previsto (ajustado)" dica={`${CASH_FLOW_DICAS.menorSaldo} ${CASH_FLOW_DICAS.ajustado}`}><p>{point(adjusted.lowest)}</p></Highlight>

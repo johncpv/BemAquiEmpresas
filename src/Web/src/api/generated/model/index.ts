@@ -1162,6 +1162,7 @@ export * from './lineBankEntryInput';
 export * from './lineCardSettlementInput';
 export * from './lineDoc';
 export * from './lineInsight';
+export * from './lineRedemptionInput';
 export * from './lineSettlementInput';
 export * from './lineSource';
 export * from './linkableUser';

@@ -16,12 +16,13 @@ namespace BemAqui.Finance.Application.Reconciliation;
 /// a sugestão do <see cref="ReconciliationSuggester"/>; conciliar 1×N ou N×1 com a soma igual; lançar sem OP a partir da linha pelo
 /// <see cref="BankMovementService"/> (FIN-04) e baixar o título a receber pelo <see cref="ReceivableService"/> (FIN-01), na mesma transação;
 /// desfazer sem estornar; fechar o período com <c>finance.approve</c>. A conciliação nunca cria pagamento nem transação: só vincula ou
-/// chama a baixa de recebimento e o lançamento sem OP (R-FIN-5, CA 8; teste de arquitetura). Quem importou o OFX não confirma a conciliação
-/// das linhas dele (D13, CA 5).
+/// chama a baixa de recebimento, o lançamento sem OP e, no resgate de aplicação (BNK-05b), a transferência (R-FIN-5, CA 8; teste de arquitetura).
+/// Quem importou o OFX não confirma a conciliação das linhas dele (D13, CA 5).
 /// </summary>
 public sealed partial class ReconciliationService(
     IFinanceDb db,
     BankMovementService movements,
+    BankAccountService bankAccounts,
     ReceivableService receivables,
     CashFlowService balances,
     IChartOfAccounts chart,
