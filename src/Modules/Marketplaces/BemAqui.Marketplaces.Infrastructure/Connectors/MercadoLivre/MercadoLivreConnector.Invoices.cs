@@ -75,10 +75,13 @@ public sealed partial class MercadoLivreConnector
                 return ConnectorResult<ChannelInvoiceReceipt>.Fail(ConnectorError.Conflict(ChannelInvoiceCodes.NotRequired));
             case MercadoLivreInvoices.ShipmentStep.NotReady:
                 return ConnectorResult<ChannelInvoiceReceipt>.Fail(ConnectorError.Conflict(ChannelInvoiceCodes.NotReady));
+            case MercadoLivreInvoices.ShipmentStep.Unknown:
+                return ConnectorResult<ChannelInvoiceReceipt>.Fail(ConnectorError.Conflict(ChannelInvoiceCodes.StateUnknown));
             case MercadoLivreInvoices.ShipmentStep.Check:
-                return await CheckInvoiceAsync(call, shipment, accessKey, meter, cancellationToken);
+                return await CheckInvoiceAsync(call, shipment, accessKey, afterConflict: false, refused: false, meter, cancellationToken);
         }
 
+        var refused = MercadoLivreInvoices.IsRefused(read.Value.Shipment.Body);
         meter.Count();
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://" + ApiHost + InvoicePath(shipment))
         {
@@ -86,35 +89,51 @@ public sealed partial class MercadoLivreConnector
         };
         request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/xml");
         await call.Authenticator.ApplyAsync(request, cancellationToken);
-        return await SendAsync(request, body => MercadoLivreInvoices.ReadUpload(body, accessKey),
+        var upload = await SendAsync(request, body => MercadoLivreInvoices.ReadUpload(body, accessKey),
             (status, body, retryAfter) => (int)status is 401 or 429 or >= 500 or 408 or >= 300 and < 400
                 ? MercadoLivreErrors.FromApiResponse(status, body, retryAfter)
                 : MercadoLivreInvoices.FromUploadError((int)status, body),
-            cancellationToken, MercadoLivreLimits.MaxInvoiceResponseBytes);
+            cancellationToken, MercadoLivreLimits.MaxInvoiceResponseBytes,
+            // Revisão de segurança B4: o XML já foi entregue; resposta acima do teto não é recusa. 2xx: entregue e aguardando (a releitura confirma); outro: ambígua.
+            overCap: success => success
+                ? ConnectorResult<ChannelInvoiceReceipt>.Ok(new ChannelInvoiceReceipt(false))
+                : ConnectorResult<ChannelInvoiceReceipt>.Fail(ConnectorError.Transient()));
+
+        // Revisão de segurança M1: "já existe" (409 ou código) só vale depois de conferir a chave da nota do envio.
+        if (upload.Error is ConnectorError.ConflictError { Code: ChannelInvoiceCodes.AlreadySent })
+        {
+            return await CheckInvoiceAsync(call, shipment, accessKey, afterConflict: true, refused, meter, cancellationToken);
+        }
+
+        // Revisão de segurança M2: no envio que teve a nota recusada, o "recebido" do canal não é aceitação; a releitura do envio decide.
+        return refused && upload.IsSuccess ? ConnectorResult<ChannelInvoiceReceipt>.Ok(new ChannelInvoiceReceipt(false)) : upload;
     }
 
     /// <summary>O caminho do recurso fiscal do envio (F14, a confirmar): o id do envio já foi relido do canal e conferido como número.</summary>
     private static string InvoicePath(string shipmentId) => MercadoLivreLimits.InvoicePathTemplate.Replace("{shipment}", shipmentId, StringComparison.Ordinal);
 
     /// <summary>
-    /// O envio já passou de "aguardando a nota" (CA 4): lê a nota que ele tem (<c>GET</c> do recurso fiscal). A nossa chave: sucesso ("já existe" não é erro). Outra
-    /// chave: recusa com "o envio já tem outra nota". Sem nota (404) ou sem chave na resposta: o canal não pede mais a nota para este envio.
+    /// Confere a nota que o envio tem (<c>GET</c> do recurso fiscal): depois de o envio passar de "aguardando a nota" (CA 4) ou de o canal responder "já existe"
+    /// (revisão de segurança M1). A nossa chave: aceita, salvo no envio que diz que a nota foi recusada (nunca sucesso; M2). Outra chave: "o envio já tem outra nota".
+    /// Sem nota (404) ou sem chave: depois do "já existe", ambígua (passageira: a próxima tentativa relê o envio); na conferência, desconhecido (a base avisa e
+    /// espera; revisão B3). Nunca "não precisa" em silêncio.
     /// </summary>
-    private async Task<ConnectorResult<ChannelInvoiceReceipt>> CheckInvoiceAsync(ChannelCall call, string shipment, string accessKey, ChannelCallMeter meter,
-        CancellationToken cancellationToken)
+    private async Task<ConnectorResult<ChannelInvoiceReceipt>> CheckInvoiceAsync(ChannelCall call, string shipment, string accessKey, bool afterConflict, bool refused,
+        ChannelCallMeter meter, CancellationToken cancellationToken)
     {
         meter.Count();
         var data = await GetJsonAsync(call, InvoicePath(shipment), root => MercadoLivreInvoices.ReadInvoiceData(root), cancellationToken);
+        var missing = afterConflict ? ConnectorError.Transient() : ConnectorError.Conflict(ChannelInvoiceCodes.StateUnknown);
         if (!data.IsSuccess)
         {
-            return data.Error is ConnectorError.NotFoundError
-                ? ConnectorResult<ChannelInvoiceReceipt>.Fail(ConnectorError.Conflict(ChannelInvoiceCodes.NotRequired))
-                : ConnectorResult<ChannelInvoiceReceipt>.Fail(data.Error!);
+            return ConnectorResult<ChannelInvoiceReceipt>.Fail(data.Error is ConnectorError.NotFoundError ? missing : data.Error!);
         }
 
         return data.Value.AccessKey switch
         {
-            null => ConnectorResult<ChannelInvoiceReceipt>.Fail(ConnectorError.Conflict(ChannelInvoiceCodes.NotRequired)),
+            null => ConnectorResult<ChannelInvoiceReceipt>.Fail(missing),
+            var key when key == accessKey && refused => ConnectorResult<ChannelInvoiceReceipt>.Fail(ConnectorError.Rejected(MercadoLivreInvoices.RefusedInChannelCode,
+                MercadoLivreInvoices.Messages[MercadoLivreInvoices.RefusedInChannelCode])),
             var key when key == accessKey => ConnectorResult<ChannelInvoiceReceipt>.Ok(new ChannelInvoiceReceipt(true)),
             _ => ConnectorResult<ChannelInvoiceReceipt>.Fail(ConnectorError.Rejected(MercadoLivreInvoices.OtherInvoiceCode,
                 MercadoLivreInvoices.Messages[MercadoLivreInvoices.OtherInvoiceCode])),

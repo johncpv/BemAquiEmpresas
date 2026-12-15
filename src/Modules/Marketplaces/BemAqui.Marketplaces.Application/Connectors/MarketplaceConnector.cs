@@ -353,7 +353,10 @@ public sealed record ChannelStockWrite(decimal? Quantity);
 /// <summary>Resposta do canal à nota entregue (MKT-00p): aceita na hora ou ainda aguardando.</summary>
 public sealed record ChannelInvoiceReceipt(bool Accepted);
 
-/// <summary>Código do conflito "nota já enviada" (conta como aceita, MKT-00p CA 14).</summary>
+/// <summary>
+/// Código do conflito "nota já enviada" (conta como aceita, MKT-00p CA 14). O conector só devolve depois de conferir no canal que a nota do envio é a mesma (chave
+/// igual); sem conferir, devolve passageira (revisão de segurança M1 da MKT-01f).
+/// </summary>
 public static class ChannelInvoiceCodes
 {
     public const string AlreadySent = "invoice_already_sent";
@@ -366,6 +369,12 @@ public static class ChannelInvoiceCodes
 
     /// <summary>MKT-01f CA 8: <c>RejectedError</c> — a nota não vai pelo sistema (pedido com mais de um envio): a pessoa a envia no painel do canal.</summary>
     public const string SendInChannel = "invoice_send_in_channel";
+
+    /// <summary>
+    /// MKT-01f (revisão de segurança B3): <c>ConflictError</c> — o canal não informou uma situação conhecida do envio ou da nota. A base avisa na Saúde e espera, com
+    /// o teto de esperas; nunca libera a nota como "não precisa" em silêncio.
+    /// </summary>
+    public const string StateUnknown = "invoice_state_unknown";
 }
 
 /// <summary>O que o canal aceitou na gravação do preço (MKT-00h): o preço que ele diz ter gravado, se informar (entrada não confiável, conferida no núcleo, CA 20).</summary>

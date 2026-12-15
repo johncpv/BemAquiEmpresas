@@ -1244,6 +1244,7 @@ public static class ChannelOrderPendingKinds
     public static readonly IReadOnlySet<string> ClosedBySalesCancel = new HashSet<string>(StringComparer.Ordinal)
     {
         CartChanged, SalesDiverged, CancelledInChannel, PartialCancellation, CancelOrReturnInvoice, SoldWithoutStock, GenericLine, BuyerDataMissing, ConfirmCancellation,
+        InvoiceInChannel,
     };
 
     /// <summary>Pendências com saída no painel do canal ("… no {canal} (abre em outra aba)" e "Já fiz", CA 13).</summary>

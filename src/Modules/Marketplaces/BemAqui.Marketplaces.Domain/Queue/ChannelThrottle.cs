@@ -190,6 +190,12 @@ public static class HealthKinds
     /// <summary>MKT-01f CA 3: a nota foi entregue e o canal ainda não aceitou depois do prazo da configuração. Referência: o número no canal. Nada é reenviado.</summary>
     public const string OrderInvoiceNotAccepted = "order_invoice_not_accepted";
 
+    /// <summary>
+    /// MKT-01f (revisão de segurança B3): o canal não informou uma situação conhecida do envio ou da nota; a entrega espera, com o teto de esperas. Referência: o
+    /// código neutro (agrupado; <c>occurrences</c> conta as vezes). Nunca o XML nem dado do comprador.
+    /// </summary>
+    public const string OrderInvoiceStateUnknown = "order_invoice_state_unknown";
+
     /// <summary>As tarifas que o canal informou foram recusadas no saneamento (MKT-00l CA 7): o pedido fica com "Tarifas a confirmar". Referência: o número no canal.</summary>
     public const string OrderFeesRejected = "order_fees_rejected";
 

@@ -98,6 +98,12 @@ public sealed class SendInvoiceExecutor(IMarketplacesDb db, IServiceProvider ser
             case ConnectorError.ConflictError { Code: ChannelInvoiceCodes.NotReady }:
                 await NotReadyAsync(context, order, cancellationToken);
                 return SyncExecution.Ok;
+            case ConnectorError.ConflictError { Code: ChannelInvoiceCodes.StateUnknown }:
+                // Revisão de segurança B3: situação fora das conhecidas não libera a nota em silêncio; avisa na Saúde (agrupado) e espera, com o mesmo teto.
+                await services.GetRequiredService<IChannelHealth>().RecordAsync(context.Call.Account.AccountId, HealthKinds.OrderInvoiceStateUnknown,
+                    ChannelInvoiceCodes.StateUnknown, HealthSeverity.Warning, StateUnknownHealth, cancellationToken);
+                await NotReadyAsync(context, order, cancellationToken);
+                return SyncExecution.Ok;
             case ConnectorError.UnauthorizedError or ConnectorError.AppUnauthorizedError or ConnectorError.RateLimitedError or ConnectorError.TransientError:
                 // Credencial, limite e falha passageira (inclui a resposta ambígua do envio): a fila tenta de novo, e o conector confere no canal antes de reenviar.
                 return SyncExecution.Fail(error);
@@ -137,9 +143,16 @@ public sealed class SendInvoiceExecutor(IMarketplacesDb db, IServiceProvider ser
         }
 
         var wait = limits.InvoiceNotReadyWait > TimeSpan.Zero ? limits.InvoiceNotReadyWait : TimeSpan.FromHours(1);
-        await services.GetRequiredService<ISyncQueue>().EnqueueAsync(new SyncEnqueueRequest(context.Call.Account.AccountId, Kind, order.ExternalId, SyncRequestOrigin.System,
+        var queued = await services.GetRequiredService<ISyncQueue>().EnqueueAsync(new SyncEnqueueRequest(context.Call.Account.AccountId, Kind, order.ExternalId, SyncRequestOrigin.System,
             new Dictionary<string, string> { [WaitsKey] = (waits + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) }, NotBefore: clock.GetUtcNow() + wait), ct);
+        if (queued.IsFailure)
+        {
+            // Revisão de segurança B2: a fila não aceitou a nova tentativa; a nota nunca fica pendente sem item na fila: vai a "não entregue" com "Reenviar nota".
+            await FailAsync(order, NotReadyGaveUp, ct);
+        }
     }
+
+    public const string StateUnknownHealth = "O canal não informou uma situação conhecida do envio ou da nota de um pedido. O sistema espera e tenta de novo; sem resposta, a nota fica para reenviar.";
 
     /// <summary>
     /// MKT-01f CA 6 e 14: a recusa do canal vai à Saúde agrupada pelo código (um evento por causa, <c>occurrences</c> conta os pedidos). Código fora da forma de id
@@ -197,29 +210,44 @@ public sealed class SendInvoiceExecutor(IMarketplacesDb db, IServiceProvider ser
     /// A entrega já saiu: grava o desfecho. Se o espelho mudou no meio (a nota foi cancelada enquanto ia ao canal), recarrega e reaplica; cancelada nesse meio
     /// tempo, a nota chegou ao canal e o alerta "A nota foi cancelada: confira o pedido no canal" abre.
     /// </summary>
-    private Task DeliveredAsync(ChannelOrder order, bool accepted, CancellationToken ct) => SaveReappliedAsync(order, o =>
+    private async Task DeliveredAsync(ChannelOrder order, bool accepted, CancellationToken ct)
     {
-        var now = clock.GetUtcNow();
-        if (o.InvoiceSendStatus == ChannelInvoiceSendStatus.Cancelled)
+        await SaveReappliedAsync(order, o =>
         {
-            o.OpenPending(ChannelOrderPendingKinds.InvoiceCancelled, CancelledAfterSend, null, now);
-            return;
-        }
+            var now = clock.GetUtcNow();
+            if (o.InvoiceSendStatus == ChannelInvoiceSendStatus.Cancelled)
+            {
+                o.OpenPending(ChannelOrderPendingKinds.InvoiceCancelled, CancelledAfterSend, null, now);
+                return;
+            }
 
-        o.MarkInvoiceDelivered(accepted, now);
-        o.ResolvePendings(kind => kind != ChannelOrderPendingKinds.InvoiceNotSent, now);
-    }, ct);
+            o.MarkInvoiceDelivered(accepted, now);
+            o.ResolvePendings(kind => kind != ChannelOrderPendingKinds.InvoiceNotSent, now);
+        }, ct);
+        await NotAcceptedResolvedAsync(order, ct);
+    }
 
-    private Task FailAsync(ChannelOrder order, string message, CancellationToken ct) => SaveReappliedAsync(order, o =>
+    private async Task FailAsync(ChannelOrder order, string message, CancellationToken ct)
     {
-        if (o.InvoiceSendStatus != ChannelInvoiceSendStatus.Pending)
+        await SaveReappliedAsync(order, o =>
         {
-            return; // cancelada ou já resolvida por outro caminho: nada a marcar.
-        }
+            if (o.InvoiceSendStatus != ChannelInvoiceSendStatus.Pending)
+            {
+                return; // cancelada ou já resolvida por outro caminho: nada a marcar.
+            }
 
-        o.MarkInvoiceFailed(message);
-        o.OpenPending(ChannelOrderPendingKinds.InvoiceNotSent, o.InvoiceSendError, null, clock.GetUtcNow());
-    }, ct);
+            o.MarkInvoiceFailed(message);
+            o.OpenPending(ChannelOrderPendingKinds.InvoiceNotSent, o.InvoiceSendError, null, clock.GetUtcNow());
+        }, ct);
+        await NotAcceptedResolvedAsync(order, ct);
+    }
+
+    /// <summary>
+    /// MKT-01f (revisão de segurança B5): entregue de novo ou "não entregue", o alerta "o canal ainda não aceitou a nota" deste pedido fecha (a referência é o
+    /// número do pedido no canal; nada aberto, nada muda).
+    /// </summary>
+    private Task NotAcceptedResolvedAsync(ChannelOrder order, CancellationToken ct) =>
+        services.GetRequiredService<IChannelHealth>().ResolveAsync(order.AccountId, HealthKinds.OrderInvoiceNotAccepted, order.ExternalId, ct);
 
     public const string CancelledAfterSend = "A nota foi cancelada enquanto ia ao canal: confira o pedido no canal (abre em outra aba).";
 

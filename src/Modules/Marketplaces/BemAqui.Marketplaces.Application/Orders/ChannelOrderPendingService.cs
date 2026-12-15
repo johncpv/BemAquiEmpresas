@@ -63,8 +63,14 @@ public sealed class ChannelOrderPendingService(
     IItems items,
     ICurrentUser currentUser,
     BemAqui.BuildingBlocks.Authorization.IPermissionChecker permissions,
+    BemAqui.BuildingBlocks.Tenancy.TenantContextHolder tenant,
     TimeProvider clock)
 {
+    /// <summary>MKT-01f (revisão de segurança B6): "Já fiz" na nota enviada no canal pede a permissão de emitir notas, como o XML de fora.</summary>
+    public const string InvoiceInChannelForbidden = "Você precisa da permissão de emitir notas no Fiscal para marcar a nota como enviada no canal.";
+
+    public const string InvoiceInChannelClosed = "A nota deste pedido não está mais para enviar no canal (foi cancelada ou trocada). Confira o pedido.";
+
     public const string GenericOffCode = "generic_product_off";
     public const string GenericConfirmText =
         "O pedido entra agora com o produto genérico. O estoque do produto real não será baixado e a nota fiscal do pedido só poderá ser emitida depois de trocar o produto genérico pelo real.";
@@ -156,16 +162,28 @@ public sealed class ChannelOrderPendingService(
             return Error.Conflict("pending_resolved", "Pendência resolvida.");
         }
 
-        pending.MarkDone(me, clock.GetUtcNow());
         if (pending.Kind == ChannelOrderPendingKinds.InvoiceInChannel)
         {
-            // MKT-01f CA 8: a pessoa enviou a nota no painel do canal; "Já fiz" fecha e conta como aceita (o pedido segue para a etiqueta).
-            order.MarkInvoiceSentInChannel(clock.GetUtcNow());
+            // MKT-01f CA 8: a pessoa enviou a nota no painel do canal; "Já fiz" fecha e conta como aceita (o pedido segue para a etiqueta). Revisão B6: pede
+            // fiscal.create (com o Fiscal liberado), e a nota cancelada ou trocada não fecha (422, nada gravado).
+            if (tenant.Resolved?.IsReleased(ChannelInvoiceService.FiscalModule) == true
+                && !await permissions.HasPermissionAsync(ChannelInvoiceService.FiscalModule, BemAqui.BuildingBlocks.Authorization.StandardActions.Create, cancellationToken))
+            {
+                return Error.Forbidden(Error.Codes.Forbidden, InvoiceInChannelForbidden);
+            }
+
+            if (!order.MarkInvoiceSentInChannel(clock.GetUtcNow()))
+            {
+                return Error.Validation("invoice_not_in_channel", InvoiceInChannelClosed);
+            }
+
+            pending.MarkDone(me, clock.GetUtcNow());
             pending.Resolve(clock.GetUtcNow(), me);
             await db.SaveChangesAsync(cancellationToken);
             return await ItemAsync(pending.Id, cancellationToken);
         }
 
+        pending.MarkDone(me, clock.GetUtcNow());
         if (pending.Kind == ChannelOrderPendingKinds.InvoiceCancelled)
         {
             // MKT-00p CA 16: a conferência é da pessoa; "Já fiz" fecha (nada a reler no canal).

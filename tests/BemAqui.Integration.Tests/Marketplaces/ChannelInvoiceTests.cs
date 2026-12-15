@@ -484,4 +484,60 @@ public class ChannelInvoiceTests(TenancyFixture tenancy) : IClassFixture<Tenancy
         var accepted = (await _h.MirrorAsync(A, account2, id2))!;
         (accepted.InvoiceSendStatus, accepted.InvoiceAcceptedAt is not null).Should().Be((ChannelInvoiceSendStatus.Accepted, true));
     }
+
+    // ---- MKT-01f, revisão de segurança: situação desconhecida avisa e espera (B3), o reenvio zera o prazo e fecha o alerta (B5), "Já fiz" pede fiscal.create e
+    // não fecha nota cancelada (B6).
+
+    [Fact]
+    public async Task Mkt01f_situacao_desconhecida_espera_reenvio_fecha_o_alerta_e_ja_fiz_pede_permissao_fiscal()
+    {
+        var (_, _, owner) = await _h.ReadyAsync(A);
+
+        // B3: o conector não reconhece a situação do envio: não libera, avisa na Saúde (agrupado pelo código) e espera com o teto.
+        var (account, script, id, mirror) = await ImportedAsync(A);
+        var (invoiceId, key) = AuthorizedXml(mirror);
+        script.InvoiceResponse = _ => ConnectorResult<ChannelInvoiceReceipt>.Fail(ConnectorError.Conflict(ChannelInvoiceCodes.StateUnknown));
+        await ConsumeAsync(A, Summary(invoiceId, key), c => c.HandleAsync(Invoiced(mirror), CancellationToken.None));
+        await _h.RunAsync(A, account);
+        (await _h.MirrorAsync(A, account, id))!.InvoiceSendStatus.Should().Be(ChannelInvoiceSendStatus.Pending, "desconhecido não vira \"não precisa\"");
+        (await _h.RequestsAsync(A, account)).Should().ContainSingle(r => r.Kind == OrderSyncKinds.Invoice && r.Status == SyncRequestStatus.Pending && r.Payload == "{\"waits\":\"1\"}");
+        (await _h.WithDbAsync(A, db => db.HealthEvents.AsNoTracking().SingleAsync(e => e.AccountId == account && e.Kind == HealthKinds.OrderInvoiceStateUnknown)))
+            .Reference.Should().Be(ChannelInvoiceCodes.StateUnknown);
+
+        // B5: a nota que falhou com o alerta de aceitação aberto: "Reenviar nota" zera o prazo, e a entrega fecha o alerta.
+        var (account2, script2, id2, mirror2) = await ImportedAsync(A);
+        var second = AuthorizedXml(mirror2);
+        script2.InvoiceResponse = _ => ConnectorResult<ChannelInvoiceReceipt>.Fail(ConnectorError.Rejected("invoice_refused", "O canal recusou a nota."));
+        await ConsumeAsync(A, Summary(second.InvoiceId, second.Key), c => c.HandleAsync(Invoiced(mirror2), CancellationToken.None));
+        await _h.RunAsync(A, account2);
+        await _h.WithDbAsync(A, db => db.ChannelOrders.Where(o => o.Id == mirror2.Id).ExecuteUpdateAsync(u => u.SetProperty(o => o.InvoiceSentAt, DateTimeOffset.UtcNow.AddHours(-3))));
+        await using (var scope = await _h.ScopeAsync(A))
+        {
+            await scope.ServiceProvider.GetRequiredService<BemAqui.Marketplaces.Application.Queue.IChannelHealth>().RecordAsync(account2, HealthKinds.OrderInvoiceNotAccepted, id2,
+                HealthSeverity.Warning, "Pedido: o canal ainda não aceitou a nota.");
+        }
+
+        script2.InvoiceResponse = _ => ConnectorResult<ChannelInvoiceReceipt>.Ok(new ChannelInvoiceReceipt(true));
+        (await owner.PostAsync($"/api/v1/marketplaces/orders/{mirror2.Id}/invoice/resend", null)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await _h.MirrorAsync(A, account2, id2))!.InvoiceSentAt.Should().BeNull("o prazo de aceitação conta da nova entrega");
+        await _h.RunAsync(A, account2);
+        (await _h.MirrorAsync(A, account2, id2))!.InvoiceSendStatus.Should().Be(ChannelInvoiceSendStatus.Accepted);
+        (await _h.WithDbAsync(A, db => db.HealthEvents.AsNoTracking().SingleAsync(e => e.AccountId == account2 && e.Kind == HealthKinds.OrderInvoiceNotAccepted)))
+            .ResolvedAt.Should().NotBeNull("a entrega fecha o alerta");
+
+        // B6: "Já fiz" na nota enviada no canal pede fiscal.create; nota cancelada não fecha (422) e nada muda.
+        var (account3, script3, id3, mirror3) = await ImportedAsync(A);
+        var third = AuthorizedXml(mirror3);
+        script3.InvoiceResponse = _ => ConnectorResult<ChannelInvoiceReceipt>.Fail(ConnectorError.Rejected(ChannelInvoiceCodes.SendInChannel, "Envie a nota no canal."));
+        await ConsumeAsync(A, Summary(third.InvoiceId, third.Key), c => c.HandleAsync(Invoiced(mirror3), CancellationToken.None));
+        await _h.RunAsync(A, account3);
+        var pending = (await _h.MirrorAsync(A, account3, id3))!.Pendings.Single(p => p.Kind == ChannelOrderPendingKinds.InvoiceInChannel && p.ResolvedAt == null);
+        var editor = await _h.UserAsync(A, "marketplaces.view,marketplaces.edit");
+        (await editor.PostAsync($"/api/v1/marketplaces/pendings/{pending.Id}/done", null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await _h.WithDbAsync(A, db => db.ChannelOrders.Where(o => o.Id == mirror3.Id).ExecuteUpdateAsync(u => u.SetProperty(o => o.InvoiceSendStatus, ChannelInvoiceSendStatus.Cancelled)));
+        (await owner.PostAsync($"/api/v1/marketplaces/pendings/{pending.Id}/done", null)).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        var still = (await _h.MirrorAsync(A, account3, id3))!;
+        (still.InvoiceSendStatus, still.Pendings.Single(p => p.Id == pending.Id).ResolvedAt).Should().Be((ChannelInvoiceSendStatus.Cancelled, (DateTimeOffset?)null));
+        ChannelOrderPendingKinds.ClosedBySalesCancel.Should().Contain(ChannelOrderPendingKinds.InvoiceInChannel);
+    }
 }

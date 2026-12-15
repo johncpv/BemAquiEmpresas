@@ -152,6 +152,8 @@ public sealed class ChannelInvoiceConsumer(IMarketplacesDb db, IOutgoingInvoices
 
         order.ResolvePendings(kind => kind != ChannelOrderPendingKinds.InvoiceNotSent, clock.GetUtcNow());
         await db.SaveChangesAsync(cancellationToken);
+        // MKT-01f (revisão de segurança B5): a nota cancelada não espera mais a aceitação do canal.
+        await health.ResolveAsync(order.AccountId, HealthKinds.OrderInvoiceNotAccepted, order.ExternalId, cancellationToken);
     }
 }
 

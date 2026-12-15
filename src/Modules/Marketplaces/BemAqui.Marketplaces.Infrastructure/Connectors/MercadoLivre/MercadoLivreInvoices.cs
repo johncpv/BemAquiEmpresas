@@ -28,6 +28,12 @@ public static class MercadoLivreInvoices
     /// <summary>Envio ainda em preparação no canal (pagamento, separação): ainda não aceita a nota (CA 4). A confirmar.</summary>
     public static IReadOnlySet<string> PreparingStatuses { get; } = new HashSet<string>(StringComparer.Ordinal) { "pending", "handling" };
 
+    /// <summary>
+    /// Logísticas conhecidas que não recebem a nota pelo sistema (envio próprio do vendedor, a combinar, sem envio). A confirmar na MKT-000b. Logística fora desta
+    /// lista e da <see cref="InvoiceLogistics"/> (ou não informada) é desconhecida: nunca libera a nota em silêncio (revisão de segurança B3).
+    /// </summary>
+    public static IReadOnlySet<string> NoInvoiceLogistics { get; } = new HashSet<string>(StringComparer.Ordinal) { "self_service", "custom", "not_specified" };
+
     /// <summary>Subsituações que dizem que o canal recusou a nota já enviada (CA 3). Sem fonte: a confirmar na MKT-000b.</summary>
     public static IReadOnlySet<string> RefusedSubstatuses { get; } = new HashSet<string>(StringComparer.Ordinal) { "invoice_rejected" };
 
@@ -45,18 +51,27 @@ public static class MercadoLivreInvoices
 
         /// <summary>Já saiu, foi entregue, cancelado, do centro do canal ou de logística que não recebe a nota: nada vai.</summary>
         NotRequired,
+
+        /// <summary>Logística ou situação fora das conhecidas: não envia nem libera; a base avisa na Saúde e espera, com o teto de esperas (revisão de segurança B3).</summary>
+        Unknown,
     }
 
     /// <summary>
-    /// O passo pelo envio (CA 4, 5 e 8). Centro do canal (Full) e logística que não recebe a nota: não precisa (D-15). Situação desconhecida: espera (a base
-    /// desiste depois do teto de esperas).
+    /// O passo pelo envio (CA 4, 5 e 8). Centro do canal (Full) e logística conhecida que não recebe a nota: não precisa (D-15). Envio que espera o XML, ou que
+    /// teve a nota recusada (a nota corrigida vai de novo; revisão de segurança M2): envia. Em preparação: espera. Logística ou situação desconhecida: desconhecido
+    /// (a base avisa e espera; nunca libera em silêncio).
     /// </summary>
     public static ShipmentStep StepOf(MercadoLivreOrders.ShipmentBody shipment)
     {
         ArgumentNullException.ThrowIfNull(shipment);
-        if (shipment.Mode == MercadoLivreOrders.ChannelLogistic || shipment.Mode is null || !InvoiceLogistics.Contains(shipment.Mode))
+        if (shipment.Mode is { } known && (known == MercadoLivreOrders.ChannelLogistic || NoInvoiceLogistics.Contains(known)))
         {
             return ShipmentStep.NotRequired;
+        }
+
+        if (shipment.Mode is null || !InvoiceLogistics.Contains(shipment.Mode))
+        {
+            return ShipmentStep.Unknown;
         }
 
         if (shipment.Status is { } finished && FinishedStatuses.Contains(finished))
@@ -64,13 +79,22 @@ public static class MercadoLivreInvoices
             return ShipmentStep.NotRequired;
         }
 
+        if (IsRefused(shipment))
+        {
+            return ShipmentStep.Send;
+        }
+
         if (shipment.Status == ReadyToShip)
         {
             return shipment.Substatus == InvoicePending ? ShipmentStep.Send : ShipmentStep.Check;
         }
 
-        return ShipmentStep.NotReady;
+        return shipment.Status is { } preparing && PreparingStatuses.Contains(preparing) ? ShipmentStep.NotReady : ShipmentStep.Unknown;
     }
+
+    /// <summary>O envio diz que a nota foi recusada (subsituação da lista): a conferência nunca devolve sucesso para ele (revisão de segurança M2).</summary>
+    public static bool IsRefused(MercadoLivreOrders.ShipmentBody shipment) =>
+        shipment?.Substatus is { } sub && RefusedSubstatuses.Contains(sub);
 
     /// <summary>
     /// CA 3: a situação da nota no envio relido com o pedido. Só nas logísticas que recebem a nota: aguardando o XML, recusada (subsituação da lista) ou aceita (o
@@ -204,6 +228,7 @@ public static class MercadoLivreInvoices
     public const string OtherInvoiceCode = "invoice_other_in_channel";
     public const string ForbiddenCode = "invoice_forbidden";
     public const string RefusedCode = "invoice_refused";
+    public const string RefusedInChannelCode = "invoice_rejected_in_channel";
     public const string MultipleShipmentsCode = ChannelInvoiceCodes.SendInChannel;
 
     /// <summary>A mensagem segura de cada código neutro: é o que a base guarda e a tela mostra. Nunca o texto do canal.</summary>
@@ -216,6 +241,7 @@ public static class MercadoLivreInvoices
         [OtherInvoiceCode] = "O envio já tem outra nota no Mercado Livre. Confira o pedido no Mercado Livre (abre em outra aba).",
         [ForbiddenCode] = "O Mercado Livre negou o envio da nota para este envio. Confira o pedido no Mercado Livre (abre em outra aba).",
         [RefusedCode] = "O canal recusou a nota.",
+        [RefusedInChannelCode] = "O Mercado Livre recusou esta nota no envio. Corrija a nota no Fiscal e envie a nota corrigida.",
         [MultipleShipmentsCode] = "Pedido com mais de um envio: envie a nota no Mercado Livre (abre em outra aba).",
     };
 
@@ -239,7 +265,10 @@ public static class MercadoLivreInvoices
         ["invalid_buyer_document"] = ReceiverMismatchCode,
     };
 
-    /// <summary>Códigos do canal que dizem "já existe nota para este envio": sucesso (repetir não é erro, CA 4). A confirmar.</summary>
+    /// <summary>
+    /// Códigos do canal que dizem "já existe nota para este envio" (CA 4). A confirmar. Nunca vira sucesso direto: o conector confere a chave da nota do envio
+    /// antes (revisão de segurança M1).
+    /// </summary>
     public static IReadOnlySet<string> AlreadyExists { get; } = new HashSet<string>(StringComparer.Ordinal) { "invoice_already_exists", "already_exists", "duplicated_invoice" };
 
     /// <summary>Códigos do canal que dizem "o envio ainda não aceita nota": espera e tenta de novo (CA 4). A confirmar.</summary>
@@ -254,10 +283,14 @@ public static class MercadoLivreInvoices
     /// </summary>
     public static ConnectorError FromUploadError(int status, ReadOnlySpan<byte> body)
     {
+        // Revisão de segurança M1: a tabela de recusas vem antes do 409 (um 409 com emitente diferente é recusa, não "já existe").
         var codes = Codes(body);
-        if (status == 409 || codes.Any(AlreadyExists.Contains))
+        foreach (var code in codes)
         {
-            return ConnectorError.Conflict(ChannelInvoiceCodes.AlreadySent);
+            if (Table.TryGetValue(code, out var neutral))
+            {
+                return ConnectorError.Rejected(neutral, Messages[neutral]);
+            }
         }
 
         if (codes.Any(NotReadyCodes.Contains))
@@ -265,12 +298,9 @@ public static class MercadoLivreInvoices
             return ConnectorError.Conflict(ChannelInvoiceCodes.NotReady);
         }
 
-        foreach (var code in codes)
+        if (status == 409 || codes.Any(AlreadyExists.Contains))
         {
-            if (Table.TryGetValue(code, out var neutral))
-            {
-                return ConnectorError.Rejected(neutral, Messages[neutral]);
-            }
+            return ConnectorError.Conflict(ChannelInvoiceCodes.AlreadySent);
         }
 
         if (status == 403)

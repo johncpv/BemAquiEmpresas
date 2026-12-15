@@ -109,7 +109,7 @@ public class MercadoLivreInvoiceTests
     }
 
     [Fact]
-    public async Task Envio_em_preparacao_espera_e_ja_existe_nota_e_sucesso()
+    public async Task Envio_em_preparacao_espera_e_nao_pronto_no_envio_do_xml_tambem()
     {
         var (preparing, _) = Order(status: "handling", substatus: null);
         var (notReady, _) = await SendAsync(Key(preparing), AccessKey());
@@ -117,10 +117,90 @@ public class MercadoLivreInvoiceTests
         Posts.Should().BeEmpty();
 
         var (order, shipment) = Order();
-        _fake.InvoiceUpload[Key(shipment)] = (HttpStatusCode.Conflict, """{"error":"invoice_already_exists","message":"x","cause":[]}""");
-        (await SendAsync(Key(order), AccessKey())).Result.Error.Should().Be(ConnectorError.Conflict(ChannelInvoiceCodes.AlreadySent));
         _fake.InvoiceUpload[Key(shipment)] = (HttpStatusCode.BadRequest, """{"error":"bad_request","cause":[{"code":"shipment_not_ready"}]}""");
         (await SendAsync(Key(order), AccessKey())).Result.Error.Should().Be(ConnectorError.Conflict(ChannelInvoiceCodes.NotReady));
+    }
+
+    /// <summary>
+    /// Revisão de segurança M1: "já existe" (409 ou código) nunca vira "aceita" sem conferir a chave da nota do envio. A mesma chave: aceita; outra: "o envio já tem
+    /// outra nota"; sem nota ou sem chave: passageira (a próxima tentativa relê o envio). A tabela de recusas vem antes do 409. O custo cabe no declarado.
+    /// </summary>
+    [Fact]
+    public async Task Ja_existe_so_vira_aceita_com_a_mesma_chave_conferida_no_canal()
+    {
+        var key = AccessKey();
+        var (order, shipment) = Order();
+        _fake.InvoiceUpload[Key(shipment)] = (HttpStatusCode.Conflict, """{"error":"invoice_already_exists","message":"x","cause":[]}""");
+
+        _fake.InvoiceData[Key(shipment)] = new JsonObject { ["fiscal_key"] = key };
+        var (same, calls) = await SendAsync(Key(order), key);
+        same.IsSuccess.Should().BeTrue(same.Error?.ToString());
+        same.Value.Accepted.Should().BeTrue();
+        calls.Should().Be(4, "o pedido, o envio, o envio do XML e a conferência da nota").And.BeLessThanOrEqualTo(MercadoLivreLimits.SendInvoiceCalls);
+        _fake.Calls.Last().Method.Should().Be(HttpMethod.Get, "a conferência vem depois do 409");
+
+        _fake.InvoiceData[Key(shipment)] = new JsonObject { ["fiscal_key"] = AccessKey() };
+        (await SendAsync(Key(order), key)).Result.Error.Should().BeOfType<ConnectorError.RejectedError>().Which.Code.Should().Be(MercadoLivreInvoices.OtherInvoiceCode);
+
+        _fake.InvoiceData[Key(shipment)] = new JsonObject { ["status"] = "ok" };
+        (await SendAsync(Key(order), key)).Result.Error.Should().BeOfType<ConnectorError.TransientError>("sem chave, o \"já existe\" é ambíguo");
+        _fake.InvoiceData.TryRemove(Key(shipment), out _);
+        (await SendAsync(Key(order), key)).Result.Error.Should().BeOfType<ConnectorError.TransientError>("sem nota no envio, também");
+
+        // Um 409 com a causa da tabela é recusa, sem conferência.
+        _fake.InvoiceData[Key(shipment)] = new JsonObject { ["fiscal_key"] = key };
+        _fake.InvoiceUpload[Key(shipment)] = (HttpStatusCode.Conflict, """{"error":"conflict","cause":[{"code":"issuer_mismatch"}]}""");
+        var before = _fake.Calls.Count;
+        (await SendAsync(Key(order), key)).Result.Error.Should().Be(ConnectorError.Rejected(MercadoLivreInvoices.IssuerMismatchCode,
+            MercadoLivreInvoices.Messages[MercadoLivreInvoices.IssuerMismatchCode]));
+        _fake.Calls.Skip(before).Should().NotContain(c => c.Method == HttpMethod.Get && c.Uri.AbsolutePath.Contains("invoice_data", StringComparison.Ordinal));
+        MercadoLivreLimits.SendInvoiceCalls.Should().Be(4 + MercadoLivreLimits.InvoicePackOrderReads, "carrinho, pedidos, envio, XML e conferência");
+    }
+
+    /// <summary>
+    /// Revisão de segurança M2: o envio com a nota recusada recebe a nota de novo (nunca "aceita" pela conferência, que ainda mostra a chave recusada). A mesma nota
+    /// com "já existe": recusada no canal. A nota corrigida (chave nova) é enviada e fica aguardando: não cai em "o envio já tem outra nota".
+    /// </summary>
+    [Fact]
+    public async Task Envio_com_a_nota_recusada_recebe_a_nota_corrigida_e_nunca_volta_aceita_pela_conferencia()
+    {
+        var refusedKey = AccessKey();
+        var (order, shipment) = Order(substatus: "invoice_rejected");
+        _fake.InvoiceData[Key(shipment)] = new JsonObject { ["fiscal_key"] = refusedKey };
+
+        var (resent, _) = await SendAsync(Key(order), refusedKey);
+        resent.IsSuccess.Should().BeTrue(resent.Error?.ToString());
+        resent.Value.Accepted.Should().BeFalse("no envio recusado, o recebido não é aceitação: a releitura decide");
+        Posts.Should().ContainSingle("o envio recusado não passa pela conferência: a nota vai");
+
+        _fake.InvoiceUpload[Key(shipment)] = (HttpStatusCode.Conflict, """{"error":"invoice_already_exists"}""");
+        (await SendAsync(Key(order), refusedKey)).Result.Error.Should().Be(ConnectorError.Rejected(MercadoLivreInvoices.RefusedInChannelCode,
+            MercadoLivreInvoices.Messages[MercadoLivreInvoices.RefusedInChannelCode]));
+
+        _fake.InvoiceUpload.TryRemove(Key(shipment), out _);
+        var fixedKey = AccessKey();
+        var (corrected, _) = await SendAsync(Key(order), fixedKey);
+        corrected.IsSuccess.Should().BeTrue(corrected.Error?.ToString());
+        corrected.Value.Accepted.Should().BeFalse();
+        Posts.Last().Body.Should().Contain(fixedKey, "a nota corrigida é a que vai");
+    }
+
+    /// <summary>
+    /// Revisão de segurança B3: logística ou situação fora das conhecidas (ou não informada) nunca libera a nota em silêncio; a conferência sem nota também não.
+    /// Logística conhecida sem nota pelo sistema: não precisa.
+    /// </summary>
+    [Theory]
+    [InlineData("me9_novo", "ready_to_ship", "invoice_pending", ChannelInvoiceCodes.StateUnknown)]
+    [InlineData("drop_off", "situacao_nova", null, ChannelInvoiceCodes.StateUnknown)]
+    [InlineData("self_service", "ready_to_ship", "invoice_pending", ChannelInvoiceCodes.NotRequired)]
+    public async Task Logistica_ou_situacao_desconhecida_avisa_e_nao_libera(string logistic, string status, string? substatus, string code)
+    {
+        var (order, _) = Order(logistic: logistic, status: status, substatus: substatus);
+
+        (await SendAsync(Key(order), AccessKey())).Result.Error.Should().Be(ConnectorError.Conflict(code));
+        Posts.Should().BeEmpty();
+        MercadoLivreInvoices.StepOf(new MercadoLivreOrders.ShipmentBody("ready_to_ship", null, null, Substatus: "invoice_pending"))
+            .Should().Be(MercadoLivreInvoices.ShipmentStep.Unknown, "sem logística informada");
     }
 
     [Fact]
@@ -138,7 +218,7 @@ public class MercadoLivreInvoiceTests
             .Which.Code.Should().Be(MercadoLivreInvoices.OtherInvoiceCode);
 
         _fake.InvoiceData.TryRemove(Key(shipment), out _);
-        (await SendAsync(Key(order), key)).Result.Error.Should().Be(ConnectorError.Conflict(ChannelInvoiceCodes.NotRequired));
+        (await SendAsync(Key(order), key)).Result.Error.Should().Be(ConnectorError.Conflict(ChannelInvoiceCodes.StateUnknown), "sem nota no envio: desconhecido, nunca liberado em silêncio");
         Posts.Should().BeEmpty("a resposta ambígua de antes não vira nota em dobro: nada é reenviado sem conferir");
     }
 
@@ -279,7 +359,12 @@ public class MercadoLivreInvoiceTests
         _fake.Forced.TryRemove("/shipments/" + shipment, out _);
         _fake.InvoiceUpload[Key(shipment)] = (HttpStatusCode.BadRequest, "{\"error\":\"" + new string('a', MercadoLivreLimits.MaxInvoiceResponseBytes) + "\"}");
         var (giant, _) = await SendAsync(Key(order), AccessKey());
-        giant.Error.Should().Be(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
+        giant.Error.Should().BeOfType<ConnectorError.TransientError>("o XML já saiu: resposta gigante é ambígua, nunca recusa (revisão B4)");
+
+        _fake.InvoiceUpload[Key(shipment)] = (HttpStatusCode.OK, "{\"status\":\"" + new string('a', MercadoLivreLimits.MaxInvoiceResponseBytes) + "\"}");
+        var (giantOk, _) = await SendAsync(Key(order), AccessKey());
+        giantOk.IsSuccess.Should().BeTrue(giantOk.Error?.ToString());
+        giantOk.Value.Accepted.Should().BeFalse("2xx gigante: entregue e aguardando, a releitura confirma");
     }
 
     [Fact]

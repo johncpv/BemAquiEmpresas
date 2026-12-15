@@ -340,7 +340,8 @@ public sealed partial class MercadoLivreConnector(IHttpClientFactory httpClients
     /// <see cref="MercadoLivreLimits.CallTimeout"/>, separado do cancelamento de quem chamou. Falha de rede ou tempo esgotado: <c>Transient</c>.
     /// </summary>
     private async Task<ConnectorResult<T>> SendAsync<T>(
-        HttpRequestMessage request, Func<byte[], ConnectorResult<T>> read, ErrorMap errors, CancellationToken cancellationToken, int maxBytes = MercadoLivreLimits.MaxResponseBytes)
+        HttpRequestMessage request, Func<byte[], ConnectorResult<T>> read, ErrorMap errors, CancellationToken cancellationToken, int maxBytes = MercadoLivreLimits.MaxResponseBytes,
+        Func<bool, ConnectorResult<T>>? overCap = null)
     {
         if (!IsAllowedApiUri(request.RequestUri))
         {
@@ -356,7 +357,9 @@ public sealed partial class MercadoLivreConnector(IHttpClientFactory httpClients
             var body = await ReadBodyAsync(response, maxBytes, timeout.Token);
             if (body is null)
             {
-                return ConnectorResult<T>.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
+                // Corpo acima do teto: recusado sem ler o resto; quem já entregou algo (o XML da nota) diz o que isso significa (revisão de segurança B4 da MKT-01f).
+                return overCap?.Invoke(response.IsSuccessStatusCode)
+                    ?? ConnectorResult<T>.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
             }
 
             return response.IsSuccessStatusCode

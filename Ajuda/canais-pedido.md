@@ -59,15 +59,19 @@ Nota autorizada ──► relê o pedido e o envio ──► envio espera a nota
                                                   │
                                                   ├─ em preparação ──► espera 1 hora e tenta de novo (até 48 vezes)
                                                   ├─ já saiu, entregue, cancelado ou Full ──► Não precisa enviar
+                                                  ├─ nota recusada ──► envia a nota corrigida ──► aguardando o canal
+                                                  ├─ situação que o sistema não conhece ──► avisa na Saúde e espera (até 48 vezes)
                                                   └─ já tem nota ──► confere: é a mesma? aceita : "o envio já tem outra nota"
 ```
 
 - **O envio ainda não aceita nota** (pagamento ou envio em preparação no canal): não é falha. O sistema espera e tenta de novo sozinho; depois de 48 horas, o pedido fica com **Nota não entregue ao canal** e **Reenviar nota**.
 - **Recusada pelo canal**: o motivo aparece no pedido, em texto fixo (arquivo inválido, emitente diferente do vendedor da conta, valor ou destinatário diferente do pedido). Corrija e use **Reenviar nota**. O motivo que o sistema não conhece aparece como "O canal recusou a nota", e o código vai para a Saúde da integração, agrupado por causa.
 - **Acesso vencido**: a conta pede **Reautorizar**; a nota segue na fila e vai depois.
-- **Pedido com mais de um envio**: a nota não vai pelo sistema. Use **Enviar a nota no Mercado Livre (abre em outra aba)** na pendência e, depois de enviar lá, **Já fiz**: o pedido conta como aceito e segue para a etiqueta.
+- **Pedido com mais de um envio**: a nota não vai pelo sistema. Use **Enviar a nota no Mercado Livre (abre em outra aba)** na pendência e, depois de enviar lá, **Já fiz**: o pedido conta como aceito e segue para a etiqueta. O **Já fiz** desta pendência pede a permissão de emitir notas no Fiscal; se a nota foi cancelada nesse meio tempo, ele não fecha a pendência.
+- **O canal responde que o envio já tem nota**: o sistema só dá a nota por aceita depois de conferir no canal que é a mesma nota (mesma chave). Nota recusada no canal nunca volta como aceita: corrija no Fiscal e use **Reenviar nota**; a nota corrigida vai para o envio e fica aguardando o canal.
+- **Situação que o sistema não conhece** (logística ou situação nova do envio): a nota não é dada como "não precisa". O aviso vai para a Saúde da integração e o sistema espera e tenta de novo, como no envio em preparação.
 - **Pedido do Full**: o canal despacha e emite; o sistema não envia nota.
-- **Aguardando o canal aceitar a nota por mais de 2 horas**: abre o alerta **O canal ainda não aceitou a nota** e o sistema relê o pedido. Ele **nunca reenvia sozinho**: confira no canal e, se for o caso, use **Reenviar nota**.
+- **Aguardando o canal aceitar a nota por mais de 2 horas**: abre o alerta **O canal ainda não aceitou a nota** e o sistema relê o pedido. Ele **nunca reenvia sozinho**: confira no canal e, se for o caso, use **Reenviar nota** (o prazo de 2 horas volta a contar da nova entrega, e o alerta fecha quando a nota é entregue, falha ou é cancelada).
 - Se a conexão cair no meio do envio, a próxima tentativa **confere no canal** antes de mandar de novo: a nota não vai em dobro.
 - **Limite de homologação:** "nota aceita pelo canal" foi provada com respostas montadas; de ponta a ponta, só com a primeira nota real acompanhada na implantação. Nota de homologação nunca é enviada ao canal, nem para conta de teste. Enquanto o envio da nota ao Mercado Livre não for ligado (a confirmar com o cadastro do aplicativo), a nota fica **Não precisa enviar** e você a envia no próprio canal.
 

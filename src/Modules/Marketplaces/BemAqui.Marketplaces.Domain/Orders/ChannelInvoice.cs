@@ -220,6 +220,9 @@ public sealed partial class ChannelOrder
 
         InvoiceSendStatus = ChannelInvoiceSendStatus.Pending;
         InvoiceSendError = null;
+        // MKT-01f (revisão de segurança B5): o prazo de aceitação conta da nova entrega, não da anterior.
+        InvoiceSentAt = null;
+        InvoiceAcceptedAt = null;
         return true;
     }
 
