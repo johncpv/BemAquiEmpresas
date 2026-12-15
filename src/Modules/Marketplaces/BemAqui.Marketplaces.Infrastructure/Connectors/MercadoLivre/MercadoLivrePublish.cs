@@ -119,7 +119,7 @@ public static partial class MercadoLivrePublish
         MercadoLivreLimits.PictureMinSidePx,
         MercadoLivreLimits.PictureMaxBytes,
         MercadoLivreLimits.PictureContentTypes,
-        MercadoLivreLimits.ListingTypesRequiringPicture,
+        MercadoLivreLimits.PictureRequiredListingTypes,
         MercadoLivreLimits.DescriptionMax,
         false,
         MercadoLivreLimits.TitleForbiddenTerms);

@@ -248,7 +248,7 @@ public static class MercadoLivreLimits
     public const int DefaultMaxPictures = 6;
 
     /// <summary>Tipos de anúncio que exigem foto (P6: <c>gold_special</c>, validação 173); o Premium não é dito: a confirmar.</summary>
-    public static IReadOnlyList<string> ListingTypesRequiringPicture { get; } = ["gold_special"];
+    public static IReadOnlyList<string> PictureRequiredListingTypes { get; } = ["gold_special"];
 
     /// <summary>Sugestões pedidas ao preditor (P2: <c>limit</c> de 1 a 8, padrão 4; o canal recomenda 3).</summary>
     public const int PredictSuggestions = 3;
@@ -409,7 +409,7 @@ public static class MercadoLivreLimits
         new(nameof(PictureMinSidePx), "500 px no menor lado (menor fica como está, não é ampliada)", P4, PublishReadOn),
         new(nameof(PictureRecommendedSidePx), "1200 px (acima de 1920 é reduzida)", P4, PublishReadOn),
         new(nameof(DefaultMaxPictures), "6 fotos quando a categoria não diz; a categoria traz max_pictures_per_item e max_pictures_per_item_var", Erp + ", sobre " + P4, PublishReadOn),
-        new(nameof(ListingTypesRequiringPicture), "gold_special exige foto (validação 173); gold_pro " + PublishToConfirm, P6 + "; " + PublishToConfirm, PublishReadOn),
+        new(nameof(PictureRequiredListingTypes), "gold_special exige foto (validação 173); gold_pro " + PublishToConfirm, P6 + "; " + PublishToConfirm, PublishReadOn),
         new(nameof(PredictSuggestions), "3 sugestões (limit de 1 a 8, padrão 4; o canal recomenda 3)", P2, PublishReadOn),
         new(nameof(PredictTitleMax), "200 caracteres, sem caractere de controle", Erp, PublishReadOn),
         new(nameof(ManufacturingDaysMax), "de 0 a 60 dias (MANUFACTURING_TIME, inteiro); 0 = pronto para despachar; ausente bloqueia a publicação no ME2", P13, PublishReadOn),
@@ -426,7 +426,7 @@ public static class MercadoLivreLimits
         new("ConditionValues", "ITEM_CONDITION: 2230284 novo, 2230581 usado, 2230582 recondicionado (" + PublishToConfirm + "; sem casamento, a pessoa escolhe na lista)", P1 + "; " + PublishToConfirm, PublishReadOn),
         new("SaleTermUnits", "WARRANTY_TIME em meses e MANUFACTURING_TIME em dias (" + PublishToConfirm + ")", P1 + "; " + P13 + "; " + PublishToConfirm, PublishReadOn),
         new("PredictRead", "GET /sites/MLB/domain_discovery/search?limit=3&q={título} com o token da conta: category_id e category_name; o caminho vem do cache", P2, PublishReadOn),
-        new("ListingTypesRead", "GET /users/{id}/available_listing_types?category_id= com o token da conta, nunca pelo cache comum: gold_special = Clássico, gold_pro = Premium, free = Grátis; outro tipo não é oferecido", P10, PublishReadOn),
+        new("AvailableListingTypes", "GET /users/{id}/available_listing_types?category_id= com o token da conta, nunca pelo cache comum: gold_special = Clássico, gold_pro = Premium, free = Grátis; outro tipo não é oferecido", P10, PublishReadOn),
         new("ConditionalRead", "POST /categories/{id}/attributes/conditional com os atributos da ficha; required_attributes não preenchidos viram pendência (" + PublishToConfirm + ")", P3 + "; " + PublishToConfirm, PublishReadOn),
         new("PictureUpload", "POST /pictures/items/upload (multipart, campo file, só bytes): só o id; as URLs devolvidas são descartadas; nunca por source (" + PublishToConfirm + " a forma do id)", P4 + "; " + PublishToConfirm, PublishReadOn),
         new("DescriptionWrite", "POST /items/{id}/description com plain_text; PUT quando já existe (recusa com código de \"já existe\", " + PublishToConfirm + ")", P5 + "; " + PublishToConfirm, PublishReadOn),
