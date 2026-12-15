@@ -806,16 +806,30 @@ Decisões do PO de 26/11/2026 ([ADR 0052](adr/0052-integracoes-conecta-e-marketp
   - preço por canal ([proposta de custo e preço](produto/produto-custo-preco.md) §7): cada conta de marketplace tem a sua tabela de preço (canal Marketplace, CAT-03a), fixa ou derivada da padrão; a tarifa do canal entra como despesa % "por dentro" na formação (PRC-01), para o sugerido por canal; o anúncio recebe o preço resolvido pelo `IPriceResolver` e nunca é publicado abaixo do mínimo (PRC-04). Depende de CAT-03a e PRC-04.
 - **Plano detalhado (03/12/2026):** [plano](integracoes/marketplaces/00-plano.md) · [revisão](integracoes/marketplaces/05-revisao.md) (prevalece) · [ADR 0060](adr/0060-marketplaces-base-de-canais.md) · [dúvidas do PO](integracoes/marketplaces/duvidas.md). MKT-00 e MKT-01 viraram 37 histórias P/M, em entregas; só começa com as decisões de `duvidas.md` (D-01 e D-20 antes de tudo).
   - **M0 — Preparação:** MKT-000a (leitura pública) [x] → MKT-000b (depois do cadastro, D-01)
+    - **MKT-000b1 [x] Criar usuário de teste pela plataforma (P)** — parte da MKT-000b, 13/12/2026. Plataforma → Canais de venda → "Usuários de teste": o Mercado Livre não tem tela para isso (`POST /users/test_user`, senha uma única vez, sem listagem, até 10 por conta, removido após 60 dias sem uso). Fluxo: "Criar usuário de teste" leva à página do canal para a **conta dona do aplicativo** autorizar (state da plataforma, PKCE, cookie de início; a volta passa pelo roteador do host de integrações e cai na tela da plataforma); na volta, tipo (vendedor ou comprador) + **2FA no ato**; o código é trocado pelo token do dono **só em memória**, o canal cria e o token é descartado. Só o operador da plataforma; aplicativo em Rascunho, pausado ou sem segredo recusa; conector sem a capability `TestUsers` responde 409 `test_users_not_supported`. Apelido e senha aparecem uma vez (Copiar, "Guarde agora; não aparece de novo"); grava só id, apelido, tipo, quem e quando (`catalog.marketplace_test_users`), com "faltam N" pela contagem local e "Tirar da lista" (2FA) para o que o canal removeu. Auditoria no catálogo com quem, quando, canal e id, nunca a senha. Revisão de segurança: só a **conta dona registrada** (`marketplace_apps.owner_seller_id`, travada na primeira criação, "Trocar conta dona" com 2FA) cria; conta diferente (o `user_id` do token) é recusada com 409 `not_app_owner` antes do `POST /users/test_user`, sem gravar nada; o limite é contado por dona; a vaga é reservada com o aplicativo travado (`FOR UPDATE`) antes de chamar o canal, e a senha volta com aviso se a gravação final falhar; cookie de início `__Secure-`. **Dúvida para a MKT-000b:** a documentação (F6) só diz "você deve ter um token"; se o `client_credentials` da MKT-01b2 também serve no `/users/test_user`, o passo da autorização pode sair. Também a gravar: a resposta real e o código de erro do limite de 10.
   - **M1 — Conectar e vincular:** MKT-00a → 00b1 → 00b2 → 00c1 → 00d1 → 00c2 → 00c3 [x] → 00d2 → 00e1 → 00e2 · MKT-01a → 01b [x] → 01c [x] → 01b2 [ ]
     - **MKT-00c3 [x] Origens confiáveis por canal (P)** — aprovada pelo PO em 07/12/2026 (D-24): tela da plataforma com a lista de IPs de onde vêm os avisos de cada canal, "Sincronizar" com a página oficial (pode falhar: a do Mercado Livre recusa leitura automática com 403) e colagem à mão (caminho principal); prévia do que entra e sai, 2FA para salvar, auditoria no catálogo; lista vazia mantém a recepção do canal desligada em produção ([story](stories/MKT-00c3-origens-confiaveis-por-canal.md))
     - **MKT-01b2 [x] Conferência dos avisos perdidos por aplicativo (P)** — [story](stories/MKT-01b2-conferencia-dos-avisos-perdidos-por-aplicativo.md) — acompanhamento da revisão de segurança da MKT-01b (M1): **uma** conferência de `/missed_feeds` por aplicativo (job de plataforma com o token do dono do aplicativo), roteando cada aviso pelo índice de vendedores para a caixa de entrada, no lugar da conferência por conta (hoje desligada por padrão, `Marketplaces:Queue:MissedNoticesEnabled=false`). Só liga depois de a MKT-000b confirmar, com usuário de teste, quem pode ler `/missed_feeds` ([story da MKT-01b](stories/MKT-01b-avisos-do-mercado-livre-e-reconsulta.md), decisão 9)
-  - **M2 — Pedidos e resultado previsto:** MKT-00i1 [x] → 00i2 [x] → 00j1 [x] → 00j2 [x] → 00k1 → 00o [x] → 00l0 [x] → 00l [x] → 00n [x] · MKT-01e → 01i (depende da VND-02b-1)
+  - **M2 — Pedidos e resultado previsto:** MKT-00i1 [x] → 00i2 [x] → 00j1 [x] → 00j2 [x] → 00k1 [x] → 00o [x] → 00l0 [x] → 00l [x] → 00n [x] · MKT-01e [x] → 01i [x] (depende da VND-02b-1)
   - **M3 — Estoque e preço:** MKT-00f [x] → 00g1 [x] → 00g2 [x] → 00h → 00h2 [x] · MKT-01d
     - **MKT-00h2 [x] Memória do disjuntor de preço e lote no caminho do evento (P)** — acompanhamento da revisão de segurança da MKT-00h (M2): a queda é medida contra o maior preço publicado nas últimas 24 h (quedas fatiadas somam; a aprovação zera a memória do vínculo) e as quedas por aviso de produto passam pelo lote da conta numa janela de 10 min, com reserva atômica ([story](stories/MKT-00h2-memoria-do-disjuntor-de-preco.md))
     - **Requisitos da MKT-00g2 vindos da revisão da MKT-00f:** chamar `IStockAvailabilityInterestCache.Invalidate()` depois do commit (`IAfterCommit`) que muda o vínculo; o cache é por processo, então a varredura de conferência cobre o atraso de até a validade (60 s) nos outros processos; consulta de interesse indexada pelo item; responder vazio sem consultar quando o módulo não está liberado; importação por linha não gera o evento de volume.
-  - **M4 — Nota e envio:** MKT-00p1 [x] → 00p2 [x] → 00p3 [x] → 00k2 · MKT-01f → 01g (depende da VND-02b-2 (frete absorvido) e do DIFAL)
-  - **M5 — Repasse:** MKT-00m1 [x] → 00m2 [x] · MKT-01h
-  - **M6 — Publicar anúncio (obrigatória, decisão do PO D-05 de 03/12/2026):** épico MKT-06 (CAT de marca, peso, dimensões, descrição e fotos → MKT-06a → 06b → 06c → 06d → 06e → 06f → 06z); histórias detalhadas e revisadas antes de começar; a frente C não fecha sem ela
+  - **M4 — Nota e envio:** MKT-00p1 [x] → 00p2 [x] → 00p3 [x] → 00k2 [x] · MKT-01f [x] → 01g (depende da VND-02b-2 (frete absorvido) e do DIFAL)
+  - **M5 — Repasse:** MKT-00m1 [x] → 00m2 [x] · MKT-01h [x]
+  - **M6 — Publicar anúncio (obrigatória, decisão do PO D-05 de 03/12/2026):** CAT-10a → CAT-10b → MKT-06a → 06b → 06c → 06d → 06e → 06f → 06g → 06h1 → 06h2 → 06i → 06z; a frente C não fecha sem ela. Histórias detalhadas e revisadas em 12/12/2026 ([plano do M6, perguntas P6-01 a P6-12 e revisão adversarial](integracoes/marketplaces/09-publicar-anuncio.md) · [leitura pública da publicação no Mercado Livre](integracoes/marketplaces/08-achados-publicacao-mercado-livre.md)); 13 histórias (12 M e 1 P), 6 a 8 semanas; CAT-10a e CAT-10b andam já, sem depender do MKT-01
+    - **CAT-10a [x] Produto: marca, peso e medidas da embalagem, prazo de fabricação e descrição de venda (M)** — [story](stories/CAT-10a-marca-peso-dimensoes-descricao.md) — opcionais no cadastro, exigidos só para publicar; marca em tabela com "Sem marca" (P6-09 a P6-11)
+    - **CAT-10b [x] Produto: galeria de fotos com envio seguro (M)** — [story](stories/CAT-10b-galeria-de-fotos.md) — até 20 fotos, principal, foto da variação, JPEG para canal, pelo mesmo caminho seguro da foto de hoje (antivírus, sem EXIF, sem SVG, limite de pixels)
+    - **MKT-06a [x] Ficha do anúncio: rascunho neutro por conta, contrato de publicação e permissão (M)** — [story](stories/MKT-06a-ficha-do-anuncio-rascunho-neutro.md) — ficha sem preço nem quantidade; perfil de publicação por conta; ação `marketplaces.publish` (P6-01); reconfere o piso dos concorrentes antes de codar
+    - **MKT-06b [x] Categoria e atributos obrigatórios do canal (M)** — [story](stories/MKT-06b-categoria-e-atributos-do-canal.md) — cache na plataforma escrito só por job de plataforma; sugestão, memória, ficha técnica preenchida pelo produto, tipos de anúncio por conta, validação
+    - **MKT-06c [x] Fotos e descrição enviadas (M)** — [story](stories/MKT-06c-fotos-e-descricao-enviadas.md) — só foto limpa, por bytes (nunca URL), memória por hash e conta; descrição em texto simples
+    - **MKT-06d [ ] Publicar e acompanhar a moderação (M)** — [story](stories/MKT-06d-publicar-e-acompanhar-a-moderacao.md) — prévia com quanto sobra por tipo de anúncio (P6-06); nunca abaixo do mínimo; criação nunca repetida às cegas ("Conferindo no canal"); vínculo nascido; "Em revisão no canal" e "Reprovado pelo canal"
+    - **MKT-06e [ ] Variações (M)** — [story](stories/MKT-06e-variacoes.md) — anúncio com variações ou família de anúncios, conforme a conta
+    - **MKT-06f [ ] Editar, pausar, reativar e encerrar (M)** — [story](stories/MKT-06f-editar-pausar-e-encerrar.md) — "Alterado no canal" sem sobrescrever calado; encerrar com 2FA (P6-12)
+    - **MKT-06g [ ] Publicar em lote (M)** — [story](stories/MKT-06g-publicar-em-lote.md) — tetos por envio e por dia, retenção para `approve`, resumo diário aos Proprietários (P6-07)
+    - **MKT-06h1 [ ] Mercado Livre: categorias, atributos, tipos de anúncio, fotos e descrição (M)** — [story](stories/MKT-06h1-mercado-livre-categorias-atributos-fotos.md)
+    - **MKT-06h2 [ ] Mercado Livre: validar, criar, conferir sem duplicar, moderação, custo de vender, editar e encerrar (M)** — [story](stories/MKT-06h2-mercado-livre-publicar-moderar-editar.md)
+    - **MKT-06i [ ] Adotar anúncio importado (M)** — [story](stories/MKT-06i-adotar-anuncio-importado.md) — o ERP lê o anúncio do canal (saneado), cria a ficha e passa a editá-lo pelas 06f e 06h2; adotar não muda nada no canal; abaixo do mínimo bloqueia o envio; fotos por referência; lote com teto; `edit` adota e `publish` envia (P6-05, aprovada em 14/12)
+    - **MKT-06z [ ] Fechamento do M6: homologação, E2E e implantação (P)** — [story](stories/MKT-06z-fechamento-m6-e2e-implantacao.md)
   - **Fechamento:** MKT-01z
   - Histórias em `stories/MKT-0*.md`; tabela completa com dependências no plano §8.
 - **MKT-01 [ ] Mercado Livre (G)** · **MKT-02 [ ] Shopee (M)** · **MKT-03 [ ] Amazon (M)** · **MKT-04 [ ] Magalu (M)** · **MKT-05 [ ] TikTok Shop, sob demanda (M)**
@@ -1422,6 +1436,64 @@ Pedido do PO de 02/12/2026 ([plano](produto/configurador/00-plano.md), [benchmar
 - **CFG-05b [x] Estrutura de componente e OS dos conjuntos (G)** — depende de CFG-05a — [story](stories/CFG-05b-estrutura-de-componente-e-os-dos-conjuntos.md) · [ADR 0061 (aceita)](adr/0061-os-do-conjunto-fabricado.md)
 - **CFG-06 [x] Roteiro pela configuração (M)** — [story](stories/CFG-06-roteiro-pela-configuracao.md)
 - **CFG-E2 [ ] Fechamento da Entrega 2 (P)** — [story](stories/CFG-E2-fechamento-da-entrega-2.md)
+
+---
+
+## Pós-go-live: Assinatura de documentos (aguardando início, depois dos Marketplaces)
+
+Pedido do PO de 12/12/2026 ([plano](assinatura/00-plano.md), [perguntas ao PO](assinatura/perguntas-po.md), [ADR 0062](adr/0062-assinatura-digital-de-documentos.md), **proposta**). Módulo `signature` ("Assinatura de documentos", ligável por cliente): enviar para assinar por link os documentos que o ERP gera (orçamento, contrato, aditivo, termos de aceite, OS, pedido de compra, romaneio e outros) e PDFs de fora, com ou sem vínculo a projeto e derivados. Motor próprio para a assinatura simples e a avançada, com trilha, hash, página de assinaturas e verificação pública; porta `IDocumentSigner` para provedor externo nos níveis com selfie, biometria e ICP-Brasil. Não confundir com o módulo "Assinaturas" (planos mensais, ADR 0056).
+
+**Situação: aguardando início, depois dos Marketplaces.** **Antes de codar:** ADR 0062 aceita e as perguntas P1, P2, P3 e P14 respondidas; revisão jurídica (P16) antes de produção. **Não repetir teste de padrão.** **E2E só nas SIG-E1, SIG-E2 e SIG-E3.**
+
+| Entrega | Ordem | Resultado |
+|---|---|---|
+| 1 — Núcleo (13 stories) | SIG-00 → SIG-01 → SIG-02 → SIG-03 → SIG-04 → SIG-05 → SIG-06 → SIG-07 → SIG-08 → SIG-09 → SIG-10 → SIG-11 → SIG-E1 | PDF de fora, orçamento, contrato e aditivo assinados por link, com código por e-mail, trilha, PDF com página de assinaturas e verificação pública; o sistema sugere o próximo passo |
+| 2 — Demais documentos, canais e gestão (10 stories) | SIG-12 a SIG-20 (independentes entre si depois da SIG-09), SIG-E2 | Termos de aceite, compras, expedição, manutenção, qualidade, pedido de venda e RH; WhatsApp pelo Conecta; modelos, lote e presencial; avisos de saída e API; LGPD; consumo |
+| 3 — Níveis superiores (3 stories; SIG-21 a 23 fora por decisão do PO de 13/12/2026) | SIG-24; SIG-25; SIG-E3 | Provedor externo, ICP-Brasil, selfie e biometria, carimbo do tempo e assinatura pelo Portal do cliente |
+
+### Entrega 1
+
+- **SIG-00 [ ] Spike: PDF (manifesto, selo e normalização) e cotação de provedores (P)** — [story](stories/SIG-00-spike-pdf-selo-e-cotacao.md)
+- **SIG-01 [ ] Módulo `signature`: catálogo, permissões, perfis e Configurações (M)** — depende da ADR 0062 aceita — [story](stories/SIG-01-modulo-signature-e-configuracoes.md)
+- **SIG-02 [ ] Envelope em rascunho com PDF externo e vínculos (M)** — depende de SIG-00 e SIG-01 — [story](stories/SIG-02-envelope-com-pdf-externo.md)
+- **SIG-03 [ ] Signatários, ordem, papéis e envio por e-mail (M)** — depende de SIG-02 — [story](stories/SIG-03-signatarios-ordem-e-envio.md)
+- **SIG-04 [ ] Página do signatário: sessão por link, código, assinar e recusar (G)** — depende de SIG-03; adendo à ADR 0009 — [story](stories/SIG-04-pagina-do-signatario.md)
+- **SIG-05 [ ] Trilha encadeada, conclusão e PDF assinado com manifesto e selo (G)** — depende de SIG-00 e SIG-04 — [story](stories/SIG-05-trilha-conclusao-e-pdf-assinado.md)
+- **SIG-06 [ ] Verificação pública por código, QR code e hash (M)** — depende de SIG-05 — [story](stories/SIG-06-verificacao-publica.md)
+- **SIG-07 [ ] Lista e detalhe de envelopes: reenviar, trocar signatário e cancelar (M)** — depende de SIG-03 — [story](stories/SIG-07-lista-e-detalhe-de-envelopes.md)
+- **SIG-08 [ ] Lembretes, prazo e expiração (P)** — depende de SIG-03 — [story](stories/SIG-08-lembretes-prazo-e-expiracao.md)
+- **SIG-09 [ ] Documentos do ERP: orçamento, contrato e aditivo, com congelamento e invalidação (G)** — depende de SIG-05 — [story](stories/SIG-09-documentos-do-erp-orcamento-contrato-aditivo.md)
+- **SIG-10 [ ] Efeitos propositivos no Comercial (M)** — depende de SIG-09 — [story](stories/SIG-10-efeitos-propositivos-comercial.md)
+- **SIG-11 [ ] Assinatura de usuário interno e do representante da empresa (M)** — depende de SIG-05 — [story](stories/SIG-11-assinatura-interna-e-representante.md)
+- **SIG-E1 [ ] Fechamento da Entrega 1 (P)** — [story](stories/SIG-E1-fechamento-da-entrega-1.md)
+
+### Entrega 2
+
+- **SIG-12 [ ] Termos de aceite: instalação e projeto de serviço (M)** — [story](stories/SIG-12-termos-de-aceite.md)
+- **SIG-13 [ ] Pedido de compra, romaneio, OS de manutenção e qualidade (M)** — [story](stories/SIG-13-compras-expedicao-manutencao-qualidade.md)
+- **SIG-14 [ ] Pedido de venda: PDF do pedido e assinatura (M)** — [story](stories/SIG-14-pedido-de-venda.md)
+- **SIG-15 [ ] Convite e código por WhatsApp (Conecta) (M)** — adendo à ADR 0041 — [story](stories/SIG-15-whatsapp-pelo-conecta.md)
+- **SIG-16 [ ] Modelos de envelope, envio em lote e assinatura presencial (M)** — [story](stories/SIG-16-modelos-lote-e-presencial.md)
+- **SIG-17 [ ] Avisos de saída (webhooks) e API de integração (M)** — [story](stories/SIG-17-avisos-de-saida-e-api.md)
+- **SIG-18 [ ] LGPD: retenção, exportação e eliminação (M)** — adendo às ADR 0018 e 0037 — [story](stories/SIG-18-lgpd-retencao-e-titular.md)
+- **SIG-19 [ ] Consumo por envelope e limites (M)** — [story](stories/SIG-19-consumo-e-limites.md)
+- **SIG-20 [ ] Documentos do RH (M)** — depende de SIG-11 e SIG-16 — [story](stories/SIG-20-documentos-do-rh.md)
+- **SIG-E2 [ ] Fechamento da Entrega 2 (P)** — [story](stories/SIG-E2-fechamento-da-entrega-2.md)
+
+### Entrega 3
+
+- **SIG-21 [ ] Provedor externo atrás do `IDocumentSigner` (G)** — depende da cotação (SIG-00) e da decisão P7 — [story](stories/SIG-21-provedor-externo.md) — **fora do plano (decisão do PO de 13/12/2026: sem provedor externo; opção futura)**
+- **SIG-22 [ ] Assinatura qualificada ICP-Brasil (G)** — depende de SIG-21 — [story](stories/SIG-22-assinatura-qualificada-icp-brasil.md) — **fora do plano (decisão do PO de 13/12/2026: sem provedor externo; opção futura)**
+- **SIG-23 [ ] Selfie com documento e biometria (M)** — depende de SIG-21 — [story](stories/SIG-23-selfie-e-biometria.md) — **fora do plano (decisão do PO de 13/12/2026: sem provedor externo; opção futura)**
+- **SIG-24 [ ] Carimbo do tempo de autoridade (P)** — [story](stories/SIG-24-carimbo-do-tempo.md)
+- **SIG-25 [ ] Assinar pelo Portal do cliente (P)** — depende do Portal (POR-01) — [story](stories/SIG-25-assinar-pelo-portal-do-cliente.md)
+- **SIG-E3 [ ] Fechamento da Entrega 3 (P)** — [story](stories/SIG-E3-fechamento-da-entrega-3.md)
+
+---
+
+## Pós-go-live: termos e cadastros base por perfil de negócio (aguardando as respostas do PO)
+
+Pedido do PO de 12/12/2026 ([revisão](perfis/revisao-termos-por-perfil.md)). Cliente de Comércio, Serviços ou E-commerce ainda vê termos e cadastros base de fábrica nos módulos comuns: o vocabulário tem 1 chave de 30 e os dados iniciais básicos não olham o perfil. A revisão lista 33 achados com arquivo e linha, a matriz perfil × termo e cadastro, 10 chaves novas de vocabulário e as stories **PERF-10 a PERF-19** (10 stories: 4 P, 5 M, 1 G), que são detalhadas depois das respostas T1 a T9. Regra de todas: a Konebras (perfil Fábrica) não percebe nenhuma mudança.
 
 ---
 

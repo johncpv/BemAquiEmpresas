@@ -18,6 +18,12 @@ namespace BemAqui.Catalog.Contracts;
 /// <item><c>IsActive</c>: falso para produto desativado ou excluído (a resolução por id devolve mesmo assim: venda antiga continua mostrando o
 /// produto).</item>
 /// <item><c>IsWeighable</c> e <c>Plu</c>: vendido por peso na balança e o código curto da balança.</item>
+/// <item><c>Brand</c> e <c>BrandNone</c> (CAT-10a): o nome da marca (na variação, a do pai) e se "Sem marca" foi escolhido de propósito.</item>
+/// <item><c>Package</c>: a embalagem para envio já resolvida (na variação sem a sua, a do pai); null = não informada.</item>
+/// <item><c>ManufacturingDays</c>: prazo de fabricação em dias (0 = pronto); null = não informado. <c>SaleDescription</c>: texto simples, do pai na
+/// variação; nunca HTML.</item>
+/// <item><c>CategoryId</c> e <c>CategoryName</c> (MKT-06b): a categoria do produto no ERP (na variação, a do pai), para a memória de categoria do canal.
+/// <c>Gtin</c> (MKT-06b): o código de barras da unidade (o de embalagem 1, senão o primeiro); null = sem código.</item>
 /// </list>
 /// </summary>
 public sealed record SellableProduct(
@@ -32,7 +38,18 @@ public sealed record SellableProduct(
     long PriceListVersion,
     bool IsActive,
     bool IsWeighable,
-    string? Plu);
+    string? Plu,
+    string? Brand = null,
+    bool BrandNone = false,
+    SellablePackage? Package = null,
+    int? ManufacturingDays = null,
+    string? SaleDescription = null,
+    Guid? CategoryId = null,
+    string? CategoryName = null,
+    string? Gtin = null);
+
+/// <summary>Embalagem para envio do produto (CAT-10a): peso bruto em gramas e medidas em cm.</summary>
+public sealed record SellablePackage(int WeightG, decimal HeightCm, decimal WidthCm, decimal LengthCm);
 
 /// <summary>
 /// Leitura dos produtos vendáveis (CAT-01, contrato com a VND-01). Só produto ligado a item de estoque: o pai de uma grade não é vendável (vende-se

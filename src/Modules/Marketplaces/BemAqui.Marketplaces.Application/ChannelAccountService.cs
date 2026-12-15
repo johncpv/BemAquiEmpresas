@@ -27,7 +27,8 @@ public sealed class ChannelAccountService(
         var accounts = await db.ChannelAccounts.AsNoTracking().OrderBy(a => a.Status == ChannelAccountStatus.Disconnected).ThenBy(a => a.Channel).ThenBy(a => a.ConnectedAt)
             .ToListAsync(cancellationToken);
         return accounts.Select(a => new ChannelAccountSummary(
-            a.Id, a.Channel, connectors.NameOf(a.Channel), a.DisplayName, a.SellerId, a.Status.ToString(), a.StatusReason, connectors.IsChannelReleased(a.Channel), a.ConnectedAt)).ToList();
+            a.Id, a.Channel, connectors.NameOf(a.Channel), a.DisplayName, a.SellerId, a.Status.ToString(), a.StatusReason, connectors.IsChannelReleased(a.Channel), a.ConnectedAt,
+            connectors.SupportsPublish(a.Channel) && connectors.IsChannelReleased(a.Channel))).ToList();
     }
 
     public async Task<Result<ChannelAccountDetail>> GetAsync(Guid id, CancellationToken cancellationToken = default)

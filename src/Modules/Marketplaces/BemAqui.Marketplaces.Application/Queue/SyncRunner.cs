@@ -307,6 +307,14 @@ public sealed partial class SyncRunner(
                 result = SyncExecution.Fail(ConnectorError.Transient());
             }
 
+            // MKT-01e (revisão M4): o que a execução leu além do declarado (membros do carrinho) é cobrado agora, com teto.
+            var extra = Math.Clamp(result.CallsExtra, 0, MaxExtraCalls);
+            if (extra > 0)
+            {
+                await budget.ChargeAsync(account.Id, window, extra, isNotice, cancellationToken);
+                calls += extra;
+            }
+
             // Sem chamada (ou com menos chamadas que o custo declarado): o que não foi usado volta ao orçamento da conta (revisão M3 da MKT-00g2).
             var unused = Math.Clamp(result.CallsUnused, 0, cost);
             if (unused > 0)
@@ -442,6 +450,9 @@ public sealed partial class SyncRunner(
             }
         }
     }
+
+    /// <summary>Teto das chamadas extras cobradas de uma execução (o carrinho maior relê até 49 membros).</summary>
+    private const int MaxExtraCalls = 200;
 
     /// <summary>Chamadas que a execução do pedido gasta (o executor declara; de 1 até o limite da conta por janela, senão nunca caberia).</summary>
     private int CostOf(SyncRequest request, IMarketplaceConnector connector, ConnectorLimits limits) =>

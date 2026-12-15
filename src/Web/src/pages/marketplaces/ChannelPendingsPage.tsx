@@ -214,6 +214,7 @@ export function PendingActions({ pending, onDone }: { pending: ChannelPendingIte
           case 'reserve_other':
             return pending.salesOrderId ? <Link key={action} to={'/app/loja/pedidos/$id' as never} params={{ id: pending.salesOrderId } as never} className={cls}>{label}</Link> : null
           case 'cancel_in_channel':
+          case 'send_invoice_in_channel':
             return pending.panelUrl ? <a key={action} href={pending.panelUrl} target="_blank" rel="noopener noreferrer" className={cls}>{label}</a> : null
           case 'done':
             return canEdit && !pending.awaitingChannel
@@ -221,6 +222,8 @@ export function PendingActions({ pending, onDone }: { pending: ChannelPendingIte
               : null
           case 'mark_seen':
             return canEdit ? <button key={action} type="button" className={cls} disabled={busy} onClick={() => void run(() => markChannelPendingSeen(pending.id), 'Marcada como vista')}>{label}</button> : null
+          case 'view_incidents':
+            return <Link key={action} to={'/app/canais/ocorrencias' as never} className={cls}>{label}</Link>
           case 'price_table':
             return <Link key={action} to={'/app/precificacao/politica' as never} className={cls}>{label}</Link>
           case 'complete_buyer':

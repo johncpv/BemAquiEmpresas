@@ -44,6 +44,8 @@ internal sealed class ChannelAccountConfiguration : IEntityTypeConfiguration<Cha
         b.Property(e => e.EstimatedTaxPercent).HasPrecision(5, 2); // MKT-00n CA 11
         b.Property(e => e.PayoutTolerancePerOrder).HasPrecision(18, 2).HasDefaultValue(0m); // MKT-00m1 CA 10
         b.Property(e => e.ConnectorSettings).HasColumnType("jsonb"); // MKT-01d: parâmetros do conector (a origem do estoque no canal)
+        // MKT-06a CA 10: o perfil de publicação lido do canal (jsonb pequeno, conferido no domínio) e a hora da leitura.
+        b.Property(e => e.PublishProfileJson).HasColumnName("publish_profile").HasColumnType("jsonb");
         // MKT-00p CA 4: "Emitir a nota a partir de" (padrão pago no canal) e o CNPJ do intermediador.
         b.Property(e => e.InvoiceFrom).HasConversion<string>().HasMaxLength(16).HasDefaultValue(ChannelInvoiceFrom.Paid).HasSentinel(ChannelInvoiceFrom.Paid);
         b.Property(e => e.IntermediaryCnpj).HasMaxLength(14);
@@ -177,6 +179,8 @@ internal sealed class ListingConfiguration : IEntityTypeConfiguration<Listing>
         b.Property(e => e.Permalink).HasMaxLength(ListingLimits.PermalinkMax);
         b.Property(e => e.ConnectorData).HasColumnType("jsonb");
         b.Property(e => e.RawHash).HasMaxLength(64);
+        // MKT-06a: a origem (todos os de hoje são importados) e a ficha que publicou.
+        b.Property(e => e.Origin).HasConversion<string>().HasMaxLength(24).HasDefaultValue(ListingOrigin.Imported).HasSentinel(ListingOrigin.Imported);
         b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
         b.HasMany(e => e.Variations).WithOne().HasForeignKey(v => v.ListingId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => new { e.AccountId, e.ExternalId }).IsUnique().HasDatabaseName(Listing.AccountExternalIndex);
@@ -402,6 +406,9 @@ internal sealed class ChannelOrderConfiguration : IEntityTypeConfiguration<Chann
         // MKT-00n CA 13: o imposto da nota copiado do evento do Fiscal (colunas anuláveis).
         b.Property(e => e.TaxAmount).HasPrecision(18, 2);
         b.Property(e => e.TaxSource).HasConversion<string>().HasMaxLength(16);
+        // MKT-00k1 CA 10: quando e quem cancelou no canal (colunas anuláveis).
+        b.Property(e => e.CancelOrigin).HasConversion<string>().HasMaxLength(16);
+        b.HasMany<ChannelOrderIncident>().WithOne().HasForeignKey(i => i.ChannelOrderId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => e.SaleId).HasFilter("sale_id IS NOT NULL").HasDatabaseName("ix_channel_orders_sale");
         b.HasIndex(e => new { e.AccountId, e.ExternalId }).IsUnique().HasDatabaseName(ChannelOrder.ExternalIndex);
         b.HasIndex(e => new { e.AccountId, e.ImportState, e.OrderedAt }).HasDatabaseName("ix_channel_orders_account_state");
@@ -430,6 +437,32 @@ internal sealed class ChannelOrderLineConfiguration : IEntityTypeConfiguration<C
         b.Property(e => e.ListPrice).HasPrecision(18, 2);
         b.Property(e => e.MinimumPrice).HasPrecision(18, 2);
         b.HasIndex(e => new { e.ChannelOrderId, e.LineNumber }).IsUnique().HasDatabaseName("ux_channel_order_lines_number");
+    }
+}
+
+/// <summary>
+/// <c>marketplaces.channel_order_incidents</c> (MKT-00k1, modelo 02 §2.4): única por (pedido, tipo, id no canal); motivo e resultado em código; nunca o texto do
+/// comprador. A conta vai junto para o filtro por conta (IDOR) sem passar pelo pedido.
+/// </summary>
+internal sealed class ChannelOrderIncidentConfiguration : IEntityTypeConfiguration<ChannelOrderIncident>
+{
+    public void Configure(EntityTypeBuilder<ChannelOrderIncident> b)
+    {
+        b.ToTable("channel_order_incidents", MarketplacesSchema.Name);
+        b.Property(e => e.Id).ValueGeneratedNever();
+        b.Property(e => e.Kind).HasMaxLength(ChannelIncidentKinds.KindMax);
+        b.Property(e => e.ExternalId).HasMaxLength(ChannelValues.ExternalIdMax);
+        b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Outcome).HasMaxLength(ChannelIncidentInput.OutcomeMax);
+        b.Property(e => e.ReasonCode).HasMaxLength(ChannelIncidentInput.CodeMax);
+        b.Property(e => e.Amount).HasPrecision(18, 2);
+        b.Property(e => e.TaskKind).HasColumnName("task").HasConversion<string>().HasMaxLength(24);
+        b.Property(e => e.Version).IsRowVersion();
+        b.Ignore(e => e.AwaitingYou);
+        b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.ChannelOrderId, e.Kind, e.ExternalId }).IsUnique().HasDatabaseName(ChannelOrderIncident.UniqueIndex);
+        b.HasIndex(e => new { e.AccountId, e.Status }).HasDatabaseName("ix_channel_order_incidents_account_status");
+        b.HasIndex(e => e.RespondBy).HasFilter("status = 'Open' AND respond_by IS NOT NULL").HasDatabaseName("ix_channel_order_incidents_respond_by");
     }
 }
 
@@ -589,5 +622,117 @@ internal sealed class PayoutReleaseConfiguration : IEntityTypeConfiguration<Payo
         b.HasIndex(e => new { e.AccountId, e.ExternalRef }).IsUnique().HasDatabaseName(PayoutRelease.ExternalIndex);
         b.HasIndex(e => e.ImportId).HasDatabaseName("ix_payout_releases_import");
         b.HasIndex(e => e.ChannelOrderId).HasFilter("channel_order_id IS NOT NULL").HasDatabaseName("ix_payout_releases_order");
+    }
+}
+
+/// <summary>
+/// <c>marketplaces.listing_drafts</c> (MKT-06a): a ficha do anúncio, uma por (conta, produto, tipo de anúncio) enquanto não encerrada e não excluída (P6-04).
+/// Situação e condição são texto conferido no domínio, sem <c>CHECK</c> fechado (A-10). O produto e o item são só ids (ADR 0006). Auditada.
+/// </summary>
+internal sealed class ListingDraftConfiguration : IEntityTypeConfiguration<ListingDraft>
+{
+    public void Configure(EntityTypeBuilder<ListingDraft> b)
+    {
+        b.ToTable("listing_drafts", MarketplacesSchema.Name);
+        b.Property(e => e.ListingType).HasMaxLength(ListingDraftLimits.ListingTypeMax);
+        b.Property(e => e.Status).HasConversion<string>().HasMaxLength(24);
+        b.Property(e => e.Condition).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Title).HasMaxLength(ListingDraftLimits.TitleMax);
+        b.Property(e => e.GroupName).HasMaxLength(ListingDraftLimits.TitleMax);
+        b.Property(e => e.Sku).HasMaxLength(ListingDraftLimits.SkuMax);
+        b.Property(e => e.Description).HasMaxLength(ListingDraftLimits.DescriptionMax);
+        b.Property(e => e.DescriptionError).HasMaxLength(ListingMediaLimits.ReasonMax);
+        b.Property(e => e.CategoryId).HasMaxLength(ListingDraftLimits.CategoryMax);
+        b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.AccountId, e.ProductId, e.ListingType }).IsUnique().AreNullsDistinct(false)
+            .HasFilter("NOT is_deleted AND status <> 'Closed'").HasDatabaseName(ListingDraft.OpenIndex);
+        b.HasIndex(e => new { e.AccountId, e.IsDeleted, e.UpdatedAt }).HasDatabaseName("ix_listing_drafts_account");
+        b.HasIndex(e => e.ProductId).HasDatabaseName("ix_listing_drafts_product");
+        b.HasIndex(e => e.ItemId).HasDatabaseName("ix_listing_drafts_item");
+    }
+}
+
+/// <summary><c>marketplaces.listing_draft_issues</c> (MKT-06a CA 7): pendências calculadas da ficha, uma linha por pendência (A-10), trocadas a cada recálculo.</summary>
+internal sealed class ListingDraftIssueConfiguration : IEntityTypeConfiguration<ListingDraftIssue>
+{
+    public void Configure(EntityTypeBuilder<ListingDraftIssue> b)
+    {
+        b.ToTable("listing_draft_issues", MarketplacesSchema.Name);
+        b.Property(e => e.Field).HasMaxLength(ListingDraftRules.FieldMax);
+        b.Property(e => e.Code).HasMaxLength(ListingDraftRules.CodeMax);
+        b.Property(e => e.Message).HasMaxLength(ListingDraftRules.MessageMax);
+        b.Property(e => e.Action).HasMaxLength(ListingDraftRules.ActionMax);
+        b.Property(e => e.ActionLabel).HasMaxLength(ListingDraftRules.ActionLabelMax);
+        b.HasOne<ListingDraft>().WithMany().HasForeignKey(e => e.DraftId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(e => e.DraftId).HasDatabaseName("ix_listing_draft_issues_draft");
+    }
+}
+
+/// <summary><c>marketplaces.listing_draft_attributes</c> (MKT-06b): valores gravados da ficha técnica, um por (ficha, atributo); "Do produto" não é gravado.</summary>
+internal sealed class ListingDraftAttributeConfiguration : IEntityTypeConfiguration<ListingDraftSpecValue>
+{
+    public void Configure(EntityTypeBuilder<ListingDraftSpecValue> b)
+    {
+        b.ToTable("listing_draft_attributes", MarketplacesSchema.Name);
+        b.Property(e => e.AttributeId).HasMaxLength(ChannelValues.ExternalIdMax);
+        b.Property(e => e.ValueId).HasMaxLength(ChannelValues.ExternalIdMax);
+        b.Property(e => e.Value).HasMaxLength(ListingSpecLimits.ValueMax);
+        b.Property(e => e.Unit).HasMaxLength(ListingSpecLimits.UnitMax);
+        b.Property(e => e.Origin).HasConversion<string>().HasMaxLength(16);
+        b.HasOne<ListingDraft>().WithMany().HasForeignKey(e => e.DraftId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(e => new { e.DraftId, e.AttributeId }).IsUnique().HasDatabaseName(ListingDraftSpecValue.DraftAttributeIndex);
+    }
+}
+
+/// <summary><c>marketplaces.category_memory</c> (MKT-06b CA 6): por conta, a categoria do ERP → a última categoria do canal usada.</summary>
+internal sealed class CategoryMemoryConfiguration : IEntityTypeConfiguration<CategoryMemory>
+{
+    public void Configure(EntityTypeBuilder<CategoryMemory> b)
+    {
+        b.ToTable("category_memory", MarketplacesSchema.Name);
+        b.Property(e => e.ChannelCategoryId).HasMaxLength(ChannelValues.ExternalIdMax);
+        b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.AccountId, e.ErpCategoryId }).IsUnique().HasDatabaseName(CategoryMemory.AccountCategoryIndex);
+    }
+}
+
+/// <summary><c>marketplaces.listing_draft_channel_reads</c> (MKT-06b): leituras por conta do canal para a ficha, uma por (ficha, tipo); nunca no cache comum.</summary>
+internal sealed class ListingDraftChannelReadConfiguration : IEntityTypeConfiguration<ListingDraftChannelRead>
+{
+    public void Configure(EntityTypeBuilder<ListingDraftChannelRead> b)
+    {
+        b.ToTable("listing_draft_channel_reads", MarketplacesSchema.Name);
+        b.Property(e => e.Kind).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.InputKey).HasMaxLength(ListingDraftChannelRead.InputKeyMax);
+        b.Property(e => e.Data).HasMaxLength(ListingDraftChannelRead.DataMax);
+        b.HasOne<ListingDraft>().WithMany().HasForeignKey(e => e.DraftId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(e => new { e.DraftId, e.Kind }).IsUnique().HasDatabaseName(ListingDraftChannelRead.DraftKindIndex);
+    }
+}
+
+/// <summary><c>marketplaces.listing_draft_pictures</c> (MKT-06c CA 1): as fotos escolhidas na ficha, uma por (ficha, anexo), com o hash e a posição.</summary>
+internal sealed class ListingDraftPictureConfiguration : IEntityTypeConfiguration<ListingDraftPicture>
+{
+    public void Configure(EntityTypeBuilder<ListingDraftPicture> b)
+    {
+        b.ToTable("listing_draft_pictures", MarketplacesSchema.Name);
+        b.Property(e => e.Sha256).HasMaxLength(ListingMediaLimits.Sha256Length);
+        b.HasOne<ListingDraft>().WithMany().HasForeignKey(e => e.DraftId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(e => new { e.DraftId, e.AttachmentId }).IsUnique().HasDatabaseName(ListingDraftPicture.DraftAttachmentIndex);
+    }
+}
+
+/// <summary><c>marketplaces.channel_pictures</c> (MKT-06c CA 4 a 6): a foto no canal por (conta, hash): o id devolvido ou o motivo da recusa.</summary>
+internal sealed class ChannelPictureConfiguration : IEntityTypeConfiguration<ChannelPicture>
+{
+    public void Configure(EntityTypeBuilder<ChannelPicture> b)
+    {
+        b.ToTable("channel_pictures", MarketplacesSchema.Name);
+        b.Property(e => e.Sha256).HasMaxLength(ListingMediaLimits.Sha256Length);
+        b.Property(e => e.ExternalId).HasMaxLength(ChannelValues.ExternalIdMax);
+        b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Reason).HasMaxLength(ListingMediaLimits.ReasonMax);
+        b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.AccountId, e.Sha256 }).IsUnique().HasDatabaseName(ChannelPicture.AccountHashIndex);
     }
 }

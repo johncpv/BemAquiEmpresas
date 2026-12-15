@@ -35,6 +35,12 @@ public static class ProductImportSheet
         ("Custo", "Só com saldo inicial", "O custo de compra de uma unidade, usado no saldo inicial. Sem saldo inicial, é ignorado: o custo vem das compras.", "18,50"),
         ("Saldo inicial", "Não", "A quantidade em estoque hoje. Entra como saldo inicial, uma vez só por produto, depois da confirmação \"Lançar saldo inicial\".", "12"),
         ("Categoria", "Não", "O nome da categoria do produto. Se não existir, é criada. Vazio: \"Geral\" no produto novo; o atual no que já existe.", "Roupas"),
+        ("Marca", "Não", "A marca do produto (até 60 caracteres). Se não existir, é criada. Escreva \"Sem marca\" para marcar que o produto não tem marca. Vazio mantém a atual.", "Ferrax"),
+        ("Peso (g)", "Com as medidas", "O peso bruto da embalagem para envio, em gramas inteiros (1,25 kg = 1250). Peso e as três medidas vão juntos, ou nenhum.", "1250"),
+        ("Altura (cm)", "Com o peso", "A altura da caixa em que você despacha, em cm, com até 1 casa.", "15"),
+        ("Largura (cm)", "Com o peso", "A largura da caixa, em cm.", "20"),
+        ("Comprimento (cm)", "Com o peso", "O comprimento da caixa, em cm.", "30"),
+        ("Prazo de fabricação (dias)", "Não", "Quantos dias da venda até o produto ficar pronto para despachar (0 = pronto na hora), de 0 a 365.", "2"),
     ];
 
     /// <summary>CA 1: a primeira aba explica cada coluna; a segunda ("Produtos") tem só o cabeçalho, com as colunas de código em formato texto.</summary>
@@ -73,7 +79,7 @@ public static class ProductImportSheet
 
         var data = workbook.Worksheets.Add(DataSheet);
         Header(data, ProductImportColumns.Headers);
-        foreach (var text in new[] { ProductImportColumns.Code, ProductImportColumns.Name, ProductImportColumns.Unit, ProductImportColumns.Ncm, ProductImportColumns.Gtin, ProductImportColumns.Category })
+        foreach (var text in new[] { ProductImportColumns.Code, ProductImportColumns.Name, ProductImportColumns.Unit, ProductImportColumns.Ncm, ProductImportColumns.Gtin, ProductImportColumns.Category, ProductImportColumns.Brand })
         {
             data.Column(text + 1).Style.NumberFormat.Format = "@";
         }

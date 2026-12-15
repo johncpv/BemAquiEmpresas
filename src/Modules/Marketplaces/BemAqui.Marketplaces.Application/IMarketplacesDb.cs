@@ -33,6 +33,27 @@ public interface IMarketplacesDb
     /// <summary>Pendências do vínculo (MKT-00e2, A-10): uma linha por pendência, não coluna jsonb.</summary>
     DbSet<ListingLinkIssue> ListingLinkIssues { get; }
 
+    /// <summary>Fichas do anúncio (MKT-06a): o que o ERP quer publicar numa conta; auditadas; exclusão lógica só antes de publicar.</summary>
+    DbSet<ListingDraft> ListingDrafts { get; }
+
+    /// <summary>Pendências calculadas da ficha (MKT-06a CA 7): trocadas a cada recálculo.</summary>
+    DbSet<ListingDraftIssue> ListingDraftIssues { get; }
+
+    /// <summary>Valores gravados da ficha técnica (MKT-06b): só "Lembrado" e "Digitado"; auditados.</summary>
+    DbSet<ListingDraftSpecValue> ListingDraftAttributes { get; }
+
+    /// <summary>Memória de categoria por conta (MKT-06b CA 6): categoria do ERP → categoria do canal; auditada.</summary>
+    DbSet<CategoryMemory> CategoryMemories { get; }
+
+    /// <summary>Leituras por conta do canal para a ficha (MKT-06b): sugestões, tipos de anúncio e conferência; nunca no cache comum.</summary>
+    DbSet<ListingDraftChannelRead> ListingDraftChannelReads { get; }
+
+    /// <summary>Fotos escolhidas na ficha (MKT-06c CA 1): anexo, hash e posição; auditadas.</summary>
+    DbSet<ListingDraftPicture> ListingDraftPictures { get; }
+
+    /// <summary>Fotos no canal por conta e hash (MKT-06c CA 4 a 6): id do canal ou motivo da recusa.</summary>
+    DbSet<ChannelPicture> ChannelPictures { get; }
+
     /// <summary>Espelho dos pedidos do canal (MKT-00j1): único por (conta, id no canal); auditado; nunca apagado.</summary>
     DbSet<ChannelOrder> ChannelOrders { get; }
 
@@ -42,6 +63,9 @@ public interface IMarketplacesDb
     DbSet<ChannelOrderPending> ChannelOrderPendings { get; }
 
     DbSet<ChannelOrderMember> ChannelOrderMembers { get; }
+
+    /// <summary>Ocorrências do pedido do canal (MKT-00k1): reclamação, devolução, mediação, estorno e cancelamento parcial.</summary>
+    DbSet<ChannelOrderIncident> ChannelOrderIncidents { get; }
 
     DbSet<ChannelShipment> ChannelShipments { get; }
 

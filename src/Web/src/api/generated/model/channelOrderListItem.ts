@@ -41,4 +41,8 @@ export interface ChannelOrderListItem {
   invoiceSendStatus?: string | null;
   /** @nullable */
   invoiceSentAt?: string | null;
+  /** @nullable */
+  channelShortName?: string | null;
+  /** @nullable */
+  channelNumber?: string | null;
 }

@@ -203,6 +203,33 @@ public class CatalogImportTests(TenancyFixture tenancy) : IClassFixture<TenancyF
         (await viewer.GetAsync($"{Import}/template")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "importar é catalog.create");
     }
 
+    /// <summary>CAT-10a CA 12: colunas novas opcionais; a marca nasce se não existe, "Sem marca" é a escolha explícita e cada coluna inválida dá erro na linha.</summary>
+    [Fact]
+    public async Task Importa_marca_embalagem_e_prazo_e_recusa_coluna_invalida_por_linha()
+    {
+        var (_, client) = await ActorAsync("owner");
+        var tag = Tag();
+        var brand = "Marca " + tag;
+        var preview = await PreviewAsync(client, Sheet(
+            [$"{tag}-1", "Panela " + tag, null, null, null, null, null, null, null, brand, "1250", "15", "20", "30", "2"],
+            [$"{tag}-2", "Tampa " + tag, null, null, null, null, null, null, null, "sem marca", null, null, null, null, null],
+            [$"{tag}-3", "Concha " + tag, null, null, null, null, null, null, null, null, "500", null, null, null, null],
+            [$"{tag}-4", "Colher " + tag, null, null, null, null, null, null, null, null, null, null, null, null, "400"],
+            [$"{tag}-5", "Garfo " + tag, null, null, null, null, null, null, null, null, "500", "0", "10", "10", null]));
+        var errors = preview.GetProperty("errors").EnumerateArray().Select(e => e.GetString()).ToList();
+        errors.Should().Contain("Linha 4: " + PackageRules.AllOrNoneMessage);
+        errors.Should().Contain(e => e!.StartsWith("Linha 5: prazo de fabricação inválido.", StringComparison.Ordinal));
+        errors.Should().Contain(e => e!.StartsWith("Linha 6: medida da embalagem inválida.", StringComparison.Ordinal));
+
+        var done = await ConfirmAsync(client, preview.GetProperty("id").GetGuid(), new { launchInitialStock = false, locationId = (Guid?)null });
+        done.GetProperty("created").GetInt32().Should().Be(2);
+        var pan = await QueryAsync(db => db.Products.AsNoTracking().SingleAsync(p => p.SaleName == "Panela " + tag));
+        (pan.PackageWeightG, pan.PackageHeightCm, pan.PackageWidthCm, pan.PackageLengthCm, pan.ManufacturingDays).Should().Be((1250, 15m, 20m, 30m, (short?)2));
+        (await QueryAsync(db => db.ProductBrands.AsNoTracking().SingleAsync(b => b.Id == pan.BrandId))).Name.Should().Be(brand, "a marca nova nasce");
+        var lid = await QueryAsync(db => db.Products.AsNoTracking().SingleAsync(p => p.SaleName == "Tampa " + tag));
+        (lid.BrandNone, lid.BrandId).Should().Be((true, (Guid?)null));
+    }
+
     private static string Tag() => "I" + Guid.NewGuid().ToString("N")[..7].ToUpperInvariant();
 
     private static string NewGtin()

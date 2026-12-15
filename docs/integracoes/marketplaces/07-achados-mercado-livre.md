@@ -135,6 +135,7 @@ Observações da F2: `payments` e `messages` não se aplicam a imóveis, serviç
 | Validade | Sem atividade por 60 dias, o usuário de teste é removido; a duração total não é informada ("não estarão ativos durante muito tempo") | dias | F6 | 04/12/2026 |
 | O que um usuário de teste faz | Publicar, atualizar, perguntar, responder, comprar, vender, opinar, **apenas entre usuários de teste** (compra com cartão de teste) | regra | F6 | 04/12/2026 |
 | Criação | `POST /users/test_user` com `site_id` (exige token); a resposta traz a senha uma única vez; não há listagem posterior | regra | F6 | 04/12/2026 |
+| Qual token a criação aceita | A F6 só diz "você deve ter um token" e aponta para a autenticação (F1). O BemAqui usa o **token de usuário da conta dona do aplicativo** (autorização com PKCE pela plataforma, MKT-000b1), descartado depois da chamada; se o `client_credentials` da MKT-01b2 também serve: **a confirmar (MKT-000b)** | regra | F6; a confirmar (MKT-000b) | 13/12/2026 |
 | Estoque multi-origem e User Products em teste | Exigem pedir a habilitação dos usuários de teste por formulário (ativação às sextas, a cada 15 dias, segundo F11) | regra | F11, F17 | 04/12/2026 |
 | Usuário de teste gera repasse do Mercado Pago? | não documentado — conferir na MKT-000b com usuário de teste | — | F6 | 04/12/2026 |
 

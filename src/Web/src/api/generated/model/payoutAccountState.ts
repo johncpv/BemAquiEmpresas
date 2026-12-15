@@ -14,4 +14,9 @@ export interface PayoutAccountState {
   notReadyMessage: string | null;
   readsByApi: boolean;
   acceptsFile: boolean;
+  /** @nullable */
+  channelName?: string | null;
+  /** @nullable */
+  reportPageUrl?: string | null;
+  reportGenerating?: boolean;
 }

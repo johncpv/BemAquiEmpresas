@@ -102,7 +102,7 @@ function BankOnlyRow({ item, view, canEdit, canPay, canApprove, onChanged }: { i
           {action?.kind === 'PaymentOrder' ? (
             <>
               <ManualDialog accountId={view.accountId} line={line} paymentsOnly onDone={() => onChanged()} trigger={<button type="button" disabled={line.blocked} className={secondary}>Vincular a uma OP paga</button>} />
-              <Link to={newOrder as never} search={{ valor: Math.abs(line.amount), vencimento: line.date, descricao: line.description } as never} className={link}>Abrir OP para regularizar</Link>
+              <Link to={newOrder as never} search={{ valor: String(Math.abs(line.amount)), vencimento: line.date, descricao: line.description } as never} className={link}>Abrir OP para regularizar</Link>
             </>
           ) : null}
           {!action && item.canBankEntry && line.amount > 0 && canPay ? <LineEntryDialog accountId={view.accountId} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} onDone={() => onChanged()} /> : null}

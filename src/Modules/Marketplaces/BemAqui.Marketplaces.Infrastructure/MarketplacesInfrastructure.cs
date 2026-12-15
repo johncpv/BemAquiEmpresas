@@ -34,6 +34,7 @@ public static class MarketplacesInfrastructure
         services.TryAddScoped<BemAqui.Marketplaces.Application.Authorization.ChannelAuthorizationService>();
         services.TryAddScoped<BemAqui.BuildingBlocks.Integration.IMarketplaceTenantOps, BemAqui.Marketplaces.Application.Authorization.MarketplaceTenantOps>();
         services.TryAddSingleton<BemAqui.BuildingBlocks.Integration.IMarketplaceChannelInfo, BemAqui.Marketplaces.Application.Authorization.ConnectorChannelInfo>();
+        services.TryAddScoped<BemAqui.BuildingBlocks.Integration.IMarketplaceTestUsers, BemAqui.Marketplaces.Application.Authorization.AppOwnerTestUsers>();
         services.AddAuditableEntity<ChannelAccount>("marketplaces");
 
         // Fila de chamadas ao canal (MKT-00d1): a configuração, o orçamento, o enfileirador, o executor e as varreduras. Sem conector registrado e sem a porta de
@@ -108,6 +109,31 @@ public static class MarketplacesInfrastructure
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ImportListingsExecutor>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, FetchListingExecutor>());
 
+        // Ficha do anúncio (MKT-06a): o serviço, o recálculo das pendências, a leitura do perfil da conta pela fila e os consumidores (registrados no HostEvents).
+        services.TryAddScoped<ListingDraftService>();
+        services.TryAddScoped<ListingDraftIssueCalculator>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingProfileExecutor>());
+        services.AddAuditableEntity<ListingDraft>("marketplaces");
+        // Categoria e ficha técnica (MKT-06b): leitura pelo cache da plataforma, o serviço, os executores por conta (sugestões, tipos de anúncio, conferência) e o
+        // job de plataforma que escreve o cache (só ele, R-07).
+        services.TryAddScoped<ListingSpecReader>();
+        services.TryAddScoped<ListingSpecService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, CategoryPredictExecutor>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingTypesExecutor>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingValidateExecutor>());
+        services.TryAddScoped<ChannelCategoryRefresh>();
+        services.TryAddTransient<ChannelCategoriesJob>();
+        services.AddAuditableEntity<ListingDraftSpecValue>("marketplaces");
+        services.AddAuditableEntity<CategoryMemory>("marketplaces");
+        // Fotos e descrição (MKT-06c): leitura pela galeria do Catálogo, o serviço da seção, o pedido de envio das fotos e os executores (foto pelos bytes,
+        // descrição do anúncio criado).
+        services.TryAddScoped<ListingMediaReader>();
+        services.TryAddScoped<ListingMediaService>();
+        services.TryAddScoped<ListingPictureUploads>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingPictureExecutor>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingDescriptionExecutor>());
+        services.AddAuditableEntity<ListingDraftPicture>("marketplaces");
+
         // Vínculos (MKT-00e2): sugestões, lote, vínculo à mão, planilha e o consumidor de ProductChanged (registrado no HostEvents). Sem fonte de venda na M1: a aba
         // "Sem vínculo" fica em ordem alfabética até a MKT-01c ou a M2 trocar a implementação.
         if (configuration is not null)
@@ -137,6 +163,8 @@ public static class MarketplacesInfrastructure
         services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelOrderFeesQueries>();
         services.TryAddScoped<BemAqui.Marketplaces.Application.ChannelFeeAccountService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Orders.FetchFeesExecutor>());
+        // MKT-01i: releitura das ocorrências de um pedido (varredura de ocorrências e, quando o canal o oferecer, aviso de pós-venda).
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Orders.FetchIncidentsExecutor>());
         // MKT-00p: a nota do pedido do canal (etapas, "Emitir todas", entrega ao canal) e o intermediador para o Fiscal (contrato dele, mão única).
         services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelInvoiceService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.Fiscal.Contracts.ISaleIntermediaries, BemAqui.Marketplaces.Application.Orders.ChannelSaleIntermediaries>());
@@ -178,6 +206,12 @@ public static class MarketplacesInfrastructure
         services.AddAuditableEntity<ChannelOrderSettings>("marketplaces");
         // Revisão M3: a pendência guarda quem viu, quem fez e quando reabriu; a auditoria tem o antes e depois.
         services.AddAuditableEntity<ChannelOrderPending>("marketplaces");
+        // MKT-00k1: cancelamento vindo do canal e as ocorrências (reclamação, devolução, mediação, estorno e cancelamento parcial).
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelOrderCancellation>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelIncidentRecorder>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.ChannelIncidentService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, BemAqui.Marketplaces.Application.Orders.MarketplacesAgendaSource>());
+        services.AddAuditableEntity<ChannelOrderIncident>("marketplaces");
         // MKT-00o: dado do comprador por permissão, prazo de guarda e eliminação.
         services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.BuyerDataService>();
         services.TryAddScoped<BemAqui.Marketplaces.Application.Orders.IBuyerDataPurgeCheckpoint, BemAqui.Marketplaces.Application.Orders.NoBuyerDataPurgeCheckpoint>();

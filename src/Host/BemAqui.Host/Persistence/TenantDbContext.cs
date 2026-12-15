@@ -465,6 +465,20 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<BemAqui.Marketplaces.Domain.ListingLinkIssue> ListingLinkIssues => Set<BemAqui.Marketplaces.Domain.ListingLinkIssue>();
 
+    public DbSet<BemAqui.Marketplaces.Domain.ListingDraft> ListingDrafts => Set<BemAqui.Marketplaces.Domain.ListingDraft>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ListingDraftIssue> ListingDraftIssues => Set<BemAqui.Marketplaces.Domain.ListingDraftIssue>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ListingDraftSpecValue> ListingDraftAttributes => Set<BemAqui.Marketplaces.Domain.ListingDraftSpecValue>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.CategoryMemory> CategoryMemories => Set<BemAqui.Marketplaces.Domain.CategoryMemory>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ListingDraftChannelRead> ListingDraftChannelReads => Set<BemAqui.Marketplaces.Domain.ListingDraftChannelRead>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ListingDraftPicture> ListingDraftPictures => Set<BemAqui.Marketplaces.Domain.ListingDraftPicture>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ChannelPicture> ChannelPictures => Set<BemAqui.Marketplaces.Domain.ChannelPicture>();
+
     public DbSet<BemAqui.Marketplaces.Domain.ChannelOrder> ChannelOrders => Set<BemAqui.Marketplaces.Domain.ChannelOrder>();
 
     public DbSet<BemAqui.Marketplaces.Domain.ChannelOrderLine> ChannelOrderLines => Set<BemAqui.Marketplaces.Domain.ChannelOrderLine>();
@@ -472,6 +486,8 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
     public DbSet<BemAqui.Marketplaces.Domain.ChannelOrderPending> ChannelOrderPendings => Set<BemAqui.Marketplaces.Domain.ChannelOrderPending>();
 
     public DbSet<BemAqui.Marketplaces.Domain.ChannelOrderMember> ChannelOrderMembers => Set<BemAqui.Marketplaces.Domain.ChannelOrderMember>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ChannelOrderIncident> ChannelOrderIncidents => Set<BemAqui.Marketplaces.Domain.ChannelOrderIncident>();
 
     public DbSet<BemAqui.Marketplaces.Domain.ChannelShipment> ChannelShipments => Set<BemAqui.Marketplaces.Domain.ChannelShipment>();
 
@@ -657,7 +673,12 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<BemAqui.Catalog.Domain.ProductBarcode> ProductBarcodes => Set<BemAqui.Catalog.Domain.ProductBarcode>();
 
+    // CAT-10a: marcas.
+    public DbSet<BemAqui.Catalog.Domain.Brand> ProductBrands => Set<BemAqui.Catalog.Domain.Brand>();
+
     public DbSet<BemAqui.Catalog.Domain.KitComponent> KitComponents => Set<BemAqui.Catalog.Domain.KitComponent>();
+
+    public DbSet<BemAqui.Catalog.Domain.ProductPhoto> ProductPhotos => Set<BemAqui.Catalog.Domain.ProductPhoto>();
 
     public DbSet<BemAqui.Catalog.Domain.PriceList> PriceLists => Set<BemAqui.Catalog.Domain.PriceList>();
 

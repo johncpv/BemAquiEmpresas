@@ -26,12 +26,27 @@ public sealed class SaleReturn : Entity, IAuditable, IConcurrencyVersioned
     /// <summary>Total devolvido (<c>numeric(18,2)</c>): a soma das linhas, pelo valor praticado na venda (com o desconto rateado).</summary>
     public decimal Total { get; init; }
 
-    /// <summary>Loja, caixa e aparelho onde a devolução aconteceu (do cookie do aparelho, nunca do corpo).</summary>
-    public Guid StoreId { get; init; }
+    /// <summary>
+    /// Loja, caixa e aparelho onde a devolução aconteceu (do cookie do aparelho, nunca do corpo). MKT-00k2: nulos na devolução fora do caixa
+    /// (<see cref="SaleReturnOrigin.Order"/>), que não tem caixa.
+    /// </summary>
+    public Guid? StoreId { get; init; }
 
-    public Guid RegisterId { get; init; }
+    public Guid? RegisterId { get; init; }
 
-    public Guid DeviceId { get; init; }
+    public Guid? DeviceId { get; init; }
+
+    /// <summary>MKT-00k2: de onde veio a devolução. Sempre do serviço, nunca do corpo: <see cref="SaleReturnOrigin.Register"/> (caixa, PDV-06) ou <see cref="SaleReturnOrigin.Order"/>.</summary>
+    public SaleReturnOrigin Origin { get; init; } = SaleReturnOrigin.Register;
+
+    /// <summary>MKT-00k2: o pedido de venda pago fora da venda devolvida (só na devolução fora do caixa).</summary>
+    public Guid? SalesOrderId { get; init; }
+
+    /// <summary>MKT-00k2: o local onde a mercadoria deu entrada (escolhido na confirmação); nulo quando nada entrou no estoque.</summary>
+    public Guid? StockLocationId { get; private set; }
+
+    /// <summary>MKT-00k2: o efeito gravado na conclusão ("3 unidades voltam ao estoque do Depósito. 1 não volta: avariada."), para a trilha e a tela.</summary>
+    public string? EffectSummary { get; private set; }
 
     /// <summary>Sessão de caixa aberta no pedido; o dinheiro da devolução em dinheiro sai dela.</summary>
     public Guid? CashSessionId { get; init; }
@@ -85,6 +100,44 @@ public sealed class SaleReturn : Entity, IAuditable, IConcurrencyVersioned
             CustomerId = customerId, Note = note, RequestedAt = at,
         };
 
+    public const int MaxEffectLength = 300;
+
+    /// <summary>
+    /// MKT-00k2: devolução fora do caixa (venda de pedido pago fora), registrada pelo backoffice. Sem loja, caixa, aparelho, sessão, prazo de troca nem reembolso
+    /// do ERP: o reembolso é de fora (<see cref="RefundKind.External"/>). O prazo fica na data do registro só para a coluna obrigatória.
+    /// </summary>
+    public static SaleReturn RequestFromOrder(Guid id, string number, Guid saleId, Guid salesOrderId, decimal total, Guid operatorId, DateOnly today, DateTimeOffset at) =>
+        new()
+        {
+            Id = id, Number = number, SaleId = saleId, SalesOrderId = salesOrderId, Origin = SaleReturnOrigin.Order, RefundKind = RefundKind.External, Total = total,
+            OperatorId = operatorId, Deadline = today, RequestedAt = at,
+        };
+
+    /// <summary>MKT-00k2: "Dar entrada" (ou, na venda sem movimento de estoque, só a conclusão), por quem confirmou, com o local e o efeito.</summary>
+    public void CompleteFromOrder(Guid by, Guid? stockLocationId, string effectSummary, DateTimeOffset at, DateOnly businessDate)
+    {
+        ArgumentNullException.ThrowIfNull(effectSummary);
+        if (Origin != SaleReturnOrigin.Order)
+        {
+            throw new InvalidOperationException("A devolução " + Number + " é do caixa.");
+        }
+
+        StockLocationId = stockLocationId;
+        EffectSummary = effectSummary.Length <= MaxEffectLength ? effectSummary : effectSummary[..MaxEffectLength];
+        Complete(by, null, null, at, businessDate);
+    }
+
+    /// <summary>MKT-00k2: a devolução em registro (ainda sem efeito) é descartada. Nunca apagada; a concluída não é descartada.</summary>
+    public void Discard()
+    {
+        if (Status != SaleReturnStatus.Requested)
+        {
+            throw new InvalidOperationException("A devolução " + Number + " não está em registro.");
+        }
+
+        Status = SaleReturnStatus.Rejected;
+    }
+
     /// <summary>Aprovada (CA 3 e 5: com o supervisor quando pede; sem, pelo próprio operador com <c>pos.return</c>) e concluída na mesma transação.</summary>
     public void Complete(Guid approvedBy, Guid? approvalId, Guid? storeCreditId, DateTimeOffset at, DateOnly businessDate)
     {
@@ -122,7 +175,7 @@ public enum ReturnDestination
 /// Linha da devolução (<c>sales.sale_return_lines</c>): a linha da venda, a quantidade (<c>numeric(18,4)</c>), o valor devolvido (<c>numeric(18,2)</c>),
 /// o destino com o motivo, e o movimento de estoque (entrada de devolução; na perda, a entrada e a baixa de perda).
 /// </summary>
-public sealed class SaleReturnLine : Entity
+public sealed class SaleReturnLine : Entity, IAuditable
 {
     public const int MaxReasonLength = 140;
 
@@ -140,9 +193,9 @@ public sealed class SaleReturnLine : Entity
 
     public decimal Amount { get; init; }
 
-    public ReturnDestination Destination { get; init; }
+    public ReturnDestination Destination { get; private set; }
 
-    public string Reason { get; init; } = string.Empty;
+    public string Reason { get; private set; } = string.Empty;
 
     public Guid? StockMovementId { get; set; }
 
@@ -151,12 +204,59 @@ public sealed class SaleReturnLine : Entity
     /// <summary>Por que o estoque não mexeu (serviço, item com lote ou série): o estoquista lança pelo Estoque.</summary>
     public string? StockNote { get; set; }
 
+    /// <summary>MKT-00k2: o motivo de "Não volta", da lista fixa (<see cref="ReturnLossReasons"/>); o texto curto fica em <see cref="Reason"/>.</summary>
+    public string? LossReason { get; private set; }
+
+    /// <summary>MKT-00k2 CA 9: na linha de kit, o que volta e o que não volta, componente a componente (jsonb); nulo fora de kit.</summary>
+    public List<ReturnComponentOutcome>? ComponentOutcomes { get; private set; }
+
+    /// <summary>
+    /// MKT-00k2 (revisão M1/M2): o custo do que de fato entrou e ficou no estoque (<c>numeric(18,2)</c>): no kit, só os componentes que voltaram; item com lote ou
+    /// série, serviço ou o que não volta não somam. Nulo na devolução do caixa (a margem usa o custo da linha da venda).
+    /// </summary>
+    public decimal? RestockedCost { get; set; }
+
+    /// <summary>MKT-00k2: o destino escolhido na confirmação (a linha nasce no registro como "volta", sem efeito até "Dar entrada").</summary>
+    public void Decide(ReturnDestination destination, string? lossReason, string reason, List<ReturnComponentOutcome>? components)
+    {
+        Destination = destination;
+        LossReason = lossReason;
+        Reason = reason;
+        ComponentOutcomes = components;
+    }
+
     public static SaleReturnLine Create(Guid returnId, SaleLine line, decimal quantity, decimal amount, ReturnDestination destination, string reason) =>
         new()
         {
             Id = Guid.CreateVersion7(), ReturnId = returnId, SaleLineId = line.Id, ProductId = line.ProductId, ItemId = line.ItemId, Description = line.Description,
             Quantity = quantity, Amount = amount, Destination = destination, Reason = reason,
         };
+}
+
+/// <summary>MKT-00k2 CA 9: o destino de um componente do kit devolvido (volta ou não volta, com o motivo da lista fixa).</summary>
+public sealed record ReturnComponentOutcome(Guid ItemId, bool Restock, string? LossReason);
+
+/// <summary>MKT-00k2 CA 17: motivos de "Não volta" (lista fixa); o texto curto que a pessoa escreve vai junto, sem HTML.</summary>
+public static class ReturnLossReasons
+{
+    public const string Damaged = "Damaged";
+    public const string Incomplete = "Incomplete";
+    public const string Used = "Used";
+    public const string WrongItem = "WrongItem";
+    public const string Other = "Other";
+
+    public static readonly string[] All = [Damaged, Incomplete, Used, WrongItem, Other];
+
+    public static bool IsKnown(string? code) => code is not null && Array.IndexOf(All, code) >= 0;
+
+    public static string Label(string? code) => code switch
+    {
+        Damaged => "avariada",
+        Incomplete => "incompleta",
+        Used => "usada ou sem embalagem",
+        WrongItem => "outro produto",
+        _ => "outro motivo",
+    };
 }
 
 /// <summary>

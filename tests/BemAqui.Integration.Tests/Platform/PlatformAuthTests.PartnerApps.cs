@@ -107,8 +107,10 @@ public partial class PlatformAuthTests
     /// <summary>Um código de 2FA que ainda não foi usado (o anti-replay não aceita o mesmo passo duas vezes).</summary>
     private async Task<string> FreshCodeAsync(Admin admin)
     {
-        await ResetTotpStepAsync(admin.Email);
-        return Code(admin.Secret);
+        // Aquece o host antes de gerar o código: no host frio o 1º request demora e o código (janela de 30 s) venceria.
+        using (await PartnerClient(admin).GetAsync("/health/live")) { }
+        await ResetTotpStepAsync(admin);
+        return Code(admin);
     }
 
     /// <summary>Zera o contador de falhas e o bloqueio do super admin (a varredura de 2FA erra o código de propósito em toda rota).</summary>
@@ -493,7 +495,7 @@ public partial class PlatformAuthTests
         var adminRow = await CatalogQueryAsync(db => db.PlatformAdmins.AsNoTracking().SingleAsync(a => a.NormalizedEmail == adminEmail));
         (await CatalogQueryAsync(db => db.AuditEntries.CountAsync(a => a.Entity == "PlatformAuth" && a.EntityId == adminRow.Id.ToString() && a.Action == "StepUpRejected")))
             .Should().Be(4);
-        (await ProblemCodeAsync(await client.PostAsJsonAsync($"{PartnerApps}/{id}/credentials/production/generate", new { totpCode = Code(admin.Secret) })))
+        (await ProblemCodeAsync(await client.PostAsJsonAsync($"{PartnerApps}/{id}/credentials/production/generate", new { totpCode = Code(admin) })))
             .Should().Be("auth.2fa_locked", "bloqueado, nem o código certo passa");
     }
 

@@ -7,10 +7,10 @@ namespace BemAqui.Integration.Tests.Marketplaces;
 /// <summary>MKT-00a CA 4 e 5: o módulo no catálogo, fora de perfil e de plano, e as ações que nunca vão a aplicativo conectado nem a PIN.</summary>
 public class MarketplacesCatalogTests
 {
-    private static readonly string[] Actions = ["view", "create", "edit", "approve", "delete", "view_buyer_data", "ship"];
+    private static readonly string[] Actions = ["view", "create", "edit", "approve", "delete", "view_buyer_data", "ship", "publish"];
 
     [Fact]
-    public void Modulo_Canais_de_venda_esta_na_area_Loja_depois_do_PDV_com_as_sete_acoes()
+    public void Modulo_Canais_de_venda_esta_na_area_Loja_depois_do_PDV_com_as_oito_acoes()
     {
         var module = ModuleCatalog.Find("marketplaces")!;
         module.Name.Should().Be("Canais de venda");
@@ -20,6 +20,10 @@ public class MarketplacesCatalogTests
         module.ApproveMeaning.Should().Be("confirmar o repasse e liberar publicação retida");
         module.Specific.Single(a => a.Code == "view_buyer_data").Label.Should().Be("Ver dados do comprador");
         module.Specific.Single(a => a.Code == "ship").Label.Should().Be("Imprimir etiqueta e corrigir o endereço de entrega");
+        // MKT-06a (P6-01): publicar tem ação própria, só do Proprietário por padrão (sem seed patch) e nunca de aplicativo conectado.
+        module.Specific.Single(a => a.Code == "publish").Label.Should().Be("Publicar e encerrar anúncio");
+        ConnectedAppScopes.IsNeverGranted("marketplaces.publish").Should().BeTrue();
+        BusinessProfileCatalog.All.SelectMany(p => p.Modules).Should().NotContain("marketplaces", "sem perfil, nenhum grupo padrão ganha a ação");
         ModuleCatalog.All.Where(m => m.Area == ModuleAreas.Store).OrderBy(m => m.Order).Select(m => m.Code).Should().Equal("catalog", "sales", "pos", "marketplaces", "marketplace_mercadolivre");
     }
 

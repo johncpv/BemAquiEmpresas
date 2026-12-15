@@ -16,6 +16,9 @@ internal static class MarketplaceCatalogSetup
         services.TryAddScoped<BemAqui.Platform.Contracts.IMarketplaceDirectory, MarketplaceDirectory>();
         services.TryAddScoped<BemAqui.Platform.Contracts.IMarketplaceAppCredentials, MarketplaceAppCredentialReader>();
         services.TryAddScoped<MarketplaceAppAdminService>();
+        // MKT-06b (R-07): o cache de categorias dos canais. Leitura para as empresas; a escrita só para o job de plataforma (teste de arquitetura).
+        services.TryAddScoped<BemAqui.Platform.Contracts.IChannelCategoryCatalog, ChannelCategoryCatalog>();
+        services.TryAddScoped<BemAqui.Platform.Contracts.IChannelCategoryCacheWriter, ChannelCategoryCacheWriter>();
         services.TryAddTransient<MarketplaceSellerReleasedJob>();
         // MKT-00b2: saída da empresa (varredura diária da plataforma e o job por conta, com o tenantId).
         services.TryAddScoped<MarketplaceExitService>();
@@ -31,6 +34,9 @@ internal static class MarketplaceCatalogSetup
         services.TryAddSingleton<MarketplaceNoticeSourcePolicy>();
         services.TryAddSingleton<NoticeSourceSyncGuard>();
         services.TryAddScoped<NoticeSourceAdminService>();
+        // MKT-000b1: "Criar usuário de teste" (state e cookie de início da autorização do dono do aplicativo; a lista e a auditoria no catálogo).
+        services.TryAddSingleton<MarketplaceOwnerStateCodec>();
+        services.TryAddScoped<MarketplaceTestUserService>();
         services.TryAddScoped<INoticeSourceFetcher, HttpNoticeSourceFetcher>();
         services.AddHttpClient(HttpNoticeSourceFetcher.HttpClientName, c =>
             {

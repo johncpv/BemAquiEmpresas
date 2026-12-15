@@ -1,11 +1,14 @@
 using BemAqui.BuildingBlocks.Messaging;
 using BemAqui.BuildingBlocks.Tenancy;
+using BemAqui.Catalog.Contracts;
 using BemAqui.Inventory.Contracts;
 using BemAqui.Marketplaces.Application.Connectors;
+using BemAqui.Marketplaces.Application.Listings;
 using BemAqui.Marketplaces.Application.Queue;
 using BemAqui.Marketplaces.Contracts;
 using BemAqui.Marketplaces.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BemAqui.Marketplaces.Application.Stock;
 
@@ -13,7 +16,7 @@ namespace BemAqui.Marketplaces.Application.Stock;
 /// Interesse no aviso de disponível (MKT-00g2 CA 3, A-2): devolve só os itens que estão em <c>link_stock_items</c> de vínculo confirmado, com o envio de estoque
 /// ligado, em conta "Conectada" com "Enviar estoque" ligada. Sem o módulo <c>marketplaces</c> liberado, lista vazia (CA 1): o Estoque não publica nada.
 /// </summary>
-public sealed class MarketplacesStockInterest(IMarketplacesDb db, TenantContextHolder tenant) : IStockAvailabilityInterest
+public sealed class MarketplacesStockInterest(IMarketplacesDb db, IServiceProvider services, TenantContextHolder tenant) : IStockAvailabilityInterest
 {
     public async Task<IReadOnlyCollection<Guid>> WantsAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default)
     {
@@ -24,12 +27,23 @@ public sealed class MarketplacesStockInterest(IMarketplacesDb db, TenantContextH
         }
 
         var ids = itemIds.Distinct().ToList();
-        return await (from i in db.LinkStockItems.AsNoTracking()
+        var linked = await (from i in db.LinkStockItems.AsNoTracking()
                       join k in db.ListingLinks.AsNoTracking() on i.LinkId equals k.Id
                       join a in db.ChannelAccounts.AsNoTracking() on k.AccountId equals a.Id
                       where ids.Contains(i.ItemId) && k.Status == ListingLinkStatus.Confirmed && k.PublishStock
                             && a.Status == ChannelAccountStatus.Connected && a.PublishStockEnabled
                       select i.ItemId).Distinct().ToListAsync(cancellationToken);
+        // MKT-06a CA 8: o item de uma ficha em Rascunho ou Pronta também quer o aviso, para a pendência "Sem estoque para publicar" andar sozinha; o kit não tem
+        // estoque próprio, então o componente de um kit com ficha aberta também quer.
+        // IKits resolvido na hora: o Estoque monta este interessado, e o contrato de kits lê saldos do Estoque (sem ciclo no grafo de DI).
+        var usedBy = await services.GetRequiredService<IKits>().UsingComponentsAsync(ids, cancellationToken);
+        var kitItems = usedBy.Select(k => k.ItemId).Distinct().ToArray();
+        var candidates = ids.Concat(kitItems).Distinct().ToArray();
+        var drafted = await db.ListingDrafts.AsNoTracking()
+            .Where(d => candidates.Contains(d.ItemId) && !d.IsDeleted && (d.Status == ListingDraftStatus.Draft || d.Status == ListingDraftStatus.Ready))
+            .Select(d => d.ItemId).Distinct().ToListAsync(cancellationToken);
+        var draftedComponents = usedBy.Where(k => drafted.Contains(k.ItemId)).SelectMany(k => k.Components).Select(c => c.ItemId).Where(ids.Contains);
+        return linked.Union(drafted.Where(ids.Contains)).Union(draftedComponents).ToList();
     }
 }
 
@@ -38,7 +52,8 @@ public sealed class MarketplacesStockInterest(IMarketplacesDb db, TenantContextH
 /// <c>stock.publish</c> com a chave <c>stock:&lt;vínculo&gt;</c>. <b>Não calcula nem chama o canal.</b> O "muitos saldos do local mudaram" enfileira <b>uma</b>
 /// conferência por conta do local, que passa pelo disjuntor de lote. Sem o módulo liberado, nada.
 /// </summary>
-public sealed class StockAvailabilityConsumer(IMarketplacesDb db, ISyncQueue queue, TenantContextHolder tenant, TimeProvider clock)
+public sealed class StockAvailabilityConsumer(
+    IMarketplacesDb db, ISyncQueue queue, ListingDraftIssueCalculator drafts, TenantContextHolder tenant, TimeProvider clock)
     : IIntegrationEventConsumer<StockAvailabilityChanged>, IIntegrationEventConsumer<StockAvailabilityBulkChanged>
 {
     public async Task HandleAsync(StockAvailabilityChanged integrationEvent, CancellationToken cancellationToken)
@@ -62,6 +77,9 @@ public sealed class StockAvailabilityConsumer(IMarketplacesDb db, ISyncQueue que
             await queue.EnqueueAsync(new SyncEnqueueRequest(link.AccountId, StockSyncKinds.Publish, StockSyncKinds.KeyOf(link.Id), SyncRequestOrigin.System,
                 new Dictionary<string, string> { [StockSyncKinds.CauseKey] = StockCauses.Event, [StockSyncKinds.SinceKey] = since }), cancellationToken);
         }
+
+        // MKT-06a CA 8: as pendências das fichas do item (e dos kits que o usam) andam pelo mesmo aviso, sem chamar o canal.
+        await drafts.RecalculateForItemAsync(integrationEvent.ItemId, cancellationToken);
     }
 
     public async Task HandleAsync(StockAvailabilityBulkChanged integrationEvent, CancellationToken cancellationToken)

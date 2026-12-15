@@ -7,7 +7,7 @@ modulo: marketplaces
 ---
 
 ## Para que serve
-Mostra os anúncios que a sua conta já tem publicados no canal de venda. O sistema só importa e mostra: quem cria e edita o anúncio continua sendo você, no canal.
+Mostra os anúncios que a sua conta já tem publicados no canal de venda. Os anúncios do canal são importados e mostrados aqui. Na aba **A publicar**, você começa a ficha do anúncio que o sistema vai publicar a partir do produto.
 
 ## Como os anúncios chegam aqui
 - Quando a conta é conectada, o sistema importa os anúncios sozinho. Depois, a importação roda todo dia de madrugada e quando o canal avisa que um anúncio mudou.
@@ -95,6 +95,13 @@ Vínculo confirmado que deixou de valer. Enquanto o erro não é resolvido, o v�
 - "Produto vinculado está inativo": o produto foi desativado. Use **Trocar vínculo** ou reative o produto: a pendência fecha sozinha.
 - "O anúncio mudou no canal e não bate com o vínculo": uma variação saiu do canal, ou o anúncio ganhou ou perdeu variações. Use **Conferir vínculo** e **Desvincular**; depois, vincule a linha certa. Trocar o produto não resolve, porque o vínculo antigo não é reaproveitado.
 
+## Aba A publicar
+As **fichas do anúncio** desta conta: o que o sistema vai publicar no canal, cada uma com a situação (Rascunho, Pronta para publicar e as da publicação) e quantas pendências tem.
+- **Novo anúncio** começa uma ficha a partir de um produto. No cadastro do produto, o mesmo caminho é **Publicar este produto**.
+- Clique na ficha para abrir, completar e ver o que falta para publicar.
+- O botão só aparece quando o canal da conta já publica anúncio pelo sistema. Antes disso, continue criando o anúncio no canal: ele chega aqui pela importação.
+- Sem ficha, a aba mostra "Nenhum anúncio a publicar. Escolha um produto para começar." com **Escolher produto**.
+
 ## Vincular pela planilha
 1. **Exportar vínculos** baixa uma planilha com uma linha por anúncio ou variação: conta, código e título do anúncio, variação, SKU, código do produto vinculado, quantidade por unidade vendida e situação. A sugestão vem numa coluna à parte, "Produto sugerido (confira e copie)".
 2. Preencha só **Código do produto** e **Quantidade por unidade vendida**. Não use fórmula: linha com fórmula é recusada.
@@ -110,7 +117,7 @@ A planilha também serve para levar os vínculos de uma conta desconectada para 
 - No celular, as linhas viram cartões e dá para vincular um anúncio por vez. Vincular em lote e pela planilha ficam "Disponível no computador".
 
 ## Perguntas frequentes
-**Criei um anúncio no canal e ele não apareceu.** O sistema não publica anúncio: ele importa o que já existe. Use "Importar anúncios de novo" ou espere a importação do dia. Se ainda não aparecer, confira se o anúncio está ativo e se é da mesma conta que você conectou.
+**Criei um anúncio no canal e ele não apareceu.** O anúncio criado no canal chega pela importação. Use "Importar anúncios de novo" ou espere a importação do dia. Se ainda não aparecer, confira se o anúncio está ativo e se é da mesma conta que você conectou.
 
 **Por que não vejo a foto?** Por segurança, o sistema não carrega imagem de fora. A foto fica no canal: use "Abrir no canal" para ver o anúncio inteiro.
 

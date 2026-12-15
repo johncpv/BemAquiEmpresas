@@ -70,12 +70,20 @@ public partial class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IC
         ["titulo_contra_o_canal_ausente"] = (s, factory, retail) => s.ChannelReceivableAbsentAsync(factory, retail),
         // MKT-00n CA 1: sem o módulo, a nota não grava imposto em pedido do canal e o resultado não vira fonte do DRE nem do Painel.
         ["resultado_do_canal_fora_do_dre_e_do_painel"] = (s, factory, retail) => s.ChannelResultAbsentAsync(factory, retail),
+        // MKT-00k1 CA 1: sem o módulo, o cancelamento de hoje segue igual; nada do cancelamento vindo do canal acontece.
+        ["cancelamento_de_hoje"] = (s, factory, retail) => s.ChannelCancellationAsTodayAsync(factory, retail),
+        // MKT-00k2 CA 1: sem o módulo, a devolução do caixa segue igual; nada fecha tarefa e nenhuma devolução fora do caixa existe.
+        ["devolucao_do_caixa"] = (s, factory, retail) => s.CashReturnAsTodayAsync(factory, retail),
         // MKT-00o CA 1: sem o módulo, nenhum terceiro que não veio de canal é mascarado (detalhe, lista, busca, exportação e opções do pedido).
         ["terceiro_comum_sem_mascara"] = (s, factory, retail) => s.CommonPartyUnmaskedAsync(factory, retail),
         // MKT-00p CA 1: sem o módulo, nenhum intermediador nem bloqueio vem do canal, e a nota autorizada não vai a pedido do canal nem à fila.
         ["nota_do_pedido_do_canal_ausente"] = (s, factory, retail) => s.ChannelInvoiceAbsentAsync(factory, retail),
+        // MKT-01f CA 1: sem o módulo, a nota de pedido do Mercado Livre não vai à fila nem ao canal.
+        ["nota_ao_mercado_livre_sem_chamada"] = (s, factory, retail) => s.MercadoLivreInvoiceAbsentAsync(factory, retail),
         // MKT-00m1 CA 1: sem o módulo, nenhum job de repasse enfileira nem importa; contas a receber, conciliação e DRE seguem como hoje.
         ["repasse_sem_importacao"] = (s, factory, retail) => s.PayoutAbsentAsync(factory, retail),
+        // MKT-06a CA 2: sem o módulo, os avisos de produto, preço e disponível não recalculam ficha, o item da ficha não quer aviso e o anúncio importado fica como está.
+        ["ficha_do_anuncio_sem_recalculo"] = (s, factory, retail) => s.ListingDraftDoesNothingAsync(factory, retail),
     };
 
     /// <summary>

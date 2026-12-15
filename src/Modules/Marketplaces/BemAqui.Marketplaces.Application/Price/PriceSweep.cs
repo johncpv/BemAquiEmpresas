@@ -301,6 +301,9 @@ public sealed class PriceSweepJob(ITenantDirectory directory, ITenantScopeFactor
         {
             await signals.EnqueueSweepAsync(account.Id, PriceCauses.Sweep, cancellationToken);
         }
+
+        // MKT-06a CA 8: o mínimo não tem evento; a mesma conferência de hora em hora recalcula as pendências das fichas do anúncio abertas (sem chamar o canal).
+        await services.GetRequiredService<Listings.ListingDraftIssueCalculator>().RecalculateForAccountsAsync(null, cancellationToken);
     }
 }
 

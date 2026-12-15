@@ -144,6 +144,31 @@ public sealed class ConnectorResolver(ConnectorRegistry registry, TenantContextH
     /// <summary>MKT-01d: o canal tem anúncio com estoque por origem (a conta ganha o parâmetro "Origem do estoque").</summary>
     public bool SupportsStockByOrigin(string channel) => registry.Find(channel)?.Capabilities.HasFlag(ConnectorCapabilities.StockByOrigin) == true;
 
+    /// <summary>MKT-06a: o canal publica anúncio pelo sistema (capability <c>ListingPublish</c>)? Sem ela, não nasce ficha e a tela não oferece "Publicar".</summary>
+    public bool SupportsPublish(string channel) => registry.Find(channel)?.Capabilities.HasFlag(ConnectorCapabilities.ListingPublish) == true;
+
+    /// <summary>MKT-06b: as regras de ficha técnica que o conector declara (sem conector: o canal não tem categoria).</summary>
+    public ListingSpecRules SpecRulesOf(string channel) => registry.Find(channel)?.SpecRules ?? ListingSpecRules.None;
+
+    /// <summary>
+    /// MKT-06c: as regras de fotos e descrição do conector. Sem a capability <c>PictureUpload</c> (ou com tamanho de arquivo acima do teto do núcleo) a ficha não
+    /// tem fotos pelo sistema; a descrição continua.
+    /// </summary>
+    public ListingMediaRules MediaRulesOf(string channel)
+    {
+        var connector = registry.Find(channel);
+        var rules = connector?.MediaRules ?? ListingMediaRules.None;
+        return connector is not null && connector.Capabilities.HasFlag(ConnectorCapabilities.PictureUpload) && rules.MaxPictureBytes <= ListingMediaLimits.MaxPictureBytesCeiling
+            ? rules
+            : rules.WithoutPictures();
+    }
+
+    /// <summary>MKT-06b: o canal sugere a categoria pelo título (capability <c>CategoryPredict</c>)?</summary>
+    public bool SupportsCategoryPredict(string channel) => registry.Find(channel)?.Capabilities.HasFlag(ConnectorCapabilities.CategoryPredict) == true;
+
+    /// <summary>MKT-06b: o canal confere a ficha sem publicar (capability <c>ListingValidate</c>)?</summary>
+    public bool SupportsListingValidate(string channel) => registry.Find(channel)?.Capabilities.HasFlag(ConnectorCapabilities.ListingValidate) == true;
+
     /// <summary>MKT-01d: o conector do canal confere a forma do parâmetro; sem conector, nada vale.</summary>
     public bool IsValidSetting(string channel, string key, string value) => registry.Find(channel)?.IsValidSetting(key, value) == true;
 
@@ -173,4 +198,43 @@ public sealed class ConnectorResolver(ConnectorRegistry registry, TenantContextH
 
         return ListingText.SafeLink(template.Replace("{order}", Uri.EscapeDataString(orderId), StringComparison.Ordinal), connector.ChannelHosts ?? []);
     }
+
+    /// <summary>
+    /// MKT-01e (revisão B4): o endereço do pedido do espelho no painel do canal. Quando o conector mostra outro número para o espelho (o carrinho do Mercado Livre
+    /// é o número do pacote), é ele que vai no endereço; senão, o pedido que a releitura usa (<paramref name="fetchKey"/>).
+    /// </summary>
+    public string? OrderPanelUrlOf(string channel, string externalId, string fetchKey)
+    {
+        var number = DisplayOrderNumberOf(channel, externalId);
+        return OrderPanelUrlOf(channel, number != externalId ? number : fetchKey);
+    }
+
+    /// <summary>MKT-01e CA 23: a sigla do canal para o selo do pedido (até 8 caracteres, sem controle); nula sem conector ou fora da forma.</summary>
+    public string? ShortNameOf(string channel) =>
+        registry.Find(channel)?.ShortName is { Length: > 0 and <= 8 } name && ChannelValues.IsLabel(name) ? name : null;
+
+    /// <summary>MKT-01e CA 10: o número do pedido como o lojista o vê no canal; sem conector ou com resposta fora da forma, a própria chave.</summary>
+    public string DisplayOrderNumberOf(string channel, string externalId) =>
+        registry.Find(channel)?.DisplayOrderNumber(externalId) is { } number && ChannelValues.IsExternalId(number) ? number : externalId;
+
+    /// <summary>MKT-01i CA 13: o nome do motivo da ocorrência em português, pelo conector; nulo sem conector, sem código ou fora da forma.</summary>
+    public string? IncidentReasonNameOf(string channel, string? code) =>
+        code is null ? null : registry.Find(channel)?.IncidentReasonName(code) is { } name && ChannelValues.IsLabel(name) ? name : null;
+
+    /// <summary>MKT-01i CA 13: o nome do resultado ou do andamento da ocorrência em português, pelo conector; nulo sem conector, sem código ou fora da forma.</summary>
+    public string? IncidentOutcomeNameOf(string channel, string? code) =>
+        code is null ? null : registry.Find(channel)?.IncidentOutcomeName(code) is { } name && ChannelValues.IsLabel(name) ? name : null;
+
+    /// <summary>MKT-01i: a janela da varredura de ocorrências do canal; zero quando o canal não informa ocorrências.</summary>
+    public TimeSpan IncidentWindowOf(string channel) => registry.Find(channel)?.Limits?.IncidentWindow ?? TimeSpan.Zero;
+
+    /// <summary>MKT-01f CA 3: quanto esperar o canal aceitar a nota entregue antes do alerta; zero, sem alerta.</summary>
+    public TimeSpan InvoiceAcceptanceWaitOf(string channel) => registry.Find(channel)?.Limits?.InvoiceAcceptanceWait ?? TimeSpan.Zero;
+
+    /// <summary>MKT-01i: de quanto em quanto tempo a varredura de ocorrências recomeça para a conta.</summary>
+    public TimeSpan IncidentSweepIntervalOf(string channel) => registry.Find(channel)?.Limits?.IncidentSweepInterval ?? TimeSpan.FromHours(4);
+
+    /// <summary>MKT-01e CA 23: o nome do modo de envio em português, pelo conector; nulo sem conector, sem modo ou fora da forma.</summary>
+    public string? ShipmentModeNameOf(string channel, string? mode) =>
+        mode is null ? null : registry.Find(channel)?.ShipmentModeName(mode) is { } name && ChannelValues.IsLabel(name) ? name : null;
 }

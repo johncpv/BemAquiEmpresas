@@ -6,7 +6,7 @@
 | Título | O conector do Mercado Livre lê reclamações, devoluções, mediações e estornos de um pedido e os entrega ao núcleo como **Ocorrências**, com situação, valor e prazo, sem o texto do comprador e sem efeito no dinheiro |
 | Tamanho | P |
 | Marco | M3 — Pedidos |
-| Status | Draft (a revisar) |
+| Status | Implementada (PR aberto, 14/12/2026) |
 | Requisitos | [Plano](../integracoes/marketplaces/00-plano.md) §2.2 (princípios 1, 5 e 7), §6 e §8.2 · [benchmark](../integracoes/marketplaces/01-benchmark.md) §4 (Reclamações e devoluções, Avisos) e §6 · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §2.4 (`channel_order_incidents`) e §5.1 (`GetIncidentsAsync`) · [fluxos](../integracoes/marketplaces/03-fluxos.md) §9.2 · [telas](../integracoes/marketplaces/04-telas.md) §9 e §13 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §2 e §5 · [duvidas](../integracoes/marketplaces/duvidas.md) D-01 |
 | Dependências | MKT-00k, MKT-01e, MKT-01b (avisos) |
 | Bloqueia | MKT-01z |
@@ -93,7 +93,33 @@ Como **lojista que vende no Mercado Livre**, quero **ver no pedido do sistema qu
 - **Situação desconhecida.** Premissa: entra como aberta, nunca como resolvida.
 - **Texto da reclamação.** Premissa: não é guardado nem mostrado; a pessoa lê no canal.
 
+## Implementação (14/12/2026)
+Pela documentação pública, sem chamada real ao canal; HTTP simulado nos testes (`MercadoLivreIncidentConnectorTests`, `MercadoLivreIncidentTests`).
+
+- **Contrato:** `GetIncidentsAsync(call, orderId, meter)` devolve `ChannelIncidentPage` (ocorrências neutras + observações); `GetIncidentsCalls` (custo mínimo, 1); `IncidentReasonName` e `IncidentOutcomeName` (nomes em português para a tela). Janela e intervalo da varredura em `ConnectorLimits.IncidentWindow` e `IncidentSweepInterval` (zero = canal sem ocorrências: sem varredura). Sem migration, sem permissão nova.
+- **Fila:** tipo `orders.incidents` (chave = a do espelho; no carrinho, lê cada pedido, até 20). Custo declarado = 1; as leituras de devolução e os outros pedidos do carrinho são cobrados depois por `CallsExtra`, pelo medidor; o que não foi usado volta por `CallsUnused`.
+- **Gatilho:** a varredura de 30 minutos pede a releitura dos pedidos importados e pagos nos últimos 60 dias e dos que têm ocorrência aberta, em voltas (100 por conta a cada passada; nova volta só depois de 4 horas), com a posição em `sync_cursors` (`orders.incidents`). O aviso de pós-venda **não** foi ligado (tópico sem fonte).
+- **Mercado Livre:** busca `/post-purchase/v1/claims/search?resource=order&resource_id={pedido}` e, para reclamação com devolução, `/post-purchase/v2/claims/{id}/returns` (até 5 por pedido). 403 na busca (recurso principal) = `NotFound`; 403 na devolução (sub-recurso) = a devolução entra sem andamento. Só são lidos ids, códigos e datas: descrição, mensagens e anexos nunca são lidos. Nenhum valor é lido: a ocorrência entra sem valor.
+- **Tradução:** tipos conhecidos → reclamação; `return(s)` ou `related_entities` com `return` → devolução; etapa `dispute` → mediação; `opened`/`closed` → aberta/fechada. Tipo ou situação desconhecidos → reclamação **aberta** com motivo `other` e aviso `incident_unknown` na Saúde. Andamento da devolução no resultado em código (`return_shipped`, `return_delivered`, `return_received_by_channel` quando entregue em depósito do canal...); etiqueta gerada, a caminho e entregue pedem "Receber a devolução" (MKT-00k). Prazo de resposta = menor `due_date` das ações obrigatórias do vendedor.
+- **Link:** "Responder no Mercado Livre" usa o modelo do painel do pedido do conector (MKT-01e) com o número validado; nenhum endereço devolvido pelo canal é usado.
+
+### Revisão do PR #469
+- **M1:** reclamação que muda de tipo no canal (vira mediação ou devolução, mesmo id) fecha a linha do tipo anterior com o resultado `superseded` ("Mudou de tipo no canal"): sai das abertas, do aviso de prazo e da varredura.
+- **B1:** a volta da varredura pede primeiro os pedidos com ocorrência aberta e depois os da janela; a posição é por chave (id; na janela, data do pagamento e id), não por deslocamento.
+- **B2:** teto de 12 chamadas por reconsulta; no carrinho, o início gira a cada volta para os pedidos que sobraram serem lidos na próxima.
+- **B3:** no carrinho, pedido negado ou recusado pelo canal fica de fora com registro na Saúde; os outros seguem.
+- **B5:** só entra reclamação com `resource_id` igual ao pedido; sem ele, fica de fora.
+- **Pendências registradas (B4 e B6 da revisão):** ficam para depois do merge, conforme a revisão do PR #469.
+
+### A confirmar na MKT-000b
+- Caminhos, parâmetros e campos da busca de reclamações e da devolução; os valores de `type`, `stage`, `status` e do andamento da devolução; o destino `warehouse`.
+- Prefixos do motivo (`PNR`, `PDD`, `CS`) e os códigos de `resolution.reason`.
+- Se há valor em disputa em algum recurso de pós-venda (hoje a ocorrência entra sem valor).
+- Tópico de aviso de reclamações (D-01): se existir, entra no leitor de avisos levando à mesma reconsulta `orders.incidents`.
+- Janela de 60 dias e intervalo de 4 horas (regra do ERP sobre o prazo do canal para abrir reclamação).
+
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 03/12/2026 | 0.1 | História escrita a partir do plano de marketplaces (marco M3) e do benchmark. | Claude |
+| 14/12/2026 | 1.0 | Implementada: leitura de reclamações, devoluções e mediações, varredura por pedido e nomes em português na tela. | Claude |

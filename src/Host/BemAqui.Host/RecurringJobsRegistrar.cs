@@ -199,6 +199,10 @@ internal sealed class RecurringJobsRegistrar(IRecurringJobManager recurring, ICo
             BemAqui.Marketplaces.Application.Price.PriceSweepRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
         // Conferência dos avisos perdidos (MKT-01b2, a cada 10 minutos): job de plataforma, uma conferência por aplicativo quando o intervalo do conector venceu.
         // Mesmo id do recorrente por tenant da MKT-01b: este registro o substitui.
+        // MKT-06b (R-07, R-09): job de plataforma do cache de categorias dos canais (sem tenantId: não é de empresa nenhuma e não abre banco de empresa).
+        recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Listings.ChannelCategoriesJob>(BemAqui.Marketplaces.Application.Listings.ChannelCategoriesJob.Id,
+            j => j.ExecuteAsync(new BemAqui.Marketplaces.Application.Listings.ChannelCategoriesArgs(), CancellationToken.None),
+            BemAqui.Marketplaces.Application.Listings.ChannelCategoriesJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
         recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Notices.AppMissedNoticesJob>(BemAqui.Marketplaces.Application.Notices.AppMissedNoticesJob.Id,
             j => j.ExecuteAsync(new BemAqui.Marketplaces.Application.Notices.AppMissedNoticesArgs(), CancellationToken.None),
             BemAqui.Marketplaces.Application.Notices.AppMissedNoticesJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });

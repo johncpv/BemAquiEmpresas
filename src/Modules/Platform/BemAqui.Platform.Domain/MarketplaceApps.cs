@@ -62,6 +62,11 @@ public sealed class MarketplaceApp : Entity
     /// <summary>Teto da validade da renovação, em segundos (sobrescreve o do conector); nulo = o do conector.</summary>
     public int? MaxRefreshLifetimeSeconds { get; set; }
 
+    /// <summary>
+    /// Id, no canal, da conta dona do aplicativo (MKT-000b1): só ela cria usuário de teste. Travado na primeira criação; "Trocar conta dona" (2FA) zera.
+    /// </summary>
+    public string? OwnerSellerId { get; set; }
+
     public DateTimeOffset CreatedAt { get; init; }
 
     public DateTimeOffset UpdatedAt { get; set; }

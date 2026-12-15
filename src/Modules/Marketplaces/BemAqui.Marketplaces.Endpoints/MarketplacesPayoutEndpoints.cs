@@ -96,7 +96,7 @@ internal static class MarketplacesPayoutEndpoints
                 await ReadFileAsync(file, options.Value.MaxFileBytes, ct) is { } content
                     ? (await uploads.UploadAsync(id, file.FileName, content, ct)).ToHttpResult()
                     : TooLarge(options.Value.MaxFileBytes).ToProblem())
-            .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesSheetPolicy.Name).DisableAntiforgery()
+            .RequirePermission("marketplaces.edit").RequirePermission("marketplaces.approve").RequireRateLimiting(MarketplacesSheetPolicy.Name).DisableAntiforgery()
             .WithMetadata(new RequestSizeLimitAttribute(UploadLimit), new RequestFormLimitsAttribute { MultipartBodyLengthLimit = UploadLimit, ValueCountLimit = 8, MultipartHeadersLengthLimit = 8192 })
             .WithName("UploadChannelPayoutFile").Produces<PayoutImportResult>();
         accounts.MapPost("/{id:guid}/payouts/import", async (Guid id, ChannelPayoutQueries queries, CancellationToken ct) => (await queries.ImportNowAsync(id, ct)).ToHttpResult())

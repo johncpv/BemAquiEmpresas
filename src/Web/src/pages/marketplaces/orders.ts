@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, Clock, History, Layers, Link2, type LucideIcon } from 'lucide-react'
+import { CircleAlert, CircleCheck, CircleX, Clock, History, Layers, Link2, type LucideIcon } from 'lucide-react'
 import type { StatusTone } from '@/components/ui/status-chip'
 
 /** Textos da importação de pedidos (MKT-00j1). Diz-se "Pedido do canal", "Importar pedidos" e "Só no espelho"; nunca o código do canal. */
@@ -39,6 +39,8 @@ export function importLook(state: string, reasons: readonly string[], pendingKin
     case 'Imported': return { tone: 'ok', label: 'Importado', Icon: CircleCheck }
     case 'MirrorOnly': return { tone: 'warn', label: `Só no espelho: ${reasons[0] ?? 'pendência'}`, Icon: Layers }
     case 'BeforeImport': return { tone: 'neutral', label: 'Anterior à importação', Icon: History }
+    // MKT-00k1 CA 2: cancelado no canal antes de virar pedido de venda (só o espelho; a reserva foi liberada).
+    case 'Cancelled': return { tone: 'neutral', label: 'Cancelado no canal', Icon: CircleX }
     case 'Failed': return { tone: 'crit', label: 'Não foi possível importar', Icon: CircleAlert }
     default: return { tone: 'info', label: 'Importando', Icon: Clock }
   }
@@ -59,12 +61,30 @@ export function channelStatusLabel(status: string): string {
   return CHANNEL_STATUS[status] ?? status
 }
 
+interface ChannelNumbered { externalId: string; channelNumber?: string | null; channelShortName?: string | null; channelName: string }
+
+/** MKT-01e: o número do pedido como o lojista o vê no canal (no carrinho, o número do pacote, sem o tipo da chave). */
+export function orderNumber(order: ChannelNumbered): string {
+  return order.channelNumber || order.externalId
+}
+
+/** MKT-01e CA 23: o selo do pedido ("ML 2000012345678"), quando o canal tem sigla; senão nulo. */
+export function channelBadge(order: ChannelNumbered): string | null {
+  return order.channelShortName ? `${order.channelShortName} ${orderNumber(order)}` : null
+}
+
+/** MKT-01e CA 23: a saída para o pedido no painel do canal, com o nome do canal. */
+export function openInChannel(channelName: string): string {
+  return `Abrir no ${channelName}`
+}
+
 /** Filtros da lista (situação da importação). */
 export const IMPORT_FILTERS: { value: string; label: string }[] = [
   { value: '', label: 'Todas as situações' },
   { value: 'Imported', label: 'Importado' },
   { value: 'MirrorOnly', label: 'Só no espelho' },
   { value: 'BeforeImport', label: 'Anterior à importação' },
+  { value: 'Cancelled', label: 'Cancelado no canal' },
   { value: 'Failed', label: 'Não foi possível importar' },
 ]
 

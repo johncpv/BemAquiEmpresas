@@ -16,7 +16,7 @@ using Microsoft.Extensions.Options;
 namespace BemAqui.Marketplaces.Application.Payouts;
 
 /// <summary>
-/// "Enviar o arquivo do canal" (MKT-00m1 CA 4, 5 e 7, S-10): o arquivo enviado por pessoa é entrada não confiável. Antes de qualquer leitura: conta do tenant (senão
+/// "Enviar o relatório do canal" (MKT-00m1 CA 4, 5 e 7, S-10): o arquivo enviado por pessoa é entrada não confiável. Antes de qualquer leitura: conta do tenant (senão
 /// 404), conferência pronta (CA 3), teto de tamanho e a triagem do anexo (lista de tipos pelo conteúdo e antivírus). Depois o conector do canal lê (função pura) e
 /// o núcleo saneia: relatório de outra conta, ilegível ou de layout desconhecido é recusado e <b>nada é gravado</b>; a mensagem diz o motivo sem repetir o conteúdo.
 /// O repasse aceito leva o selo "arquivo enviado por {pessoa}" e o anexo (dado do comprador) com o prazo de eliminação contado da importação (S-7).
@@ -36,7 +36,7 @@ public sealed class ChannelPayoutUploads(
 
     public const string PurgedMarker = "Relatório do canal eliminado pelo prazo de guarda";
 
-    public const string UnreadableMessage = "O relatório do canal não pôde ser lido: confira se é o relatório de liberações.";
+    public const string UnreadableMessage = "Relatório não reconhecido: confira se é o relatório de liberações do canal.";
 
     public async Task<Result<PayoutImportResult>> UploadAsync(Guid accountId, string fileName, byte[] content, CancellationToken cancellationToken = default)
     {
@@ -109,63 +109,6 @@ public sealed class ChannelPayoutUploads(
 
         await purger.RemoveStaleAsync(result.Value.ImportId, cancellationToken);
         return result;
-    }
-}
-
-/// <summary>
-/// Executor do pedido <c>payouts.import</c> (MKT-00m1 CA 4): lê no canal, com a credencial da conta, o relatório do dia da chave e entrega ao
-/// <see cref="ChannelPayoutImporter"/>. Conta sem conferência pronta (sem "Onde o dinheiro cai" ou sem o Financeiro) não chama o canal. Falha de credencial e
-/// "muitas chamadas" ficam com a fila; o relatório recusado vai para a Saúde da integração, sem nada gravado.
-/// </summary>
-public sealed class ImportPayoutsExecutor(IMarketplacesDb db, ChannelPayoutImporter importer, IChannelHealth health, PayoutAttachmentPurger purger) : ISyncExecutor
-{
-    public const string HealthKind = "payout_rejected";
-
-    public string Kind => PayoutSyncKinds.Import;
-
-    public SyncPriority Priority => SyncPriority.Import;
-
-    public IReadOnlyCollection<string> PayloadKeys => [];
-
-    public async Task<SyncExecution> ExecuteAsync(SyncContext context, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        if (PayoutSyncKinds.Day(context.Key) is not { } day || !context.Connector.Capabilities.HasFlag(ConnectorCapabilities.PayoutReport))
-        {
-            return SyncExecution.NoCall;
-        }
-
-        var account = await db.ChannelAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == context.Call.Account.AccountId, cancellationToken);
-        if (account is null || importer.Readiness(account) is not null)
-        {
-            return SyncExecution.NoCall;
-        }
-
-        var result = await context.Connector.GetPayoutReportAsync(context.Call, day, day, cancellationToken);
-        if (result is null || (result.IsSuccess && result.Value is null))
-        {
-            return SyncExecution.Ok;
-        }
-
-        if (!result.IsSuccess)
-        {
-            var error = ConnectorGuard.CheckError(result.Error);
-            return error is ConnectorError.RejectedError or ConnectorError.NotFoundError ? SyncExecution.Ok : SyncExecution.Fail(error);
-        }
-
-        var imported = await importer.ImportAsync(account, result.Value!, PayoutSource.Api, null, null, null, cancellationToken);
-        if (imported.IsSuccess)
-        {
-            // A leitura da API que trocou as linhas de um repasse de arquivo deixa o arquivo anterior para eliminar (revisão B4).
-            await purger.RemoveStaleAsync(imported.Value.ImportId, cancellationToken);
-        }
-
-        if (!imported.IsSuccess && imported.Error!.Code is not ("payout_empty" or ChannelPayoutImporter.AlreadyImportedCode))
-        {
-            await health.RecordAsync(account.Id, HealthKind, context.Key, HealthSeverity.Warning, "Repasse de " + context.Key + " recusado: " + imported.Error.Message, cancellationToken);
-        }
-
-        return SyncExecution.Ok;
     }
 }
 

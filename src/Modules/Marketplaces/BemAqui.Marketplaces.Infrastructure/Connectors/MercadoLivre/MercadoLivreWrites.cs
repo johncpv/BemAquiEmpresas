@@ -22,6 +22,19 @@ public sealed class MercadoLivreOptions
 
     /// <summary>Caminho do preço (<see cref="MercadoLivrePricePaths"/>). Valor desconhecido vale o padrão.</summary>
     public string PricePath { get; set; } = MercadoLivrePricePaths.Item;
+
+    /// <summary>
+    /// MKT-01f: o conector entrega a nota ao canal (capacidade <c>InvoiceUpload</c>). Desligada por padrão: o caminho do recurso fiscal do envio e as respostas
+    /// estão a confirmar na MKT-000b. Desligada, a nota dos pedidos do Mercado Livre fica "não precisa" e a pessoa a envia no canal.
+    /// </summary>
+    public bool InvoiceUploadEnabled { get; set; }
+
+    /// <summary>
+    /// MKT-01h CA 7 e 8: ler o relatório de repasses do Mercado Pago com o acesso da conta do Mercado Livre (caminho A). <b>Desligado</b> até a MKT-000b confirmar
+    /// que o acesso alcança o relatório: desligado, o conector não declara <c>PayoutReport</c>, o host do relatório fica fora da lista do cliente HTTP e vale o
+    /// envio do arquivo por pessoa (caminho B). Nunca pede usuário, senha ou credencial do Mercado Pago.
+    /// </summary>
+    public bool PayoutReportByApi { get; set; }
 }
 
 /// <summary>

@@ -29,6 +29,53 @@ public enum ConnectorCapabilities
     /// parâmetro <see cref="ConnectorSettingKeys.StockOriginId"/> e o conector escolhe o caminho da escrita.
     /// </summary>
     StockByOrigin = 1024,
+
+    // -- publicar anúncio (MKT-06a): o núcleo pergunta antes de oferecer; cada operação entra na história que a usa (06b a 06f).
+
+    /// <summary>Cria anúncio a partir da ficha (06d). Sem ela, a tela não oferece "Publicar este produto".</summary>
+    ListingPublish = 2048,
+
+    /// <summary>Envia alterações do anúncio publicado pelo sistema (06f).</summary>
+    ListingEdit = 4096,
+
+    /// <summary>Pausa, reativa e encerra anúncio (06f).</summary>
+    ListingStatus = 8192,
+
+    /// <summary>Envia a foto direto ao canal, sem URL pública (06c).</summary>
+    PictureUpload = 16384,
+
+    /// <summary>Sugere a categoria pelo título (06b).</summary>
+    CategoryPredict = 32768,
+
+    /// <summary>Valida a ficha no canal sem publicar (06d).</summary>
+    ListingValidate = 65536,
+
+    /// <summary>
+    /// O canal cria usuários de teste por API para o dono do aplicativo (MKT-000b1): a plataforma pede com o acesso do dono, obtido na hora e descartado. O
+    /// limite de usuários por conta é <see cref="ConnectorLimits.TestUserLimit"/>.
+    /// </summary>
+    TestUsers = 131072,
+}
+
+/// <summary>Atributo (característica) da ficha técnica como o núcleo o entrega ao conector (06b): id do atributo no canal e o valor (id do valor ou texto até 255).</summary>
+public sealed record ListingDraftFeature(string AttributeId, string? ValueId, string? Value);
+
+/// <summary>Variação a publicar (06e): SKU, atributos, fotos já enviadas, preço e quantidade calculados na hora.</summary>
+public sealed record ListingDraftVariationData(string Sku, IReadOnlyList<ListingDraftFeature> Attributes, IReadOnlyList<string> PictureIds, decimal Price, int Quantity);
+
+/// <summary>
+/// O anúncio a publicar em tipo neutro (MKT-06a CA 9): o núcleo monta a partir da ficha e do produto, o conector traduz para o canal. Título ou nome do grupo
+/// (perfil com <c>ChannelAssignsTitle</c>), categoria, atributos, condição, garantia em meses, prazo de fabricação em dias, tipo de anúncio, ids das fotos já
+/// enviadas ao canal, SKU, preço (da tabela da conta, nunca abaixo do mínimo) e quantidade (o estoque publicado), e as variações. A ficha guardada não tem preço
+/// nem quantidade (R-11): os dois entram aqui só na hora de publicar. Nenhum texto deste tipo vai a log (R-17).
+/// </summary>
+public sealed record ListingDraftData(
+    string? Title, string? GroupName, string? CategoryId, IReadOnlyList<ListingDraftFeature> Attributes, ListingCondition Condition, int? WarrantyMonths,
+    int? ManufacturingDays, string? ListingType, IReadOnlyList<string> PictureIds, string Sku, decimal Price, int Quantity,
+    IReadOnlyList<ListingDraftVariationData> Variations)
+{
+    /// <summary>Nunca o texto da ficha na representação (R-17).</summary>
+    public override string ToString() => "ListingDraftData { sku = " + Sku + " }";
 }
 
 /// <summary>
@@ -58,6 +105,9 @@ public sealed record ConnectorLimits(
     /// <summary>Avisos perdidos por página da consulta (MKT-01b CA 9): o conector usa na chamada; o núcleo só repassa.</summary>
     public int MissedNoticePageSize { get; init; } = 10;
 
+    /// <summary>Usuários de teste por conta do dono do aplicativo (MKT-000b1), com <see cref="ConnectorCapabilities.TestUsers"/>. Zero: o canal não cria.</summary>
+    public int TestUserLimit { get; init; }
+
     /// <summary>De quanto em quanto tempo a conferência dos avisos perdidos roda para cada conta (MKT-01b CA 9).</summary>
     public TimeSpan MissedNoticeInterval { get; init; } = TimeSpan.FromMinutes(30);
 
@@ -73,6 +123,32 @@ public sealed record ConnectorLimits(
     /// canal não publica a lista; a lista continua podendo ser colada à mão.
     /// </summary>
     public Uri? NoticeSourcesUrl { get; init; }
+
+    /// <summary>
+    /// MKT-01i: até quantos dias depois do pagamento a varredura de ocorrências relê o pedido (reclamações e devoluções que o canal ainda aceita abrir). Zero: o
+    /// canal não informa ocorrências por <see cref="IMarketplaceConnector.GetIncidentsAsync"/> e não há varredura. O pedido com ocorrência aberta é relido
+    /// enquanto ela estiver aberta, mesmo fora da janela.
+    /// </summary>
+    public TimeSpan IncidentWindow { get; init; }
+
+    /// <summary>MKT-01i: de quanto em quanto tempo a varredura de ocorrências recomeça para cada conta (uma volta inteira pelos pedidos da janela).</summary>
+    public TimeSpan IncidentSweepInterval { get; init; } = TimeSpan.FromHours(4);
+
+    /// <summary>
+    /// MKT-01f CA 4: espera até a próxima tentativa quando o envio ainda não aceita a nota no canal (pagamento ou envio em preparação). Não conta como falha.
+    /// </summary>
+    public TimeSpan InvoiceNotReadyWait { get; init; } = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// MKT-01f CA 4: quantas vezes a entrega espera o envio ficar pronto antes de desistir com "Nota não entregue ao canal" (nunca em laço). Zero: não espera.
+    /// </summary>
+    public int InvoiceNotReadyMaxWaits { get; init; }
+
+    /// <summary>
+    /// MKT-01f CA 3: depois de entregue, quanto tempo esperar o canal aceitar a nota antes do alerta "O canal ainda não aceitou a nota" (sem reenviar). Zero: sem
+    /// alerta (o canal responde na hora).
+    /// </summary>
+    public TimeSpan InvoiceAcceptanceWait { get; init; }
 }
 
 /// <summary>A conta como o conector a enxerga: só o id da conta no ERP e o id do vendedor no canal. Nunca credencial.</summary>
@@ -119,6 +195,13 @@ public sealed record ChannelTokens(Secret AccessToken, Secret? RefreshToken, Tim
 {
     /// <summary>Nunca os tokens na representação.</summary>
     public override string ToString() => "ChannelTokens { seller = " + SellerId + " }";
+}
+
+/// <summary>O usuário de teste criado pelo canal (MKT-000b1): id e apelido no canal e a senha, como <see cref="Secret"/>. Entrada não confiável.</summary>
+public sealed record ChannelTestUser(string UserId, string Nickname, Secret Password)
+{
+    /// <summary>Nunca a senha na representação.</summary>
+    public override string ToString() => "ChannelTestUser { user = " + UserId + " }";
 }
 
 /// <summary>Dados do vendedor como o conector devolve; o núcleo trata tudo como entrada não confiável (<see cref="ConnectorGuard"/>).</summary>
@@ -270,10 +353,28 @@ public sealed record ChannelStockWrite(decimal? Quantity);
 /// <summary>Resposta do canal à nota entregue (MKT-00p): aceita na hora ou ainda aguardando.</summary>
 public sealed record ChannelInvoiceReceipt(bool Accepted);
 
-/// <summary>Código do conflito "nota já enviada" (conta como aceita, MKT-00p CA 14).</summary>
+/// <summary>
+/// Código do conflito "nota já enviada" (conta como aceita, MKT-00p CA 14). O conector só devolve depois de conferir no canal que a nota do envio é a mesma (chave
+/// igual); sem conferir, devolve passageira (revisão de segurança M1 da MKT-01f).
+/// </summary>
 public static class ChannelInvoiceCodes
 {
     public const string AlreadySent = "invoice_already_sent";
+
+    /// <summary>MKT-01f CA 5 e 8: <c>ConflictError</c> — o envio já saiu, foi entregue ou cancelado, ou é do centro do canal: a nota não é mais necessária.</summary>
+    public const string NotRequired = "invoice_not_required";
+
+    /// <summary>MKT-01f CA 4: <c>ConflictError</c> — o envio ainda não aceita a nota (pagamento ou envio em preparação): a base espera e tenta de novo.</summary>
+    public const string NotReady = "invoice_not_ready";
+
+    /// <summary>MKT-01f CA 8: <c>RejectedError</c> — a nota não vai pelo sistema (pedido com mais de um envio): a pessoa a envia no painel do canal.</summary>
+    public const string SendInChannel = "invoice_send_in_channel";
+
+    /// <summary>
+    /// MKT-01f (revisão de segurança B3): <c>ConflictError</c> — o canal não informou uma situação conhecida do envio ou da nota. A base avisa na Saúde e espera, com
+    /// o teto de esperas; nunca libera a nota como "não precisa" em silêncio.
+    /// </summary>
+    public const string StateUnknown = "invoice_state_unknown";
 }
 
 /// <summary>O que o canal aceitou na gravação do preço (MKT-00h): o preço que ele diz ter gravado, se informar (entrada não confiável, conferida no núcleo, CA 20).</summary>
@@ -462,11 +563,65 @@ public interface IMarketplaceConnector
         Task.FromResult(ConnectorResult<ChannelOrderPage>.Fail(ConnectorError.Rejected("orders_not_supported", "Este canal ainda não importa pedidos.")));
 
     /// <summary>
+    /// Quantas chamadas ao canal um <see cref="GetOrderAsync"/> faz, no máximo (MKT-01e: o pedido, o carrinho, o envio e o faturamento do comprador). A releitura do
+    /// pedido desconta isso do orçamento antes de executar. Padrão: uma.
+    /// </summary>
+    int GetOrderCalls => 1;
+
+    /// <summary>
+    /// Leitura leve de um membro do carrinho (MKT-01e, revisão M4): a base relê os outros pedidos do carrinho para juntar as linhas, e o membro só precisa do pedido
+    /// (linhas, pagamento, situação e a chave do carrinho); envio e faturamento são os do pedido que puxou a leitura. <c>NotFound</c>: não existe ou é de outro
+    /// vendedor (a base deixa o membro de fora). Padrão: a leitura completa.
+    /// </summary>
+    Task<ConnectorResult<ChannelOrderData>> GetCartMemberAsync(ChannelCall call, string orderId, CancellationToken cancellationToken = default) =>
+        GetOrderAsync(call, orderId, cancellationToken);
+
+    /// <summary>Quantas chamadas a leitura de um membro do carrinho faz (a fila cobra depois, pelo que foi lido). Padrão: o mesmo da leitura completa.</summary>
+    int CartMemberCalls => GetOrderCalls;
+
+    /// <summary>
+    /// As ocorrências de <b>um</b> pedido do canal (MKT-01i): reclamação, devolução e mediação, em tipo neutro, com situação, resultado e motivo em código, datas e
+    /// prazo de resposta. O texto do comprador, as mensagens e os anexos <b>nunca</b> saem do conector. Só lê: nada é respondido, aceito ou recusado no canal.
+    /// O conector conta cada chamada em <paramref name="meter"/> (a fila cobra o que passar de <see cref="GetIncidentsCalls"/>). <c>NotFound</c>: o pedido não é
+    /// da conta. Tipo ou situação desconhecidos entram como reclamação aberta com o motivo <c>other</c> e a observação <see cref="ChannelOrderNoteKinds.UnknownIncident"/>.
+    /// Canal que não informa devolve a recusa abaixo (e declara <see cref="ConnectorLimits.IncidentWindow"/> zero).
+    /// </summary>
+    Task<ConnectorResult<ChannelIncidentPage>> GetIncidentsAsync(ChannelCall call, string orderId, ChannelCallMeter meter, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<ChannelIncidentPage>.Fail(ConnectorError.Rejected("incidents_not_supported", "Este canal ainda não informa as ocorrências do pedido.")));
+
+    /// <summary>Quantas chamadas a leitura de ocorrências de um pedido faz, no mínimo (a fila desconta antes; o que passar é cobrado depois). Padrão: uma.</summary>
+    int GetIncidentsCalls => 1;
+
+    /// <summary>MKT-01i CA 13: nome em português do motivo em código (<see cref="ChannelIncidentData.ReasonCode"/>). Nulo: a tela mostra o código.</summary>
+    string? IncidentReasonName(string code) => null;
+
+    /// <summary>MKT-01i CA 13: nome em português do resultado ou do andamento em código (<see cref="ChannelIncidentData.Outcome"/>). Nulo: a tela mostra o código.</summary>
+    string? IncidentOutcomeName(string code) => null;
+
+    /// <summary>Sigla curta do canal para o selo do pedido na tela ("ML 2000012345678", MKT-01e CA 23). Nula: a tela não mostra o selo.</summary>
+    string? ShortName => null;
+
+    /// <summary>
+    /// O número do pedido como o lojista o vê no canal, a partir da chave do espelho (MKT-01e CA 10): no carrinho, a chave leva o tipo para não colidir com um pedido
+    /// de mesmo número, e a tela mostra só o número. Padrão: a própria chave.
+    /// </summary>
+    string DisplayOrderNumber(string externalId) => externalId;
+
+    /// <summary>Nome em português do modo de envio que o conector devolveu em <see cref="ChannelOrderData.ShipmentMode"/> (MKT-01e CA 23). Nulo: a tela não mostra.</summary>
+    string? ShipmentModeName(string? mode) => null;
+
+    /// <summary>
     /// As tarifas que o canal informa para um pedido da conta (MKT-00l CA 3), lidas no pedido e no envio. <c>NotFound</c>: o pedido não existe ou não é deste
     /// vendedor. Só lê. Canal que ainda não informa tarifas devolve a recusa abaixo: o pedido fica com "Tarifas a confirmar" e o título nasce com tarifa zero.
     /// </summary>
     Task<ConnectorResult<ChannelFeesData>> GetOrderFeesAsync(ChannelCall call, string orderId, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<ChannelFeesData>.Fail(ConnectorError.Rejected("fees_not_supported", "Este canal ainda não informa as tarifas do pedido.")));
+
+    /// <summary>
+    /// Quantas chamadas uma leitura de tarifas de um pedido faz, no máximo (MKT-01h): a fila desconta antes; no carrinho, os pedidos além do primeiro são cobrados
+    /// depois (<see cref="BemAqui.Marketplaces.Application.Queue.SyncExecution.CallsExtra"/>). Padrão: uma.
+    /// </summary>
+    int GetOrderFeesCalls => 1;
 
     // -- repasse (MKT-00m1)
 
@@ -483,6 +638,31 @@ public interface IMarketplaceConnector
     /// dono do relatório (a base confere com a conta). Função pura: não chama o canal, não grava, não loga. Nulo (ou exceção): ilegível ou de layout desconhecido.
     /// </summary>
     PayoutReportRaw? ParsePayoutFile(ReadOnlyMemory<byte> content) => null;
+
+    /// <summary>
+    /// Um passo da leitura do relatório pelo acesso da conta (MKT-01h CA 7): o canal que gera o relatório sob pedido devolve "ainda gerando" com a marca do passo
+    /// (<see cref="PayoutReportStep.Pending"/>), e a fila volta depois, sem prender um worker esperando. <paramref name="pending"/> é a marca devolvida no passo
+    /// anterior (nula no primeiro). Padrão: a leitura de uma vez (<see cref="GetPayoutReportAsync"/>).
+    /// </summary>
+    async Task<ConnectorResult<PayoutReportStep>> GetPayoutReportStepAsync(ChannelCall call, DateOnly from, DateOnly to, string? pending, CancellationToken cancellationToken = default)
+    {
+        var result = await GetPayoutReportAsync(call, from, to, cancellationToken);
+        if (result is null)
+        {
+            return ConnectorResult<PayoutReportStep>.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
+        }
+
+        return result.IsSuccess ? ConnectorResult<PayoutReportStep>.Ok(PayoutReportStep.Ready(result.Value)) : ConnectorResult<PayoutReportStep>.Fail(result.Error!);
+    }
+
+    /// <summary>Quantas chamadas um passo da leitura do relatório faz, no máximo (a fila desconta antes e devolve o que não foi usado). Padrão: uma.</summary>
+    int PayoutReportCalls => 1;
+
+    /// <summary>
+    /// Endereço da página do canal onde o lojista baixa o relatório de repasses (MKT-01h CA 20: "baixe de novo no {canal} (abre em outra aba)"). Só <c>https</c>;
+    /// constante do conector, nunca valor devolvido pelo canal. Nulo: a tela não mostra o link.
+    /// </summary>
+    Uri? PayoutReportPageUrl => null;
 
     // -- estoque publicado (MKT-00g2)
 
@@ -535,6 +715,21 @@ public interface IMarketplaceConnector
         CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<ChannelInvoiceReceipt>.Fail(ConnectorError.Rejected("invoice_not_supported", "Este canal ainda não recebe a nota.")));
 
+    /// <summary>
+    /// A mesma entrega contando as chamadas feitas de fato no medidor (MKT-01f): o conector que relê o pedido e o envio antes de mandar o XML conta cada uma; a fila
+    /// devolve ao orçamento o que foi declarado em <see cref="SendInvoiceCalls"/> e não foi usado. Padrão: a forma simples acima, contada como uma chamada.
+    /// </summary>
+    Task<ConnectorResult<ChannelInvoiceReceipt>> SendInvoiceAsync(ChannelCall call, string orderId, ReadOnlyMemory<byte> xml, string accessKey, ChannelCallMeter meter,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(meter);
+        meter.Count();
+        return SendInvoiceAsync(call, orderId, xml, accessKey, cancellationToken);
+    }
+
+    /// <summary>Quantas chamadas uma entrega de nota faz, no máximo (a fila desconta antes e devolve o que não foi usado). Padrão: uma.</summary>
+    int SendInvoiceCalls => 1;
+
     // -- preço publicado (MKT-00h)
 
     /// <summary>
@@ -576,6 +771,16 @@ public interface IMarketplaceConnector
     Task<ConnectorResult<ChannelTokens>> RequestAppAccessAsync(ChannelApp app, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<ChannelTokens>.Fail(ConnectorError.Rejected("app_access_not_supported", "Este canal não dá acesso ao dono do aplicativo.")));
 
+    // -- usuário de teste (MKT-000b1)
+
+    /// <summary>
+    /// Cria um usuário de teste na conta do <b>dono do aplicativo</b> (MKT-000b1), para canais com <see cref="ConnectorCapabilities.TestUsers"/>. A chamada leva o
+    /// autenticador com o acesso do dono, obtido na hora; o canal devolve o id, o apelido e a senha, uma única vez. A senha volta como <see cref="Secret"/> e
+    /// nunca vai a log nem a mensagem de erro. Canal sem a capacidade devolve a recusa abaixo.
+    /// </summary>
+    Task<ConnectorResult<ChannelTestUser>> CreateTestUserAsync(ChannelCall call, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<ChannelTestUser>.Fail(ConnectorError.Rejected("test_users_not_supported", "Este canal não cria usuário de teste pelo BemAqui.")));
+
     // -- avisos (MKT-00c2)
 
     /// <summary>
@@ -599,6 +804,138 @@ public interface IMarketplaceConnector
     /// </summary>
     Task<ConnectorResult<MissedNoticePage>> ListMissedNoticesAsync(ChannelCall call, string appId, string? cursor, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<MissedNoticePage>.Fail(ConnectorError.Rejected("missed_notices_not_supported", "Este canal não guarda avisos perdidos.")));
+
+    // -- publicar anúncio (MKT-06a)
+
+    /// <summary>
+    /// O perfil de publicação da conta hoje (MKT-06a CA 9 e 10): variações num anúncio ou um anúncio por variação, se o canal monta o título e o teto do título.
+    /// O formato muda por vendedor e sem aviso (08 §8): o núcleo lê pela fila (<c>listing.profile</c>), guarda com a hora e relê antes de publicar. Só lê. Canal
+    /// sem <see cref="ConnectorCapabilities.ListingPublish"/> devolve a recusa abaixo.
+    /// </summary>
+    Task<ConnectorResult<PublishProfile>> GetPublishProfileAsync(ChannelCall call, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<PublishProfile>.Fail(ConnectorError.Rejected(PublishSupport.NotSupportedCode, PublishSupport.NotSupportedMessage)));
+
+    // -- categoria e ficha técnica (MKT-06b)
+
+    /// <summary>
+    /// As regras de ficha técnica do canal (MKT-06b CA 8, 11 e 15, R-18): o mapa atributo neutro → atributo do canal com as conversões, quantas sugestões
+    /// pedir, a garantia mínima do recondicionado, a faixa do prazo de fabricação, o teto do título, o tamanho do valor e os ids das condições. Padrão: o canal
+    /// não tem categoria (a ficha não ganha essas pendências).
+    /// </summary>
+    ListingSpecRules SpecRules => ListingSpecRules.None;
+
+    /// <summary>O site do canal em que a árvore de categorias vale (ex.: o do país); vazio quando o canal tem uma árvore só.</summary>
+    string CategorySite => string.Empty;
+
+    /// <summary>
+    /// As categorias de topo da árvore (MKT-06b). Chamada pelo job de plataforma com o acesso do aplicativo (<see cref="ChannelCall"/> sem conta), nunca com o
+    /// token de uma conta de empresa (R-07). Só lê.
+    /// </summary>
+    Task<ConnectorResult<IReadOnlyList<ChannelCategoryNodeData>>> ListRootCategoriesAsync(ChannelCall call, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<IReadOnlyList<ChannelCategoryNodeData>>.Fail(ConnectorError.Rejected(SpecSupport.NotSupportedCode, SpecSupport.NotSupportedMessage)));
+
+    /// <summary>
+    /// A categoria por inteiro (MKT-06b CA 1 e 3): caminho, filhos, se aceita anúncio, se é só de catálogo, situação (ativa, migrada para outra, desativada) e os
+    /// ajustes do canal. Só pelo job de plataforma, com o acesso do aplicativo. Categoria que não existe: <see cref="ConnectorError.NotFoundError"/>.
+    /// </summary>
+    Task<ConnectorResult<ChannelCategoryData>> GetCategoryAsync(ChannelCall call, string categoryId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<ChannelCategoryData>.Fail(ConnectorError.Rejected(SpecSupport.NotSupportedCode, SpecSupport.NotSupportedMessage)));
+
+    /// <summary>Os atributos da categoria (MKT-06b CA 1), com o tipo neutro e as etiquetas da lista fechada. Só pelo job de plataforma.</summary>
+    Task<ConnectorResult<IReadOnlyList<ChannelAttributeData>>> GetCategoryAttributesAsync(ChannelCall call, string categoryId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<IReadOnlyList<ChannelAttributeData>>.Fail(ConnectorError.Rejected(SpecSupport.NotSupportedCode, SpecSupport.NotSupportedMessage)));
+
+    /// <summary>
+    /// Sugestões de categoria pelo título (MKT-06b CA 4b, capability <see cref="ConnectorCapabilities.CategoryPredict"/>), com a conta: o resultado vale só para
+    /// a ficha e nunca vai ao cache comum (R-07).
+    /// </summary>
+    Task<ConnectorResult<IReadOnlyList<CategoryPredictionData>>> PredictCategoryAsync(ChannelCall call, string title, int limit, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<IReadOnlyList<CategoryPredictionData>>.Fail(ConnectorError.Rejected(SpecSupport.NotSupportedCode, SpecSupport.NotSupportedMessage)));
+
+    /// <summary>Os tipos de anúncio disponíveis <b>para esta conta</b> na categoria (MKT-06b CA 11): nunca do cache comum.</summary>
+    Task<ConnectorResult<IReadOnlyList<ListingTypeData>>> ListListingTypesAsync(ChannelCall call, string categoryId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<IReadOnlyList<ListingTypeData>>.Fail(ConnectorError.Rejected(SpecSupport.NotSupportedCode, SpecSupport.NotSupportedMessage)));
+
+    /// <summary>
+    /// Confere a ficha no canal <b>sem publicar</b> (MKT-06b CA 12, capability <see cref="ConnectorCapabilities.ListingValidate"/>): os obrigatórios condicionais
+    /// e a ficha inteira. Lista vazia = certo; cada causa diz se bloqueia (erro) ou só avisa.
+    /// </summary>
+    Task<ConnectorResult<IReadOnlyList<ListingCheckCauseData>>> ValidateListingAsync(ChannelCall call, ListingDraftData draft, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<IReadOnlyList<ListingCheckCauseData>>.Fail(ConnectorError.Rejected(SpecSupport.NotSupportedCode, SpecSupport.NotSupportedMessage)));
+
+    // -- fotos e descrição (MKT-06c)
+
+    /// <summary>
+    /// As regras de fotos e descrição do canal (MKT-06c CA 2 e 8, R-18): quantidade, menor lado, tamanho do arquivo, formatos, tipos de anúncio que exigem foto,
+    /// tamanho e obrigatoriedade da descrição e os termos proibidos no título. Padrão: nenhuma regra (a ficha não ganha essas pendências).
+    /// </summary>
+    ListingMediaRules MediaRules => ListingMediaRules.None;
+
+    /// <summary>
+    /// Envia uma foto <b>pelos bytes</b> (MKT-06c CA 4, capability <see cref="ConnectorCapabilities.PictureUpload"/>, R-02) e devolve o id da foto no canal. Não
+    /// existe envio de foto por endereço: o núcleo nunca publica URL de arquivo da empresa nem baixa imagem de endereço vindo de pessoa ou do canal. O conteúdo
+    /// chega só em memória e nunca vai a log. Recusa de formato, tamanho ou conteúdo: <see cref="ConnectorError.RejectedError"/>.
+    /// </summary>
+    Task<ConnectorResult<ChannelPictureData>> UploadPictureAsync(ChannelCall call, ReadOnlyMemory<byte> content, string contentType, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<ChannelPictureData>.Fail(ConnectorError.Rejected(PublishSupport.NotSupportedCode, PublishSupport.NotSupportedMessage)));
+
+    /// <summary>
+    /// Grava a descrição (texto simples, P6-11) de um anúncio já criado (MKT-06c CA 10). O texto chega limpo e cortado no limite declarado em
+    /// <see cref="MediaRules"/>. Recusa: <see cref="ConnectorError.RejectedError"/>.
+    /// </summary>
+    Task<ConnectorResult<ChannelDescriptionWrite>> SetDescriptionAsync(ChannelCall call, string listingId, string text, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<ChannelDescriptionWrite>.Fail(ConnectorError.Rejected(PublishSupport.NotSupportedCode, PublishSupport.NotSupportedMessage)));
+}
+
+/// <summary>A foto enviada ao canal (MKT-06c CA 4): só o id que o canal devolveu (entrada não confiável, conferido pela forma).</summary>
+public sealed record ChannelPictureData(string PictureId);
+
+/// <summary>A descrição aceita pelo canal (MKT-06c CA 10).</summary>
+public sealed record ChannelDescriptionWrite(bool Accepted);
+
+/// <summary>A recusa padrão das operações de categoria e ficha técnica, para canal que não as tem.</summary>
+public static class SpecSupport
+{
+    public const string NotSupportedCode = "specs_not_supported";
+
+    public const string NotSupportedMessage = "Este canal não tem categorias pelo sistema.";
+}
+
+/// <summary>Um nó da árvore de categorias do canal (MKT-06b): id, nome e se é folha (nulo: o canal não disse).</summary>
+public sealed record ChannelCategoryNodeData(string Id, string Name, bool? IsLeaf);
+
+/// <summary>
+/// A categoria do canal por inteiro (MKT-06b CA 1 e 3), em tipo neutro: o caminho da raiz até ela (inclusive), os filhos, se aceita anúncio, se é só de catálogo,
+/// se está ativa, para qual migrou e os ajustes do canal (tamanho do título, fotos, variações, condições aceitas). <c>Site</c>: o site do canal a que a
+/// categoria pertence, quando o canal diz (o job descarta a de outro site, revisão B1).
+/// </summary>
+public sealed record ChannelCategoryData(
+    string Id, string Name, IReadOnlyList<ChannelCategoryNodeData> Path, IReadOnlyList<ChannelCategoryNodeData> Children, bool ListingAllowed, bool CatalogOnly, bool Enabled,
+    string? MigratedTo, int? MaxTitleLength, int? MaxPictures, int? MaxPicturesPerVariation, int? MaxVariations, IReadOnlyList<ListingCondition> Conditions,
+    string? Site = null);
+
+/// <summary>Valor permitido de um atributo.</summary>
+public sealed record ChannelAttributeValueData(string Id, string Name);
+
+/// <summary>Atributo da categoria (MKT-06b CA 1): tipo neutro, unidades, tamanho máximo, etiquetas (<see cref="ChannelAttributeTags"/>) e valores permitidos.</summary>
+public sealed record ChannelAttributeData(
+    string Id, string Name, ChannelAttributeType Type, IReadOnlyList<string> Units, int? MaxLength, IReadOnlyList<string> Tags, IReadOnlyList<ChannelAttributeValueData> Values);
+
+/// <summary>Uma sugestão de categoria do canal pelo título (MKT-06b CA 4b).</summary>
+public sealed record CategoryPredictionData(string CategoryId, string Name, string? Path);
+
+/// <summary>Um tipo de anúncio da conta (MKT-06b CA 11): id, nome do canal ("Clássico", "Premium") e a nota de exposição.</summary>
+public sealed record ListingTypeData(string Id, string Name, string? Note);
+
+/// <summary>Uma causa da conferência com o canal (MKT-06b CA 12): o atributo (quando o canal diz), o código, a mensagem e se bloqueia.</summary>
+public sealed record ListingCheckCauseData(string? AttributeId, string Code, string Message, bool Blocking);
+
+/// <summary>A recusa padrão das operações de publicar, para canal sem <see cref="ConnectorCapabilities.ListingPublish"/>.</summary>
+public static class PublishSupport
+{
+    public const string NotSupportedCode = "publish_not_supported";
+
+    public const string NotSupportedMessage = "Este canal ainda não publica anúncio pelo sistema.";
 }
 
 /// <summary>

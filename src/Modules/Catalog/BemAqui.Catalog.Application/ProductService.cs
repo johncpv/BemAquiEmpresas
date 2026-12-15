@@ -152,6 +152,11 @@ public sealed partial class ProductService(
             SellableOnline = input.SellableOnline, CreatedAt = now,
         };
         db.Products.Add(product);
+        if (input.SaleData is { } saleData && await ApplySaleDataAsync(product, saleData, cancellationToken) is { } badSale)
+        {
+            return badSale;
+        }
+
         foreach (var (gtin, pack) in barcodes)
         {
             db.ProductBarcodes.Add(new ProductBarcode { ProductId = product.Id, Gtin = gtin, PackQuantity = pack, CreatedAt = now });
@@ -238,6 +243,11 @@ public sealed partial class ProductService(
         product.IsWeighable = input.IsWeighable;
         product.SellablePos = input.SellablePos;
         product.SellableOnline = input.SellableOnline;
+        if (input.SaleData is { } saleData && await ApplySaleDataAsync(product, saleData, cancellationToken) is { } badSale)
+        {
+            return badSale;
+        }
+
         events.Publish(new ProductChanged(product.Id));
         if (await SaveUniqueAsync(cancellationToken) is { } conflict)
         {
@@ -375,6 +385,7 @@ public sealed partial class ProductService(
             ownCost = Math.Round(kit.Components.Sum(c => c.Quantity * parts.GetValueOrDefault(c.ItemId)), 6, MidpointRounding.AwayFromZero);
         }
 
+        var sale = await SaleDataAsync(p, ct);
         return new ProductDetail(
             p.Id, p.SaleName, p.CategoryId, category?.Name, p.ItemId, item?.Code ?? string.Empty, item?.Name ?? string.Empty, item?.UnitId ?? Guid.Empty,
             item?.UnitCode ?? string.Empty, item?.Ncm, p.Plu, p.IsWeighable, p.SellablePos, p.SellableOnline, p.VariantOfProductId, parent, p.VariantAttributes,
@@ -387,7 +398,8 @@ public sealed partial class ProductService(
                     barcodes.Where(b => b.ProductId == v.Id).Select(b => b.Gtin).FirstOrDefault(), variantPrice, v.IsActive,
                     averages is null ? null : Cost(averages.GetValueOrDefault(v.ItemId), variantPrice, null));
             }).ToList(),
-            p.CreatedAt, p.Version, (await photos.PhotosAsync([(p.Id, p.VariantOfProductId)], ct)).TryGetValue(p.Id, out var photo) ? photo : null, averages is null ? null : Cost(ownCost, price, categoryMargin), p.IsKit);
+            p.CreatedAt, p.Version, (await photos.PhotosAsync([(p.Id, p.VariantOfProductId)], ct)).TryGetValue(p.Id, out var photo) ? photo : null, averages is null ? null : Cost(ownCost, price, categoryMargin), p.IsKit,
+            sale.View, sale.Warnings);
     }
 
     private static string? NormalizePlu(string? plu) => string.IsNullOrWhiteSpace(plu) ? null : plu.Trim();

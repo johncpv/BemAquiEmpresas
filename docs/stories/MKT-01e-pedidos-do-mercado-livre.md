@@ -108,7 +108,8 @@ Como **lojista que vende no Mercado Livre**, quero **que cada compra de lá, mes
 - **O que o canal mascara do comprador e por quanto tempo pode ser guardado** (sem fonte). Premissa: o conector aceita faturamento ausente ou parcial sem barrar o pedido; os prazos são os da MKT-00o.
 - **Comprador vira cliente (D-10) e telefone e e-mail (D-11).** Premissa: mínimo, sem telefone nem e-mail, descartados já no conector.
 - **Chave do carrinho.** Não está no modelo: 02 §2.4 usa o id do carrinho ou o do pedido na mesma coluna. Premissa (a mais segura): prefixo de tipo na chave (`pack:` e `order:`).
-- **Cupom pago pelo canal.** Premissa: não reduz o preço do pedido. Afeta a receita e o imposto da nota; precisa da contadora. Não está em duvidas.md.
+- **Cupom pago pelo canal.** O pedido do canal não diz quem financia o cupom. Decisão da revisão do PR #466 (M2): enquanto a MKT-000b não confirmar, o cupom reduz a receita como desconto do pedido, com aviso na saúde; se for do canal, a conciliação do repasse corrige. Afeta a receita e o imposto da nota; precisa da contadora.
+- **A confirmar na MKT-000b (revisão do PR #466, B3 e B5):** o recurso novo de faturamento (`billing_info` no formato atual), a inscrição estadual e o código IBGE do município, e o rateio do frete entre os pedidos do pacote (hoje vale o maior frete entre os membros).
 - **Carrinho maior que o teto de linhas do pedido de venda.** Premissa: não divide; fica no espelho com alerta.
 - **Centro do canal (D-15).** Premissa: só leitura, sem reserva.
 - **Colisão de id entre canais (02 §10, ponto 4).** Premissa: o canal entra na chave.
@@ -118,3 +119,4 @@ Como **lojista que vende no Mercado Livre**, quero **que cada compra de lá, mes
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 03/12/2026 | 0.1 | História escrita a partir do plano de marketplaces (marco M3) e do benchmark. | Claude |
+| 14/12/2026 | 1.0 | Implementada (PR #466). Revisão: frete pelo maior pagamento aprovado, cupom sem financiador como desconto com aviso, devolução parcial e estorno como ocorrências, leitura leve do membro do carrinho, varredura sem perder pedidos além do teto, faturamento ausente com alerta e releitura limitada, 403 só no pedido como "não existe". | Claude |

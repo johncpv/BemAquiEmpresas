@@ -118,8 +118,23 @@ public interface IMarketplaceCatalogDb
     /// <summary>Origens confiáveis dos avisos por canal (MKT-00c3).</summary>
     DbSet<MarketplaceNoticeSourceList> MarketplaceNoticeSources { get; }
 
+    /// <summary>Usuários de teste criados na conta do dono do aplicativo (MKT-000b1).</summary>
+    DbSet<MarketplaceTestUser> MarketplaceTestUsers { get; }
+
+    /// <summary>Cache de categorias dos canais (MKT-06b, R-07): escrito só pelo job de plataforma.</summary>
+    DbSet<ChannelCategory> ChannelCategories { get; }
+
+    /// <summary>Atributos das categorias em cache (MKT-06b).</summary>
+    DbSet<ChannelCategoryFeature> ChannelCategoryAttributes { get; }
+
+    /// <summary>Pedidos de leitura de categoria ao job de plataforma, um por (canal, categoria) (MKT-06b CA 2).</summary>
+    DbSet<ChannelCategoryRequest> ChannelCategoryRequests { get; }
+
     /// <summary>Acesso ao catálogo para as escritas atômicas da cota (<c>ON CONFLICT</c>, <c>FOR UPDATE</c>).</summary>
     DatabaseFacade Database { get; }
+
+    /// <summary>Para descartar o que ficou pendente depois de uma falha no meio da gravação do cache de categorias (revisão B2).</summary>
+    Microsoft.EntityFrameworkCore.ChangeTracking.ChangeTracker ChangeTracker { get; }
 
     DbSet<Tenant> Tenants { get; }
 

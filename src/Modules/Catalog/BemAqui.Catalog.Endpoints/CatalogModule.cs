@@ -14,7 +14,11 @@ public sealed class CatalogModule : IModule
 
     public Assembly? PersistenceAssembly => typeof(CatalogInfrastructure).Assembly;
 
-    public void AddServices(IServiceCollection services, IConfiguration configuration) => services.AddCatalogInfrastructure();
+    public void AddServices(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddCatalogInfrastructure();
+        services.Configure<BemAqui.Catalog.Application.ProductPhotoOptions>(configuration.GetSection(BemAqui.Catalog.Application.ProductPhotoOptions.Section)); // CAT-10b
+    }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {

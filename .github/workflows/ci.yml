@@ -135,10 +135,32 @@ jobs:
       # (128 instâncias de inotify). Sobe o limite e desliga o reload, que não serve para teste.
       - name: Limite de inotify
         run: sudo sysctl -w fs.inotify.max_user_instances=8192 fs.inotify.max_user_watches=524288
+      # Teste preso (ADR 0009, adendo de 13/12/2026): sem andamento de nenhum teste por 10 min (30 na rodada completa, que tem os de
+      # carga), o --hangdump derruba o processo e grava o nome do teste em andamento (*_hang.log) e um minidump em test-results.
       - name: Testes (unidade, arquitetura, integração com Testcontainers)
         env:
           DOTNET_hostBuilder__reloadConfigOnChange: "false"
-        run: dotnet test --solution BemAquiEmpresas.slnx --no-build -c Release --ignore-exit-code 8 ${{ matrix.chunk.filter }} ${{ github.event_name == 'pull_request' && '--filter-not-trait "Categoria=Carga"' || '' }}
+        run: >-
+          dotnet test --solution BemAquiEmpresas.slnx --no-build -c Release --ignore-exit-code 8 ${{ matrix.chunk.filter }}
+          ${{ github.event_name == 'pull_request' && '--filter-not-trait "Categoria=Carga"' || '' }}
+          --hangdump --hangdump-type Mini --hangdump-timeout ${{ github.event_name == 'pull_request' && '10m' || '30m' }}
+          --results-directory "${{ github.workspace }}/test-results"
+      - name: Teste preso (nome do culpado)
+        if: failure()
+        run: |
+          logs=$(find test-results -name '*_hang.log' 2>/dev/null || true)
+          if [ -z "$logs" ]; then echo "Nenhum teste preso (sem *_hang.log)."; exit 0; fi
+          for f in $logs; do echo "::error title=Teste preso::$(tr '\n' ' ' < "$f")"; cat "$f"; done
+      - name: Dump do teste preso
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hangdump-${{ matrix.chunk.name }}
+          path: |
+            test-results/**/*_hang.log
+            test-results/**/*_hang.dmp
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Pacotes vulneráveis (alta/crítica falham)
         if: matrix.chunk.vuln
         run: |

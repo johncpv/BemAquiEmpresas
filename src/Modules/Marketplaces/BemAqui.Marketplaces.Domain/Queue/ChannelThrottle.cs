@@ -151,11 +151,50 @@ public static class HealthKinds
     /// <summary>O canal devolveu um pedido que não passou no saneamento (MKT-00j1 CA 19): nada foi gravado. Referência: o número no canal.</summary>
     public const string OrderRejected = "order_rejected";
 
+    /// <summary>
+    /// O canal informou uma situação de pedido que o conector não conhece (MKT-01e CA 3): o pedido entrou como não pago. Informativo. Referência: o código da
+    /// situação no canal (forma de id), nunca dado do comprador.
+    /// </summary>
+    public const string OrderUnknownStatus = "order_unknown_status";
+
+    /// <summary>MKT-01e (revisão M2): pedido com cupom de quem financia desconhecido; entrou como desconto do pedido. Informativo. Referência: o pedido.</summary>
+    public const string OrderCouponUnconfirmed = "order_coupon_unconfirmed";
+
+    /// <summary>MKT-01e (revisão B2): pagamento em outra moeda ignorado. Referência: o pedido.</summary>
+    public const string OrderPaymentCurrency = "order_payment_currency";
+
+    /// <summary>MKT-01e (revisão M3): cancelamento pedido no canal e ainda não decidido; o pedido segue pago. Informativo. Referência: o pedido.</summary>
+    public const string OrderPendingCancel = "order_pending_cancel";
+
+    /// <summary>MKT-01e (revisão M3): devolução parcial sem o valor devolvido. Referência: o pedido.</summary>
+    public const string OrderRefundWithoutAmount = "order_refund_without_amount";
+
+    /// <summary>
+    /// MKT-01e CA 14 (revisão M6): o canal não entregou o faturamento do comprador; o pedido entrou sem ele e a releitura volta algumas vezes. <c>occurrences</c>
+    /// conta as tentativas. Referência: o pedido.
+    /// </summary>
+    public const string OrderBillingMissing = "order_billing_missing";
+
     /// <summary>Pedido que já é pedido de venda foi cancelado ou devolvido no canal (revisão M2): crítico, a pessoa cancela o pedido de venda. Referência: o número no canal.</summary>
     public const string OrderCancelledInChannel = "order_cancelled_in_channel";
 
     /// <summary>MKT-00p3, revisão B4: o pedido tem o XML de fora e uma nota do sistema autorizada (crítico: cancelar a do sistema). Referência: o número no canal.</summary>
     public const string OrderDuplicateInvoice = "order_duplicate_invoice";
+
+    /// <summary>
+    /// MKT-01f CA 6 e 14: o canal recusou a nota de um pedido. Referência: o <b>código</b> da recusa (as falhas ficam agrupadas por causa; <c>occurrences</c> conta os
+    /// pedidos). Mensagem fixa com o código; nunca o XML nem dado do comprador.
+    /// </summary>
+    public const string OrderInvoiceRefused = "order_invoice_refused";
+
+    /// <summary>MKT-01f CA 3: a nota foi entregue e o canal ainda não aceitou depois do prazo da configuração. Referência: o número no canal. Nada é reenviado.</summary>
+    public const string OrderInvoiceNotAccepted = "order_invoice_not_accepted";
+
+    /// <summary>
+    /// MKT-01f (revisão de segurança B3): o canal não informou uma situação conhecida do envio ou da nota; a entrega espera, com o teto de esperas. Referência: o
+    /// código neutro (agrupado; <c>occurrences</c> conta as vezes). Nunca o XML nem dado do comprador.
+    /// </summary>
+    public const string OrderInvoiceStateUnknown = "order_invoice_state_unknown";
 
     /// <summary>As tarifas que o canal informou foram recusadas no saneamento (MKT-00l CA 7): o pedido fica com "Tarifas a confirmar". Referência: o número no canal.</summary>
     public const string OrderFeesRejected = "order_fees_rejected";
@@ -183,6 +222,15 @@ public static class HealthKinds
 
     /// <summary>Os membros do carrinho mudaram depois do pedido de venda (MKT-00j2 CA 15). Referência: o carrinho no canal.</summary>
     public const string CartChanged = "cart_changed";
+
+    /// <summary>MKT-00k1 CA 20: ocorrência do pedido descartada no saneamento (tipo desconhecido, valor negativo, id fora do formato). Referência: o pedido.</summary>
+    public const string IncidentRejected = "incident_rejected";
+
+    /// <summary>
+    /// MKT-01i CA 6: o canal informou uma ocorrência de tipo ou situação que o conector não conhece; entrou como reclamação aberta. Informativo. Referência: o
+    /// código do canal (forma de id), nunca dado do comprador.
+    /// </summary>
+    public const string IncidentUnknown = "incident_unknown";
 
     /// <summary>Tipos que não podem esperar a pessoa abrir o sistema: além do sino, saem por e-mail agrupado (MKT-00d2).</summary>
     public static readonly IReadOnlyList<string> Urgent = [SoldWithoutStock, ShippingDeadline];
