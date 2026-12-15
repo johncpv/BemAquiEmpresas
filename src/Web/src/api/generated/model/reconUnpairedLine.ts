@@ -12,4 +12,6 @@ export interface ReconUnpairedLine {
   action: null | LineAction;
   canBankEntry: boolean;
   suggestRule: boolean;
+  /** @nullable */
+  launchAccountId?: string | null;
 }

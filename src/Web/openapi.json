@@ -38745,6 +38745,60 @@
         }
       }
     },
+    "/api/v1/finance/reconciliations/to-review": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "ListLaunchesToReview",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LaunchReviewItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/reconciliations/{reconciliationId}/reviewed": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "MarkLaunchReviewed",
+        "parameters": [
+          {
+            "name": "reconciliationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconcileResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/finance/bank-statement-rules/{ruleId}": {
       "put": {
         "tags": [
@@ -45234,6 +45288,56 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/LineRedemptionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconcileResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/bank-accounts/{id}/reconciliation/lines/{lineId}/launch": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "CreateLaunchFromLine",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "lineId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LineLaunchInput"
               }
             }
           },
@@ -108713,6 +108817,48 @@
           }
         }
       },
+      "LaunchReviewItem": {
+        "required": [
+          "reconciliationId",
+          "bankAccountId",
+          "bankAccountName",
+          "description",
+          "amount",
+          "launchedByName",
+          "launchedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "reconciliationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bankAccountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bankAccountName": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "launchedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "launchedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "LeaveCancelInput": {
         "required": [
           "reason",
@@ -109281,6 +109427,71 @@
           },
           "scrapMismatch": {
             "type": "boolean"
+          }
+        }
+      },
+      "LineLaunchInput": {
+        "required": [
+          "partyId",
+          "partyName",
+          "accountId",
+          "costCenterId",
+          "note",
+          "rememberRule",
+          "ruleKeyword",
+          "backdateReason",
+          "lineVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "partyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "partyName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "costCenterId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rememberRule": {
+            "type": "boolean"
+          },
+          "ruleKeyword": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "backdateReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lineVersion": {
+            "type": "integer",
+            "format": "uint32"
           }
         }
       },
@@ -153860,6 +154071,10 @@
           "amount": {
             "type": "number",
             "format": "double"
+          },
+          "reviewRequired": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -153921,7 +154136,8 @@
           "Settlement",
           "SettlementGroup",
           "Redemption",
-          "Application"
+          "Application",
+          "Launch"
         ]
       },
       "ReconciliationView": {
@@ -154574,6 +154790,13 @@
           },
           "suggestRule": {
             "type": "boolean"
+          },
+          "launchAccountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -180069,6 +180292,10 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          },
+          "reverseLaunch": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

@@ -16,4 +16,5 @@ export const ReconciliationKind = {
   SettlementGroup: 'SettlementGroup',
   Redemption: 'Redemption',
   Application: 'Application',
+  Launch: 'Launch',
 } as const;
