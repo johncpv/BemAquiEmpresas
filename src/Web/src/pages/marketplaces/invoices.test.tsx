@@ -10,7 +10,7 @@ import { ThemeProvider } from '@/theme/ThemeProvider'
 import { ChannelOrderInvoice } from './ChannelOrderInvoice'
 import { IssueAll, StageBar, StageOrders } from './ChannelOrderStages'
 import { ApiError } from '@/api/http'
-import { DESKTOP_ONLY, EXTERNAL, issueEffect, issueSummary, issueVerb, RESEND } from './invoices'
+import { DESKTOP_ONLY, EXTERNAL, IN_CHANNEL_HINT, issueEffect, issueSummary, issueVerb, RESEND } from './invoices'
 
 const perms = vi.hoisted(() => ({ granted: new Set<string>() }))
 vi.mock('@/pages/use-can', () => ({ useCan: (p: string) => perms.granted.has(p) }))
@@ -162,6 +162,25 @@ describe('Nota no canal (MKT-00p CA 14)', () => {
     </div>)
     expect(screen.queryByRole('button', { name: RESEND })).toBeNull()
     expect(container.querySelectorAll('section[aria-label="Nota no canal"]')).toHaveLength(1)
+  })
+})
+
+describe('Nota no canal: motivos e próximo passo (MKT-01f CA 14)', () => {
+  it('mais de um envio: o motivo e a instrução, sem "Reenviar nota"', async () => {
+    perms.granted.add('marketplaces.edit')
+    await renderUi(() => <ChannelOrderInvoice channelOrderId="o-1" onDone={vi.fn()}
+      invoice={{ invoiceId: 'n-1', accessKey: null, sendStatus: 'InChannel', sentAt: null, acceptedAt: null, sendError: 'Pedido com mais de um envio: envie a nota no Mercado Livre (abre em outra aba).', receivesInvoice: true }} />)
+    expect(screen.getByText('Envie a nota no canal')).not.toBeNull()
+    expect(screen.getByText('Pedido com mais de um envio: envie a nota no Mercado Livre (abre em outra aba).')).not.toBeNull()
+    expect(screen.getByText(IN_CHANNEL_HINT)).not.toBeNull()
+    expect(screen.queryByRole('button', { name: RESEND })).toBeNull()
+  })
+
+  it('aceita pelo canal: o próximo passo é "Imprimir etiqueta"', async () => {
+    await renderUi(() => <ChannelOrderInvoice channelOrderId="o-1" onDone={vi.fn()}
+      invoice={{ invoiceId: 'n-1', accessKey: null, sendStatus: 'Accepted', sentAt: '2026-12-14T12:00:00Z', acceptedAt: '2026-12-14T12:05:00Z', sendError: null, receivesInvoice: true }} />)
+    expect(screen.getByText('Nota aceita pelo canal')).not.toBeNull()
+    expect(screen.getByRole('link', { name: 'Próximo passo: Imprimir etiqueta' })).not.toBeNull()
   })
 })
 

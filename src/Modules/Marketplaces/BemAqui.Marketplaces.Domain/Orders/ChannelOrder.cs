@@ -1205,6 +1205,12 @@ public static class ChannelOrderPendingKinds
     /// <summary>MKT-00p CA 16: a nota entregue ao canal foi cancelada; a pessoa confere o pedido no canal ("Já fiz"). O ERP não retira nada do canal sozinho.</summary>
     public const string InvoiceCancelled = "InvoiceCancelled";
 
+    /// <summary>
+    /// MKT-01f CA 8: a nota não vai pelo sistema (o pedido tem mais de um envio no canal): a pessoa envia a nota no painel do canal (abre em outra aba) e marca "Já
+    /// fiz", que conta como aceita.
+    /// </summary>
+    public const string InvoiceInChannel = "InvoiceInChannel";
+
     /// <summary>MKT-00p3, revisão B4: o pedido tem o XML de fora e uma nota do sistema autorizada; a do sistema precisa ser cancelada no Fiscal ("Marcar como visto").</summary>
     public const string DuplicateInvoice = "DuplicateInvoice";
 
@@ -1216,7 +1222,7 @@ public static class ChannelOrderPendingKinds
         AwaitingLink, Cart, ChannelFulfillment, SoldWithoutStock, SoldBelowMinimum, CancelledInChannel, ExternalKeyTooLong, InputRejected, SalesRejected, SalesDiverged,
         BuyerDataMissing, CartChanged, FeesChangedAfterSettlement, CancelledAfterSettlement, MixedFulfillment, GenericLine, CancelOrReturnInvoice, PartialCancellation,
         CancelInChannel, ConfirmCancellation, InvoiceBlocked, InvoiceNotSent, InvoiceCancelled,
-        PayoutRefund, DuplicateInvoice,
+        PayoutRefund, DuplicateInvoice, InvoiceInChannel,
     };
 
     /// <summary>MKT-00k1: tarefas que só quem tem <c>fiscal.approve</c> vê e conclui (revisão §7).</summary>
@@ -1238,10 +1244,11 @@ public static class ChannelOrderPendingKinds
     public static readonly IReadOnlySet<string> ClosedBySalesCancel = new HashSet<string>(StringComparer.Ordinal)
     {
         CartChanged, SalesDiverged, CancelledInChannel, PartialCancellation, CancelOrReturnInvoice, SoldWithoutStock, GenericLine, BuyerDataMissing, ConfirmCancellation,
+        InvoiceInChannel,
     };
 
     /// <summary>Pendências com saída no painel do canal ("… no {canal} (abre em outra aba)" e "Já fiz", CA 13).</summary>
-    public static readonly IReadOnlySet<string> ChannelExit = new HashSet<string>(StringComparer.Ordinal) { SoldWithoutStock, CancelInChannel, InvoiceCancelled };
+    public static readonly IReadOnlySet<string> ChannelExit = new HashSet<string>(StringComparer.Ordinal) { SoldWithoutStock, CancelInChannel, InvoiceCancelled, InvoiceInChannel };
 
     public static bool IsKnown(string? kind) => kind is not null && Known.Contains(kind);
 
@@ -1271,6 +1278,7 @@ public static class ChannelOrderPendingKinds
         InvoiceBlocked => "nota bloqueada",
         InvoiceNotSent => "nota não entregue ao canal",
         InvoiceCancelled => "nota cancelada depois de entregue",
+        InvoiceInChannel => "enviar a nota no canal",
         PayoutRefund => "estorno no repasse",
         DuplicateInvoice => "nota do sistema a cancelar",
         _ => "pendência",

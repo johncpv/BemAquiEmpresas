@@ -11,7 +11,8 @@ public enum ChannelInvoiceFrom
 
 /// <summary>
 /// Entrega da nota ao canal (MKT-00p CA 13 e 14): pendente (na fila), entregue e aguardando o canal aceitar, aceita, falhou (pendência <c>InvoiceNotSent</c>), não
-/// precisa (o canal não recebe nota ou o pedido é do centro do canal) e cancelada (a nota foi cancelada depois da entrega).
+/// precisa (o canal não recebe nota ou o pedido é do centro do canal) e cancelada (a nota foi cancelada depois da entrega). MKT-01f: "no canal" (a nota não vai
+/// pelo sistema; a pessoa a envia no painel do canal e marca "Já fiz").
 /// </summary>
 public enum ChannelInvoiceSendStatus
 {
@@ -21,6 +22,15 @@ public enum ChannelInvoiceSendStatus
     Failed,
     NotRequired,
     Cancelled,
+    InChannel,
+}
+
+/// <summary>A situação da nota no envio, como o canal a informa na releitura do pedido (MKT-01f CA 3).</summary>
+public enum ChannelInvoiceState
+{
+    Awaiting,
+    Accepted,
+    Refused,
 }
 
 /// <summary>Etapas da lista de pedidos do canal (MKT-00p CA 3, U-7): a única fila do auxiliar.</summary>
@@ -144,6 +154,58 @@ public sealed partial class ChannelOrder
     /// <summary>O conector não recebe a nota (sem a capability): "não precisa".</summary>
     public void MarkInvoiceNotRequired() => InvoiceSendStatus = ChannelInvoiceSendStatus.NotRequired;
 
+    public const string RefusedAfterSend = "O canal recusou a nota depois de recebê-la: confira a nota no canal e reenvie.";
+
+    /// <summary>
+    /// MKT-01f CA 8: a nota não vai pelo sistema (ex.: pedido com mais de um envio): fica "no canal" com a mensagem segura do conector, até a pessoa enviar no
+    /// painel do canal e marcar "Já fiz".
+    /// </summary>
+    public void MarkInvoiceInChannel(string? safeMessage)
+    {
+        InvoiceSendStatus = ChannelInvoiceSendStatus.InChannel;
+        InvoiceSendError = ListingText.Clean(safeMessage, InvoiceErrorMax) ?? "Envie a nota no painel do canal.";
+    }
+
+    /// <summary>MKT-01f CA 8: "Já fiz" na pendência "Enviar a nota no canal": a pessoa enviou a nota no painel do canal; conta como aceita.</summary>
+    public bool MarkInvoiceSentInChannel(DateTimeOffset at)
+    {
+        if (InvoiceSendStatus != ChannelInvoiceSendStatus.InChannel)
+        {
+            return false;
+        }
+
+        InvoiceSentAt ??= at;
+        InvoiceAcceptedAt = at;
+        InvoiceSendError = null;
+        InvoiceSendStatus = ChannelInvoiceSendStatus.Accepted;
+        return true;
+    }
+
+    /// <summary>
+    /// MKT-01f CA 3: a releitura do envio diz a situação da nota. Só a nota entregue e aguardando o canal muda: aceita vai a aceita; recusada vai a "falhou" com a
+    /// mensagem fixa e a pendência "Nota não entregue ao canal" ("Reenviar nota"); aguardando não muda nada. Devolve se mudou (nada mudou, nada é gravado).
+    /// Nunca reenvia: o reenvio é só pelo botão.
+    /// </summary>
+    public bool ApplyChannelInvoiceState(ChannelInvoiceState? state, DateTimeOffset at)
+    {
+        if (InvoiceSendStatus != ChannelInvoiceSendStatus.Sent || state is null or ChannelInvoiceState.Awaiting)
+        {
+            return false;
+        }
+
+        if (state == ChannelInvoiceState.Accepted)
+        {
+            InvoiceAcceptedAt = at;
+            InvoiceSendError = null;
+            InvoiceSendStatus = ChannelInvoiceSendStatus.Accepted;
+            return true;
+        }
+
+        MarkInvoiceFailed(RefusedAfterSend);
+        OpenPending(ChannelOrderPendingKinds.InvoiceNotSent, InvoiceSendError, null, at);
+        return true;
+    }
+
     /// <summary>Revisão: o pedido foi cancelado ou devolvido no canal (situação lá ou alerta aberto); a nota não é emitida.</summary>
     public bool CancelledInChannel => Status is ChannelOrderStatus.Cancelled or ChannelOrderStatus.Returned
         || Pendings.Any(p => p.ResolvedAt is null && p.Kind == ChannelOrderPendingKinds.CancelledInChannel);
@@ -158,6 +220,9 @@ public sealed partial class ChannelOrder
 
         InvoiceSendStatus = ChannelInvoiceSendStatus.Pending;
         InvoiceSendError = null;
+        // MKT-01f (revisão de segurança B5): o prazo de aceitação conta da nova entrega, não da anterior.
+        InvoiceSentAt = null;
+        InvoiceAcceptedAt = null;
         return true;
     }
 
@@ -172,7 +237,9 @@ public sealed partial class ChannelOrder
             return false;
         }
 
-        var delivered = InvoiceSendStatus is ChannelInvoiceSendStatus.Pending or ChannelInvoiceSendStatus.Sent or ChannelInvoiceSendStatus.Accepted;
+        // MKT-01f: "no canal" conta como entregue (a pessoa pode ter enviado no painel do canal).
+        var delivered = InvoiceSendStatus is ChannelInvoiceSendStatus.Pending or ChannelInvoiceSendStatus.Sent or ChannelInvoiceSendStatus.Accepted
+            or ChannelInvoiceSendStatus.InChannel;
         InvoiceSendStatus = ChannelInvoiceSendStatus.Cancelled;
         return delivered;
     }

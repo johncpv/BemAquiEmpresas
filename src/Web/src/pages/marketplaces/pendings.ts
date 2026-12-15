@@ -34,6 +34,7 @@ export function actionLabel(action: string, channelName: string): string {
     case 'buy': return 'Comprar'
     case 'reserve_other': return 'Reservar de outro local'
     case 'cancel_in_channel': return `Cancelar no ${channelName} (abre em outra aba)`
+    case 'send_invoice_in_channel': return `Enviar a nota no ${channelName} (abre em outra aba)`
     case 'done': return 'Já fiz'
     case 'mark_seen': return 'Marcar como visto'
     case 'price_table': return 'Ver tabela de preço'

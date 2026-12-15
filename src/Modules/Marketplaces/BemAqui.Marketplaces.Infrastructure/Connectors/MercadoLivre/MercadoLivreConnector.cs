@@ -40,13 +40,15 @@ public sealed partial class MercadoLivreConnector(IHttpClientFactory httpClients
     /// <summary>
     /// PKCE e renovação de uso único (F1). Sem <c>RevokesByToken</c>: no Mercado Livre o consentimento é por usuário e aplicativo, e revogar o token descartado
     /// derrubaria uma conexão legítima já existente (achado I-2 da MKT-00b1). Guarda os avisos que não conseguiu entregar por 2 dias (F2, MKT-01b). Anúncio com
-    /// variações e anúncio no centro do canal (Full) (MKT-01c). Carrinho: os pedidos do mesmo pacote viram um pedido só (MKT-01e). Preparo da publicação
+    /// variações e anúncio no centro do canal (Full) (MKT-01c). Carrinho: os pedidos do mesmo pacote viram um pedido só (MKT-01e).
+    /// MKT-01f: a nota do pedido (InvoiceUpload) só com Marketplaces:MercadoLivre:InvoiceUploadEnabled ligada (a confirmar na MKT-000b). Preparo da publicação
     /// (MKT-06h1): sugestão de categoria pelo título, conferência dos obrigatórios condicionais e foto por envio direto. Publicar (<c>ListingPublish</c>) é da
     /// MKT-06h2: até lá nenhuma ficha nasce para o canal.
     /// </summary>
     public ConnectorCapabilities Capabilities => ConnectorCapabilities.Pkce | ConnectorCapabilities.RefreshRotates | ConnectorCapabilities.MissedNotifications
         | ConnectorCapabilities.Variations | ConnectorCapabilities.ChannelFulfillment | ConnectorCapabilities.StockByOrigin | ConnectorCapabilities.TestUsers
         | ConnectorCapabilities.Cart | ConnectorCapabilities.CategoryPredict | ConnectorCapabilities.ListingValidate | ConnectorCapabilities.PictureUpload
+        | (InvoiceUploadEnabled ? ConnectorCapabilities.InvoiceUpload : ConnectorCapabilities.None)
         | (PayoutByApi ? ConnectorCapabilities.PayoutReport : ConnectorCapabilities.None);
 
     public ConnectorLimits Limits => MercadoLivreLimits.Defaults;
@@ -342,7 +344,8 @@ public sealed partial class MercadoLivreConnector(IHttpClientFactory httpClients
     /// <see cref="MercadoLivreLimits.CallTimeout"/>, separado do cancelamento de quem chamou. Falha de rede ou tempo esgotado: <c>Transient</c>.
     /// </summary>
     private async Task<ConnectorResult<T>> SendAsync<T>(
-        HttpRequestMessage request, Func<byte[], ConnectorResult<T>> read, ErrorMap errors, CancellationToken cancellationToken, int maxBytes = MercadoLivreLimits.MaxResponseBytes)
+        HttpRequestMessage request, Func<byte[], ConnectorResult<T>> read, ErrorMap errors, CancellationToken cancellationToken, int maxBytes = MercadoLivreLimits.MaxResponseBytes,
+        Func<bool, ConnectorResult<T>>? overCap = null)
     {
         if (!IsAllowedApiUri(request.RequestUri) && !IsAllowedPayoutUri(request.RequestUri))
         {
@@ -358,7 +361,9 @@ public sealed partial class MercadoLivreConnector(IHttpClientFactory httpClients
             var body = await ReadBodyAsync(response, maxBytes, timeout.Token);
             if (body is null)
             {
-                return ConnectorResult<T>.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
+                // Corpo acima do teto: recusado sem ler o resto; quem já entregou algo (o XML da nota) diz o que isso significa (revisão de segurança B4 da MKT-01f).
+                return overCap?.Invoke(response.IsSuccessStatusCode)
+                    ?? ConnectorResult<T>.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
             }
 
             return response.IsSuccessStatusCode

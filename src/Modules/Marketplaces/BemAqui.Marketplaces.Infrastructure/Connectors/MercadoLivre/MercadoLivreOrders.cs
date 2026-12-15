@@ -134,7 +134,7 @@ public static class MercadoLivreOrders
     }
 
     /// <summary>O envio lido: situação, tipo de logística (ou modo), prazo de despacho e o frete cobrado do comprador (<c>shipping_option.cost</c>, a confirmar).</summary>
-    public sealed record ShipmentBody(string? Status, string? Mode, DateTimeOffset? ShipBy, decimal? Cost = null);
+    public sealed record ShipmentBody(string? Status, string? Mode, DateTimeOffset? ShipBy, decimal? Cost = null, string? Substatus = null);
 
     // ---- pedido
 
@@ -347,7 +347,7 @@ public static class MercadoLivreOrders
         var mode = Text(root, "logistic_type") ?? (logistic is { } l ? Text(l, "type") : null) ?? Text(root, "mode") ?? (logistic is { } m ? Text(m, "mode") : null);
         var shipBy = Limit(Child(root, "shipping_option")) ?? Limit(Child(root, "lead_time"));
         var cost = Child(root, "shipping_option") is { } option && Money(option, "cost") is { } c && InRange(c, ChannelOrderInput.MaxAmount) ? c : (decimal?)null;
-        return new ShipmentBody(Text(root, "status"), mode, shipBy, cost);
+        return new ShipmentBody(Text(root, "status"), mode, shipBy, cost, Text(root, "substatus"));
 
         static DateTimeOffset? Limit(JsonElement? parent) => parent is { } p && Child(p, "estimated_handling_limit") is { } limit ? Date(limit, "date") : null;
     }
@@ -497,7 +497,8 @@ public static class MercadoLivreOrders
             status == ChannelOrderStatus.Cancelled ? order.CancelledAt : null,
             Incidents: order.Incidents.Count == 0 ? null : order.Incidents,
             PaidAmount: order.PaidAmount,
-            Notes: notes.Count == 0 ? null : notes);
+            Notes: notes.Count == 0 ? null : notes,
+            InvoiceState: MercadoLivreInvoices.StateOf(shipment));
         return ConnectorResult<ChannelOrderData>.Ok(data);
     }
 

@@ -228,6 +228,9 @@ public sealed class ConnectorResolver(ConnectorRegistry registry, TenantContextH
     /// <summary>MKT-01i: a janela da varredura de ocorrências do canal; zero quando o canal não informa ocorrências.</summary>
     public TimeSpan IncidentWindowOf(string channel) => registry.Find(channel)?.Limits?.IncidentWindow ?? TimeSpan.Zero;
 
+    /// <summary>MKT-01f CA 3: quanto esperar o canal aceitar a nota entregue antes do alerta; zero, sem alerta.</summary>
+    public TimeSpan InvoiceAcceptanceWaitOf(string channel) => registry.Find(channel)?.Limits?.InvoiceAcceptanceWait ?? TimeSpan.Zero;
+
     /// <summary>MKT-01i: de quanto em quanto tempo a varredura de ocorrências recomeça para a conta.</summary>
     public TimeSpan IncidentSweepIntervalOf(string channel) => registry.Find(channel)?.Limits?.IncidentSweepInterval ?? TimeSpan.FromHours(4);
 
