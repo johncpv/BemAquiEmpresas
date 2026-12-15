@@ -23280,6 +23280,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("group_name");
 
+                    b.Property<bool>("HasGrade")
+                        .HasColumnType("boolean")
+                        .HasColumnName("has_grade");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean")
                         .HasColumnName("is_deleted");
@@ -23333,6 +23337,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("preview_quantity");
 
+                    b.Property<string>("PreviewShape")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("preview_shape");
+
                     b.Property<string>("PreviewVersion")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
@@ -23375,6 +23384,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
                         .HasColumnName("published_content_hash");
+
+                    b.Property<DateTimeOffset?>("ShapeCheckedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("shape_checked_at");
 
                     b.Property<string>("Sku")
                         .IsRequired()
@@ -23619,6 +23632,93 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasDatabaseName("ux_listing_draft_attributes_draft_attribute");
 
                     b.ToTable("listing_draft_attributes", "marketplaces");
+                });
+
+            modelBuilder.Entity("BemAqui.Marketplaces.Domain.ListingDraftVariation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AttemptKey")
+                        .HasColumnType("uuid")
+                        .HasColumnName("attempt_key");
+
+                    b.Property<int>("CheckRound")
+                        .HasColumnType("integer")
+                        .HasColumnName("check_round");
+
+                    b.Property<string>("Choices")
+                        .IsRequired()
+                        .HasMaxLength(8000)
+                        .HasColumnType("character varying(8000)")
+                        .HasColumnName("choices");
+
+                    b.Property<DateTimeOffset?>("CreateSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("create_sent_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("DraftId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("draft_id");
+
+                    b.Property<string>("ExternalId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("external_id");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("note");
+
+                    b.Property<decimal?>("PreviewPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("preview_price");
+
+                    b.Property<int?>("PreviewQuantity")
+                        .HasColumnType("integer")
+                        .HasColumnName("preview_quantity");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<bool>("SearchFirst")
+                        .HasColumnType("boolean")
+                        .HasColumnName("search_first");
+
+                    b.Property<bool>("Selected")
+                        .HasColumnType("boolean")
+                        .HasColumnName("selected");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_listing_draft_variations");
+
+                    b.HasIndex("ProductId")
+                        .HasDatabaseName("ix_listing_draft_variations_product");
+
+                    b.HasIndex("DraftId", "ProductId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_listing_draft_variations_draft_product");
+
+                    b.ToTable("listing_draft_variations", "marketplaces");
                 });
 
             modelBuilder.Entity("BemAqui.Marketplaces.Domain.ListingLink", b =>
@@ -24637,6 +24737,53 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasDatabaseName("ix_sync_requests_queue");
 
                     b.ToTable("sync_requests", "marketplaces");
+                });
+
+            modelBuilder.Entity("BemAqui.Marketplaces.Domain.VariationMemory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("AttributeId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("attribute_id");
+
+                    b.Property<string>("CategoryId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("category_id");
+
+                    b.Property<string>("GradeName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("grade_name");
+
+                    b.Property<DateTimeOffset>("UsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("used_at");
+
+                    b.Property<Guid?>("UsedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("used_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_variation_memory");
+
+                    b.HasIndex("AccountId", "CategoryId", "GradeName")
+                        .IsUnique()
+                        .HasDatabaseName("ux_variation_memory_account_category_name");
+
+                    b.ToTable("variation_memory", "marketplaces");
                 });
 
             modelBuilder.Entity("BemAqui.Migrations.Domain.ExternalRef", b =>
@@ -33935,6 +34082,16 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasConstraintName("fk_listing_draft_attributes_listing_drafts_draft_id");
                 });
 
+            modelBuilder.Entity("BemAqui.Marketplaces.Domain.ListingDraftVariation", b =>
+                {
+                    b.HasOne("BemAqui.Marketplaces.Domain.ListingDraft", null)
+                        .WithMany()
+                        .HasForeignKey("DraftId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_listing_draft_variations_listing_drafts_draft_id");
+                });
+
             modelBuilder.Entity("BemAqui.Marketplaces.Domain.ListingLink", b =>
                 {
                     b.HasOne("BemAqui.Marketplaces.Domain.ChannelAccount", null)
@@ -34046,6 +34203,16 @@ namespace BemAqui.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_sync_requests_channel_accounts_account_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Marketplaces.Domain.VariationMemory", b =>
+                {
+                    b.HasOne("BemAqui.Marketplaces.Domain.ChannelAccount", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_variation_memory_channel_accounts_account_id");
                 });
 
             modelBuilder.Entity("BemAqui.Migrations.Domain.ImportItem", b =>

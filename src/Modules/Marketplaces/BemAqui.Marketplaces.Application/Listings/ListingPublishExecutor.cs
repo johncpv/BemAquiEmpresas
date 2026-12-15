@@ -37,7 +37,8 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
     public int CallCost(IMarketplaceConnector connector)
     {
         ArgumentNullException.ThrowIfNull(connector);
-        return Math.Clamp(connector.FindListingsCalls, 1, 5) + 2;
+        // Procura (só em "Tentar de novo" ou na conferência de uma variação) + perfil relido (MKT-06e, só com grade) + validação + criação.
+        return Math.Clamp(connector.FindListingsCalls, 1, 5) + 3;
     }
 
     public async Task<SyncExecution> ExecuteAsync(SyncContext context, CancellationToken cancellationToken)
@@ -84,14 +85,17 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
         }
 
         var plan = await Planner.PlanAsync(account, draft, cancellationToken);
-        if (!plan.Publishable)
+        var family = draft.HasGrade && draft.PreviewShape == VariationShape.ListingPerVariation;
+        var anyPublished = family && await db.ListingDraftVariations.AnyAsync(v => v.DraftId == draftId && v.Status == DraftVariationStatus.Published, cancellationToken);
+        if (!plan.Publishable && !anyPublished)
         {
             var reason = plan.Issues.Count > 0 ? plan.Issues[0].Message : "o preço ou o estoque saiu da regra de publicar.";
             await StopAsync(draft, "A publicação parou: " + reason, cancellationToken);
             return SyncExecution.NoCall;
         }
 
-        if (ListingPublishRules.WorseThanPreview(plan.Price!.Value, plan.Quantity, draft.PreviewPrice, draft.PreviewQuantity) is { } worse)
+        if (!family && (ListingPublishRules.WorseThanPreview(plan.Price!.Value, plan.Quantity, draft.PreviewPrice, draft.PreviewQuantity)
+                ?? await VariantWorseAsync(draft, plan, cancellationToken)) is { } worse)
         {
             await StopAsync(draft, worse, cancellationToken);
             return SyncExecution.NoCall;
@@ -115,6 +119,22 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
 
         var made = 0;
 
+        // MKT-06e CA 9 (R-19): com grade, o formato da conta é relido no canal uma vez por tentativa, antes de criar; mudou desde a prévia, nada é criado.
+        if (draft.HasGrade && draft.ShapeCheckedAt is null)
+        {
+            made++;
+            var shape = await CheckShapeAsync(context, draft, cancellationToken);
+            if (shape is not null)
+            {
+                return shape with { CallsUnused = cost - made };
+            }
+        }
+
+        if (family)
+        {
+            return await Family.ExecuteAsync(context, account, draft, plan, cost, made, anyPublished, cancellationToken);
+        }
+
         // "Tentar de novo" (CA 8): procura antes de criar; achou, segue com ele; mais de um, fica conferindo com o alerta de dobro.
         if (draft.PublishSearchFirst)
         {
@@ -132,8 +152,8 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
 
             if (search.Matches.Count > 0)
             {
-                await ListingPublishFlow.ResolveMatchesAsync(db, Notices, Adopter, connector, account, draft, search.Matches, plan.Price.Value, plan.Minimum,
-                    plan.Quantity, plan.ContentFingerprint, clock.GetUtcNow(), cancellationToken);
+                await ListingPublishFlow.ResolveMatchesAsync(db, Notices, Adopter, connector, account, draft, search.Matches, plan.Price ?? 0m, plan.Minimum,
+                    plan.Quantity, plan.ContentFingerprint, clock.GetUtcNow(), plan.Variants, cancellationToken);
                 return SyncExecution.Unused(cost - made);
             }
 
@@ -178,8 +198,8 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
         var error = created?.Error;
         if (created is not null && error is null && created.Value is { } listing && ChannelValues.IsExternalId(listing.ExternalId)
             && string.Equals(listing.SellerId, account.SellerId, StringComparison.Ordinal)
-            && await Adopter.AdoptAsync(account, draft, listing, connector.ChannelHosts ?? [], plan.Price.Value, plan.Minimum, plan.Quantity, plan.ContentFingerprint,
-                cancellationToken))
+            && await Adopter.AdoptAsync(account, draft, listing, connector.ChannelHosts ?? [], plan.Price ?? 0m, plan.Minimum, plan.Quantity, plan.ContentFingerprint,
+                plan.Variants, cancellationToken))
         {
             return SyncExecution.Unused(cost - made);
         }
@@ -221,6 +241,78 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
 
     private Task FailAsync(ListingDraft draft, string note, CancellationToken cancellationToken) =>
         ListingPublishFlow.FailAsync(db, Notices, draft, note, clock.GetUtcNow(), cancellationToken);
+
+    private ListingFamilyPublisher Family => services.GetRequiredService<ListingFamilyPublisher>();
+
+    /// <summary>MKT-06e: no anúncio com variações, cada variação marcada também não pode estar pior que a prévia dela (preço diferente, estoque menor).</summary>
+    private async Task<string?> VariantWorseAsync(ListingDraft draft, PublishPlan plan, CancellationToken cancellationToken)
+    {
+        if (!plan.Grade)
+        {
+            return null;
+        }
+
+        var draftId = draft.Id;
+        var rows = await db.ListingDraftVariations.AsNoTracking().Where(v => v.DraftId == draftId && v.Selected).ToDictionaryAsync(v => v.ProductId, cancellationToken);
+        foreach (var planned in plan.Variants)
+        {
+            var row = rows.GetValueOrDefault(planned.View.Variant.Product.ProductId);
+            if (row is null || row.AttemptKey is null)
+            {
+                return "A publicação parou: as variações marcadas mudaram depois da prévia. Refaça a prévia.";
+            }
+
+            if (ListingPublishRules.WorseThanPreview(planned.View.Price ?? 0m, planned.View.Quantity, row.PreviewPrice, row.PreviewQuantity) is { } worse)
+            {
+                return planned.View.Label + ": " + worse;
+            }
+        }
+
+        return rows.Values.Count(r => r.AttemptKey is not null) != plan.Variants.Count
+            ? "A publicação parou: as variações marcadas mudaram depois da prévia. Refaça a prévia." : null;
+    }
+
+    /// <summary>
+    /// MKT-06e CA 9 (R-19): relê o formato da conta no canal (uma chamada) e grava na conta. Mudou desde a prévia: nada é criado e a ficha volta (a "Pronta",
+    /// pelo recálculo) com "O formato da sua conta no canal mudou: refaça a prévia". Nulo: o formato confere e a publicação segue.
+    /// </summary>
+    private async Task<SyncExecution?> CheckShapeAsync(SyncContext context, ListingDraft draft, CancellationToken cancellationToken)
+    {
+        var result = await context.Connector.GetPublishProfileAsync(context.Call, cancellationToken);
+        if (result is null || (result.IsSuccess && result.Value is not { IsValid: true }))
+        {
+            return SyncExecution.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
+        }
+
+        if (!result.IsSuccess)
+        {
+            var error = ConnectorGuard.CheckError(result.Error);
+            if (ListingPublishFlow.IsFinal(error))
+            {
+                await FailAsync(draft, ListingPublishFlow.FinalNote("A leitura do formato da conta", error), cancellationToken);
+            }
+
+            return SyncExecution.Fail(error);
+        }
+
+        var now = clock.GetUtcNow();
+        var accountId = draft.AccountId;
+        var tracked = await db.ChannelAccounts.FirstAsync(a => a.Id == accountId, cancellationToken);
+        if (tracked.SetPublishProfile(result.Value, now))
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        if (result.Value.VariationShape != draft.PreviewShape)
+        {
+            await StopAsync(draft, ListingVariationRules.ShapeChangedNote, cancellationToken);
+            return SyncExecution.Ok;
+        }
+
+        draft.ShapeChecked(now);
+        await db.SaveChangesAsync(cancellationToken);
+        return null;
+    }
 
     private async Task StopAsync(ListingDraft draft, string note, CancellationToken cancellationToken)
     {
@@ -296,7 +388,7 @@ public sealed class ListingCheckExecutor(IMarketplacesDb db, IServiceProvider se
             // M3: o alvo vem do plano de agora (preço da tabela com o mínimo, estoque publicado), nunca da prévia sem mínimo; o publicado é o que o canal mostra.
             var plan = await Planner.PlanAsync(account, draft, cancellationToken);
             await ListingPublishFlow.ResolveMatchesAsync(db, Notices, Adopter, context.Connector, account, draft, search.Matches, plan.Price ?? draft.PreviewPrice ?? 0m,
-                plan.Minimum, plan.Quantity, draft.PublishedContentHash ?? plan.ContentFingerprint, now, cancellationToken);
+                plan.Minimum, plan.Quantity, draft.PublishedContentHash ?? plan.ContentFingerprint, now, plan.Variants, cancellationToken);
             return SyncExecution.Ok;
         }
 
@@ -496,12 +588,18 @@ internal static class ListingPublishFlow
     /// Procura pelo SKU (CA 7): só anúncios do vendedor da conta, com o SKU da ficha, criados depois do início do ciclo, do mesmo tipo de anúncio, que o ERP não
     /// conhecia antes do ciclo nem são de outra ficha. Achado com a chave desta tentativa vale sozinho.
     /// </summary>
+    public static Task<SearchOutcome> SearchAsync(
+        IMarketplacesDb db, IMarketplaceConnector connector, ChannelCall call, ChannelAccount account, ListingDraft draft, CancellationToken cancellationToken) =>
+        SearchAsync(db, connector, call, account, draft, draft.Sku, draft.PublishAttemptKey, cancellationToken);
+
+    /// <summary>MKT-06e: a mesma procura para uma variação da família (o SKU e a chave da tentativa dela).</summary>
     public static async Task<SearchOutcome> SearchAsync(
-        IMarketplacesDb db, IMarketplaceConnector connector, ChannelCall call, ChannelAccount account, ListingDraft draft, CancellationToken cancellationToken)
+        IMarketplacesDb db, IMarketplaceConnector connector, ChannelCall call, ChannelAccount account, ListingDraft draft, string sku, Guid? attemptKey,
+        CancellationToken cancellationToken)
     {
         var since = draft.PublishStartedAt ?? draft.UpdatedAt;
-        var key = draft.PublishAttemptKey?.ToString();
-        var result = await connector.FindListingsBySkuAsync(call, draft.Sku, since, cancellationToken);
+        var key = attemptKey?.ToString();
+        var result = await connector.FindListingsBySkuAsync(call, sku, since, cancellationToken);
         if (result is null || (result.IsSuccess && result.Value is null))
         {
             return new([], ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
@@ -516,7 +614,7 @@ internal static class ListingPublishFlow
                 && string.Equals(m.Listing.SellerId, account.SellerId, StringComparison.Ordinal)
                 && (m.Listing.SellerSku is null
                     ? key is not null && string.Equals(m.AttemptKey, key, StringComparison.OrdinalIgnoreCase) // B1: sem SKU, só com a chave exata desta tentativa
-                    : string.Equals(m.Listing.SellerSku.Trim(), draft.Sku, StringComparison.OrdinalIgnoreCase))
+                    : string.Equals(m.Listing.SellerSku.Trim(), sku, StringComparison.OrdinalIgnoreCase))
                 && (m.CreatedAt is null || m.CreatedAt >= since - ClockSkew)
                 && (draft.ListingType is null || m.ListingType is null || string.Equals(m.ListingType, draft.ListingType, StringComparison.Ordinal)))
             .DistinctBy(m => m.Listing.ExternalId, StringComparer.Ordinal).Take(20).ToList();
@@ -546,7 +644,7 @@ internal static class ListingPublishFlow
     public static async Task ResolveMatchesAsync(
         IMarketplacesDb db, ListingPublishNotices notices, ListingPublishAdopter adopter, IMarketplaceConnector connector, ChannelAccount account,
         ListingDraft draft, IReadOnlyList<ChannelListingMatch> matches, decimal price, decimal? minimum, int quantity, string contentHash, DateTimeOffset now,
-        CancellationToken cancellationToken)
+        IReadOnlyList<PlannedVariant>? variants, CancellationToken cancellationToken)
     {
         if (draft.Status == ListingDraftStatus.Publishing)
         {
@@ -558,7 +656,7 @@ internal static class ListingPublishFlow
         var expired = ListingPublishRules.AttemptWaited(draft.PublishAttemptAt, draft.PublishStartedAt, now, ListingPublishRules.DuplicateCeiling);
         if (matches.Count == 1)
         {
-            if (await adopter.AdoptAsync(account, draft, matches[0].Listing, connector.ChannelHosts ?? [], price, minimum, quantity, contentHash, cancellationToken))
+            if (await adopter.AdoptAsync(account, draft, matches[0].Listing, connector.ChannelHosts ?? [], price, minimum, quantity, contentHash, variants, cancellationToken))
             {
                 return;
             }

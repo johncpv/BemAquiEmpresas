@@ -17,7 +17,7 @@ public sealed record DraftMediaState(
 /// Leitura de fotos e descrição da ficha (MKT-06c) só pelos contratos: a galeria pelo Catálogo (<see cref="IProductPhotos"/>, sem URL nem conteúdo), a descrição
 /// de venda pelo produto, o teto de fotos pela categoria em cache (06b) e as regras pelo conector. Nunca chama o canal e nunca grava.
 /// </summary>
-public sealed class ListingMediaReader(IMarketplacesDb db, ConnectorResolver connectors, IProductPhotos photos, ISellableProducts sellable, ListingSpecReader specs, TimeProvider clock)
+public sealed class ListingMediaReader(IMarketplacesDb db, ConnectorResolver connectors, IProductPhotos photos, ListingDraftProducts sellable, ListingSpecReader specs, TimeProvider clock)
 {
     public ListingMediaRules RulesOf(ChannelAccount account)
     {

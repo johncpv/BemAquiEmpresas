@@ -650,6 +650,7 @@ internal sealed class ListingDraftConfiguration : IEntityTypeConfiguration<Listi
         b.Property(e => e.ModerationRemedy).HasMaxLength(ListingModerationLimits.TextMax);
         b.Property(e => e.ModerationSection).HasMaxLength(ListingModerationLimits.SectionMax);
         b.Property(e => e.PublishNote).HasMaxLength(ListingDraftRules.MessageMax);
+        b.Property(e => e.PreviewShape).HasConversion<string>().HasMaxLength(24);
         b.HasIndex(e => new { e.Status, e.UpdatedAt }).HasFilter("NOT is_deleted AND status IN ('UnderReview', 'Checking', 'Publishing')").HasDatabaseName("ix_listing_drafts_follow_up");
         b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => new { e.AccountId, e.ProductId, e.ListingType }).IsUnique().AreNullsDistinct(false)
@@ -727,6 +728,40 @@ internal sealed class ListingDraftPictureConfiguration : IEntityTypeConfiguratio
         b.Property(e => e.Sha256).HasMaxLength(ListingMediaLimits.Sha256Length);
         b.HasOne<ListingDraft>().WithMany().HasForeignKey(e => e.DraftId).OnDelete(DeleteBehavior.Cascade);
         b.HasIndex(e => new { e.DraftId, e.AttachmentId }).IsUnique().HasDatabaseName(ListingDraftPicture.DraftAttachmentIndex);
+    }
+}
+
+/// <summary>
+/// <c>marketplaces.listing_draft_variations</c> (MKT-06e): uma linha por (ficha, produto da variação), com a marca, as ligações de valor (JSON fechado, lido em C#),
+/// e a publicação por variação (chave, situação, id no canal). O produto é só um id (ADR 0006).
+/// </summary>
+internal sealed class ListingDraftVariationConfiguration : IEntityTypeConfiguration<ListingDraftVariation>
+{
+    public void Configure(EntityTypeBuilder<ListingDraftVariation> b)
+    {
+        b.ToTable("listing_draft_variations", MarketplacesSchema.Name);
+        b.Property(e => e.Choices).HasMaxLength(ListingDraftVariation.ChoicesMax);
+        b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.ExternalId).HasMaxLength(ChannelValues.ExternalIdMax);
+        b.Property(e => e.Note).HasMaxLength(ListingDraftRules.MessageMax);
+        b.Property(e => e.PreviewPrice).HasPrecision(18, 2);
+        b.HasOne<ListingDraft>().WithMany().HasForeignKey(e => e.DraftId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(e => new { e.DraftId, e.ProductId }).IsUnique().HasDatabaseName(ListingDraftVariation.DraftProductIndex);
+        b.HasIndex(e => e.ProductId).HasDatabaseName("ix_listing_draft_variations_product");
+    }
+}
+
+/// <summary><c>marketplaces.variation_memory</c> (MKT-06e CA 2): por conta e categoria do canal, o atributo da grade (normalizado) → o atributo do canal.</summary>
+internal sealed class VariationMemoryConfiguration : IEntityTypeConfiguration<VariationMemory>
+{
+    public void Configure(EntityTypeBuilder<VariationMemory> b)
+    {
+        b.ToTable("variation_memory", MarketplacesSchema.Name);
+        b.Property(e => e.CategoryId).HasMaxLength(ListingDraftLimits.CategoryMax);
+        b.Property(e => e.GradeName).HasMaxLength(ListingVariationRules.NameMax);
+        b.Property(e => e.AttributeId).HasMaxLength(ChannelValues.ExternalIdMax);
+        b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.AccountId, e.CategoryId, e.GradeName }).IsUnique().HasDatabaseName(VariationMemory.AccountCategoryNameIndex);
     }
 }
 

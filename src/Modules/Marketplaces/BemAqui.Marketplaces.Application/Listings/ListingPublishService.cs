@@ -33,7 +33,14 @@ public sealed record ListingPublishPreviewDto(
     bool CanRetry, bool CanCopy, bool TwoFactorRequired, IReadOnlyList<PublishBlockerDto> Blockers, IReadOnlyList<string> Warnings, string? Title, bool ChannelAssignsTitle,
     string? CategoryName, string? ListingType, string? ListingTypeName, int PictureCount, decimal? Price, decimal? Minimum, int Quantity, decimal? Available, bool CanSeeCost,
     decimal? UnitCost, decimal? TaxPercent, string TaxState, string FeesState, IReadOnlyList<PublishOptionDto> Options, bool RefreshNeeded, string? PublishNote,
-    string? ModerationReason, string? ModerationRemedy, string? ModerationSection, string? ListingUrl, IReadOnlyList<PublishMatchDto> Matches, IReadOnlyList<string> NextSteps);
+    string? ModerationReason, string? ModerationRemedy, string? ModerationSection, string? ListingUrl, IReadOnlyList<PublishMatchDto> Matches, IReadOnlyList<string> NextSteps)
+{
+    /// <summary>MKT-06e CA 7: na família de anúncios, o andamento ("3 de 5 publicadas"); nulo fora da família.</summary>
+    public string? Progress { get; init; }
+
+    /// <summary>MKT-06e CA 8: "Tentar de novo só as que faltam" (família publicada em parte, com <c>marketplaces.publish</c>).</summary>
+    public bool CanRetryMissing { get; init; }
+}
 
 /// <summary>"Publicar no {canal}" (CA 4): a versão da ficha e a da prévia vistas, e o código do autenticador quando a publicação pede 2FA.</summary>
 public sealed record PublishListingDraftInput(uint Version, string PreviewVersion, string? Code);
@@ -171,6 +178,22 @@ public sealed class ListingPublishPreviewReader(
                     .FirstOrDefaultAsync(r => r.DraftId == draft.Id && r.Kind == ListingDraftReadKind.Matches, cancellationToken))?.Data, 20)
                 .Select(m => new PublishMatchDto(m.ExternalId, ListingText.SafeLink(m.Permalink, connectors.ChannelHostsOf(account.Channel)))).ToList()
             : [];
+        // MKT-06e: o andamento da família ("3 de 5 publicadas") e as que faltam.
+        string? progress = null;
+        var canRetryMissing = false;
+        if (draft.HasGrade && draft.PreviewShape == VariationShape.ListingPerVariation && !draft.IsEditable)
+        {
+            var draftId = draft.Id;
+            var rows = await db.ListingDraftVariations.AsNoTracking().Where(v => v.DraftId == draftId && v.Selected && v.AttemptKey != null)
+                .Select(v => v.Status).ToListAsync(cancellationToken);
+            if (rows.Count > 0)
+            {
+                var done = rows.Count(s => s == DraftVariationStatus.Published);
+                progress = ListingVariationRules.Progress(done, rows.Count);
+                canRetryMissing = draft.Status == ListingDraftStatus.Published && done < rows.Count;
+            }
+        }
+
         var waiting = draft.Status is ListingDraftStatus.Publishing or ListingDraftStatus.Checking && (account.Status != ChannelAccountStatus.Connected || !released);
         var status = draft.IsEditable && draft.Status == ListingDraftStatus.Ready && plan.Issues.Count > 0 ? ListingDraftStatus.Draft : draft.Status;
         return new ListingPublishPreviewDto(
@@ -182,7 +205,10 @@ public sealed class ListingPublishPreviewReader(
             plan.Minimum is { } m ? PublishedPriceMath.MinimumShown(m) : null, plan.Quantity, plan.Available, canSeeCost, canSeeCost ? cost : null, taxPercent,
             taxPercent is null ? "Missing" : "Estimated", feesState, options1, feesState == "Loading" || profileStale, draft.PublishNote, draft.ModerationReason,
             draft.ModerationRemedy, draft.ModerationSection, ListingText.SafeLink(listing?.Permalink, connectors.ChannelHostsOf(account.Channel)), matches,
-            NextSteps(draft.Status));
+            NextSteps(draft.Status, draft.HasGrade))
+        {
+            Progress = progress, CanRetryMissing = canRetryMissing && canPublishAction,
+        };
     }
 
     private static List<string> Types(DraftSpecState spec, ListingDraft draft)
@@ -196,9 +222,9 @@ public sealed class ListingPublishPreviewReader(
         return types.Where(ChannelValues.IsExternalId).Distinct(StringComparer.Ordinal).Take(ListingPublishRules.MaxListingTypes).ToList();
     }
 
-    private static List<string> NextSteps(ListingDraftStatus status) => status switch
+    private static List<string> NextSteps(ListingDraftStatus status, bool grade) => status switch
     {
-        ListingDraftStatus.Published or ListingDraftStatus.UnderReview => ["Ver no canal", "Publicar outro produto"],
+        ListingDraftStatus.Published or ListingDraftStatus.UnderReview => [grade ? "Ver as variações no canal" : "Ver no canal", "Publicar outro produto"],
         ListingDraftStatus.Rejected => ["Corrigir"],
         ListingDraftStatus.Failed => ["Tentar de novo"],
         ListingDraftStatus.Closed => ["Criar outra ficha a partir desta"],
@@ -215,8 +241,10 @@ public sealed class ListingPublishPreviewReader(
 /// </summary>
 public sealed class ListingPublishService(
     IMarketplacesDb db, ListingPublishPreviewReader previews, ListingDraftIssueCalculator issues, ISyncQueue queue, ConnectorResolver connectors, ICurrentUser currentUser,
-    IStepUpTwoFactor stepUp, IOptions<ListingPublishOptions> options, TimeProvider clock)
+    IStepUpTwoFactor stepUp, IOptions<ListingPublishOptions> options, ListingPublishPlanner planner, TimeProvider clock)
 {
+    public const string NothingMissingCode = "nothing_missing";
+
     public const string PreviewStaleCode = "preview_stale";
     public const string PublishBlockedCode = "publish_blocked";
     public const string TwoFactorRequiredCode = "two_factor_required";
@@ -300,7 +328,28 @@ public sealed class ListingPublishService(
             return Error.Conflict(PreviewStaleCode, "A prévia mudou: confira de novo.");
         }
 
-        var started = draft.StartPublish(Guid.CreateVersion7(), preview.PreviewVersion, preview.Price!.Value, preview.Quantity, currentUser.UserId, clock.GetUtcNow());
+        var now = clock.GetUtcNow();
+        VariationShape? shape = null;
+        if (draft.HasGrade)
+        {
+            // MKT-06e: cada variação marcada entra na tentativa com chave própria e a prévia dela (preço e quantidade); o formato é o do perfil da prévia.
+            var plan = await planner.PlanAsync(account, draft, cancellationToken);
+            shape = plan.Shape;
+            var rows = await db.ListingDraftVariations.Where(v => v.DraftId == draftId).ToDictionaryAsync(v => v.ProductId, cancellationToken);
+            foreach (var item in plan.Variants)
+            {
+                var productId = item.View.Variant.Product.ProductId;
+                if (!rows.TryGetValue(productId, out var row))
+                {
+                    row = ListingDraftVariation.Create(draftId, productId, true, now);
+                    db.ListingDraftVariations.Add(row);
+                }
+
+                row.StartAttempt(Guid.CreateVersion7(), item.View.Price!.Value, item.View.Quantity, now);
+            }
+        }
+
+        var started = draft.StartPublish(Guid.CreateVersion7(), preview.PreviewVersion, preview.Price!.Value, preview.Quantity, currentUser.UserId, now, shape);
         if (started.IsFailure)
         {
             return started.Error!;
@@ -347,7 +396,69 @@ public sealed class ListingPublishService(
         }
 
         var retried = draft.RetryPublish(Guid.CreateVersion7(), currentUser.UserId, clock.GetUtcNow());
-        return retried.IsFailure ? retried.Error! : await EnqueueAsync(account, draft, version, cancellationToken);
+        if (retried.IsFailure)
+        {
+            return retried.Error!;
+        }
+
+        await RetryVariationsAsync(draft, cancellationToken);
+        return await EnqueueAsync(account, draft, version, cancellationToken);
+    }
+
+    /// <summary>
+    /// "Tentar de novo só as que faltam" (MKT-06e CA 8): na família publicada em parte, só as variações que não foram publicadas voltam à fila, com chave nova e
+    /// procura antes de criar; nada publicado é repetido. Com <c>marketplaces.publish</c> (e o 2FA, se ligado).
+    /// </summary>
+    public async Task<Result<ListingPublishPreviewDto>> RetryMissingAsync(Guid accountId, Guid draftId, uint version, string? code, CancellationToken cancellationToken = default)
+    {
+        var found = await FindAsync(accountId, draftId, tracked: true, cancellationToken);
+        if (found.IsFailure)
+        {
+            return found.Error!;
+        }
+
+        var (account, draft) = found.Value;
+        if (draft.Version != version)
+        {
+            return Changed();
+        }
+
+        if (await TwoFactorAsync(code, cancellationToken) is { } denied)
+        {
+            return denied;
+        }
+
+        if (account.Status != ChannelAccountStatus.Connected || !connectors.SupportsPublish(account.Channel) || !connectors.IsChannelReleased(account.Channel))
+        {
+            return Error.Conflict(PublishBlockedCode, "A conta precisa estar Conectada, com o canal liberado, para publicar.");
+        }
+
+        var moved = draft.RetryMissing(currentUser.UserId, clock.GetUtcNow());
+        if (moved.IsFailure)
+        {
+            return moved.Error!;
+        }
+
+        if (await RetryVariationsAsync(draft, cancellationToken) == 0)
+        {
+            return Error.Conflict(NothingMissingCode, "Todas as variações marcadas já estão publicadas.");
+        }
+
+        return await EnqueueAsync(account, draft, version, cancellationToken);
+    }
+
+    /// <summary>As variações da tentativa que não foram publicadas voltam com chave nova e procura antes de criar (R-05). Devolve quantas.</summary>
+    private async Task<int> RetryVariationsAsync(ListingDraft draft, CancellationToken cancellationToken)
+    {
+        if (!draft.HasGrade)
+        {
+            return 0;
+        }
+
+        var draftId = draft.Id;
+        var now = clock.GetUtcNow();
+        var rows = await db.ListingDraftVariations.Where(v => v.DraftId == draftId).ToListAsync(cancellationToken);
+        return rows.Count(r => r.Retry(Guid.CreateVersion7(), now));
     }
 
     /// <summary>"Criar outra ficha a partir desta" (CA 12): da ficha encerrada nasce uma nova em Rascunho, com tudo copiado (ficha técnica e fotos), sem nada do canal.</summary>

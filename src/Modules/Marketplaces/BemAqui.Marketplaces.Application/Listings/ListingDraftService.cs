@@ -35,7 +35,11 @@ public sealed record ListingDraftDto(
     Guid Id, Guid AccountId, string AccountName, string ChannelName, string Status, string StatusLabel, string? Title, string? GroupName, string Condition,
     int? WarrantyMonths, int? ManufacturingDays, string Sku, string? Description, string? ListingType, string? CategoryId, bool Editable, bool CanDelete, uint Version,
     DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, ListingDraftProductDto Product, ListingDraftProfileDto? Profile, IReadOnlyList<ListingDraftIssueDto> Issues,
-    string NextStep);
+    string NextStep)
+{
+    /// <summary>MKT-06e: a ficha é de um pai de grade (a tela mostra a seção "Variações").</summary>
+    public bool HasGrade { get; init; }
+}
 
 /// <summary>
 /// "Publicar este produto" ou "Novo anúncio" (CA 3 a 5): o produto (simples ou kit; variação sozinha não), o tipo de anúncio (vazio até a 06b) e as duas
@@ -55,7 +59,7 @@ public sealed record SaveListingDraftInput(
 /// </summary>
 public sealed class ListingDraftService(
     IMarketplacesDb db, ConnectorResolver connectors, ISellableProducts sellable, LinkCatalog catalog, IItems items, ISyncQueue queue, ListingDraftIssueCalculator issues,
-    ListingSpecService specs, ICurrentUser currentUser, TimeProvider clock)
+    ListingSpecService specs, ListingDraftProducts draftProducts, ICurrentUser currentUser, TimeProvider clock)
 {
     public const string DraftExistsCode = "draft_exists";
     public const string OtherTypeExistsCode = "other_type_exists";
@@ -78,7 +82,7 @@ public sealed class ListingDraftService(
         var ids = drafts.Select(d => d.Id).ToArray();
         var counts = await db.ListingDraftIssues.AsNoTracking().Where(i => ids.Contains(i.DraftId)).GroupBy(i => i.DraftId)
             .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, cancellationToken);
-        var products = await catalog.FindAsync(drafts.Select(d => d.ProductId).Distinct().ToArray(), cancellationToken);
+        var products = await draftProducts.DescribeAsync(drafts.Select(d => d.ProductId).Distinct().ToArray(), cancellationToken);
         return drafts.Select(d =>
         {
             var product = products.GetValueOrDefault(d.ProductId);
@@ -112,8 +116,10 @@ public sealed class ListingDraftService(
             return Error.Conflict(AccountNotConnectedCode, "A conta precisa estar Conectada para criar a ficha do anúncio.");
         }
 
-        // CA 12: o produto vem do Catálogo pelo contrato (existe e é desta empresa); o pai de grade não é vendável sozinho e não aparece aqui.
+        // CA 12: o produto vem do Catálogo pelo contrato (existe e é desta empresa). MKT-06e: o pai de grade entra (publica as variações escolhidas).
         var product = await sellable.FindAsync(input.ProductId, cancellationToken);
+        var grade = product is null ? (await draftProducts.GradesAsync([input.ProductId], cancellationToken)).GetValueOrDefault(input.ProductId) : null;
+        product ??= grade?.Parent;
         if (product is null)
         {
             return ProductNotFound();
@@ -156,9 +162,11 @@ public sealed class ListingDraftService(
         // CA 5: o produto já vinculado a anúncio importado na mesma conta pede a confirmação "Publicar outro mesmo assim".
         if (!input.ConfirmDespiteLinked)
         {
+            // MKT-06e: no pai de grade, vale o vínculo de qualquer variação dele.
+            var linkedIds = grade is null ? [product.ProductId] : grade.Variants.Select(v => v.Product.ProductId).Append(product.ProductId).ToArray();
             var linked = await (from k in db.ListingLinks.AsNoTracking()
                                 join l in db.Listings.AsNoTracking() on k.ListingId equals l.Id
-                                where k.AccountId == accountId && k.ProductId == product.ProductId && k.Status == ListingLinkStatus.Confirmed && !k.IsDeleted
+                                where k.AccountId == accountId && linkedIds.Contains(k.ProductId) && k.Status == ListingLinkStatus.Confirmed && !k.IsDeleted
                                       && l.AccountId == accountId && l.RemovedAt == null
                                 orderby l.Title
                                 select new { l.Id, l.Title }).FirstOrDefaultAsync(cancellationToken);
@@ -171,12 +179,12 @@ public sealed class ListingDraftService(
             }
         }
 
-        var code = (await catalog.FindAsync([product.ProductId], cancellationToken)).GetValueOrDefault(product.ProductId)?.Code ?? string.Empty;
+        var code = grade?.Code ?? (await catalog.FindAsync([product.ProductId], cancellationToken)).GetValueOrDefault(product.ProductId)?.Code ?? string.Empty;
         var found = await items.FindAsync([product.ItemId], cancellationToken);
         var item = found.Count > 0 ? found[0] : null;
         var now = clock.GetUtcNow();
         var draft = ListingDraft.Create(accountId, product.ProductId, product.ItemId, listingType, product.Description, product.ManufacturingDays, product.SaleDescription,
-            item?.WarrantyMonths, code, currentUser.UserId, now);
+            item?.WarrantyMonths, code, currentUser.UserId, now, grade is not null);
         db.ListingDrafts.Add(draft);
         try
         {
@@ -254,7 +262,7 @@ public sealed class ListingDraftService(
         if (input.Description is not null)
         {
             // MKT-06c CA 8: texto diferente do de venda do produto vira "Própria deste anúncio"; igual, continua o do produto.
-            var productText = ListingDraftText.Multiline((await sellable.FindAsync(draft.ProductId, cancellationToken))?.SaleDescription, ListingDraftLimits.DescriptionMax);
+            var productText = ListingDraftText.Multiline((await draftProducts.FindAsync(draft.ProductId, cancellationToken))?.SaleDescription, ListingDraftLimits.DescriptionMax);
             var clean = ListingDraftText.Multiline(input.Description, ListingDraftLimits.DescriptionMax);
             draft.SetDescription(clean, !string.Equals(clean, productText, StringComparison.Ordinal), clock.GetUtcNow());
         }
@@ -379,8 +387,8 @@ public sealed class ListingDraftService(
 
     private async Task<ListingDraftDto> DtoAsync(ChannelAccount account, ListingDraft draft, CancellationToken cancellationToken, IReadOnlyList<DraftIssue>? preview = null)
     {
-        var sellableProduct = await sellable.FindAsync(draft.ProductId, cancellationToken);
-        var described = (await catalog.FindAsync([draft.ProductId], cancellationToken)).GetValueOrDefault(draft.ProductId);
+        var sellableProduct = await draftProducts.FindAsync(draft.ProductId, cancellationToken);
+        var described = (await draftProducts.DescribeAsync([draft.ProductId], cancellationToken)).GetValueOrDefault(draft.ProductId);
         var package = sellableProduct?.Package is { } p ? new ListingDraftPackageDto(p.WeightG, p.HeightCm, p.WidthCm, p.LengthCm) : null;
         var product = new ListingDraftProductDto(draft.ProductId, described?.Code ?? "—", described?.Name ?? sellableProduct?.Description ?? "Produto excluído",
             sellableProduct?.IsActive == true, described?.IsKit == true, sellableProduct?.Brand, sellableProduct?.BrandNone == true, package);
@@ -397,7 +405,7 @@ public sealed class ListingDraftService(
         return new ListingDraftDto(draft.Id, account.Id, account.DisplayName, connectors.NameOf(account.Channel), status.ToString(),
             ListingDraftTransitions.Label(status), draft.Title, draft.GroupName, draft.Condition.ToString(), draft.WarrantyMonths, draft.ManufacturingDays, draft.Sku,
             draft.Description, draft.ListingType, draft.CategoryId, draft.IsEditable, draft.CanDelete, draft.Version, draft.CreatedAt, draft.UpdatedAt, product, profile,
-            draftIssues, FirstNextStep);
+            draftIssues, FirstNextStep) { HasGrade = draft.HasGrade };
     }
 
     private static Error AccountNotFound() => Error.NotFound(Error.Codes.NotFound, "Conta não encontrada.");

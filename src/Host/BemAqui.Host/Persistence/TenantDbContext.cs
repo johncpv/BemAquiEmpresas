@@ -479,6 +479,10 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<BemAqui.Marketplaces.Domain.ChannelPicture> ChannelPictures => Set<BemAqui.Marketplaces.Domain.ChannelPicture>();
 
+    public DbSet<BemAqui.Marketplaces.Domain.ListingDraftVariation> ListingDraftVariations => Set<BemAqui.Marketplaces.Domain.ListingDraftVariation>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.VariationMemory> VariationMemories => Set<BemAqui.Marketplaces.Domain.VariationMemory>();
+
     public DbSet<BemAqui.Marketplaces.Domain.ChannelOrder> ChannelOrders => Set<BemAqui.Marketplaces.Domain.ChannelOrder>();
 
     public DbSet<BemAqui.Marketplaces.Domain.ChannelOrderLine> ChannelOrderLines => Set<BemAqui.Marketplaces.Domain.ChannelOrderLine>();

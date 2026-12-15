@@ -253,6 +253,16 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
     /// <summary>Categoria do canal (06b).</summary>
     public string? CategoryId { get; private set; }
 
+    /// <summary>MKT-06e: o produto da ficha é o pai de uma grade; publica-se com as variações (preço, estoque e vínculo por variação).</summary>
+    public bool HasGrade { get; private set; }
+
+    /// <summary>MKT-06e (R-19): o formato de variações da conta visto na prévia confirmada; relido antes de criar, diferente para sem chamar o canal.</summary>
+    public VariationShape? PreviewShape { get; private set; }
+
+    /// <summary>MKT-06e: o formato da conta já foi relido no canal nesta tentativa (só uma vez por tentativa). Marca técnica, fora da auditoria.</summary>
+    [NotAudited]
+    public DateTimeOffset? ShapeCheckedAt { get; private set; }
+
     /// <summary>Já passou por "Publicando": não é mais excluída, só encerrada (06f).</summary>
     public bool PublishStarted { get; private set; }
 
@@ -339,8 +349,9 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
     /// <summary>Nasce em Rascunho, com o que o produto já sabe (CA 3): título = nome de venda, prazo, descrição, garantia do item e SKU = código do produto.</summary>
     public static ListingDraft Create(
         Guid accountId, Guid productId, Guid itemId, string? listingType, string? title, int? manufacturingDays, string? description, int? warrantyMonths, string sku,
-        Guid? by, DateTimeOffset at) => new()
+        Guid? by, DateTimeOffset at, bool grade = false) => new()
         {
+            HasGrade = grade,
             AccountId = accountId,
             ProductId = productId,
             ItemId = itemId,
@@ -552,7 +563,7 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
     /// <summary>
     /// "Publicar no {canal}" confirmado (MKT-06d CA 4): Pronta → Publicando, com a chave da tentativa, a prévia vista (versão, preço e quantidade) e quem publicou.
     /// </summary>
-    public Result StartPublish(Guid attemptKey, string previewVersion, decimal price, int quantity, Guid? by, DateTimeOffset at)
+    public Result StartPublish(Guid attemptKey, string previewVersion, decimal price, int quantity, Guid? by, DateTimeOffset at, VariationShape? shape = null)
     {
         var moved = TransitionTo(ListingDraftStatus.Publishing, at);
         if (moved.IsFailure)
@@ -569,9 +580,61 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
         PreviewVersion = previewVersion;
         PreviewPrice = price;
         PreviewQuantity = quantity;
+        PreviewShape = HasGrade ? shape : null;
+        ShapeCheckedAt = null;
         PublishedBy = by;
         PublishNote = null;
         ClearModeration();
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// "Tentar de novo só as que faltam" (MKT-06e CA 8): a ficha "Publicado em parte" (formato família) volta a "Publicando" só para as variações com erro; nada
+    /// do que já foi publicado é repetido (cada variação tem a sua chave).
+    /// </summary>
+    public Result RetryMissing(Guid? by, DateTimeOffset at)
+    {
+        if (!HasGrade || PreviewShape != VariationShape.ListingPerVariation || Status != ListingDraftStatus.Published)
+        {
+            return Error.Conflict(InvalidTransitionCode, "Só a ficha publicada em parte, com um anúncio por variação, tenta de novo as que faltam.");
+        }
+
+        var moved = TransitionTo(ListingDraftStatus.Publishing, at);
+        if (moved.IsFailure)
+        {
+            return moved;
+        }
+
+        PublishAttemptAt = at;
+        FollowUpAt = null;
+        CreateSentAt = null;
+        ShapeCheckedAt = null;
+        PublishedBy = by;
+        PublishNote = null;
+        return Result.Success();
+    }
+
+    /// <summary>O formato da conta foi relido no canal e é o da prévia (R-19): não relê de novo nesta tentativa.</summary>
+    public void ShapeChecked(DateTimeOffset at) => ShapeCheckedAt = at;
+
+    /// <summary>
+    /// A publicação em família terminou (MKT-06e CA 7 e 8): nenhuma publicada vira "Não publicado: erro"; todas, "Publicado" (ou "Em revisão no canal"); parte,
+    /// "Publicado" com a nota "Publicado em parte: 4 de 5" e o motivo da que falhou.
+    /// </summary>
+    public Result FinishFamily(int published, int total, bool underReview, string? failure, string contentHash, DateTimeOffset at)
+    {
+        if (published <= 0)
+        {
+            return MarkFailed(failure ?? "Nenhuma variação foi publicada. Confira no canal e use Tentar de novo.", at);
+        }
+
+        var moved = MarkCreated(underReview, contentHash, at);
+        if (moved.IsFailure)
+        {
+            return moved;
+        }
+
+        PublishNote = published < total ? Cut(ListingVariationRules.Partial(published, total) + (failure is null ? string.Empty : " " + failure), ListingDraftRules.MessageMax) : null;
         return Result.Success();
     }
 
@@ -591,6 +654,8 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
         {
             return moved;
         }
+
+        ShapeCheckedAt = null;
 
         PublishAttemptKey = attemptKey;
         PublishStartedAt ??= at;
@@ -641,6 +706,8 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
         PreviewVersion = null;
         PreviewPrice = null;
         PreviewQuantity = null;
+        PreviewShape = null;
+        ShapeCheckedAt = null;
         return Result.Success();
     }
 
@@ -767,6 +834,7 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
         DescriptionOwn = DescriptionOwn,
         PicturesChosen = PicturesChosen,
         CategoryId = CategoryId,
+        HasGrade = HasGrade,
         CreatedBy = by,
         CreatedAt = at,
         UpdatedAt = at,
@@ -862,6 +930,8 @@ public static class ListingDraftTransitions
         // MKT-06d CA 11: o canal pode pôr o anúncio publicado em revisão de novo, ou reprovar; o reprovado corrigido no canal volta.
         (ListingDraftStatus.Published, ListingDraftStatus.UnderReview),
         (ListingDraftStatus.Published, ListingDraftStatus.Rejected),
+        // MKT-06e CA 8: "Tentar de novo só as que faltam" na ficha publicada em parte (formato família).
+        (ListingDraftStatus.Published, ListingDraftStatus.Publishing),
         (ListingDraftStatus.Rejected, ListingDraftStatus.UnderReview),
         (ListingDraftStatus.Rejected, ListingDraftStatus.Published),
         (ListingDraftStatus.Failed, ListingDraftStatus.Publishing),
@@ -927,7 +997,7 @@ public sealed record DraftIssue(string Field, string Code, string Message, strin
 /// </summary>
 public sealed record DraftFacts(
     string? Title, string? GroupName, bool ChannelAssignsTitle, bool ProductActive, bool HasPriceList, bool PriceListAvailable, decimal? Price, decimal? Minimum,
-    bool HasStockLocation, decimal? PublishedStock, bool ImportOrders, bool PublishStock, decimal? Available = null);
+    bool HasStockLocation, decimal? PublishedStock, bool ImportOrders, bool PublishStock, decimal? Available = null, bool Grade = false);
 
 /// <summary>As pendências do núcleo (MKT-06a CA 7, P6-02). Categoria, atributos, fotos e descrição entram com 06b e 06c pelo mesmo mecanismo.</summary>
 public static class ListingDraftRules
@@ -969,16 +1039,17 @@ public static class ListingDraftRules
             issues.Add(new DraftIssue("price", "price_list_missing", facts.HasPriceList ? "A tabela de preço da conta não vale hoje." : "A conta não tem tabela de preço.",
                 Actions.OpenAccount, "Escolher a tabela da conta"));
         }
-        else if (facts.Price is null)
+        else if (facts.Price is null && !facts.Grade)
         {
             issues.Add(new DraftIssue("price", "price_missing", "O produto não tem preço na tabela da conta.", Actions.OpenPriceList, "Definir o preço"));
         }
 
-        if (facts.Minimum is null)
+        // MKT-06e: produto com grade tem preço, mínimo e estoque por variação (as pendências da seção Variações).
+        if (!facts.Grade && facts.Minimum is null)
         {
             issues.Add(new DraftIssue("price", "minimum_missing", "O produto não tem preço mínimo: nada é publicado sem mínimo.", Actions.OpenPricing, "Definir o mínimo"));
         }
-        else if (facts.Price is { } price && price < facts.Minimum.Value)
+        else if (!facts.Grade && facts.Price is { } price && price < facts.Minimum!.Value)
         {
             issues.Add(new DraftIssue("price", "below_minimum", "O preço da tabela da conta está abaixo do mínimo.", Actions.OpenPriceList, "Ver tabela de preço"));
         }
@@ -987,7 +1058,7 @@ public static class ListingDraftRules
         {
             issues.Add(new DraftIssue("stock", "stock_location_missing", "A conta não tem local de estoque.", Actions.OpenAccount, "Escolher o local da conta"));
         }
-        else if (facts.PublishedStock is not > 0)
+        else if (facts.PublishedStock is not > 0 && !facts.Grade)
         {
             issues.Add(new DraftIssue("stock", "stock_missing", "Sem estoque para publicar: o disponível, menos a reserva de segurança, é zero.", Actions.OpenStock, "Ver estoque"));
         }
@@ -1014,6 +1085,7 @@ public static class ListingDraftRules
         "category" or "attributes" => "category",
         "pictures" or "description" => "media",
         "listingType" or "condition" or "warranty" or "manufacturing" => "terms",
+        ListingVariationRules.Field => "variations",
         _ => "preview",
     };
 }
