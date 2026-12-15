@@ -1,0 +1,530 @@
+{
+  "formatVersion": 1,
+  "engineVersion": 1,
+  "configurator": {
+    "code": "MZ",
+    "name": "Mezanino metálico MZ",
+    "description": "Mezanino metálico sob encomenda (empresa de demonstração): área, altura, carga no piso e acabamento.",
+    "responsibilityNotice": "Resultado calculado pelas regras cadastradas pela empresa de demonstração, como sugestão para validação técnica. Não substitui o projeto, a responsabilidade técnica nem a ART."
+  },
+  "items": [
+    {
+      "code": "MZ-STD",
+      "name": "Mezanino metálico MZ",
+      "type": "Produto acabado",
+      "unit": "UN"
+    },
+    {
+      "code": "VIGA-W250",
+      "name": "Viga W 250",
+      "type": "Matéria-prima",
+      "unit": "M"
+    },
+    {
+      "code": "VIGA-W200",
+      "name": "Viga W 200",
+      "type": "Matéria-prima",
+      "unit": "M"
+    },
+    {
+      "code": "PERF-U200",
+      "name": "Perfil U 200 mm",
+      "type": "Matéria-prima",
+      "unit": "M"
+    },
+    {
+      "code": "TUBO-Q100",
+      "name": "Tubo quadrado 100 mm",
+      "type": "Matéria-prima",
+      "unit": "M"
+    },
+    {
+      "code": "CHAPA-X475",
+      "name": "Chapa xadrez 4,75 mm",
+      "type": "Matéria-prima",
+      "unit": "M2"
+    },
+    {
+      "code": "CHAPA-L95",
+      "name": "Chapa lisa 9,5 mm",
+      "type": "Matéria-prima",
+      "unit": "M2"
+    },
+    {
+      "code": "ELETRODO",
+      "name": "Eletrodo de solda",
+      "type": "Matéria-prima",
+      "unit": "KG"
+    },
+    {
+      "code": "TINTA-EP",
+      "name": "Tinta epóxi industrial",
+      "type": "Matéria-prima",
+      "unit": "L"
+    },
+    {
+      "code": "PRIMER",
+      "name": "Fundo anticorrosivo",
+      "type": "Matéria-prima",
+      "unit": "L"
+    }
+  ],
+  "questions": [
+    {
+      "id": "00000000-0000-7000-8000-000000001700",
+      "key": "area",
+      "label": "Área do mezanino",
+      "kind": "Decimal",
+      "isRequired": true,
+      "answeredBy": "Sales",
+      "isCommercial": false,
+      "inSpecification": true,
+      "checkOnQuality": false,
+      "unitLabel": "m²",
+      "min": 20,
+      "max": 300,
+      "defaultValue": "60",
+      "groupName": "Medidas"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000001701",
+      "key": "altura",
+      "label": "Altura livre",
+      "kind": "Decimal",
+      "isRequired": true,
+      "answeredBy": "Sales",
+      "isCommercial": false,
+      "inSpecification": true,
+      "checkOnQuality": false,
+      "unitLabel": "m",
+      "min": 2.5,
+      "max": 6,
+      "defaultValue": "4",
+      "groupName": "Medidas"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000001702",
+      "key": "carga",
+      "label": "Carga no piso",
+      "kind": "Decimal",
+      "isRequired": true,
+      "answeredBy": "Sales",
+      "isCommercial": false,
+      "inSpecification": true,
+      "checkOnQuality": false,
+      "unitLabel": "kg/m²",
+      "min": 250,
+      "max": 1000,
+      "defaultValue": "500",
+      "groupName": "Carga",
+      "helpText": "Acima de 500 kg/m², a viga principal passa a W 250."
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000001703",
+      "key": "acabamento",
+      "label": "Acabamento",
+      "kind": "Option",
+      "isRequired": true,
+      "answeredBy": "Sales",
+      "isCommercial": false,
+      "inSpecification": true,
+      "checkOnQuality": false,
+      "options": [
+        {
+          "value": "Pintura",
+          "label": "Pintura epóxi"
+        },
+        {
+          "value": "Galvanizado",
+          "label": "Galvanizado a fogo"
+        }
+      ],
+      "defaultValue": "Pintura",
+      "groupName": "Acabamento"
+    }
+  ],
+  "constants": [],
+  "tables": [],
+  "variables": [],
+  "productRule": {
+    "id": "00000000-0000-7000-8000-000000001704",
+    "ruleKind": "FixedItem",
+    "ruleKindVersion": 1,
+    "ruleParams": {
+      "item": {
+        "item": "MZ-STD"
+      }
+    }
+  },
+  "lines": [
+    {
+      "id": "00000000-0000-7000-8000-000000001705",
+      "groupName": "Estrutura",
+      "item": {
+        "ruleKind": "ItemByCondition",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "cases": [
+            {
+              "conditions": [
+                {
+                  "left": {
+                    "ref": "00000000-0000-7000-8000-000000001702"
+                  },
+                  "op": "gt",
+                  "right": {
+                    "number": 500
+                  }
+                }
+              ],
+              "value": {
+                "item": "VIGA-W250"
+              }
+            }
+          ],
+          "otherwise": {
+            "item": "VIGA-W200"
+          }
+        }
+      },
+      "quantity": {
+        "ruleKind": "PerUnit",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "base": {
+            "ref": "00000000-0000-7000-8000-000000001700"
+          },
+          "multiplier": 0.9
+        }
+      },
+      "unitCode": "M"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000001706",
+      "groupName": "Estrutura",
+      "item": {
+        "ruleKind": "FixedItem",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "item": {
+            "item": "PERF-U200"
+          }
+        }
+      },
+      "quantity": {
+        "ruleKind": "PerUnit",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "base": {
+            "ref": "00000000-0000-7000-8000-000000001700"
+          },
+          "multiplier": 0.6
+        }
+      },
+      "unitCode": "M"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000001707",
+      "groupName": "Pilares",
+      "item": {
+        "ruleKind": "FixedItem",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "item": {
+            "item": "TUBO-Q100"
+          }
+        }
+      },
+      "quantity": {
+        "ruleKind": "PerUnit",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "base": {
+            "ref": "00000000-0000-7000-8000-000000001701"
+          },
+          "multiplier": 8
+        }
+      },
+      "unitCode": "M"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000001708",
+      "groupName": "Piso",
+      "item": {
+        "ruleKind": "FixedItem",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "item": {
+            "item": "CHAPA-X475"
+          }
+        }
+      },
+      "quantity": {
+        "ruleKind": "PerUnit",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "base": {
+            "ref": "00000000-0000-7000-8000-000000001700"
+          },
+          "multiplier": 0.2
+        }
+      },
+      "unitCode": "M2"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000001709",
+      "groupName": "Pilares",
+      "item": {
+        "ruleKind": "FixedItem",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "item": {
+            "item": "CHAPA-L95"
+          }
+        }
+      },
+      "quantity": {
+        "ruleKind": "Fixed",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "quantity": 2
+        }
+      },
+      "unitCode": "M2"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000001710",
+      "groupName": "Solda",
+      "item": {
+        "ruleKind": "FixedItem",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "item": {
+            "item": "ELETRODO"
+          }
+        }
+      },
+      "quantity": {
+        "ruleKind": "PerUnit",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "base": {
+            "ref": "00000000-0000-7000-8000-000000001700"
+          },
+          "multiplier": 0.5
+        }
+      },
+      "unitCode": "KG"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000001711",
+      "groupName": "Acabamento",
+      "item": {
+        "ruleKind": "FixedItem",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "item": {
+            "item": "TINTA-EP"
+          }
+        }
+      },
+      "quantity": {
+        "ruleKind": "PerUnit",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "base": {
+            "ref": "00000000-0000-7000-8000-000000001700"
+          },
+          "multiplier": 0.4
+        }
+      },
+      "unitCode": "L",
+      "when": {
+        "ruleKind": "OnlyWhen",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "conditions": [
+            {
+              "left": {
+                "ref": "00000000-0000-7000-8000-000000001703"
+              },
+              "op": "eq",
+              "right": {
+                "text": "Pintura"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000001712",
+      "groupName": "Acabamento",
+      "item": {
+        "ruleKind": "FixedItem",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "item": {
+            "item": "PRIMER"
+          }
+        }
+      },
+      "quantity": {
+        "ruleKind": "PerUnit",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "base": {
+            "ref": "00000000-0000-7000-8000-000000001700"
+          },
+          "multiplier": 0.25
+        }
+      },
+      "unitCode": "L",
+      "when": {
+        "ruleKind": "OnlyWhen",
+        "ruleKindVersion": 1,
+        "ruleParams": {
+          "conditions": [
+            {
+              "left": {
+                "ref": "00000000-0000-7000-8000-000000001703"
+              },
+              "op": "eq",
+              "right": {
+                "text": "Pintura"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "checks": [
+    {
+      "id": "00000000-0000-7000-8000-000000001713",
+      "severity": "Warn",
+      "message": "Altura de {altura} m: acima de 5 m, confira o travamento dos pilares.",
+      "ruleKind": "WithinRange",
+      "ruleKindVersion": 1,
+      "ruleParams": {
+        "value": {
+          "ref": "00000000-0000-7000-8000-000000001701"
+        },
+        "min": {
+          "number": 2.5
+        },
+        "max": {
+          "number": 5
+        }
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "00000000-0000-7000-8000-000000001714",
+      "name": "MZ 60 m², 4 m, 500 kg/m², pintura",
+      "notes": "Depósito de estoque leve.",
+      "answers": [
+        {
+          "key": "area",
+          "value": "60"
+        },
+        {
+          "key": "altura",
+          "value": "4"
+        },
+        {
+          "key": "carga",
+          "value": "500"
+        },
+        {
+          "key": "acabamento",
+          "value": "Pintura"
+        }
+      ],
+      "expected": [
+        {
+          "itemCode": "VIGA-W200",
+          "quantity": 54
+        },
+        {
+          "itemCode": "PERF-U200",
+          "quantity": 36
+        },
+        {
+          "itemCode": "TUBO-Q100",
+          "quantity": 32
+        },
+        {
+          "itemCode": "CHAPA-X475",
+          "quantity": 12
+        },
+        {
+          "itemCode": "CHAPA-L95",
+          "quantity": 2
+        },
+        {
+          "itemCode": "ELETRODO",
+          "quantity": 30
+        },
+        {
+          "itemCode": "TINTA-EP",
+          "quantity": 24
+        },
+        {
+          "itemCode": "PRIMER",
+          "quantity": 15
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000001715",
+      "name": "MZ 120 m², 5 m, 750 kg/m², galvanizado",
+      "notes": "Carga pesada: viga W 250.",
+      "answers": [
+        {
+          "key": "area",
+          "value": "120"
+        },
+        {
+          "key": "altura",
+          "value": "5"
+        },
+        {
+          "key": "carga",
+          "value": "750"
+        },
+        {
+          "key": "acabamento",
+          "value": "Galvanizado"
+        }
+      ],
+      "expected": [
+        {
+          "itemCode": "VIGA-W250",
+          "quantity": 108
+        },
+        {
+          "itemCode": "PERF-U200",
+          "quantity": 72
+        },
+        {
+          "itemCode": "TUBO-Q100",
+          "quantity": 40
+        },
+        {
+          "itemCode": "CHAPA-X475",
+          "quantity": 24
+        },
+        {
+          "itemCode": "CHAPA-L95",
+          "quantity": 2
+        },
+        {
+          "itemCode": "ELETRODO",
+          "quantity": 60
+        }
+      ]
+    }
+  ]
+}

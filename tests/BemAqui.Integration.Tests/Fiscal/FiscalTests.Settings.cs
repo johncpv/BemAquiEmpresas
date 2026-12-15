@@ -104,7 +104,7 @@ public partial class FiscalTests(FiscalFixture fixture) : IClassFixture<FiscalFi
         saved.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         var problem = await JsonAsync(saved);
         problem.GetProperty("code").GetString().Should().Be(FiscalErrorCodes.EnvironmentNotAllowed);
-        problem.GetProperty("detail").GetString().Should().Be("A emissão desta empresa só liga na virada para a produção.");
+        problem.GetProperty("detail").GetString().Should().Be("A emissão com valor fiscal desta empresa ainda não foi liberada pelo BemAqui. Para pedir a liberação, fale com o suporte do BemAqui.");
         (await fixture.FiscalAsync(fixture.Tenancy.TenantB, db => db.FiscalIntegrationSettings.AnyAsync())).Should().BeFalse();
     }
 
@@ -140,7 +140,7 @@ public partial class FiscalTests(FiscalFixture fixture) : IClassFixture<FiscalFi
 
             fake.IssuerDocument = "47225005000186";
             fake.Environment = FiscalEnvironment.Production;
-            (await TestAsync()).GetProperty("message").GetString().Should().Be("A emissão desta empresa só liga na virada para a produção.");
+            (await TestAsync()).GetProperty("message").GetString().Should().Be("A emissão com valor fiscal desta empresa ainda não foi liberada pelo BemAqui. Para pedir a liberação, fale com o suporte do BemAqui.");
 
             fake.Environment = FiscalEnvironment.Homologation;
             var ok = await TestAsync();

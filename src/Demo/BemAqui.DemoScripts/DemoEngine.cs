@@ -177,8 +177,17 @@ public sealed partial class DemoEngine(
 
         var info = new TenantInfo(tenant.Id, tenant.Key, TenantStatus.Active);
         await using var scope = await scopes.CreateScopeAsync(info, cancellationToken);
+        // O modelo não tem domínio, mas os casos de uso montam links de e-mail (TenantLinks) com o host primário: no quadro, o modelo usa o host da
+        // vitrine, que é para onde o banco dele é copiado (o e-mail não sai na demonstração; o link só fica coerente depois da cópia).
+        var holder = scope.ServiceProvider.GetRequiredService<TenantContextHolder>();
+        if (tenant.DemoRole == DemoRole.Model && string.IsNullOrEmpty(holder.Resolved!.PrimaryHost) && tenant.DemoBranch is { } branch)
+        {
+            var host = options.Value.HostFor(DemoRole.Showcase, branch);
+            holder.Set(holder.Resolved with { PrimaryHost = host.Length > 0 ? host : branch + ".demo.invalid" });
+        }
+
         // B5: o quadro nasce preso ao tenant resolvido do escopo, que precisa ser de demonstração.
-        using var frame = ScriptScope.Enter(scope.ServiceProvider.GetRequiredService<TenantContextHolder>().Resolved!, start);
+        using var frame = ScriptScope.Enter(holder.Resolved!, start);
         var result = await work(scope.ServiceProvider);
 
         // CA 4 e risco do outbox: os eventos do dia são entregues dentro do quadro, com a hora do dia.

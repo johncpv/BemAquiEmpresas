@@ -1643,6 +1643,9 @@ Na conta Inter de uma empresa, "Sem par no banco" mostrou resgates de CDB oferec
 - Revisão de segurança do #482 (15/12/2026): M1 (conta nova com "quanto estava aplicado" como saldo inicial; aviso de saldo negativo com "Ajustar saldo"; aplicações fora do caixa disponível, numa linha à parte na lista de contas e no fluxo de caixa), M2 (conta com integração não muda de ou para gateway ou aplicação), M3 (testes), B1, B3, B5 e B6 entregues no mesmo PR.
 - Pendências registradas da revisão, para uma story futura: **B2**, o estorno da transferência ou do lançamento sem OP não confere se a transação está conciliada (vinha de antes da BNK-05b, vale para todo lançamento a partir da linha); **B4**, item B4 da revisão de segurança do #482, registrado para triagem com o revisor.
 
+**PERF-01 [x] Reduzir o chunk principal do front: telas sob demanda e trava de tamanho no build (M)** — `Done` — [story](stories/PERF-01-chunk-principal-do-front.md)
+- Requisitos: desempenho do front, PWA do operador e PDV offline (precache de 4 MiB). Principal de 4.147 kB para 451 kB; `check-bundle-size.mjs` no `pnpm build` falha acima de 3 MB.
+
 ### Dívidas de produto
 
 Registradas para não se perderem; **não implementar** sem a revisão (arquitetura, UX, cyber) e a ordem do PO.
