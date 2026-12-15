@@ -9,6 +9,7 @@ import { ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
 import { formatDateTime, formatInstantDate } from '@/lib/format'
+import { noticePreconditions } from './inter'
 import { NOTICE_HINTS, NOTICE_OFF_TEXT, modeLabel, reportText } from './payment-notice'
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -25,7 +26,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
  * última conferência e o relatório. "Ativar aviso de pagamento" e "Trocar endereço do aviso" pedem o 2FA de novo (o passo do código abre
  * sozinho); o endereço completo aparece uma única vez, com "Copiar", para o cadastro manual no Internet Banking.
  */
-export function PaymentNoticeSection({ bankAccountId, canEdit, tested }: { bankAccountId: string; canEdit: boolean; tested: boolean }) {
+export function PaymentNoticeSection({ bankAccountId, canEdit, tested, productionAllowed }: { bankAccountId: string; canEdit: boolean; tested: boolean; productionAllowed: boolean }) {
   const query = useGetPaymentNotice(bankAccountId, { query: { retry: false } })
   const [shown, setShown] = useState<PaymentNoticeActivation | null>(null)
   const [copied, setCopied] = useState(false)
@@ -98,7 +99,7 @@ export function PaymentNoticeSection({ bankAccountId, canEdit, tested }: { bankA
                 ) : (
                   <ConfirmDialog verb="Ativar aviso de pagamento" done="Aviso de pagamento ativo" title="Ativar o aviso de pagamento do Inter?"
                     description="O sistema cadastra no Inter o endereço que recebe o aviso de cada boleto pago. O título só baixa depois de o sistema reconsultar o boleto no banco."
-                    preconditions={[{ ok: tested, text: 'Conexão com o Inter testada e funcionando.' }]}
+                    preconditions={noticePreconditions(tested, productionAllowed)}
                     onConfirm={() => apply(false)}
                     trigger={<button type="button" className="min-h-11 rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground">Ativar aviso de pagamento</button>} />
                 )}

@@ -7,7 +7,8 @@ import { inputClass } from '@/components/form/form-utils'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DialogMessage } from '@/components/ui/dialog-message'
 import { Dica } from '@/help/Dica'
-import { ENVIRONMENTS, HINTS } from './inter'
+import { useSandbox } from '@/lib/sandbox'
+import { ENVIRONMENTS, HINTS, initialEnvironment, PRODUCTION_HOW_TO_ASK, PRODUCTION_NOT_ALLOWED } from './inter'
 
 type Mode = 'save' | 'rotate'
 type CertificateKind = 'pem' | 'pfx'
@@ -21,7 +22,9 @@ const fileClass = 'block w-full text-sm file:mr-3 file:min-h-11 file:rounded-md 
  * do passo único do app (o servidor pede).
  */
 export function InterCredentialsForm({ detail, mode, onDone, onCancel }: { detail: BankIntegrationDetail; mode: Mode; onDone: (saved: BankIntegrationDetail) => void; onCancel: () => void }) {
-  const [environment, setEnvironment] = useState(detail.environment || 'Sandbox')
+  // ITG-01 CA 4: o formulário abre em Produção; só a empresa de teste começa no Sandbox.
+  const sandboxTenant = useSandbox()
+  const [environment, setEnvironment] = useState(initialEnvironment(detail.environment, sandboxTenant))
   const [clientId, setClientId] = useState('')
   const [clientSecret, setClientSecret] = useState('')
   const [accountNumber, setAccountNumber] = useState(detail.accountNumber ?? '')
@@ -113,7 +116,7 @@ export function InterCredentialsForm({ detail, mode, onDone, onCancel }: { detai
           ))}
         </div>
         {environment === 'Production' && !detail.productionAllowed ? (
-          <p role="status" className="text-xs text-muted-foreground">A credencial de produção pode ser salva e testada. A cobrança real será ligada na virada do sistema.</p>
+          <p role="status" className="text-xs text-muted-foreground">A credencial de produção pode ser salva e testada. {PRODUCTION_NOT_ALLOWED} {PRODUCTION_HOW_TO_ASK}</p>
         ) : null}
       </fieldset>
       <Field label="Client id" error={errors.clientId} hint={rotate ? 'Em branco: continua o atual.' : undefined} required={!rotate}>

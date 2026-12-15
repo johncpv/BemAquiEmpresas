@@ -61,7 +61,7 @@ export const PRODUCTION_TEXT = 'Notas em produção têm valor fiscal e só pode
 export const DICAS = {
   crt: 'Código de Regime Tributário que vai em toda NF-e. Sai do regime: 3 para Lucro Presumido ou Real, 1 para o Simples Nacional.',
   serie: 'A série 1 costuma ser a do emissor atual. Confirme com a contadora a série reservada para o sistema.',
-  ambiente: 'Homologação é o ambiente de teste da SEFAZ: a nota não tem valor fiscal. Produção só liga na virada, com tudo conferido.',
+  ambiente: 'Homologação é o ambiente de teste da SEFAZ: a nota não tem valor fiscal. Produção liga com tudo conferido e depois que o BemAqui libera a empresa.',
   vendaMista: 'Contrato com equipamento e instalação: o equipamento sai em NF-e na expedição e a instalação em NFS-e no aceite técnico.',
   lc116: 'Alternativa: 14.06 (instalação e montagem de aparelhos). Com 7.02, o ISS é devido no município da obra; com 14.06, no da empresa.',
   ibsCbs: 'Tributos da Reforma Tributária (IBS e CBS). Em 2026 as alíquotas são de teste e aparecem na nota sem cobrança.',
