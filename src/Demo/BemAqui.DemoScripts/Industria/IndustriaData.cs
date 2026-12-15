@@ -37,7 +37,7 @@ internal enum QuoteOutcome
 internal sealed record DemoDeal(
     string Key, string Customer, string Configurator, IReadOnlyDictionary<string, string> Answers, IReadOnlyList<DemoQuoteLine> Components, int CreatedDay, int SentDay,
     QuoteOutcome Outcome, int DecisionDay, int DeliveryDays = 0, string? ProjectName = null, int PurchaseDay = 0, int FabricationFrom = 0, string? Installer = null,
-    decimal InstallationValue = 0m, int? RevisionDay = null, bool Rework = false, int? OverdueFabricationParcelDay = null);
+    decimal InstallationValue = 0m, int? RevisionDay = null, bool Rework = false, int? OverdueFabricationParcelDay = null, int? SecondParcelDay = null);
 
 internal sealed record DemoEmployee(string Name, string Position, decimal Salary, string? UserEmail, int CpfSeed, DateOnly Birth);
 
@@ -82,16 +82,16 @@ internal static class IndustriaData
 
     public static readonly IReadOnlyList<DemoPosition> Positions =
     [
-        new("Cortador", "Corte", 38m, "724315"),
-        new("Soldador", "Solda", 44m, "724315"),
-        new("Operador de usinagem", "Usinagem", 42m, "721215"),
-        new("Pintor industrial", "Pintura", 38m, "723315"),
-        new("Eletricista montador", "Montagem elétrica", 46m, "731305"),
-        new("Expedidor", "Teste e expedição", 36m, "414215"),
-        new("Supervisor de produção", "Teste e expedição", 58m, "720205"),
-        new("Projetista", null, 52m, "318505"),
-        new("Assistente administrativo", null, 30m, "411010"),
-        new("Auxiliar de produção", "Corte", 28m, "784205"),
+        new("Cortador", "Corte", 57m, "724315"),
+        new("Soldador", "Solda", 66m, "724315"),
+        new("Operador de usinagem", "Usinagem", 63m, "721215"),
+        new("Pintor industrial", "Pintura", 57m, "723315"),
+        new("Eletricista montador", "Montagem elétrica", 69m, "731305"),
+        new("Expedidor", "Teste e expedição", 54m, "414215"),
+        new("Supervisor de produção", "Teste e expedição", 87m, "720205"),
+        new("Projetista", null, 78m, "318505"),
+        new("Assistente administrativo", null, 45m, "411010"),
+        new("Auxiliar de produção", "Corte", 42m, "784205"),
     ];
 
     /// <summary>Hora da etapa por cargo: as etapas de 0 a 5 e a expedição pelo cargo do posto; o teste (qualidade) pelo supervisor, que inspeciona.</summary>
@@ -408,7 +408,7 @@ internal static class IndustriaData
         new("R-3", Customers[7].Name, "PC", Pc(1000, 5, 3), PcCompact, 56, 58, QuoteOutcome.Refused, 72),
         new("N-1", Customers[8].Name, "PC", Pc(1500, 4, 2), PcCompact, 61, 62, QuoteOutcome.Negotiation, 0),
         new("MZ-2", Customers[4].Name, "MZ", Mz(60, 4m, 500), MzCompact, 65, 67, QuoteOutcome.Contract, 70, DeliveryDays: 70, ProjectName: "MZ-2 Gráfica Exemplo Paulista",
-            PurchaseDay: 76, FabricationFrom: 999, Installer: InstallerB, InstallationValue: 11_000m),
+            PurchaseDay: 76, FabricationFrom: 999, Installer: InstallerB, InstallationValue: 11_000m, SecondParcelDay: 142),
         new("N-2", Customers[9].Name, "MZ", Mz(100, 5m, 750), MzFull, 64, 66, QuoteOutcome.Negotiation, 0, RevisionDay: 76),
         new("N-3", Customers[10].Name, "MZ", Mz(50, 3.5m, 500), MzCompact, 73, 74, QuoteOutcome.Negotiation, 0),
         new("N-4", Customers[11].Name, "PC", Pc(3000, 8, 3), PcFull, 78, 79, QuoteOutcome.Negotiation, 0),
@@ -430,11 +430,11 @@ internal static class IndustriaData
     public const int HistoryDays = 90;
 
     /// <summary>Quanto a solda e a montagem do equipamento do PC-2 passam do padrão (a revisão do projeto engrossou a chapa).</summary>
-    public const decimal Pc2LaborOverrun = 0.10m;
+    public const decimal Pc2LaborOverrun = 0.60m;
 
     /// <summary>Horas produtivas por posto por dia no roteiro (o resto do turno é preparação, limpeza e espera).</summary>
     public const decimal ProductiveHoursPerCenter = 6m;
 
     /// <summary>Saldo da conta na implantação financeira (dia 0).</summary>
-    public const decimal OpeningCash = 260_000m;
+    public const decimal OpeningCash = 60_000m;
 }
