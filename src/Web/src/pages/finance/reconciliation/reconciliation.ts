@@ -126,18 +126,33 @@ export const REDEMPTION_DICA = 'Você aplicou R$ 400,00 e resgatou R$ 400,80: R$
 /** BNK-05b: o texto do "Lançar sem OP" nas linhas que parecem aplicação (vem depois do resgate). */
 export const ONLY_YIELD = 'Só rendimento (sem resgate)'
 
-const INVESTMENT_WORDS = /\b(CDB|LCI|LCA|APLICA\w*|APLIC|RESGAT\w*|POUPANCA|FUNDOS?)\b/
+/** Palavras que sozinhas indicam aplicação: CDB, LCI, LCA, resgate e poupança. */
+const STRONG_WORDS = /\b(CDB|LCI|LCA|RESGAT\w*|RESG|POUPANCA)\b/
+/** "Aplicação" e "fundo" só com contexto financeiro: "XYZ Aplicações Industriais" é nome de cliente, não aplicação. */
+const CONTEXT_WORDS = /\b(APLICA\w*|APLIC|FUNDOS?)\b/
+const FINANCIAL_CONTEXT = /\b(AUTOMATICA|PROGRAMADA|FINANCEIRA|RENDA|FIXA|DI|INVEST\w*|RF)\b/
+
+export type InvestmentSignal = 'redemption' | 'yield'
 
 /**
- * BNK-05b: a linha de entrada parece aplicação financeira (resgate)? Sinais: o tipo do extrato é Rendimento ou a descrição tem CDB, aplicação,
- * resgate, LCI, LCA, poupança ou fundo (sem acento e sem caixa). Saída nunca é resgate. A única regra da tela para o aviso e a ação.
+ * BNK-05b: a linha de entrada parece aplicação financeira? A única regra da tela para o aviso e a ação.
+ * - `redemption`: a descrição fala de resgate (CDB, LCI, LCA, resgate, poupança; aplicação ou fundo com contexto financeiro, como "Fundo DI" ou
+ *   "Aplicação automática"). O resgate é a ação principal e vem com a linha inteira como valor aplicado.
+ * - `yield`: só o tipo do extrato é Rendimento. "Só rendimento" é a ação principal e o resgate fica como segunda opção, sem principal preenchido.
+ * Saída nunca é resgate. A comparação ignora acento e caixa.
  */
-export function looksLikeInvestment(line: { amount: number; kind?: string | null; description: string }): boolean {
-  if (line.amount <= 0) return false
-  if (line.kind === 'Yield') return true
+export function investmentSignal(line: { amount: number; kind?: string | null; description: string }): InvestmentSignal | null {
+  if (line.amount <= 0) return null
   const text = line.description.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
-  return INVESTMENT_WORDS.test(text)
+  if (STRONG_WORDS.test(text) || (CONTEXT_WORDS.test(text) && (line.kind === 'Yield' || FINANCIAL_CONTEXT.test(text)))) return 'redemption'
+  return line.kind === 'Yield' ? 'yield' : null
 }
+
+export const looksLikeInvestment = (line: { amount: number; kind?: string | null; description: string }) => investmentSignal(line) !== null
+
+/** Revisão B1: desfazer o resgate não estorna nada. */
+export const REDEMPTION_UNDO =
+  'A linha volta a pendente e as transações a não conciliadas. Nada é estornado: estorne a transferência e o rendimento no extrato da conta antes de conciliar de novo.'
 
 /** BNK-05b: a soma do resgate, a mesma regra do servidor (principal > 0, rendimento ≥ 0, principal + rendimento = linha). Nulo quando bate. */
 export function redemptionMismatch(lineAmount: number, principal: number, yieldAmount: number): string | null {

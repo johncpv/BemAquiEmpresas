@@ -94,11 +94,16 @@ public sealed partial class BankAccountService(
             return invalid;
         }
 
-        if (input.Kind == BankAccountKind.Gateway && account.Kind != BankAccountKind.Gateway
+        // BNK-04 e BNK-05b: a troca de tipo de ou para gateway ou aplicação não vale em conta com integração com o banco.
+        if (input.Kind != account.Kind && (NoBankKind(input.Kind) || NoBankKind(account.Kind))
             && (account.Provider != BankProvider.None || await db.BankIntegrations.AnyAsync(i => i.BankAccountId == id, cancellationToken)))
         {
-            return Error.Validation("validation", "Esta conta tem integração com o banco e não pode virar conta de gateway. Cadastre uma conta nova.",
-                new Dictionary<string, string[]> { ["kind"] = ["Esta conta tem integração com o banco e não pode virar conta de gateway. Cadastre uma conta nova."] });
+            return Error.Validation("validation", IntegratedKindMessage, new Dictionary<string, string[]> { ["kind"] = [IntegratedKindMessage] });
+        }
+
+        if (account.IsDefault && input.Kind == BankAccountKind.Investment)
+        {
+            return Error.Validation("validation", FinanceValidation.InvestmentNotDefaultMessage, new Dictionary<string, string[]> { ["kind"] = [FinanceValidation.InvestmentNotDefaultMessage] });
         }
 
         var (bankCode, agency, number) = BankFields(input);
@@ -123,6 +128,10 @@ public sealed partial class BankAccountService(
 
         return await SaveAsync(account, input.IsDefault && !account.IsDefault, cancellationToken);
     }
+
+    public const string IntegratedKindMessage = "Esta conta tem integração com o banco e não pode virar conta de gateway nem de aplicação. Cadastre uma conta nova.";
+
+    private static bool NoBankKind(BankAccountKind kind) => kind is BankAccountKind.Gateway or BankAccountKind.Investment;
 
     private static (string? BankCode, string? Agency, string? Account) BankFields(BankAccountInput input) =>
         input.Kind == BankAccountKind.Bank ? (input.BankCode, input.Agency?.Trim().ToUpperInvariant(), input.Account?.Trim().ToUpperInvariant()) : (null, null, null);

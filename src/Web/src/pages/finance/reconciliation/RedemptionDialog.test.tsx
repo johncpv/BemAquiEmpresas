@@ -4,16 +4,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReconUnpairedLine } from '@/api/generated/model'
 import { RedemptionDialog } from './RedemptionDialog'
 
-const api = vi.hoisted(() => ({ redeem: vi.fn(), banks: vi.fn(), chart: vi.fn() }))
+const api = vi.hoisted(() => ({ redeem: vi.fn(), banks: vi.fn(), chart: vi.fn(), balances: vi.fn() }))
 vi.mock('@/api/generated/bemaqui', async () => {
   const { useQuery } = await import('@tanstack/react-query')
   return {
     useListBankAccounts: () => useQuery({ queryKey: ['banks'], queryFn: () => api.banks() }),
     useListAccounts: () => useQuery({ queryKey: ['chart'], queryFn: () => api.chart() }),
     getListBankAccountsQueryKey: () => ['banks'],
+    useGetBankBalances: () => useQuery({ queryKey: ['balances'], queryFn: () => api.balances() }),
+    getGetBankBalancesQueryKey: () => ['balances'],
     createRedemptionFromLine: (...args: unknown[]) => api.redeem(...args),
   }
 })
+vi.mock('@tanstack/react-router', () => ({ Link: ({ children }: { children: React.ReactNode }) => <a href="#ajustar">{children}</a> }))
 vi.mock('@/components/ui/messages', () => ({ notifySuccess: vi.fn(), notifyError: vi.fn() }))
 
 const item = {
@@ -27,12 +30,13 @@ const item = {
 
 const chart = [{ id: 'rev-13', code: '1.3', name: 'Receitas financeiras', type: 'Revenue', acceptsEntries: true, isActive: true }]
 
-const open = async (investments: { id: string; name: string }[], canCreate = true) => {
-  api.banks.mockResolvedValue({ items: investments.map((a) => ({ ...a, kind: 'Investment', isActive: true })) })
+const open = async (investments: { id: string; name: string; balance?: number }[], canCreate = true, onlyYield = false) => {
+  api.banks.mockResolvedValue({ items: investments.map((a) => ({ id: a.id, name: a.name, kind: 'Investment', isActive: true })) })
+  api.balances.mockResolvedValue({ accounts: investments.map((a) => ({ id: a.id, name: a.name, currentBalance: a.balance ?? 1000 })), consolidated: 0, investments: 0 })
   api.chart.mockResolvedValue(chart)
   const onDone = vi.fn(async () => {})
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(<QueryClientProvider client={client}><RedemptionDialog accountId="a1" accountName="Inter" item={item} cap={500} canApprove={false} canCreate={canCreate} onDone={onDone} /></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><RedemptionDialog accountId="a1" accountName="Inter" item={item} cap={500} canApprove={false} canCreate={canCreate} onlyYield={onlyYield} onDone={onDone} /></QueryClientProvider>)
   fireEvent.click(screen.getByRole('button', { name: 'Resgate de aplicação' }))
   await waitFor(() => expect(api.banks).toHaveBeenCalled())
   return onDone
@@ -41,7 +45,7 @@ const open = async (investments: { id: string; name: string }[], canCreate = tru
 const confirm = () => screen.getByRole('button', { name: 'Conciliar o resgate' }) as HTMLButtonElement
 
 describe('Resgate de aplicação (BNK-05b)', () => {
-  beforeEach(() => { api.redeem.mockReset(); api.banks.mockReset(); api.chart.mockReset() })
+  beforeEach(() => { api.redeem.mockReset(); api.banks.mockReset(); api.chart.mockReset(); api.balances.mockReset() })
 
   it('vem com tudo como valor aplicado e a conta de aplicação; o rendimento informado tira do aplicado e vai para a receita financeira', async () => {
     const onDone = await open([{ id: 'inv1', name: 'CDB Inter' }])
@@ -52,7 +56,7 @@ describe('Resgate de aplicação (BNK-05b)', () => {
     await waitFor(() => expect(confirm().disabled).toBe(false))
     fireEvent.click(confirm())
     await waitFor(() => expect(api.redeem).toHaveBeenCalledWith('a1', 'l1', {
-      fromAccountId: 'inv1', newAccountName: null, principal: 400, yield: 0.8, yieldAccountId: 'rev-13', reason: null, backdateReason: null, lineVersion: 3,
+      fromAccountId: 'inv1', newAccountName: null, principal: 400, yield: 0.8, yieldAccountId: 'rev-13', reason: null, backdateReason: null, lineVersion: 3, openingBalance: null,
     }))
     await waitFor(() => expect(onDone).toHaveBeenCalled())
   })
@@ -73,6 +77,31 @@ describe('Resgate de aplicação (BNK-05b)', () => {
     fireEvent.click(screen.getByLabelText(/Criar a conta “Conta de aplicação Inter”/))
     await waitFor(() => expect(confirm().disabled).toBe(false))
     fireEvent.click(confirm())
-    await waitFor(() => expect(api.redeem).toHaveBeenCalledWith('a1', 'l1', expect.objectContaining({ fromAccountId: null, newAccountName: 'Conta de aplicação Inter', principal: 400.8, yield: 0 })))
+    await waitFor(() => expect(api.redeem).toHaveBeenCalledWith('a1', 'l1', expect.objectContaining({ fromAccountId: null, newAccountName: 'Conta de aplicação Inter', principal: 400.8, yield: 0, openingBalance: 400.8 })))
+  })
+
+  it('conta nova: "Quanto estava aplicado" acompanha o valor aplicado e pode ser editado', async () => {
+    await open([])
+    const opening = await screen.findByLabelText(/^Quanto estava aplicado antes deste resgate/) as HTMLInputElement
+    expect(opening.value).toBe('400,80')
+    fireEvent.change(opening, { target: { value: '1.000,00' } })
+    fireEvent.click(screen.getByLabelText(/Criar a conta/))
+    await waitFor(() => expect(confirm().disabled).toBe(false))
+    fireEvent.click(confirm())
+    await waitFor(() => expect(api.redeem).toHaveBeenCalledWith('a1', 'l1', expect.objectContaining({ openingBalance: 1000 })))
+  })
+
+  it('conta existente que fica negativa mostra o aviso com "Ajustar saldo"', async () => {
+    await open([{ id: 'inv1', name: 'CDB Inter', balance: 100 }])
+    expect(await screen.findByText(/fica negativo/)).toBeTruthy()
+    expect(screen.getByText('Ajustar saldo')).toBeTruthy()
+  })
+
+  it('linha só de Rendimento: não vem com a linha inteira como valor aplicado', async () => {
+    await open([{ id: 'inv1', name: 'CDB Inter' }], true, true)
+    await screen.findByRole('option', { name: 'CDB Inter' })
+    expect((screen.getByLabelText(/^Valor aplicado que voltou/) as HTMLInputElement).value).toBe('')
+    expect((screen.getByLabelText(/^Rendimento/) as HTMLInputElement).value).toBe('400,80')
+    expect(confirm().disabled).toBe(true)
   })
 })

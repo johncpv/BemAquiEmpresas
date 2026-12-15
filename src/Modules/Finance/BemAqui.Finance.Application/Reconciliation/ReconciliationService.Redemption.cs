@@ -8,6 +8,9 @@ namespace BemAqui.Finance.Application.Reconciliation;
 
 public sealed partial class ReconciliationService
 {
+    /// <summary>Teto de um valor do resgate: cabe em <c>numeric(18,2)</c> e a soma dos dois não estoura o decimal (vira 422, nunca 500).</summary>
+    private const decimal MaxAmount = 9_999_999_999_999_999.99m;
+
     public const string RedemptionSumMessage = "O valor aplicado mais o rendimento precisa ser o valor da linha";
 
     /// <summary>
@@ -49,6 +52,13 @@ public sealed partial class ReconciliationService
             return ReceivableService.Invalid("fromAccountId", "Escolha uma conta de aplicação ativa.");
         }
 
+        // M1 da revisão: a conta nova nasce com o que estava aplicado antes do resgate (padrão: o principal, e ela fica em zero), pelo saldo inicial do cadastro.
+        var opening = input.OpeningBalance ?? input.Principal;
+        if (newName is { Length: > 0 } && (opening < 0 || opening > MaxAmount || decimal.Round(opening, 2) != opening))
+        {
+            return ReceivableService.Invalid("openingBalance", "Informe quanto estava aplicado antes do resgate, zero ou mais, com no máximo 2 casas decimais.");
+        }
+
         if (newName is { Length: > 0 } && !await CanAsync(StandardActions.Create, cancellationToken))
         {
             return Error.Forbidden("forbidden", "Criar a conta de aplicação exige poder cadastrar no financeiro. Peça a quem cadastra contas ou escolha uma que já existe.");
@@ -69,7 +79,7 @@ public sealed partial class ReconciliationService
         var from = input.FromAccountId;
         if (from is null)
         {
-            var created = await bankAccounts.CreateAsync(new BankAccountInput(newName!, BankAccountKind.Investment, null, null, null, null, null), cancellationToken);
+            var created = await bankAccounts.CreateAsync(new BankAccountInput(newName!, BankAccountKind.Investment, null, null, null, opening, line.Date), cancellationToken);
             if (created.IsFailure)
             {
                 return created.Error!;
@@ -126,9 +136,19 @@ public sealed partial class ReconciliationService
             return ReceivableService.Invalid("yield", "O rendimento não pode ser negativo.");
         }
 
-        if (decimal.Round(principal, 2) != principal || decimal.Round(yield, 2) != yield)
+        if (principal > MaxAmount || yield > MaxAmount)
         {
-            return ReceivableService.Invalid("principal", "Informe os valores com no máximo 2 casas decimais.");
+            return ReceivableService.Invalid(principal > MaxAmount ? "principal" : "yield", "Valor acima do limite.");
+        }
+
+        if (decimal.Round(principal, 2) != principal)
+        {
+            return ReceivableService.Invalid("principal", "Informe o valor aplicado com no máximo 2 casas decimais.");
+        }
+
+        if (decimal.Round(yield, 2) != yield)
+        {
+            return ReceivableService.Invalid("yield", "Informe o rendimento com no máximo 2 casas decimais.");
         }
 
         var total = principal + yield;

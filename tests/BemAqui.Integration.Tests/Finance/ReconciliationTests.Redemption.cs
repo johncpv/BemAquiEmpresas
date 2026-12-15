@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BemAqui.Finance.Application;
 using BemAqui.Finance.Application.Reconciliation;
 using BemAqui.Finance.Contracts;
 using BemAqui.Finance.Domain;
@@ -17,10 +18,10 @@ namespace BemAqui.Integration.Tests.Finance;
 public partial class ReconciliationTests
 {
     private static Task<HttpResponseMessage> RedemptionAsync(HttpClient client, Guid account, Guid line, uint version, decimal principal, decimal yield, Guid? from = null,
-        string? newAccountName = null) =>
+        string? newAccountName = null, Guid? yieldAccountId = null, decimal? openingBalance = null) =>
         client.PostAsJsonAsync(Account(account) + $"/reconciliation/lines/{line}/redemption", new
         {
-            fromAccountId = from, newAccountName, principal, yield, yieldAccountId = (Guid?)null, reason = (string?)null, backdateReason = (string?)null, lineVersion = version,
+            fromAccountId = from, newAccountName, principal, yield, yieldAccountId, reason = (string?)null, backdateReason = (string?)null, lineVersion = version, openingBalance,
         });
 
     private static async Task<Guid> InvestmentAccountAsync(HttpClient owner)
@@ -94,5 +95,84 @@ public partial class ReconciliationTests
         created.IsDefault.Should().BeFalse();
         (await DbAsync(db => db.BankTransfers.AsNoTracking().SingleAsync(t => t.ToAccountId == account))).FromAccountId.Should().Be(created.Id);
         (await DbAsync(db => db.BankEntries.CountAsync(e => e.BankAccountId == account))).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Resgate_recusa_conta_que_nao_e_de_aplicacao_saida_e_falha_no_meio_sem_deixar_nada()
+    {
+        var (_, owner, account) = await AccountAsync();
+        var other = await BankIntegrationFixture.BankAccountAsync(owner, "341");
+        var lines = await LinesAsync(account, StatementSource.Api, null, new L(50.30m, -1, "CDB CREDITO", StatementLineKind.Yield), new L(-20m, -1, "APLICACAO CDB", StatementLineKind.Other));
+        var view = await ViewAsync(owner, account);
+        var version = VersionOf(view, lines[0]);
+
+        foreach (var wrong in new[] { other, account })
+        {
+            (await ProblemAsync(await RedemptionAsync(owner, account, lines[0], version, 50m, 0.30m, wrong), HttpStatusCode.UnprocessableEntity))
+                .GetProperty("errors").TryGetProperty("fromAccountId", out _).Should().BeTrue("só conta de aplicação ativa, nunca a própria conta");
+        }
+
+        (await ProblemAsync(await RedemptionAsync(owner, account, lines[1], VersionOf(view, lines[1]), 20m, 0m, newAccountName: "Aplicação X"), HttpStatusCode.UnprocessableEntity))
+            .GetProperty("detail").GetString().Should().Be("Só uma entrada do banco é resgate de aplicação.");
+
+        // Falha depois da transferência (conta de despesa no rendimento): nada fica, nem a conta nova.
+        var expense = await DbAsync(db => db.Accounts.Where(a => a.Code == "3.5").Select(a => a.Id).SingleAsync());
+        var name = "Aplicação " + Guid.NewGuid().ToString("N")[..6];
+        await ProblemAsync(await RedemptionAsync(owner, account, lines[0], version, 50m, 0.30m, newAccountName: name, yieldAccountId: expense), HttpStatusCode.UnprocessableEntity);
+        (await DbAsync(db => db.BankTransfers.CountAsync(t => t.ToAccountId == account))).Should().Be(0, "a transferência é desfeita com a transação");
+        (await DbAsync(db => db.BankAccounts.IgnoreQueryFilters().CountAsync(a => a.Name == name))).Should().Be(0, "a conta nova também");
+        (await DbAsync(db => db.FinancialTransactions.CountAsync(t => t.BankAccountId == account))).Should().Be(0);
+        (await DbAsync(db => db.BankStatementLines.AsNoTracking().SingleAsync(l => l.Id == lines[0]))).Status.Should().Be(StatementLineStatus.Pending);
+
+        // B6: casas decimais no campo certo e valor acima do limite como 422.
+        (await ProblemAsync(await RedemptionAsync(owner, account, lines[0], version, 50m, 0.301m, other), HttpStatusCode.UnprocessableEntity))
+            .GetProperty("errors").TryGetProperty("yield", out _).Should().BeTrue();
+        (await ProblemAsync(await RedemptionAsync(owner, account, lines[0], version, 79_228_162_514_264_337_593_543_950_335m, 1m, other), HttpStatusCode.UnprocessableEntity))
+            .GetProperty("detail").GetString().Should().Be("Valor acima do limite.");
+    }
+
+    [Fact]
+    public async Task Conta_de_aplicacao_nasce_com_o_que_estava_aplicado_e_fica_fora_do_caixa_disponivel()
+    {
+        var (_, owner, account) = await AccountAsync();
+        var lines = await LinesAsync(account, StatementSource.Api, null, new L(400.80m, -1, "CDB CREDITO BANCO INTER S A", StatementLineKind.Yield));
+        var view = await ViewAsync(owner, account);
+        var name = "Conta de aplicação " + Guid.NewGuid().ToString("N")[..6];
+        await OkAsync(await RedemptionAsync(owner, account, lines[0], VersionOf(view, lines[0]), 400m, 0.80m, newAccountName: name));
+        var created = await DbAsync(db => db.BankAccounts.AsNoTracking().SingleAsync(a => a.Name == name));
+        created.Should().Match<BankAccount>(a => a.OpeningBalance == 400m && a.OpeningDate == Today.AddDays(-1));
+
+        var balances = await OkAsync(await owner.GetAsync("/api/v1/finance/bank-accounts/balances"));
+        var accounts = balances.GetProperty("accounts").EnumerateArray().ToList();
+        var mine = accounts.Single(a => a.GetProperty("id").GetGuid() == created.Id);
+        mine.GetProperty("currentBalance").GetDecimal().Should().Be(0m, "o resgate devolveu tudo o que estava aplicado");
+        mine.GetProperty("investment").GetBoolean().Should().BeTrue();
+        balances.GetProperty("consolidated").GetDecimal().Should().Be(accounts.Where(a => !a.GetProperty("investment").GetBoolean()).Sum(a => a.GetProperty("currentBalance").GetDecimal()));
+        balances.GetProperty("investments").GetDecimal().Should().Be(accounts.Where(a => a.GetProperty("investment").GetBoolean()).Sum(a => a.GetProperty("currentBalance").GetDecimal()));
+
+        // A conta de aplicação não é padrão nem paga OP.
+        var asDefault = await owner.PutAsJsonAsync($"/api/v1/finance/bank-accounts/{created.Id}", new
+        {
+            name, kind = "Investment", bankCode = (string?)null, agency = (string?)null, account = (string?)null, openingBalance = 400m, openingDate = Iso(Today.AddDays(-1)), isDefault = true,
+        });
+        (await ProblemAsync(asDefault, HttpStatusCode.UnprocessableEntity)).GetProperty("errors").TryGetProperty("isDefault", out _).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Conta_com_integracao_nao_vira_aplicacao()
+    {
+        var (_, owner, account) = await AccountAsync();
+        await DbAsync(async db =>
+        {
+            var row = await db.BankAccounts.SingleAsync(a => a.Id == account);
+            row.Provider = BankProvider.Inter;
+            return await db.SaveChangesAsync();
+        });
+        var response = await owner.PutAsJsonAsync($"/api/v1/finance/bank-accounts/{account}", new
+        {
+            name = "Inter integrada", kind = "Investment", bankCode = (string?)null, agency = (string?)null, account = (string?)null, openingBalance = (decimal?)null,
+            openingDate = (string?)null, isDefault = false,
+        });
+        (await ProblemAsync(response, HttpStatusCode.UnprocessableEntity)).GetProperty("detail").GetString().Should().Be(BankAccountService.IntegratedKindMessage);
     }
 }

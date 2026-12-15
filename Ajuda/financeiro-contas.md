@@ -28,7 +28,8 @@ Cadastrar as contas bancárias, os caixas e as contas de pagamento (gateway) da 
 - Para o dinheiro aplicado em CDB, LCI, LCA, poupança ou fundo. Basta o nome (por exemplo, "Conta de aplicação Inter").
 - Aplicar e resgatar é **transferência** entre a conta corrente e a aplicação: não entra na DRE. Só o rendimento é receita.
 - Na conciliação, a linha "Cdb Credito" ou "Resgate" usa **Resgate de aplicação**, que faz a transferência desta conta e lança o rendimento. Se ainda não houver conta de aplicação, quem cadastra contas pode criá-la ali mesmo.
-- Ela não vira conta padrão sozinha e não tem extrato, boleto nem pagamento pelo sistema.
+- O saldo dela **não entra no Consolidado** (o caixa disponível): aparece à parte, em **Aplicações financeiras**, no rodapé desta lista e no fluxo de caixa. Continua sendo patrimônio da empresa.
+- Ela não é conta padrão, não paga ordem de pagamento e não tem extrato nem boleto pelo sistema. Para pagar com o dinheiro aplicado, resgate antes (transferência para a conta corrente).
 
 ## Perguntas frequentes
 **Posso cadastrar saldo negativo?** Pode. O sistema só avisa, para você conferir se a conta começa no cheque especial.
