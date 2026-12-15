@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build && vite build -c vite.pdv.config.ts && node scripts/check-pwa-build.mjs",
+    "build": "tsc -b && vite build && vite build -c vite.pdv.config.ts && node scripts/check-pwa-build.mjs && node scripts/check-bundle-size.mjs",
     "lint": "oxlint --deny-warnings && node scripts/no-hex-colors.mjs && node scripts/no-raw-fetch.mjs && node scripts/no-raw-indexeddb.mjs && node scripts/check-contrast.mjs",
     "test": "vitest run",
     "preview": "vite preview",

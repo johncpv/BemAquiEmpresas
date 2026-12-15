@@ -44,3 +44,13 @@ export function InlineError({ id, message }: { id: string; message?: string }) {
     </p>
   )
 }
+
+/** Carregando a tela (PERF-01): fantasma do título e do corpo enquanto o chunk da tela chega. */
+export function RouteLoading() {
+  return (
+    <div className="space-y-3" role="status" aria-busy="true" aria-label="Carregando">
+      <Skeleton className="h-8 w-64" />
+      <Skeleton className="h-40" />
+    </div>
+  )
+}
