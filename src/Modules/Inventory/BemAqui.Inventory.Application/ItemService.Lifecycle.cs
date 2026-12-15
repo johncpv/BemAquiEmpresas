@@ -1,4 +1,5 @@
 using BemAqui.BuildingBlocks.Persistence;
+using BemAqui.Inventory.Contracts;
 using BemAqui.Inventory.Domain;
 using BemAqui.SharedKernel;
 using Microsoft.EntityFrameworkCore;
@@ -24,6 +25,11 @@ public sealed partial class ItemService
         if (!active && await AnyAsync((u, ct) => u.HasBalanceAsync(id, ct), cancellationToken))
         {
             return Error.Conflict("item_has_balance", "O item tem saldo. Zere o saldo antes de inativar.");
+        }
+
+        if (!active && item.IsActive && await InKitAsync(item, cancellationToken))
+        {
+            return KitLocked();
         }
 
         item.IsActive = active;
@@ -95,6 +101,19 @@ public sealed partial class ItemService
             : Error.Conflict("item_serial_locked", "Item com movimentação não pode deixar de controlar número de série.");
     }
 
+    /// <summary>
+    /// CAT-09 (revisão B1): item de kit ou componente de kit não troca tipo, lote ou série (o kit deixaria de valer: serviço ou rastreio não entram) nem
+    /// é inativado. Primeiro tire o item do kit (ou desligue o kit) no Catálogo.
+    /// </summary>
+    private async Task<Error?> KitLockedAsync(Item item, ItemInput input, CancellationToken cancellationToken) =>
+        (item.Type != input.Type || item.TracksLot != input.TracksLot || item.TracksSerial != input.TracksSerial) && await InKitAsync(item, cancellationToken) ? KitLocked() : null;
+
+    private async Task<bool> InKitAsync(Item item, CancellationToken cancellationToken) =>
+        item.IsKit || await AnyAsync((u, ct) => u.IsKitComponentAsync(item.Id, ct), cancellationToken);
+
+    private static Error KitLocked() => Error.Conflict(
+        "item_in_kit", "Este item é kit ou componente de kit: não troca tipo, lote ou série nem é inativado. Tire-o do kit no Catálogo antes.");
+
     private async Task<bool> AnyAsync(Func<Contracts.IItemUsageProvider, CancellationToken, Task<bool>> check, CancellationToken cancellationToken)
     {
         foreach (var usage in usages)
@@ -106,6 +125,19 @@ public sealed partial class ItemService
         }
 
         return false;
+    }
+
+    private async Task<string?> LeavingMakeNoticeAsync(Guid itemId, CancellationToken cancellationToken)
+    {
+        foreach (var usage in usages)
+        {
+            if (await usage.LeavingMakeNoticeAsync(itemId, cancellationToken) is { } notice)
+            {
+                return notice;
+            }
+        }
+
+        return null;
     }
 
     private static void Apply(Item item, ItemInput input)
@@ -122,7 +154,12 @@ public sealed partial class ItemService
         item.TracksLot = input.TracksLot;
         item.TracksSerial = input.TracksSerial;
         item.WarrantyMonths = input.WarrantyMonths;
+        // CFG-05a: sem valor no corpo o item fica como está (cliente antigo não muda nada); Serviço não tem o campo e é sempre Comprado.
+        item.SupplyMode = item.Type == ItemType.Service ? SupplyMode.Buy : input.SupplyMode ?? item.SupplyMode;
     }
+
+    private void PublishSupplyMode(IReadOnlyList<Guid> itemIds, SupplyMode mode) =>
+        events.Publish(new ItemSupplyModeChanged(itemIds, mode, currentUser.UserId, Guid.CreateVersion7()));
 
     private async Task<Result<ItemDetail>> SaveAsync(Item item, CancellationToken cancellationToken)
     {
@@ -154,7 +191,7 @@ public sealed partial class ItemService
         var unit = await db.Units.IgnoreQueryFilters().Where(u => u.Id == i.UnitId).Select(u => u.Code).FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
         var category = i.CategoryId is { } c ? await db.ItemCategories.IgnoreQueryFilters().Where(x => x.Id == c).Select(x => x.Name).FirstOrDefaultAsync(cancellationToken) : null;
         return new ItemDetail(i.Id, i.Type, i.Code, i.Name, i.UnitId, unit, i.CategoryId, category, i.Ncm, i.Cest, i.Origin, i.MinStock, i.TracksLot, i.TracksSerial,
-            i.WarrantyMonths, i.AverageCost, i.IsActive, i.ImportSource, i.CreatedAt);
+            i.WarrantyMonths, i.AverageCost, i.IsActive, i.ImportSource, i.CreatedAt, i.IsRecurring, i.SupplyMode);
     }
 
     private static Error Duplicate(string code) => Error.Conflict("item_code_taken", $"Já existe o item {code}.");

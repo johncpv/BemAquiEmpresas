@@ -25,7 +25,8 @@ public sealed class ShopfloorDeviceGate(IIdentityDb db, TokenSigning signing, Sh
         }
 
         var hash = OpaqueToken.Hash(secret);
-        var device = await db.ShopfloorDevices.FirstOrDefaultAsync(d => d.SecretHash == hash || d.PreviousSecretHash == hash, cancellationToken);
+        // Só o aparelho da fábrica (PDV-01): o caixa do PDV tem cookie e regras próprios (ADR 0048) e nunca abre o /fab.
+        var device = await db.ShopfloorDevices.FirstOrDefaultAsync(d => d.Kind == DeviceKind.Factory && (d.SecretHash == hash || d.PreviousSecretHash == hash), cancellationToken);
         var now = clock.GetUtcNow();
         if (device is null || !device.IsActive(now))
         {
@@ -57,7 +58,8 @@ public sealed class ShopfloorRevocations(
     IRealtimeConnections connections,
     ITenantContext tenant,
     ICurrentUser currentUser,
-    TimeProvider clock)
+    TimeProvider clock,
+    BemAqui.Pos.Contracts.IPosRegisters registers)
 {
     public const string NotificationType = "security.shopfloor_device";
     public const string DevicesLink = "/app/configuracoes/seguranca";
@@ -75,6 +77,12 @@ public sealed class ShopfloorRevocations(
 
         var pins = await db.UserPins.Where(p => p.DeviceId == device.Id).ToListAsync(cancellationToken);
         db.UserPins.RemoveRange(pins);
+        if (device.RegisterId is { } registerId)
+        {
+            // Caixa do PDV (PDV-01 CA 8): o caixa fica sem aparelho; o aparelho revogado só sobe o que já tinha gravado (OFF-02).
+            await registers.ReleaseDeviceAsync(registerId, device.Id, cancellationToken);
+        }
+
         Audit("ShopfloorDevice", device.Id.ToString(), "DeviceRevoked", by, new { device = device.Id, reason, sessions = sessions.Count, pins = pins.Count });
         if (notifyOwners)
         {
@@ -89,9 +97,35 @@ public sealed class ShopfloorRevocations(
         CloseConnections(sessions.Select(s => s.UserId).Distinct().ToList());
     }
 
+    /// <summary>PIN do caixa do PDV (PDV-01): o vínculo com o funcionário trocou, o PIN do caixa e as sessões por PIN do caixa caem também.</summary>
+    private async Task ErasePosPinAsync(Guid userId, string reason, CancellationToken cancellationToken)
+    {
+        var pin = await db.PosPins.FirstOrDefaultAsync(p => p.UserId == userId, cancellationToken);
+        var sessions = await db.RefreshTokens.Where(t => t.UserId == userId && t.SessionKind == SessionKind.PosPin && t.RevokedAt == null).ToListAsync(cancellationToken);
+        if (pin is null && sessions.Count == 0)
+        {
+            return;
+        }
+
+        if (pin is not null)
+        {
+            db.PosPins.Remove(pin);
+        }
+
+        var now = clock.GetUtcNow();
+        foreach (var token in sessions)
+        {
+            token.Revoke(now);
+        }
+
+        Audit("Auth", userId.ToString(), "PosPinErased", userId, new { reason, sessions = sessions.Count });
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     /// <summary>Apaga o PIN do usuário em todos os aparelhos e revoga as sessões por PIN dele (CA 19).</summary>
     public async Task<int> EraseUserPinsAsync(Guid userId, string reason, CancellationToken cancellationToken = default)
     {
+        await ErasePosPinAsync(userId, reason, cancellationToken);
         var now = clock.GetUtcNow();
         var pins = await db.UserPins.Where(p => p.UserId == userId).ToListAsync(cancellationToken);
         var sessions = await db.RefreshTokens.Where(t => t.UserId == userId && t.SessionKind == SessionKind.Pin && t.RevokedAt == null).ToListAsync(cancellationToken);

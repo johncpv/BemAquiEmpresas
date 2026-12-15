@@ -8,11 +8,19 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BemAqui.BuildingBlocks.Web;
 
-/// <summary>Metadado do endpoint: a qual módulo do catálogo ele pertence.</summary>
-public sealed record RequiresModuleMetadata(string ModuleCode);
+/// <summary>
+/// Metadado do endpoint: a qual módulo do catálogo ele pertence. <c>OrFeature</c>: recurso do perfil que também abre a rota com o módulo
+/// não liberado (<see cref="ModuleEndpoints.RequireModuleOrProfileFeature"/>, EXE-RH).
+/// </summary>
+public sealed record RequiresModuleMetadata(string ModuleCode, string? OrFeature = null)
+{
+    /// <summary>Camada 1 da rota: módulo liberado ou, quando a rota aceita, o recurso do perfil.</summary>
+    public bool IsOpenFor(ResolvedTenant? tenant) =>
+        tenant is not null && (tenant.IsReleased(ModuleCode) || (OrFeature is { } feature && tenant.HasFeature(feature)));
+}
 
 /// <summary>Módulo do catálogo como o front vê: para o menu (FND-06d) e a tela "não liberada".</summary>
-public sealed record ModuleSummary(string Code, string Name, string Area, int Order, string Description, bool Released);
+public sealed record ModuleSummary(string Code, string Name, string Area, int Order, string Description, bool Released, bool Hidden);
 
 public static class ModuleEndpoints
 {
@@ -88,6 +96,45 @@ public static class ModuleEndpoints
         return builder;
     }
 
+    /// <summary>
+    /// Camada 1 com a regra "módulo liberado OU recurso" (EXE-RH): a rota responde com o módulo liberado ou com o recurso do perfil que abre
+    /// parte dele (<see cref="BusinessProfileCatalog.PartialModuleFeatures"/>); sem os dois, 403 <c>module_not_released</c>. Use no lugar do
+    /// <see cref="RequireModule"/>, só nos grupos de rota que o recurso abre. As camadas 2 e 3 seguem iguais.
+    /// </summary>
+    public static TBuilder RequireModuleOrProfileFeature<TBuilder>(this TBuilder builder, string moduleCode, string feature)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        if (ModuleCatalog.Find(moduleCode) is null || !BusinessProfileCatalog.OpensModule(feature, moduleCode))
+        {
+            throw new ArgumentException("Recurso " + feature + " não abre o módulo " + moduleCode + " no BusinessProfileCatalog.", nameof(feature));
+        }
+
+        var metadata = new RequiresModuleMetadata(moduleCode, feature);
+        builder.WithMetadata(metadata);
+        builder.AddEndpointFilter(async (context, next) =>
+            metadata.IsOpenFor(context.HttpContext.RequestServices.GetService<TenantContextHolder>()?.Resolved) ? await next(context) : NotReleased(moduleCode));
+        return builder;
+    }
+
+    /// <summary>
+    /// Recurso por perfil dentro de um módulo (adendo da ADR 0046): tenant sem um dos perfis do recurso responde 403
+    /// <c>module_not_released</c>, o mesmo código da camada 1. Use junto com <see cref="RequireModule"/>.
+    /// </summary>
+    public static TBuilder RequireProfileFeature<TBuilder>(this TBuilder builder, string moduleCode, string feature)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        if (!BusinessProfileCatalog.Features.ContainsKey(feature))
+        {
+            throw new ArgumentException("Recurso fora do BusinessProfileCatalog: " + feature, nameof(feature));
+        }
+
+        builder.AddEndpointFilter(async (context, next) =>
+            context.HttpContext.RequestServices.GetService<TenantContextHolder>()?.Resolved?.HasFeature(feature) == true ? await next(context) : NotReleased(moduleCode));
+        return builder;
+    }
+
     public static bool IsReleased(HttpContext http, string moduleCode)
     {
         ArgumentNullException.ThrowIfNull(http);
@@ -106,7 +153,7 @@ public static class ModuleEndpoints
     {
         api.MapGet("/modules", (TenantContextHolder tenant) => Results.Ok(ModuleCatalog.All
                 .OrderBy(m => Array.IndexOf(ModuleAreas.All, m.Area)).ThenBy(m => m.Order)
-                .Select(m => new ModuleSummary(m.Code, m.Name, m.Area, m.Order, m.Description, tenant.Resolved?.IsReleased(m.Code) == true))))
+                .Select(m => new ModuleSummary(m.Code, m.Name, m.Area, m.Order, m.Description, tenant.Resolved?.IsReleased(m.Code) == true, tenant.Resolved?.IsHidden(m.Code) == true))))
             .WithName("ListModules").Produces<IEnumerable<ModuleSummary>>()
             .WithTags("Módulos");
         return api;

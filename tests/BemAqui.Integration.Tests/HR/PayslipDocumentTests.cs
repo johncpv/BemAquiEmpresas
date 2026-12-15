@@ -45,7 +45,7 @@ public partial class PayslipDocumentTests(TenancyFixture tenancy) : IClassFixtur
     private readonly string _storage = Path.Combine(Path.GetTempPath(), "bqe-rh02b-" + Guid.NewGuid().ToString("N"));
     private WebApplicationFactory<Program>? _factory;
 
-    private WebApplicationFactory<Program> Factory => _factory ??= tenancy.Factory.WithWebHostBuilder(b => b
+    private WebApplicationFactory<Program> Factory => _factory ??= tenancy.Derive(b => b
         .UseSetting("Storage:Root", _storage)
         .ConfigureTestServices(s =>
         {
@@ -66,19 +66,7 @@ public partial class PayslipDocumentTests(TenancyFixture tenancy) : IClassFixtur
         GC.SuppressFinalize(this);
     }
 
-    private sealed class Authenticator(byte[] secret)
-    {
-        private long _last = long.MinValue;
-
-        public string Next()
-        {
-            var step = Math.Max(_last + 1, Totp.StepAt(DateTimeOffset.UtcNow) - 1);
-            _last = step;
-            return Totp.Code(secret, step);
-        }
-    }
-
-    private sealed record Actor(Guid Id, HttpClient Client, Authenticator? Codes, string Email);
+    private sealed record Actor(Guid Id, HttpClient Client, TestAuthenticator? Codes, string Email);
 
     private sealed record Person(Guid Id, string Registration, string Name, string Cpf);
 
@@ -145,7 +133,7 @@ public partial class PayslipDocumentTests(TenancyFixture tenancy) : IClassFixtur
         var client = Factory.CreateClient();
         client.DefaultRequestHeaders.Host = HostA;
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenancy.TenantA.Id, HostA, userId: id, stamp: stamp, otpAt: DateTimeOffset.UtcNow));
-        return new Actor(id, client, totp ? new Authenticator(secret) : null, email);
+        return new Actor(id, client, totp ? new TestAuthenticator(secret) : null, email);
     }
 
     /// <summary>Usuário sem grupo ligado ao funcionário (o vínculo da CAD-04b, gravado direto).</summary>

@@ -18,7 +18,7 @@ public abstract partial class TenantJob<TArgs>(ITenantDirectory directory, ITena
         }
 
         var tenant = await directory.FindAsync(tenantId, cancellationToken);
-        if (tenant is null || tenant.Status != TenantStatus.Active)
+        if (tenant is null || (tenant.Status != TenantStatus.Active && !(RunsWhenSuspended && tenant.Status == TenantStatus.Suspended)))
         {
             LogSkipped(logger, GetType().Name, tenantId, tenant?.Status);
             if (tenant is not null)
@@ -33,6 +33,12 @@ public abstract partial class TenantJob<TArgs>(ITenantDirectory directory, ITena
         await using var scope = await scopes.CreateScopeAsync(tenant, cancellationToken);
         await RunAsync(scope.ServiceProvider, tenant, args, cancellationToken);
     }
+
+    /// <summary>
+    /// Roda também com a empresa suspensa (MKT-00o, revisão B6): só a rotina de prazo legal (a eliminação do dado do comprador), que apaga e nunca chama fora.
+    /// Empresa em provisionamento nunca roda.
+    /// </summary>
+    protected virtual bool RunsWhenSuspended => false;
 
     /// <summary>Tenant existe mas não está ativo: o job não roda; aqui ele pode só registrar o motivo (ex.: e-mail Skipped).</summary>
     protected virtual Task OnSkippedAsync(IServiceProvider services, TenantInfo tenant, TArgs args, CancellationToken cancellationToken) => Task.CompletedTask;

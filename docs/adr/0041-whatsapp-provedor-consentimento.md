@@ -37,3 +37,11 @@
 - **Automação de WhatsApp Web ou API não oficial:** rejeitada; viola os termos da Meta, o número pode ser banido e as credenciais ficam num navegador.
 - **Opt-in marcado pelo usuário interno** (consentimento verbal): rejeitada; não prova o consentimento do titular nem que o número é dele.
 - **Valor e link do boleto na mensagem:** rejeitada; a mensagem pode chegar a outra pessoa (número reciclado, celular compartilhado).
+
+## Adendo de 29/11/2026 (ATD-06a; ADR 0052 §2)
+
+- **Transporte pelo Conecta, sem BSP.** O envio usa o WhatsApp oficial que a empresa já tem no Conecta. O ERP ganha o `IWhatsAppSender` (BuildingBlocks, como o `IEmailSender`) com um único adaptador, `ConectaWhatsAppSender`; o adaptador de BSP deixa de existir, e com ele o `SecretKind.WhatsAppCredentials` e o provedor `whatsapp` da FND-16. O custo continua do tenant: a Meta cobra na conta do WhatsApp usada no Conecta.
+- **Quem decide é o ERP.** Opt-in (portal, WPP-01), janela, `dedup_key` e conteúdo mínimo continuam no ERP (`shared.whatsapp_logs`); o Conecta só transporta. O ERP grava o aviso `whatsapp_message.requested` (`data = {id, template, not_after}`, sem telefone, nome ou variáveis) e o Conecta lê a mensagem em `GET /integration/whatsapp-messages/{id}` com o escopo `conecta.send_whatsapp`; a leitura confere de novo o opt-in e vai para a auditoria com o telefone em hash. O link é sempre do host do tenant e nunca leva credencial.
+- **SAIR por categoria, VOLTAR geral** (decisões do PO de 28/11/2026): `POST /integration/whatsapp-opt-outs` (só o token da conexão, para valer sem o escopo do WhatsApp). `transactional` ou `all` marcam o telefone (`shared.whatsapp_opt_outs`) e cancelam o que não saiu; `marketing` só registra; `resume` limpa a marca **sem recriar o opt-in** (opt-in anterior ao SAIR não vale mais). O texto do cliente não é guardado.
+- **Tetos e varredor:** `Integrations:WhatsAppDailyCap` (500 por conexão e 3 por destinatário por dia; passou, `Held` até o dia seguinte e aviso aos Proprietários); sem `sent` em 15 min, o aviso sai de novo uma vez; passado o `not_after`, `Failed`.
+- **Código de verificação** (INT-04 CA 12): pelo telefone, sai por este transporte com o modelo de autenticação, fora do opt-in de avisos e com os mesmos tetos.

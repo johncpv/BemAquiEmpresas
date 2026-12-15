@@ -115,6 +115,9 @@ public sealed class SupervisorLaborService(
         return await ListAsync(orderId, cancellationToken);
     }
 
+    public const string ComponentCompletedMessage =
+        "OS do conjunto concluída: o custo dela já entrou no estoque com o conjunto. Estorne a conclusão da OS antes de corrigir o apontamento.";
+
     /// <summary>
     /// "Corrigir apontamento" (CA 20, 21): início, fim e pausas com motivo, nas regras do CA 19; a correção fica auditada (antes e
     /// depois), refaz o custo com o mesmo snapshot (PRD-04 CA 4) e publica <see cref="LaborEntryCorrected"/>; o aberto fecha como
@@ -142,6 +145,12 @@ public sealed class SupervisorLaborService(
         }
 
         var scope = (await workflow.LoadAsync(entry.OrderStepId, orderId, cancellationToken))!;
+        // CFG-05b (ADR 0061 §4): o custo da OS do conjunto concluída já entrou no estoque; corrigir agora perderia a diferença.
+        if (scope.Order is { ParentOrderId: not null, Status: ProductionOrderStatus.Completed })
+        {
+            return Error.Conflict("component_order_completed", ComponentCompletedMessage);
+        }
+
         var involved = await workflow.UsersOfAsync([entry.EmployeeId], cancellationToken);
         var segregation = await workflow.SegregationAsync(involved, scope, cancellationToken);
         if (segregation.IsFailure)

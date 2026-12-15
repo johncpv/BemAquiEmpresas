@@ -15,6 +15,12 @@ public sealed class EmailDispatchLimiter(BemAquiDbContext db, TimeProvider clock
 {
     public const string QuoteTemplate = "quote-sent";
     public const string PurchaseOrderTemplate = "purchase-order-sent";
+
+    /// <summary>Termo de aceite do projeto de serviço (EXE-06 CA 3): somado aos envios de documentos.</summary>
+    public const string AcceptanceTermTemplate = "project-acceptance-term";
+
+    /// <summary>Aviso do reajuste anual da assinatura ao cliente (REC-01d CA 9): somado aos envios de documentos do dia.</summary>
+    public const string SubscriptionAdjustedTemplate = "subscription-adjusted";
     public const int TenantDailyLimit = 50;
     public const int DefaultPerUserDailyLimit = 20;
     public const string TenantLimitCode = "email_dispatch_limit";
@@ -23,7 +29,7 @@ public sealed class EmailDispatchLimiter(BemAquiDbContext db, TimeProvider clock
     /// <summary>Chave da trava; cada tenant tem o próprio banco, então a chave fixa já é por tenant.</summary>
     public const string LockKey = "email.document_dispatch";
 
-    public static IReadOnlyList<string> DispatchTemplates { get; } = [QuoteTemplate, PurchaseOrderTemplate];
+    public static IReadOnlyList<string> DispatchTemplates { get; } = [QuoteTemplate, PurchaseOrderTemplate, AcceptanceTermTemplate, SubscriptionAdjustedTemplate];
 
     /// <summary>
     /// Trava o tenant e confere os dois limites. Exige a transação do envio aberta (a trava vale até o commit); devolve o erro 429
@@ -53,7 +59,31 @@ public sealed class EmailDispatchLimiter(BemAquiDbContext db, TimeProvider clock
     /// <summary>Envio do boleto (BNK-01b CA 13): somado aos do orçamento e do pedido no limite diário de Configurações → Cobrança.</summary>
     public const string BillingSlipTemplate = "billing-slip-issued";
 
-    public static IReadOnlyList<string> BillingTemplates { get; } = [QuoteTemplate, PurchaseOrderTemplate, BillingSlipTemplate];
+    /// <summary>Lembrete da régua de cobrança (FIN-09 CA 7): também somado no limite diário de Configurações → Cobrança.</summary>
+    public const string CollectionReminderTemplate = "collection-reminder";
+
+    /// <summary>Cobrança da assinatura enviada sem boleto (REC-01b CA 8, só com confirmação): também somada no limite diário.</summary>
+    public const string SubscriptionNoticeTemplate = "subscription-invoice-notice";
+
+    public static IReadOnlyList<string> BillingTemplates { get; } = [QuoteTemplate, PurchaseOrderTemplate, AcceptanceTermTemplate, BillingSlipTemplate, CollectionReminderTemplate, SubscriptionNoticeTemplate];
+
+    /// <summary>
+    /// Trava o tenant (a mesma trava dos envios de documento) e devolve quantos envios ainda cabem hoje no limite de Configurações → Cobrança
+    /// (FIN-09 CA 7: a régua enfileira até esse número e o resto fica para o dia seguinte). Exige a transação do envio aberta.
+    /// </summary>
+    public async Task<int> BillingRemainingAsync(int limit, CancellationToken cancellationToken = default)
+    {
+        if (db.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("O limite diário de envios precisa da transação do envio aberta.");
+        }
+
+        await db.Database.SqlQuery<int>($"SELECT 1 AS \"Value\" FROM (SELECT pg_advisory_xact_lock(hashtextextended({LockKey}, 0))) AS l").ToListAsync(cancellationToken);
+        var since = BusinessTime.StartOfDayUtc(BusinessTime.Today(clock));
+        var templates = BillingTemplates.ToList();
+        var used = await db.EmailLogs.AsNoTracking().CountAsync(l => templates.Contains(l.Template) && l.CreatedAt >= since, cancellationToken);
+        return Math.Max(0, limit - used);
+    }
 
     /// <summary>
     /// Trava o tenant (a mesma trava dos envios de documento) e diz se o envio do boleto cabe no limite do dia (<paramref name="limit"/>,

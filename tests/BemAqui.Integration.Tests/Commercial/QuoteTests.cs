@@ -74,7 +74,7 @@ public partial class QuoteTests(TenancyFixture tenancy) : IClassFixture<TenancyF
     private Task<(Guid Item, Guid Position)> CatalogAsync() => WithDbAsync(async db =>
     {
         var unit = await db.Units.Select(u => u.Id).FirstAsync();
-        var item = new BemAqui.Inventory.Domain.Item { Type = BemAqui.Inventory.Contracts.ItemType.Component, Code = "CAB-" + Guid.NewGuid().ToString("N")[..5], Name = "Cabo de aço", UnitId = unit, IsActive = true, CreatedAt = DateTimeOffset.UtcNow };
+        var item = new BemAqui.Inventory.Domain.Item { Type = BemAqui.Inventory.Contracts.ItemType.Component, Code = "CAB-" + Guid.NewGuid().ToString("N")[..10], Name = "Cabo de aço", UnitId = unit, IsActive = true, CreatedAt = DateTimeOffset.UtcNow };
         var position = new BemAqui.HR.Domain.JobPosition { Name = "Montador " + Guid.NewGuid().ToString("N")[..4], MonthlyHours = 220, HourlyCost = 50m, HourlyCostManual = true, IsActive = true };
         db.Items.Add(item);
         db.JobPositions.Add(position);

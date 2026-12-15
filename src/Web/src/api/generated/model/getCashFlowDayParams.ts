@@ -10,4 +10,5 @@ date: string;
 bankAccountId?: string;
 sort?: string;
 scenario?: string;
+costCenters?: string;
 };

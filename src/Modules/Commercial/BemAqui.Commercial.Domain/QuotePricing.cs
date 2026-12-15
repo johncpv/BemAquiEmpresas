@@ -1,3 +1,5 @@
+using BemAqui.SharedKernel;
+
 namespace BemAqui.Commercial.Domain;
 
 /// <summary>
@@ -13,26 +15,47 @@ public static class QuotePricing
     /// <summary>Total da linha de custo: quantidade (ou horas) × custo unitário, 2 casas.</summary>
     public static decimal LineTotal(decimal quantity, decimal unitCost) => Money(quantity * unitCost);
 
-    /// <summary>Preço sugerido; nulo quando a margem é 100% ou mais (não existe preço).</summary>
-    public static decimal? SuggestedPrice(decimal unitCost, QuotePricingMode mode, decimal pct) => mode switch
+    /// <summary>Preço sugerido; nulo quando a margem é 100% ou mais (não existe preço). Fórmula do motor único (PRC-01, ADR 0055), sem despesas.</summary>
+    public static decimal? SuggestedPrice(decimal unitCost, QuotePricingMode mode, decimal pct) => PriceFormation.SuggestedPrice(unitCost, Of(mode), pct);
+
+    /// <summary>Preço sugerido com despesas "por dentro" e arredondamento (PRC-03); com despesas 0 e centavo, o mesmo de antes.</summary>
+    public static decimal? SuggestedPrice(decimal unitCost, QuotePricingMode mode, decimal pct, decimal variablePct, PriceRounding rounding) =>
+        PriceFormation.SuggestedPrice(unitCost, Of(mode), pct, variablePct, rounding);
+
+    /// <summary>Soma das despesas do item (nulas = 0).</summary>
+    public static decimal Variable(decimal? tax, decimal? commission, decimal? expenses) => (tax ?? 0m) + (commission ?? 0m) + (expenses ?? 0m);
+
+    /// <summary>
+    /// % equivalente noutro modo, com as mesmas despesas (o mesmo preço; PRC-03 CA 4): markup m → margem g = 100 − v − (100 − v) × 100 ÷ (100 + m);
+    /// margem g → markup m = (100 − v) × 100 ÷ (100 − v − g) − 100. Nulo quando não há equivalente.
+    /// </summary>
+    public static decimal? ConvertPct(decimal pct, PriceFormationMode from, PriceFormationMode to, decimal variablePct)
     {
-        QuotePricingMode.Markup => Money(unitCost * (1 + (pct / 100))),
-        _ when pct >= 100 => null,
-        _ => Money(unitCost / (1 - (pct / 100))),
-    };
+        if (from == to)
+        {
+            return pct;
+        }
+
+        var rest = 100m - variablePct;
+        if (from == PriceFormationMode.Markup)
+        {
+            return pct <= -100m || rest <= 0m ? null : Pct(rest - (rest * 100m / (100m + pct)));
+        }
+
+        return rest - pct <= 0m ? null : Pct((rest * 100m / (rest - pct)) - 100m);
+    }
 
     /// <summary>% do item a partir do preço (preço digitado à mão): markup sobre o custo ou margem sobre o preço.</summary>
-    public static decimal? PctOf(decimal unitCost, decimal unitPrice, QuotePricingMode mode) => mode switch
-    {
-        QuotePricingMode.Markup => unitCost > 0 ? Pct(((unitPrice / unitCost) - 1) * 100) : null,
-        _ => unitPrice > 0 ? Pct((unitPrice - unitCost) / unitPrice * 100) : null,
-    };
+    public static decimal? PctOf(decimal unitCost, decimal unitPrice, QuotePricingMode mode) => PriceFormation.PctOf(unitCost, unitPrice, Of(mode));
 
     /// <summary>Markup equivalente a uma margem (rótulo "Margem 40,00% · Markup 66,67%").</summary>
-    public static decimal? MarkupFromMargin(decimal margin) => margin >= 100 ? null : Pct(margin / (100 - margin) * 100);
+    public static decimal? MarkupFromMargin(decimal margin) => PriceFormation.MarkupFromMargin(margin);
 
     /// <summary>Margem equivalente a um markup (rótulo "Markup 40,00% · Margem 28,57%").</summary>
-    public static decimal MarginFromMarkup(decimal markup) => markup <= -100 ? 0 : Pct(markup / (100 + markup) * 100);
+    public static decimal MarginFromMarkup(decimal markup) => PriceFormation.MarginFromMarkup(markup);
+
+    /// <summary>Modo do orçamento no vocabulário do motor.</summary>
+    public static PriceFormationMode Of(QuotePricingMode mode) => mode == QuotePricingMode.Margin ? PriceFormationMode.Margin : PriceFormationMode.Markup;
 
     /// <summary>
     /// Arredonda partes para 2 casas pelo maior resto (ADR 0019 §9): a soma fecha com <paramref name="total"/> (ex.: orçado por natureza

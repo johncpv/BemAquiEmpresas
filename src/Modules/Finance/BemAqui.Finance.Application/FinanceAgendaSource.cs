@@ -114,7 +114,8 @@ public sealed class FinanceAgendaSource(IFinanceDb db, PaymentOrderService order
     private async Task<AgendaItem?> OverdueAsync(AgendaRequest request, CancellationToken ct)
     {
         var today = request.Today;
-        var overdue = db.Receivables.AsNoTracking().Where(r => OpenReceivable.Contains(r.Status) && r.DueDate != null && r.DueDate < today);
+        var overdue = db.Receivables.AsNoTracking()
+            .Where(r => OpenReceivable.Contains(r.Status) && r.DueDate != null && r.DueDate < today && Domain.ReceivableOriginTraits.OverdueInSummaries.Contains(r.Origin));
         var count = await overdue.CountAsync(ct);
         if (count == 0)
         {

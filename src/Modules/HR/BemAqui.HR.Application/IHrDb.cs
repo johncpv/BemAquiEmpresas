@@ -43,6 +43,36 @@ public interface IHrDb
     // Ajustes do ponto (RH-01b).
     DbSet<TimeAdjustment> TimeAdjustments { get; }
 
+    // Espelho, fechamento e dias revisados (RH-01c).
+    DbSet<Timesheet> Timesheets { get; }
+
+    DbSet<TimesheetDayReview> TimesheetDayReviews { get; }
+
+    // Tabelas legais da folha (FLH-01) e os datasets da contadora.
+    DbSet<PayrollTaxTable> PayrollTaxTables { get; }
+
+    DbSet<PayrollTaxTableDataset> PayrollTaxTableDatasets { get; }
+
+    // Histórico do cálculo da folha (FLH-02a CA 19).
+    DbSet<PayrollCalculationLog> PayrollCalculationLogs { get; }
+
+    // Conferência paralela e virada da folha calculada (FLH-06).
+    DbSet<PayrollParallelRun> PayrollParallelRuns { get; }
+
+    DbSet<PayrollParallelDifference> PayrollParallelDifferences { get; }
+
+    DbSet<PayrollItemMapping> PayrollItemMappings { get; }
+
+    DbSet<PayrollModeChange> PayrollModeChanges { get; }
+
+    // Férias (FLH-03): períodos aquisitivos e programações.
+    DbSet<VacationPeriod> VacationPeriods { get; }
+
+    DbSet<VacationSchedule> VacationSchedules { get; }
+
+    // Rescisão (FLH-05).
+    DbSet<EmployeeTermination> EmployeeTerminations { get; }
+
     /// <summary>Transação do fechamento: a folha, os títulos do Finance (mesmo contexto) e a numeração gravam juntos ou nada grava.</summary>
     Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade Database { get; }
 

@@ -1,0 +1,6 @@
+{
+  "error_description": "the user is an operator",
+  "error": "invalid_operator_user_id",
+  "status": 400,
+  "cause": []
+}

@@ -43,6 +43,10 @@ public static class PlatformInfrastructure
         services.TryAddScoped<BemAqui.Platform.Contracts.ITenantProfile, Catalog.CatalogTenantProfile>();
         services.TryAddScoped<BemAqui.Platform.Application.Modules.ITenantModulesDb>(sp => sp.GetRequiredService<CatalogDbContext>());
         services.TryAddScoped<BemAqui.Platform.Application.Modules.TenantModuleService>();
+        // PERF-04: os pacotes de dados iniciais do perfil rodam com os seeders (provisionamento e migrate) e ao adicionar perfil na aba Perfis.
+        services.TryAddScoped<ProfileSeedRunner>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ITenantSeeder, ProfileSeedRunner>(sp => sp.GetRequiredService<ProfileSeedRunner>()));
+        services.TryAddScoped<BemAqui.Platform.Application.Modules.TenantProfileSeeding>();
         services.TryAddScoped<BemAqui.Platform.Application.Tenants.IPlatformTenantsDb>(sp => sp.GetRequiredService<CatalogDbContext>());
         services.TryAddScoped<BemAqui.Platform.Application.Tenants.TenantAdminService>();
         services.TryAddTransient<Provisioning.ProvisionTenantJob>();
@@ -60,6 +64,19 @@ public static class PlatformInfrastructure
 
         services.AddHostedService<CatalogMigrationService>();
         services.AddHostedService<CatalogChangeListener>();
+        // INT-05: registro deste ambiente no Conecta (depois da migração do catálogo).
+        Conecta.ConectaRegistrationSetup.AddConectaRegistration(services, configuration);
+        // INT-06a-2: foto dos aplicativos parceiros do catálogo (recarga por NOTIFY e a cada 30 s).
+        PartnerApps.PartnerAppSetup.AddPartnerApps(services, configuration);
+        // MKT-00b1: aplicativo do canal de venda e índice de vendedores.
+        Marketplaces.MarketplaceCatalogSetup.AddMarketplaceCatalog(services, configuration);
+        // INT-12a: ambiente de teste (desligado por padrão; só o SaaS liga).
+        services.Configure<BemAqui.BuildingBlocks.Sandbox.SandboxOptions>(configuration.GetSection(BemAqui.BuildingBlocks.Sandbox.SandboxOptions.Section));
+        services.TryAddSingleton<BemAqui.BuildingBlocks.Sandbox.ISandboxDirectory, Sandbox.CatalogSandboxDirectory>();
+        services.AddHostedService<Sandbox.SandboxStartupCheck>();
+        // DEMO-02: ambientes de demonstração (desligados por padrão; só o SaaS liga).
+        services.Configure<BemAqui.BuildingBlocks.Demo.DemoOptions>(configuration.GetSection(BemAqui.BuildingBlocks.Demo.DemoOptions.Section));
+        services.AddHostedService<Demo.DemoStartupCheck>();
         return services;
     }
 }

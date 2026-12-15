@@ -21,4 +21,11 @@ export const HrParameterKind = {
   CostCenter: 'CostCenter',
   ExportLayout: 'ExportLayout',
   Geolocation: 'Geolocation',
+  Minutes: 'Minutes',
+  Toggle: 'Toggle',
+  Choice: 'Choice',
+  Hours: 'Hours',
+  Years: 'Years',
+  HourOfDay: 'HourOfDay',
+  Count: 'Count',
 } as const;

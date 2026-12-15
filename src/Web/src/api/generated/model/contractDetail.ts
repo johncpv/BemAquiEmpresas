@@ -7,7 +7,9 @@
 import type { ContractMilestoneView } from './contractMilestoneView';
 import type { ContractSnapshot } from './contractSnapshot';
 import type { ContractStatus } from './contractStatus';
+import type { ExecutionKind } from './executionKind';
 import type { ProjectStatus } from './projectStatus';
+import type { TermsBlock } from './termsBlock';
 
 export interface ContractDetail {
   id: string;
@@ -19,12 +21,16 @@ export interface ContractDetail {
   partyDocument: string | null;
   totalValue: number;
   signedAt: string;
-  revenueAccountId: string;
+  /** @nullable */
+  revenueAccountId: string | null;
   /** @nullable */
   revenueAccount: string | null;
-  quoteId: string;
-  quoteNumber: string;
-  quoteRevision: number;
+  /** @nullable */
+  quoteId: string | null;
+  /** @nullable */
+  quoteNumber: string | null;
+  /** @nullable */
+  quoteRevision: number | null;
   /** @nullable */
   projectId: string | null;
   /** @nullable */
@@ -46,4 +52,10 @@ export interface ContractDetail {
   isOnboarding?: boolean;
   /** @nullable */
   currentValue?: number | null;
+  executionKind?: ExecutionKind;
+  subscriptions?: number;
+  /** @nullable */
+  terms?: TermsBlock[] | null;
+  /** @nullable */
+  externalOrigin?: string | null;
 }

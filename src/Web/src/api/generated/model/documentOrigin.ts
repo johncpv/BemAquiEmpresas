@@ -19,4 +19,11 @@ export const DocumentOrigin = {
   Maintenance: 'Maintenance',
   GoodsReceipt: 'GoodsReceipt',
   PayrollForecast: 'PayrollForecast',
+  IncomingInvoice: 'IncomingInvoice',
+  Sale: 'Sale',
+  CardSettlement: 'CardSettlement',
+  SalesOrder: 'SalesOrder',
+  Subscription: 'Subscription',
+  PartnerApp: 'PartnerApp',
+  MarketplaceOrder: 'MarketplaceOrder',
 } as const;

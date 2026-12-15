@@ -11,8 +11,11 @@ public sealed record ScheduleProjectInput(Guid ProjectId, string Number, DateOnl
 /// </summary>
 public sealed record ScheduleStepInput(Guid StepId, int Sequence, string Name, Guid? WorkCenterId, decimal StandardHours, decimal LoggedHours, ProductionStepStatus Status);
 
-/// <summary>OS de fabricação não concluída e não cancelada, com a sequência do item no projeto (as OS do projeto seguem a ordem dos itens).</summary>
-public sealed record ScheduleOrderInput(Guid OrderId, string Number, Guid ProjectId, int ItemSequence, IReadOnlyList<ScheduleStepInput> Steps);
+/// <summary>
+/// OS de fabricação não concluída e não cancelada, com a sequência do item no projeto (as OS do projeto seguem a ordem dos itens). CFG-05b (ADR 0061 §3):
+/// a OS do conjunto traz a OS de origem e a profundidade (0 na OS de item, 1 no conjunto, 2 no conjunto do conjunto…) e herda a sequência do item da OS raiz.
+/// </summary>
+public sealed record ScheduleOrderInput(Guid OrderId, string Number, Guid ProjectId, int ItemSequence, IReadOnlyList<ScheduleStepInput> Steps, Guid? ParentOrderId = null, int Depth = 0);
 
 /// <summary>Capacidade de um centro a partir de hoje (<c>IWorkCenterCapacity</c>, lida uma vez por execução): horas por dia, até 2 anos.</summary>
 public sealed record ScheduleCenterInput(Guid WorkCenterId, string Name, IReadOnlyList<DailyCapacity> Days);
@@ -66,6 +69,9 @@ public static class FiniteScheduler
     /// <summary>"Etapa {nome} sem centro de trabalho" (CA 8).</summary>
     public static string NoCenter(string stepName) => $"Etapa {stepName} sem centro de trabalho";
 
+    /// <summary>"Aguarda a OS do conjunto {número}" (CFG-05b, ADR 0061 §3): o conjunto sem previsão deixa a OS de origem sem previsão.</summary>
+    public static string WaitsComponent(string number) => $"Aguarda a OS do conjunto {number}";
+
     /// <summary>"Centro {nome} sem capacidade nos próximos 2 anos" (CA 8).</summary>
     public static string NoCapacity(string centerName) => $"Centro {centerName} sem capacidade nos próximos 2 anos";
 
@@ -102,10 +108,15 @@ public static class FiniteScheduler
         }
 
         // CA 5 e 6: as demais etapas, pela fila; dentro da OS, em sequência e no dia seguinte ao fim da anterior.
+        // CFG-05b (ADR 0061 §3): a primeira etapa ainda não iniciada da OS com conjuntos abertos não começa antes do dia seguinte ao maior término deles
+        // (a ordenação já coloca o conjunto antes de quem o consome); conjunto sem previsão deixa a origem sem previsão. Etapa em andamento não é empurrada.
+        var finished = new Dictionary<Guid, (DateOnly? End, string? Reason)>();
+        var children = input.Orders.Where(o => o.ParentOrderId is not null).ToLookup(o => o.ParentOrderId!.Value);
         foreach (var order in orders)
         {
             DateOnly? previousEnd = null;
             string? blocked = null;
+            var (ready, waits) = ComponentsReady(children[order.OrderId], finished);
             foreach (var step in order.Steps.Where(s => s.Status != ProductionStepStatus.Done))
             {
                 if (blocked is not null)
@@ -116,7 +127,19 @@ public static class FiniteScheduler
 
                 if (!planned.TryGetValue(step.StepId, out var placed))
                 {
+                    if (waits is not null)
+                    {
+                        blocked = waits;
+                        planned[step.StepId] = new ScheduledStep(step.StepId, order.OrderId, step.Sequence, Remaining(step), null, null, blocked);
+                        continue;
+                    }
+
                     var earliest = previousEnd is { } end && end.AddDays(1) > input.Today ? end.AddDays(1) : input.Today;
+                    if (ready is { } components && components.AddDays(1) > earliest)
+                    {
+                        earliest = components.AddDays(1);
+                    }
+
                     placed = board.Place(order, step, earliest, allocations);
                     planned[step.StepId] = placed;
                 }
@@ -124,6 +147,9 @@ public static class FiniteScheduler
                 blocked = placed.NoForecastReason;
                 previousEnd = placed.End is { } e && (previousEnd is null || e > previousEnd) ? e : previousEnd;
             }
+
+            var mine = order.Steps.Where(s => s.Status != ProductionStepStatus.Done).Select(s => planned[s.StepId]).ToList();
+            finished[order.OrderId] = mine.FirstOrDefault(s => s.NoForecastReason is not null) is { } none ? (null, none.NoForecastReason) : (mine.Count == 0 ? null : mine.Max(s => s.End), null);
         }
 
         var steps = orders.SelectMany(o => o.Steps.Where(s => s.Status != ProductionStepStatus.Done).Select(s => planned[s.StepId])).ToList();
@@ -135,13 +161,39 @@ public static class FiniteScheduler
 
     private static decimal Remaining(ScheduleStepInput step) => RemainingHours(step.Status, step.StandardHours, step.LoggedHours);
 
-    /// <summary>OS na ordem da fila (CA 1): projeto, sequência do item, número; OS sem etapas (sem roteiro) não entram (CA 9).</summary>
+    /// <summary>
+    /// Maior término previsto das OS de conjunto abertas da OS (já colocadas, pela ordenação) ou o motivo de esperar: conjunto sem etapa ou sem previsão
+    /// (ADR 0061 §3). Sem conjunto, nada muda.
+    /// </summary>
+    private static (DateOnly? Ready, string? Waits) ComponentsReady(IEnumerable<ScheduleOrderInput> components, Dictionary<Guid, (DateOnly? End, string? Reason)> finished)
+    {
+        DateOnly? ready = null;
+        foreach (var component in components.OrderBy(c => c.Number, StringComparer.Ordinal))
+        {
+            if (component.Steps.Count == 0 || !finished.TryGetValue(component.OrderId, out var done) || done.Reason is not null)
+            {
+                return (null, WaitsComponent(component.Number));
+            }
+
+            if (done.End is { } end && (ready is null || end > ready))
+            {
+                ready = end;
+            }
+        }
+
+        return (ready, null);
+    }
+
+    /// <summary>
+    /// OS na ordem da fila (CA 1): projeto, sequência do item, número; OS sem etapas (sem roteiro) não entram (CA 9). CFG-05b (ADR 0061 §3): na mesma
+    /// sequência de item, a profundidade decrescente põe cada conjunto antes de quem o consome.
+    /// </summary>
     private static List<ScheduleOrderInput> OrderedOrders(ScheduleInput input)
     {
         var rank = Queue(input.Projects).Select((p, i) => (p.ProjectId, i)).ToDictionary(x => x.ProjectId, x => x.i);
         return input.Orders.Where(o => o.Steps.Count > 0)
             .OrderBy(o => rank.TryGetValue(o.ProjectId, out var r) ? r : int.MaxValue)
-            .ThenBy(o => o.ItemSequence).ThenBy(o => o.Number, StringComparer.Ordinal).ThenBy(o => o.OrderId)
+            .ThenBy(o => o.ItemSequence).ThenByDescending(o => o.Depth).ThenBy(o => o.Number, StringComparer.Ordinal).ThenBy(o => o.OrderId)
             .Select(o => o with { Steps = [.. o.Steps.OrderBy(s => s.Sequence).ThenBy(s => s.StepId)] })
             .ToList();
     }

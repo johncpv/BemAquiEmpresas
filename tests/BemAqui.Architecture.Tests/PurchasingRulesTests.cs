@@ -40,15 +40,16 @@ public class PurchasingRulesTests
         others.Should().BeEquivalentTo([
             "BemAqui.Inventory.Contracts", "BemAqui.Commercial.Contracts", "BemAqui.Production.Contracts", "BemAqui.Finance.Contracts", "BemAqui.Parties.Contracts",
             "BemAqui.Identity.Contracts", // CMP-03b: dados da empresa para o PDF (ICompanyIdentity) e o limite por usuário (ITenantParameters)
+            "BemAqui.Fiscal.Contracts", // FIS-04b: o recebimento pela nota lê a nota conferida e faz a transição dela (IIncomingInvoiceReceipts)
         ]);
     }
 
-    /// <summary>CMP-03b (ADR 0022): só o layout <c>PurchaseOrderPdfDocument</c> conhece o QuestPDF no Purchasing.</summary>
+    /// <summary>CMP-03b, EXP-03 e EXP-04 (ADR 0022): só os layouts do pedido, do pedido de cotação, do mapa comparativo, do recebimento e da solicitação (EXP-05) conhecem o QuestPDF no Purchasing.</summary>
     [Fact]
-    public void So_o_layout_do_pedido_referencia_QuestPDF()
+    public void So_os_layouts_referenciam_QuestPDF()
     {
         PurchasingSources().Where(s => s.Text.Contains("QuestPDF", StringComparison.Ordinal)).Select(s => Path.GetFileName(s.File))
-            .Should().Equal("PurchaseOrderPdfDocument.cs");
+            .Should().BeEquivalentTo("PurchaseOrderPdfDocument.cs", "RfqRequestPdfDocument.cs", "RfqComparisonPdfDocument.cs", "GoodsReceiptPdfDocument.cs", "PurchaseRequestPdf.cs");
     }
 
     /// <summary>

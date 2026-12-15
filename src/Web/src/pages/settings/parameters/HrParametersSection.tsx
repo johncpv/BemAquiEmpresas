@@ -12,7 +12,7 @@ import { Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
 import { formatDateTime } from '@/lib/format'
-import { useCan } from '@/pages/use-can'
+import { useCan, usePartial } from '@/pages/use-can'
 
 const PENDING = 'A confirmar com a contadora'
 const PENDING_DICA = 'Valor sugerido pelo sistema. Confira com a contadora e clique em "Marcar como conferido". Se o valor mudar depois, volta para "A confirmar".'
@@ -34,7 +34,7 @@ const monthDayValue = (t: string) => { const [d, m] = t.split('/').map(Number); 
 const initialOf = (items: HrParameterItem[]) =>
   Object.fromEntries(items.map((i) => [i.key, { value: i.value == null ? '' : i.kind === 'MonthDay' ? monthDayText(i.value) : String(i.value), code: i.code ?? '', party: i.partyId ? { id: i.partyId, label: i.partyName ?? '' } : null } satisfies Value]))
 
-const suffix = (i: HrParameterItem) => (i.kind === 'Percent' ? '%' : i.kind === 'DayOfMonth' ? 'dia do mês seguinte' : i.kind === 'Days' ? 'dias' : i.kind === 'BusinessDay' ? 'º dia útil do mês seguinte' : i.kind === 'DayOfPeriod' ? 'dia da competência' : i.kind === 'Months' ? 'meses' : i.kind === 'MonthDay' ? 'dia/mês' : '')
+const suffix = (i: HrParameterItem) => (i.kind === 'Percent' ? '%' : i.key === 'hr.timesheet_period_start_day' ? 'dia de início do período (1 = mês civil)' : i.kind === 'Minutes' ? 'minutos' : i.kind === 'DayOfMonth' ? 'dia do mês seguinte' : i.kind === 'Days' ? 'dias' : i.kind === 'BusinessDay' ? 'º dia útil do mês seguinte' : i.kind === 'DayOfPeriod' ? 'dia da competência' : i.kind === 'Months' ? 'meses' : i.kind === 'MonthDay' ? 'dia/mês' : i.kind === 'Hours' ? 'horas (0 = horas mensais do cargo)' : i.kind === 'Years' ? 'anos' : i.kind === 'HourOfDay' ? 'h (hora do dia, de 0 a 23)' : i.kind === 'Count' ? (i.key.startsWith('hr.vacation_absence_brackets') ? 'faltas' : 'períodos') : '')
 
 /**
  * Configurações → Parâmetros → RH (RH-02a CA 3, ADR 0042, dono HR): alerta de variação do líquido, vencimento e órgão padrão de cada
@@ -42,7 +42,9 @@ const suffix = (i: HrParameterItem) => (i.kind === 'Percent' ? '%' : i.kind === 
  * aparece com hr.view, salva com settings.edit, com o histórico de cada valor.
  */
 export function HrParametersSection({ canEdit }: { canEdit: boolean }) {
-  const canSee = useCan('hr.view')
+  // EXE-RH: só com o cadastro de pessoas (sem o RH no plano), os parâmetros da folha não aparecem; o % de encargos fica na seção Encargos.
+  const partial = usePartial('hr')
+  const canSee = useCan('hr.view') && !partial
   const query = useGetHrParameters({ query: { enabled: canSee } })
   if (!canSee) return null
   if (query.isPending) return <Skeleton className="h-48" />
@@ -80,8 +82,8 @@ function HrForm({ view, canEdit }: { view: HrParametersView; canEdit: boolean })
 
   return (
     <section id="secao-rh" aria-label="RH">
-      <FormSection title="RH: folha" description={`Alerta da conferência, vencimento e órgão de cada guia, a quarentena da conta trocada, o pagamento dos salários, a folha prevista, a conta e o centro de custo dos títulos da folha e o layout do pacote para a contadora. Contribuição sindical e "Outros" têm o vencimento informado na folha; o dia não útil antecipa pelo calendário padrão. ${view.pendingCount > 0 ? `${view.pendingCount} ${view.pendingCount === 1 ? 'valor a confirmar' : 'valores a confirmar'} com a contadora.` : 'Tudo conferido com a contadora.'}`}>
-        <div className="space-y-3 sm:col-span-2">
+      <FormSection title="RH: folha e ponto" description={`Alerta da conferência, vencimento e órgão de cada guia, a quarentena da conta trocada, o pagamento dos salários, a folha prevista, a conta e o centro de custo dos títulos da folha, o layout do pacote para a contadora, no ponto a tolerância, o banco de horas e o início do período de apuração e, na folha calculada, a proporcionalidade, o afastamento, os adicionais, o valor da hora, o salário-família, a redução do IRRF, os percentuais das horas extras, o adicional noturno e o DSR, e as regras de férias e de rescisão (a matriz por tipo de desligamento, o aviso prévio, o prazo e o banco de horas). Contribuição sindical e "Outros" têm o vencimento informado na folha; o dia não útil antecipa pelo calendário padrão. ${view.pendingCount > 0 ? `${view.pendingCount} ${view.pendingCount === 1 ? 'valor a confirmar' : 'valores a confirmar'} com a contadora.` : 'Tudo conferido com a contadora.'}`} grid="none">
+        <div className="space-y-3">
           <FormError message={error && Object.keys(error.fields).length === 0 ? error.message : undefined} />
           {view.items.map((item) => {
             const id = `hr-${item.key}`
@@ -108,6 +110,17 @@ function HrForm({ view, canEdit }: { view: HrParametersView; canEdit: boolean })
                     aria-invalid={fieldError ? true : undefined} className={inputClass + ' max-w-md'}>
                     {codeOptions(view, item.kind).map((o) => <option key={o.code} value={o.code}>{item.kind === 'ExportLayout' || item.kind === 'Geolocation' ? o.name : `${o.code} ${o.name}`}</option>)}
                     {draft[item.key].code && !codeOptions(view, item.kind).some((o) => o.code === draft[item.key].code) ? <option value={draft[item.key].code}>{draft[item.key].code} (não encontrado)</option> : null}
+                  </select>
+                ) : item.kind === 'Choice' ? (
+                  <select id={id} disabled={!canEdit} value={draft[item.key].value} onChange={(e) => setDraft((d) => ({ ...d, [item.key]: { ...d[item.key], value: e.target.value } }))}
+                    aria-invalid={fieldError ? true : undefined} className={inputClass + ' max-w-md'}>
+                    {(item.options ?? []).map((o) => <option key={o.value} value={String(o.value)}>{o.label}</option>)}
+                  </select>
+                ) : item.kind === 'Toggle' ? (
+                  <select id={id} disabled={!canEdit} value={draft[item.key].value} onChange={(e) => setDraft((d) => ({ ...d, [item.key]: { ...d[item.key], value: e.target.value } }))}
+                    aria-invalid={fieldError ? true : undefined} className={inputClass + ' max-w-xs'}>
+                    <option value="1">Ligado</option>
+                    <option value="0">Desligado</option>
                   </select>
                 ) : item.kind === 'MonthDay' ? (
                   <span className="flex items-center gap-2">

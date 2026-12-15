@@ -15,7 +15,8 @@ Saber quando cada etapa de cada OS de fabricação vai começar e terminar, pela
 - **Horas restantes:** etapa que não começou conta as horas padrão inteiras. Etapa em andamento conta as horas padrão menos as apontadas, e nunca menos de 10% do padrão.
 - **Retrabalho inteiro:** a etapa que a qualidade devolveu volta com as horas padrão inteiras.
 - **Capacidade:** cada centro de trabalho tem as horas por dia dos turnos. Fim de semana, feriado e parada do calendário do centro tiram horas do dia. As férias dos funcionários não mudam a capacidade.
-- **Etapa seguinte no dia útil seguinte:** a próxima etapa da mesma OS começa no dia útil depois do fim da anterior. OS diferentes não esperam uma pela outra.
+- **Etapa seguinte no dia útil seguinte:** a próxima etapa da mesma OS começa no dia útil depois do fim da anterior. OS diferentes não esperam uma pela outra, com uma exceção:
+- **OS dos conjuntos:** a OS de origem (o elevador) só começa no dia seguinte ao fim previsto das OS dos conjuntos dela (cabine, portas, quadro), que entram antes na fila e andam em paralelo. Conjunto sem etapas deixa a origem **Sem previsão: Aguarda a OS do conjunto OS-…**.
 - A etapa ocupa as horas que sobram em cada dia e se divide em quantos dias precisar. Uma OS de menor prioridade pode usar a sobra de um dia sem atrasar a de maior prioridade.
 
 ## Como usar

@@ -86,6 +86,39 @@ public sealed partial class ReceivableService
             return Error.Conflict("receivable_cancelled", "Título cancelado não muda.");
         }
 
+        // INT-08a CA 5: o título do aplicativo muda valor, conta, centro e projeto só pelo aplicativo (e o DRE lê as partes do mapa); aqui, só a descrição.
+        var traits = ReceivableOriginTraits.For(receivable.Origin);
+        if (traits.ManualEdit == ManualEditRule.ByPartnerApp)
+        {
+            if (input.Amount != receivable.Amount || input.AccountId != receivable.AccountId || input.CostCenterId != receivable.CostCenterId || input.ProjectId != receivable.ProjectId)
+            {
+                return PartnerAppProtected();
+            }
+
+            if (string.IsNullOrWhiteSpace(input.Description) || input.Description.Trim().Length > 200)
+            {
+                return Invalid("description", "Informe a descrição, com até 200 caracteres.");
+            }
+
+            // Revisão de segurança (B4): a descrição volta ao aplicativo no GET; sem dado pessoal, como na API.
+            if (BemAqui.BuildingBlocks.Integration.PartnerFreeText.Validate(input.Description, "description") is { } personal)
+            {
+                return personal;
+            }
+
+            Expect(receivable, input.Version);
+            receivable.Description = input.Description.Trim();
+            await db.SaveChangesAsync(cancellationToken);
+            return (await DetailsAsync([receivable], cancellationToken))[0];
+        }
+
+        // MKT-00l CA 18: bruto, tarifa e líquido, conta, centro de custo e projeto do título contra o canal mudam só pelo pedido do canal (só a descrição muda aqui).
+        if (traits.ManualEdit == ManualEditRule.ByChannel
+            && (input.Amount != receivable.Amount || input.AccountId != receivable.AccountId || input.CostCenterId != receivable.CostCenterId || input.ProjectId != receivable.ProjectId))
+        {
+            return ChannelProtected();
+        }
+
         if (await ValidateAsync(receivable.PartyId, input.Description, input.AccountId, input.CostCenterId, input.ProjectId, input.Amount, cancellationToken) is { } invalid)
         {
             return invalid;
@@ -93,7 +126,7 @@ public sealed partial class ReceivableService
 
         if (input.Amount != receivable.Amount)
         {
-            if (receivable.Origin == DocumentOrigin.Contract)
+            if (traits.ManualEdit == ManualEditRule.AmountByContract)
             {
                 return ContractProtected(receivable);
             }
@@ -140,6 +173,11 @@ public sealed partial class ReceivableService
             return Error.Conflict("receivable_not_open", "Só o vencimento de título em aberto, sem baixa, muda.");
         }
 
+        if (ReceivableOriginTraits.For(receivable.Origin) is { ManualDueDateChange: false } dueTraits)
+        {
+            return dueTraits.ManualEdit == ManualEditRule.ByChannel ? ChannelProtected() : PartnerAppProtected();
+        }
+
         if (ReasonError(input.Reason) is { } missing)
         {
             return missing;
@@ -178,6 +216,14 @@ public sealed partial class ReceivableService
             return stale;
         }
 
+        // VND-01: o recebível de venda nasce e muda pelas vendas; cancelá-lo à mão deixaria o dia diferente das vendas. VND-02a: o título do pedido de venda é
+        // cancelado pelo pedido (o boleto e a reserva vão juntos). Código e mensagem vêm da tabela de características (MKT-00l0).
+        var traits = ReceivableOriginTraits.For(receivable.Origin);
+        if (traits.ManualCancel is { Rule: ManualCancelRule.Refused } refused)
+        {
+            return Error.Conflict(refused.Code!, refused.Message!);
+        }
+
         if (receivable.Status == ReceivableStatus.Cancelled)
         {
             return Error.Conflict("receivable_cancelled", "O título já está cancelado.");
@@ -189,7 +235,7 @@ public sealed partial class ReceivableService
         }
 
         var originCancelled = false;
-        if (receivable.Origin == DocumentOrigin.Contract)
+        if (traits.ManualCancel.Rule == ManualCancelRule.WhenSourceCancelled)
         {
             originCancelled = receivable.OriginId is { } contractId && await IsContractCancelledAsync(contractId, cancellationToken);
             if (!originCancelled)
@@ -205,7 +251,7 @@ public sealed partial class ReceivableService
 
         var limits = await parameters.LimitsAsync(cancellationToken);
         // Título de implantação, com a implantação aberta, cancela sem o limite (FIN-00 CA 8).
-        var openingFree = receivable.Origin == DocumentOrigin.Opening && !await db.OpeningSetups.AnyAsync(s => s.CompletedAt != null, cancellationToken);
+        var openingFree = traits.OpeningBalance && !await db.OpeningSetups.AnyAsync(s => s.CompletedAt != null, cancellationToken);
         if (!openingFree && receivable.Balance > limits.CancelApprovalAmount && !await permissions.HasPermissionAsync("finance", "approve", cancellationToken))
         {
             return Error.Forbidden("cancel_requires_approval", $"Saldo acima de {Money(limits.CancelApprovalAmount)}: só quem aprova em Caixa e pagamentos pode cancelar.");
@@ -220,6 +266,8 @@ public sealed partial class ReceivableService
         receivable.CancelledBy = currentUser.UserId;
         await billing.RequestCancelAsync(receivable, BillingSlipCancelReason.ReceivableCancelled, cancellationToken);
         await NotifyOwnersAsync($"Título {receivable.Number} de {Money(balance)} cancelado por {await WhoAsync(cancellationToken)}: {reason}", receivable.Id, cancellationToken);
+        // INT-10 CA 1: título de aplicativo cancelado no ERP avisa o aplicativo (outbox, mesma transação).
+        await partnerNotices.RaiseAsync(receivable, PartnerReceivableNoticeTypes.Cancelled, null, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return (await DetailsAsync([receivable], cancellationToken))[0];
     }
@@ -298,6 +346,14 @@ public sealed partial class ReceivableService
             ? Invalid("projectId", "Escolha um projeto aberto da lista.")
             : null;
     }
+
+    /// <summary>INT-08a CA 5: valor e vencimento do título do aplicativo mudam só pelo aplicativo (o ERP cancela e emite o boleto de novo).</summary>
+    public const string PartnerAppCode = "receivable_from_partner_app";
+
+    private static Error PartnerAppProtected() =>
+        Error.Conflict(PartnerAppCode, "Título enviado por aplicativo: valor, vencimento, conta, centro de custo e projeto mudam só pelo aplicativo.");
+
+    private static Error ChannelProtected() => Error.Conflict(ReceivableOriginTraits.FromChannelCode, ReceivableOriginTraits.FromChannelMessage);
 
     private static Error ContractProtected(Receivable receivable) =>
         Error.Conflict("receivable_contract", $"Título do contrato {receivable.Number}: ajuste pelo contrato ou pelo aditivo.");

@@ -16,7 +16,8 @@ public partial class PlatformAuthTests(TenancyFixture tenancy) : IClassFixture<T
     private const string PlatformHost = "plataforma.bemaquiapp.com.br";
     private const string Password = "frase longa do super admin";
 
-    private sealed record Admin(string Email, byte[] Secret, string Cookie);
+    /// <summary>O <see cref="TestAuthenticator"/> acompanha o último passo usado: cada código do admin é de um passo maior que o anterior e dentro da janela do servidor.</summary>
+    private sealed record Admin(string Email, byte[] Secret, string Cookie, TestAuthenticator Authenticator);
 
     private HttpClient Client(string host = PlatformHost, WebApplicationFactory<Program>? factory = null)
     {
@@ -72,10 +73,11 @@ public partial class PlatformAuthTests(TenancyFixture tenancy) : IClassFixture<T
         challenge.GetProperty("purpose").GetString().Should().Be("setup");
         var setup = await JsonAsync(await Client().PostAsJsonAsync("/api/v1/platform/auth/2fa/setup", new { challenge = challenge.GetProperty("challenge").GetString() }));
         var secret = Base32.Decode(setup.GetProperty("manualKey").GetString()!);
-        var confirmed = await Client().PostAsJsonAsync("/api/v1/platform/auth/2fa/confirm", new { challenge = challenge.GetProperty("challenge").GetString(), code = Totp.Code(secret, Totp.StepAt(DateTimeOffset.UtcNow)) });
+        var authenticator = new TestAuthenticator(secret);
+        var confirmed = await Client().PostAsJsonAsync("/api/v1/platform/auth/2fa/confirm", new { challenge = challenge.GetProperty("challenge").GetString(), code = authenticator.Next() });
         confirmed.StatusCode.Should().Be(HttpStatusCode.OK);
         (await JsonAsync(confirmed)).GetProperty("recoveryCodes").GetArrayLength().Should().Be(10);
-        return new Admin(email, secret, SessionCookieOf(confirmed));
+        return new Admin(email, secret, SessionCookieOf(confirmed), authenticator);
     }
 
     [Fact]
@@ -91,7 +93,7 @@ public partial class PlatformAuthTests(TenancyFixture tenancy) : IClassFixture<T
         var verified = await Client().PostAsJsonAsync("/api/v1/platform/auth/2fa/verify", new
         {
             challenge = again.GetProperty("challenge").GetString(),
-            code = Totp.Code(admin.Secret, Totp.StepAt(DateTimeOffset.UtcNow) + 1),
+            code = admin.Authenticator.Next(),
         });
 
         verified.StatusCode.Should().Be(HttpStatusCode.NoContent);

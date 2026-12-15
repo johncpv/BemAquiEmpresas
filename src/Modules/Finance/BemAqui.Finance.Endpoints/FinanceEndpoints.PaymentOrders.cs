@@ -1,3 +1,4 @@
+using BemAqui.BuildingBlocks.Attachments;
 using BemAqui.BuildingBlocks.Paging;
 using BemAqui.BuildingBlocks.Web;
 using BemAqui.Finance.Application;
@@ -7,7 +8,7 @@ using Microsoft.AspNetCore.Routing;
 
 namespace BemAqui.Finance.Endpoints;
 
-/// <summary>Ordens de pagamento (FIN-03a): criar com <c>finance.create</c>, decidir com <c>finance.approve</c>, pagar e estornar com <c>finance.pay</c>.</summary>
+/// <summary>Ordens de pagamento (FIN-03a): criar com <c>finance.create</c>, decidir com <c>finance.approve</c>, pagar com <c>finance.pay</c>; estornar com <c>finance.approve</c> (BNK-02 CA 15).</summary>
 internal static partial class FinanceEndpoints
 {
     private static void MapPaymentOrders(RouteGroupBuilder orders)
@@ -17,6 +18,19 @@ internal static partial class FinanceEndpoints
             .RequirePermission("finance.view").WithName("ListPaymentOrders").Produces<PaymentOrderPage>();
         orders.MapGet("/{id:guid}", async (Guid id, PaymentOrderService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())
             .RequirePermission("finance.view").WithName("GetPaymentOrder").Produces<PaymentOrderDetail>();
+        // EXP-01: PDF da ordem no modelo único (Rascunho antes de aprovada, Cancelado se cancelada), com a mesma permissão da tela.
+        orders.MapGet("/{id:guid}/pdf", async (Guid id, PaymentOrderDocumentService service, HttpContext http, CancellationToken ct) =>
+            {
+                var result = await service.PdfAsync(id, ct);
+                if (result.IsFailure)
+                {
+                    return result.Error!.ToProblem();
+                }
+
+                AttachmentEndpoints.ApplyDownloadHeaders(http.Response);
+                return Results.File(result.Value.Content, "application/pdf", result.Value.FileName);
+            })
+            .RequirePermission("finance.view").WithName("DownloadPaymentOrderPdf");
         orders.MapPost(string.Empty, async (PaymentOrderInput input, PaymentOrderService service, CancellationToken ct) =>
                 (await service.SubmitAsync(input, ct)).ToHttpResult(saved => Results.Created("/api/v1/finance/payment-orders/" + saved.Summary.Id, saved)))
             .RequirePermission("finance.create").RequireIdempotencyKey().WithName("SubmitPaymentOrder").Produces<PaymentOrderDetail>(StatusCodes.Status201Created);
@@ -38,7 +52,8 @@ internal static partial class FinanceEndpoints
         orders.MapPost("/{id:guid}/pay",async (Guid id, PayInput input, PaymentOrderService service, CancellationToken ct) => (await service.PayAsync(id, input, ct)).ToHttpResult())
             .RequirePermission("finance.pay").RequireRecentTwoFactor().RequireIdempotencyKey().WithName("PayPaymentOrder").Produces<PaymentResult>();
         // Pagar e estornar pedem o 2FA de novo (D6, P-19; BNK-01a CA 2): sem a prova recente, 403 two_factor_required e nada é gravado.
+        // Estornar pede finance.approve desde a BNK-02 (CA 15, P-20): antes, finance.pay.
         orders.MapPost("/{id:guid}/reverse", async (Guid id, ReasonInput input, PaymentOrderService service, CancellationToken ct) => (await service.ReverseAsync(id, input, ct)).ToHttpResult())
-            .RequirePermission("finance.pay").RequireRecentTwoFactor().WithName("ReversePaymentOrder").Produces<PaymentOrderDetail>();
+            .RequirePermission("finance.approve").RequireRecentTwoFactor().WithName("ReversePaymentOrder").Produces<PaymentOrderDetail>();
     }
 }

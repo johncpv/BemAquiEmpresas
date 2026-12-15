@@ -29,9 +29,16 @@ public static class TenantPersistence
         services.AddScoped<BemAqui.Production.Application.IProductionPlanDb>(sp => sp.GetRequiredService<TenantDbContext>());
         services.AddScoped<BemAqui.HR.Application.IHrDb>(sp => sp.GetRequiredService<TenantDbContext>());
         services.AddScoped<BemAqui.Engineering.Application.IEngineeringDb>(sp => sp.GetRequiredService<TenantDbContext>());
+        services.AddScoped<BemAqui.Configurator.Application.IConfiguratorDb>(sp => sp.GetRequiredService<TenantDbContext>());
+        services.AddScoped<BemAqui.Marketplaces.Application.IMarketplacesDb>(sp => sp.GetRequiredService<TenantDbContext>());
         services.AddScoped<BemAqui.Commercial.Application.ICommercialDb>(sp => sp.GetRequiredService<TenantDbContext>());
         services.AddScoped<BemAqui.Purchasing.Application.IPurchasingDb>(sp => sp.GetRequiredService<TenantDbContext>());
         services.AddScoped<BemAqui.Fiscal.Application.IFiscalDb>(sp => sp.GetRequiredService<TenantDbContext>());
+        services.AddScoped<BemAqui.Assets.Application.IAssetsDb>(sp => sp.GetRequiredService<TenantDbContext>());
+        services.AddScoped<BemAqui.Sales.Application.ISalesDb>(sp => sp.GetRequiredService<TenantDbContext>());
+        services.AddScoped<BemAqui.Pos.Application.IPosDb>(sp => sp.GetRequiredService<TenantDbContext>());
+        services.AddScoped<BemAqui.Pricing.Application.IPricingDb>(sp => sp.GetRequiredService<TenantDbContext>());
+        services.AddScoped<BemAqui.Catalog.Application.ICatalogDb>(sp => sp.GetRequiredService<TenantDbContext>());
         services.AddScoped<BemAqui.Migrations.Application.IMigrationDb>(sp => sp.GetRequiredService<TenantDbContext>());
         return services;
     }

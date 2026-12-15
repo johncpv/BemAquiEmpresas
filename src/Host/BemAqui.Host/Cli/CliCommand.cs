@@ -14,7 +14,7 @@ namespace BemAqui.Host.Cli;
 
 /// <summary>
 /// Modo CLI da imagem (ADR 0006): <c>migrate</c> (catálogo e todos os tenants, antes da subida da API) e
-/// <c>tenant provision</c> (FND-03a), <c>platform-admin create</c> (FND-13) e <c>alert raise</c> (FND-10, falha do backup), <c>tenant invite-owner</c> (link do convite do proprietário sem e-mail) e <c>tenant import-dolibarr</c> (MIG-01a). Saída em PT-BR; código de saída 0 = sucesso.
+/// <c>tenant provision</c> (FND-03a), <c>platform-admin create</c> (FND-13) e <c>alert raise</c> (FND-10, falha do backup), <c>tenant invite-owner</c> (link do convite do proprietário sem e-mail) e <c>tenant import-dolibarr</c> (MIG-01a); na virada (GOL-01a) <c>tenant promote</c>, <c>reencrypt-secrets</c> e <c>tenant copy-files</c>. Saída em PT-BR; código de saída 0 = sucesso.
 /// </summary>
 public static class CliCommand
 {
@@ -34,10 +34,13 @@ public static class CliCommand
         new BemAqui.Production.Endpoints.ProductionModule(),
         new BemAqui.HR.Endpoints.HRModule(),
         new BemAqui.Fiscal.Endpoints.FiscalModule(),
+        new BemAqui.Assets.Endpoints.AssetsModule(),
+        new BemAqui.Catalog.Endpoints.CatalogModule(),
         new BemAqui.Migrations.Endpoints.MigrationModule(),
     ];
 
-    public static bool IsCli(string[] args) => args is ["migrate", ..] or ["tenant", "provision", ..] or ["tenant", "invite-owner", ..] or ["tenant", "import-dolibarr", ..] or ["platform-admin", "create", ..] or ["alert", "raise", ..];
+    public static bool IsCli(string[] args) => args is ["migrate", ..] or ["tenant", "provision", ..] or ["tenant", "invite-owner", ..] or ["tenant", "import-dolibarr", ..] or ["platform-admin", "create", ..] or ["alert", "raise", ..] or ["reencrypt-secrets", ..]
+        or ["tenant", "promote", ..] or ["tenant", "copy-files", ..];
 
     public static async Task<int> RunAsync(string[] args, Action<IConfigurationBuilder>? configure = null, TextWriter? output = null)
     {
@@ -81,7 +84,10 @@ public static class CliCommand
             return args[0] switch
             {
                 "migrate" => await MigrateAsync(scope.ServiceProvider, output),
+                "reencrypt-secrets" => await Reencryption.ReencryptSecretsCommand.RunAsync(scope.ServiceProvider, new CliArguments(args.Skip(1).ToList()), output),
                 "tenant" when args[1] == "import-dolibarr" => await DolibarrImportCommand.RunAsync(scope.ServiceProvider, new CliArguments(args.Skip(2).ToList()), output),
+                "tenant" when args[1] == "promote" => await GoLive.TenantPromoteCommand.RunAsync(scope.ServiceProvider, new CliArguments(args.Skip(2).ToList()), output),
+                "tenant" when args[1] == "copy-files" => await GoLive.TenantFilesCopyCommand.RunAsync(scope.ServiceProvider, new CliArguments(args.Skip(2).ToList()), output),
                 "tenant" when args[1] == "invite-owner" => await InviteOwnerAsync(scope.ServiceProvider, new CliArguments(args.Skip(2).ToList()), output),
                 "alert" => await RaiseAlertAsync(scope.ServiceProvider, new CliArguments(args.Skip(2).ToList()), output),
                 "platform-admin" => await CreatePlatformAdminAsync(scope.ServiceProvider, new CliArguments(args.Skip(2).ToList()), output),
@@ -106,6 +112,8 @@ public static class CliCommand
         }
 
         var failed = reports.Count(r => !r.Success);
+        // INT-12a CA 31: falha só em empresa de teste vira alerta, sem falhar o código de saída (o deploy das empresas reais segue).
+        var failedReal = reports.Count(r => !r.Success && !r.Sandbox);
         if (failed > 0)
         {
             var details = string.Join(Environment.NewLine, reports.Select(r => (r.Success ? "OK     " : "FALHOU ") + r.Tenant + " " + (r.Error ?? r.To)));
@@ -115,7 +123,7 @@ public static class CliCommand
         await output.WriteLineAsync(failed == 0
             ? $"Migração concluída: {reports.Count} tenant(s)."
             : $"Migração com falha em {failed} de {reports.Count} tenant(s). A API responde 503 para eles até migrar.");
-        return failed == 0 ? 0 : 2;
+        return failedReal == 0 ? 0 : 2;
     }
 
     /// <summary>
@@ -193,7 +201,16 @@ public static class CliCommand
             args.Get("host") ?? string.Empty,
             args.Get("owner-email") ?? string.Empty,
             args.Get("plan"),
-            args.Has("resume"));
+            args.Has("resume"),
+            Sandbox: args.Has("sandbox"), // INT-12a CA 4: sem 2FA (quem roda a CLI já está no servidor); o host é montado pelo serviço
+            // DEMO-02 CA 4: --demo-role showcase|lab|model --demo-branch <ramo>; a chave e o host saem do papel e do ramo.
+            DemoRole: BemAqui.SharedKernel.DemoTenants.ParseRole(args.Get("demo-role")),
+            DemoBranch: args.Get("demo-branch"));
+        if (args.Get("demo-role") is { } role && request.DemoRole is null)
+        {
+            await output.WriteLineAsync("Papel de demonstração inválido: " + role + ". Use showcase, lab ou model.");
+            return 1;
+        }
 
         var result = await services.GetRequiredService<ProvisioningService>().ProvisionAsync(request);
         foreach (var step in result.Steps)

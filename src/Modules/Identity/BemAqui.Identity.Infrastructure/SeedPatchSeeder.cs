@@ -96,6 +96,29 @@ public sealed class SeedPatchSeeder : ITenantSeeder
             ("finance", "fiscal", ["view", "create", "edit"]),
             ("warehouse", "fiscal", ["view", "import_incoming"]),
         ]),
+        // PAT-01a CA 1 (ADR 0038 §6, ADR 0003 adendo de 21/10/2026): a Supervisão de produção cadastra e edita os bens (inclui o valor de
+        // aquisição) e o Almoxarifado consulta; assets.delete fica só com o Proprietário (D10).
+        new("assets-permissions",
+        [
+            ("production_supervision", "assets", ["view", "create", "edit"]),
+            ("warehouse", "assets", ["view"]),
+        ]),
+        // PDV-01 (PRD do PDV §6.3): os grupos do Comércio criados antes do PDV (PERF-04) recebem as vendas, o catálogo e o caixa. Na fábrica esses
+        // grupos não existem e nada muda; tenant novo já nasce com as ações pelo pacote do Comércio. sales.approve no Gerente de loja pelo sistema,
+        // fora da delegação (ADR 0008, adendo de 18/11/2026): quem a tem passa a ter 2FA obrigatório no login.
+        new("pos-retail-groups",
+        [
+            ("store_manager", "sales", ["view", "create", "edit", "approve"]),
+            ("store_manager", "catalog", ["view", "create", "edit", "edit_price"]),
+            ("store_manager", "pos", IdentityRetailSeedPackage.ManagerPos),
+            ("cashier", "pos", ["view", "create"]),
+        ]),
+        // EXE-04a CA 12 (ADR 0016): a Engenharia, que edita projetos, ganha a ação própria de lançar horas para a tela e o menu. Grupo criado
+        // pelo tenant não recebe: quem tem projects.edit já lança horas (decisão 4 da story).
+        new("projects-log-time",
+        [
+            ("engineering", "projects", ["log_time"]),
+        ]),
     ];
 
     public int Order => 25;
@@ -132,5 +155,6 @@ public sealed class SeedPatchSeeder : ITenantSeeder
             var members = await db.UserGroups.Where(ug => touched.Contains(ug.GroupId)).Select(ug => ug.UserId).Distinct().ToListAsync(cancellationToken);
             await tenantScope.GetRequiredService<IPermissionService>().BumpAsync(members, cancellationToken);
         }
+
     }
 }

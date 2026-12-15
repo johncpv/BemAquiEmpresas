@@ -97,10 +97,10 @@ public sealed record KioskEndedMessage(string Reason, string CompanyName);
 /// Mensagens de controle da TV (CA 4, 14 e 15): configuração nova ao grupo da tela; no fim da sessão, <c>KioskRevoked</c> e as conexões
 /// da tela fechadas logo depois (o atraso curto deixa a mensagem sair; se ela se perder, a reconexão recebe 401 com o motivo).
 /// </summary>
-public sealed class SignalRKioskRealtime(IHubContext<KioskHub> hub, KioskConnectionRegistry registry) : IKioskRealtime
+public sealed class SignalRKioskRealtime(IHubContext<KioskHub> hub, KioskConnectionRegistry registry, Microsoft.Extensions.Options.IOptions<KioskRealtimeOptions> options) : IKioskRealtime
 {
-    // Com long polling, o aviso só chega na próxima busca da TV; 2 s dão folga para ele sair antes de a conexão fechar.
-    public static readonly TimeSpan CloseDelay = TimeSpan.FromSeconds(2);
+    // Com long polling, o aviso só chega na próxima busca da TV; 2 s (Kiosk:CloseDelaySeconds) dão folga para ele sair antes de a conexão fechar.
+    private TimeSpan CloseDelay => TimeSpan.FromSeconds(Math.Max(0, options.Value.CloseDelaySeconds));
 
     public Task ConfigChangedAsync(Guid tenantId, Guid kioskId, CancellationToken cancellationToken = default) =>
         hub.Clients.Group(KioskHub.ScreenGroup(tenantId, kioskId)).SendAsync(KioskHub.KioskConfigChanged, cancellationToken);
@@ -132,6 +132,9 @@ public sealed class KioskRealtimeOptions
 
     /// <summary>Revalidação das conexões abertas do hub (ADR 0030 §2): a cada 30 s.</summary>
     public int RevalidateSeconds { get; set; } = 30;
+
+    /// <summary>Espera entre o <c>KioskRevoked</c> e o fechamento da conexão, para o aviso sair antes (2 s).</summary>
+    public int CloseDelaySeconds { get; set; } = 2;
 }
 
 /// <summary>
@@ -169,27 +172,43 @@ public sealed partial class KioskHubRevalidator(
     {
         foreach (var byTenant in registry.Snapshot().GroupBy(c => c.TenantId))
         {
-            var resolved = await resolver.FindByIdAsync(byTenant.Key, cancellationToken);
-            var company = resolved is null ? "a empresa" : resolved.TradeName ?? resolved.LegalName;
-            if (resolved is null || resolved.Tenant.Status != TenantStatus.Active || !resolved.IsReleased("kiosk"))
+            // Um tenant que falha (banco fora do ar, tenant removido) não pode travar a revalidação dos outros: cada um tem o seu try.
+            try
             {
-                foreach (var connection in byTenant)
-                {
-                    await realtime.EndConnectionAsync(connection, KioskEndReason.Unavailable, company);
-                }
-
-                continue;
+                await RevalidateTenantAsync(byTenant, cancellationToken);
             }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogTenantFailed(logger, byTenant.Key, ex);
+            }
+        }
+    }
 
-            await using var scope = await scopes.CreateScopeAsync(resolved.Tenant, cancellationToken);
-            var validator = scope.ServiceProvider.GetRequiredService<IKioskSessionValidator>();
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Revalidação das TVs do tenant {TenantId} falhou; as dos outros tenants seguem")]
+    private static partial void LogTenantFailed(ILogger logger, Guid tenantId, Exception exception);
+
+    private async Task RevalidateTenantAsync(IGrouping<Guid, KioskConnection> byTenant, CancellationToken cancellationToken)
+    {
+        var resolved = await resolver.FindByIdAsync(byTenant.Key, cancellationToken);
+        var company = resolved is null ? "a empresa" : resolved.TradeName ?? resolved.LegalName;
+        if (resolved is null || resolved.Tenant.Status != TenantStatus.Active || !resolved.IsReleased("kiosk"))
+        {
             foreach (var connection in byTenant)
             {
-                var check = await validator.CheckSessionAsync(connection.SessionId, connection.Ip, cancellationToken);
-                if (check.Status != KioskSessionStatus.Valid)
-                {
-                    await realtime.EndConnectionAsync(connection, check.Status == KioskSessionStatus.Revoked ? KioskEndReason.Revoked : KioskEndReason.SessionEnded, company);
-                }
+                await realtime.EndConnectionAsync(connection, KioskEndReason.Unavailable, company);
+            }
+
+            return;
+        }
+
+        await using var scope = await scopes.CreateScopeAsync(resolved.Tenant, cancellationToken);
+        var validator = scope.ServiceProvider.GetRequiredService<IKioskSessionValidator>();
+        foreach (var connection in byTenant)
+        {
+            var check = await validator.CheckSessionAsync(connection.SessionId, connection.Ip, cancellationToken);
+            if (check.Status != KioskSessionStatus.Valid)
+            {
+                await realtime.EndConnectionAsync(connection, check.Status == KioskSessionStatus.Revoked ? KioskEndReason.Revoked : KioskEndReason.SessionEnded, company);
             }
         }
     }

@@ -80,6 +80,1241 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                     b.ToTable("audit_log", "audit");
                 });
 
+            modelBuilder.Entity("BemAqui.Platform.Domain.ChannelCategory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("AttributesTruncated")
+                        .HasColumnType("boolean")
+                        .HasColumnName("attributes_truncated");
+
+                    b.Property<bool>("CatalogOnly")
+                        .HasColumnType("boolean")
+                        .HasColumnName("catalog_only");
+
+                    b.Property<string>("CategoryId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("category_id");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("channel");
+
+                    b.PrimitiveCollection<string[]>("Conditions")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("conditions");
+
+                    b.Property<DateTimeOffset?>("DetailAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("detail_at");
+
+                    b.Property<bool>("IsLeaf")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_leaf");
+
+                    b.Property<DateTimeOffset>("ListedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("listed_at");
+
+                    b.Property<bool>("ListingAllowed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("listing_allowed");
+
+                    b.Property<int?>("MaxPictures")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_pictures");
+
+                    b.Property<int?>("MaxPicturesPerVariation")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_pictures_per_variation");
+
+                    b.Property<int?>("MaxTitleLength")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_title_length");
+
+                    b.Property<int?>("MaxVariations")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_variations");
+
+                    b.Property<string>("MigratedTo")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("migrated_to");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("ParentId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("parent_id");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)")
+                        .HasColumnName("path");
+
+                    b.Property<string>("Site")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("site");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("state");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_channel_categories");
+
+                    b.HasIndex("Channel", "CategoryId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_channel_categories_channel_category");
+
+                    b.HasIndex("Channel", "ParentId")
+                        .HasDatabaseName("ix_channel_categories_channel_parent_id");
+
+                    b.ToTable("channel_categories", "catalog");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.ChannelCategoryFeature", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AttributeId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("attribute_id");
+
+                    b.Property<string>("CategoryId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("category_id");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("channel");
+
+                    b.Property<int?>("MaxLength")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_length");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.PrimitiveCollection<string[]>("Tags")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("tags");
+
+                    b.PrimitiveCollection<string[]>("Units")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("units");
+
+                    b.PrimitiveCollection<string[]>("ValueIds")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("value_ids");
+
+                    b.PrimitiveCollection<string[]>("ValueNames")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("value_names");
+
+                    b.Property<string>("ValueType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("value_type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_channel_category_attributes");
+
+                    b.HasIndex("Channel", "CategoryId", "AttributeId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_channel_category_attributes_key");
+
+                    b.ToTable("channel_category_attributes", "catalog");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.ChannelCategoryRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<string>("CategoryId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("category_id");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("channel");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("last_error");
+
+                    b.Property<DateTimeOffset>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.Property<DateTimeOffset?>("RunningUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("running_until");
+
+                    b.Property<Guid?>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_channel_category_requests");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_channel_category_requests_tenant_id");
+
+                    b.HasIndex("Channel", "CategoryId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_channel_category_requests_key");
+
+                    b.HasIndex("Channel", "NextAttemptAt")
+                        .HasDatabaseName("ix_channel_category_requests_channel_next_attempt_at");
+
+                    b.ToTable("channel_category_requests", "catalog");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.ConectaRegistration", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ConectaEnvironmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("conecta_environment_id");
+
+                    b.Property<DateTimeOffset?>("ConfirmBefore")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirm_before");
+
+                    b.Property<string>("ConfirmTokenCipher")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .HasColumnName("confirm_token_cipher");
+
+                    b.Property<DateTimeOffset?>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirmed_at");
+
+                    b.Property<string>("Host")
+                        .IsRequired()
+                        .HasMaxLength(253)
+                        .HasColumnType("character varying(253)")
+                        .HasColumnName("host");
+
+                    b.Property<string>("PendingSecretHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("pending_secret_hash");
+
+                    b.Property<string>("PreviousSecretHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("previous_secret_hash");
+
+                    b.Property<DateTimeOffset?>("PreviousValidUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("previous_valid_until");
+
+                    b.Property<string>("RedirectUri")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("redirect_uri");
+
+                    b.Property<DateTimeOffset>("RegisteredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("registered_at");
+
+                    b.Property<Guid?>("RegisteredByAdminId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("registered_by_admin_id");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<Guid?>("RevokedByAdminId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("revoked_by_admin_id");
+
+                    b.Property<DateTimeOffset?>("RotatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("rotated_at");
+
+                    b.Property<string>("SecretHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("secret_hash");
+
+                    b.Property<string>("StartUrl")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("start_url");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("WebhookUrl")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("webhook_url");
+
+                    b.HasKey("Id")
+                        .HasName("pk_conecta_registrations");
+
+                    b.HasIndex("ConectaEnvironmentId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_conecta_registrations_conecta_environment_id");
+
+                    b.ToTable("conecta_registrations", "catalog");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.ConectaRegistrationProof", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AdminId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("admin_id");
+
+                    b.Property<string>("Binding")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("binding");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("Host")
+                        .IsRequired()
+                        .HasMaxLength(253)
+                        .HasColumnType("character varying(253)")
+                        .HasColumnName("host");
+
+                    b.Property<string>("ProofHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("proof_hash");
+
+                    b.Property<DateTimeOffset?>("UsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("used_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_conecta_registration_proofs");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_conecta_registration_proofs_expires_at");
+
+                    b.HasIndex("ProofHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_conecta_registration_proofs_proof_hash");
+
+                    b.ToTable("conecta_registration_proofs", "catalog");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.MarketplaceAccountFailure", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("channel");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("SellerId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("seller_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_marketplace_account_failures");
+
+                    b.HasIndex("Channel", "OccurredAt")
+                        .HasDatabaseName("ix_marketplace_account_failures_channel_occurred_at");
+
+                    b.ToTable("marketplace_account_failures", "catalog");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.MarketplaceApp", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("channel");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CredentialsCipher")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("credentials_cipher");
+
+                    b.Property<DateTimeOffset?>("CredentialsUpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("credentials_updated_at");
+
+                    b.Property<int?>("MaxAccessLifetimeSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_access_lifetime_seconds");
+
+                    b.Property<int?>("MaxRefreshLifetimeSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_refresh_lifetime_seconds");
+
+                    b.Property<string>("OwnerSellerId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("owner_seller_id");
+
+                    b.Property<string>("PauseReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("pause_reason");
+
+                    b.Property<DateTimeOffset?>("PausedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("paused_at");
+
+                    b.Property<DateTimeOffset?>("PkceExceptionAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("pkce_exception_at");
+
+                    b.Property<Guid?>("PkceExceptionByAdminId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pkce_exception_by_admin_id");
+
+                    b.Property<string>("PkceExceptionReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("pkce_exception_reason");
+
+                    b.Property<string>("PreviousCredentialsCipher")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("previous_credentials_cipher");
+
+                    b.Property<DateTimeOffset?>("PreviousCredentialsExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("previous_credentials_expires_at");
+
+                    b.Property<string>("RedirectUri")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("redirect_uri");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByAdminId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_admin_id");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_marketplace_apps");
+
+                    b.HasIndex("Channel")
+                        .IsUnique()
+                        .HasDatabaseName("ix_marketplace_apps_channel");
+
+                    b.ToTable("marketplace_apps", "catalog");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.MarketplaceAppQuota", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("channel");
+
+                    b.Property<int>("PauseLevel")
+                        .HasColumnType("integer")
+                        .HasColumnName("pause_level");
+
+                    b.Property<string>("PauseReason")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("pause_reason");
+
+                    b.Property<DateTimeOffset?>("PausedUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("paused_until");
+
+                    b.Property<int>("Reserved")
+                        .HasColumnType("integer")
+                        .HasColumnName("reserved");
+
+                    b.Property<DateTimeOffset>("WindowStart")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("window_start");
+
+                    b.HasKey("Id")
+                        .HasName("pk_marketplace_app_quotas");
+
+                    b.HasIndex("Channel", "WindowStart")
+                        .IsUnique()
+                        .HasDatabaseName("ix_marketplace_app_quotas_channel_window_start");
+
+                    b.ToTable("marketplace_app_quotas", "catalog");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.MarketplaceAppRefusal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("channel");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_marketplace_app_refusals");
+
+                    b.HasIndex("Channel", "OccurredAt")
+                        .HasDatabaseName("ix_marketplace_app_refusals_channel_occurred_at");
+
+                    b.ToTable("marketplace_app_refusals", "catalog");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.MarketplaceMissedNoticeRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("AttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("attempt_at");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("channel");
+
+                    b.Property<DateTimeOffset?>("CheckedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("checked_at");
+
+                    b.Property<string>("Cursor")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("cursor");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("last_error");
+
+                    b.Property<int>("LastRecovered")
+                        .HasColumnType("integer")
+                        .HasColumnName("last_recovered");
+
+                    b.Property<Guid?>("RunToken")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_token");
+
+                    b.Property<DateTimeOffset?>("RunningUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("running_until");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_marketplace_missed_notice_runs");
+
+                    b.HasIndex("Channel")
+                        .IsUnique()
+                        .HasDatabaseName("ux_marketplace_missed_notice_runs_channel");
+
+                    b.ToTable("marketplace_missed_notice_runs", "catalog");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.MarketplaceNoticeInboxEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("channel");
+
+                    b.Property<string>("MissedKey")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("missed_key");
+
+                    b.Property<DateTimeOffset>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
+
+                    b.Property<DateTimeOffset?>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processed_at");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_at");
+
+                    b.Property<string>("ResourceId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("resource_id");
+
+                    b.Property<string>("SellerId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("seller_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Topic")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("topic");
+
+                    b.HasKey("Id")
+                        .HasName("pk_marketplace_notice_inbox");
+
+                    b.HasIndex("Channel", "MissedKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_marketplace_notice_inbox_missed")
+                        .HasFilter("missed_key IS NOT NULL");
+
+                    b.HasIndex("Status", "NextAttemptAt")
+                        .HasDatabaseName("ix_marketplace_notice_inbox_status_next_attempt_at");
+
+                    b.HasIndex("Status", "ProcessedAt")
+                        .HasDatabaseName("ix_marketplace_notice_inbox_status_processed_at");
+
+                    b.HasIndex("Channel", "SellerId", "ResourceId")
+                        .HasDatabaseName("ix_marketplace_notice_inbox_resource");
+
+                    b.HasIndex("Channel", "SellerId", "Topic", "ResourceId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_marketplace_notice_inbox_pending")
+                        .HasFilter("status = 'Pending'");
+
+                    b.ToTable("marketplace_notice_inbox", "catalog");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.MarketplaceNoticeSourceList", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("channel");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.PrimitiveCollection<string[]>("Entries")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("entries");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("method");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByAdminId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_admin_id");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_marketplace_notice_sources");
+
+                    b.HasIndex("Channel")
+                        .IsUnique()
+                        .HasDatabaseName("ix_marketplace_notice_sources_channel");
+
+                    b.ToTable("marketplace_notice_sources", "catalog");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.MarketplaceSellerIndexEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("channel");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("ReleaseDueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("release_due_at");
+
+                    b.Property<string>("SellerId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("seller_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_marketplace_seller_index");
+
+                    b.HasIndex("Channel", "SellerId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_marketplace_seller_index_active")
+                        .HasFilter("status = 'Active'");
+
+                    b.HasIndex("TenantId", "AccountId")
+                        .HasDatabaseName("ix_marketplace_seller_index_tenant_id_account_id");
+
+                    b.ToTable("marketplace_seller_index", "catalog");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.MarketplaceTestUser", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("channel");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByAdminId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_admin_id");
+
+                    b.Property<string>("ExternalUserId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("external_user_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Nickname")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("nickname");
+
+                    b.Property<string>("OwnerId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("owner_id");
+
+                    b.Property<DateTimeOffset?>("RemovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("removed_at");
+
+                    b.Property<Guid?>("RemovedByAdminId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("removed_by_admin_id");
+
+                    b.Property<string>("StartHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("start_hash");
+
+                    b.HasKey("Id")
+                        .HasName("pk_marketplace_test_users");
+
+                    b.HasIndex("StartHash")
+                        .IsUnique()
+                        .HasDatabaseName("ux_marketplace_test_users_start");
+
+                    b.HasIndex("Channel", "ExternalUserId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_marketplace_test_users_channel_user");
+
+                    b.HasIndex("Channel", "OwnerId")
+                        .HasDatabaseName("ix_marketplace_test_users_channel_owner_id");
+
+                    b.ToTable("marketplace_test_users", "catalog");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.PartnerApp", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.PrimitiveCollection<string[]>("AllowedScopes")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("allowed_scopes");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByAdminId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_admin_id");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("description");
+
+                    b.PrimitiveCollection<string[]>("EventTypes")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("event_types");
+
+                    b.Property<byte[]>("Logo")
+                        .HasColumnType("bytea")
+                        .HasColumnName("logo");
+
+                    b.Property<string>("LogoContentType")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("logo_content_type");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.PrimitiveCollection<string[]>("RedirectUris")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("redirect_uris");
+
+                    b.Property<bool>("RequiresPairing")
+                        .HasColumnType("boolean")
+                        .HasColumnName("requires_pairing");
+
+                    b.Property<string>("StartUrl")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("start_url");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset?>("StatusChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("status_changed_at");
+
+                    b.Property<Guid?>("StatusChangedByAdminId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("status_changed_by_admin_id");
+
+                    b.Property<string>("StatusReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("status_reason");
+
+                    b.Property<string>("TechnicalContactEmail")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)")
+                        .HasColumnName("technical_contact_email");
+
+                    b.Property<string>("TechnicalContactName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("technical_contact_name");
+
+                    b.Property<string>("TechnicalContactPhone")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("technical_contact_phone");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.PrimitiveCollection<string[]>("WebhookAllowedHosts")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("webhook_allowed_hosts");
+
+                    b.Property<string>("WebhookUrl")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("webhook_url");
+
+                    b.HasKey("Id")
+                        .HasName("pk_partner_apps");
+
+                    b.HasIndex("ClientId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_partner_apps_client_id");
+
+                    b.ToTable("partner_apps", "catalog");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.PartnerAppChecklistMark", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Item")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("item");
+
+                    b.Property<DateTimeOffset>("MarkedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("marked_at");
+
+                    b.Property<Guid>("MarkedByAdminId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("marked_by_admin_id");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("note");
+
+                    b.Property<Guid>("PartnerAppId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("partner_app_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_partner_app_checklist_marks");
+
+                    b.HasIndex("PartnerAppId", "Item")
+                        .IsUnique()
+                        .HasDatabaseName("ix_partner_app_checklist_marks_partner_app_id_item");
+
+                    b.ToTable("partner_app_checklist_marks", "catalog");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.PartnerAppSecret", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByAdminId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_admin_id");
+
+                    b.Property<string>("Environment")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("environment");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid>("PartnerAppId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("partner_app_id");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<Guid?>("RevokedByAdminId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("revoked_by_admin_id");
+
+                    b.Property<string>("SecretHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("secret_hash");
+
+                    b.HasKey("Id")
+                        .HasName("pk_partner_app_secrets");
+
+                    b.HasIndex("SecretHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_partner_app_secrets_secret_hash");
+
+                    b.HasIndex("PartnerAppId", "Environment")
+                        .HasDatabaseName("ix_partner_app_secrets_partner_app_id_environment");
+
+                    b.ToTable("partner_app_secrets", "catalog");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.PartnerAppWithdrawal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirmed_at");
+
+                    b.Property<Guid>("PartnerAppId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("partner_app_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("WithdrawnAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("withdrawn_at");
+
+                    b.Property<Guid?>("WithdrawnByAdminId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("withdrawn_by_admin_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_partner_app_withdrawals");
+
+                    b.HasIndex("ConfirmedAt")
+                        .HasDatabaseName("ix_partner_app_withdrawals_confirmed_at");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_partner_app_withdrawals_tenant_id");
+
+                    b.HasIndex("PartnerAppId", "TenantId")
+                        .HasDatabaseName("ix_partner_app_withdrawals_partner_app_id_tenant_id");
+
+                    b.ToTable("partner_app_withdrawals", "catalog");
+                });
+
             modelBuilder.Entity("BemAqui.Platform.Domain.Plan", b =>
                 {
                     b.Property<Guid>("Id")
@@ -431,6 +1666,41 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                     b.ToTable("provisioning_logs", "catalog");
                 });
 
+            modelBuilder.Entity("BemAqui.Platform.Domain.SandboxInviteAddress", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("approved_at");
+
+                    b.Property<Guid?>("ApprovedByAdminId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("approved_by_admin_id");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)")
+                        .HasColumnName("email");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sandbox_invite_addresses");
+
+                    b.HasIndex("TenantId", "Email")
+                        .IsUnique()
+                        .HasDatabaseName("ix_sandbox_invite_addresses_tenant_id_email");
+
+                    b.ToTable("sandbox_invite_addresses", "catalog");
+                });
+
             modelBuilder.Entity("BemAqui.Platform.Domain.Tenant", b =>
                 {
                     b.Property<Guid>("Id")
@@ -457,6 +1727,16 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         .HasColumnType("character varying(63)")
                         .HasColumnName("db_name");
 
+                    b.Property<string>("DemoBranch")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("demo_branch");
+
+                    b.Property<string>("DemoRole")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("demo_role");
+
                     b.Property<string>("Document")
                         .HasMaxLength(18)
                         .HasColumnType("character varying(18)")
@@ -468,11 +1748,23 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("fiscal_environment_allowed");
 
+                    b.Property<bool>("IsSandbox")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_sandbox");
+
                     b.Property<string>("Key")
                         .IsRequired()
                         .HasMaxLength(63)
                         .HasColumnType("character varying(63)")
                         .HasColumnName("key");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("Live")
+                        .HasColumnName("kind");
 
                     b.Property<string>("LegalName")
                         .IsRequired()
@@ -487,6 +1779,11 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                     b.Property<Guid?>("PlanId")
                         .HasColumnType("uuid")
                         .HasColumnName("plan_id");
+
+                    b.Property<string>("SandboxOwnerEmail")
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)")
+                        .HasColumnName("sandbox_owner_email");
 
                     b.Property<string>("SchemaVersion")
                         .HasMaxLength(150)
@@ -503,6 +1800,27 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("trade_name");
+
+                    b.Property<string>("TwoFactorMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasDefaultValue("Rules")
+                        .HasColumnName("two_factor_mode");
+
+                    b.Property<DateTimeOffset?>("TwoFactorModeChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("two_factor_mode_changed_at");
+
+                    b.Property<Guid?>("TwoFactorModeChangedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("two_factor_mode_changed_by");
+
+                    b.Property<string>("TwoFactorModeReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("two_factor_mode_reason");
 
                     b.Property<string>("WebhookKey")
                         .HasMaxLength(32)
@@ -607,6 +1925,140 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                     b.ToTable("tenant_modules", "catalog");
                 });
 
+            modelBuilder.Entity("BemAqui.Platform.Domain.TenantPartnerApp", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("PartnerAppId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("partner_app_id");
+
+                    b.Property<DateTimeOffset>("ReleasedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("released_at");
+
+                    b.Property<Guid?>("ReleasedByAdminId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("released_by_admin_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tenant_partner_apps");
+
+                    b.HasIndex("PartnerAppId")
+                        .HasDatabaseName("ix_tenant_partner_apps_partner_app_id");
+
+                    b.HasIndex("TenantId", "PartnerAppId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_tenant_partner_apps_tenant_id_partner_app_id");
+
+                    b.ToTable("tenant_partner_apps", "catalog");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.TenantProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("AppliedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("applied_at");
+
+                    b.Property<Guid?>("AppliedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("applied_by");
+
+                    b.Property<string>("ProfileCode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("profile_code");
+
+                    b.Property<DateTimeOffset?>("RemovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("removed_at");
+
+                    b.Property<Guid?>("RemovedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("removed_by");
+
+                    b.Property<string>("Segment")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("segment");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tenant_profiles");
+
+                    b.HasIndex("TenantId", "ProfileCode", "Segment")
+                        .IsUnique()
+                        .HasDatabaseName("ux_tenant_profiles_active")
+                        .HasFilter("removed_at IS NULL");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("TenantId", "ProfileCode", "Segment"), false);
+
+                    b.ToTable("tenant_profiles", "catalog");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.MarketplaceSellerIndexEntry", b =>
+                {
+                    b.HasOne("BemAqui.Platform.Domain.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_marketplace_seller_index_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.PartnerAppChecklistMark", b =>
+                {
+                    b.HasOne("BemAqui.Platform.Domain.PartnerApp", null)
+                        .WithMany()
+                        .HasForeignKey("PartnerAppId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_partner_app_checklist_marks_partner_apps_partner_app_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.PartnerAppSecret", b =>
+                {
+                    b.HasOne("BemAqui.Platform.Domain.PartnerApp", null)
+                        .WithMany()
+                        .HasForeignKey("PartnerAppId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_partner_app_secrets_partner_apps_partner_app_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.PartnerAppWithdrawal", b =>
+                {
+                    b.HasOne("BemAqui.Platform.Domain.PartnerApp", null)
+                        .WithMany()
+                        .HasForeignKey("PartnerAppId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_partner_app_withdrawals_partner_apps_partner_app_id");
+
+                    b.HasOne("BemAqui.Platform.Domain.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_partner_app_withdrawals_tenants_tenant_id");
+                });
+
             modelBuilder.Entity("BemAqui.Platform.Domain.PlanModule", b =>
                 {
                     b.HasOne("BemAqui.Platform.Domain.Plan", null)
@@ -657,6 +2109,16 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         .HasConstraintName("fk_provisioning_logs_tenants_tenant_id");
                 });
 
+            modelBuilder.Entity("BemAqui.Platform.Domain.SandboxInviteAddress", b =>
+                {
+                    b.HasOne("BemAqui.Platform.Domain.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_sandbox_invite_addresses_tenants_tenant_id");
+                });
+
             modelBuilder.Entity("BemAqui.Platform.Domain.Tenant", b =>
                 {
                     b.HasOne("BemAqui.Platform.Domain.Plan", null)
@@ -684,6 +2146,33 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_tenant_modules_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.TenantPartnerApp", b =>
+                {
+                    b.HasOne("BemAqui.Platform.Domain.PartnerApp", null)
+                        .WithMany()
+                        .HasForeignKey("PartnerAppId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_tenant_partner_apps_partner_apps_partner_app_id");
+
+                    b.HasOne("BemAqui.Platform.Domain.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_tenant_partner_apps_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.TenantProfile", b =>
+                {
+                    b.HasOne("BemAqui.Platform.Domain.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_tenant_profiles_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("BemAqui.Platform.Domain.Tenant", b =>

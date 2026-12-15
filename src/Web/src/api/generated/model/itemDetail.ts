@@ -5,6 +5,7 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { ItemType } from './itemType';
+import type { SupplyMode } from './supplyMode';
 
 export interface ItemDetail {
   id: string;
@@ -32,4 +33,8 @@ export interface ItemDetail {
   /** @nullable */
   importSource: string | null;
   createdAt: string;
+  isRecurring?: boolean;
+  supplyMode?: SupplyMode;
+  /** @nullable */
+  notice?: string | null;
 }

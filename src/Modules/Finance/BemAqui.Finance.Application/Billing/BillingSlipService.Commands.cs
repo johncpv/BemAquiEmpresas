@@ -70,7 +70,7 @@ public sealed partial class BillingSlipService
             return Error.Conflict(MissingIntegrationCode, "Teste a conexão com o Inter desta conta antes de emitir boletos.");
         }
 
-        var party = await parties.FindAsync(receivable.PartyId, ct);
+        var party = await parties.FindUnmaskedAsync(receivable.PartyId, ct);
         var accounts = new[] { new BillingAccountOption(integration.BankAccountId, string.Empty, false, true) };
         var (preconditions, _) = await PreconditionsAsync(receivable, party, accounts, ct);
         if (preconditions.FirstOrDefault(p => p.Blocking) is { } missing)
@@ -138,11 +138,12 @@ public sealed partial class BillingSlipService
     private async Task<Error?> ExistingErrorAsync(Receivable receivable, CancellationToken ct)
     {
         var holding = await db.BillingSlips.AsNoTracking()
-            .Where(s => s.ReceivableId == receivable.Id && (s.Status == BillingSlipStatus.Requested || s.Status == BillingSlipStatus.Issued || s.Status == BillingSlipStatus.Failed))
+            .Where(s => s.ReceivableId == receivable.Id && (s.Status == BillingSlipStatus.Requested || s.Status == BillingSlipStatus.Issued || s.Status == BillingSlipStatus.Failed || s.Status == BillingSlipStatus.PaidPendingReview))
             .Select(s => (BillingSlipStatus?)s.Status).FirstOrDefaultAsync(ct);
         return holding switch
         {
             BillingSlipStatus.Failed => Error.Conflict(FailedCode, "A última emissão deste título falhou. Use Tentar de novo ou cancele o boleto."),
+            BillingSlipStatus.PaidPendingReview => Error.Conflict(ExistsCode, "Este título tem um pagamento do Inter aguardando conferência. Confira o pagamento antes de emitir outro boleto."),
             not null => Error.Conflict(ExistsCode, "Este título já tem um boleto em aberto. Cancele o atual para emitir outro."),
             _ => null,
         };
@@ -150,7 +151,17 @@ public sealed partial class BillingSlipService
 
     private async Task<Result<BillingSlip>> CreateAsync(Receivable receivable, BankIntegration integration, BillingSlipTerms terms, DateOnly fineFrom, bool approved, bool sendEmail, Guid? clientRequestId, CancellationToken ct)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // INT-08a: a reemissão do título do aplicativo roda dentro da transação do consumidor (outbox + inbox); aí o boleto entra nela.
+        var outer = db.Database.CurrentTransaction;
+        await using var transaction = outer is null ? await db.Database.BeginTransactionAsync(ct) : null;
+
+        // Revisão de segurança (B1): na transação de quem chamou, a violação de ActiveIndex/RequestIndex volta ao ponto de salvamento, e a transação dele segue
+        // utilizável (sem 25P02); o boleto que não entrou não fica pendurado nela.
+        if (outer is not null)
+        {
+            await outer.CreateSavepointAsync(CreateSavepoint, ct);
+        }
+
         var next = await NextReferenceAsync(integration.BankAccountId, ct);
         var slip = new BillingSlip
         {
@@ -168,18 +179,39 @@ public sealed partial class BillingSlipService
         }
         catch (DbUpdateConcurrencyException)
         {
+            await RollbackToSavepointAsync(outer, ct);
             Forget(slip, receivable);
             return Error.Conflict(ExistsCode, "Este título já tem um boleto em aberto. Cancele o atual para emitir outro.");
         }
         catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, ActiveIndex) || DbErrors.IsUniqueViolation(ex, RequestIndex))
         {
+            await RollbackToSavepointAsync(outer, ct);
             Forget(slip, receivable);
             return Error.Conflict(ExistsCode, "Este título já tem um boleto em aberto. Cancele o atual para emitir outro.");
         }
 
+        if (outer is not null)
+        {
+            await outer.ReleaseSavepointAsync(CreateSavepoint, ct);
+        }
+
         await jobs.EnqueueIssueAsync(slip.Id, ct);
-        await transaction.CommitAsync(ct);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
+
         return slip;
+    }
+
+    private const string CreateSavepoint = "billing_slip_create";
+
+    private static async Task RollbackToSavepointAsync(Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? outer, CancellationToken ct)
+    {
+        if (outer is not null)
+        {
+            await outer.RollbackToSavepointAsync(CreateSavepoint, ct);
+        }
     }
 
     private void Forget(BillingSlip slip, Receivable receivable)
@@ -397,7 +429,7 @@ public sealed partial class BillingSlipService
         var to = input.To?.Trim();
         if (string.IsNullOrEmpty(to))
         {
-            to = (await parties.BillingContactAsync(receivable.PartyId, cancellationToken))?.Email?.Trim();
+            to = (await parties.BillingContactUnmaskedAsync(receivable.PartyId, cancellationToken))?.Email?.Trim();
         }
 
         if (string.IsNullOrEmpty(to) || !EmailAddresses.IsPlain(to))

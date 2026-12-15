@@ -55,6 +55,218 @@ internal sealed class OutgoingInvoiceConfiguration : IEntityTypeConfiguration<Ou
         b.Ignore(e => e.IdempotencyKey);
         b.Ignore(e => e.IsPending);
         b.Ignore(e => e.IsFinal);
+        b.Ignore(e => e.IsEditableDraft);
+        b.Ignore(e => e.IsActive);
+        b.Ignore(e => e.IsSale);
+
+        // FIS-03a: vínculos (só ids, ADR 0006), destinatário copiado, transporte, totais em jsonb e o descarte do rascunho.
+        b.Property(e => e.Type).HasConversion<string>().HasMaxLength(8).HasDefaultValue(BemAqui.Fiscal.Contracts.InvoiceType.NFe);
+        b.Property(e => e.Operation).HasConversion<string>().HasMaxLength(24).HasDefaultValue(TaxOperation.OwnProductionSale);
+        b.Property(e => e.Environment).HasConversion<string>().HasMaxLength(16).HasDefaultValue(FiscalEnvironment.Homologation);
+        b.Property(e => e.NatureOfOperation).HasMaxLength(TaxRule.NatureMaxLength);
+        b.Property(e => e.ShipmentNumber).HasMaxLength(20);
+        b.Property(e => e.RecipientName).HasMaxLength(200);
+        b.Property(e => e.RecipientDocument).HasMaxLength(14);
+        b.Property(e => e.RecipientType).HasConversion<string>().HasMaxLength(16).HasDefaultValue(RecipientType.Contributor);
+        b.Property(e => e.RecipientStateRegistration).HasMaxLength(20);
+        b.Property(e => e.RecipientEmail).HasMaxLength(OutgoingInvoice.EmailMaxLength);
+        b.Property(e => e.RecipientPhone).HasMaxLength(20);
+        b.Property(e => e.RecipientStreet).HasMaxLength(200);
+        b.Property(e => e.RecipientNumber).HasMaxLength(60);
+        b.Property(e => e.RecipientComplement).HasMaxLength(200);
+        b.Property(e => e.RecipientDistrict).HasMaxLength(200);
+        b.Property(e => e.RecipientPostalCode).HasMaxLength(8);
+        b.Property(e => e.RecipientCityName).HasMaxLength(200);
+        b.Property(e => e.RecipientCityCode).HasMaxLength(7);
+        b.Property(e => e.RecipientState).HasMaxLength(2);
+        b.Property(e => e.GrossWeight).HasPrecision(18, 4);
+        b.Property(e => e.VolumeSpecies).HasMaxLength(60);
+        b.Property(e => e.Freight).HasPrecision(18, 2);
+        b.Property(e => e.OtherExpenses).HasPrecision(18, 2);
+        b.Property(e => e.AdditionalInformation).HasMaxLength(20000);
+        b.Property(e => e.CostTaxAmount).HasPrecision(18, 2);
+        b.Property(e => e.TaxAmount).HasPrecision(18, 2);
+        b.Property(e => e.CalculationError).HasMaxLength(OutgoingInvoice.ReasonMaxLength);
+        b.Property(e => e.SendToCustomer).HasDefaultValue(true);
+        b.Property(e => e.EmailCc).HasMaxLength(OutgoingInvoice.EmailMaxLength);
+        b.Property(e => e.Totals).HasColumnType("jsonb").HasConversion(
+            v => System.Text.Json.JsonSerializer.Serialize(v, Json),
+            s => System.Text.Json.JsonSerializer.Deserialize<InvoiceTotals>(s, Json) ?? InvoiceTotals.Empty,
+            new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<InvoiceTotals>(
+                (x, y) => System.Text.Json.JsonSerializer.Serialize(x, Json) == System.Text.Json.JsonSerializer.Serialize(y, Json),
+                v => System.Text.Json.JsonSerializer.Serialize(v, Json).GetHashCode(StringComparison.Ordinal),
+                v => System.Text.Json.JsonSerializer.Deserialize<InvoiceTotals>(System.Text.Json.JsonSerializer.Serialize(v, Json), Json)!))
+            .HasDefaultValueSql("'{\"products\":0,\"discount\":0,\"freight\":0,\"otherExpenses\":0,\"taxes\":[],\"invoiceTotal\":0,\"costTax\":0}'::jsonb");
+        b.HasIndex(e => e.ProjectId).HasDatabaseName("ix_outgoing_invoices_project_id");
+        b.HasIndex(e => e.PartyId).HasDatabaseName("ix_outgoing_invoices_party_id");
+        b.HasIndex(e => new { e.Status, e.IssuedOn }).HasDatabaseName("ix_outgoing_invoices_status_issued_on");
+        b.HasIndex(e => e.CreatedAt).HasDatabaseName("ix_outgoing_invoices_created_at");
+        // FIS-03b: cancelamento (motivo, protocolo do evento, data) e o envio em andamento.
+        b.Property(e => e.CancellationReason).HasMaxLength(FiscalEventRules.JustificationMax);
+        b.Property(e => e.CancellationProtocol).HasMaxLength(30);
+        b.HasIndex(e => e.CancellationSentAt).HasFilter("cancellation_sent_at IS NOT NULL").HasDatabaseName("ix_outgoing_invoices_cancellation_sent_at");
+        // CA 19: uma nota ativa por romaneio (rascunho, processando, contingência ou autorizada, sem descarte).
+        b.HasIndex(e => e.ShipmentId, "ux_outgoing_invoices_active_shipment").IsUnique()
+            .HasFilter("shipment_id IS NOT NULL AND discarded_at IS NULL AND status NOT IN ('Cancelled', 'Rejected', 'Denied')")
+            .HasDatabaseName("ux_outgoing_invoices_active_shipment");
+        // VND-02b-2: nota da venda (pedido de venda): uma nota ativa por venda; a lista do pedido pelo id do pedido.
+        b.Property(e => e.SalesOrderNumber).HasMaxLength(40);
+        b.Property(e => e.IntermediaryCnpj).HasMaxLength(14);
+        b.Property(e => e.IntermediarySellerId).HasMaxLength(OutgoingInvoice.IntermediarySellerIdMax);
+        b.HasIndex(e => e.SaleId, "ux_outgoing_invoices_active_sale").IsUnique()
+            .HasFilter("sale_id IS NOT NULL AND discarded_at IS NULL AND status NOT IN ('Cancelled', 'Rejected', 'Denied')")
+            .HasDatabaseName("ux_outgoing_invoices_active_sale");
+        b.HasIndex(e => e.SalesOrderId).HasFilter("sales_order_id IS NOT NULL").HasDatabaseName("ix_outgoing_invoices_sales_order_id");
+
+        // FIS-06: NFS-e da instalação (serviço e cancelamento registrado em jsonb, origem, código de verificação, ISS digitado).
+        b.Property(e => e.InstallationOrderNumber).HasMaxLength(20);
+        b.Property(e => e.VerificationCode).HasMaxLength(OutgoingInvoice.VerificationCodeMaxLength);
+        b.Property(e => e.Origin).HasConversion<string>().HasMaxLength(24).HasDefaultValue(InvoiceOrigin.Emitter);
+        b.Property(e => e.IssTyped).HasPrecision(18, 2);
+        b.Property(e => e.Service).HasColumnType("jsonb").HasConversion(
+            v => v == null ? null : System.Text.Json.JsonSerializer.Serialize(v, Json),
+            s => s == null ? null : System.Text.Json.JsonSerializer.Deserialize<NfseServiceInfo>(s, Json),
+            new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<NfseServiceInfo?>((x, y) => Equals(x, y), v => v == null ? 0 : v.GetHashCode(), v => v));
+        b.Property(e => e.PortalCancellation).HasColumnType("jsonb").HasConversion(
+            v => v == null ? null : System.Text.Json.JsonSerializer.Serialize(v, Json),
+            s => s == null ? null : System.Text.Json.JsonSerializer.Deserialize<PortalCancellation>(s, Json),
+            new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<PortalCancellation?>((x, y) => Equals(x, y), v => v == null ? 0 : v.GetHashCode(), v => v));
+        b.HasIndex(e => e.LinkedInvoiceId).HasFilter("linked_invoice_id IS NOT NULL").HasDatabaseName("ix_outgoing_invoices_linked_invoice_id");
+        // CA 12: uma NFS-e ativa por OS de instalação (rascunho, processando, contingência ou autorizada, sem descarte).
+        b.HasIndex(e => e.InstallationOrderId, "ux_outgoing_invoices_active_installation").IsUnique()
+            .HasFilter("installation_order_id IS NOT NULL AND discarded_at IS NULL AND status NOT IN ('Cancelled', 'Rejected', 'Denied')")
+            .HasDatabaseName("ux_outgoing_invoices_active_installation");
+        // CA 6: o número da NFS-e não se repete no tenant (emitida ou registrada).
+        b.HasIndex(e => e.Number, "ux_outgoing_invoices_nfse_number").IsUnique().HasFilter("type = 'NFSe' AND number IS NOT NULL")
+            .HasDatabaseName("ux_outgoing_invoices_nfse_number");
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions Json = new(System.Text.Json.JsonSerializerDefaults.Web);
+}
+
+/// <summary>Instalações aceitas à espera da NFS-e (FIS-06 CA 1): uma por OS.</summary>
+internal sealed class InstallationBillingConfiguration : IEntityTypeConfiguration<InstallationBilling>
+{
+    public void Configure(EntityTypeBuilder<InstallationBilling> b)
+    {
+        b.ToTable("installation_billings", FiscalSchema.Name);
+        b.HasIndex(e => e.InstallationOrderId).IsUnique().HasDatabaseName("ux_installation_billings_order");
+        b.HasIndex(e => e.ProjectId).HasDatabaseName("ix_installation_billings_project_id");
+    }
+}
+
+/// <summary>Itens da NF-e de saída (FIS-03a): tributos do cálculo em jsonb, séries em <c>uuid[]</c>/<c>text[]</c>; sequência única na nota.</summary>
+internal sealed class OutgoingInvoiceItemConfiguration : IEntityTypeConfiguration<OutgoingInvoiceItem>
+{
+    private static readonly System.Text.Json.JsonSerializerOptions Json = new(System.Text.Json.JsonSerializerDefaults.Web);
+
+    public void Configure(EntityTypeBuilder<OutgoingInvoiceItem> b)
+    {
+        b.ToTable("outgoing_invoice_items", FiscalSchema.Name, t =>
+        {
+            t.HasCheckConstraint("ck_outgoing_invoice_items_quantity", "quantity >= 0");
+            t.HasCheckConstraint("ck_outgoing_invoice_items_values", "unit_price >= 0 AND discount >= 0 AND freight >= 0 AND other_expenses >= 0");
+        });
+        b.HasOne<OutgoingInvoice>().WithMany().HasForeignKey(e => e.InvoiceId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.InvoiceId, e.Sequence }).IsUnique().HasDatabaseName("ux_outgoing_invoice_items_sequence");
+        b.Property(e => e.Code).HasMaxLength(60);
+        b.Property(e => e.Description).HasMaxLength(1000);
+        b.Property(e => e.Ncm).HasMaxLength(8);
+        b.Property(e => e.Cest).HasMaxLength(7);
+        b.Property(e => e.Unit).HasMaxLength(6);
+        b.Property(e => e.QuoteItemKind).HasMaxLength(16);
+        b.Property(e => e.Operation).HasConversion<string>().HasMaxLength(24);
+        b.Property(e => e.ShippedQuantity).HasPrecision(18, 4);
+        b.Property(e => e.Quantity).HasPrecision(18, 4);
+        b.Property(e => e.UnitPrice).HasPrecision(18, 6);
+        b.Property(e => e.Discount).HasPrecision(18, 2);
+        b.Property(e => e.Freight).HasPrecision(18, 2);
+        b.Property(e => e.OtherExpenses).HasPrecision(18, 2);
+        b.Property(e => e.IpiRate).HasPrecision(7, 4);
+        b.Property(e => e.AdditionalInfo).HasMaxLength(4000);
+        b.Property(e => e.TaxRuleName).HasMaxLength(TaxRule.NameMaxLength);
+        b.Property(e => e.Cfop).HasMaxLength(4);
+        b.Property(e => e.IbsCbsClassification).HasMaxLength(6);
+        b.Property(e => e.IpiFramework).HasMaxLength(3);
+        b.Property(e => e.GrossAmount).HasPrecision(18, 2);
+        b.Property(e => e.Total).HasPrecision(18, 2);
+        b.Property(e => e.CostTaxAmount).HasPrecision(18, 2);
+        b.Property(e => e.Taxes).HasColumnType("jsonb").HasConversion(
+            v => System.Text.Json.JsonSerializer.Serialize(v, Json),
+            s => System.Text.Json.JsonSerializer.Deserialize<List<TaxLine>>(s, Json) ?? new List<TaxLine>(),
+            new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<IReadOnlyList<TaxLine>>(
+                (x, y) => System.Text.Json.JsonSerializer.Serialize(x, Json) == System.Text.Json.JsonSerializer.Serialize(y, Json),
+                v => System.Text.Json.JsonSerializer.Serialize(v, Json).GetHashCode(StringComparison.Ordinal),
+                v => System.Text.Json.JsonSerializer.Deserialize<List<TaxLine>>(System.Text.Json.JsonSerializer.Serialize(v, Json), Json)!));
+    }
+}
+
+/// <summary>Parcelas do contrato referenciadas pela nota (só referência, D4).</summary>
+internal sealed class OutgoingInvoiceReceivableConfiguration : IEntityTypeConfiguration<OutgoingInvoiceReceivable>
+{
+    public void Configure(EntityTypeBuilder<OutgoingInvoiceReceivable> b)
+    {
+        b.ToTable("outgoing_invoice_receivables", FiscalSchema.Name);
+        b.HasOne<OutgoingInvoice>().WithMany().HasForeignKey(e => e.InvoiceId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.InvoiceId, e.ReceivableId }).IsUnique().HasDatabaseName("ux_outgoing_invoice_receivables");
+        b.HasIndex(e => e.ReceivableId).HasDatabaseName("ix_outgoing_invoice_receivables_receivable_id");
+    }
+}
+
+/// <summary>Números gastos sem nota válida (FIS-03a CA 8 e 9; a inutilização é da FIS-03b): um por série e número.</summary>
+internal sealed class NumberGapConfiguration : IEntityTypeConfiguration<NumberGap>
+{
+    public void Configure(EntityTypeBuilder<NumberGap> b)
+    {
+        b.ToTable("number_gaps", FiscalSchema.Name, t => t.HasCheckConstraint("ck_number_gaps_reason", "reason IN ('Rejected', 'Denied')"));
+        b.Property(e => e.Reason).HasMaxLength(16);
+        b.HasIndex(e => new { e.Series, e.Number }).IsUnique().HasDatabaseName("ux_number_gaps_series_number");
+        b.HasIndex(e => e.InvoiceId).HasDatabaseName("ix_number_gaps_invoice_id");
+        // FIS-03b CA 10: a inutilizar ou inutilizado com o evento.
+        b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16).HasDefaultValue(NumberGapStatus.Pending);
+        b.HasIndex(e => new { e.Status, e.CreatedAt }).HasDatabaseName("ix_number_gaps_status_created_at");
+        b.Ignore(e => e.ToInvalidate);
+    }
+}
+
+/// <summary>
+/// Eventos fiscais (FIS-03b): cancelamento, carta de correção e inutilização. Sequência única por nota e tipo (a 21ª carta e duas cartas
+/// juntas param no índice); só inserido e completado, nunca apagado.
+/// </summary>
+internal sealed class FiscalEventConfiguration : IEntityTypeConfiguration<FiscalEvent>
+{
+    public void Configure(EntityTypeBuilder<FiscalEvent> b)
+    {
+        b.ToTable("fiscal_events", FiscalSchema.Name, t =>
+        {
+            t.HasCheckConstraint("ck_fiscal_events_sequence", "sequence >= 1");
+            t.HasCheckConstraint("ck_fiscal_events_target", "invoice_id IS NOT NULL OR (series IS NOT NULL AND first_number IS NOT NULL AND last_number IS NOT NULL AND first_number <= last_number)");
+        });
+        b.HasOne<OutgoingInvoice>().WithMany().HasForeignKey(e => e.InvoiceId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(e => e.Type).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Text).HasMaxLength(FiscalEvent.TextMaxLength);
+        b.Property(e => e.Protocol).HasMaxLength(30);
+        b.Property(e => e.RejectionReason).HasMaxLength(OutgoingInvoice.ReasonMaxLength);
+        b.HasIndex(e => new { e.InvoiceId, e.Type, e.Sequence }).IsUnique().HasFilter("invoice_id IS NOT NULL").HasDatabaseName("ux_fiscal_events_invoice_type_sequence");
+        b.HasIndex(e => new { e.Status, e.RequestedAt }).HasDatabaseName("ix_fiscal_events_status_requested_at");
+        b.Ignore(e => e.IsRegistered);
+    }
+}
+
+/// <summary>Pedidos de cancelamento (FIS-03b CA 2 e 3): um pendente por nota; a expiração corre pelo índice de pendentes por prazo.</summary>
+internal sealed class CancellationRequestConfiguration : IEntityTypeConfiguration<CancellationRequest>
+{
+    public void Configure(EntityTypeBuilder<CancellationRequest> b)
+    {
+        b.ToTable("cancellation_requests", FiscalSchema.Name);
+        b.HasOne<OutgoingInvoice>().WithMany().HasForeignKey(e => e.InvoiceId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(e => e.Reason).HasMaxLength(FiscalEventRules.JustificationMax);
+        b.Property(e => e.DecisionReason).HasMaxLength(FiscalEventRules.JustificationMax);
+        b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+        b.HasIndex(e => e.InvoiceId).IsUnique().HasFilter("status = 'Pending'").HasDatabaseName("ux_cancellation_requests_pending_invoice");
+        b.HasIndex(e => new { e.Status, e.ExpiresAt }).HasDatabaseName("ix_cancellation_requests_status_expires_at");
+        b.Ignore(e => e.IsPending);
     }
 }
 
@@ -185,5 +397,114 @@ internal sealed class CertificateUploadConfiguration : IEntityTypeConfiguration<
         b.Property(e => e.Document).HasMaxLength(14);
         b.Property(e => e.Source).HasMaxLength(16);
         b.HasIndex(e => e.At).HasDatabaseName("ix_certificate_uploads_at");
+    }
+}
+
+/// <summary>Valor em jsonb com igualdade pelo JSON (records e listas de records, FIS-04a).</summary>
+internal static class FiscalJsonb
+{
+    private static readonly System.Text.Json.JsonSerializerOptions Json = new(System.Text.Json.JsonSerializerDefaults.Web);
+
+    public static PropertyBuilder<T> Jsonb<T>(this PropertyBuilder<T> property, T empty) =>
+        property.HasColumnType("jsonb").HasConversion(
+            v => System.Text.Json.JsonSerializer.Serialize(v, Json),
+            s => System.Text.Json.JsonSerializer.Deserialize<T>(s, Json) ?? empty,
+            new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<T>(
+                (x, y) => System.Text.Json.JsonSerializer.Serialize(x, Json) == System.Text.Json.JsonSerializer.Serialize(y, Json),
+                v => System.Text.Json.JsonSerializer.Serialize(v, Json).GetHashCode(StringComparison.Ordinal),
+                v => System.Text.Json.JsonSerializer.Deserialize<T>(System.Text.Json.JsonSerializer.Serialize(v, Json), Json)!));
+}
+
+/// <summary>
+/// NF-e de entrada (FIS-04a): chave única entre as não recusadas (índice parcial <c>ux_incoming_invoices_access_key</c>, CA 4); totais,
+/// duplicatas, endereço do emitente e divergências em jsonb; lista por situação e importação.
+/// </summary>
+internal sealed class IncomingInvoiceConfiguration : IEntityTypeConfiguration<IncomingInvoice>
+{
+    public void Configure(EntityTypeBuilder<IncomingInvoice> b)
+    {
+        b.ToTable("incoming_invoices", FiscalSchema.Name, t => t.HasCheckConstraint("ck_incoming_invoices_access_key", "length(access_key) = 44"));
+        b.Property(e => e.AccessKey).HasMaxLength(44);
+        b.Property(e => e.IssuerDocument).HasMaxLength(14);
+        b.Property(e => e.IssuerName).HasMaxLength(200);
+        b.Property(e => e.IssuerTradeName).HasMaxLength(200);
+        b.Property(e => e.IssuerStateRegistration).HasMaxLength(20);
+        b.Property(e => e.IssuerAddress).HasColumnType("jsonb").HasConversion(
+            v => v == null ? null : System.Text.Json.JsonSerializer.Serialize(v, (System.Text.Json.JsonSerializerOptions?)null),
+            s => s == null ? null : System.Text.Json.JsonSerializer.Deserialize<IncomingIssuerAddress>(s, (System.Text.Json.JsonSerializerOptions?)null));
+        b.Property(e => e.Source).HasConversion<string>().HasMaxLength(8);
+        b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Totals).Jsonb(new IncomingInvoiceTotals(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
+        b.Property(e => e.Total).HasPrecision(18, 2);
+        b.Property(e => e.Duplicates).Jsonb<IReadOnlyList<IncomingDuplicate>>([]);
+        b.Property(e => e.Divergences).Jsonb<IReadOnlyList<IncomingDivergence>>([]);
+        b.Property(e => e.SignerDocument).HasMaxLength(14);
+        b.Property(e => e.Protocol).HasMaxLength(20);
+        b.Property(e => e.WithoutOrderReason).HasMaxLength(IncomingInvoice.ReasonMaxLength);
+        b.Property(e => e.RejectedReason).HasMaxLength(IncomingInvoice.ReasonMaxLength);
+        b.Property(e => e.InputTaxCreditApplied).HasMaxLength(IncomingInvoice.InputTaxCreditRuleMaxLength);
+        b.Property(e => e.InputTaxCreditAmount).HasPrecision(18, 2);
+        b.HasIndex(e => e.GoodsReceiptId).HasFilter("goods_receipt_id IS NOT NULL").HasDatabaseName("ix_incoming_invoices_goods_receipt_id");
+        b.Property(e => e.XmlDifferences).Jsonb<IReadOnlyList<IncomingXmlDifference>>([]);
+        b.Ignore(e => e.IsEditable);
+        b.Ignore(e => e.WithoutXml);
+        b.HasIndex(e => e.AccessKey).IsUnique().HasFilter("status <> 'Rejected'").HasDatabaseName(IncomingInvoiceConfiguration.AccessKeyIndex);
+        b.HasIndex(e => new { e.Status, e.ImportedAt }).HasDatabaseName("ix_incoming_invoices_status_imported_at");
+        b.HasIndex(e => e.PartyId).HasDatabaseName("ix_incoming_invoices_party_id");
+    }
+
+    public const string AccessKeyIndex = "ux_incoming_invoices_access_key";
+}
+
+/// <summary>
+/// Rascunho da leitura do PDF da DANFE e da nota digitada (FIS-05): campos lidos e avisos em jsonb, o que foi corrigido, quem conferiu, a
+/// duração e o resultado. O id é o da nota que nasce dele; nunca guarda o texto do PDF.
+/// </summary>
+internal sealed class IncomingInvoiceReadingConfiguration : IEntityTypeConfiguration<IncomingInvoiceReading>
+{
+    public void Configure(EntityTypeBuilder<IncomingInvoiceReading> b)
+    {
+        b.ToTable("incoming_invoice_readings", FiscalSchema.Name, t => t.HasCheckConstraint("ck_incoming_invoice_readings_access_key", "access_key IS NULL OR length(access_key) = 44"));
+        b.Property(e => e.Source).HasConversion<string>().HasMaxLength(8);
+        b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Result).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.FileName).HasMaxLength(IncomingInvoiceReading.FileNameMaxLength);
+        b.Property(e => e.AccessKey).HasMaxLength(44);
+        b.Property(e => e.Fields).Jsonb<IReadOnlyList<ReadingField>>([]);
+        b.Property(e => e.Warnings).Jsonb<IReadOnlyList<string>>([]);
+        b.Property(e => e.CorrectedFields).Jsonb<IReadOnlyList<string>>([]);
+        b.Ignore(e => e.IsOpen);
+        b.HasIndex(e => new { e.Status, e.CreatedAt }).HasDatabaseName("ix_incoming_invoice_readings_status_created_at");
+        b.HasIndex(e => e.AccessKey).HasFilter("access_key IS NOT NULL").HasDatabaseName("ix_incoming_invoice_readings_access_key");
+        b.HasIndex(e => e.InvoiceId).IsUnique().HasFilter("invoice_id IS NOT NULL").HasDatabaseName("ux_incoming_invoice_readings_invoice_id");
+    }
+}
+
+/// <summary>Itens da NF-e de entrada (FIS-04a): quantidades com 4 casas, preço da nota com até 10, preço em unidade de estoque com 6.</summary>
+internal sealed class IncomingInvoiceItemConfiguration : IEntityTypeConfiguration<IncomingInvoiceItem>
+{
+    public void Configure(EntityTypeBuilder<IncomingInvoiceItem> b)
+    {
+        b.ToTable("incoming_invoice_items", FiscalSchema.Name);
+        b.HasOne<IncomingInvoice>().WithMany().HasForeignKey(e => e.InvoiceId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(e => e.SupplierCode).HasMaxLength(60);
+        b.Property(e => e.Description).HasMaxLength(120);
+        b.Property(e => e.Ncm).HasMaxLength(8);
+        b.Property(e => e.Cfop).HasMaxLength(4);
+        b.Property(e => e.Unit).HasMaxLength(6);
+        b.Property(e => e.Quantity).HasPrecision(18, 4);
+        b.Property(e => e.UnitPrice).HasPrecision(24, 10);
+        b.Property(e => e.Amount).HasPrecision(18, 2);
+        b.Property(e => e.Discount).HasPrecision(18, 2);
+        b.Property(e => e.Taxes).Jsonb(new IncomingItemTaxes(null, 0, 0, 0, 0, 0, 0, 0, 0, 0));
+        b.Property(e => e.LotNumber).HasMaxLength(20);
+        b.Property(e => e.OrderNumber).HasMaxLength(15);
+        b.Property(e => e.OrderItem).HasMaxLength(6);
+        b.Property(e => e.ConversionFactor).HasPrecision(18, 6);
+        b.Property(e => e.StockQuantity).HasPrecision(18, 4);
+        b.Property(e => e.StockUnitPrice).HasPrecision(18, 6);
+        b.Property(e => e.MappingSource).HasConversion<string>().HasMaxLength(16);
+        b.Ignore(e => e.IsResolved);
+        b.HasIndex(e => new { e.InvoiceId, e.Sequence }).IsUnique().HasDatabaseName("ux_incoming_invoice_items_invoice_sequence");
     }
 }

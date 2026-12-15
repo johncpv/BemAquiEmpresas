@@ -55,6 +55,9 @@ public sealed class Receivable : Entity, IAuditable, IConcurrencyVersioned
     /// <summary>Evento que libera a parcela <see cref="ReceivableStatus.Planned"/> (COM-04b CA 1).</summary>
     public TriggerEvent? TriggerEvent { get; set; }
 
+    /// <summary>Letra da etapa de Execução do gatilho <c>StageCompleted</c> (EXE-05a CA 1); nula nos outros gatilhos.</summary>
+    public string? TriggerStageCode { get; set; }
+
     /// <summary>Dias corridos depois do evento para o vencimento liberado.</summary>
     public int? DaysAfterEvent { get; set; }
 
@@ -67,12 +70,39 @@ public sealed class Receivable : Entity, IAuditable, IConcurrencyVersioned
 
     public Guid? CancelledBy { get; set; }
 
+    /// <summary>Devolução do valor pago registrada (VND-02a CA 19 e 26: o título do pedido de venda fica encerrado como devolvido).</summary>
+    public DateTimeOffset? RefundedAt { get; set; }
+
+    public Guid? RefundedBy { get; set; }
+
     public DateTimeOffset CreatedAt { get; init; }
 
     public Guid? CreatedBy { get; init; }
 
     /// <summary>Boleto em andamento do título (BNK-01b): pedido, emitido ou com falha à espera de nova tentativa; nulo sem boleto.</summary>
     public Guid? BillingSlipId { get; set; }
+
+    /// <summary>Canal da venda do recebível de venda (VND-01): <c>Online</c>, <c>ServiceOrder</c>, <c>Pos</c>…; nulo nos outros títulos.</summary>
+    public string? SaleChannel { get; set; }
+
+    /// <summary>Sessão de caixa do recebível do PDV (CX-03); nula no canal sem caixa e nos outros títulos.</summary>
+    public Guid? CashSessionId { get; set; }
+
+    /// <summary>Data prevista do crédito da adquirente (D+N); nula nos outros títulos.</summary>
+    public DateOnly? SettlementDate { get; set; }
+
+    /// <summary>Bruto das vendas do grupo; o título (<see cref="Amount"/>) vale o líquido. Nulos nos outros títulos.</summary>
+    public decimal? GrossAmount { get; set; }
+
+    public decimal? ExpectedFee { get; set; }
+
+    public decimal? NetAmount { get; set; }
+
+    /// <summary>Chave do grupo do recebível de venda (dia, canal, sessão, forma, provedor, vencimento): reprocessar não duplica (CA 11).</summary>
+    public string? SaleGroupKey { get; set; }
+
+    /// <summary>Título de venda (VND-01): nasce e muda pelas vendas, nunca à mão; fica fora da régua de cobrança e do DRE pelo título.</summary>
+    public bool IsFromSales => ReceivableOriginTraits.For(Origin).SalesWriter;
 
     public uint Version { get; set; }
 
@@ -110,6 +140,27 @@ public enum SettlementKind
     DiscountWriteOff,
 }
 
+/// <summary>Origem da baixa (BNK-02): a do banco só se estorna com <c>finance.approve</c> e o 2FA de novo (CA 14, D6).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<SettlementSource>))]
+public enum SettlementSource
+{
+    Manual,
+    Bank,
+
+    /// <summary>Baixa do fechamento de caixa (CX-03): o dinheiro da venda na gaveta e o Pix "Não localizado" na conta Quebra de caixa. Só a reabertura desfaz.</summary>
+    Pos,
+
+    /// <summary>
+    /// Recebimento informado pelo aplicativo parceiro (INT-08b, título já liquidado pela API): como a do banco, só se estorna com <c>finance.approve</c> e o 2FA de novo.
+    /// </summary>
+    PartnerApp,
+
+    /// <summary>
+    /// Baixa da confirmação do repasse do canal (MKT-00m2): só sai por "Desfazer a confirmação" no repasse, que estorna tudo junto (baixas, despesas e conciliação).
+    /// </summary>
+    Channel,
+}
+
 /// <summary>
 /// Baixa de um título a receber (<c>finance.receivable_settlements</c>): imutável, exceto as colunas do estorno. O total que
 /// entra na conta é principal + juros + multa − desconto.
@@ -140,6 +191,15 @@ public sealed class ReceivableSettlement : Entity, IAuditable
 
     public string? BackdateReason { get; init; }
 
+    /// <summary>De onde veio a baixa: manual (FIN-01) ou do banco (aviso do Inter, conferência diária ou conferência do pagamento, BNK-02).</summary>
+    public SettlementSource Source { get; init; } = SettlementSource.Manual;
+
+    /// <summary>Boleto pago que gerou a baixa do banco.</summary>
+    public Guid? BillingSlipId { get; init; }
+
+    /// <summary>Evento do webhook de origem (histórico do título, BNK-02 CA 17); nulo na conferência diária.</summary>
+    public Guid? WebhookEventId { get; init; }
+
     public Guid? TransactionId { get; set; }
 
     public DateTimeOffset CreatedAt { get; init; }
@@ -160,10 +220,32 @@ public sealed class ReceivableSettlement : Entity, IAuditable
 
 /// <summary>
 /// Movimento numa conta bancária (<c>finance.financial_transactions</c>): valor com sinal (+ entrada), imutável; o estorno é
-/// outra transação, ligada à original. Saldo da conta = saldo inicial + Σ valores.
+/// outra transação, ligada à original. Saldo da conta = saldo inicial + Σ valores. A conciliação (BNK-03b) só marca
+/// <see cref="Reconciled"/> e <see cref="StatementLineId"/>, com o <c>xmin</c> barrando duas conciliações simultâneas.
 /// </summary>
-public sealed class FinancialTransaction : Entity, IAuditable
+[DocumentName("A transação")]
+public sealed class FinancialTransaction : Entity, IAuditable, IConcurrencyVersioned
 {
+    /// <summary>Conciliada com o extrato do banco (BNK-03b).</summary>
+    public bool Reconciled { get; private set; }
+
+    /// <summary>Linha do extrato casada (a primeira do vínculo).</summary>
+    public Guid? StatementLineId { get; private set; }
+
+    public uint Version { get; set; }
+
+    public void MarkReconciled(Guid statementLineId)
+    {
+        Reconciled = true;
+        StatementLineId = statementLineId;
+    }
+
+    public void Unreconcile()
+    {
+        Reconciled = false;
+        StatementLineId = null;
+    }
+
     public Guid BankAccountId { get; init; }
 
     public DateOnly Date { get; init; }
@@ -176,7 +258,17 @@ public sealed class FinancialTransaction : Entity, IAuditable
 
     public Guid? ReceivableId { get; init; }
 
-    public Guid? SettlementId { get; init; }
+    /// <summary>Baixa da transação; na entrada que aguardava conferência, ligada só quando alguém confere (BNK-02 CA 9).</summary>
+    public Guid? SettlementId { get; set; }
+
+    /// <summary>
+    /// Entrada do Inter aguardando conferência (BNK-02 CA 9): o dinheiro está na conta (o saldo bate com o banco), mas o título ainda
+    /// não foi baixado. A conferência liga a baixa e tira a marca; o valor nunca muda.
+    /// </summary>
+    public bool PendingReview { get; private set; }
+
+    /// <summary>Boleto pago de onde veio a entrada (BNK-02).</summary>
+    public Guid? BillingSlipId { get; init; }
 
     /// <summary>Título a pagar do pagamento da OP (FIN-03a).</summary>
     public Guid? PayableId { get; init; }
@@ -189,6 +281,23 @@ public sealed class FinancialTransaction : Entity, IAuditable
 
     public Guid? ReversesTransactionId { get; init; }
 
+    /// <summary>Entrada recebida do banco aguardando conferência (CA 9).</summary>
+    public FinancialTransaction AwaitingReview()
+    {
+        PendingReview = true;
+        return this;
+    }
+
+    /// <summary>Conferida: a marca sai; com a baixa, a transação passa a ser dela.</summary>
+    public void Reviewed(Guid? settlementId)
+    {
+        PendingReview = false;
+        if (settlementId is { } id)
+        {
+            SettlementId = id;
+        }
+    }
+
     public DateTimeOffset CreatedAt { get; init; }
 
     public Guid? CreatedBy { get; init; }
@@ -199,8 +308,12 @@ public sealed class FinancialTransaction : Entity, IAuditable
 /// id de uma conta do plano), com auditoria. Os valores que dependem da contadora (ADR 0042) levam a marca de conferência:
 /// <see cref="ReviewState"/>, quem e quando; trocar o valor volta para "A confirmar".
 /// </summary>
-public sealed class FinanceParameter : Entity, IAuditable
+[DocumentName("O parâmetro")]
+public sealed class FinanceParameter : Entity, IAuditable, IConcurrencyVersioned
 {
+    /// <summary><c>xmin</c> (FIN-10a CA 17): duas trocas simultâneas do mesmo parâmetro, a segunda dá 409.</summary>
+    public uint Version { get; set; }
+
     public string Key { get; init; } = string.Empty;
 
     public decimal Value { get; set; }
