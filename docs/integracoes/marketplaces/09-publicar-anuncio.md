@@ -68,11 +68,12 @@ Tamanhos: P (até 2 dias), M (3 a 5). Nenhuma G. O núcleo (06a a 06g) é neutro
 | [MKT-06g](../../stories/MKT-06g-publicar-em-lote.md) | Publicar em lote a partir de uma seleção de produtos, com teto, retenção e resumo aos Proprietários | M | 06d (06e para grade) | ERP |
 | [MKT-06h1](../../stories/MKT-06h1-mercado-livre-categorias-atributos-fotos.md) | Mercado Livre: categorias, atributos, tipos de anúncio, fotos e descrição | M | 06b, 06c, MKT-01a, MKT-01b2 | ERP |
 | [MKT-06h2](../../stories/MKT-06h2-mercado-livre-publicar-moderar-editar.md) | Mercado Livre: validar, criar (modelo antigo e novo), conferir sem duplicar, moderação, custo de vender, editar e encerrar | M | 06h1, 06d, 06e, 06f | ERP |
+| [MKT-06i](../../stories/MKT-06i-adotar-anuncio-importado.md) | Adotar anúncio importado: ficha criada a partir do canal, edição pelo ERP, sem escrever no canal | M | 06f, 06h2 | ERP |
 | [MKT-06z](../../stories/MKT-06z-fechamento-m6-e2e-implantacao.md) | Fechamento do M6: homologação com usuários de teste (modelo antigo e novo), E2E por fluxo e implantação com piloto | P | todas | ERP |
 
-**12 histórias: 11 M e 1 P.** Estimativa: **6 a 8 semanas** com agentes em paralelo. Trilhas: CAT-10a e CAT-10b andam já (não dependem do MKT-01); 06h1 anda junto com 06d depois de 06b e 06c; 06e, 06f e 06g andam em paralelo depois de 06d; 06h2 fecha o conector.
+**13 histórias: 12 M e 1 P.** Estimativa: **6 a 8 semanas** com agentes em paralelo. Trilhas: CAT-10a e CAT-10b andam já (não dependem do MKT-01); 06h1 anda junto com 06d depois de 06b e 06c; 06e, 06f e 06g andam em paralelo depois de 06d; 06h2 fecha o conector.
 
-Ordem: **CAT-10a → CAT-10b → MKT-06a → 06b → 06c → 06d → 06e → 06f → 06g → 06h1 → 06h2 → 06z.**
+Ordem: **CAT-10a → CAT-10b → MKT-06a → 06b → 06c → 06d → 06e → 06f → 06g → 06h1 → 06h2 → 06i → 06z.**
 
 ## 5. Desenho em uma página
 
@@ -110,7 +111,7 @@ Também em [duvidas.md](duvidas.md), seção "M6". A recomendação é a premiss
 | P6-02 | Publicar exige a conta com **"Importar pedidos" e "Enviar estoque" ligadas**? | **Sim, as duas.** Sem pedidos importados o canal vende o que o ERP não reservou; sem estoque enviado, o anúncio vende além do disponível. "Enviar preço" desligada só gera aviso ("o preço não acompanha a tabela depois de publicado") | 06d |
 | P6-03 | **Anúncio de catálogo** do canal (entrar na página única do produto) no M6? | **Fora do M6**, como história seguinte. Nas categorias que só aceitam catálogo, a ficha diz "Esta categoria só aceita anúncio de catálogo: publique pelo Mercado Livre" com o link. A 06a confere se é piso; se for, entra antes de fechar a frente C | 06b, 06d |
 | P6-04 | **Dois anúncios do mesmo produto** na mesma conta (Clássico e Premium)? | **Sim, um por tipo de anúncio** (é prática comum e o piso permite), com a pergunta explícita "Já existe um anúncio Clássico deste produto. Publicar também como Premium?" | 06a, 06d |
-| P6-05 | **Adotar um anúncio importado** (feito no canal) para editar o conteúdo pelo ERP? | **Fora do M6**: o ERP edita o conteúdo do que publicou. Pausar, reativar e encerrar valem para qualquer anúncio da conta. A 06a confere na leitura dos concorrentes; se for piso, vira a MKT-06i logo depois | 06f |
+| P6-05 | **Adotar um anúncio importado** (feito no canal) para editar o conteúdo pelo ERP? | **Aprovada pelo PO em 14/12/2026: MKT-06i** (depois da 06h2). Pausar, reativar e encerrar valem para qualquer anúncio da conta; a adoção cria a ficha a partir do canal sem escrever nele | 06f |
 | P6-06 | A prévia mostra **quanto sobra** por tipo de anúncio (tarifa estimada pelo canal, custo e imposto estimado)? | **Sim.** É o diferencial do produto; o custo só aparece para quem tem `sales.view_cost` | 06d, 06h2 |
 | P6-07 | **Tetos do lote**: quantos por envio e por dia por conta? | **50 por envio e 200 por dia por conta**, parâmetros com teto; acima do limite de lote da conta (MKT-00g2), o lote fica retido para `marketplaces.approve`; resumo diário por e-mail aos Proprietários | 06g |
 | P6-08 | Produto **sem estoque** ou feito **sob encomenda** (fábrica) pode ser publicado? | **Não no M6**: estoque publicado precisa ser 1 ou mais. "Vender sob encomenda" (quantidade fixa com prazo de fabricação) vira pendência registrada, porque vende o que não existe | 06d |
