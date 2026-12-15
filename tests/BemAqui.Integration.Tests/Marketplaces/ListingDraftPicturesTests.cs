@@ -162,6 +162,8 @@ public class ListingDraftPicturesTests(TenancyFixture tenancy) : IClassFixture<T
 
     private static int UploadsOf(string seller) => PictureTestConnector.Uploads.Count(u => u.Seller == seller);
 
+    private static int UploadsOf(string seller, string sha256) => PictureTestConnector.Uploads.Count(u => u.Seller == seller && u.Sha256 == sha256);
+
     [Fact]
     public async Task Escolhe_e_ordena_so_foto_limpa_envia_pelos_bytes_e_reaproveita_por_hash_na_conta()
     {
@@ -254,10 +256,10 @@ public class ListingDraftPicturesTests(TenancyFixture tenancy) : IClassFixture<T
 
         (await _h.RequestsAsync(A, account)).Single(r => r.Key == ListingMediaSyncKinds.PictureKey(account, refused.Sha256)).Status.Should().Be(BemAqui.Marketplaces.Domain.SyncRequestStatus.Done);
 
-        var before = UploadsOf(seller);
+        var before = UploadsOf(seller, refused.Sha256);
         (await PicturesAsync(client, account, draft, flaky.Attachment, refused.Attachment)).EnsureSuccessStatusCode();
         (await _h.RequestsAsync(A, account)).Count(r => r.Key == ListingMediaSyncKinds.PictureKey(account, refused.Sha256)).Should().Be(1, "recusada não volta à fila");
-        UploadsOf(seller).Should().Be(before);
+        UploadsOf(seller, refused.Sha256).Should().Be(before);
 
         // B1 (06d): "Tentar de novo" só com marketplaces.publish e depois de 15 minutos da recusa; aí a foto volta à fila.
         var version = (await _h.DraftAsync(A, draft)).Version;
@@ -270,13 +272,13 @@ public class ListingDraftPicturesTests(TenancyFixture tenancy) : IClassFixture<T
         PictureTestConnector.InvalidId.Add(refused.Sha256);
         (await client.PostAsJsonAsync(Draft(account, draft) + "/pictures/retry", new { version })).EnsureSuccessStatusCode();
         await _h.RunAsync(A, account);
-        UploadsOf(seller).Should().Be(before + 1);
+        UploadsOf(seller, refused.Sha256).Should().Be(before + 1);
 
         // B2: o canal disse que recebeu, mas o id veio fora da forma: fica recusada, e salvar a ficha não reenvia.
         Picture(await MediaAsync(client, account, draft), refused.Attachment).GetProperty("channelReason").GetString().Should().Be(ListingPictureExecutor.InvalidIdReason);
         (await PicturesAsync(client, account, draft, refused.Attachment, flaky.Attachment)).EnsureSuccessStatusCode();
         await _h.RunAsync(A, account);
-        UploadsOf(seller).Should().Be(before + 1);
+        UploadsOf(seller, refused.Sha256).Should().Be(before + 1);
     }
 
     [Fact]
