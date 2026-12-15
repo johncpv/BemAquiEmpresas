@@ -21,4 +21,5 @@ export interface LineLaunchInput {
   /** @nullable */
   backdateReason: string | null;
   lineVersion: number;
+  confirmDuplicate?: boolean;
 }

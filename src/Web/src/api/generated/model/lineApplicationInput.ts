@@ -16,4 +16,5 @@ export interface LineApplicationInput {
   lineVersion: number;
   /** @nullable */
   openingBalance?: number | null;
+  confirmDuplicate?: boolean;
 }

@@ -109250,6 +109250,10 @@
               "number"
             ],
             "format": "double"
+          },
+          "confirmDuplicate": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -109492,6 +109496,10 @@
           "lineVersion": {
             "type": "integer",
             "format": "uint32"
+          },
+          "confirmDuplicate": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
