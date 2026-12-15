@@ -111,3 +111,18 @@ public sealed class ProductionReleaseRequest : Entity
         return this;
     }
 }
+
+/// <summary>
+/// Documento fotografado no pedido (<c>catalog.production_release_documents</c>, LIB-02 CA 3): no fiscal, o PDF "Baixar para a contadora" do momento do pedido,
+/// para o super admin conferir o que a empresa marcou como conferido. Tabela própria para a fila e o histórico não carregarem o arquivo.
+/// </summary>
+public sealed class ProductionReleaseDocument : Entity
+{
+    public Guid RequestId { get; init; }
+
+    public required byte[] Content { get; init; }
+
+    public required string FileName { get; init; }
+
+    public DateTimeOffset CreatedAt { get; init; }
+}

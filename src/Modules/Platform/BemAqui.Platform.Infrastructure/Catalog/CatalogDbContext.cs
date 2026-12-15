@@ -102,6 +102,8 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     /// <summary>Pedidos de liberação da cobrança real e da emissão fiscal (LIB-01, ADR 0064): evidência sem segredo e decisão do super admin.</summary>
     public DbSet<ProductionReleaseRequest> ProductionReleaseRequests => Set<ProductionReleaseRequest>();
 
+    public DbSet<ProductionReleaseDocument> ProductionReleaseDocuments => Set<ProductionReleaseDocument>();
+
     /// <summary>Auditoria das alterações do catálogo (ex.: suspensão de tenant), imutável como a dos tenants.</summary>
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
@@ -409,6 +411,15 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.HasIndex(e => new { e.TenantId, e.Kind }).IsUnique().HasFilter("status = 'Pending'").HasDatabaseName("ux_production_release_requests_pending");
             b.HasIndex(e => new { e.TenantId, e.Kind, e.RequestedAt });
             b.HasOne<Tenant>().WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Restrict); // o histórico de liberação não some com o tenant
+        });
+
+        // LIB-02 CA 3: o PDF da contadora do momento do pedido, um por pedido, fora da tabela do pedido (a fila não carrega o arquivo).
+        modelBuilder.Entity<ProductionReleaseDocument>(b =>
+        {
+            b.ToTable("production_release_documents");
+            b.Property(e => e.FileName).HasMaxLength(120);
+            b.HasIndex(e => e.RequestId).IsUnique();
+            b.HasOne<ProductionReleaseRequest>().WithMany().HasForeignKey(e => e.RequestId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_production_release_documents_request_id");
         });
 
         modelBuilder.Entity<SandboxInviteAddress>(b =>

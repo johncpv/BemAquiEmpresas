@@ -1570,7 +1570,7 @@ Ordem sugerida: ITG-00 → ITG-01 → LIB-01 → LIB-02 → ITG-02 → ITG-03 �
 - Testes: integração com Testcontainers para pedir, aprovar, recusar, invalidar e suspender; unidade para as pré-condições.
 - Dependências: ADR novo aceito; ITG-01. Tabela nova no catálogo (aditiva).
 
-**LIB-02 [ ] Pedido de liberação da emissão com valor fiscal (P)**
+**LIB-02 [x] Pedido de liberação da emissão com valor fiscal (P)** — [story](stories/LIB-02-liberacao-da-emissao-fiscal.md)
 - CA 1: mesmo fluxo da LIB-01 para `fiscal_environment_allowed = 'Production'`, com as pré-condições fiscais da proposta (seção 6.2).
 - CA 2: aprovado, o próximo passo é o diálogo "Ligar a emissão com valor fiscal", que já existe.
 - CA 3: o pedido mostra à plataforma o PDF "Baixar para a contadora" do momento (campos conferidos, por quem e quando).

@@ -8,7 +8,6 @@ using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.BuildingBlocks.Security;
 using BemAqui.Finance.Application;
 using BemAqui.Finance.Domain;
-using BemAqui.Host.Cli;
 using BemAqui.Identity.Application;
 using BemAqui.Identity.Domain;
 using BemAqui.Integration.Tests.Finance;
@@ -16,9 +15,7 @@ using BemAqui.Integration.Tests.Tenancy;
 using BemAqui.Platform.Domain;
 using BemAqui.Platform.Infrastructure.Catalog;
 using FluentAssertions;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using static BemAqui.Integration.Tests.Finance.BankIntegrationFixture;
 
@@ -32,11 +29,7 @@ namespace BemAqui.Integration.Tests.Platform;
 public sealed class ProductionReleaseTests(BankIntegrationFixture fixture) : IClassFixture<BankIntegrationFixture>
 {
     private const string Canary = "CANARIO-LIB01-5c2e";
-    private const string PlatformHost = "plataforma.bemaquiapp.com.br";
-    private const string Password = "frase longa do super admin";
     private const string Releases = "/api/v1/settings/integrations/releases/bank";
-
-    private sealed record Admin(string Cookie, TestAuthenticator Authenticator);
 
     private sealed record Ready(HttpClient Owner, Guid OwnerId, Guid Account, string ClientId);
 
@@ -81,44 +74,9 @@ public sealed class ProductionReleaseTests(BankIntegrationFixture fixture) : ICl
 
     private static async Task<JsonElement> ViewAsync(HttpClient client, Guid account) => await JsonAsync(await client.GetAsync($"{Releases}?bankAccountId={account}"));
 
-    private HttpClient Platform(string? cookie = null)
-    {
-        var client = fixture.Factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false, AllowAutoRedirect = false });
-        client.DefaultRequestHeaders.Host = PlatformHost;
-        client.DefaultRequestHeaders.Add("Origin", "https://" + PlatformHost);
-        client.DefaultRequestHeaders.Add("X-CSRF", "1");
-        if (cookie is not null)
-        {
-            client.DefaultRequestHeaders.Add("Cookie", "__Host-bq_pa=" + cookie);
-        }
+    private HttpClient Platform(string? cookie = null) => PlatformAdminSession.Client(fixture.Factory, cookie);
 
-        return client;
-    }
-
-    /// <summary>Super admin pela CLI, com senha e 2FA confirmados (o mesmo caminho do <see cref="PlatformAuthTests"/>).</summary>
-    private async Task<Admin> AdminAsync()
-    {
-        var email = "admin-" + Guid.NewGuid().ToString("N")[..12] + "@bemaquiapp.com.br";
-        var output = new StringWriter();
-        var exit = await CliCommand.RunAsync(["platform-admin", "create", "--email", email], c => c.AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["ConnectionStrings:Catalog"] = fixture.Tenancy.CatalogConnection,
-            ["DataProtection:CertificatePath"] = TestCertificates.Primary,
-            ["DataProtection:CertificatePassword"] = TestCertificates.Password,
-            ["DataProtection:AllowKeyRingCreation"] = "false",
-        }), output);
-        exit.Should().Be(0, output.ToString());
-        var link = output.ToString().Split('\n').Single(l => l.Contains("/plataforma/definir-senha?token=", StringComparison.Ordinal)).Trim();
-        var token = Uri.UnescapeDataString(link[(link.IndexOf("token=", StringComparison.Ordinal) + 6)..]);
-        (await Platform().PostAsJsonAsync("/api/v1/platform/auth/set-password", new { token, password = Password })).StatusCode.Should().Be(HttpStatusCode.NoContent);
-        var challenge = await JsonAsync(await Platform().PostAsJsonAsync("/api/v1/platform/auth/login", new { email, password = Password }));
-        var setup = await JsonAsync(await Platform().PostAsJsonAsync("/api/v1/platform/auth/2fa/setup", new { challenge = challenge.GetProperty("challenge").GetString() }));
-        var authenticator = new TestAuthenticator(Base32.Decode(setup.GetProperty("manualKey").GetString()!));
-        var confirmed = await Platform().PostAsJsonAsync("/api/v1/platform/auth/2fa/confirm", new { challenge = challenge.GetProperty("challenge").GetString(), code = authenticator.Next() });
-        confirmed.StatusCode.Should().Be(HttpStatusCode.OK);
-        var cookie = confirmed.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("__Host-bq_pa=", StringComparison.Ordinal)).Split(';')[0]["__Host-bq_pa=".Length..];
-        return new Admin(cookie, authenticator);
-    }
+    private Task<PlatformAdminSession.Admin> AdminAsync() => PlatformAdminSession.CreateAsync(fixture.Factory, fixture.Tenancy.CatalogConnection);
 
     private async Task<T> CatalogAsync<T>(Func<CatalogDbContext, Task<T>> query)
     {

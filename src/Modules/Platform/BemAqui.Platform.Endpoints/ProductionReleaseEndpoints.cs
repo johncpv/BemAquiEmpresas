@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using BemAqui.BuildingBlocks.Attachments;
 using BemAqui.BuildingBlocks.Integration;
 using BemAqui.BuildingBlocks.Web;
 using BemAqui.Platform.Application.Releases;
@@ -32,6 +33,14 @@ internal static class ProductionReleaseEndpoints
                 (await service.RequestAsync(ProductionReleaseKinds.Bank, input.BankAccountId, input.Acknowledged, ct)).ToHttpResult())
             .RequirePermission("settings.edit").RequireRecentTwoFactor().WithName("RequestBankProductionRelease").Produces<ProductionReleaseView>();
 
+        // LIB-02: emissão com valor fiscal, sem conta (o pedido vale para o tenant inteiro); pedir grava também o PDF da contadora do momento.
+        var fiscal = releases.MapGroup("/fiscal").RequireModule("fiscal");
+        fiscal.MapGet(string.Empty, async (ProductionReleaseRequests service, CancellationToken ct) => (await service.GetAsync(ProductionReleaseKinds.Fiscal, null, ct)).ToHttpResult())
+            .RequireAnyPermissionOf("settings.view", "fiscal.view").WithName("GetFiscalProductionRelease").Produces<ProductionReleaseView>();
+        fiscal.MapPost(string.Empty, async (FiscalProductionReleaseInput input, ProductionReleaseRequests service, CancellationToken ct) =>
+                (await service.RequestAsync(ProductionReleaseKinds.Fiscal, null, input.Acknowledged, ct)).ToHttpResult())
+            .RequirePermission("settings.edit").RequireRecentTwoFactor().WithName("RequestFiscalProductionRelease").Produces<ProductionReleaseView>();
+
         var platform = api.MapGroup("/platform").WithTags("Plataforma").RequireAuthorization(PlatformSessionAuthenticationHandler.Policy)
             .AddEndpointFilter(PlatformAuthEndpoints.RequireSameOriginOnPost);
         platform.MapGet("/releases", async (ProductionReleaseAdmin service, CancellationToken ct) => Results.Ok(await service.QueueAsync(ct)))
@@ -44,6 +53,23 @@ internal static class ProductionReleaseEndpoints
         platform.MapPost("/releases/{id:guid}/refuse", async (Guid id, RefuseReleaseRequest body, ClaimsPrincipal user, HttpContext http, ProductionReleaseAdmin service, CancellationToken ct) =>
                 AdminId(user) is { } admin ? (await service.RefuseAsync(admin, id, body.Reason, body.TotpCode, Ip(http), ct)).ToHttpResult() : Results.Unauthorized())
             .WithName("RefuseProductionRelease").Produces<PlatformReleaseRequestRow>();
+        platform.MapGet("/releases/{id:guid}/document", async (Guid id, ClaimsPrincipal user, HttpContext http, ProductionReleaseAdmin service, CancellationToken ct) =>
+            {
+                if (AdminId(user) is not { } admin)
+                {
+                    return Results.Unauthorized();
+                }
+
+                var result = await service.DocumentAsync(admin, id, Ip(http), ct);
+                if (result.IsFailure)
+                {
+                    return result.ToHttpResult();
+                }
+
+                AttachmentEndpoints.ApplyDownloadHeaders(http.Response);
+                return Results.File(result.Value.Content, "application/pdf", result.Value.FileName);
+            })
+            .WithName("DownloadProductionReleaseDocument").Produces(StatusCodes.Status200OK, contentType: "application/pdf");
         platform.MapPost("/tenants/{key}/releases/{kind}/suspend", async (string key, string kind, SuspendReleaseRequest body, ClaimsPrincipal user, HttpContext http, ProductionReleaseAdmin service,
                 CancellationToken ct) => AdminId(user) is { } admin ? (await service.SuspendAsync(admin, key, kind, body.Reason, body.TotpCode, Ip(http), ct)).ToHttpResult() : Results.Unauthorized())
             .WithName("SuspendProductionRelease").Produces<PlatformTenantReleases>();

@@ -13,6 +13,8 @@ public interface IProductionReleasesDb
 
     DbSet<ProductionReleaseRequest> ProductionReleaseRequests { get; }
 
+    DbSet<ProductionReleaseDocument> ProductionReleaseDocuments { get; }
+
     DbSet<PlatformAdmin> PlatformAdmins { get; }
 
     DbSet<AuditEntry> AuditEntries { get; }
@@ -56,6 +58,9 @@ public sealed record ProductionReleaseView(
 /// <summary>Pedir a liberação (LIB-01 CA 2): a conta de origem (banco) e a ciência marcada.</summary>
 public sealed record ProductionReleaseRequestInput(Guid? BankAccountId, bool Acknowledged);
 
+/// <summary>Pedido da emissão com valor fiscal (LIB-02): só a ciência; vale para o tenant inteiro.</summary>
+public sealed record FiscalProductionReleaseInput(bool Acknowledged);
+
 /// <summary>Um pedido no painel da plataforma, com a evidência do momento do pedido.</summary>
 public sealed record PlatformReleaseRequestRow(
     Guid Id,
@@ -75,13 +80,17 @@ public sealed record PlatformReleaseRequestRow(
     string? SuspendedByEmail,
     string? SuspensionReason,
     IReadOnlyList<ProductionReleaseCheck> Checks,
-    IReadOnlyList<ProductionReleaseFact> Facts);
+    IReadOnlyList<ProductionReleaseFact> Facts,
+    bool HasDocument);
 
 /// <summary>Um tipo de liberação na aba "Liberações" do tenant: a marca, a situação e o pedido pendente.</summary>
 public sealed record PlatformReleaseKindView(string Kind, string Label, bool Released, string State, string? Reason, PlatformReleaseRequestRow? Pending);
 
 /// <summary>Aba "Liberações" do tenant (LIB-01 CA 4).</summary>
 public sealed record PlatformTenantReleases(string TenantKey, bool IsSandbox, IReadOnlyList<PlatformReleaseKindView> Kinds, IReadOnlyList<PlatformReleaseRequestRow> History);
+
+/// <summary>PDF guardado no pedido (LIB-02 CA 3).</summary>
+public sealed record ProductionReleaseDocumentFile(byte[] Content, string FileName);
 
 public sealed record ApproveReleaseRequest(string? TotpCode);
 

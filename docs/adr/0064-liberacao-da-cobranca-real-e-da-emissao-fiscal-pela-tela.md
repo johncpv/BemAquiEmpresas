@@ -19,6 +19,7 @@
 ### 3. Evidência sem segredo e impressão digital
 - A evidência guarda só situação, datas, escopos, validade, titular e impressão digital SHA-256 do certificado, o fim do client id ("•••• 1a2b") e quem pediu. **Nunca** client secret, certificado, chave, senha, token, chave do Emissor ou segredo de aviso. O mesmo vale para log, alerta e auditoria.
 - A **impressão digital do pedido** é o SHA-256 de (integração, ambiente, fim do client id, data da configuração, data da troca, impressão digital do certificado). Trocar a credencial ou o certificado, religar ou desligar a integração muda a impressão digital.
+- **Documento do pedido (LIB-02):** no fiscal, o PDF "Baixar para a contadora" é gerado no pedido e gravado em `catalog.production_release_documents` (contrato `IProductionReleaseDocumentSource`), fora da tabela do pedido. O super admin baixa o PDF daquele momento, e cada download entra na auditoria do catálogo.
 - **O pedido cai** (`Invalidated`, com o motivo) quando a impressão digital de agora difere da do pedido: na tela do tenant, ao abrir, e na aprovação, que relê a evidência no escopo do tenant antes de ligar a marca. Sem conseguir ler a evidência, a aprovação não segue (falha fechada).
 
 ### 4. Duas pessoas, dois sistemas de login

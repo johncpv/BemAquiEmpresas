@@ -1720,6 +1720,42 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                     b.ToTable("platform_sessions", "catalog");
                 });
 
+            modelBuilder.Entity("BemAqui.Platform.Domain.ProductionReleaseDocument", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("content");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("file_name");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_production_release_documents");
+
+                    b.HasIndex("RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_production_release_documents_request_id");
+
+                    b.ToTable("production_release_documents", "catalog");
+                });
+
             modelBuilder.Entity("BemAqui.Platform.Domain.ProductionReleaseRequest", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2328,6 +2364,16 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_platform_sessions_platform_admins_admin_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.ProductionReleaseDocument", b =>
+                {
+                    b.HasOne("BemAqui.Platform.Domain.ProductionReleaseRequest", null)
+                        .WithMany()
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_production_release_documents_request_id");
                 });
 
             modelBuilder.Entity("BemAqui.Platform.Domain.ProductionReleaseRequest", b =>

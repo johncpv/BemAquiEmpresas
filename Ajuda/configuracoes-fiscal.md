@@ -20,8 +20,16 @@ Tudo já vem **preenchido com os valores propostos** (por exemplo, Lucro Presumi
 
 ## Homologação e produção
 - Em **homologação** (padrão), as notas não têm valor fiscal e os valores a confirmar não bloqueiam a emissão: só aparece o aviso.
-- **Produção** só liga depois que o BemAqui libera a emissão com valor fiscal da empresa (fale com o suporte do BemAqui) e depois que todos os campos críticos da NF-e estão conferidos. Ao trocar, o diálogo **Ligar a emissão com valor fiscal** pede o código do aplicativo autenticador.
+- **Produção** só liga depois que o BemAqui libera a emissão com valor fiscal (bloco abaixo) e todos os campos críticos da NF-e estão conferidos. Ao trocar, o diálogo **Ligar a emissão com valor fiscal** pede o código do aplicativo autenticador.
 - Os campos da NFS-e (item da LC 116, código municipal, CTN, NBS, ISS e retenções) só bloqueiam a NFS-e.
+
+## Emissão com valor fiscal
+O bloco **Emissão com valor fiscal** mostra se o BemAqui já liberou o ambiente Produção desta empresa: **Não liberada**, **Aguardando o BemAqui**, **Liberada**, **Recusada** (com o motivo) ou **Suspensa** (com o motivo).
+- **O que precisa antes de pedir** (cada item com "sim" ou "não" e o que fazer): integração com o Emissor Fiscal ativa; emitente em produção no Emissor; CNPJ do emitente igual ao da empresa; certificado A1 com mais de 30 dias de validade; nenhum campo crítico "A confirmar com a contadora"; regras fiscais ativas e conferidas.
+- **Pedir liberação da emissão com valor fiscal**: só uma pessoa do grupo **Proprietário** pede. Marque a ciência ("A partir da liberação, as notas emitidas têm valor fiscal.") e confirme o código do aplicativo autenticador. O BemAqui recebe a evidência (sem nenhum segredo) e o PDF **Baixar para a contadora** daquele momento.
+- **Resposta**: os Proprietários recebem o aviso no sino e por e-mail. Aprovada, vale na hora: o bloco mostra **Ligar a emissão com valor fiscal**, que abre o diálogo do ambiente Produção com o código do autenticador. Até ligar, as notas continuam em homologação.
+- **O pedido caiu?** Se a integração, o emitente ou o certificado mudar depois do pedido, ele deixa de valer. Confira e peça de novo.
+- **Vale para a empresa inteira**, e o BemAqui pode suspender a qualquer hora: a emissão volta para homologação.
 
 ## Entrada
 - **Crédito de impostos na entrada**: quais tributos da NF-e de entrada são recuperáveis (ICMS, IPI, PIS, COFINS). O padrão é **Nenhum**: os tributos da nota ficam no custo do material, com o selo **A confirmar com a contadora**.
