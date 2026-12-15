@@ -205,6 +205,93 @@ public static class MercadoLivreLimits
 
     private const string F18 = "F18 https://developers.mercadolivre.com.br/pt_br/gerenciamento-de-vendas (atualizada em 21/09/2026)";
 
+    // ---- publicar anúncio: leitura e preparo (MKT-06h1). Fontes P1 a P13 do 08-achados (leitura pública de 12/12/2026); a MKT-06z confere com usuário de teste.
+
+    /// <summary>Data da leitura pública de publicação (08-achados).</summary>
+    public const string PublishReadOn = "12/12/2026";
+
+    /// <summary>Marca do que a leitura pública de publicação não traz: a MKT-06z confere com usuário de teste.</summary>
+    public const string PublishToConfirm = "a confirmar na MKT-06z com usuário de teste";
+
+    private const string P1 = "P1 https://developers.mercadolivre.com.br/pt_br/publicacao-de-produtos (atualizada em 09/01/2026)";
+    private const string P2 = "P2 https://developers.mercadolivre.com.br/pt_br/categorizacao-de-produtos (atualizada em 29/12/2025)";
+    private const string P3 = "P3 https://developers.mercadolivre.com.br/pt_br/atributos (atualizada em 08/06/2026)";
+    private const string P4 = "P4 https://developers.mercadolivre.com.br/pt_br/trabalhar-com-imagens (atualizada em 24/03/2026)";
+    private const string P5 = "P5 https://developers.mercadolivre.com.br/pt_br/descricao-de-produtos (atualizada em 13/03/2026)";
+    private const string P6 = "P6 https://developers.mercadolivre.com.br/pt_br/validacoes (atualizada em 29/12/2025)";
+    private const string P10 = "P10 https://developers.mercadolivre.com.br/pt_br/tutorial-tipos-de-publicacao-y-atualizacao-de-artigos (atualizada em 01/06/2026)";
+    private const string P12 = "P12 https://developers.mercadolivre.com.br/pt_br/preco-variacao (atualizada em 17/09/2026)";
+    private const string P13 = "P13 https://developers.mercadolivre.com.br/pt_br/itens-atributos-de-envio-e-dimensoes (atualizada em 14/08/2026)";
+
+    /// <summary>Formatos de foto aceitos (P4: JPG, JPEG e PNG; WebP não aparece).</summary>
+    public static IReadOnlyList<string> PictureContentTypes { get; } = ["image/jpeg", "image/png"];
+
+    /// <summary>Tamanho máximo do arquivo da foto (P4: 10 MB).</summary>
+    public const long PictureMaxBytes = 10L * 1024 * 1024;
+
+    /// <summary>Menor lado mínimo da foto (P4: 500 × 500 px; menor fica como está).</summary>
+    public const int PictureMinSidePx = 500;
+
+    /// <summary>Lado recomendado da foto (P4: 1200 × 1200).</summary>
+    public const int PictureRecommendedSidePx = 1200;
+
+    /// <summary>Fotos por anúncio quando a categoria não diz (regra do ERP, o mesmo padrão da MKT-06c); a categoria traz <c>max_pictures_per_item</c>.</summary>
+    public const int DefaultMaxPictures = 6;
+
+    /// <summary>Tipos de anúncio que exigem foto (P6: <c>gold_special</c>, validação 173); o Premium não é dito: a confirmar.</summary>
+    public static IReadOnlyList<string> ListingTypesRequiringPicture { get; } = ["gold_special"];
+
+    /// <summary>Sugestões pedidas ao preditor (P2: <c>limit</c> de 1 a 8, padrão 4; o canal recomenda 3).</summary>
+    public const int PredictSuggestions = 3;
+
+    /// <summary>Teto do <c>limit</c> do preditor (P2).</summary>
+    public const int PredictLimitMax = 8;
+
+    /// <summary>Tamanho do título mandado ao preditor (regra do ERP: o título vai cortado e sem caractere de controle).</summary>
+    public const int PredictTitleMax = 200;
+
+    /// <summary>Prazo de fabricação máximo, em dias (P13: de 0 a 60).</summary>
+    public const int ManufacturingDaysMax = 60;
+
+    /// <summary>Garantia mínima do recondicionado, em dias (P1: 90 dias ou mais).</summary>
+    public const int RefurbishedMinWarrantyDays = 90;
+
+    /// <summary>Tamanho do valor de atributo (P3 e P6: <c>value_max_length</c>, 255 nos casos citados).</summary>
+    public const int AttributeValueMax = 255;
+
+    /// <summary>Termos que fazem o anúncio ser moderado quando estão no título (P1: "estoque").</summary>
+    public static IReadOnlyList<string> TitleForbiddenTerms { get; } = ["estoque"];
+
+    /// <summary>Tamanho máximo da descrição: não documentado (P5). Valor inicial prudente.</summary>
+    public const int DescriptionMax = 5000;
+
+    /// <summary>Publicações por dia e por conta: não encontrado na leitura pública. Vale o teto da MKT-06g (padrão 200 por dia por conta, parâmetro da conta).</summary>
+    public const int PublicationsPerDay = 200;
+
+    /// <summary>Etiqueta do vendedor no modelo novo (P12: em <c>GET /users/{id}</c>).</summary>
+    public const string UserProductSellerTag = "user_product_seller";
+
+    /// <summary>Teto de texto de mensagem do canal (regra do ERP; o núcleo corta de novo).</summary>
+    public const int MessageMax = 500;
+
+    /// <summary>Teto do corpo das leituras de categoria e atributos (regra do ERP: uma categoria com centenas de atributos e valores cabe com folga).</summary>
+    public const int MaxCategoryResponseBytes = 2 * 1024 * 1024;
+
+    /// <summary>Profundidade máxima do JSON de categoria e atributos (regra do ERP, com folga).</summary>
+    public const int CategoryJsonDepth = 32;
+
+    /// <summary>Nós lidos de uma lista da árvore (raiz, filhos, caminho), no máximo (regra do ERP).</summary>
+    public const int MaxTreeNodes = 500;
+
+    /// <summary>Atributos lidos de uma resposta, no máximo (regra do ERP: o núcleo grava até 400 e registra o corte).</summary>
+    public const int MaxAttributesRead = 1000;
+
+    /// <summary>Chamadas da leitura de atributos de uma categoria: os atributos e as condições de venda (regra do ERP sobre P1 e P3).</summary>
+    public const int CategoryAttributesCalls = 2;
+
+    /// <summary>Chamadas da gravação da descrição, no máximo: o <c>POST</c> e, se a descrição já existe, o <c>PUT</c> (P5).</summary>
+    public const int SetDescriptionCalls = 2;
+
     /// <summary>A tabela de configuração: um item por número usado pelo conector, com a fonte e a data.</summary>
     public static IReadOnlyList<MercadoLivreLimit> Table { get; } =
     [
@@ -295,6 +382,37 @@ public static class MercadoLivreLimits
         new("IncidentAmount", "a reclamação não traz o valor em disputa: a ocorrência entra sem valor e o dinheiro aparece no repasse (" + ToConfirm + ")", PostSale + "; " + ToConfirm, ReadOn),
         new("IncidentNotice", "tópico de aviso de reclamações sem fonte (benchmark §6): não assinado; a varredura é o caminho (" + ToConfirm + ")", Benchmark + "; " + ToConfirm, ReadOn),
         new("RateLimitScope", "429 é principalmente por aplicativo (Client ID): a fila pausa o aplicativo; sem cabeçalho de espera documentado. Exceção: 429 de /user-products/*/stock tem limite próprio e adia só o pedido", F3, ReadOn),
+
+        // MKT-06h1: publicar anúncio, leitura e preparo. Números da leitura pública de 12/12/2026 (08-achados, P1 a P13); caminhos e campos a confirmar na MKT-06z.
+        new(nameof(PictureContentTypes), "image/jpeg e image/png (JPG, JPEG e PNG; WebP não aparece); outro tipo é recusado antes da chamada", P4, PublishReadOn),
+        new(nameof(PictureMaxBytes), "10 MB por foto", P4, PublishReadOn),
+        new(nameof(PictureMinSidePx), "500 px no menor lado (menor fica como está, não é ampliada)", P4, PublishReadOn),
+        new(nameof(PictureRecommendedSidePx), "1200 px (acima de 1920 é reduzida)", P4, PublishReadOn),
+        new(nameof(DefaultMaxPictures), "6 fotos quando a categoria não diz; a categoria traz max_pictures_per_item e max_pictures_per_item_var", Erp + ", sobre " + P4, PublishReadOn),
+        new(nameof(ListingTypesRequiringPicture), "gold_special exige foto (validação 173); gold_pro " + PublishToConfirm, P6 + "; " + PublishToConfirm, PublishReadOn),
+        new(nameof(PredictSuggestions), "3 sugestões (limit de 1 a 8, padrão 4; o canal recomenda 3)", P2, PublishReadOn),
+        new(nameof(PredictTitleMax), "200 caracteres, sem caractere de controle", Erp, PublishReadOn),
+        new(nameof(ManufacturingDaysMax), "de 0 a 60 dias (MANUFACTURING_TIME, inteiro); 0 = pronto para despachar; ausente bloqueia a publicação no ME2", P13, PublishReadOn),
+        new(nameof(RefurbishedMinWarrantyDays), "90 dias ou mais de garantia para recondicionado", P1, PublishReadOn),
+        new(nameof(AttributeValueMax), "255 caracteres (value_max_length nos casos citados)", P3 + "; " + P6, PublishReadOn),
+        new("PackageUnits", "SELLER_PACKAGE_HEIGHT, _WIDTH e _LENGTH em cm e SELLER_PACKAGE_WEIGHT em gramas inteiros, como texto numérico sem unidade; exigidos no ME2 mesmo sem a etiqueta required", P3 + "; " + P13, PublishReadOn),
+        new(nameof(TitleForbiddenTerms), "\"estoque\" no título faz o anúncio ser moderado", P1, PublishReadOn),
+        new(nameof(DescriptionMax), "5000 caracteres (valor inicial prudente); só texto simples (plain_text), quebra com \\n", NotDocumented + "; " + P5, PublishReadOn),
+        new(nameof(PublicationsPerDay), "200 por dia por conta, o teto da MKT-06g (parâmetro da conta); o canal não publica o seu", NotDocumented, PublishReadOn),
+        new("PublishProfileTag", "user_product_seller em GET /users/{id}: modelo novo (um anúncio por variação, título do canal); sem a etiqueta ou sem a lista, modelo antigo (" + PublishToConfirm + ")", P12 + "; " + PublishToConfirm, PublishReadOn),
+        new("CategoryRead", "GET /sites/MLB/categories (raiz), GET /categories/{id} (path_from_root, children_categories, settings: listing_allowed, status, max_title_length, max_pictures_per_item, max_pictures_per_item_var, max_variations_allowed, item_conditions) com o acesso do aplicativo; só de catálogo pelas etiquetas catalog_only_restricted e opt_obey; migração sem campo documentado (" + PublishToConfirm + ")", P1 + "; " + P2 + "; " + PublishToConfirm, PublishReadOn),
+        new("CategoryAttributesRead", "GET /categories/{id}/attributes e GET /categories/{id}/sale_terms (WARRANTY_TYPE, WARRANTY_TIME, MANUFACTURING_TIME), duas chamadas reservadas da cota do aplicativo; value_type string, number, number_unit, list e boolean; read_only fica fora (" + PublishToConfirm + ")", P1 + "; " + P3 + "; " + PublishToConfirm, PublishReadOn),
+        new("CategoryIdForms", "categoria ^MLB[0-9]{1,12}$ e atributo ^[A-Z0-9_]{1,40}$; fora da forma, descartado e contado", Erp, PublishReadOn),
+        new("ConditionValues", "ITEM_CONDITION: 2230284 novo, 2230581 usado, 2230582 recondicionado (" + PublishToConfirm + "; sem casamento, a pessoa escolhe na lista)", P1 + "; " + PublishToConfirm, PublishReadOn),
+        new("SaleTermUnits", "WARRANTY_TIME em meses e MANUFACTURING_TIME em dias (" + PublishToConfirm + ")", P1 + "; " + P13 + "; " + PublishToConfirm, PublishReadOn),
+        new("PredictRead", "GET /sites/MLB/domain_discovery/search?limit=3&q={título} com o token da conta: category_id e category_name; o caminho vem do cache", P2, PublishReadOn),
+        new("ListingTypesRead", "GET /users/{id}/available_listing_types?category_id= com o token da conta, nunca pelo cache comum: gold_special = Clássico, gold_pro = Premium, free = Grátis; outro tipo não é oferecido", P10, PublishReadOn),
+        new("ConditionalRead", "POST /categories/{id}/attributes/conditional com os atributos da ficha; required_attributes não preenchidos viram pendência (" + PublishToConfirm + ")", P3 + "; " + PublishToConfirm, PublishReadOn),
+        new("PictureUpload", "POST /pictures/items/upload (multipart, campo file, só bytes): só o id; as URLs devolvidas são descartadas; nunca por source (" + PublishToConfirm + " a forma do id)", P4 + "; " + PublishToConfirm, PublishReadOn),
+        new("DescriptionWrite", "POST /items/{id}/description com plain_text; PUT quando já existe (recusa com código de \"já existe\", " + PublishToConfirm + ")", P5 + "; " + PublishToConfirm, PublishReadOn),
+        new(nameof(CategoryAttributesCalls), "2 chamadas por leitura de atributos (atributos e condições de venda), reservadas da cota do aplicativo; o que não é usado volta", Erp, PublishReadOn),
+        new(nameof(SetDescriptionCalls), "2 chamadas por gravação da descrição, no máximo (POST e, se já existe, PUT); o que não é usado volta ao orçamento", Erp + ", sobre " + P5, PublishReadOn),
+        new(nameof(MaxCategoryResponseBytes), "2 MiB por resposta de categoria ou atributos", Erp, PublishReadOn),
     ];
 
     /// <summary>Os limites que o núcleo lê (<see cref="IMarketplaceConnector.Limits"/>).</summary>

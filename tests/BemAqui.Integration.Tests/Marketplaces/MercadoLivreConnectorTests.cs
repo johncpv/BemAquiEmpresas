@@ -420,9 +420,11 @@ public class MercadoLivreConnectorTests
     {
         var numeric = typeof(ConnectorLimits).GetProperties().Where(p => p.Name != nameof(ConnectorLimits.Source) && p.Name != "EqualityContract").Select(p => p.Name).ToList();
         MercadoLivreLimits.Table.Select(l => l.Name).Should().Contain(numeric, "todo campo de Limits está na tabela de configuração");
-        MercadoLivreLimits.Table.Should().OnlyContain(l => l.Source.Length > 0 && l.ReadOn == "04/12/2026" && l.Value.Length > 0);
+        MercadoLivreLimits.Table.Should().OnlyContain(l => l.Source.Length > 0 && (l.ReadOn == "04/12/2026" || l.ReadOn == MercadoLivreLimits.PublishReadOn) && l.Value.Length > 0);
         MercadoLivreLimits.Table.Where(l => !l.Documented).Select(l => l.Name).Should().BeEquivalentTo(
-            [nameof(ConnectorLimits.CallsPerMinutePerAccount), nameof(ConnectorLimits.CallsPerMinutePerApp)], "o que a MKT-000 marcou como não documentado");
+            [nameof(ConnectorLimits.CallsPerMinutePerAccount), nameof(ConnectorLimits.CallsPerMinutePerApp), nameof(MercadoLivreLimits.DescriptionMax),
+                nameof(MercadoLivreLimits.PublicationsPerDay)],
+            "o que a MKT-000 e a leitura de publicação (08) marcaram como não documentado");
 
         var limits = MercadoLivreLimits.Defaults;
         limits.AccessLifetime.Should().Be(TimeSpan.FromHours(6));

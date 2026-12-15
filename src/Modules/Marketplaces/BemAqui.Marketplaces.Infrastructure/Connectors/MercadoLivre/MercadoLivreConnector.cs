@@ -40,11 +40,13 @@ public sealed partial class MercadoLivreConnector(IHttpClientFactory httpClients
     /// <summary>
     /// PKCE e renovação de uso único (F1). Sem <c>RevokesByToken</c>: no Mercado Livre o consentimento é por usuário e aplicativo, e revogar o token descartado
     /// derrubaria uma conexão legítima já existente (achado I-2 da MKT-00b1). Guarda os avisos que não conseguiu entregar por 2 dias (F2, MKT-01b). Anúncio com
-    /// variações e anúncio no centro do canal (Full) (MKT-01c). Carrinho: os pedidos do mesmo pacote viram um pedido só (MKT-01e).
+    /// variações e anúncio no centro do canal (Full) (MKT-01c). Carrinho: os pedidos do mesmo pacote viram um pedido só (MKT-01e). Preparo da publicação
+    /// (MKT-06h1): sugestão de categoria pelo título, conferência dos obrigatórios condicionais e foto por envio direto. Publicar (<c>ListingPublish</c>) é da
+    /// MKT-06h2: até lá nenhuma ficha nasce para o canal.
     /// </summary>
     public ConnectorCapabilities Capabilities => ConnectorCapabilities.Pkce | ConnectorCapabilities.RefreshRotates | ConnectorCapabilities.MissedNotifications
         | ConnectorCapabilities.Variations | ConnectorCapabilities.ChannelFulfillment | ConnectorCapabilities.StockByOrigin | ConnectorCapabilities.TestUsers
-        | ConnectorCapabilities.Cart;
+        | ConnectorCapabilities.Cart | ConnectorCapabilities.CategoryPredict | ConnectorCapabilities.ListingValidate | ConnectorCapabilities.PictureUpload;
 
     public ConnectorLimits Limits => MercadoLivreLimits.Defaults;
 

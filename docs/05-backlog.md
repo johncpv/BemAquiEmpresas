@@ -826,7 +826,7 @@ Decisões do PO de 26/11/2026 ([ADR 0052](adr/0052-integracoes-conecta-e-marketp
     - **MKT-06e [ ] Variações (M)** — [story](stories/MKT-06e-variacoes.md) — anúncio com variações ou família de anúncios, conforme a conta
     - **MKT-06f [ ] Editar, pausar, reativar e encerrar (M)** — [story](stories/MKT-06f-editar-pausar-e-encerrar.md) — "Alterado no canal" sem sobrescrever calado; encerrar com 2FA (P6-12)
     - **MKT-06g [ ] Publicar em lote (M)** — [story](stories/MKT-06g-publicar-em-lote.md) — tetos por envio e por dia, retenção para `approve`, resumo diário aos Proprietários (P6-07)
-    - **MKT-06h1 [ ] Mercado Livre: categorias, atributos, tipos de anúncio, fotos e descrição (M)** — [story](stories/MKT-06h1-mercado-livre-categorias-atributos-fotos.md)
+    - **MKT-06h1 [x] Mercado Livre: categorias, atributos, tipos de anúncio, fotos e descrição (M)** — [story](stories/MKT-06h1-mercado-livre-categorias-atributos-fotos.md)
     - **MKT-06h2 [ ] Mercado Livre: validar, criar, conferir sem duplicar, moderação, custo de vender, editar e encerrar (M)** — [story](stories/MKT-06h2-mercado-livre-publicar-moderar-editar.md)
     - **MKT-06z [ ] Fechamento do M6: homologação, E2E e implantação (P)** — [story](stories/MKT-06z-fechamento-m6-e2e-implantacao.md)
   - **Fechamento:** MKT-01z

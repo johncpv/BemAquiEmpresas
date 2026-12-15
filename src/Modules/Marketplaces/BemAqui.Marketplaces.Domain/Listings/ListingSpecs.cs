@@ -93,6 +93,12 @@ public sealed record ListingSpecRules(
     /// <summary>O canal trata o id de categoria sem distinguir maiúscula de minúscula (revisão B4): o núcleo guarda e pede sempre em maiúsculas, sem duplicar.</summary>
     public bool CategoryIdsIgnoreCase { get; init; }
 
+    /// <summary>
+    /// Os obrigatórios condicionais só se resolvem no canal (MKT-06h1 CA 5): com isto, a ficha cuja categoria tem atributo
+    /// <see cref="ChannelAttributeTags.ConditionalRequired"/> não fica "Pronta" sem uma conferência com o canal que valha para o conteúdo de agora.
+    /// </summary>
+    public bool ConditionalNeedsChannelCheck { get; init; }
+
     /// <summary>O id de categoria como o núcleo guarda: em maiúsculas quando o canal não distingue (B4), senão como veio.</summary>
     public string CategoryKey(string categoryId)
     {
@@ -495,6 +501,11 @@ public static class ListingSpecIssues
         public const string CheckChannel = "check_channel";
     }
 
+    /// <summary>Pendência de quem ainda não tem a conferência dos obrigatórios condicionais com o canal (MKT-06h1 CA 5); a única que a conferência resolve.</summary>
+    public const string ConditionalCheckCode = "conditional_check";
+
+    public const string ConditionalCheckMessage = "Não deu para conferir os obrigatórios condicionais: tente de novo.";
+
     public static IReadOnlyList<DraftIssue> Compute(SpecIssueFacts facts)
     {
         ArgumentNullException.ThrowIfNull(facts);
@@ -586,6 +597,14 @@ public static class ListingSpecIssues
                 "Ajustar o prazo"));
         }
 
+        // MKT-06h1 CA 5: sem a resposta do canal para o conteúdo de agora, o obrigatório condicional não está conferido e a ficha não fica "Pronta". Só com o resto
+        // da ficha técnica certo (com pendência local, o canal só repetiria o que a ficha já diz).
+        if (rules.ConditionalNeedsChannelCheck && !facts.ChannelChecked && issues.Count == 0 && facts.Category is { DetailLoaded: true, State: ChannelCategoryState.Active }
+            && facts.Sheet is { } checkedSheet && checkedSheet.Fields.Any(f => !f.Locked && f.Attribute.Has(ChannelAttributeTags.ConditionalRequired)))
+        {
+            issues.Add(Issue("attributes", ConditionalCheckCode, ConditionalCheckMessage, Actions.CheckChannel, "Conferir com o canal"));
+        }
+
         foreach (var cause in facts.Causes.Where(c => c.Blocking).Take(ListingSpecLimits.MaxCauses))
         {
             issues.Add(Issue(cause.AttributeId is null ? "category" : "attributes", "channel_check",
@@ -616,4 +635,8 @@ public static class ListingSpecIssues
 /// <summary>O que as pendências da ficha técnica precisam saber (MKT-06b).</summary>
 public sealed record SpecIssueFacts(
     ListingSpecRules Rules, string ChannelName, string? CategoryId, SpecCategory? Category, SpecSheet? Sheet, string? Title, bool ChannelAssignsTitle, string? ListingType,
-    IReadOnlyList<SpecListingType>? ListingTypes, ListingCondition Condition, int? WarrantyMonths, int? ManufacturingDays, IReadOnlyList<SpecCheckCause> Causes);
+    IReadOnlyList<SpecListingType>? ListingTypes, ListingCondition Condition, int? WarrantyMonths, int? ManufacturingDays, IReadOnlyList<SpecCheckCause> Causes)
+{
+    /// <summary>Há conferência com o canal que vale para o conteúdo de agora (a impressão digital bate), com ou sem causas (MKT-06h1 CA 5).</summary>
+    public bool ChannelChecked { get; init; }
+}

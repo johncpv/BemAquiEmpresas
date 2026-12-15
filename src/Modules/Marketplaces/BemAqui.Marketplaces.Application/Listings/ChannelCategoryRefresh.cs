@@ -79,15 +79,20 @@ public sealed partial class ChannelCategoryRefresh(
         var result = new ChannelCategoryRunResult(channel, ChannelCategoryRunResult.Done);
         foreach (var id in claimed)
         {
-            if (!await ReserveAsync(connector, 2, cancellationToken))
+            // MKT-06h1: a reserva é o que a leitura pode gastar (a árvore: uma; a categoria: ela e os atributos, que o conector declara), e o que não for usado
+            // (galho sem atributos, categoria sumida, falha no meio) volta à cota do aplicativo.
+            var declared = id is null ? 1 : 1 + Math.Max(1, connector.CategoryAttributesCalls);
+            var window = SyncPolicy.WindowOf(clock.GetUtcNow());
+            if (!await ReserveAsync(connector, declared, window, cancellationToken))
             {
                 await cache.FailAsync(channel, id, "rate_limited", clock.GetUtcNow() + RetryAfter, false, cancellationToken);
                 continue;
             }
 
+            var meter = new ChannelCallMeter();
             try
             {
-                result = id is null ? await RootAsync(connector, call, result, cancellationToken) : await CategoryAsync(connector, call, id, result, cancellationToken);
+                result = id is null ? await RootAsync(connector, call, meter, result, cancellationToken) : await CategoryAsync(connector, call, id, meter, result, cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
@@ -97,15 +102,19 @@ public sealed partial class ChannelCategoryRefresh(
                 await cache.FailAsync(channel, id, "error", clock.GetUtcNow() + RetryAfter, false, CancellationToken.None);
                 result = result with { Failed = result.Failed + 1 };
             }
+
+            await ReleaseAsync(connector, declared - meter.Made, window);
         }
 
         LogDone(logger, channel, result.Read, result.Gone, result.Failed, result.Discarded);
         return result;
     }
 
-    private async Task<ChannelCategoryRunResult> RootAsync(IMarketplaceConnector connector, ChannelCall call, ChannelCategoryRunResult result, CancellationToken cancellationToken)
+    private async Task<ChannelCategoryRunResult> RootAsync(
+        IMarketplaceConnector connector, ChannelCall call, ChannelCallMeter meter, ChannelCategoryRunResult result, CancellationToken cancellationToken)
     {
         var channel = connector.Channel;
+        meter.Count();
         var roots = await connector.ListRootCategoriesAsync(call, cancellationToken);
         if (roots is null || !roots.IsSuccess || roots.Value is null)
         {
@@ -119,10 +128,11 @@ public sealed partial class ChannelCategoryRefresh(
     }
 
     private async Task<ChannelCategoryRunResult> CategoryAsync(
-        IMarketplaceConnector connector, ChannelCall call, string categoryId, ChannelCategoryRunResult result, CancellationToken cancellationToken)
+        IMarketplaceConnector connector, ChannelCall call, string categoryId, ChannelCallMeter meter, ChannelCategoryRunResult result, CancellationToken cancellationToken)
     {
         var channel = connector.Channel;
         var now = clock.GetUtcNow();
+        meter.Count();
         var read = await connector.GetCategoryAsync(call, categoryId, cancellationToken);
         if (read is { Error: ConnectorError.NotFoundError })
         {
@@ -170,6 +180,11 @@ public sealed partial class ChannelCategoryRefresh(
         var truncated = false;
         if (isLeaf)
         {
+            for (var i = 0; i < Math.Max(1, connector.CategoryAttributesCalls); i++)
+            {
+                meter.Count();
+            }
+
             var read2 = await connector.GetCategoryAttributesAsync(call, categoryId, cancellationToken);
             if (read2 is null || !read2.IsSuccess || read2.Value is null)
             {
@@ -276,7 +291,7 @@ public sealed partial class ChannelCategoryRefresh(
 
     private async Task<ChannelCall?> AppCallAsync(IMarketplaceConnector connector, MarketplaceAppInfo app, CancellationToken cancellationToken)
     {
-        if (await access.AppAsync(app, cancellationToken) is not { } channelApp || !await ReserveAsync(connector, 1, cancellationToken))
+        if (await access.AppAsync(app, cancellationToken) is not { } channelApp || !await ReserveAsync(connector, 1, SyncPolicy.WindowOf(clock.GetUtcNow()), cancellationToken))
         {
             return null;
         }
@@ -289,15 +304,31 @@ public sealed partial class ChannelCategoryRefresh(
     }
 
     /// <summary>Chamadas da cota do aplicativo (todas as empresas): sem cota, o pedido volta depois.</summary>
-    private async Task<bool> ReserveAsync(IMarketplaceConnector connector, int calls, CancellationToken cancellationToken)
+    private async Task<bool> ReserveAsync(IMarketplaceConnector connector, int calls, DateTimeOffset window, CancellationToken cancellationToken)
     {
         if (connector.Limits.CallsPerMinutePerApp is not { } appLimit)
         {
             return true;
         }
 
-        var now = clock.GetUtcNow();
-        return await directory.ReserveQuotaAsync(connector.Channel, appLimit, calls, SyncPolicy.WindowOf(now), now, cancellationToken) >= calls;
+        var reserved = await directory.ReserveQuotaAsync(connector.Channel, appLimit, calls, window, clock.GetUtcNow(), cancellationToken);
+        if (reserved >= calls)
+        {
+            return true;
+        }
+
+        // Reserva parcial: nada sai, e o pedaço reservado volta à cota.
+        await ReleaseAsync(connector, reserved, window);
+        return false;
+    }
+
+    /// <summary>Devolve à cota do aplicativo as chamadas reservadas e não feitas (sem cota declarada, não houve reserva).</summary>
+    private async Task ReleaseAsync(IMarketplaceConnector connector, int calls, DateTimeOffset window)
+    {
+        if (calls > 0 && connector.Limits.CallsPerMinutePerApp is not null)
+        {
+            await directory.ReleaseQuotaAsync(connector.Channel, calls, window, clock.GetUtcNow(), CancellationToken.None);
+        }
     }
 
     private static string Site(IMarketplaceConnector connector) => connector.CategorySite;

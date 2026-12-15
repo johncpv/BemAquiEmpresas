@@ -47,4 +47,5 @@ export interface ListingDraftSpecsDto {
   /** @nullable */
   catalogOnlyUrl: string | null;
   nextStep: string;
+  suggestionsEmpty: boolean;
 }
