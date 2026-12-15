@@ -16,13 +16,13 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BemAqui.Integration.Tests.Tenancy;
 
 /// <summary>
-/// DEMO-03 (ADR 0063 §3): o motor com um roteiro mínimo de 5 dias no ramo "oficina" (o motor não depende dos roteiros de ramo). Spike do relógio (CA 1): o
+/// DEMO-03 (ADR 0063 §3): o motor com um roteiro mínimo de 5 dias no ramo "minimo" (o motor não depende dos roteiros de ramo). Spike do relógio (CA 1): o
 /// <see cref="TimeProvider"/> e o <see cref="ICurrentUser"/> resolvidos dentro do dia devolvem a hora simulada e o ator do roteiro. Modelo gerado e avançado
 /// (CA 7 e 8), vitrine restaurada por <c>CREATE DATABASE … TEMPLATE</c> (CA 10 e 12) e recusa fora de demonstração, inclusive na empresa real (CA 5).
 /// </summary>
 public sealed class DemoEngineTests(TenancyFixture tenancy) : IClassFixture<TenancyFixture>
 {
-    private const string Branch = "oficina";
+    private const string Branch = "minimo";
     private const string Password = "senha-de-teste-das-demos";
 
     private static readonly SemaphoreSlim Gate = new(1, 1);
@@ -65,7 +65,7 @@ public sealed class DemoEngineTests(TenancyFixture tenancy) : IClassFixture<Tena
         var (model, state) = await ModelAsync();
         var today = Motor.Services.CreateScope().ServiceProvider.GetRequiredService<DemoEngine>().Today();
 
-        model.Key.Should().Be("modelo-oficina");
+        model.Key.Should().Be("modelo-minimo");
         model.DemoRole.Should().Be(DemoRole.Model);
         state.FirstDay.Should().Be(today.AddDays(-MinimalScript.Days));
         state.LastDay.Should().Be(today.AddDays(-1));
@@ -104,7 +104,7 @@ public sealed class DemoEngineTests(TenancyFixture tenancy) : IClassFixture<Tena
             restored.IsSuccess.Should().BeTrue(restored.Error?.Message);
         }
 
-        (await tenancy.FindAsync("demo-oficina")).Status.Should().Be(TenantLifecycle.Active);
+        (await tenancy.FindAsync("demo-minimo")).Status.Should().Be(TenantLifecycle.Active);
         MinimalScript.Opened.Should().Contain(showcase.Id);
         await using var check = Motor.Services.CreateAsyncScope();
         var runs = await check.ServiceProvider.GetRequiredService<IDemoCatalog>().RecentRunsAsync(20, CancellationToken.None);
