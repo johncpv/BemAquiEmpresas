@@ -46,6 +46,9 @@ public sealed class ListingImportJob(ITenantDirectory directory, ITenantScopeFac
         {
             await queue.EnqueueAsync(new SyncEnqueueRequest(account.Id, ListingSyncKinds.Import, ListingSyncKinds.ImportKey, SyncRequestOrigin.System), cancellationToken);
         }
+
+        // MKT-06d CA 11: a conferência diária da revisão do canal (aviso perdido) e das conferências sem resposta.
+        await services.GetRequiredService<ListingPublishTracker>().DailyAsync(cancellationToken);
     }
 }
 

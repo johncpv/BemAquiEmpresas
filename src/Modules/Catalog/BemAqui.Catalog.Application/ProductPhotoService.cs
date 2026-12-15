@@ -409,9 +409,9 @@ public sealed partial class ProductPhotoService(
         }
 
         var hashes = await attachments.HashesAsync(Owner, [attachmentId], cancellationToken);
-        if (!hashes.TryGetValue(attachmentId, out var stored) || !stored.Clean)
+        if (!hashes.TryGetValue(attachmentId, out var stored) || !stored.Clean || stored.Size <= 0 || stored.Size > maxBytes)
         {
-            return null;
+            return null; // grande demais para o canal: nem começa a ler
         }
 
         try
@@ -422,21 +422,21 @@ public sealed partial class ProductPhotoService(
                 return null;
             }
 
+            // Lê direto num vetor do tamanho gravado do anexo (achado B4 da 06c): uma cópia só em memória. Arquivo maior ou menor que o gravado: fora.
             await using var stream = content.Value.Content;
-            using var buffer = new MemoryStream();
-            var chunk = new byte[81920];
+            var bytes = new byte[stored.Size];
+            var total = 0;
             int read;
-            while ((read = await stream.ReadAsync(chunk, cancellationToken)) > 0)
+            while (total < bytes.Length && (read = await stream.ReadAsync(bytes.AsMemory(total), cancellationToken)) > 0)
             {
-                if (buffer.Length + read > maxBytes)
-                {
-                    return null; // grande demais para o canal: nem termina de ler
-                }
-
-                buffer.Write(chunk, 0, read);
+                total += read;
             }
 
-            var bytes = buffer.ToArray();
+            if (total != bytes.Length || await stream.ReadAsync(new byte[1], cancellationToken) > 0)
+            {
+                return null;
+            }
+
             // O arquivo no armazenamento precisa ser o que passou pelo antivírus (o hash gravado no envio).
             var hash = Convert.ToHexStringLower(SHA256.HashData(bytes));
             return string.Equals(hash, stored.Sha256, StringComparison.OrdinalIgnoreCase) ? new ChannelPhotoFile(bytes, photo.ContentType, hash) : null;

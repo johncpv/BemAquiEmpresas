@@ -98,7 +98,8 @@ Vínculo confirmado que deixou de valer. Enquanto o erro não é resolvido, o v�
 ## Aba A publicar
 As **fichas do anúncio** desta conta: o que o sistema vai publicar no canal, cada uma com a situação (Rascunho, Pronta para publicar e as da publicação) e quantas pendências tem.
 - **Novo anúncio** começa uma ficha a partir de um produto. No cadastro do produto, o mesmo caminho é **Publicar este produto**.
-- Clique na ficha para abrir, completar e ver o que falta para publicar.
+- Clique na ficha para abrir, completar, ver o que falta e publicar. Depois de publicar, a ficha mostra o andamento: faixa âmbar em **Conferindo no canal**, vermelha em **Reprovado pelo canal** e **Não publicado: erro**.
+- O anúncio criado pelo sistema já chega vinculado ao produto (vínculo de origem "Publicado").
 - O botão só aparece quando o canal da conta já publica anúncio pelo sistema. Antes disso, continue criando o anúncio no canal: ele chega aqui pela importação.
 - Sem ficha, a aba mostra "Nenhum anúncio a publicar. Escolha um produto para começar." com **Escolher produto**.
 

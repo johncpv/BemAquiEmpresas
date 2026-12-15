@@ -48,6 +48,8 @@ public sealed class ListingPictureExecutor(IMarketplacesDb db, ListingMediaReade
 
     public IReadOnlyCollection<string> PayloadKeys => [ListingMediaSyncKinds.DraftPayloadKey];
 
+    public const string InvalidIdReason = "o canal não devolveu um identificador válido para a foto.";
+
     public async Task<SyncExecution> ExecuteAsync(SyncContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -58,8 +60,9 @@ public sealed class ListingPictureExecutor(IMarketplacesDb db, ListingMediaReade
             return SyncExecution.NoCall;
         }
 
-        // CA 5: a foto (por hash) já está no canal desta conta, ou já foi recusada: não sobe de novo.
-        if (await db.ChannelPictures.AsNoTracking().AnyAsync(c => c.AccountId == accountId && c.Sha256 == key.Sha256, cancellationToken))
+        // CA 5: a foto (por hash) já está no canal desta conta, ou foi recusada há menos de 7 dias: não sobe de novo. A recusa vencida sai antes do envio (B1).
+        var known = await db.ChannelPictures.FirstOrDefaultAsync(c => c.AccountId == accountId && c.Sha256 == key.Sha256, cancellationToken);
+        if (known is not null && known.IsLive(clock.GetUtcNow()))
         {
             return SyncExecution.NoCall;
         }
@@ -88,14 +91,22 @@ public sealed class ListingPictureExecutor(IMarketplacesDb db, ListingMediaReade
 
         var result = await context.Connector.UploadPictureAsync(context.Call, file.Content, file.ContentType, cancellationToken);
         var now = clock.GetUtcNow();
-        if (result is null || (result.IsSuccess && (result.Value is null || !ChannelValues.IsExternalId(result.Value.PictureId))))
+        if (result is null)
         {
             return SyncExecution.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
         }
 
         if (result.IsSuccess)
         {
-            await SaveAsync(ChannelPicture.Sent(accountId, key.Sha256, result.Value.PictureId, now), cancellationToken);
+            if (result.Value is null || !ChannelValues.IsExternalId(result.Value.PictureId))
+            {
+                // B2: o canal disse que recebeu, mas o id veio fora da forma. Fica registrada como recusada (vale 7 dias), para não reenviar a cada salvar.
+                await SaveAsync(known, ChannelPicture.Rejected(accountId, key.Sha256, InvalidIdReason, now), cancellationToken);
+                await services.GetRequiredService<ListingDraftIssueCalculator>().RecalculateAsync([draft], cancellationToken);
+                return SyncExecution.Ok;
+            }
+
+            await SaveAsync(known, ChannelPicture.Sent(accountId, key.Sha256, result.Value.PictureId, now), cancellationToken);
             return SyncExecution.Ok;
         }
 
@@ -103,7 +114,7 @@ public sealed class ListingPictureExecutor(IMarketplacesDb db, ListingMediaReade
         {
             // CA 6: recusada pelo canal (formato, tamanho, conteúdo): fica registrada, sem nova tentativa, e a ficha volta a ter pendência.
             var reason = ChannelText.Clean(rejected.SafeMessage, ListingMediaLimits.ReasonMax) ?? "o canal não disse o motivo.";
-            await SaveAsync(ChannelPicture.Rejected(accountId, key.Sha256, reason, now), cancellationToken);
+            await SaveAsync(known, ChannelPicture.Rejected(accountId, key.Sha256, reason, now), cancellationToken);
             await services.GetRequiredService<ListingDraftIssueCalculator>().RecalculateAsync([draft], cancellationToken);
             return SyncExecution.Ok;
         }
@@ -111,8 +122,13 @@ public sealed class ListingPictureExecutor(IMarketplacesDb db, ListingMediaReade
         return SyncExecution.Fail(ConnectorGuard.CheckError(result.Error));
     }
 
-    private async Task SaveAsync(ChannelPicture picture, CancellationToken cancellationToken)
+    private async Task SaveAsync(ChannelPicture? expired, ChannelPicture picture, CancellationToken cancellationToken)
     {
+        if (expired is not null)
+        {
+            db.ChannelPictures.Remove(expired); // a recusa vencida dá lugar ao resultado novo (B1)
+        }
+
         db.ChannelPictures.Add(picture);
         try
         {
@@ -121,6 +137,10 @@ public sealed class ListingPictureExecutor(IMarketplacesDb db, ListingMediaReade
         catch (DbUpdateException e) when (e.InnerException?.Message.Contains(ChannelPicture.AccountHashIndex, StringComparison.Ordinal) == true)
         {
             db.Entry(picture).State = EntityState.Detached; // outra execução guardou a mesma foto: vale a primeira
+            if (expired is not null)
+            {
+                db.Entry(expired).State = EntityState.Detached;
+            }
         }
     }
 }
@@ -186,7 +206,7 @@ public sealed class ListingDescriptionExecutor(IMarketplacesDb db, ListingMediaR
 
         if (result.Error is ConnectorError.RejectedError rejected)
         {
-            draft.DescriptionRejected(ChannelText.Clean(rejected.SafeMessage, ListingMediaLimits.ReasonMax) ?? "o canal não disse o motivo.");
+            draft.DescriptionRejected(ChannelText.Clean(rejected.SafeMessage, ListingMediaLimits.ReasonMax) ?? "o canal não disse o motivo.", clock.GetUtcNow());
             await db.SaveChangesAsync(cancellationToken);
             return Charged(SyncExecution.Ok);
         }

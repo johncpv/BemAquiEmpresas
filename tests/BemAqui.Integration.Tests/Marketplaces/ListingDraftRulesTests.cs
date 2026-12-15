@@ -71,7 +71,7 @@ public class ListingDraftRulesTests
         {
             ListingDraftTransitions.IsAllowed(stuck, ListingDraftStatus.Draft).Should().BeTrue();
             ListingDraftTransitions.IsAllowed(stuck, ListingDraftStatus.Closed).Should().BeTrue();
-            ListingDraftTransitions.IsAllowed(stuck, ListingDraftStatus.Publishing).Should().BeFalse();
+            ListingDraftTransitions.IsAllowed(stuck, ListingDraftStatus.Publishing).Should().Be(stuck == ListingDraftStatus.Failed, "só o erro tem Tentar de novo (MKT-06d)");
         }
 
         ListingDraftTransitions.IsAllowed(ListingDraftStatus.Published, ListingDraftStatus.Closed).Should().BeTrue();

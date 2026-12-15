@@ -63458,6 +63458,269 @@
         }
       }
     },
+    "/api/v1/marketplaces/accounts/{id}/drafts/{draftId}/pictures/retry": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "RetryChannelListingDraftPictures",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "draftId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveListingDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingDraftMediaDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/drafts/{draftId}/preview": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelListingDraftPreview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "draftId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingPublishPreviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/drafts/{draftId}/preview/refresh": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "RefreshChannelListingDraftPreview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "draftId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/drafts/{draftId}/publish": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "PublishChannelListingDraft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "draftId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishListingDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingPublishPreviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/drafts/{draftId}/retry": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "RetryChannelListingDraft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "draftId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetryListingDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingPublishPreviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/drafts/{draftId}/copy": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "CopyChannelListingDraft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "draftId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingDraftCopyDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/marketplaces/accounts/{id}/categories": {
       "get": {
         "tags": [
@@ -109191,6 +109454,18 @@
         },
         "additionalProperties": false
       },
+      "ListingDraftCopyDto": {
+        "required": [
+          "id"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "ListingDraftDto": {
         "required": [
           "id",
@@ -110016,6 +110291,235 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/LinkKitComponent"
+            }
+          }
+        }
+      },
+      "ListingPublishPreviewDto": {
+        "required": [
+          "draftId",
+          "accountId",
+          "version",
+          "status",
+          "statusLabel",
+          "waitingAccount",
+          "channelName",
+          "previewVersion",
+          "canPublish",
+          "canRetry",
+          "canCopy",
+          "twoFactorRequired",
+          "blockers",
+          "warnings",
+          "title",
+          "channelAssignsTitle",
+          "categoryName",
+          "listingType",
+          "listingTypeName",
+          "pictureCount",
+          "price",
+          "minimum",
+          "quantity",
+          "available",
+          "canSeeCost",
+          "unitCost",
+          "taxPercent",
+          "taxState",
+          "feesState",
+          "options",
+          "refreshNeeded",
+          "publishNote",
+          "moderationReason",
+          "moderationRemedy",
+          "moderationSection",
+          "listingUrl",
+          "matches",
+          "nextSteps"
+        ],
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "statusLabel": {
+            "type": "string"
+          },
+          "waitingAccount": {
+            "type": "boolean"
+          },
+          "channelName": {
+            "type": "string"
+          },
+          "previewVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "canPublish": {
+            "type": "boolean"
+          },
+          "canRetry": {
+            "type": "boolean"
+          },
+          "canCopy": {
+            "type": "boolean"
+          },
+          "twoFactorRequired": {
+            "type": "boolean"
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishBlockerDto"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "channelAssignsTitle": {
+            "type": "boolean"
+          },
+          "categoryName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "listingType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "listingTypeName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pictureCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "price": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "minimum": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "available": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "canSeeCost": {
+            "type": "boolean"
+          },
+          "unitCost": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "taxPercent": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "taxState": {
+            "type": "string"
+          },
+          "feesState": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishOptionDto"
+            }
+          },
+          "refreshNeeded": {
+            "type": "boolean"
+          },
+          "publishNote": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "moderationReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "moderationRemedy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "moderationSection": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "listingUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "matches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishMatchDto"
+            }
+          },
+          "nextSteps": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           }
         }
@@ -145261,6 +145765,39 @@
           }
         }
       },
+      "PublishBlockerDto": {
+        "required": [
+          "code",
+          "message",
+          "action",
+          "actionLabel",
+          "section"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "actionLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "section": {
+            "type": "string"
+          }
+        }
+      },
       "PublishedPriceChipDto": {
         "required": [
           "state",
@@ -145635,6 +146172,102 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "PublishListingDraftRequest": {
+        "required": [
+          "version",
+          "previewVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "previewVersion": {
+            "type": "string"
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PublishMatchDto": {
+        "required": [
+          "externalId",
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PublishOptionDto": {
+        "required": [
+          "listingType",
+          "name",
+          "current",
+          "fee",
+          "feeState",
+          "tax",
+          "leftover",
+          "leftoverPercent"
+        ],
+        "type": "object",
+        "properties": {
+          "listingType": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "fee": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "feeState": {
+            "type": "string"
+          },
+          "tax": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "leftover": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "leftoverPercent": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
@@ -155942,6 +156575,25 @@
             "format": "date"
           }
         }
+      },
+      "RetryListingDraftRequest": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "ReturnableLine": {
         "required": [

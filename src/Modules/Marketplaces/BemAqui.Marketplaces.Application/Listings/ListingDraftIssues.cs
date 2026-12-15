@@ -86,6 +86,16 @@ public sealed class ListingDraftIssueCalculator(
     }
 
     /// <summary>
+    /// As pendências de uma ficha em qualquer situação, sem gravar (MKT-06d: a prévia e a execução de publicar releem tudo antes de chamar o canal).
+    /// </summary>
+    public async Task<IReadOnlyList<DraftIssue>> CurrentAsync(ChannelAccount account, ListingDraft draft, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(draft);
+        return (await ComputeAsync(account, [draft], cancellationToken))[draft.Id];
+    }
+
+    /// <summary>
     /// O disponível de um item mudou (chamado pelo consumidor do aviso de estoque, o único do aviso): as fichas do produto do item e, quando ele é componente,
     /// as dos kits que o usam (o kit não tem estoque próprio).
     /// </summary>
@@ -176,7 +186,8 @@ public sealed class ListingDraftIssueCalculator(
             var facts = new DraftFacts(
                 draft.Title, draft.GroupName, assignsTitle, product?.IsActive == true, account.PriceListId is not null, listAvailable,
                 resolved.GetValueOrDefault(draft.ProductId)?.Price, product is not null && floor.TryGetValue(product.ItemId, out var min) ? min : null,
-                account.StockLocationId is not null, published, account.ImportOrdersEnabled, account.PublishStockEnabled);
+                account.StockLocationId is not null, published, account.ImportOrdersEnabled, account.PublishStockEnabled,
+                figures.TryGetValue(draft.ProductId, out var shown) && shown.Active ? shown.Available : null);
             result[draft.Id] = facts;
         }
 

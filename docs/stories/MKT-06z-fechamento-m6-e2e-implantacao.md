@@ -3,12 +3,12 @@
 | Campo | Valor |
 |---|---|
 | ID | MKT-06z |
-| Título | Fechamento da entrega M6: as 11 histórias conferidas, a publicação homologada no Mercado Livre com usuários de teste (**um no modelo antigo e um habilitado no modelo novo**), os números "não documentado" do 08 medidos, um E2E por fluxo principal com o conector de teste, a rodada completa do CI verde e a implantação com piloto e volta atrás |
+| Título | Fechamento da entrega M6: as 12 histórias conferidas, a publicação homologada no Mercado Livre com usuários de teste (**um no modelo antigo e um habilitado no modelo novo**), os números "não documentado" do 08 medidos, um E2E por fluxo principal com o conector de teste, a rodada completa do CI verde e a implantação com piloto e volta atrás |
 | Tamanho | P |
 | Entrega | M6 — Publicar anúncio (fechamento; depois dele, o MKT-01z fecha a frente C) |
 | Status | Draft (revisada em 12/12/2026) |
 | Requisitos | [M6](../integracoes/marketplaces/09-publicar-anuncio.md) §4 e §7.6 · [achados de publicação](../integracoes/marketplaces/08-achados-publicacao-mercado-livre.md) §10 · [MKT-01z](MKT-01z-homologacao-e2e-implantacao.md) (padrão de fechamento) · `CLAUDE.md` (E2E por feature) |
-| Dependências | CAT-10a, CAT-10b, MKT-06a a 06g, 06h1, 06h2 · aplicativo cadastrado e usuários de teste (D-01, MKT-000b) · habilitação do usuário de teste no modelo novo (formulário do canal, ativação a cada 15 dias) |
+| Dependências | CAT-10a, CAT-10b, MKT-06a a 06g, 06h1, 06h2, 06i · aplicativo cadastrado e usuários de teste (D-01, MKT-000b) · habilitação do usuário de teste no modelo novo (formulário do canal, ativação a cada 15 dias) |
 | Bloqueia | Deploy de homologação e produção do M6; MKT-01z |
 | Repositórios | ERP |
 | Ordem | 12 do M6 (última) |
@@ -24,7 +24,7 @@ Como **PO do BemAqui**, quero **a publicação de anúncio provada de ponta a po
 - Ficaram sem número oficial (08 §10): tamanho máximo da descrição, criação com quantidade zero fora do Full, custos por vender, limite de publicações por dia, lote e taxa das chamadas de publicação, tempo da revisão, cota do `validate`, resposta a dois `POST /items` iguais, caminho do vendedor de teste no modelo novo.
 
 ## Critérios de aceite
-1. **Dado** as 11 histórias do M6, **quando** o fechamento começa, **então** cada uma está concluída no backlog, com o Change Log em dia e as perguntas [PO] respondidas ou com a premissa registrada em `duvidas.md` (teste: revisão do backlog e das histórias).
+1. **Dado** as 12 histórias do M6, **quando** o fechamento começa, **então** cada uma está concluída no backlog, com o Change Log em dia e as perguntas [PO] respondidas ou com a premissa registrada em `duvidas.md` (teste: revisão do backlog e das histórias).
 2. **Dado** um vendedor de teste no **modelo antigo** e um **habilitado no modelo novo**, **quando** a homologação roda o roteiro (publicar simples; publicar com variações; publicar em lote de 5; editar descrição e fotos; pausar, reativar e encerrar; provocar uma moderação com título com "estoque"), **então** cada passo é registrado com data, resultado e a resposta gravada **saneada** (sem dado pessoal, sem token), que passa a ser a base dos testes de contrato das 06h1 e 06h2 no lugar das respostas montadas (teste: varredura de dado real nas respostas gravadas).
 3. **Dado** os números "não documentado" do 08 §10, **quando** a homologação mede, **então** cada um vai para o 08 e para `MercadoLivreLimits` com a fonte "medido com usuário de teste em {data}"; o que não der para medir fica com o valor prudente e a marca (teste: unidade da tabela de limites).
 4. **Dado** a conferência sem duplicar (06d CA 7), **quando** a homologação força uma criação sem resposta (tempo limite curto no ambiente de homologação), **então** registra quanto tempo o canal leva para achar o anúncio pelo SKU e ajusta os intervalos da conferência se preciso (teste: registro da medição).
@@ -34,7 +34,7 @@ Como **PO do BemAqui**, quero **a publicação de anúncio provada de ponta a po
 8. **Dado** a ajuda, **quando** o M6 fecha, **então** `Ajuda/canais-ficha-do-anuncio.md`, `Ajuda/canais-publicar-varios.md`, `Ajuda/canais-anuncios.md`, `Ajuda/catalogo-produto.md` e `Ajuda/catalogo-marcas.md` estão completas, com exemplo concreto (um produto real de ferragem com duas cores, do cadastro ao anúncio publicado, em árvore e linha do tempo), e o teste de cobertura de ajuda passa (teste: cobertura de ajuda).
 
 ## Fora do escopo
-- Anúncio de catálogo (P6-03), adotar anúncio importado (P6-05), vender sob encomenda (P6-08): pendências registradas.
+- Anúncio de catálogo (P6-03), vender sob encomenda (P6-08): pendências registradas.
 - Outros canais (MKT-02 em diante): cada épico traz o seu conector de publicação sobre o mesmo núcleo.
 
 ## Riscos

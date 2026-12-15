@@ -2,6 +2,7 @@ using BemAqui.Marketplaces.Application.Connectors;
 using BemAqui.Marketplaces.Application.Queue;
 using BemAqui.Marketplaces.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BemAqui.Marketplaces.Application.Listings;
 
@@ -10,7 +11,7 @@ namespace BemAqui.Marketplaces.Application.Listings;
 /// hash do que está guardado, nada é gravado; "não existe" marca como removido; vendedor diferente do da conta descarta. A resposta do canal vale como entrada
 /// não confiável.
 /// </summary>
-public sealed class FetchListingExecutor(ListingImporter importer, IMarketplacesDb db) : ISyncExecutor
+public sealed class FetchListingExecutor(ListingImporter importer, IMarketplacesDb db, IServiceProvider services) : ISyncExecutor
 {
     public string Kind => ListingSyncKinds.Fetch;
 
@@ -46,6 +47,7 @@ public sealed class FetchListingExecutor(ListingImporter importer, IMarketplaces
             if (result.Error is ConnectorError.NotFoundError)
             {
                 await importer.MarkRemovedAsync(accountId, context.Key, cancellationToken);
+                await TrackAsync(accountId, context.Key, cancellationToken);
                 return SyncExecution.Ok;
             }
 
@@ -54,6 +56,11 @@ public sealed class FetchListingExecutor(ListingImporter importer, IMarketplaces
 
         var target = new ListingImportTarget(accountId, context.Call.Account.SellerId, context.Connector.ChannelHosts ?? [], context.Connector.Limits.BatchSize);
         await importer.ApplyOneAsync(target, context.Key, result.Value, cancellationToken);
+        await TrackAsync(accountId, context.Key, cancellationToken);
         return SyncExecution.Ok;
     }
+
+    // MKT-06d CA 11: a releitura do anúncio publicado pelo sistema leva a ficha junto (revisão do canal). Resolvido na hora do uso (sem ciclo no contêiner).
+    private Task TrackAsync(Guid accountId, string externalId, CancellationToken cancellationToken) =>
+        services.GetRequiredService<ListingPublishTracker>().OnListingReadAsync(accountId, externalId, cancellationToken);
 }

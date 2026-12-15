@@ -264,7 +264,7 @@ public static partial class ListingContentWarnings
     [GeneratedRegex(@"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex Email();
 
-    [GeneratedRegex(@"(?i)\b(?:https?://|www\.)\S+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|br|io|app|ly|info|biz|me)\b", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(ChannelLinks.Pattern, RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 1000)]
     private static partial Regex Link();
 
     /// <summary>Telefone brasileiro: +55 opcional, DDD (entre parênteses ou não) e 8 ou 9 dígitos com separador opcional; código de barras (13 dígitos) não casa.</summary>
@@ -343,4 +343,17 @@ public sealed class ChannelPicture : Entity
 
     public static ChannelPicture Rejected(Guid accountId, string sha256, string reason, DateTimeOffset at) =>
         new() { AccountId = accountId, Sha256 = sha256, Status = ChannelPictureStatus.Rejected, Reason = reason, At = at };
+
+    /// <summary>
+    /// A recusa vale por <see cref="RejectedFor"/> (MKT-06d, achado B1 da 06c): depois disso a foto pode subir de novo (o canal pode ter mudado a regra, ou a
+    /// recusa veio de uma resposta fora da forma). Enviada vale sempre.
+    /// </summary>
+    public bool IsLive(DateTimeOffset now) => Status == ChannelPictureStatus.Sent || At > now - RejectedFor;
+
+    /// <summary>"Tentar de novo" na foto recusada (B1): só depois de <see cref="RetryWait"/> da recusa, para o botão não virar envio em rajada.</summary>
+    public bool CanRetry(DateTimeOffset now) => Status == ChannelPictureStatus.Rejected && At <= now - RetryWait;
+
+    public static readonly TimeSpan RejectedFor = TimeSpan.FromDays(7);
+
+    public static readonly TimeSpan RetryWait = TimeSpan.FromMinutes(15);
 }

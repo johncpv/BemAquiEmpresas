@@ -129,6 +129,23 @@ public sealed class Listing : Entity
     }
 
     /// <summary>
+    /// O anúncio nasceu de uma ficha (MKT-06d CA 5): origem "publicado pelo sistema" e a ficha. Vale também para o anúncio que o aviso do canal trouxe antes da
+    /// resposta da criação (o mesmo id no canal). Já marcado por outra ficha: não muda (falso).
+    /// </summary>
+    public bool MarkPublishedBy(Guid draftId)
+    {
+        if (DraftId is { } other && other != draftId)
+        {
+            return false;
+        }
+
+        Origin = ListingOrigin.PublishedBySystem;
+        DraftId = draftId;
+        IsNew = false;
+        return true;
+    }
+
+    /// <summary>
     /// Aplica o que o canal informou. Devolve <c>false</c> quando nada mudou (mesmo hash e não estava removido): nada é gravado. Se o anúncio estava removido e
     /// voltou, a marca sai.
     /// </summary>

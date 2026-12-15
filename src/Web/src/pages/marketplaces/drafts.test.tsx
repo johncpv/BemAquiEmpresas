@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '@/api/generated/bemaqui'
-import type { ChannelAccountSummary, DraftPictureDto, ListingDraftDto, ListingDraftMediaDto, ListingDraftIssueDto, ListingDraftSpecsDto, SpecFieldDto } from '@/api/generated/model'
+import type { ChannelAccountSummary, DraftPictureDto, ListingPublishPreviewDto, ListingDraftDto, ListingDraftMediaDto, ListingDraftIssueDto, ListingDraftSpecsDto, SpecFieldDto } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { buildNavigation, type PermissionModule } from '@/navigation/modules'
 import { NavigationContext, type NavigationValue } from '@/navigation/navigation-context'
@@ -11,10 +11,11 @@ import { renderWithRouter } from '@/test-utils'
 import { ThemeProvider } from '@/theme/ThemeProvider'
 import { DraftsView } from './DraftsView'
 import {
-  descriptionCounter, DRAFT_DICAS, EMPTY_DRAFTS_TITLE, issuesBySection, issuesLabel, issueTarget, MEDIA_EMPTY_TITLE, pictureChipTone, pictureCounter, picturesInOrder, readConflict,
+  descriptionCounter, DRAFT_DICAS, draftStripe, feeLabel, publishPollDelay, twoFactorNeed, EMPTY_DRAFTS_TITLE, issuesBySection, issuesLabel, issueTarget, MEDIA_EMPTY_TITLE, pictureChipTone, pictureCounter, picturesInOrder, readConflict,
   requiredLabel, specOriginTone, togglePicture,
 } from './drafts'
 import { DraftMediaSection } from './ListingDraftMedia'
+import { DraftPublishSection } from './ListingDraftPublish'
 import { ListingDraftNewPage } from './ListingDraftNewPage'
 import { ListingDraftPage } from './ListingDraftPage'
 import { ProductChannelHint } from './ProductChannelHint'
@@ -42,6 +43,12 @@ vi.mock('@/api/generated/bemaqui', async (original) => ({
   saveChannelListingDraftPictures: vi.fn(),
   saveChannelListingDraftDescription: vi.fn(),
   resendChannelListingDraftDescription: vi.fn(),
+  retryChannelListingDraftPictures: vi.fn(),
+  useGetChannelListingDraftPreview: vi.fn(),
+  refreshChannelListingDraftPreview: vi.fn(),
+  publishChannelListingDraft: vi.fn(),
+  retryChannelListingDraft: vi.fn(),
+  copyChannelListingDraft: vi.fn(),
   useGetTenantPublicContext: () => ({ data: { name: 'Empresa A' } }),
 }))
 vi.mock('@tanstack/react-router', async (original) => ({
@@ -94,6 +101,16 @@ const specs = (over: Partial<ListingDraftSpecsDto> = {}): ListingDraftSpecsDto =
   manufacturingDays: 5, manufacturingDaysMax: null, refurbishedMinWarrantyDays: null, warnings: [], checkedAt: null, checkPending: false, canCheckWithChannel: false,
   issues: [], catalogOnlyUrl: null, nextStep: 'Escolher a categoria', suggestionsEmpty: false, ...over,
 })
+const preview = (over: Partial<ListingPublishPreviewDto> = {}): ListingPublishPreviewDto => ({
+  draftId: 'd-1', accountId: 'acc-1', version: 3, status: 'Ready', statusLabel: 'Pronta para publicar', waitingAccount: false, channelName: 'Canal Teste',
+  previewVersion: 'pv-1', canPublish: true, canRetry: false, canCopy: false, twoFactorRequired: false, blockers: [], warnings: [], title: 'Mesa de jantar',
+  channelAssignsTitle: false, categoryName: 'Casa > Mesas', listingType: 'gold', listingTypeName: 'Clássico', pictureCount: 2, price: 150, minimum: 100, quantity: 10,
+  available: 10, canSeeCost: true, unitCost: 40, taxPercent: 7, taxState: 'Estimated', feesState: 'Estimated',
+  options: [{ listingType: 'gold', name: 'Clássico', current: true, fee: 18, feeState: 'Estimated', tax: 10.5, leftover: 81.5, leftoverPercent: 54.33 }],
+  refreshNeeded: false, publishNote: null, moderationReason: null, moderationRemedy: null, moderationSection: null, listingUrl: null, matches: [], nextSteps: ['Publicar'],
+  ...over,
+})
+
 const chosen = { id: 'C1', name: 'Furadeiras', path: 'Casa > Ferramentas > Furadeiras', state: 'Active', stateLabel: 'Ativa', catalogOnly: false, loaded: true, updatedAt: '2026-12-13T12:00:00Z' }
 
 beforeEach(() => {
@@ -101,6 +118,8 @@ beforeEach(() => {
   vi.mocked(api.useListChannelCategories).mockReturnValue(query({ nodes: [], loading: false }))
   vi.mocked(api.useSearchChannelCategories).mockReturnValue(query({ nodes: [], loading: false }))
   vi.mocked(api.useGetChannelListingDraftMedia).mockReturnValue(query(media()))
+  vi.mocked(api.useGetChannelListingDraftPreview).mockReturnValue(query(preview()))
+  vi.mocked(api.refreshChannelListingDraftPreview).mockResolvedValue(undefined as never)
 })
 afterEach(() => { vi.clearAllMocks(); search.value = {} })
 
@@ -434,5 +453,52 @@ describe('fotos e descrição da ficha (MKT-06c)', () => {
     vi.mocked(api.useGetChannelListingDraftMedia).mockReturnValue(query(undefined, { isError: true }))
     await render(() => <DraftMediaSection accountId="acc-1" draftId="d-1" productId="p-1" editable />)
     expect(screen.getByText('Não foi possível carregar as fotos e a descrição')).toBeTruthy()
+  })
+})
+
+describe('publicar e acompanhar (MKT-06d)', () => {
+  it('regras: faixa lateral, tarifa e o 403 de 2FA', () => {
+    expect(draftStripe('Rejected')).toContain('border-l-crit')
+    expect(draftStripe('Checking')).toContain('border-l-warn')
+    expect(draftStripe('Ready')).toBe('')
+    expect(feeLabel(null, 'NotInformed')).toBe('Tarifa: o canal não informa antes da venda')
+    expect(twoFactorNeed(new ApiError(403, { code: 'two_factor_required', enrolled: false }))).toBe('enroll')
+    expect(twoFactorNeed(new ApiError(403, { code: 'two_factor_invalid' }))).toBe('invalid')
+    // B6: a conferência da prévia espera mais a cada rodada e para depois de uns 30 minutos.
+    expect([publishPollDelay(0), publishPollDelay(20), publishPollDelay(60), publishPollDelay(80)]).toEqual([5_000, 15_000, 60_000, false])
+    expect(twoFactorNeed(new ApiError(403, { code: 'forbidden' }))).toBeNull()
+  })
+
+  it('mostra quanto sobra e publica com a prévia vista', async () => {
+    vi.mocked(api.publishChannelListingDraft).mockResolvedValue(preview({ status: 'Publishing' }) as never)
+    await render(() => <DraftPublishSection accountId="acc-1" draftId="d-1" title="Mesa" />, ['view', 'edit', 'publish'])
+    expect(screen.getByText(/Tarifa estimada: R\$\s18,00/)).toBeTruthy()
+    expect(screen.getByText(/Sobra:/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Publicar no Canal Teste' }))
+    await waitFor(() => expect(api.publishChannelListingDraft).toHaveBeenCalledWith('acc-1', 'd-1', { version: 3, previewVersion: 'pv-1', code: null }))
+  })
+
+  it('sem custo e sem publicar: não mostra o botão nem o quanto sobra', async () => {
+    vi.mocked(api.useGetChannelListingDraftPreview).mockReturnValue(query(preview({ canSeeCost: false })))
+    await render(() => <DraftPublishSection accountId="acc-1" draftId="d-1" title="Mesa" />)
+    expect(screen.getByText('Sem acesso ao custo')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Publicar no/ })).toBeNull()
+  })
+
+  it('reprovado pelo canal mostra o motivo e como corrigir; dobro mostra os anúncios', async () => {
+    vi.mocked(api.useGetChannelListingDraftPreview).mockReturnValue(query(preview({
+      status: 'Rejected', statusLabel: 'Reprovado pelo canal', canPublish: false, previewVersion: null, moderationReason: 'Foto com marca', moderationRemedy: 'Troque a foto',
+      matches: [{ externalId: 'X1', url: 'https://canal.example/X1' }],
+    })))
+    await render(() => <DraftPublishSection accountId="acc-1" draftId="d-1" title="Mesa" />, ['view', 'edit', 'publish'])
+    expect(screen.getByText('Foto com marca')).toBeTruthy()
+    expect(screen.getByText('Troque a foto')).toBeTruthy()
+    expect(screen.getByText('Pode haver anúncio em dobro: confira no canal.')).toBeTruthy()
+  })
+
+  it('carregando e erro', async () => {
+    vi.mocked(api.useGetChannelListingDraftPreview).mockReturnValue(query(undefined, { isError: true }))
+    await render(() => <DraftPublishSection accountId="acc-1" draftId="d-1" title="Mesa" />)
+    expect(screen.getByText('Não foi possível montar a prévia.')).toBeTruthy()
   })
 })
