@@ -4,7 +4,7 @@ import { useNavigation } from '@/navigation/navigation-context'
 const linkClass = 'rounded-md border border-border px-3 py-1.5 font-semibold text-muted-foreground aria-[current=page]:border-primary aria-[current=page]:text-foreground'
 
 /**
- * Subnavegação de Integrações (FND-16, BNK-01a, FIS-01): "Eventos recebidos", "Banco Inter" (com o Financeiro liberado e visível) e
+ * Subnavegação de Integrações (FND-16, BNK-01a, FIS-01, ITG-02): "Visão geral" (a Central), "Eventos recebidos", "Banco Inter" (com o Financeiro liberado e visível) e
  * "Emissor fiscal" (com o Fiscal liberado e visível); Conecta, Aplicativos conectados e WhatsApp (ATD-06a) com o módulo conecta.
  */
 export function IntegrationsNav() {
@@ -19,6 +19,10 @@ export function IntegrationsNav() {
   const channelsVisible = !!channels && channels.released && !channels.hidden
   return (
     <nav aria-label="Integrações" className="mb-4 flex flex-wrap gap-2 text-sm">
+      {/* ITG-02: a Central é a primeira aba; exact para não ficar marcada nas sub-telas. */}
+      <Link to="/app/configuracoes/integracoes" activeProps={{ 'aria-current': 'page' }} activeOptions={{ exact: true }} className={linkClass}>
+        Visão geral
+      </Link>
       <Link to="/app/configuracoes/integracoes/eventos" activeProps={{ 'aria-current': 'page' }} className={linkClass}>
         Eventos recebidos
       </Link>

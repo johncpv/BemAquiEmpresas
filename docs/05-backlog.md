@@ -1545,7 +1545,7 @@ Ordem sugerida: ITG-00 → ITG-01 → LIB-01 → LIB-02 → ITG-02 → ITG-03 �
 - CA 5: o teste de cobertura da ajuda continua verde; o "Pergunte ao BemAqui" responde "como peço a integração no Inter?" citando a seção nova.
 - Dependências: nenhuma. Feita em 14/12/2026 (roteiros em `docs/integracoes/roteiros/`).
 
-**ITG-01 [ ] Mensagens de liberação com ação (P)** — código pequeno, sem migration
+**ITG-01 [x] Mensagens de liberação com ação (P)** — código pequeno, sem migration (em produção)
 - CA 1: no lugar de "A cobrança real será ligada na virada do sistema", a tela diz "A cobrança real desta empresa ainda não foi liberada pelo BemAqui." e mostra como pedir (texto e canal; vira botão na LIB-01).
 - CA 2: o mesmo para "A emissão desta empresa só liga na virada para a produção."
 - CA 3: o diálogo "Ativar aviso de pagamento" mostra a liberação como pré-condição (sim ou não), ao lado de "Conexão testada", em vez de falhar depois.
@@ -1584,7 +1584,7 @@ Ordem sugerida: ITG-00 → ITG-01 → LIB-01 → LIB-02 → ITG-02 → ITG-03 �
 
 ### Épico C: Central de integrações (onda 2)
 
-**ITG-02 [ ] Central de integrações: página de entrada com cartões e situação (M)**
+**ITG-02 [x] Central de integrações: página de entrada com cartões e situação (M)** — [story](stories/ITG-02-central-de-integracoes.md)
 - Como Proprietário, quero ver num lugar só quais integrações tenho, o que falta e o que está parado.
 - CA 1: Configurações → Integrações abre na Central; as abas atuais continuam. Um cartão por integração dos módulos visíveis ao usuário (ADR 0046).
 - CA 2: chip de situação e próximo passo calculados do dado (sem estado digitado).

@@ -17,6 +17,7 @@ export const TermsTemplatesPage = lazyPage(() => import('@/pages/settings/terms/
 export const AiSettingsPage = lazyPage(() => import('@/pages/settings/AiSettingsPage').then((m) => ({ default: m.AiSettingsPage })))
 export const ImportRunPage = lazyPage(() => import('@/pages/settings/import/ImportRunPage').then((m) => ({ default: m.ImportRunPage })))
 export const IntegrationEventsPage = lazyPage(() => import('@/pages/settings/integrations/IntegrationEventsPage').then((m) => ({ default: m.IntegrationEventsPage })))
+export const IntegrationsOverviewPage = lazyPage(() => import('@/pages/settings/integrations/IntegrationsOverviewPage').then((m) => ({ default: m.IntegrationsOverviewPage })))
 export const InterAccountPage = lazyPage(() => import('@/pages/settings/integrations/InterAccountPage').then((m) => ({ default: m.InterAccountPage })))
 export const InterAccountsPage = lazyPage(() => import('@/pages/settings/integrations/InterAccountsPage').then((m) => ({ default: m.InterAccountsPage })))
 export const ConectaPage = lazyPage(() => import('@/pages/settings/integrations/ConectaPage').then((m) => ({ default: m.ConectaPage })))
