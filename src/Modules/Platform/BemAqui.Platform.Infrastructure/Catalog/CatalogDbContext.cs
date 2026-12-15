@@ -28,6 +28,10 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
 
     public DbSet<PlatformAlert> PlatformAlerts => Set<PlatformAlert>();
 
+    public DbSet<DemoModel> DemoModels => Set<DemoModel>();
+
+    public DbSet<DemoRun> DemoRuns => Set<DemoRun>();
+
     public DbSet<PlanModule> PlanModules => Set<PlanModule>();
 
     public DbSet<TenantModule> TenantModules => Set<TenantModule>();
@@ -162,6 +166,28 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.Property(e => e.Key).HasMaxLength(200);
             b.HasIndex(e => e.Key).IsUnique();
             b.Property(e => e.LastSummary).HasMaxLength(500);
+        });
+
+        // DEMO-03: estado dos modelos e execuções do motor de demonstração.
+        modelBuilder.Entity<DemoModel>(b =>
+        {
+            b.ToTable("demo_models");
+            b.HasKey(e => e.TenantId);
+            b.Property(e => e.Branch).HasMaxLength(32);
+            b.HasIndex(e => e.Branch).IsUnique();
+            b.HasOne<Tenant>().WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<DemoRun>(b =>
+        {
+            b.ToTable("demo_runs");
+            b.Property(e => e.Kind).HasConversion<string>().HasMaxLength(24);
+            b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+            b.Property(e => e.RequestedBy).HasMaxLength(320);
+            b.Property(e => e.Steps).HasMaxLength(DemoRun.MaxSteps);
+            b.Property(e => e.Error).HasMaxLength(2000);
+            b.HasIndex(e => new { e.TenantId, e.StartedAt });
+            b.HasOne<Tenant>().WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<ProvisioningLog>(b =>

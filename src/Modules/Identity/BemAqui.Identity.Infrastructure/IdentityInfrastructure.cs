@@ -45,6 +45,7 @@ public static class IdentityInfrastructure
         services.TryAddScoped<GroupService>();
         services.TryAddScoped<BemAqui.BuildingBlocks.Identity.IUserDirectory, UserDirectory>();
         services.TryAddScoped<UserService>();
+        services.TryAddScoped<DemoUsers>(); // DEMO-03: usuários prontos dos ambientes de demonstração
         services.TryAddScoped<SandboxInviteGate>(); // INT-12a CA 14
         services.TryAddEnumerable(ServiceDescriptor.Singleton<BemAqui.BuildingBlocks.Sandbox.ISandboxSeedPackage, IdentitySandboxSeedPackage>()); // INT-12a CA 8
         services.TryAddScoped<BemAqui.BuildingBlocks.Sandbox.ISandboxAccountRecipients, SandboxAccountRecipients>(); // INT-12a CA 10
