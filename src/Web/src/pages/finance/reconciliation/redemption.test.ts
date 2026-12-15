@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { investmentAccountName, investmentSignal, looksLikeInvestment, principalFor, redemptionMismatch } from './reconciliation'
+import { applicationMismatch, investmentAccountName, investmentSignal, looksLikeInvestment, principalFor, redemptionMismatch } from './reconciliation'
 
 const line = (amount: number, description: string, kind = 'Pix') => ({ amount, description, kind })
 
@@ -12,8 +12,8 @@ describe('resgate de aplicação (BNK-05b)', () => {
     }
   })
 
-  it('não avisa saída nem descrição comum, e não confunde palavras que só contêm as letras', () => {
-    expect(looksLikeInvestment(line(-472.37, 'Aplicação CDB', 'Other'))).toBe(false)
+  it('não avisa descrição comum, e não confunde palavras que só contêm as letras', () => {
+    expect(investmentSignal(line(-100, 'Resgate CDB', 'Other'))).toBe('application')
     for (const d of ['Pix Ttrs Servicos', 'PAGAMENTO FATURA', 'LOCACAO DE EQUIPAMENTO', 'ALCANCE MIDIA', 'FUNDOSO LTDA', 'PIX XYZ Aplicações Industriais', 'Fundo de Comércio Silva']) {
       expect(looksLikeInvestment(line(100, d)), d).toBe(false)
     }
@@ -24,6 +24,24 @@ describe('resgate de aplicação (BNK-05b)', () => {
     expect(investmentSignal(line(400.8, 'Cdb Credito Banco Inter S A', 'Yield'))).toBe('redemption')
     expect(investmentSignal(line(10, 'APLICACAO', 'Yield'))).toBe('redemption')
     expect(investmentSignal(line(10, 'PIX XYZ APLICACOES', 'Pix'))).toBeNull()
+  })
+
+  it('saída que parece aplicação é application; entrada nunca, e saída nunca é resgate (BNK-05c)', () => {
+    for (const d of ['APLICACAO CDB', 'Cdb Credito Banco Inter S A', 'LCI 2027', 'Lca Banco', 'Poupança', 'Aplicação automática', 'Aplic programada', 'FUNDO DI', 'Fundos de renda fixa']) {
+      expect(investmentSignal(line(-1000, d, 'Other')), d).toBe('application')
+    }
+    for (const d of ['PIX XYZ Aplicações Industriais', 'PAGAMENTO FORNECEDOR', 'FUNDOSO LTDA', 'Fundo de Comércio Silva', 'ALCANCE MIDIA']) {
+      expect(investmentSignal(line(-1000, d, 'Other')), d).toBeNull()
+    }
+    expect(investmentSignal(line(-1000, 'RENDIMENTO', 'Yield'))).toBeNull()
+    expect(investmentSignal(line(1000, 'APLICACAO CDB', 'Other'))).toBe('redemption')
+    expect(investmentSignal(line(0, 'APLICACAO CDB', 'Other'))).toBeNull()
+  })
+
+  it('o valor da aplicação precisa ser o da linha, como o servidor', () => {
+    expect(applicationMismatch(-1000, 1000)).toBeNull()
+    expect(applicationMismatch(-1000, 900)).toMatch(/precisa ser o valor da linha/)
+    expect(applicationMismatch(-1000, 0)).toMatch(/maior que zero/)
   })
 
   it('a soma precisa bater com a linha, como o servidor', () => {

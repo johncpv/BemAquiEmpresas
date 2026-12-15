@@ -12,7 +12,7 @@ import { Dica } from '@/help/Dica'
 import { formatDate } from '@/lib/format'
 import { toNumber } from '../receivables/receivables'
 import { LINE_KIND } from '../statement/bank-statement'
-import { entryKindsFor, REDEMPTION_UNDO, ruleKeyword, sumMismatch } from './reconciliation'
+import { APPLICATION_UNDO, entryKindsFor, REDEMPTION_UNDO, ruleKeyword, sumMismatch } from './reconciliation'
 
 const link = 'inline-flex min-h-11 items-center px-2 text-sm font-semibold text-primary hover:underline disabled:opacity-50 disabled:no-underline'
 const secondary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-50'
@@ -255,7 +255,7 @@ export function UndoDialog({ accountId, done, canApprove, onDone }: { accountId:
   const [reason, setReason] = useState('')
   return (
     <ConfirmDialog destructive verb="Desfazer conciliação" done="Conciliação desfeita" title="Desfazer esta conciliação?" onOpen={() => setReason('')}
-      description={done.kind === 'Redemption' ? REDEMPTION_UNDO : "A linha volta a pendente e as transações a não conciliadas. Nada é estornado: um lançamento ou uma baixa feitos pela conciliação só saem pelo estorno."}
+      description={done.kind === 'Redemption' ? REDEMPTION_UNDO : done.kind === 'Application' ? APPLICATION_UNDO : "A linha volta a pendente e as transações a não conciliadas. Nada é estornado: um lançamento ou uma baixa feitos pela conciliação só saem pelo estorno."}
       impact={<ul className="list-disc space-y-1 pl-5">{done.lines.map((l) => <li key={l.id}>{formatDate(l.date)} · {l.description} · <Money value={l.amount} /></li>)}</ul>}
       preconditions={[{ ok: !done.inClosedPeriod || canApprove, text: 'Período fechado: só quem aprova em Caixa e pagamentos desfaz.' }, { ok: reason.trim().length > 0, text: 'Motivo escrito.' }]}
       onConfirm={async () => { await undoReconciliation(accountId, done.id, { reason: reason.trim(), version: done.version }); await onDone() }}

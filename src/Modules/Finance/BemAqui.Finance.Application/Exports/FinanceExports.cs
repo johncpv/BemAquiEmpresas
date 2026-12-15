@@ -236,6 +236,7 @@ public static class FinanceExports
         ReconciliationKind.BankEntry => "Lançamento sem OP",
         ReconciliationKind.Settlement => "Baixa de título",
         ReconciliationKind.Redemption => "Resgate de aplicação",
+        ReconciliationKind.Application => "Aplicação financeira",
         _ => kind.ToString(),
     };
 

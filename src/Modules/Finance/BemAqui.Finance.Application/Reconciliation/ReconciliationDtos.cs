@@ -101,6 +101,13 @@ public sealed record LineRedemptionInput(
     Guid? FromAccountId, string? NewAccountName, decimal Principal, decimal Yield, Guid? YieldAccountId, string? Reason, string? BackdateReason, uint LineVersion,
     decimal? OpeningBalance = null);
 
+/// <summary>
+/// "Aplicação" a partir da linha de saída (BNK-05c): o valor da linha sai como transferência para a conta de aplicação (<see cref="ToAccountId"/>, ou uma
+/// nova com <see cref="NewAccountName"/>). <see cref="Amount"/> precisa ser o valor da linha. Na conta nova, <see cref="OpeningBalance"/> é quanto já
+/// estava aplicado antes (nulo: zero), gravado como saldo inicial na data da linha.
+/// </summary>
+public sealed record LineApplicationInput(Guid? ToAccountId, string? NewAccountName, decimal Amount, string? BackdateReason, uint LineVersion, decimal? OpeningBalance = null);
+
 /// <summary>"Baixar o título" a partir da linha (CA 7): o diálogo da FIN-01 com a data e a conta da linha; o total precisa ser o valor da linha.</summary>
 public sealed record LineSettlementInput(
     Guid ReceivableId, decimal Principal, decimal Interest, decimal Fine, decimal Discount, string? BackdateReason, uint ReceivableVersion, uint LineVersion, bool CancelBillingSlip = false);

@@ -21,6 +21,9 @@ public enum ReconciliationKind
 
     /// <summary>BNK-05b: resgate de aplicação, a linha de entrada com a transferência da conta de aplicação (o principal) e, se houver, o rendimento sem OP.</summary>
     Redemption,
+
+    /// <summary>BNK-05c: aplicação financeira, a linha de saída com a transferência desta conta para a conta de aplicação (sem receita nem despesa).</summary>
+    Application,
 }
 
 /// <summary>Confiança da sugestão (CA 1): Alta ou Média. Linha "não verificada pelo banco" nunca tem Alta.</summary>

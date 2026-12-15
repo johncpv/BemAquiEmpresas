@@ -1643,6 +1643,10 @@ Na conta Inter de uma empresa, "Sem par no banco" mostrou resgates de CDB oferec
 - Revisão de segurança do #482 (15/12/2026): M1 (conta nova com "quanto estava aplicado" como saldo inicial; aviso de saldo negativo com "Ajustar saldo"; aplicações fora do caixa disponível, numa linha à parte na lista de contas e no fluxo de caixa), M2 (conta com integração não muda de ou para gateway ou aplicação), M3 (testes), B1, B3, B5 e B6 entregues no mesmo PR.
 - Pendências registradas da revisão, para uma story futura: **B2**, o estorno da transferência ou do lançamento sem OP não confere se a transação está conciliada (vinha de antes da BNK-05b, vale para todo lançamento a partir da linha); **B4**, item B4 da revisão de segurança do #482, registrado para triagem com o revisor.
 
+**BNK-05c [ ] Aplicação financeira na conciliação: a saída "APLICACAO CDB" vira transferência para a conta de aplicação (P)** — `In Review` — [story](stories/BNK-05c-aplicacao-financeira-na-conciliacao.md) — pedido do PO de 15/12/2026, espelho do resgate da BNK-05b
+- Requisitos: R-FIN-8, R-FIN-2, R-PRP-1, objetivo central (visibilidade financeira).
+- CA: a linha de saída com CDB, LCI, LCA, poupança ou aplicação/fundo com contexto financeiro mostra o aviso "Aplicação financeira não é despesa" e a ação **Aplicação financeira**, que concilia a linha com a transferência da conta do extrato para uma conta `Investment` (escolhida ou criada no diálogo, com saldo inicial zero), valor e data da linha, sem receita nem despesa e sem efeito na DRE, na mesma transação (falhou, nada fica); `investmentSignal` ganha `application` (entrada nunca oferece Aplicação e saída nunca oferece Resgate); desfazer avisa para estornar a transferência; 422 para origem fora da rota, destino que não é Investment ativo, igual à origem ou de outra empresa, valor diferente da linha ou com casas a mais, e 409 se a linha não está pendente; `finance.pay` e sem 2FA de novo, como o resgate.
+
 ### Dívidas de produto
 
 Registradas para não se perderem; **não implementar** sem a revisão (arquitetura, UX, cyber) e a ordem do PO.

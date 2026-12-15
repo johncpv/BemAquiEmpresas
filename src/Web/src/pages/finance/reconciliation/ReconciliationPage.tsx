@@ -28,9 +28,10 @@ import { today } from '../receivables/receivables'
 import { CardDepositDialog } from './CardDepositDialog'
 import { SettlementGroupCard } from './SettlementGroups'
 import {
-  canConfirm, CONFIDENCE, fullDate, investmentSignal, KIND_LABEL, nextPeriod, ONLY_YIELD, REDEMPTION_DICA, REDEMPTION_WARNING, RESUMIDO_DICA, SELF_CONFIRM_SHORTCUT, SELF_CONFIRM_WARNING,
+  APPLICATION_DICA, APPLICATION_WARNING, canConfirm, CONFIDENCE, fullDate, investmentSignal, KIND_LABEL, nextPeriod, ONLY_YIELD, REDEMPTION_DICA, REDEMPTION_WARNING, RESUMIDO_DICA, SELF_CONFIRM_SHORTCUT, SELF_CONFIRM_WARNING,
   SELF_CONFIRMED,
 } from './reconciliation'
+import { ApplicationDialog } from './ApplicationDialog'
 import { RedemptionDialog } from './RedemptionDialog'
 import {
   LineEntryDialog, LineSettleDialog, LinesForTransactionDialog, LineSummary, ManualDialog, NOT_VERIFIED, RuleDialog, SEGREGATION, TransactionSummary, UndoDialog,
@@ -102,12 +103,17 @@ function BankOnlyRow({ item, view, canEdit, canPay, canApprove, canCreate, onCha
     <li className="space-y-2 rounded-md border border-border bg-card p-3">
       <LineSummary line={line} />
       <Flags line={line} mode={view.selfConfirmMode} />
-      {investment ? (
+      {signal === 'application' ? (
+        <p className="inline-flex flex-wrap items-center text-sm font-medium text-warn-ink">{APPLICATION_WARNING}<Dica nome="Aplicação financeira" texto={APPLICATION_DICA} /></p>
+      ) : investment ? (
         <p className="inline-flex flex-wrap items-center text-sm font-medium text-warn-ink">{REDEMPTION_WARNING}<Dica nome="Resgate de aplicação" texto={REDEMPTION_DICA} /></p>
       ) : action ? <p className="text-sm font-medium">{action.text}</p> : <p className="text-sm text-muted-foreground">Sem sugestão. Escolha à mão a transação do sistema.</p>}
       {canEdit ? (
         <span className="flex flex-wrap items-center gap-1">
-          {investment && canPay ? (
+          {signal === 'application' && canPay ? (
+            <ApplicationDialog accountId={view.accountId} accountName={view.accountName} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} canCreate={canCreate} onDone={() => onChanged()} />
+          ) : null}
+          {investment && signal !== 'application' && canPay ? (
             <>
               {signal === 'yield' ? <LineEntryDialog accountId={view.accountId} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} onDone={() => onChanged()} label={ONLY_YIELD} /> : null}
               <RedemptionDialog accountId={view.accountId} accountName={view.accountName} item={item} cap={view.ofxBankEntryCap} canApprove={canApprove} canCreate={canCreate}

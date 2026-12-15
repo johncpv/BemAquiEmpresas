@@ -71,6 +71,10 @@ internal static partial class FinanceEndpoints
         account.MapPost("/reconciliation/lines/{lineId:guid}/redemption", async (Guid id, Guid lineId, LineRedemptionInput input, ReconciliationService service, CancellationToken ct) =>
                 (await service.RedemptionAsync(id, lineId, input, ct)).ToHttpResult())
             .RequirePermission("finance.pay").WithName("CreateRedemptionFromLine").Produces<ReconcileResult>();
+        // BNK-05c: aplicação financeira (transferência para a conta de aplicação), a mesma permissão do resgate e sem o 2FA de novo (a transferência não pede).
+        account.MapPost("/reconciliation/lines/{lineId:guid}/application", async (Guid id, Guid lineId, LineApplicationInput input, ReconciliationService service, CancellationToken ct) =>
+                (await service.ApplicationAsync(id, lineId, input, ct)).ToHttpResult())
+            .RequirePermission("finance.pay").WithName("CreateApplicationFromLine").Produces<ReconcileResult>();
         account.MapPost("/reconciliation/lines/{lineId:guid}/settle", async (Guid id, Guid lineId, LineSettlementInput input, ReconciliationService service, CancellationToken ct) =>
                 (await service.SettleAsync(id, lineId, input, ct)).ToHttpResult())
             .RequirePermission("finance.edit").WithName("SettleFromLine").Produces<ReconcileResult>();

@@ -14,6 +14,7 @@ export const KIND_LABEL: Record<string, string> = {
   Settlement: 'Baixa de título',
   SettlementGroup: 'Grupo do lote do aplicativo',
   Redemption: 'Resgate de aplicação',
+  Application: 'Aplicação financeira',
 }
 
 /** Tipos do lançamento sem OP que a conciliação aceita (CA 8): na saída, só tarifa, IOF e juros. */
@@ -132,23 +133,44 @@ const STRONG_WORDS = /\b(CDB|LCI|LCA|RESGAT\w*|RESG|POUPANCA)\b/
 const CONTEXT_WORDS = /\b(APLICA\w*|APLIC|FUNDOS?)\b/
 const FINANCIAL_CONTEXT = /\b(AUTOMATICA|PROGRAMADA|FINANCEIRA|RENDA|FIXA|DI|INVEST\w*|RF)\b/
 
-export type InvestmentSignal = 'redemption' | 'yield'
+/** Na saída, só estas palavras indicam aplicação: "resgate" numa saída é outra coisa (a ação de resgate só existe na entrada). */
+const STRONG_OUT_WORDS = /\b(CDB|LCI|LCA|POUPANCA)\b/
+
+export type InvestmentSignal = 'redemption' | 'yield' | 'application'
 
 /**
  * BNK-05b: a linha de entrada parece aplicação financeira? A única regra da tela para o aviso e a ação.
  * - `redemption`: a descrição fala de resgate (CDB, LCI, LCA, resgate, poupança; aplicação ou fundo com contexto financeiro, como "Fundo DI" ou
  *   "Aplicação automática"). O resgate é a ação principal e vem com a linha inteira como valor aplicado.
  * - `yield`: só o tipo do extrato é Rendimento. "Só rendimento" é a ação principal e o resgate fica como segunda opção, sem principal preenchido.
- * Saída nunca é resgate. A comparação ignora acento e caixa.
+ * - `application` (BNK-05c): só para SAÍDA, com CDB, LCI, LCA, poupança, ou aplicação/fundo com contexto financeiro. Entrada nunca é aplicação e saída nunca é resgate.
+ * A comparação ignora acento e caixa.
  */
 export function investmentSignal(line: { amount: number; kind?: string | null; description: string }): InvestmentSignal | null {
-  if (line.amount <= 0) return null
   const text = line.description.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+  if (line.amount < 0) return STRONG_OUT_WORDS.test(text) || (CONTEXT_WORDS.test(text) && FINANCIAL_CONTEXT.test(text)) ? 'application' : null
+  if (line.amount === 0) return null
   if (STRONG_WORDS.test(text) || (CONTEXT_WORDS.test(text) && (line.kind === 'Yield' || FINANCIAL_CONTEXT.test(text)))) return 'redemption'
   return line.kind === 'Yield' ? 'yield' : null
 }
 
 export const looksLikeInvestment = (line: { amount: number; kind?: string | null; description: string }) => investmentSignal(line) !== null
+
+/** BNK-05c: o aviso da saída que parece aplicação financeira. */
+export const APPLICATION_WARNING = 'Aplicação financeira não é despesa: o dinheiro sai da conta corrente para a conta de aplicação, como transferência, e não entra na DRE.'
+
+/** BNK-05c: o exemplo concreto da <Dica> do aviso. */
+export const APPLICATION_DICA = 'Em 12/12 você aplicou R$ 1.000,00 em CDB: sai R$ 1.000,00 da corrente e entra R$ 1.000,00 na conta de aplicação. Em 20/12, o resgate de R$ 1.012,00 volta como R$ 1.000,00 de transferência e R$ 12,00 de rendimento.'
+
+/** BNK-05c: desfazer a aplicação não estorna a transferência. */
+export const APPLICATION_UNDO =
+  'A linha volta a pendente e a transação a não conciliada. Nada é estornado: estorne a transferência no extrato da conta antes de conciliar de novo.'
+
+/** BNK-05c: o valor da aplicação, a mesma regra do servidor (o valor da linha, sem sinal). Nulo quando bate. */
+export function applicationMismatch(lineAmount: number, amount: number): string | null {
+  if (amount <= 0) return 'Informe o valor aplicado, maior que zero.'
+  return cents(amount) === cents(Math.abs(lineAmount)) ? null : `O valor aplicado (${brl(amount)}) precisa ser o valor da linha (${brl(Math.abs(lineAmount))}).`
+}
 
 /** Revisão B1: desfazer o resgate não estorna nada. */
 export const REDEMPTION_UNDO =

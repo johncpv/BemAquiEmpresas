@@ -27,6 +27,19 @@ Conferir, lado a lado, o extrato que o banco informou com o que o sistema regist
     ```
 
     Lançar os R$ 400,80 inteiros como Rendimento faria a DRE mostrar R$ 400,80 de receita que é só o seu dinheiro voltando.
+  - Aplicação financeira (uma **saída** cuja descrição tem CDB, LCI, LCA ou poupança, ou "aplicação" ou "fundo" com contexto financeiro, como "Aplicação automática" ou "Fundo DI"): a linha mostra o aviso **"Aplicação financeira não é despesa"**. Use **Aplicação financeira**: o valor da linha sai desta conta como **transferência** para a conta de aplicação (fora da DRE, sem despesa nem receita) e a linha fica conciliada com ela. O diálogo vem com o valor da linha e a primeira conta de aplicação; sem conta de aplicação, quem cadastra contas cria a "Conta de aplicação" ali mesmo, marcando a confirmação, com saldo inicial **zero** (altere só se já havia dinheiro aplicado). O valor aplicado precisa ser igual ao da linha. Lançar é de quem paga em Caixa e pagamentos, como a transferência, e uma conta criada há menos de 30 dias só recebe transferência de quem aprova. Entrada nunca oferece Aplicação, e saída nunca oferece Resgate. Se o dinheiro saiu para pagar uma despesa que tem nome de aplicação, use **Vincular a uma OP paga**.
+
+    Exemplo: em 12/12 você aplicou R$ 1.000,00 em CDB e em 20/12 resgatou R$ 1.012,00.
+
+    ```
+    12/12  Linha do banco: APLICACAO CDB   -R$ 1.000,00
+           └── Transferência  Inter → Conta de aplicação Inter   R$ 1.000,00  (fora da DRE)
+    20/12  Linha do banco: Cdb Credito Banco Inter S A   +R$ 1.012,00
+           ├── Transferência  Conta de aplicação Inter → Inter   R$ 1.000,00  (fora da DRE)
+           └── Rendimento sem OP  1.3 Receitas financeiras       R$    12,00  (receita na DRE)
+    ```
+
+    A DRE de dezembro mostra só os R$ 12,00 de rendimento. O caixa disponível cai R$ 1.000,00 em 12/12 e volta em 20/12; no meio, os R$ 1.000,00 aparecem em **Aplicações financeiras**.
   - Entrada de um cliente com título em aberto do mesmo valor: **Baixar título**. A baixa usa a data e a conta da linha; juros, multa e desconto seguem os limites do financeiro.
   - Depósito da maquininha (lojas que vendem): **Baixar recebíveis de cartão**. Um depósito baixa vários recebíveis de cartão de uma maquininha, cada um pelo líquido previsto; se o depósito vier menor, a diferença fica em aberto no último.
   - Outra saída: o sistema **não** cria pagamento. Use **Vincular a uma OP paga** (a transação do pagamento já existe) ou **Abrir OP para regularizar** (o título segue a aprovação e só depois é pago; a linha espera pendente).
@@ -50,7 +63,7 @@ Conferir, lado a lado, o extrato que o banco informou com o que o sistema regist
   ```
 
   Se só 37 Pix tivessem caído no dia: soma -R$ 3.700,00, diferença -R$ 100,00 → **Confirmar parcial**; o lote fica "Parcialmente conciliado" até o 38º aparecer.
-- **Desfazer conciliação** solta a linha e as transações, com motivo, sem estornar nada. No resgate de aplicação, estorne também a transferência e o rendimento no extrato da conta antes de conciliar de novo. Um lançamento ou uma baixa feitos pela conciliação só saem pelo estorno no extrato da conta ou no título. A conciliação de um repasse de canal de venda confirmado não se desfaz aqui: use **Desfazer a confirmação** no repasse, em Canais de venda.
+- **Desfazer conciliação** solta a linha e as transações, com motivo, sem estornar nada. No resgate de aplicação, estorne também a transferência e o rendimento no extrato da conta antes de conciliar de novo; na aplicação financeira, estorne a transferência. Um lançamento ou uma baixa feitos pela conciliação só saem pelo estorno no extrato da conta ou no título. A conciliação de um repasse de canal de venda confirmado não se desfaz aqui: use **Desfazer a confirmação** no repasse, em Canais de venda.
 - **Fechar conciliação** aparece quando a conta está "Conciliada até dd/mm/aaaa": todas as linhas até o dia estão conciliadas ou ignoradas e o saldo do banco no dia é igual ao do sistema.
 
 ## Imprimir e exportar
@@ -78,6 +91,8 @@ Conferir, lado a lado, o extrato que o banco informou com o que o sistema regist
 **Por que pede aprovação para lançar uma tarifa?** A partir de uma linha de arquivo OFX, valor acima do teto (padrão R$ 500,00, em Configurações → Parâmetros, limites do financeiro) só com quem aprova em Caixa e pagamentos.
 
 **O resgate do CDB é receita?** Não. O valor que você aplicou é seu e só volta para a conta: é transferência entre contas. Receita é só o rendimento (a diferença). Por isso a linha de resgate oferece primeiro **Resgate de aplicação**.
+
+**A aplicação em CDB é despesa?** Não. O dinheiro continua seu, só mudou de conta: é transferência entre a conta corrente e a conta de aplicação, fora da DRE. Por isso a saída "APLICACAO CDB" oferece **Aplicação financeira** e não "Vincular a uma OP paga", que é para pagamento de despesa.
 
 **Já lancei o resgate inteiro como Rendimento. Como corrijo?** Em Conciliadas, use **Desfazer conciliação** (com motivo) e estorne o lançamento sem OP no extrato da conta. A linha volta a "Sem par no banco"; aí use **Resgate de aplicação**.
 
