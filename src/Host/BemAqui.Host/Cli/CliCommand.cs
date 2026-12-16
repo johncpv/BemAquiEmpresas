@@ -15,20 +15,23 @@ namespace BemAqui.Host.Cli;
 
 /// <summary>
 /// Modo CLI da imagem (ADR 0006): <c>migrate</c> (catálogo e todos os tenants, antes da subida da API) e
-/// <c>tenant provision</c> (FND-03a), <c>platform-admin create</c> (FND-13) e <c>alert raise</c> (FND-10, falha do backup), <c>tenant invite-owner</c> (link do convite do proprietário sem e-mail) e <c>tenant import-dolibarr</c> (MIG-01a); na virada (GOL-01a) <c>tenant promote</c>, <c>reencrypt-secrets</c> e <c>tenant copy-files</c>. Saída em PT-BR; código de saída 0 = sucesso.
+/// <c>tenant provision</c> (FND-03a), <c>platform-admin create</c> (FND-13) e <c>alert raise</c> (FND-10, falha do backup), <c>tenant invite-owner</c> (link do convite do proprietário sem e-mail) e <c>tenant import-dolibarr</c> (MIG-01a); na virada (GOL-01a) <c>tenant promote</c>, <c>reencrypt-secrets</c> e <c>tenant copy-files</c>; <c>tenant seed</c> reaplica os pacotes de dados iniciais dos perfis. Saída em PT-BR; código de saída 0 = sucesso.
 /// </summary>
 public static class CliCommand
 {
     /// <summary>
-    /// Módulos compostos no CLI. Todo módulo com <c>ITenantSeeder</c> precisa estar aqui, senão o seed não roda no
-    /// <c>migrate</c> dos tenants existentes (teste <c>CliModulesTests</c>). A importação grava nos destinos pelos
-    /// <c>I*Import</c> dos módulos donos (ADR 0017).
+    /// Módulos compostos no CLI. Todo módulo com <c>ITenantSeeder</c> ou <c>IProfileSeedPackage</c> precisa estar aqui, senão o seed não roda no
+    /// <c>tenant provision</c> nem no <c>migrate</c> dos tenants existentes (testes <c>CliModulesTests</c> e <c>CliSeedServicesTests</c>). Faltavam
+    /// Commercial e Pos: os tenants do perfil Comércio provisionados pelo CLI ficaram sem a loja do PDV (16/12). A importação grava nos destinos
+    /// pelos <c>I*Import</c> dos módulos donos (ADR 0017). Só <c>AddServices</c>: nenhum endpoint é mapeado aqui.
     /// </summary>
     public static IReadOnlyList<BemAqui.BuildingBlocks.Modules.IModule> Modules { get; } =
     [
         new PlatformModule(),
         new BemAqui.Identity.Endpoints.IdentityModule(),
         new BemAqui.Parties.Endpoints.PartiesModule(),
+        // EXE-02: modelos de etapas do perfil Serviços (projects.services).
+        new BemAqui.Commercial.Endpoints.CommercialModule(),
         new BemAqui.Finance.Endpoints.FinanceModule(),
         new BemAqui.Inventory.Endpoints.InventoryModule(),
         new BemAqui.Engineering.Endpoints.EngineeringModule(),
@@ -37,11 +40,13 @@ public static class CliCommand
         new BemAqui.Fiscal.Endpoints.FiscalModule(),
         new BemAqui.Assets.Endpoints.AssetsModule(),
         new BemAqui.Catalog.Endpoints.CatalogModule(),
+        // PDV-01: a loja e o caixa 01 do perfil Comércio (pos.retail).
+        new BemAqui.Pos.Endpoints.PosModule(),
         new BemAqui.Migrations.Endpoints.MigrationModule(),
     ];
 
     public static bool IsCli(string[] args) => args is ["migrate", ..] or ["tenant", "provision", ..] or ["tenant", "invite-owner", ..] or ["tenant", "status", ..] or ["tenant", "import-dolibarr", ..] or ["platform-admin", "create", ..] or ["alert", "raise", ..] or ["reencrypt-secrets", ..]
-        or ["tenant", "promote", ..] or ["tenant", "copy-files", ..] or ["demo", ..];
+        or ["tenant", "promote", ..] or ["tenant", "copy-files", ..] or ["tenant", "seed", ..] or ["demo", ..];
 
     public static async Task<int> RunAsync(string[] args, Action<IConfigurationBuilder>? configure = null, TextWriter? output = null)
     {
@@ -84,6 +89,7 @@ public static class CliCommand
                 "tenant" when args[1] == "import-dolibarr" => await DolibarrImportCommand.RunAsync(scope.ServiceProvider, new CliArguments(args.Skip(2).ToList()), output),
                 "tenant" when args[1] == "promote" => await GoLive.TenantPromoteCommand.RunAsync(scope.ServiceProvider, new CliArguments(args.Skip(2).ToList()), output),
                 "tenant" when args[1] == "copy-files" => await GoLive.TenantFilesCopyCommand.RunAsync(scope.ServiceProvider, new CliArguments(args.Skip(2).ToList()), output),
+                "tenant" when args[1] == "seed" => await SeedAsync(scope.ServiceProvider, new CliArguments(args.Skip(2).ToList()), output),
                 "tenant" when args[1] == "status" => await StatusAsync(scope.ServiceProvider, new CliArguments(args.Skip(2).ToList()), output),
                 "tenant" when args[1] == "invite-owner" => await InviteOwnerAsync(scope.ServiceProvider, new CliArguments(args.Skip(2).ToList()), output),
                 "alert" => await RaiseAlertAsync(scope.ServiceProvider, new CliArguments(args.Skip(2).ToList()), output),
@@ -195,6 +201,51 @@ public static class CliCommand
         await services.GetRequiredService<IAlertSink>().RaiseAsync(new Alert(kind, args.Get("tenant"), summary, args.Get("details")));
         await output.WriteLineAsync("Alerta enviado: " + kind + ".");
         return 0;
+    }
+
+    /// <summary>
+    /// <c>tenant seed --key k</c>: aplica os pacotes de dados iniciais dos perfis e segmentos do tenant (PERF-04) que faltam. Só tenant Active.
+    /// Os pacotes são idempotentes pela <c>seed_key</c>: criam só o que falta, não recriam o que o tenant excluiu e nunca alteram nem apagam dado.
+    /// Reparo dos tenants provisionados pelo CLI sem Commercial e Pos (16/12). Imprime, por pacote, se gravou algo ou se já existia.
+    /// </summary>
+    private static async Task<int> SeedAsync(IServiceProvider services, CliArguments args, TextWriter output)
+    {
+        var key = args.Get("key");
+        var tenant = (await services.GetRequiredService<BemAqui.BuildingBlocks.Tenancy.ITenantDirectory>().GetActiveAsync()).FirstOrDefault(t => t.Key == key);
+        if (tenant is null)
+        {
+            await output.WriteLineAsync("Tenant não encontrado ou não ativo. Uso: tenant seed --key <chave>");
+            return 1;
+        }
+
+        await using var scope = await services.GetRequiredService<BemAqui.BuildingBlocks.Tenancy.ITenantScopeFactory>().CreateScopeAsync(tenant);
+        var plan = scope.ServiceProvider.GetRequiredService<BemAqui.BuildingBlocks.Tenancy.ProfileSeedRunner>().Plan(scope.ServiceProvider);
+        if (plan.Count == 0)
+        {
+            await output.WriteLineAsync("Tenant " + tenant.Key + ": nenhum pacote de dados iniciais para os perfis dele (só Fábrica ou sem perfil).");
+            return 0;
+        }
+
+        var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
+        var saved = 0;
+        db.SavedChanges += (_, e) => saved += e.EntitiesSavedCount;
+        var missing = 0;
+        foreach (var step in plan)
+        {
+            if (step.Package is null)
+            {
+                missing++;
+                await output.WriteLineAsync($"  SEM PACOTE  {step.Key,-20} o módulo dono não está na composição do CLI");
+                continue;
+            }
+
+            saved = 0;
+            await step.Package.SeedAsync(scope.ServiceProvider, CancellationToken.None);
+            await output.WriteLineAsync(saved > 0 ? $"  APLICADO    {step.Key,-20} {saved} registro(s) gravado(s)" : $"  JÁ EXISTIA  {step.Key,-20} nada a criar");
+        }
+
+        await output.WriteLineAsync(missing == 0 ? "Dados iniciais do tenant " + tenant.Key + " em dia." : "Dados iniciais do tenant " + tenant.Key + " incompletos: " + missing + " pacote(s) sem implementação.");
+        return missing == 0 ? 0 : 1;
     }
 
     /// <summary>
