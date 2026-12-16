@@ -150,6 +150,13 @@ public static class ReconciliationRules
         return byBank is { } k ? (k, null) : null;
     }
 
+    /// <summary>BNK-05a: a conta do plano que a regra "Lembrar" guardou para a linha (regra de lançamento, Outra saída ou Outra entrada). Nulo: nenhuma regra vale.</summary>
+    public static Guid? LaunchAccountFor(string description, StatementLineKind kind, decimal amount, IEnumerable<BankStatementRule> rules)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        return rules.FirstOrDefault(r => r.AccountId is not null && r.EntryKind is BankEntryKind.OtherOut or BankEntryKind.OtherIn && r.Matches(description, kind, amount))?.AccountId;
+    }
+
     /// <summary>
     /// O tipo pedido pode sair desta linha? Entrada: juros recebidos, rendimento ou outra entrada. Saída: só tarifa, IOF ou juros, e só se a
     /// linha for reconhecida como tal (regra ou tipo do banco); o resto da saída é pagamento e exige OP aprovada (R-FIN-5, CA 8).

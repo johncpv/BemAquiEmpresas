@@ -19,6 +19,7 @@ internal sealed class BankReconciliationConfiguration : IEntityTypeConfiguration
         b.Property(e => e.SelfConfirmMode).HasConversion<short>(); // FIN-10b: 0, 1 ou 2, como o parâmetro
         b.Property(e => e.Difference).HasPrecision(18, 2); // INT-14b: o que faltava no grupo parcial
         b.Ignore(e => e.IsUndone);
+        b.HasIndex(e => e.ReviewRequired).HasFilter("review_required AND reviewed_at IS NULL AND undone_at IS NULL"); // BNK-05a: a fila do aprovador
         b.HasIndex(e => new { e.BankAccountId, e.CreatedAt });
     }
 }

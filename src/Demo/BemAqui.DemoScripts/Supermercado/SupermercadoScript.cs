@@ -1,0 +1,64 @@
+using System.Collections.Concurrent;
+using BemAqui.DemoScripts.Retail;
+using BemAqui.Identity.Application;
+using BemAqui.Identity.Domain;
+
+namespace BemAqui.DemoScripts.Supermercado;
+
+/// <summary>
+/// DEMO-07: roteiro do supermercado de bairro (Mercado Bairro Modelo, DEMO), com 1.200 produtos, 3 caixas vendendo pelo PDV (a mesma subida de eventos do
+/// aparelho real), compras mensais e semanais com recebimento, perdas do hortifrúti e do açougue, fiado e as contas do mês. Tudo pelos casos de uso, com o
+/// relógio do roteiro. A base do varejo (caixa, usuários, tabelas) fica em <c>Retail/</c>, para a loja e a lanchonete reaproveitarem.
+/// </summary>
+public sealed class SupermercadoScript : IDemoScript
+{
+    public const string BranchKey = SupermercadoData.BranchKey;
+
+    /// <summary>Notas do roteiro (o que não pôde ser feito e por quê), para o teste e o registro da execução; nunca dado de negócio.</summary>
+    public static readonly ConcurrentDictionary<Guid, ConcurrentQueue<string>> Notes = new();
+
+    /// <summary>As notas da última geração deste tenant (vazio se nada foi recusado).</summary>
+    public static IReadOnlyList<string> NotesOf(Guid tenantId) => Notes.TryGetValue(tenantId, out var notes) ? [.. notes] : [];
+
+    /// <summary>Os números no fim do último dia rodado, por tenant (para o teste e o registro; nunca dado de negócio).</summary>
+    public static readonly ConcurrentDictionary<Guid, SupermercadoMetrics> Metrics = new();
+
+    public string Branch => BranchKey;
+
+    public int Version => 1;
+
+    public string CompanyName => SupermercadoData.StoreName;
+
+    public int HistoryDays => SupermercadoData.HistoryDays;
+
+    public IReadOnlyList<DemoUserSpec> Users { get; } =
+    [
+        new(RetailDemo.Owner, "Olga Modelo", [Group.OwnerSeedKey]),
+        new(RetailDemo.Finance, "Helena Amostra", ["finance"]),
+        new(RetailDemo.Manager, "Rafael Exemplo", ["store_manager"]),
+        new(RetailDemo.Buyer, "Sílvia Modelo", []),
+        new(RetailDemo.Stock, "Bruno Amostra", ["stock_clerk"]),
+        new(RetailDemo.Cashier, "Marta Exemplo", ["cashier"]),
+    ];
+
+    public Task SeedAsync(DemoDay day, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(day);
+        Notes[day.TenantId] = new ConcurrentQueue<string>();
+        RetailTill.Forget(day.TenantId);
+        return new SupermercadoRun(day, cancellationToken).SeedAsync();
+    }
+
+    public async Task RunDayAsync(DemoDay day, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(day);
+        var run = new SupermercadoRun(day, cancellationToken);
+        await run.RunDayAsync();
+        if (await run.MetricsAsync() is { } metrics)
+        {
+            Metrics[day.TenantId] = metrics;
+        }
+    }
+
+    public Task OpenTodayAsync(DemoDay day, CancellationToken cancellationToken) => new SupermercadoRun(day, cancellationToken).OpenTodayAsync();
+}

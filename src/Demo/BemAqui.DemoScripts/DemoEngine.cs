@@ -1,6 +1,7 @@
 using BemAqui.BuildingBlocks.Demo;
 using BemAqui.BuildingBlocks.Messaging;
 using BemAqui.BuildingBlocks.Tenancy;
+using BemAqui.BuildingBlocks.Webhooks;
 using BemAqui.BuildingBlocks.Time;
 using BemAqui.Identity.Application;
 using BemAqui.Platform.Application.Demo;
@@ -106,6 +107,11 @@ public sealed partial class DemoEngine(
             return Error.Forbidden("demo_only", "O motor de roteiros só roda no tenant-modelo de demonstração.");
         }
 
+        if (SchemaProblem(tenant) is { } schemaProblem)
+        {
+            return schemaProblem;
+        }
+
         model = await catalog.ModelAsync(tenant.Id, cancellationToken);
         if (model is null)
         {
@@ -158,6 +164,25 @@ public sealed partial class DemoEngine(
         }
 
         return await RunDaysAsync(tenant, model, script, null, DemoRunKind.ModelAdvance, requestedBy, cancellationToken);
+    }
+
+    /// <summary>
+    /// Falha cedo (15/12): o roteiro não roda em modelo com o provisionamento pela metade ou com o banco atrás deste build (antes, a falha vinha tarde e sem
+    /// pista: "42703: column u.professional_register does not exist"). Sem <see cref="ITenantSchemaVersion"/> registrado (testes sem o Host), não confere.
+    /// </summary>
+    internal Error? SchemaProblem(Tenant tenant)
+    {
+        if (tenant.Status != TenantLifecycle.Active)
+        {
+            return Error.Conflict("demo_model_not_ready", "O modelo " + tenant.Key + " não está ativo (situação: " + tenant.Status + "). Conclua o provisionamento com: tenant provision --key "
+                + tenant.Key + " --resume.");
+        }
+
+        var expected = services.GetService<ITenantSchemaVersion>()?.Expected;
+        return expected is not null && string.CompareOrdinal(tenant.SchemaVersion ?? string.Empty, expected) < 0
+            ? Error.Conflict("demo_schema_outdated", "O banco do modelo " + tenant.Key + " está na migration " + (tenant.SchemaVersion ?? "(nenhuma)") + " e este build espera a " + expected
+                + ". Conclua as migrations (tenant provision --key " + tenant.Key + " --resume, ou migrate) antes de gerar o modelo.")
+            : null;
     }
 
     /// <summary>Hoje no fuso de negócio (o dia que a vitrine abre).</summary>

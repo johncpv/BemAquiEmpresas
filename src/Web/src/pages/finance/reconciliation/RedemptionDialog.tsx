@@ -9,7 +9,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Money } from '@/components/ui/money'
 import { formatDate } from '@/lib/format'
 import { toNumber } from '../receivables/receivables'
-import { investmentAccountName, principalFor, REDEMPTION_DICA, REDEMPTION_WARNING, redemptionMismatch } from './reconciliation'
+import { balanceAfterText, brl, investmentAccountName, principalFor, REDEMPTION_DICA, REDEMPTION_WARNING, redemptionMismatch } from './reconciliation'
 
 const primary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50'
 const secondary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-50'
@@ -22,8 +22,8 @@ const NEW = '__nova__'
  * com o que estava aplicado antes do resgate (padrão: o valor aplicado, e ela fica em zero). `onlyYield`: a linha é só do tipo Rendimento, sem
  * palavra de resgate (revisão B5): o diálogo é a segunda opção e não vem com a linha inteira como valor aplicado.
  */
-export function RedemptionDialog({ accountId, accountName, item, cap, canApprove, canCreate, onlyYield = false, onDone }: {
-  accountId: string; accountName: string; item: ReconUnpairedLine; cap: number; canApprove: boolean; canCreate: boolean; onlyYield?: boolean; onDone: () => Promise<void>
+export function RedemptionDialog({ accountId, accountName, item, cap, canApprove, canCreate, onlyYield = false, needsDateReason = true, onDone }: {
+  accountId: string; accountName: string; item: ReconUnpairedLine; cap: number; canApprove: boolean; canCreate: boolean; onlyYield?: boolean; needsDateReason?: boolean; onDone: () => Promise<void>
 }) {
   const line = item.line
   const fromId = useId()
@@ -111,7 +111,7 @@ export function RedemptionDialog({ accountId, accountName, item, cap, canApprove
               Criar a conta “{newName.trim() || 'sem nome'}” do tipo Aplicação financeira
             </label>
             <label className="block space-y-1 text-sm font-medium">Quanto estava aplicado antes deste resgate?<MoneyInput value={openingValue} onChange={setOpening} /></label>
-            <p className="text-xs text-muted-foreground">Vira o saldo inicial da conta em {formatDate(line.date)}. Com o valor aplicado que voltou, a conta fica em zero depois do resgate.</p>
+            <p className="text-xs text-muted-foreground">Vira o saldo inicial da conta em {formatDate(line.date)}. Com o valor aplicado que voltou ({brl(p)}), {balanceAfterText(o - p, 'deste resgate')}.</p>
           </div>
         ) : null}
         {goesNegative ? (
@@ -127,7 +127,7 @@ export function RedemptionDialog({ accountId, accountName, item, cap, canApprove
             <select value={planAccount} onChange={(e) => setYieldAccount(e.target.value)} className={inputClass}><option value="">Escolha</option>{revenue.map((a) => <option key={a.id} value={a.id}>{a.code} {a.name}</option>)}</select>
           </label>
         ) : null}
-        <label className="space-y-1 text-sm font-medium sm:col-span-2">Motivo da data (data antiga ou período fechado)<input value={backdate} maxLength={200} onChange={(e) => setBackdate(e.target.value)} className={inputClass} /></label>
+        {needsDateReason ? <label className="space-y-1 text-sm font-medium sm:col-span-2">Motivo da data (data antiga ou período fechado)<input value={backdate} maxLength={200} onChange={(e) => setBackdate(e.target.value)} className={inputClass} /></label> : null}
       </div>
     </ConfirmDialog>
   )
