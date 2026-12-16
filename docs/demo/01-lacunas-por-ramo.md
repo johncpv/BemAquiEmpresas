@@ -165,6 +165,24 @@ Comparativos: [PDV para restaurante](https://hackceleration.com/pt/labs/melhor/p
 | NFS-e nos municípios dos clientes (padrão nacional) | Lacuna | A | Nova (ver §7) | |
 | Catálogo de peças | Lacuna | C | Nova | |
 
+### Resumo para o PO: o que a oficina tem hoje e o que falta (DEMO-08, 15/12/2026)
+
+O mercado vende para oficina um plano com tudo, inclusive NFC-e. O que o roteiro de dados mostra, e o que não consegue mostrar:
+
+| Necessidade da oficina | O produto cobre hoje? | Como aparece na demonstração |
+|---|---|---|
+| Orçamento com serviço e peça, PDF e envio por e-mail | Sim | Um orçamento por veículo, com peças e mão de obra em linhas separadas |
+| **Orçamento com peça de estoque e serviço virando projeto de serviço** | **Não** (tipo da linha sai do tipo do item: mercadoria + serviço = projeto de fabricação) | Contorno: a peça entra como linha de serviço sem vínculo ao estoque; o custo da composição aponta para a peça |
+| Execução por etapas com checklist | Sim, como projeto de serviço | Modelos Revisão, Reparo e Troca rápida; o mecânico marca o checklist e avança |
+| **OS de oficina: veículo, placa, histórico por placa, checklist de entrada com fotos** | **Não** (frente OFI) | Placa e modelo no título do orçamento e do projeto ("ZZB1A07 — Sedã 1.6 2018 · Revisão preventiva"), placas fictícias; a busca acha |
+| Baixa de peça do estoque na OS | **Não** | A peça comprada sob demanda entra no projeto; o resto do giro entra pela reposição semanal |
+| Compra de peça por serviço, recebimento, custo real × orçado | Sim | Pedido nascido do serviço parado; embreagem com custo real acima do orçado |
+| Financeiro, Pix, cartão, boleto do Inter e régua de cobrança | Sim, com ressalva na demonstração | Recebimento no ato; fatura mensal da frota vencida; boleto e régua não rodam no modelo |
+| **NFS-e do serviço e NF-e das peças na mesma OS** | Emite as duas, mas **sem OS que as junte num passo**, e a NFS-e só atende o provedor de Caçapava | Não sai nota na demonstração desta versão (D4: o emitente de teste ainda não está ligado) |
+| **NFC-e (cupom da peça no balcão)** | **Não** (frente NFCE) | Fora |
+| Aprovação do orçamento por link, agenda e pátio, lembrete de revisão | **Não** | Fora |
+| Comissão do mecânico, horas do mecânico na OS | **Não** (contorno: despesa mensal) | Despesa mensal "folha e comissão" |
+
 **Leitura:** a oficina se demonstra hoje como "prestador de serviço com peças": orçamento, execução por etapas, nota de serviço e de peças, financeiro. O que identifica o ramo (veículo, placa, checklist de entrada) depende da frente OFI.
 
 ## 5. Loja com e-commerce e marketplaces (`retail` / `counter` + `ecommerce`)

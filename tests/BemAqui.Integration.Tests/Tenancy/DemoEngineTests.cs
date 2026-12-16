@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.EntityFrameworkCore;
 
 namespace BemAqui.Integration.Tests.Tenancy;
@@ -33,7 +34,12 @@ public sealed class DemoEngineTests(TenancyFixture tenancy) : IClassFixture<Tena
         .UseSetting("Platform:Demo:Enabled", "true")
         .UseSetting("Platform:Demo:ShowcaseHostSuffix", "demo.localhost")
         .UseSetting("Platform:Demo:LabHostSuffix", "lab.localhost")
-        .ConfigureTestServices(s => s.AddSingleton<IDemoScript, MinimalScript>()));
+        .ConfigureTestServices(s =>
+        {
+            // O roteiro mínimo substitui os roteiros reais do ramo (o motor acha o roteiro pelo ramo): o teste é do motor, não do roteiro.
+            s.RemoveAll<IDemoScript>();
+            s.AddSingleton<IDemoScript, MinimalScript>();
+        }));
 
     private async Task<(Tenant Model, DemoModel State)> ModelAsync()
     {
