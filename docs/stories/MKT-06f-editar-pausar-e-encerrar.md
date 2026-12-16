@@ -6,7 +6,7 @@
 | Título | O anúncio publicado pelo ERP é editado pela ficha (**"Enviar alterações"**, com o que muda no canal à vista e as travas do canal respeitadas); qualquer anúncio da conta pode ser **pausado**, **reativado** e **encerrado** (com 2FA, definitivo); edição feita no painel do canal vira **"Alterado no canal"**, com "Trazer para a ficha" ou "Reenviar a ficha", nunca sobrescrita calada |
 | Tamanho | M |
 | Entrega | M6 — Publicar anúncio |
-| Status | Draft (revisada em 12/12/2026; aguarda P6-05 e P6-12) |
+| Status | Done (16/12/2026; P6-05 e P6-12 decididas) |
 | Requisitos | [M6](../integracoes/marketplaces/09-publicar-anuncio.md) §5, §6 e §7 (R-04, R-21, R-22, R-23) · [achados de publicação](../integracoes/marketplaces/08-achados-publicacao-mercado-livre.md) §2, §4 e §7 · [épico MKT-06](../integracoes/marketplaces/06-epicos-outros-canais.md) ("o que o ERP publicou, o ERP edita") · MKT-00g2, MKT-00h (estoque e preço continuam pelas chaves) |
 | Dependências | MKT-06d (MKT-06e para variações) |
 | Bloqueia | MKT-06h2 |
@@ -89,3 +89,4 @@ Como **dono de uma loja**, quero **mudar foto, descrição e ficha técnica do a
 |---|---|---|---|
 | 12/12/2026 | 0.1 | História escrita a partir do épico MKT-06, do plano do M6 e da leitura pública de publicação do Mercado Livre, com o contexto conferido no código. | Claude |
 | 12/12/2026 | 0.2 | Revisão adversarial do M6 (09 §7): divergência nos dois sentidos sem sobrescrever (R-22); produto que mudou sem envio sozinho (R-21); travas do canal pelo conector (R-23); encerrar com 2FA e lote retido para `approve` (R-04); "Trazer para a ficha" sem baixar imagem (R-02); IDOR e conta parada (R-06, R-10). | Claude |
+| 16/12/2026 | 1.0 | Implementada: núcleo neutro (contrato do conector com `UpdateListingAsync`, `SetListingStatusAsync`, `EditRules` e `ContentHash`; fila `listing.update` e `listing.status`), "O que muda no canal", "Alterado no canal" com trazer e reenviar, "O produto mudou", pausar, reativar (regra do mínimo), encerrar com 2FA (ficha e vínculo param), lote retido para `approve` (`listing_status_requests`), telas e ajuda. Adiado: acrescentar ou tirar variação de anúncio publicado (CA 3) e editar família (um anúncio por variação) ficam para depois; o conector do Mercado Livre implementa o contrato na MKT-06h2. | Claude |

@@ -164,6 +164,18 @@ public static class MarketplacesInfrastructure
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingModerationExecutor>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingFeesExecutor>());
 
+        // MKT-06f: editar, pausar, reativar e encerrar o anúncio publicado (o conteúdo conhecido, o produto que mudou e a situação pedida pela fila).
+        services.TryAddScoped<ListingProductFingerprints>();
+        services.TryAddScoped<ListingContentBaseline>();
+        services.TryAddScoped<ListingContentBaselineReader>();
+        services.TryAddScoped<ListingContentWatcher>();
+        services.TryAddScoped<ListingProductWatcher>();
+        services.TryAddScoped<ListingEditService>();
+        services.TryAddScoped<ListingStatusService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingUpdateExecutor>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingStatusExecutor>());
+        services.AddAuditableEntity<ListingStatusRequest>("marketplaces");
+
         // Vínculos (MKT-00e2): sugestões, lote, vínculo à mão, planilha e o consumidor de ProductChanged (registrado no HostEvents). Sem fonte de venda na M1: a aba
         // "Sem vínculo" fica em ordem alfabética até a MKT-01c ou a M2 trocar a implementação.
         if (configuration is not null)

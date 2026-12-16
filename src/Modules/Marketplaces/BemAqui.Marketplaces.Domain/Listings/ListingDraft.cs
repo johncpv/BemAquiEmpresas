@@ -314,6 +314,39 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
     /// <summary>Impressão digital do conteúdo publicado (CA 5): a 06f compara para saber o que mudou.</summary>
     public string? PublishedContentHash { get; private set; }
 
+    /// <summary>MKT-06f CA 6 (R-21): o produto mudou depois da publicação em algo que a ficha usa ("O produto mudou"). Nada é enviado sozinho.</summary>
+    public DateTimeOffset? ProductChangedAt { get; private set; }
+
+    /// <summary>MKT-06f CA 6: os campos do produto que mudaram (códigos separados por vírgula: <c>name,gallery</c>), ou nulo.</summary>
+    public string? ChangedFields { get; private set; }
+
+    /// <summary>
+    /// MKT-06f CA 5 (R-02): "Trazer para a ficha" deixou as fotos como estão no canal ("do canal"), sem baixar imagem: as fotos não vão no "Enviar alterações"
+    /// até a pessoa escolher as fotos de novo.
+    /// </summary>
+    public bool PicturesFromChannel { get; private set; }
+
+    /// <summary>MKT-06f CA 2: "Enviar alterações" confirmado e ainda sem resposta do canal (a fila envia o último conteúdo). Marca técnica, fora da auditoria.</summary>
+    [NotAudited]
+    public DateTimeOffset? ChannelUpdateAt { get; private set; }
+
+    /// <summary>MKT-06f CA 2: "Alteração recusada pelo canal: {motivo}", já limpo; nulo depois de aceita. Marca técnica, fora da auditoria.</summary>
+    [NotAudited]
+    public string? ChannelUpdateError { get; private set; }
+
+    /// <summary>MKT-06f: quando o canal aceitou as últimas alterações ("Alterações enviadas"). Marca técnica, fora da auditoria.</summary>
+    [NotAudited]
+    public DateTimeOffset? ChannelUpdatedAt { get; private set; }
+
+    /// <summary>
+    /// MKT-06f CA 1: a ficha publicada (no ar, com um anúncio só) também é editada; o que muda vai pelo "Enviar alterações". A família de anúncios (um por
+    /// variação) fica fora desta história.
+    /// </summary>
+    public bool IsPublishedEditable => Status == ListingDraftStatus.Published && !(HasGrade && PreviewShape == VariationShape.ListingPerVariation);
+
+    /// <summary>O conteúdo da ficha pode ser alterado: em Rascunho, Pronta ou publicada (CA 1).</summary>
+    public bool CanEditContent => IsEditable || IsPublishedEditable;
+
     /// <summary>Motivo da revisão do canal (CA 10), já limpo: sem HTML, sem link, até 500.</summary>
     public string? ModerationReason { get; private set; }
 
@@ -370,9 +403,9 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
     public Result Edit(
         string? title, string? groupName, ListingCondition condition, int? warrantyMonths, int? manufacturingDays, string? listingType, string? description, DateTimeOffset at)
     {
-        if (!IsEditable)
+        if (!CanEditContent)
         {
-            return Error.Conflict(InvalidTransitionCode, "A ficha só pode ser alterada em Rascunho ou Pronta para publicar.");
+            return Error.Conflict(InvalidTransitionCode, "A ficha só pode ser alterada em Rascunho, Pronta para publicar ou publicada.");
         }
 
         var fields = new Dictionary<string, string[]>();
@@ -451,13 +484,14 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
     /// <summary>Salvar as fotos (MKT-06c CA 1): a escolha passa a valer e o aviso "a galeria mudou" sai. Só em Rascunho ou Pronta.</summary>
     public Result ChoosePictures(DateTimeOffset at)
     {
-        if (!IsEditable)
+        if (!CanEditContent)
         {
-            return Error.Conflict(InvalidTransitionCode, "A ficha só pode ser alterada em Rascunho ou Pronta para publicar.");
+            return Error.Conflict(InvalidTransitionCode, "A ficha só pode ser alterada em Rascunho, Pronta para publicar ou publicada.");
         }
 
         PicturesChosen = true;
         PicturesReview = false;
+        PicturesFromChannel = false;
         UpdatedAt = at;
         return Result.Success();
     }
@@ -481,9 +515,9 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
     /// </summary>
     public Result<bool> SetDescription(string? text, bool own, DateTimeOffset at)
     {
-        if (!IsEditable)
+        if (!CanEditContent)
         {
-            return Error.Conflict(InvalidTransitionCode, "A ficha só pode ser alterada em Rascunho ou Pronta para publicar.");
+            return Error.Conflict(InvalidTransitionCode, "A ficha só pode ser alterada em Rascunho, Pronta para publicar ou publicada.");
         }
 
         var clean = ListingDraftText.Multiline(text, ListingDraftLimits.DescriptionMax);
@@ -804,6 +838,146 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
 
         ModerationReason = Cut(reason, ListingModerationLimits.TextMax);
         ModerationRemedy = null;
+        return Result.Success();
+    }
+
+    /// <summary>MKT-06f CA 2: "Enviar alterações" confirmado: a fila envia o conteúdo da ficha (o último, coalescido). A recusa anterior sai.</summary>
+    public Result RequestChannelUpdate(DateTimeOffset at)
+    {
+        if (!IsPublishedEditable)
+        {
+            return Error.Conflict(InvalidTransitionCode, "Só a ficha publicada envia alterações ao canal.");
+        }
+
+        ChannelUpdateAt = at;
+        ChannelUpdateError = null;
+        return Result.Success();
+    }
+
+    /// <summary>MKT-06f CA 2: o canal aceitou as alterações: a impressão digital publicada é a do conteúdo enviado ("Alterações enviadas").</summary>
+    public void ChannelUpdateAccepted(string contentHash, DateTimeOffset at)
+    {
+        PublishedContentHash = contentHash;
+        ChannelUpdateAt = null;
+        ChannelUpdateError = null;
+        ChannelUpdatedAt = at;
+    }
+
+    /// <summary>MKT-06f CA 2: "Alteração recusada pelo canal: {motivo}", sem nova tentativa; o publicado continua o de antes.</summary>
+    public void ChannelUpdateRejected(string reason)
+    {
+        ChannelUpdateAt = null;
+        ChannelUpdateError = Cut("Alteração recusada pelo canal: " + reason, ListingDraftRules.MessageMax);
+    }
+
+    /// <summary>MKT-06f CA 6: o produto mudou em algo que a ficha usa. Os mesmos campos de novo: nada muda (falso).</summary>
+    public bool MarkProductChanged(IReadOnlyCollection<string> fields, DateTimeOffset at)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        var text = Cut(string.Join(',', fields), ListingDraftRules.MessageMax);
+        if (fields.Count == 0 || (ProductChangedAt is not null && ChangedFields == text))
+        {
+            return false;
+        }
+
+        ProductChangedAt ??= at;
+        ChangedFields = text;
+        return true;
+    }
+
+    /// <summary>MKT-06f CA 6: "Atualizar a ficha com o produto": o nome do produto vira o título, a descrição volta à do produto e as fotos à galeria.</summary>
+    public Result TakeFromProduct(string? name, string? description, DateTimeOffset at)
+    {
+        if (!CanEditContent)
+        {
+            return Error.Conflict(InvalidTransitionCode, "A ficha só pode ser alterada em Rascunho, Pronta para publicar ou publicada.");
+        }
+
+        var fields = (ChangedFields ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries);
+        if (fields.Contains(ProductFingerprint.NameField) && ListingDraftText.Line(name, ListingDraftLimits.TitleMax) is { } title)
+        {
+            if (GroupName is not null && Title is null)
+            {
+                GroupName = title;
+            }
+            else
+            {
+                Title = title;
+            }
+        }
+
+        if (fields.Contains(ProductFingerprint.DescriptionField))
+        {
+            Description = ListingDraftText.Multiline(description, ListingDraftLimits.DescriptionMax);
+            DescriptionOwn = false;
+        }
+
+        if (fields.Contains(ProductFingerprint.GalleryField))
+        {
+            PicturesChosen = false;
+            PicturesReview = false;
+            PicturesFromChannel = false;
+        }
+
+        ProductChangedAt = null;
+        ChangedFields = null;
+        UpdatedAt = at;
+        return Result.Success();
+    }
+
+    /// <summary>A marca "O produto mudou" sai sem mudar a ficha (a impressão digital do produto foi regravada).</summary>
+    public void ClearProductChanged()
+    {
+        ProductChangedAt = null;
+        ChangedFields = null;
+    }
+
+    /// <summary>
+    /// MKT-06f CA 5: "Trazer para a ficha": o título (ou o nome do grupo), a descrição ("Própria deste anúncio") passam a ser os do canal; as fotos ficam "do
+    /// canal" (sem baixar imagem, R-02). A ficha técnica é trazida pelo serviço.
+    /// </summary>
+    public Result TakeFromChannel(string? title, string? description, DateTimeOffset at)
+    {
+        if (!IsPublishedEditable)
+        {
+            return Error.Conflict(InvalidTransitionCode, "Só a ficha publicada traz o conteúdo do canal.");
+        }
+
+        if (ListingDraftText.Line(title, ListingDraftLimits.TitleMax) is { } clean)
+        {
+            if (GroupName is not null && Title is null)
+            {
+                GroupName = clean;
+            }
+            else
+            {
+                Title = clean;
+            }
+        }
+
+        Description = ListingDraftText.Multiline(description, ListingDraftLimits.DescriptionMax);
+        DescriptionOwn = true;
+        PicturesFromChannel = true;
+        PicturesReview = false;
+        UpdatedAt = at;
+        return Result.Success();
+    }
+
+    /// <summary>MKT-06f CA 9: o canal encerrou o anúncio a pedido de quem tem <c>marketplaces.publish</c>: a ficha vai a "Encerrado".</summary>
+    public Result CloseByUser(DateTimeOffset at)
+    {
+        if (Status == ListingDraftStatus.Closed)
+        {
+            return Result.Success();
+        }
+
+        var moved = TransitionTo(ListingDraftStatus.Closed, at);
+        if (moved.IsFailure)
+        {
+            return moved;
+        }
+
+        ChannelUpdateAt = null;
         return Result.Success();
     }
 

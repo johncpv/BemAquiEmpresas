@@ -231,6 +231,7 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
             && await Adopter.AdoptAsync(account, draft, listing, connector.ChannelHosts ?? [], plan.Price ?? 0m, plan.Minimum, plan.Quantity, plan.ContentFingerprint,
                 plan.Variants, cancellationToken))
         {
+            await RecordBaselineAsync(account, draft, listing.ExternalId, plan, cancellationToken);
             return SyncExecution.Unused(cost - made);
         }
 
@@ -305,6 +306,18 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
     }
 
     /// <summary>MKT-06e: no anúncio com variações, cada variação marcada também não pode estar pior que a prévia dela (preço diferente, estoque menor).</summary>
+    /// <summary>MKT-06f CA 4: o conteúdo publicado vira o ponto de partida da comparação ("Alterado no canal" e "O que muda no canal").</summary>
+    private async Task RecordBaselineAsync(ChannelAccount account, ListingDraft draft, string externalId, PublishPlan plan, CancellationToken cancellationToken)
+    {
+        var accountId = account.Id;
+        var listingId = await db.Listings.Where(l => l.AccountId == accountId && l.ExternalId == externalId).Select(l => (Guid?)l.Id).FirstOrDefaultAsync(cancellationToken);
+        if (listingId is { } id)
+        {
+            await services.GetRequiredService<ListingContentBaseline>().RecordAsync(account, draft, id, ListingContentStore.FromPlan(plan, draft, null),
+                ListingContentStore.PictureShas(plan), cancellationToken);
+        }
+    }
+
     private async Task<string?> VariantWorseAsync(ListingDraft draft, PublishPlan plan, CancellationToken cancellationToken)
     {
         if (!plan.Grade)

@@ -92,7 +92,8 @@ public sealed class PublishedPriceCalculator(
         }
 
         var listingIds = links.Select(k => k.ListingId).Distinct().ToList();
-        var listings = await db.Listings.AsNoTracking().Where(l => listingIds.Contains(l.Id) && l.AccountId == account.Id && l.RemovedAt == null)
+        // MKT-06f CA 9: anúncio encerrado não recebe preço (o vínculo fica como histórico).
+        var listings = await db.Listings.AsNoTracking().Where(l => listingIds.Contains(l.Id) && l.AccountId == account.Id && l.RemovedAt == null && l.Status != ListingStatus.Closed)
             .Include(l => l.Variations).AsSplitQuery().ToDictionaryAsync(l => l.Id, cancellationToken);
         var linkIdList = links.Select(k => k.Id).ToList();
         var issues = (await db.ListingLinkIssues.AsNoTracking().Where(i => linkIdList.Contains(i.LinkId) && i.ResolvedAt == null).Select(i => i.LinkId)

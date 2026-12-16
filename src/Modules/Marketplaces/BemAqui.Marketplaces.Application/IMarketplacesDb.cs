@@ -48,6 +48,9 @@ public interface IMarketplacesDb
     /// <summary>Leituras por conta do canal para a ficha (MKT-06b): sugestões, tipos de anúncio e conferência; nunca no cache comum.</summary>
     DbSet<ListingDraftChannelRead> ListingDraftChannelReads { get; }
 
+    /// <summary>MKT-06f: pedidos de pausar, reativar e encerrar anúncio (um ou vários), com a retenção para aprovar.</summary>
+    DbSet<ListingStatusRequest> ListingStatusRequests { get; }
+
     /// <summary>Fotos escolhidas na ficha (MKT-06c CA 1): anexo, hash e posição; auditadas.</summary>
     DbSet<ListingDraftPicture> ListingDraftPictures { get; }
 

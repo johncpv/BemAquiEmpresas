@@ -120,6 +120,26 @@ public sealed class Listing : Entity
 
     public List<ListingVariation> Variations { get; private set; } = [];
 
+    /// <summary>
+    /// MKT-06f: impressão digital do conteúdo que o ERP sabe estar no canal (o último publicado, enviado ou trazido para a ficha), calculada pelo conector sobre
+    /// campos neutros. Nula até a primeira publicação ou leitura do anúncio publicado pelo sistema.
+    /// </summary>
+    public string? ChannelContentHash { get; private set; }
+
+    /// <summary>MKT-06f CA 4 (R-22): o conteúdo lido do canal difere do conhecido ("Alterado no canal"). Nada é enviado até a pessoa escolher.</summary>
+    public DateTimeOffset? ChangedInChannelAt { get; private set; }
+
+    /// <summary>MKT-06f CA 7: o anúncio foi pausado pelo ERP ("Pausado por você"): no canal, não volta sozinho quando entra estoque.</summary>
+    public bool PausedByUser { get; private set; }
+
+    /// <summary>MKT-06f: a mudança de situação pedida e ainda não aceita pelo canal (a fila lê daqui; o pedido repetido só troca o que vai).</summary>
+    public ListingStatusChange? RequestedStatus { get; private set; }
+
+    public DateTimeOffset? StatusRequestedAt { get; private set; }
+
+    /// <summary>MKT-06f: o motivo da última recusa do canal para pausar, reativar ou encerrar (texto limpo), ou nulo.</summary>
+    public string? StatusNote { get; private set; }
+
     public static Listing Create(Guid accountId, ListingSnapshot snapshot, string hash, bool isNew, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
@@ -169,8 +189,67 @@ public sealed class Listing : Entity
 
     public void MarkRemoved(DateTimeOffset now) => RemovedAt ??= now;
 
+    /// <summary>MKT-06f: o conteúdo no canal é o que o ERP conhece (publicado, enviado ou trazido para a ficha): a marca "Alterado no canal" sai.</summary>
+    public void ContentKnown(string hash)
+    {
+        ChannelContentHash = hash;
+        ChangedInChannelAt = null;
+    }
+
+    /// <summary>MKT-06f CA 4: o conteúdo lido difere do conhecido. Já marcado: nada muda (falso).</summary>
+    public bool MarkChangedInChannel(DateTimeOffset now)
+    {
+        if (ChangedInChannelAt is not null)
+        {
+            return false;
+        }
+
+        ChangedInChannelAt = now;
+        return true;
+    }
+
+    /// <summary>MKT-06f CA 7 a 9: pede ao canal pausar, reativar ou encerrar. Situação que não aceita o pedido: recusa com o motivo.</summary>
+    public Result RequestStatus(ListingStatusChange change, DateTimeOffset now)
+    {
+        if (ListingStatusRules.Refusal(Status, RemovedAt is not null, change) is { } refusal)
+        {
+            return Error.Conflict(ListingStatusRules.InvalidCode, refusal);
+        }
+
+        RequestedStatus = change;
+        StatusRequestedAt = now;
+        StatusNote = null;
+        return Result.Success();
+    }
+
+    /// <summary>MKT-06f: o canal aceitou a mudança: a situação passa a ser a pedida e "Pausado por você" fica marcado só quando o ERP pausou.</summary>
+    public void StatusAccepted(ListingStatusChange change)
+    {
+        Status = ListingStatusRules.Target(change);
+        PausedByUser = change == ListingStatusChange.Pause;
+        RequestedStatus = null;
+        StatusRequestedAt = null;
+        StatusNote = null;
+        // A próxima leitura do canal regrava (o hash guardado não descreve mais o anúncio).
+        RawHash = string.Empty;
+    }
+
+    /// <summary>MKT-06f: o canal recusou a mudança: o pedido sai e o motivo fica para a tela.</summary>
+    public void StatusRejected(string reason)
+    {
+        RequestedStatus = null;
+        StatusRequestedAt = null;
+        StatusNote = reason.Length > ListingStatusRules.NoteMax ? reason[..ListingStatusRules.NoteMax] : reason;
+    }
+
     private void Fill(ListingSnapshot s, string hash, DateTimeOffset now)
     {
+        // MKT-06f: o canal diz que não está pausado (reativado lá ou encerrado): "Pausado por você" sai.
+        if (s.Status != ListingStatus.Paused)
+        {
+            PausedByUser = false;
+        }
+
         Title = s.Title;
         SellerSku = s.SellerSku;
         Barcode = s.Barcode;

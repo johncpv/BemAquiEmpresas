@@ -179,6 +179,10 @@ internal sealed class ListingConfiguration : IEntityTypeConfiguration<Listing>
         b.Property(e => e.Permalink).HasMaxLength(ListingLimits.PermalinkMax);
         b.Property(e => e.ConnectorData).HasColumnType("jsonb");
         b.Property(e => e.RawHash).HasMaxLength(64);
+        // MKT-06f: o conteúdo conhecido no canal, "Alterado no canal", "Pausado por você" e a mudança de situação pedida.
+        b.Property(e => e.ChannelContentHash).HasMaxLength(64);
+        b.Property(e => e.RequestedStatus).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.StatusNote).HasMaxLength(ListingStatusRules.NoteMax);
         // MKT-06a: a origem (todos os de hoje são importados) e a ficha que publicou.
         b.Property(e => e.Origin).HasConversion<string>().HasMaxLength(24).HasDefaultValue(ListingOrigin.Imported).HasSentinel(ListingOrigin.Imported);
         b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
@@ -646,6 +650,9 @@ internal sealed class ListingDraftConfiguration : IEntityTypeConfiguration<Listi
         b.Property(e => e.PreviewVersion).HasMaxLength(64);
         b.Property(e => e.PreviewPrice).HasPrecision(18, 2);
         b.Property(e => e.PublishedContentHash).HasMaxLength(64);
+        // MKT-06f: "O produto mudou" e o envio das alterações.
+        b.Property(e => e.ChangedFields).HasMaxLength(ListingDraftRules.MessageMax);
+        b.Property(e => e.ChannelUpdateError).HasMaxLength(ListingDraftRules.MessageMax);
         b.Property(e => e.ModerationReason).HasMaxLength(ListingModerationLimits.TextMax);
         b.Property(e => e.ModerationRemedy).HasMaxLength(ListingModerationLimits.TextMax);
         b.Property(e => e.ModerationSection).HasMaxLength(ListingModerationLimits.SectionMax);
@@ -702,6 +709,20 @@ internal sealed class CategoryMemoryConfiguration : IEntityTypeConfiguration<Cat
         b.Property(e => e.ChannelCategoryId).HasMaxLength(ChannelValues.ExternalIdMax);
         b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => new { e.AccountId, e.ErpCategoryId }).IsUnique().HasDatabaseName(CategoryMemory.AccountCategoryIndex);
+    }
+}
+
+/// <summary><c>marketplaces.listing_status_requests</c> (MKT-06f CA 10): pedidos de pausar, reativar e encerrar, um ou vários anúncios, com a retenção para aprovar.</summary>
+internal sealed class ListingStatusRequestConfiguration : IEntityTypeConfiguration<ListingStatusRequest>
+{
+    public void Configure(EntityTypeBuilder<ListingStatusRequest> b)
+    {
+        b.ToTable("listing_status_requests", MarketplacesSchema.Name);
+        b.Property(e => e.Action).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.State).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Version).IsRowVersion();
+        b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.AccountId, e.State, e.RequestedAt }).HasDatabaseName("ix_listing_status_requests_account_state");
     }
 }
 

@@ -445,6 +445,10 @@ public sealed class ListingPublishNotices(IChannelHealth health, INotificationSe
         await health.ResolveAsync(accountId, HealthKinds.ListingChannelRejected, draftId.ToString(), cancellationToken);
     }
 
+    /// <summary>MKT-06f: o anúncio voltou ao conteúdo conhecido (trazido, reenviado ou igual de novo): o alerta "Alterado no canal" fecha.</summary>
+    public Task ResolveChangedAsync(Guid accountId, Guid draftId, CancellationToken cancellationToken = default) =>
+        health.ResolveAsync(accountId, HealthKinds.ListingChangedInChannel, draftId.ToString(), cancellationToken);
+
     /// <summary>Aviso a quem publicou (CA 10), uma vez por ficha e assunto (<paramref name="subject"/>).</summary>
     public async Task NotifyAsync(ListingDraft draft, string title, string subject, CancellationToken cancellationToken = default)
     {

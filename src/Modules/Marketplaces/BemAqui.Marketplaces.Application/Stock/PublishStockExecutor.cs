@@ -63,7 +63,7 @@ public sealed class PublishStockExecutor(
 
         var link = await db.ListingLinks.AsNoTracking().FirstOrDefaultAsync(k => k.Id == linkId && k.AccountId == accountId && k.Status == ListingLinkStatus.Confirmed, cancellationToken);
         var listing = link is null ? null : await db.Listings.AsNoTracking().Include(l => l.Variations)
-            .FirstOrDefaultAsync(l => l.Id == link.ListingId && l.AccountId == accountId && l.RemovedAt == null, cancellationToken);
+            .FirstOrDefaultAsync(l => l.Id == link.ListingId && l.AccountId == accountId && l.RemovedAt == null && l.Status != ListingStatus.Closed, cancellationToken);
         if (link is null || listing is null)
         {
             return SyncExecution.NoCall;

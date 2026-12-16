@@ -59,6 +59,26 @@ O Parafuso M6 tem 10 disponíveis e reserva de segurança 2; o canal mostra 8:
 11:00  entrada de 400 por engano ──► seria 405: Retido: aguarda aprovação
 ```
 
+## Pausar, reativar e encerrar
+Qualquer anúncio da conta (publicado pelo sistema ou feito no canal) pode ser pausado, reativado e encerrado por quem tem a ação "Publicar e encerrar anúncio". O pedido vai pela fila e a situação muda quando o canal confirma.
+- **Pausar**: o anúncio sai do ar e fica **Pausado por você**. O envio de estoque continua, mas **não reativa** o anúncio. É diferente do **Pausado** sem estoque, que o próprio canal faz e desfaz sozinho quando o estoque volta.
+- **Reativar**: o anúncio volta a **Ativo**. Sem estoque publicado, o sistema avisa "O anúncio fica pausado sem estoque até entrar estoque". Sem preço mínimo, ou com o preço abaixo dele, reativar é recusado com o motivo (a mesma regra de publicar).
+- **Encerrar** é **definitivo**: pede o código da verificação em duas etapas e a confirmação com o mesmo verbo. Encerrado, o anúncio nunca volta a ficar ativo, a ficha também fica Encerrada e o vínculo para de receber estoque e preço (fica como histórico). Os pedidos já importados seguem normalmente. O próximo passo é **Criar outra ficha a partir desta**.
+- **Vários de uma vez**: marque os anúncios na lista. Acima do limite de lote da conta, o pedido fica **retido** até alguém com a ação Aprovar confirmar, com a lista dos anúncios. Encerrar em lote pede o código de quem pediu e de quem aprova.
+- O canal pode recusar (por exemplo, com uma venda em andamento): o motivo aparece no anúncio e nada é repetido sozinho.
+- Com a conta parada, o pedido fica **Aguardando a conta** e sai quando ela voltar.
+
+Exemplo, na linha do tempo:
+
+```
+09:00  Pausar           ─► Pausado por você (o estoque continua indo, o anúncio não volta sozinho)
+10:30  Entrou estoque   ─► continua Pausado por você
+11:00  Reativar         ─► Ativo
+18:00  Encerrar (2FA)   ─► Encerrado (definitivo; o vínculo vira histórico)
+```
+
+O anúncio publicado pelo sistema também mostra **O que muda no canal** (veja a ajuda da ficha do anúncio). O anúncio feito no canal mostra "Feito no canal: edite o conteúdo lá", com o link para o canal.
+
 ## Perguntas frequentes
 **Por que o anúncio está "Retido: aguarda aprovação"?** O número subiria demais de uma vez, ou muitos anúncios mudariam juntos. Quem aprova confere em **Retidos** e decide: **Aprovar** manda o número do momento; **Descartar** deixa o canal como está.
 
