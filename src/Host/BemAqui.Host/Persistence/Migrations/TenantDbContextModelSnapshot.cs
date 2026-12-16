@@ -7981,6 +7981,18 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("reason");
 
+                    b.Property<bool>("ReviewRequired")
+                        .HasColumnType("boolean")
+                        .HasColumnName("review_required");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reviewed_at");
+
+                    b.Property<Guid?>("ReviewedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reviewed_by");
+
                     b.Property<short?>("SelfConfirmMode")
                         .HasColumnType("smallint")
                         .HasColumnName("self_confirm_mode");
@@ -8010,6 +8022,10 @@ namespace BemAqui.Host.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_bank_reconciliations");
+
+                    b.HasIndex("ReviewRequired")
+                        .HasDatabaseName("ix_bank_reconciliations_review_required")
+                        .HasFilter("review_required AND reviewed_at IS NULL AND undone_at IS NULL");
 
                     b.HasIndex("BankAccountId", "CreatedAt")
                         .HasDatabaseName("ix_bank_reconciliations_bank_account_id_created_at");

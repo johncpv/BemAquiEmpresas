@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using BemAqui.BuildingBlocks.Time;
+using BemAqui.Finance.Application;
 using BemAqui.Finance.Contracts;
 using BemAqui.Finance.Domain;
 using BemAqui.Host.Persistence;
@@ -21,7 +22,7 @@ public partial class ReconciliationTests(BankIntegrationFixture fixture) : IClas
 {
     private static readonly DateOnly Today = BusinessTime.Today(TimeProvider.System);
 
-    private sealed record L(decimal Amount, int Day, string Description = "PIX RECEBIDO", StatementLineKind Kind = StatementLineKind.Pix, string? Document = null);
+    private sealed record L(decimal Amount, int Day, string Description = "PIX RECEBIDO", StatementLineKind Kind = StatementLineKind.Pix, string? Document = null, string? Counterparty = null);
 
     private static string Account(Guid id) => $"/api/v1/finance/bank-accounts/{id}";
 
@@ -52,6 +53,8 @@ public partial class ReconciliationTests(BankIntegrationFixture fixture) : IClas
     private async Task<(Guid OwnerId, HttpClient Owner, Guid Account)> AccountAsync()
     {
         var (ownerId, owner, _) = await fixture.ActorAsync(fixture.Tenancy.TenantA, HostA, owner: true, recentTwoFactor: true);
+        // Vários Proprietários neste tenant de teste: o padrão (Nunca) não deixaria nenhum aprovar o que ele mesmo lançou; a revisão de segurança testa o modo Nunca à parte.
+        await SetOwnerModeAsync(SelfApprovalMode.AnyApprover);
         return (ownerId, owner, await BankAccountAsync(owner, "341"));
     }
 
@@ -74,7 +77,7 @@ public partial class ReconciliationTests(BankIntegrationFixture fixture) : IClas
         db.BankStatementBatches.Add(batch);
         var rows = lines.Select((l, i) => new BankStatementLine
         {
-            BankAccountId = account, BatchId = batch.Id, Date = Today.AddDays(l.Day), Amount = l.Amount, Description = l.Description, Kind = l.Kind, CounterpartyDocument = l.Document,
+            BankAccountId = account, BatchId = batch.Id, Date = Today.AddDays(l.Day), Amount = l.Amount, Description = l.Description, Kind = l.Kind, CounterpartyDocument = l.Document, CounterpartyName = l.Counterparty,
             ExternalId = "x-" + Guid.NewGuid().ToString("N"), Source = source, BankVerified = verified, Sequence = i, ImportedAt = DateTimeOffset.UtcNow,
         }).ToList();
         db.BankStatementLines.AddRange(rows);

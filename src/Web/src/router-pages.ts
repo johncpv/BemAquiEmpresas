@@ -99,6 +99,7 @@ export const CashFlowPage = lazyPage(() => import('@/pages/finance/cash-flow/Cas
 export const DrePage = lazyPage(() => import('@/pages/finance/dre/DrePage').then((m) => ({ default: m.DrePage })))
 export const AgingPage = lazyPage(() => import('@/pages/finance/aging/AgingPage').then((m) => ({ default: m.AgingPage })))
 export const StatementPage = lazyPage(() => import('@/pages/finance/statement/StatementPage').then((m) => ({ default: m.StatementPage })))
+export const ReconciliationPage = lazyPage(() => import('@/pages/finance/reconciliation/ReconciliationPage').then((m) => ({ default: m.ReconciliationPage })))
 export const SettlementBatchesPage = lazyPage(() => import('@/pages/finance/settlements/SettlementBatchesPage').then((m) => ({ default: m.SettlementBatchesPage })))
 export const ComparePage = lazyPage(() => import('@/pages/quotes/ComparePage').then((m) => ({ default: m.ComparePage })))
 export const QuotePage = lazyPage(() => import('@/pages/quotes/QuotePage').then((m) => ({ default: m.QuotePage })))

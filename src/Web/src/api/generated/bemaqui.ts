@@ -744,12 +744,15 @@ import type {
   LaborRecalculationResult,
   LaborWorkCenterOption,
   LastPurchaseView,
+  LaunchReviewItem,
   LeaveCancelInput,
   LeaveDetail,
   LeaveEndInput,
   LeaveInput,
+  LineApplicationInput,
   LineBankEntryInput,
   LineCardSettlementInput,
+  LineLaunchInput,
   LineRedemptionInput,
   LineSettlementInput,
   LinkBatchResult,
@@ -98535,6 +98538,169 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getCreateBankStatementRuleMutationOptions(options), queryClient);
     }
 
+export const getListLaunchesToReviewUrl = () => {
+
+
+
+
+  return `/api/v1/finance/reconciliations/to-review`
+}
+
+export const listLaunchesToReview = async ( options?: Parameters<typeof apiFetch>[1]): Promise<LaunchReviewItem[]> => {
+
+  return apiFetch<LaunchReviewItem[]>(getListLaunchesToReviewUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListLaunchesToReviewQueryKey = () => {
+    return [
+    `/api/v1/finance/reconciliations/to-review`
+    ] as const;
+    }
+
+
+export const getListLaunchesToReviewQueryOptions = <TData = Awaited<ReturnType<typeof listLaunchesToReview>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLaunchesToReview>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListLaunchesToReviewQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listLaunchesToReview>>> = ({ signal }) => listLaunchesToReview({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listLaunchesToReview>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListLaunchesToReviewQueryResult = NonNullable<Awaited<ReturnType<typeof listLaunchesToReview>>>
+export type ListLaunchesToReviewQueryError = unknown
+
+
+export function useListLaunchesToReview<TData = Awaited<ReturnType<typeof listLaunchesToReview>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLaunchesToReview>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listLaunchesToReview>>,
+          TError,
+          Awaited<ReturnType<typeof listLaunchesToReview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListLaunchesToReview<TData = Awaited<ReturnType<typeof listLaunchesToReview>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLaunchesToReview>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listLaunchesToReview>>,
+          TError,
+          Awaited<ReturnType<typeof listLaunchesToReview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListLaunchesToReview<TData = Awaited<ReturnType<typeof listLaunchesToReview>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLaunchesToReview>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListLaunchesToReview<TData = Awaited<ReturnType<typeof listLaunchesToReview>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLaunchesToReview>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListLaunchesToReviewQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getMarkLaunchReviewedUrl = (reconciliationId: string,) => {
+
+
+
+
+  return `/api/v1/finance/reconciliations/${reconciliationId}/reviewed`
+}
+
+export const markLaunchReviewed = async (reconciliationId: string, options?: Parameters<typeof apiFetch>[1]): Promise<ReconcileResult> => {
+
+  return apiFetch<ReconcileResult>(getMarkLaunchReviewedUrl(reconciliationId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getMarkLaunchReviewedMutationKey = () => ['markLaunchReviewed'] as const;
+
+export const getMarkLaunchReviewedMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markLaunchReviewed>>, TError,MarkLaunchReviewedMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof markLaunchReviewed>>, TError,MarkLaunchReviewedMutationVariables, TContext> => {
+
+const mutationKey = getMarkLaunchReviewedMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markLaunchReviewed>>, MarkLaunchReviewedMutationVariables> = (props) => {
+          const {reconciliationId} = props ?? {};
+
+          return  markLaunchReviewed(reconciliationId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MarkLaunchReviewedMutationResult = NonNullable<Awaited<ReturnType<typeof markLaunchReviewed>>>
+
+    export type MarkLaunchReviewedMutationError = unknown
+    export type MarkLaunchReviewedMutationVariables = {reconciliationId: string}
+
+    export const useMarkLaunchReviewed = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markLaunchReviewed>>, TError,MarkLaunchReviewedMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof markLaunchReviewed>>,
+        TError,
+        MarkLaunchReviewedMutationVariables,
+        TContext
+      > => {
+      return useMutation(getMarkLaunchReviewedMutationOptions(options), queryClient);
+    }
+
 export const getUpdateBankStatementRuleUrl = (ruleId: string,) => {
 
 
@@ -114009,6 +114175,176 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getCreateRedemptionFromLineMutationOptions(options), queryClient);
+    }
+
+export const getCreateLaunchFromLineUrl = (id: string,
+    lineId: string,) => {
+
+
+
+
+  return `/api/v1/finance/bank-accounts/${id}/reconciliation/lines/${lineId}/launch`
+}
+
+export const createLaunchFromLine = async (id: string,
+    lineId: string,
+    lineLaunchInput: LineLaunchInput, options?: Parameters<typeof apiFetch>[1]): Promise<ReconcileResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ReconcileResult>(getCreateLaunchFromLineUrl(id,lineId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(lineLaunchInput)
+  }
+);}
+
+
+
+
+
+export const getCreateLaunchFromLineMutationKey = () => ['createLaunchFromLine'] as const;
+
+export const getCreateLaunchFromLineMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createLaunchFromLine>>, TError,CreateLaunchFromLineMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createLaunchFromLine>>, TError,CreateLaunchFromLineMutationVariables, TContext> => {
+
+const mutationKey = getCreateLaunchFromLineMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createLaunchFromLine>>, CreateLaunchFromLineMutationVariables> = (props) => {
+          const {id,lineId,data} = props ?? {};
+
+          return  createLaunchFromLine(id,lineId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateLaunchFromLineMutationResult = NonNullable<Awaited<ReturnType<typeof createLaunchFromLine>>>
+    export type CreateLaunchFromLineMutationBody = LineLaunchInput
+    export type CreateLaunchFromLineMutationError = unknown
+    export type CreateLaunchFromLineMutationVariables = {id: string;lineId: string;data: LineLaunchInput}
+
+    export const useCreateLaunchFromLine = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createLaunchFromLine>>, TError,CreateLaunchFromLineMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createLaunchFromLine>>,
+        TError,
+        CreateLaunchFromLineMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateLaunchFromLineMutationOptions(options), queryClient);
+    }
+
+export const getCreateApplicationFromLineUrl = (id: string,
+    lineId: string,) => {
+
+
+
+
+  return `/api/v1/finance/bank-accounts/${id}/reconciliation/lines/${lineId}/application`
+}
+
+export const createApplicationFromLine = async (id: string,
+    lineId: string,
+    lineApplicationInput: LineApplicationInput, options?: Parameters<typeof apiFetch>[1]): Promise<ReconcileResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ReconcileResult>(getCreateApplicationFromLineUrl(id,lineId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(lineApplicationInput)
+  }
+);}
+
+
+
+
+
+export const getCreateApplicationFromLineMutationKey = () => ['createApplicationFromLine'] as const;
+
+export const getCreateApplicationFromLineMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createApplicationFromLine>>, TError,CreateApplicationFromLineMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createApplicationFromLine>>, TError,CreateApplicationFromLineMutationVariables, TContext> => {
+
+const mutationKey = getCreateApplicationFromLineMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createApplicationFromLine>>, CreateApplicationFromLineMutationVariables> = (props) => {
+          const {id,lineId,data} = props ?? {};
+
+          return  createApplicationFromLine(id,lineId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateApplicationFromLineMutationResult = NonNullable<Awaited<ReturnType<typeof createApplicationFromLine>>>
+    export type CreateApplicationFromLineMutationBody = LineApplicationInput
+    export type CreateApplicationFromLineMutationError = unknown
+    export type CreateApplicationFromLineMutationVariables = {id: string;lineId: string;data: LineApplicationInput}
+
+    export const useCreateApplicationFromLine = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createApplicationFromLine>>, TError,CreateApplicationFromLineMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createApplicationFromLine>>,
+        TError,
+        CreateApplicationFromLineMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateApplicationFromLineMutationOptions(options), queryClient);
     }
 
 export const getSettleFromLineUrl = (id: string,

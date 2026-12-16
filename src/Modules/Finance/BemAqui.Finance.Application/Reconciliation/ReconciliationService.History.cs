@@ -100,14 +100,15 @@ public sealed partial class ReconciliationService
             return ReceivableService.Invalid("keyword", "Informe a palavra da descrição, o tipo do banco ou os dois.");
         }
 
-        if (!ReconciliationRules.OutflowKinds.Contains(input.EntryKind) && !ReconciliationRules.InflowKinds.Contains(input.EntryKind))
+        if (!ReconciliationRules.OutflowKinds.Contains(input.EntryKind) && !ReconciliationRules.InflowKinds.Contains(input.EntryKind) && input.EntryKind != BankEntryKind.OtherOut)
         {
             return ReceivableService.Invalid("entryKind", "Escolha tarifa bancária, IOF, juros pagos, juros recebidos, rendimento ou outra entrada.");
         }
 
         if (input.AccountId is { } account)
         {
-            var options = await chart.PostableAsync(BankEntry.IsOutflow(input.EntryKind) ? AccountType.Expense : AccountType.Revenue, ct);
+            // Outra saída (BNK-05a, regra "Lembrar" do lançamento a partir do extrato): qualquer conta analítica que o título aceita, como a "Retirada de sócios".
+            var options = await chart.PostableAsync(input.EntryKind == BankEntryKind.OtherOut ? null : BankEntry.IsOutflow(input.EntryKind) ? AccountType.Expense : AccountType.Revenue, ct);
             if (options.All(o => o.Id != account))
             {
                 return ReceivableService.Invalid("accountId", BankEntry.IsOutflow(input.EntryKind) ? "Escolha uma conta de despesa analítica." : "Escolha uma conta de receita analítica.");

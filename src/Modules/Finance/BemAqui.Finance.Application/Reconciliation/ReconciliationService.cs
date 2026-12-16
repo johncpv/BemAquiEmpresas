@@ -27,6 +27,9 @@ public sealed partial class ReconciliationService(
     CashFlowService balances,
     IChartOfAccounts chart,
     IParties parties,
+    IQuickParties quickParties,
+    PayableService payables,
+    ApprovalResolver approvals,
     IPermissionChecker permissions,
     ICurrentUser currentUser,
     IUserDirectory users,
@@ -123,7 +126,7 @@ public sealed partial class ReconciliationService(
             var recognized = ReconciliationRules.EntryKindFor(l.Description, l.Kind, l.Amount, rules);
             var canEntry = l.Amount > 0 || recognized is not null;
             var suggestRule = recognized is { Rule: null } || (recognized is null && repeatedKinds.Contains((l.Kind, l.Amount < 0)) && l.Kind != StatementLineKind.Other);
-            return new ReconUnpairedLine(lineViews[l.Id], actions.GetValueOrDefault(l.Id), canEntry, suggestRule);
+            return new ReconUnpairedLine(lineViews[l.Id], actions.GetValueOrDefault(l.Id), canEntry, suggestRule, ReconciliationRules.LaunchAccountFor(l.Description, l.Kind, l.Amount, rules));
         }).ToList();
 
         var systemOnly = open.Where(t => t.Date >= start && t.Date <= end && !suggestedTransactions.Contains(t.Id) && !groupedTransactions.Contains(t.Id))
@@ -140,7 +143,7 @@ public sealed partial class ReconciliationService(
         var reconciledUntil = await ReconciledUntilAsync(accountId, closedUntil, cancellationToken);
         var limits = await parameters.LimitsAsync(cancellationToken);
         return new ReconciliationView(account.Id, account.Name, start, end, hasStatement, pairs, bankOnly, systemOnly, done, totals, reconciledUntil, closedUntil, limits.OfxBankEntryCap, !full, groups,
-            limits.ReconciliationSelfConfirm, limits.ReconciliationSelfConfirmCap);
+            limits.ReconciliationSelfConfirm, limits.ReconciliationSelfConfirmCap, limits.BackdateDays);
     }
 
     /// <summary>

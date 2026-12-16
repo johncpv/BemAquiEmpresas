@@ -287,7 +287,8 @@ public sealed partial class ReceivableService
 
     private async Task<Result<ReceivablesCreated>> SaveNewAsync(IReadOnlyList<(string Description, decimal Amount, DateOnly DueDate)> parcels, Guid partyId, Guid accountId, Guid? costCenterId, Guid? projectId, DateOnly issueDate, Guid? groupId, CancellationToken ct)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // BNK-05a: dentro da transação da conciliação (lançar a partir do extrato), usa a dela.
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
         var created = new List<Receivable>();
         foreach (var (description, amount, dueDate) in parcels)
         {
@@ -302,7 +303,11 @@ public sealed partial class ReceivableService
         }
 
         await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
+
         return new ReceivablesCreated(await DetailsAsync(created, ct));
     }
 
