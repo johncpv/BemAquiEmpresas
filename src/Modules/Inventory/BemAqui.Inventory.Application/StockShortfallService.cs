@@ -52,6 +52,9 @@ public sealed class StockShortfallService(
             return Error.Validation("invalid_quantity", "A falta precisa ser maior que zero, com até 4 casas.");
         }
 
+        // As faltas de um item só são lidas e mudadas com a trava do item, como no "Aplicar baixa". Quem chama já travou o item antes do primeiro
+        // movimento da transação (IStockMovements.LockItemsAsync); aqui a trava é a mesma e não espera.
+        await allocator.LockItemAsync(input.ItemId, cancellationToken);
         if (await db.StockShortfalls.AnyAsync(
                 s => s.SourceType == input.SourceType && s.SourceId == input.SourceId && s.ItemId == input.ItemId && s.LocationId == input.LocationId, cancellationToken))
         {

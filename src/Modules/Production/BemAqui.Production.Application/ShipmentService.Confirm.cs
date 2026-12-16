@@ -179,6 +179,8 @@ public sealed partial class ShipmentService
         // Grava o romaneio antes do estoque: dois estornos juntos param no xmin e só um lança as entradas inversas.
         await db.SaveChangesAsync(cancellationToken);
         var lines = await db.ShipmentLines.AsNoTracking().Where(l => l.ShipmentId == id).OrderBy(l => l.Sequence).ToListAsync(cancellationToken);
+        // Um estorno por linha, cada um numerado: todos os itens travados antes do primeiro (ADR 0023 §3, deadlock de 16/12/2026).
+        await stock.LockItemsAsync(lines.Where(l => l.MovementId is not null).Select(l => l.ItemId).ToList(), cancellationToken);
         foreach (var line in lines.Where(l => l.MovementId is not null))
         {
             var reversed = await stock.ReverseAsync(new StockReversal(line.MovementId!.Value, StockSources.Shipment, shipment.Id, "Estorno da expedição: " + reason), cancellationToken);

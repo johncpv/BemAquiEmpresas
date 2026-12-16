@@ -84,6 +84,16 @@ public sealed class StockLedger(
         return results;
     }
 
+    public async Task LockItemsAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(itemIds);
+        RequireTransaction();
+        foreach (var itemId in itemIds.Distinct().Order())
+        {
+            await reservations.LockItemAsync(itemId, cancellationToken);
+        }
+    }
+
     public async Task<Result<StockMovementResult>> ReverseAsync(StockReversal reversal, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(reversal);
