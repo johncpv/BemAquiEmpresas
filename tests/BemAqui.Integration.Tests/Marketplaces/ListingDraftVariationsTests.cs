@@ -303,15 +303,22 @@ public class ListingDraftVariationsTests(TenancyFixture tenancy) : IClassFixture
     public async Task Familia_com_variacao_conferindo_e_a_proxima_fora_da_regra_nao_volta_a_rascunho_nem_recria()
     {
         var (account, seller, draft, _, _, variants, client) = await GradeAsync(VariationShape.ListingPerVariation, ("Azul", 90m, 5m), ("Preto", 95m, 3m));
-        VariationTestConnector.Modes[variants[0].Code] = VariationTestConnector.CreateMode.Lost;
-        VariationTestConnector.Hidden[variants[0].Code] = true;
+
+        // As duas sem resposta e ainda não achadas: a ordem entre elas é a das linhas; a que sair primeiro fica conferindo.
+        foreach (var v in variants)
+        {
+            VariationTestConnector.Modes[v.Code] = VariationTestConnector.CreateMode.Lost;
+            VariationTestConnector.Hidden[v.Code] = true;
+        }
+
         (await PublishAsync(client, account, draft)).StatusCode.Should().Be(HttpStatusCode.OK);
         await _h.RunAsync(A, account);
-        (await _h.WithDbAsync(A, db => db.ListingDraftVariations.SingleAsync(v => v.DraftId == draft && v.ProductId == variants[0].Product))).Status
-            .Should().Be(DraftVariationStatus.Checking);
+        var checking = await _h.WithDbAsync(A, db => db.ListingDraftVariations.SingleAsync(v => v.DraftId == draft && v.Status == DraftVariationStatus.Checking));
+        var first = variants.Single(v => v.Product == checking.ProductId);
+        var next = variants.Single(v => v.Product != checking.ProductId);
 
         // A próxima saiu da regra (o mínimo passou do preço) com a primeira ainda conferindo: só ela fica "Não publicada"; a ficha segue publicando.
-        TestMinimumPrices.Minimums[variants[1].Item] = 200m;
+        TestMinimumPrices.Minimums[next.Item] = 200m;
         for (var i = 0; i < 2; i++)
         {
             _h.Clock.Advance(TimeSpan.FromMinutes(2));
@@ -319,21 +326,21 @@ public class ListingDraftVariationsTests(TenancyFixture tenancy) : IClassFixture
         }
 
         (await _h.DraftAsync(A, draft)).Status.Should().Be(ListingDraftStatus.Publishing);
-        (await _h.WithDbAsync(A, db => db.ListingDraftVariations.SingleAsync(v => v.DraftId == draft && v.ProductId == variants[1].Product))).Status
+        (await _h.WithDbAsync(A, db => db.ListingDraftVariations.SingleAsync(v => v.DraftId == draft && v.ProductId == next.Product))).Status
             .Should().Be(DraftVariationStatus.Failed);
         var reopened = await client.PostAsJsonAsync(Draft(account, draft) + "/reopen", new { version = (await _h.DraftAsync(A, draft)).Version });
         reopened.StatusCode.Should().Be(HttpStatusCode.Conflict, "com variação enviada ao canal a ficha não volta a Rascunho");
 
         // A conferência acha o anúncio da primeira: publicada em parte, sem criar de novo.
-        VariationTestConnector.Hidden.TryRemove(variants[0].Code, out _);
+        VariationTestConnector.Hidden.TryRemove(first.Code, out _);
         for (var i = 0; i < 3; i++)
         {
             _h.Clock.Advance(TimeSpan.FromMinutes(16));
             await _h.RunAsync(A, account);
         }
 
-        CreatesOf(seller, variants[0].Code).Should().Be(1);
-        CreatesOf(seller, variants[1].Code).Should().Be(0);
+        CreatesOf(seller, first.Code).Should().Be(1);
+        CreatesOf(seller, next.Code).Should().Be(0);
         var done = await _h.DraftAsync(A, draft);
         done.Status.Should().Be(ListingDraftStatus.Published);
         done.PublishNote.Should().StartWith("Publicado em parte: 1 de 2.");
