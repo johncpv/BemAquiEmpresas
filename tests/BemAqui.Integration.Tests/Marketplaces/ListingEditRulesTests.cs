@@ -93,4 +93,23 @@ public class ListingEditRulesTests
         ListingStatusRequest.Create(Guid.NewGuid(), ListingStatusChange.Pause, [Guid.NewGuid()], false, null, Now).Decide(true, null, Now).IsFailure.Should().BeTrue(
             "o pedido que não ficou retido não passa por aprovação");
     }
+
+    [Fact]
+    public void Quem_pediu_nao_aprova_e_o_retido_expira_em_7_dias()
+    {
+        // Revisão B3: quem pediu não aprova o próprio pedido (403), mas recusar vale.
+        var by = Guid.NewGuid();
+        var own = ListingStatusRequest.Create(Guid.NewGuid(), ListingStatusChange.Pause, [Guid.NewGuid()], true, by, Now);
+        var refused = own.Decide(true, by, Now);
+        (refused.Error!.Code, refused.Error.Type).Should().Be((ListingStatusRequest.SelfApprovalCode, BemAqui.SharedKernel.ErrorType.Forbidden));
+        own.State.Should().Be(ListingStatusRequestState.Held);
+        own.Decide(false, by, Now).IsSuccess.Should().BeTrue();
+
+        // Retido há mais de 7 dias: não aprova mais e fica "Expirado" de vez.
+        var old = ListingStatusRequest.Create(Guid.NewGuid(), ListingStatusChange.Close, [Guid.NewGuid()], true, by, Now);
+        old.IsExpired(Now.AddDays(7)).Should().BeFalse();
+        old.Decide(true, Guid.NewGuid(), Now.AddDays(7).AddMinutes(1)).Error!.Code.Should().Be(ListingStatusRequest.ExpiredCode);
+        (old.State, old.IsExpired(Now)).Should().Be((ListingStatusRequestState.Expired, true));
+        old.Decide(true, Guid.NewGuid(), Now).IsFailure.Should().BeTrue();
+    }
 }

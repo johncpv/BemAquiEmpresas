@@ -267,6 +267,13 @@ public class ListingEditTests(TenancyFixture tenancy) : IClassFixture<TenancyFix
         EditTestConnector.Updates.Should().NotContain(u => u.Seller == seller);
         (await _h.WithDbAsync(A, db => db.Listings.AsNoTracking().SingleAsync(l => l.Id == listing))).ChangedInChannelAt.Should().NotBeNull();
 
+        // Revisão M1: "Enviar alterações" fica parado com o motivo (409); só trazer ou reenviar resolvem.
+        await ListingEditScenario.RenameAsync(client, account, draft, "Mesa da ficha");
+        edit = await ListingEditScenario.EditAsync(client, account, listing);
+        (edit.GetProperty("canSend").GetBoolean(), edit.GetProperty("blocker").GetString()).Should().Be((false, ListingEditService.ChangedInChannelMessage));
+        (await JsonAsync(await client.PostAsJsonAsync(Listing(account, listing) + "/send-changes", new { version = VersionOf(edit) }), HttpStatusCode.Conflict))
+            .GetProperty("code").GetString().Should().Be(ListingEditService.ChangedInChannelCode);
+
         // CA 5: "Reenviar a ficha" manda o título da ficha de volta.
         (await client.PostAsJsonAsync(Listing(account, listing) + "/resend", new { version = VersionOf(edit) })).EnsureSuccessStatusCode();
         await _h.RunAsync(A, account);
@@ -285,6 +292,25 @@ public class ListingEditTests(TenancyFixture tenancy) : IClassFixture<TenancyFix
         var after = await _h.DraftAsync(A, draft);
         (after.Title, after.PicturesFromChannel).Should().Be(("Mesa do painel 2", true));
         EditTestConnector.Updates.Count(u => u.Seller == seller).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Ficha_que_muda_depois_da_confirmacao_nao_vai_ao_canal()
+    {
+        var (account, seller, draft, listing, _, _, client) = await new ListingEditScenario(_h, A).PublishedAsync();
+        await ListingEditScenario.RenameAsync(client, account, draft, "Mesa confirmada");
+        var edit = await ListingEditScenario.EditAsync(client, account, listing);
+        (await client.PostAsJsonAsync(Listing(account, listing) + "/send-changes", new { version = VersionOf(edit) })).EnsureSuccessStatusCode();
+
+        // Revisão M2: quem só tem marketplaces.edit muda o título com o envio na fila; a fila não manda o conteúdo que ninguém com publish confirmou.
+        var editor = await _h.ClientAsync(A, ["marketplaces.view", "marketplaces.edit"]);
+        await ListingEditScenario.RenameAsync(editor, account, draft, "Mesa trocada no meio");
+        await _h.RunAsync(A, account);
+        EditTestConnector.Updates.Should().NotContain(u => u.Seller == seller);
+        var after = await _h.DraftAsync(A, draft);
+        (after.ChannelUpdateAt, after.ChannelUpdateError).Should().Be(((DateTimeOffset?)null, ListingDraft.ChangedAfterConfirmationMessage));
+        edit = await ListingEditScenario.EditAsync(client, account, listing);
+        edit.GetProperty("canSend").GetBoolean().Should().BeTrue("quem publica confere e envia de novo");
     }
 
     [Fact]

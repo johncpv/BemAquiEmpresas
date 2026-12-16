@@ -330,6 +330,13 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
     [NotAudited]
     public DateTimeOffset? ChannelUpdateAt { get; private set; }
 
+    /// <summary>
+    /// MKT-06f (revisão M2): a impressão digital do conteúdo que quem tem <c>marketplaces.publish</c> confirmou no "Enviar alterações". Na execução, a ficha
+    /// diferente desta não vai ao canal ("A ficha mudou depois da confirmação: envie de novo"). Marca técnica, fora da auditoria.
+    /// </summary>
+    [NotAudited]
+    public string? ChannelUpdateFingerprint { get; private set; }
+
     /// <summary>MKT-06f CA 2: "Alteração recusada pelo canal: {motivo}", já limpo; nulo depois de aceita. Marca técnica, fora da auditoria.</summary>
     [NotAudited]
     public string? ChannelUpdateError { get; private set; }
@@ -841,17 +848,35 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
         return Result.Success();
     }
 
-    /// <summary>MKT-06f CA 2: "Enviar alterações" confirmado: a fila envia o conteúdo da ficha (o último, coalescido). A recusa anterior sai.</summary>
-    public Result RequestChannelUpdate(DateTimeOffset at)
+    /// <summary>
+    /// MKT-06f CA 2: "Enviar alterações" confirmado: a fila envia o conteúdo da ficha, que precisa ser o confirmado (<paramref name="fingerprint"/>, revisão M2).
+    /// A recusa anterior sai.
+    /// </summary>
+    public Result RequestChannelUpdate(DateTimeOffset at, string fingerprint)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fingerprint);
         if (!IsPublishedEditable)
         {
             return Error.Conflict(InvalidTransitionCode, "Só a ficha publicada envia alterações ao canal.");
         }
 
         ChannelUpdateAt = at;
+        ChannelUpdateFingerprint = fingerprint;
         ChannelUpdateError = null;
         return Result.Success();
+    }
+
+    public const string ChangedAfterConfirmationMessage = "A ficha mudou depois da confirmação: confira o que muda no canal e envie de novo.";
+
+    /// <summary>MKT-06f (revisão M2): o conteúdo de agora é o confirmado no "Enviar alterações".</summary>
+    public bool IsConfirmedContent(string fingerprint) => string.Equals(ChannelUpdateFingerprint, fingerprint, StringComparison.Ordinal);
+
+    /// <summary>MKT-06f (revisão M2): o envio confirmado não vai (a ficha mudou depois da confirmação); o motivo fica na ficha e o publicado continua o de antes.</summary>
+    public void ChannelUpdateCancelled(string message)
+    {
+        ChannelUpdateAt = null;
+        ChannelUpdateFingerprint = null;
+        ChannelUpdateError = Cut(message, ListingDraftRules.MessageMax);
     }
 
     /// <summary>MKT-06f CA 2: o canal aceitou as alterações: a impressão digital publicada é a do conteúdo enviado ("Alterações enviadas").</summary>
@@ -859,6 +884,7 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
     {
         PublishedContentHash = contentHash;
         ChannelUpdateAt = null;
+        ChannelUpdateFingerprint = null;
         ChannelUpdateError = null;
         ChannelUpdatedAt = at;
     }
@@ -867,6 +893,7 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
     public void ChannelUpdateRejected(string reason)
     {
         ChannelUpdateAt = null;
+        ChannelUpdateFingerprint = null;
         ChannelUpdateError = Cut("Alteração recusada pelo canal: " + reason, ListingDraftRules.MessageMax);
     }
 
@@ -978,6 +1005,7 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
         }
 
         ChannelUpdateAt = null;
+        ChannelUpdateFingerprint = null;
         return Result.Success();
     }
 

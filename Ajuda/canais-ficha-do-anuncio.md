@@ -179,6 +179,9 @@ O que muda no canal: Título: alterado · Fotos: 1 nova
 ```
 
 - A **categoria** não muda depois de publicado. O canal também pode travar campos (por exemplo, o título depois da primeira venda, ou o tipo de anúncio que só troca uma vez): o campo travado mostra o motivo e não vai.
+- **Enviar alterações** pede confirmação, com o resumo do que muda. Com o anúncio **Alterado no canal**, o botão fica parado com o motivo: escolha antes **Trazer para a ficha** ou **Reenviar a ficha**.
+- Vai ao canal só o conteúdo que foi confirmado. Se a ficha mudar depois da confirmação e antes de sair da fila, nada é enviado e a ficha mostra "A ficha mudou depois da confirmação: confira o que muda no canal e envie de novo".
+- Com a fila da conta cheia, o envio é recusado na hora com o motivo e a ficha não fica presa em "Enviando".
 - Enquanto as alterações vão para o canal, a ficha mostra **Enviando alterações**. Aceitas, o publicado passa a ser o enviado. Recusadas, a ficha mostra "Alteração recusada pelo canal" com o motivo, e o anúncio continua como estava.
 - Ficha de família (um anúncio por variação) ainda não envia alterações por aqui.
 

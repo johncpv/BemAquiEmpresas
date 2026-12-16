@@ -57,6 +57,15 @@ namespace BemAqui.Host.Persistence.Migrations
                 type: "timestamp with time zone",
                 nullable: true);
 
+            migrationBuilder.AddColumn<uint>(
+                name: "xmin",
+                schema: "marketplaces",
+                table: "listings",
+                type: "xid",
+                rowVersion: true,
+                nullable: false,
+                defaultValue: 0u);
+
             migrationBuilder.AddColumn<string>(
                 name: "changed_fields",
                 schema: "marketplaces",
@@ -78,6 +87,14 @@ namespace BemAqui.Host.Persistence.Migrations
                 table: "listing_drafts",
                 type: "character varying(200)",
                 maxLength: 200,
+                nullable: true);
+
+            migrationBuilder.AddColumn<string>(
+                name: "channel_update_fingerprint",
+                schema: "marketplaces",
+                table: "listing_drafts",
+                type: "character varying(64)",
+                maxLength: 64,
                 nullable: true);
 
             migrationBuilder.AddColumn<DateTimeOffset>(
@@ -175,6 +192,11 @@ namespace BemAqui.Host.Persistence.Migrations
                 table: "listings");
 
             migrationBuilder.DropColumn(
+                name: "xmin",
+                schema: "marketplaces",
+                table: "listings");
+
+            migrationBuilder.DropColumn(
                 name: "changed_fields",
                 schema: "marketplaces",
                 table: "listing_drafts");
@@ -186,6 +208,11 @@ namespace BemAqui.Host.Persistence.Migrations
 
             migrationBuilder.DropColumn(
                 name: "channel_update_error",
+                schema: "marketplaces",
+                table: "listing_drafts");
+
+            migrationBuilder.DropColumn(
+                name: "channel_update_fingerprint",
                 schema: "marketplaces",
                 table: "listing_drafts");
 

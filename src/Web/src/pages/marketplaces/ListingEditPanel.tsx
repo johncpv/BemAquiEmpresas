@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import {
   bringChannelListingToDraft, getGetChannelListingEditQueryKey, readChannelListingContent, resendChannelListingDraft, sendChannelListingChanges,
   takeChannelListingFromProduct, useGetChannelListingEdit,
@@ -25,6 +25,7 @@ export function ListingEditPanel({ accountId, listingId, channelName }: { accoun
   const client = useQueryClient()
   const [message, setMessage] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const blockerId = useId()
   const refresh = () => client.invalidateQueries({ queryKey: getGetChannelListingEditQueryKey(accountId, listingId) })
   if (query.isPending) return <div aria-busy="true"><Skeleton className="h-24" /></div>
   if (query.isError || !query.data) {
@@ -81,11 +82,19 @@ export function ListingEditPanel({ accountId, listingId, channelName }: { accoun
       <FieldList fields={edit.changes} />
       {edit.sending ? <p className="text-muted-foreground">{edit.waitingAccount ? 'Aguardando a conta: as alterações saem quando ela voltar.' : 'Enviando alterações…'}</p> : null}
       {edit.updateError ? <p className="text-crit">{edit.updateError}</p> : null}
-      {edit.blocker && !edit.sending ? <p className="text-muted-foreground">{edit.blocker}</p> : null}
+      {edit.blocker && !edit.sending ? <p id={blockerId} className="text-muted-foreground">{edit.blocker}</p> : null}
       {edit.updatedAt ? <p className="text-xs text-muted-foreground">Últimas alterações aceitas em <span className="tabular-nums">{formatDateTime(edit.updatedAt)}</span></p> : null}
       <div className="flex flex-wrap gap-2">
-        {edit.canPublish ? <button type="button" className={primary} disabled={busy || !edit.canSend}
-          onClick={() => void act(() => sendChannelListingChanges(accountId, listingId, { version }), 'Alterações enviadas para a fila')}>Enviar alterações</button> : null}
+        {edit.canPublish && edit.canSend ? (
+          <ConfirmDialog verb="Enviar alterações" done="Alterações enviadas" title="Enviar as alterações ao canal?"
+            description={(edit.summary ?? 'O que mudou na ficha') + '. Só o que mudou vai ao canal, pela fila.'}
+            onConfirm={async () => { await sendChannelListingChanges(accountId, listingId, { version }); setMessage('Alterações enviadas para a fila'); await refresh() }}
+            trigger={<button type="button" className={primary} disabled={busy}>Enviar alterações</button>} />
+        ) : null}
+        {edit.canPublish && !edit.canSend ? (
+          <button type="button" className={primary} disabled aria-describedby={edit.blocker ? blockerId : undefined}
+            title={edit.blocker ?? 'Nada mudou na ficha desde a última publicação.'}>Enviar alterações</button>
+        ) : null}
         {edit.canEdit ? <button type="button" className={secondary} disabled={busy}
           onClick={() => void act(async () => { await readChannelListingContent(accountId, listingId); return edit }, 'Leitura do canal pedida')}>Ler o anúncio no canal</button> : null}
       </div>

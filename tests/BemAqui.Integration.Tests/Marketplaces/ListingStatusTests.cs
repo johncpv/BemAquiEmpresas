@@ -147,4 +147,100 @@ public class ListingStatusTests(TenancyFixture tenancy) : IClassFixture<TenancyF
             new { version = request.GetProperty("version").GetUInt32() })).StatusCode.Should().Be(HttpStatusCode.Forbidden, "sem a prova recente de quem aprova");
         (await _h.WithDbAsync(A, db => db.ListingStatusRequests.AsNoTracking().CountAsync(r => r.AccountId == account))).Should().Be(2);
     }
+
+    /// <summary>O limite de lote da conta (o terceiro parâmetro do disjuntor).</summary>
+    private Task<int> LimitAsync(Guid account, int limit) => _h.WithDbAsync(A, async db =>
+    {
+        var row = await db.ChannelAccounts.SingleAsync(a => a.Id == account);
+        row.SetBreakerLimits(row.StockRiseLimitUnits, row.StockRiseLimitFactor, limit, 100000, 100m, 1000).IsSuccess.Should().BeTrue();
+        await db.SaveChangesAsync();
+        return 0;
+    });
+
+    [Fact]
+    public async Task Fatiar_o_lote_ou_pedir_um_a_um_nao_contorna_a_aprovacao()
+    {
+        var (product, _, _) = await _h.ProductAsync(A, 5m);
+        var (account, seller) = await _h.AccountAsync(A, channel: EditTestConnector.ChannelCode);
+        await LimitAsync(account, 2);
+        var ids = new List<Guid>();
+        for (var i = 0; i < 3; i++)
+        {
+            ids.Add(await _h.LinkedListingAsync(A, account, product, "Mesa fatiada " + i));
+        }
+
+        // Revisão A1: um lote de 2 (no limite) vai; o terceiro, sozinho, soma 3 nas últimas 24 h e fica retido.
+        var publisher = await _h.ClientAsync(A, ["marketplaces.view", "marketplaces.publish"], otpAt: _h.Clock.GetUtcNow());
+        (await JsonAsync(await publisher.PostAsJsonAsync(ListingEditScenario.Listings(account) + "/batch-status", new { action = "Pause", listingIds = ids.Take(2) })))
+            .GetProperty("state").GetString().Should().Be("Queued");
+        (await JsonAsync(await publisher.PostAsync(Listing(account, ids[2]) + "/pause", null))).GetProperty("state").GetString().Should().Be("Held");
+        await _h.RunAsync(A, account);
+        EditTestConnector.StatusCalls.Count(c => c.Seller == seller && c.Change == ListingStatusChange.Pause).Should().Be(2);
+
+        // Encerrar um a um pela rota de um anúncio só (o 2FA vale por alguns minutos): o terceiro passa do limite e fica retido.
+        (await JsonAsync(await publisher.PostAsync(Listing(account, ids[0]) + "/close", null))).GetProperty("state").GetString().Should().Be("Queued");
+        (await JsonAsync(await publisher.PostAsync(Listing(account, ids[1]) + "/close", null))).GetProperty("state").GetString().Should().Be("Queued");
+        (await JsonAsync(await publisher.PostAsync(Listing(account, ids[2]) + "/close", null))).GetProperty("state").GetString().Should().Be("Held");
+        (await ListingAsync(ids[2])).RequestedStatus.Should().BeNull("o retido não vai para a fila");
+    }
+
+    [Fact]
+    public async Task Dois_pedidos_ao_mesmo_tempo_no_mesmo_anuncio_um_so_vale()
+    {
+        var (product, _, _) = await _h.ProductAsync(A, 5m);
+        var (account, _) = await _h.AccountAsync(A, channel: EditTestConnector.ChannelCode);
+        var listing = await _h.LinkedListingAsync(A, account, product, "Mesa disputada");
+        var client = await _h.ClientAsync(A);
+
+        // Revisão M4: o xmin do anúncio barra o segundo; quem perde recebe 409 e não deixa pedido gravado nem pendurado.
+        var responses = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => client.PostAsync(Listing(account, listing) + "/pause", null)));
+        responses.Count(r => r.IsSuccessStatusCode).Should().Be(1);
+        responses.Where(r => !r.IsSuccessStatusCode).Should().OnlyContain(r => r.StatusCode == HttpStatusCode.Conflict);
+        (await _h.WithDbAsync(A, db => db.ListingStatusRequests.AsNoTracking().CountAsync(r => r.AccountId == account))).Should().Be(1);
+        (await _h.RequestsAsync(A, account)).Count(r => r.Kind == ListingEditSyncKinds.Status).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Fila_cheia_recusa_sem_deixar_anuncio_nem_ficha_presos()
+    {
+        var (account, _, draft, listing, _, _, client) = await new ListingEditScenario(_h, A).PublishedAsync();
+        await ListingEditScenario.RenameAsync(client, account, draft, "Mesa da fila cheia");
+        var edit = await ListingEditScenario.EditAsync(client, account, listing);
+        var now = _h.Clock.GetUtcNow();
+        var later = now.AddDays(1);
+        await _h.WithDbAsync(A, db => db.Database.ExecuteSqlAsync(
+            $@"INSERT INTO marketplaces.sync_requests (id, account_id, kind, ""key"", payload, priority, origin, status, not_before, attempts, created_at, updated_at)
+               SELECT gen_random_uuid(), {account}, 'listings.fetch', 'cheia' || g, '{{}}', 5, 'System', 'Pending', {later}, 0, {now}, {now} FROM generate_series(1, 1000) g"));
+
+        // Revisão M3: a fila cheia (429) desfaz tudo: a ficha não fica "enviando" e o anúncio não fica com a mudança "a caminho".
+        (await client.PostAsJsonAsync(Listing(account, listing) + "/send-changes", new { version = edit.GetProperty("version").GetUInt32() })).StatusCode
+            .Should().Be(HttpStatusCode.TooManyRequests);
+        (await _h.DraftAsync(A, draft)).ChannelUpdateAt.Should().BeNull();
+        (await client.PostAsync(Listing(account, listing) + "/pause", null)).StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        (await ListingAsync(listing)).RequestedStatus.Should().BeNull();
+        (await _h.WithDbAsync(A, db => db.ListingStatusRequests.AsNoTracking().CountAsync(r => r.AccountId == account))).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Reativar_confere_o_minimo_de_novo_na_execucao()
+    {
+        var (account, seller, _, listing, _, product, client) = await new ListingEditScenario(_h, A).PublishedAsync();
+        (await client.PostAsync(Listing(account, listing) + "/pause", null)).EnsureSuccessStatusCode();
+        await _h.RunAsync(A, account);
+        (await client.PostAsync(Listing(account, listing) + "/activate", null)).EnsureSuccessStatusCode();
+
+        // Revisão B2: o mínimo some entre o pedido e a execução; a fila não reativa e o motivo fica no anúncio.
+        var item = await _h.WithDbAsync(A, db => db.Products.Where(p => p.Id == product).Select(p => p.ItemId).SingleAsync());
+        TestMinimumPrices.Minimums.TryRemove(item, out _);
+        await _h.WithDbAsync(A, async db =>
+        {
+            var links = db.ListingLinks.Where(k => k.ListingId == listing).Select(k => k.Id);
+            return await db.PublishedStates.Where(s => links.Contains(s.LinkId)).ExecuteUpdateAsync(u => u.SetProperty(s => s.PriceMinimum, (decimal?)null));
+        });
+        await _h.RunAsync(A, account);
+        var row = await ListingAsync(listing);
+        (row.Status, row.RequestedStatus).Should().Be((ListingStatus.Paused, (ListingStatusChange?)null));
+        row.StatusNote.Should().Contain("mínimo");
+        EditTestConnector.StatusCalls.Should().NotContain(c => c.Seller == seller && c.Change == ListingStatusChange.Activate);
+    }
 }

@@ -70,6 +70,15 @@ public sealed class ListingUpdateExecutor(IMarketplacesDb db, IServiceProvider s
         }
 
         var plan = await Planner.PlanAsync(account, draft, cancellationToken);
+        if (!draft.IsConfirmedContent(plan.ContentFingerprint))
+        {
+            // Revisão M2: a ficha mudou depois que quem tem marketplaces.publish confirmou (quem só edita não manda conteúdo ao canal). Nada vai; a pessoa confere
+            // e envia de novo.
+            draft.ChannelUpdateCancelled(ListingDraft.ChangedAfterConfirmationMessage);
+            await db.SaveChangesAsync(cancellationToken);
+            return SyncExecution.NoCall;
+        }
+
         if (!draft.PicturesFromChannel && plan.MissingPictures.Count > 0)
         {
             if (now - requestedAt > ListingPublishRules.PicturesWait)

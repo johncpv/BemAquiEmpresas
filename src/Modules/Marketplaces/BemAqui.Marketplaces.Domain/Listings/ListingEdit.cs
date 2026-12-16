@@ -87,6 +87,9 @@ public enum ListingStatusRequestState
     Held,
     Approved,
     Refused,
+
+    /// <summary>Retido por mais de <see cref="ListingStatusRequest.ExpiresAfter"/> sem decisão (revisão B3): não é mais aprovável; quem quiser pede de novo.</summary>
+    Expired,
 }
 
 /// <summary>
@@ -121,15 +124,39 @@ public sealed class ListingStatusRequest : Entity, IAuditable, IConcurrencyVersi
         RequestedBy = by, RequestedAt = at,
     };
 
+    public const string ExpiredCode = "listing_request_expired";
+
+    public const string SelfApprovalCode = "self_approval";
+
+    /// <summary>Revisão B3: o pedido retido vale por 7 dias; depois, não é mais aprovável ("Expirado").</summary>
+    public static readonly TimeSpan ExpiresAfter = TimeSpan.FromDays(7);
+
+    /// <summary>Retido há mais de <see cref="ExpiresAfter"/> (ou já marcado como expirado).</summary>
+    public bool IsExpired(DateTimeOffset now) =>
+        State == ListingStatusRequestState.Expired || (State == ListingStatusRequestState.Held && now - RequestedAt > ExpiresAfter);
+
     /// <summary>
     /// Aprovar ou recusar o pedido retido (CA 10). Só o retido. Como no envio de estoque e de preço (MKT-00g2), o pedido de quem já tem <c>marketplaces.approve</c>
-    /// nasce aprovado (a confirmação dele conta como aprovação).
+    /// nasce aprovado (a confirmação dele conta como aprovação). Revisão B3: quem pediu não aprova o próprio pedido (403), e o retido há mais de 7 dias expira
+    /// (não aprovável; a situação passa a <c>Expired</c>, gravada por quem chamou). Recusar continua valendo para qualquer um com a ação.
     /// </summary>
     public Result Decide(bool approve, Guid? by, DateTimeOffset at)
     {
         if (State != ListingStatusRequestState.Held)
         {
-            return Error.Conflict(ListingStatusRules.InvalidCode, "Este pedido não está aguardando aprovação.");
+            return Error.Conflict(ListingStatusRules.InvalidCode, State == ListingStatusRequestState.Expired
+                ? "O pedido expirou: ficou mais de 7 dias sem aprovação. Peça de novo." : "Este pedido não está aguardando aprovação.");
+        }
+
+        if (approve && IsExpired(at))
+        {
+            State = ListingStatusRequestState.Expired;
+            return Error.Conflict(ExpiredCode, "O pedido expirou: ficou mais de 7 dias sem aprovação. Peça de novo.");
+        }
+
+        if (approve && by is not null && by == RequestedBy)
+        {
+            return Error.Forbidden(SelfApprovalCode, "Quem pediu não aprova o próprio pedido: outra pessoa com Aprovar confirma.");
         }
 
         State = approve ? ListingStatusRequestState.Approved : ListingStatusRequestState.Refused;

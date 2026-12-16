@@ -61,11 +61,16 @@ public sealed record ListingSnapshot(
 /// <summary>
 /// Anúncio da conta no canal (<c>marketplaces.listings</c>, modelo §2.2): o que a conta já tem publicado, importado e mantido em dia. Nunca é apagado: o que some
 /// do canal ganha <see cref="RemovedAt"/> e, se voltar, a marca sai. <b>Sem foto</b>: a política de conteúdo do site bloqueia imagem de fora. O título e o SKU
-/// vêm de fora e nunca são mostrados como HTML. Não é auditado: é cópia do que o canal diz e muda a cada importação.
+/// vêm de fora e nunca são mostrados como HTML. Não é auditado: é cópia do que o canal diz e muda a cada importação. Versionado pelo <c>xmin</c> (MKT-06f,
+/// revisão M4): dois pedidos ao mesmo tempo no mesmo anúncio não se sobrescrevem calados; o que perde recebe 409 "O anúncio mudou desde que você abriu.".
 /// </summary>
-public sealed class Listing : Entity
+[DocumentName("O anúncio")]
+public sealed class Listing : Entity, IConcurrencyVersioned
 {
     public const string AccountExternalIndex = "ux_listings_account_external";
+
+    /// <summary>O <c>xmin</c> do PostgreSQL (ADR 0019).</summary>
+    public uint Version { get; set; }
 
     public Guid AccountId { get; private set; }
 

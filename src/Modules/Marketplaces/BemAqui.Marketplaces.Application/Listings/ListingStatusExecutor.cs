@@ -38,7 +38,12 @@ public sealed class ListingStatusExecutor(IMarketplacesDb db, IServiceProvider s
             return SyncExecution.NoCall;
         }
 
-        if (ListingStatusRules.Refusal(listing.Status, false, change) is { } refusal)
+        // Revisão B2: reativar confere o mínimo de novo na execução (o mínimo ou o preço podem ter mudado desde o pedido ou a aprovação).
+        var refusal = ListingStatusRules.Refusal(listing.Status, false, change)
+            ?? (change == ListingStatusChange.Activate
+                ? (await ListingStatusService.PriceRefusalsAsync(db, accountId, [listing.Id], cancellationToken)).GetValueOrDefault(listing.Id)
+                : null);
+        if (refusal is not null)
         {
             // A situação mudou no canal desde o pedido (a leitura chegou antes): o pedido sai com o motivo, sem chamar o canal.
             listing.StatusRejected(refusal);
@@ -74,12 +79,19 @@ public sealed class ListingStatusExecutor(IMarketplacesDb db, IServiceProvider s
             }
         }
 
+        // Revisão B4: a situação aceita e o encerramento (ficha, vínculos e estado publicado) vão juntos; falhou no meio, nada fica gravado e a nova tentativa
+        // repete tudo (pedir ao canal a situação em que o anúncio já está é inofensivo).
         var now = clock.GetUtcNow();
-        listing.StatusAccepted(change);
-        await db.SaveChangesAsync(cancellationToken);
-        if (change == ListingStatusChange.Close)
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
-            await CloseAsync(listing, now, cancellationToken);
+            listing.StatusAccepted(change);
+            await db.SaveChangesAsync(cancellationToken);
+            if (change == ListingStatusChange.Close)
+            {
+                await CloseAsync(listing, now, cancellationToken);
+            }
+
+            await transaction.CommitAsync(cancellationToken);
         }
 
         await services.GetRequiredService<IChannelHealth>().ResolveAsync(accountId, HealthKinds.ListingStatusRejected, listing.ExternalId, cancellationToken);

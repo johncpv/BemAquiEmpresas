@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as api from '@/api/generated/bemaqui'
@@ -15,6 +15,7 @@ import { batchPhrase, IMPORTED_EDIT, requestedLabel, statusActions } from './lis
 vi.mock('@/api/generated/bemaqui', async (original) => ({
   ...(await original<typeof import('@/api/generated/bemaqui')>()),
   pauseChannelListing: vi.fn(),
+  sendChannelListingChanges: vi.fn(),
   useGetChannelListingEdit: vi.fn(),
   useListHeldChannelListingRequests: () => ({ data: [] }),
   useGetTenantPublicContext: () => ({ data: { name: 'Empresa A' } }),
@@ -81,12 +82,30 @@ describe('MKT-06f — o que muda no canal', () => {
   })
 
   it('mostra o que muda e as escolhas de "Alterado no canal"', async () => {
-    vi.mocked(api.useGetChannelListingEdit).mockReturnValue({ isPending: false, isError: false, data: edit({ changedInChannel: true, channelSummary: 'Título: alterado' }) } as never)
+    const blocker = 'O anúncio foi alterado no canal: escolha antes "Trazer para a ficha" ou "Reenviar a ficha".'
+    vi.mocked(api.useGetChannelListingEdit).mockReturnValue({
+      isPending: false, isError: false, data: edit({ changedInChannel: true, channelSummary: 'Título: alterado', canSend: false, blocker }),
+    } as never)
     await render(() => <ListingEditPanel accountId="acc-1" listingId="l-1" />)
     expect(screen.getAllByText('Título: alterado').length).toBeGreaterThan(0)
     expect(screen.getByRole('button', { name: 'Trazer para a ficha' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Reenviar a ficha' })).toBeTruthy()
-    expect((screen.getByRole('button', { name: 'Enviar alterações' }) as HTMLButtonElement).disabled).toBe(false)
+    // Revisão M1: com "Alterado no canal", enviar fica parado com o motivo à vista.
+    const send = screen.getByRole('button', { name: 'Enviar alterações' }) as HTMLButtonElement
+    expect(send.disabled).toBe(true)
+    expect(document.getElementById(send.getAttribute('aria-describedby') ?? '')?.textContent).toBe(blocker)
+  })
+
+  it('"Enviar alterações" pede confirmação com o mesmo verbo (CA 2)', async () => {
+    vi.mocked(api.sendChannelListingChanges).mockResolvedValue(edit({ sending: true, canSend: false }))
+    vi.mocked(api.useGetChannelListingEdit).mockReturnValue({ isPending: false, isError: false, data: edit() } as never)
+    await render(() => <ListingEditPanel accountId="acc-1" listingId="l-1" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar alterações' }))
+    expect(api.sendChannelListingChanges).not.toHaveBeenCalled()
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog.textContent).toContain('Título: alterado')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Enviar alterações' }))
+    await waitFor(() => expect(api.sendChannelListingChanges).toHaveBeenCalledWith('acc-1', 'l-1', { version: 3 }))
   })
 
   it('o importado não edita: "Feito no canal"', async () => {

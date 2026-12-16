@@ -37,6 +37,8 @@ public sealed class ListingEditService(
     public const string EditBlockedCode = "edit_blocked";
     public const string NotChangedInChannelCode = "not_changed_in_channel";
     public const string ProductNotChangedCode = "product_not_changed";
+    public const string ChangedInChannelCode = "changed_in_channel";
+    public const string ChangedInChannelMessage = "O anúncio foi alterado no canal: escolha antes \"Trazer para a ficha\" ou \"Reenviar a ficha\".";
     public const string ImportedMessage = "Feito no canal: edite o conteúdo lá.";
 
     public async Task<Result<ListingEditDto>> GetAsync(Guid accountId, Guid listingId, CancellationToken cancellationToken = default)
@@ -58,13 +60,19 @@ public sealed class ListingEditService(
         }
 
         var target = found.Value;
+        // Revisão M1: com "Alterado no canal", enviar sobrescreveria calado o que foi feito lá (R-22): só "Trazer para a ficha" ou "Reenviar a ficha" resolvem.
+        if (target.Listing.ChangedInChannelAt is not null)
+        {
+            return Error.Conflict(ChangedInChannelCode, ChangedInChannelMessage);
+        }
+
         var view = await BuildAsync(target, cancellationToken);
         if (Refusal(view) is { } refused)
         {
             return refused;
         }
 
-        return await EnqueueAsync(target, version, cancellationToken);
+        return await EnqueueAsync(target, version, null, cancellationToken);
     }
 
     /// <summary>
@@ -94,8 +102,8 @@ public sealed class ListingEditService(
             return refused;
         }
 
-        await ListingContentStore.SavePublishedAsync(db, draft.Id, new PublishedContentData(channel.Content, [], published?.Product), clock.GetUtcNow(), cancellationToken);
-        return await EnqueueAsync(target, version, cancellationToken);
+        // Revisão B1: o novo ponto de partida (o que o canal mostra) é gravado na mesma transação do pedido à fila; a fila recusou, nada muda.
+        return await EnqueueAsync(target, version, new PublishedContentData(channel.Content, [], published?.Product), cancellationToken);
     }
 
     /// <summary>
@@ -218,18 +226,43 @@ public sealed class ListingEditService(
         return view.Changes.Any(c => c.Changed) ? null : Error.Conflict(NothingToSendCode, "Nada mudou na ficha desde a última publicação.");
     }
 
-    private async Task<Result<ListingEditDto>> EnqueueAsync(EditTarget target, uint version, CancellationToken cancellationToken)
+    /// <summary>
+    /// A ficha fica "enviando" com a impressão digital do conteúdo confirmado (revisão M2: a fila só envia esse conteúdo) e o <c>listing.update</c> entra na fila,
+    /// tudo na mesma transação (revisão M3): a fila que recusa (cheia, 429; conta desconectada, 404) desfaz e a recusa volta com a mensagem dela, sem ficha presa
+    /// em "enviando". <paramref name=publishedFirst/>: o novo ponto de partida do "Reenviar a ficha" (revisão B1), gravado junto.
+    /// </summary>
+    private async Task<Result<ListingEditDto>> EnqueueAsync(EditTarget target, uint version, PublishedContentData? publishedFirst, CancellationToken cancellationToken)
     {
         var draft = target.Draft!;
-        var requested = draft.RequestChannelUpdate(clock.GetUtcNow());
+        var now = clock.GetUtcNow();
+        var plan = await planner.PlanAsync(target.Account, draft, cancellationToken);
+        var requested = draft.RequestChannelUpdate(now, plan.ContentFingerprint);
         if (requested.IsFailure)
         {
             return requested.Error!;
         }
 
         db.Entry(draft).Property(d => d.Version).OriginalValue = version;
-        await db.SaveChangesAsync(cancellationToken);
-        await queue.EnqueueAsync(new SyncEnqueueRequest(target.Account.Id, ListingEditSyncKinds.Update, target.Listing.Id.ToString(), SyncRequestOrigin.Manual), cancellationToken);
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            if (publishedFirst is not null)
+            {
+                await ListingContentStore.SavePublishedAsync(db, draft.Id, publishedFirst, now, cancellationToken);
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+            var queued = await queue.EnqueueAsync(new SyncEnqueueRequest(target.Account.Id, ListingEditSyncKinds.Update, target.Listing.Id.ToString(), SyncRequestOrigin.Manual),
+                cancellationToken);
+            if (queued.IsFailure)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                db.ChangeTracker.Clear();
+                return queued.Error!;
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+        }
+
         return await BuildAsync(target with { Baseline = null }, cancellationToken);
     }
 
@@ -285,6 +318,11 @@ public sealed class ListingEditService(
         else if (draft.ChannelUpdateAt is not null)
         {
             blocker = "As alterações anteriores ainda estão indo para o canal.";
+        }
+        else if (baselineOverride is null && listing.ChangedInChannelAt is not null)
+        {
+            // Revisão M1: "Enviar alterações" fica parado com o motivo; "Reenviar a ficha" (que parte do que o canal mostra) continua valendo.
+            blocker = ChangedInChannelMessage;
         }
 
         var sending = draft.ChannelUpdateAt is not null;

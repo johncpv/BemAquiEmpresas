@@ -84,7 +84,11 @@ internal static class MarketplacesListingEditEndpoints
         return api;
     }
 
-    /// <summary>Aprovar o encerramento em lote pede o 2FA de quem aprova (CA 10), checado aqui: a ação vem do pedido gravado.</summary>
+    /// <summary>
+    /// Aprovar o encerramento em lote pede o 2FA de quem aprova (CA 10), checado aqui: a ação vem do pedido gravado. A rota de aprovar não leva a metadata
+    /// <c>RequiresRecentTwoFactorMetadata</c> (revisão B5) porque aprova também pausar e reativar, que a história não manda pedir o código: a metadata exigiria 2FA
+    /// para tudo. Por isso o check fica em linha, só para encerrar.
+    /// </summary>
     private static async Task<IResult> DecideAsync(
         Guid accountId, Guid requestId, bool approve, uint version, ListingStatusService service, HttpContext http, TimeProvider clock, CancellationToken ct)
     {

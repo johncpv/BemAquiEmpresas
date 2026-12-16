@@ -653,6 +653,8 @@ internal sealed class ListingDraftConfiguration : IEntityTypeConfiguration<Listi
         // MKT-06f: "O produto mudou" e o envio das alterações.
         b.Property(e => e.ChangedFields).HasMaxLength(ListingDraftRules.MessageMax);
         b.Property(e => e.ChannelUpdateError).HasMaxLength(ListingDraftRules.MessageMax);
+        // Revisão M2: o conteúdo confirmado no "Enviar alterações" (a fila só envia esse).
+        b.Property(e => e.ChannelUpdateFingerprint).HasMaxLength(64);
         b.Property(e => e.ModerationReason).HasMaxLength(ListingModerationLimits.TextMax);
         b.Property(e => e.ModerationRemedy).HasMaxLength(ListingModerationLimits.TextMax);
         b.Property(e => e.ModerationSection).HasMaxLength(ListingModerationLimits.SectionMax);

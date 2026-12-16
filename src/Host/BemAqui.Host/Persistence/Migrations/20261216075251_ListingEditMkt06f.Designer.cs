@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BemAqui.Host.Persistence.Migrations
 {
     [DbContext(typeof(TenantDbContext))]
-    [Migration("20261216045551_ListingEditMkt06f")]
+    [Migration("20261216075251_ListingEditMkt06f")]
     partial class ListingEditMkt06f
     {
         /// <inheritdoc />
@@ -23241,6 +23241,12 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("title");
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.HasKey("Id")
                         .HasName("pk_listings");
 
@@ -23286,6 +23292,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("channel_update_error");
+
+                    b.Property<string>("ChannelUpdateFingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("channel_update_fingerprint");
 
                     b.Property<DateTimeOffset?>("ChannelUpdatedAt")
                         .HasColumnType("timestamp with time zone")

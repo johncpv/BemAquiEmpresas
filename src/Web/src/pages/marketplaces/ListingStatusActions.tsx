@@ -154,7 +154,9 @@ export function HeldListingRequests({ accountId }: { accountId: string }) {
           <li key={r.id} className="space-y-1">
             <p><b>{r.actionLabel}</b> <span className="tabular-nums">{r.count}</span> {r.count === 1 ? 'anúncio' : 'anúncios'}</p>
             <p className="text-xs text-muted-foreground">{r.listings.map((l) => l.title).join(' · ')}</p>
-            {canApprove ? (
+            {r.state === 'Expired' ? (
+              <p className="inline-flex items-center gap-2 text-xs text-muted-foreground"><StatusChip tone="neutral">Expirado</StatusChip>Ficou mais de 7 dias sem aprovação: peça de novo.</p>
+            ) : canApprove ? (
               <div className="flex flex-wrap gap-2">
                 <ConfirmDialog verb="Aprovar" done="Pedido aprovado" title={`Aprovar: ${r.actionLabel.toLowerCase()} ${r.count} anúncios?`}
                   description={r.twoFactorRequired ? CLOSE_CONFIRM : 'Os anúncios vão para o canal pela fila.'}
