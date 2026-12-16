@@ -78,6 +78,29 @@ public sealed class StockReservationService(
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// Trava, em ordem crescente de id e depois da trava da OS, os itens do documento junto com os que a <see cref="ReconcileOrderAsync"/> vai
+    /// travar no fim (a BOM liberada e as reservas da OS). A reconciliação roda depois do movimento, com a numeração MOV presa; item travado só
+    /// ali fechava ciclo com o recebimento de um componente da BOM (ADR 0023 §3, adendo de 16/12/2026).
+    /// </summary>
+    internal async Task LockOrderItemsAsync(Guid productionOrderId, IEnumerable<Guid> documentItems, CancellationToken ct)
+    {
+        RequireTransaction();
+        await LockOrderAsync(productionOrderId, ct);
+        var ids = documentItems.ToHashSet();
+        if (tenant.Resolved?.IsReleased(Module) == true)
+        {
+            var bom = await boms.ReleasedForOrderAsync(productionOrderId, ct);
+            ids.UnionWith(bom?.Lines.Select(l => l.ItemId) ?? []);
+            ids.UnionWith(await db.Reservations.AsNoTracking().Where(r => r.ProductionOrderId == productionOrderId).Select(r => r.ItemId).Distinct().ToListAsync(ct));
+        }
+
+        foreach (var itemId in ids.Order())
+        {
+            await allocator.LockItemAsync(itemId, ct);
+        }
+    }
+
     public async Task<decimal> ReleaseForEntryReversalAsync(Guid originOrderId, Guid itemId, Guid locationId, decimal quantity, CancellationToken cancellationToken = default)
     {
         RequireTransaction();
@@ -93,12 +116,18 @@ public sealed class StockReservationService(
         return left;
     }
 
-    public async Task ReleaseForOrderAsync(Guid productionOrderId, CancellationToken cancellationToken = default)
+    public async Task ReleaseForOrderAsync(Guid productionOrderId, IReadOnlyCollection<Guid>? alsoLock = null, CancellationToken cancellationToken = default)
     {
         RequireTransaction();
         await LockOrderAsync(productionOrderId, cancellationToken);
         var rows = await db.Reservations.AsNoTracking().Where(r => r.ProductionOrderId == productionOrderId && r.Status == ReservationState.Active)
             .Select(r => new { r.ItemId, r.ProjectId }).ToListAsync(cancellationToken);
+        // Componentes e produto numa só ordem (ADR 0023 §3, adendo de 16/12/2026): antes, o produto era travado depois dos componentes.
+        foreach (var itemId in rows.Select(r => r.ItemId).Concat(alsoLock ?? []).Distinct().Order())
+        {
+            await allocator.LockItemAsync(itemId, cancellationToken);
+        }
+
         if (rows.Count == 0)
         {
             return;

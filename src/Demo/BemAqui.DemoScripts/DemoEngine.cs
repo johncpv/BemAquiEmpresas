@@ -201,6 +201,9 @@ public sealed partial class DemoEngine(
         }
 
         var info = new TenantInfo(tenant.Id, tenant.Key, TenantStatus.Active);
+        // Deadlock de 16/12/2026: o dispatcher em segundo plano da API entregava o outbox do modelo ao mesmo tempo que o roteiro (a baixa das vendas
+        // corria junto com o recebimento do dia seguinte, e com o relógio real). Enquanto o quadro roda, só ele entrega os eventos do modelo.
+        using var hold = services.GetService<OutboxHolds>()?.Hold(tenant.Id);
         await using var scope = await scopes.CreateScopeAsync(info, cancellationToken);
         // O modelo não tem domínio, mas os casos de uso montam links de e-mail (TenantLinks) com o host primário: no quadro, o modelo usa o host da
         // vitrine, que é para onde o banco dele é copiado (o e-mail não sai na demonstração; o link só fica coerente depois da cópia).
@@ -213,16 +216,58 @@ public sealed partial class DemoEngine(
 
         // B5: o quadro nasce preso ao tenant resolvido do escopo, que precisa ser de demonstração.
         using var frame = ScriptScope.Enter(holder.Resolved!, start);
+        // O Hold não espera um lote que o dispatcher já tinha pegado: o dia só começa com o outbox drenado, e termina drenado.
+        var outbox = scope.ServiceProvider.GetRequiredService<OutboxProcessor>();
+        await DrainAsync(outbox, info, cancellationToken);
         var result = await work(scope.ServiceProvider);
 
         // CA 4 e risco do outbox: os eventos do dia são entregues dentro do quadro, com a hora do dia.
-        var outbox = scope.ServiceProvider.GetRequiredService<OutboxProcessor>();
-        for (var round = 0; round < MaxOutboxRounds && await outbox.ProcessBatchAsync(info, cancellationToken) > 0; round++)
-        {
-        }
-
+        await DrainAsync(outbox, info, cancellationToken);
         return result;
     }
+
+    /// <summary>Espera máxima por um lote que outro processador pegou antes da pausa (o dispatcher de outro processo, ou o desta API no meio de uma passada).</summary>
+    internal static readonly TimeSpan DrainWait = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// Entrega o outbox do modelo até ele ficar vazio de verdade: <c>ProcessBatchAsync</c> devolver zero só diz que não há mensagem livre (o
+    /// <c>SKIP LOCKED</c> pula o lote de outro processador); o dia seguinte só começa quando nenhuma mensagem vencida está pendente, para o roteiro
+    /// não correr junto com a baixa das vendas do dia (determinístico, e sem o deadlock de 16/12/2026).
+    /// </summary>
+    private async Task DrainAsync(OutboxProcessor outbox, TenantInfo info, CancellationToken cancellationToken)
+    {
+        var waited = System.Diagnostics.Stopwatch.StartNew(); // tempo real: o relógio do quadro é o do roteiro
+        for (var round = 0; round < MaxOutboxRounds;)
+        {
+            if (await outbox.ProcessBatchAsync(info, cancellationToken) > 0)
+            {
+                round++;
+                continue;
+            }
+
+            var due = await outbox.DueCountAsync(cancellationToken);
+            if (due == 0)
+            {
+                return;
+            }
+
+            if (waited.Elapsed > DrainWait)
+            {
+                LogDrainGaveUp(logger, info.Key, "tempo de espera (" + DrainWait.TotalMinutes + " min)", due);
+                return;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(200), cancellationToken);
+        }
+
+        if (await outbox.DueCountAsync(cancellationToken) is var left and > 0)
+        {
+            LogDrainGaveUp(logger, info.Key, MaxOutboxRounds + " lotes", left);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Outbox do modelo {Tenant} não drenou (limite: {Limit}); {Due} mensagem(ns) vencida(s) pendente(s). O roteiro segue, mas pode correr junto com a entrega.")]
+    private static partial void LogDrainGaveUp(ILogger logger, string tenant, string limit, int due);
 
     internal static DemoDay NewDay(IServiceProvider scope, Tenant tenant, IDemoScript script, DateOnly date, bool first, IReadOnlyDictionary<string, Guid> users) =>
         new(scope, tenant.Id, script.Branch, script.Version, date, first, users);
