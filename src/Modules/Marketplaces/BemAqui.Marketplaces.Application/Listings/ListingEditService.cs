@@ -236,7 +236,7 @@ public sealed class ListingEditService(
         var draft = target.Draft!;
         var now = clock.GetUtcNow();
         var plan = await planner.PlanAsync(target.Account, draft, cancellationToken);
-        var requested = draft.RequestChannelUpdate(now, plan.ContentFingerprint);
+        var requested = draft.RequestChannelUpdate(now, ListingUpdateExecutor.ConfirmedFingerprint(plan, draft));
         if (requested.IsFailure)
         {
             return requested.Error!;

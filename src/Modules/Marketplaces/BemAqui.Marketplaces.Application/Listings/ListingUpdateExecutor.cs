@@ -70,7 +70,7 @@ public sealed class ListingUpdateExecutor(IMarketplacesDb db, IServiceProvider s
         }
 
         var plan = await Planner.PlanAsync(account, draft, cancellationToken);
-        if (!draft.IsConfirmedContent(plan.ContentFingerprint))
+        if (!draft.IsConfirmedContent(ConfirmedFingerprint(plan, draft)))
         {
             // Revisão M2: a ficha mudou depois que quem tem marketplaces.publish confirmou (quem só edita não manda conteúdo ao canal). Nada vai; a pessoa confere
             // e envia de novo.
@@ -139,6 +139,14 @@ public sealed class ListingUpdateExecutor(IMarketplacesDb db, IServiceProvider s
     }
 
     /// <summary>Tentativas esgotadas (o canal não respondeu): a ficha sai de "enviando" com o motivo; o publicado continua o de antes.</summary>
+    /// <summary>
+    /// A impressão digital do que "Enviar alterações" confirma (revisão M2): a do plano (fotos, descrição, SKU e ficha técnica, quando o canal usa categoria) e a
+    /// da ficha (título, nome do grupo, tipo de anúncio, condição, garantia e prazo), que vale também no canal sem categoria. Fora os ids das fotos no canal, que
+    /// mudam quando a foto termina de subir.
+    /// </summary>
+    internal static string ConfirmedFingerprint(PublishPlan plan, ListingDraft draft) =>
+        ListingPublishRules.ContentHash([plan.ContentFingerprint, ListingSpecReader.Fingerprint(draft, null)]);
+
     public async Task OnDeadLetteredAsync(Guid accountId, string key, CancellationToken cancellationToken)
     {
         if (!Guid.TryParse(key, out var listingId))
