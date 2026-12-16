@@ -46,6 +46,8 @@ export async function mockApi(page: Page, overrides: Record<string, Handler> = {
     'GET /api/v1/purchasing/items/*/last-purchase': (r) => json(r, { status: 404, code: 'last_purchase_not_found', title: 'Este item ainda não foi comprado.' }, 404),
     // Centro de custo no DRE e no fluxo de caixa (FIN-11): por padrão o tenant não usa centro (CA 5), e o filtro não aparece.
     'GET /api/v1/finance/cost-centers': (r) => json(r, []),
+    // BNK-05a: fila de lançamentos do extrato a revisar (a conciliação abre com ela; o fallback {} quebraria o items.map).
+    'GET /api/v1/finance/reconciliations/to-review': (r) => json(r, []),
     // Especificação no Projeto 360 (CFG-04b): sem memorial validado, o bloco não aparece.
     'GET /api/v1/projects/*/specification': (r) => json(r, { items: [], amendmentPending: false, canRevise: false, canCreateAmendment: false, contractId: '' }),
     // Termos do documento (COM-10a/10b): seção sem modelo e só leitura, para as telas que ganharam a seção depois do spec.

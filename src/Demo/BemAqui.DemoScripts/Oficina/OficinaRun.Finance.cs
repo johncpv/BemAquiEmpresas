@@ -28,7 +28,7 @@ public sealed record OficinaMetrics(
         var c = CultureInfo.InvariantCulture;
         var b = new StringBuilder();
         b.Append(c, $"dia {Day:yyyy-MM-dd}: itens {Items}, terceiros {Parties}, funcionários {Employees}, orçamentos {Quotes} (aprovados {QuotesApproved}, perdidos {QuotesLost}, em aberto {QuotesOpen}, ");
-        b.Append(c, $"sem resposta há mais de 5 dias {QuotesOpenOverFiveDays}), projetos {Projects} (entregues {ProjectsDelivered}, em andamento {ProjectsInProgress}, parados por peça {ProjectsWaitingPart}); ");
+        b.Append(c, $"sem resposta há mais de 5 dias {QuotesOpenOverFiveDays}), projetos {Projects} (concluídos {ProjectsDelivered}, em andamento {ProjectsInProgress}, parados por peça {ProjectsWaitingPart}); ");
         b.Append(c, $"vencido {Overdue:0.00} há {OverdueDays} dias; 30 dias: faturamento {Revenue30:0.00}, ticket {Ticket30:0.00}; ");
         b.Append(c, $"balcão em 30 dias: vendas {CounterSales30}, faturamento {CounterRevenue30:0.00}, margem {CounterMarginPct30:0.0}%; caixas fechados {CashSessionsClosed}, abertos {CashSessionsOpen}");
         return b.ToString();
@@ -204,7 +204,9 @@ internal sealed partial class OficinaRun
         var older = sent.Items.Count(q => DateOnly.FromDateTime(q.CreatedAt.UtcDateTime) < day.Date.AddDays(-5));
         var projects = Get<ProjectService>();
         var total = (await projects.ListAsync(null, null, null, null, one, "servico", ct)).Total;
-        var delivered = (await projects.ListAsync(null, "entregue", null, null, one, "servico", ct)).Total;
+        // Concluídos = entregues (ainda com título em aberto, como a fatura da frota) + encerrados (entregues e pagos: o contrato conclui e o projeto encerra sozinho).
+        var delivered = (await projects.ListAsync(null, "entregue", null, null, one, "servico", ct)).Total
+            + (await projects.ListAsync(null, "encerrado", null, null, one, "servico", ct)).Total;
         var open = await projects.ListAsync(null, "andamento", null, null, new PageRequest(1, PageRequest.MaxPageSize), "servico", ct);
         var waiting = 0;
         var orders = Get<Purchasing.Application.PurchaseOrderService>();
