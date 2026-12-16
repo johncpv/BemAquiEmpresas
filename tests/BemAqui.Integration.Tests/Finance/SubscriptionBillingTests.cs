@@ -45,7 +45,7 @@ public sealed class SubscriptionBillingTests(SubscriptionBillingFixture fixture)
     /// Espera os jobs da cobrança capturados neste host. O consumidor do outbox não entra aqui: o host base da TenancyFixture também despacha o outbox dos
     /// mesmos bancos (com o Hangfire sem servidor), então o teste roda o job à mão.
     /// </summary>
-    private Task WaitJobsAsync(Guid invoiceId, int count) => WaitAsync(() => Task.FromResult(fixture.Jobs.Created.ToList()
+    private Task WaitJobsAsync(Guid invoiceId, int count) => WaitAsync(() => Task.FromResult(fixture.Jobs.Snapshot()
         .Where(c => c.Job.Type == typeof(SubscriptionInvoiceBillingJob)).Select(c => c.Job.Args[1]).OfType<SubscriptionInvoiceJobArgs>().Count(a => a.InvoiceId == invoiceId) >= count),
         "Os jobs da cobrança não foram agendados.");
 

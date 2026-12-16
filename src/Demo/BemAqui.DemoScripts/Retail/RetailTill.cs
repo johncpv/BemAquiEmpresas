@@ -23,7 +23,8 @@ internal sealed record TillEvent(DateTimeOffset At, PosSyncEventInput Input);
 
 /// <summary>
 /// A cadeia de eventos de um caixa (aparelho registrado, época, seq e hash do último evento, sequência de vendas): o mesmo selo que o aparelho real faz. O
-/// estado fica na memória do processo; se faltar (outro processo, ou o modelo foi restaurado), o aparelho é registrado de novo (época nova, cadeia nova).
+/// estado fica na memória do processo; se faltar (outro processo, ou o modelo foi restaurado) ou estiver à frente do servidor (evento selado que não subiu,
+/// num dia que caiu no meio), o aparelho é registrado de novo (época nova, cadeia nova).
 /// </summary>
 internal sealed class TillState(Guid storeId, string storeCode, Guid registerId, int registerNumber, Guid deviceId, int epoch)
 {
@@ -34,6 +35,10 @@ internal sealed class TillState(Guid storeId, string storeCode, Guid registerId,
     public int Epoch { get; } = epoch;
     public string Prefix { get; } = PosSaleNumber.Prefix(storeCode, registerNumber, epoch);
     public long Seq { get; set; }
+
+    /// <summary>Último seq que a ingestão aceitou: enquanto for menor que <see cref="Seq"/>, há evento selado que não subiu.</summary>
+    public long Sent { get; set; }
+
     public string? Head { get; set; }
     public int SaleSeq { get; set; }
     public DeviceIdentity Identity => new(DeviceId, "Register", StoreId, RegisterId, Epoch, false);
@@ -48,7 +53,12 @@ internal static class RetailTill
     private static readonly ConcurrentDictionary<(Guid Tenant, Guid Register), TillState> Cache = new();
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
-    public static bool TryGet(Guid tenantId, Guid registerId, out TillState state) => Cache.TryGetValue((tenantId, registerId), out state!);
+    /// <summary>
+    /// O estado em memória só serve se tudo o que foi selado subiu: se um dia caiu no meio (o motor retoma do último dia concluído, às vezes no mesmo
+    /// processo), a cadeia em memória está à frente do servidor e o caixa é registrado de novo.
+    /// </summary>
+    public static bool TryGet(Guid tenantId, Guid registerId, out TillState state) =>
+        Cache.TryGetValue((tenantId, registerId), out state!) && state.Sent == state.Seq;
 
     public static void Forget(Guid tenantId) =>
         Cache.Keys.Where(k => k.Tenant == tenantId).ToList().ForEach(k => Cache.TryRemove(k, out _));
@@ -161,11 +171,77 @@ internal static class RetailTill
             lines = lines.Select(l => new { methodId = (Guid?)l.MethodId, countedCents = l.CountedCents, denominations = (object?)null }).ToList(),
         };
 
+    /// <summary>
+    /// Os lotes de subida do dia, intercalando os caixas pelo tempo como os aparelhos reais sobem, mas sem nunca tirar um evento da ordem da cadeia do seu
+    /// caixa: a chave de tempo de cada evento é o maior instante até ele na cadeia (um evento com seq maior nunca sobe antes de um com seq menor). Sobe a
+    /// cada <paramref name="size"/> eventos do caixa ou no último; evento retido (sem rede) espera o próximo envio do mesmo caixa.
+    /// </summary>
+    public static IReadOnlyList<(int Register, IReadOnlyList<TillEvent> Batch)> Batches(IReadOnlyList<IReadOnlyList<(TillEvent Event, bool Held, bool Last)>> registers, int size)
+    {
+        var ordered = new List<(DateTimeOffset Key, int Register, long Seq, TillEvent Event, bool Held, bool Last)>();
+        for (var r = 0; r < registers.Count; r++)
+        {
+            var key = DateTimeOffset.MinValue;
+            foreach (var (e, held, last) in registers[r].OrderBy(x => x.Event.Input.Seq))
+            {
+                key = e.At > key ? e.At : key;
+                ordered.Add((key, r, e.Input.Seq, e, held, last));
+            }
+        }
+
+        var batches = new List<(int, IReadOnlyList<TillEvent>)>();
+        var pending = registers.Select(_ => new List<TillEvent>()).ToArray();
+        void Take(int register)
+        {
+            if (pending[register].Count > 0)
+            {
+                batches.Add((register, pending[register].ToList()));
+                pending[register].Clear();
+            }
+        }
+
+        foreach (var x in ordered.OrderBy(x => x.Key).ThenBy(x => x.Register).ThenBy(x => x.Seq))
+        {
+            pending[x.Register].Add(x.Event);
+            if (!x.Held && (pending[x.Register].Count >= size || x.Last))
+            {
+                Take(x.Register);
+            }
+        }
+
+        for (var r = 0; r < pending.Length; r++)
+        {
+            Take(r);
+        }
+
+        return batches;
+    }
+
+    /// <summary>
+    /// O lote tem de continuar a cadeia exatamente de onde a ingestão parou (seq seguidos a partir do último aceito): um buraco é defeito do roteiro e para
+    /// aqui, com a causa, em vez de virar quarentena "sequência quebrada" no servidor.
+    /// </summary>
+    public static IReadOnlyList<TillEvent> InChainOrder(TillState till, IReadOnlyList<TillEvent> events)
+    {
+        var ordered = events.OrderBy(e => e.Input.Seq).ToList();
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            var expected = till.Sent + 1 + i;
+            if (ordered[i].Input.Seq != expected)
+            {
+                throw new InvalidOperationException(
+                    $"Roteiro do varejo: o lote do caixa {till.RegisterNumber:00} pula a cadeia (esperado seq {expected}, veio {ordered[i].Input.Seq}): um evento selado ficou para trás.");
+            }
+        }
+
+        return ordered;
+    }
+
     /// <summary>Sobe os eventos na ordem da cadeia e recusa o que não for aceito (a venda concluída nunca deveria ser recusada).</summary>
     public static async Task<IReadOnlyList<PosSyncEventResult>> FlushAsync(PosEventIngestion ingestion, SyncDivergenceService divergences, TillState till, IReadOnlyList<TillEvent> events, Action<DateTimeOffset> advance, CancellationToken ct)
     {
         var results = new List<PosSyncEventResult>();
-        foreach (var chunk in events.OrderBy(e => e.Input.Seq).Chunk(40))
+        foreach (var chunk in InChainOrder(till, events).Chunk(40))
         {
             advance(chunk.Max(e => e.At));
             var sent = await ingestion.IngestAsync(till.Identity, new PosSyncBatch(chunk.Select(e => e.Input).ToList()), TimeSpan.Zero, ct);
@@ -175,6 +251,10 @@ internal static class RetailTill
             }
 
             results.AddRange(sent.Value.Results);
+            if (sent.Value.Results.All(r => r.Outcome != DeviceEventOutcome.Quarantined))
+            {
+                till.Sent = chunk[^1].Input.Seq;
+            }
         }
 
         var refused = results.Where(r => r.Outcome == DeviceEventOutcome.Quarantined).ToList();

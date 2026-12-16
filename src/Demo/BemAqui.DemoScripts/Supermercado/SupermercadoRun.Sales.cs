@@ -95,42 +95,16 @@ internal sealed partial class SupermercadoRun
         var offlineRegister = at % 9 == 4 && tills.Count > 1 ? 1 : -1;
         var (offlineFrom, offlineTo) = (850, 890);
         var breakIndex = (at + 1) % 18 == 0 ? ((at + 1) / 18) - 1 : -1;
-        var events = new List<(int Register, TillEvent Event, bool Held, bool Last)>();
+        var days = new List<IReadOnlyList<(TillEvent Event, bool Held, bool Last)>>();
         for (var r = 0; r < tills.Count; r++)
         {
             var mine = plan.Where(c => c.Register == r).OrderBy(c => c.Minute).ThenBy(c => c.Second).ToList();
-            var built = BuildRegisterDay(tills[r], operators[r], mine, catalog, r == offlineRegister ? (offlineFrom, offlineTo) : null, breakIndex >= 0 && BreakRegisters[breakIndex % BreakRegisters.Length] == r + 1, breakIndex);
-            foreach (var e in built)
-            {
-                events.Add((r, e.Event, e.Held, e.Last));
-            }
+            days.Add(BuildRegisterDay(tills[r], operators[r], mine, catalog, r == offlineRegister ? (offlineFrom, offlineTo) : null, breakIndex >= 0 && BreakRegisters[breakIndex % BreakRegisters.Length] == r + 1, breakIndex));
         }
 
-        var pending = tills.Select(_ => new List<TillEvent>()).ToArray();
-        async Task FlushAsync(int register)
+        foreach (var (register, batch) in RetailTill.Batches(days, 25))
         {
-            if (pending[register].Count == 0)
-            {
-                return;
-            }
-
-            var batch = pending[register].ToList();
-            pending[register].Clear();
             await RetailTill.FlushAsync(ingestion, Get<SyncDivergenceService>(), tills[register], batch, AdvanceTo, ct);
-        }
-
-        foreach (var (register, e, held, last) in events.OrderBy(x => x.Event.At).ThenBy(x => x.Register))
-        {
-            pending[register].Add(e);
-            if (!held && (pending[register].Count >= 25 || last))
-            {
-                await FlushAsync(register);
-            }
-        }
-
-        for (var r = 0; r < tills.Count; r++)
-        {
-            await FlushAsync(r);
         }
     }
 
@@ -146,8 +120,9 @@ internal sealed partial class SupermercadoRun
         long cashExpected = FloatCents, cashSinceDrop = 0;
         var byMethod = new Dictionary<Guid, long>();
         var salesCount = 0;
-        foreach (var coupon in coupons)
+        for (var i = 0; i < coupons.Count; i++)
         {
+            var coupon = coupons[i];
             var at = AtMinute(coupon.Minute, coupon.Second);
             var isOffline = offline is { } w && coupon.Minute >= w.From && coupon.Minute < w.To;
             var lines = BuildLines(catalog, rng.Between(3, 15));
@@ -164,7 +139,8 @@ internal sealed partial class SupermercadoRun
                 if (cashSinceDrop >= DropEveryCents && !isOffline)
                 {
                     var drop = cashSinceDrop / 10_000 * 10_000;
-                    var dropAt = at.AddMinutes(1);
+                    // O relógio do aparelho só anda para a frente: a sangria fica antes do próximo cupom do caixa, que tem seq maior.
+                    var dropAt = DropAt(at, i + 1 < coupons.Count ? AtMinute(coupons[i + 1].Minute, coupons[i + 1].Second) : null);
                     result.Add((RetailTill.Seal(till, PosEventIngestion.CashKind, RetailTill.CashOut(session, dropAt, operatorId, drop, "Sangria para o cofre"), dropAt), false, false));
                     cashExpected -= drop;
                     cashSinceDrop -= drop;
@@ -181,6 +157,13 @@ internal sealed partial class SupermercadoRun
         var counted = RetailTill.Counted(session, countedAt, operatorId, Math.Min(FloatCents, countedCash), salesCount, counts);
         result.Add((RetailTill.Seal(till, PosEventIngestion.CashKind, counted, countedAt), false, true));
         return result;
+    }
+
+    /// <summary>Instante da sangria: um minuto depois do cupom, mas nunca depois do próximo cupom do mesmo caixa.</summary>
+    internal static DateTimeOffset DropAt(DateTimeOffset sale, DateTimeOffset? nextSale)
+    {
+        var at = sale.AddMinutes(1);
+        return nextSale is { } next && next < at ? (next < sale ? sale : next) : at;
     }
 
     private List<TillLine> BuildLines(PdvCatalog catalog, int count)
