@@ -216,10 +216,13 @@ public sealed partial class DemoEngine(
 
         // B5: o quadro nasce preso ao tenant resolvido do escopo, que precisa ser de demonstração.
         using var frame = ScriptScope.Enter(holder.Resolved!, start);
+        // O Hold não espera um lote que o dispatcher já tinha pegado: o dia só começa com o outbox drenado, e termina drenado.
+        var outbox = scope.ServiceProvider.GetRequiredService<OutboxProcessor>();
+        await DrainAsync(outbox, info, cancellationToken);
         var result = await work(scope.ServiceProvider);
 
         // CA 4 e risco do outbox: os eventos do dia são entregues dentro do quadro, com a hora do dia.
-        await DrainAsync(scope.ServiceProvider.GetRequiredService<OutboxProcessor>(), info, cancellationToken);
+        await DrainAsync(outbox, info, cancellationToken);
         return result;
     }
 
@@ -231,7 +234,7 @@ public sealed partial class DemoEngine(
     /// <c>SKIP LOCKED</c> pula o lote de outro processador); o dia seguinte só começa quando nenhuma mensagem vencida está pendente, para o roteiro
     /// não correr junto com a baixa das vendas do dia (determinístico, e sem o deadlock de 16/12/2026).
     /// </summary>
-    private static async Task DrainAsync(OutboxProcessor outbox, TenantInfo info, CancellationToken cancellationToken)
+    private async Task DrainAsync(OutboxProcessor outbox, TenantInfo info, CancellationToken cancellationToken)
     {
         var waited = System.Diagnostics.Stopwatch.StartNew(); // tempo real: o relógio do quadro é o do roteiro
         for (var round = 0; round < MaxOutboxRounds;)
@@ -242,14 +245,29 @@ public sealed partial class DemoEngine(
                 continue;
             }
 
-            if (await outbox.DueCountAsync(cancellationToken) == 0 || waited.Elapsed > DrainWait)
+            var due = await outbox.DueCountAsync(cancellationToken);
+            if (due == 0)
             {
+                return;
+            }
+
+            if (waited.Elapsed > DrainWait)
+            {
+                LogDrainGaveUp(logger, info.Key, "tempo de espera (" + DrainWait.TotalMinutes + " min)", due);
                 return;
             }
 
             await Task.Delay(TimeSpan.FromMilliseconds(200), cancellationToken);
         }
+
+        if (await outbox.DueCountAsync(cancellationToken) is var left and > 0)
+        {
+            LogDrainGaveUp(logger, info.Key, MaxOutboxRounds + " lotes", left);
+        }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Outbox do modelo {Tenant} não drenou (limite: {Limit}); {Due} mensagem(ns) vencida(s) pendente(s). O roteiro segue, mas pode correr junto com a entrega.")]
+    private static partial void LogDrainGaveUp(ILogger logger, string tenant, string limit, int due);
 
     internal static DemoDay NewDay(IServiceProvider scope, Tenant tenant, IDemoScript script, DateOnly date, bool first, IReadOnlyDictionary<string, Guid> users) =>
         new(scope, tenant.Id, script.Branch, script.Version, date, first, users);
