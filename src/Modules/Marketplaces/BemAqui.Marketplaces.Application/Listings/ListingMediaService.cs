@@ -366,7 +366,7 @@ public sealed class ListingMediaService(
         var mediaIssues = draft.IsEditable
             ? state.Issues.Select(i => new ListingDraftIssueDto(i.Field, ListingDraftRules.SectionOf(i.Field), i.Code, i.Message, i.Action, i.ActionLabel)).ToList()
             : [];
-        return new ListingDraftMediaDto(draft.Id, draft.ProductId, draft.Version, draft.IsEditable, rules.UsesPictures, rules.MinPictures, state.Selection.MaxPictures,
+        return new ListingDraftMediaDto(draft.Id, draft.ProductId, draft.Version, draft.CanEditContent, rules.UsesPictures, rules.MinPictures, state.Selection.MaxPictures,
             rules.MinSidePx, state.Selection.Selected.Count, draft.PicturesChosen && draft.PicturesReview, pictures, description,
             state.Warnings.Select(w => new ContentWarningDto(w.Field, w.Code, w.Message)).ToList(), mediaIssues,
             mediaIssues.Count == 0 ? NextStepDone : mediaIssues[0].ActionLabel);

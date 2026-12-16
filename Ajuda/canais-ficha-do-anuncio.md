@@ -167,8 +167,34 @@ Quando o sistema liga o anúncio achado à ficha, o preço e o estoque que o can
 
 **Fotos recusadas.** A recusa do canal vale por 7 dias. Para pedir de novo antes, quem pode publicar usa **Tentar de novo as fotos recusadas** (15 minutos depois da recusa).
 
+## Editar o anúncio publicado
+Depois de publicar, a ficha continua editável (título, descrição, fotos, ficha técnica e tipo de anúncio). Nada vai ao canal sozinho: a seção **O que muda no canal** compara o que foi publicado com a ficha de agora, campo a campo, e **Enviar alterações** manda só o que mudou.
+
+Exemplo:
+
+```
+Publicado:  Título "Mesa de jantar" · 3 fotos · descrição A
+Ficha agora: Título "Mesa de jantar 6 lugares" · 4 fotos · descrição A
+O que muda no canal: Título: alterado · Fotos: 1 nova
+```
+
+- A **categoria** não muda depois de publicado. O canal também pode travar campos (por exemplo, o título depois da primeira venda, ou o tipo de anúncio que só troca uma vez): o campo travado mostra o motivo e não vai.
+- **Enviar alterações** pede confirmação, com o resumo do que muda. Com o anúncio **Alterado no canal**, o botão fica parado com o motivo: escolha antes **Trazer para a ficha** ou **Reenviar a ficha**.
+- Vai ao canal só o conteúdo que foi confirmado. Se a ficha mudar depois da confirmação e antes de sair da fila, nada é enviado e a ficha mostra "A ficha mudou depois da confirmação: confira o que muda no canal e envie de novo".
+- Com a fila da conta cheia, o envio é recusado na hora com o motivo e a ficha não fica presa em "Enviando".
+- Enquanto as alterações vão para o canal, a ficha mostra **Enviando alterações**. Aceitas, o publicado passa a ser o enviado. Recusadas, a ficha mostra "Alteração recusada pelo canal" com o motivo, e o anúncio continua como estava.
+- Ficha de família (um anúncio por variação) ainda não envia alterações por aqui.
+
+## Alterado no canal
+Quando alguém muda o anúncio direto no painel do canal, a ficha ganha a faixa âmbar **Alterado no canal** com o que mudou, e quem publicou recebe o aviso. O sistema não envia nada até você escolher:
+- **Trazer para a ficha**: a ficha passa a ter o título, a descrição e a ficha técnica do canal. As fotos ficam como **do canal** (o sistema não baixa as imagens).
+- **Reenviar a ficha**: a ficha volta para o canal. Isto **desfaz no canal** as mudanças feitas lá.
+
+## O produto mudou
+Quando o nome, a descrição de venda, a galeria, a marca ou a embalagem do produto mudam depois de publicar, a ficha ganha **O produto mudou** com os campos. **Atualizar a ficha com o produto** traz a mudança para a ficha, sem enviar: confira em "O que muda no canal" e envie. Estoque e preço seguem pelos envios de sempre.
+
 ## Excluir rascunho
-**Excluir rascunho** tira a ficha da lista. Fica registrado na auditoria. Ficha que já foi publicada não é excluída: o anúncio é encerrado.
+**Excluir rascunho** tira a ficha da lista. Fica registrado na auditoria. Ficha que já foi publicada não é excluída: o anúncio é encerrado (na lista de anúncios, com **Encerrar**).
 
 ## Ficha reprovada pelo canal ou com erro ao publicar
 A ficha em **Reprovado pelo canal** ou **Não publicado: erro** tem três saídas:

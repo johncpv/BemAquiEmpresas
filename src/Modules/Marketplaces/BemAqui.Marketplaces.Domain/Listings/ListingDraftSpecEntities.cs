@@ -107,6 +107,12 @@ public enum ListingDraftReadKind
 
     /// <summary>MKT-06d CA 7: os anúncios que a conferência achou quando pode haver anúncio em dobro ("Ver no canal").</summary>
     Matches,
+
+    /// <summary>MKT-06f: o conteúdo que o ERP publicou (ou trouxe do canal) e a impressão digital do produto na publicação, para "o que muda no canal".</summary>
+    Published,
+
+    /// <summary>MKT-06f CA 1 e 4: o conteúdo lido do canal (limpo) e as travas do anúncio (<c>EditRules</c>).</summary>
+    ChannelContent,
 }
 
 /// <summary>

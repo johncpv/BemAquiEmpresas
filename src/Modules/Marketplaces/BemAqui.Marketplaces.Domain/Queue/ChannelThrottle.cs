@@ -235,6 +235,15 @@ public static class HealthKinds
     /// </summary>
     public const string ListingChannelRejected = "listing_channel_rejected";
 
+    /// <summary>MKT-06f CA 4 (R-22): o conteúdo lido do canal difere do último publicado pelo ERP ("Alterado no canal"). Informativo. Referência: a ficha.</summary>
+    public const string ListingChangedInChannel = "listing_changed_in_channel";
+
+    /// <summary>MKT-06f CA 2: o canal recusou as alterações enviadas ("Alteração recusada pelo canal"). Informativo. Referência: a ficha.</summary>
+    public const string ListingUpdateRejected = "listing_update_rejected";
+
+    /// <summary>MKT-06f CA 7 a 9: o canal recusou pausar, reativar ou encerrar. Informativo. Referência: o anúncio no canal.</summary>
+    public const string ListingStatusRejected = "listing_status_rejected";
+
     /// <summary>MKT-06d CA 7: a conferência achou mais de um anúncio criado depois da tentativa: "Pode haver anúncio em dobro: confira no canal". Referência: a ficha.</summary>
     public const string ListingPossibleDuplicate = "listing_possible_duplicate";
 

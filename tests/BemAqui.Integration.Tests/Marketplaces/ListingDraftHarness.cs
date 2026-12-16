@@ -92,6 +92,8 @@ internal sealed class ListingDraftHarness(TenancyFixture tenancy)
         s.AddSingleton<IMarketplaceConnector>(new PublishTestConnector(PublishTestConnector.ChannelCode));
         // MKT-06e: o conector de teste de variações (os dois formatos, formato trocável por vendedor, roteiro de criação por SKU).
         s.AddSingleton<IMarketplaceConnector>(new VariationTestConnector(VariationTestConnector.ChannelCode));
+        // MKT-06f: o conector de teste de editar e mudar a situação (publicar como o "pub", conteúdo e travas montados por teste).
+        s.AddSingleton<IMarketplaceConnector>(new EditTestConnector(EditTestConnector.ChannelCode));
         s.Configure<BemAqui.BuildingBlocks.Attachments.FileStorageOptions>(o => o.Root = PictureTestConnector.Storage);
         s.AddSingleton<TimeProvider>(Clock);
         s.AddScoped<IChannelTokens, QueueTokens>();
@@ -260,8 +262,8 @@ internal sealed class ListingDraftHarness(TenancyFixture tenancy)
     public Task<ListingDraft> DraftAsync(Tenant tenant, Guid draftId) =>
         WithDbAsync(tenant, db => db.ListingDrafts.IgnoreQueryFilters().AsNoTracking().SingleAsync(d => d.Id == draftId));
 
-    /// <summary>Usuário num grupo só com as ações dadas; sem ações, do grupo Proprietário.</summary>
-    public async Task<HttpClient> ClientAsync(Tenant tenant, string[]? grants = null)
+    /// <summary>Usuário num grupo só com as ações dadas; sem ações, do grupo Proprietário. <paramref name="otpAt"/>: a prova recente de 2FA no token.</summary>
+    public async Task<HttpClient> ClientAsync(Tenant tenant, string[]? grants = null, DateTimeOffset? otpAt = null)
     {
         await ReadyAsync(tenant);
         var host = tenant.Domains.First().Host;
@@ -292,7 +294,7 @@ internal sealed class ListingDraftHarness(TenancyFixture tenancy)
 
         var client = Factory.CreateClient();
         client.DefaultRequestHeaders.Host = host;
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenant.Id, host, userId: id, stamp: stamp));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenant.Id, host, userId: id, stamp: stamp, otpAt: otpAt));
         return client;
     }
 

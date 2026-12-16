@@ -313,7 +313,17 @@ public sealed record ListingVariationData(
 /// </summary>
 public sealed record ListingData(
     string ExternalId, string SellerId, string Title, string? SellerSku, string? Barcode, ListingStatus Status, ListingFulfillment Fulfillment, bool IsCatalog, decimal? Price,
-    decimal? Quantity, string? Permalink, IReadOnlyList<ListingVariationData> Variations, string? ConnectorData = null, IReadOnlyList<ListingNote>? Notes = null);
+    decimal? Quantity, string? Permalink, IReadOnlyList<ListingVariationData> Variations, string? ConnectorData = null, IReadOnlyList<ListingNote>? Notes = null)
+{
+    /// <summary>
+    /// MKT-06f CA 4: o conteúdo do anúncio em campos neutros, quando o conector o lê (título, descrição, fotos, categoria, ficha técnica, tipo). Texto do canal:
+    /// entrada não confiável, limpa pelo núcleo. Nulo: o conector não leu o conteúdo nesta leitura (nada é comparado).
+    /// </summary>
+    public ListingContent? Content { get; init; }
+
+    /// <summary>MKT-06f CA 1 (R-23): as travas do canal para editar este anúncio, quando o conector as lê.</summary>
+    public ListingEditRules? EditRules { get; init; }
+}
 
 /// <summary>
 /// Observação neutra do conector sobre um anúncio (MKT-01c CA 4 e 15). <see cref="Code"/> é o código do canal que motivou a observação (por exemplo, a situação
@@ -1005,7 +1015,68 @@ public interface IMarketplaceConnector
 
     /// <summary>Quantas chamadas uma estimativa de tarifas faz, no máximo (todas as opções de uma vez). Padrão: uma.</summary>
     int EstimateFeesCalls => 1;
+
+    // -- editar, pausar, reativar e encerrar (MKT-06f)
+
+    /// <summary>
+    /// Impressão digital do conteúdo do anúncio (MKT-06f CA 4, R-22), sobre os campos neutros. O padrão compara tudo; o conector deixa de fora o que o próprio
+    /// canal monta (por exemplo, o título no modelo em que o canal dá o título), para que a mudança feita pelo canal não vire "Alterado no canal".
+    /// </summary>
+    string ContentHash(ListingContent content) => ListingContentRules.Hash(content);
+
+    /// <summary>
+    /// Envia ao canal <b>só os campos que mudaram</b> do anúncio publicado pelo sistema (MKT-06f CA 2, capability <see cref="ConnectorCapabilities.ListingEdit"/>);
+    /// campo nulo em <paramref name="changes"/> não muda. Fotos chegam já enviadas (ids do canal). <c>Rejected</c> é a recusa do canal (com a mensagem segura),
+    /// sem nova tentativa; o resto segue a fila. Devolve o anúncio como ficou, no tipo neutro da importação.
+    /// </summary>
+    Task<ConnectorResult<ListingData>> UpdateListingAsync(ChannelCall call, string listingId, ListingChanges changes, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<ListingData>.Fail(ConnectorError.Rejected(PublishSupport.NotSupportedCode, PublishSupport.NotSupportedMessage)));
+
+    /// <summary>Quantas chamadas um envio de alterações faz, no máximo (o anúncio e a descrição). A fila desconta antes e devolve o que não usou.</summary>
+    int UpdateListingCalls => 2;
+
+    /// <summary>
+    /// O mesmo envio contando cada chamada que sai em <paramref name="meter"/>, para a fila devolver ao orçamento o que foi declarado em
+    /// <see cref="UpdateListingCalls"/> e não foi feito. Padrão: uma chamada, a do método sem medidor.
+    /// </summary>
+    Task<ConnectorResult<ListingData>> UpdateListingAsync(ChannelCall call, string listingId, ListingChanges changes, ChannelCallMeter meter, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(meter);
+        meter.Count();
+        return UpdateListingAsync(call, listingId, changes, cancellationToken);
+    }
+
+    /// <summary>
+    /// Pausa, reativa ou encerra um anúncio da conta (MKT-06f CA 7 a 9, capability <see cref="ConnectorCapabilities.ListingStatus"/>), publicado pelo sistema ou
+    /// importado. Encerrar é definitivo no canal. Devolve a situação que o canal diz ter ficado. <c>Rejected</c>: a recusa do canal, sem nova tentativa.
+    /// </summary>
+    Task<ConnectorResult<ChannelStatusWrite>> SetListingStatusAsync(ChannelCall call, string listingId, ListingStatusChange status, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<ChannelStatusWrite>.Fail(ConnectorError.Rejected(PublishSupport.NotSupportedCode, PublishSupport.NotSupportedMessage)));
 }
+
+/// <summary>
+/// As travas do canal para editar um anúncio (MKT-06f CA 1, R-23), lidas junto com o anúncio: o título não muda (com vendas, por exemplo), a categoria não muda,
+/// o tipo de anúncio já foi trocado (troca uma vez só) e os tipos que o canal oferece ao anúncio. Motivos são texto do conector (seguro); nulo = pode mudar.
+/// </summary>
+public sealed record ListingEditRules(string? TitleLockedReason, string? CategoryLockedReason, string? ListingTypeLockedReason, IReadOnlyList<string> ListingTypes)
+{
+    public static ListingEditRules None { get; } = new(null, null, null, []);
+}
+
+/// <summary>
+/// O que muda no anúncio publicado (MKT-06f CA 2): só os campos preenchidos vão ao canal (nulo = igual). Título (ou nome do grupo), descrição em texto simples,
+/// ids das fotos já no canal (na ordem), ficha técnica inteira e o tipo de anúncio. Nunca vai a log (R-17).
+/// </summary>
+public sealed record ListingChanges(
+    string? Title, string? Description, IReadOnlyList<string>? PictureIds, IReadOnlyList<ListingDraftFeature>? Attributes, string? ListingType)
+{
+    public bool IsEmpty => Title is null && Description is null && PictureIds is null && Attributes is null && ListingType is null;
+
+    public override string ToString() => "ListingChanges";
+}
+
+/// <summary>A situação que o canal diz ter ficado depois de pausar, reativar ou encerrar (MKT-06f).</summary>
+public sealed record ChannelStatusWrite(ListingStatus Status);
 
 /// <summary>Um anúncio achado na procura por SKU (MKT-06d CA 7): o anúncio, quando foi criado, o tipo de anúncio e a chave da tentativa (quando o canal guarda).</summary>
 public sealed record ChannelListingMatch(ListingData Listing, DateTimeOffset? CreatedAt, string? ListingType, string? AttemptKey);

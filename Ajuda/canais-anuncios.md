@@ -46,6 +46,30 @@ Anúncio "Camiseta básica"
 - **Anúncio que ganhou ou perdeu variações**: o vínculo antigo (do anúncio inteiro ou das variações) não é reaproveitado. Ele vai para **Com erro**, e nada é enviado ao canal por ele.
 - Nesses casos, use **Conferir vínculo**: o painel explica o que mudou e oferece **Desvincular**. Depois, vincule a linha certa.
 
+## Pausar, reativar e encerrar
+Qualquer anúncio da conta (publicado pelo sistema ou feito no canal) pode ser pausado, reativado e encerrado por quem tem a ação "Publicar e encerrar anúncio". O pedido vai pela fila e a situação muda quando o canal confirma.
+- **Pausar**: o anúncio sai do ar e fica **Pausado por você**. O envio de estoque continua, mas **não reativa** o anúncio. É diferente do **Pausado** sem estoque, que o próprio canal faz e desfaz sozinho quando o estoque volta.
+- **Reativar**: o anúncio volta a **Ativo**. Sem estoque publicado, o sistema avisa "O anúncio fica pausado sem estoque até entrar estoque". Sem preço mínimo, ou com o preço abaixo dele, reativar é recusado com o motivo (a mesma regra de publicar).
+- **Encerrar** é **definitivo**: pede o código da verificação em duas etapas e a confirmação com o mesmo verbo. Encerrado, o anúncio nunca volta a ficar ativo, a ficha também fica Encerrada e o vínculo para de receber estoque e preço (fica como histórico). Os pedidos já importados seguem normalmente. O próximo passo é **Criar outra ficha a partir desta**.
+- **Vários de uma vez**: marque os anúncios na lista (a caixa na frente de cada linha) e use Pausar, Reativar ou Encerrar na barra que aparece. O pedido retido fica no topo da lista, em **Pedidos retidos para aprovar**. Quando os anúncios do pedido, **somados aos pedidos da mesma ação das últimas 24 horas** na conta, passam do limite de lote, o pedido fica **retido** até alguém com a ação Aprovar confirmar, com a lista dos anúncios. Vale também para o pedido de um anúncio só: pausar ou encerrar um a um não contorna o limite. Encerrar em lote pede o código de quem pediu e de quem aprova. Quem pediu não aprova o próprio pedido: outra pessoa com Aprovar confirma. O pedido retido vale por **7 dias**; depois aparece como **Expirado** e precisa ser pedido de novo.
+- O canal pode recusar (por exemplo, com uma venda em andamento): o motivo aparece no anúncio e nada é repetido sozinho.
+- Enquanto o canal não confirma, a linha mostra "Pausando no canal…" (ou "Reativando", "Encerrando"). No celular estreito, as ações ficam no menu **Ações**.
+- Com a conta parada, o pedido fica **Aguardando a conta** e sai quando ela voltar. Com a fila da conta cheia (ou a conta desconectada), o pedido é recusado na hora com o motivo e nada fica a caminho: tente de novo depois.
+- Reativar confere o preço mínimo de novo quando o pedido sai da fila: se o mínimo sumiu no meio, o anúncio continua pausado e o motivo aparece na linha.
+- Dois pedidos ao mesmo tempo no mesmo anúncio: vale o primeiro; o outro recebe "O anúncio mudou desde que você abriu. Recarregue.".
+
+Exemplo, na linha do tempo:
+
+```
+09:00  Pausar           ─► Pausado por você (o estoque continua indo, o anúncio não volta sozinho)
+10:30  Entrou estoque   ─► continua Pausado por você
+11:00  Reativar         ─► Ativo
+18:00  Encerrar (2FA)   ─► Encerrado (definitivo; o vínculo vira histórico)
+```
+
+## Alterado no canal
+O anúncio publicado pelo sistema ganha a faixa âmbar **Alterado no canal** quando alguém muda o conteúdo dele direto no painel do canal (título, descrição, fotos, ficha técnica). O sistema **nunca sobrescreve calado**: abra a ficha e escolha entre **Trazer para a ficha** ou **Reenviar a ficha**. O anúncio feito no canal (importado) não é editado por aqui: o conteúdo dele muda no próprio canal.
+
 ## Anúncio de catálogo
 O chip **Catálogo** marca o anúncio ligado à ficha de produto do canal, que concorre pela venda na página do produto. Ele é vinculado como qualquer outro. É normal ter o anúncio comum e o de catálogo do mesmo produto: são dois anúncios ligados ao mesmo produto, e o sistema não supõe que o canal junte o estoque dos dois.
 

@@ -20,7 +20,28 @@ public sealed record ListingDto(
     Guid Id, string ExternalId, string Title, string? SellerSku, string? Barcode, string Status, string Fulfillment, bool IsCatalog, bool HasVariations, decimal? ChannelPrice,
     decimal? ChannelQuantity, string? Url, bool IsNew, bool Removed, DateTimeOffset? RemovedAt, IReadOnlyList<ListingVariationDto> Variations, ListingLinkDto? Link,
     decimal? SoldUnits30d, decimal? SoldAmount30d, bool StockByOrigin = false, PublishedStockLineDto? Stock = null,
-    BemAqui.Marketplaces.Application.Price.PublishedPriceChipDto? Price = null);
+    BemAqui.Marketplaces.Application.Price.PublishedPriceChipDto? Price = null)
+{
+    /// <summary>MKT-06f: <c>Imported</c> (feito no canal) ou <c>PublishedBySystem</c> (com <c>DraftId</c>, a ficha que o publicou).</summary>
+    public string Origin { get; init; } = "Imported";
+
+    public Guid? DraftId { get; init; }
+
+    /// <summary>A situação para a pessoa (CA 7): "Ativo", "Pausado por você", "Pausado", "Encerrado", "Em revisão no canal".</summary>
+    public string StatusLabel { get; init; } = "";
+
+    /// <summary>O que dá para fazer agora (CA 7 a 9): <c>Pause</c>, <c>Activate</c>, <c>Close</c>; vazio sem suporte do canal ou com pedido a caminho.</summary>
+    public IReadOnlyList<string> Actions { get; init; } = [];
+
+    /// <summary>A mudança pedida e ainda não confirmada pelo canal ("Pausando...").</summary>
+    public string? RequestedStatus { get; init; }
+
+    /// <summary>O motivo da última recusa do canal (texto do canal, mostrado como texto).</summary>
+    public string? StatusNote { get; init; }
+
+    /// <summary>CA 4: o anúncio publicado pelo sistema foi alterado direto no canal (a escolha fica na ficha).</summary>
+    public bool ChangedInChannel { get; init; }
+}
 
 /// <summary>
 /// Cabeçalho da tela de anúncios de uma conta. <c>ImportBlockedReason</c> preenchido = "Importar anúncios de novo" fica indisponível com este motivo (CA 13).

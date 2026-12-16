@@ -20,6 +20,7 @@ import { DraftMediaSection } from './ListingDraftMedia'
 import { DraftPublishSection } from './ListingDraftPublish'
 import { DraftCategorySection, DraftChannelCheck } from './ListingDraftSpecs'
 import { DraftVariationsSection } from './ListingDraftVariations'
+import { ListingEditPanel } from './ListingEditPanel'
 import { useDraftSpecs } from './useDraftSpecs'
 
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-60'
@@ -194,6 +195,9 @@ function DraftForm({ draft }: { draft: ListingDraftDto }) {
           {draft.status === 'Ready' ? <Dica nome="Pronta para publicar" texto={DRAFT_DICAS.pronta} /> : null}
           <span className="text-muted-foreground">Atualizada em <span className="tabular-nums">{formatDateTime(draft.updatedAt)}</span></span>
         </span>} />
+
+      {/* MKT-06f: publicada, a ficha mostra o que muda no canal e envia as alterações. */}
+      {draft.listingId && draft.status === 'Published' ? <div className="mb-4"><ListingEditPanel accountId={draft.accountId} listingId={draft.listingId} channelName={draft.channelName} /></div> : null}
 
       <section aria-labelledby="falta-titulo" className="mb-4 space-y-2 rounded-md border border-border bg-card p-3">
         <h2 id="falta-titulo" className="inline-flex items-center text-base font-semibold">O que falta para publicar<Dica nome="Pronta para publicar" texto={DRAFT_DICAS.pronta} /></h2>

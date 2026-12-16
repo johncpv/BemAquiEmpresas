@@ -55,6 +55,11 @@ public sealed record PublishPlan(
     /// <summary>MKT-06e: a ficha é de pai de grade (o que vai ao canal são as variações marcadas).</summary>
     public bool Grade { get; init; }
 
+    /// <summary>
+    /// MKT-06f (revisão M2): a impressão digital só do conteúdo da ficha (ficha técnica, fotos escolhidas, descrição, SKU e, na grade, o formato), <b>sem</b> preço, quantidade e ids das fotos no canal, que mudam sozinhos. É a que "Enviar alterações" confirma.
+    /// </summary>
+    public string BaseFingerprint { get; init; } = string.Empty;
+
     /// <summary>MKT-06e: as variações marcadas, cada uma com o que vai ao canal (no formato família, um anúncio por variação).</summary>
     public IReadOnlyList<PlannedVariant> Variants { get; init; } = [];
 
@@ -114,7 +119,10 @@ public sealed class ListingPublishPlanner(
             [spec.Fingerprint, string.Join(',', mediaState.Selection.Selected.Select(s => s.Sha256)), description, draft.Sku]);
         if (!draft.HasGrade)
         {
-            return new PublishPlan(data, price, facts.Minimum, quantity, facts.Available, current, spec, mediaState, missing, description, fingerprint);
+            return new PublishPlan(data, price, facts.Minimum, quantity, facts.Available, current, spec, mediaState, missing, description, fingerprint)
+            {
+                BaseFingerprint = fingerprint,
+            };
         }
 
         // MKT-06e: o pai de grade publica as variações marcadas; cada uma com preço, mínimo e estoque próprios, nunca escolhidos pelo ERP (R-11).
@@ -131,6 +139,8 @@ public sealed class ListingPublishPlanner(
         return new PublishPlan(gradeData, gradePrice, gradeMinimum, gradeQuantity, null, current, spec, mediaState, missing, description, gradeFingerprint)
         {
             Grade = true, Variants = planned, Shape = state?.Shape,
+            // As variações não vão no "Enviar alterações" (CA 3 adiado), e a marcada por padrão depende do estoque: ficam fora da base.
+            BaseFingerprint = ListingPublishRules.ContentHash([fingerprint, state?.Shape?.ToString() ?? "-"]),
         };
     }
 
@@ -444,6 +454,10 @@ public sealed class ListingPublishNotices(IChannelHealth health, INotificationSe
         await health.ResolveAsync(accountId, HealthKinds.ListingPossibleDuplicate, draftId.ToString(), cancellationToken);
         await health.ResolveAsync(accountId, HealthKinds.ListingChannelRejected, draftId.ToString(), cancellationToken);
     }
+
+    /// <summary>MKT-06f: o anúncio voltou ao conteúdo conhecido (trazido, reenviado ou igual de novo): o alerta "Alterado no canal" fecha.</summary>
+    public Task ResolveChangedAsync(Guid accountId, Guid draftId, CancellationToken cancellationToken = default) =>
+        health.ResolveAsync(accountId, HealthKinds.ListingChangedInChannel, draftId.ToString(), cancellationToken);
 
     /// <summary>Aviso a quem publicou (CA 10), uma vez por ficha e assunto (<paramref name="subject"/>).</summary>
     public async Task NotifyAsync(ListingDraft draft, string title, string subject, CancellationToken cancellationToken = default)

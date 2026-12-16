@@ -41,4 +41,6 @@ export interface ListingDraftDto {
   issues: ListingDraftIssueDto[];
   nextStep: string;
   hasGrade?: boolean;
+  /** @nullable */
+  listingId?: string | null;
 }

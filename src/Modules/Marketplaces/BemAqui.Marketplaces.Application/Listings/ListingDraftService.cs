@@ -39,6 +39,9 @@ public sealed record ListingDraftDto(
 {
     /// <summary>MKT-06e: a ficha é de um pai de grade (a tela mostra a seção "Variações").</summary>
     public bool HasGrade { get; init; }
+
+    /// <summary>MKT-06f: o anúncio que a ficha publicou (não família), para a seção "O que muda no canal"; nulo antes de publicar.</summary>
+    public Guid? ListingId { get; init; }
 }
 
 /// <summary>
@@ -438,8 +441,19 @@ public sealed class ListingDraftService(
         var status = preview is not null ? draft.ComputedStatus(preview.Count) : draft.Status;
         return new ListingDraftDto(draft.Id, account.Id, account.DisplayName, connectors.NameOf(account.Channel), status.ToString(),
             ListingDraftTransitions.Label(status), draft.Title, draft.GroupName, draft.Condition.ToString(), draft.WarrantyMonths, draft.ManufacturingDays, draft.Sku,
-            draft.Description, draft.ListingType, draft.CategoryId, draft.IsEditable, draft.CanDelete, draft.Version, draft.CreatedAt, draft.UpdatedAt, product, profile,
-            draftIssues, FirstNextStep) { HasGrade = draft.HasGrade };
+            draft.Description, draft.ListingType, draft.CategoryId, draft.CanEditContent, draft.CanDelete, draft.Version, draft.CreatedAt, draft.UpdatedAt, product, profile,
+            draftIssues, FirstNextStep)
+        {
+            HasGrade = draft.HasGrade,
+            ListingId = await PublishedListingAsync(account.Id, draft.Id, cancellationToken),
+        };
+    }
+
+    private async Task<Guid?> PublishedListingAsync(Guid accountId, Guid draftId, CancellationToken cancellationToken)
+    {
+        var ids = await db.Listings.AsNoTracking().Where(l => l.AccountId == accountId && l.DraftId == draftId && l.Origin == ListingOrigin.PublishedBySystem)
+            .Select(l => l.Id).Take(2).ToListAsync(cancellationToken);
+        return ids.Count == 1 ? ids[0] : null;
     }
 
     private static Error AccountNotFound() => Error.NotFound(Error.Codes.NotFound, "Conta não encontrada.");

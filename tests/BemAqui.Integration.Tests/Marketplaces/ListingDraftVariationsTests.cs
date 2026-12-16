@@ -4,12 +4,16 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using BemAqui.Catalog.Domain;
 using BemAqui.Integration.Tests.Tenancy;
+using BemAqui.Inventory.Contracts;
+using BemAqui.Inventory.Domain;
 using BemAqui.Marketplaces.Application.Connectors;
+using BemAqui.Marketplaces.Application.Listings;
 using BemAqui.Marketplaces.Domain;
 using BemAqui.Platform.Domain;
 using BemAqui.SharedKernel;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using static BemAqui.Integration.Tests.Marketplaces.ListingDraftHarness;
 
 namespace BemAqui.Integration.Tests.Marketplaces;
@@ -227,6 +231,48 @@ public class ListingDraftVariationsTests(TenancyFixture tenancy) : IClassFixture
         rosa.GetProperty("suggestion").GetString().Should().Be("Nova variação no produto: Rosa");
         rosa.GetProperty("suggestionAction").GetString().Should().Be("Acrescentar ao anúncio");
         VariationTestConnector.Creates.Count(c => c.Seller == seller).Should().Be(1);
+    }
+
+    /// <summary>A impressão digital do conteúdo confirmado no "Enviar alterações" (MKT-06f, revisão M2) e a do plano inteiro, calculadas agora.</summary>
+    private async Task<(string Confirmed, string Plan)> FingerprintsAsync(Guid account, Guid draft)
+    {
+        await using var scope = await _h.ScopeAsync(A);
+        var db = scope.ServiceProvider.GetRequiredService<BemAqui.Host.Persistence.TenantDbContext>();
+        var row = await db.ChannelAccounts.AsNoTracking().SingleAsync(a => a.Id == account);
+        var ficha = await db.ListingDrafts.AsNoTracking().SingleAsync(d => d.Id == draft);
+        var plan = await scope.ServiceProvider.GetRequiredService<ListingPublishPlanner>().PlanAsync(row, ficha);
+        return (ListingUpdateExecutor.ConfirmedFingerprint(plan, ficha), plan.ContentFingerprint);
+    }
+
+    [Fact]
+    public async Task Grade_publicada_preco_e_estoque_das_variacoes_nao_cancelam_o_envio_confirmado()
+    {
+        var (account, _, draft, _, list, variants, client) = await GradeAsync(VariationShape.InListing, ("Azul", 90m, 5m), ("Preto", 90m, 3m));
+        (await PublishAsync(client, account, draft)).StatusCode.Should().Be(HttpStatusCode.OK);
+        await _h.RunAsync(A, account);
+        (await _h.DraftAsync(A, draft)).IsPublishedEditable.Should().BeTrue("a grade com anúncio único é editada");
+        var before = await FingerprintsAsync(account, draft);
+
+        // MKT-06f (revisão M2): o preço e o estoque de uma variação mudam depois da confirmação; o conteúdo confirmado continua o mesmo (o envio sai).
+        await _h.SetPriceAsync(A, list, variants[0].Product, 95m);
+        await using (var scope = await _h.ScopeAsync(A))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BemAqui.Host.Persistence.TenantDbContext>();
+            var location = await _h.ReadyAsync(A);
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            (await scope.ServiceProvider.GetRequiredService<IStockMovements>()
+                .PostAsync(new StockPosting(StockMovementType.Receipt, variants[1].Item, location, null, 7m, 40m, StockSources.GoodsReceipt, Guid.NewGuid()))).IsSuccess.Should().BeTrue();
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+
+        await _h.RunAsync(A, account);
+        var after = await FingerprintsAsync(account, draft);
+        after.Confirmed.Should().Be(before.Confirmed);
+
+        // O conteúdo da ficha mudando, sim, muda o confirmado.
+        await _h.WithDbAsync(A, db => db.ListingDrafts.Where(d => d.Id == draft).ExecuteUpdateAsync(u => u.SetProperty(d => d.Title, "Camiseta trocada no meio")));
+        (await FingerprintsAsync(account, draft)).Confirmed.Should().NotBe(before.Confirmed);
     }
 
     [Fact]
