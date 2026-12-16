@@ -9,6 +9,7 @@
 # 12 caracteres), com permissão 600 e dono 1654 (o usuário do container). O script confere os dois antes de usar. O arquivo entra no container do
 # CLI montado só leitura e é lido por --password-file: a senha não passa por variável de ambiente (que aparece no docker inspect) nem pela linha de
 # comando, e a fila recebe só o hash.
+# Antes do primeiro build, roda o migrate (tenant Active de imagem anterior fica com schema velho) e, por ramo, o tenant seed dos três tenants.
 # Idempotente: tenant Active é pulado; o que ficou em Provisioning é retomado (--resume, até 3 vezes) e o script PARA se algum dos três do ramo não ficar Active e o build do modelo retoma do último dia.
 # Uso: sh demo-provisionar.sh [ramo ...]        (sem ramo: os seis, na ordem do backlog)
 #      sh demo-provisionar.sh --so-restaurar loja  (depois que o modelo terminou: vitrine e laboratório)
@@ -20,6 +21,9 @@ PASSWORD_OWNER=1654
 PASSWORD_IN_CONTAINER=/run/demo/password
 RUN="docker compose run -T --rm --pull never"
 ONLY_RESTORE=0
+MIGRATED=0
+MIGRATE_LOG=
+trap 'rm -f "$MIGRATE_LOG"' EXIT
 if [ "${1:-}" = "--so-restaurar" ]; then ONLY_RESTORE=1; shift; fi
 BRANCHES=${*:-"industria loja lanchonete restaurante supermercado oficina"}
 
@@ -78,6 +82,26 @@ if [ "$ONLY_RESTORE" -eq 0 ]; then
     done
     for role in modelo demo lab; do
       $RUN migrator tenant status --key "$role-$b" >/dev/null 2>&1 || { echo "ERRO: $role-$b não está Active; o modelo de $b não entra na fila." >&2; exit 1; }
+    done
+    # O --resume não migra tenant que já estava Active, e o build recusa schema desatualizado (demo_schema_outdated): migra todos os tenants uma
+    # vez por execução, antes do primeiro build. O migrate também reaplica os pacotes de dados iniciais dos perfis (idempotente).
+    if [ "$MIGRATED" -eq 0 ]; then
+      echo "== migrar os bancos de tenant antes de gerar o modelo"
+      MIGRATE_LOG=$(mktemp)
+      rc=0
+      $RUN migrator migrate >"$MIGRATE_LOG" 2>&1 || rc=$?
+      show <"$MIGRATE_LOG"
+      [ "$rc" -eq 0 ] || { rm -f "$MIGRATE_LOG"; echo "ERRO: migrate terminou com código $rc; o modelo de $b não entra na fila." >&2; exit 1; }
+      MIGRATED=1
+    fi
+    if [ -n "$MIGRATE_LOG" ] && grep -Eq "FALHOU +(modelo|demo|lab)-$b " "$MIGRATE_LOG"; then
+      echo "ERRO: a migração falhou em um tenant de $b (veja acima); o modelo de $b não entra na fila." >&2; exit 1
+    fi
+    # Reparo do bug de 16/12 (CLI sem Commercial e Pos): aplica os pacotes de dados iniciais que faltaram (loja do PDV etc.). Idempotente.
+    for role in modelo demo lab; do
+      echo "== $b: dados iniciais de $role-$b"
+      out=$($RUN migrator tenant seed --key "$role-$b" 2>&1) || { printf "%s\n" "$out" | show; echo "ERRO: dados iniciais de $role-$b não aplicados; o modelo de $b não entra na fila." >&2; exit 1; }
+      printf "%s\n" "$out" | show
     done
     echo "== $b: gerar o modelo (na fila da API; acompanhe em Plataforma → Tenants → modelo-$b)"
     $RUN -v "$PASSWORD_MOUNT" migrator demo model build --branch "$b" --password-file "$PASSWORD_IN_CONTAINER"
