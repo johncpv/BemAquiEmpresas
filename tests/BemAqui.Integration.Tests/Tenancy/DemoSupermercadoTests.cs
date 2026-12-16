@@ -76,7 +76,8 @@ public sealed class DemoSupermercadoTests(TenancyFixture tenancy) : IClassFixtur
         var (tenantId, metrics, _) = await BuildAsync(Motor, rebuild: false);
 
         metrics.Items.Should().Be(1200);
-        metrics.Parties.Should().Be(SupermercadoData.Suppliers.Count + SupermercadoData.MonthlyBills.Select(b => b.Party).Distinct().Count() + SupermercadoData.Customers.Count);
+        var parties = SupermercadoData.Suppliers.Count + SupermercadoData.MonthlyBills.Select(b => b.Party).Distinct().Count() + SupermercadoData.Customers.Count;
+        metrics.Parties.Should().BeInRange(parties, parties + 1, "o consumidor final do balcão pode entrar como terceiro");
         metrics.Employees.Should().Be(SupermercadoData.Employees.Count);
         metrics.Coupons30.Should().BeGreaterThan(300, "três dias de venda, cerca de 300 cupons por dia");
         metrics.Revenue30.Should().BeGreaterThan(20_000m);
