@@ -117,14 +117,14 @@ Formato de cada passo: **quem** (usuário) · **onde** (tela) · **o que faz** �
 
 | # | Quem | Onde | O que faz | O que fala |
 |---|---|---|---|---|
-| 1 | Atendente | Orçamentos | Cria um orçamento "ABC1D23 — Hatch 1.0 2019": 2 serviços e 3 peças | "Peça e mão de obra separadas, com a margem de cada uma." |
+| 1 | Atendente (`vendas@`) | Orçamentos | Abre o rascunho que a vitrine deixa pronto ("ZZH2K09 — Hatch 1.0 2019 · Revisão preventiva") e inclui 2 serviços e 3 peças. A peça entra como linha de serviço (o produto não mistura mercadoria e serviço no mesmo orçamento de serviço) | "Peça e mão de obra separadas, com a margem de cada uma." |
 | 2 | Atendente | Orçamento | Gera o PDF e envia | "O cliente recebe na hora." Abra a Caixa de demonstração e mostre a mensagem. |
 | 3 | Atendente | Orçamento | Aprova; nasce o serviço | "Aprovou, virou serviço com as etapas da revisão." |
 | 4 | Mecânico | Projeto de serviço | Marca o checklist e avança a etapa, no celular | "O mecânico vê só os serviços dele." |
-| 5 | Mecânico | Projeto | Mostra um serviço parado por peça | "Três carros parados esperando peça. O pedido de compra saiu do próprio serviço." |
-| 6 | Financeiro | Fiscal | NFS-e do serviço e NF-e das peças | "Duas notas, como a lei pede: serviço para a prefeitura, peça para o estado." |
-| 7 | Financeiro | Contas a receber | A frota vencida | "R$ 7.200 de uma frota, 20 dias. A cobrança já está rodando." |
-| 8 | Dono | Projeto (custo) e DRE | Embreagem com custo acima do orçado; resultado | **Momento uau** |
+| 5 | Mecânico | Projeto | Mostra um dos 3 serviços parados por peça (a vitrine deixa o pedido aprovado e não recebido) | "Três carros parados esperando peça. O pedido de compra saiu do próprio serviço." Em Compras (`compras@`), o pedido aparece com o projeto. |
+| 6 | Financeiro | Fiscal | **Nesta versão não há nota na vitrine** (o emitente de teste ainda não está ligado nos tenants de demonstração). Mostre a tela de Fiscal vazia e a configuração | "O sistema emite as duas, serviço para a prefeitura e peça para o estado. Na demonstração, a emissão fica desligada." Não prometa a NFS-e na cidade do cliente. |
+| 7 | Financeiro | Contas a receber | A fatura mensal da Transportes Amostra vencida (R$ 7.200, 20 dias) | "R$ 7.200 de uma frota, 20 dias." A régua de cobrança e o boleto do Inter não rodam na demonstração: diga "a cobrança sai por e-mail e boleto" só mostrando a tela de configuração. |
+| 8 | Dono | Projeto (custo) e DRE | Um projeto "Troca de embreagem" entregue depois do dia 40: custo da peça acima do orçado (o fornecedor reajustou 22%); resultado do mês | **Momento uau** |
 
 **Momento uau.** "O Beto achava que ganhava na peça. A peça dá 32% de margem; a mão de obra dá o dobro. E os dois retornos em garantia do mês custaram R$ 1.180, que saíram do lucro sem ninguém ver. Aqui está por serviço: orçou tanto, gastou tanto. E de cada 100 orçamentos, 22 não fecham: oito estão sem resposta há mais de cinco dias, esperando uma ligação."
 

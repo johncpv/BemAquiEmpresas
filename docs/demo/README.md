@@ -70,7 +70,7 @@ Decisão do PO (15/12/2026), válida para a vitrine e o laboratório.
 | `estoque@` | Almoxarifado (`warehouse`) | Almoxarifado | Estoquista (`stock_clerk`) | Estoquista | Estoquista | Estoquista |
 | `caixa@` | | | Operador de caixa (`cashier`) | Operador de caixa | Operador de caixa | Operador de caixa |
 | `atendente@` | | | | | Atendimento\* | Atendimento\* |
-| `mecanico@` | | Operadores (`operators`) | | | | |
+| `mecanico@` | | Operadores (`operators`) e Mecânica\* | | | | |
 | `producao@` | Supervisão de produção (`production_supervision`) | | | | | |
 
 O roteiro de apresentação de cada ramo mostra a mesma operação vista por cada perfil. Exemplo, na loja: o caixa vende no PDV e fecha o caixa; o estoque vê a baixa do item; o financeiro vê a venda entrar no caixa e na conciliação; o dono vê a margem do dia no painel.
