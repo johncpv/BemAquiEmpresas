@@ -107,8 +107,9 @@ public partial class SalesTests
         (await IssuedAsync(request.SaleId, emptyItem)).Should().Be(2m);
         (await OpenShortfallAsync(request.SaleId, emptyItem)).Should().Be(1m);
         (await WithDbAsync(db => db.Sales.Where(s => s.Id == request.SaleId).Select(s => s.StockStatus).SingleAsync())).Should().Be(SaleStockStatus.Shortfall);
-        var numbers = await WithDbAsync(db => db.StockMovements.Where(m => m.ItemId == emptyItem || m.SourceId == request.SaleId).Select(m => m.Number).ToListAsync());
-        numbers.Should().OnlyHaveUniqueItems("a numeração MOV não repete");
+        // As pernas de um documento dividem o número (PostManyAsync); documentos diferentes nunca.
+        var saleNumbers = await WithDbAsync(db => db.StockMovements.Where(m => m.SourceId == request.SaleId).Select(m => m.Number).Distinct().ToListAsync());
+        saleNumbers.Should().ContainSingle().Which.Should().NotBe(posted.Value[0].Number, "a numeração MOV não repete entre documentos");
     }
 
     [Fact]
