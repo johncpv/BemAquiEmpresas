@@ -42,7 +42,7 @@ internal sealed class VariationTestConnector(string channel) : IMarketplaceConne
     /// <summary>SKUs que a procura ainda não acha (o anúncio criado demora a aparecer no canal).</summary>
     public static ConcurrentDictionary<string, bool> Hidden { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>A procura por um SKU devolve o anúncio de outro (o canal achou o anúncio da variação irmã).</summary>
+    /// <summary>A procura por um SKU devolve o anúncio de outro, com o SKU procurado (SKU trocado no canal: o anúncio é o da variação irmã).</summary>
     public static ConcurrentDictionary<string, string> Alias { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     public static TimeProvider Clock { get; set; } = TimeProvider.System;
@@ -99,7 +99,8 @@ internal sealed class VariationTestConnector(string channel) : IMarketplaceConne
 
     public Task<ConnectorResult<IReadOnlyList<ChannelListingMatch>>> FindListingsBySkuAsync(ChannelCall call, string sku, DateTimeOffset since, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<IReadOnlyList<ChannelListingMatch>>.Ok(Shelf.GetValueOrDefault(call.Account.SellerId)?
-            .Where(s => s.Listing.SellerSku == Alias.GetValueOrDefault(sku, sku) && s.CreatedAt >= since && !Hidden.ContainsKey(sku)).Select(s => new ChannelListingMatch(s.Listing, s.CreatedAt, null, s.Key)).ToList() ?? []));
+            .Where(s => s.Listing.SellerSku == Alias.GetValueOrDefault(sku, sku) && s.CreatedAt >= since && !Hidden.ContainsKey(sku))
+            .Select(s => new ChannelListingMatch(s.Listing with { SellerSku = sku }, s.CreatedAt, null, s.Key)).ToList() ?? []));
 
     public Task<ConnectorResult<ChannelDescriptionWrite>> SetDescriptionAsync(ChannelCall call, string listingId, string text, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<ChannelDescriptionWrite>.Ok(new(true)));
