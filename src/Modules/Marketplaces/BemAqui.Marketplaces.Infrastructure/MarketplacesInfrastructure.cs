@@ -176,6 +176,24 @@ public static class MarketplacesInfrastructure
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingStatusExecutor>());
         services.AddAuditableEntity<ListingStatusRequest>("marketplaces");
 
+        // MKT-06g: publicar em lote (tetos por envio e por dia, retenção para aprovar, job que cria as fichas e o resumo diário aos Proprietários).
+        if (configuration is not null)
+        {
+            services.Configure<ListingBatchOptions>(configuration.GetSection(ListingBatchOptions.Section));
+        }
+        else
+        {
+            services.AddOptions<ListingBatchOptions>();
+        }
+
+        services.TryAddScoped<ListingPublishCaps>();
+        services.TryAddScoped<ListingBatchService>();
+        services.TryAddScoped<ListingBatchFiller>();
+        services.TryAddScoped<ListingBatchDigest>();
+        services.TryAddScoped<IListingBatchDispatcher, HangfireListingBatchDispatcher>();
+        services.AddAuditableEntity<ListingBatch>("marketplaces");
+        services.AddAuditableEntity<ListingBatchSend>("marketplaces");
+
         // Vínculos (MKT-00e2): sugestões, lote, vínculo à mão, planilha e o consumidor de ProductChanged (registrado no HostEvents). Sem fonte de venda na M1: a aba
         // "Sem vínculo" fica em ordem alfabética até a MKT-01c ou a M2 trocar a implementação.
         if (configuration is not null)

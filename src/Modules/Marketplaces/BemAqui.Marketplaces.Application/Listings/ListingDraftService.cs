@@ -94,7 +94,11 @@ public sealed class ListingDraftService(
         }).ToList();
     }
 
-    public async Task<Result<ListingDraftDto>> CreateAsync(Guid accountId, CreateListingDraftInput input, CancellationToken cancellationToken = default)
+    public Task<Result<ListingDraftDto>> CreateAsync(Guid accountId, CreateListingDraftInput input, CancellationToken cancellationToken = default) =>
+        CreateAsync(accountId, input, currentUser.UserId, null, cancellationToken);
+
+    /// <summary>MKT-06g: o job do lote cria a ficha em nome de quem criou o lote, já marcada com o lote (as mesmas conferências da ficha feita uma a uma).</summary>
+    internal async Task<Result<ListingDraftDto>> CreateAsync(Guid accountId, CreateListingDraftInput input, Guid? by, Guid? batchId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
         var account = await db.ChannelAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId, cancellationToken);
@@ -193,7 +197,12 @@ public sealed class ListingDraftService(
         var item = found.Count > 0 ? found[0] : null;
         var now = clock.GetUtcNow();
         var draft = ListingDraft.Create(accountId, product.ProductId, product.ItemId, listingType, product.Description, product.ManufacturingDays, product.SaleDescription,
-            item?.WarrantyMonths, code, currentUser.UserId, now, grade is not null);
+            item?.WarrantyMonths, code, by, now, grade is not null);
+        if (batchId is { } batch)
+        {
+            draft.JoinBatch(batch);
+        }
+
         db.ListingDrafts.Add(draft);
         try
         {

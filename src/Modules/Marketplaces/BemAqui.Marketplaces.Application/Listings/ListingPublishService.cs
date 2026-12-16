@@ -247,7 +247,7 @@ public sealed class ListingPublishPreviewReader(
 /// </summary>
 public sealed class ListingPublishService(
     IMarketplacesDb db, ListingPublishPreviewReader previews, ListingDraftIssueCalculator issues, ISyncQueue queue, ConnectorResolver connectors, ICurrentUser currentUser,
-    IStepUpTwoFactor stepUp, IOptions<ListingPublishOptions> options, ListingPublishPlanner planner, TimeProvider clock)
+    IStepUpTwoFactor stepUp, IOptions<ListingPublishOptions> options, ListingPublishPlanner planner, ListingPublishCaps caps, TimeProvider clock)
 {
     public const string NothingMissingCode = "nothing_missing";
 
@@ -335,6 +335,39 @@ public sealed class ListingPublishService(
         }
 
         var now = clock.GetUtcNow();
+        // MKT-06g (P6-07): o teto do dia e o limite de lote somam as publicações das últimas 24 h da conta, também uma a uma (fatiar não contorna).
+        var tracked = await db.ChannelAccounts.FirstAsync(a => a.Id == account.Id, cancellationToken);
+        if (await caps.CheckSingleAsync(tracked, draft.Id, now, cancellationToken) is { } capped)
+        {
+            return capped;
+        }
+
+        var started = await StartAsync(account, draft, preview, now, cancellationToken);
+        if (started.IsFailure)
+        {
+            return started.Error!;
+        }
+
+        tracked.MarkPublishing(now);
+        try
+        {
+            return await EnqueueAsync(account, draft, input.Version, cancellationToken);
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, ListingDraftVariation.DraftProductIndex))
+        {
+            // Revisão 3: duplo clique em Publicar: as linhas das variações já foram gravadas pelo outro pedido.
+            db.ChangeTracker.Clear();
+            return Changed();
+        }
+    }
+
+    /// <summary>
+    /// Passa a ficha Pronta a "Publicando" com a prévia confirmada (sem gravar): na ficha de grade, cada variação marcada entra na tentativa com chave própria
+    /// (MKT-06e). Usado por "Publicar no {canal}" e pelo lote (MKT-06g), que gravam e põem na fila na mesma transação.
+    /// </summary>
+    internal async Task<Result> StartAsync(ChannelAccount account, ListingDraft draft, ListingPublishPreviewDto preview, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var draftId = draft.Id;
         VariationShape? shape = null;
         if (draft.HasGrade)
         {
@@ -366,22 +399,7 @@ public sealed class ListingPublishService(
             }
         }
 
-        var started = draft.StartPublish(Guid.CreateVersion7(), preview.PreviewVersion, preview.Price!.Value, preview.Quantity, currentUser.UserId, now, shape);
-        if (started.IsFailure)
-        {
-            return started.Error!;
-        }
-
-        try
-        {
-            return await EnqueueAsync(account, draft, input.Version, cancellationToken);
-        }
-        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, ListingDraftVariation.DraftProductIndex))
-        {
-            // Revisão 3: duplo clique em Publicar: as linhas das variações já foram gravadas pelo outro pedido.
-            db.ChangeTracker.Clear();
-            return Changed();
-        }
+        return draft.StartPublish(Guid.CreateVersion7(), preview.PreviewVersion!, preview.Price!.Value, preview.Quantity, currentUser.UserId, now, shape);
     }
 
     /// <summary>"Tentar de novo" (CA 8): nova chave e procura antes de criar; nunca sai sozinha.</summary>
@@ -421,11 +439,20 @@ public sealed class ListingPublishService(
             return Error.Conflict(PublishBlockedCode, "Estamos lendo o formato de publicação da conta no canal. Tente de novo em alguns minutos.");
         }
 
+        // MKT-06g: "Tentar de novo" também conta no teto do dia e no limite de lote da janela de 24 h.
+        var tracked = await db.ChannelAccounts.FirstAsync(a => a.Id == account.Id, cancellationToken);
+        if (await caps.CheckSingleAsync(tracked, draft.Id, clock.GetUtcNow(), cancellationToken) is { } capped)
+        {
+            return capped;
+        }
+
         var retried = draft.RetryPublish(Guid.CreateVersion7(), currentUser.UserId, clock.GetUtcNow());
         if (retried.IsFailure)
         {
             return retried.Error!;
         }
+
+        tracked.MarkPublishing(clock.GetUtcNow());
 
         await RetryVariationsAsync(draft, cancellationToken);
         return await EnqueueAsync(account, draft, version, cancellationToken);
@@ -557,8 +584,8 @@ public sealed class ListingPublishService(
         return await previews.BuildAsync(account, draft, cancellationToken);
     }
 
-    /// <summary>2FA no ato, só quando ligado (<see cref="ListingPublishOptions.RequireTwoFactor"/>, pendente de confirmação do PO).</summary>
-    private async Task<Error?> TwoFactorAsync(string? code, CancellationToken cancellationToken)
+    /// <summary>2FA no ato, só quando ligado (<see cref="ListingPublishOptions.RequireTwoFactor"/>, pendente de confirmação do PO). O lote (MKT-06g) usa o mesmo.</summary>
+    internal async Task<Error?> TwoFactorAsync(string? code, CancellationToken cancellationToken)
     {
         if (!options.Value.RequireTwoFactor)
         {

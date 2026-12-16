@@ -163,7 +163,9 @@ public sealed class ListingDraftIssueCalculator(
         return drafts.ToDictionary(d => d.Id,
             d => (IReadOnlyList<DraftIssue>)ListingDraftRules.Core(facts[d.Id]).Concat(specIssues.TryGetValue(d.Id, out var s) ? s.Issues : [])
                 .Concat(mediaIssues.TryGetValue(d.Id, out var m) ? m.Issues : [])
-                .Concat(variationIssues.TryGetValue(d.Id, out var v) ? v.Issues : d.HasGrade ? [MissingGrade] : []).ToList());
+                .Concat(variationIssues.TryGetValue(d.Id, out var v) ? v.Issues : d.HasGrade ? [MissingGrade] : [])
+                // MKT-06g CA 4: a categoria "Sugerida: confira" segura o "Pronta" até alguém aceitar ou trocar.
+                .Concat(ListingBatchRules.Issues(d.CategorySuggested)).ToList());
     }
 
     /// <summary>O que as regras do núcleo sabem de cada ficha (preço da tabela da conta, mínimo e estoque publicado), sem gravar nada (MKT-06b: a conferência com o canal usa).</summary>

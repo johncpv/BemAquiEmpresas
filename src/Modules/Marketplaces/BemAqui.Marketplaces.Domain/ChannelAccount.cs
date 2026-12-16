@@ -103,6 +103,65 @@ public sealed partial class ChannelAccount : Entity, IAuditable, IConcurrencyVer
     /// <summary>Disjuntor (CA 16): uma mesma causa que mudaria mais que este número de anúncios retém o lote inteiro. Também conta a janela de 24 h da MKT-00g1.</summary>
     public int PublishBatchLimit { get; private set; } = PublishBreaker.DefaultBatchLimit;
 
+    /// <summary>MKT-06g (P6-07): teto de anúncios publicados por confirmação ("Publicar 50 agora"). Parâmetro da conta com teto de configuração.</summary>
+    public int PublishPerSendMax { get; private set; } = ListingBatchRules.DefaultPerSend;
+
+    /// <summary>MKT-06g (P6-07): teto de anúncios publicados pela conta em 24 horas (soma a janela; vale também para a publicação uma a uma).</summary>
+    public int PublishPerDayMax { get; private set; } = ListingBatchRules.DefaultPerDay;
+
+    /// <summary>
+    /// MKT-06g: a última confirmação de publicação da conta. Grava a linha da conta (com o <c>xmin</c>) junto com as fichas: duas confirmações ao mesmo tempo não
+    /// passam juntas pelo teto do dia (a segunda recebe 409 e confere de novo).
+    /// </summary>
+    [NotAudited]
+    public DateTimeOffset? LastPublishAt { get; private set; }
+
+    public void MarkPublishing(DateTimeOffset at) => LastPublishAt = at;
+
+    /// <summary>MKT-06g CA 9: o dia (de São Paulo) do último resumo de publicações enviado aos Proprietários; um por conta e dia.</summary>
+    [NotAudited]
+    public DateOnly? PublishDigestOn { get; private set; }
+
+    /// <summary>Marca o resumo do dia como enviado; já enviado no dia, falso (nada a enviar de novo).</summary>
+    public bool MarkPublishDigest(DateOnly day)
+    {
+        if (PublishDigestOn == day)
+        {
+            return false;
+        }
+
+        PublishDigestOn = day;
+        return true;
+    }
+
+    /// <summary>Ajusta os tetos de publicação (MKT-06g CA 5): de 1 até o teto de configuração; o teto por envio não passa do teto por dia. Fora disso, 422 com o campo.</summary>
+    public Result SetPublishCaps(int perSend, int perDay, int perSendCeiling, int perDayCeiling)
+    {
+        var fields = new Dictionary<string, string[]>();
+        if (perSend < 1 || perSend > perSendCeiling)
+        {
+            fields["publishPerSendMax"] = [$"Use de 1 a {perSendCeiling} anúncios por envio."];
+        }
+
+        if (perDay < 1 || perDay > perDayCeiling)
+        {
+            fields["publishPerDayMax"] = [$"Use de 1 a {perDayCeiling} anúncios por dia."];
+        }
+        else if (perSend > perDay)
+        {
+            fields["publishPerSendMax"] = ["O teto por envio não pode passar do teto por dia."];
+        }
+
+        if (fields.Count > 0)
+        {
+            return Error.Validation(Error.Codes.Validation, "Confira os tetos de publicação.", fields);
+        }
+
+        PublishPerSendMax = perSend;
+        PublishPerDayMax = perDay;
+        return Result.Success();
+    }
+
     /// <summary>
     /// Ajusta os limites do disjuntor (CA 19): nunca desligam. Unidades e lote de 1 até o teto; proporção de 1,1 até o teto. Fora disso, 422 com o campo.
     /// </summary>

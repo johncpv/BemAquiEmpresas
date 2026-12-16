@@ -660,6 +660,10 @@ internal sealed class ListingDraftConfiguration : IEntityTypeConfiguration<Listi
         b.Property(e => e.ModerationSection).HasMaxLength(ListingModerationLimits.SectionMax);
         b.Property(e => e.PublishNote).HasMaxLength(ListingDraftRules.MessageMax);
         b.Property(e => e.PreviewShape).HasConversion<string>().HasMaxLength(24);
+        // MKT-06g: o lote da ficha e o teto do dia (fichas com tentativa de publicar nas últimas 24 h, por conta).
+        b.HasOne<ListingBatch>().WithMany().HasForeignKey(e => e.BatchId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => e.BatchId).HasFilter("batch_id IS NOT NULL").HasDatabaseName("ix_listing_drafts_batch");
+        b.HasIndex(e => new { e.AccountId, e.PublishAttemptAt }).HasFilter("publish_attempt_at IS NOT NULL").HasDatabaseName("ix_listing_drafts_publish_window");
         b.HasIndex(e => new { e.Status, e.UpdatedAt }).HasFilter("NOT is_deleted AND status IN ('UnderReview', 'Checking', 'Publishing')").HasDatabaseName("ix_listing_drafts_follow_up");
         b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => new { e.AccountId, e.ProductId, e.ListingType }).IsUnique().AreNullsDistinct(false)
@@ -725,6 +729,39 @@ internal sealed class ListingStatusRequestConfiguration : IEntityTypeConfigurati
         b.Property(e => e.Version).IsRowVersion();
         b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => new { e.AccountId, e.State, e.RequestedAt }).HasDatabaseName("ix_listing_status_requests_account_state");
+    }
+}
+
+/// <summary><c>marketplaces.listing_batches</c> (MKT-06g): o lote de publicação (a seleção que virou fichas).</summary>
+internal sealed class ListingBatchConfiguration : IEntityTypeConfiguration<ListingBatch>
+{
+    public void Configure(EntityTypeBuilder<ListingBatch> b)
+    {
+        b.ToTable("listing_batches", MarketplacesSchema.Name);
+        b.Property(e => e.State).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.ListingType).HasMaxLength(ListingDraftLimits.ListingTypeMax);
+        b.Property(e => e.Filters).HasMaxLength(ListingBatch.FiltersMaxLength);
+        b.Property(e => e.Skipped).HasMaxLength(ListingBatch.SkippedMaxLength);
+        b.Property(e => e.Version).IsRowVersion();
+        b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.AccountId, e.CreatedAt }).HasDatabaseName("ix_listing_batches_account");
+    }
+}
+
+/// <summary><c>marketplaces.listing_batch_sends</c> (MKT-06g CA 5, 6 e 10): os envios do lote, com a prévia vista e a retenção para aprovar.</summary>
+internal sealed class ListingBatchSendConfiguration : IEntityTypeConfiguration<ListingBatchSend>
+{
+    public void Configure(EntityTypeBuilder<ListingBatchSend> b)
+    {
+        b.ToTable("listing_batch_sends", MarketplacesSchema.Name);
+        b.Property(e => e.State).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Preview).HasMaxLength(ListingBatchSend.PreviewMaxLength);
+        b.Property(e => e.PreviewVersion).HasMaxLength(64);
+        b.Property(e => e.Version).IsRowVersion();
+        b.HasOne<ListingBatch>().WithMany().HasForeignKey(e => e.BatchId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.AccountId, e.State, e.RequestedAt }).HasDatabaseName("ix_listing_batch_sends_account_state");
+        b.HasIndex(e => e.BatchId).HasDatabaseName("ix_listing_batch_sends_batch");
     }
 }
 

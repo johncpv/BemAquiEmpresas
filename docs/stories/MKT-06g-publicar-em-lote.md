@@ -6,7 +6,7 @@
 | Título | O dono escolhe vários produtos ("todos de Ferragens sem anúncio nesta conta"), o sistema cria as fichas com categoria lembrada ou sugerida e ficha técnica preenchida, mostra numa grade o que falta em cada uma, e **"Publicar 37 prontos"** publica com **teto por envio e por dia**, **retenção para aprovação** acima do limite de lote e **resumo aos Proprietários** |
 | Tamanho | M |
 | Entrega | M6 — Publicar anúncio |
-| Status | Draft (revisada em 12/12/2026; aguarda P6-07) |
+| Status | Done (16/12/2026; P6-07 decidida em 13/12) |
 | Requisitos | [M6](../integracoes/marketplaces/09-publicar-anuncio.md) §3, §6 e §7 (R-04, R-05, R-08) · [revisão](../integracoes/marketplaces/05-revisao.md) S-4, S-9, A-1, U-1 · MKT-00g2 (limite de lote e retidos) · MKT-00e2 (lote com "Desfazer", referência de tela) |
 | Dependências | MKT-06d (MKT-06e para produtos com grade) |
 | Bloqueia | MKT-06z |

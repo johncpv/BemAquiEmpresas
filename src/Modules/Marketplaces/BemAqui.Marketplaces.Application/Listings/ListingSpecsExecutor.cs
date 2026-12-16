@@ -77,7 +77,8 @@ public abstract class ListingSpecExecutorBase(IMarketplacesDb db, TimeProvider c
 /// categorias sugeridas que o cache não tem são pedidas ao job de plataforma (só o id: o nome que a conta recebeu nunca vai ao cache).
 /// </summary>
 public sealed class CategoryPredictExecutor(
-    IMarketplacesDb db, IChannelCategoryCatalog categories, BemAqui.BuildingBlocks.Tenancy.ITenantContext tenant, TimeProvider clock) : ListingSpecExecutorBase(db, clock)
+    IMarketplacesDb db, IChannelCategoryCatalog categories, BemAqui.BuildingBlocks.Tenancy.ITenantContext tenant, IServiceProvider services, TimeProvider clock)
+    : ListingSpecExecutorBase(db, clock)
 {
     public override string Kind => ListingSpecSyncKinds.Predict;
 
@@ -112,6 +113,23 @@ public sealed class CategoryPredictExecutor(
         {
             // M1: o id veio do canal (sugestão), por isso pode entrar no cache sem ter sido visto na árvore; conta no teto de pedidos da empresa.
             await categories.RequestAsync(found.Account.Channel, missing.Id, tenant.Tenant?.Id, fromChannel: true, Clock.GetUtcNow(), cancellationToken);
+        }
+
+        // MKT-06g CA 2: na ficha do lote ainda sem categoria, a 1ª sugestão entra marcada "Sugerida: confira" (nunca aceita em silêncio: segura o "Pronta").
+        if (found.Draft.BatchId is not null && suggestions.Count > 0 && found.Draft.SuggestCategory(suggestions[0].Id, Clock.GetUtcNow()))
+        {
+            try
+            {
+                await Db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // A pessoa mexeu na ficha ao mesmo tempo: vale o que ela fez; a ficha velha sai do rastreador (a execução seguinte não a grava por engano).
+                Db.Entry(found.Draft).State = EntityState.Detached;
+                return SyncExecution.Ok;
+            }
+
+            await services.GetRequiredService<ListingDraftIssueCalculator>().RecalculateAsync([found.Draft], cancellationToken);
         }
 
         return SyncExecution.Ok;
