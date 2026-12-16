@@ -40,4 +40,14 @@ export interface ListingDto {
   stockByOrigin?: boolean;
   stock?: null | PublishedStockLineDto;
   price?: null | PublishedPriceChipDto;
+  origin?: string;
+  /** @nullable */
+  draftId?: string | null;
+  statusLabel?: string;
+  actions?: string[];
+  /** @nullable */
+  requestedStatus?: string | null;
+  /** @nullable */
+  statusNote?: string | null;
+  changedInChannel?: boolean;
 }
