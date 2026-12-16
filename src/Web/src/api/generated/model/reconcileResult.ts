@@ -12,4 +12,5 @@ export interface ReconcileResult {
   lines: number;
   transactions: number;
   amount: number;
+  reviewRequired?: boolean;
 }

@@ -32,4 +32,5 @@ export interface ReconciliationView {
   groups: ReconGroup[];
   selfConfirmMode?: SelfApprovalMode;
   selfConfirmCap?: number;
+  backdateDays?: number;
 }

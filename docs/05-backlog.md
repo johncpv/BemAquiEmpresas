@@ -1643,6 +1643,10 @@ Na conta Inter de uma empresa, "Sem par no banco" mostrou resgates de CDB oferec
 - Revisão de segurança do #482 (15/12/2026): M1 (conta nova com "quanto estava aplicado" como saldo inicial; aviso de saldo negativo com "Ajustar saldo"; aplicações fora do caixa disponível, numa linha à parte na lista de contas e no fluxo de caixa), M2 (conta com integração não muda de ou para gateway ou aplicação), M3 (testes), B1, B3, B5 e B6 entregues no mesmo PR.
 - Pendências registradas da revisão, para uma story futura: **B2**, o estorno da transferência ou do lançamento sem OP não confere se a transação está conciliada (vinha de antes da BNK-05b, vale para todo lançamento a partir da linha); **B4**, item B4 da revisão de segurança do #482, registrado para triagem com o revisor.
 
+**BNK-05c [ ] Aplicação financeira na conciliação: a saída "APLICACAO CDB" vira transferência para a conta de aplicação (P)** — `In Review` — [story](stories/BNK-05c-aplicacao-financeira-na-conciliacao.md) — pedido do PO de 15/12/2026, espelho do resgate da BNK-05b
+- Requisitos: R-FIN-8, R-FIN-2, R-PRP-1, objetivo central (visibilidade financeira).
+- CA: a linha de saída com CDB, LCI, LCA, poupança ou aplicação/fundo com contexto financeiro mostra o aviso "Aplicação financeira não é despesa" e a ação **Aplicação financeira**, que concilia a linha com a transferência da conta do extrato para uma conta `Investment` (escolhida ou criada no diálogo, com saldo inicial zero), valor e data da linha, sem receita nem despesa e sem efeito na DRE, na mesma transação (falhou, nada fica); `investmentSignal` ganha `application` (entrada nunca oferece Aplicação e saída nunca oferece Resgate); desfazer avisa para estornar a transferência; 422 para origem fora da rota, destino que não é Investment ativo, igual à origem ou de outra empresa, valor diferente da linha ou com casas a mais, e 409 se a linha não está pendente; `finance.pay` e sem 2FA de novo, como o resgate.
+
 **PERF-01 [x] Reduzir o chunk principal do front: telas sob demanda e trava de tamanho no build (M)** — `Done` — [story](stories/PERF-01-chunk-principal-do-front.md)
 - Requisitos: desempenho do front, PWA do operador e PDV offline (precache de 4 MiB). Principal de 4.147 kB para 451 kB; `check-bundle-size.mjs` no `pnpm build` falha acima de 3 MB.
 
@@ -1650,7 +1654,7 @@ Na conta Inter de uma empresa, "Sem par no banco" mostrou resgates de CDB oferec
 
 Registradas para não se perderem; **não implementar** sem a revisão (arquitetura, UX, cyber) e a ordem do PO.
 
-- **BNK-05a [ ] Registrar pagamento já feito a partir da linha de saída do extrato (M)** — **Dívida de produto** — `Draft` — [story](stories/BNK-05a-registrar-pagamento-ja-feito.md)
+- **BNK-05a [ ] Lançar despesa e receita direto da linha do extrato, sem OP (M)** — `In Review` — [story](stories/BNK-05a-lancar-despesa-e-receita-do-extrato.md) · [ADR 0064](adr/0064-lancar-do-extrato-sem-op.md) — decisão do PO de 15/12/2026: título já pago (ou recebido), transação e conciliação numa transação só; acima da alçada de quem lançou, "a revisar" para o aprovador; categoria "Retirada de sócios" fora da DRE; regra "Lembrar"; desfazer pode estornar tudo junto
   - CA: na linha de saída sem par, um diálogo cria título, OP e pagamento com a data, o valor e o recebedor (nome e documento) do extrato, forma "Já pago no banco" sem chave Pix, e concilia a linha de uma vez; aprovação e 2FA continuam como confirmação, respeitando a autoaprovação da FIN-10a e a segregação de função; sem autoaprovação, a OP aguarda e a linha fica reservada; tudo auditado.
 
 ---
