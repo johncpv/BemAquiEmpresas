@@ -17,6 +17,7 @@ vi.mock('@/api/generated/bemaqui', async (original) => ({
   useListChannelListings: vi.fn(),
   importChannelListings: vi.fn(),
   useGetTenantPublicContext: () => ({ data: { name: 'Empresa A' } }),
+  useListHeldChannelListingRequests: () => ({ data: [] }),
 }))
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original<typeof import('@tanstack/react-router')>()),

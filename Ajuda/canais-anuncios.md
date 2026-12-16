@@ -51,8 +51,9 @@ Qualquer anúncio da conta (publicado pelo sistema ou feito no canal) pode ser p
 - **Pausar**: o anúncio sai do ar e fica **Pausado por você**. O envio de estoque continua, mas **não reativa** o anúncio. É diferente do **Pausado** sem estoque, que o próprio canal faz e desfaz sozinho quando o estoque volta.
 - **Reativar**: o anúncio volta a **Ativo**. Sem estoque publicado, o sistema avisa "O anúncio fica pausado sem estoque até entrar estoque". Sem preço mínimo, ou com o preço abaixo dele, reativar é recusado com o motivo (a mesma regra de publicar).
 - **Encerrar** é **definitivo**: pede o código da verificação em duas etapas e a confirmação com o mesmo verbo. Encerrado, o anúncio nunca volta a ficar ativo, a ficha também fica Encerrada e o vínculo para de receber estoque e preço (fica como histórico). Os pedidos já importados seguem normalmente. O próximo passo é **Criar outra ficha a partir desta**.
-- **Vários de uma vez**: marque os anúncios na lista. Acima do limite de lote da conta, o pedido fica **retido** até alguém com a ação Aprovar confirmar, com a lista dos anúncios. Encerrar em lote pede o código de quem pediu e de quem aprova.
+- **Vários de uma vez**: marque os anúncios na lista (a caixa na frente de cada linha) e use Pausar, Reativar ou Encerrar na barra que aparece. O pedido retido fica no topo da lista, em **Pedidos retidos para aprovar**. Acima do limite de lote da conta, o pedido fica **retido** até alguém com a ação Aprovar confirmar, com a lista dos anúncios. Encerrar em lote pede o código de quem pediu e de quem aprova.
 - O canal pode recusar (por exemplo, com uma venda em andamento): o motivo aparece no anúncio e nada é repetido sozinho.
+- Enquanto o canal não confirma, a linha mostra "Pausando no canal…" (ou "Reativando", "Encerrando"). No celular estreito, as ações ficam no menu **Ações**.
 - Com a conta parada, o pedido fica **Aguardando a conta** e sai quando ela voltar.
 
 Exemplo, na linha do tempo:

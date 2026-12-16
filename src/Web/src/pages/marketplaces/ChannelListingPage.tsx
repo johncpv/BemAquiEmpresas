@@ -8,6 +8,8 @@ import { listingLook } from './listings'
 import { needsOriginChoice, STOCK_ORIGIN } from './origin'
 import { PublishedPriceBlock } from './PublishedPrice'
 import { PublishedStockBlock, StockHistory } from './PublishedStock'
+import { ListingEditPanel } from './ListingEditPanel'
+import { ListingSituationNotes, ListingStatusActions } from './ListingStatusActions'
 
 /**
  * Canais de venda → detalhe do anúncio (MKT-00g1 CA 20): o anúncio como o canal mostra e o bloco "O que o canal enxerga", com a conta feita do estoque publicado
@@ -38,12 +40,15 @@ export function ChannelListingPage() {
       <PageHeading title={listing.title}
         description="Anúncio"
         meta={<span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          <StatusChip tone={tone}><Icon aria-hidden="true" className="size-3.5" />{label}</StatusChip>
+          <StatusChip tone={tone}><Icon aria-hidden="true" className="size-3.5" />{listing.statusLabel || label}</StatusChip>
           <span className="text-muted-foreground tabular-nums">{listing.externalId}</span>
           {listing.sellerSku ? <span className="text-muted-foreground">SKU {listing.sellerSku}</span> : null}
         </span>}
         actions={<Link to="/app/canais/anuncios" search={{ conta } as never} className="inline-flex min-h-11 items-center text-sm font-semibold text-primary">Voltar aos anúncios</Link>} />
       <div className="space-y-6">
+        {/* MKT-06f: pausar, reativar e encerrar; o publicado pelo sistema mostra o que muda no canal, o importado diz onde editar. */}
+        <div className="space-y-1"><ListingSituationNotes listing={listing} /><ListingStatusActions accountId={conta} listing={listing} /></div>
+        <ListingEditPanel accountId={conta} listingId={listing.id} channelName={channelName} />
         {needsOrigin && channelName ? (
           <p className="flex flex-wrap items-center gap-2 text-sm">
             <span>{STOCK_ORIGIN.empty}</span>
