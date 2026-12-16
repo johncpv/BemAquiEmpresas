@@ -7,6 +7,10 @@ using BemAqui.Finance.Contracts;
 using BemAqui.HR.Application;
 using BemAqui.Inventory.Application;
 using BemAqui.Parties.Application;
+using BemAqui.Pos.Application;
+using BemAqui.Pos.Domain;
+using BemAqui.Sales.Contracts;
+using BemAqui.SharedKernel;
 
 namespace BemAqui.DemoScripts.Oficina;
 
@@ -16,7 +20,8 @@ namespace BemAqui.DemoScripts.Oficina;
 /// </summary>
 public sealed record OficinaMetrics(
     DateOnly Day, int Items, int Parties, int Employees, int Quotes, int QuotesApproved, int QuotesLost, int QuotesOpen, int QuotesOpenOverFiveDays, int Projects, int ProjectsDelivered,
-    int ProjectsInProgress, int ProjectsWaitingPart, decimal Overdue, int OverdueDays, decimal Revenue30, decimal Ticket30)
+    int ProjectsInProgress, int ProjectsWaitingPart, decimal Overdue, int OverdueDays, decimal Revenue30, decimal Ticket30, int CounterSales30, decimal CounterRevenue30,
+    decimal CounterMarginPct30, int CashSessionsClosed, int CashSessionsOpen)
 {
     public string Describe()
     {
@@ -24,7 +29,8 @@ public sealed record OficinaMetrics(
         var b = new StringBuilder();
         b.Append(c, $"dia {Day:yyyy-MM-dd}: itens {Items}, terceiros {Parties}, funcionários {Employees}, orçamentos {Quotes} (aprovados {QuotesApproved}, perdidos {QuotesLost}, em aberto {QuotesOpen}, ");
         b.Append(c, $"sem resposta há mais de 5 dias {QuotesOpenOverFiveDays}), projetos {Projects} (entregues {ProjectsDelivered}, em andamento {ProjectsInProgress}, parados por peça {ProjectsWaitingPart}); ");
-        b.Append(c, $"vencido {Overdue:0.00} há {OverdueDays} dias; 30 dias: faturamento {Revenue30:0.00}, ticket {Ticket30:0.00}");
+        b.Append(c, $"vencido {Overdue:0.00} há {OverdueDays} dias; 30 dias: faturamento {Revenue30:0.00}, ticket {Ticket30:0.00}; ");
+        b.Append(c, $"balcão em 30 dias: vendas {CounterSales30}, faturamento {CounterRevenue30:0.00}, margem {CounterMarginPct30:0.0}%; caixas fechados {CashSessionsClosed}, abertos {CashSessionsOpen}");
         return b.ToString();
     }
 }
@@ -222,7 +228,9 @@ internal sealed partial class OficinaRun
         for (var pageNumber = 1; ; pageNumber++)
         {
             var page = await receivables.ListAsync(new ReceivableListQuery(null, null, null, windowStart, day.Date.AddDays(10)), new PageRequest(pageNumber, PageRequest.MaxPageSize), ct);
-            foreach (var r in page.Page.Items.Where(r => r.Status != ReceivableStatus.Cancelled && r.IssueDate >= windowStart && r.IssueDate <= day.Date))
+            // O faturamento da oficina é o dos serviços e das faturas das frotas; o recebível das vendas do balcão (Pix e cartão) fica no número do balcão.
+            foreach (var r in page.Page.Items.Where(r => r.Status != ReceivableStatus.Cancelled && r.IssueDate >= windowStart && r.IssueDate <= day.Date
+                && r.Origin is not (DocumentOrigin.Sale or DocumentOrigin.CardSettlement)))
             {
                 revenue += r.Amount;
                 if (!r.Description.StartsWith(FleetInvoice, StringComparison.Ordinal))
@@ -238,7 +246,15 @@ internal sealed partial class OficinaRun
             }
         }
 
+        // O balcão (DEMO-08b): as vendas do caixa nos últimos 30 dias, com a margem da baixa do estoque, e os turnos de caixa.
+        var counter = await Get<ISaleMargins>().ForPeriodAsync(SaleChannel.Pos, windowStart, day.Date, ct);
+        var counterRevenue = counter.Sum(s => s.Revenue);
+        var counterCost = counter.Sum(s => s.Cost ?? 0m);
+        var sessions = (await Get<CashSessionQueries>().ListAsync(new CashSessionFilter(), ct)).Items;
+        var openSessions = sessions.Count(s => s.Status is CashSessionStatus.Open or CashSessionStatus.Counting);
+
         return new OficinaMetrics(day.Date, items, parties, employees, all, approved, lost, sent.Total, older, total, delivered, open.Total, waiting, overdue.Totals.Overdue, overdueDays, revenue,
-            count == 0 ? 0m : Math.Round(orderRevenue / count, 2));
+            count == 0 ? 0m : Math.Round(orderRevenue / count, 2), counter.Count, counterRevenue, counterRevenue == 0 ? 0m : Math.Round((counterRevenue - counterCost) / counterRevenue * 100m, 1),
+            sessions.Count - openSessions, openSessions);
     }
 }

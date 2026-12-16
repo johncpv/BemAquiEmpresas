@@ -27,10 +27,10 @@ Formato de cada passo: **quem** (usuário) · **onde** (tela) · **o que faz** �
 | 2 | Caixa | PDV | Vende um combo com "sem cebola", recebe em Pix | "Três toques. O combo já baixa o pão, o hambúrguer e a bebida do estoque de produto." |
 | 3 | Caixa | PDV | Desliga o Wi-Fi e vende de novo | "Caiu a internet na sexta à noite. O caixa não para." |
 | 4 | Caixa | Fechamento | Mostra o fechamento cego de ontem | "Quem fecha não vê o esperado. Ontem faltaram R$ 38. O Zeca fica sabendo sem estar lá." |
-| 5 | Dono | Estoque | Abre o bacon | "Bacon abaixo do mínimo. E olha o preço da última compra." |
-| 6 | Financeiro | Contas a pagar | Abre a semana que vem | "Folha e aluguel na mesma semana." |
-| 7 | Dono | Fluxo de caixa | Mostra a projeção | **Momento uau (parte 1)** |
-| 8 | Dono | DRE | Abre o mês passado e o anterior | **Momento uau (parte 2)** |
+| 6 | Dono | Estoque | Abre o bacon | "Bacon abaixo do mínimo. E olha o preço da última compra." |
+| 7 | Financeiro | Contas a pagar | Abre a semana que vem | "Folha e aluguel na mesma semana." |
+| 8 | Dono | Fluxo de caixa | Mostra a projeção | **Momento uau (parte 1)** |
+| 9 | Dono | DRE | Abre o mês passado e o anterior | **Momento uau (parte 2)** |
 
 **Momento uau.** "O movimento não caiu: o faturamento é o mesmo. O que mudou foi o bacon, que subiu 18% há 40 dias. O custo da mercadoria foi de 33% para 38% e levou metade do lucro. E daqui a duas semanas o caixa fica negativo por três dias. O Zeca descobriria isso no dia, pelo saldo do banco. Aqui ele sabe hoje, com tempo de subir o preço do X-bacon ou trocar de fornecedor." Mostre também a linha de taxas de cartão: R$ 1.490 no mês.
 
@@ -59,10 +59,10 @@ Formato de cada passo: **quem** (usuário) · **onde** (tela) · **o que faz** �
 | 1 | Dono | Painel | Abre | "Almoço e jantar, e o resultado do mês até hoje." |
 | 2 | Gerente | Compras | Abre a cotação de carnes | "Três fornecedores, o mesmo corte, três preços. A escolha fica registrada." |
 | 3 | Gerente | Estoque | Lotes por validade e os ajustes de perda | "R$ 1.650 de perda no mês, com motivo. Antes ia para o lixo sem nome." |
-| 4 | Financeiro | Contas a receber | Conta mensal de uma empresa; boleto; régua | "A empresa almoça o mês todo e paga no dia 10. O boleto e a cobrança saem sozinhos." |
-| 5 | Financeiro | Conciliação | Importa o extrato e concilia | "Catorze lançamentos, o sistema sugere, você confirma." |
-| 6 | Dono | RH | Folha do mês | "A folha é calculada aqui e já entra no resultado." |
-| 7 | Dono | DRE | Mês passado | **Momento uau** |
+| 5 | Financeiro | Contas a receber | Conta mensal de uma empresa; boleto; régua | "A empresa almoça o mês todo e paga no dia 10. O boleto e a cobrança saem sozinhos." |
+| 6 | Financeiro | Conciliação | Importa o extrato e concilia | "Catorze lançamentos, o sistema sugere, você confirma." |
+| 7 | Dono | RH | Folha do mês | "A folha é calculada aqui e já entra no resultado." |
+| 8 | Dono | DRE | Mês passado | **Momento uau** |
 
 **Momento uau.** "De cada R$ 100 que entram, R$ 32 são comida, R$ 29 são gente e sobram R$ 8. E R$ 3.840 do lucro deste mês estão parados em dois boletos de um cliente só. A Marta não precisa esperar o contador: ela vê isso no dia 1º."
 
@@ -92,7 +92,7 @@ Formato de cada passo: **quem** (usuário) · **onde** (tela) · **o que faz** �
 | 5 | Estoquista | Notas de entrada | Importa um XML | "A nota do fornecedor entra pronta. E avisa: este item veio mais caro que o pedido." |
 | 6 | Estoquista | Estoque | Lotes vencendo; resultado do inventário | "Sete dias para vencer: dá tempo de fazer promoção." |
 | 7 | Comprador | Tabela de preço | Promoção da semana | "Preço de promoção com data para começar e acabar." |
-| 8 | Financeiro | Contas a pagar | Segunda semana do mês | "Olha o paredão." |
+| 9 | Financeiro | Contas a pagar | Segunda semana do mês | "Olha o paredão." |
 | 9 | Dono | Fluxo de caixa e DRE | Projeção e resultado | **Momento uau** |
 
 **Momento uau.** "O mercado vende R$ 410 mil e sobram R$ 14 mil: 3,5%. Margem de 23% é normal no ramo. O aperto não é de lucro, é de prazo: o Seu Nilo recebe todo dia e paga os fornecedores todos juntos na segunda semana. O fluxo mostra o dia exato em que falta. Com isso na mão, ele negocia 28 dias com dois fornecedores e o aperto acaba. E R$ 3.100 por mês vão embora em perda de hortifrúti e açougue, que agora têm nome e motivo."
@@ -111,7 +111,7 @@ Formato de cada passo: **quem** (usuário) · **onde** (tela) · **o que faz** �
 
 ---
 
-## 4. Oficina mecânica — Oficina Roda Fictícia (12 minutos)
+## 4. Oficina mecânica — Oficina Roda Fictícia (14 minutos)
 
 **A história.** O Beto tem três elevadores e uma fila de carros. Faz 140 serviços por mês e sente que "peça dá dinheiro, garantia come tudo, e frota paga quando quer".
 
@@ -120,11 +120,12 @@ Formato de cada passo: **quem** (usuário) · **onde** (tela) · **o que faz** �
 | 1 | Atendente (`vendas@`) | Orçamentos | Abre o rascunho que a vitrine deixa pronto ("ZZH2K09 — Hatch 1.0 2019 · Revisão preventiva") e inclui 2 serviços e 3 peças. A peça entra como linha de serviço (o produto não mistura mercadoria e serviço no mesmo orçamento de serviço) | "Peça e mão de obra separadas, com a margem de cada uma." |
 | 2 | Atendente | Orçamento | Gera o PDF e envia | "O cliente recebe na hora." Abra a Caixa de demonstração e mostre a mensagem. |
 | 3 | Atendente | Orçamento | Aprova; nasce o serviço | "Aprovou, virou serviço com as etapas da revisão." |
-| 4 | Mecânico | Projeto de serviço | Marca o checklist e avança a etapa, no celular | "O mecânico vê só os serviços dele." |
-| 5 | Mecânico | Projeto | Mostra um dos 3 serviços parados por peça (a vitrine deixa o pedido aprovado e não recebido) | "Três carros parados esperando peça. O pedido de compra saiu do próprio serviço." Em Compras (`compras@`), o pedido aparece com o projeto. |
-| 6 | Financeiro | Fiscal | **Nesta versão não há nota na vitrine** (o emitente de teste ainda não está ligado nos tenants de demonstração). Mostre a tela de Fiscal vazia e a configuração | "O sistema emite as duas, serviço para a prefeitura e peça para o estado. Na demonstração, a emissão fica desligada." Não prometa a NFS-e na cidade do cliente. |
-| 7 | Financeiro | Contas a receber | A fatura mensal da Transportes Amostra vencida (R$ 7.200, 20 dias) | "R$ 7.200 de uma frota, 20 dias." A régua de cobrança e o boleto do Inter não rodam na demonstração: diga "a cobrança sai por e-mail e boleto" só mostrando a tela de configuração. |
-| 8 | Dono | Projeto (custo) e DRE | Um projeto "Troca de embreagem" entregue depois do dia 40: custo da peça acima do orçado (o fornecedor reajustou 22%); resultado do mês | **Momento uau** |
+| 4 | Caixa (`caixa@`, PIN no caixa) | PDV do "Balcão de peças" (`/pdv`) | Antes da apresentação, o dono abre `/pdv` no aparelho da apresentação e toca em **Registrar este aparelho** (caixa 01); se ele pedir, abre o turno com o fundo de troco. A caixa entra pelo PIN e vende 4 litros de óleo e um filtro para o cliente da troca de óleo (lê o código de barras ou busca "Óleo"), cobra no Pix e imprime o cupom. Mostre o recibo com "NÃO É DOCUMENTO FISCAL". Depois, em Loja → Caixas, o turno de ontem fechado com contagem e, no Estoque, a baixa do óleo | "Oficina também é comércio: a troca de óleo vende o óleo no balcão. O caixa abre, vende e fecha, e a peça sai do estoque sozinha." Não prometa NFC-e (frente NFCE) nem orçamento montado no caixa (pré-venda, no plano). |
+| 5 | Mecânico | Projeto de serviço | Marca o checklist e avança a etapa, no celular | "O mecânico vê só os serviços dele." |
+| 6 | Mecânico | Projeto | Mostra um dos 3 serviços parados por peça (a vitrine deixa o pedido aprovado e não recebido) | "Três carros parados esperando peça. O pedido de compra saiu do próprio serviço." Em Compras (`compras@`), o pedido aparece com o projeto. |
+| 7 | Financeiro | Fiscal | **Nesta versão não há nota na vitrine** (o emitente de teste ainda não está ligado nos tenants de demonstração). Mostre a tela de Fiscal vazia e a configuração | "O sistema emite as duas, serviço para a prefeitura e peça para o estado. Na demonstração, a emissão fica desligada." Não prometa a NFS-e na cidade do cliente. |
+| 8 | Financeiro | Contas a receber | A fatura mensal da Transportes Amostra vencida (R$ 7.200, 20 dias) | "R$ 7.200 de uma frota, 20 dias." A régua de cobrança e o boleto do Inter não rodam na demonstração: diga "a cobrança sai por e-mail e boleto" só mostrando a tela de configuração. |
+| 9 | Dono | Projeto (custo) e DRE | Um projeto "Troca de embreagem" entregue depois do dia 40: custo da peça acima do orçado (o fornecedor reajustou 22%); resultado do mês | **Momento uau** |
 
 **Momento uau.** "O Beto achava que ganhava na peça. A peça dá 32% de margem; a mão de obra dá o dobro. E os dois retornos em garantia do mês custaram R$ 1.180, que saíram do lucro sem ninguém ver. Aqui está por serviço: orçou tanto, gastou tanto. E de cada 100 orçamentos, 22 não fecham: oito estão sem resposta há mais de cinco dias, esperando uma ligação."
 
@@ -138,8 +139,10 @@ Formato de cada passo: **quem** (usuário) · **onde** (tela) · **o que faz** �
 | Tem agenda? | "Ainda não." |
 | Emite nota de serviço na minha cidade? | "Depende do município. Estamos indo para o padrão nacional." Não prometa. |
 | Comissão do mecânico? | "Hoje, por fora. No plano." |
+| Faço orçamento no balcão e o cliente volta depois? | "Hoje o balcão vende na hora e segura a venda em espera; o orçamento de balcão com número para o cliente está no plano." |
+| Sai cupom fiscal no balcão? | "Hoje sai o comprovante não fiscal. A NFC-e está em desenvolvimento." |
 
-**O que evitar:** chamar o projeto de "OS" se o cliente conhece sistema de oficina (ele vai procurar a placa); agenda; pátio.
+**O que evitar:** chamar o projeto de "OS" se o cliente conhece sistema de oficina (ele vai procurar a placa); agenda; pátio; orçamento montado no caixa do balcão (não existe: pré-venda, PDV-15); NFC-e (o cupom é só não fiscal).
 
 ---
 
@@ -155,8 +158,8 @@ Formato de cada passo: **quem** (usuário) · **onde** (tela) · **o que faz** �
 | 4 | Expedição | Separação | Separa e despacha | "A expedição vê a fila dela." |
 | 5 | Vendedor | PDV | Vende um organizador tamanho M no balcão | "O balcão baixou o estoque, e o anúncio já foi atualizado. Não vende o que não tem." |
 | 6 | Canais | Canais → Publicar | Abre a prévia de uma ficha | "Antes de publicar: neste tipo de anúncio sobram R$ 21,40; no outro, R$ 12,10." |
-| 7 | Financeiro | Canais → Repasses | Repasse da quinzena conciliado | "O que o canal disse que pagou contra o que caiu no banco." |
-| 8 | Dono | Canais → Resultado | Ordena por sobra | **Momento uau** |
+| 8 | Financeiro | Canais → Repasses | Repasse da quinzena conciliado | "O que o canal disse que pagou contra o que caiu no banco." |
+| 9 | Dono | Canais → Resultado | Ordena por sobra | **Momento uau** |
 
 **Momento uau.** "O Mercado Livre é 45% do faturamento da Lia. Depois de tarifa, frete e imposto, sobram 19%, contra 38% no balcão. E estes seis produtos, que estão entre os que mais vendem, dão prejuízo em cada venda: quanto mais vende, mais perde. Ela pagou R$ 19.900 de tarifa e frete no mês e não sabia. O sistema mostra a sobra por pedido, trava o preço mínimo e mostra quanto sobra antes de publicar."
 
@@ -188,7 +191,7 @@ Formato de cada passo: **quem** (usuário) · **onde** (tela) · **o que faz** �
 | 5 | PCP | Produção → Planejamento → aba **Ocupação** | Solda no topo da ocupação | "Antes de prometer prazo, o sistema mostra onde não cabe." |
 | 6 | Compras (compras@) | Compras → Cotações → cotação do aço do PC-2 | Cotação de aço | "A compra é do projeto. O aço subiu 12%." |
 | 7 | Dono (dono@) | Projetos → PC-2 → aba **Custos** (e Projetos → Margens) | Projeto PC-2 | **Momento uau (parte 1)** |
-| 8 | Dono | Financeiro → Fluxo de caixa ("Menor saldo previsto") | Sétima semana | **Momento uau (parte 2)** |
+| 9 | Dono | Financeiro → Fluxo de caixa ("Menor saldo previsto") | Sétima semana | **Momento uau (parte 2)** |
 
 **Conferência das telas (DEMO-10, 15/12/2026).** Os caminhos acima são os do front de hoje. O que mudou em relação à primeira versão deste roteiro:
 - Não há tela "Configurador" para o comercial: o configurador abre dentro do orçamento (**Configurar novo item**). `Configurador → Modelos` é a tela de quem mantém as regras.

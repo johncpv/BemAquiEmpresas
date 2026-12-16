@@ -129,7 +129,7 @@ Comparativos: [PDV para restaurante](https://hackceleration.com/pt/labs/melhor/p
 | Multiloja com depósito central | Lacuna | C | CPD-06 | |
 | Self-checkout | Lacuna | C | Nova | |
 
-## 4. Oficina mecânica (`services` / `workshop`)
+## 4. Oficina mecânica (`services` / `workshop` + `retail` / `counter`)
 
 **Concorrentes** ([comparativo](https://hackceleration.com/pt/labs/melhor/programa-para-oficina-mecanica), preços publicados pelos fornecedores):
 
@@ -155,6 +155,10 @@ Comparativos: [PDV para restaurante](https://hackceleration.com/pt/labs/melhor/p
 | Envio por WhatsApp | Contorno | A | ATD-03a, 06a | Pelo Conecta; aprovação por link é a POR-02 |
 | Garantia | Contorno | B | CAD-02a | Garantia padrão do item |
 | Comissão | Contorno | B | PDV-08 | Só o percentual na formação de preço |
+| Caixa do balcão (PDV) para a peça avulsa, com abertura e fechamento de caixa | Já demonstra | | PDV-01 a 07, CX-01 a 03 | Perfil Comércio junto do Serviços (DEMO-08b): loja "Balcão de peças" com o caixa 01, no mesmo estoque da oficina; a venda baixa a peça |
+| Cupom não fiscal (comprovante da venda sem NFC-e) | Já demonstra | | IMP-01 | Recibo com "NÃO É DOCUMENTO FISCAL" em bobina de 58 ou 80 mm, pela impressão do navegador; modo não fiscal da loja com aceite do Proprietário e relatório de vendas sem documento fiscal. Impressão direta USB/rede (IMP-02) e envio por e-mail ou WhatsApp ainda não |
+| **Orçamento no balcão (montar no caixa, imprimir ou enviar e depois receber)** | **Lacuna** | **A** | PDV-15 (pré-venda) | O caixa só tem a venda em espera (segura a venda no aparelho, sem papel nem número para o cliente); orçamento com documento é o do módulo Orçamentos, que vira serviço, não venda de balcão |
+| Venda do balcão ligada ao serviço do veículo | Lacuna | B | OFI-01 | O óleo comprado no balcão para a troca de óleo sai com o cliente na venda, sem vínculo com o projeto de serviço |
 | **OS de oficina: veículo, status, checklist de entrada com fotos** | **Lacuna** | **A** | OFI-01 | |
 | **Cadastro de veículo e histórico por placa** | **Lacuna** | **A** | OFI-01, OFI-05 | |
 | **Aprovação do orçamento por link** | **Lacuna** | **A** | POR-02 | |
@@ -165,7 +169,7 @@ Comparativos: [PDV para restaurante](https://hackceleration.com/pt/labs/melhor/p
 | NFS-e nos municípios dos clientes (padrão nacional) | Lacuna | A | Nova (ver §7) | |
 | Catálogo de peças | Lacuna | C | Nova | |
 
-### Resumo para o PO: o que a oficina tem hoje e o que falta (DEMO-08, 15/12/2026)
+### Resumo para o PO: o que a oficina tem hoje e o que falta (DEMO-08, 15/12/2026; balcão na DEMO-08b, 16/12/2026)
 
 O mercado vende para oficina um plano com tudo, inclusive NFC-e. O que o roteiro de dados mostra, e o que não consegue mostrar:
 
@@ -180,10 +184,13 @@ O mercado vende para oficina um plano com tudo, inclusive NFC-e. O que o roteiro
 | Financeiro, Pix, cartão, boleto do Inter e régua de cobrança | Sim, com ressalva na demonstração | Recebimento no ato; fatura mensal da frota vencida; boleto e régua não rodam no modelo |
 | **NFS-e do serviço e NF-e das peças na mesma OS** | Emite as duas, mas **sem OS que as junte num passo**, e a NFS-e só atende o provedor de Caçapava | Não sai nota na demonstração desta versão (D4: o emitente de teste ainda não está ligado) |
 | **NFC-e (cupom da peça no balcão)** | **Não** (frente NFCE) | Fora |
+| Caixa do balcão: peça avulsa (óleo, filtro, palheta, lâmpada, aditivo, fluido de freio) com Pix, cartão e dinheiro, abertura e fechamento de caixa | Sim (DEMO-08b, perfil Comércio junto) | De 8 a 16 vendas avulsas por dia útil (5 a 8 no sábado), mais o óleo de 1 em 3 trocas de óleo de cliente pessoa, comprado no balcão; a venda baixa o estoque e o caixa fecha com contagem |
+| Cupom não fiscal do balcão | Sim (IMP-01) | Loja em modo não fiscal; o recibo sai pela impressão do navegador com "NÃO É DOCUMENTO FISCAL" |
+| **Orçamento montado no balcão** | **Não** (PDV-15, pré-venda) | Fora; o orçamento da demonstração é o do serviço |
 | Aprovação do orçamento por link, agenda e pátio, lembrete de revisão | **Não** | Fora |
 | Comissão do mecânico, horas do mecânico na OS | **Não** (contorno: despesa mensal) | Despesa mensal "folha e comissão" |
 
-**Leitura:** a oficina se demonstra hoje como "prestador de serviço com peças": orçamento, execução por etapas, nota de serviço e de peças, financeiro. O que identifica o ramo (veículo, placa, checklist de entrada) depende da frente OFI.
+**Leitura:** a oficina se demonstra hoje como "prestador de serviço com peças e balcão": orçamento, execução por etapas, caixa do balcão com cupom não fiscal, nota de serviço e de peças, financeiro. O que identifica o ramo (veículo, placa, checklist de entrada) depende da frente OFI; o orçamento no balcão, da pré-venda (PDV-15).
 
 ## 5. Loja com e-commerce e marketplaces (`retail` / `counter` + `ecommerce`)
 
@@ -315,6 +322,7 @@ A homologação da SEFAZ também exige **CNPJ real e certificado válido**. Empr
 | 10 | iFood e delivery próprio | Lanchonete, restaurante | A | DLV-01 a 05 |
 | 11 | OS de oficina com veículo, placa, checklist com fotos e histórico | Oficina | A | OFI-01 a 05 |
 | 12 | Aprovação de orçamento por link | Oficina, indústria | A | POR-02 |
+| 12a | Orçamento no balcão: pré-venda montada no caixa, com número para o cliente, recebida depois (DEMO-08b) | Oficina, loja | A | PDV-15 |
 | 13 | Shopee e Amazon | Loja | A | MKT-02, MKT-03 |
 | 14 | MRP (compra sugerida pela estrutura) | Indústria | A | Nova |
 | 15 | Bloco K | Indústria | A (a confirmar) | Nova |

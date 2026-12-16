@@ -43,24 +43,9 @@ internal sealed partial class SupermercadoRun
 
     private sealed record Coupon(int Register, int Minute, int Second);
 
-    private sealed record PdvItem(Guid ProductId, long PriceCents, long Version);
-
-    private sealed record PdvCatalog(IReadOnlyDictionary<string, PdvItem> Items, IReadOnlyDictionary<string, (Guid Id, string Name)> Methods);
-
     private static bool CampaignWeek(int at) => at is >= 65 and <= 71;
 
-    private async Task<PdvCatalog> PdvCatalogAsync(TillState till)
-    {
-        var snapshot = Ok(await Get<PosCatalogSyncService>().SnapshotAsync(till.Identity, ct), "catálogo do caixa");
-        var items = new Dictionary<string, PdvItem>(StringComparer.Ordinal);
-        foreach (var item in snapshot.Items.Where(i => i.PriceCents is not null))
-        {
-            items[item.Description] = new PdvItem(item.ProductId, item.PriceCents!.Value, item.PriceListVersion ?? 0);
-        }
-
-        var methods = snapshot.PaymentMethods.GroupBy(m => m.Type.ToString()).ToDictionary(g => g.Key, g => (g.First().Id, g.First().Name), StringComparer.Ordinal);
-        return new PdvCatalog(items, methods);
-    }
+    private Task<RetailCatalog> PdvCatalogAsync(TillState till) => RetailCounter.CatalogAsync(Get<PosCatalogSyncService>(), till, ct);
 
     /// <summary>
     /// As vendas do dia pelos três caixas, subidas na ordem do tempo como o aparelho real sobe: abertura com o fundo, cupons, sangria a cada R$ 800 em dinheiro,
@@ -109,7 +94,7 @@ internal sealed partial class SupermercadoRun
     }
 
     private List<(TillEvent Event, bool Held, bool Last)> BuildRegisterDay(
-        TillState till, Guid operatorId, IReadOnlyList<Coupon> coupons, PdvCatalog catalog, (int From, int To)? offline, bool breaks, int breakIndex)
+        TillState till, Guid operatorId, IReadOnlyList<Coupon> coupons, RetailCatalog catalog, (int From, int To)? offline, bool breaks, int breakIndex)
     {
         var rng = day.Random;
         var result = new List<(TillEvent, bool, bool)>();
@@ -166,7 +151,7 @@ internal sealed partial class SupermercadoRun
         return nextSale is { } next && next < at ? (next < sale ? sale : next) : at;
     }
 
-    private List<TillLine> BuildLines(PdvCatalog catalog, int count)
+    private List<TillLine> BuildLines(RetailCatalog catalog, int count)
     {
         var rng = day.Random;
         var picked = new Dictionary<string, TillLine>(StringComparer.Ordinal);
@@ -203,7 +188,7 @@ internal sealed partial class SupermercadoRun
     }
 
     /// <summary>Forma de pagamento do cupom: dinheiro 24%, Pix 30%, débito 22%, crédito 20%, parcelado 3% e fiado 1% (só para os 30 clientes do fiado).</summary>
-    private (TillTender Tender, Guid? Customer) BuildTender(PdvCatalog catalog, long total)
+    private (TillTender Tender, Guid? Customer) BuildTender(RetailCatalog catalog, long total)
     {
         var rng = day.Random;
         var roll = rng.Between(0, 999);

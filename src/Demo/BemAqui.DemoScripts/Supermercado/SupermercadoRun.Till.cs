@@ -1,4 +1,3 @@
-using BemAqui.BuildingBlocks.Time;
 using BemAqui.DemoScripts.Retail;
 using BemAqui.HR.Application;
 using BemAqui.Identity.Application;
@@ -13,7 +12,7 @@ internal sealed partial class SupermercadoRun
     /// <summary>Quem opera cada caixa (o primeiro nome, para achar o usuário entre os operadores da loja): o caixa 01 é o do usuário caixa@.</summary>
     private static readonly string[] OperatorNames = ["Marta", "Bruna", "Caio"];
 
-    private const string DemoHost = "app.demo.localhost";
+    private const string DemoHost = RetailCounter.DemoHost;
 
     /// <summary>Os aparelhos dos três caixas, registrados de novo quando a cadeia em memória não é a do aparelho ativo (outro processo, modelo restaurado).</summary>
     private async Task<IReadOnlyList<TillState>> TillsAsync()
@@ -86,11 +85,7 @@ internal sealed partial class SupermercadoRun
     }
 
     /// <summary>Instante do dia (hora de São Paulo, em minutos desde a meia-noite) em UTC.</summary>
-    private DateTimeOffset AtMinute(int minute, int second = 0) => BusinessTime.StartOfDayUtc(day.Date).AddMinutes(minute).AddSeconds(second);
+    private DateTimeOffset AtMinute(int minute, int second = 0) => RetailCounter.AtMinute(day.Date, minute, second);
 
-    private void AdvanceTo(DateTimeOffset at)
-    {
-        var local = BusinessTime.ToBusiness(at.AddMinutes(1));
-        day.At(local.Hour, local.Minute);
-    }
+    private void AdvanceTo(DateTimeOffset at) => RetailCounter.AdvanceTo(day, at);
 }
