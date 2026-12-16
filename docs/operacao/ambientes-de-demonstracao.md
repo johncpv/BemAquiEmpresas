@@ -164,6 +164,20 @@ Exemplo: a recarga do `lab-loja` falha na etapa "dia de hoje". O banco `tenant_l
 
 Recarga que caiu no meio (processo morto) deixa a execução `Running`, e ela só deixa de segurar o laboratório 6 horas depois.
 
+## 6b. Quando o provisionamento para no meio
+
+Caso de 15/12 (ramo indústria): o `tenant provision` terminava com código diferente de 0 e sem mensagem, com o tenant em Provisioning e o banco parado na migration 134 de 233. O contêiner do `migrator` (limite de 512 MB) era morto por falta de memória (código 137) ao aplicar mais de 200 migrations num só contexto do EF, e o script seguia e enfileirava o `demo model build` com o banco pela metade ("42703: column ... does not exist").
+
+O que mudou:
+
+- O `migrator` ganhou 1 GB, e a migração de um banco novo roda em lotes de 25 migrations, cada lote com um contexto novo (`TenantDatabaseMigrator`).
+- Exceção que escapa de qualquer comando da CLI vira mensagem em português e código 1.
+- `tenant status --key <chave>` mostra a situação do tenant e sai com 0 só se ele estiver Active.
+- O `demo-provisionar.sh` pula o tenant que já está Active, retoma com `--resume` (até 3 vezes) o que ficou em Provisioning e **para com erro** se algum dos três tenants do ramo não ficar Active: o `demo model build` só entra na fila com os três Active.
+- O `demo model build` confere a situação e a versão do schema do modelo e falha cedo (`demo_model_not_ready` ou `demo_schema_outdated`), dizendo qual migration o banco tem e qual o build espera.
+
+Se o script parar com "não ficou Active": rode `docker compose run --rm migrator tenant provision --key modelo-<ramo> --resume` e leia a mensagem. Código 137 sem mensagem é falta de memória: confira o limite do `migrator` no `docker-compose.yml` e `docker inspect bqe-saas-migrator`.
+
 ## 7. Antes de qualquer rollback de imagem
 
 Suspenda os tenants demo antes de voltar a imagem para uma versão anterior à DEMO-02 (revisão de segurança do #483, M2). O Down da migration `DemoTenants` recusa enquanto houver tenant `Demo` no catálogo, porque, sem as travas, a vitrine viraria empresa real.

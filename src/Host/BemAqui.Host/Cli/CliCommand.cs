@@ -39,7 +39,7 @@ public static class CliCommand
         new BemAqui.Migrations.Endpoints.MigrationModule(),
     ];
 
-    public static bool IsCli(string[] args) => args is ["migrate", ..] or ["tenant", "provision", ..] or ["tenant", "invite-owner", ..] or ["tenant", "import-dolibarr", ..] or ["platform-admin", "create", ..] or ["alert", "raise", ..] or ["reencrypt-secrets", ..]
+    public static bool IsCli(string[] args) => args is ["migrate", ..] or ["tenant", "provision", ..] or ["tenant", "invite-owner", ..] or ["tenant", "status", ..] or ["tenant", "import-dolibarr", ..] or ["platform-admin", "create", ..] or ["alert", "raise", ..] or ["reencrypt-secrets", ..]
         or ["tenant", "promote", ..] or ["tenant", "copy-files", ..] or ["demo", ..];
 
     public static async Task<int> RunAsync(string[] args, Action<IConfigurationBuilder>? configure = null, TextWriter? output = null)
@@ -100,11 +100,20 @@ public static class CliCommand
                 "tenant" when args[1] == "import-dolibarr" => await DolibarrImportCommand.RunAsync(scope.ServiceProvider, new CliArguments(args.Skip(2).ToList()), output),
                 "tenant" when args[1] == "promote" => await GoLive.TenantPromoteCommand.RunAsync(scope.ServiceProvider, new CliArguments(args.Skip(2).ToList()), output),
                 "tenant" when args[1] == "copy-files" => await GoLive.TenantFilesCopyCommand.RunAsync(scope.ServiceProvider, new CliArguments(args.Skip(2).ToList()), output),
+                "tenant" when args[1] == "status" => await StatusAsync(scope.ServiceProvider, new CliArguments(args.Skip(2).ToList()), output),
                 "tenant" when args[1] == "invite-owner" => await InviteOwnerAsync(scope.ServiceProvider, new CliArguments(args.Skip(2).ToList()), output),
                 "alert" => await RaiseAlertAsync(scope.ServiceProvider, new CliArguments(args.Skip(2).ToList()), output),
                 "platform-admin" => await CreatePlatformAdminAsync(scope.ServiceProvider, new CliArguments(args.Skip(2).ToList()), output),
                 _ => await ProvisionAsync(scope.ServiceProvider, new CliArguments(args.Skip(2).ToList()), output),
             };
+        }
+        catch (Exception ex)
+        {
+            // Exceção que escapa do comando vira mensagem em PT-BR e código 1: nada termina em silêncio (bug de 15/12, provisionamento da demo).
+            Log.Error(ex, "Comando {Command} terminou com erro", string.Join(' ', args.Take(2)));
+            await output.WriteLineAsync("O comando \"" + string.Join(' ', args.Take(2)) + "\" terminou com erro: " + ex.GetType().Name + ": " + ex.Message);
+            await output.WriteLineAsync("Se o provisionamento parou no meio, continue com --resume: a etapa pendente roda de novo.");
+            return 1;
         }
         finally
         {
@@ -202,6 +211,21 @@ public static class CliCommand
         await output.WriteLineAsync("Convite do proprietário " + link.Email + ". Abra o link abaixo para criar a senha (vale até " + link.ExpiresAt.ToString("u", System.Globalization.CultureInfo.InvariantCulture) + " e não aparece de novo; links anteriores deixam de valer):");
         await output.WriteLineAsync(link.Link);
         return 0;
+    }
+
+    /// <summary><c>tenant status --key k</c>: imprime a situação do tenant; código 0 só se estiver Active (usado pelo demo-provisionar.sh).</summary>
+    private static async Task<int> StatusAsync(IServiceProvider services, CliArguments args, TextWriter output)
+    {
+        var key = args.Get("key") ?? string.Empty;
+        var tenant = await services.GetRequiredService<IProvisioningCatalog>().FindByKeyAsync(key, CancellationToken.None);
+        if (tenant is null)
+        {
+            await output.WriteLineAsync("Tenant " + key + ": não existe.");
+            return 3;
+        }
+
+        await output.WriteLineAsync("Tenant " + key + ": " + tenant.Status + (tenant.SchemaVersion is null ? string.Empty : " (schema " + tenant.SchemaVersion + ")"));
+        return tenant.Status == BemAqui.Platform.Domain.TenantLifecycle.Active ? 0 : 2;
     }
 
     private static async Task<int> ProvisionAsync(IServiceProvider services, CliArguments args, TextWriter output)

@@ -133,7 +133,7 @@ services:
       postgres: { condition: service_healthy }
     deploy:
       resources:
-        limits: { cpus: "1.0", memory: 512m, pids: 128 }
+        limits: { cpus: "1.0", memory: 1g, pids: 128 }
 
   bqe-saas-api:
     <<: *app

@@ -26,19 +26,37 @@ public sealed class TenantDatabaseMigrator : ITenantDatabaseMigrator
     // Chave fixa do lock de migração (64 bits), igual em todos os bancos de tenant.
     public const long LockKey = 0x42_65_6D_41_71_75_69_4D;
 
+    /// <summary>Migrations aplicadas por contexto (um banco novo tem mais de 200).</summary>
+    public const int BatchSize = 25;
+
+    /// <summary>Teto de cada comando de migration (o padrão de 30 s derruba as que copiam ou reindexam tabelas grandes).</summary>
+    public const int CommandTimeoutSeconds = 600;
+
+    private static TenantDbContext NewContext(string connectionString) => new(new DbContextOptionsBuilder<TenantDbContext>()
+        .UseNpgsql(connectionString, o => o.CommandTimeout(CommandTimeoutSeconds))
+        .UseSnakeCaseNamingConvention()
+        .Options);
+
+    /// <summary>
+    /// Banco novo com 200+ migrations num só contexto acumula modelo, SQL gerado e rastreamento e estourava o limite de memória do contêiner do migrator
+    /// (o kernel mata o processo sem mensagem). Por isso a aplicação vai em lotes, cada um com um contexto novo; o lock fica na conexão do primeiro.
+    /// </summary>
     public async Task<(string? From, string? To)> MigrateAsync(string connectionString, CancellationToken cancellationToken)
     {
-        await using var db = new TenantDbContext(new DbContextOptionsBuilder<TenantDbContext>()
-            .UseNpgsql(connectionString)
-            .UseSnakeCaseNamingConvention()
-            .Options);
+        await using var db = NewContext(connectionString);
 
         await db.Database.OpenConnectionAsync(cancellationToken);
         try
         {
             await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_lock({0})", [LockKey], cancellationToken);
             var from = (await db.Database.GetAppliedMigrationsAsync(cancellationToken)).LastOrDefault();
-            await db.Database.MigrateAsync(cancellationToken);
+            var pending = (await db.Database.GetPendingMigrationsAsync(cancellationToken)).ToList();
+            foreach (var batch in pending.Chunk(BatchSize))
+            {
+                await using var step = NewContext(connectionString);
+                await step.GetService<IMigrator>().MigrateAsync(batch[^1], cancellationToken);
+            }
+
             var to = (await db.Database.GetAppliedMigrationsAsync(cancellationToken)).LastOrDefault();
             await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_unlock({0})", [LockKey], cancellationToken);
             return (from, to);
