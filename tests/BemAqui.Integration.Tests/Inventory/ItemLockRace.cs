@@ -9,7 +9,8 @@ namespace BemAqui.Integration.Tests.Inventory;
 /// <summary>
 /// Corrida determinística da ordem de trava (ADR 0023 §3, adendo de 16/12/2026): um "recebimento" trava o item, espera o outro fluxo ficar
 /// bloqueado nele (<c>pg_blocking_pids</c>) e só então numera a MOV e grava. Se o outro fluxo tivesse numerado antes de travar o item, aqui o
-/// PostgreSQL acusaria 40P01; com a ordem certa, ele espera o recebimento e segue depois do commit.
+/// PostgreSQL acusaria 40P01; com a ordem certa, ele espera o recebimento e segue depois do commit. O outro fluxo por HTTP precisa do host já
+/// aquecido (um request antes): o primeiro request de um host novo monta as rotas e leva segundos, e a espera aqui não pode medir isso.
 /// </summary>
 internal static class ItemLockRace
 {
@@ -23,7 +24,7 @@ internal static class ItemLockRace
 
         var running = Task.Run(other);
         var blocked = false;
-        for (var i = 0; i < 100 && !blocked && !running.IsCompleted; i++)
+        for (var i = 0; i < 300 && !blocked && !running.IsCompleted; i++)
         {
             await using (var probe = await scopes())
             {
@@ -37,7 +38,7 @@ internal static class ItemLockRace
             }
         }
 
-        blocked.Should().BeTrue("o outro fluxo espera o item que o recebimento travou");
+        blocked.Should().BeTrue("o outro fluxo espera o item que o recebimento travou (situação do fluxo: {0})", running.Status);
         var posted = await receipt.ServiceProvider.GetRequiredService<IStockMovements>()
             .PostManyAsync([new StockPosting(StockMovementType.Receipt, item, location, null, quantity, unitCost, StockSources.GoodsReceipt, Guid.NewGuid())]);
         posted.IsSuccess.Should().BeTrue(posted.Error?.Message);
