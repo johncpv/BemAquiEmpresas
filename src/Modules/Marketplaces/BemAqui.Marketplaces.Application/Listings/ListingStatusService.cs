@@ -177,7 +177,8 @@ public sealed class ListingStatusService(
         var skipped = new List<ListingStatusSkipDto>();
         foreach (var listing in listings)
         {
-            var reason = ListingStatusRules.Refusal(listing.Status, listing.RemovedAt is not null, change) ?? price.GetValueOrDefault(listing.Id);
+            var reason = (listing.RequestedStatus is not null ? "O pedido anterior deste anúncio ainda está indo para o canal." : null)
+                ?? ListingStatusRules.Refusal(listing.Status, listing.RemovedAt is not null, change) ?? price.GetValueOrDefault(listing.Id);
             if (reason is null)
             {
                 valid.Add(listing);
