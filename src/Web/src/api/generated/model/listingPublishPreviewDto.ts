@@ -62,4 +62,7 @@ export interface ListingPublishPreviewDto {
   listingUrl: string | null;
   matches: PublishMatchDto[];
   nextSteps: string[];
+  /** @nullable */
+  progress?: string | null;
+  canRetryMissing?: boolean;
 }

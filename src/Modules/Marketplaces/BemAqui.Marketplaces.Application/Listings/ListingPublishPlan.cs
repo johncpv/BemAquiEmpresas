@@ -52,12 +52,30 @@ public sealed record PublishPlan(
     ListingDraftData Data, decimal? Price, decimal? Minimum, int Quantity, decimal? Available, IReadOnlyList<DraftIssue> Issues, DraftSpecState Specs, DraftMediaState Media,
     IReadOnlyList<string> MissingPictures, string? Description, string ContentFingerprint)
 {
-    /// <summary>Tudo certo para chamar o canal: sem pendência, com preço e mínimo, preço não abaixo do mínimo e estoque publicado de 1 ou mais (P6-08).</summary>
-    public bool Publishable => Issues.Count == 0 && Price is > 0m && Minimum is { } min && !BemAqui.SharedKernel.PriceFloor.IsBelow(Price.Value, min) && Quantity >= 1;
+    /// <summary>MKT-06e: a ficha é de pai de grade (o que vai ao canal são as variações marcadas).</summary>
+    public bool Grade { get; init; }
+
+    /// <summary>MKT-06e: as variações marcadas, cada uma com o que vai ao canal (no formato família, um anúncio por variação).</summary>
+    public IReadOnlyList<PlannedVariant> Variants { get; init; } = [];
+
+    /// <summary>MKT-06e: o formato da conta no cálculo (o perfil gravado).</summary>
+    public VariationShape? Shape { get; init; }
+
+    /// <summary>
+    /// Tudo certo para chamar o canal: sem pendência, com preço e mínimo, preço não abaixo do mínimo e estoque publicado de 1 ou mais (P6-08). MKT-06e: com grade,
+    /// toda variação marcada passa na mesma regra (preço, mínimo e estoque <b>dela</b>).
+    /// </summary>
+    public bool Publishable => Issues.Count == 0 && Price is > 0m && Minimum is { } min && !BemAqui.SharedKernel.PriceFloor.IsBelow(Price.Value, min) && Quantity >= 1
+        && (!Grade || (Variants.Count > 0 && Variants.All(v => v.View.Publishable && v.View.Facts.Minimum is { } own
+            && !BemAqui.SharedKernel.PriceFloor.IsBelow(v.View.Price!.Value, own))));
 }
 
+/// <summary>Uma variação marcada no plano (MKT-06e CA 4): a leitura, o que vai ao canal (anúncio com variações) e o anúncio dela (formato família).</summary>
+public sealed record PlannedVariant(VariantView View, ListingDraftVariationData Data, ListingDraftData Listing, string Fingerprint);
+
 /// <summary>Monta o <see cref="PublishPlan"/> de uma ficha, só pelos contratos e pelo que a ficha já sabe (pendências, ficha técnica, fotos e descrição).</summary>
-public sealed class ListingPublishPlanner(ListingDraftIssueCalculator issues, ListingSpecReader specs, ListingMediaReader media)
+public sealed class ListingPublishPlanner(
+    ListingDraftIssueCalculator issues, ListingSpecReader specs, ListingMediaReader media, ListingVariationReader variations, BemAqui.Catalog.Contracts.IProductPhotos photos)
 {
     /// <summary>Teto de segurança da quantidade enviada (não é número de canal): nunca estoura o inteiro do contrato.</summary>
     public const int MaxQuantity = 999_999;
@@ -94,7 +112,65 @@ public sealed class ListingPublishPlanner(ListingDraftIssueCalculator issues, Li
             draft.ManufacturingDays, draft.ListingType, pictureIds, draft.Sku, price ?? 0m, quantity, []);
         var fingerprint = ListingPublishRules.ContentHash(
             [spec.Fingerprint, string.Join(',', mediaState.Selection.Selected.Select(s => s.Sha256)), description, draft.Sku]);
-        return new PublishPlan(data, price, facts.Minimum, quantity, facts.Available, current, spec, mediaState, missing, description, fingerprint);
+        if (!draft.HasGrade)
+        {
+            return new PublishPlan(data, price, facts.Minimum, quantity, facts.Available, current, spec, mediaState, missing, description, fingerprint);
+        }
+
+        // MKT-06e: o pai de grade publica as variações marcadas; cada uma com preço, mínimo e estoque próprios, nunca escolhidos pelo ERP (R-11).
+        var state = (await variations.LoadAsync(account, [draft], new Dictionary<Guid, SpecCategory?> { [draft.Id] = spec.Category }, cancellationToken))
+            .GetValueOrDefault(draft.Id);
+        var planned = state is null ? [] : await VariantsAsync(draft, state, data, mediaState, pictureIds, cancellationToken);
+        var shown = planned.Where(v => v.View.Price is not null).ToList();
+        var gradePrice = shown.Count == 0 ? (decimal?)null : shown.Min(v => v.View.Price!.Value);
+        var minima = planned.Where(v => v.View.Facts.Minimum is not null).Select(v => v.View.Facts.Minimum!.Value).ToList();
+        var gradeMinimum = minima.Count == planned.Count && minima.Count > 0 ? minima.Min() : (decimal?)null;
+        var gradeQuantity = (int)Math.Min(planned.Sum(v => (long)v.View.Quantity), MaxQuantity);
+        var gradeFingerprint = ListingPublishRules.ContentHash([fingerprint, state?.Shape?.ToString() ?? "-", .. planned.Select(v => v.Fingerprint)]);
+        var gradeData = data with { Price = gradePrice ?? 0m, Quantity = gradeQuantity, Variations = planned.Select(v => v.Data).ToList() };
+        return new PublishPlan(gradeData, gradePrice, gradeMinimum, gradeQuantity, null, current, spec, mediaState, missing, description, gradeFingerprint)
+        {
+            Grade = true, Variants = planned, Shape = state?.Shape,
+        };
+    }
+
+    /// <summary>
+    /// O que vai ao canal por variação marcada (CA 4): SKU = código da variação, código de barras e embalagem dela (sem embalagem, a do pai), os atributos
+    /// ligados, as fotos (as marcadas com o valor dela primeiro, só as escolhidas na ficha, até o teto por variação) e, no formato família, o anúncio dela com a
+    /// ficha técnica do pai mais os atributos da variação.
+    /// </summary>
+    private async Task<List<PlannedVariant>> VariantsAsync(
+        ListingDraft draft, DraftVariationState state, ListingDraftData parent, DraftMediaState mediaState, IReadOnlyList<string> parentPictures, CancellationToken cancellationToken)
+    {
+        var chosen = (mediaState.Rules.UsesPictures ? mediaState.Selection.Selected : []).GroupBy(p => p.AttachmentId).ToDictionary(g => g.Key, g => g.First().Sha256);
+        var parentPackage = state.Grade.Parent.Package;
+        var result = new List<PlannedVariant>();
+        foreach (var view in state.Variants.Where(v => v.Selected))
+        {
+            var product = view.Variant.Product;
+            var order = chosen.Count == 0 ? []
+                : (await photos.PhotosForChannelAsync(draft.ProductId, product.ProductId, cancellationToken)).Select(p => p.AttachmentId).ToList();
+            var pictureIds = ListingVariationRules.Pictures(order, chosen, state.MaxPictures)
+                .Select(sha => mediaState.ChannelPictures.TryGetValue(sha, out var sent) && sent.Status == ChannelPictureStatus.Sent ? sent.ExternalId : null)
+                .Where(id => id is not null).Select(id => id!).ToList();
+            var attributes = view.Values.Where(v => v.ChannelValue is not null || v.ValueId is not null)
+                .Select(v => new ListingDraftFeature(v.AttributeId ?? ListingDraftText.Line(v.Name, ListingVariationRules.NameMax) ?? v.Name, v.ValueId, v.ChannelValue)).ToList();
+            var package = (product.Package ?? parentPackage) is { } p ? new ListingDraftPackage(p.WeightG, p.HeightCm, p.WidthCm, p.LengthCm) : null;
+            var barcode = ChannelValues.IsExternalId(product.Gtin) ? product.Gtin : null;
+            var sku = ListingDraftText.Line(view.Variant.Code, ListingDraftLimits.SkuMax) ?? string.Empty;
+            var data = new ListingDraftVariationData(sku, attributes, pictureIds, view.Price ?? 0m, view.Quantity) { Barcode = barcode, Package = package };
+            var listing = parent with
+            {
+                Attributes = [.. parent.Attributes, .. attributes], PictureIds = pictureIds.Count > 0 ? pictureIds : parentPictures, Sku = sku,
+                Price = view.Price ?? 0m, Quantity = view.Quantity, Variations = [], Barcode = barcode, Package = package,
+            };
+            var fingerprint = string.Join('|', sku, (view.Price ?? 0m).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                view.Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture), string.Join(',', attributes.Select(a => a.AttributeId + "=" + (a.ValueId ?? a.Value))),
+                string.Join(',', pictureIds));
+            result.Add(new PlannedVariant(view, data, listing, fingerprint));
+        }
+
+        return result;
     }
 }
 
@@ -110,7 +186,7 @@ public sealed class ListingPublishAdopter(
     /// <summary>Devolve falso quando o anúncio do canal não passa no saneamento (id, vendedor, link): nada é gravado.</summary>
     public async Task<bool> AdoptAsync(
         ChannelAccount account, ListingDraft draft, ListingData data, IReadOnlyCollection<string> channelHosts, decimal price, decimal? minimum, int quantity, string contentHash,
-        CancellationToken cancellationToken = default)
+        IReadOnlyList<PlannedVariant>? variants = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(account);
         ArgumentNullException.ThrowIfNull(draft);
@@ -136,8 +212,15 @@ public sealed class ListingPublishAdopter(
 
         await db.SaveChangesAsync(cancellationToken);
         var listingId = listing.Id;
-        var link = await db.ListingLinks.FirstOrDefaultAsync(k => k.ListingId == listingId && k.VariationId == null && !k.IsDeleted, cancellationToken);
         var by = draft.PublishedBy ?? Guid.Empty;
+        if (draft.HasGrade)
+        {
+            // MKT-06e CA 6: o pai de grade não é vendido; cada variação do canal entra vinculada ao produto da variação, pelo SKU (o código da variação).
+            await LinkVariationsAsync(account, draft, listingId, variants ?? [], by, now, cancellationToken);
+            return await FinishAsync(account, draft, snapshot.Status == ListingStatus.UnderReview, contentHash, now, transaction, cancellationToken);
+        }
+
+        var link = await db.ListingLinks.FirstOrDefaultAsync(k => k.ListingId == listingId && k.VariationId == null && !k.IsDeleted, cancellationToken);
         if (link is null)
         {
             link = ListingLink.Confirm(account.Id, listingId, null, draft.ProductId, 1, ListingLinkSource.Published, by, now);
@@ -153,7 +236,14 @@ public sealed class ListingPublishAdopter(
         ApplyPublished(state, snapshot.ChannelPrice, snapshot.ChannelQuantity, price, minimum, quantity, now);
         await states.SaveAsync(cancellationToken);
 
-        var moved = draft.MarkCreated(snapshot.Status == ListingStatus.UnderReview, contentHash, now);
+        return await FinishAsync(account, draft, snapshot.Status == ListingStatus.UnderReview, contentHash, now, transaction, cancellationToken);
+    }
+
+    private async Task<bool> FinishAsync(
+        ChannelAccount account, ListingDraft draft, bool underReview, string contentHash, DateTimeOffset now,
+        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction, CancellationToken cancellationToken)
+    {
+        var moved = draft.MarkCreated(underReview, contentHash, now);
         if (moved.IsFailure)
         {
             return false;
@@ -172,6 +262,133 @@ public sealed class ListingPublishAdopter(
 
         await notices.ResolveAsync(account.Id, draft.Id, cancellationToken);
         return true;
+    }
+
+    /// <summary>
+    /// MKT-06e CA 7: um anúncio da família (uma variação) entra no ERP numa transação: o anúncio com origem "publicado pelo sistema" e a ficha, o vínculo
+    /// confirmado (fonte <c>Published</c>) com o produto da variação, o estado publicado (o que o canal mostra; alvo = o plano) e a linha da variação "Publicada".
+    /// A ficha só sai de "Publicando" quando a família termina. Devolve falso quando o anúncio não passa no saneamento ou já é de outra ficha.
+    /// </summary>
+    public async Task<bool> AdoptVariationAsync(
+        ChannelAccount account, ListingDraft draft, ListingDraftVariation row, PlannedVariant planned, ListingData data, IReadOnlyCollection<string> channelHosts,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(draft);
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(planned);
+        var sanitized = ListingSanitizer.Sanitize(data, account.SellerId, channelHosts, options.Value);
+        if (sanitized.Snapshot is not { } snapshot)
+        {
+            return false;
+        }
+
+        var now = clock.GetUtcNow();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var listing = await db.Listings.FirstOrDefaultAsync(l => l.AccountId == account.Id && l.ExternalId == snapshot.ExternalId, cancellationToken);
+        var productId = planned.View.Variant.Product.ProductId;
+        if (listing is null)
+        {
+            listing = Listing.Create(account.Id, snapshot, snapshot.Hash(), false, now);
+            db.Listings.Add(listing);
+        }
+        else
+        {
+            // Revisão M2: o anúncio já ligado (confirmado) a outro produto nunca é religado a esta variação (SKU repetido ou procura que achou o da irmã).
+            var existingId = listing.Id;
+            if (await db.ListingLinks.AnyAsync(k => k.ListingId == existingId && k.VariationId == null && !k.IsDeleted && k.Status == ListingLinkStatus.Confirmed
+                    && k.ProductId != productId, cancellationToken))
+            {
+                return false;
+            }
+        }
+
+        if (!listing.MarkPublishedBy(draft.Id))
+        {
+            return false;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        var listingId = listing.Id;
+        var by = draft.PublishedBy ?? Guid.Empty;
+        var link = await db.ListingLinks.FirstOrDefaultAsync(k => k.ListingId == listingId && k.VariationId == null && !k.IsDeleted, cancellationToken);
+        if (link is null)
+        {
+            link = ListingLink.Confirm(account.Id, listingId, null, productId, 1, ListingLinkSource.Published, by, now);
+            db.ListingLinks.Add(link);
+        }
+        else if (!link.IsConfirmed || link.ProductId != productId || link.UnitsPerSale != 1)
+        {
+            link.SetConfirmed(productId, 1, ListingLinkSource.Published, by, now);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        var state = await states.EnsureAsync(link.Id, cancellationToken);
+        ApplyPublished(state, snapshot.ChannelPrice, snapshot.ChannelQuantity, planned.View.Price ?? 0m, planned.View.Facts.Minimum, planned.View.Quantity, now);
+        await states.SaveAsync(cancellationToken);
+        row.MarkPublished(snapshot.ExternalId, now);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
+    /// <summary>
+    /// MKT-06e CA 6: as variações do anúncio criado ganham o vínculo confirmado (fonte <c>Published</c>) com o produto da variação, achadas pelo SKU, e o estado
+    /// publicado por variação. Variação marcada que o canal não devolveu fica "Não publicada" com o motivo; a do canal sem par fica sem vínculo (a sugestão de
+    /// vínculo de sempre cuida dela).
+    /// </summary>
+    private async Task LinkVariationsAsync(
+        ChannelAccount account, ListingDraft draft, Guid listingId, IReadOnlyList<PlannedVariant> variants, Guid by, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var draftId = draft.Id;
+        var rows = await db.ListingDraftVariations.Where(v => v.DraftId == draftId).ToDictionaryAsync(v => v.ProductId, cancellationToken);
+        var channel = await db.ListingVariations.Where(v => v.ListingId == listingId && v.RemovedAt == null).ToListAsync(cancellationToken);
+        var links = await db.ListingLinks.Where(k => k.ListingId == listingId && k.VariationId != null && !k.IsDeleted).ToListAsync(cancellationToken);
+        var groups = variants.GroupBy(v => v.Data.Sku.Trim(), StringComparer.OrdinalIgnoreCase).ToList();
+        var bySku = groups.Where(g => g.Key.Length > 0 && g.Count() == 1).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        // Revisão M2: SKU vazio ou repetido não acha o par no canal; a variação fica "Não publicada" com o motivo, nunca "Na fila" para sempre.
+        foreach (var clash in groups.Where(g => g.Key.Length == 0 || g.Count() > 1).SelectMany(g => g))
+        {
+            rows.GetValueOrDefault(clash.View.Variant.Product.ProductId)?.MarkFailed(ListingVariationRules.SkuClashNote, now);
+        }
+        var done = new List<(ListingLink Link, PlannedVariant Planned, ListingVariation Variation)>();
+        foreach (var variation in channel)
+        {
+            if (variation.SellerSku?.Trim() is not { Length: > 0 } sku || !bySku.Remove(sku, out var planned))
+            {
+                continue;
+            }
+
+            var productId = planned.View.Variant.Product.ProductId;
+            var link = links.FirstOrDefault(k => k.VariationId == variation.Id);
+            if (link is null)
+            {
+                link = ListingLink.Confirm(account.Id, listingId, variation.Id, productId, 1, ListingLinkSource.Published, by, now);
+                db.ListingLinks.Add(link);
+            }
+            else if (!link.IsConfirmed || link.ProductId != productId || link.UnitsPerSale != 1)
+            {
+                link.SetConfirmed(productId, 1, ListingLinkSource.Published, by, now);
+            }
+
+            rows.GetValueOrDefault(productId)?.MarkPublished(variation.ExternalId, now);
+            done.Add((link, planned, variation));
+        }
+
+        foreach (var missing in bySku.Values)
+        {
+            rows.GetValueOrDefault(missing.View.Variant.Product.ProductId)?.MarkFailed("O canal não devolveu esta variação no anúncio.", now);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        foreach (var (link, planned, variation) in done)
+        {
+            var state = await states.EnsureAsync(link.Id, cancellationToken);
+            ApplyPublished(state, variation.ChannelPrice, variation.ChannelQuantity, planned.View.Price ?? 0m, planned.View.Facts.Minimum, planned.View.Quantity, now);
+        }
+
+        await states.SaveAsync(cancellationToken);
     }
 
     /// <summary>

@@ -60,8 +60,21 @@ public enum ConnectorCapabilities
 /// <summary>Atributo (característica) da ficha técnica como o núcleo o entrega ao conector (06b): id do atributo no canal e o valor (id do valor ou texto até 255).</summary>
 public sealed record ListingDraftFeature(string AttributeId, string? ValueId, string? Value);
 
-/// <summary>Variação a publicar (06e): SKU, atributos, fotos já enviadas, preço e quantidade calculados na hora.</summary>
-public sealed record ListingDraftVariationData(string Sku, IReadOnlyList<ListingDraftFeature> Attributes, IReadOnlyList<string> PictureIds, decimal Price, int Quantity);
+/// <summary>Embalagem para envio em tipo neutro (CAT-10a): peso em gramas inteiros e medidas em cm (MKT-06e: a da variação ou a do pai).</summary>
+public sealed record ListingDraftPackage(int WeightG, decimal HeightCm, decimal WidthCm, decimal LengthCm);
+
+/// <summary>
+/// Variação a publicar (06e): SKU (o código do produto da variação), os atributos que variam (já ligados aos do canal), as fotos já enviadas, preço (da tabela
+/// da conta, nunca abaixo do mínimo da variação) e quantidade (o estoque publicado da variação), calculados na hora, o código de barras e a embalagem.
+/// </summary>
+public sealed record ListingDraftVariationData(string Sku, IReadOnlyList<ListingDraftFeature> Attributes, IReadOnlyList<string> PictureIds, decimal Price, int Quantity)
+{
+    public string? Barcode { get; init; }
+
+    public ListingDraftPackage? Package { get; init; }
+
+    public override string ToString() => "ListingDraftVariationData { sku = " + Sku + " }";
+}
 
 /// <summary>
 /// O anúncio a publicar em tipo neutro (MKT-06a CA 9): o núcleo monta a partir da ficha e do produto, o conector traduz para o canal. Título ou nome do grupo
@@ -74,6 +87,14 @@ public sealed record ListingDraftData(
     int? ManufacturingDays, string? ListingType, IReadOnlyList<string> PictureIds, string Sku, decimal Price, int Quantity,
     IReadOnlyList<ListingDraftVariationData> Variations)
 {
+    /// <summary>
+    /// MKT-06e: o código de barras e a embalagem do anúncio, quando ele é de uma variação só (formato "um anúncio por variação": cada anúncio da família leva os
+    /// da sua variação; <see cref="GroupName"/> é o nome do grupo que junta a família).
+    /// </summary>
+    public string? Barcode { get; init; }
+
+    public ListingDraftPackage? Package { get; init; }
+
     /// <summary>Nunca o texto da ficha na representação (R-17).</summary>
     public override string ToString() => "ListingDraftData { sku = " + Sku + " }";
 }
@@ -960,6 +981,12 @@ public interface IMarketplaceConnector
 
     /// <summary>Quantas chamadas uma procura por SKU faz, no máximo (a fila desconta antes). Padrão: uma.</summary>
     int FindListingsCalls => 1;
+
+    /// <summary>
+    /// Os números do canal para variações (MKT-06e, R-18): teto por anúncio, teto de anúncios por produto no formato família, se o anúncio com variações exige o
+    /// mesmo preço e as fotos por variação. Só vale com <see cref="ConnectorCapabilities.Variations"/>. Padrão: o canal não diz.
+    /// </summary>
+    VariationPublishRules VariationRules => VariationPublishRules.None;
 
     /// <summary>
     /// A revisão do canal de um anúncio da conta (MKT-06d CA 10, R-20): a situação neutra (<see cref="ChannelModerationState"/>), o motivo, como corrigir e a parte da
