@@ -278,6 +278,14 @@ public sealed class DemoRun : Entity
 {
     public const int MaxSteps = 8000;
 
+    /// <summary>
+    /// Execução "em andamento" sem sinal de vida há mais que isso é órfã (16/12/2026: o Hangfire entregou o job de novo após 30 min, a primeira execução
+    /// foi abortada e o registro ficou em andamento). O motor dá sinal a cada etapa (um dia simulado leva ~1,5 min; a cópia do banco, poucos minutos).
+    /// </summary>
+    public static readonly TimeSpan StaleAfter = TimeSpan.FromMinutes(30);
+
+    public const string InterruptedMessage = "Execução interrompida (job abortado ou cancelado, ou API reiniciada) antes de terminar.";
+
     public Guid TenantId { get; init; }
 
     public DemoRunKind Kind { get; init; }
@@ -295,10 +303,17 @@ public sealed class DemoRun : Entity
 
     public string? Error { get; private set; }
 
+    /// <summary>Último sinal de vida da execução (cada etapa); null nas execuções anteriores à coluna, que contam pelo início.</summary>
+    public DateTimeOffset? HeartbeatAt { get; private set; }
+
+    /// <summary>Em andamento e sem sinal de vida há mais de <see cref="StaleAfter"/>: o processo que a rodava não existe mais.</summary>
+    public bool IsOrphan(DateTimeOffset now) => Status == DemoRunStatus.Running && (HeartbeatAt ?? StartedAt) <= now - StaleAfter;
+
     public void Step(string step, DateTimeOffset started, DateTimeOffset finished, string result)
     {
         var line = $"{started:O} {step} {(finished - started).TotalSeconds:0.0}s {result}\n";
         Steps = (Steps + line).Length <= MaxSteps ? Steps + line : Steps;
+        HeartbeatAt = finished;
     }
 
     public void Succeed(DateTimeOffset now)

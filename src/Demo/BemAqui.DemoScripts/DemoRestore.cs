@@ -16,7 +16,7 @@ namespace BemAqui.DemoScripts;
 /// tenta de novo. Cada etapa vai para o <see cref="DemoRun"/>. A cópia nasce ao lado e só troca de nome no fim (M2): falhou antes, o banco atual fica intacto.
 /// </summary>
 public sealed class DemoRestore(IDemoCatalog catalog, IDemoDatabaseAdmin databases, IDemoBranchLock locks, ITenantResolver resolver, DemoEngine engine,
-    IAlertSink alerts, IOptions<DemoOptions> options, TimeProvider clock)
+    IAlertSink alerts, IOptions<DemoOptions> options, TimeProvider clock, Microsoft.Extensions.Logging.ILogger<DemoRestore> logger)
 {
     public const string LabReviewCode = "demo_lab_review";
 
@@ -45,7 +45,7 @@ public sealed class DemoRestore(IDemoCatalog catalog, IDemoDatabaseAdmin databas
         }
 
         // M1: a trava do ramo fica segura até a reativação.
-        await using var held = await locks.TryAcquireAsync(tenant.DemoBranch!, cancellationToken);
+        await using var held = await locks.AcquireAsync(catalog, tenant.DemoBranch!, clock, cancellationToken);
         return held is null ? DemoActions.Busy() : await RunCoreAsync(tenantId, role, confirmationKey, requestedBy, cancellationToken);
     }
 
@@ -67,7 +67,7 @@ public sealed class DemoRestore(IDemoCatalog catalog, IDemoDatabaseAdmin databas
         // então "em preparo" é o sinal da falha; quem opera confere pelo runbook e reativa. Recarga ainda em andamento também recusa.
         if (role == DemoRole.Lab && (tenant.Status == TenantLifecycle.Provisioning
             || await catalog.LastRunAsync(tenant.Id, DemoRunKind.LabReload, cancellationToken) is { Status: DemoRunStatus.Running } last
-                && last.StartedAt > clock.GetUtcNow() - DemoActions.BusyWindow))
+                && !last.IsOrphan(clock.GetUtcNow())))
         {
             return Error.Conflict(LabReviewCode, "A última recarga deste laboratório não terminou bem: o laboratório anterior está na cópia _antes. Confira pelo runbook antes de recarregar de novo.");
         }
@@ -121,7 +121,14 @@ public sealed class DemoRestore(IDemoCatalog catalog, IDemoDatabaseAdmin databas
             resolver.Invalidate();
             return Result.Success();
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is OperationCanceledException)
+        {
+            // 16/12/2026: cancelada também fecha o registro (antes ficava "em andamento"); a vitrine fica em preparo como numa falha.
+            run.Fail(clock.GetUtcNow(), step + ": " + DemoRun.InterruptedMessage);
+            await DemoEngine.TrySaveAsync(catalog, logger, CancellationToken.None);
+            throw;
+        }
+        catch (Exception ex)
         {
             // CA 11: continua em preparo (nunca reativa sem a fumaça) e avisa a plataforma com a etapa.
             run.Fail(clock.GetUtcNow(), step + ": " + ex.Message);

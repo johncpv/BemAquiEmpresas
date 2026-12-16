@@ -55,7 +55,7 @@ public sealed partial class DemoEngine(
         }
 
         // M1: gerar, avançar, restaurar e recarregar nunca rodam juntos no mesmo ramo.
-        await using var held = await locks.TryAcquireAsync(branch, cancellationToken);
+        await using var held = await locks.AcquireAsync(catalog, branch, clock, cancellationToken);
         return held is null ? DemoActions.Busy() : await BuildCoreAsync(branch, passwordHash, rebuild, requestedBy, cancellationToken);
     }
 
@@ -139,7 +139,7 @@ public sealed partial class DemoEngine(
             return unavailable;
         }
 
-        await using var held = await locks.TryAcquireAsync(tenant.DemoBranch!, cancellationToken);
+        await using var held = await locks.AcquireAsync(catalog, tenant.DemoBranch!, clock, cancellationToken);
         return held is null ? DemoActions.Busy() : await AdvanceCoreAsync(tenantId, requestedBy, cancellationToken);
     }
 
@@ -323,13 +323,30 @@ public sealed partial class DemoEngine(
             LogModelDone(logger, script.Branch, model.LastDay);
             return model;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
-            run.Fail(clock.GetUtcNow(), ex.Message);
-            await catalog.SaveAsync(CancellationToken.None);
+            // 16/12/2026: cancelada (job abortado pelo Hangfire, API desligando) também fecha o registro; antes ficava "em andamento" e segurava o ramo.
+            run.Fail(clock.GetUtcNow(), ex is OperationCanceledException ? DemoRun.InterruptedMessage : ex.Message);
+            await TrySaveAsync(catalog, logger, CancellationToken.None);
             throw;
         }
     }
+
+    /// <summary>Grava o fechamento do registro sem esconder a exceção original (a API desligando pode derrubar a gravação; a próxima trava fecha a órfã).</summary>
+    internal static async Task TrySaveAsync(IDemoCatalog catalog, ILogger logger, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await catalog.SaveAsync(cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            LogRunNotClosed(logger, ex);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Não deu para fechar o registro da execução de demonstração; a próxima operação do ramo o marca como interrompido.")]
+    private static partial void LogRunNotClosed(ILogger logger, Exception exception);
 
     private async Task<string?> OwnerHashAsync(Tenant tenant, CancellationToken cancellationToken) =>
         await InFrameAsync(tenant, clock.GetUtcNow(), scope => scope.GetRequiredService<DemoUsers>().OwnerPasswordHashAsync(cancellationToken), cancellationToken);

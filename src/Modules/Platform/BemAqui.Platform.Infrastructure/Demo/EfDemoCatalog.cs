@@ -60,8 +60,16 @@ public sealed class EfDemoCatalog(CatalogDbContext db, ISecretProtector protecto
         db.DemoRuns.AsNoTracking().Where(r => r.TenantId == tenantId && r.Kind == kind).OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync(cancellationToken);
 
     public Task<bool> BranchBusyAsync(string branch, DateTimeOffset since, CancellationToken cancellationToken) =>
-        db.DemoRuns.AsNoTracking().AnyAsync(r => r.Status == DemoRunStatus.Running && r.StartedAt > since
+        db.DemoRuns.AsNoTracking().AnyAsync(r => r.Status == DemoRunStatus.Running && (r.HeartbeatAt ?? r.StartedAt) > since
             && db.Tenants.Any(t => t.Id == r.TenantId && t.Kind == TenantKind.Demo && t.DemoBranch == branch), cancellationToken);
+
+    public Task<int> CloseOrphanRunsAsync(string branch, DateTimeOffset now, CancellationToken cancellationToken) =>
+        db.DemoRuns
+            .Where(r => r.Status == DemoRunStatus.Running && db.Tenants.Any(t => t.Id == r.TenantId && t.Kind == TenantKind.Demo && t.DemoBranch == branch))
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.Status, DemoRunStatus.Failed)
+                .SetProperty(r => r.FinishedAt, now)
+                .SetProperty(r => r.Error, DemoRun.InterruptedMessage), cancellationToken);
 
     public async Task<IReadOnlyList<DemoModel>> ModelsAsync(CancellationToken cancellationToken) =>
         await db.DemoModels.AsNoTracking().OrderBy(m => m.Branch).ToListAsync(cancellationToken);

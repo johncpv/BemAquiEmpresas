@@ -162,7 +162,7 @@ Exemplo: a recarga do `lab-loja` falha na etapa "dia de hoje". O banco `tenant_l
   ```
 - **Para ficar com a cópia nova:** corrija a causa e reative do mesmo jeito. A recarga seguinte volta a funcionar.
 
-Recarga que caiu no meio (processo morto) deixa a execução `Running`, e ela só deixa de segurar o laboratório 6 horas depois.
+Recarga que caiu no meio (processo morto) deixa a execução `Running`; ela deixa de segurar o laboratório 30 minutos depois do último sinal de vida, e a próxima operação do ramo a fecha como interrompida (seção 6d). O laboratório continua em preparo até alguém conferir.
 
 ## 6b. Quando o provisionamento para no meio
 
@@ -197,6 +197,40 @@ docker compose run -T --rm migrator migrate     # schema em dia (o seed precisa 
 for k in modelo-supermercado demo-supermercado lab-supermercado; do docker compose run -T --rm migrator tenant seed --key "$k"; done
 # saída esperada no primeiro: "APLICADO    pos.retail ..." e "JÁ EXISTIA" nos demais pacotes
 ```
+
+### 6d. Execução que ficou "em andamento" (caso de 16/12)
+
+Caso de 16/12 (ramo supermercado): a geração inicial de um ramo grande leva **cerca de 2,5 horas** (90 dias simulados, ~1,5 min por dia). O Hangfire considerava abandonado todo job sem confirmação em 30 minutos e o entregava de novo: aos 29 min a segunda entrega abortou a primeira (o modelo parou no dia 2026-10-03), falhou na trava do ramo ("Já há uma operação em andamento neste ramo") e a execução ficou `Running` em `catalog.demo_runs`, recusando as ações do ramo por 6 horas.
+
+O que mudou:
+
+- O storage do Hangfire usa o timeout deslizante: enquanto a API está viva, o job em execução é renovado e não é entregue de novo, por mais longo que seja. Se a API morre, o job volta para a fila em 30 minutos, como antes.
+- Cada etapa da execução grava um sinal de vida (`heartbeat_at`). Execução `Running` sem sinal há mais de 30 minutos não segura mais o ramo (antes contava pelo início, 6 horas).
+- Quem consegue a trava do ramo fecha toda execução do ramo ainda `Running` como `Failed` "Execução interrompida…": a trava do banco cai com a conexão, então ninguém mais está rodando. Execução cancelada (job abortado, API desligando) também se fecha como interrompida.
+- Duas operações ao mesmo tempo no mesmo ramo continuam recusadas.
+
+Não espere a geração terminar em poucos minutos: acompanhe o `last_day` em `catalog.demo_models` (avança um dia a cada ~1,5 min). Um deploy no meio da geração interrompe a execução. O dia que estava no meio ficou pela metade no banco do modelo (o `last_day` só grava o dia completo), então refaça com `demo model build --branch <ramo> --rebuild` (mais ~2,5 h); evite deploy nesse intervalo.
+
+**Para destravar à mão** (só se a próxima operação não fechar sozinha), no banco de catálogo, troque o ramo:
+
+```sql
+-- 1. Ninguém pode estar com a trava do ramo (nenhuma linha = livre). A trava é pg_advisory_lock(56880, hashtext(ramo)).
+SELECT l.pid, a.datname, a.state, a.query_start
+FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+WHERE l.locktype = 'advisory' AND l.classid = 56880 AND l.objsubid = 2
+  AND l.objid::bigint = (hashtext('supermercado')::bigint & 4294967295);
+
+-- 2. Com o passo 1 vazio, feche as execuções do ramo que ficaram em andamento.
+BEGIN;
+UPDATE catalog.demo_runs r
+SET status = 'Failed', finished_at = now(), error = 'Execução interrompida (destravada à mão pelo runbook).'
+FROM catalog.tenants t
+WHERE t.id = r.tenant_id AND t.kind = 'Demo' AND t.demo_branch = 'supermercado' AND r.status = 'Running';
+-- confira o número de linhas (esperado: as execuções presas do ramo) e então:
+COMMIT;
+```
+
+Se o passo 1 trouxer uma linha, há uma operação viva: espere ela terminar. Se o processo dela estiver travado, reinicie a API (a trava cai com a conexão) em vez de usar `pg_terminate_backend` às cegas.
 
 ## 7. Antes de qualquer rollback de imagem
 

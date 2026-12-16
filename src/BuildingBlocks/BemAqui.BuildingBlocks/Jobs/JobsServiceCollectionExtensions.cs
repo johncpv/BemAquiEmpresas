@@ -27,6 +27,29 @@ public static class JobsServiceCollectionExtensions
 {
     public const string Schema = "hangfire";
 
+    /// <summary>Job em execução sem renovação por esse tempo (servidor morto) volta para a fila; o padrão do Hangfire.PostgreSql.</summary>
+    public static readonly TimeSpan InvisibilityTimeout = TimeSpan.FromMinutes(30);
+
+    /// <summary>
+    /// Opções do storage. <see cref="PostgreSqlStorageOptions.UseSlidingInvisibilityTimeout"/> (16/12/2026): sem ela, job que roda mais que o
+    /// <see cref="PostgreSqlStorageOptions.InvisibilityTimeout"/> (30 min) é tido como abandonado e entregue de novo a outro worker, com o primeiro ainda
+    /// rodando; o Hangfire aborta o primeiro (o estado deixou de ser o dele) e o segundo bate na trava do ramo (a geração de um ramo de demonstração leva
+    /// ~2,5 h). Com ela, o servidor renova o <c>fetchedat</c> dos jobs em execução enquanto está vivo; servidor morto para de renovar e o job volta para a
+    /// fila depois dos mesmos 30 min, como antes.
+    /// </summary>
+    public static PostgreSqlStorageOptions StorageOptions(JobsOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return new PostgreSqlStorageOptions
+        {
+            SchemaName = Schema,
+            PrepareSchemaIfNecessary = true,
+            QueuePollInterval = TimeSpan.FromSeconds(Math.Clamp(options.QueuePollSeconds, 1, 15)),
+            UseSlidingInvisibilityTimeout = true,
+            InvisibilityTimeout = InvisibilityTimeout,
+        };
+    }
+
     /// <summary>Hangfire com storage no banco de catálogo (schema <c>hangfire</c>) e filas separadas (ADR 0006).</summary>
     public static IServiceCollection AddBemAquiJobs(this IServiceCollection services, IConfiguration configuration)
     {
@@ -41,12 +64,8 @@ public static class JobsServiceCollectionExtensions
         // banco de outro (já removido) e o cliente de jobs e o painel falhavam com "Connection refused".
         services.AddSingleton<JobStorage>(_ =>
         {
-            var storageOptions = new PostgreSqlStorageOptions
-            {
-                SchemaName = Schema, PrepareSchemaIfNecessary = true, QueuePollInterval = TimeSpan.FromSeconds(Math.Clamp(options.QueuePollSeconds, 1, 15)),
-            };
 #pragma warning disable CS0618 // o construtor com IConnectionFactory não é público nesta versão; o com string é o único que não toca o JobStorage.Current
-            return new PostgreSqlStorage(catalog, storageOptions);
+            return new PostgreSqlStorage(catalog, StorageOptions(options));
 #pragma warning restore CS0618
         });
         services.AddHangfire((sp, c) => c

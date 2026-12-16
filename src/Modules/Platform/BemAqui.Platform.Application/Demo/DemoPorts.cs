@@ -71,10 +71,16 @@ public interface IDemoCatalog
     Task<Domain.DemoRun?> LastRunAsync(Guid tenantId, Domain.DemoRunKind kind, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Há execução em andamento em algum tenant do ramo (M1: a ação responde 409). Conta só as iniciadas depois de <paramref name="since"/>, para uma
-    /// execução que morreu com o processo não travar o ramo para sempre (a trava do banco cai junto com a conexão).
+    /// Há execução em andamento em algum tenant do ramo (M1: a ação responde 409). Conta só as com sinal de vida (etapa, ou o início) depois de
+    /// <paramref name="since"/>, para uma execução que morreu com o processo não travar o ramo (a trava do banco cai junto com a conexão).
     /// </summary>
     Task<bool> BranchBusyAsync(string branch, DateTimeOffset since, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Marca como falha "interrompida" toda execução do ramo ainda em andamento. Só com a trava do ramo segura (aí nenhuma delas tem processo vivo).
+    /// Devolve quantas fechou.
+    /// </summary>
+    Task<int> CloseOrphanRunsAsync(string branch, DateTimeOffset now, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<Domain.DemoModel>> ModelsAsync(CancellationToken cancellationToken);
 
