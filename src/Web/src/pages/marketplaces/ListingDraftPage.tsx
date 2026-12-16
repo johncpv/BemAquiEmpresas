@@ -13,12 +13,13 @@ import { formatDateTime } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import {
-  CONDITIONS, DRAFT_DICAS, DRAFT_ERROR_MESSAGE, DRAFT_ERROR_TITLE, DRAFT_SECTIONS, DRAFTS_TAB, draftStatusTone, issuesBySection, issuesLabel, issueTarget, LISTING_TYPES,
+  CONDITIONS, DRAFT_DICAS, DRAFT_ERROR_MESSAGE, DRAFT_ERROR_TITLE, draftSections, DRAFTS_TAB, draftStatusTone, issuesBySection, issuesLabel, issueTarget, LISTING_TYPES,
   type DraftSectionKey,
 } from './drafts'
 import { DraftMediaSection } from './ListingDraftMedia'
 import { DraftPublishSection } from './ListingDraftPublish'
 import { DraftCategorySection, DraftChannelCheck } from './ListingDraftSpecs'
+import { DraftVariationsSection } from './ListingDraftVariations'
 import { useDraftSpecs } from './useDraftSpecs'
 
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-60'
@@ -74,6 +75,7 @@ function DraftForm({ draft }: { draft: ListingDraftDto }) {
     ? [{ value: '', label: 'Escolher depois' }, ...specs.listingTypes.map((t) => ({ value: t.id, label: t.note ? `${t.name} — ${t.note}` : t.name }))]
     : LISTING_TYPES
   const sections = issuesBySection(draft.issues)
+  const sectionList = draftSections(draft.hasGrade === true)
   const set = (key: keyof FormState) => (value: string) => setForm((f) => ({ ...f, [key]: value }))
 
   const refresh = async () => {
@@ -128,7 +130,7 @@ function DraftForm({ draft }: { draft: ListingDraftDto }) {
     if (issue.action === 'open_channel' && specs?.catalogOnlyUrl) { window.open(specs.catalogOnlyUrl, '_blank', 'noopener,noreferrer'); return }
     const target = issueTarget(issue, draft.product.id, draft.accountId)
     if (target.kind === 'route') { void navigate({ to: target.to, search: target.search as never }); return }
-    const index = DRAFT_SECTIONS.findIndex((s) => s.key === issue.section)
+    const index = sectionList.findIndex((s) => s.key === issue.section)
     if (mobile && index >= 0) setStep(index)
     window.setTimeout(() => document.getElementById(`ficha-${target.field}`)?.focus(), 0)
   }
@@ -153,9 +155,10 @@ function DraftForm({ draft }: { draft: ListingDraftDto }) {
         )}
       </div>
     ),
+    variations: draft.hasGrade ? <DraftVariationsSection accountId={draft.accountId} draftId={draft.id} productId={draft.product.id} editable={editable} /> : null,
     category: <DraftCategorySection accountId={draft.accountId} draftId={draft.id} editable={editable} />,
     media: <DraftMediaSection accountId={draft.accountId} draftId={draft.id} productId={draft.product.id} editable={editable}
-      onNext={() => { const index = DRAFT_SECTIONS.findIndex((s) => s.key === 'preview'); if (mobile && index >= 0) setStep(index); else document.getElementById('secao-preview')?.scrollIntoView() }} />,
+      onNext={() => { const index = sectionList.findIndex((s) => s.key === 'preview'); if (mobile && index >= 0) setStep(index); else document.getElementById('secao-preview')?.scrollIntoView() }} />,
     terms: (
       <div className="grid gap-3 sm:grid-cols-2">
         <Field id="listingType" label={<span className="inline-flex items-center">Tipo de anúncio<Dica nome="Tipo de anúncio" texto={DRAFT_DICAS.tipoDeAnuncio} /></span>} error={errors.listingType}>
@@ -181,7 +184,7 @@ function DraftForm({ draft }: { draft: ListingDraftDto }) {
     preview: <DraftPublishSection accountId={draft.accountId} draftId={draft.id} title={(groupTitle ? form.groupName : form.title) || ''} />,
   }
 
-  const visible = mobile ? [DRAFT_SECTIONS[step]] : DRAFT_SECTIONS
+  const visible = mobile ? [sectionList[step]] : sectionList
   return (
     <>
       <PageHeading title={(groupTitle ? draft.groupName : draft.title) || draft.product.name}
@@ -209,7 +212,7 @@ function DraftForm({ draft }: { draft: ListingDraftDto }) {
         <p className="text-sm text-muted-foreground">Próximo passo: {draft.nextStep}</p>
       </section>
 
-      {mobile ? <p className="mb-2 text-sm text-muted-foreground">Passo <span className="tabular-nums">{step + 1}</span> de <span className="tabular-nums">{DRAFT_SECTIONS.length}</span></p> : null}
+      {mobile ? <p className="mb-2 text-sm text-muted-foreground">Passo <span className="tabular-nums">{step + 1}</span> de <span className="tabular-nums">{sectionList.length}</span></p> : null}
       <div className="space-y-4">
         {visible.map((section) => (
           <section key={section.key} aria-labelledby={`secao-${section.key}`} className="space-y-3 rounded-md border border-border bg-card p-3">
@@ -224,7 +227,7 @@ function DraftForm({ draft }: { draft: ListingDraftDto }) {
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {mobile && step > 0 ? <button type="button" className={secondary} onClick={() => setStep(step - 1)}>Anterior</button> : null}
-        {mobile && step < DRAFT_SECTIONS.length - 1 ? <button type="button" className={secondary} onClick={() => setStep(step + 1)}>Próximo</button> : null}
+        {mobile && step < sectionList.length - 1 ? <button type="button" className={secondary} onClick={() => setStep(step + 1)}>Próximo</button> : null}
         {editable ? <button type="button" className={primary} disabled={saving} onClick={() => void save()}>{saving ? 'Salvando…' : 'Salvar ficha'}</button> : null}
         {canEdit && stuck ? <button type="button" className={primary} onClick={() => void move('reopen')}>Corrigir</button> : null}
         {canEdit && stuck ? <button type="button" className={secondary} onClick={() => void move('close')}>Encerrar</button> : null}

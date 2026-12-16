@@ -130,6 +130,12 @@ public sealed record SpecCategory(
 
     /// <summary>Quantas fotos a categoria aceita por anúncio (MKT-06c CA 1 e 2); nulo: a categoria não diz (vale o padrão do conector).</summary>
     public int? MaxPictures { get; init; }
+
+    /// <summary>MKT-06e (R-18): quantas variações a categoria aceita por anúncio; nulo: a categoria não diz (vale o do conector).</summary>
+    public int? MaxVariations { get; init; }
+
+    /// <summary>MKT-06e: quantas fotos cada variação leva; nulo: a categoria não diz.</summary>
+    public int? MaxPicturesPerVariation { get; init; }
 }
 
 /// <summary>O que o produto (e a ficha) sabem para preencher "Do produto" (CA 8): peso em gramas, medidas em cm, garantia em meses e prazo em dias.</summary>

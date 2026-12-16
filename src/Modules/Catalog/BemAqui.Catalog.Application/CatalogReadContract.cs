@@ -11,8 +11,48 @@ namespace BemAqui.Catalog.Application;
 /// vigente da tabela pedida e a unidade do item (pelo <see cref="IItems"/>). O pai de grade fica fora: vende-se a variação. As consultas usam os
 /// índices do GTIN (único), do PLU e do trigrama do nome.
 /// </summary>
-public sealed class CatalogReadContract(ICatalogDb db, CatalogDefaults defaults, IItems items, PriceListPrices listPrices) : ISellableProducts, ICatalogLookup, ICatalogStatus, IProductBarcodes
+public sealed class CatalogReadContract(ICatalogDb db, CatalogDefaults defaults, IItems items, PriceListPrices listPrices)
+    : ISellableProducts, ICatalogLookup, ICatalogStatus, IProductBarcodes, IProductGrades
 {
+    /// <summary>
+    /// MKT-06e: os pais de grade com as variações não excluídas (ativas e inativas), no mesmo tipo do produto vendável, com o código do item. Os valores vêm na
+    /// ordem gravada; a ordem das variações é a de criação.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, ProductGrade>> GradesAsync(IReadOnlyCollection<Guid> parentIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(parentIds);
+        var ids = parentIds.Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            return new Dictionary<Guid, ProductGrade>();
+        }
+
+        var parents = await db.Products.IgnoreQueryFilters().AsNoTracking().Where(p => ids.Contains(p.Id) && p.HasVariants).ToListAsync(cancellationToken);
+        if (parents.Count == 0)
+        {
+            return new Dictionary<Guid, ProductGrade>();
+        }
+
+        var found = parents.Select(p => (Guid?)p.Id).ToArray();
+        var variants = await db.Products.AsNoTracking().Where(p => found.Contains(p.VariantOfProductId)).OrderBy(p => p.CreatedAt).ThenBy(p => p.Id)
+            .ToListAsync(cancellationToken);
+        var projected = (await ProjectAsync([.. parents, .. variants], null, cancellationToken)).ToDictionary(p => p.ProductId);
+        var codes = (await items.FindAsync(parents.Concat(variants).Select(p => p.ItemId).Distinct().ToList(), cancellationToken)).ToDictionary(i => i.Id, i => i.Code);
+        var result = new Dictionary<Guid, ProductGrade>();
+        foreach (var parent in parents)
+        {
+            var own = variants.Where(v => v.VariantOfProductId == parent.Id && projected.ContainsKey(v.Id))
+                .Select(v => new GradeVariant(projected[v.Id], codes.GetValueOrDefault(v.ItemId) ?? string.Empty,
+                    (v.VariantAttributes ?? []).Where(a => !string.IsNullOrWhiteSpace(a.Key) && !string.IsNullOrWhiteSpace(a.Value))
+                        .Select(a => new GradeValue(a.Key.Trim(), a.Value.Trim())).ToList()))
+                .ToList();
+            var names = own.SelectMany(v => v.Values.Select(x => x.Name)).Distinct(StringComparer.Ordinal).ToList();
+            result[parent.Id] = new ProductGrade(projected[parent.Id], codes.GetValueOrDefault(parent.ItemId) ?? string.Empty, names, own);
+        }
+
+        return result;
+    }
+
     /// <summary>PERF-04, passo "Importar produtos": algum produto cadastrado (os excluídos ficam fora pelo filtro de consulta).</summary>
     public Task<bool> HasProductsAsync(CancellationToken cancellationToken = default) => db.Products.AnyAsync(cancellationToken);
 

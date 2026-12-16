@@ -237,7 +237,7 @@ internal sealed partial class OficinaRun(DemoDay day, CancellationToken ct)
         var admission = day.Date.AddYears(-2);
         foreach (var employee in OficinaData.Employees)
         {
-            var input = new EmployeeCreateInput(employee.Name, OficinaData.TestCpf(employee.CpfSeed), employee.Birth, admission.AddDays(employee.CpfSeed * 9), byName[employee.Position], schedule,
+            var input = new EmployeeCreateInput(employee.Name, DemoDocuments.Cpf(employee.CpfSeed), employee.Birth, admission.AddDays(employee.CpfSeed * 9), byName[employee.Position], schedule,
                 employee.Salary, $"F{employee.CpfSeed:000}");
             var created = Ok(await employees.CreateAsync(input, ct), "funcionário " + employee.Name);
             if (employee.UserEmail is { } email)
@@ -282,19 +282,19 @@ internal sealed partial class OficinaRun(DemoDay day, CancellationToken ct)
 
         for (var i = 0; i < OficinaData.People.Count; i++)
         {
-            await CreateAsync($"cliente{i + 1:000}@oficina-clientes.example", PartyKind.PF, OficinaData.TestCpf(1_000 + i), OficinaData.People[i], null, PartyRoleKind.Customer, OficinaData.Sales);
+            await CreateAsync($"cliente{i + 1:000}@oficina-clientes.example", PartyKind.PF, DemoDocuments.Cpf(1_000 + i), OficinaData.People[i], null, PartyRoleKind.Customer, OficinaData.Sales);
         }
 
         for (var f = 0; f < OficinaData.Fleets.Count; f++)
         {
             var fleet = OficinaData.Fleets[f];
-            await CreateAsync($"frota{f + 1}@oficina-clientes.example", PartyKind.PJ, OficinaData.TestCnpj(10 + f), fleet.Name, fleet.Trade, PartyRoleKind.Customer, OficinaData.Sales);
+            await CreateAsync($"frota{f + 1}@oficina-clientes.example", PartyKind.PJ, DemoDocuments.Cnpj(10 + f), fleet.Name, fleet.Trade, PartyRoleKind.Customer, OficinaData.Sales);
         }
 
         var suppliers = OficinaData.Suppliers.Concat([OficinaData.Landlord, OficinaData.Energy, OficinaData.Accountant, OficinaData.Payroll, OficinaData.Taxes]).ToList();
         for (var s = 0; s < suppliers.Count; s++)
         {
-            await CreateAsync($"fornecedor{s + 1:00}@oficina-fornecedores.example", PartyKind.PJ, OficinaData.TestCnpj(100 + s), suppliers[s], null, PartyRoleKind.Supplier, OficinaData.Owner);
+            await CreateAsync($"fornecedor{s + 1:00}@oficina-fornecedores.example", PartyKind.PJ, DemoDocuments.Cnpj(100 + s), suppliers[s], null, PartyRoleKind.Supplier, OficinaData.Owner);
         }
     }
 

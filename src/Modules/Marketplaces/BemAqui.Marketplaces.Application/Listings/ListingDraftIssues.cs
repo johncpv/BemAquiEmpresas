@@ -1,5 +1,4 @@
 using BemAqui.Catalog.Contracts;
-using BemAqui.Marketplaces.Application.Links;
 using BemAqui.Marketplaces.Application.Price;
 using BemAqui.Marketplaces.Application.Stock;
 using BemAqui.Marketplaces.Domain;
@@ -14,8 +13,9 @@ namespace BemAqui.Marketplaces.Application.Listings;
 /// reserva de segurança. Nunca chama o canal. As linhas de <c>listing_draft_issues</c> só são trocadas quando a lista muda.
 /// </summary>
 public sealed class ListingDraftIssueCalculator(
-    IMarketplacesDb db, LinkCatalog catalog, PublishedPriceCalculator prices, IPriceResolver resolver, IMinimumPrices minimums, PublishedStockCalculator stock,
-    ISellableProducts sellable, IKits kits, ListingSpecReader specs, ListingMediaReader media, TimeProvider clock)
+    IMarketplacesDb db, PublishedPriceCalculator prices, IPriceResolver resolver, IMinimumPrices minimums, PublishedStockCalculator stock,
+    ISellableProducts sellable, IKits kits, ListingSpecReader specs, ListingMediaReader media, ListingDraftProducts draftProducts, ListingVariationReader variations,
+    TimeProvider clock)
 {
     /// <summary>Teto de fichas por recálculo vindo de evento: o resto fica para a conferência de hora em hora.</summary>
     public const int MaxPerRun = 500;
@@ -115,6 +115,10 @@ public sealed class ListingDraftIssueCalculator(
             return;
         }
 
+        // MKT-06e: a variação mudou (preço, estoque, ativa): as fichas do pai de grade dela também.
+        var parents = (await sellable.FindManyAsync(ids, cancellationToken)).Where(p => p.ParentProductId is not null).Select(p => p.ParentProductId!.Value);
+        ids = [.. ids.Concat(parents).Distinct()];
+
         var drafts = await db.ListingDrafts
             .Where(d => ids.Contains(d.ProductId) && !d.IsDeleted && (d.Status == ListingDraftStatus.Draft || d.Status == ListingDraftStatus.Ready))
             .OrderBy(d => d.Id).Take(MaxPerRun).ToListAsync(cancellationToken);
@@ -152,10 +156,14 @@ public sealed class ListingDraftIssueCalculator(
         // MKT-06b: categoria, ficha técnica, tipo de anúncio e condições, quando o conector declara categorias (pelo mesmo mecanismo, CA 7 da 06a).
         var specIssues = await specs.LoadAsync(account, drafts, cancellationToken);
         // MKT-06c: fotos e descrição, com o teto de fotos da categoria já lida pela ficha técnica.
-        var mediaIssues = await media.LoadAsync(account, drafts, specIssues.ToDictionary(p => p.Key, p => p.Value.Category), cancellationToken);
+        var categories = specIssues.ToDictionary(p => p.Key, p => p.Value.Category);
+        var mediaIssues = await media.LoadAsync(account, drafts, categories, cancellationToken);
+        // MKT-06e: as variações da ficha de pai de grade (marcadas, ligadas ao canal, tetos e mesmo preço).
+        var variationIssues = await variations.LoadAsync(account, drafts, categories, cancellationToken);
         return drafts.ToDictionary(d => d.Id,
             d => (IReadOnlyList<DraftIssue>)ListingDraftRules.Core(facts[d.Id]).Concat(specIssues.TryGetValue(d.Id, out var s) ? s.Issues : [])
-                .Concat(mediaIssues.TryGetValue(d.Id, out var m) ? m.Issues : []).ToList());
+                .Concat(mediaIssues.TryGetValue(d.Id, out var m) ? m.Issues : [])
+                .Concat(variationIssues.TryGetValue(d.Id, out var v) ? v.Issues : d.HasGrade ? [MissingGrade] : []).ToList());
     }
 
     /// <summary>O que as regras do núcleo sabem de cada ficha (preço da tabela da conta, mínimo e estoque publicado), sem gravar nada (MKT-06b: a conferência com o canal usa).</summary>
@@ -164,7 +172,7 @@ public sealed class ListingDraftIssueCalculator(
         ArgumentNullException.ThrowIfNull(account);
         ArgumentNullException.ThrowIfNull(drafts);
         var productIds = drafts.Select(d => d.ProductId).Distinct().ToArray();
-        var products = await catalog.FindAsync(productIds, cancellationToken);
+        var products = await draftProducts.DescribeAsync(productIds, cancellationToken);
         var listAvailable = await prices.IsListAvailableAsync(account.PriceListId, cancellationToken);
         var resolved = listAvailable
             ? await resolver.ResolveAsync(productIds, new PriceContext(SalesChannel.Marketplace, StoreId: account.StoreId, ChannelPriceListId: account.PriceListId), cancellationToken)
@@ -187,12 +195,16 @@ public sealed class ListingDraftIssueCalculator(
                 draft.Title, draft.GroupName, assignsTitle, product?.IsActive == true, account.PriceListId is not null, listAvailable,
                 resolved.GetValueOrDefault(draft.ProductId)?.Price, product is not null && floor.TryGetValue(product.ItemId, out var min) ? min : null,
                 account.StockLocationId is not null, published, account.ImportOrdersEnabled, account.PublishStockEnabled,
-                figures.TryGetValue(draft.ProductId, out var shown) && shown.Active ? shown.Available : null);
+                figures.TryGetValue(draft.ProductId, out var shown) && shown.Active ? shown.Available : null, draft.HasGrade);
             result[draft.Id] = facts;
         }
 
         return result;
     }
+
+    /// <summary>Ficha de pai de grade cujo produto deixou de ter grade (ou foi excluído): nada publica.</summary>
+    private static readonly DraftIssue MissingGrade = new(ListingVariationRules.Field, "variations_empty", "Este produto não tem variações ativas.",
+        ListingDraftRules.Actions.OpenProduct, "Abrir o produto");
 
     private static bool Same(List<ListingDraftIssue> existing, IReadOnlyList<DraftIssue> computed) =>
         existing.Count == computed.Count

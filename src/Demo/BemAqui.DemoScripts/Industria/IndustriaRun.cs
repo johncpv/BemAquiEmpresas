@@ -89,24 +89,8 @@ internal sealed partial class IndustriaRun(DemoDay day, CancellationToken ct)
         return parties.TryGetValue(legalName, out var id) ? id : throw new InvalidOperationException("Roteiro da indústria: terceiro não cadastrado: " + legalName);
     }
 
-    /// <summary>CPF de teste sintético e válido (base 000.000.0NN): só da faixa reservada à demonstração, nunca de pessoa real.</summary>
-    internal static string TestCpf(int seed)
-    {
-        var digits = seed.ToString("000000000", System.Globalization.CultureInfo.InvariantCulture).Select(c => c - '0').ToList();
-        for (var round = 0; round < 2; round++)
-        {
-            var sum = 0;
-            for (var i = 0; i < digits.Count; i++)
-            {
-                sum += digits[i] * (digits.Count + 1 - i);
-            }
-
-            var rest = sum % 11;
-            digits.Add(rest < 2 ? 0 : 11 - rest);
-        }
-
-        return string.Concat(digits);
-    }
+    /// <summary>CPF de teste sintético e válido (base 000.000.0NN): o gerador é o comum dos roteiros (<see cref="DemoDocuments"/>).</summary>
+    internal static string TestCpf(int seed) => DemoDocuments.Cpf(seed);
 
     public async Task RunDayAsync()
     {

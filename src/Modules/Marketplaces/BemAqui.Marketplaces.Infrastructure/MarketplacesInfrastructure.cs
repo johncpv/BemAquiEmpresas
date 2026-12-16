@@ -147,6 +147,13 @@ public static class MarketplacesInfrastructure
         }
 
         services.TryAddScoped<ListingPublishPlanner>();
+        // Variações (MKT-06e): o produto da ficha (vendável ou pai de grade), a leitura das variações, a seção da ficha e a publicação em família de anúncios.
+        services.TryAddScoped<ListingDraftProducts>();
+        services.TryAddScoped<ListingVariationReader>();
+        services.TryAddScoped<ListingVariationService>();
+        services.TryAddScoped<ListingFamilyPublisher>();
+        services.AddAuditableEntity<ListingDraftVariation>("marketplaces");
+        services.AddAuditableEntity<VariationMemory>("marketplaces");
         services.TryAddScoped<ListingPublishAdopter>();
         services.TryAddScoped<ListingPublishNotices>();
         services.TryAddScoped<ListingPublishPreviewReader>();

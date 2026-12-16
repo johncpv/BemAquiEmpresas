@@ -270,44 +270,6 @@ internal static class OficinaData
         return list;
     }
 
-    /// <summary>CPF sintético válido (base 000.000.0NN); só da faixa reservada à demonstração, nunca de pessoa real.</summary>
-    public static string TestCpf(int seed)
-    {
-        var digits = seed.ToString("000000000", CultureInfo.InvariantCulture).Select(c => c - '0').ToList();
-        for (var round = 0; round < 2; round++)
-        {
-            var sum = 0;
-            for (var i = 0; i < digits.Count; i++)
-            {
-                sum += digits[i] * (digits.Count + 1 - i);
-            }
-
-            var rest = sum % 11;
-            digits.Add(rest < 2 ? 0 : 11 - rest);
-        }
-
-        return string.Concat(digits);
-    }
-
-    /// <summary>CNPJ sintético válido (raiz 9999xxxx, filial 0001); só dígitos verificadores válidos, nenhuma empresa real.</summary>
-    public static string TestCnpj(int seed)
-    {
-        var digits = ("9999" + seed.ToString("0000", CultureInfo.InvariantCulture) + "0001").Select(c => c - '0').ToList();
-        foreach (var weights in new[] { new[] { 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2 }, new[] { 6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2 } })
-        {
-            var sum = 0;
-            for (var i = 0; i < weights.Length; i++)
-            {
-                sum += digits[i] * weights[i];
-            }
-
-            var rest = sum % 11;
-            digits.Add(rest < 2 ? 0 : 11 - rest);
-        }
-
-        return string.Concat(digits);
-    }
-
     /// <summary>Hash estável (FNV-1a) para decisões por projeto sem estado entre os dias.</summary>
     public static int Hash(string text, int salt = 0)
     {

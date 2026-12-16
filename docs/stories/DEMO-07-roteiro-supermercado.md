@@ -6,7 +6,7 @@
 | Título | Roteiro `retail`/`supermarket`, o de maior volume e a **base comum do varejo**: 1.200 produtos com código de barras, três caixas, cerca de 27.000 vendas, venda offline sincronizada, entrada por XML com divergência, validade, inventário, fiado e o aperto de caixa por prazo de fornecedor |
 | Tamanho | M |
 | Entrega | Ambientes de demonstração — roteiros de dados por ramo |
-| Status | Draft (escrita em 15/12/2026) |
+| Status | Em revisão (PR, 15/12/2026) |
 | Requisitos | [Dados por ramo](../demo/02-dados-por-ramo.md) §3 e regras gerais · [roteiro de apresentação](../demo/03-roteiros-de-apresentacao.md) §3 · [lacunas](../demo/01-lacunas-por-ramo.md) §3 · [ADR 0063](../adr/0063-ambientes-de-demonstracao.md) §5 |
 | Dependências | DEMO-03 (motor) e DEMO-04 (tenants) · resposta D9 |
 | Bloqueia | DEMO-0z |
@@ -64,7 +64,20 @@ Nenhuma ação nova no catálogo. O roteiro cria usuários e grupos pelos casos 
 ## Perguntas [PO]
 - **D9** 300 cupons por dia? **Recomendação: sim.**
 
+## Implementação (DEMO-07)
+- **Base comum do varejo** (`src/Demo/BemAqui.DemoScripts/Retail/`): `RetailTill` registra o aparelho do caixa, sela os eventos (seq e hash encadeado, como o aparelho) e sobe os lotes pela `PosEventIngestion`, o único caminho que mantém sessão de caixa, fechamento cego e vendas coerentes; `RetailDemo` guarda os usuários (`dono@`, `financeiro@`, `vendas@`, `compras@`, `estoque@`, `caixa@`), a sazonalidade e os geradores de CPF, CNPJ e GTIN de teste. A loja (DEMO-09) e a lanchonete (DEMO-05) reaproveitam.
+- **Senha:** o roteiro não define senha; o provisionamento lê o arquivo fora do git.
+- **Estado da cadeia do caixa:** fica na memória do processo, por tenant e caixa. Se faltar (outro processo, modelo restaurado), o aparelho é registrado de novo (`ReplaceActive`), com época e cadeia novas; cada nova geração pode, por isso, deixar um aviso "caixa registrado" a mais.
+- **Primeiro dia:** só implanta (cadastros, estoque inicial, financeiro); as vendas começam no dia 1, porque o catálogo do caixa desce do outbox no fim do dia.
+- **Volume:** 300 cupons por dia de média (9 itens). A decisão de cair para 150 (CA 8) depende do tempo medido no CI de carga; ver o PR.
+- **Promoção semanal:** o caixa só vende pela tabela da loja ("Balcão"; promoção, cliente e as demais tabelas não descem para o aparelho). Por isso a promoção de 20 itens é aplicada no preço da tabela da loja, na véspera (domingo à noite), e desfeita na semana seguinte.
+- **Entrada por XML:** o caso de uso exige NF-e assinada pela cadeia ICP-Brasil, destinatário igual ao CNPJ da empresa e protocolo, o que a demonstração não pode produzir sem inventar documento fiscal. A entrada é feita pelo recebimento do pedido de compra aprovado (com lote e validade nos frios) e 2 pedidos têm preço corrigido antes do recebimento (a "nota veio diferente do pedido"). Lacuna registrada.
+- **Itens com lote:** o caixa não baixa item com lote do estoque (a baixa fica bloqueada na venda). Os 24 itens de frios com lote só são comprados e recebidos (validade 14, 21 e 35 dias), nunca vendidos no caixa do roteiro. Lacuna registrada.
+- **Fiscal (D4):** loja em "só cupom não fiscal", emissor desligado, nenhuma nota emitida.
+- **Inventário de mercearia em D-20:** fica para uma próxima versão do roteiro (a contagem cega por linha não cabe no plano de testes desta entrega).
+
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 15/12/2026 | 0.1 | História escrita a partir da especificação de dados e do roteiro de apresentação. | Claude |
+| 15/12/2026 | 0.2 | Implementação: base comum do varejo em `Retail/` (caixa pela subida de eventos do aparelho, selo da cadeia, PIN, CNPJ/CPF de teste) e roteiro em `Supermercado/`. Decisões e contornos na seção "Implementação". | Claude |
