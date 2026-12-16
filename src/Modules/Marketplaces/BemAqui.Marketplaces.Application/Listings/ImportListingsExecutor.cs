@@ -54,7 +54,7 @@ public sealed class ImportListingsExecutor(ListingImporter importer, IMarketplac
         var target = new ListingImportTarget(accountId, context.Call.Account.SellerId, context.Connector.ChannelHosts ?? [], context.Connector.Limits.BatchSize);
         var outcome = await importer.ApplyPageAsync(target, run, result.Value, cancellationToken);
         // MKT-06f CA 4: cada página compara o conteúdo lido com o último que o ERP conhece ("Alterado no canal").
-        await services.GetRequiredService<ListingContentWatcher>().ObserveAsync(context.Connector, target.AccountId, result.Value.Items, cancellationToken);
+        await services.GetRequiredService<ListingContentWatcher>().ObserveAsync(context.Connector.ContentHash, target.AccountId, result.Value.Items, cancellationToken);
         if (outcome.Invalid)
         {
             return SyncExecution.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));

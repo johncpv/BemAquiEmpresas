@@ -176,9 +176,9 @@ public sealed class ListingContentBaseline(IMarketplacesDb db, ListingProductFin
 /// </summary>
 public sealed class ListingContentWatcher(IMarketplacesDb db, ListingPublishNotices notices, TimeProvider clock)
 {
-    public async Task ObserveAsync(IMarketplaceConnector connector, Guid accountId, IReadOnlyCollection<ListingData?> items, CancellationToken cancellationToken = default)
+    public async Task ObserveAsync(Func<ListingContent, string> contentHash, Guid accountId, IReadOnlyCollection<ListingData?> items, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(connector);
+        ArgumentNullException.ThrowIfNull(contentHash);
         ArgumentNullException.ThrowIfNull(items);
         var read = items.Where(i => i?.Content is not null && ChannelValues.IsExternalId(i.ExternalId)).Select(i => i!)
             .DistinctBy(i => i.ExternalId, StringComparer.Ordinal).ToDictionary(i => i.ExternalId, StringComparer.Ordinal);
@@ -203,7 +203,7 @@ public sealed class ListingContentWatcher(IMarketplacesDb db, ListingPublishNoti
             var now = clock.GetUtcNow();
             var content = ListingContentStore.Clean(data.Content);
             await ListingContentStore.SaveChannelAsync(db, draftId, new ChannelContentData(content, ListingContentStore.Clean(data.EditRules)), now, cancellationToken);
-            var hash = connector.ContentHash(content);
+            var hash = contentHash(content);
             if (listing.ChannelContentHash is null)
             {
                 // Publicado antes desta história (ou o ponto de partida não foi gravado): o que o canal mostra agora é o conhecido.

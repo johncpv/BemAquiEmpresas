@@ -57,7 +57,7 @@ public sealed class FetchListingExecutor(ListingImporter importer, IMarketplaces
         var target = new ListingImportTarget(accountId, context.Call.Account.SellerId, context.Connector.ChannelHosts ?? [], context.Connector.Limits.BatchSize);
         await importer.ApplyOneAsync(target, context.Key, result.Value, cancellationToken);
         // MKT-06f CA 4: a leitura compara o conteúdo do canal com o último que o ERP conhece ("Alterado no canal").
-        await services.GetRequiredService<ListingContentWatcher>().ObserveAsync(context.Connector, accountId, [result.Value], cancellationToken);
+        await services.GetRequiredService<ListingContentWatcher>().ObserveAsync(context.Connector.ContentHash, accountId, [result.Value], cancellationToken);
         await TrackAsync(accountId, context.Key, cancellationToken);
         return SyncExecution.Ok;
     }
