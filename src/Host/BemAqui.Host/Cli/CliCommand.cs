@@ -1,5 +1,6 @@
 using BemAqui.BuildingBlocks.Email;
 using BemAqui.BuildingBlocks.Logging;
+using BemAqui.BuildingBlocks.Lookups;
 using BemAqui.BuildingBlocks.Messaging;
 using BemAqui.BuildingBlocks.Observability;
 using BemAqui.Host.Observability;
@@ -68,24 +69,7 @@ public static class CliCommand
 
         builder.Configuration.AddSecretFiles();
         configure?.Invoke(builder.Configuration);
-        builder.Services.AddSerilog(lc => LoggingSetup.Configure(lc, builder.Configuration, builder.Environment));
-        builder.Services.AddBemAquiEmail(builder.Configuration);
-        // O convite do proprietário vai para o outbox do tenant; quem envia é a API (dispatcher desligado aqui).
-        builder.Services.AddBemAquiMessaging(builder.Configuration, HostEvents.Register, runDispatcher: false);
-        builder.Services.AddBemAquiSecrets(builder.Configuration, builder.Environment);
-        foreach (var module in Modules)
-        {
-            module.AddServices(builder.Services, builder.Configuration);
-        }
-
-        builder.Services.AddTenantPersistence();
-        builder.Services.Configure<BemAqui.Host.Tenancy.PlatformHostOptions>(builder.Configuration.GetSection(BemAqui.Host.Tenancy.PlatformHostOptions.Section));
-        builder.Services.AddSingleton<ITenantDatabaseMigrator, TenantDatabaseMigrator>();
-        builder.Services.AddScoped<TenantMigrationRunner>();
-        if (demo)
-        {
-            BemAqui.BuildingBlocks.Jobs.JobsServiceCollectionExtensions.AddBemAquiJobs(builder.Services, builder.Configuration);
-        }
+        AddCliServices(builder.Services, builder.Configuration, builder.Environment, demo);
 
         using var host = builder.Build();
         await host.StartAsync();
@@ -118,6 +102,33 @@ public static class CliCommand
         finally
         {
             await host.StopAsync();
+        }
+    }
+
+    /// <summary>
+    /// Composição de serviços do CLI (sem HTTP/API). Separada de <see cref="RunAsync"/> para o teste resolver o que os pacotes de seed dos perfis usam.
+    /// </summary>
+    public static void AddCliServices(IServiceCollection services, IConfiguration configuration, IHostEnvironment environment, bool demo)
+    {
+        services.AddSerilog(lc => LoggingSetup.Configure(lc, configuration, environment));
+        services.AddBemAquiEmail(configuration);
+        // Consultas públicas (IIbgeLookup, CEP): o seed do perfil varejo resolve IParties, que usa o IBGE do município (bug de 16/12, provisionamento da demo).
+        services.AddBemAquiLookups(configuration);
+        // O convite do proprietário vai para o outbox do tenant; quem envia é a API (dispatcher desligado aqui).
+        services.AddBemAquiMessaging(configuration, HostEvents.Register, runDispatcher: false);
+        services.AddBemAquiSecrets(configuration, environment);
+        foreach (var module in Modules)
+        {
+            module.AddServices(services, configuration);
+        }
+
+        services.AddTenantPersistence();
+        services.Configure<BemAqui.Host.Tenancy.PlatformHostOptions>(configuration.GetSection(BemAqui.Host.Tenancy.PlatformHostOptions.Section));
+        services.AddSingleton<ITenantDatabaseMigrator, TenantDatabaseMigrator>();
+        services.AddScoped<TenantMigrationRunner>();
+        if (demo)
+        {
+            BemAqui.BuildingBlocks.Jobs.JobsServiceCollectionExtensions.AddBemAquiJobs(services, configuration);
         }
     }
 
