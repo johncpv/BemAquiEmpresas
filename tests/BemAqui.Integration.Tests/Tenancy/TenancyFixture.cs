@@ -155,31 +155,7 @@ public sealed class TenancyFixture : IAsyncLifetime
         {
             var factory = (from ?? Factory).WithWebHostBuilder(configure);
             _derived.Add(factory);
-            WarmUp(factory);
             return factory;
-        }
-    }
-
-    // Um host por vez monta o mapa de rotas: o primeiro request compila mais de mil endpoints (CPU e JIT). Vários hosts novos juntos, nos testes em
-    // paralelo, travavam o primeiro request do teste por mais de 100 s (o timeout do HttpClient). Aqui o primeiro request é nosso, um por vez, com prazo longo.
-    private static readonly SemaphoreSlim WarmGate = new(1, 1);
-
-    private static void WarmUp(WebApplicationFactory<Program> factory)
-    {
-        WarmGate.Wait();
-        try
-        {
-            using var client = factory.CreateClient();
-            client.Timeout = TimeSpan.FromMinutes(5);
-            using var response = client.GetAsync("/health").GetAwaiter().GetResult();
-        }
-        catch (Exception)
-        {
-            // Host que de propósito não sobe (ou /health indisponível): quem falha é o teste, no seu primeiro request, com a mensagem de sempre.
-        }
-        finally
-        {
-            WarmGate.Release();
         }
     }
 
@@ -199,7 +175,6 @@ public sealed class TenancyFixture : IAsyncLifetime
             {
                 factory = Factory.WithWebHostBuilder(configure);
                 _shared["host:" + key] = factory;
-                WarmUp((WebApplicationFactory<Program>)factory);
             }
 
             return (WebApplicationFactory<Program>)factory;
