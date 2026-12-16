@@ -62,9 +62,9 @@ export function TenantDetailPage() {
       {provisioned ? <div className="mb-4"><NextSteps onDismiss={() => setProvisioned(false)} steps={[tenant.isSandbox
         ? { label: 'Liberar um aplicativo para esta empresa', onSelect: () => { setProvisioned(false); void navigate({ to: '/plataforma/aplicativos-parceiros' }) } }
         : { label: 'Liberar módulos', onSelect: () => { setProvisioned(false); tab('modulos') } }]} /></div> : null}
-      <nav aria-label="Seções do tenant" className="mb-4 flex gap-1 border-b border-border">
+      <nav aria-label="Seções do tenant" className="mb-4 flex gap-1 overflow-x-auto border-b border-border">
         {[['geral', 'Visão geral'], ['perfis', 'Perfis'], ['modulos', 'Módulos'], ['liberacoes', 'Liberações'], ...(tenant.isSandbox ? [['teste', 'Ambiente de teste']] : [])].map(([id, text]) => (
-          <button key={id} type="button" onClick={() => tab(id)} aria-current={(aba ?? 'geral') === id ? 'page' : undefined} className="border-b-2 border-transparent px-3 pb-2 text-sm font-medium text-muted-foreground aria-[current=page]:border-signal aria-[current=page]:text-foreground">
+          <button key={id} type="button" onClick={() => tab(id)} aria-current={(aba ?? 'geral') === id ? 'page' : undefined} className="shrink-0 whitespace-nowrap border-b-2 border-transparent px-3 pb-2 text-sm font-medium text-muted-foreground aria-[current=page]:border-signal aria-[current=page]:text-foreground">
             {text}
           </button>
         ))}
