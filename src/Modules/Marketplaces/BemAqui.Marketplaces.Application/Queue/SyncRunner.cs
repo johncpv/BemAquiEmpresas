@@ -250,6 +250,15 @@ public sealed partial class SyncRunner(
 
     private sealed record Step(bool Consumed, bool Stop, int Calls = 0, bool ZeroQuota = false);
 
+    /// <summary>Tira do contexto tudo o que o executor deixou (gravado ou não), menos o pedido em execução, que o runner ainda atualiza.</summary>
+    private void ForgetAllBut(SyncRequest request)
+    {
+        foreach (var entry in db.ChangeTracker.Entries().Where(e => !ReferenceEquals(e.Entity, request)).ToList())
+        {
+            entry.State = EntityState.Detached;
+        }
+    }
+
     private async Task<Step> ExecuteOneAsync(
         SyncRequest request, ChannelAccount account, IMarketplaceConnector connector, ConnectorLimits limits, DateTimeOffset window, int noticeAllowance, int cost,
         CancellationToken cancellationToken)
@@ -304,6 +313,9 @@ public sealed partial class SyncRunner(
 #pragma warning restore CA1031
             {
                 LogExecutorFailed(logger, request.Kind, ex.GetType().Name);
+                // MKT-06f (revisão M4): o que o executor deixou no contexto (a entidade de uma gravação que perdeu a corrida pelo xmin, por exemplo) sai, para o
+                // próximo SaveChanges do runner gravar só o pedido; senão relançaria, prendendo o pedido até a reserva vencer e as outras chamadas da conta.
+                ForgetAllBut(request);
                 result = SyncExecution.Fail(ConnectorError.Transient());
             }
 

@@ -37,6 +37,9 @@ internal sealed class EditTestConnector(string channel) : IMarketplaceConnector
 
     public static ConcurrentQueue<(string Seller, string ListingId, ListingStatusChange Change)> StatusCalls { get; } = new();
 
+    /// <summary>Roda antes da resposta de mudar a situação, por anúncio no canal (simula a importação gravando o anúncio no meio, revisão M4).</summary>
+    public static ConcurrentDictionary<string, Func<Task>> DuringStatus { get; } = new(StringComparer.Ordinal);
+
     public string Channel { get; } = channel;
 
     public string DisplayName => "Canal de teste de editar";
@@ -115,18 +118,23 @@ internal sealed class EditTestConnector(string channel) : IMarketplaceConnector
         return await GetListingAsync(call, listingId, cancellationToken);
     }
 
-    public Task<ConnectorResult<ChannelStatusWrite>> SetListingStatusAsync(ChannelCall call, string listingId, ListingStatusChange status, CancellationToken cancellationToken = default)
+    public async Task<ConnectorResult<ChannelStatusWrite>> SetListingStatusAsync(ChannelCall call, string listingId, ListingStatusChange status, CancellationToken cancellationToken = default)
     {
         var seller = call.Account.SellerId;
         StatusCalls.Enqueue((seller, listingId, status));
         if (Reject.ContainsKey(seller))
         {
-            return Task.FromResult(ConnectorResult<ChannelStatusWrite>.Fail(ConnectorError.Rejected("bad", "O anúncio tem uma venda em andamento")));
+            return ConnectorResult<ChannelStatusWrite>.Fail(ConnectorError.Rejected("bad", "O anúncio tem uma venda em andamento"));
+        }
+
+        if (DuringStatus.TryRemove(listingId, out var during))
+        {
+            await during();
         }
 
         var target = ListingStatusRules.Target(status);
         PublishTestConnector.Status[listingId] = target;
-        return Task.FromResult(ConnectorResult<ChannelStatusWrite>.Ok(new ChannelStatusWrite(target)));
+        return ConnectorResult<ChannelStatusWrite>.Ok(new ChannelStatusWrite(target));
     }
 }
 

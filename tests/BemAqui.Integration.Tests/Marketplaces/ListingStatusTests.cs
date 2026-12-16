@@ -243,4 +243,29 @@ public class ListingStatusTests(TenancyFixture tenancy) : IClassFixture<TenancyF
         row.StatusNote.Should().Contain("mínimo");
         EditTestConnector.StatusCalls.Should().NotContain(c => c.Seller == seller && c.Change == ListingStatusChange.Activate);
     }
+
+    [Fact]
+    public async Task Corrida_com_a_importacao_nao_trava_a_fila()
+    {
+        var (product, _, _) = await _h.ProductAsync(A, 5m);
+        var (account, seller) = await _h.AccountAsync(A, channel: EditTestConnector.ChannelCode);
+        var raced = await _h.LinkedListingAsync(A, account, product, "Mesa da corrida");
+        var other = await _h.LinkedListingAsync(A, account, product, "Mesa vizinha");
+        var client = await _h.ClientAsync(A);
+        var external = (await ListingAsync(raced)).ExternalId;
+
+        // Revisão M4: enquanto o canal responde, a importação grava o anúncio (o xmin muda); o executor perde a corrida ao gravar a situação.
+        EditTestConnector.DuringStatus[external] = () => _h.WithDbAsync(A, db =>
+            db.Listings.Where(l => l.Id == raced).ExecuteUpdateAsync(u => u.SetProperty(l => l.Title, "Mesa da corrida (importada)")));
+        (await client.PostAsJsonAsync(ListingEditScenario.Listings(account) + "/batch-status", new { action = "Pause", listingIds = new[] { raced, other } }))
+            .EnsureSuccessStatusCode();
+        await _h.RunAsync(A, account);
+
+        // A fila segue: o vizinho pausa na mesma rodada e o pedido que perdeu volta a esperar (passageira), sem ficar "em execução".
+        (await ListingAsync(other)).Status.Should().Be(ListingStatus.Paused);
+        var request = (await _h.RequestsAsync(A, account)).Single(r => r.Kind == ListingEditSyncKinds.Status && r.Key == raced.ToString());
+        (request.Status, request.Attempts).Should().Be((SyncRequestStatus.Pending, 1));
+        (await ListingAsync(raced)).RequestedStatus.Should().Be(ListingStatusChange.Pause, "a nova tentativa ainda vai ao canal");
+        EditTestConnector.StatusCalls.Count(c => c.Seller == seller).Should().Be(2);
+    }
 }
