@@ -208,7 +208,8 @@ public sealed partial class ProvisioningService(
         "lanchonete" => [new(BusinessProfileCatalog.Retail, "snack_bar")],
         "restaurante" => [new(BusinessProfileCatalog.Retail, "restaurant")],
         "supermercado" => [new(BusinessProfileCatalog.Retail, "supermarket")],
-        "oficina" => [new(BusinessProfileCatalog.Services, "workshop")],
+        // DEMO-08b (decisão do PO de 16/12/2026): oficina vende serviço e peça; o Comércio traz o caixa do balcão (pacote pos.retail).
+        "oficina" => [new(BusinessProfileCatalog.Services, "workshop"), new(BusinessProfileCatalog.Retail, "counter")],
         "loja" => [new(BusinessProfileCatalog.Retail, "counter"), new(BusinessProfileCatalog.Ecommerce, null)],
         _ => [new(BusinessProfileCatalog.Factory, null)],
     };

@@ -28,15 +28,18 @@ internal sealed partial class OficinaRun
         }
 
         day.At(7, 30);
+        await CounterLoginAsync(at);
         await ReceiveOrdersAsync();
         await ExpireQuotesAsync();
         await ReplenishAsync(at);
+        await ReplenishCounterAsync(at);
         await QuotesDayAsync(at);
         day.At(16, 0);
         await ProjectsDayAsync(at);
         day.At(17, 0);
         await WarrantyAsync(at);
         await FinanceDayAsync(first);
+        await CounterDayAsync(at);
     }
 
     /// <summary>
@@ -77,6 +80,7 @@ internal sealed partial class OficinaRun
         }
 
         await DraftQuoteForTodayAsync();
+        await OpenCounterTodayAsync();
     }
 
     // ----- Orçamentos -----
@@ -103,11 +107,12 @@ internal sealed partial class OficinaRun
         for (var i = 0; i < count; i++)
         {
             day.At(8 + i, (i * 11) % 50);
-            await OneQuoteAsync(at);
+            await OneQuoteAsync(at, ((8 + i) * 60) + ((i * 11) % 50));
         }
     }
 
-    private async Task OneQuoteAsync(int at)
+    /// <summary>Um orçamento do dia, às <paramref name="minute"/> (minutos do dia): a troca de óleo do cliente pessoa pode ter o óleo comprado no balcão.</summary>
+    private async Task OneQuoteAsync(int at, int minute)
     {
         var random = day.Random;
         var vehicle = OficinaData.Vehicles[random.Between(0, OficinaData.Vehicles.Count - 1)];
@@ -126,6 +131,8 @@ internal sealed partial class OficinaRun
         var approved = random.Chance(OficinaData.ApprovedRate);
         var lost = !approved && random.Chance(OficinaData.LostRate / (1 - OficinaData.ApprovedRate));
         var title = vehicle.Label + TitleSeparator + string.Join(" + ", services.Select(s => s.Name));
+        // DEMO-08b: na troca de óleo do cliente pessoa aprovada, às vezes o cliente compra o óleo no balcão; o orçamento leva só a mão de obra e o filtro.
+        var oilAtCounter = at > 0 && approved && !fleet && services.Any(s => s.Code == OficinaData.OilChangeCode) && OficinaData.OilAtCounter(vehicle.Plate, day.Date);
 
         As(OficinaData.Sales);
         var quotes = Get<QuoteService>();
@@ -143,6 +150,11 @@ internal sealed partial class OficinaRun
         {
             foreach (var (family, qty) in service.Parts)
             {
+                if (oilAtCounter && service.Code == OficinaData.OilChangeCode && family == OficinaData.OilFamily)
+                {
+                    continue;
+                }
+
                 var part = OficinaData.PartOf(family, vehicle.Class);
                 // Peça de estoque no orçamento de serviço: o produto não aceita item de mercadoria num orçamento só de serviço (viraria projeto de fabricação), então a peça
                 // entra como linha de serviço sem vínculo ao estoque; o custo da composição aponta para a peça do estoque (lacuna registrada no relatório da DEMO-08).
@@ -181,6 +193,10 @@ internal sealed partial class OficinaRun
         if (approved)
         {
             await ApproveQuoteAsync(quote, title);
+            if (oilAtCounter)
+            {
+                counterOil.Add(new CounterOil(await PartyAsync(customer), vehicle.Class, Math.Min(minute + 25, OficinaData.CounterCloseMinute(day.Date) - 2)));
+            }
         }
     }
 

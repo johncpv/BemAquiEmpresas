@@ -18,7 +18,8 @@ namespace BemAqui.Integration.Tests.Tenancy;
 
 /// <summary>
 /// DEMO-08: o roteiro da oficina nos primeiros 7 dias da história, num banco do Testcontainers (CA 1 a 3): os cadastros inteiros do primeiro dia (30 serviços, 220 peças, 180
-/// clientes e 4 frotas, 9 fornecedores, 6 funcionários, 3 modelos de etapas), orçamentos aprovados virando projeto de serviço com etapas e checklist, e o mesmo resultado nas duas
+/// clientes e 4 frotas, 9 fornecedores, 6 funcionários, 3 modelos de etapas), orçamentos aprovados virando projeto de serviço com etapas e checklist, as vendas do balcão pelo caixa do
+/// PDV com o caixa fechado no fim do dia (DEMO-08b), e o mesmo resultado nas duas
 /// gerações (determinismo). A história completa (90 dias e os números-alvo) fica no <see cref="DemoOficinaLoadTests"/>.
 /// </summary>
 public sealed class DemoOficinaTests(TenancyFixture tenancy) : IClassFixture<TenancyFixture>
@@ -76,12 +77,20 @@ public sealed class DemoOficinaTests(TenancyFixture tenancy) : IClassFixture<Ten
         var (tenantId, metrics, _) = await BuildAsync(Motor, rebuild: false);
 
         metrics.Items.Should().Be(250, "30 serviços e 220 peças");
-        metrics.Parties.Should().Be(OficinaData.People.Count + OficinaData.Fleets.Count + OficinaData.Suppliers.Count + 5, "180 pessoas, 4 frotas, 9 fornecedores e 5 contas fixas");
+        metrics.Parties.Should().BeInRange(OficinaData.People.Count + OficinaData.Fleets.Count + OficinaData.Suppliers.Count + 5, OficinaData.People.Count + OficinaData.Fleets.Count + OficinaData.Suppliers.Count + 7,
+            "180 pessoas, 4 frotas, 9 fornecedores e 5 contas fixas; a adquirente Maquininha do perfil Comércio e o consumidor final do balcão podem entrar como terceiro");
         metrics.Employees.Should().Be(6);
         metrics.Quotes.Should().BeInRange(25, 50, "cerca de 6 por dia útil");
         metrics.QuotesApproved.Should().BeGreaterThan(15);
         metrics.Projects.Should().Be(metrics.QuotesApproved, "cada orçamento aprovado vira um projeto de serviço");
         metrics.ProjectsDelivered.Should().BeGreaterThan(0, "a troca rápida fecha no mesmo dia");
+
+        // DEMO-08b: o balcão de peças vende pelo caixa do PDV todo dia útil (o primeiro dia só implanta) e fecha o caixa com contagem no fim do expediente.
+        metrics.CounterSales30.Should().BeGreaterThan(10, "de 8 a 20 vendas de balcão por dia útil");
+        metrics.CounterRevenue30.Should().BeGreaterThan(0m);
+        metrics.CounterMarginPct30.Should().BeInRange(25m, 40m, "a peça do balcão sai com a margem das peças (32%), baixada do estoque pelo PDV");
+        metrics.CashSessionsClosed.Should().BeGreaterThanOrEqualTo(4, "um turno por dia de balcão, fechado com contagem");
+        metrics.CashSessionsOpen.Should().Be(0, "nenhum caixa fica aberto entre os dias da história");
         OficinaScript.NotesOf(tenantId).Should().BeEmpty();
     }
 
@@ -103,6 +112,17 @@ public sealed class DemoOficinaTests(TenancyFixture tenancy) : IClassFixture<Ten
         OficinaScript.Metrics[rebuilt.Value.TenantId].Describe().Should().Be(first.Describe());
     }
 
+    /// <summary>DEMO-08b (decisão do PO de 16/12/2026): a oficina nasce com Serviços (oficina) e Comércio (balcão), para o caixa do PDV vender a peça avulsa.</summary>
+    [Fact]
+    public void Oficina_nasce_com_servicos_e_comercio_para_o_caixa_do_balcao()
+    {
+        var profiles = ProvisioningService.DemoBranchProfiles(OficinaScript.BranchKey);
+        profiles.Select(p => p.Code).Should().Equal(BemAqui.BuildingBlocks.Modules.BusinessProfileCatalog.Services, BemAqui.BuildingBlocks.Modules.BusinessProfileCatalog.Retail);
+        BemAqui.BuildingBlocks.Modules.BusinessProfileSeeds.PackagesFor(profiles.Select(p => p.Code), profiles.Select(p => p.Segment ?? string.Empty))
+            .Should().Contain(BemAqui.BuildingBlocks.Modules.BusinessProfileSeeds.PosRetail, "o pacote do Comércio cria a loja e o caixa 01");
+        OficinaData.CounterParts.Should().HaveCount(48, "8 famílias de balcão nas 6 classes de veículo");
+    }
+
     /// <summary>[Segurança] Nomes 100% fictícios: nenhum terceiro, usuário ou empresa do roteiro tem o nome do tenant piloto; e-mails no domínio das demos; placas na faixa fictícia.</summary>
     [Fact]
     public void Dados_do_roteiro_sao_ficticios()
@@ -114,7 +134,7 @@ public sealed class DemoOficinaTests(TenancyFixture tenancy) : IClassFixture<Ten
             .Should().NotContain(w => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(w.ToLowerInvariant()))) == PilotNameHash);
         script.Users.Should().OnlyContain(u => u.Email.EndsWith("@" + DemoTenants.UserDomain, StringComparison.Ordinal));
         script.Users.Select(u => u.Email).Should().BeEquivalentTo("dono@demo.bemaquiapp.com.br", "financeiro@demo.bemaquiapp.com.br", "vendas@demo.bemaquiapp.com.br", "compras@demo.bemaquiapp.com.br",
-            "estoque@demo.bemaquiapp.com.br", "mecanico@demo.bemaquiapp.com.br");
+            "estoque@demo.bemaquiapp.com.br", "mecanico@demo.bemaquiapp.com.br", "caixa@demo.bemaquiapp.com.br");
         OficinaData.Vehicles.Should().OnlyContain(v => v.Plate.StartsWith("ZZ", StringComparison.Ordinal) && v.Plate.Length == 7);
         OficinaData.Vehicles.Select(v => v.Plate).Distinct().Should().HaveCount(210);
     }
@@ -202,6 +222,9 @@ public sealed class DemoOficinaLoadTests(TenancyFixture tenancy) : IClassFixture
         m.OverdueDays.Should().BeInRange(19, 20, "20 dias na vitrine de hoje; o último dia da história é ontem");
         m.Revenue30.Should().BeInRange(91_200m, 100_800m, "R$ 96.000, ±5%");
         m.Ticket30.Should().BeInRange(650m, 720m, "ticket de R$ 685");
+        m.CounterSales30.Should().BeInRange(200, 400, "cerca de 12 vendas de balcão por dia útil e 6 no sábado");
+        m.CashSessionsClosed.Should().BeGreaterThanOrEqualTo(70, "um turno por dia de balcão em 90 dias");
+        m.CashSessionsOpen.Should().Be(0);
         elapsed.Should().BeLessThan(TimeSpan.FromMinutes(45), "cabe na janela da madrugada");
 
         // CA 8: a vitrine nasce do modelo e abre o dia de hoje.
