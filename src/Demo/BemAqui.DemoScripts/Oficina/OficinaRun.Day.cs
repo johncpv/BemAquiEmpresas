@@ -132,7 +132,7 @@ internal sealed partial class OficinaRun
         var lost = !approved && random.Chance(OficinaData.LostRate / (1 - OficinaData.ApprovedRate));
         var title = vehicle.Label + TitleSeparator + string.Join(" + ", services.Select(s => s.Name));
         // DEMO-08b: na troca de óleo do cliente pessoa aprovada, às vezes o cliente compra o óleo no balcão; o orçamento leva só a mão de obra e o filtro.
-        var oilAtCounter = approved && !fleet && services.Any(s => s.Code == OficinaData.OilChangeCode) && OficinaData.OilAtCounter(vehicle.Plate, day.Date);
+        var oilAtCounter = at > 0 && approved && !fleet && services.Any(s => s.Code == OficinaData.OilChangeCode) && OficinaData.OilAtCounter(vehicle.Plate, day.Date);
 
         As(OficinaData.Sales);
         var quotes = Get<QuoteService>();

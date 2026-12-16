@@ -249,12 +249,15 @@ internal sealed partial class OficinaRun
         // O balcão (DEMO-08b): as vendas do caixa nos últimos 30 dias, com a margem da baixa do estoque, e os turnos de caixa.
         var counter = await Get<ISaleMargins>().ForPeriodAsync(SaleChannel.Pos, windowStart, day.Date, ct);
         var counterRevenue = counter.Sum(s => s.Revenue);
-        var counterCost = counter.Sum(s => s.Cost ?? 0m);
+        // A margem só com as vendas que já têm o custo da baixa (a venda sem custo fica fora da margem, nunca com custo zero, como na retaguarda).
+        var costed = counter.Where(s => s.Cost is not null).ToList();
+        var costedRevenue = costed.Sum(s => s.Revenue);
+        var counterCost = costed.Sum(s => s.Cost!.Value);
         var sessions = (await Get<CashSessionQueries>().ListAsync(new CashSessionFilter(), ct)).Items;
         var openSessions = sessions.Count(s => s.Status is CashSessionStatus.Open or CashSessionStatus.Counting);
 
         return new OficinaMetrics(day.Date, items, parties, employees, all, approved, lost, sent.Total, older, total, delivered, open.Total, waiting, overdue.Totals.Overdue, overdueDays, revenue,
-            count == 0 ? 0m : Math.Round(orderRevenue / count, 2), counter.Count, counterRevenue, counterRevenue == 0 ? 0m : Math.Round((counterRevenue - counterCost) / counterRevenue * 100m, 1),
+            count == 0 ? 0m : Math.Round(orderRevenue / count, 2), counter.Count, counterRevenue, costedRevenue == 0 ? 0m : Math.Round((costedRevenue - counterCost) / costedRevenue * 100m, 1),
             sessions.Count - openSessions, openSessions);
     }
 }
