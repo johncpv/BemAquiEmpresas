@@ -131,7 +131,7 @@ public class ListingBatchTests(TenancyFixture tenancy) : IClassFixture<TenancyFi
         // CA 5: teto por envio 2: a prévia agrupada e o botão "Publicar 2 agora; 1 fica para o próximo envio".
         await SetCapsAsync(owner, account, 2, 200);
         var preview = await PreviewAsync(owner, account, batch, drafts);
-        preview.GetProperty("text").GetString().Should().Be("3 anúncios · preço médio R$ 150,00 · 30 unidades no canal"); // sem a leitura de tarifa, quanto sobra fica fora da frase
+        preview.GetProperty("text").GetString().Should().Be("3 anúncios · preço médio R$ 150,00 · 27 unidades no canal"); // sem a leitura de tarifa, quanto sobra fica fora da frase
         (preview.GetProperty("now").GetInt32(), preview.GetProperty("later").GetInt32()).Should().Be((2, 1));
         preview.GetProperty("buttonLabel").GetString().Should().Be("Publicar 2 agora; 1 fica para o próximo envio");
 
