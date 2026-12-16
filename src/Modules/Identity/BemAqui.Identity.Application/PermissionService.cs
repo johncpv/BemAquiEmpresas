@@ -16,7 +16,7 @@ namespace BemAqui.Identity.Application;
 /// aplicado a cada chamada e também compõe a versão que vai para o front.
 /// </summary>
 public sealed class PermissionService(IIdentityDb db, TenantContextHolder tenant, IMemoryCache cache, IAfterCommit afterCommit, IRealtimeConnections connections,
-    BemAqui.BuildingBlocks.Security.ConnectedAppContext app) : IPermissionService
+    BemAqui.BuildingBlocks.Security.ConnectedAppContext app, TimeProvider clock) : IPermissionService
 {
     private static readonly TimeSpan Ttl = TimeSpan.FromMinutes(10);
 
@@ -115,7 +115,7 @@ public sealed class PermissionService(IIdentityDb db, TenantContextHolder tenant
         {
             var list = grants.Permissions.Order(StringComparer.Ordinal).ToArray();
             await db.Database.ExecuteSqlInterpolatedAsync(
-                $"INSERT INTO identity.permission_snapshots (user_id, perm_version, valid_from, is_owner, permissions) VALUES ({userId}, {version}, {DateTimeOffset.UtcNow}, {grants.IsOwner}, {list}) ON CONFLICT DO NOTHING",
+                $"INSERT INTO identity.permission_snapshots (user_id, perm_version, valid_from, is_owner, permissions) VALUES ({userId}, {version}, {clock.GetUtcNow()}, {grants.IsOwner}, {list}) ON CONFLICT DO NOTHING",
                 cancellationToken);
         }
         catch (System.Data.Common.DbException)
