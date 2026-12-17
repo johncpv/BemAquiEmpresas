@@ -187,6 +187,11 @@ O que muda no canal: Título: alterado · Fotos: 1 nova
 - Enquanto as alterações vão para o canal, a ficha mostra **Enviando alterações**. Aceitas, o publicado passa a ser o enviado. Recusadas, a ficha mostra "Alteração recusada pelo canal" com o motivo, e o anúncio continua como estava.
 - Ficha de família (um anúncio por variação) ainda não envia alterações por aqui.
 
+## Ficha adotada
+A ficha **adotada** nasceu de um anúncio que já existia no canal (veja **Adotar anúncio importado** na ajuda dos Anúncios). Ela já começa em **Publicado**, com o conteúdo lido do canal: os campos da ficha técnica vêm marcados **Do canal**, a descrição vem como **Própria deste anúncio** (se o canal não deixou ler a descrição, a ficha começa com a do produto e avisa "Não foi possível ler a descrição: complete na ficha.") e as fotos são as que já estão no canal, por referência ("Foto do canal 1 de 4"). Para trocar as fotos, use **Escolher fotos do produto**.
+
+Daqui em diante vale o mesmo de **Editar o anúncio publicado**: mude a ficha e use **Enviar alterações**. Se o preço do sistema estiver **abaixo do mínimo** (ou o produto sem mínimo), o envio fica bloqueado com o motivo até corrigir o preço. Enquanto a ficha não foi editada, **Desfazer adoção** volta o anúncio a importado, sem tocar o canal.
+
 ## Alterado no canal
 Quando alguém muda o anúncio direto no painel do canal, a ficha ganha a faixa âmbar **Alterado no canal** com o que mudou, e quem publicou recebe o aviso. O sistema não envia nada até você escolher:
 - **Trazer para a ficha**: a ficha passa a ter o título, a descrição e a ficha técnica do canal. As fotos ficam como **do canal** (o sistema não baixa as imagens).

@@ -70,6 +70,37 @@ Exemplo, na linha do tempo:
 ## Alterado no canal
 O anúncio publicado pelo sistema ganha a faixa âmbar **Alterado no canal** quando alguém muda o conteúdo dele direto no painel do canal (título, descrição, fotos, ficha técnica). O sistema **nunca sobrescreve calado**: abra a ficha e escolha entre **Trazer para a ficha** ou **Reenviar a ficha**. O anúncio feito no canal (importado) não é editado por aqui: o conteúdo dele muda no próprio canal.
 
+## Adotar anúncio importado
+O anúncio que você já tinha no canal antes do sistema chega **importado**: dá para vincular, mandar estoque e preço, pausar e encerrar, mas o conteúdo (título, descrição, fotos, ficha técnica) só muda no próprio canal. **Adotar** cria a ficha desse anúncio a partir do que o canal mostra e, daí em diante, você edita o conteúdo por aqui, como o publicado pelo sistema. **Adotar não muda nada no canal**: o anúncio, as vendas, as avaliações, o vínculo, o estoque e o preço continuam como estão.
+
+Quem pode ser adotado: o anúncio **vinculado** a um produto (o anúncio inteiro), ativo, pausado ou em revisão, sem ficha. Sem vínculo, o sistema leva a **Vincular**. Anúncio encerrado, de catálogo ou com variações ainda não é adotado. Adota quem tem a ação **Editar**; enviar alterações ao canal depois continua pedindo **Publicar e encerrar anúncio**.
+
+- **Um anúncio**: abra o anúncio e use **Adotar anúncio**. O sistema lê o anúncio no canal pela fila (só leitura) e mostra a prévia: título, categoria, ficha técnica (marcada **Do canal**), descrição, condição e quantas fotos. Confirme com **Adotar anúncio**.
+- **Vários**: marque **Sem ficha e vinculados** nos filtros, marque os anúncios e use **Adotar os selecionados**. A prévia diz quantos entram, quantos ficam fora (e por quê) e quantos estão abaixo do mínimo. Cada adoção tem teto de 50 anúncios e a conta tem teto de 200 por dia. Quando a adoção, somada às das últimas 24 horas, passa do limite de lote da conta, o lote fica **retido** até alguém com Aprovar confirmar (quem pediu não aprova o próprio; vale 7 dias). O resultado aparece em **Adoções recentes**, por exemplo "47 adotados · 2 não elegíveis · 1 com erro", com **Tentar de novo** para os que o canal não deixou ler.
+- **Desfazer adoção**: enquanto a ficha não foi editada, desfazer apaga a ficha e o anúncio volta a importado, sem tocar o canal. Depois de editar, a ficha fica; para parar de editar por aqui, encerre pela ficha.
+- **Fotos**: a ficha usa as fotos que já estão no canal ("Foto do canal 1 de 4"). Nenhuma imagem é baixada. Para trocar, use **Escolher fotos do produto** na ficha.
+- **Abaixo do mínimo**: se o preço do sistema para o anúncio fica abaixo do mínimo (ou o produto não tem mínimo), a adoção vale, mas **Enviar alterações** fica bloqueado até corrigir o preço. O canal continua com o preço de antes.
+
+Exemplo concreto: a dobradiça de aço inox anunciada há dois anos no canal, com 300 vendas.
+
+```
+Antes de adotar                       Depois de adotar
+Anúncio importado                     Anúncio adotado (chip "Adotado")
+  conteúdo: só no canal                 ficha criada com o título, a descrição,
+  estoque e preço: pelo sistema         a ficha técnica e as 4 fotos do canal
+                                        conteúdo: edita na ficha e envia
+No canal: nada muda (mesmo anúncio, mesmas 300 vendas, mesmo preço)
+```
+
+Na linha do tempo:
+
+```
+09:00  Adotar anúncio     ─► Lendo o anúncio no canal… (fila, só leitura)
+09:01  Prévia             ─► confere título, ficha técnica, fotos; Adotar anúncio
+09:01  Adotado            ─► ficha em Publicado; o canal não mudou
+09:10  Editou o título    ─► Enviar alterações (pede Publicar) ─► só o título vai ao canal
+```
+
 ## Anúncio de catálogo
 O chip **Catálogo** marca o anúncio ligado à ficha de produto do canal, que concorre pela venda na página do produto. Ele é vinculado como qualquer outro. É normal ter o anúncio comum e o de catálogo do mesmo produto: são dois anúncios ligados ao mesmo produto, e o sistema não supõe que o canal junte o estoque dos dois.
 
@@ -155,5 +186,9 @@ A planilha também serve para levar os vínculos de uma conta desconectada para 
 **Apareceu "Não foi possível carregar os vínculos".** Use "Tentar de novo". Se continuar, veja a Saúde da integração.
 
 **A sugestão está errada.** Sugestão não vale para nada até você confirmar. Vincule à mão o produto certo, ou corrija o SKU do anúncio no canal: na próxima importação a sugestão é refeita.
+
+**Adotei e o anúncio mudou no canal?** Não. Adotar só cria a ficha aqui; nada vai ao canal até alguém com Publicar enviar alterações.
+
+**Por que um anúncio ficou "Não adotado"?** O motivo aparece no resultado: por exemplo, "o canal não deixou ler este anúncio" ou "o canal não respondeu". Use **Tentar de novo** no lote.
 
 **Dois anúncios podem ter o mesmo produto?** Sim. É comum ter o anúncio comum e o de catálogo do mesmo produto.

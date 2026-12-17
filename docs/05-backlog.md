@@ -828,7 +828,7 @@ Decisões do PO de 26/11/2026 ([ADR 0052](adr/0052-integracoes-conecta-e-marketp
     - **MKT-06g [x] Publicar em lote (M)** — [story](stories/MKT-06g-publicar-em-lote.md) — tetos por envio e por dia, retenção para `approve`, resumo diário aos Proprietários (P6-07)
     - **MKT-06h1 [x] Mercado Livre: categorias, atributos, tipos de anúncio, fotos e descrição (M)** — [story](stories/MKT-06h1-mercado-livre-categorias-atributos-fotos.md)
     - **MKT-06h2 [x] Mercado Livre: validar, criar, conferir sem duplicar, moderação, custo de vender, editar e encerrar (M)** — [story](stories/MKT-06h2-mercado-livre-publicar-moderar-editar.md)
-    - **MKT-06i [ ] Adotar anúncio importado (M)** — [story](stories/MKT-06i-adotar-anuncio-importado.md) — o ERP lê o anúncio do canal (saneado), cria a ficha e passa a editá-lo pelas 06f e 06h2; adotar não muda nada no canal; abaixo do mínimo bloqueia o envio; fotos por referência; lote com teto; `edit` adota e `publish` envia (P6-05, aprovada em 14/12)
+    - **MKT-06i [x] Adotar anúncio importado (M)** — [story](stories/MKT-06i-adotar-anuncio-importado.md) — o ERP lê o anúncio do canal (saneado), cria a ficha e passa a editá-lo pelas 06f e 06h2; adotar não muda nada no canal; abaixo do mínimo bloqueia o envio; fotos por referência; lote com teto; `edit` adota e `publish` envia (P6-05, aprovada em 14/12)
     - **MKT-06z [ ] Fechamento do M6: homologação, E2E e implantação (P)** — [story](stories/MKT-06z-fechamento-m6-e2e-implantacao.md)
   - **Fechamento:** MKT-01z
   - Histórias em `stories/MKT-0*.md`; tabela completa com dependências no plano §8.

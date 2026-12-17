@@ -6,7 +6,7 @@
 | Título | Um anúncio que já existia no canal (importado ou vinculado, sem ficha do ERP) pode ser **"adotado"**: o ERP lê o conteúdo do canal, cria a **ficha neutra** (MKT-06a) com ele, e a partir daí o título, a descrição, as fotos, os atributos e o preço são editados pelas MKT-06f e 06h2, com as mesmas travas e a mesma proteção contra sobrescrita calada. **Adotar não muda nada no canal** |
 | Tamanho | M |
 | Entrega | M6 — Publicar anúncio |
-| Status | Draft (escrita em 14/12/2026; P6-05 aprovada pelo PO em 14/12/2026) |
+| Status | Done (17/12/2026; P6-05 aprovada pelo PO em 14/12/2026) |
 | Requisitos | [M6](../integracoes/marketplaces/09-publicar-anuncio.md) §3, §5, §6 e §7 (R-02, R-03, R-04, R-06, R-10, R-11, R-17, R-21, R-22, R-23) · [achados de publicação](../integracoes/marketplaces/08-achados-publicacao-mercado-livre.md) §2, §4 e §7 · [benchmark](../integracoes/marketplaces/01-benchmark.md) §7 (adotar anúncio importado parece piso) · MKT-06f (decisão P6-05) · MKT-00e2 (lote com prévia e "Desfazer", referência de tela) |
 | Dependências | MKT-06f, MKT-06h2 |
 | Bloqueia | MKT-06z |

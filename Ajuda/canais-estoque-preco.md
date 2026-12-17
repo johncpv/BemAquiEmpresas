@@ -79,6 +79,9 @@ Exemplo, na linha do tempo:
 
 O anúncio publicado pelo sistema também mostra **O que muda no canal** (veja a ajuda da ficha do anúncio). O anúncio feito no canal mostra "Feito no canal: edite o conteúdo lá", com o link para o canal.
 
+## Adotar anúncio
+No anúncio importado e vinculado, o bloco **Adotar anúncio** lê o anúncio no canal (só leitura, pela fila) e mostra a prévia do que vira a ficha, com o preço no canal e o preço pelo sistema. Confirme com **Adotar anúncio**: a ficha nasce em Publicado e o anúncio no canal não muda. Sem vínculo, use **Vincular** antes. Depois de adotar, o próximo passo é **Editar a ficha**; enquanto ela não foi editada, **Desfazer adoção** volta o anúncio a importado. Os detalhes e um exemplo estão na ajuda dos Anúncios, em **Adotar anúncio importado**.
+
 ## Perguntas frequentes
 **Por que o anúncio está "Retido: aguarda aprovação"?** O número subiria demais de uma vez, ou muitos anúncios mudariam juntos. Quem aprova confere em **Retidos** e decide: **Aprovar** manda o número do momento; **Descartar** deixa o canal como está.
 
