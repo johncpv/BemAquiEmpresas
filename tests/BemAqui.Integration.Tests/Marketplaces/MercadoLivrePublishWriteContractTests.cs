@@ -512,8 +512,24 @@ public class MercadoLivrePublishWriteContractTests
             .Code.Should().Be(ConnectorGuard.InvalidValueCode, "anúncio de outro vendedor: nada é escrito");
         (await Connector(new Recorder(r => r.Method == HttpMethod.Get ? Ok(Item().ToJsonString()) : Status(HttpStatusCode.TooManyRequests)))
             .UpdateListingAsync(Call(), Listing, new ListingChanges("x", null, null, null, null))).Error.Should().BeOfType<ConnectorError.RateLimitedError>();
-        (await Connector(new Recorder(r => r.Method == HttpMethod.Get ? Ok(Item().ToJsonString()) : Status(HttpStatusCode.Forbidden)))
-            .UpdateListingAsync(Call(), Listing, new ListingChanges("x", null, null, null, null))).Error.Should().BeOfType<ConnectorError.NotFoundError>();
+        // Revisão M1: 403 no PUT é recusa (conta com restrição, anúncio bloqueado), nunca anúncio removido.
+        var forbidden = Rejected((await Connector(new Recorder(r => r.Method == HttpMethod.Get ? Ok(Item().ToJsonString()) : Status(HttpStatusCode.Forbidden)))
+            .UpdateListingAsync(Call(), Listing, new ListingChanges("x", null, null, null, null))).Error);
+        forbidden.Code.Should().Be(MercadoLivreConnector.PublishForbiddenCode);
+        forbidden.SafeMessage.Should().Be("O canal recusou a alteração: " + MercadoLivreConnector.WriteForbiddenMessage);
+    }
+
+    [Fact]
+    public async Task Editar_anuncio_sem_sku_no_canal_nao_manda_sku_vazio()
+    {
+        // Revisão B5: o anúncio do canal sem SELLER_SKU; a ficha técnica muda e o SKU não vai (vazio apagaria o do canal).
+        var noSku = Item();
+        noSku["attributes"] = new JsonArray();
+        var handler = new Recorder(_ => Ok(noSku.ToJsonString()));
+        (await Connector(handler).UpdateListingAsync(Call(), Listing, new ListingChanges(null, null, null,
+            [new ListingDraftFeature("BRAND", "1000202", null), new ListingDraftFeature("SELLER_SKU", null, "")], null))).IsSuccess.Should().BeTrue();
+        var attributes = JsonNode.Parse(handler.Requests[1].Body!)!["attributes"]!.AsArray().Select(a => a!["id"]!.GetValue<string>()).ToList();
+        attributes.Should().Equal("BRAND");
     }
 
     // ---- CA 12: pausar, reativar e encerrar
@@ -541,8 +557,11 @@ public class MercadoLivrePublishWriteContractTests
         Rejected((await Connector(ended).SetListingStatusAsync(Call(), Listing, ListingStatusChange.Activate)).Error).SafeMessage.Should().Be(MercadoLivrePublishWrites.ClosedMessage);
         ended.Requests.Should().ContainSingle("encerrado é recusado antes da escrita");
 
-        Rejected((await Connector(new Recorder(_ => Ok(Item(seller: Other).ToJsonString()))).SetListingStatusAsync(Call(), Listing, ListingStatusChange.Pause)).Error)
-            .Code.Should().Be(ConnectorGuard.InvalidValueCode, "resposta de outro vendedor é falha de integração");
+        // Revisão B7: 200 com resposta fora da forma (de outro vendedor, sem corpo de anúncio) não é recusa: passageira, a fila repete.
+        (await Connector(new Recorder(_ => Ok(Item(seller: Other).ToJsonString()))).SetListingStatusAsync(Call(), Listing, ListingStatusChange.Pause)).Error
+            .Should().BeOfType<ConnectorError.TransientError>();
+        (await Connector(new Recorder(_ => Ok("{\"x\":1}"))).SetListingStatusAsync(Call(), Listing, ListingStatusChange.Close)).Error
+            .Should().BeOfType<ConnectorError.TransientError>("200 fora da forma: a gravação pode ter valido");
         Rejected((await Connector(new Recorder(_ => Status(HttpStatusCode.BadRequest))).SetListingStatusAsync(Call(), Listing, ListingStatusChange.Pause)).Error)
             .Code.Should().Be(MercadoLivrePublishWrites.StatusRefusedCode);
         (await Connector(new Recorder(_ => Status(HttpStatusCode.NotFound))).SetListingStatusAsync(Call(), Listing, ListingStatusChange.Pause)).Error
@@ -551,6 +570,138 @@ public class MercadoLivrePublishWriteContractTests
             .Should().BeOfType<ConnectorError.UnauthorizedError>();
         (await Connector(new Recorder(_ => Status(HttpStatusCode.ServiceUnavailable))).SetListingStatusAsync(Call(), Listing, ListingStatusChange.Close)).Error
             .Should().BeOfType<ConnectorError.TransientError>();
+    }
+
+    [Theory]
+    [InlineData(ListingStatusChange.Pause, "pausar")]
+    [InlineData(ListingStatusChange.Close, "encerrar")]
+    [InlineData(ListingStatusChange.Activate, "reativar")]
+    public async Task Situacao_com_403_e_recusa_e_nunca_anuncio_removido(ListingStatusChange change, string verb)
+    {
+        // Revisão M1: conta com restrição, sem permissão ou anúncio bloqueado. A leitura antes de reativar vale; o PUT é negado.
+        var handler = new Recorder(r => r.Method == HttpMethod.Get ? Ok(Item(status: "paused", sub: "paused_by_seller").ToJsonString()) : Status(HttpStatusCode.Forbidden));
+        var error = (await Connector(handler).SetListingStatusAsync(Call(), Listing, change)).Error;
+        error.Should().NotBeOfType<ConnectorError.NotFoundError>("o executor marcaria o anúncio como removido e soltaria os vínculos de estoque (" + verb + ")");
+        var refused = Rejected(error);
+        refused.Code.Should().Be(MercadoLivreConnector.PublishForbiddenCode);
+        refused.SafeMessage.Should().Be("O canal recusou a mudança de situação: " + MercadoLivreConnector.WriteForbiddenMessage);
+        ChannelValues.IsSafeMessage(refused.SafeMessage).Should().BeTrue();
+        handler.Requests.Last().Method.Should().Be(HttpMethod.Put);
+    }
+
+    // ---- revisão M2: procura com mais de 20 anúncios do mesmo SKU e anúncio de grade sem SKU no pai
+
+    [Fact]
+    public async Task Procura_com_mais_de_20_anuncios_do_sku_acha_o_recem_criado()
+    {
+        var since = DateTimeOffset.Parse("2026-12-17T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        var ids = Enumerable.Range(601, 25).Select(n => "MLB2000000" + n.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        const string newest = "MLB2000000625";
+        var handler = new Recorder(r =>
+        {
+            var uri = r.RequestUri!;
+            if (uri.AbsolutePath.EndsWith("/items/search", StringComparison.Ordinal))
+            {
+                // O canal devolve do mais antigo ao mais novo (ordem não garantida): o recém-criado é o último.
+                var found = uri.Query.Contains("seller_sku=", StringComparison.Ordinal) ? ids : [];
+                return Ok(new JsonObject { ["results"] = new JsonArray(found.Select(i => (JsonNode)i).ToArray()), ["paging"] = new JsonObject { ["total"] = found.Length } }.ToJsonString());
+            }
+
+            var asked = Uri.UnescapeDataString(uri.Query).Split("ids=")[1].Split(',');
+            return Ok(new JsonArray(asked.Select(id =>
+            {
+                var item = Item(id);
+                item["date_created"] = id == newest ? "2026-12-17T12:05:00.000Z" : "2026-12-01T09:00:00.000Z";
+                return (JsonNode)new JsonObject { ["code"] = 200, ["body"] = item };
+            }).ToArray()).ToJsonString());
+        });
+
+        var result = (await Connector(handler).FindListingsBySkuAsync(Call(), "FX-200", since)).Value;
+        result.Should().ContainSingle().Which.Listing.ExternalId.Should().Be(newest);
+        var bulk = handler.Requests.Last().Uri;
+        bulk.Should().StartWith(Api + "/items/bulk?ids=" + newest + ",", "do mais novo ao mais antigo antes do corte");
+        bulk.Split("ids=")[1].Split(',').Should().HaveCount(MercadoLivreLimits.SearchMatchesMax);
+        handler.Requests.Should().HaveCount(MercadoLivreLimits.FindListingsCalls);
+    }
+
+    [Fact]
+    public async Task Procura_acha_anuncio_de_grade_sem_sku_no_pai_pelo_sku_da_variacao()
+    {
+        var since = DateTimeOffset.Parse("2026-12-17T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        var grade = Item();
+        grade["attributes"] = new JsonArray();
+        grade["date_created"] = "2026-12-17T12:05:00.000Z";
+        grade["variations"] = new JsonArray(FakeMercadoLivre.Variation(1001, "Azul", "M", "FX-200-AZ"), FakeMercadoLivre.Variation(1002, "Preto", "M", "FX-200-PT"));
+        HttpResponseMessage Respond(HttpRequestMessage r) => r.RequestUri!.AbsolutePath.EndsWith("/items/search", StringComparison.Ordinal)
+            ? Ok("{\"results\":[\"" + Listing + "\"],\"paging\":{\"total\":1}}")
+            : Ok(new JsonArray(new JsonObject { ["code"] = 200, ["body"] = grade.DeepClone() }).ToJsonString());
+
+        (await Connector(new Recorder(Respond)).FindListingsBySkuAsync(Call(), "FX-200-PT", since)).Value.Should().ContainSingle()
+            .Which.Listing.SellerSku.Should().Be("FX-200-PT", "o SKU da variação vale quando o pai não tem SELLER_SKU");
+        (await Connector(new Recorder(Respond)).FindListingsBySkuAsync(Call(), "FX-999", since)).Value.Should().ContainSingle()
+            .Which.Listing.SellerSku.Should().BeNull("nenhuma variação tem o SKU procurado: o núcleo não aceita o achado");
+    }
+
+    // ---- revisão M4: só os códigos de formato viram "o formato da sua conta mudou"
+
+    [Fact]
+    public async Task Causa_que_cita_family_name_sem_ser_de_formato_segue_a_mensagem_da_causa()
+    {
+        var handler = new Recorder(_ => Ok(new JsonObject
+        {
+            ["error"] = "validation_error", ["status"] = 400,
+            ["cause"] = new JsonArray(Cause(4002, "error", "item.family_name.invalid_length", "family_name too long", "item.family_name")),
+        }.ToJsonString(), HttpStatusCode.BadRequest));
+        var error = (await Connector(handler).CreateListingAsync(Call(), Draft(title: null, group: "Furadeiras FX"), Guid.NewGuid())).Error;
+        error.Should().NotBe(ConnectorError.Conflict(PublishSupport.ShapeChangedCode));
+        var refused = Rejected(error);
+        refused.Code.Should().Be(MercadoLivrePublishWrites.CreateRefusedCode);
+        refused.SafeMessage.Should().Be("O canal recusou o anúncio: family_name too long");
+
+        var userProduct = new Recorder(_ => Ok(new JsonObject
+        {
+            ["error"] = "validation_error", ["status"] = 400,
+            ["cause"] = new JsonArray(Cause(4003, "error", "item.attributes.invalid", "Attribute conflicts with user_product of the item", "item.attributes")),
+        }.ToJsonString(), HttpStatusCode.BadRequest));
+        Rejected((await Connector(userProduct).CreateListingAsync(Call(), Draft(), Guid.NewGuid())).Error).Code.Should().Be(MercadoLivrePublishWrites.CreateRefusedCode,
+            "citar user_product na mensagem não basta");
+        MercadoLivrePublishWrites.ShapeCauseCodes.Should().Contain("item.user_product.not_allowed");
+    }
+
+    // ---- revisão M3: custo declarado pelos executores igual às chamadas reais
+
+    [Fact]
+    public async Task Custo_declarado_pelos_executores_igual_as_chamadas_reais()
+    {
+        IMarketplaceConnector connector;
+
+        // Validação: obrigatórios condicionais e a ficha inteira.
+        var validate = new Recorder(r => r.RequestUri!.AbsolutePath == "/items/validate" ? new HttpResponseMessage(HttpStatusCode.NoContent) : Ok("{\"required_attributes\":[]}"));
+        connector = Connector(validate);
+        (await connector.ValidateListingAsync(Call(), Draft())).IsSuccess.Should().BeTrue();
+        new BemAqui.Marketplaces.Application.Listings.ListingValidateExecutor(null!, null!, null!, TimeProvider.System).CallCost(connector)
+            .Should().Be(validate.Requests.Count).And.Be(2);
+
+        // Reativar: a leitura e o PUT.
+        var activate = new Recorder(r => r.Method == HttpMethod.Get ? Ok(Item(status: "paused", sub: "paused_by_seller").ToJsonString()) : Ok(Item().ToJsonString()));
+        connector = Connector(activate);
+        (await connector.SetListingStatusAsync(Call(), Listing, ListingStatusChange.Activate)).IsSuccess.Should().BeTrue();
+        new BemAqui.Marketplaces.Application.Listings.ListingStatusExecutor(null!, null!, TimeProvider.System).CallCost(connector).Should().Be(activate.Requests.Count);
+
+        // Revisão: a situação e o motivo.
+        var moderation = new Recorder(r => r.RequestUri!.AbsolutePath.StartsWith("/moderations/", StringComparison.Ordinal) ? Ok("[]")
+            : Ok(Item(status: "under_review", sub: "warning").ToJsonString()));
+        connector = Connector(moderation);
+        (await connector.GetModerationAsync(Call(), Listing)).IsSuccess.Should().BeTrue();
+        new BemAqui.Marketplaces.Application.Listings.ListingModerationExecutor(null!, null!, TimeProvider.System).CallCost(connector).Should().Be(moderation.Requests.Count);
+
+        // Edição no pior caso, pelo medidor: leitura, PUT, tipo e a descrição (PUT 404 e POST).
+        var edit = new Recorder(r => r.Method == HttpMethod.Get ? Ok(Item().ToJsonString())
+            : r.RequestUri!.AbsolutePath.EndsWith("/description", StringComparison.Ordinal) && r.Method == HttpMethod.Put ? Status(HttpStatusCode.NotFound)
+            : r.RequestUri!.AbsolutePath == "/items/" + Listing ? Ok(Item().ToJsonString()) : Ok("{}"));
+        var meter = new ChannelCallMeter();
+        (await Connector(edit).UpdateListingAsync(Call(), Listing, new ListingChanges("Novo", "Texto", [Picture], null, "gold_pro"), meter)).IsSuccess.Should().BeTrue();
+        meter.Made.Should().Be(edit.Requests.Count).And.Be(Connector(None).UpdateListingCalls);
     }
 
     // ---- CA 13: respostas malformadas
@@ -567,8 +718,8 @@ public class MercadoLivrePublishWriteContractTests
         MercadoLivrePublishWrites.SafeLink("https://produto.mercadolivre.com.br/MLB-1").Should().NotBeNull();
 
         Rejected((await Connector(new Recorder(_ => Ok("[]"))).GetModerationAsync(Call(), Listing)).Error).Code.Should().Be(ConnectorGuard.InvalidValueCode);
-        Rejected((await Connector(new Recorder(_ => Ok(Item(id: "MLB2000000999").ToJsonString()))).SetListingStatusAsync(Call(), Listing, ListingStatusChange.Pause)).Error)
-            .Code.Should().Be(ConnectorGuard.InvalidValueCode, "id diferente do pedido");
+        (await Connector(new Recorder(_ => Ok(Item(id: "MLB2000000999").ToJsonString()))).SetListingStatusAsync(Call(), Listing, ListingStatusChange.Pause)).Error
+            .Should().BeOfType<ConnectorError.TransientError>("id diferente do pedido depois de 200: relê, nunca recusa");
         Rejected((await Connector(None).SetListingStatusAsync(Call(), "MLA1", ListingStatusChange.Pause)).Error).Code.Should().Be(ConnectorGuard.InvalidValueCode);
         Rejected((await Connector(None).GetModerationAsync(Call(), Listing + "\n")).Error).Code.Should().Be(ConnectorGuard.InvalidValueCode);
         None.Requests.Should().BeEmpty();

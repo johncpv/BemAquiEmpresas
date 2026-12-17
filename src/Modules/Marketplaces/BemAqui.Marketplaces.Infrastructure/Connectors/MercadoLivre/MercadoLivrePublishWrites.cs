@@ -204,7 +204,7 @@ public static partial class MercadoLivrePublishWrites
     /// família cada anúncio leva os da sua variação); a embalagem vai como número sem unidade; a garantia e o prazo vêm da ficha técnica ou dos campos da ficha.
     /// </summary>
     internal static (JsonArray Attributes, JsonArray SaleTerms) Features(
-        IReadOnlyList<ListingDraftFeature> features, string sku, ListingCondition condition, string? barcode, ListingDraftPackage? package, int? warrantyMonths, int? manufacturingDays)
+        IReadOnlyList<ListingDraftFeature> features, string? sku, ListingCondition condition, string? barcode, ListingDraftPackage? package, int? warrantyMonths, int? manufacturingDays)
     {
         var attributes = new JsonArray();
         var terms = new JsonArray();
@@ -236,7 +236,12 @@ public static partial class MercadoLivrePublishWrites
             (MercadoLivrePublish.SaleTerms.Contains(feature.AttributeId) ? terms : attributes).Add(value);
         }
 
-        attributes.Add(Named(MercadoLivrePublish.SkuAttribute, sku));
+        // Revisão B5: sem SKU (anúncio do canal sem SELLER_SKU), o atributo não vai; vazio apagaria o SKU no canal.
+        if (!string.IsNullOrWhiteSpace(sku))
+        {
+            attributes.Add(Named(MercadoLivrePublish.SkuAttribute, sku));
+        }
+
         if (!seen.Contains(MercadoLivrePublish.ConditionAttribute) && MercadoLivrePublish.ConditionValueIds.TryGetValue(condition, out var conditionId))
         {
             attributes.Add(new JsonObject { ["id"] = MercadoLivrePublish.ConditionAttribute, ["value_id"] = conditionId });
@@ -403,15 +408,21 @@ public static partial class MercadoLivrePublishWrites
         causes.Select(c => new ListingCheckCauseData(c.AttributeId, c.Code, c.Message, c.Error)).ToList();
 
     /// <summary>
-    /// A recusa diz que o formato da conta mudou (CA 3, R-19, 08 §8): vendedor no modelo novo que mandou o antigo (ou o contrário). Reconhecida pelo código ou pela
-    /// mensagem que fala do produto do vendedor (<c>user_product</c>) ou do nome do grupo (<c>family_name</c>). A confirmar na MKT-06z.
+    /// Os códigos de causa que dizem que o formato da conta mudou (vendedor no modelo novo que mandou o antigo, ou o contrário). Revisão M4: só estes; outra causa
+    /// que cite <c>family_name</c> ou <c>user_product</c> (nome do grupo longo demais, por exemplo) segue com a mensagem dela. A confirmar na MKT-06z.
     /// </summary>
-    public static bool IsShapeRefusal(IReadOnlyList<Cause> causes) =>
-        causes.Any(c => Mentions(c.RawCode) || Mentions(c.RawMessage));
+    public static IReadOnlySet<string> ShapeCauseCodes { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "item.user_product.not_allowed",
+        "item.user_product.required",
+        "item.family_name.required",
+        "item.family_name.missing",
+        "item.family_name.not_allowed",
+    };
 
-    private static bool Mentions(string text) =>
-        text.Contains("user_product", StringComparison.OrdinalIgnoreCase) || text.Contains("family_name", StringComparison.OrdinalIgnoreCase)
-        || text.Contains("user product", StringComparison.OrdinalIgnoreCase);
+    /// <summary>A recusa diz que o formato da conta mudou (CA 3, R-19, 08 §8): alguma causa com código de formato (<see cref="ShapeCauseCodes"/>).</summary>
+    public static bool IsShapeRefusal(IReadOnlyList<Cause> causes) =>
+        causes.Any(c => ShapeCauseCodes.Contains(c.RawCode.Trim()));
 
     /// <summary>A mensagem segura de uma recusa (até 300, sem controle): a primeira causa que bloqueia, ou a primeira.</summary>
     public static string RefusalMessage(string prefix, IReadOnlyList<Cause>? causes)
@@ -457,10 +468,30 @@ public static partial class MercadoLivrePublishWrites
             : null;
 
     /// <summary>
+    /// Revisão M2: os ids das buscas sem repetir, do mais novo ao mais antigo pelo número do anúncio (o canal numera os anúncios em sequência; a MKT-06z confere),
+    /// para o corte no teto do lote manter o recém-criado.
+    /// </summary>
+    public static IEnumerable<string> NewestFirst(IEnumerable<string> ids) =>
+        ids.Distinct(StringComparer.Ordinal).Select((id, i) => (Id: id, Number: IdNumber(id), Index: i))
+            .OrderByDescending(x => x.Number).ThenBy(x => x.Index).Select(x => x.Id);
+
+    private static long IdNumber(string id)
+    {
+        var start = 0;
+        while (start < id.Length && char.IsAsciiLetter(id[start]))
+        {
+            start++;
+        }
+
+        return long.TryParse(id.AsSpan(start), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : -1;
+    }
+
+    /// <summary>
     /// Os achados da procura (CA 6), do lote <c>/items/bulk</c>: só os do vendedor da conta, com <c>date_created</c> legível e desde <paramref name="since"/> (com
     /// a tolerância de relógio), com o tipo de anúncio. A chave da tentativa não existe no canal (nula). Nulo: a resposta inteira é ilegível.
+    /// Revisão M2: anúncio com variações sem <c>SELLER_SKU</c> no pai, com uma variação do SKU procurado, volta com esse SKU (o núcleo confere o SKU do anúncio).
     /// </summary>
-    public static IReadOnlyList<ChannelListingMatch>? ReadMatches(byte[]? body, IReadOnlyList<string> ids, string seller, DateTimeOffset since)
+    public static IReadOnlyList<ChannelListingMatch>? ReadMatches(byte[]? body, IReadOnlyList<string> ids, string seller, DateTimeOffset since, string? sku = null)
     {
         if (body is not { Length: > 0 })
         {
@@ -496,7 +527,11 @@ public static partial class MercadoLivrePublishWrites
                 }
 
                 var type = Text(item, "listing_type_id") is { } t && IsListingType(t) ? t : null;
-                matches.Add(new ChannelListingMatch(listing with { Permalink = SafeLink(listing.Permalink) }, created, type, null));
+                var own = listing.SellerSku is null && sku is not null
+                    && listing.Variations.Any(v => string.Equals(v.SellerSku?.Trim(), sku, StringComparison.OrdinalIgnoreCase))
+                        ? sku
+                        : listing.SellerSku;
+                matches.Add(new ChannelListingMatch(listing with { SellerSku = own, Permalink = SafeLink(listing.Permalink) }, created, type, null));
             }
 
             return matches;
@@ -692,7 +727,7 @@ public static partial class MercadoLivrePublishWrites
     /// nova e a ficha técnica (atributos e condições de venda). <b>Nunca</b> <c>price</c> (o preço vai pela API de preços, MKT-01d). Nulo: nada a enviar por aqui.
     /// <paramref name="fields"/> diz o que foi (para conferir o aviso de campo ignorado).
     /// </summary>
-    public static string? UpdateBody(ListingChanges changes, bool family, string sku, out IReadOnlyList<string> fields)
+    public static string? UpdateBody(ListingChanges changes, bool family, string? sku, out IReadOnlyList<string> fields)
     {
         ArgumentNullException.ThrowIfNull(changes);
         var body = new JsonObject();

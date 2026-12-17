@@ -14,6 +14,9 @@ namespace BemAqui.Marketplaces.Infrastructure.Connectors.MercadoLivre;
 /// </summary>
 public sealed partial class MercadoLivreConnector
 {
+    /// <summary>Revisão M1: o motivo da escrita que o canal negou (403), depois do prefixo da recusa.</summary>
+    public const string WriteForbiddenMessage = "o canal negou o acesso a este anúncio (conta com restrição, sem permissão ou anúncio bloqueado no canal).";
+
     public int ValidateListingCalls => MercadoLivreLimits.ValidateListingCalls;
 
     public int FindListingsCalls => MercadoLivreLimits.FindListingsCalls;
@@ -154,6 +157,9 @@ public sealed partial class MercadoLivreConnector
     /// <summary>
     /// <c>GET /users/{vendedor}/items/search?seller_sku=</c> e <c>?sku=</c> (anúncios antigos), e o lote dos achados (<c>/items/bulk</c>): só os do vendedor da conta,
     /// criados desde <paramref name="since"/>. No formato família, o núcleo procura pelo SKU de cada variação. Só lê.
+    /// Revisão M2: o lote aceita 20 ids; antes do corte, os achados das duas buscas vão do mais novo ao mais antigo pelo número do anúncio (o canal numera em
+    /// sequência), para o recém-criado nunca ficar fora quando o mesmo SKU tem mais de 20 anúncios. A busca não leva parâmetro de ordenação: o nome aceito não
+    /// foi confirmado na leitura pública (pendência da MKT-06z).
     /// </summary>
     public async Task<ConnectorResult<IReadOnlyList<ChannelListingMatch>>> FindListingsBySkuAsync(
         ChannelCall call, string sku, DateTimeOffset since, CancellationToken cancellationToken = default)
@@ -187,7 +193,7 @@ public sealed partial class MercadoLivreConnector
             ids.AddRange(found.Value.Ids.OfType<string>());
         }
 
-        var unique = ids.Distinct(StringComparer.Ordinal).Take(MercadoLivreLimits.SearchMatchesMax).ToList();
+        var unique = MercadoLivrePublishWrites.NewestFirst(ids).Take(MercadoLivreLimits.SearchMatchesMax).ToList();
         if (unique.Count == 0)
         {
             return ConnectorResult<IReadOnlyList<ChannelListingMatch>>.Ok([]);
@@ -195,7 +201,7 @@ public sealed partial class MercadoLivreConnector
 
         using var bulk = new HttpRequestMessage(HttpMethod.Get, "https://" + ApiHost + "/items/bulk?ids=" + string.Join(',', unique));
         await call.Authenticator.ApplyAsync(bulk, cancellationToken);
-        return await SendAsync(bulk, body => MercadoLivrePublishWrites.ReadMatches(body, unique, seller, since) is { } matches
+        return await SendAsync(bulk, body => MercadoLivrePublishWrites.ReadMatches(body, unique, seller, since, clean) is { } matches
                 ? ConnectorResult<IReadOnlyList<ChannelListingMatch>>.Ok(matches) : Invalid<IReadOnlyList<ChannelListingMatch>>(),
             Errors(app: false, forbiddenIsNotFound: false), cancellationToken, MercadoLivreLimits.MaxListingResponseBytes);
     }
@@ -319,7 +325,7 @@ public sealed partial class MercadoLivreConnector
         }
 
         var result = item.Listing;
-        if (MercadoLivrePublishWrites.UpdateBody(changes, item.Family, item.Listing.SellerSku ?? string.Empty, out var fields) is { } body)
+        if (MercadoLivrePublishWrites.UpdateBody(changes, item.Family, item.Listing.SellerSku, out var fields) is { } body)
         {
             using var put = Json(HttpMethod.Put, "/items/" + listingId, body);
             await call.Authenticator.ApplyAsync(put, cancellationToken);
@@ -455,9 +461,11 @@ public sealed partial class MercadoLivreConnector
             }));
         }
 
+        // Revisão B7: 200 com resposta fora da forma (ou de outro anúncio ou vendedor) não é recusa, a gravação pode ter valido. Passageira: a fila repete e o
+        // canal diz a situação de novo (pedir a situação em que o anúncio já está é inofensivo).
         return MercadoLivrePublishWrites.ReadState(sent.Body) is { } after && after.Id == listingId && after.Seller == call.Account.SellerId
             ? ConnectorResult<ChannelStatusWrite>.Ok(new ChannelStatusWrite(after.Listing.Status))
-            : Invalid<ChannelStatusWrite>();
+            : ConnectorResult<ChannelStatusWrite>.Fail(ConnectorError.Transient());
     }
 
     // ---- apoio
@@ -484,7 +492,11 @@ public sealed partial class MercadoLivreConnector
         return read.Value.Id == listingId && read.Value.Seller == call.Account.SellerId ? read : Invalid<MercadoLivrePublishWrites.ItemState>();
     }
 
-    /// <summary>O erro de uma escrita em anúncio existente: o neutro já decidido, 403 como não encontrado (o anúncio é o recurso principal) ou a recusa com a causa.</summary>
+    /// <summary>
+    /// O erro de uma escrita em anúncio existente: o neutro já decidido ou a recusa com a causa. Revisão M1: 403 numa escrita (conta com restrição, sem permissão,
+    /// anúncio bloqueado) é recusa, nunca "não encontrado": o anúncio continua no canal e não pode ser dado como removido. Só as leituras tratam 403 como não
+    /// encontrado.
+    /// </summary>
     private static ConnectorError? WriteError(Exchange sent, string code, string prefix)
     {
         if (sent.Error is not null)
@@ -499,7 +511,7 @@ public sealed partial class MercadoLivreConnector
 
         if (sent.Status == HttpStatusCode.Forbidden)
         {
-            return ConnectorError.NotFound();
+            return ConnectorError.Rejected(PublishForbiddenCode, ListingDraftText.Line(prefix + WriteForbiddenMessage, ChannelValues.SafeMessageMax) ?? PublishForbiddenMessage);
         }
 
         return sent.IsRefusal
