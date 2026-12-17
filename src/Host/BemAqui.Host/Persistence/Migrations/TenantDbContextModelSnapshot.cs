@@ -21734,6 +21734,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(80)")
                         .HasColumnName("label");
 
+                    b.Property<DateTimeOffset?>("LastPublishAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_publish_at");
+
                     b.Property<string>("Nickname")
                         .IsRequired()
                         .HasMaxLength(80)
@@ -21784,6 +21788,18 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasDefaultValue(50)
                         .HasColumnName("publish_batch_limit");
+
+                    b.Property<DateOnly?>("PublishDigestOn")
+                        .HasColumnType("date")
+                        .HasColumnName("publish_digest_on");
+
+                    b.Property<int>("PublishPerDayMax")
+                        .HasColumnType("integer")
+                        .HasColumnName("publish_per_day_max");
+
+                    b.Property<int>("PublishPerSendMax")
+                        .HasColumnType("integer")
+                        .HasColumnName("publish_per_send_max");
 
                     b.Property<bool>("PublishPriceEnabled")
                         .HasColumnType("boolean")
@@ -23260,6 +23276,158 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.ToTable("listings", "marketplaces");
                 });
 
+            modelBuilder.Entity("BemAqui.Marketplaces.Domain.ListingBatch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<int>("Created")
+                        .HasColumnType("integer")
+                        .HasColumnName("created");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("FilledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("filled_at");
+
+                    b.Property<string>("Filters")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("filters");
+
+                    b.Property<string>("ListingType")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("listing_type");
+
+                    b.Property<int>("Processed")
+                        .HasColumnType("integer")
+                        .HasColumnName("processed");
+
+                    b.PrimitiveCollection<Guid[]>("ProductIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("product_ids");
+
+                    b.Property<DateTimeOffset?>("ProgressAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("progress_at");
+
+                    b.Property<string>("Skipped")
+                        .HasMaxLength(40000)
+                        .HasColumnType("character varying(40000)")
+                        .HasColumnName("skipped");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("state");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_listing_batches");
+
+                    b.HasIndex("AccountId", "CreatedAt")
+                        .HasDatabaseName("ix_listing_batches_account");
+
+                    b.ToTable("listing_batches", "marketplaces");
+                });
+
+            modelBuilder.Entity("BemAqui.Marketplaces.Domain.ListingBatchSend", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("batch_id");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decided_by");
+
+                    b.PrimitiveCollection<Guid[]>("DraftIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("draft_ids");
+
+                    b.Property<string>("Preview")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("preview");
+
+                    b.Property<string>("PreviewVersion")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("preview_version");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.Property<Guid?>("RequestedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by");
+
+                    b.Property<int>("Sent")
+                        .HasColumnType("integer")
+                        .HasColumnName("sent");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("state");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_listing_batch_sends");
+
+                    b.HasIndex("BatchId")
+                        .HasDatabaseName("ix_listing_batch_sends_batch");
+
+                    b.HasIndex("AccountId", "State", "RequestedAt")
+                        .HasDatabaseName("ix_listing_batch_sends_account_state");
+
+                    b.ToTable("listing_batch_sends", "marketplaces");
+                });
+
             modelBuilder.Entity("BemAqui.Marketplaces.Domain.ListingDraft", b =>
                 {
                     b.Property<Guid>("Id")
@@ -23271,10 +23439,18 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("account_id");
 
+                    b.Property<Guid?>("BatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("batch_id");
+
                     b.Property<string>("CategoryId")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
                         .HasColumnName("category_id");
+
+                    b.Property<bool>("CategorySuggested")
+                        .HasColumnType("boolean")
+                        .HasColumnName("category_suggested");
 
                     b.Property<string>("ChangedFields")
                         .HasMaxLength(200)
@@ -23503,11 +23679,19 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_listing_drafts");
 
+                    b.HasIndex("BatchId")
+                        .HasDatabaseName("ix_listing_drafts_batch")
+                        .HasFilter("batch_id IS NOT NULL");
+
                     b.HasIndex("ItemId")
                         .HasDatabaseName("ix_listing_drafts_item");
 
                     b.HasIndex("ProductId")
                         .HasDatabaseName("ix_listing_drafts_product");
+
+                    b.HasIndex("AccountId", "PublishAttemptAt")
+                        .HasDatabaseName("ix_listing_drafts_publish_window")
+                        .HasFilter("publish_attempt_at IS NOT NULL");
 
                     b.HasIndex("Status", "UpdatedAt")
                         .HasDatabaseName("ix_listing_drafts_follow_up")
@@ -23720,6 +23904,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("AttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("attempt_at");
 
                     b.Property<Guid?>("AttemptKey")
                         .HasColumnType("uuid")
@@ -34181,6 +34369,33 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasConstraintName("fk_listings_channel_accounts_account_id");
                 });
 
+            modelBuilder.Entity("BemAqui.Marketplaces.Domain.ListingBatch", b =>
+                {
+                    b.HasOne("BemAqui.Marketplaces.Domain.ChannelAccount", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_listing_batches_channel_accounts_account_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Marketplaces.Domain.ListingBatchSend", b =>
+                {
+                    b.HasOne("BemAqui.Marketplaces.Domain.ChannelAccount", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_listing_batch_sends_channel_accounts_account_id");
+
+                    b.HasOne("BemAqui.Marketplaces.Domain.ListingBatch", null)
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_listing_batch_sends_listing_batches_batch_id");
+                });
+
             modelBuilder.Entity("BemAqui.Marketplaces.Domain.ListingDraft", b =>
                 {
                     b.HasOne("BemAqui.Marketplaces.Domain.ChannelAccount", null)
@@ -34189,6 +34404,12 @@ namespace BemAqui.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_listing_drafts_channel_accounts_account_id");
+
+                    b.HasOne("BemAqui.Marketplaces.Domain.ListingBatch", null)
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_listing_drafts_listing_batches_batch_id");
                 });
 
             modelBuilder.Entity("BemAqui.Marketplaces.Domain.ListingDraftChannelRead", b =>

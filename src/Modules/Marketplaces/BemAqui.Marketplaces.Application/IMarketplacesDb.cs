@@ -51,6 +51,11 @@ public interface IMarketplacesDb
     /// <summary>MKT-06f: pedidos de pausar, reativar e encerrar anúncio (um ou vários), com a retenção para aprovar.</summary>
     DbSet<ListingStatusRequest> ListingStatusRequests { get; }
 
+    /// <summary>MKT-06g: lotes de publicação (a seleção que virou fichas) e os envios de cada lote, com a retenção para aprovar.</summary>
+    DbSet<ListingBatch> ListingBatches { get; }
+
+    DbSet<ListingBatchSend> ListingBatchSends { get; }
+
     /// <summary>Fotos escolhidas na ficha (MKT-06c CA 1): anexo, hash e posição; auditadas.</summary>
     DbSet<ListingDraftPicture> ListingDraftPictures { get; }
 

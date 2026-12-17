@@ -64,6 +64,14 @@ internal sealed class DraftTestConnector(string channel) : IMarketplaceConnector
     }
 }
 
+/// <summary>Despachante de teste do job do lote (MKT-06g): anota (tenant, lote); o teste chama o job à mão.</summary>
+public sealed class RecordingBatchDispatcher : BemAqui.Marketplaces.Application.Listings.IListingBatchDispatcher
+{
+    public ConcurrentQueue<(Guid TenantId, Guid BatchId)> Dispatched { get; } = new();
+
+    public void Dispatch(Guid tenantId, Guid batchId) => Dispatched.Enqueue((tenantId, batchId));
+}
+
 public sealed class ListingDraftReadyState
 {
     public SemaphoreSlim Gate { get; } = new(1, 1);
@@ -80,6 +88,9 @@ internal sealed class ListingDraftHarness(TenancyFixture tenancy)
     public const string Channel = "drf";
 
     public QueueClock Clock { get; } = tenancy.State<QueueHarness.QueueClockHolder>().Clock;
+
+    /// <summary>MKT-06g: os lotes postos na fila de jobs (tenant, lote).</summary>
+    public RecordingBatchDispatcher BatchDispatcher { get; } = tenancy.State<RecordingBatchDispatcher>();
 
     public WebApplicationFactory<Program> Factory => tenancy.Shared(nameof(ListingDraftHarness), b => b.ConfigureTestServices(s =>
     {
@@ -99,6 +110,8 @@ internal sealed class ListingDraftHarness(TenancyFixture tenancy)
         s.AddScoped<IChannelTokens, QueueTokens>();
         s.AddScoped<BemAqui.Pricing.Contracts.IMinimumPrices, TestMinimumPrices>();
         s.AddSingleton<IChannelQueueDispatcher>(tenancy.State<QueueHarness.QueueDispatcherHolder>().Dispatcher);
+        // MKT-06g: o job do lote roda à mão no teste (o despachante só anota).
+        s.AddSingleton<BemAqui.Marketplaces.Application.Listings.IListingBatchDispatcher>(BatchDispatcher);
         s.Configure<ChannelQueueOptions>(o => { o.BatchSize = 50; o.MaxRunSeconds = 20; o.MaxAttempts = 3; });
     }));
 
@@ -263,7 +276,10 @@ internal sealed class ListingDraftHarness(TenancyFixture tenancy)
         WithDbAsync(tenant, db => db.ListingDrafts.IgnoreQueryFilters().AsNoTracking().SingleAsync(d => d.Id == draftId));
 
     /// <summary>Usuário num grupo só com as ações dadas; sem ações, do grupo Proprietário. <paramref name="otpAt"/>: a prova recente de 2FA no token.</summary>
-    public async Task<HttpClient> ClientAsync(Tenant tenant, string[]? grants = null, DateTimeOffset? otpAt = null)
+    public async Task<HttpClient> ClientAsync(Tenant tenant, string[]? grants = null, DateTimeOffset? otpAt = null) => (await ClientAndIdAsync(tenant, grants, otpAt)).Client;
+
+    /// <summary>O mesmo de <see cref="ClientAsync"/>, com o id do usuário (MKT-06g: quem pediu não aprova o próprio lote).</summary>
+    public async Task<(HttpClient Client, Guid UserId)> ClientAndIdAsync(Tenant tenant, string[]? grants = null, DateTimeOffset? otpAt = null)
     {
         await ReadyAsync(tenant);
         var host = tenant.Domains.First().Host;
@@ -295,7 +311,7 @@ internal sealed class ListingDraftHarness(TenancyFixture tenancy)
         var client = Factory.CreateClient();
         client.DefaultRequestHeaders.Host = host;
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenant.Id, host, userId: id, stamp: stamp, otpAt: otpAt));
-        return client;
+        return (client, id);
     }
 
     public static async Task<JsonElement> JsonAsync(HttpResponseMessage response, HttpStatusCode status = HttpStatusCode.OK)

@@ -368,6 +368,15 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
 
     public Guid? CreatedBy { get; private set; }
 
+    /// <summary>MKT-06g: o lote de publicação que criou a ficha (nulo na ficha feita uma a uma).</summary>
+    public Guid? BatchId { get; private set; }
+
+    /// <summary>
+    /// MKT-06g CA 2 e 4: a categoria veio da 1ª sugestão do canal pelo título, sem ninguém conferir ("Sugerida: confira"). Enquanto verdadeiro, a ficha não fica
+    /// "Pronta" (nada aceito em silêncio); aceitar ou trocar a categoria desmarca.
+    /// </summary>
+    public bool CategorySuggested { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public DateTimeOffset UpdatedAt { get; private set; }
@@ -477,10 +486,52 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
 
         if (CategoryId == categoryId)
         {
+            // MKT-06g: escolher a mesma categoria sugerida é conferir (aceitar).
+            if (!CategorySuggested)
+            {
+                return false;
+            }
+
+            CategorySuggested = false;
+            UpdatedAt = at;
+            return true;
+        }
+
+        CategoryId = categoryId;
+        CategorySuggested = false;
+        UpdatedAt = at;
+        return true;
+    }
+
+    /// <summary>MKT-06g: a ficha nasce do lote de publicação (só na criação, antes de gravar).</summary>
+    public void JoinBatch(Guid batchId) => BatchId ??= batchId;
+
+    /// <summary>
+    /// MKT-06g CA 2: a 1ª sugestão do canal vira a categoria da ficha do lote, marcada "Sugerida: confira". Só em ficha editável sem categoria (nunca troca a que
+    /// alguém escolheu); o id tem a forma conferida. Falso quando nada muda.
+    /// </summary>
+    public bool SuggestCategory(string categoryId, DateTimeOffset at)
+    {
+        if (!IsEditable || CategoryId is not null || !ChannelValues.IsExternalId(categoryId))
+        {
             return false;
         }
 
         CategoryId = categoryId;
+        CategorySuggested = true;
+        UpdatedAt = at;
+        return true;
+    }
+
+    /// <summary>MKT-06g CA 3: "Aceitar as categorias sugeridas" (só as selecionadas): a categoria fica conferida. Falso quando não havia sugestão.</summary>
+    public bool AcceptSuggestedCategory(DateTimeOffset at)
+    {
+        if (!IsEditable || !CategorySuggested)
+        {
+            return false;
+        }
+
+        CategorySuggested = false;
         UpdatedAt = at;
         return true;
     }

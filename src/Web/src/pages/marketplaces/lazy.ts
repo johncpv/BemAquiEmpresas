@@ -16,3 +16,5 @@ export const ChannelOrderIncidents = lazy(() => import('./ChannelOrderIncidents'
 // MKT-06a: ficha do anúncio (nova e detalhe).
 export const ListingDraftNewPage = lazy(() => import('./ListingDraftNewPage').then((m) => ({ default: m.ListingDraftNewPage })))
 export const ListingDraftPage = lazy(() => import('./ListingDraftPage').then((m) => ({ default: m.ListingDraftPage })))
+// MKT-06g: publicar vários.
+export const ListingBatchPage = lazy(() => import('./ListingBatchPage').then((m) => ({ default: m.ListingBatchPage })))

@@ -65177,6 +65177,628 @@
         }
       }
     },
+    "/api/v1/marketplaces/accounts/{id}/listing-batches/candidates": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ListChannelListingBatchCandidates",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "brandId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "term",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "withoutListing",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "withStock",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "withPhotos",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingBatchSelectionDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/listing-batches": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ListChannelListingBatches",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ListingBatchSummaryDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "CreateChannelListingBatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListingBatchCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingBatchDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/listing-batches/{batchId}": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelListingBatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "batchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingBatchDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/listing-batches/{batchId}/resume": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ResumeChannelListingBatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "batchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingBatchDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/listing-batches/{batchId}/bulk": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "BulkEditChannelListingBatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "batchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListingBatchBulkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingBatchBulkResultDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/listing-batches/{batchId}/preview": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "PreviewChannelListingBatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "batchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListingBatchPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingBatchPreviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/listing-batches/{batchId}/publish": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "PublishChannelListingBatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "batchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListingBatchPublishRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingBatchSendResultDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/listing-batches/{batchId}/pause": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "PauseChannelListingBatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "batchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingStatusResultDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/listing-batch-sends": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ListHeldChannelListingBatchSends",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ListingBatchHeldDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/listing-batch-sends/{sendId}/approve": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ApproveChannelListingBatchSend",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sendId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListingBatchDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingBatchSendResultDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/listing-batch-sends/{sendId}/refuse": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "RefuseChannelListingBatchSend",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sendId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListingBatchDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingBatchSendResultDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/publish-caps": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelPublishCaps",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingPublishCapsDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "SetChannelPublishCaps",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListingPublishCapsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingPublishCapsDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/marketplaces/accounts/{id}/import-orders": {
       "put": {
         "tags": [
@@ -93200,6 +93822,42 @@
           }
         }
       },
+      "DraftAttributeInput": {
+        "required": [
+          "attributeId",
+          "valueId",
+          "value",
+          "unit",
+          "clear"
+        ],
+        "type": "object",
+        "properties": {
+          "attributeId": {
+            "type": "string"
+          },
+          "valueId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "value": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "clear": {
+            "type": "boolean"
+          }
+        }
+      },
       "DraftDescriptionDto": {
         "required": [
           "text",
@@ -111214,6 +111872,130 @@
           }
         }
       },
+      "ListingBatchBulkRequest": {
+        "required": [
+          "draftIds",
+          "acceptSuggested",
+          "listingType",
+          "condition",
+          "attribute"
+        ],
+        "type": "object",
+        "properties": {
+          "draftIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "acceptSuggested": {
+            "type": "boolean"
+          },
+          "listingType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "condition": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "attribute": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DraftAttributeInput"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ListingBatchBulkResultDto": {
+        "required": [
+          "changed",
+          "skipped"
+        ],
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListingStatusSkipDto"
+            }
+          }
+        }
+      },
+      "ListingBatchCandidateDto": {
+        "required": [
+          "productId",
+          "code",
+          "name",
+          "categoryName",
+          "brandName",
+          "hasPhotos",
+          "isGrade",
+          "publishedStock",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "categoryName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "brandName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasPhotos": {
+            "type": "boolean"
+          },
+          "isGrade": {
+            "type": "boolean"
+          },
+          "publishedStock": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ListingBatchCloseRequest": {
         "required": [
           "listingIds"
@@ -111232,6 +112014,722 @@
           }
         },
         "additionalProperties": false
+      },
+      "ListingBatchCreateRequest": {
+        "required": [
+          "productIds",
+          "listingType",
+          "filters"
+        ],
+        "type": "object",
+        "properties": {
+          "productIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "listingType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "filters": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ListingBatchFilterInput"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ListingBatchDecisionRequest": {
+        "required": [
+          "version",
+          "previewVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "previewVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ListingBatchDto": {
+        "required": [
+          "id",
+          "accountId",
+          "state",
+          "total",
+          "processed",
+          "created",
+          "listingType",
+          "createdBy",
+          "createdAt",
+          "stalled",
+          "skipped",
+          "rows",
+          "tabs",
+          "sends",
+          "result",
+          "caps",
+          "canSeeCost",
+          "canPublish",
+          "canApprove",
+          "canEdit",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "processed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "created": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "listingType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "createdBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "stalled": {
+            "type": "boolean"
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListingBatchSkipDto"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListingBatchRowDto"
+            }
+          },
+          "tabs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListingBatchTabDto"
+            }
+          },
+          "sends": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListingBatchSendDto"
+            }
+          },
+          "result": {
+            "$ref": "#/components/schemas/ListingBatchResultDto"
+          },
+          "caps": {
+            "$ref": "#/components/schemas/ListingPublishCapsDto"
+          },
+          "canSeeCost": {
+            "type": "boolean"
+          },
+          "canPublish": {
+            "type": "boolean"
+          },
+          "canApprove": {
+            "type": "boolean"
+          },
+          "canEdit": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
+      "ListingBatchFilterInput": {
+        "required": [
+          "categoryId",
+          "brandId",
+          "term"
+        ],
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "brandId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "term": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "withoutListing": {
+            "type": "boolean",
+            "default": true
+          },
+          "withStock": {
+            "type": "boolean",
+            "default": false
+          },
+          "withPhotos": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "ListingBatchHeldDto": {
+        "required": [
+          "id",
+          "batchId",
+          "state",
+          "count",
+          "requestedBy",
+          "requestedAt",
+          "seenPreview",
+          "currentPreview",
+          "currentReady",
+          "currentPreviewVersion",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "batchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "requestedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "seenPreview": {
+            "type": "string"
+          },
+          "currentPreview": {
+            "type": "string"
+          },
+          "currentReady": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "currentPreviewVersion": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
+      "ListingBatchPreviewDto": {
+        "required": [
+          "text",
+          "count",
+          "averagePrice",
+          "lowLeftover",
+          "units",
+          "buttonLabel",
+          "now",
+          "later",
+          "dayCapReached",
+          "previewVersion",
+          "notReady",
+          "twoFactorRequired",
+          "effect"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "averagePrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "lowLeftover": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "units": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "buttonLabel": {
+            "type": "string"
+          },
+          "now": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "later": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dayCapReached": {
+            "type": "boolean"
+          },
+          "previewVersion": {
+            "type": "string"
+          },
+          "notReady": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "twoFactorRequired": {
+            "type": "boolean"
+          },
+          "effect": {
+            "type": "string"
+          }
+        }
+      },
+      "ListingBatchPreviewRequest": {
+        "required": [
+          "draftIds"
+        ],
+        "type": "object",
+        "properties": {
+          "draftIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ListingBatchPublishRequest": {
+        "required": [
+          "draftIds",
+          "previewVersion",
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "draftIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "previewVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ListingBatchResultDto": {
+        "required": [
+          "published",
+          "underReview",
+          "rejected",
+          "failed",
+          "sending",
+          "text",
+          "nextSteps"
+        ],
+        "type": "object",
+        "properties": {
+          "published": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "underReview": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rejected": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sending": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "text": {
+            "type": "string"
+          },
+          "nextSteps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ListingBatchRowDto": {
+        "required": [
+          "draftId",
+          "productId",
+          "code",
+          "name",
+          "title",
+          "categoryId",
+          "categoryName",
+          "categoryChip",
+          "issues",
+          "price",
+          "leftoverPercent",
+          "listingType",
+          "condition",
+          "status",
+          "statusLabel",
+          "tab",
+          "reason",
+          "listingId",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "categoryId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "categoryName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "categoryChip": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "issues": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "price": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "leftoverPercent": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "listingType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "condition": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "statusLabel": {
+            "type": "string"
+          },
+          "tab": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "listingId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
+      "ListingBatchSelectionDto": {
+        "required": [
+          "items",
+          "total",
+          "maxProducts",
+          "categories",
+          "brands"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListingBatchCandidateDto"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxProducts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductSelectionOption"
+            }
+          },
+          "brands": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductSelectionOption"
+            }
+          }
+        }
+      },
+      "ListingBatchSendDto": {
+        "required": [
+          "id",
+          "state",
+          "count",
+          "sent",
+          "preview",
+          "requestedBy",
+          "requestedAt",
+          "decidedBy",
+          "decidedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "preview": {
+            "type": "string"
+          },
+          "requestedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "decidedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ListingBatchSendResultDto": {
+        "required": [
+          "sendId",
+          "state",
+          "message",
+          "sent",
+          "later",
+          "notReady"
+        ],
+        "type": "object",
+        "properties": {
+          "sendId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "sent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "later": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notReady": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ListingBatchSkipDto": {
+        "required": [
+          "productId",
+          "code",
+          "name",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
       },
       "ListingBatchStatusRequest": {
         "required": [
@@ -111255,6 +112753,64 @@
           }
         },
         "additionalProperties": false
+      },
+      "ListingBatchSummaryDto": {
+        "required": [
+          "id",
+          "state",
+          "total",
+          "created",
+          "createdBy",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "created": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "createdBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ListingBatchTabDto": {
+        "required": [
+          "tab",
+          "label",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "tab": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "ListingDraftAttributeValueRequest": {
         "required": [
@@ -112442,6 +113998,77 @@
             }
           }
         }
+      },
+      "ListingPublishCapsDto": {
+        "required": [
+          "perSendMax",
+          "perDayMax",
+          "sentInWindow",
+          "batchLimit",
+          "perSendCeiling",
+          "perDayCeiling",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "perSendMax": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "perDayMax": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sentInWindow": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "batchLimit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "perSendCeiling": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "perDayCeiling": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
+      "ListingPublishCapsRequest": {
+        "required": [
+          "publishPerSendMax",
+          "publishPerDayMax",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "publishPerSendMax": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "publishPerDayMax": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
       },
       "ListingPublishPreviewDto": {
         "required": [
@@ -144652,6 +146279,22 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ProductSelectionOption": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },

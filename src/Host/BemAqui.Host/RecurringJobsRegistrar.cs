@@ -224,6 +224,9 @@ internal sealed class RecurringJobsRegistrar(IRecurringJobManager recurring, ICo
         // Ambientes de demonstração (DEMO-03): às 03:00, um ramo por vez, avança o modelo e restaura a vitrine. Desligado (padrão fora do SaaS), não faz nada.
         recurring.AddOrUpdate<BemAqui.DemoScripts.DemoNightlyJob>(BemAqui.DemoScripts.DemoNightlyJob.Id, j => j.ExecuteAsync(new BemAqui.DemoScripts.DemoNightlyArgs(), CancellationToken.None),
             BemAqui.DemoScripts.DemoNightlyJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        // MKT-06g CA 9: o resumo diário de publicações aos Proprietários (e a retomada de lote parado).
+        recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Listings.ListingBatchDigestRecurringJob>(BemAqui.Marketplaces.Application.Listings.ListingBatchDigestRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
+            BemAqui.Marketplaces.Application.Listings.ListingBatchDigestRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
         // Eventos urgentes da saúde (MKT-00d2): a cada 5 minutos, sino e e-mail agrupado, um job por tenant com o módulo liberado.
         recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Health.UrgentEventRecurringJob>(BemAqui.Marketplaces.Application.Health.UrgentEventRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
             BemAqui.Marketplaces.Application.Health.UrgentEventRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });

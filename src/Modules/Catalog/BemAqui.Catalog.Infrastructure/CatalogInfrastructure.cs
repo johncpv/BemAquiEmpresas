@@ -51,6 +51,7 @@ public static class CatalogInfrastructure
         services.TryAddScoped<ICatalogCategoryMargins, CatalogCategoryMarginsContract>(); // PRC-01: cópia da margem por categoria na Precificação
         services.TryAddScoped<IPriceLists, PriceListsContract>(); // PDV-01: a tabela padrão da loja
         services.TryAddScoped<IPosCatalogFeed, PosCatalogFeed>(); // OFF-01: fonte do modelo de leitura do caixa
+        services.TryAddScoped<IProductSelection, ProductSelectionContract>(); // MKT-06g: seleção de produtos para publicar em lote
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IItemUsageProvider, CatalogItemUsage>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IProfileSeedPackage, CatalogRetailSeedPackage>()); // PERF-04
         services.AddAuditableEntity<Product>(ProductService.Module);

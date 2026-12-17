@@ -161,6 +161,8 @@ Publicar ─► sem resposta ─► Conferindo no canal
 
 Quando o sistema liga o anúncio achado à ficha, o preço e o estoque que o canal mostra ficam como **publicados**. Se forem diferentes da tabela ou do estoque de agora, ficam **Aguardando envio**, e o envio de preço e de estoque corrige.
 
+**Tetos da conta.** Cada publicação conta no **teto por dia** da conta (padrão 200 em 24 horas), também a feita aqui, uma a uma, e o **Tentar de novo**. Passou do teto, a ficha espera o dia seguinte. Quem não tem **Aprovar** e passaria do limite de lote da conta nas últimas 24 horas usa **Publicar vários**: o lote fica retido até alguém com Aprovar confirmar. Assim, publicar uma a uma não contorna a conferência.
+
 **Publicando** que não anda (por exemplo, a conta desconectou no meio) volta para a fila na conferência diária. **Tentar de novo** só sai com o canal liberado e o formato de publicação da conta lido há pouco: se ele venceu, o sistema pede a leitura e você tenta de novo em alguns minutos.
 
 **Em revisão no canal**: o sistema acompanha pelos avisos do canal e confere uma vez por dia. Aprovado, fica **Publicado**; pediu correção, fica **Reprovado pelo canal** com o motivo e como corrigir. Quem publicou recebe o aviso.
