@@ -8,12 +8,14 @@ namespace BemAqui.BuildingBlocks.Messaging;
 
 /// <summary>
 /// Dispatcher único. Percorre os tenants ativos e esvazia o outbox de cada um; tenant suspenso não roda
-/// (FND-07 CA 16). Acorda pelo OutboxSignal ou pelo intervalo de polling.
+/// (FND-07 CA 16), nem o tenant pausado em <see cref="OutboxHolds"/> (o modelo da demonstração enquanto o roteiro roda). Acorda pelo
+/// OutboxSignal ou pelo intervalo de polling.
 /// </summary>
 public sealed partial class OutboxDispatcher(
     ITenantDirectory directory,
     ITenantScopeFactory scopes,
     OutboxSignal signal,
+    OutboxHolds holds,
     IOptions<OutboxOptions> options,
     ILogger<OutboxDispatcher> logger) : BackgroundService
 {
@@ -55,6 +57,11 @@ public sealed partial class OutboxDispatcher(
                 continue;
             }
 
+            if (holds.IsHeld(tenant.Id))
+            {
+                continue;
+            }
+
             try
             {
                 int processed;
@@ -63,7 +70,7 @@ public sealed partial class OutboxDispatcher(
                     await using var scope = await scopes.CreateScopeAsync(tenant, cancellationToken);
                     processed = await scope.ServiceProvider.GetRequiredService<OutboxProcessor>().ProcessBatchAsync(tenant, cancellationToken);
                 }
-                while (processed >= options.Value.BatchSize && !cancellationToken.IsCancellationRequested);
+                while (processed >= options.Value.BatchSize && !cancellationToken.IsCancellationRequested && !holds.IsHeld(tenant.Id));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

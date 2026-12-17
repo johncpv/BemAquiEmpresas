@@ -32,7 +32,44 @@ internal static class OficinaData
     public const string Stock = "estoque" + Domain;
     public const string Mechanic = "mecanico" + Domain;
 
+    /// <summary>Usuário padrão do caixa do balcão (DEMO-08b): o mesmo e-mail do caixa dos ramos do varejo.</summary>
+    public const string Cashier = Retail.RetailDemo.Cashier;
+
     public const int HistoryDays = 90;
+
+    /// <summary>Conta bancária da oficina: a "Conta bancária principal" do perfil Comércio, renomeada no cadastro (Pix e cartões do balcão caem nela).</summary>
+    public const string BankAccountName = "Conta movimento (DEMO)";
+
+    /// <summary>A loja do perfil Comércio vira o balcão de peças, tirando do mesmo estoque da oficina.</summary>
+    public const string CounterStoreName = "Balcão de peças";
+
+    /// <summary>Famílias vendidas no balcão (óleo, filtros, fluido de freio, aditivo, palheta e lâmpada), em todas as classes de veículo: 48 produtos no caixa.</summary>
+    public static readonly IReadOnlyList<int> CounterFamilies = [4, 0, 1, 3, 5, 6, 30, 31];
+
+    public const int OilFamily = 4;
+    public const string OilChangeCode = "SV-01";
+
+    /// <summary>Fundo de troco do caixa do balcão e o que fica no cofre na implantação.</summary>
+    public const long CounterFloatCents = 15_000;
+
+    public const decimal SafeOpening = 1_000m;
+
+    /// <summary>Balcão aberto de segunda a sexta das 8h às 18h e no sábado das 8h às 12h (minutos do dia, hora de São Paulo).</summary>
+    public const int CounterOpenMinute = 8 * 60;
+
+    public static int CounterCloseMinute(DateOnly date) => date.DayOfWeek == DayOfWeek.Saturday ? 12 * 60 : 18 * 60;
+
+    /// <summary>Peças do balcão abaixo do ponto de pedido entram na reposição de segunda-feira, até o máximo (litros: 16 e 40; unidades: 6 e 14).</summary>
+    public static (decimal ReorderPoint, decimal Target) CounterStock(WorkshopPart part) => part.Unit == "L" ? (16m, 40m) : (6m, 14m);
+
+    /// <summary>As 48 peças do balcão (família × classe).</summary>
+    public static IReadOnlyList<WorkshopPart> CounterParts => [.. CounterFamilies.SelectMany(f => Enumerable.Range(0, Classes.Count).Select(c => PartOf(f, c))).Distinct()];
+
+    /// <summary>
+    /// Na troca de óleo do cliente pessoa aprovada, 1 em 3 compra o óleo no balcão (o orçamento leva a mão de obra e o filtro; o óleo sai pelo caixa). A decisão sai
+    /// da placa e do dia, sem mexer no sorteio do roteiro.
+    /// </summary>
+    public static bool OilAtCounter(string plate, DateOnly date) => Hash(plate, date.DayNumber) % 3 == 0;
     public const decimal PartsMarginPct = 32m;
     public const decimal MechanicHourlyCost = 62m;
 

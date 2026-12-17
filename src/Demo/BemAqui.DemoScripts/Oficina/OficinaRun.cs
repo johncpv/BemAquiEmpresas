@@ -105,7 +105,12 @@ internal sealed partial class OficinaRun(DemoDay day, CancellationToken ct)
         return templates.TryGetValue(OficinaData.TemplateName(template), out var id) ? id : throw new InvalidOperationException("Roteiro da oficina: modelo de etapas não cadastrado.");
     }
 
-    private async Task<Guid> BankAccountAsync() => (await Get<OpeningService>().StatusAsync(ct)).Accounts[0].Id;
+    /// <summary>A conta bancária da oficina (o perfil Comércio também traz o caixa do balcão, o cofre e a quebra de caixa: a conta vai pelo nome).</summary>
+    private async Task<Guid> BankAccountAsync()
+    {
+        var accounts = (await Get<OpeningService>().StatusAsync(ct)).Accounts;
+        return (accounts.FirstOrDefault(a => a.Name == OficinaData.BankAccountName) ?? accounts[0]).Id;
+    }
 
     private async Task<Guid> AccountAsync(string code) =>
         (await Get<AccountService>().ListAsync(ct)).First(a => a.AcceptsEntries && (a.Code == code || a.Code.StartsWith(code + ".", StringComparison.Ordinal))).Id;
@@ -146,6 +151,8 @@ internal sealed partial class OficinaRun(DemoDay day, CancellationToken ct)
         await SeedPartiesAsync();
         day.At(14, 0);
         await SeedFinanceAsync();
+        day.At(14, 30);
+        await SeedCounterAsync();
     }
 
     private async Task SeedGroupsAsync(Guid owner)
@@ -306,10 +313,16 @@ internal sealed partial class OficinaRun(DemoDay day, CancellationToken ct)
         var opening = Get<OpeningService>();
         var cutover = day.Date.AddDays(-1);
         Ok(await opening.SetCutoverAsync(new CutoverInput(cutover), ct), "data de corte");
-        var account = Ok(await Get<BankAccountService>().CreateAsync(new BankAccountInput("Conta movimento (DEMO)", BankAccountKind.Bank, "077", "0001", "1234567-0", OpeningCash, cutover, true), ct),
-            "conta bancária");
-        Ok(await opening.SaveBalancesAsync(new OpeningBalancesInput([new OpeningBalanceLine(account.Id, OpeningCash)]), ct), "saldo de abertura");
+
+        // O perfil Comércio já traz a "Conta bancária principal" (destino do Pix e dos cartões do balcão): ela vira a conta movimento da oficina, sem duplicar.
+        var banks = Get<BankAccountService>();
+        var input = new BankAccountInput(OficinaData.BankAccountName, BankAccountKind.Bank, "077", "0001", "1234567-0", OpeningCash, cutover, true);
+        var existing = (await banks.ListAsync(new BankAccountListQuery(null, false), new PageRequest(1, PageRequest.MaxPageSize), ct)).Items.FirstOrDefault(a => a.Kind == BankAccountKind.Bank);
+        var account = existing is null ? Ok(await banks.CreateAsync(input, ct), "conta bancária") : Ok(await banks.UpdateAsync(existing.Id, input, ct), "conta bancária do perfil");
         var status = await opening.StatusAsync(ct);
+        var lines = status.Accounts.Select(a => new OpeningBalanceLine(a.Id, a.Id == account.Id ? OpeningCash : a.Name == "Cofre" ? OficinaData.SafeOpening : 0m)).ToList();
+        Ok(await opening.SaveBalancesAsync(new OpeningBalancesInput(lines), ct), "saldos de abertura");
+        status = await opening.StatusAsync(ct);
         Ok(await opening.CompleteAsync(new CompleteOpeningInput("Implantação da empresa de demonstração.", status.Version), ct), "conclusão da implantação financeira");
         index = 0;
     }

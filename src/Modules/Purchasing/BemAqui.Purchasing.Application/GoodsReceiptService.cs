@@ -403,6 +403,8 @@ public sealed partial class GoodsReceiptService(
             return conflict;
         }
 
+        // Um estorno por linha, cada um numerado: todos os itens travados antes do primeiro (ADR 0023 §3, deadlock de 16/12/2026).
+        await stock.LockItemsAsync(lines.Where(l => l.MovementId is not null).Select(l => l.ItemId).ToList(), cancellationToken);
         foreach (var line in lines.Where(l => l.MovementId is not null))
         {
             var reversed = await stock.ReverseAsync(new StockReversal(line.MovementId!.Value, StockSources.GoodsReceipt, receipt.Id, $"Estorno do recebimento {receipt.Number}: {reason}"),

@@ -285,7 +285,8 @@ public sealed partial class StockAdjustmentService
         await db.SaveChangesAsync(cancellationToken);
         var lines = await db.StockAdjustmentLines.AsNoTracking().Where(l => l.AdjustmentId == id && l.MovementId != null).ToListAsync(cancellationToken);
         string? number = null;
-        // Em ordem crescente de item (ADR 0023 §3), como a aprovação.
+        // Em ordem crescente de item (ADR 0023 §3), como a aprovação, com todos os itens travados antes do primeiro estorno (deadlock de 16/12/2026).
+        await ledger.LockItemsAsync(lines.Select(l => l.ItemId).ToList(), cancellationToken);
         foreach (var line in lines.OrderBy(l => l.ItemId).ThenBy(l => l.Sequence))
         {
             var reversed = await ledger.ReverseAsync(new StockReversal(line.MovementId!.Value, StockSources.Adjustment, adjustment.Id, $"Estorno do ajuste {adjustment.Number}: {reason}", number), cancellationToken);

@@ -48,9 +48,10 @@ public interface IStockReservations
     /// <summary>
     /// Libera, de forma síncrona, todas as reservas ativas da OS (a conclusão da PRD-06a2, ADR 0023 §1): o reservado da posição desce
     /// e as faltas zeram, na transação do chamador. Exige transação aberta (<see cref="InvalidOperationException"/> sem ela), como o
-    /// <see cref="IStockMovements.PostAsync"/>. Idempotente: a segunda chamada não muda nada.
+    /// <see cref="IStockMovements.PostAsync"/>. Idempotente: a segunda chamada não muda nada. <paramref name="alsoLock"/>: itens que a transação vai
+    /// movimentar depois (o produto acabado), travados junto com os da reserva, numa só ordem crescente de id (ADR 0023 §3, adendo de 16/12/2026).
     /// </summary>
-    Task ReleaseForOrderAsync(Guid productionOrderId, CancellationToken cancellationToken = default);
+    Task ReleaseForOrderAsync(Guid productionOrderId, IReadOnlyCollection<Guid>? alsoLock = null, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Estorno da conclusão da OS do conjunto (CFG-05b, ADR 0061 §6): para a entrada do conjunto sair do local, libera da reserva da OS de origem

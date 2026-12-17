@@ -132,6 +132,8 @@ public sealed partial class ManualPostingService
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // Itens antes da MOV (ADR 0023 §3, adendo de 16/12/2026).
+        await ledger.LockItemsAsync(built.Select(l => l.ItemId).ToList(), ct);
         var posting = new ManualPosting
         {
             Number = await numbers.NextAsync(StockLedger.DocType, ct),

@@ -212,21 +212,7 @@ internal sealed partial class SupermercadoRun
         }
 
         // Taxas da maquininha (a adquirente real fica fora da demonstração): débito D+1, crédito à vista D+30, parcelado D+30.
-        var from = day.Date.AddYears(-1);
-        foreach (var method in all)
-        {
-            var fee = method.Type switch
-            {
-                PaymentMethodType.Debit => (1.39m, 1),
-                PaymentMethodType.Credit => (2.49m, 30),
-                PaymentMethodType.CreditInstallments => (3.99m, 30),
-                _ => (0m, 0),
-            };
-            if (fee.Item1 > 0)
-            {
-                Ok(await methods.AddFeeAsync(method.Id, new AcquirerFeeInput(CardBrand.Any, method.Type == PaymentMethodType.CreditInstallments ? 2 : 1, fee.Item1, fee.Item2, from), ct), "taxa de " + method.Name);
-            }
-        }
+        await RetailCounter.AddAcquirerFeesAsync(methods, day.Date.AddYears(-1), ct);
 
         var terms = Get<PaymentTermService>();
         var existing = (await terms.ListAsync(true, new PageRequest(1, PageRequest.MaxPageSize), ct)).Items.Select(t => t.Name).ToHashSet(StringComparer.Ordinal);

@@ -128,7 +128,8 @@ public sealed class FinishedGoods(
     {
         ArgumentNullException.ThrowIfNull(order);
         ArgumentNullException.ThrowIfNull(product);
-        await reservations.ReleaseForOrderAsync(order.Id, ct);
+        // Componentes e produto travados juntos, em ordem de id, antes do movimento (ADR 0023 §3, adendo de 16/12/2026).
+        await reservations.ReleaseForOrderAsync(order.Id, [product.Id], ct);
         var last = await serials.EntryAsync(order.Id, ct);
         var lot = product.TracksLot ? await stock.EnsureLotAsync(product.Id, order.Number, cancellationToken: ct) : (Guid?)null;
         // CFG-05b (ADR 0061 §6): o conjunto entra no estoque geral (sem projeto), com a OS como origem; assim nunca aparece no romaneio como
