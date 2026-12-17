@@ -227,6 +227,8 @@ public class ListingBatchTests(TenancyFixture tenancy) : IClassFixture<TenancyFi
             .GetProperty("seenPreview").GetString().Should().Be("3 anúncios · preço médio R$ 150,00 · 27 unidades no canal");
         (await JsonAsync(await blind.GetAsync($"{Batches(account)}/{batch}"))).GetProperty("sends").EnumerateArray().Single(s => s.GetProperty("id").GetGuid() == sendId)
             .GetProperty("preview").GetString().Should().NotContain("quanto sobra");
+        // O UPDATE acima mudou a versão (xmin) do envio: relê.
+        first = (await JsonAsync(await approver.GetAsync($"/api/v1/marketplaces/accounts/{account}/listing-batch-sends"))).EnumerateArray().Single(s => s.GetProperty("id").GetGuid() == sendId);
         (await publisher.PostAsJsonAsync($"/api/v1/marketplaces/accounts/{account}/listing-batch-sends/{sendId}/approve",
             new { version = first.GetProperty("version").GetUInt32(), previewVersion = first.GetProperty("currentPreviewVersion").GetString() }))
             .StatusCode.Should().Be(HttpStatusCode.Forbidden, "sem marketplaces.approve");
