@@ -369,4 +369,7 @@ public static class ListingSyncKinds
 
     /// <summary>MKT-01c (moeda e país): anúncio com preço em moeda diferente do real, importado sem preço. Informativo.</summary>
     public const string HealthCurrency = "listing_currency";
+
+    /// <summary>MKT-06h2 CA 8: anúncios com observação de qualidade do canal (fotos, ficha técnica, correção pedida). Informativo ("Atenção"); referência = o tipo.</summary>
+    public const string HealthQuality = "listing_quality";
 }

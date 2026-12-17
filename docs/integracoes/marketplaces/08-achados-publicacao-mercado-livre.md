@@ -19,6 +19,7 @@ Parte do [plano de marketplaces](00-plano.md), do épico [MKT-06](06-epicos-outr
 | P11 | https://developers.mercadolivre.com.br/pt_br/user-products | 17/06/2026 |
 | P12 | https://developers.mercadolivre.com.br/pt_br/preco-variacao | 17/09/2026 |
 | P13 | https://developers.mercadolivre.com.br/pt_br/itens-atributos-de-envio-e-dimensoes (perguntas frequentes) | 14/08/2026 |
+| P14 | https://developers.mercadolivre.com.br/pt_br/comissao-por-vender (Custos por vender; lida em 17/12/2026, MKT-06h2) | 03/09/2026 |
 | F8 | https://developers.mercadolivre.com.br/pt_br/variacoes (já lida no 07) | 29/12/2025 |
 
 ## 1. Criar o anúncio
@@ -69,7 +70,7 @@ Parte do [plano de marketplaces](00-plano.md), do épico [MKT-06](06-epicos-outr
 | Troca | O tipo **só pode ser alterado uma vez** | P8 |
 | Duração | `gold_special` e `gold_pro` sem prazo; pausam com estoque 0 e voltam sozinhos | P10 |
 | Fotos | `gold_special` exige foto (validação 173) | P6 |
-| Custo de vender | O canal publica os custos por tipo, categoria e preço (página "Custos por vender", não lida aqui): não documentado nesta leitura — conferir na MKT-06z | P10 |
+| Custo de vender | `GET /sites/MLB/listing_prices?price=&currency_id=BRL&category_id=` devolve uma lista por tipo de anúncio com `listing_type_id`, `currency_id` e `sale_fee_amount` (com o detalhe em `sale_fee_details`); o conector usa só `sale_fee_amount` em real, arredondado a 2 casas, como estimativa (nunca vira lançamento) | P14 |
 
 ## 5. Fotos
 
@@ -134,4 +135,4 @@ Parte do [plano de marketplaces](00-plano.md), do épico [MKT-06](06-epicos-outr
 
 ## 10. Fica para a MKT-06z (com usuário de teste)
 
-Tamanho máximo da descrição; o que acontece ao criar com quantidade zero fora do Full; custos por vender por tipo de anúncio; limite de publicações por dia ou por conta (não encontrado); lote máximo e taxa das chamadas de publicação; tempo típico da revisão do canal; se `POST /items/validate` consome a mesma cota; como o canal responde a dois `POST /items` iguais em sequência (duplicado aceito, recusado ou fechado depois); o caminho de publicação de um vendedor de teste habilitado no modelo novo.
+Tamanho máximo da descrição; o que acontece ao criar com quantidade zero fora do Full; conferir com a conta de teste o valor de `sale_fee_amount` contra o painel (custos por vender lidos em P14); limite de publicações por dia ou por conta (não encontrado); lote máximo e taxa das chamadas de publicação; tempo típico da revisão do canal; se `POST /items/validate` consome a mesma cota; como o canal responde a dois `POST /items` iguais em sequência (duplicado aceito, recusado ou fechado depois); o caminho de publicação de um vendedor de teste habilitado no modelo novo.

@@ -37,8 +37,9 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
     public int CallCost(IMarketplaceConnector connector)
     {
         ArgumentNullException.ThrowIfNull(connector);
-        // Procura (só em "Tentar de novo" ou na conferência de uma variação) + perfil relido (MKT-06e, só com grade) + validação + criação.
-        return Math.Clamp(connector.FindListingsCalls, 1, 5) + 3;
+        // Procura (só em "Tentar de novo" ou na conferência de uma variação) + perfil relido (MKT-06e, só com grade) + validação (as chamadas declaradas pelo
+        // conector, MKT-06h2) + criação.
+        return Math.Clamp(connector.FindListingsCalls, 1, 5) + 2 + Math.Clamp(connector.ValidateListingCalls, 1, 5);
     }
 
     public async Task<SyncExecution> ExecuteAsync(SyncContext context, CancellationToken cancellationToken)
@@ -194,7 +195,7 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
         // (c) Valida no canal: causa que bloqueia devolve a ficha a Rascunho com as pendências.
         if (connector.Capabilities.HasFlag(ConnectorCapabilities.ListingValidate))
         {
-            made++;
+            made += Math.Clamp(connector.ValidateListingCalls, 1, 5);
             var checkedResult = await connector.ValidateListingAsync(context.Call, plan.Data, cancellationToken);
             var checkError = checkedResult is null || (checkedResult.IsSuccess && checkedResult.Value is null)
                 ? ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage)
@@ -241,6 +242,15 @@ public sealed class ListingPublishExecutor(IMarketplacesDb db, IServiceProvider 
             draft.CreateNotSent();
             await db.SaveChangesAsync(cancellationToken);
             return SyncExecution.Fail(error, cost - made);
+        }
+
+        if (error is ConnectorError.ConflictError { Code: PublishSupport.ShapeChangedCode })
+        {
+            // MKT-06h2 CA 3 (R-19): o canal recusou porque o formato da conta mudou; nada foi criado. A publicação para e a pessoa refaz a prévia.
+            draft.CreateNotSent();
+            await db.SaveChangesAsync(cancellationToken);
+            await StopAsync(draft, ListingVariationRules.ShapeChangedNote, cancellationToken);
+            return SyncExecution.Unused(cost - made);
         }
 
         if (error is ConnectorError.RejectedError rejected)
@@ -530,6 +540,13 @@ public sealed class ListingModerationExecutor(IMarketplacesDb db, IServiceProvid
     public SyncPriority Priority => SyncPriority.Sweep;
 
     public IReadOnlyCollection<string> PayloadKeys => [];
+
+    /// <summary>MKT-06h2: o que o conector declara para a leitura da revisão (a situação e o motivo).</summary>
+    public int CallCost(IMarketplaceConnector connector)
+    {
+        ArgumentNullException.ThrowIfNull(connector);
+        return Math.Clamp(connector.GetModerationCalls, 1, 5);
+    }
 
     public async Task<SyncExecution> ExecuteAsync(SyncContext context, CancellationToken cancellationToken)
     {

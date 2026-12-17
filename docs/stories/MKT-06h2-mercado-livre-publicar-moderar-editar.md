@@ -6,7 +6,7 @@
 | Título | O conector do Mercado Livre implementa a escrita da publicação: validar (`/items/validate`), criar no modelo antigo (com variações) e no novo (um anúncio por variação, com nome do grupo), procurar pelo SKU para a conferência sem duplicar, ler a moderação com motivo e solução, estimar o custo de vender por tipo de anúncio, editar só o que mudou dentro das travas do canal, pausar, reativar e encerrar |
 | Tamanho | M |
 | Entrega | M6 — Publicar anúncio |
-| Status | Draft (revisada em 12/12/2026; aguarda P6-06) |
+| Status | Done (17/12/2026; P6-06 decidida em 13/12/2026) |
 | Requisitos | [M6](../integracoes/marketplaces/09-publicar-anuncio.md) §2, §5 e §7 (R-03, R-05, R-12, R-14, R-19, R-20, R-23) · [achados de publicação](../integracoes/marketplaces/08-achados-publicacao-mercado-livre.md) §1, §2, §4, §7, §8 e §10 · MKT-01c (situações e variações lidas), MKT-01d (preço pela API de preços) · MKT-06d, 06e, 06f, 06h1 |
 | Dependências | MKT-06h1, MKT-06d, MKT-06e, MKT-06f |
 | Bloqueia | MKT-06z |
@@ -84,3 +84,4 @@ Como **dono de uma loja que vende no Mercado Livre**, quero **publicar, corrigir
 |---|---|---|---|
 | 12/12/2026 | 0.1 | História escrita a partir do plano do M6 e da leitura pública de publicação do Mercado Livre (08), com o contexto conferido no código. | Claude |
 | 12/12/2026 | 0.2 | Revisão adversarial do M6 (09 §7): criação incerta marcada "pode ter criado" e nunca repetida pelo conector, busca só de anúncios do vendedor criados depois da tentativa (R-05); moderação com subsituações (R-20); custo só declarado com leitura oficial e nunca lançado (R-12); só real (R-14); travas do canal (R-23); formato mudou como conflito (R-19); texto e link do canal conferidos (R-03). | Claude |
+| 17/12/2026 | 1.0 | Implementada: `/items/validate` com as causas em PT-BR (validar declara 2 chamadas), criação nos dois modelos com formato que mudou como conflito (`publish_shape_changed`, tratado no núcleo), procura pelo SKU em `seller_sku` e `sku` com lote, moderação por subsituação com motivo e solução, custos por vender (P14, `listing_prices`), edição por campo sem preço (título travado com vendas; no modelo novo, nome do grupo e aviso de replicação), pausar/reativar/encerrar. Etiquetas de qualidade viram observação e evento de saúde "Atenção" (não na tela do rascunho); o tipo já trocado só se sabe pela recusa do canal; moeda fixa em real. Formatos a confirmar na MKT-06z. | Claude |

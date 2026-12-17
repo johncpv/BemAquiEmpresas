@@ -42,12 +42,13 @@ public sealed partial class MercadoLivreConnector(IHttpClientFactory httpClients
     /// derrubaria uma conexão legítima já existente (achado I-2 da MKT-00b1). Guarda os avisos que não conseguiu entregar por 2 dias (F2, MKT-01b). Anúncio com
     /// variações e anúncio no centro do canal (Full) (MKT-01c). Carrinho: os pedidos do mesmo pacote viram um pedido só (MKT-01e).
     /// MKT-01f: a nota do pedido (InvoiceUpload) só com Marketplaces:MercadoLivre:InvoiceUploadEnabled ligada (a confirmar na MKT-000b). Preparo da publicação
-    /// (MKT-06h1): sugestão de categoria pelo título, conferência dos obrigatórios condicionais e foto por envio direto. Publicar (<c>ListingPublish</c>) é da
-    /// MKT-06h2: até lá nenhuma ficha nasce para o canal.
+    /// (MKT-06h1): sugestão de categoria pelo título, conferência dos obrigatórios condicionais e foto por envio direto. Publicar, editar e mudar a situação
+    /// (<c>ListingPublish</c>, <c>ListingEdit</c>, <c>ListingStatus</c>, MKT-06h2).
     /// </summary>
     public ConnectorCapabilities Capabilities => ConnectorCapabilities.Pkce | ConnectorCapabilities.RefreshRotates | ConnectorCapabilities.MissedNotifications
         | ConnectorCapabilities.Variations | ConnectorCapabilities.ChannelFulfillment | ConnectorCapabilities.StockByOrigin | ConnectorCapabilities.TestUsers
         | ConnectorCapabilities.Cart | ConnectorCapabilities.CategoryPredict | ConnectorCapabilities.ListingValidate | ConnectorCapabilities.PictureUpload
+        | ConnectorCapabilities.ListingPublish | ConnectorCapabilities.ListingEdit | ConnectorCapabilities.ListingStatus
         | (InvoiceUploadEnabled ? ConnectorCapabilities.InvoiceUpload : ConnectorCapabilities.None)
         | (PayoutByApi ? ConnectorCapabilities.PayoutReport : ConnectorCapabilities.None);
 

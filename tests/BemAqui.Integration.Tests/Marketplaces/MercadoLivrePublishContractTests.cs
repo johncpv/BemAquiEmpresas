@@ -71,7 +71,7 @@ public class MercadoLivrePublishContractTests
         IMarketplaceConnector connector = Connector(new Recorder(_ => throw new InvalidOperationException()));
         connector.Capabilities.Should().HaveFlag(ConnectorCapabilities.CategoryPredict).And.HaveFlag(ConnectorCapabilities.ListingValidate)
             .And.HaveFlag(ConnectorCapabilities.PictureUpload);
-        connector.Capabilities.HasFlag(ConnectorCapabilities.ListingPublish).Should().BeFalse("publicar é da MKT-06h2");
+        connector.Capabilities.Should().HaveFlag(ConnectorCapabilities.ListingPublish, "publicar entrou na MKT-06h2");
         connector.CategorySite.Should().Be("MLB");
         connector.CategoryAttributesCalls.Should().Be(2, "atributos e condições de venda: duas chamadas");
         connector.SetDescriptionCalls.Should().Be(2, "POST e, se já existe, PUT");
@@ -334,9 +334,11 @@ public class MercadoLivrePublishContractTests
         // B6: o nome que veio na resposta não vai à pendência (o núcleo troca pelo nome do cache).
         result.Value.Should().ContainSingle().Which.Should().Be(new ListingCheckCauseData("GTIN", ListingSpecIssues.ConditionalRequiredCode,
             "Falta preencher \"GTIN\": o canal exige para este produto.", true));
-        var sent = handler.Requests.Should().ContainSingle().Subject;
+        // MKT-06h2: depois dos condicionais, a ficha inteira vai a POST /items/validate (2xx sem causa aqui).
+        handler.Requests.Select(r => r.Uri).Should().Equal("https://api.mercadolibre.com/categories/" + Leaf + "/attributes/conditional",
+            "https://api.mercadolibre.com/items/validate");
+        var sent = handler.Requests[0];
         sent.Method.Should().Be(HttpMethod.Post);
-        sent.Uri.Should().Be("https://api.mercadolibre.com/categories/" + Leaf + "/attributes/conditional");
         sent.Authorization.Should().Be("Bearer " + Token, "o que é por conta vai com o token da conta, nunca ao cache");
         JsonNode.Parse(sent.Body!)!.ToJsonString().Should().Be("{\"attributes\":[{\"id\":\"BRAND\",\"value_id\":\"1000201\"}]}", "sem preço, SKU nem id fora da forma");
 
