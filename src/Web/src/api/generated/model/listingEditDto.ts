@@ -41,4 +41,15 @@ export interface ListingEditDto {
   rulesRead: boolean;
   canEdit: boolean;
   canPublish: boolean;
+  adopted?: boolean;
+  /** @nullable */
+  adoptionBatchId?: string | null;
+  canUndoAdoption?: boolean;
+  /** @nullable */
+  belowMinimum?: string | null;
+  /** @nullable */
+  channelPrice?: number | null;
+  /** @nullable */
+  systemPrice?: number | null;
+  channelPictures?: number;
 }

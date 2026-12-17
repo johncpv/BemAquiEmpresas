@@ -50,4 +50,5 @@ export interface ListingDto {
   /** @nullable */
   statusNote?: string | null;
   changedInChannel?: boolean;
+  adoptable?: boolean;
 }
