@@ -180,6 +180,65 @@ public sealed class DemoEngineTests(TenancyFixture tenancy) : IClassFixture<Tena
     }
 
     /// <summary>
+    /// 16/12/2026: execução "em andamento" sem processo vivo (job abortado, API reiniciada) não segura o ramo. Sem sinal de vida há mais de 30 min, a ação
+    /// da Plataforma não recusa; com a trava do banco livre, a próxima operação do ramo fecha toda órfã como interrompida e roda. Com a trava segura por
+    /// outra operação, continua recusada e o registro dela não é tocado.
+    /// </summary>
+    [Fact]
+    public async Task Execucao_orfa_nao_trava_o_ramo_e_e_fechada_pela_proxima()
+    {
+        await ModelAsync();
+        var showcase = await DemoTenantAsync(DemoRole.Showcase);
+        await using var scope = Motor.Services.CreateAsyncScope();
+        var catalog = scope.ServiceProvider.GetRequiredService<IDemoCatalog>();
+        var orphan = new DemoRun { TenantId = modelId!.Value, Kind = DemoRunKind.ModelBuild, RequestedBy = "teste", StartedAt = DateTimeOffset.UtcNow.AddHours(-1) };
+        catalog.Add(orphan);
+        await catalog.SaveAsync(CancellationToken.None);
+
+        orphan.IsOrphan(DateTimeOffset.UtcNow).Should().BeTrue();
+        (await catalog.BranchBusyAsync(Branch, DateTimeOffset.UtcNow - DemoActions.BusyWindow, CancellationToken.None)).Should().BeFalse();
+
+        // Ramo com a trava segura por uma operação viva: recusa, e a órfã continua como está (só quem tem a trava fecha).
+        await using (var held = await scope.ServiceProvider.GetRequiredService<IDemoBranchLock>().TryAcquireAsync(Branch, CancellationToken.None))
+        {
+            held.Should().NotBeNull();
+            (await scope.ServiceProvider.GetRequiredService<DemoRestore>().RestoreShowcaseAsync(showcase.Id, "teste")).Error!.Code.Should().Be(DemoActions.BusyCode);
+            (await StatusAsync(orphan.Id)).Should().Be(DemoRunStatus.Running);
+        }
+
+        var restored = await scope.ServiceProvider.GetRequiredService<DemoRestore>().RestoreShowcaseAsync(showcase.Id, "teste");
+
+        restored.IsSuccess.Should().BeTrue(restored.Error?.Message);
+        await using var check = Motor.Services.CreateAsyncScope();
+        var closed = (await check.ServiceProvider.GetRequiredService<IDemoCatalog>().RecentRunsAsync(500, CancellationToken.None)).Single(r => r.Id == orphan.Id);
+        closed.Status.Should().Be(DemoRunStatus.Failed);
+        closed.Error.Should().Be(DemoRun.InterruptedMessage);
+        closed.FinishedAt.Should().NotBeNull();
+    }
+
+    /// <summary>Execução viva dá sinal a cada etapa: só sem sinal há mais de 30 min ela é órfã (registro anterior à coluna conta pelo início).</summary>
+    [Fact]
+    public void Execucao_com_sinal_recente_nao_e_orfa()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var run = new DemoRun { TenantId = Guid.NewGuid(), Kind = DemoRunKind.ModelBuild, RequestedBy = "teste", StartedAt = now.AddHours(-2) };
+        run.IsOrphan(now).Should().BeTrue();
+
+        run.Step("dia 2026-10-03", now.AddMinutes(-2), now.AddMinutes(-1), "ok");
+        run.IsOrphan(now).Should().BeFalse();
+        run.IsOrphan(now.AddMinutes(31)).Should().BeTrue();
+
+        run.Fail(now, "teste");
+        run.IsOrphan(now.AddHours(1)).Should().BeFalse();
+    }
+
+    private async Task<DemoRunStatus> StatusAsync(Guid runId)
+    {
+        await using var scope = Motor.Services.CreateAsyncScope();
+        return (await scope.ServiceProvider.GetRequiredService<IDemoCatalog>().RecentRunsAsync(500, CancellationToken.None)).Single(r => r.Id == runId).Status;
+    }
+
+    /// <summary>
     /// M2 e B2 da revisão do #484: o laboratório recarrega pela cópia ao lado e o banco anterior fica como _antes; depois de restaurar a vitrine e o laboratório,
     /// o modelo é refeito do zero com a senha do dono (B7) e a vitrine volta a restaurar dele.
     /// </summary>

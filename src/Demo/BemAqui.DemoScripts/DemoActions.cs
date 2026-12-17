@@ -18,10 +18,10 @@ public sealed class DemoActions(IDemoCatalog catalog, IDemoDatabaseAdmin databas
     public const string BusyMessage = "Já há uma operação em andamento neste ramo (geração, avanço, restauração ou recarga). Tente de novo quando ela terminar.";
 
     /// <summary>
-    /// Execução "em andamento" mais antiga que isso não segura o ramo: o processo morreu sem fechar o registro (a trava do banco já caiu com a conexão). A maior
-    /// rodada, a geração dos 90 dias, fica bem abaixo.
+    /// Execução "em andamento" sem sinal de vida (etapa) há mais que isso não segura o ramo: o processo morreu sem fechar o registro (a trava do banco já caiu
+    /// com a conexão). Antes contava pelo início (6 h), e a geração de um ramo grande leva ~2,5 h; agora conta pelo último dia gravado.
     /// </summary>
-    public static readonly TimeSpan BusyWindow = TimeSpan.FromHours(6);
+    public static readonly TimeSpan BusyWindow = BemAqui.Platform.Domain.DemoRun.StaleAfter;
 
     public Task<Result> RestoreShowcaseAsync(string key, string confirmation, string requestedBy, CancellationToken cancellationToken) =>
         EnqueueAsync(key, confirmation, DemoRole.Showcase, requestedBy, (args, client) =>

@@ -80,7 +80,7 @@ public sealed class DemoLabReloadJob(DemoRestore restore) : PlatformJob<DemoJobA
 /// tocado (CA 14). Desligado, não faz nada.
 /// </summary>
 public sealed partial class DemoNightlyJob(IDemoCatalog catalog, IDemoBranchLock locks, IServiceScopeFactory scopes, IBackgroundJobClient jobs, IAlertSink alerts,
-    IOptions<DemoOptions> options, ILogger<DemoNightlyJob> logger) : PlatformJob<DemoNightlyArgs>
+    IOptions<DemoOptions> options, TimeProvider clock, ILogger<DemoNightlyJob> logger) : PlatformJob<DemoNightlyArgs>
 {
     public const string Id = "demo-nightly";
     public const string Cron = "0 3 * * *";
@@ -106,7 +106,7 @@ public sealed partial class DemoNightlyJob(IDemoCatalog catalog, IDemoBranchLock
             }
 
             var showcase = tenants.FirstOrDefault(t => t.DemoBranch == branch && t.DemoRole == DemoRole.Showcase);
-            await using var held = await locks.TryAcquireAsync(branch, cancellationToken);
+            await using var held = await locks.AcquireAsync(catalog, branch, clock, cancellationToken);
             if (held is null)
             {
                 await AlertAsync(model.Key, "Demonstração: madrugada pulou o ramo " + branch, DemoActions.BusyMessage);
