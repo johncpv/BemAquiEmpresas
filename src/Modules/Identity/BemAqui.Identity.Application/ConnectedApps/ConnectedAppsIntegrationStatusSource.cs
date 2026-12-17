@@ -14,6 +14,9 @@ public sealed class ConnectedAppsIntegrationStatusSource(AppConnectService apps,
 
     public IReadOnlyList<string> Keys => [IntegrationCatalog.Conecta, IntegrationCatalog.PartnerApps];
 
+    /// <summary>A lista vem filtrada pela permissão de quem pede (INT-06b CA 2): cache por usuário.</summary>
+    public bool UserScoped => true;
+
     public async Task<IReadOnlyList<IntegrationStatus>> StatusAsync(IntegrationStatusRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);

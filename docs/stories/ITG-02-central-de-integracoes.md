@@ -19,7 +19,7 @@ Como Proprietário, quero ver num lugar só quais integrações tenho, o que fal
 
 ## Como ficou
 - **Contrato (BuildingBlocks, `Integration/Overview`):** `IIntegrationStatusSource` no padrão do `IAgendaSource` (chaves estáticas, uma fonte por
-  integração, `TryAddEnumerable` no módulo dono); `IntegrationOverviewService` agrega na leitura, sem tabela nem cache: módulo oculto some, módulo no perfil e
+  integração, `TryAddEnumerable` no módulo dono); `IntegrationOverviewService` agrega na leitura, sem tabela (cache curto, ver "Revisão de segurança"): módulo oculto some, módulo no perfil e
   fora do plano vira cartão com cadeado (`Locked`), liberado só com uma das leituras do cartão; fontes em sequência, cada uma com tempo limite
   (`IntegrationOverview:SourceTimeoutMs`, 1,5 s); a que falha vira cartão `Failed` ("Não foi possível carregar a situação de …") e os outros aparecem.
   Ordem: crítico, alerta (e a falha), informativo, ok, não começou, cadeado; no empate, a do catálogo.
@@ -49,6 +49,25 @@ Como Proprietário, quero ver num lugar só quais integrações tenho, o que fal
   cadeado com **Saiba mais** levando à tela padrão. Ajuda nova `Ajuda/configuracoes-integracoes.md` com "Antes de começar (fora do sistema)" apontando as
   seções da ITG-00.
 
+## Revisão de segurança (15/12)
+- **Camada 2 por cartão:** além da leitura do catálogo (Inter `settings.view` ou `finance.view`; fiscal `settings.view`, como a tela atual), o cartão só sai
+  com o módulo dono liberado no tenant **e** habilitado em algum grupo de quem pede. A regra é `EffectivePermissions.HasModule` (alguma ação do módulo na
+  efetiva, que só leva ação de grupo com o módulo habilitado e liberado), a mesma da ajuda (`HelpAccess`, que passou a usá-la); vem do mesmo
+  `IPermissionService` com cache versionado do `PermissionHandler`. O cadeado (no perfil e fora do plano) continua só com chave, nome e link.
+- **Cache de 30 s (`IntegrationOverview:CacheSeconds`, zero desliga):** o resultado bruto de cada fonte fica no `IMemoryCache` por tenant (`IntegrationOverviewCache`);
+  o filtro de módulo e permissão por usuário roda depois, para a Central e para a pauta. A fonte por tenant recebe `UserId` vazio e `EffectivePermissions.None`
+  (não tem como depender de quem pede); a que depende (`ConnectedAppsIntegrationStatusSource`, lista filtrada pela permissão) marca `UserScoped` e fica no
+  cache por tenant e usuário. Falha da fonte não fica guardada. Invalidação explícita (sobe a geração do tenant) ao salvar, trocar, testar ou desligar a
+  credencial do Inter, ao salvar ou testar a integração fiscal, ao pedir liberação (ou o pedido cair) e nas decisões do admin (aprovar, recusar, suspender).
+  Vale na instância que gravou; nas outras, e para o A1, os canais, o WhatsApp e os eventos, os 30 s bastam.
+- **Log:** a falha da fonte vai ao logger com a exceção (`LogWarning(ex, …)`), o tipo da fonte e as chaves; sem `ex.Message` interpolado.
+- **CancellationToken:** a assinatura do contrato (`StatusAsync(IntegrationStatusRequest, CancellationToken)`) já obriga toda fonte a receber o token; sem
+  teste de arquitetura extra.
+- **Sem rate limit dedicado:** o endpoint exige `settings.view` e o cache de 30 s limita o custo de GETs repetidos às consultas de uma rodada por tenant.
+- **`ReasonText` do Conecta é texto da plataforma:** vem de `AppConnectService.Texts` (textos fixos) ou do `RevokedReason` gravado pelo `AppConnectionLifecycle`
+  com os modelos de `AppNotificationTexts` (nome do aplicativo do catálogo) e os textos de quem desconectou; nada vem do parceiro.
+- **Índice `(Status, ReceivedAt)` nos eventos recebidos:** fica para quando o volume crescer (a fonte de Eventos olha só 30 dias e o cache limita a frequência).
+
 ## Para a ITG-03 a 06
 - Os passos de fora já estão no catálogo (`Outside`, `Done` sempre nulo); a ITG-03 acrescenta a anotação ("Pedi ao Inter em…") e o prazo.
 - A linha por conta do Inter (`IntegrationItem.Steps`) é o checklist por conta da ITG-03 CA 6; o expansor **Passos** é o lugar do checklist.
@@ -65,6 +84,6 @@ Como Proprietário, quero ver num lugar só quais integrações tenho, o que fal
 - Unidade: `IntegrationOverviewTests` (BuildingBlocks: ordem, tom mais grave, janela de 3 dias úteis, passo de fora nunca marcado) e
   `IntegrationStatusRulesTests` (Inter agregado e por conta, 30 dias, aviso sem chegar, liberação recusada; fiscal do não configurado ao emitindo).
 - Integração (Testcontainers): `Settings.IntegrationOverviewTests` (Inter vencendo primeiro, sem segredo, ação e pauta; quem só vê sem botão nem pauta;
-  módulo fora do plano com cadeado e fonte com falha sem derrubar as outras).
+  módulo fora do plano com cadeado e fonte com falha sem derrubar as outras; `settings.view` sem o Financeiro no grupo não recebe o Inter, com o cache cheio).
 - Arquitetura: `IntegrationCatalogRulesTests` e a categoria nova em `AgendaRulesTests`.
 - Front (Vitest): `overview.test.tsx` (carregando, erro, vazio, cartão com ação e expansor, falha parcial, cadeado, Simulado).

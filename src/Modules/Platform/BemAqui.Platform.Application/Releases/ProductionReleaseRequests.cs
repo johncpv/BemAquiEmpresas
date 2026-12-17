@@ -27,6 +27,7 @@ public sealed class ProductionReleaseRequests(
     IEnumerable<IProductionReleaseDocumentSource> documents,
     IAuditWriter audit,
     IAlertSink alerts,
+    BemAqui.BuildingBlocks.Integration.Overview.IIntegrationOverviewCache overviewCache,
     TimeProvider clock)
 {
     public const string QueueLink = "/plataforma/liberacoes";
@@ -167,6 +168,7 @@ public sealed class ProductionReleaseRequests(
 
         CatalogAudit(request.Id, "ProductionReleaseRequested", new { tenant = resolved.Tenant.Key, kind, number = request.Number, subject = request.SubjectName, requestedBy = name });
         await db.SaveChangesAsync(cancellationToken);
+        overviewCache.Invalidate(resolved.Tenant.Id); // Central de integrações (ITG-02): o cartão mostra o pedido já no próximo GET
         await audit.RecordEventAsync("ProductionRelease", kind, "ProductionReleaseRequested", new Dictionary<string, object?>
         {
             ["number"] = request.Number, ["subject"] = request.SubjectName, ["requestedBy"] = name,
@@ -199,6 +201,7 @@ public sealed class ProductionReleaseRequests(
 
         CatalogAudit(pending.Id, "ProductionReleaseInvalidated", new { tenant = resolved.Tenant.Key, kind = pending.Kind, number = pending.Number, reason = InvalidatedReason });
         await db.SaveChangesAsync(cancellationToken);
+        overviewCache.Invalidate(resolved.Tenant.Id);
         await audit.RecordEventAsync("ProductionRelease", pending.Kind, "ProductionReleaseInvalidated", new Dictionary<string, object?>
         {
             ["number"] = pending.Number, ["reason"] = InvalidatedReason,

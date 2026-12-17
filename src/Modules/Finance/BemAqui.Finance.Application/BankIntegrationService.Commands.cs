@@ -86,6 +86,7 @@ public sealed partial class BankIntegrationService
 
         await NotifyOwnersAsync($"Integração com o Inter da conta {account.Name} ligada por {await WhoAsync(cancellationToken)}.", account.Id, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        overviewCache.Invalidate(TenantId); // Central de integrações (ITG-02): o cartão do Inter recalcula no próximo GET
         inter.Forget(TenantId, integration.Id);
         return await DetailAsync(account, integration, cancellationToken);
     }
@@ -174,6 +175,7 @@ public sealed partial class BankIntegrationService
 
         await NotifyOwnersAsync($"Credenciais do Inter trocadas por {await WhoAsync(cancellationToken)}.", account.Id, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        overviewCache.Invalidate(TenantId); // Central de integrações (ITG-02): o cartão do Inter recalcula no próximo GET
         inter.Forget(TenantId, integration.Id);
         return await DetailAsync(account, integration, cancellationToken);
     }
@@ -212,6 +214,7 @@ public sealed partial class BankIntegrationService
         {
             integration.RecordTest(now, BankTestOutcome.Refused, result.Failure!.Message, null);
             await db.SaveChangesAsync(cancellationToken);
+            overviewCache.Invalidate(TenantId); // Central de integrações (ITG-02): o cartão do Inter recalcula no próximo GET
             return new BankConnectionTest(false, nameof(BankTestOutcome.Refused), result.Failure.Message, result.Failure.Action, [], [], now);
         }
 
@@ -221,6 +224,7 @@ public sealed partial class BankIntegrationService
         {
             integration.RecordTest(now, BankTestOutcome.PaymentScopes, InterScopes.PaymentScopesMessage, granted);
             await db.SaveChangesAsync(cancellationToken);
+            overviewCache.Invalidate(TenantId); // Central de integrações (ITG-02): o cartão do Inter recalcula no próximo GET
             return CanPay();
         }
 
@@ -229,11 +233,13 @@ public sealed partial class BankIntegrationService
             var message = InterScopes.MissingMessage(evaluation.Missing);
             integration.RecordTest(now, BankTestOutcome.MissingScopes, message, granted);
             await db.SaveChangesAsync(cancellationToken);
+            overviewCache.Invalidate(TenantId); // Central de integrações (ITG-02): o cartão do Inter recalcula no próximo GET
             return new BankConnectionTest(false, nameof(BankTestOutcome.MissingScopes), message, InterScopes.MissingAction, evaluation.Granted, evaluation.Missing, now);
         }
 
         integration.RecordTest(now, BankTestOutcome.Ok, null, granted);
         await db.SaveChangesAsync(cancellationToken);
+        overviewCache.Invalidate(TenantId); // Central de integrações (ITG-02): o cartão do Inter recalcula no próximo GET
         return new BankConnectionTest(true, nameof(BankTestOutcome.Ok), "Conexão com o Inter funcionando", null, evaluation.Granted, [], now);
     }
 
@@ -264,6 +270,7 @@ public sealed partial class BankIntegrationService
         account.Provider = BankProvider.None;
         await NotifyOwnersAsync($"Integração com o Inter da conta {account.Name} desligada por {await WhoAsync(cancellationToken)}.", account.Id, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        overviewCache.Invalidate(TenantId); // Central de integrações (ITG-02): o cartão do Inter recalcula no próximo GET
         inter.Forget(TenantId, integration.Id);
         return Result.Success();
     }

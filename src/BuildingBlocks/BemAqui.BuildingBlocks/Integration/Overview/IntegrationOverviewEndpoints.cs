@@ -9,7 +9,8 @@ public static class IntegrationOverviewEndpoints
 {
     /// <summary>
     /// <c>GET /api/v1/settings/integrations/overview</c> (ITG-02): a Central de integrações. Módulo <c>settings</c> e <c>settings.view</c>; cada cartão confere o
-    /// módulo dono e a leitura dele no agregador. Sem segredo na resposta, mas sem cache (situação de integração bancária e fiscal).
+    /// módulo dono (liberado e habilitado em grupo do usuário) e a leitura dele no agregador. Sem segredo na resposta, mas <c>no-store</c> no navegador
+    /// (situação de integração bancária e fiscal); no servidor, o resultado bruto das fontes fica 30 s por tenant (<see cref="IntegrationOverviewCache"/>).
     /// </summary>
     public static IEndpointRouteBuilder MapIntegrationOverviewEndpoints(this IEndpointRouteBuilder api)
     {
