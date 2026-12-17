@@ -335,3 +335,15 @@ A homologação da SEFAZ também exige **CNPJ real e certificado válido**. Empr
 | 22 | Agenda e pátio; consulta de veículo pela placa | Oficina | B | Nova (parte na OFI) |
 | 23 | Pacotes de dados iniciais para `supermarket`, `counter` e `workshop`, e termos por perfil | Todos os não fábrica | B | PERF-10 a 19 |
 | 24 | Cupom, fidelidade, robô de WhatsApp, self-checkout, catálogo de peças | Vários | C | FID-01, 02, DLV-05; resto nova |
+
+## 9. Achados no uso das demos (17/12/2026)
+
+Anotados quando o PO abriu as vitrines. Entram no levantamento por ramo, que só começa depois que o PO validar cada demo (decisão de 16/12/2026).
+
+| Ramo | Achado | Prioridade sugerida |
+|---|---|---|
+| Todos com PDV | O `caixa@` abre `/pdv`, toca em "Registrar este aparelho" e vê "Não foi possível carregar as lojas. Você não tem acesso". Registrar exige `pos.manage_devices` (dono ou gerente). A tela deveria dizer "Peça ao dono ou ao gerente para registrar este aparelho". | A |
+| Todos com PDV (vitrine) | O registro mostra "O caixa 01 já tem um aparelho (Caixa 01 (DEMO)). Trocar?" sem avisar que é o aparelho simulado pelo roteiro. Trocar é seguro (o histórico fica e a vitrine volta às 3h), mas assusta quem apresenta. A vitrine perde o registro às 3h: antes de cada apresentação o dono registra de novo. | B |
+| Oficina | Orçamento montado no PDV (pré-venda) não existe. | A |
+| Oficina | Cupom não fiscal existe (IMP-01); impressão direta (IMP-02) e envio do cupom por e-mail ou WhatsApp não existem. | B |
+| Oficina | Placa e cadastro de veículo não existem (ver seção 4). | A |

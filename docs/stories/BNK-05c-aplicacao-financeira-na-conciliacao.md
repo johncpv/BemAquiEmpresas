@@ -5,7 +5,7 @@
 | ID | BNK-05c |
 | Título | Na conciliação, a saída que parece aplicação (CDB, LCI, LCA, poupança, "aplicação" ou "fundo" com contexto financeiro) oferece "Aplicação financeira": transferência da conta do extrato para a conta de aplicação, sem despesa |
 | Tamanho | P |
-| Status | In Review (pedido do PO de 15/12/2026, o espelho do resgate da BNK-05b) |
+| Status | Done (em produção pelo #492, junto da BNK-05a, em 16/12/2026; o #489 foi fechado e absorvido pelo #492) |
 | Requisitos | R-FIN-8 (conciliação) · R-FIN-2 · R-PRP-1 (propositivo) · objetivo central (visibilidade financeira) |
 | Dependências | BNK-05b (resgate, conta `Investment`, `investmentSignal`, linha "Aplicações financeiras"), FIN-04 (transferência) |
 | Bloqueia | Nenhuma |

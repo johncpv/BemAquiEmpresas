@@ -41,6 +41,14 @@ Como **PO do BemAqui**, quero **a publicação de anúncio provada de ponta a po
 - Habilitação do usuário de teste no modelo novo demorando (ativação a cada 15 dias): pedir no início do M6, não no fim.
 - Publicação de teste visível em produção do canal: só entre usuários de teste, encerrada ao fim de cada roteiro.
 
+## Pendências herdadas da MKT-06g (conferência das correções, 17/12/2026)
+
+- **Médio — teto por envio só vale no lote.** `NothingFits` (ListingBatchService ~745) recusa no lote a ficha de grade que passa do teto por envio, mas o "Publicar" da ficha sozinha, o Retry e o RetryMissing (`CheckSingleAsync` ~134) não conferem esse teto. Decidir se vale para a ficha sozinha; quando o peso passa do teto, tirar "publique amanhã" da mensagem (amanhã não resolve).
+- **Médio — dia de resumo perdido não é recuperado.** O job das 00:05 (ListingBatchJobs ~71) só olha "ontem": se a VPS ficar fora um dia inteiro, aquele resumo não sai. No dia do deploy da 06g as publicações de 23:50–23:59 ficaram fora uma vez. Cobrir de `PublishDigestOn + 1` até ontem.
+- **Médio — a tela conta fichas, o teto conta anúncios.** `ButtonLabel`, `Now`/`Later` e "Pedir aprovação de N" contam fichas; a ajuda diz que os tetos contam anúncios. Mostrar anúncios (ou os dois).
+- **Baixo:** dois "Retomar" simultâneos disparam dois jobs (`SaveProgressAsync` ~1046 grava por último; a próxima rodada corrige); `PlanAsync` duplicado em `WeightAsync` (junto da B3); a marca do resumo às 00:05 pode dar 409 de xmin em quem publica nessa hora; `SentInWindowAsync` não filtra `Selected`/`Failed` (conta a mais que o resumo); faltam testes de pausa acima de 200 e de RetryMissing concorrente.
+- Já registradas no Change Log da 06g: B3 (desempenho dos retidos), B4 (aprovação sem 2FA), B5 ("aprovar alguns").
+
 ## Pendências herdadas da MKT-06h2 (revisão de segurança de 17/12/2026)
 Conferir com o usuário de teste e corrigir aqui, com teste de contrato sobre a resposta gravada:
 - **B6, edição parcial:** a edição faz até quatro escritas em sequência (PUT do anúncio, troca do tipo, descrição); se uma falha depois de outra aceita, o anúncio fica com parte da mudança e a ficha diz "recusado". Registrar no anúncio o que já foi aceito e reenviar só o resto.
