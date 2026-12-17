@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using BemAqui.BuildingBlocks.Integration.Overview;
+using BemAqui.BuildingBlocks.Modules;
 using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.BuildingBlocks.Webhooks;
 using BemAqui.Finance.Contracts;
@@ -11,12 +12,15 @@ using BemAqui.Host.Persistence;
 using BemAqui.Identity.Application;
 using BemAqui.Identity.Domain;
 using BemAqui.Integration.Tests.Tenancy;
+using BemAqui.Platform.Application.Modules;
 using BemAqui.Platform.Domain;
 using BemAqui.Platform.Infrastructure.Catalog;
 using FluentAssertions;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace BemAqui.Integration.Tests.Settings;
 
@@ -48,7 +52,7 @@ public class IntegrationOverviewTests(TenancyFixture tenancy) : IClassFixture<Te
     }
 
     /// <summary>Usuário num grupo do seed ou num grupo próprio com só a leitura das Configurações.</summary>
-    private async Task<HttpClient> ActorAsync(Workspace space, string? seedKey, Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program>? factory = null)
+    private async Task<HttpClient> ActorAsync(Workspace space, string? seedKey, Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program>? factory = null, bool canEdit = false)
     {
         var (id, stamp) = await tenancy.SeedUserAsync(space.Tenant, "c" + Guid.NewGuid().ToString("N")[..10] + "@teste.com");
         await using (var scope = await ScopeAsync(space))
@@ -65,6 +69,11 @@ public class IntegrationOverviewTests(TenancyFixture tenancy) : IClassFixture<Te
                 db.Groups.Add(custom);
                 db.GroupModules.Add(new GroupModule { GroupId = custom.Id, ModuleCode = "settings", Enabled = true });
                 db.GroupPermissions.Add(new GroupGrant { GroupId = custom.Id, ModuleCode = "settings", Action = "view" });
+                if (canEdit)
+                {
+                    db.GroupPermissions.Add(new GroupGrant { GroupId = custom.Id, ModuleCode = "settings", Action = "edit" });
+                }
+
                 groupId = custom.Id;
             }
 
@@ -190,5 +199,112 @@ public class IntegrationOverviewTests(TenancyFixture tenancy) : IClassFixture<Te
 
         public Task<IReadOnlyList<IntegrationStatus>> StatusAsync(IntegrationStatusRequest request, CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("fonte de teste fora do ar");
+    }
+
+    [Fact]
+    public async Task Modulo_oculto_nao_gera_cartao_nenhum()
+    {
+        var (_, owner) = await SpaceAsync();
+
+        var view = await OverviewAsync(owner);
+
+        foreach (var key in new[] { IntegrationCatalog.Conecta, IntegrationCatalog.WhatsApp, IntegrationCatalog.PartnerApps, IntegrationCatalog.Channels })
+        {
+            Card(view, key).Should().BeNull("módulo fora de todos os perfis do tenant fica oculto: nem cartão, nem cadeado (ADR 0046)");
+        }
+    }
+
+    [Fact]
+    public async Task Quem_nao_tem_a_leitura_propria_do_cartao_nao_o_ve()
+    {
+        var (space, owner) = await SpaceAsync();
+        // O cartão dos canais pede marketplaces.view; o Proprietário tem, quem só lê as Configurações não.
+        await ReleaseAsync(space, "marketplaces");
+        var viewer = await ActorAsync(space, null);
+
+        Card(await OverviewAsync(owner), IntegrationCatalog.Channels).Should().NotBeNull("o Proprietário tem marketplaces.view");
+        Card(await OverviewAsync(viewer), IntegrationCatalog.Channels).Should().BeNull("sem marketplaces.view o cartão nem chega à resposta");
+    }
+
+    private async Task ReleaseAsync(Workspace space, string module)
+    {
+        await using (var scope = tenancy.Factory.Services.CreateAsyncScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<TenantModuleService>().SaveAsync(space.Tenant.Id, [new ModuleReleaseChange(module, true)], null, null)).IsSuccess.Should().BeTrue();
+        }
+
+        tenancy.Factory.Services.GetRequiredService<ITenantResolver>().Invalidate();
+    }
+
+    [Fact]
+    public async Task Abrir_a_central_nao_cria_a_linha_do_conecta()
+    {
+        var (space, owner) = await SpaceAsync();
+        await ReleaseAsync(space, ModuleCatalog.ConectaCode);
+        var conecta = tenancy.Factory.Services.GetRequiredService<BemAqui.BuildingBlocks.Integration.IAppDefinitions>().Conecta.ClientId;
+        await using (var scope = await ScopeAsync(space))
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantDbContext>().Set<ConnectedApp>().Where(a => a.ClientId == conecta).ExecuteDeleteAsync();
+        }
+
+        var card = Card(await OverviewAsync(owner), IntegrationCatalog.Conecta);
+
+        card.Should().NotBeNull("o Conecta está liberado e o Proprietário o lê");
+        card!.Value.GetProperty("label").GetString().Should().Be("Não conectado");
+        await using var check = await ScopeAsync(space);
+        (await check.ServiceProvider.GetRequiredService<TenantDbContext>().Set<ConnectedApp>().CountAsync(a => a.ClientId == conecta)).Should().Be(0, "GET nunca grava");
+    }
+
+    private WebApplicationFactory<Program> FactoryWithReleaseAction() => tenancy.Factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
+    {
+        s.RemoveAll<IIntegrationStatusSource>();
+        s.AddScoped<IIntegrationStatusSource, ReleaseActionSource>();
+    }));
+
+    private static JsonElement InterCard(JsonElement view) => Card(view, IntegrationCatalog.Inter)!.Value;
+
+    [Fact]
+    public async Task Pedir_liberacao_e_so_do_proprietario()
+    {
+        var (space, _) = await SpaceAsync();
+        await using var factory = FactoryWithReleaseAction();
+        var owner = await ActorAsync(space, Group.OwnerSeedKey, factory);
+        var editor = await ActorAsync(space, null, factory, canEdit: true);
+
+        var asOwner = InterCard(await OverviewAsync(owner));
+        var asEditor = InterCard(await OverviewAsync(editor));
+
+        asOwner.GetProperty("action").GetProperty("label").GetString().Should().Be("Pedir liberação");
+        (await OverviewAsync(editor)).GetProperty("canAct").GetBoolean().Should().BeTrue();
+        asEditor.GetProperty("action").ValueKind.Should().Be(JsonValueKind.Null, "tem settings.edit, mas pedir liberação é só do Proprietário");
+    }
+
+    [Fact]
+    public async Task Empresa_de_teste_nao_recebe_o_pedido_de_liberacao()
+    {
+        var (space, _) = await SpaceAsync();
+        await using (var scope = tenancy.Factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<CatalogDbContext>().Tenants.Where(t => t.Id == space.Tenant.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.IsSandbox, true).SetProperty(t => t.Kind, BemAqui.SharedKernel.TenantKind.Sandbox));
+        }
+
+        tenancy.Factory.Services.GetRequiredService<ITenantResolver>().Invalidate();
+        await using var factory = FactoryWithReleaseAction();
+        var owner = await ActorAsync(space, Group.OwnerSeedKey, factory);
+
+        var view = await OverviewAsync(owner);
+
+        view.GetProperty("simulated").GetBoolean().Should().BeTrue();
+        InterCard(view).GetProperty("action").ValueKind.Should().Be(JsonValueKind.Null, "empresa de teste não pede liberação");
+    }
+
+    private sealed class ReleaseActionSource : IIntegrationStatusSource
+    {
+        public IReadOnlyList<string> Keys { get; } = [IntegrationCatalog.Inter];
+
+        public Task<IReadOnlyList<IntegrationStatus>> StatusAsync(IntegrationStatusRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<IntegrationStatus>>([new IntegrationStatus(IntegrationCatalog.Inter, IntegrationTone.Info, "Aguardando liberação", "Peça a liberação.", null,
+                new IntegrationAction("Pedir liberação", "/app/configuracoes/integracoes/inter", OwnerOnly: true, RequestsRelease: true), [], [], [])]);
     }
 }

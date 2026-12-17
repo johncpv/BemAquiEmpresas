@@ -326,6 +326,13 @@ public sealed class OAuthAuthorizeService(
             : await db.ConnectedApps.FirstOrDefaultAsync(a => a.ClientId == definition.ClientId, cancellationToken);
     }
 
+    /// <summary>Linha do aplicativo só para leitura (GET nunca grava): sem a linha, devolve null, inclusive para o Conecta.</summary>
+    public Task<ConnectedApp?> PeekAppAsync(AppDefinition definition, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        return db.ConnectedApps.AsNoTracking().FirstOrDefaultAsync(a => a.ClientId == definition.ClientId, cancellationToken);
+    }
+
     public async Task<ConnectedApp> EnsureAppAsync(AppDefinition definition, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(definition);

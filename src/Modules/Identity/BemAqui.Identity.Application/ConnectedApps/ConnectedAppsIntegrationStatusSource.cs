@@ -17,7 +17,7 @@ public sealed class ConnectedAppsIntegrationStatusSource(AppConnectService apps,
     public async Task<IReadOnlyList<IntegrationStatus>> StatusAsync(IntegrationStatusRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var list = await apps.ListAsync(request.UserId, cancellationToken);
+        var list = await apps.ListForReadAsync(request.UserId, cancellationToken);
         var now = clock.GetUtcNow();
         var result = new List<IntegrationStatus>();
         if (request.Wants(IntegrationCatalog.Conecta))
@@ -88,7 +88,7 @@ public sealed class ConnectedAppsIntegrationStatusSource(AppConnectService apps,
             case "Suspended":
                 return (IntegrationTone.Warning, "Suspensa", connection.ReasonText, new IntegrationAction("Autorizar de novo", link));
             default:
-                return (connection.Reason == "CredentialReuse" ? IntegrationTone.Critical : IntegrationTone.NotStarted, "Desconectado", connection.ReasonText,
+                return (connection.Reason == "CredentialReuse" ? IntegrationTone.Critical : IntegrationTone.NotStarted, "Desconectado", "Desconectado. Conecte de novo em Aplicativos.",
                     new IntegrationAction("Conectar", link));
         }
     }

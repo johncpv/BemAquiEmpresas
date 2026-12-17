@@ -50,8 +50,8 @@ function Steps({ card, help }: { card: Pick<IntegrationCard, 'steps'>; help?: He
 function Items({ items, help }: { items: IntegrationItem[]; help?: HelpDocument }) {
   return (
     <ul className="space-y-2" aria-label="Partes da integração">
-      {items.map((item) => (
-        <li key={item.name} className="space-y-1 rounded-md border border-border p-3">
+      {items.map((item, index) => (
+        <li key={`${item.link ?? ""}-${index}`} className="space-y-1 rounded-md border border-border p-3">
           <div className="flex flex-wrap items-center gap-2">
             {item.link ? (
               <AppLink link={item.link} className="min-w-0 flex-1 truncate font-semibold text-primary">
