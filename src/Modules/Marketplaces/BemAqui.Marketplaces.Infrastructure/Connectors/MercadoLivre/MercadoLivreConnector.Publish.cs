@@ -10,10 +10,11 @@ namespace BemAqui.Marketplaces.Infrastructure.Connectors.MercadoLivre;
 
 /// <summary>
 /// Conector do Mercado Livre, leitura e preparo da publicação (MKT-06h1): perfil da conta, árvore e detalhe de categoria, atributos e condições de venda,
-/// preditor, tipos de anúncio, obrigatórios condicionais, envio direto de foto e descrição. Não cria, não edita nem encerra anúncio (MKT-06h2). O que é da
+/// preditor, tipos de anúncio, obrigatórios condicionais, envio direto de foto e descrição. O que é da
 /// categoria (o cache comum) só com o acesso do <b>aplicativo</b>, pelo job de plataforma (R-07); o que é por conta (sugestões, tipos, condicionais, foto,
 /// descrição) com o token da conta, nunca no cache. Cada chamada é contada no orçamento como declarado. Corpo limitado; texto do canal limpo e cortado; nenhuma
-/// URL do canal sai daqui. Caminhos e campos da leitura pública (08-achados), a confirmar na MKT-06z.
+/// URL do canal sai daqui. Caminhos e campos da leitura pública (08-achados), a confirmar na MKT-06z. A escrita (criar, editar, encerrar) está em
+/// <c>MercadoLivreConnector.PublishWrites.cs</c> (MKT-06h2).
 /// </summary>
 public sealed partial class MercadoLivreConnector
 {
@@ -211,9 +212,10 @@ public sealed partial class MercadoLivreConnector
 
     /// <summary>
     /// A conferência dos obrigatórios condicionais (<c>POST /categories/{id}/attributes/conditional</c>) com os atributos da ficha e o token da conta (CA 5). Cada
-    /// obrigatório condicional que a ficha não preencheu volta como causa que bloqueia; lista vazia = conferido. A validação da ficha inteira é da MKT-06h2.
+    /// obrigatório condicional que a ficha não preencheu volta como causa que bloqueia; lista vazia = conferido. É a primeira das duas chamadas de
+    /// <see cref="ValidateListingAsync"/> (a segunda, a ficha inteira, é da MKT-06h2).
     /// </summary>
-    public async Task<ConnectorResult<IReadOnlyList<ListingCheckCauseData>>> ValidateListingAsync(ChannelCall call, ListingDraftData draft, CancellationToken cancellationToken = default)
+    private async Task<ConnectorResult<IReadOnlyList<ListingCheckCauseData>>> ConditionalAsync(ChannelCall call, ListingDraftData draft, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(call);
         if (IsAppCall(call))

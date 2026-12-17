@@ -482,6 +482,70 @@ public static class MercadoLivreLimits
         new(nameof(MaxCategoryResponseBytes), "2 MiB por resposta de categoria ou atributos", Erp, PublishReadOn),
     ];
 
+    // ---- publicar anúncio: escrita (MKT-06h2). Fontes P1 a P13 do 08-achados e P14 ("Custos por vender", lida em 17/12/2026); a MKT-06z confere.
+
+    /// <summary>Data da transcrição da escrita da publicação (e da leitura da página "Custos por vender").</summary>
+    public const string PublishWriteReadOn = "17/12/2026";
+
+    private const string P7 = "P7 https://developers.mercadolivre.com.br/pt_br/validador-de-publicacoes (atualizada em 30/12/2025)";
+    private const string P8 = "P8 https://developers.mercadolivre.com.br/pt_br/produto-sincronizacao-de-publicacoes (atualizada em 21/10/2026)";
+    private const string P9 = "P9 https://developers.mercadolivre.com.br/pt_br/gerenciar-moderacoes (atualizada em 30/12/2025)";
+    private const string P11 = "P11 https://developers.mercadolivre.com.br/pt_br/user-products (atualizada em 17/06/2026)";
+    private const string P14 = "P14 https://developers.mercadolivre.com.br/pt_br/comissao-por-vender (Custos por vender, atualizada em 03/09/2026)";
+    private const string F5Search = "F5 (07-achados §5)";
+
+    /// <summary>Conferência da ficha: os obrigatórios condicionais e <c>POST /items/validate</c> (duas chamadas).</summary>
+    public const int ValidateListingCalls = 2;
+
+    /// <summary>Procura por SKU: <c>seller_sku=</c>, <c>sku=</c> (anúncios antigos) e o lote dos achados.</summary>
+    public const int FindListingsCalls = 3;
+
+    /// <summary>Revisão: a situação do anúncio e, quando o canal pede correção, esconde ou encerra, o motivo.</summary>
+    public const int GetModerationCalls = 2;
+
+    /// <summary>Edição: a leitura do anúncio, o <c>PUT /items</c>, a troca do tipo e a descrição (<c>PUT</c> e, se não existe, <c>POST</c>).</summary>
+    public const int UpdateListingCalls = 5;
+
+    /// <summary>Situação: reativar relê antes (encerrado não volta); pausar e encerrar fazem só o <c>PUT</c>.</summary>
+    public const int SetListingStatusCalls = 2;
+
+    /// <summary>Variações por anúncio no modelo antigo (100; 250 em algumas categorias, lidas de <c>max_variations_allowed</c>).</summary>
+    public const int MaxVariationsPerListing = 100;
+
+    /// <summary>Custo de vender: uma chamada para todos os tipos.</summary>
+    public const int EstimateFeesCalls = 1;
+
+    /// <summary>Tolerância de relógio entre o ERP e o canal na data de criação dos achados (a mesma do núcleo).</summary>
+    public static readonly TimeSpan SearchClockSkew = TimeSpan.FromMinutes(2);
+
+    /// <summary>Teto de anúncios lidos no lote dos achados (o lote do canal aceita 20 ids).</summary>
+    public const int SearchMatchesMax = 20;
+
+    /// <summary>Tamanho da página da procura por SKU.</summary>
+    public const int SearchSkuLimit = 50;
+
+    /// <summary>As linhas da escrita da publicação (MKT-06h2), à parte da tabela da 06h1.</summary>
+    public static IReadOnlyList<MercadoLivreLimit> PublishWriteTable { get; } =
+    [
+        new("ListingValidate", "POST /items/validate com o corpo da criação: 204 sem causa; 400 com cause[] (cause_id, type error → pendência, warning → atenção, code, references, message); causas 101, 109, 126, 129, 147, 154, 173, 201, 204, 369, 372, 382 e 394 com mensagem do ERP em PT-BR (" + PublishToConfirm + " se consome a mesma cota)", P6 + "; " + P7, PublishWriteReadOn),
+        new("ListingCreate", "POST /items: title (modelo antigo) ou family_name (modelo novo, sem title nem variations[]), category_id, price com 2 casas, currency_id BRL, available_quantity, buying_mode buy_it_now, listing_type_id, pictures [{id}], attributes (SELLER_SKU, ITEM_CONDITION, embalagem), sale_terms (WARRANTY_TIME, MANUFACTURING_TIME) e variations[] (attribute_combinations, price, available_quantity, picture_ids, SELLER_SKU); a descrição vai depois", P1 + "; " + P11 + "; " + P12, PublishWriteReadOn),
+        new("ListingCreateUncertain", "sem resposta certa (tempo esgotado, conexão caída, 5xx, 409, resposta fora da forma ou de outro vendedor) a criação é incerta: o conector devolve passageira e nunca repete; o núcleo procura pelo SKU", Erp + ", sobre " + P13, PublishWriteReadOn),
+        new("ListingShapeRefusal", "vendedor com user_product_seller recebe 400 no modelo antigo: só as causas com código de formato (item.user_product.not_allowed, item.user_product.required, item.family_name.required, item.family_name.missing, item.family_name.not_allowed) → formato da conta mudou; outra causa que cite family_name ou user_product segue a mensagem dela (" + PublishToConfirm + ")", P12 + "; " + PublishToConfirm, PublishWriteReadOn),
+        new("ListingSearchSku", "GET /users/{vendedor}/items/search?seller_sku=…&limit=50 e ?sku=… (anúncios antigos), e GET /items/bulk?ids=… (até 20, do mais novo ao mais antigo pelo número do anúncio antes do corte): só do vendedor, com date_created desde o início da tentativa (2 minutos de tolerância); anúncio com variações sem SELLER_SKU no pai vale pelo SKU da variação (" + PublishToConfirm + " a ordenação da busca e o SKU no pai)", F5Search + "; " + P1, PublishWriteReadOn),
+        new("ListingSubStatus", "under_review: warning → ativo com correção pendente; waiting_for_patch e held → em revisão; pending_documentation → em revisão com documentação pedida; forbidden → encerrado sem volta; paused com picture_downloading_pending → em revisão; moderation_penalty mantém a situação; closed com moderation_penalty → encerrado pelo canal", P8 + "; " + P9, PublishWriteReadOn),
+        new("ListingModeration", "GET /moderations/last_moderation/{id}-ITM: lista com wordings (REASON, REMEDY) e evidences[].section_name (pictures, category, title, ...); removido sem volta traz só REASON; 404 = sem revisão ativa", P9, PublishWriteReadOn),
+        new("ListingQualityTags", "poor_quality_picture e poor_quality_thumbnail → fotos de baixa qualidade; incomplete_technical_specs → ficha técnica incompleta (atenção, sem mudar a situação)", P1 + "; " + P3 + "; " + P9, PublishWriteReadOn),
+        new("ListingFees", "GET /sites/MLB/listing_prices?price=…&currency_id=BRL&category_id=… com o token da conta: lista por listing_type_id com sale_fee_amount (custo por vender, por unidade) e currency_id; sem logistic_type e shipping_mode a parte fixa pode não coincidir com a cobrada (estimativa, nunca lançamento)", P14, PublishWriteReadOn),
+        new("ListingEdit", "PUT /items/{id} só com o que mudou (title, ou family_name no modelo novo; pictures [{id}] na ordem nova; attributes e sale_terms), nunca price (vai pela API de preços); POST /items/{id}/listing_type troca o tipo uma vez; PUT /items/{id}/description (POST se ainda não existe); 200 com aviso de campo ignorado → recusa daquele campo (" + PublishToConfirm + " o formato do aviso)", P5 + "; " + P8 + "; " + P10 + "; " + PublishToConfirm, PublishWriteReadOn),
+        new("ListingEditLocks", "título não muda com vendas (sold_quantity > 0); tipo de anúncio troca uma vez (a leitura não diz se já trocou: a recusa do canal vem com o motivo); no modelo novo o título é do canal e o editável é o family_name; a edição é replicada a todos os anúncios do mesmo User Product", P8 + "; " + P11 + "; " + P12, PublishWriteReadOn),
+        new("ListingStatusWrite", "PUT /items/{id} com status paused, active ou closed; reativar sem estoque fica pausado (out_of_stock) sem erro; closed é definitivo (reativar encerrado é recusado antes da chamada); 403 numa escrita (edição ou situação) é recusa, nunca anúncio removido; 200 com resposta fora da forma é passageira (a fila repete)", P8, PublishWriteReadOn),
+        new(nameof(ValidateListingCalls), "2 chamadas: obrigatórios condicionais e validação", Erp, PublishWriteReadOn),
+        new(nameof(FindListingsCalls), "3 chamadas: as duas buscas e o lote", Erp, PublishWriteReadOn),
+        new(nameof(GetModerationCalls), "2 chamadas: o anúncio e o motivo", Erp, PublishWriteReadOn),
+        new(nameof(UpdateListingCalls), "5 chamadas no máximo: leitura, PUT, tipo e descrição (PUT e POST)", Erp, PublishWriteReadOn),
+        new(nameof(SetListingStatusCalls), "2 chamadas no máximo (reativar relê)", Erp, PublishWriteReadOn),
+    ];
+
     /// <summary>Os limites que o núcleo lê (<see cref="IMarketplaceConnector.Limits"/>).</summary>
     public static ConnectorLimits Defaults { get; } = new(
         CallsPerMinutePerAccount,

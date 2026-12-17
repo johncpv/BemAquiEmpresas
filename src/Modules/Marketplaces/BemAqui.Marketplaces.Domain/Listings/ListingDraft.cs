@@ -1033,8 +1033,13 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
             }
         }
 
-        Description = ListingDraftText.Multiline(description, ListingDraftLimits.DescriptionMax);
-        DescriptionOwn = true;
+        // MKT-06h2: canal que não traz a descrição na leitura do anúncio (nula) não apaga a da ficha.
+        if (description is not null)
+        {
+            Description = ListingDraftText.Multiline(description, ListingDraftLimits.DescriptionMax);
+            DescriptionOwn = true;
+        }
+
         PicturesFromChannel = true;
         PicturesReview = false;
         UpdatedAt = at;

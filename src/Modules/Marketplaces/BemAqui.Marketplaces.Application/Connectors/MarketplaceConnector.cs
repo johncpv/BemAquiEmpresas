@@ -339,6 +339,35 @@ public static class ListingNoteKinds
 
     /// <summary>Preço em moeda diferente do real: o anúncio (ou a variação) vem sem preço.</summary>
     public const string CurrencyNotSupported = "currency_not_supported";
+
+    /// <summary>MKT-06h2 CA 8: o canal marcou as fotos (ou a miniatura) do anúncio como de baixa qualidade. Não muda a situação; vira "Atenção".</summary>
+    public const string PoorPictures = "poor_pictures";
+
+    /// <summary>MKT-06h2 CA 8: o canal marcou a ficha técnica como incompleta. Não muda a situação; vira "Atenção".</summary>
+    public const string IncompleteSpecs = "incomplete_specs";
+
+    /// <summary>MKT-06h2 CA 7: o anúncio está no ar, mas o canal pede uma correção (se não for feita, o canal o esconde).</summary>
+    public const string CorrectionPending = "correction_pending";
+
+    /// <summary>MKT-06h2 CA 7: o canal pediu documentação (denúncia de marca) e o anúncio está em revisão.</summary>
+    public const string DocumentationRequested = "documentation_requested";
+
+    /// <summary>
+    /// MKT-06h2 CA 11: no formato "um anúncio por variação", a alteração enviada é replicada pelo canal a todos os anúncios do mesmo produto do vendedor no canal
+    /// (sem prazo certo).
+    /// </summary>
+    public const string SharedProductEdit = "shared_product_edit";
+
+    /// <summary>O texto neutro (PT-BR) das observações de qualidade e de revisão; nulo para as que a base trata de outro jeito.</summary>
+    public static string? Message(string? kind) => kind switch
+    {
+        PoorPictures => "Fotos de baixa qualidade: o anúncio perde exposição.",
+        IncompleteSpecs => "Ficha técnica incompleta: o anúncio perde exposição.",
+        CorrectionPending => "O canal pede uma correção no anúncio: corrija para ele não ser escondido.",
+        DocumentationRequested => "Documentação pedida pelo canal.",
+        SharedProductEdit => "O canal replica esta alteração a todos os anúncios do mesmo produto no canal.",
+        _ => null,
+    };
 }
 
 /// <summary>
@@ -993,6 +1022,18 @@ public interface IMarketplaceConnector
     int FindListingsCalls => 1;
 
     /// <summary>
+    /// Quantas chamadas uma conferência da ficha no canal (<see cref="ValidateListingAsync"/>) faz, no máximo (MKT-06h2: obrigatórios condicionais e a ficha
+    /// inteira). A fila desconta antes. Padrão: uma.
+    /// </summary>
+    int ValidateListingCalls => 1;
+
+    /// <summary>Quantas chamadas uma leitura da revisão (<see cref="GetModerationAsync"/>) faz, no máximo (MKT-06h2: a situação e o motivo). Padrão: uma.</summary>
+    int GetModerationCalls => 1;
+
+    /// <summary>Quantas chamadas uma mudança de situação (<see cref="SetListingStatusAsync"/>) faz, no máximo (MKT-06h2: reativar relê antes). Padrão: uma.</summary>
+    int SetListingStatusCalls => 1;
+
+    /// <summary>
     /// Os números do canal para variações (MKT-06e, R-18): teto por anúncio, teto de anúncios por produto no formato família, se o anúncio com variações exige o
     /// mesmo preço e as fotos por variação. Só vale com <see cref="ConnectorCapabilities.Variations"/>. Padrão: o canal não diz.
     /// </summary>
@@ -1144,6 +1185,12 @@ public static class PublishSupport
     public const string NotSupportedCode = "publish_not_supported";
 
     public const string NotSupportedMessage = "Este canal ainda não publica anúncio pelo sistema.";
+
+    /// <summary>
+    /// MKT-06h2 CA 3 (R-19): <c>ConflictError</c> da criação quando o canal recusou porque o formato da conta mudou (variações num anúncio × um anúncio por
+    /// variação). Nada foi criado: a publicação para com "O formato da sua conta no canal mudou: refaça a prévia".
+    /// </summary>
+    public const string ShapeChangedCode = "publish_shape_changed";
 }
 
 /// <summary>

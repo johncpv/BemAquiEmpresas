@@ -103,7 +103,7 @@ public sealed class ListingFamilyPublisher(IMarketplacesDb db, IServiceProvider 
         // Valida no canal: o que bloqueia fica como motivo desta variação.
         if (connector.Capabilities.HasFlag(ConnectorCapabilities.ListingValidate))
         {
-            made++;
+            made += Math.Clamp(connector.ValidateListingCalls, 1, 5);
             var checkedResult = await connector.ValidateListingAsync(context.Call, item!.Listing, cancellationToken);
             var checkError = checkedResult is null || (checkedResult.IsSuccess && checkedResult.Value is null)
                 ? ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage)
@@ -150,6 +150,16 @@ public sealed class ListingFamilyPublisher(IMarketplacesDb db, IServiceProvider 
             pending.CreateNotSent();
             await db.SaveChangesAsync(cancellationToken);
             return SyncExecution.Fail(error, cost - made);
+        }
+
+        if (error is ConnectorError.ConflictError { Code: PublishSupport.ShapeChangedCode })
+        {
+            // MKT-06h2 CA 3 (R-19): o formato da conta mudou e nada foi criado; a variação fica "Não publicada" com o motivo e a família termina com o que foi.
+            pending.CreateNotSent();
+            pending.MarkFailed(ListingVariationRules.ShapeChangedNote, now);
+            await db.SaveChangesAsync(cancellationToken);
+            await AgainAsync(account, draft, now, cancellationToken);
+            return SyncExecution.Unused(cost - made);
         }
 
         if (error is ConnectorError.RejectedError rejected)

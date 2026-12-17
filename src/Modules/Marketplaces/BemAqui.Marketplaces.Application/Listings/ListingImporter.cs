@@ -419,6 +419,16 @@ public sealed class ListingImporter(
                 currency == 1 ? "1 anúncio com preço em moeda diferente do real foi importado sem preço." : currency + " anúncios com preço em moeda diferente do real foram importados sem preço.",
                 cancellationToken);
         }
+
+        // MKT-06h2 CA 8: observações de qualidade e de revisão do canal viram "Atenção" (informativo), uma por tipo com a contagem; a situação não muda.
+        foreach (var group in items.Where(i => i.Notes is not null).SelectMany(i => i.Notes!.Where(n => n is not null && ListingNoteKinds.Message(n.Kind) is not null)
+                     .Select(n => (n.Kind, i.ExternalId))).Distinct().GroupBy(n => n.Kind, StringComparer.Ordinal))
+        {
+            var count = group.Count();
+            await health.RecordAsync(
+                accountId, ListingSyncKinds.HealthQuality, group.Key, HealthSeverity.Info,
+                (count == 1 ? "1 anúncio: " : count + " anúncios: ") + ListingNoteKinds.Message(group.Key), cancellationToken);
+        }
     }
 
     private async Task NotifyNewAsync(Guid accountId, int count, string dedupKey, CancellationToken cancellationToken)

@@ -180,9 +180,16 @@ public sealed class ListingTypesExecutor(IMarketplacesDb db, IServiceProvider se
 /// guardada continua sem preço. Vale para o conteúdo conferido (impressão digital); mudou a ficha, a conferência deixa de contar.
 /// </summary>
 public sealed class ListingValidateExecutor(IMarketplacesDb db, ListingSpecReader specs, IServiceProvider services, TimeProvider clock)
-    : ListingSpecExecutorBase(db, clock)
+    : ListingSpecExecutorBase(db, clock), ISyncExecutor
 {
     public override string Kind => ListingSpecSyncKinds.Validate;
+
+    /// <summary>MKT-06h2: o que o conector declara para a conferência (obrigatórios condicionais e a ficha inteira).</summary>
+    public int CallCost(IMarketplaceConnector connector)
+    {
+        ArgumentNullException.ThrowIfNull(connector);
+        return Math.Clamp(connector.ValidateListingCalls, 1, 5);
+    }
 
     public override async Task<SyncExecution> ExecuteAsync(SyncContext context, CancellationToken cancellationToken)
     {

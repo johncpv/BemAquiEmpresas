@@ -41,6 +41,15 @@ Como **PO do BemAqui**, quero **a publicação de anúncio provada de ponta a po
 - Habilitação do usuário de teste no modelo novo demorando (ativação a cada 15 dias): pedir no início do M6, não no fim.
 - Publicação de teste visível em produção do canal: só entre usuários de teste, encerrada ao fim de cada roteiro.
 
+## Pendências herdadas da MKT-06h2 (revisão de segurança de 17/12/2026)
+Conferir com o usuário de teste e corrigir aqui, com teste de contrato sobre a resposta gravada:
+- **B6, edição parcial:** a edição faz até quatro escritas em sequência (PUT do anúncio, troca do tipo, descrição); se uma falha depois de outra aceita, o anúncio fica com parte da mudança e a ficha diz "recusado". Registrar no anúncio o que já foi aceito e reenviar só o resto.
+- **B8, aviso de qualidade:** o aviso de campo ignorado e as etiquetas de qualidade são reconhecidos por palavras do texto do canal (`ignor`, `poor_quality_*`); confirmar o formato real de `warnings[]` e das etiquetas e trocar a busca por texto pelos códigos.
+- **B9, causa em inglês:** causa fora da tabela `KnownCauses` mostra a mensagem do canal (em inglês), limpa e cortada. Ampliar a tabela com as causas que a homologação encontrar e, para as restantes, usar uma mensagem neutra em PT-BR com o código.
+- **B10, cota só por constantes:** a cota declarada das escritas (`ValidateListingCalls`, `UpdateListingCalls`, `SetListingStatusCalls`, `FindListingsCalls`) é conferida contra as chamadas reais só nos testes de contrato; medir na homologação se `POST /items/validate` consome a mesma cota e, se o canal mandar cabeçalho de cota, ler dele.
+- **M2, a confirmar:** a procura pelo SKU ordena os achados pelo número do anúncio (o canal numera em sequência) antes do corte de 20 do lote. Confirmar o parâmetro de ordenação aceito por `GET /users/{id}/items/search` (ex.: `orders=start_time_desc`) e a ordem padrão; com mais de 50 anúncios do mesmo SKU, a primeira página pode não trazer o recém-criado. Confirmar também se o anúncio com variações guarda o `SELLER_SKU` no pai ou só nas variações (hoje o pai sem SKU vale pelo SKU de uma variação igual ao procurado).
+- **M4, a confirmar:** os códigos de causa que dizem "o formato da sua conta mudou" (`ShapeCauseCodes`) são os prováveis; gravar a recusa real dos dois modelos e ajustar a lista.
+
 ## Perguntas [PO]
 - Nenhuma nova. Depende da D-01 (aplicativo e usuários de teste).
 
@@ -49,3 +58,4 @@ Como **PO do BemAqui**, quero **a publicação de anúncio provada de ponta a po
 |---|---|---|---|
 | 12/12/2026 | 0.1 | História escrita a partir do plano do M6, no padrão da MKT-01z. | Claude |
 | 12/12/2026 | 0.2 | Revisão adversarial do M6 (09 §7): medição da conferência sem duplicar (R-05); carga com duas empresas na fila (R-08); piloto com um anúncio antes do lote e volta atrás sem efeito financeiro (R-04); respostas gravadas saneadas. | Claude |
+| 17/12/2026 | 0.3 | Pendências da revisão de segurança da MKT-06h2 (B6, B8, B9, B10 e as confirmações de M2 e M4). | Claude |

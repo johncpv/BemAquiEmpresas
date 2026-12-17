@@ -12,7 +12,7 @@ namespace BemAqui.Marketplaces.Application.Listings;
 /// <summary>
 /// <c>listing.status</c> (MKT-06f CA 7 a 9): pede ao canal a mudança guardada no anúncio (pausar, reativar ou encerrar). Aceita: a situação muda ("Pausado por
 /// você"); encerrado, a ficha vai a "Encerrado" e o vínculo para de valer (estoque e preço param) e fica como histórico; pedidos já importados seguem a cadeia
-/// de sempre. Recusa: o motivo fica no anúncio, sem nova tentativa. O anúncio que o canal diz não existir é marcado como removido. Uma chamada.
+/// de sempre. Recusa: o motivo fica no anúncio, sem nova tentativa. O anúncio que o canal diz não existir é marcado como removido. As chamadas que o conector declara.
 /// </summary>
 public sealed class ListingStatusExecutor(IMarketplacesDb db, IServiceProvider services, TimeProvider clock) : ISyncExecutor
 {
@@ -21,6 +21,13 @@ public sealed class ListingStatusExecutor(IMarketplacesDb db, IServiceProvider s
     public SyncPriority Priority => SyncPriority.Sweep;
 
     public IReadOnlyCollection<string> PayloadKeys => [];
+
+    /// <summary>MKT-06h2: o que o conector declara (reativar relê o anúncio antes).</summary>
+    public int CallCost(IMarketplaceConnector connector)
+    {
+        ArgumentNullException.ThrowIfNull(connector);
+        return Math.Clamp(connector.SetListingStatusCalls, 1, 5);
+    }
 
     public async Task<SyncExecution> ExecuteAsync(SyncContext context, CancellationToken cancellationToken)
     {

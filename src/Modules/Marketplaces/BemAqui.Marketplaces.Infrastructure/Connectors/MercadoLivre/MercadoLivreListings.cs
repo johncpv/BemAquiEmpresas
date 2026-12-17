@@ -16,7 +16,7 @@ namespace BemAqui.Marketplaces.Infrastructure.Connectors.MercadoLivre;
 public static partial class MercadoLivreListings
 {
     /// <summary>Formato do id do anúncio no Brasil: o site e dígitos (o mesmo do aviso).</summary>
-    public const string ListingIdFormat = "^" + MercadoLivreLimits.BrazilSite + "[0-9]{1,20}$";
+    public const string ListingIdFormat = "^" + MercadoLivreLimits.BrazilSite + "[0-9]{1,20}\\z";
 
     /// <summary>Atributo do SKU do vendedor (F8): o jeito "correto" segundo o canal.</summary>
     public const string SkuAttribute = "SELLER_SKU";
@@ -284,6 +284,12 @@ public static partial class MercadoLivreListings
             status = ListingStatus.UnderReview;
             notes.Add(new ListingNote(ListingNoteKinds.UnknownStatus, statusCode));
         }
+        else
+        {
+            status = WithSubStatus(statusCode, status, SubStatus(item), notes);
+        }
+
+        QualityNotes(item, notes);
 
         // Moeda: currency_id presente e diferente do real é moeda estrangeira (preço nulo, com a observação). Ausente não é moeda estrangeira: não abre evento;
         // o preço só é mantido se o site do anúncio for o do Brasil (site_id, ou o prefixo do id quando o site_id falta), senão fica nulo sem alarme.
@@ -337,7 +343,129 @@ public static partial class MercadoLivreListings
         var userProduct = Text(item, UserProductKey) is { } up && IsUserProductId(up) ? up : null;
         return new ListingData(
             id, seller, title, Sku(item), Attribute(item, BarcodeAttribute), status, fulfillment, isCatalog, price, quantity, Text(item, "permalink"), variations,
-            ConnectorData(logistic, stockByOrigin, catalogProduct, userProduct), notes.Count == 0 ? null : notes);
+            ConnectorData(logistic, stockByOrigin, catalogProduct, userProduct), notes.Count == 0 ? null : notes)
+        {
+            Content = ReadContent(item, title),
+            EditRules = ReadEditRules(item),
+        };
+    }
+
+    // ---- MKT-06h2: subsituações, qualidade, conteúdo e travas
+
+    /// <summary>As subsituações do anúncio (<c>sub_status</c>, lista de textos curtos), no máximo 20.</summary>
+    public static IReadOnlySet<string> SubStatus(JsonElement item) =>
+        item.ValueKind == JsonValueKind.Object && item.TryGetProperty("sub_status", out var list) && list.ValueKind == JsonValueKind.Array
+            ? list.EnumerateArray().Take(20).Where(s => s.ValueKind == JsonValueKind.String && s.GetString() is { Length: > 0 and <= 64 })
+                .Select(s => s.GetString()!).ToHashSet(StringComparer.Ordinal)
+            : new HashSet<string>(StringComparer.Ordinal);
+
+    /// <summary>O anúncio é do formato "um anúncio por variação" (modelo novo, P12): traz o nome do grupo (<c>family_name</c>).</summary>
+    public static bool IsFamilyItem(JsonElement item) => Text(item, "family_name") is { } family && !string.IsNullOrWhiteSpace(family);
+
+    /// <summary>
+    /// MKT-06h2 CA 7 (P9): a subsituação refina a situação neutra. <c>under_review</c> com <c>warning</c> está no ar com correção pendente (ativo, com a
+    /// observação); com <c>pending_documentation</c>, em revisão com "Documentação pedida pelo canal"; com <c>forbidden</c>, sem volta (encerrado);
+    /// <c>waiting_for_patch</c> e <c>held</c> ficam em revisão. <c>paused</c> com <c>picture_downloading_pending</c> está em revisão (o canal ainda baixa a foto).
+    /// <c>moderation_penalty</c> mantém a situação (o motivo vem da revisão).
+    /// </summary>
+    private static ListingStatus WithSubStatus(string statusCode, ListingStatus status, IReadOnlySet<string> sub, List<ListingNote> notes)
+    {
+        if (statusCode == "under_review")
+        {
+            if (sub.Contains("forbidden"))
+            {
+                return ListingStatus.Closed;
+            }
+
+            if (sub.Contains("pending_documentation"))
+            {
+                notes.Add(new ListingNote(ListingNoteKinds.DocumentationRequested));
+                return ListingStatus.UnderReview;
+            }
+
+            if (sub.Contains("warning") && !sub.Contains("waiting_for_patch") && !sub.Contains("held"))
+            {
+                notes.Add(new ListingNote(ListingNoteKinds.CorrectionPending));
+                return ListingStatus.Active;
+            }
+
+            return ListingStatus.UnderReview;
+        }
+
+        return statusCode == "paused" && sub.Contains("picture_downloading_pending") ? ListingStatus.UnderReview : status;
+    }
+
+    /// <summary>Etiquetas de qualidade do canal (CA 8, P1 e P3): fotos ou miniatura de baixa qualidade e ficha técnica incompleta. Não mudam a situação.</summary>
+    public static IReadOnlyList<string> PoorPictureTags { get; } = ["poor_quality_picture", "poor_quality_thumbnail"];
+
+    public const string IncompleteSpecsTag = "incomplete_technical_specs";
+
+    private static void QualityNotes(JsonElement item, List<ListingNote> notes)
+    {
+        if (!item.TryGetProperty("tags", out var list) || list.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        var tags = list.EnumerateArray().Take(100).Where(t => t.ValueKind == JsonValueKind.String).Select(t => t.GetString()!).ToHashSet(StringComparer.Ordinal);
+        if (PoorPictureTags.Any(tags.Contains))
+        {
+            notes.Add(new ListingNote(ListingNoteKinds.PoorPictures));
+        }
+
+        if (tags.Contains(IncompleteSpecsTag))
+        {
+            notes.Add(new ListingNote(ListingNoteKinds.IncompleteSpecs));
+        }
+    }
+
+    /// <summary>
+    /// MKT-06f CA 4 com o Mercado Livre: título (no formato família, o nome do grupo, que é o editável), fotos pelos ids, categoria, ficha técnica e tipo de anúncio.
+    /// A descrição não vem em <c>GET /items</c> (fica nula: a ficha não a perde, e a impressão digital do conector a deixa de fora).
+    /// </summary>
+    private static ListingContent ReadContent(JsonElement item, string title)
+    {
+        var heading = IsFamilyItem(item) ? CleanTitle(Text(item, "family_name")) is { Length: > 0 } family ? family : title : title;
+        var pictures = item.TryGetProperty("pictures", out var list) && list.ValueKind == JsonValueKind.Array
+            ? list.EnumerateArray().Take(50).Where(p => p.ValueKind == JsonValueKind.Object).Select(p => Text(p, "id")).Where(MercadoLivrePublish.IsPictureId)
+                .Select(p => p!).Distinct(StringComparer.Ordinal).ToList()
+            : [];
+        var category = Text(item, "category_id") is { } c && MercadoLivrePublish.IsCategoryId(c) ? c : null;
+        var type = Text(item, "listing_type_id") is { } t && MercadoLivrePublishWrites.IsListingType(t) ? t : null;
+        var attributes = new List<ListingContentFeature>();
+        if (item.TryGetProperty("attributes", out var features) && features.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var a in features.EnumerateArray().Take(ListingSpecLimits.MaxAttributes).Where(a => a.ValueKind == JsonValueKind.Object))
+            {
+                var attributeId = Text(a, "id");
+                if (!MercadoLivrePublish.IsAttributeId(attributeId) || attributes.Any(x => x.AttributeId == attributeId))
+                {
+                    continue;
+                }
+
+                var valueId = Text(a, "value_id") is { Length: > 0 and <= 20 } v && v.All(char.IsAsciiDigit) ? v : null;
+                var value = ListingDraftText.Line(Text(a, "value_name"), ListingSpecLimits.ValueMax);
+                if (valueId is not null || value is not null)
+                {
+                    attributes.Add(new ListingContentFeature(attributeId!, valueId, value));
+                }
+            }
+        }
+
+        return new ListingContent(heading, null, pictures, category, attributes, type);
+    }
+
+    /// <summary>
+    /// MKT-06h2 CA 10 (P8 e P12): com vendas (<c>sold_quantity</c> acima de zero), o título não muda. No formato família o título é do canal e o campo neutro do
+    /// título é o nome do grupo, que continua editável (sem trava). A troca única do tipo de anúncio é recusada pelo canal na segunda vez (a recusa vem com o
+    /// motivo); a leitura não diz se a troca já foi feita (a confirmar na MKT-06z).
+    /// </summary>
+    private static ListingEditRules ReadEditRules(JsonElement item)
+    {
+        var sold = item.TryGetProperty("sold_quantity", out var s) && s.ValueKind == JsonValueKind.Number && s.TryGetInt32(out var n) && n > 0;
+        var title = sold && !IsFamilyItem(item) ? MercadoLivrePublishWrites.TitleLockedMessage : null;
+        // Os tipos que o canal oferece para a troca não vêm na leitura do anúncio: lista vazia (a troca é conferida pelo canal no envio).
+        return new ListingEditRules(title, null, null, []);
     }
 
     /// <summary>

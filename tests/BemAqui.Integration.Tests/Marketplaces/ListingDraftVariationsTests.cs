@@ -39,6 +39,9 @@ internal sealed class VariationTestConnector(string channel) : IMarketplaceConne
 
     public static ConcurrentDictionary<string, CreateMode> Modes { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>MKT-06h2 (revisão M3): vendedores ou SKUs cuja criação o canal recusa porque o formato da conta mudou (nada é criado).</summary>
+    public static ConcurrentDictionary<string, bool> ShapeRefused { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     public static ConcurrentDictionary<string, ConcurrentBag<(ListingData Listing, DateTimeOffset CreatedAt, string Key)>> Shelf { get; } = new(StringComparer.Ordinal);
 
     public static ConcurrentQueue<(string Seller, ListingDraftData Data)> Creates { get; } = new();
@@ -88,6 +91,11 @@ internal sealed class VariationTestConnector(string channel) : IMarketplaceConne
         var seller = call.Account.SellerId;
         Creates.Enqueue((seller, draft));
         var mode = Modes.GetValueOrDefault(draft.Sku);
+        if (ShapeRefused.ContainsKey(seller) || ShapeRefused.ContainsKey(draft.Sku))
+        {
+            return Task.FromResult(ConnectorResult<ListingData>.Fail(ConnectorError.Conflict(PublishSupport.ShapeChangedCode)));
+        }
+
         if (mode == CreateMode.Reject)
         {
             return Task.FromResult(ConnectorResult<ListingData>.Fail(ConnectorError.Rejected("bad", "Variação recusada")));
@@ -538,6 +546,55 @@ public class ListingDraftVariationsTests(TenancyFixture tenancy) : IClassFixture
         var stopped = await _h.DraftAsync(A, draft);
         stopped.Status.Should().Be(ListingDraftStatus.Ready);
         stopped.PublishNote.Should().Be(ListingVariationRules.ShapeChangedNote);
+    }
+
+    [Fact]
+    public async Task Anuncio_unico_recusado_porque_o_formato_mudou_para_com_a_nota_e_nao_cria_nada()
+    {
+        // MKT-06h2 CA 3 (revisão M3): a prévia e a execução concordam no formato, mas o canal recusa a criação dizendo que o formato da conta mudou.
+        var (account, seller, draft, _, _, _, client) = await GradeAsync(VariationShape.InListing, ("Azul", 90m, 5m), ("Preto", 90m, 3m));
+        VariationTestConnector.ShapeRefused[seller] = true;
+        (await PublishAsync(client, account, draft)).StatusCode.Should().Be(HttpStatusCode.OK);
+        for (var i = 0; i < 3; i++)
+        {
+            await _h.RunAsync(A, account);
+            _h.Clock.Advance(TimeSpan.FromMinutes(2));
+        }
+
+        VariationTestConnector.Creates.Count(c => c.Seller == seller).Should().Be(1, "a recusa é resposta certa: nada a conferir nem a repetir");
+        VariationTestConnector.Shelf.GetValueOrDefault(seller).Should().BeNullOrEmpty();
+        var stopped = await _h.DraftAsync(A, draft);
+        stopped.Status.Should().Be(ListingDraftStatus.Ready);
+        stopped.PublishNote.Should().Be(ListingVariationRules.ShapeChangedNote);
+        (await _h.WithDbAsync(A, db => db.ListingLinks.CountAsync(k => k.AccountId == account && !k.IsDeleted))).Should().Be(0);
+        (await _h.WithDbAsync(A, db => db.Listings.CountAsync(l => l.AccountId == account))).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Familia_com_variacao_recusada_porque_o_formato_mudou_marca_so_ela_e_termina_o_resto()
+    {
+        // MKT-06h2 CA 3 (revisão M3): no meio da família, o canal recusa uma variação pelo formato; só ela fica "Não publicada" com a nota e as outras seguem.
+        var (account, seller, draft, _, _, variants, client) = await GradeAsync(VariationShape.ListingPerVariation, ("Azul", 90m, 5m), ("Preto", 95m, 3m), ("Verde", 99m, 2m));
+        VariationTestConnector.ShapeRefused[variants[1].Code] = true;
+        (await PublishAsync(client, account, draft)).StatusCode.Should().Be(HttpStatusCode.OK);
+        for (var i = 0; i < 6; i++)
+        {
+            await _h.RunAsync(A, account);
+            _h.Clock.Advance(TimeSpan.FromMinutes(2));
+        }
+
+        CreatesOf(seller, variants[0].Code).Should().Be(1);
+        CreatesOf(seller, variants[1].Code).Should().Be(1, "recusada antes de criar: nunca repetida nem conferida");
+        CreatesOf(seller, variants[2].Code).Should().Be(1);
+        var rows = await _h.WithDbAsync(A, db => db.ListingDraftVariations.AsNoTracking().Where(v => v.DraftId == draft).ToListAsync());
+        var refused = rows.Single(v => v.ProductId == variants[1].Product);
+        refused.Status.Should().Be(DraftVariationStatus.Failed);
+        rows.Where(v => v.ProductId != variants[1].Product).Should().OnlyContain(v => v.Status != DraftVariationStatus.Failed && v.Status != DraftVariationStatus.Checking);
+        var done = await _h.DraftAsync(A, draft);
+        done.Status.Should().Be(ListingDraftStatus.Published);
+        done.PublishNote.Should().StartWith("Publicado em parte: 2 de 3.");
+        var links = await _h.WithDbAsync(A, db => db.ListingLinks.AsNoTracking().Where(k => k.AccountId == account && !k.IsDeleted).ToListAsync());
+        links.Select(k => k.ProductId).Should().BeEquivalentTo([variants[0].Product, variants[2].Product]);
     }
 
     [Fact]
