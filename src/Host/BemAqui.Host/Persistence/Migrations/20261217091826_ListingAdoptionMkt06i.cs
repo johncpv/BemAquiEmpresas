@@ -73,6 +73,8 @@ namespace BemAqui.Host.Persistence.Migrations
                     state = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
                     auto_adopt = table.Column<bool>(type: "boolean", nullable: false),
                     skipped = table.Column<bool>(type: "boolean", nullable: false),
+                    cancelled = table.Column<bool>(type: "boolean", nullable: false),
+                    queued_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     reason = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
                     content = table.Column<string>(type: "jsonb", nullable: true),
                     content_hash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
@@ -126,7 +128,8 @@ namespace BemAqui.Host.Persistence.Migrations
                 name: "ix_listing_adoptions_account_window",
                 schema: "marketplaces",
                 table: "listing_adoptions",
-                columns: new[] { "account_id", "created_at" });
+                columns: new[] { "account_id", "queued_at" },
+                filter: "queued_at IS NOT NULL");
 
             migrationBuilder.CreateIndex(
                 name: "ix_listing_adoptions_batch",
@@ -140,6 +143,14 @@ namespace BemAqui.Host.Persistence.Migrations
                 schema: "marketplaces",
                 table: "listing_adoptions",
                 column: "listing_id");
+
+            migrationBuilder.CreateIndex(
+                name: "ux_listing_adoptions_open",
+                schema: "marketplaces",
+                table: "listing_adoptions",
+                columns: new[] { "account_id", "listing_id" },
+                unique: true,
+                filter: "state IN ('Waiting', 'Reading', 'Ready')");
         }
 
         /// <inheritdoc />

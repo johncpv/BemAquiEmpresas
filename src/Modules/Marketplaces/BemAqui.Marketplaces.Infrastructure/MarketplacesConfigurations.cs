@@ -747,7 +747,11 @@ internal sealed class ListingAdoptionConfiguration : IEntityTypeConfiguration<Li
         b.HasOne<Listing>().WithMany().HasForeignKey(e => e.ListingId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<ListingAdoptionBatch>().WithMany().HasForeignKey(e => e.BatchId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => new { e.AccountId, e.ListingId, e.CreatedAt }).HasDatabaseName("ix_listing_adoptions_account_listing");
-        b.HasIndex(e => new { e.AccountId, e.CreatedAt }).HasDatabaseName("ix_listing_adoptions_account_window");
+        // Revisão M2: o teto do dia conta pela entrada na fila.
+        b.HasIndex(e => new { e.AccountId, e.QueuedAt }).HasFilter("queued_at IS NOT NULL").HasDatabaseName("ix_listing_adoptions_account_window");
+        // Revisão M4: uma adoção aberta por anúncio da conta (duplo clique e lotes simultâneos viram 409).
+        b.HasIndex(e => new { e.AccountId, e.ListingId }).IsUnique().HasFilter("state IN ('Waiting', 'Reading', 'Ready')")
+            .HasDatabaseName(ListingAdoption.OpenIndex);
         b.HasIndex(e => e.BatchId).HasFilter("batch_id IS NOT NULL").HasDatabaseName("ix_listing_adoptions_batch");
     }
 }

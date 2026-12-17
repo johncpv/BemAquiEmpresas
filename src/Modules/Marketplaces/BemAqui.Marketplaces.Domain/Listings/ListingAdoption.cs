@@ -68,6 +68,12 @@ public static class ListingAdoptionRules
     public const string NotSupportedCode = "adoption_not_supported";
     public const string NotReadyCode = "adoption_not_ready";
     public const string CapCode = "adoption_cap";
+    public const string BusyCode = "adoption_busy";
+    public const string BusyMessage = "O anúncio já está em adoção (lendo do canal ou num lote aguardando aprovação). Aguarde terminar.";
+    public const string ClosedBatchMessage = "Este lote foi recusado ou expirou: nada é lido de novo. Peça um lote novo.";
+    public const string RefusedReason = "o lote foi recusado por quem aprova";
+    public const string ExpiredReason = "o lote expirou sem aprovação";
+    public const string SupersededReason = "a adoção foi pedida em lote";
     public const string NoLinkMessage = "Vincule o anúncio a um produto para poder adotá-lo.";
     public const string ConfirmMessage = "O anúncio no canal não muda agora. Você passa a poder editá-lo pelo sistema.";
     public const string AdoptedMessage = "Anúncio adotado: agora você edita por aqui";
@@ -149,6 +155,9 @@ public sealed class ListingAdoption : Entity, IAuditable, IConcurrencyVersioned
 {
     public const int ContentMax = 64_000;
 
+    /// <summary>Uma adoção aberta (esperando, lendo ou lida) por anúncio da conta (revisão M4).</summary>
+    public const string OpenIndex = "ux_listing_adoptions_open";
+
     public Guid AccountId { get; private set; }
 
     public Guid ListingId { get; private set; }
@@ -162,6 +171,15 @@ public sealed class ListingAdoption : Entity, IAuditable, IConcurrencyVersioned
 
     /// <summary>Ficou fora do lote por não ser elegível (não leu o canal nem conta no teto do dia).</summary>
     public bool Skipped { get; private set; }
+
+    /// <summary>
+    /// Encerrado sem ler o canal (revisão B1 e M3): o lote foi recusado ou expirou, ou a prévia avulsa foi substituída por um lote. Não volta pelo "Tentar de
+    /// novo" do lote; o anúncio fica livre para uma adoção nova.
+    /// </summary>
+    public bool Cancelled { get; private set; }
+
+    /// <summary>Quando a leitura entrou na fila (revisão M2): é por esta data que a linha conta no teto do dia; a que espera aprovação ainda não conta.</summary>
+    public DateTimeOffset? QueuedAt { get; private set; }
 
     /// <summary>"Não adotado: {motivo}" (texto do sistema).</summary>
     public string? Reason { get; private set; }
@@ -192,22 +210,34 @@ public sealed class ListingAdoption : Entity, IAuditable, IConcurrencyVersioned
     public static ListingAdoption Create(Guid accountId, Guid listingId, Guid? batchId, bool autoAdopt, bool waiting, Guid? by, DateTimeOffset at) => new()
     {
         AccountId = accountId, ListingId = listingId, BatchId = batchId, AutoAdopt = autoAdopt, State = waiting ? ListingAdoptionState.Waiting : ListingAdoptionState.Reading,
-        RequestedBy = by, CreatedAt = at,
+        RequestedBy = by, CreatedAt = at, QueuedAt = waiting ? null : at,
     };
 
-    /// <summary>O lote foi aprovado: a leitura pode sair.</summary>
-    public void Release()
+    /// <summary>O lote foi aprovado: a leitura pode sair e a linha passa a contar no teto do dia da aprovação.</summary>
+    public void Release(DateTimeOffset at)
     {
         if (State == ListingAdoptionState.Waiting)
         {
             State = ListingAdoptionState.Reading;
+            QueuedAt = at;
+        }
+    }
+
+    /// <summary>Encerra sem ler (lote recusado ou expirado, prévia avulsa substituída por um lote): "não adotado" com o motivo, fora do "Tentar de novo".</summary>
+    public void Close(string reason)
+    {
+        if (State is ListingAdoptionState.Waiting or ListingAdoptionState.Ready)
+        {
+            State = ListingAdoptionState.NotAdopted;
+            Reason = ListingAdoptionRules.Cut(reason);
+            Cancelled = true;
         }
     }
 
     /// <summary>"Tentar de novo" (CA 15): o não adotado volta a ler.</summary>
     public Result Retry()
     {
-        if (State != ListingAdoptionState.NotAdopted)
+        if (State != ListingAdoptionState.NotAdopted || Skipped || Cancelled)
         {
             return Error.Conflict(ListingAdoptionRules.NotReadyCode, "Só o anúncio não adotado tenta de novo.");
         }
@@ -308,6 +338,21 @@ public sealed class ListingAdoptionBatch : Entity, IAuditable, IConcurrencyVersi
 
     public bool IsExpired(DateTimeOffset now) =>
         State == ListingAdoptionBatchState.Expired || (State == ListingAdoptionBatchState.Held && now - RequestedAt > ExpiresAfter);
+
+    /// <summary>Só o lote na fila ou aprovado lê de novo pelo "Tentar de novo" (revisão B1).</summary>
+    public bool CanRetry => State is ListingAdoptionBatchState.Queued or ListingAdoptionBatchState.Approved;
+
+    /// <summary>Grava a expiração do retido vencido (revisão M3); devolve se expirou agora.</summary>
+    public bool Expire(DateTimeOffset now)
+    {
+        if (State != ListingAdoptionBatchState.Held || !IsExpired(now))
+        {
+            return false;
+        }
+
+        State = ListingAdoptionBatchState.Expired;
+        return true;
+    }
 
     /// <summary>Aprovar ou recusar o lote retido (CA 14). Quem pediu não aprova o próprio (403); o retido há mais de 7 dias expira.</summary>
     public Result Decide(bool approve, Guid? by, DateTimeOffset at)

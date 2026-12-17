@@ -50,6 +50,11 @@ Conferir com o usuário de teste e corrigir aqui, com teste de contrato sobre a 
 - **M2, a confirmar:** a procura pelo SKU ordena os achados pelo número do anúncio (o canal numera em sequência) antes do corte de 20 do lote. Confirmar o parâmetro de ordenação aceito por `GET /users/{id}/items/search` (ex.: `orders=start_time_desc`) e a ordem padrão; com mais de 50 anúncios do mesmo SKU, a primeira página pode não trazer o recém-criado. Confirmar também se o anúncio com variações guarda o `SELLER_SKU` no pai ou só nas variações (hoje o pai sem SKU vale pelo SKU de uma variação igual ao procurado).
 - **M4, a confirmar:** os códigos de causa que dizem "o formato da sua conta mudou" (`ShapeCauseCodes`) são os prováveis; gravar a recusa real dos dois modelos e ajustar a lista.
 
+## Pendências herdadas da MKT-06i (revisão de segurança de 17/12/2026)
+- **L1, categoria pedida pelo GET:** abrir a prévia da adoção (GET) pode pedir a leitura da categoria ao job de plataforma (a mesma exceção já aceita na 06e). Conferir na homologação o volume desses pedidos e, se pesar, levar o pedido para a leitura do anúncio (POST).
+- **L2, releitura sem intervalo mínimo:** "Adotar anúncio" de novo com a linha aberta reaproveita a linha e põe outra leitura na fila (coalescida pela chave do anúncio), sem intervalo mínimo entre releituras. Medir na homologação e, se preciso, segurar a releitura por alguns minutos com a mensagem do tempo.
+- **L4, IsNew no desfazer:** "Desfazer adoção" decide se a ficha ainda não foi editada pela marca da ficha (`IsNew`/`CanUndoAdoption`); conferir se mudanças feitas por outras telas (fotos, ficha técnica, preço) contam como edição e cobrir os casos com teste.
+
 ## Perguntas [PO]
 - Nenhuma nova. Depende da D-01 (aplicativo e usuários de teste).
 
@@ -59,3 +64,4 @@ Conferir com o usuário de teste e corrigir aqui, com teste de contrato sobre a 
 | 12/12/2026 | 0.1 | História escrita a partir do plano do M6, no padrão da MKT-01z. | Claude |
 | 12/12/2026 | 0.2 | Revisão adversarial do M6 (09 §7): medição da conferência sem duplicar (R-05); carga com duas empresas na fila (R-08); piloto com um anúncio antes do lote e volta atrás sem efeito financeiro (R-04); respostas gravadas saneadas. | Claude |
 | 17/12/2026 | 0.3 | Pendências da revisão de segurança da MKT-06h2 (B6, B8, B9, B10 e as confirmações de M2 e M4). | Claude |
+| 17/12/2026 | 0.4 | Pendências da revisão de segurança da MKT-06i (L1, L2 e L4). | Claude |

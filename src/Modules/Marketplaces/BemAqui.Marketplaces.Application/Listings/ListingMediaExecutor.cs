@@ -178,6 +178,15 @@ public sealed class ListingDescriptionExecutor(IMarketplacesDb db, ListingMediaR
             return SyncExecution.NoCall;
         }
 
+        // MKT-06i CA 12 (revisão L3): a ficha adotada abaixo do mínimo (ou sem mínimo) não manda descrição ao canal, como o envio de alterações.
+        if (listing.Origin == ListingOrigin.Adopted
+            && (await ListingStatusService.PriceRefusalsAsync(db, accountId, [listing.Id], cancellationToken)).GetValueOrDefault(listing.Id) is { } belowMinimum)
+        {
+            draft.DescriptionRejected(belowMinimum, clock.GetUtcNow());
+            await db.SaveChangesAsync(cancellationToken);
+            return SyncExecution.NoCall;
+        }
+
         var state = await media.LoadAsync(account, draft, cancellationToken);
         if (ChannelText.Multiline(state.Description, state.Rules.DescriptionLimit) is not { } text)
         {

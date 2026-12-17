@@ -9,7 +9,10 @@ using BemAqui.Marketplaces.Domain;
 using BemAqui.Platform.Domain;
 using BemAqui.SharedKernel;
 using FluentAssertions;
+using BemAqui.Marketplaces.Application.Queue;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using static BemAqui.Integration.Tests.Marketplaces.ListingDraftHarness;
 
 namespace BemAqui.Integration.Tests.Marketplaces;
@@ -411,5 +414,215 @@ public class ListingAdoptionTests(TenancyFixture tenancy) : IClassFixture<Tenanc
 
         // CA 17: o lote de outra empresa não aparece.
         (await (await _h.ClientAsync(tenancy.TenantB)).GetAsync($"{Batches(account)}/{batchId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    private int PerDayMax => _h.Factory.Services.GetRequiredService<IOptions<ListingAdoptionOptions>>().Value.PerDayMax;
+
+    /// <summary>Lote retido de dois anúncios (limite de lote 1), pedido por quem só edita. Devolve o lote, a versão, os anúncios e o cliente de quem pediu.</summary>
+    private async Task<(Guid Batch, uint Version, Guid[] Listings, HttpClient Requester)> HeldBatchAsync(Guid account, string seller, Guid product, string title)
+    {
+        await _h.WithDbAsync(A, async db =>
+        {
+            var row = await db.ChannelAccounts.SingleAsync(a => a.Id == account);
+            row.SetBreakerLimits(10, 2m, 1, 1000, 10m, 1000).IsSuccess.Should().BeTrue();
+            await db.SaveChangesAsync();
+            return 0;
+        });
+        var (first, _) = await ListingAsync(A, account, seller, product, title + " 1");
+        var (second, _) = await ListingAsync(A, account, seller, (await _h.ProductAsync(A, 2m)).Product, title + " 2");
+        var requester = await _h.ClientAsync(A, ["marketplaces.view", "marketplaces.edit"]);
+        var held = await JsonAsync(await requester.PostAsJsonAsync($"{Listings(account)}/adopt-batch", new { listingIds = new[] { first, second } }));
+        held.GetProperty("state").GetString().Should().Be("Held");
+        return (held.GetProperty("id").GetGuid(), held.GetProperty("version").GetUInt32(), [first, second], requester);
+    }
+
+    /// <summary>Leituras já feitas hoje (não abertas), para chegar perto do teto do dia.</summary>
+    private Task<int> SeedUsedAsync(Guid account, Guid listing, int count) => _h.WithDbAsync(A, async db =>
+    {
+        for (var i = 0; i < count; i++)
+        {
+            var row = ListingAdoption.Create(account, listing, null, false, false, null, _h.Clock.GetUtcNow());
+            row.Fail("teste");
+            db.ListingAdoptions.Add(row);
+        }
+
+        await db.SaveChangesAsync();
+        return 0;
+    });
+
+    private static async Task<string?> CodeAsync(HttpResponseMessage response) =>
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString();
+
+    [Fact]
+    public async Task Lote_recusado_nao_volta_pelo_tentar_de_novo()
+    {
+        // Revisão B1: recusado pelo aprovador, "Tentar de novo" não lê nem adota nada (nem quem pediu, nem o Proprietário).
+        var (account, seller, product, _) = await AccountAsync(A);
+        var (batch, version, listings, requester) = await HeldBatchAsync(account, seller, product, "Dobradiça recusada");
+        var approver = await _h.ClientAsync(A, ["marketplaces.view", "marketplaces.approve"]);
+        var refused = await JsonAsync(await approver.PostAsJsonAsync($"{Batches(account)}/{batch}/refuse", new { version }));
+        (refused.GetProperty("state").GetString(), refused.GetProperty("canRetry").GetBoolean(), refused.GetProperty("failed").GetInt32())
+            .Should().Be(("Refused", false, 0));
+
+        foreach (var client in new[] { requester, await _h.ClientAsync(A) })
+        {
+            var retry = await client.PostAsync($"{Batches(account)}/{batch}/retry", null);
+            retry.StatusCode.Should().Be(HttpStatusCode.Conflict);
+            (await CodeAsync(retry)).Should().Be(ListingAdoptionRules.NotReadyCode);
+        }
+
+        await _h.RunAsync(A, account);
+        (await _h.RequestsAsync(A, account)).Should().BeEmpty("o lote recusado não lê nada");
+        var rows = await _h.WithDbAsync(A, db => db.ListingAdoptions.AsNoTracking().Where(a => a.BatchId == batch).ToListAsync());
+        rows.Should().HaveCount(2).And.OnlyContain(a => a.State == ListingAdoptionState.NotAdopted && a.Cancelled);
+        (await _h.WithDbAsync(A, db => db.Listings.AsNoTracking().Where(l => listings.Contains(l.Id)).Select(l => l.Origin).ToListAsync()))
+            .Should().OnlyContain(o => o == ListingOrigin.Imported);
+    }
+
+    [Fact]
+    public async Task Teto_do_dia_vale_com_dois_pedidos_ao_mesmo_tempo()
+    {
+        // Revisão M1: a uma leitura do teto, dois pedidos simultâneos de anúncios diferentes: só um passa.
+        var (account, seller, product, _) = await AccountAsync(A);
+        var (first, _) = await ListingAsync(A, account, seller, product, "Dobradiça corrida 1");
+        var (second, _) = await ListingAsync(A, account, seller, (await _h.ProductAsync(A, 2m)).Product, "Dobradiça corrida 2");
+        await SeedUsedAsync(account, first, PerDayMax - 1);
+        var one = await _h.ClientAsync(A);
+        var two = await _h.ClientAsync(A);
+
+        var responses = await Task.WhenAll(one.PostAsync($"{Listings(account)}/{first}/adoption/read", null), two.PostAsync($"{Listings(account)}/{second}/adoption/read", null));
+        responses.Select(r => r.StatusCode).Should().BeEquivalentTo(new[] { HttpStatusCode.OK, HttpStatusCode.Conflict });
+        (await CodeAsync(responses.Single(r => r.StatusCode == HttpStatusCode.Conflict))).Should().Be(ListingAdoptionRules.CapCode);
+        (await _h.WithDbAsync(A, db => db.ListingAdoptions.CountAsync(a => a.AccountId == account && a.QueuedAt != null && !a.Skipped))).Should().Be(PerDayMax);
+        (await _h.RequestsAsync(A, account)).Should().HaveCount(1);
+    }
+
+    [Fact]
+    public async Task Aprovar_lote_retido_refaz_o_teto_do_dia()
+    {
+        // Revisão M2: o retido não conta enquanto espera; aprovar reconta o dia e recusa se passar do teto (o lote continua retido).
+        var (account, seller, product, _) = await AccountAsync(A);
+        var (batch, version, _, _) = await HeldBatchAsync(account, seller, product, "Dobradiça teto");
+        var (filler, _) = await ListingAsync(A, account, seller, (await _h.ProductAsync(A, 1m)).Product, "Dobradiça cheia");
+        await SeedUsedAsync(account, filler, PerDayMax - 1);
+        var approver = await _h.ClientAsync(A, ["marketplaces.view", "marketplaces.approve"]);
+
+        var approve = await approver.PostAsJsonAsync($"{Batches(account)}/{batch}/approve", new { version });
+        approve.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await CodeAsync(approve)).Should().Be(ListingAdoptionRules.CapCode);
+        (await JsonAsync(await approver.GetAsync($"{Batches(account)}/{batch}"))).GetProperty("state").GetString().Should().Be("Held");
+        (await _h.RequestsAsync(A, account)).Should().BeEmpty();
+        (await _h.WithDbAsync(A, db => db.ListingAdoptions.AsNoTracking().Where(a => a.BatchId == batch).Select(a => a.State).ToListAsync()))
+            .Should().OnlyContain(s => s == ListingAdoptionState.Waiting);
+    }
+
+    [Fact]
+    public async Task Lote_retido_vencido_solta_os_anuncios()
+    {
+        // Revisão M3 e M4: enquanto retido, o anúncio está preso ao lote (ler avulso, 409); vencido, a prévia já o vê livre (sem gravar), a aprovação grava a
+        // expiração e solta os anúncios (fora do "Tentar de novo"), e um lote novo os adota.
+        var (account, seller, product, _) = await AccountAsync(A);
+        var (batch, version, listings, _) = await HeldBatchAsync(account, seller, product, "Dobradiça vencida");
+        var owner = await _h.ClientAsync(A);
+        var busy = await owner.PostAsync($"{Listings(account)}/{listings[0]}/adoption/read", null);
+        busy.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await CodeAsync(busy)).Should().Be(ListingAdoptionRules.BusyCode);
+        (await JsonAsync(await owner.PostAsJsonAsync($"{Listings(account)}/adopt-batch/preview", new { listingIds = listings }))).GetProperty("eligible").GetInt32()
+            .Should().Be(0);
+
+        _h.Clock.Advance(ListingAdoptionBatch.ExpiresAfter + TimeSpan.FromDays(1));
+        (await JsonAsync(await owner.PostAsJsonAsync($"{Listings(account)}/adopt-batch/preview", new { listingIds = listings }))).GetProperty("eligible").GetInt32()
+            .Should().Be(2);
+        (await _h.WithDbAsync(A, db => db.ListingAdoptions.AsNoTracking().Where(a => a.BatchId == batch).Select(a => a.State).ToListAsync()))
+            .Should().OnlyContain(s => s == ListingAdoptionState.Waiting, "a prévia só calcula");
+
+        var approver = await _h.ClientAsync(A, ["marketplaces.view", "marketplaces.approve"]);
+        (await approver.PostAsJsonAsync($"{Batches(account)}/{batch}/approve", new { version })).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        var rows = await _h.WithDbAsync(A, db => db.ListingAdoptions.AsNoTracking().Where(a => a.BatchId == batch).ToListAsync());
+        rows.Should().OnlyContain(a => a.State == ListingAdoptionState.NotAdopted && a.Cancelled && a.Reason == ListingAdoptionRules.ExpiredReason);
+        var expired = await JsonAsync(await owner.GetAsync($"{Batches(account)}/{batch}"));
+        (expired.GetProperty("state").GetString(), expired.GetProperty("canRetry").GetBoolean()).Should().Be(("Expired", false));
+        (await owner.PostAsync($"{Batches(account)}/{batch}/retry", null)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await _h.RequestsAsync(A, account)).Should().BeEmpty();
+
+        var fresh = await JsonAsync(await owner.PostAsJsonAsync($"{Listings(account)}/adopt-batch", new { listingIds = listings }));
+        fresh.GetProperty("state").GetString().Should().Be("Queued");
+        (await _h.RequestsAsync(A, account)).Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task Duplo_clique_em_ler_deixa_uma_adocao_aberta()
+    {
+        // Revisão M4: dois "Adotar anúncio" ao mesmo tempo: uma linha aberta só; o segundo reaproveita a linha ou volta 409.
+        var (account, seller, product, _) = await AccountAsync(A);
+        var (listing, _) = await ListingAsync(A, account, seller, product, "Dobradiça duplo clique");
+        var client = await _h.ClientAsync(A);
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => client.PostAsync($"{Listings(account)}/{listing}/adoption/read", null)));
+        responses.Should().Contain(r => r.StatusCode == HttpStatusCode.OK);
+        foreach (var conflict in responses.Where(r => r.StatusCode != HttpStatusCode.OK))
+        {
+            conflict.StatusCode.Should().Be(HttpStatusCode.Conflict);
+            (await CodeAsync(conflict)).Should().Be(ListingAdoptionRules.BusyCode);
+        }
+
+        (await _h.WithDbAsync(A, db => db.ListingAdoptions.CountAsync(a => a.ListingId == listing
+            && (a.State == ListingAdoptionState.Waiting || a.State == ListingAdoptionState.Reading || a.State == ListingAdoptionState.Ready)))).Should().Be(1);
+
+        // Com a linha aberta, ler de novo reaproveita a mesma linha.
+        (await client.PostAsync($"{Listings(account)}/{listing}/adoption/read", null)).EnsureSuccessStatusCode();
+        (await _h.WithDbAsync(A, db => db.ListingAdoptions.CountAsync(a => a.ListingId == listing))).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Anuncio_e_lote_de_outra_conta_da_mesma_empresa_sao_404()
+    {
+        // Revisão L5: IDOR entre contas da mesma empresa: pelo caminho da conta B, o anúncio e o lote da conta A não existem.
+        var (account, seller, product, _) = await AccountAsync(A);
+        var (other, _, _, _) = await AccountAsync(A);
+        var (listing, _) = await ListingAsync(A, account, seller, product, "Dobradiça da conta A");
+        var client = await _h.ClientAsync(A);
+        var adopted = await AdoptAsync(client, account, listing);
+        var batch = adopted.GetProperty("batchId").GetGuid();
+        var adoptionId = adopted.GetProperty("adoptionId").GetGuid();
+
+        var calls = new[]
+        {
+            await client.GetAsync($"{Listings(other)}/{listing}/adoption"),
+            await client.PostAsync($"{Listings(other)}/{listing}/adoption/read", null),
+            await client.PostAsJsonAsync($"{Listings(other)}/{listing}/adopt", new { adoptionId, version = 0 }),
+            await client.PostAsJsonAsync($"{Listings(other)}/adopt-batch/preview", new { listingIds = new[] { listing } }),
+            await client.PostAsJsonAsync($"{Listings(other)}/adopt-batch", new { listingIds = new[] { listing } }),
+            await client.GetAsync($"{Batches(other)}/{batch}"),
+            await client.PostAsync($"{Batches(other)}/{batch}/undo", null),
+            await client.PostAsync($"{Batches(other)}/{batch}/retry", null),
+            await client.PostAsJsonAsync($"{Batches(other)}/{batch}/approve", new { version = 0 }),
+        };
+        calls.Select(c => c.StatusCode).Should().OnlyContain(s => s == HttpStatusCode.NotFound);
+        (await _h.WithDbAsync(A, db => db.Listings.AsNoTracking().SingleAsync(l => l.Id == listing))).Origin.Should().Be(ListingOrigin.Adopted);
+        (await JsonAsync(await client.GetAsync($"{Batches(other)}")))
+            .EnumerateArray().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Descricao_da_ficha_adotada_abaixo_do_minimo_nao_vai_ao_canal()
+    {
+        // Revisão L3: a ficha adotada sem mínimo não manda a descrição (mesma regra do envio de alterações).
+        var (account, seller, product, _) = await AccountAsync(A);
+        var (listing, _) = await ListingAsync(A, account, seller, product, "Dobradiça descrição", minimum: null);
+        var client = await _h.ClientAsync(A);
+        var draftId = (await AdoptAsync(client, account, listing)).GetProperty("draftId").GetGuid();
+
+        await using (var scope = await _h.ScopeAsync(A))
+        {
+            (await scope.ServiceProvider.GetRequiredService<ISyncQueue>().EnqueueAsync(new SyncEnqueueRequest(account, ListingMediaSyncKinds.Description, draftId.ToString(),
+                SyncRequestOrigin.Manual, Priority: SyncPriority.Sweep))).IsSuccess.Should().BeTrue();
+        }
+
+        await _h.RunAsync(A, account);
+        AdoptTestConnector.Writes.Should().NotContain(w => w.Seller == seller);
+        var draft = await _h.DraftAsync(A, draftId);
+        draft.DescriptionError.Should().NotBeNull();
+        ListingStatusService.NoMinimumMessage.Should().StartWith(draft.DescriptionError);
     }
 }

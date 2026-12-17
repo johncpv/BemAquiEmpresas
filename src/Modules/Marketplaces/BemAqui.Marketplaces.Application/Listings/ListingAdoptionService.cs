@@ -107,15 +107,18 @@ public sealed class ListingAdoptionService(
 
         var (account, listing, _) = found.Value;
         var now = clock.GetUtcNow();
-        var open = await db.ListingAdoptions.Where(a => a.AccountId == accountId && a.ListingId == listingId && a.BatchId == null
-            && (a.State == ListingAdoptionState.Reading || a.State == ListingAdoptionState.Ready)).OrderByDescending(a => a.CreatedAt).FirstOrDefaultAsync(cancellationToken);
+        await ExpireHeldAsync(accountId, now, cancellationToken);
+        // Revisão M4: a linha aberta (avulsa) é reaproveitada; a de um lote (lendo ou esperando aprovação) segura o anúncio.
+        var open = (await db.ListingAdoptions.Where(a => a.AccountId == accountId && a.ListingId == listingId
+                && (a.State == ListingAdoptionState.Waiting || a.State == ListingAdoptionState.Reading || a.State == ListingAdoptionState.Ready))
+            .OrderByDescending(a => a.CreatedAt).ToListAsync(cancellationToken)).FirstOrDefault(a => a.IsOpen);
+        if (open is { BatchId: not null })
+        {
+            return Busy();
+        }
+
         if (open is null)
         {
-            if (await UsedTodayAsync(accountId, now, cancellationToken) >= Options.PerDayMax)
-            {
-                return DayCap();
-            }
-
             db.ListingAdoptions.Add(ListingAdoption.Create(accountId, listingId, null, false, false, currentUser.UserId, now));
         }
         else
@@ -123,7 +126,7 @@ public sealed class ListingAdoptionService(
             open.ReadAgain();
         }
 
-        var saved = await SaveAndEnqueueAsync(accountId, [listingId], cancellationToken);
+        var saved = await SaveAndEnqueueAsync(accountId, [listingId], open is null ? 1 : 0, cancellationToken);
         if (saved.IsFailure)
         {
             return saved.Error!;
@@ -190,6 +193,8 @@ public sealed class ListingAdoptionService(
     /// </summary>
     public async Task<Result<AdoptionBatchDto>> CreateBatchAsync(Guid accountId, IReadOnlyCollection<Guid> listingIds, CancellationToken cancellationToken = default)
     {
+        // Revisão M3: o retido vencido expira aqui (os anúncios dele ficam livres); a prévia (GET) só o trata como livre, sem gravar.
+        await ExpireHeldAsync(accountId, clock.GetUtcNow(), cancellationToken);
         var built = await BuildBatchAsync(accountId, listingIds, cancellationToken);
         if (built.IsFailure)
         {
@@ -221,7 +226,15 @@ public sealed class ListingAdoptionService(
             db.ListingAdoptions.Add(ListingAdoption.Refused(accountId, skip.ListingId, batch.Id, skip.Reason, by, now));
         }
 
-        var saved = await SaveAndEnqueueAsync(accountId, preview.Held ? [] : eligible, cancellationToken);
+        // A prévia avulsa já lida (e não confirmada) dos elegíveis dá lugar ao lote (revisão M4: uma adoção aberta por anúncio).
+        var single = await db.ListingAdoptions.Where(a => a.AccountId == accountId && eligible.Contains(a.ListingId) && a.BatchId == null
+            && a.State == ListingAdoptionState.Ready).ToListAsync(cancellationToken);
+        foreach (var item in single)
+        {
+            item.Close(ListingAdoptionRules.SupersededReason);
+        }
+
+        var saved = await SaveAndEnqueueAsync(accountId, preview.Held ? [] : eligible, preview.Held ? 0 : eligible.Count, cancellationToken);
         if (saved.IsFailure)
         {
             return saved.Error!;
@@ -273,30 +286,38 @@ public sealed class ListingAdoptionService(
         var now = clock.GetUtcNow();
         var decided = batch.Decide(approve, currentUser.UserId, now);
         db.Entry(batch).Property(b => b.Version).OriginalValue = version;
+        var waiting = await db.ListingAdoptions.Where(a => a.BatchId == batchId && a.AccountId == accountId && a.State == ListingAdoptionState.Waiting).ToListAsync(cancellationToken);
         if (decided.IsFailure)
         {
             if (batch.State == ListingAdoptionBatchState.Expired)
             {
+                // Revisão M3: o lote expirado solta os anúncios (não voltam pelo "Tentar de novo"; ficam livres para um lote novo).
+                foreach (var item in waiting)
+                {
+                    item.Close(ListingAdoptionRules.ExpiredReason);
+                }
+
                 await db.SaveChangesAsync(cancellationToken);
             }
 
             return decided.Error!;
         }
 
-        var waiting = await db.ListingAdoptions.Where(a => a.BatchId == batchId && a.AccountId == accountId && a.State == ListingAdoptionState.Waiting).ToListAsync(cancellationToken);
         foreach (var item in waiting)
         {
             if (approve)
             {
-                item.Release();
+                item.Release(now);
             }
             else
             {
-                item.Fail("o lote foi recusado por quem aprova");
+                // Revisão B1: o recusado fica encerrado, fora do "Tentar de novo".
+                item.Close(ListingAdoptionRules.RefusedReason);
             }
         }
 
-        var saved = await SaveAndEnqueueAsync(accountId, approve ? waiting.Select(w => w.ListingId).ToList() : [], cancellationToken);
+        // Revisão M2: aprovar refaz o teto do dia (com a mesma trava); as linhas passam a contar no dia em que entram na fila.
+        var saved = await SaveAndEnqueueAsync(accountId, approve ? waiting.Select(w => w.ListingId).ToList() : [], approve ? waiting.Count : 0, cancellationToken);
         if (saved.IsFailure)
         {
             return saved.Error!;
@@ -317,7 +338,14 @@ public sealed class ListingAdoptionService(
             return NotFound();
         }
 
-        var failed = await db.ListingAdoptions.Where(a => a.BatchId == batchId && a.AccountId == accountId && a.State == ListingAdoptionState.NotAdopted && !a.Skipped)
+        // Revisão B1: só o lote na fila ou aprovado tenta de novo; o recusado ou expirado não lê nada (nem contorna a aprovação).
+        if (!batch.CanRetry)
+        {
+            return Error.Conflict(ListingAdoptionRules.NotReadyCode, ListingAdoptionRules.ClosedBatchMessage);
+        }
+
+        var failed = await db.ListingAdoptions.Where(a => a.BatchId == batchId && a.AccountId == accountId && a.State == ListingAdoptionState.NotAdopted && !a.Skipped
+                && !a.Cancelled)
             .ToListAsync(cancellationToken);
         var retried = new List<Guid>();
         foreach (var item in failed)
@@ -333,7 +361,7 @@ public sealed class ListingAdoptionService(
             return Error.Conflict(ListingAdoptionRules.NotReadyCode, "Nenhum anúncio do lote está para tentar de novo.");
         }
 
-        var saved = await SaveAndEnqueueAsync(accountId, retried, cancellationToken);
+        var saved = await SaveAndEnqueueAsync(accountId, retried, 0, cancellationToken);
         return saved.IsFailure ? saved.Error! : (await BatchDtoAsync(accountId, batchId, cancellationToken)).Value with { Message = "Leitura pedida de novo." };
     }
 
@@ -513,8 +541,15 @@ public sealed class ListingAdoptionService(
         }
 
         var linked = await ListingAdopter.LinkedProductsAsync(db, accountId, ids, cancellationToken);
+        var now = clock.GetUtcNow();
+        // Revisão M3: o anúncio que espera num lote retido já vencido conta como livre (aqui só se calcula; a expiração é gravada nos POST e na decisão).
+        var heldSince = now - ListingAdoptionBatch.ExpiresAfter;
         var busy = await db.ListingAdoptions.AsNoTracking().Where(a => a.AccountId == accountId && ids.Contains(a.ListingId)
-            && (a.State == ListingAdoptionState.Waiting || a.State == ListingAdoptionState.Reading)).Select(a => a.ListingId).Distinct().ToListAsync(cancellationToken);
+            && (a.State == ListingAdoptionState.Reading
+                || (a.State == ListingAdoptionState.Ready && a.BatchId != null)
+                || (a.State == ListingAdoptionState.Waiting && db.ListingAdoptionBatches.Any(b => b.Id == a.BatchId && b.State == ListingAdoptionBatchState.Held
+                    && b.RequestedAt >= heldSince))))
+            .Select(a => a.ListingId).Distinct().ToListAsync(cancellationToken);
         var eligible = new List<Guid>();
         var skipped = new List<AdoptionSkipDto>();
         foreach (var listing in listings.OrderBy(l => l.Title, StringComparer.CurrentCulture))
@@ -533,7 +568,6 @@ public sealed class ListingAdoptionService(
         }
 
         var below = eligible.Count == 0 ? 0 : (await ListingStatusService.PriceRefusalsAsync(db, accountId, eligible, cancellationToken)).Count;
-        var now = clock.GetUtcNow();
         var used = await UsedTodayAsync(accountId, now, cancellationToken);
         string? blocker = used + eligible.Count > Options.PerDayMax
             ? $"A conta já adotou {used} anúncios nas últimas 24 horas (teto por dia: {Options.PerDayMax}). Adote menos anúncios ou tente amanhã."
@@ -549,10 +583,34 @@ public sealed class ListingAdoptionService(
         return (new AdoptionBatchPreviewDto(ids.Length, eligible.Count, skipped, below, held, perBatch, Options.PerDayMax, used, summary, blocker), eligible, skipped);
     }
 
+    /// <summary>As leituras que entraram na fila nas últimas 24 horas (revisão M2: pela entrada na fila; o que espera aprovação ainda não conta).</summary>
     private Task<int> UsedTodayAsync(Guid accountId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var since = now - Window;
-        return db.ListingAdoptions.AsNoTracking().CountAsync(a => a.AccountId == accountId && a.CreatedAt >= since && !a.Skipped, cancellationToken);
+        return db.ListingAdoptions.AsNoTracking().CountAsync(a => a.AccountId == accountId && a.QueuedAt != null && a.QueuedAt >= since && !a.Skipped, cancellationToken);
+    }
+
+    /// <summary>
+    /// Grava a expiração dos lotes retidos vencidos da conta (revisão M3): os anúncios que esperavam ficam "não adotado" (fora do "Tentar de novo") e livres para
+    /// uma adoção nova. Vai junto com a próxima gravação do pedido.
+    /// </summary>
+    private async Task ExpireHeldAsync(Guid accountId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var since = now - ListingAdoptionBatch.ExpiresAfter;
+        var stale = await db.ListingAdoptionBatches.Where(b => b.AccountId == accountId && b.State == ListingAdoptionBatchState.Held && b.RequestedAt < since)
+            .ToListAsync(cancellationToken);
+        var expired = stale.Where(b => b.Expire(now)).Select(b => (Guid?)b.Id).ToArray();
+        if (expired.Length == 0)
+        {
+            return;
+        }
+
+        var waiting = await db.ListingAdoptions.Where(a => a.AccountId == accountId && expired.Contains(a.BatchId) && a.State == ListingAdoptionState.Waiting)
+            .ToListAsync(cancellationToken);
+        foreach (var item in waiting)
+        {
+            item.Close(ListingAdoptionRules.ExpiredReason);
+        }
     }
 
     private Task<int> BatchLimitAsync(Guid accountId, CancellationToken cancellationToken) =>
@@ -575,28 +633,52 @@ public sealed class ListingAdoptionService(
         var now = clock.GetUtcNow();
         var adopted = items.Count(i => i.State == ListingAdoptionState.Adopted);
         var notEligible = items.Count(i => i.Skipped);
-        var failed = items.Count(i => i.State == ListingAdoptionState.NotAdopted && !i.Skipped);
+        var failed = items.Count(i => i.State == ListingAdoptionState.NotAdopted && !i.Skipped && !i.Cancelled);
         var pending = items.Count(i => i.IsOpen);
         var dtoItems = items.OrderBy(i => titles.GetValueOrDefault(i.ListingId) ?? string.Empty, StringComparer.CurrentCulture).Select(i => new AdoptionBatchItemDto(
             i.ListingId, titles.GetValueOrDefault(i.ListingId) ?? "—", i.State.ToString(), i.Reason is null ? null : (i.Skipped ? i.Reason : "Não adotado: " + i.Reason),
             i.State == ListingAdoptionState.Adopted ? i.DraftId : null, i.State == ListingAdoptionState.Adopted && i.DraftId is { } d && undoable.Contains(d))).ToList();
         return new AdoptionBatchDto(batch.Id, (batch.IsExpired(now) ? ListingAdoptionBatchState.Expired : batch.State).ToString(), batch.OneListing, batch.Preview,
             ListingAdoptionRules.Summary(adopted, notEligible, failed), adopted, notEligible, failed, pending, dtoItems, batch.RequestedBy, batch.RequestedAt, batch.Version,
-            dtoItems.Any(i => i.CanUndo), failed > 0, null);
+            dtoItems.Any(i => i.CanUndo), failed > 0 && batch.CanRetry, null);
     }
 
-    /// <summary>Grava e põe as leituras na fila na mesma transação (como a 06f): a fila que recusa desfaz tudo e a recusa volta com a mensagem dela.</summary>
-    private async Task<Result> SaveAndEnqueueAsync(Guid accountId, IReadOnlyCollection<Guid> listingIds, CancellationToken cancellationToken)
+    /// <summary>
+    /// Grava e põe as leituras na fila na mesma transação (como a 06f): a fila que recusa desfaz tudo e a recusa volta com a mensagem dela. Com
+    /// <paramref name="counted"/> leituras novas no teto do dia, trava a conta (pg_advisory_xact_lock, revisão M1) e reconta antes de gravar: dois pedidos ao mesmo
+    /// tempo não passam do teto juntos. Segunda adoção aberta do mesmo anúncio (índice único, revisão M4): 409.
+    /// </summary>
+    private async Task<Result> SaveAndEnqueueAsync(Guid accountId, IReadOnlyCollection<Guid> listingIds, int counted, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        if (counted > 0)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtext({"adopt:" + accountId.ToString("N")}))", cancellationToken);
+            var used = await UsedTodayAsync(accountId, clock.GetUtcNow(), cancellationToken);
+            if (used + counted > Options.PerDayMax)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                db.ChangeTracker.Clear();
+                return Error.Conflict(ListingAdoptionRules.CapCode,
+                    $"A conta já adotou {used} anúncios nas últimas 24 horas (teto por dia: {Options.PerDayMax}): mais {counted} passa do teto. Adote menos anúncios ou tente amanhã.");
+            }
+        }
+
         try
         {
             await db.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException ex)
         {
+            await transaction.RollbackAsync(cancellationToken);
             db.ChangeTracker.Clear();
             return BemAqui.BuildingBlocks.Web.ConcurrencyExceptionHandler.ToError(ex);
+        }
+        catch (DbUpdateException ex) when (BemAqui.BuildingBlocks.Persistence.DbErrors.IsUniqueViolation(ex, ListingAdoption.OpenIndex))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            db.ChangeTracker.Clear();
+            return Busy();
         }
 
         foreach (var id in listingIds)
@@ -615,8 +697,7 @@ public sealed class ListingAdoptionService(
         return Result.Success();
     }
 
-    private Error DayCap() => Error.Conflict(ListingAdoptionRules.CapCode,
-        $"A conta chegou ao teto de {Options.PerDayMax} adoções nas últimas 24 horas. Tente amanhã.");
+    private static Error Busy() => Error.Conflict(ListingAdoptionRules.BusyCode, ListingAdoptionRules.BusyMessage);
 
     private static Error NotFound() => Error.NotFound(Error.Codes.NotFound, "Anúncio não encontrado nesta conta.");
 }

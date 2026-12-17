@@ -23303,6 +23303,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("batch_id");
 
+                    b.Property<bool>("Cancelled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("cancelled");
+
                     b.Property<string>("Content")
                         .HasColumnType("jsonb")
                         .HasColumnName("content");
@@ -23323,6 +23327,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<Guid>("ListingId")
                         .HasColumnType("uuid")
                         .HasColumnName("listing_id");
+
+                    b.Property<DateTimeOffset?>("QueuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("queued_at");
 
                     b.Property<DateTimeOffset?>("ReadAt")
                         .HasColumnType("timestamp with time zone")
@@ -23363,8 +23371,14 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.HasIndex("ListingId")
                         .HasDatabaseName("ix_listing_adoptions_listing_id");
 
-                    b.HasIndex("AccountId", "CreatedAt")
-                        .HasDatabaseName("ix_listing_adoptions_account_window");
+                    b.HasIndex("AccountId", "ListingId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_listing_adoptions_open")
+                        .HasFilter("state IN ('Waiting', 'Reading', 'Ready')");
+
+                    b.HasIndex("AccountId", "QueuedAt")
+                        .HasDatabaseName("ix_listing_adoptions_account_window")
+                        .HasFilter("queued_at IS NOT NULL");
 
                     b.HasIndex("AccountId", "ListingId", "CreatedAt")
                         .HasDatabaseName("ix_listing_adoptions_account_listing");
