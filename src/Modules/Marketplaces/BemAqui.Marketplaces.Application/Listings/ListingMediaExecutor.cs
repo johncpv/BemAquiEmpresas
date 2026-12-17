@@ -221,7 +221,8 @@ public static class ListingDescriptionTarget
     public static Task<Listing?> FindAsync(IMarketplacesDb db, Guid accountId, Guid draftId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(db);
-        return db.Listings.AsNoTracking().Where(l => l.AccountId == accountId && l.DraftId == draftId && l.Origin == ListingOrigin.PublishedBySystem && l.RemovedAt == null)
+        return db.Listings.AsNoTracking().Where(l => l.AccountId == accountId && l.DraftId == draftId
+            && (l.Origin == ListingOrigin.PublishedBySystem || l.Origin == ListingOrigin.Adopted) && l.RemovedAt == null)
             .FirstOrDefaultAsync(cancellationToken);
     }
 }

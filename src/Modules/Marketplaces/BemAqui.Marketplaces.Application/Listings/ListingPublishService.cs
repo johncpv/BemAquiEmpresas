@@ -680,7 +680,8 @@ public sealed class ListingPublishTracker(IMarketplacesDb db, ISyncQueue queue, 
     public async Task OnListingReadAsync(Guid accountId, string externalId, CancellationToken cancellationToken = default)
     {
         var listing = await db.Listings.AsNoTracking()
-            .FirstOrDefaultAsync(l => l.AccountId == accountId && l.ExternalId == externalId && l.Origin == ListingOrigin.PublishedBySystem && l.DraftId != null, cancellationToken);
+            .FirstOrDefaultAsync(l => l.AccountId == accountId && l.ExternalId == externalId
+                && (l.Origin == ListingOrigin.PublishedBySystem || l.Origin == ListingOrigin.Adopted) && l.DraftId != null, cancellationToken);
         if (listing?.DraftId is not { } draftId)
         {
             return;

@@ -481,6 +481,10 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<BemAqui.Marketplaces.Domain.ListingBatchSend> ListingBatchSends => Set<BemAqui.Marketplaces.Domain.ListingBatchSend>();
 
+    public DbSet<BemAqui.Marketplaces.Domain.ListingAdoption> ListingAdoptions => Set<BemAqui.Marketplaces.Domain.ListingAdoption>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ListingAdoptionBatch> ListingAdoptionBatches => Set<BemAqui.Marketplaces.Domain.ListingAdoptionBatch>();
+
     public DbSet<BemAqui.Marketplaces.Domain.ListingDraftPicture> ListingDraftPictures => Set<BemAqui.Marketplaces.Domain.ListingDraftPicture>();
 
     public DbSet<BemAqui.Marketplaces.Domain.ChannelPicture> ChannelPictures => Set<BemAqui.Marketplaces.Domain.ChannelPicture>();

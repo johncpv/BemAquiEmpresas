@@ -37,6 +37,9 @@ public enum AttributeValueOrigin
 
     /// <summary>"Digitado": a pessoa escolheu ou mudou; não volta sozinho para o produto.</summary>
     Typed,
+
+    /// <summary>"Do canal" (MKT-06i CA 6): lido do anúncio adotado; vira "Digitado" quando a pessoa muda.</summary>
+    Channel,
 }
 
 /// <summary>Dado neutro do produto que o conector diz que vai para um atributo do canal (MKT-06b CA 8). O núcleo só aplica a conversão.</summary>

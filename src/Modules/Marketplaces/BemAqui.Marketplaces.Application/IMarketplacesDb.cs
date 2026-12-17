@@ -56,6 +56,11 @@ public interface IMarketplacesDb
 
     DbSet<ListingBatchSend> ListingBatchSends { get; }
 
+    /// <summary>MKT-06i: a adoção de anúncio importado (a leitura do canal e o resultado) e os lotes de adoção, com a retenção para aprovar.</summary>
+    DbSet<ListingAdoption> ListingAdoptions { get; }
+
+    DbSet<ListingAdoptionBatch> ListingAdoptionBatches { get; }
+
     /// <summary>Fotos escolhidas na ficha (MKT-06c CA 1): anexo, hash e posição; auditadas.</summary>
     DbSet<ListingDraftPicture> ListingDraftPictures { get; }
 

@@ -21,7 +21,27 @@ public sealed record ListingEditDto(
     Guid ListingId, Guid? DraftId, uint? Version, string Origin, bool Editable, string? NotEditableReason, string? ListingUrl, IReadOnlyList<ListingEditFieldDto> Changes,
     string? Summary, bool CanSend, string? Blocker, bool Sending, bool WaitingAccount, string? UpdateError, DateTimeOffset? UpdatedAt, bool ChangedInChannel,
     IReadOnlyList<ListingEditFieldDto> ChannelChanges, string? ChannelSummary, bool ProductChanged, string? ProductSummary, IReadOnlyList<string> ListingTypes,
-    bool RulesRead, bool CanEdit, bool CanPublish);
+    bool RulesRead, bool CanEdit, bool CanPublish)
+{
+    /// <summary>MKT-06i: o anúncio foi adotado (chip "Adotado").</summary>
+    public bool Adopted { get; init; }
+
+    /// <summary>MKT-06i CA 16: o lote da adoção, para "Desfazer adoção" enquanto a ficha não foi editada.</summary>
+    public Guid? AdoptionBatchId { get; init; }
+
+    public bool CanUndoAdoption { get; init; }
+
+    /// <summary>MKT-06i CA 12: o preço está abaixo do mínimo (ou a conta não tem mínimo): chip "Abaixo do mínimo" e o envio parado, sem mudar o canal.</summary>
+    public string? BelowMinimum { get; init; }
+
+    /// <summary>MKT-06i CA 11: "Preço no canal: R$ X · Pelo sistema: R$ Y" (informação; nada é corrigido sozinho).</summary>
+    public decimal? ChannelPrice { get; init; }
+
+    public decimal? SystemPrice { get; init; }
+
+    /// <summary>MKT-06i CA 7: quantas fotos estão "do canal" (referência pelo id, sem imagem); zero quando a ficha usa a galeria do produto.</summary>
+    public int ChannelPictures { get; init; }
+}
 
 /// <summary>
 /// Editar o anúncio publicado pelo sistema (MKT-06f): ver o que muda no canal (<c>marketplaces.view</c>, sem gravar), "Enviar alterações" e "Reenviar a ficha"
@@ -272,7 +292,7 @@ public sealed class ListingEditService(
         var canEdit = await permissions.HasPermissionAsync("marketplaces", "edit", cancellationToken);
         var canPublish = await permissions.HasPermissionAsync("marketplaces", "publish", cancellationToken);
         var url = ListingText.SafeLink(listing.Permalink, connectors.ChannelHostsOf(account.Channel));
-        if (draft is null || listing.Origin != ListingOrigin.PublishedBySystem)
+        if (draft is null || !ListingOrigins.IsSystemManaged(listing.Origin))
         {
             return new ListingEditDto(listing.Id, null, null, listing.Origin.ToString(), false, ImportedMessage, url, [], null, false, null, false, false, null, null, false, [], null,
                 false, null, [], false, canEdit, canPublish);
@@ -293,8 +313,17 @@ public sealed class ListingEditService(
                 .ToList()
             : [];
 
+        // MKT-06i CA 12: o adotado abaixo do mínimo (ou sem mínimo) não envia alterações (a mesma regra de publicar); o preço do canal não muda por isso.
+        var adopted = listing.Origin == ListingOrigin.Adopted;
+        var belowMinimum = adopted
+            ? (await ListingStatusService.PriceRefusalsAsync(db, account.Id, [listing.Id], cancellationToken)).GetValueOrDefault(listing.Id)
+            : null;
         string? blocker = null;
-        if (!connectors.SupportsEdit(account.Channel))
+        if (belowMinimum is not null)
+        {
+            blocker = belowMinimum;
+        }
+        else if (!connectors.SupportsEdit(account.Channel))
         {
             blocker = "Este canal ainda não recebe alterações pelo sistema.";
         }
@@ -334,8 +363,21 @@ public sealed class ListingEditService(
             listing.ChangedInChannelAt is not null, channelChanges, listing.ChangedInChannelAt is not null && channel is not null && published is not null
                 ? ListingContentRules.Summary(ListingContentRules.Diff(published.Content, channel.Content)) : null,
             draft.ProductChangedAt is not null, draft.ProductChangedAt is not null ? ProductFingerprint.Summary(fields) : null, rules?.ListingTypes ?? [], channel is not null,
-            canEdit, canPublish);
+            canEdit, canPublish)
+        {
+            Adopted = adopted,
+            AdoptionBatchId = adopted ? await AdoptionBatchAsync(account.Id, listing.Id, draft.Id, cancellationToken) : null,
+            CanUndoAdoption = adopted && canEdit && draft.CanUndoAdoption,
+            BelowMinimum = belowMinimum,
+            ChannelPrice = adopted ? listing.ChannelPrice : null,
+            SystemPrice = adopted ? plan.Price : null,
+            ChannelPictures = draft.PicturesFromChannel ? published?.Content.PictureIds.Count ?? 0 : 0,
+        };
     }
+
+    private Task<Guid?> AdoptionBatchAsync(Guid accountId, Guid listingId, Guid draftId, CancellationToken cancellationToken) =>
+        db.ListingAdoptions.AsNoTracking().Where(a => a.AccountId == accountId && a.ListingId == listingId && a.DraftId == draftId && a.State == ListingAdoptionState.Adopted)
+            .OrderByDescending(a => a.AdoptedAt).Select(a => a.BatchId).FirstOrDefaultAsync(cancellationToken);
 
     /// <summary>
     /// A trava do canal do campo (CA 1, R-23): título com vendas, categoria que não muda e tipo de anúncio (troca uma vez, só para os tipos que o canal oferece ao
@@ -360,7 +402,7 @@ public sealed class ListingEditService(
         }
 
         var target = found.Value;
-        if (target.Listing.Origin != ListingOrigin.PublishedBySystem || target.Draft is null)
+        if (!ListingOrigins.IsSystemManaged(target.Listing.Origin) || target.Draft is null)
         {
             return Error.Conflict(NotPublishedBySystemCode, ImportedMessage);
         }
@@ -384,7 +426,7 @@ public sealed class ListingEditService(
         }
 
         ListingDraft? draft = null;
-        if (listing.Origin == ListingOrigin.PublishedBySystem && listing.DraftId is { } draftId)
+        if (ListingOrigins.IsSystemManaged(listing.Origin) && listing.DraftId is { } draftId)
         {
             var drafts = tracked ? db.ListingDrafts : db.ListingDrafts.AsNoTracking();
             draft = await drafts.FirstOrDefaultAsync(d => d.Id == draftId && d.AccountId == accountId && !d.IsDeleted, cancellationToken);

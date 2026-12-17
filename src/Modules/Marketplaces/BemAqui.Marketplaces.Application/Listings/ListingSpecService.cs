@@ -558,6 +558,7 @@ public sealed class ListingSpecService(
         AttributeValueOrigin.Remembered => "Lembrado",
         AttributeValueOrigin.Suggested => "Sugerido pelo canal",
         AttributeValueOrigin.Typed => "Digitado",
+        AttributeValueOrigin.Channel => "Do canal",
         _ => null,
     };
 

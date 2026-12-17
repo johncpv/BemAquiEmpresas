@@ -177,6 +177,22 @@ public static class MarketplacesInfrastructure
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingStatusExecutor>());
         services.AddAuditableEntity<ListingStatusRequest>("marketplaces");
 
+        // MKT-06i: adotar anúncio importado (a leitura pela fila, a ficha criada do lido, o lote com tetos e retenção).
+        if (configuration is not null)
+        {
+            services.Configure<ListingAdoptionOptions>(configuration.GetSection(ListingAdoptionOptions.Section));
+        }
+        else
+        {
+            services.AddOptions<ListingAdoptionOptions>();
+        }
+
+        services.TryAddScoped<ListingAdopter>();
+        services.TryAddScoped<ListingAdoptionService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingAdoptExecutor>());
+        services.AddAuditableEntity<ListingAdoption>("marketplaces");
+        services.AddAuditableEntity<ListingAdoptionBatch>("marketplaces");
+
         // MKT-06g: publicar em lote (tetos por envio e por dia, retenção para aprovar, job que cria as fichas e o resumo diário aos Proprietários).
         if (configuration is not null)
         {

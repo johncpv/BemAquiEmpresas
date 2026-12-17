@@ -117,7 +117,10 @@ public sealed class Listing : Entity, IConcurrencyVersioned
 
     public DateTimeOffset? RemovedAt { get; private set; }
 
-    /// <summary>De onde veio (MKT-06a): <c>Imported</c> para todos os de hoje; <c>PublishedBySystem</c> quando nasce de uma ficha (06d).</summary>
+    /// <summary>
+    /// De onde veio (MKT-06a): <c>Imported</c> para todos os de hoje; <c>PublishedBySystem</c> quando nasce de uma ficha (06d); <c>Adopted</c> quando o importado
+    /// ganhou a ficha pela adoção (MKT-06i).
+    /// </summary>
     public ListingOrigin Origin { get; private set; } = ListingOrigin.Imported;
 
     /// <summary>A ficha que publicou este anúncio (06d); nula no importado.</summary>
@@ -193,6 +196,42 @@ public sealed class Listing : Entity, IConcurrencyVersioned
     }
 
     public void MarkRemoved(DateTimeOffset now) => RemovedAt ??= now;
+
+    public const string AdoptRefusedCode = "listing_not_adoptable";
+
+    /// <summary>
+    /// MKT-06i CA 3: o importado ganha a ficha adotada e o conteúdo lido do canal passa a ser o conhecido (a divergência da 06f compara com ele). O anúncio, o
+    /// vínculo, as vendas e o histórico continuam os mesmos; nada vai ao canal.
+    /// </summary>
+    public Result Adopt(Guid draftId, string contentHash)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(contentHash);
+        if (Origin != ListingOrigin.Imported || DraftId is not null)
+        {
+            return Error.Conflict(AdoptRefusedCode, "O anúncio já tem ficha no sistema.");
+        }
+
+        Origin = ListingOrigin.Adopted;
+        DraftId = draftId;
+        IsNew = false;
+        ContentKnown(contentHash);
+        return Result.Success();
+    }
+
+    /// <summary>MKT-06i CA 16: "Desfazer adoção": o anúncio volta a importado, sem ficha e sem conteúdo conhecido. Nada vai ao canal.</summary>
+    public bool Unadopt(Guid draftId)
+    {
+        if (Origin != ListingOrigin.Adopted || DraftId != draftId)
+        {
+            return false;
+        }
+
+        Origin = ListingOrigin.Imported;
+        DraftId = null;
+        ChannelContentHash = null;
+        ChangedInChannelAt = null;
+        return true;
+    }
 
     /// <summary>MKT-06f: o conteúdo no canal é o que o ERP conhece (publicado, enviado ou trazido para a ficha): a marca "Alterado no canal" sai.</summary>
     public void ContentKnown(string hash)

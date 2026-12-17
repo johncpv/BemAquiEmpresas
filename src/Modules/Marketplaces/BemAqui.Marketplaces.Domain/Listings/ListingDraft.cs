@@ -34,6 +34,15 @@ public enum ListingOrigin
 {
     Imported,
     PublishedBySystem,
+
+    /// <summary>MKT-06i: importado e adotado (a ficha nasceu do conteúdo lido do canal; o conteúdo passa a ser editado pelo sistema).</summary>
+    Adopted,
+}
+
+/// <summary>MKT-06i: as origens cujo conteúdo é editado pelo sistema (a ficha é a fonte): publicado pelo sistema e adotado.</summary>
+public static class ListingOrigins
+{
+    public static bool IsSystemManaged(ListingOrigin origin) => origin is ListingOrigin.PublishedBySystem or ListingOrigin.Adopted;
 }
 
 /// <summary>Como a conta aceita variações hoje (08 §8): todas num anúncio, ou um anúncio por variação agrupado pela família.</summary>
@@ -371,6 +380,15 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
     /// <summary>MKT-06g: o lote de publicação que criou a ficha (nulo na ficha feita uma a uma).</summary>
     public Guid? BatchId { get; private set; }
 
+    /// <summary>MKT-06i: o anúncio importado que a ficha adotou (nulo na ficha feita pelo sistema).</summary>
+    public Guid? AdoptedFromListingId { get; private set; }
+
+    /// <summary>MKT-06i: quando a ficha nasceu da adoção. Enquanto <see cref="UpdatedAt"/> for igual a ele, a ficha não foi editada e a adoção pode ser desfeita.</summary>
+    public DateTimeOffset? AdoptedAt { get; private set; }
+
+    /// <summary>MKT-06i: quem adotou.</summary>
+    public Guid? AdoptedBy { get; private set; }
+
     /// <summary>
     /// MKT-06g CA 2 e 4: a categoria veio da 1ª sugestão do canal pelo título, sem ninguém conferir ("Sugerida: confira"). Enquanto verdadeiro, a ficha não fica
     /// "Pronta" (nada aceito em silêncio); aceitar ou trocar a categoria desmarca.
@@ -414,6 +432,68 @@ public sealed class ListingDraft : Entity, IAuditable, IConcurrencyVersioned, IS
             CreatedAt = at,
             UpdatedAt = at,
         };
+
+    /// <summary>
+    /// MKT-06i CA 3: a ficha nasce do conteúdo lido do canal (já limpo e cortado pelos limites neutros), direto em "Publicado", ligada ao anúncio adotado, com a
+    /// impressão digital do conteúdo lido. O título que o canal monta (modelo novo) vira "Nome do grupo". A descrição lida é "Própria deste anúncio"; sem descrição
+    /// lida, fica a do produto. As fotos ficam "do canal" (referência pelo id, sem baixar imagem, R-02). Nada aqui chama o canal.
+    /// </summary>
+    public static ListingDraft FromAdoption(
+        Guid accountId, Guid productId, Guid itemId, Guid listingId, AdoptionRead read, string contentHash, string sku, int? warrantyMonths, int? manufacturingDays,
+        string? productDescription, Guid? by, DateTimeOffset at)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        ArgumentException.ThrowIfNullOrWhiteSpace(contentHash);
+        var title = ListingDraftText.Line(read.Title, ListingDraftLimits.TitleMax);
+        var description = ListingDraftText.Multiline(read.Description, ListingDraftLimits.DescriptionMax);
+        var type = ListingDraftText.Line(read.ListingType, ListingDraftLimits.ListingTypeMax);
+        var category = ListingDraftText.Line(read.CategoryId, ListingDraftLimits.CategoryMax);
+        return new ListingDraft
+        {
+            AccountId = accountId,
+            ProductId = productId,
+            ItemId = itemId,
+            ListingType = ChannelValues.IsExternalId(type) ? type : null,
+            Status = ListingDraftStatus.Published,
+            Title = read.GroupTitle ? null : title,
+            GroupName = read.GroupTitle ? title : null,
+            Condition = read.Condition is { } c && Enum.IsDefined(c) ? c : ListingCondition.New,
+            WarrantyMonths = warrantyMonths is > 0 and <= ListingDraftLimits.WarrantyMonthsMax ? warrantyMonths : null,
+            ManufacturingDays = manufacturingDays is >= 0 and <= ListingDraftLimits.ManufacturingDaysMax ? manufacturingDays : null,
+            Sku = ListingDraftText.Line(sku, ListingDraftLimits.SkuMax) ?? string.Empty,
+            Description = description ?? ListingDraftText.Multiline(productDescription, ListingDraftLimits.DescriptionMax),
+            DescriptionOwn = description is not null,
+            CategoryId = ChannelValues.IsExternalId(category) ? category : null,
+            PicturesFromChannel = true,
+            PublishStarted = true,
+            PublishedBy = by,
+            PublishedContentHash = contentHash,
+            AdoptedFromListingId = listingId,
+            AdoptedAt = at,
+            AdoptedBy = by,
+            CreatedBy = by,
+            CreatedAt = at,
+            UpdatedAt = at,
+        };
+    }
+
+    public const string UndoNotAllowedCode = "adoption_undo_not_allowed";
+
+    /// <summary>MKT-06i CA 16: a ficha adotada ainda não foi editada nem enviou nada ao canal: "Desfazer adoção" vale.</summary>
+    public bool CanUndoAdoption => AdoptedAt is { } adopted && UpdatedAt == adopted && !IsDeleted && Status == ListingDraftStatus.Published && ChannelUpdateAt is null
+        && ChannelUpdatedAt is null;
+
+    /// <summary>MKT-06i CA 16: "Desfazer adoção" apaga a ficha (exclusão lógica); depois da primeira edição não vale (a ficha é encerrada pela 06f).</summary>
+    public Result UndoAdoption(DateTimeOffset at)
+    {
+        if (!CanUndoAdoption)
+        {
+            return Error.Conflict(UndoNotAllowedCode, "A ficha já foi editada: não dá para desfazer a adoção. Para parar de editar por aqui, encerre o anúncio pela ficha.");
+        }
+
+        MarkDeleted(at);
+        return Result.Success();
+    }
 
     /// <summary>Salvar a ficha (CA 7): só em Rascunho ou Pronta; os textos são limpos e cortados aqui (CA 13).</summary>
     public Result Edit(

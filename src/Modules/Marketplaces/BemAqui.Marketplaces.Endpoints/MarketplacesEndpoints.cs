@@ -74,8 +74,10 @@ internal static class MarketplacesEndpoints
         // Anúncios (MKT-00e1): lista e detalhe com marketplaces.view; "Importar anúncios" com marketplaces.edit e limite de taxa por usuário (CA 9).
         // A conta e o anúncio vêm do id da URL, no banco do tenant: de outra empresa, de outra conta ou inexistente, 404 (IDOR).
         accounts.MapGet("/{id:guid}/listings", async (
-                Guid id, string? q, string? status, bool? @new, bool? removed, string? tab, int? page, int? pageSize, ListingService service, CancellationToken ct) =>
-                (await service.ListAsync(id, new ListingFilter(q, status, @new == true, removed == true, tab), new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize), ct)).ToHttpResult())
+                Guid id, string? q, string? status, bool? @new, bool? removed, string? tab, bool? adoptable, int? page, int? pageSize, ListingService service,
+                CancellationToken ct) =>
+                (await service.ListAsync(id, new ListingFilter(q, status, @new == true, removed == true, tab) { OnlyAdoptable = adoptable == true },
+                    new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize), ct)).ToHttpResult())
             .RequirePermission("marketplaces.view").WithName("ListChannelListings").Produces<ListingsPageDto>();
         accounts.MapGet("/{id:guid}/listings/{listingId:guid}", async (Guid id, Guid listingId, ListingService service, CancellationToken ct) =>
                 (await service.GetAsync(id, listingId, ct)).ToHttpResult())
@@ -117,6 +119,7 @@ internal static class MarketplacesEndpoints
         api.MapMarketplacesLinkEndpoints();
         api.MapMarketplacesDraftEndpoints();
         api.MapMarketplacesListingEditEndpoints();
+        api.MapMarketplacesAdoptionEndpoints();
         api.MapMarketplacesBatchEndpoints();
         api.MapMarketplacesOrderEndpoints();
         api.MapMarketplacesInvoiceEndpoints();
