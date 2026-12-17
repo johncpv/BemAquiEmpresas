@@ -122,9 +122,16 @@ public sealed record IntegrationStatusRequest(Guid UserId, EffectivePermissions 
 /// <c>TryAddEnumerable</c>, lendo só as tabelas do próprio módulo e os contratos dos outros. <see cref="Keys"/> é declaração estática (chaves do
 /// <see cref="IntegrationCatalog"/>). O agregador só chama com o módulo liberado e a leitura do cartão; devolve um <see cref="IntegrationStatus"/> por chave pedida.
 /// </summary>
+/// <remarks>
+/// O resultado é guardado por 30 s (<see cref="IntegrationOverviewCache"/>). Fonte por tenant (padrão) recebe <see cref="IntegrationStatusRequest.UserId"/> vazio e
+/// <see cref="Identity.EffectivePermissions.None"/>: calcula só o dado do tenant, nunca o do usuário. A que depende de quem pede marca <see cref="UserScoped"/>.
+/// </remarks>
 public interface IIntegrationStatusSource
 {
     IReadOnlyList<string> Keys { get; }
+
+    /// <summary>A situação depende de quem pede (lista filtrada pela permissão dele): recebe a identidade e fica no cache por tenant e usuário.</summary>
+    bool UserScoped => false;
 
     Task<IReadOnlyList<IntegrationStatus>> StatusAsync(IntegrationStatusRequest request, CancellationToken cancellationToken = default);
 }

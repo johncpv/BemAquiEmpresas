@@ -1,8 +1,11 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using BemAqui.BuildingBlocks.Identity;
 using BemAqui.BuildingBlocks.Sandbox;
 using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.BuildingBlocks.Time;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -17,6 +20,42 @@ public sealed class IntegrationOverviewOptions
 
     /// <summary>Tempo limite de cada fonte; passou, o cartão vira "não foi possível carregar" e os outros aparecem (falha parcial).</summary>
     public int SourceTimeoutMs { get; set; } = 1500;
+
+    /// <summary>
+    /// Quanto tempo o resultado bruto de cada fonte fica guardado por tenant (revisão de segurança da ITG-02: a Central e a pauta não refazem as consultas a
+    /// cada GET). O filtro de módulo e de permissão por usuário roda depois do cache. Zero desliga.
+    /// </summary>
+    public int CacheSeconds { get; set; } = 30;
+}
+
+/// <summary>
+/// Cache curto do resultado bruto das fontes da Central, por tenant (ITG-02). <see cref="Invalidate"/> descarta o que está guardado para o tenant (credencial
+/// do Inter, integração fiscal, pedido ou decisão de liberação); vale nesta instância, nas outras o tempo curto do cache resolve.
+/// </summary>
+public interface IIntegrationOverviewCache
+{
+    void Invalidate(Guid? tenantId);
+}
+
+/// <summary>Guarda no <see cref="IMemoryCache"/> com uma geração por tenant na chave: invalidar sobe a geração e o que estava guardado deixa de ser lido.</summary>
+public sealed class IntegrationOverviewCache(IMemoryCache cache) : IIntegrationOverviewCache
+{
+    private readonly ConcurrentDictionary<Guid, long> _generations = new();
+
+    public void Invalidate(Guid? tenantId)
+    {
+        if (tenantId is { } id)
+        {
+            _generations.AddOrUpdate(id, 1, (_, current) => current + 1);
+        }
+    }
+
+    internal string Key(Guid tenantId, string part) =>
+        "itg-overview:" + tenantId.ToString("N") + ":" + _generations.GetValueOrDefault(tenantId).ToString(CultureInfo.InvariantCulture) + ":" + part;
+
+    internal bool TryGet(string key, out IReadOnlyList<IntegrationStatus>? value) => cache.TryGetValue(key, out value);
+
+    internal void Set(string key, IReadOnlyList<IntegrationStatus> value, TimeSpan ttl) => cache.Set(key, value, ttl);
 }
 
 /// <summary>Regras puras da Central (ITG-02): ordem dos cartões, tom pior, dias úteis e textos de prazo.</summary>
@@ -83,11 +122,14 @@ public static class IntegrationOverviewRules
 /// Agregador da Central de integrações (ITG-02), no padrão da Minha pauta: calcula na leitura, sem tabela. Por integração do catálogo: módulo oculto some
 /// (ADR 0046); no perfil e fora do plano vira cartão com cadeado; liberado, só com uma das leituras do cartão. As fontes rodam em sequência no mesmo
 /// escopo, cada uma com tempo limite; a que falha vira cartão com erro e os outros aparecem. As ações só ficam para quem tem <c>settings.edit</c> (e o pedido
-/// de liberação só para o Proprietário e fora da empresa de teste).
+/// de liberação só para o Proprietário e fora da empresa de teste). Por cartão, as três camadas: módulo dono liberado no tenant, habilitado em algum grupo
+/// de quem pede (<see cref="EffectivePermissions.HasModule"/>, a mesma regra da ajuda) e uma das leituras do cartão.
+/// O resultado bruto de cada fonte fica no <see cref="IntegrationOverviewCache"/> por tenant (a fonte <see cref="IIntegrationStatusSource.UserScoped"/>, por
+/// tenant e usuário); o filtro por usuário roda sempre depois, então o cache não passa nada de um usuário para outro.
 /// </summary>
 public sealed partial class IntegrationOverviewService(
     IEnumerable<IIntegrationStatusSource> sources, ICurrentUser currentUser, IPermissionService permissions, TenantContextHolder tenant, TimeProvider clock,
-    IOptions<IntegrationOverviewOptions> options, ILogger<IntegrationOverviewService> logger) : IIntegrationOverviewService
+    IOptions<IntegrationOverviewOptions> options, IntegrationOverviewCache cache, ILogger<IntegrationOverviewService> logger) : IIntegrationOverviewService
 {
     public const string ActPermission = "settings.edit";
 
@@ -118,11 +160,15 @@ public sealed partial class IntegrationOverviewService(
                 continue;
             }
 
-            if (definition.ViewPermissions.Any(effective.Has))
+            // Camada 2 (módulo dono habilitado em grupo do usuário) e camada 3 (uma das leituras do cartão): sem as duas, o cartão não aparece.
+            if (effective.HasModule(definition.Module) && definition.ViewPermissions.Any(effective.Has))
             {
                 wanted.Add(definition);
             }
         }
+
+        // Chaves liberadas no tenant, sem olhar o usuário: é o que a fonte por tenant calcula e o cache guarda; o usuário só recebe as dele.
+        var releasedKeys = IntegrationCatalog.All.Where(d => resolved.IsReleased(d.Module)).Select(d => d.Key).ToHashSet(StringComparer.Ordinal);
 
         var today = BusinessTime.Today(clock);
         var timeout = TimeSpan.FromMilliseconds(Math.Max(1, options.Value.SourceTimeoutMs));
@@ -134,14 +180,27 @@ public sealed partial class IntegrationOverviewService(
                 continue;
             }
 
-            var request = new IntegrationStatusRequest(userId, effective, mine.Select(d => d.Key).ToHashSet(StringComparer.Ordinal), today, simulated, stallsOnly);
-            var (result, error) = await RunAsync(source, request, timeout, cancellationToken);
+            // Fonte por tenant: todas as chaves liberadas dela, sem o usuário (Guid vazio, sem permissão), para o mesmo resultado servir a todos.
+            // Fonte por usuário: só as chaves dele, com a identidade e a permissão efetiva, e o cache separado por usuário.
+            var request = source.UserScoped
+                ? new IntegrationStatusRequest(userId, effective, mine.Select(d => d.Key).ToHashSet(StringComparer.Ordinal), today, simulated)
+                : new IntegrationStatusRequest(Guid.Empty, EffectivePermissions.None, source.Keys.Where(releasedKeys.Contains).ToHashSet(StringComparer.Ordinal), today, simulated);
+            var (result, error) = await CachedAsync(source, request, resolved.Tenant.Id, timeout, cancellationToken);
+            if (error is not null)
+            {
+                LogSourceFailed(logger, error, source.GetType().Name, string.Join(',', mine.Select(d => d.Key)), resolved.Tenant.Id);
+            }
+
             foreach (var definition in mine)
             {
                 var status = error is null ? result!.FirstOrDefault(s => s.Key == definition.Key) : null;
                 if (status is null)
                 {
-                    LogSourceFailed(logger, definition.Key, resolved.Tenant.Id, error ?? "sem situação para a chave pedida");
+                    if (error is null)
+                    {
+                        LogSourceMissing(logger, source.GetType().Name, definition.Key, resolved.Tenant.Id);
+                    }
+
                     cards.Add(Failed(definition));
                     continue;
                 }
@@ -173,7 +232,29 @@ public sealed partial class IntegrationOverviewService(
         new(definition.Key, definition.Module, definition.Name, definition.DetailsLink, definition.HelpKey, IntegrationCardState.Failed, IntegrationTone.Warning,
             IntegrationOverviewRules.FailureLabel, IntegrationOverviewRules.FailureMessage(definition.Name), null, null, [], [], []);
 
-    private static async Task<(IReadOnlyList<IntegrationStatus>? Items, string? Error)> RunAsync(IIntegrationStatusSource source, IntegrationStatusRequest request, TimeSpan timeout,
+    /// <summary>O resultado guardado ou a fonte rodando com o tempo limite. Só o que deu certo fica guardado: a falha tenta de novo no próximo GET.</summary>
+    private async Task<(IReadOnlyList<IntegrationStatus>? Items, Exception? Error)> CachedAsync(IIntegrationStatusSource source, IntegrationStatusRequest request, Guid tenantId,
+        TimeSpan timeout, CancellationToken ct)
+    {
+        var ttl = TimeSpan.FromSeconds(Math.Max(0, options.Value.CacheSeconds));
+        var part = source.GetType().FullName + ":" + request.Today.DayNumber.ToString(CultureInfo.InvariantCulture) + ":" + (request.Simulated ? "sim" : "live") + ":"
+            + string.Join(',', request.Keys.Order(StringComparer.Ordinal)) + (source.UserScoped ? ":" + request.UserId.ToString("N") : string.Empty);
+        var key = cache.Key(tenantId, part);
+        if (ttl > TimeSpan.Zero && cache.TryGet(key, out var cached) && cached is not null)
+        {
+            return (cached, null);
+        }
+
+        var (items, error) = await RunAsync(source, request, timeout, ct);
+        if (items is not null && ttl > TimeSpan.Zero)
+        {
+            cache.Set(key, items, ttl);
+        }
+
+        return (items, error);
+    }
+
+    private static async Task<(IReadOnlyList<IntegrationStatus>? Items, Exception? Error)> RunAsync(IIntegrationStatusSource source, IntegrationStatusRequest request, TimeSpan timeout,
         CancellationToken ct)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -182,22 +263,25 @@ public sealed partial class IntegrationOverviewService(
         try
         {
             var result = await source.StatusAsync(request, limit.Token);
-            return watch.Elapsed > timeout ? (null, $"passou de {timeout.TotalMilliseconds:0} ms") : (result, null);
+            return watch.Elapsed > timeout ? (null, new TimeoutException($"A fonte passou de {timeout.TotalMilliseconds:0} ms.")) : (result, null);
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
         {
-            return (null, $"passou de {timeout.TotalMilliseconds:0} ms");
+            return (null, new TimeoutException($"A fonte passou de {timeout.TotalMilliseconds:0} ms.", ex));
         }
 #pragma warning disable CA1031 // falha de uma fonte não derruba a Central: vira o cartão com erro, com log e o tenant
         catch (Exception ex) when (ex is not OperationCanceledException)
 #pragma warning restore CA1031
         {
-            return (null, ex.GetType().Name + ": " + ex.Message);
+            return (null, ex);
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Central de integrações: a fonte de {Key} falhou no tenant {TenantId}: {Reason}")]
-    private static partial void LogSourceFailed(ILogger logger, string key, Guid tenantId, string reason);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Central de integrações: a fonte {Source} ({Keys}) falhou no tenant {TenantId}")]
+    private static partial void LogSourceFailed(ILogger logger, Exception exception, string source, string keys, Guid tenantId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Central de integrações: a fonte {Source} não devolveu a situação de {Key} no tenant {TenantId}")]
+    private static partial void LogSourceMissing(ILogger logger, string source, string key, Guid tenantId);
 }
 
 public static class IntegrationOverviewServiceCollectionExtensions
@@ -206,6 +290,9 @@ public static class IntegrationOverviewServiceCollectionExtensions
     public static IServiceCollection AddBemAquiIntegrationOverview(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<IntegrationOverviewOptions>(configuration.GetSection(IntegrationOverviewOptions.Section));
+        services.AddMemoryCache();
+        services.TryAddSingleton<IntegrationOverviewCache>();
+        services.TryAddSingleton<IIntegrationOverviewCache>(sp => sp.GetRequiredService<IntegrationOverviewCache>());
         services.TryAddScoped<IIntegrationOverviewService, IntegrationOverviewService>();
         return services;
     }

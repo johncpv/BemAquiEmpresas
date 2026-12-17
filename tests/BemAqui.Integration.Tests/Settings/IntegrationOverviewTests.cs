@@ -47,8 +47,9 @@ public class IntegrationOverviewTests(TenancyFixture tenancy) : IClassFixture<Te
         return await tenancy.Factory.Services.GetRequiredService<ITenantScopeFactory>().CreateScopeAsync(info);
     }
 
-    /// <summary>Usuário num grupo do seed ou num grupo próprio com só a leitura das Configurações.</summary>
-    private async Task<HttpClient> ActorAsync(Workspace space, string? seedKey, Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program>? factory = null)
+    /// <summary>Usuário num grupo do seed ou num grupo próprio com a leitura das Configurações e, se pedido, a leitura de outros módulos (habilitados no grupo).</summary>
+    private async Task<HttpClient> ActorAsync(Workspace space, string? seedKey, Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program>? factory = null,
+        params string[] viewModules)
     {
         var (id, stamp) = await tenancy.SeedUserAsync(space.Tenant, "c" + Guid.NewGuid().ToString("N")[..10] + "@teste.com");
         await using (var scope = await ScopeAsync(space))
@@ -65,6 +66,12 @@ public class IntegrationOverviewTests(TenancyFixture tenancy) : IClassFixture<Te
                 db.Groups.Add(custom);
                 db.GroupModules.Add(new GroupModule { GroupId = custom.Id, ModuleCode = "settings", Enabled = true });
                 db.GroupPermissions.Add(new GroupGrant { GroupId = custom.Id, ModuleCode = "settings", Action = "view" });
+                foreach (var module in viewModules)
+                {
+                    db.GroupModules.Add(new GroupModule { GroupId = custom.Id, ModuleCode = module, Enabled = true });
+                    db.GroupPermissions.Add(new GroupGrant { GroupId = custom.Id, ModuleCode = module, Action = "view" });
+                }
+
                 groupId = custom.Id;
             }
 
@@ -141,7 +148,7 @@ public class IntegrationOverviewTests(TenancyFixture tenancy) : IClassFixture<Te
     {
         var (space, _) = await SpaceAsync();
         await SeedInterAsync(space, certificateDays: -1);
-        var viewer = await ActorAsync(space, null);
+        var viewer = await ActorAsync(space, null, null, "finance");
 
         var view = await OverviewAsync(viewer);
 
@@ -151,6 +158,25 @@ public class IntegrationOverviewTests(TenancyFixture tenancy) : IClassFixture<Te
         inter.GetProperty("action").ValueKind.Should().Be(JsonValueKind.Null, "CA 6: ação só de quem edita as Configurações");
         var agenda = await viewer.GetFromJsonAsync<JsonElement>("/api/v1/me/agenda");
         agenda.GetProperty("items").EnumerateArray().Should().NotContain(i => i.GetProperty("category").GetString() == "settings.integrations_stalled");
+    }
+
+    /// <summary>
+    /// Camada 2 por cartão (revisão de segurança): <c>settings.view</c> sem o Financeiro em nenhum grupo não recebe o cartão do Inter, nem depois de o
+    /// Proprietário ter enchido o cache do tenant (o filtro por usuário roda depois do cache).
+    /// </summary>
+    [Fact]
+    public async Task Settings_view_sem_o_modulo_financeiro_no_grupo_nao_recebe_o_cartao_do_Inter()
+    {
+        var (space, owner) = await SpaceAsync();
+        await SeedInterAsync(space, certificateDays: 10);
+        Card(await OverviewAsync(owner), IntegrationCatalog.Inter).Should().NotBeNull("o Proprietário vê e o resultado do Inter fica no cache do tenant");
+        var viewer = await ActorAsync(space, null);
+
+        var view = await OverviewAsync(viewer);
+
+        Card(view, IntegrationCatalog.Inter).Should().BeNull("o módulo finance não está habilitado em nenhum grupo do usuário");
+        Card(view, IntegrationCatalog.Fiscal).Should().BeNull("o módulo fiscal também não");
+        Card(view, IntegrationCatalog.Events)!.Value.GetProperty("state").GetString().Should().Be("Ready", "o cartão das Configurações continua");
     }
 
     [Fact]

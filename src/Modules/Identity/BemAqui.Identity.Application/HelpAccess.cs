@@ -85,7 +85,7 @@ public sealed class HelpAccess(HelpCatalog catalog, IPermissionService permissio
             return Error.Forbidden(Error.Codes.ModuleNotReleased, "Funcionalidade não liberada nessa versão do sistema.");
         }
 
-        return effective.Permissions.Any(p => p.StartsWith(module + ".", StringComparison.Ordinal))
+        return effective.HasModule(module)
             ? null
             : Error.Forbidden(Error.Codes.Forbidden, "Você não tem acesso a esta funcionalidade. Fale com o administrador.");
     }

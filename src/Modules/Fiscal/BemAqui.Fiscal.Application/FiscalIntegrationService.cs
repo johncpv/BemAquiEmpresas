@@ -69,6 +69,7 @@ public sealed class FiscalIntegrationService(
     FiscalAlerts alerts,
     IOptions<FiscalIntegrationOptions> options,
     IOptions<WebhookOptions> webhookOptions,
+    BemAqui.BuildingBlocks.Integration.Overview.IIntegrationOverviewCache overviewCache,
     TimeProvider clock)
 {
     public const string TestRateLimitPolicy = "fiscal-integration";
@@ -208,6 +209,7 @@ public sealed class FiscalIntegrationService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        overviewCache.Invalidate(tenant.Tenant?.Id); // Central de integrações (ITG-02): o cartão fiscal recalcula no próximo GET
         return await GetAsync(cancellationToken);
     }
 
@@ -262,6 +264,7 @@ public sealed class FiscalIntegrationService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        overviewCache.Invalidate(tenant.Tenant?.Id); // Central de integrações (ITG-02): o cartão fiscal recalcula no próximo GET
         return new FiscalConnectionTest(verdict.Ok, verdict.Result, verdict.Message, await GetAsync(cancellationToken));
     }
 

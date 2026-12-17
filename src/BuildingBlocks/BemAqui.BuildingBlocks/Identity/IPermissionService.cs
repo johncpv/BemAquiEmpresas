@@ -21,4 +21,10 @@ public sealed record EffectivePermissions(IReadOnlySet<string> Permissions, bool
     public static EffectivePermissions None { get; } = new(new HashSet<string>(StringComparer.Ordinal), false);
 
     public bool Has(string permission) => Permissions.Contains(permission);
+
+    /// <summary>
+    /// Camada 2: o módulo está habilitado em algum grupo do usuário (e liberado no tenant). A efetiva só leva a ação de grupo com o módulo habilitado e
+    /// liberado, então ter alguma ação do módulo é o mesmo que ter o módulo; o Proprietário tem todos os liberados.
+    /// </summary>
+    public bool HasModule(string module) => Permissions.Any(p => p.Length > module.Length && p[module.Length] == '.' && p.StartsWith(module, StringComparison.Ordinal));
 }
