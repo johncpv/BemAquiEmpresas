@@ -14,7 +14,22 @@ public class ListingBatchRulesTests
     [InlineData(0, 50, 200, 0, 0, 0, false)]
     public void Tetos_por_envio_e_por_dia(int ready, int perSend, int perDay, int sent, int now, int later, bool dayCap)
     {
-        ListingBatchRules.Split(ready, perSend, perDay, sent).Should().Be(new ListingBatchSplit(now, later, dayCap));
+        ListingBatchRules.Split(ready, perSend, perDay, sent).Should().Be(new ListingBatchSplit(now, later, dayCap, now));
+        ListingBatchRules.Split(Enumerable.Repeat(1, ready).ToList(), perSend, perDay, sent, out _).Should().Be(new ListingBatchSplit(now, later, dayCap, now));
+    }
+
+    [Fact]
+    public void Ficha_de_grade_um_anuncio_por_variacao_pesa_as_variacoes_no_teto()
+    {
+        // Revisão M2: a família de 3 variações conta 3 anúncios; a ficha que não cabe fica inteira para o próximo envio (nunca pela metade).
+        ListingBatchRules.Weight(true, VariationShape.ListingPerVariation, 3).Should().Be(3);
+        ListingBatchRules.Weight(true, VariationShape.InListing, 3).Should().Be(1);
+        ListingBatchRules.Weight(false, null, 0).Should().Be(1);
+        ListingBatchRules.Split([1, 3, 1], 4, 200, 0, out var chosen).Should().Be(new ListingBatchSplit(2, 1, false, 4));
+        chosen.Should().Equal(true, true, false);
+        ListingBatchRules.Split([3], 2, 2, 0, out chosen).Should().Be(new ListingBatchSplit(0, 1, false, 0));
+        ListingBatchRules.Split([1, 3], 50, 3, 1, out chosen).Should().Be(new ListingBatchSplit(1, 1, true, 1));
+        chosen.Should().Equal(true, false);
     }
 
     [Fact]

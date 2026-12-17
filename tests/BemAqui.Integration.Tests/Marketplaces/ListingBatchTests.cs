@@ -218,6 +218,15 @@ public class ListingBatchTests(TenancyFixture tenancy) : IClassFixture<TenancyFi
         first.GetProperty("seenPreview").GetString().Should().StartWith("3 anúncios");
         first.GetProperty("currentReady").GetInt32().Should().Be(2, "a ficha publicada na ficha saiu das prontas");
         var sendId = first.GetProperty("id").GetGuid();
+
+        // Revisão B1: "quanto sobra" gravado na prévia por quem via custo não aparece para quem não tem sales.view_cost (retidos e histórico do lote).
+        var withCost = "{\"count\":3,\"averagePrice\":150.00,\"lowLeftover\":2,\"units\":27}";
+        await _h.WithDbAsync(A, db => db.Database.ExecuteSqlInterpolatedAsync($"UPDATE marketplaces.listing_batch_sends SET preview = {withCost} WHERE id = {sendId}"));
+        var blind = await _h.ClientAsync(A, ["marketplaces.view", "marketplaces.approve"]);
+        (await JsonAsync(await blind.GetAsync($"/api/v1/marketplaces/accounts/{account}/listing-batch-sends"))).EnumerateArray().Single(s => s.GetProperty("id").GetGuid() == sendId)
+            .GetProperty("seenPreview").GetString().Should().Be("3 anúncios · preço médio R$ 150,00 · 27 unidades no canal");
+        (await JsonAsync(await blind.GetAsync($"{Batches(account)}/{batch}"))).GetProperty("sends").EnumerateArray().Single(s => s.GetProperty("id").GetGuid() == sendId)
+            .GetProperty("preview").GetString().Should().NotContain("quanto sobra");
         (await publisher.PostAsJsonAsync($"/api/v1/marketplaces/accounts/{account}/listing-batch-sends/{sendId}/approve",
             new { version = first.GetProperty("version").GetUInt32(), previewVersion = first.GetProperty("currentPreviewVersion").GetString() }))
             .StatusCode.Should().Be(HttpStatusCode.Forbidden, "sem marketplaces.approve");
@@ -250,37 +259,120 @@ public class ListingBatchTests(TenancyFixture tenancy) : IClassFixture<TenancyFi
     }
 
     [Fact]
-    public async Task Resumo_diario_vai_aos_proprietarios_so_com_publicacao_e_sem_preco()
+    public async Task Resumo_diario_conta_o_dia_anterior_inteiro_ate_23_55_e_vai_tambem_da_conta_desconectada()
     {
-        var (account, _, _, products, owner) = await ScenarioAsync(2);
+        // Revisão M1: duas publicadas às 23:55 e uma às 00:01 do dia seguinte (a montagem às 23:50, com o perfil da conta lido há pouco).
+        AdvanceToLocal(new TimeSpan(23, 50, 0));
+        var (account, _, _, products, owner) = await ScenarioAsync(3);
         var (idle, _) = await _h.AccountAsync(A, channel: EditTestConnector.ChannelCode);
         var (batch, drafts) = await BatchAsync(owner, account, products);
-        await JsonAsync(await PublishAsync(owner, account, batch, drafts));
+        AdvanceToLocal(new TimeSpan(23, 55, 0));
+        await JsonAsync(await PublishAsync(owner, account, batch, drafts[..2]));
+        await _h.RunAsync(A, account);
+        _h.Clock.Advance(TimeSpan.FromMinutes(6));
+        await JsonAsync(await PublishOneAsync(owner, account, drafts[2]));
         await _h.RunAsync(A, account);
 
-        await using (var scope = await _h.ScopeAsync(A))
+        // A conta desconectou depois de publicar: o resumo sai assim mesmo. Às 00:05, o dia anterior inteiro: as duas das 23:55, sem a das 00:01.
+        await _h.WithDbAsync(A, async db =>
         {
-            (await scope.ServiceProvider.GetRequiredService<ListingBatchDigest>().RunAsync()).Should().BeGreaterThan(0);
-        }
-
-        var mails = await _h.WithDbAsync(A, db => db.EmailLogs.AsNoTracking().Where(m => m.Template == ListingBatchDigest.Template && m.RelatedId == account).ToListAsync());
+            (await db.ChannelAccounts.SingleAsync(a => a.Id == account)).Disconnect(Guid.NewGuid(), _h.Clock.GetUtcNow()).IsSuccess.Should().BeTrue();
+            await db.SaveChangesAsync();
+            return 0;
+        });
+        _h.Clock.Advance(TimeSpan.FromMinutes(4));
+        (await DigestAsync()).Should().BeGreaterThan(0);
+        var mails = await MailsAsync(account);
         mails.Should().NotBeEmpty();
         mails.Should().AllSatisfy(m =>
         {
-            JsonDocument.Parse(m.Model).RootElement.GetProperty("headline").GetString().Should().StartWith("Hoje foram publicados 2 anúncios");
+            JsonDocument.Parse(m.Model).RootElement.GetProperty("headline").GetString().Should().StartWith("Ontem foram publicados 2 anúncios");
             JsonDocument.Parse(m.Model).RootElement.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("headline", "people", "count", "account", "channel", "link");
             m.Model.Should().NotContain("R$", "o e-mail não leva preço nem custo");
         });
-        (await _h.WithDbAsync(A, db => db.EmailLogs.CountAsync(m => m.Template == ListingBatchDigest.Template && m.RelatedId == idle))).Should().Be(0, "sem publicação, nada sai");
+        (await MailsAsync(idle)).Should().BeEmpty("sem publicação, nada sai");
 
-        // Uma vez por conta e dia.
-        await using (var scope = await _h.ScopeAsync(A))
+        // Uma vez por conta e dia; no dia seguinte, a das 00:01 entra (nada se perde nem entra em dois dias).
+        await DigestAsync();
+        (await MailsAsync(account)).Should().HaveCount(mails.Count);
+        _h.Clock.Advance(TimeSpan.FromDays(1));
+        await DigestAsync();
+        var next = (await MailsAsync(account)).Where(m => mails.All(o => o.Id != m.Id)).ToList();
+        next.Should().HaveCount(mails.Count);
+        next.Should().AllSatisfy(m => JsonDocument.Parse(m.Model).RootElement.GetProperty("headline").GetString().Should().StartWith("Ontem foi publicado 1 anúncio"));
+    }
+
+    [Fact]
+    public async Task Dois_envios_ao_mesmo_tempo_so_um_vai_e_a_fila_que_recusa_desfaz_tudo()
+    {
+        var (account, seller, _, products, owner) = await ScenarioAsync(4);
+        var (batch, drafts) = await BatchAsync(owner, account, products);
+
+        // B7: dois "Publicar" ao mesmo tempo com a mesma prévia: um vai, o outro recebe 409 e nada vai em dobro.
+        var preview = await PreviewAsync(owner, account, batch, drafts[..2]);
+        var both = await Task.WhenAll(PublishAsync(owner, account, batch, drafts[..2], preview), PublishAsync(owner, account, batch, drafts[..2], preview));
+        both.Select(r => r.StatusCode).Should().BeEquivalentTo([HttpStatusCode.OK, HttpStatusCode.Conflict]);
+        (await _h.WithDbAsync(A, db => db.ListingBatchSends.CountAsync(s => s.BatchId == batch))).Should().Be(1);
+        await _h.RunAsync(A, account);
+        PublishTestConnector.Creates.Count(c => c.Seller == seller).Should().Be(2);
+
+        // B7: a fila cheia (429) desfaz o envio inteiro: nenhuma ficha fica "Publicando", nenhum envio no histórico, nada conta no teto.
+        var now = _h.Clock.GetUtcNow();
+        var later = now.AddDays(1);
+        await _h.WithDbAsync(A, db => db.Database.ExecuteSqlAsync(
+            $@"INSERT INTO marketplaces.sync_requests (id, account_id, kind, ""key"", payload, priority, origin, status, not_before, attempts, created_at, updated_at)
+               SELECT gen_random_uuid(), {account}, 'listings.fetch', 'cheia' || g, '{{}}', 5, 'System', 'Pending', {later}, 0, {now}, {now} FROM generate_series(1, 1000) g"));
+        (await PublishAsync(owner, account, batch, drafts[2..])).StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        (await StatusesAsync(drafts[2..])).Should().AllBeEquivalentTo(ListingDraftStatus.Ready);
+        (await _h.WithDbAsync(A, db => db.ListingBatchSends.CountAsync(s => s.BatchId == batch))).Should().Be(1);
+        (await JsonAsync(await owner.GetAsync($"/api/v1/marketplaces/accounts/{account}/publish-caps"))).GetProperty("sentInWindow").GetInt32().Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Retomar_so_o_lote_parado()
+    {
+        var (account, _, _, products, owner) = await ScenarioAsync(1);
+        var created = await JsonAsync(await owner.PostAsJsonAsync(Batches(account), new { productIds = products }));
+        var batch = created.GetProperty("id").GetGuid();
+        created.GetProperty("stalled").GetBoolean().Should().BeFalse();
+
+        // Revisão B2: o lote que ainda anda não é retomado (o job em dobro criaria fichas ao mesmo tempo).
+        (await JsonAsync(await owner.PostAsync($"{Batches(account)}/{batch}/resume", null), HttpStatusCode.Conflict)).GetProperty("code").GetString()
+            .Should().Be(ListingBatchService.BatchRunningCode);
+
+        // Parado há mais de 15 minutos: "Retomar" põe o job de novo na fila, e ele termina sem criar em dobro.
+        _h.Clock.Advance(ListingBatchService.StallAfter + TimeSpan.FromMinutes(1));
+        (await JsonAsync(await owner.GetAsync($"{Batches(account)}/{batch}"))).GetProperty("stalled").GetBoolean().Should().BeTrue();
+        var dispatched = _h.BatchDispatcher.Dispatched.Count(d => d.BatchId == batch);
+        await JsonAsync(await owner.PostAsync($"{Batches(account)}/{batch}/resume", null));
+        _h.BatchDispatcher.Dispatched.Count(d => d.BatchId == batch).Should().Be(dispatched + 1);
+        await FillAsync(batch);
+        await FillAsync(batch);
+        var read = await JsonAsync(await owner.GetAsync($"{Batches(account)}/{batch}"));
+        (read.GetProperty("state").GetString(), read.GetProperty("created").GetInt32()).Should().Be(("Open", 1));
+        read.GetProperty("skipped").GetArrayLength().Should().Be(0);
+    }
+
+    private void AdvanceToLocal(TimeSpan timeOfDay)
+    {
+        var local = BemAqui.BuildingBlocks.Time.BusinessTime.ToBusiness(_h.Clock.GetUtcNow());
+        var target = new DateTimeOffset(local.Date + timeOfDay, local.Offset);
+        if (target <= local)
         {
-            await scope.ServiceProvider.GetRequiredService<ListingBatchDigest>().RunAsync();
+            target = target.AddDays(1);
         }
 
-        (await _h.WithDbAsync(A, db => db.EmailLogs.CountAsync(m => m.Template == ListingBatchDigest.Template && m.RelatedId == account))).Should().Be(mails.Count);
+        _h.Clock.Advance(target - local);
     }
+
+    private async Task<int> DigestAsync()
+    {
+        await using var scope = await _h.ScopeAsync(A);
+        return await scope.ServiceProvider.GetRequiredService<ListingBatchDigest>().RunAsync();
+    }
+
+    private Task<List<BemAqui.BuildingBlocks.Email.EmailLog>> MailsAsync(Guid account) =>
+        _h.WithDbAsync(A, db => db.EmailLogs.AsNoTracking().Where(m => m.Template == ListingBatchDigest.Template && m.RelatedId == account).ToListAsync());
 
     [Fact]
     public async Task Outra_empresa_e_lista_mista_recebem_404()

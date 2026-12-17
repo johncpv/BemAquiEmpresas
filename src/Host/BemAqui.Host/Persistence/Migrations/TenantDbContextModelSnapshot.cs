@@ -23322,6 +23322,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid[]")
                         .HasColumnName("product_ids");
 
+                    b.Property<DateTimeOffset?>("ProgressAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("progress_at");
+
                     b.Property<string>("Skipped")
                         .HasMaxLength(40000)
                         .HasColumnType("character varying(40000)")
@@ -23900,6 +23904,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("AttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("attempt_at");
 
                     b.Property<Guid?>("AttemptKey")
                         .HasColumnType("uuid")

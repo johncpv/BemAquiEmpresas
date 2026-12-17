@@ -89,6 +89,13 @@ public sealed class ListingDraftVariation : Entity, IAuditable, IConcurrencyVers
     /// <summary>A quantidade da prévia confirmada: a execução para se o estoque publicado ficou menor.</summary>
     public int? PreviewQuantity { get; private set; }
 
+    /// <summary>
+    /// Quando a tentativa desta variação começou ("Publicar", "Tentar de novo" ou "só as que faltam"; MKT-06g, revisão M2): no formato um anúncio por variação,
+    /// o teto do dia, o limite de lote e o resumo diário contam cada variação pela sua tentativa. Marca técnica, fora da auditoria.
+    /// </summary>
+    [NotAudited]
+    public DateTimeOffset? AttemptAt { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public DateTimeOffset UpdatedAt { get; private set; }
@@ -170,6 +177,7 @@ public sealed class ListingDraftVariation : Entity, IAuditable, IConcurrencyVers
         Note = null;
         PreviewPrice = price;
         PreviewQuantity = quantity;
+        AttemptAt = at;
         UpdatedAt = at;
         return true;
     }
@@ -188,6 +196,7 @@ public sealed class ListingDraftVariation : Entity, IAuditable, IConcurrencyVers
         CheckRound = 0;
         SearchFirst = true;
         Note = null;
+        AttemptAt = at;
         UpdatedAt = at;
         return true;
     }

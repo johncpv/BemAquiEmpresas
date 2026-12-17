@@ -558,4 +558,68 @@ public class ListingDraftVariationsTests(TenancyFixture tenancy) : IClassFixture
         var outsider = await _h.ClientAsync(B);
         (await outsider.GetAsync(Draft(account, draft) + "/variations")).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
+
+    [Fact]
+    public async Task Familia_pesa_as_variacoes_nos_tetos_no_lote_e_no_tentar_so_as_que_faltam()
+    {
+        var (account, seller, draft, parent, _, variants, client) = await GradeAsync(VariationShape.ListingPerVariation, ("Azul", 90m, 5m), ("Preto", 95m, 3m), ("Verde", 99m, 2m));
+        VariationTestConnector.Modes[variants[2].Code] = VariationTestConnector.CreateMode.Reject;
+        var batches = $"/api/v1/marketplaces/accounts/{account}/listing-batches";
+        // A ficha de grade entra num lote (ligada no banco: o job pula a ficha já aberta).
+        var batch = (await JsonAsync(await client.PostAsJsonAsync(batches, new { productIds = new[] { parent } }))).GetProperty("id").GetGuid();
+        await using (var scope = await _h.ScopeAsync(A))
+        {
+            await scope.ServiceProvider.GetRequiredService<ListingBatchFiller>().FillAsync(batch);
+        }
+
+        await _h.WithDbAsync(A, db => db.Database.ExecuteSqlInterpolatedAsync($"UPDATE marketplaces.listing_drafts SET batch_id = {batch} WHERE id = {draft}"));
+
+        // Revisão M2: a família de 3 variações cria 3 anúncios: com teto 2 (por envio e por dia), não cabe no lote nem uma a uma.
+        await SetCapsAsync(client, account, 2, 2);
+        var preview = await JsonAsync(await client.PostAsJsonAsync($"{batches}/{batch}/preview", new { draftIds = new[] { draft } }));
+        (preview.GetProperty("now").GetInt32(), preview.GetProperty("later").GetInt32()).Should().Be((0, 1));
+        (await JsonAsync(await client.PostAsJsonAsync($"{batches}/{batch}/publish", new { draftIds = new[] { draft }, previewVersion = preview.GetProperty("previewVersion").GetString() }),
+            HttpStatusCode.Conflict)).GetProperty("code").GetString().Should().Be(ListingBatchRules.SendCapCode);
+        (await JsonAsync(await PublishAsync(client, account, draft), HttpStatusCode.Conflict)).GetProperty("code").GetString().Should().Be(ListingBatchRules.DayCapCode);
+
+        // Com teto 3, o lote leva a ficha e a janela conta os 3 anúncios.
+        await SetCapsAsync(client, account, 3, 3);
+        preview = await JsonAsync(await client.PostAsJsonAsync($"{batches}/{batch}/preview", new { draftIds = new[] { draft } }));
+        (preview.GetProperty("now").GetInt32(), preview.GetProperty("later").GetInt32()).Should().Be((1, 0));
+        (await JsonAsync(await client.PostAsJsonAsync($"{batches}/{batch}/publish", new { draftIds = new[] { draft }, previewVersion = preview.GetProperty("previewVersion").GetString() })))
+            .GetProperty("sent").GetInt32().Should().Be(1);
+        (await CapsAsync(client, account)).GetProperty("sentInWindow").GetInt32().Should().Be(3);
+        for (var i = 0; i < 4; i++)
+        {
+            await _h.RunAsync(A, account);
+            _h.Clock.Advance(TimeSpan.FromMinutes(2));
+        }
+
+        var published = await _h.DraftAsync(A, draft);
+        published.PublishNote.Should().StartWith("Publicado em parte: 2 de 3.");
+
+        // Revisão M3: "Tentar de novo só as que faltam" passa pelo teto do dia (as publicadas contam; a que volta pesa 1): com teto 2, 409 e nada muda.
+        VariationTestConnector.Modes[variants[2].Code] = VariationTestConnector.CreateMode.Ok;
+        await SetCapsAsync(client, account, 2, 2);
+        (await JsonAsync(await client.PostAsJsonAsync(Draft(account, draft) + "/variations/retry", new { version = published.Version }), HttpStatusCode.Conflict))
+            .GetProperty("code").GetString().Should().Be(ListingBatchRules.DayCapCode);
+        (await _h.DraftAsync(A, draft)).Status.Should().Be(ListingDraftStatus.Published);
+        (await _h.WithDbAsync(A, db => db.ListingDraftVariations.SingleAsync(v => v.DraftId == draft && v.ProductId == variants[2].Product))).Status
+            .Should().Be(DraftVariationStatus.Failed);
+        await SetCapsAsync(client, account, 3, 3);
+        (await JsonAsync(await client.PostAsJsonAsync(Draft(account, draft) + "/variations/retry", new { version = published.Version }))).GetProperty("status")
+            .GetString().Should().Be("Publishing");
+        (await CapsAsync(client, account)).GetProperty("sentInWindow").GetInt32().Should().Be(3, "a variação que voltou conta uma vez, pela tentativa nova");
+        CreatesOf(seller, variants[0].Code).Should().Be(1);
+    }
+
+    private static async Task<JsonElement> CapsAsync(HttpClient client, Guid account) =>
+        await JsonAsync(await client.GetAsync($"/api/v1/marketplaces/accounts/{account}/publish-caps"));
+
+    private static async Task SetCapsAsync(HttpClient client, Guid account, int perSend, int perDay)
+    {
+        var caps = await CapsAsync(client, account);
+        await JsonAsync(await client.PutAsJsonAsync($"/api/v1/marketplaces/accounts/{account}/publish-caps",
+            new { publishPerSendMax = perSend, publishPerDayMax = perDay, version = caps.GetProperty("version").GetUInt32() }));
+    }
 }

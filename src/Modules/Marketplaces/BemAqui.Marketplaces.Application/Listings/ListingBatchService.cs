@@ -107,28 +107,42 @@ public sealed record ListingBatchHeldDto(
 /// </summary>
 public sealed class ListingPublishCaps(IMarketplacesDb db, IPermissionChecker permissions)
 {
-    /// <summary>Fichas distintas da conta com tentativa de publicar nas últimas 24 h (menos a de <paramref name="except"/>, que já conta como a que vai).</summary>
-    public Task<int> SentInWindowAsync(Guid accountId, Guid? except, DateTimeOffset now, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Os <b>anúncios</b> da conta com tentativa de publicar nas últimas 24 h (revisão M2): cada ficha conta 1, menos a de grade no formato um anúncio por variação,
+    /// que conta cada variação pela sua tentativa (<see cref="ListingDraftVariation.AttemptAt"/>). Fora da conta: a ficha <paramref name="exceptDraft"/> e as
+    /// variações <paramref name="exceptVariations"/>, que vão de novo agora e já contam como as que vão.
+    /// </summary>
+    public async Task<int> SentInWindowAsync(
+        Guid accountId, Guid? exceptDraft, IReadOnlyCollection<Guid>? exceptVariations, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
         var since = now - ListingBatchRules.Window;
-        return db.ListingDrafts.IgnoreQueryFilters().AsNoTracking()
-            .CountAsync(d => d.AccountId == accountId && d.PublishAttemptAt >= since && (except == null || d.Id != except), cancellationToken);
+        var skip = (exceptVariations ?? []).ToArray();
+        var drafts = db.ListingDrafts.IgnoreQueryFilters().AsNoTracking().Where(d => d.AccountId == accountId && (exceptDraft == null || d.Id != exceptDraft));
+        var single = await drafts.CountAsync(d => d.PublishAttemptAt >= since && !(d.HasGrade && d.PreviewShape == VariationShape.ListingPerVariation), cancellationToken);
+        var perVariation = await (from v in db.ListingDraftVariations.IgnoreQueryFilters().AsNoTracking()
+                                  join d in drafts on v.DraftId equals d.Id
+                                  where d.HasGrade && d.PreviewShape == VariationShape.ListingPerVariation && v.AttemptAt >= since && !skip.Contains(v.Id)
+                                  select v.Id).CountAsync(cancellationToken);
+        return single + perVariation;
     }
 
     /// <summary>
-    /// A publicação de uma ficha (Publicar, Tentar de novo): acima do teto do dia, 409 <c>publish_day_cap</c>; somada à janela acima do limite de lote, quem não
-    /// tem <c>marketplaces.approve</c> recebe 409 <c>publish_over_batch</c> e usa "Publicar vários" (o lote fica retido para aprovar).
+    /// A publicação de uma ficha (Publicar, Tentar de novo, só as que faltam) com o seu peso em anúncios (<paramref name="weight"/>; revisão M2): acima do teto do
+    /// dia, 409 <c>publish_day_cap</c>; somada à janela acima do limite de lote, quem não tem <c>marketplaces.approve</c> recebe 409 <c>publish_over_batch</c> e usa
+    /// "Publicar vários" (o lote fica retido para aprovar).
     /// </summary>
-    public async Task<Error?> CheckSingleAsync(ChannelAccount account, Guid draftId, DateTimeOffset now, CancellationToken cancellationToken = default)
+    public async Task<Error?> CheckSingleAsync(
+        ChannelAccount account, Guid? exceptDraft, IReadOnlyCollection<Guid>? exceptVariations, int weight, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(account);
-        var sent = await SentInWindowAsync(account.Id, draftId, now, cancellationToken);
-        if (sent + 1 > account.PublishPerDayMax)
+        weight = Math.Max(1, weight);
+        var sent = await SentInWindowAsync(account.Id, exceptDraft, exceptVariations, now, cancellationToken);
+        if (sent + weight > account.PublishPerDayMax)
         {
             return DayCap(account, sent);
         }
 
-        if (sent + 1 > account.PublishBatchLimit && !await permissions.HasPermissionAsync("marketplaces", "approve", cancellationToken))
+        if (sent + weight > account.PublishBatchLimit && !await permissions.HasPermissionAsync("marketplaces", "approve", cancellationToken))
         {
             return Error.Conflict(ListingBatchRules.OverBatchCode,
                 $"Somada às publicações das últimas 24 horas, esta passa do limite de lote da conta ({account.PublishBatchLimit}). Use \"Publicar vários\": o lote fica retido até quem tem Aprovar confirmar.");
@@ -167,7 +181,9 @@ public sealed class ListingBatchService(
     public const int CandidatesShown = 500;
 
     /// <summary>Sem andamento do job há mais disto, a tela oferece "Retomar".</summary>
-    public static readonly TimeSpan StallAfter = TimeSpan.FromMinutes(15);
+    public static readonly TimeSpan StallAfter = ListingBatchRules.StallAfter;
+
+    public const string BatchRunningCode = "batch_running";
 
     private ListingBatchOptions Options => options.Value;
 
@@ -258,7 +274,10 @@ public sealed class ListingBatchService(
         return await DtoAsync(account, batch, cancellationToken);
     }
 
-    /// <summary>"Retomar" (o job parou sem terminar): põe o job de novo na fila; ele continua de onde parou, sem criar em dobro.</summary>
+    /// <summary>
+    /// "Retomar" (o job parou sem terminar): põe o job de novo na fila; ele continua de onde parou, sem criar em dobro. Só o lote <b>parado</b> (revisão B2: sem
+    /// atividade há mais de 15 minutos, pela última atividade e não pela criação); o que ainda anda recebe 409 <c>batch_running</c>.
+    /// </summary>
     public async Task<Result<ListingBatchDto>> ResumeAsync(Guid accountId, Guid batchId, CancellationToken cancellationToken = default)
     {
         var found = await FindAsync(accountId, batchId, cancellationToken);
@@ -270,6 +289,11 @@ public sealed class ListingBatchService(
         var (account, batch) = found.Value;
         if (batch.State == ListingBatchState.Creating && tenant.Tenant?.Id is { } tenantId)
         {
+            if (!ListingBatchRules.IsStalled(batch.State, await LastActivityAsync(batch, cancellationToken), clock.GetUtcNow()))
+            {
+                return Error.Conflict(BatchRunningCode, "O lote ainda está criando as fichas. Espere terminar: se ele parar, \"Retomar\" aparece aqui.");
+            }
+
             dispatcher.Dispatch(tenantId, batch.Id);
         }
 
@@ -414,12 +438,12 @@ public sealed class ListingBatchService(
 
         var (account, drafts) = loaded.Value;
         var built = await BuildAsync(account, drafts, cancellationToken);
-        var sent = await caps.SentInWindowAsync(accountId, null, clock.GetUtcNow(), cancellationToken);
-        var split = ListingBatchRules.Split(built.Ready.Count, account.PublishPerSendMax, account.PublishPerDayMax, sent);
-        var held = !await permissions.HasPermissionAsync("marketplaces", "approve", cancellationToken) && OverBatch(account, split.Now, sent);
+        var sent = await caps.SentInWindowAsync(accountId, null, null, clock.GetUtcNow(), cancellationToken);
+        var split = ListingBatchRules.Split(built.Weights, account.PublishPerSendMax, account.PublishPerDayMax, sent, out _);
+        var held = !await permissions.HasPermissionAsync("marketplaces", "approve", cancellationToken) && OverBatch(account, split.Listings, sent);
         var effect = split.Now == 0 ? "Nada vai ao canal agora."
             : held ? $"Passa do limite de lote da conta ({account.PublishBatchLimit} em 24 horas): o lote fica retido até quem tem Aprovar confirmar."
-            : $"{split.Now} anúncios vão para o canal com o preço e o estoque da prévia. Publicar não tem desfazer: depois, dá para pausar os publicados deste lote.";
+            : $"{split.Listings} anúncios vão para o canal com o preço e o estoque da prévia. Publicar não tem desfazer: depois, dá para pausar os publicados deste lote.";
         return new ListingBatchPreviewDto(ListingBatchRules.SummaryText(built.Summary), built.Summary.Count, built.Summary.AveragePrice, built.Summary.LowLeftover,
             built.Summary.Units, held && split.Now > 0 ? $"Pedir aprovação de {built.Ready.Count}" : ListingBatchRules.ButtonLabel(split), split.Now, split.Later,
             split.DayCapReached, built.Version, built.NotReady, publishOptions.Value.RequireTwoFactor, effect);
@@ -457,15 +481,15 @@ public sealed class ListingBatchService(
         }
 
         var now = clock.GetUtcNow();
-        var sent = await caps.SentInWindowAsync(accountId, null, now, cancellationToken);
-        var split = ListingBatchRules.Split(built.Ready.Count, account.PublishPerSendMax, account.PublishPerDayMax, sent);
+        var sent = await caps.SentInWindowAsync(accountId, null, null, now, cancellationToken);
+        var split = ListingBatchRules.Split(built.Weights, account.PublishPerSendMax, account.PublishPerDayMax, sent, out var mask);
         if (split.Now == 0)
         {
-            return ListingPublishCaps.DayCap(account, sent);
+            return NothingFits(account, sent);
         }
 
         var preview = JsonSerializer.Serialize(built.Summary, Json);
-        if (!await permissions.HasPermissionAsync("marketplaces", "approve", cancellationToken) && OverBatch(account, split.Now, sent))
+        if (!await permissions.HasPermissionAsync("marketplaces", "approve", cancellationToken) && OverBatch(account, split.Listings, sent))
         {
             // CA 6: o lote inteiro (todas as prontas marcadas) fica retido com a prévia vista; a aprovação refaz a prévia e aplica os tetos de novo.
             var held = ListingBatchSend.Create(batchId, accountId, built.Ready.Select(r => r.Draft.Id).ToList(), true, preview, built.Version, currentUser.UserId, now);
@@ -476,7 +500,7 @@ public sealed class ListingBatchService(
                 0, 0, built.NotReady.Count);
         }
 
-        var chosen = built.Ready.Take(split.Now).ToList();
+        var chosen = built.Ready.Where((_, i) => mask[i]).ToList();
         var send = ListingBatchSend.Create(batchId, accountId, chosen.Select(r => r.Draft.Id).ToList(), false, preview, built.Version, currentUser.UserId, now);
         send.MarkSent(chosen.Count);
         db.ListingBatchSends.Add(send);
@@ -486,8 +510,8 @@ public sealed class ListingBatchService(
             return started.Error!;
         }
 
-        var message = split.Later == 0 ? $"{chosen.Count} anúncios a caminho do canal."
-            : $"{chosen.Count} anúncios a caminho do canal; {split.Later} {(split.DayCapReached ? "ficam para amanhã (teto por dia)" : "ficam para o próximo envio (teto por envio)")}.";
+        var message = split.Later == 0 ? $"{split.Listings} anúncios a caminho do canal."
+            : $"{split.Listings} anúncios a caminho do canal; {split.Later} {(split.DayCapReached ? "fichas ficam para amanhã (teto por dia)" : "fichas ficam para o próximo envio (teto por envio)")}.";
         return new ListingBatchSendResultDto(send.Id, send.State.ToString(), message, chosen.Count, split.Later, built.NotReady.Count);
     }
 
@@ -506,6 +530,7 @@ public sealed class ListingBatchService(
             .Where(s => s.AccountId == accountId && (s.State == ListingStatusRequestState.Held || s.State == ListingStatusRequestState.Expired) && s.RequestedAt >= shownSince)
             .OrderBy(s => s.RequestedAt).Take(20).ToListAsync(cancellationToken);
         var names = await users.DisplayNamesAsync(sends.Where(s => s.RequestedBy is not null).Select(s => s.RequestedBy!.Value).Distinct().ToList(), cancellationToken);
+        var canSeeCost = await permissions.HasPermissionAsync("sales", "view_cost", cancellationToken);
         var result = new List<ListingBatchHeldDto>();
         foreach (var send in sends)
         {
@@ -514,7 +539,7 @@ public sealed class ListingBatchService(
                 .OrderBy(d => d.CreatedAt).ThenBy(d => d.Id).ToListAsync(cancellationToken);
             var built = await BuildAsync(account, drafts, cancellationToken);
             result.Add(new ListingBatchHeldDto(send.Id, send.BatchId, (send.IsExpired(now) ? ListingStatusRequestState.Expired : send.State).ToString(), ids.Length,
-                send.RequestedBy is { } by ? names.GetValueOrDefault(by) : null, send.RequestedAt, SummaryOf(send.Preview), ListingBatchRules.SummaryText(built.Summary),
+                send.RequestedBy is { } by ? names.GetValueOrDefault(by) : null, send.RequestedAt, SummaryOf(send.Preview, canSeeCost), ListingBatchRules.SummaryText(built.Summary),
                 built.Ready.Count, built.Version, send.Version));
         }
 
@@ -570,15 +595,15 @@ public sealed class ListingBatchService(
             return Error.Conflict(ListingPublishService.PreviewStaleCode, "A prévia do lote mudou: confira de novo antes de aprovar.");
         }
 
-        var sent = await caps.SentInWindowAsync(accountId, null, now, cancellationToken);
-        var split = ListingBatchRules.Split(built.Ready.Count, account.PublishPerSendMax, account.PublishPerDayMax, sent);
+        var sent = await caps.SentInWindowAsync(accountId, null, null, now, cancellationToken);
+        var split = ListingBatchRules.Split(built.Weights, account.PublishPerSendMax, account.PublishPerDayMax, sent, out var mask);
         if (split.Now == 0 && built.Ready.Count > 0)
         {
             db.ChangeTracker.Clear();
-            return ListingPublishCaps.DayCap(account, sent);
+            return NothingFits(account, sent);
         }
 
-        var chosen = built.Ready.Take(split.Now).ToList();
+        var chosen = built.Ready.Where((_, i) => mask[i]).ToList();
         send.MarkSent(chosen.Count);
         var started = await StartAllAsync(account, chosen, now, cancellationToken);
         if (started.IsFailure)
@@ -587,7 +612,7 @@ public sealed class ListingBatchService(
         }
 
         var notReady = ids.Length - built.Ready.Count;
-        var message = $"Lote aprovado: {chosen.Count} anúncios vão para o canal."
+        var message = $"Lote aprovado: {split.Listings} anúncios vão para o canal."
             + (notReady > 0 ? $" {notReady} deixaram de estar prontos e ficaram de fora." : string.Empty)
             + (split.Later > 0 ? $" {split.Later} ficam prontos para o próximo envio (tetos da conta)." : string.Empty);
         return new ListingBatchSendResultDto(send.Id, send.State.ToString(), message, chosen.Count, split.Later, notReady);
@@ -606,15 +631,28 @@ public sealed class ListingBatchService(
         }
 
         var draftIds = db.ListingDrafts.Where(d => d.AccountId == accountId && d.BatchId == batchId).Select(d => (Guid?)d.Id);
-        var listingIds = await db.Listings.AsNoTracking()
-            .Where(l => l.AccountId == accountId && draftIds.Contains(l.DraftId) && l.Origin == ListingOrigin.PublishedBySystem && l.RemovedAt == null && l.Status == ListingStatus.Active)
-            .Select(l => l.Id).Take(ListingStatusRules.BatchMax).ToListAsync(cancellationToken);
+        var active = db.Listings.AsNoTracking()
+            .Where(l => l.AccountId == accountId && draftIds.Contains(l.DraftId) && l.Origin == ListingOrigin.PublishedBySystem && l.RemovedAt == null && l.Status == ListingStatus.Active);
+        var total = await active.CountAsync(cancellationToken);
+        var listingIds = await active.OrderBy(l => l.Id).Select(l => l.Id).Take(ListingStatusRules.BatchMax).ToListAsync(cancellationToken);
         if (listingIds.Count == 0)
         {
             return Error.Conflict(ListingStatusRules.InvalidCode, "Nenhum anúncio ativo deste lote para pausar.");
         }
 
-        return await statuses.RequestAsync(accountId, ListingStatusChange.Pause, listingIds, cancellationToken);
+        var requested = await statuses.RequestAsync(accountId, ListingStatusChange.Pause, listingIds, cancellationToken);
+        if (requested.IsFailure || total <= listingIds.Count)
+        {
+            return requested;
+        }
+
+        // Revisão B6: o pedido leva no máximo o teto de um pedido de situação; quem pediu fica sabendo quantos ficaram de fora e como pausar o resto.
+        var left = total - listingIds.Count;
+        return requested.Value with
+        {
+            Warnings = [.. requested.Value.Warnings,
+                $"Foram pedidos os primeiros {listingIds.Count} de {total} anúncios ativos deste lote; {left} ficaram de fora. Depois que estes pausarem, use \"Pausar os publicados deste lote\" de novo para os outros."],
+        };
     }
 
     /// <summary>CA 5: os tetos de publicação da conta e o que já saiu nas últimas 24 h.</summary>
@@ -699,14 +737,22 @@ public sealed class ListingBatchService(
         return Result.Success();
     }
 
-    private static bool OverBatch(ChannelAccount account, int now, int sentInWindow) => now > account.PublishBatchLimit || sentInWindow + now > account.PublishBatchLimit;
+    /// <summary>Os anúncios que vão agora (<paramref name="listings"/>, com o peso das fichas de grade) passam do limite de lote, sozinhos ou somados à janela.</summary>
+    private static bool OverBatch(ChannelAccount account, int listings, int sentInWindow) =>
+        listings > account.PublishBatchLimit || sentInWindow + listings > account.PublishBatchLimit;
+
+    /// <summary>Nenhuma ficha cabe agora: o teto do dia acabou, ou a ficha de grade (um anúncio por variação) passa sozinha do teto por envio.</summary>
+    private static Error NothingFits(ChannelAccount account, int sent) => sent >= account.PublishPerDayMax ? ListingPublishCaps.DayCap(account, sent)
+        : Error.Conflict(ListingBatchRules.SendCapCode,
+            $"As fichas marcadas não cabem no que sobra dos tetos da conta (por envio: {account.PublishPerSendMax}; no dia: {Math.Max(0, account.PublishPerDayMax - sent)}). A ficha de grade publicada com um anúncio por variação conta cada variação. Ajuste o teto da conta ou publique amanhã.");
 
     /// <summary>A prévia de cada ficha (a mesma do "Publicar no {canal}", sem gravar) e a agrupada das prontas, na ordem de criação.</summary>
-    private async Task<(List<(ListingDraft Draft, ListingPublishPreviewDto Preview)> Ready, List<Guid> NotReady, ListingBatchSummary Summary, string Version)> BuildAsync(
-        ChannelAccount account, IReadOnlyList<ListingDraft> drafts, CancellationToken cancellationToken)
+    private async Task<(List<(ListingDraft Draft, ListingPublishPreviewDto Preview)> Ready, List<Guid> NotReady, ListingBatchSummary Summary, string Version, List<int> Weights)>
+        BuildAsync(ChannelAccount account, IReadOnlyList<ListingDraft> drafts, CancellationToken cancellationToken)
     {
         var canSeeCost = await permissions.HasPermissionAsync("sales", "view_cost", cancellationToken);
         var ready = new List<(ListingDraft, ListingPublishPreviewDto)>();
+        var weights = new List<int>();
         var notReady = new List<Guid>();
         foreach (var draft in drafts.OrderBy(d => d.CreatedAt).ThenBy(d => d.Id))
         {
@@ -714,6 +760,8 @@ public sealed class ListingBatchService(
             if (draft.Status == ListingDraftStatus.Ready && preview.PreviewVersion is not null && preview.Blockers.Count == 0 && preview.Price is not null)
             {
                 ready.Add((draft, preview));
+                // Revisão M2: o teto conta anúncios; a ficha de grade no formato um anúncio por variação pesa as variações marcadas.
+                weights.Add(await publisher.WeightAsync(account, draft, cancellationToken));
             }
             else
             {
@@ -723,7 +771,7 @@ public sealed class ListingBatchService(
 
         var summary = ListingBatchRules.Summarize(
             ready.Select(r => (r.Item2.Price!.Value, r.Item2.Options.FirstOrDefault(o => o.Current)?.LeftoverPercent, r.Item2.Quantity)).ToList(), canSeeCost);
-        return (ready, notReady, summary, ListingBatchRules.PreviewVersion(ready.Select(r => (r.Item1.Id, r.Item2.PreviewVersion!))));
+        return (ready, notReady, summary, ListingBatchRules.PreviewVersion(ready.Select(r => (r.Item1.Id, r.Item2.PreviewVersion!))), weights);
     }
 
     private async Task<Result<(ChannelAccount Account, List<ListingDraft> Drafts)>> LoadSelectionAsync(
@@ -786,7 +834,7 @@ public sealed class ListingBatchService(
     }
 
     private async Task<ListingPublishCapsDto> CapsDtoAsync(ChannelAccount account, CancellationToken cancellationToken) =>
-        new(account.PublishPerSendMax, account.PublishPerDayMax, await caps.SentInWindowAsync(account.Id, null, clock.GetUtcNow(), cancellationToken), account.PublishBatchLimit,
+        new(account.PublishPerSendMax, account.PublishPerDayMax, await caps.SentInWindowAsync(account.Id, null, null, clock.GetUtcNow(), cancellationToken), account.PublishBatchLimit,
             Options.PerSendCeiling, Options.PerDayCeiling, account.Version);
 
     private async Task<ListingBatchDto> DtoAsync(ChannelAccount account, ListingBatch batch, CancellationToken cancellationToken)
@@ -845,7 +893,7 @@ public sealed class ListingBatchService(
         var who = await users.DisplayNamesAsync(people, cancellationToken);
         var now = clock.GetUtcNow();
         var sendDtos = sends.Select(s => new ListingBatchSendDto(s.Id, (s.IsExpired(now) ? ListingStatusRequestState.Expired : s.State).ToString(), s.DraftIds.Length, s.Sent,
-            SummaryOf(s.Preview), s.RequestedBy is { } r ? who.GetValueOrDefault(r) : null, s.RequestedAt, s.DecidedBy is { } x ? who.GetValueOrDefault(x) : null, s.DecidedAt))
+            SummaryOf(s.Preview, canSeeCost), s.RequestedBy is { } r ? who.GetValueOrDefault(r) : null, s.RequestedAt, s.DecidedBy is { } x ? who.GetValueOrDefault(x) : null, s.DecidedAt))
             .ToList();
         var skipped = ParseSkipped(batch.Skipped).Select(s => new ListingBatchSkipDto(s.ProductId, products.GetValueOrDefault(s.ProductId)?.Code ?? "—",
             products.GetValueOrDefault(s.ProductId)?.Name ?? "Produto excluído", s.Reason)).ToList();
@@ -867,13 +915,24 @@ public sealed class ListingBatchService(
         }
 
         var result = new ListingBatchResultDto(published, review, rejected, failed, sending, ListingBatchRules.ResultText(published, review, rejected, failed), next);
-        var stalled = batch.State == ListingBatchState.Creating && now - (batch.CreatedAt) > StallAfter && drafts.All(d => now - d.CreatedAt > StallAfter);
+        var last = drafts.Count == 0 ? batch.ProgressAt ?? batch.CreatedAt : Max(batch.ProgressAt ?? batch.CreatedAt, drafts.Max(d => d.CreatedAt));
+        var stalled = ListingBatchRules.IsStalled(batch.State, last, now);
         return new ListingBatchDto(batch.Id, batch.AccountId, batch.State.ToString(), batch.ProductIds.Length, batch.Processed, batch.Created, batch.ListingType,
             batch.CreatedBy is { } c ? who.GetValueOrDefault(c) : null, batch.CreatedAt, stalled, skipped, rows, tabs, sendDtos, result, await CapsDtoAsync(account, cancellationToken),
             canSeeCost, await permissions.HasPermissionAsync("marketplaces", "publish", cancellationToken),
             await permissions.HasPermissionAsync("marketplaces", "approve", cancellationToken), await permissions.HasPermissionAsync("marketplaces", "edit", cancellationToken),
             batch.Version);
     }
+
+    /// <summary>A última atividade do job do lote (revisão B2): o último trecho gravado ou a última ficha criada, o que vier depois.</summary>
+    internal async Task<DateTimeOffset> LastActivityAsync(ListingBatch batch, CancellationToken cancellationToken)
+    {
+        var batchId = batch.Id;
+        var lastDraft = await db.ListingDrafts.IgnoreQueryFilters().AsNoTracking().Where(d => d.BatchId == batchId).MaxAsync(d => (DateTimeOffset?)d.CreatedAt, cancellationToken);
+        return lastDraft is { } at ? Max(batch.ProgressAt ?? batch.CreatedAt, at) : batch.ProgressAt ?? batch.CreatedAt;
+    }
+
+    private static DateTimeOffset Max(DateTimeOffset a, DateTimeOffset b) => a > b ? a : b;
 
     internal static IReadOnlyList<ListingBatchSkip> ParseSkipped(string? json)
     {
@@ -892,11 +951,15 @@ public sealed class ListingBatchService(
         }
     }
 
-    private static string SummaryOf(string json)
+    /// <summary>
+    /// A prévia gravada no envio, em texto. "Quanto sobra" vem do custo: quem lê sem <c>sales.view_cost</c> não vê a contagem gravada por quem via (revisão B1).
+    /// </summary>
+    private static string SummaryOf(string json, bool canSeeCost)
     {
         try
         {
-            return JsonSerializer.Deserialize<ListingBatchSummary>(json, Json) is { } summary ? ListingBatchRules.SummaryText(summary) : string.Empty;
+            return JsonSerializer.Deserialize<ListingBatchSummary>(json, Json) is { } summary
+                ? ListingBatchRules.SummaryText(canSeeCost ? summary : summary with { LowLeftover = null }) : string.Empty;
         }
         catch (JsonException)
         {
@@ -940,7 +1003,6 @@ public sealed class ListingBatchFiller(
         }
 
         var skipped = ListingBatchService.ParseSkipped(batch.Skipped).ToList();
-        var created = batch.Created;
         var position = batch.Processed;
         while (position < batch.ProductIds.Length)
         {
@@ -957,26 +1019,36 @@ public sealed class ListingBatchFiller(
                 if (made.IsFailure)
                 {
                     db.ChangeTracker.Clear();
+                    // Revisão B2: a ficha aberta é deste lote (outra rodada do job, ao mesmo tempo ou antes de gravar o andamento): conta como criada, não pulada.
+                    if (made.Error!.Code == ListingDraftService.DraftExistsCode && await MineAsync(batchId, productId, cancellationToken))
+                    {
+                        continue;
+                    }
+
                     skipped.Add(new ListingBatchSkip(productId, Reason(made.Error!)));
                     continue;
                 }
 
-                created++;
                 await CategorizeAsync(account, made.Value.Id, cancellationToken);
             }
 
             position += chunk.Length;
-            await SaveProgressAsync(batchId, position, created, skipped, done: false, cancellationToken);
+            await SaveProgressAsync(batchId, position, skipped, done: false, cancellationToken);
         }
 
-        await SaveProgressAsync(batchId, position, created, skipped, done: true, cancellationToken);
+        await SaveProgressAsync(batchId, position, skipped, done: true, cancellationToken);
     }
 
-    private async Task SaveProgressAsync(Guid batchId, int position, int created, List<ListingBatchSkip> skipped, bool done, CancellationToken cancellationToken)
+    private Task<bool> MineAsync(Guid batchId, Guid productId, CancellationToken cancellationToken) =>
+        db.ListingDrafts.AsNoTracking().AnyAsync(d => d.BatchId == batchId && d.ProductId == productId && !d.IsDeleted, cancellationToken);
+
+    /// <summary>Grava o andamento: as fichas criadas são contadas no banco (as do lote), para que duas rodadas do job nunca somem em dobro nem percam a conta.</summary>
+    private async Task SaveProgressAsync(Guid batchId, int position, List<ListingBatchSkip> skipped, bool done, CancellationToken cancellationToken)
     {
         db.ChangeTracker.Clear();
         var batch = await db.ListingBatches.FirstAsync(b => b.Id == batchId, cancellationToken);
-        batch.Progress(position, created, JsonSerializer.Serialize(skipped, ListingBatchService.Json));
+        var created = await db.ListingDrafts.IgnoreQueryFilters().AsNoTracking().CountAsync(d => d.BatchId == batchId, cancellationToken);
+        batch.Progress(position, created, JsonSerializer.Serialize(skipped, ListingBatchService.Json), clock.GetUtcNow());
         if (done)
         {
             batch.Filled(clock.GetUtcNow());

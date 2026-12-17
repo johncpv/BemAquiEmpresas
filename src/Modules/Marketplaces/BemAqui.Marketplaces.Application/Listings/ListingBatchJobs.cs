@@ -43,9 +43,11 @@ public sealed class HangfireListingBatchDispatcher(IBackgroundJobClient jobs) : 
 }
 
 /// <summary>
-/// O resumo diário aos Proprietários (MKT-06g CA 9, P6-07): ao fim do dia, por conta, "Hoje foram publicados 37 anúncios no {canal} — {conta}, por {pessoas}", com
-/// o link para a lista. Sem publicação no dia, nada sai. O e-mail não leva preço, custo nem dado de comprador. Um por conta e dia (a marca na conta grava com os
-/// e-mails, na mesma transação). Confere o módulo no início.
+/// O resumo diário aos Proprietários (MKT-06g CA 9, P6-07): às 00:05 (São Paulo), sobre o dia anterior inteiro (do início de ontem ao início de hoje; revisão M1),
+/// por conta, também a desconectada depois de publicar: "Ontem foram publicados 37 anúncios no {canal} — {conta}, por {pessoas}", com o link para a lista. Conta
+/// cada tentativa de publicar pelo seu horário (a ficha pela dela; no formato um anúncio por variação, cada variação pela sua), então a publicação das 23:55 entra
+/// e nada entra em dois dias. Sem publicação no dia, nada sai. O e-mail não leva preço, custo nem dado de comprador. Um por conta e dia (a marca do dia na conta
+/// grava com os e-mails, na mesma transação). Confere o módulo no início.
 /// </summary>
 public sealed partial class ListingBatchDigest(
     IMarketplacesDb db, ConnectorResolver connectors, IUserDirectory users, IEmailSender email, TenantLinks links, TenantContextHolder tenant, TimeProvider clock,
@@ -62,10 +64,11 @@ public sealed partial class ListingBatchDigest(
             return 0;
         }
 
-        var now = clock.GetUtcNow();
         var today = BusinessTime.Today(clock);
-        var start = BusinessTime.StartOfDayUtc(today);
-        var accounts = await db.ChannelAccounts.AsNoTracking().Where(a => a.Status != ChannelAccountStatus.Disconnected && a.PublishDigestOn != today)
+        var day = today.AddDays(-1);
+        var start = BusinessTime.StartOfDayUtc(day);
+        var end = BusinessTime.StartOfDayUtc(today);
+        var accounts = await db.ChannelAccounts.AsNoTracking().Where(a => a.PublishDigestOn == null || a.PublishDigestOn < day)
             .Select(a => new { a.Id, a.Channel }).ToListAsync(cancellationToken);
         var owners = await users.OwnerIdsAsync(cancellationToken);
         if (owners.Count == 0)
@@ -76,17 +79,13 @@ public sealed partial class ListingBatchDigest(
         var sent = 0;
         foreach (var item in accounts.Where(a => connectors.IsChannelReleased(a.Channel)))
         {
-            var published = await db.ListingDrafts.IgnoreQueryFilters().AsNoTracking()
-                .Where(d => d.AccountId == item.Id && d.PublishAttemptAt >= start && d.PublishAttemptAt <= now
-                    && (d.Status == ListingDraftStatus.Published || d.Status == ListingDraftStatus.UnderReview || d.Status == ListingDraftStatus.Publishing
-                        || d.Status == ListingDraftStatus.Checking))
-                .Select(d => d.PublishedBy).ToListAsync(cancellationToken);
+            var published = await PublishedAsync(item.Id, start, end, cancellationToken);
             if (published.Count == 0)
             {
                 continue;
             }
 
-            if (await TrySendAsync(item.Id, today, published, owners, cancellationToken))
+            if (await TrySendAsync(item.Id, day, published, owners, cancellationToken))
             {
                 sent++;
             }
@@ -95,13 +94,32 @@ public sealed partial class ListingBatchDigest(
         return sent;
     }
 
-    private async Task<bool> TrySendAsync(Guid accountId, DateOnly today, List<Guid?> publishedBy, IReadOnlyList<Guid> owners, CancellationToken cancellationToken)
+    /// <summary>
+    /// Os anúncios da conta com tentativa de publicar em [<paramref name="start"/>, <paramref name="end"/>) que seguem no canal ou a caminho (quem publicou, um por
+    /// anúncio): a ficha conta pela sua tentativa; a de grade no formato um anúncio por variação, cada variação não recusada pela tentativa dela.
+    /// </summary>
+    private async Task<List<Guid?>> PublishedAsync(Guid accountId, DateTimeOffset start, DateTimeOffset end, CancellationToken cancellationToken)
+    {
+        var drafts = db.ListingDrafts.IgnoreQueryFilters().AsNoTracking().Where(d => d.AccountId == accountId
+            && (d.Status == ListingDraftStatus.Published || d.Status == ListingDraftStatus.UnderReview || d.Status == ListingDraftStatus.Publishing
+                || d.Status == ListingDraftStatus.Checking));
+        var single = await drafts.Where(d => d.PublishAttemptAt >= start && d.PublishAttemptAt < end && !(d.HasGrade && d.PreviewShape == VariationShape.ListingPerVariation))
+            .Select(d => d.PublishedBy).ToListAsync(cancellationToken);
+        var perVariation = await (from v in db.ListingDraftVariations.AsNoTracking()
+                                  join d in drafts on v.DraftId equals d.Id
+                                  where d.HasGrade && d.PreviewShape == VariationShape.ListingPerVariation && v.Selected && v.AttemptAt >= start && v.AttemptAt < end
+                                      && v.Status != DraftVariationStatus.Failed
+                                  select d.PublishedBy).ToListAsync(cancellationToken);
+        return [.. single, .. perVariation];
+    }
+
+    private async Task<bool> TrySendAsync(Guid accountId, DateOnly day, List<Guid?> publishedBy, IReadOnlyList<Guid> owners, CancellationToken cancellationToken)
     {
         try
         {
             db.ChangeTracker.Clear();
             var account = await db.ChannelAccounts.FirstAsync(a => a.Id == accountId, cancellationToken);
-            if (!account.MarkPublishDigest(today))
+            if (!account.MarkPublishDigest(day))
             {
                 return false;
             }
@@ -137,7 +155,7 @@ public sealed partial class ListingBatchDigest(
         }
     }
 
-    /// <summary>Modelo do e-mail: só a contagem, o canal, a conta, os nomes de quem publicou e o link. Nunca preço, custo nem comprador.</summary>
+    /// <summary>Modelo do e-mail (o dia anterior): só a contagem, o canal, a conta, os nomes de quem publicou e o link. Nunca preço, custo nem comprador.</summary>
     public static Dictionary<string, object?> Model(string channel, string account, int count, IReadOnlyList<string> people, string link)
     {
         ArgumentNullException.ThrowIfNull(people);
@@ -145,7 +163,7 @@ public sealed partial class ListingBatchDigest(
         var n = count.ToString(CultureInfo.InvariantCulture);
         return new Dictionary<string, object?>(StringComparer.Ordinal)
         {
-            ["headline"] = count == 1 ? $"Hoje foi publicado 1 anúncio no {channel} — {account}" : $"Hoje foram publicados {n} anúncios no {channel} — {account}",
+            ["headline"] = count == 1 ? $"Ontem foi publicado 1 anúncio no {channel} — {account}" : $"Ontem foram publicados {n} anúncios no {channel} — {account}",
             ["people"] = who,
             ["count"] = count,
             ["account"] = account,
@@ -169,11 +187,14 @@ public sealed class ListingBatchDigestJob(ITenantDirectory directory, ITenantSco
         ArgumentNullException.ThrowIfNull(tenant);
         await services.GetRequiredService<ListingBatchDigest>().RunAsync(cancellationToken);
 
-        // Lote que ficou "Criando fichas" sem andar (job perdido): retoma de onde parou, sem criar em dobro.
+        // Lote que ficou "Criando fichas" sem andar (job perdido): retoma de onde parou, sem criar em dobro. Parado pela última atividade (revisão B2): o último
+        // trecho gravado pelo job ou a última ficha do lote, não a criação do lote.
         var db = services.GetRequiredService<IMarketplacesDb>();
         var since = services.GetRequiredService<TimeProvider>().GetUtcNow() - ListingBatchService.StallAfter;
-        var stalled = await db.ListingBatches.AsNoTracking().Where(b => b.State == ListingBatchState.Creating && b.CreatedAt < since).Select(b => b.Id).Take(20)
-            .ToListAsync(cancellationToken);
+        var stalled = await db.ListingBatches.AsNoTracking()
+            .Where(b => b.State == ListingBatchState.Creating && (b.ProgressAt ?? b.CreatedAt) < since
+                && !db.ListingDrafts.IgnoreQueryFilters().Any(d => d.BatchId == b.Id && d.CreatedAt >= since))
+            .Select(b => b.Id).Take(20).ToListAsync(cancellationToken);
         var dispatcher = services.GetRequiredService<IListingBatchDispatcher>();
         foreach (var id in stalled)
         {
@@ -182,12 +203,12 @@ public sealed class ListingBatchDigestJob(ITenantDirectory directory, ITenantSco
     }
 }
 
-/// <summary>Recorrente global diário (23:50 de São Paulo) do resumo de publicações: um job por tenant ativo com o módulo <c>marketplaces</c> liberado.</summary>
+/// <summary>Recorrente global diário (00:05 de São Paulo, sobre o dia anterior; revisão M1) do resumo de publicações: um job por tenant ativo com o módulo <c>marketplaces</c> liberado.</summary>
 public sealed class ListingBatchDigestRecurringJob(ITenantDirectory directory, IBackgroundJobClient jobs, ITenantResolver resolver)
     : GlobalRecurringJob<ListingBatchDigestJob, ListingBatchDigestArgs>(directory, jobs)
 {
     public const string Id = "marketplaces-publish-digest";
-    public const string Cron = "50 23 * * *";
+    public const string Cron = "5 0 * * *";
 
     protected override string Queue => JobQueues.Maintenance;
 

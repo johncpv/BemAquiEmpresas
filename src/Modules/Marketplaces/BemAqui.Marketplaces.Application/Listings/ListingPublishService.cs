@@ -336,8 +336,9 @@ public sealed class ListingPublishService(
 
         var now = clock.GetUtcNow();
         // MKT-06g (P6-07): o teto do dia e o limite de lote somam as publicações das últimas 24 h da conta, também uma a uma (fatiar não contorna).
+        // Revisão M2: a ficha de grade no formato um anúncio por variação pesa as variações marcadas.
         var tracked = await db.ChannelAccounts.FirstAsync(a => a.Id == account.Id, cancellationToken);
-        if (await caps.CheckSingleAsync(tracked, draft.Id, now, cancellationToken) is { } capped)
+        if (await caps.CheckSingleAsync(tracked, draft.Id, null, await WeightAsync(account, draft, cancellationToken), now, cancellationToken) is { } capped)
         {
             return capped;
         }
@@ -440,8 +441,11 @@ public sealed class ListingPublishService(
         }
 
         // MKT-06g: "Tentar de novo" também conta no teto do dia e no limite de lote da janela de 24 h.
+        // Revisão M2: na família, pesa as variações que voltam à fila.
+        var retry = await RetryableAsync(draft, cancellationToken);
         var tracked = await db.ChannelAccounts.FirstAsync(a => a.Id == account.Id, cancellationToken);
-        if (await caps.CheckSingleAsync(tracked, draft.Id, clock.GetUtcNow(), cancellationToken) is { } capped)
+        if (await caps.CheckSingleAsync(tracked, draft.Id, null, ListingBatchRules.Weight(draft.HasGrade, draft.PreviewShape, retry.Count), clock.GetUtcNow(), cancellationToken)
+            is { } capped)
         {
             return capped;
         }
@@ -453,8 +457,7 @@ public sealed class ListingPublishService(
         }
 
         tracked.MarkPublishing(clock.GetUtcNow());
-
-        await RetryVariationsAsync(draft, cancellationToken);
+        RetryVariations(retry);
         return await EnqueueAsync(account, draft, version, cancellationToken);
     }
 
@@ -486,32 +489,73 @@ public sealed class ListingPublishService(
             return Error.Conflict(PublishBlockedCode, "A conta precisa estar Conectada, com o canal liberado, para publicar.");
         }
 
-        var moved = draft.RetryMissing(currentUser.UserId, clock.GetUtcNow());
+        var retry = await RetryableAsync(draft, cancellationToken);
+        if (retry.Count == 0)
+        {
+            return Error.Conflict(NothingMissingCode, "Todas as variações marcadas já estão publicadas.");
+        }
+
+        // Revisão M3: como o "Tentar de novo", passa pelo teto do dia e pelo limite de lote (com o peso das variações que voltam; as publicadas continuam na conta
+        // pela tentativa delas) e marca a conta (xmin): dois pedidos ao mesmo tempo, o segundo recebe 409 e nada fica gravado.
+        var now = clock.GetUtcNow();
+        var tracked = await db.ChannelAccounts.FirstAsync(a => a.Id == account.Id, cancellationToken);
+        if (await caps.CheckSingleAsync(tracked, null, retry.Select(r => r.Id).ToList(), retry.Count, now, cancellationToken) is { } capped)
+        {
+            return capped;
+        }
+
+        var moved = draft.RetryMissing(currentUser.UserId, now);
         if (moved.IsFailure)
         {
             return moved.Error!;
         }
 
-        if (await RetryVariationsAsync(draft, cancellationToken) == 0)
+        tracked.MarkPublishing(now);
+        RetryVariations(retry);
+        try
         {
-            return Error.Conflict(NothingMissingCode, "Todas as variações marcadas já estão publicadas.");
+            return await EnqueueAsync(account, draft, version, cancellationToken);
         }
-
-        return await EnqueueAsync(account, draft, version, cancellationToken);
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear();
+            return Changed();
+        }
     }
 
-    /// <summary>As variações da tentativa que não foram publicadas voltam com chave nova e procura antes de criar (R-05). Devolve quantas.</summary>
-    private async Task<int> RetryVariationsAsync(ListingDraft draft, CancellationToken cancellationToken)
+    /// <summary>Quantos anúncios a ficha cria ao publicar (revisão M2): a de grade no formato um anúncio por variação, as variações marcadas; as outras, 1.</summary>
+    internal async Task<int> WeightAsync(ChannelAccount account, ListingDraft draft, CancellationToken cancellationToken)
     {
         if (!draft.HasGrade)
         {
-            return 0;
+            return 1;
+        }
+
+        var plan = await planner.PlanAsync(account, draft, cancellationToken);
+        return ListingBatchRules.Weight(true, plan.Shape, plan.Variants.Count);
+    }
+
+    /// <summary>As variações da tentativa que não foram publicadas (as que "Tentar de novo" põe de volta na fila), lidas para gravar.</summary>
+    private async Task<List<ListingDraftVariation>> RetryableAsync(ListingDraft draft, CancellationToken cancellationToken)
+    {
+        if (!draft.HasGrade)
+        {
+            return [];
         }
 
         var draftId = draft.Id;
+        return await db.ListingDraftVariations
+            .Where(v => v.DraftId == draftId && v.Selected && v.AttemptKey != null && v.Status != DraftVariationStatus.Published).ToListAsync(cancellationToken);
+    }
+
+    /// <summary>As variações voltam com chave nova e procura antes de criar (R-05).</summary>
+    private void RetryVariations(IEnumerable<ListingDraftVariation> rows)
+    {
         var now = clock.GetUtcNow();
-        var rows = await db.ListingDraftVariations.Where(v => v.DraftId == draftId).ToListAsync(cancellationToken);
-        return rows.Count(r => r.Retry(Guid.CreateVersion7(), now));
+        foreach (var row in rows)
+        {
+            row.Retry(Guid.CreateVersion7(), now);
+        }
     }
 
     /// <summary>"Criar outra ficha a partir desta" (CA 12): da ficha encerrada nasce uma nova em Rascunho, com tudo copiado (ficha técnica e fotos), sem nada do canal.</summary>

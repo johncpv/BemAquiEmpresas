@@ -20,7 +20,7 @@ public enum ListingBatchTab
 public sealed record ListingBatchSummary(int Count, decimal? AveragePrice, int? LowLeftover, int Units);
 
 /// <summary>Quantos vão agora e quantos ficam para depois pelos tetos (CA 5): o teto por envio, o que sobra do teto do dia e o motivo de quem fica.</summary>
-public sealed record ListingBatchSplit(int Now, int Later, bool DayCapReached);
+public sealed record ListingBatchSplit(int Now, int Later, bool DayCapReached, int Listings = 0);
 
 /// <summary>Regras puras do lote de publicação (MKT-06g, P6-07): tetos, prévia agrupada, abas e o "Sugerida: confira".</summary>
 public static class ListingBatchRules
@@ -34,6 +34,10 @@ public static class ListingBatchRules
     public const string SuggestedCode = "category_suggested";
     public const string DayCapCode = "publish_day_cap";
     public const string OverBatchCode = "publish_over_batch";
+    public const string SendCapCode = "publish_send_cap";
+
+    /// <summary>Sem andamento do job do lote há mais disto (última atividade, não a criação), o lote está parado e a tela oferece "Retomar" (revisão B2).</summary>
+    public static readonly TimeSpan StallAfter = TimeSpan.FromMinutes(15);
 
     /// <summary>A janela do teto do dia e do disjuntor de lote: 24 horas corridas, como no estoque e na 06f.</summary>
     public static readonly TimeSpan Window = TimeSpan.FromHours(24);
@@ -52,8 +56,43 @@ public static class ListingBatchRules
     {
         var room = Math.Max(0, perDay - Math.Max(0, sentInWindow));
         var now = Math.Max(0, Math.Min(ready, Math.Min(perSend, room)));
-        return new ListingBatchSplit(now, Math.Max(0, ready - now), ready > now && room < Math.Min(ready, perSend));
+        return new ListingBatchSplit(now, Math.Max(0, ready - now), ready > now && room < Math.Min(ready, perSend), now);
     }
+
+    /// <summary>
+    /// CA 5 com o peso de cada ficha (revisão M2): os tetos contam <b>anúncios</b>, e a ficha de grade no formato um anúncio por variação pesa as variações
+    /// marcadas. Na ordem, vão as fichas que cabem no teto por envio e no que sobra do dia (a que não cabe fica para o próximo envio; nunca vai pela metade).
+    /// <c>Now</c> e <c>Later</c> contam fichas; <c>Listings</c>, os anúncios que vão agora.
+    /// </summary>
+    public static ListingBatchSplit Split(IReadOnlyList<int> weights, int perSend, int perDay, int sentInWindow, out bool[] chosen)
+    {
+        ArgumentNullException.ThrowIfNull(weights);
+        var room = Math.Max(0, perDay - Math.Max(0, sentInWindow));
+        var limit = Math.Min(perSend, room);
+        chosen = new bool[weights.Count];
+        var used = 0;
+        var count = 0;
+        for (var i = 0; i < weights.Count; i++)
+        {
+            var w = Math.Max(1, weights[i]);
+            if (used + w <= limit)
+            {
+                chosen[i] = true;
+                used += w;
+                count++;
+            }
+        }
+
+        var total = weights.Sum(w => Math.Max(1, w));
+        return new ListingBatchSplit(count, weights.Count - count, count < weights.Count && room < Math.Min(total, perSend), used);
+    }
+
+    /// <summary>Quantos anúncios a ficha cria (revisão M2): a de grade no formato um anúncio por variação, um por variação marcada; as outras, um.</summary>
+    public static int Weight(bool hasGrade, VariationShape? shape, int selectedVariations) =>
+        hasGrade && shape == VariationShape.ListingPerVariation ? Math.Max(1, selectedVariations) : 1;
+
+    /// <summary>O lote "Criando fichas" está parado (revisão B2) quando a última atividade (o último trecho gravado pelo job ou a última ficha criada) passou de <see cref="StallAfter"/>.</summary>
+    public static bool IsStalled(ListingBatchState state, DateTimeOffset lastActivity, DateTimeOffset now) => state == ListingBatchState.Creating && now - lastActivity > StallAfter;
 
     /// <summary>O texto do botão (CA 5): "Publicar 37 prontos", "Publicar 50 agora; 12 ficam para amanhã" ou o teto do dia atingido.</summary>
     public static string ButtonLabel(ListingBatchSplit split)
@@ -202,6 +241,10 @@ public sealed class ListingBatch : Entity, IAuditable, IConcurrencyVersioned
     [NotAudited]
     public int Processed { get; private set; }
 
+    /// <summary>Quando o job gravou o último trecho (revisão B2): "parado" conta da última atividade, não da criação do lote. Marca técnica, fora da auditoria.</summary>
+    [NotAudited]
+    public DateTimeOffset? ProgressAt { get; private set; }
+
     public Guid? CreatedBy { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private set; }
@@ -217,8 +260,9 @@ public sealed class ListingBatch : Entity, IAuditable, IConcurrencyVersioned
     };
 
     /// <summary>O job andou: <paramref name="processed"/> produtos vistos, <paramref name="created"/> fichas novas e os pulados até agora.</summary>
-    public void Progress(int processed, int created, string? skipped)
+    public void Progress(int processed, int created, string? skipped, DateTimeOffset at)
     {
+        ProgressAt = at;
         Processed = Math.Clamp(processed, 0, ProductIds.Length);
         Created = created;
         Skipped = skipped is { Length: > SkippedMaxLength } ? Skipped : skipped;
