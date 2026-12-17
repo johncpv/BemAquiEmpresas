@@ -41,7 +41,7 @@ public sealed class ListingAdoptExecutor(IMarketplacesDb db, IServiceProvider se
         var listing = account is null ? null : await db.Listings.AsNoTracking().FirstOrDefaultAsync(l => l.Id == listingId && l.AccountId == accountId, cancellationToken);
         var adoption = listing is null ? null
             : await db.ListingAdoptions.Where(a => a.AccountId == accountId && a.ListingId == listingId && a.State == ListingAdoptionState.Reading)
-                .OrderByDescending(a => a.CreatedAt).FirstOrDefaultAsync(cancellationToken);
+                .OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id).FirstOrDefaultAsync(cancellationToken);
         if (account is null || listing is null || adoption is null)
         {
             return SyncExecution.NoCall;

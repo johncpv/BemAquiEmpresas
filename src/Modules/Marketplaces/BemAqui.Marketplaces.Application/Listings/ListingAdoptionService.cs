@@ -111,7 +111,7 @@ public sealed class ListingAdoptionService(
         // Revisão M4: a linha aberta (avulsa) é reaproveitada; a de um lote (lendo ou esperando aprovação) segura o anúncio.
         var open = (await db.ListingAdoptions.Where(a => a.AccountId == accountId && a.ListingId == listingId
                 && (a.State == ListingAdoptionState.Waiting || a.State == ListingAdoptionState.Reading || a.State == ListingAdoptionState.Ready))
-            .OrderByDescending(a => a.CreatedAt).ToListAsync(cancellationToken)).FirstOrDefault(a => a.IsOpen);
+            .OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id).ToListAsync(cancellationToken)).FirstOrDefault(a => a.IsOpen);
         if (open is { BatchId: not null })
         {
             return Busy();
@@ -460,7 +460,7 @@ public sealed class ListingAdoptionService(
         var supported = connectors.SupportsEdit(account.Channel);
         var product = await ListingAdopter.LinkedProductAsync(db, account.Id, listing.Id, cancellationToken);
         var refusal = ListingAdoptionRules.Refusal(listing, product is not null);
-        var last = await db.ListingAdoptions.AsNoTracking().Where(a => a.AccountId == account.Id && a.ListingId == listing.Id).OrderByDescending(a => a.CreatedAt)
+        var last = await db.ListingAdoptions.AsNoTracking().Where(a => a.AccountId == account.Id && a.ListingId == listing.Id).OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id)
             .FirstOrDefaultAsync(cancellationToken);
         AdoptionPreviewDto? preview = null;
         if (last?.Content is { } content && last.State is ListingAdoptionState.Ready && ListingAdopter.Parse(content) is { } read)
