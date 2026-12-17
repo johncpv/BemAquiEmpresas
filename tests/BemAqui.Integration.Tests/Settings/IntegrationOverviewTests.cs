@@ -282,15 +282,25 @@ public class IntegrationOverviewTests(TenancyFixture tenancy) : IClassFixture<Te
     [Fact]
     public async Task Empresa_de_teste_nao_recebe_o_pedido_de_liberacao()
     {
-        var (space, _) = await SpaceAsync();
-        await using (var scope = tenancy.Factory.Services.CreateAsyncScope())
+        const string Suffix = "sandbox.localhost";
+        var factory = tenancy.Shared("itg02-sandbox", b => b
+            .UseSetting("Platform:Sandbox:Enabled", "true")
+            .UseSetting("Platform:Sandbox:HostSuffix", Suffix)
+            .UseSetting("Platform:Sandbox:MaxTenants", "200")
+            .ConfigureTestServices(s =>
+            {
+                s.RemoveAll<IIntegrationStatusSource>();
+                s.AddScoped<IIntegrationStatusSource, ReleaseActionSource>();
+            }));
+        var key = "sbx-" + Guid.NewGuid().ToString("N")[..10];
+        await using (var scope = factory.Services.CreateAsyncScope())
         {
-            await scope.ServiceProvider.GetRequiredService<CatalogDbContext>().Tenants.Where(t => t.Id == space.Tenant.Id)
-                .ExecuteUpdateAsync(s => s.SetProperty(t => t.IsSandbox, true).SetProperty(t => t.Kind, BemAqui.SharedKernel.TenantKind.Sandbox));
+            var result = await scope.ServiceProvider.GetRequiredService<BemAqui.Platform.Application.Provisioning.ProvisioningService>()
+                .ProvisionAsync(new BemAqui.Platform.Application.Provisioning.ProvisionRequest(key, "Parceiro X", null, string.Empty, "dev@parceiro.test", null, Sandbox: true));
+            result.Success.Should().BeTrue(result.Error);
         }
 
-        tenancy.Factory.Services.GetRequiredService<ITenantResolver>().Invalidate();
-        await using var factory = FactoryWithReleaseAction();
+        var space = new Workspace(await tenancy.FindAsync(key), key + "." + Suffix);
         var owner = await ActorAsync(space, Group.OwnerSeedKey, factory);
 
         var view = await OverviewAsync(owner);
