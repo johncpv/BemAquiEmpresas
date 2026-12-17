@@ -43,7 +43,7 @@ public sealed record LineAction(
     decimal? ReceivableBalance, uint? ReceivableVersion);
 
 /// <summary>Linha em "Sem par no banco": a sugestão de ação (ou nenhuma) e se o mesmo tipo se repete ("Criar regra a partir desta linha").</summary>
-public sealed record ReconUnpairedLine(ReconLine Line, LineAction? Action, bool CanBankEntry, bool SuggestRule);
+public sealed record ReconUnpairedLine(ReconLine Line, LineAction? Action, bool CanBankEntry, bool SuggestRule, Guid? LaunchAccountId = null);
 
 /// <summary>Transação em "No sistema, não no banco": há quantos dias espera a linha do banco; mais de 5 dias, alerta (CA 12).</summary>
 public sealed record ReconUnpairedTransaction(ReconTransaction Transaction, int DaysWithoutBank, bool Stale);
@@ -64,7 +64,8 @@ public sealed record ReconTotals(int Pending, int Reconciled, int Ignored, DateO
 public sealed record ReconciliationView(
     Guid AccountId, string AccountName, DateOnly From, DateOnly To, bool HasStatement, IReadOnlyList<ReconPair> Pairs, IReadOnlyList<ReconUnpairedLine> BankOnly,
     IReadOnlyList<ReconUnpairedTransaction> SystemOnly, IReadOnlyList<ReconDone> Done, ReconTotals Totals, DateOnly? ReconciledUntil, DateOnly? ClosedUntil,
-    decimal OfxBankEntryCap, bool CounterpartyMasked, IReadOnlyList<ReconGroup> Groups, SelfApprovalMode SelfConfirmMode = SelfApprovalMode.Never, decimal SelfConfirmCap = 0);
+    decimal OfxBankEntryCap, bool CounterpartyMasked, IReadOnlyList<ReconGroup> Groups, SelfApprovalMode SelfConfirmMode = SelfApprovalMode.Never, decimal SelfConfirmCap = 0,
+    int BackdateDays = 0);
 
 public sealed record VersionedRef(Guid Id, uint Version);
 
@@ -83,7 +84,7 @@ public sealed record RefusedPair(Guid LineId, string Reason);
 
 public sealed record AcceptHighResult(int Reconciled, IReadOnlyList<RefusedPair> Refused);
 
-public sealed record UndoReconciliationInput(string Reason, uint Version);
+public sealed record UndoReconciliationInput(string Reason, uint Version, bool ReverseLaunch = false);
 
 /// <summary>
 /// "Lançar sem OP" a partir da linha (CA 6): o mesmo da FIN-04 com data e valor vindos da linha e travados; o motivo da data serve também
@@ -101,12 +102,19 @@ public sealed record LineRedemptionInput(
     Guid? FromAccountId, string? NewAccountName, decimal Principal, decimal Yield, Guid? YieldAccountId, string? Reason, string? BackdateReason, uint LineVersion,
     decimal? OpeningBalance = null);
 
+/// <summary>
+/// "Aplicação" a partir da linha de saída (BNK-05c): o valor da linha sai como transferência para a conta de aplicação (<see cref="ToAccountId"/>, ou uma
+/// nova com <see cref="NewAccountName"/>). <see cref="Amount"/> precisa ser o valor da linha. Na conta nova, <see cref="OpeningBalance"/> é quanto já
+/// estava aplicado antes (nulo: zero), gravado como saldo inicial na data da linha.
+/// </summary>
+public sealed record LineApplicationInput(Guid? ToAccountId, string? NewAccountName, decimal Amount, string? BackdateReason, uint LineVersion, decimal? OpeningBalance = null, bool ConfirmDuplicate = false);
+
 /// <summary>"Baixar o título" a partir da linha (CA 7): o diálogo da FIN-01 com a data e a conta da linha; o total precisa ser o valor da linha.</summary>
 public sealed record LineSettlementInput(
     Guid ReceivableId, decimal Principal, decimal Interest, decimal Fine, decimal Discount, string? BackdateReason, uint ReceivableVersion, uint LineVersion, bool CancelBillingSlip = false);
 
 /// <summary>Resultado de conciliar: a conciliação e as linhas que ela fechou.</summary>
-public sealed record ReconcileResult(Guid ReconciliationId, ReconciliationKind Kind, int Lines, int Transactions, decimal Amount);
+public sealed record ReconcileResult(Guid ReconciliationId, ReconciliationKind Kind, int Lines, int Transactions, decimal Amount, bool ReviewRequired = false);
 
 /// <summary>"Fechar conciliação até dd/mm" (CA 11).</summary>
 public sealed record CloseReconciliationInput(DateOnly Until);
@@ -147,3 +155,14 @@ public sealed record ReconcileGroupInput(Guid TransactionId, uint TransactionVer
 
 /// <summary>Resultado do grupo: a conciliação, quantas linhas, a soma delas, quanto ainda falta e se o lançamento ficou conciliado.</summary>
 public sealed record ReconcileGroupResult(Guid ReconciliationId, int Lines, decimal Amount, decimal Remaining, bool Complete);
+
+/// <summary>
+/// "Lançar despesa" ou "Lançar receita" a partir da linha sem par (BNK-05a): a categoria (conta do plano) é obrigatória; o fornecedor ou cliente é opcional (escolhido
+/// em <see cref="PartyId"/>, ou criado só com <see cref="PartyName"/>; sem nenhum dos dois, o nome da contraparte do extrato). <see cref="RememberRule"/> guarda a regra
+/// "palavra → categoria" (<see cref="RuleKeyword"/>, ou o nome do fornecedor ou da contraparte). Valor e data são os da linha.
+/// </summary>
+public sealed record LineLaunchInput(
+    Guid? PartyId, string? PartyName, Guid AccountId, Guid? CostCenterId, string? Note, bool RememberRule, string? RuleKeyword, string? BackdateReason, uint LineVersion, bool ConfirmDuplicate = false);
+
+/// <summary>Lançamento a partir do extrato que espera o "Revisado" do aprovador (BNK-05a).</summary>
+public sealed record LaunchReviewItem(Guid ReconciliationId, Guid BankAccountId, string BankAccountName, string Description, decimal Amount, string? LaunchedByName, DateTimeOffset LaunchedAt);

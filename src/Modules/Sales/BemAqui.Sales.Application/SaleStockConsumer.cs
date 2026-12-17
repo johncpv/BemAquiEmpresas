@@ -157,13 +157,19 @@ public sealed class SaleStockConsumer(
             return;
         }
 
+        var postings = await db.SaleStockPostings.Where(p => p.SaleId == sale.Id && p.Status != SaleStockPostingStatus.Reversed).ToListAsync(cancellationToken);
+        // Um estorno por item, cada um numerado: os itens da venda são travados todos antes do primeiro (ADR 0023 §3, deadlock de 16/12/2026).
+        if (postings.Count > 0)
+        {
+            await movements.LockItemsAsync(postings.Select(p => p.ItemId).ToList(), cancellationToken);
+        }
+
         var cancelled = await shortfalls.CancelSourceAsync(StockSource, sale.Id, cancellationToken);
         if (cancelled.IsFailure)
         {
             throw new InvalidOperationException("Cancelamento da falta da venda " + sale.Number + " recusado: " + cancelled.Error!.Message);
         }
 
-        var postings = await db.SaleStockPostings.Where(p => p.SaleId == sale.Id && p.Status != SaleStockPostingStatus.Reversed).ToListAsync(cancellationToken);
         foreach (var posting in postings)
         {
             if (posting is { Status: SaleStockPostingStatus.Posted or SaleStockPostingStatus.Shortfall, StockMovementId: { } movementId })
@@ -252,6 +258,14 @@ public sealed class SaleStockConsumer(
         var tracked = perItem.Where(p => sale.StockLocationId is null || info.GetValueOrDefault(p.ItemId) is { TracksLot: true } or { TracksSerial: true })
             .Select(p => p.ItemId).ToHashSet();
         var moving = perItem.Where(p => !tracked.Contains(p.ItemId)).ToList();
+        // Deadlock de 16/12/2026: a falta grava em stock_shortfalls, e a FK para o item espera quem tem a linha do item travada (o recebimento, por
+        // exemplo) com a numeração MOV da baixa já presa. Todos os itens da baixa (os que saem e os que ficam em falta) são travados antes do primeiro
+        // movimento, em ordem de id (ADR 0023 §3); de quebra, o disponível abaixo é lido já com a trava e não muda até o commit.
+        if (moving.Count > 0)
+        {
+            await movements.LockItemsAsync(moving.Select(p => p.ItemId).ToList(), cancellationToken);
+        }
+
         var available = moving.Count == 0
             ? []
             : (await balances.GetAsync(moving.Select(p => p.ItemId).ToList(), sale.StockLocationId, cancellationToken)).ToDictionary(a => a.ItemId, a => a.Available);

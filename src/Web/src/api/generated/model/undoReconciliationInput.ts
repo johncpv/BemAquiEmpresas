@@ -8,4 +8,5 @@
 export interface UndoReconciliationInput {
   reason: string;
   version: number;
+  reverseLaunch?: boolean;
 }

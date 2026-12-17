@@ -245,7 +245,8 @@ public sealed partial class PayableService
 
     private async Task<Result<PayablesCreated>> SaveNewAsync(IReadOnlyList<(string Description, decimal Amount, DateOnly DueDate, Retentions Retentions)> parcels, PayableInput common, PaymentDetailsInput? details, Guid? groupId, CancellationToken ct)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // BNK-05a: dentro da transação da conciliação (lançar a partir do extrato), usa a dela.
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
         var created = new List<Payable>();
         foreach (var (description, amount, dueDate, retentions) in parcels)
         {
@@ -263,7 +264,11 @@ public sealed partial class PayableService
         }
 
         await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
+
         var view = await ViewAsync(created[0], ct);
         return new PayablesCreated(await DetailsAsync(created, ct), view?.HolderWarning, view?.BoletoWarning);
     }

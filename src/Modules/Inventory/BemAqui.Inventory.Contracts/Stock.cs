@@ -109,6 +109,14 @@ public interface IStockMovements
 
     Task<Result<StockMovementResult>> ReverseAsync(StockReversal reversal, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Trava as linhas dos itens, em ordem crescente de <c>item_id</c>, na transação do chamador (ADR 0023 §3, adendo de 16/12/2026). O primeiro
+    /// movimento da transação trava também a linha da numeração <c>MOV</c> até o commit; item travado depois dela fecha um ciclo com outra transação
+    /// que já tem o item e espera a numeração (deadlock). Quem lança ou estorna em mais de uma chamada ao motor, ou grava falta
+    /// (<c>stock_shortfalls</c>) de item que não passou pelo motor, trava aqui todos os itens do documento antes do primeiro movimento.
+    /// </summary>
+    Task LockItemsAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default);
+
     /// <summary>Lote do item pelo número, criado na primeira entrada (único por item e número, também em paralelo).</summary>
     Task<Guid> EnsureLotAsync(Guid itemId, string lotNumber, Guid? supplierPartyId = null, DateOnly? expiry = null, CancellationToken cancellationToken = default);
 

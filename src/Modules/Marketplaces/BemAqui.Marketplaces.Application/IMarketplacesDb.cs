@@ -48,11 +48,20 @@ public interface IMarketplacesDb
     /// <summary>Leituras por conta do canal para a ficha (MKT-06b): sugestões, tipos de anúncio e conferência; nunca no cache comum.</summary>
     DbSet<ListingDraftChannelRead> ListingDraftChannelReads { get; }
 
+    /// <summary>MKT-06f: pedidos de pausar, reativar e encerrar anúncio (um ou vários), com a retenção para aprovar.</summary>
+    DbSet<ListingStatusRequest> ListingStatusRequests { get; }
+
     /// <summary>Fotos escolhidas na ficha (MKT-06c CA 1): anexo, hash e posição; auditadas.</summary>
     DbSet<ListingDraftPicture> ListingDraftPictures { get; }
 
     /// <summary>Fotos no canal por conta e hash (MKT-06c CA 4 a 6): id do canal ou motivo da recusa.</summary>
     DbSet<ChannelPicture> ChannelPictures { get; }
+
+    /// <summary>Variações da ficha (MKT-06e): marcada, ligações de valor e, na publicação, a chave, a situação e o id no canal de cada uma; auditadas.</summary>
+    DbSet<ListingDraftVariation> ListingDraftVariations { get; }
+
+    /// <summary>Memória de variação por conta e categoria do canal (MKT-06e CA 2): atributo da grade → atributo do canal; auditada.</summary>
+    DbSet<VariationMemory> VariationMemories { get; }
 
     /// <summary>Espelho dos pedidos do canal (MKT-00j1): único por (conta, id no canal); auditado; nunca apagado.</summary>
     DbSet<ChannelOrder> ChannelOrders { get; }

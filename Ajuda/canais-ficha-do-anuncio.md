@@ -117,6 +117,21 @@ Alguns canais têm **obrigatórios condicionais**: atributos que só passam a se
 ## Nome do grupo
 Em algumas contas o canal monta o título sozinho, a partir do nome do grupo e da ficha técnica. Nesse caso o campo **Título** vira **Nome do grupo**. O sistema lê esse formato da conta e confere de novo quando a leitura tem mais de 24 horas.
 
+## Variações
+Produto com grade (cor, tamanho) é publicado com as variações que você escolher, no canal que aceita anúncio com variações (nos outros, a ficha do produto com grade não é criada: crie a de cada variação). A ficha do produto pai ganha a seção **Variações**, com cada variação, os valores, a ligação ao canal, o estoque publicado, o preço da tabela da conta, as fotos e a situação.
+
+- **Quais vão**: vêm marcadas as que têm estoque publicado de 1 ou mais. Variação sem preço mínimo, abaixo do mínimo, sem estoque ou inativa aparece desmarcada com o motivo. Pelo menos uma marcada é obrigatória.
+- **Ligação ao canal**: cada atributo da grade (Cor, Tamanho) é ligado a um atributo do canal que aceita variação, e cada valor a um valor da lista do canal (ou a um texto, se o canal aceitar). O sistema sugere pelo nome e lembra a sua escolha para a mesma categoria nesta conta. Valor sem par vira pendência, por exemplo "'Grafite' não está na lista de 'Cor' do canal: escolha um valor".
+- **Teto**: o canal limita quantas variações cabem num anúncio (ou quantos anúncios por produto). Passou do teto, desmarque algumas ou publique em duas fichas.
+- **Cada variação leva** o SKU (o código do produto da variação; cada uma precisa de um código diferente, senão vira pendência), o código de barras e a embalagem dela (sem embalagem, a do produto pai), a ficha técnica do pai mais os atributos que variam e as fotos marcadas com o valor dela primeiro.
+
+O formato é o da sua conta no canal, lido de novo antes de criar:
+
+- **Anúncio com variações**: um anúncio só, com todas as variações marcadas. **Mesmo preço para todas**: quando o canal exige o mesmo preço e as variações custam diferente na tabela, a prévia mostra a pendência com a faixa de preço e a saída "Publicar só as de R$ X". O sistema nunca escolhe o preço sozinho: você desmarca as outras ou ajusta a tabela.
+- **Família de anúncios**: um anúncio por variação, agrupados pelo canal com o mesmo nome do grupo. A prévia mostra o andamento ("3 de 5 publicadas"). Se parte falhar, a ficha fica "Publicado em parte: 4 de 5" com o motivo e o botão **Tentar de novo só as que faltam**, que nunca repete o que já foi publicado.
+
+Se a conta mudar de formato entre a prévia e a publicação, nada é criado e a ficha volta com "O formato da sua conta no canal mudou: refaça a prévia". Na família, quando parte das variações já foi enviada ao canal, a ficha nunca volta a Rascunho: as que faltam ficam "Não publicadas" com o motivo e a saída é **Tentar de novo**, que procura antes de criar. Cada variação publicada nasce **vinculada** ao produto dela, com o estoque e o preço publicados por variação. Depois de publicado, variação nova no produto aparece como "Nova variação no produto" e variação desativada sugere "Tirar a variação do anúncio": as duas são feitas pela edição do anúncio, nunca sozinhas.
+
 ## Publicar
 A seção **Prévia** mostra o anúncio como vai para o canal: o título, a categoria, o tipo de anúncio, as fotos, o preço da tabela (e o mínimo) e a quantidade. Nada aqui grava ou chama o canal: a tarifa é pedida ao canal pela fila e aparece em alguns segundos.
 
@@ -152,8 +167,34 @@ Quando o sistema liga o anúncio achado à ficha, o preço e o estoque que o can
 
 **Fotos recusadas.** A recusa do canal vale por 7 dias. Para pedir de novo antes, quem pode publicar usa **Tentar de novo as fotos recusadas** (15 minutos depois da recusa).
 
+## Editar o anúncio publicado
+Depois de publicar, a ficha continua editável (título, descrição, fotos, ficha técnica e tipo de anúncio). Nada vai ao canal sozinho: a seção **O que muda no canal** compara o que foi publicado com a ficha de agora, campo a campo, e **Enviar alterações** manda só o que mudou.
+
+Exemplo:
+
+```
+Publicado:  Título "Mesa de jantar" · 3 fotos · descrição A
+Ficha agora: Título "Mesa de jantar 6 lugares" · 4 fotos · descrição A
+O que muda no canal: Título: alterado · Fotos: 1 nova
+```
+
+- A **categoria** não muda depois de publicado. O canal também pode travar campos (por exemplo, o título depois da primeira venda, ou o tipo de anúncio que só troca uma vez): o campo travado mostra o motivo e não vai.
+- **Enviar alterações** pede confirmação, com o resumo do que muda. Com o anúncio **Alterado no canal**, o botão fica parado com o motivo: escolha antes **Trazer para a ficha** ou **Reenviar a ficha**.
+- Vai ao canal só o conteúdo que foi confirmado. Se a ficha mudar depois da confirmação e antes de sair da fila, nada é enviado e a ficha mostra "A ficha mudou depois da confirmação: confira o que muda no canal e envie de novo".
+- Com a fila da conta cheia, o envio é recusado na hora com o motivo e a ficha não fica presa em "Enviando".
+- Enquanto as alterações vão para o canal, a ficha mostra **Enviando alterações**. Aceitas, o publicado passa a ser o enviado. Recusadas, a ficha mostra "Alteração recusada pelo canal" com o motivo, e o anúncio continua como estava.
+- Ficha de família (um anúncio por variação) ainda não envia alterações por aqui.
+
+## Alterado no canal
+Quando alguém muda o anúncio direto no painel do canal, a ficha ganha a faixa âmbar **Alterado no canal** com o que mudou, e quem publicou recebe o aviso. O sistema não envia nada até você escolher:
+- **Trazer para a ficha**: a ficha passa a ter o título, a descrição e a ficha técnica do canal. As fotos ficam como **do canal** (o sistema não baixa as imagens).
+- **Reenviar a ficha**: a ficha volta para o canal. Isto **desfaz no canal** as mudanças feitas lá.
+
+## O produto mudou
+Quando o nome, a descrição de venda, a galeria, a marca ou a embalagem do produto mudam depois de publicar, a ficha ganha **O produto mudou** com os campos. **Atualizar a ficha com o produto** traz a mudança para a ficha, sem enviar: confira em "O que muda no canal" e envie. Estoque e preço seguem pelos envios de sempre.
+
 ## Excluir rascunho
-**Excluir rascunho** tira a ficha da lista. Fica registrado na auditoria. Ficha que já foi publicada não é excluída: o anúncio é encerrado.
+**Excluir rascunho** tira a ficha da lista. Fica registrado na auditoria. Ficha que já foi publicada não é excluída: o anúncio é encerrado (na lista de anúncios, com **Encerrar**).
 
 ## Ficha reprovada pelo canal ou com erro ao publicar
 A ficha em **Reprovado pelo canal** ou **Não publicado: erro** tem três saídas:

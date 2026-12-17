@@ -172,12 +172,21 @@ test.describe('Painel da TV: visões (PNL-01b)', () => {
     await expect(page.locator('[data-tv-delay-row]')).toContainText(['OS-2026-C0'])
     await expect(page.locator('[data-tv-delay-row]').first()).toContainText('Atrasada · 3 d')
     await expect(page.locator('[data-tv-delay-row]').first()).toContainText('Qualidade até 04/11')
+  })
 
-    // Sem atraso nem risco, a visão sai da rotação.
+  // Em teste próprio, com a lista já vazia ao abrir: recarregar a página com o relógio falso instalado travava o evento "load" e alternava falha e acerto.
+  test('Atrasos e riscos vazia sai da rotação: 2 visões, e o indicador volta à primeira depois de dois intervalos (PNL-01b)', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 })
+    await page.clock.install()
+    const api = tvApi(['board', 'queue', 'late'], 10)
     api.state.delays = []
-    await page.reload()
+    await openTv(page, api)
+
     await expect(page.getByLabel('Visão 1 de 2: Quadro por etapa')).toBeVisible()
-    await page.clock.runFor(20_000)
+    // Um intervalo por vez, esperando a visão trocar: o relógio falso só dispara o próximo quando o anterior já foi registrado.
+    await page.clock.runFor(10_000)
+    await expect(page.getByLabel('Visão 2 de 2: Fila e previsões')).toBeVisible()
+    await page.clock.runFor(10_000)
     await expect(page.getByLabel('Visão 1 de 2: Quadro por etapa')).toBeVisible()
     await expect(page.getByText('Atrasos e riscos')).toHaveCount(0)
   })

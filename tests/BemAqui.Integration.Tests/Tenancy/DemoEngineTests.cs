@@ -12,6 +12,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.EntityFrameworkCore;
 
 namespace BemAqui.Integration.Tests.Tenancy;
 
@@ -32,7 +34,12 @@ public sealed class DemoEngineTests(TenancyFixture tenancy) : IClassFixture<Tena
         .UseSetting("Platform:Demo:Enabled", "true")
         .UseSetting("Platform:Demo:ShowcaseHostSuffix", "demo.localhost")
         .UseSetting("Platform:Demo:LabHostSuffix", "lab.localhost")
-        .ConfigureTestServices(s => s.AddSingleton<IDemoScript, MinimalScript>()));
+        .ConfigureTestServices(s =>
+        {
+            // O roteiro mínimo substitui os roteiros reais do ramo (o motor acha o roteiro pelo ramo): o teste é do motor, não do roteiro.
+            s.RemoveAll<IDemoScript>();
+            s.AddSingleton<IDemoScript, MinimalScript>();
+        }));
 
     private async Task<(Tenant Model, DemoModel State)> ModelAsync()
     {
@@ -76,6 +83,34 @@ public sealed class DemoEngineTests(TenancyFixture tenancy) : IClassFixture<Tena
         days.Should().OnlyContain(d => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(d.Clock, BemAqui.BuildingBlocks.Time.BusinessTime.Zone).DateTime) == d.Day);
         days.Should().OnlyContain(d => d.Actor != null && d.Actor == d.Owner);
         MinimalScript.Seeded.Should().Contain(model.Id);
+    }
+
+    /// <summary>
+    /// Bug de 15/12: modelo com o banco pela metade (migrations paradas) entrava na fila e falhava tarde, com "column ... does not exist". Agora o motor recusa cedo,
+    /// com a migration atual, a esperada e o comando para continuar; o modelo volta ao normal depois.
+    /// </summary>
+    [Fact]
+    public async Task Modelo_com_migrations_pela_metade_falha_cedo_com_mensagem_clara()
+    {
+        var (model, _) = await ModelAsync();
+        await using var scope = Motor.Services.CreateAsyncScope();
+        var catalog = scope.ServiceProvider.GetRequiredService<BemAqui.Platform.Infrastructure.Catalog.CatalogDbContext>();
+        var real = (await catalog.Tenants.AsNoTracking().FirstAsync(t => t.Id == model.Id)).SchemaVersion;
+        try
+        {
+            await catalog.Tenants.Where(t => t.Id == model.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.SchemaVersion, "20261127102346_ConnectedAppsInt01"));
+            var hash = DemoUsers.HashPassword(new PasswordHasher<BemAqui.Identity.Domain.User>(), Password);
+
+            var result = await scope.ServiceProvider.GetRequiredService<DemoEngine>().BuildModelAsync(Branch, hash, rebuild: false, "teste");
+
+            result.IsFailure.Should().BeTrue();
+            result.Error!.Code.Should().Be("demo_schema_outdated");
+            result.Error.Message.Should().Contain("20261127102346_ConnectedAppsInt01").And.Contain("--resume");
+        }
+        finally
+        {
+            await catalog.Tenants.Where(t => t.Id == model.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.SchemaVersion, real));
+        }
     }
 
     /// <summary>CA 8: avançar sem dia novo não roda nada de novo.</summary>

@@ -115,6 +115,9 @@ public sealed partial class ManualPostingService(
         var now = clock.GetUtcNow();
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // Itens antes da MOV (ADR 0023 §3, adendo de 16/12/2026): a numeração fica presa até o commit, e a linha (FK para o item) e o motor
+        // precisam do item; travado depois, ele fecha ciclo com o recebimento do mesmo item. Vale também para o lançamento que espera aprovação.
+        await ledger.LockItemsAsync([item.Value.Id], cancellationToken);
         var posting = new ManualPosting
         {
             Number = await numbers.NextAsync(StockLedger.DocType, cancellationToken),

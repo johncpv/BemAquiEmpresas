@@ -153,6 +153,22 @@ public sealed class ConnectorResolver(ConnectorRegistry registry, TenantContextH
     /// <summary>MKT-06a: o canal publica anúncio pelo sistema (capability <c>ListingPublish</c>)? Sem ela, não nasce ficha e a tela não oferece "Publicar".</summary>
     public bool SupportsPublish(string channel) => registry.Find(channel)?.Capabilities.HasFlag(ConnectorCapabilities.ListingPublish) == true;
 
+    /// <summary>MKT-06f: o canal recebe alterações do anúncio publicado pelo sistema (capability <c>ListingEdit</c>)?</summary>
+    public bool SupportsEdit(string channel) => registry.Find(channel)?.Capabilities.HasFlag(ConnectorCapabilities.ListingEdit) == true;
+
+    /// <summary>MKT-06f: o canal pausa, reativa e encerra anúncio pelo sistema (capability <c>ListingStatus</c>)?</summary>
+    public bool SupportsStatus(string channel) => registry.Find(channel)?.Capabilities.HasFlag(ConnectorCapabilities.ListingStatus) == true;
+
+    /// <summary>MKT-06f: a impressão digital do conteúdo pelo conector do canal (sem conector, a neutra).</summary>
+    public string ContentHashOf(string channel, BemAqui.Marketplaces.Domain.ListingContent content) =>
+        registry.Find(channel)?.ContentHash(content) ?? BemAqui.Marketplaces.Domain.ListingContentRules.Hash(content);
+
+    /// <summary>MKT-06e: o canal tem anúncio com variações (capability <c>Variations</c>)? Sem ela, produto com grade não ganha ficha.</summary>
+    public bool SupportsVariations(string channel) => registry.Find(channel)?.Capabilities.HasFlag(ConnectorCapabilities.Variations) == true;
+
+    /// <summary>MKT-06e: os números do canal para variações (R-18); sem conector, o canal não diz.</summary>
+    public VariationPublishRules VariationRulesOf(string channel) => registry.Find(channel)?.VariationRules ?? VariationPublishRules.None;
+
     /// <summary>MKT-06b: as regras de ficha técnica que o conector declara (sem conector: o canal não tem categoria).</summary>
     public ListingSpecRules SpecRulesOf(string channel) => registry.Find(channel)?.SpecRules ?? ListingSpecRules.None;
 

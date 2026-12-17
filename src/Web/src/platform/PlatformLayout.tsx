@@ -7,18 +7,18 @@ import { ThemeToggle } from '@/theme/ThemeToggle'
 /** Superfície Plataforma (FND-13/03b): layout próprio, sem o dock do tenant. */
 export function PlatformLayout() {
   const navigate = useNavigate()
-  const link = 'rounded-sm px-2 py-1 text-sm font-medium text-muted-foreground hover:text-foreground aria-[current=page]:text-foreground aria-[current=page]:underline'
+  const link = 'whitespace-nowrap rounded-sm px-2 py-1 text-sm font-medium text-muted-foreground hover:text-foreground aria-[current=page]:text-foreground aria-[current=page]:underline'
   return (
     <div data-aura="" className="relative isolate min-h-dvh">
       <Aura intensity={0.3} fps={10} className="fixed inset-0 -z-10" />
       <a href="#conteudo" className="sr-only z-50 rounded-md bg-primary px-3 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Pular para o conteúdo</a>
-      <header className="sticky top-0 z-10 border-b border-border bg-background/90 backdrop-blur">
+      <header className="z-10 sm:sticky sm:top-0 border-b border-border bg-background/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
           <span aria-label="BemAqui Plataforma" role="img" className="flex items-end gap-1.5">
             <img src="/brand/bemaqui-laranja.png" alt="" className="h-[22px] w-auto" />
             <span className="pb-px font-brand text-[17px] leading-none text-foreground">plataforma</span>
           </span>
-          <nav aria-label="Plataforma" className="flex gap-1 border-l border-border pl-3">
+          <nav aria-label="Plataforma" className="flex flex-wrap gap-1 border-l border-border pl-3">
             <Link to="/plataforma/tenants" className={link} activeProps={{ 'aria-current': 'page' }}>Tenants</Link>
             <Link to="/plataforma/liberacoes" className={link} activeProps={{ 'aria-current': 'page' }}>Liberações</Link>
             <Link to="/plataforma/aplicativos-parceiros" className={link} activeProps={{ 'aria-current': 'page' }}>Aplicativos parceiros</Link>

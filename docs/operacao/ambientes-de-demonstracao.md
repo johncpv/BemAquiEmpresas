@@ -164,6 +164,40 @@ Exemplo: a recarga do `lab-loja` falha na etapa "dia de hoje". O banco `tenant_l
 
 Recarga que caiu no meio (processo morto) deixa a execução `Running`, e ela só deixa de segurar o laboratório 6 horas depois.
 
+## 6b. Quando o provisionamento para no meio
+
+Caso de 15/12 (ramo indústria): o `tenant provision` terminava com código diferente de 0 e sem mensagem, com o tenant em Provisioning e o banco parado na migration 134 de 233. O contêiner do `migrator` (limite de 512 MB) era morto por falta de memória (código 137) ao aplicar mais de 200 migrations num só contexto do EF, e o script seguia e enfileirava o `demo model build` com o banco pela metade ("42703: column ... does not exist").
+
+O que mudou:
+
+- O `migrator` ganhou 1 GB, e a migração de um banco novo roda em lotes de 25 migrations, cada lote com um contexto novo (`TenantDatabaseMigrator`).
+- Exceção que escapa de qualquer comando da CLI vira mensagem em português e código 1.
+- `tenant status --key <chave>` mostra a situação do tenant e sai com 0 só se ele estiver Active.
+- O `demo-provisionar.sh` pula o tenant que já está Active, retoma com `--resume` (até 3 vezes) o que ficou em Provisioning e **para com erro** se algum dos três tenants do ramo não ficar Active: o `demo model build` só entra na fila com os três Active.
+- O `demo model build` confere a situação e a versão do schema do modelo e falha cedo (`demo_model_not_ready` ou `demo_schema_outdated`), dizendo qual migration o banco tem e qual o build espera.
+
+Se o script parar com "não ficou Active": rode `docker compose run --rm migrator tenant provision --key modelo-<ramo> --resume` e leia a mensagem. Código 137 sem mensagem é falta de memória: confira o limite do `migrator` no `docker-compose.yml` e `docker inspect bqe-saas-migrator`.
+
+### 6c. Tenant sem os dados iniciais do perfil (caso de 16/12)
+
+Caso de 16/12 (ramo supermercado): o `tenant provision` da CLI não compunha os módulos Commercial e Pos, e os pacotes de dados iniciais deles (`pos.retail`: a loja "Loja" com o caixa 01; `projects.services`: os modelos de etapas do perfil Serviços) foram pulados sem erro. O modelo-supermercado ficou sem loja do PDV e o `demo model build` falhou no primeiro dia (lista de lojas vazia). Ficaram assim os tenants do perfil Comércio (supermercado, loja, lanchonete, restaurante) e do perfil Serviços (oficina, empresas de teste) provisionados pela CLI. A indústria (só Fábrica) não tem pacote de perfil e não perdeu nada.
+
+O que mudou:
+
+- A CLI compõe Commercial e Pos; o teste `CliSeedServicesTests` falha se algum pacote que a API registra faltar na CLI ou se a CLI não resolver o que ele pede.
+- `tenant seed --key <chave>` aplica os pacotes de dados iniciais dos perfis e segmentos do tenant (só tenant Active) e diz, por pacote, `APLICADO` (gravou algo) ou `JÁ EXISTIA`. Os pacotes são idempotentes pela `seed_key`: criam só o que falta, não recriam o que o tenant excluiu e nunca alteram nem apagam dado. Rodar de novo não muda nada.
+- O `migrate` também roda esses pacotes em todos os tenants, então o próximo deploy já repara quem ficou para trás.
+- O `demo-provisionar.sh`, depois de os três tenants do ramo estarem Active, roda o `migrate` (uma vez por execução: o `--resume` não migra tenant que já estava Active, e o build recusa schema velho com `demo_schema_outdated`) e o `tenant seed` dos três tenants do ramo, antes de enfileirar o modelo.
+
+Para reparar à mão um tenant já provisionado (exemplo do supermercado), na pasta do SaaS e com a imagem nova:
+
+```bash
+cd /opt/projetos/bemaqui-saas
+docker compose run -T --rm migrator migrate     # schema em dia (o seed precisa das tabelas da imagem nova)
+for k in modelo-supermercado demo-supermercado lab-supermercado; do docker compose run -T --rm migrator tenant seed --key "$k"; done
+# saída esperada no primeiro: "APLICADO    pos.retail ..." e "JÁ EXISTIA" nos demais pacotes
+```
+
 ## 7. Antes de qualquer rollback de imagem
 
 Suspenda os tenants demo antes de voltar a imagem para uma versão anterior à DEMO-02 (revisão de segurança do #483, M2). O Down da migration `DemoTenants` recusa enquanto houver tenant `Demo` no catálogo, porque, sem as travas, a vitrine viraria empresa real.

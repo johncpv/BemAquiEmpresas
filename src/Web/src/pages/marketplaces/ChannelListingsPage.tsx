@@ -19,6 +19,7 @@ import { DraftsView } from './DraftsView'
 import { LinkBatchPanel } from './LinkBatchPanel'
 import { LinkPanel, type LinkTarget } from './LinkPanel'
 import { LinkSheetPanel } from './LinkSheetPanel'
+import { HeldListingRequests, ListingBatchStatusBar, ListingSituationNotes, ListingStatusActions } from './ListingStatusActions'
 import { PriceChip } from './PublishedPrice'
 import { StockCell } from './PublishedStock'
 import { STOCK, STOCK_DICAS } from './stock'
@@ -129,6 +130,9 @@ export function ListingsView({ accountId, filters, onFilters }: { accountId: str
   const [importing, setImporting] = useState(false)
   const [panel, setPanel] = useState<Panel>(null)
   const [justLinked, setJustLinked] = useState(false)
+  // MKT-06f CA 10: os anúncios marcados para pausar, reativar ou encerrar de uma vez (só os da página aberta).
+  const [selected, setSelected] = useState<string[]>([])
+  const toggle = (listingId: string) => setSelected((s) => (s.includes(listingId) ? s.filter((x) => x !== listingId) : [...s, listingId]))
   const counts = query.data?.header.linkCounts
 
   // Sem aba escolhida, a primeira resposta decide a aba (ajuste de estado durante a renderização, sem efeito).
@@ -220,6 +224,8 @@ export function ListingsView({ accountId, filters, onFilters }: { accountId: str
           )}
         </div>
       ) : null}
+      <HeldListingRequests accountId={accountId} />
+      <ListingBatchStatusBar accountId={accountId} selected={selected} onDone={() => setSelected([])} />
       <Filters filters={filters} onFilters={onFilters} newCount={header.newCount} />
       {items.length === 0 ? (
         <EmptyList filters={filters} filtered={filtered} tab={tab} total={total} counts={header.linkCounts} onFilters={onFilters} onChooseTab={chooseTab}
@@ -227,7 +233,7 @@ export function ListingsView({ accountId, filters, onFilters }: { accountId: str
           createLink={createUrl ? <CreateLink url={createUrl} channelName={header.channelName} /> : null} />
       ) : (
         <>
-          <ListingTable items={items} header={header} accountId={accountId} canLink={canLink} onLink={(target) => setPanel({ kind: 'link', target })} />
+          <ListingTable items={items} header={header} accountId={accountId} canLink={canLink} onLink={(target) => setPanel({ kind: 'link', target })} selected={selected} onToggle={toggle} />
           <Pager data={query.data} onPage={(page) => onFilters({ ...filters, page })} />
         </>
       )}
@@ -308,9 +314,9 @@ function Filters({ filters, onFilters, newCount }: { filters: ListingFilters; on
 const money = (v: number | null | undefined) => (v === null || v === undefined ? '—' : formatMoney(v))
 const quantity = (v: number | null | undefined) => (v === null || v === undefined ? '—' : new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 4 }).format(v))
 
-interface RowProps { canLink: boolean; onLink: (target: LinkTarget) => void; accountId: string }
+interface RowProps { canLink: boolean; onLink: (target: LinkTarget) => void; accountId: string; selected: string[]; onToggle: (listingId: string) => void }
 
-function ListingTable({ items, header, canLink, onLink, accountId }: { items: ListingDto[]; header: ListingsHeader } & RowProps) {
+function ListingTable({ items, header, canLink, onLink, accountId, selected, onToggle }: { items: ListingDto[]; header: ListingsHeader } & RowProps) {
   const sales = items.some((l) => l.soldUnits30d !== null && l.soldUnits30d !== undefined)
   return (
     <>
@@ -318,6 +324,7 @@ function ListingTable({ items, header, canLink, onLink, accountId }: { items: Li
         <caption className="sr-only">Anúncios da conta</caption>
         <thead>
           <tr className="border-b border-border text-left text-xs uppercase text-muted-foreground">
+            <th scope="col" className="w-8 py-2 pr-2 font-semibold"><span className="sr-only">Marcar</span></th>
             <th scope="col" className="py-2 pr-3 font-semibold">Anúncio</th>
             <th scope="col" className="py-2 pr-3 font-semibold">SKU</th>
             <th scope="col" className="py-2 pr-3 font-semibold">Situação</th>
@@ -328,16 +335,28 @@ function ListingTable({ items, header, canLink, onLink, accountId }: { items: Li
             <th scope="col" className="py-2 text-right font-semibold">Preço no canal</th>
           </tr>
         </thead>
-        <tbody>{items.map((l) => <ListingRows key={l.id} listing={l} channelName={header.channelName} sales={sales} canLink={canLink} onLink={onLink} accountId={accountId} />)}</tbody>
+        <tbody>{items.map((l) => <ListingRows key={l.id} listing={l} channelName={header.channelName} sales={sales} canLink={canLink} onLink={onLink} accountId={accountId} selected={selected} onToggle={onToggle} />)}</tbody>
       </table>
-      <ul className="space-y-3 md:hidden">{items.map((l) => <ListingCard key={l.id} listing={l} channelName={header.channelName} canLink={canLink} onLink={onLink} accountId={accountId} />)}</ul>
+      <ul className="space-y-3 md:hidden">{items.map((l) => <ListingCard key={l.id} listing={l} channelName={header.channelName} canLink={canLink} onLink={onLink} accountId={accountId} selected={selected} onToggle={onToggle} />)}</ul>
     </>
   )
 }
 
-function Situation({ status }: { status: string }) {
-  const { tone, label, Icon } = listingLook(status)
-  return <StatusChip tone={tone}><Icon aria-hidden="true" className="size-3.5" />{label}</StatusChip>
+/** A situação (MKT-06f CA 13): o texto do servidor ("Pausado por você"), o pedido a caminho, "Alterado no canal" e as ações da situação. */
+function Situation({ listing, accountId }: { listing: ListingDto; accountId: string }) {
+  const { tone, label, Icon } = listingLook(listing.status)
+  return (
+    <div className="space-y-1">
+      <StatusChip tone={tone}><Icon aria-hidden="true" className="size-3.5" />{listing.statusLabel || label}</StatusChip>
+      <ListingSituationNotes listing={listing} />
+      <ListingStatusActions accountId={accountId} listing={listing} />
+    </div>
+  )
+}
+
+function SelectBox({ listing, selected, onToggle }: { listing: ListingDto; selected: string[]; onToggle: (listingId: string) => void }) {
+  if (!listing.actions || listing.actions.length === 0) return null
+  return <input type="checkbox" className="size-5" aria-label={`Marcar ${listing.title}`} checked={selected.includes(listing.id)} onChange={() => onToggle(listing.id)} />
 }
 
 /** "Abrir no {canal}" (MKT-01c CA 19): só endereço https já conferido pelo servidor, em outra aba e sem repassar a origem (noreferrer). */
@@ -405,13 +424,14 @@ const shownVariations = (listing: ListingDto) => listing.variations.filter((v) =
  * Anúncio com variações: linha-mãe recolhível e uma linha por variação, cada uma com o seu vínculo (CA 12; MKT-01c CA 19). O título é sempre texto: React nunca o
  * interpreta como HTML. O vínculo do anúncio inteiro que sobrou de antes das variações aparece na linha-mãe, com a pendência (MKT-01c CA 11).
  */
-function ListingRows({ listing, channelName, sales, canLink, onLink, accountId }: { listing: ListingDto; channelName: string; sales: boolean } & RowProps) {
+function ListingRows({ listing, channelName, sales, canLink, onLink, accountId, selected, onToggle }: { listing: ListingDto; channelName: string; sales: boolean } & RowProps) {
   const [open, setOpen] = useState(false)
   const variations = shownVariations(listing)
   const active = variations.filter((v) => !v.removed).length
   return (
     <>
-      <tr className="border-b border-border align-top">
+      <tr className={`border-b border-border align-top${listing.changedInChannel ? ' border-l-4 border-l-warn' : ''}`}>
+        <td className="py-2 pr-2"><SelectBox listing={listing} selected={selected} onToggle={onToggle} /></td>
         <td className="py-2 pr-3">
           <div className="flex items-start gap-1">
             {listing.hasVariations ? (
@@ -426,7 +446,7 @@ function ListingRows({ listing, channelName, sales, canLink, onLink, accountId }
           </div>
         </td>
         <td className="py-2 pr-3">{listing.sellerSku ?? '—'}</td>
-        <td className="py-2 pr-3"><Situation status={listing.status} /></td>
+        <td className="py-2 pr-3"><Situation listing={listing} accountId={accountId} /></td>
         <td className="py-2 pr-3">
           {listing.hasVariations && !listing.link ? <span className="text-xs text-muted-foreground">Por variação</span> : <LinkCell link={listing.link} title={listing.title} canLink={canLink} onLink={() => onLink({ listing })} />}
         </td>
@@ -437,6 +457,7 @@ function ListingRows({ listing, channelName, sales, canLink, onLink, accountId }
       </tr>
       {open || (!listing.hasVariations && variations.length > 0) ? variations.map((v) => (
         <tr key={v.id} className="border-b border-border bg-muted/40 align-top">
+          <td className="py-2 pr-2" />
           <td className="py-2 pl-9 pr-3 text-sm"><VariationName variation={v} /></td>
           <td className="py-2 pr-3">{v.sellerSku ?? '—'}</td>
           <td className="py-2 pr-3" />
@@ -461,14 +482,14 @@ function VariationName({ variation }: { variation: ListingVariationDto }) {
   )
 }
 
-function ListingCard({ listing, channelName, canLink, onLink, accountId }: { listing: ListingDto; channelName: string } & RowProps) {
+function ListingCard({ listing, channelName, canLink, onLink, accountId, selected, onToggle }: { listing: ListingDto; channelName: string } & RowProps) {
   const [open, setOpen] = useState(false)
   const variations = shownVariations(listing)
   const active = variations.filter((v) => !v.removed).length
   const showVariations = listing.hasVariations ? open : variations.length > 0
   return (
-    <li className="space-y-2 rounded-md border border-border bg-card p-3">
-      <div className="flex items-center justify-between gap-2"><Situation status={listing.status} /></div>
+    <li className={`space-y-2 rounded-md border border-border bg-card p-3${listing.changedInChannel ? ' border-l-4 border-l-warn' : ''}`}>
+      <div className="flex items-start justify-between gap-2"><Situation listing={listing} accountId={accountId} /><SelectBox listing={listing} selected={selected} onToggle={onToggle} /></div>
       <Title listing={listing} channelName={channelName} />
       <dl className="grid grid-cols-3 gap-2 text-sm">
         <div><dt className="text-xs text-muted-foreground">SKU</dt><dd>{listing.sellerSku ?? '—'}</dd></div>

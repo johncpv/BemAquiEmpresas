@@ -148,6 +148,13 @@ public static class MarketplacesInfrastructure
         }
 
         services.TryAddScoped<ListingPublishPlanner>();
+        // Variações (MKT-06e): o produto da ficha (vendável ou pai de grade), a leitura das variações, a seção da ficha e a publicação em família de anúncios.
+        services.TryAddScoped<ListingDraftProducts>();
+        services.TryAddScoped<ListingVariationReader>();
+        services.TryAddScoped<ListingVariationService>();
+        services.TryAddScoped<ListingFamilyPublisher>();
+        services.AddAuditableEntity<ListingDraftVariation>("marketplaces");
+        services.AddAuditableEntity<VariationMemory>("marketplaces");
         services.TryAddScoped<ListingPublishAdopter>();
         services.TryAddScoped<ListingPublishNotices>();
         services.TryAddScoped<ListingPublishPreviewReader>();
@@ -157,6 +164,18 @@ public static class MarketplacesInfrastructure
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingCheckExecutor>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingModerationExecutor>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingFeesExecutor>());
+
+        // MKT-06f: editar, pausar, reativar e encerrar o anúncio publicado (o conteúdo conhecido, o produto que mudou e a situação pedida pela fila).
+        services.TryAddScoped<ListingProductFingerprints>();
+        services.TryAddScoped<ListingContentBaseline>();
+        services.TryAddScoped<ListingContentBaselineReader>();
+        services.TryAddScoped<ListingContentWatcher>();
+        services.TryAddScoped<ListingProductWatcher>();
+        services.TryAddScoped<ListingEditService>();
+        services.TryAddScoped<ListingStatusService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingUpdateExecutor>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ListingStatusExecutor>());
+        services.AddAuditableEntity<ListingStatusRequest>("marketplaces");
 
         // Vínculos (MKT-00e2): sugestões, lote, vínculo à mão, planilha e o consumidor de ProductChanged (registrado no HostEvents). Sem fonte de venda na M1: a aba
         // "Sem vínculo" fica em ordem alfabética até a MKT-01c ou a M2 trocar a implementação.

@@ -84,6 +84,7 @@ public sealed class ListingService(
         }
 
         var hosts = connectors.ChannelHostsOf(account.Channel);
+        var statusSupported = connectors.SupportsStatus(account.Channel);
         var rowIds = rows.Select(l => l.Id).ToList();
         var pageLinks = await db.ListingLinks.AsNoTracking().Where(k => k.AccountId == accountId && rowIds.Contains(k.ListingId)).ToListAsync(cancellationToken);
         var described = await ListingLinkService.DescribeAsync(db, catalog, pageLinks, cancellationToken);
@@ -91,7 +92,7 @@ public sealed class ListingService(
         var stockOf = await stock.LinesAsync(account, rows, cancellationToken);
         var priceOf = await PricesAsync(account, pageLinks, cancellationToken);
         return new ListingsPageDto(
-            rows.Select(l => ToDto(l, hosts, linkOf, soldBy.TryGetValue(l.Id, out var s) ? s : null, stockOf, priceOf)).ToList(), request.Page, request.PageSize, total,
+            rows.Select(l => ToDto(l, hosts, linkOf, soldBy.TryGetValue(l.Id, out var s) ? s : null, stockOf, priceOf, statusSupported)).ToList(), request.Page, request.PageSize, total,
             await HeaderAsync(account, soldBy, cancellationToken));
     }
 
@@ -109,7 +110,7 @@ public sealed class ListingService(
         var linkOf = links.GroupBy(k => (k.ListingId, k.VariationId)).ToDictionary(g => g.Key, g => described[g.First().Id]);
         var sold = (await sales.Last30DaysAsync(accountId, cancellationToken)).GetValueOrDefault(listingId);
         return ToDto(listing, connectors.ChannelHostsOf(account.Channel), linkOf, sold, await stock.LinesAsync(account, [listing], cancellationToken),
-            await PricesAsync(account, links, cancellationToken));
+            await PricesAsync(account, links, cancellationToken), connectors.SupportsStatus(account.Channel));
     }
 
     /// <summary>"Importar anúncios" (<c>marketplaces.edit</c>): só com a conta conectada e o canal liberado; o pedido é um por conta e a fila faz o resto.</summary>
@@ -199,14 +200,24 @@ public sealed class ListingService(
     private static ListingDto ToDto(
         Listing l, IReadOnlyCollection<string> hosts, IReadOnlyDictionary<(Guid, Guid?), ListingLinkDto> links, ListingSales? sold,
         IReadOnlyDictionary<(Guid ListingId, Guid? VariationId), Stock.PublishedStockLineDto> stockOf,
-        IReadOnlyDictionary<(Guid ListingId, Guid? VariationId), Price.PublishedPriceChipDto> priceOf) => new(
+        IReadOnlyDictionary<(Guid ListingId, Guid? VariationId), Price.PublishedPriceChipDto> priceOf, bool statusSupported) => new(
         l.Id, l.ExternalId, l.Title, l.SellerSku, l.Barcode, l.Status.ToString(), l.Fulfillment.ToString(), l.IsCatalog, l.HasVariations, l.ChannelPrice, l.ChannelQuantity,
         ListingText.SafeLink(l.Permalink, hosts), l.IsNew && l.RemovedAt is null, l.RemovedAt is not null, l.RemovedAt,
         l.Variations.OrderBy(v => v.ExternalId, StringComparer.Ordinal).Select(v => new ListingVariationDto(
             v.Id, v.ExternalId, v.SellerSku, v.Barcode, ReadAttributes(v.Attributes), v.ChannelPrice, v.ChannelQuantity, v.RemovedAt is not null,
             links.GetValueOrDefault((l.Id, v.Id)), stockOf.GetValueOrDefault((l.Id, v.Id)), priceOf.GetValueOrDefault((l.Id, v.Id)))).ToList(),
         links.GetValueOrDefault((l.Id, null)), sold?.Units, sold?.Amount, ListingConnectorDataKeys.IsStockByOrigin(l.ConnectorData),
-        l.HasVariations ? null : stockOf.GetValueOrDefault((l.Id, null)), l.HasVariations ? null : priceOf.GetValueOrDefault((l.Id, null)));
+        l.HasVariations ? null : stockOf.GetValueOrDefault((l.Id, null)), l.HasVariations ? null : priceOf.GetValueOrDefault((l.Id, null)))
+    {
+        // MKT-06f CA 7 a 9: a situação para a pessoa e as ações de agora (nenhuma com pedido a caminho ou sem suporte do canal).
+        Origin = l.Origin.ToString(),
+        DraftId = l.DraftId,
+        StatusLabel = ListingStatusRules.Label(l.Status, l.PausedByUser),
+        Actions = statusSupported && l.RequestedStatus is null ? ListingStatusRules.Actions(l.Status, l.RemovedAt is not null).Select(a => a.ToString()).ToList() : [],
+        RequestedStatus = l.RequestedStatus?.ToString(),
+        StatusNote = l.StatusNote,
+        ChangedInChannel = l.ChangedInChannelAt is not null,
+    };
 
 
     /// <summary>O chip do preço publicado por anúncio ou variação (MKT-00h CA 21), do estado gravado dos vínculos confirmados.</summary>

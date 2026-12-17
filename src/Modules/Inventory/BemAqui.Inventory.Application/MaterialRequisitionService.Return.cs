@@ -65,6 +65,8 @@ public sealed partial class MaterialRequisitionService
         db.MaterialRequisitionLines.AddRange(lines);
         var reservationOrder = new ReservationOrder(productionOrderId, requisition.ProjectId);
         var origin = ReservationOrigins.Return(requisition.Number);
+        // Itens da devolução e os da reconciliação do fim (BOM e reservas da OS), todos antes da MOV (ADR 0023 §3, adendo de 16/12/2026).
+        await reservations.LockOrderItemsAsync(productionOrderId, lines.Select(l => l.ItemId), cancellationToken);
         foreach (var group in lines.GroupBy(l => l.ItemId).OrderBy(g => g.Key))
         {
             await allocator.LockItemAsync(group.Key, cancellationToken);
@@ -181,6 +183,8 @@ public sealed partial class MaterialRequisitionService
         await db.SaveChangesAsync(cancellationToken);
         var order = new ReservationOrder(requisition.ProductionOrderId, requisition.ProjectId);
         var origin = ReservationOrigins.Reversal(requisition.Number);
+        // Itens do estorno e os da reconciliação do fim (BOM e reservas da OS), todos antes da MOV (ADR 0023 §3, adendo de 16/12/2026).
+        await reservations.LockOrderItemsAsync(requisition.ProductionOrderId, lines.Select(l => l.ItemId), cancellationToken);
         foreach (var group in lines.GroupBy(l => l.ItemId).OrderBy(g => g.Key))
         {
             await allocator.LockItemAsync(group.Key, cancellationToken);

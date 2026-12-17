@@ -73,6 +73,16 @@ public sealed partial class OutboxProcessor(
         return batch.Count;
     }
 
+    /// <summary>
+    /// Mensagens vencidas ainda não entregues, inclusive as de um lote que outro processador pegou e ainda não confirmou (a contagem não trava nem
+    /// pula linha travada). Zero quer dizer que o outbox do tenant está drenado até agora.
+    /// </summary>
+    public Task<int> DueCountAsync(CancellationToken cancellationToken = default)
+    {
+        var now = clock.GetUtcNow();
+        return db.OutboxMessages.AsNoTracking().CountAsync(m => m.ProcessedAt == null && m.DeadLetteredAt == null && m.NextAttemptAt <= now, cancellationToken);
+    }
+
     private async Task<string?> DeliverAsync(TenantInfo tenant, OutboxMessage message, CancellationToken cancellationToken)
     {
         if (!registry.TryGet(message.Type, out var registered))
@@ -113,6 +123,8 @@ public sealed partial class OutboxProcessor(
     /// linha entre a leitura e a gravação do handler (outro handler, outro processador ou um comando do usuário). O handler roda de novo
     /// na hora, em escopo e transação novos, e relê o estado; como é idempotente (inbox e regra), a nova leitura decide se ainda há o que
     /// fazer. Só depois de <see cref="OutboxOptions.ConcurrencyRetries"/> novas tentativas o erro conta como falha da mensagem (backoff).
+    /// O deadlock (<c>40P01</c>) e a falha de serialização (<c>40001</c>) do PostgreSQL também são transitórios: o banco desfez a transação
+    /// inteira do handler, que roda de novo do mesmo jeito. A retentativa é rede de segurança; a ordem de trava (ADR 0023 §3) é a correção.
     /// </summary>
     private async Task RunWithConcurrencyRetryAsync(TenantInfo tenant, OutboxMessage message, RegisteredHandler handler, object integrationEvent, CancellationToken cancellationToken)
     {
@@ -124,11 +136,26 @@ public sealed partial class OutboxProcessor(
                 await RunHandlerAsync(tenant, message, handler, integrationEvent, cancellationToken);
                 return;
             }
-            catch (DbUpdateConcurrencyException ex) when (attempt < retries)
+            catch (Exception ex) when (attempt < retries && IsTransient(ex))
             {
                 LogConcurrencyRetry(logger, ex, handler.Name, message.Id, tenant.Key, attempt + 1);
             }
         }
+    }
+
+    /// <summary>Conflito otimista do EF ou deadlock/serialização do PostgreSQL, direto ou dentro da exceção do EF.</summary>
+    internal static bool IsTransient(Exception exception)
+    {
+        for (var ex = exception; ex is not null; ex = ex.InnerException)
+        {
+            if (ex is DbUpdateConcurrencyException
+                || ex is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.DeadlockDetected or Npgsql.PostgresErrorCodes.SerializationFailure })
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Avisa os módulos donos (COM-04b CA 5); a falha do aviso só vai para o log.</summary>

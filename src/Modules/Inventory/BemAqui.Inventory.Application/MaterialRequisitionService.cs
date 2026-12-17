@@ -77,10 +77,8 @@ public sealed partial class MaterialRequisitionService(
     private async Task<Result> ExecuteIssueAsync(MaterialRequisition requisition, List<MaterialRequisitionLine> lines, bool evaluateApproval, string? orderNumber, CancellationToken ct)
     {
         var itemIds = lines.Select(l => l.ItemId).Distinct().Order().ToList();
-        foreach (var itemId in itemIds)
-        {
-            await allocator.LockItemAsync(itemId, ct);
-        }
+        // Os itens da requisição e os que a reconciliação do fim trava (BOM e reservas da OS), todos antes da MOV (ADR 0023 §3, adendo de 16/12/2026).
+        await reservations.LockOrderItemsAsync(requisition.ProductionOrderId, itemIds, ct);
 
         // Lida depois da trava dos itens: a reserva só muda sob ela (CA 16).
         var reservationIds = lines.Where(l => l.ReservationId is not null).Select(l => l.ReservationId!.Value).Distinct().ToList();

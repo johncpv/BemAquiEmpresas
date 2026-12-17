@@ -46,6 +46,8 @@ test.describe('Meu ponto (RH-01a)', () => {
 
     const enter = async () => {
       await page.goto('/fab/entrar')
+      // A página é carregada sob demanda: espera a tela montar (o nome do aparelho) antes de olhar se a ajuda abriu sozinha.
+      await expect(page.getByText('Tablet Linha 1')).toBeVisible()
       const help = page.getByRole('dialog', { name: 'Ajuda: entrar no app do operador' })
       if (await help.isVisible().catch(() => false)) await help.getByRole('button', { name: 'Entendi' }).click()
       await page.getByRole('button', { name: 'Diego S.' }).click()

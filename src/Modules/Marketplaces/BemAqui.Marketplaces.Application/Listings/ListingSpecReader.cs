@@ -24,7 +24,7 @@ public sealed record DraftSpecState(
 /// plataforma (um pedido por canal e categoria, coalescido entre empresas, CA 2).
 /// </summary>
 public sealed class ListingSpecReader(
-    IMarketplacesDb db, ConnectorResolver connectors, ISellableProducts sellable, IChannelCategoryCatalog categories, BemAqui.BuildingBlocks.Tenancy.ITenantContext tenant,
+    IMarketplacesDb db, ConnectorResolver connectors, ListingDraftProducts sellable, IChannelCategoryCatalog categories, BemAqui.BuildingBlocks.Tenancy.ITenantContext tenant,
     TimeProvider clock)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -58,13 +58,18 @@ public sealed class ListingSpecReader(
             .GroupBy(r => r.DraftId).ToDictionary(g => g.Key, g => g.ToList());
         var assignsTitle = account.ReadPublishProfile()?.ChannelAssignsTitle == true;
         var channelName = connectors.NameOf(account.Channel);
+        var varying = await VaryingAsync(account, drafts, details, cancellationToken);
 
         var result = new Dictionary<Guid, DraftSpecState>();
         foreach (var draft in drafts)
         {
             var product = products.GetValueOrDefault(draft.ProductId);
             var category = draft.CategoryId is { } id ? details.GetValueOrDefault(id) : null;
-            var sheet = category is { DetailLoaded: true } ? ListingSpecSheet.Build(category, rules, ProductFacts(draft, product), stored.GetValueOrDefault(draft.Id) ?? []) : null;
+            // MKT-06e CA 4: o atributo que a grade usa vai por variação, nunca na ficha técnica do pai (a categoria inteira fica no estado, para a ligação).
+            var sheetCategory = category is not null && varying.TryGetValue(draft.Id, out var linked) && linked.Count > 0
+                ? category with { Attributes = category.Attributes.Where(a => !linked.Contains(a.Id)).ToList() }
+                : category;
+            var sheet = sheetCategory is { DetailLoaded: true } ? ListingSpecSheet.Build(sheetCategory, rules, ProductFacts(draft, product), stored.GetValueOrDefault(draft.Id) ?? []) : null;
             var fingerprint = Fingerprint(draft, sheet);
             var own = reads.GetValueOrDefault(draft.Id) ?? [];
             var suggestionsRead = own.FirstOrDefault(r => r.Kind == ListingDraftReadKind.Suggestions);
@@ -73,7 +78,7 @@ public sealed class ListingSpecReader(
             var checkRead = own.FirstOrDefault(r => r.Kind == ListingDraftReadKind.Check && r.InputKey == fingerprint);
             var types = typesRead is null ? null : Parse<SpecListingType>(typesRead.Data, ListingSpecLimits.MaxListingTypes);
             var causes = checkRead is null ? [] : Parse<SpecCheckCause>(checkRead.Data, ListingSpecLimits.MaxCauses);
-            var facts = new SpecIssueFacts(rules, channelName, draft.CategoryId, category, sheet, draft.Title, assignsTitle, draft.ListingType, types, draft.Condition,
+            var facts = new SpecIssueFacts(rules, channelName, draft.CategoryId, sheetCategory, sheet, draft.Title, assignsTitle, draft.ListingType, types, draft.Condition,
                 draft.WarrantyMonths, draft.ManufacturingDays, causes) { ChannelChecked = checkRead is not null };
             result[draft.Id] = new DraftSpecState(rules, category, sheet, product,
                 suggestionsRead is null ? [] : Parse<SpecSuggestion>(suggestionsRead.Data, ListingSpecLimits.MaxSuggestions), suggestionsCurrent, types, causes,
@@ -109,6 +114,39 @@ public sealed class ListingSpecReader(
         }
 
         return found.ToDictionary(p => p.Key, p => ToSpec(p.Value), StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// MKT-06e: os atributos do canal que a grade de cada ficha de pai de grade usa (memória da conta por categoria, depois o nome normalizado), para tirá-los
+    /// da ficha técnica do pai. Os mesmos que o <see cref="ListingVariationReader"/> liga.
+    /// </summary>
+    private async Task<Dictionary<Guid, IReadOnlySet<string>>> VaryingAsync(
+        ChannelAccount account, IReadOnlyCollection<ListingDraft> drafts, IReadOnlyDictionary<string, SpecCategory> details, CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<Guid, IReadOnlySet<string>>();
+        var graded = drafts.Where(d => d.HasGrade && d.CategoryId is not null && details.ContainsKey(d.CategoryId)).ToArray();
+        if (graded.Length == 0)
+        {
+            return result;
+        }
+
+        var grades = await sellable.GradesAsync(graded.Select(d => d.ProductId).Distinct().ToArray(), cancellationToken);
+        var categoryIds = graded.Select(d => d.CategoryId!).Distinct(StringComparer.Ordinal).ToArray();
+        var accountId = account.Id;
+        var memory = (await db.VariationMemories.AsNoTracking().Where(m => m.AccountId == accountId && categoryIds.Contains(m.CategoryId)).ToListAsync(cancellationToken))
+            .GroupBy(m => m.CategoryId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToDictionary(m => m.GradeName, m => m.AttributeId, StringComparer.Ordinal),
+                StringComparer.Ordinal);
+        foreach (var draft in graded)
+        {
+            if (grades.TryGetValue(draft.ProductId, out var grade))
+            {
+                var links = ListingVariationRules.LinkAttributes(grade.AttributeNames.Take(ListingVariationRules.MaxGradeNames).ToList(), details[draft.CategoryId!].Attributes,
+                    memory.GetValueOrDefault(draft.CategoryId!) ?? new Dictionary<string, string>());
+                result[draft.Id] = links.Values.Where(a => a is not null).Select(a => a!.Id).ToHashSet(StringComparer.Ordinal);
+            }
+        }
+
+        return result;
     }
 
     /// <summary>O produto como a ficha técnica usa (CA 8): marca ("Sem marca" fica vazio), código de barras, SKU da ficha, embalagem, condição, garantia e prazo.</summary>
@@ -187,6 +225,8 @@ public sealed class ListingSpecReader(
             node.DetailLoaded, node.DetailAt ?? node.ListedAt, attributes)
         {
             MaxPictures = detail.MaxPictures is > 0 ? detail.MaxPictures : null,
+            MaxVariations = detail.MaxVariations is > 0 ? detail.MaxVariations : null,
+            MaxPicturesPerVariation = detail.MaxPicturesPerVariation is > 0 ? detail.MaxPicturesPerVariation : null,
         };
     }
 }

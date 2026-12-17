@@ -41,6 +41,7 @@ public sealed class ChartOfAccountsSeeder : ITenantSeeder
         ("5", "Financiamentos e sócios", AccountType.Liability, DreGroup.OutsideDre),
         ("5.1", "Empréstimos e financiamentos", AccountType.Liability, DreGroup.OutsideDre),
         ("5.2", "Aportes e retiradas dos sócios", AccountType.Liability, DreGroup.OutsideDre),
+        ("5.3", "Retirada de sócios", AccountType.Liability, DreGroup.OutsideDre),
     ];
 
     public int Order => 40;

@@ -40,4 +40,7 @@ export interface ListingDraftDto {
   profile: null | ListingDraftProfileDto;
   issues: ListingDraftIssueDto[];
   nextStep: string;
+  hasGrade?: boolean;
+  /** @nullable */
+  listingId?: string | null;
 }

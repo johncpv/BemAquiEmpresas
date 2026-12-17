@@ -12,7 +12,7 @@ import { Dica } from '@/help/Dica'
 import { formatDate } from '@/lib/format'
 import { toNumber } from '../receivables/receivables'
 import { LINE_KIND } from '../statement/bank-statement'
-import { entryKindsFor, REDEMPTION_UNDO, ruleKeyword, sumMismatch } from './reconciliation'
+import { APPLICATION_UNDO, entryKindsFor, LAUNCH_UNDO, REDEMPTION_UNDO, ruleKeyword, sumMismatch } from './reconciliation'
 
 const link = 'inline-flex min-h-11 items-center px-2 text-sm font-semibold text-primary hover:underline disabled:opacity-50 disabled:no-underline'
 const secondary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-50'
@@ -121,7 +121,7 @@ export function LinesForTransactionDialog({ accountId, tx, onDone }: { accountId
  * "Lançar sem OP" (CA 6): o diálogo da FIN-04 com a data e o valor da linha travados; tipo e conta do plano vindos da sugestão. Saída só
  * como tarifa, IOF ou juros; o 2FA de novo é pedido pelo servidor e repetido pelo cliente gerado.
  */
-export function LineEntryDialog({ accountId, item, cap, canApprove, onDone, label = 'Lançar sem OP' }: { accountId: string; item: ReconUnpairedLine; cap: number; canApprove: boolean; onDone: () => Promise<void>; label?: string }) {
+export function LineEntryDialog({ accountId, item, cap, canApprove, onDone, label = 'Lançar sem OP', needsDateReason = true }: { accountId: string; item: ReconUnpairedLine; cap: number; canApprove: boolean; onDone: () => Promise<void>; label?: string; needsDateReason?: boolean }) {
   const line = item.line
   const kindId = useId()
   const chart = useListAccounts()
@@ -166,14 +166,14 @@ export function LineEntryDialog({ accountId, item, cap, canApprove, onDone, labe
           <select value={center} onChange={(e) => setCenter(e.target.value)} className={inputClass}><option value="">Sem centro</option>{(centers.data ?? []).filter((c) => c.isActive).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         </label>
         <label className="space-y-1 text-sm font-medium sm:col-span-2">Motivo<input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} className={inputClass} /></label>
-        <label className="space-y-1 text-sm font-medium sm:col-span-2">Motivo da data (data antiga ou período fechado)<input value={backdate} maxLength={200} onChange={(e) => setBackdate(e.target.value)} className={inputClass} /></label>
+        {needsDateReason ? <label className="space-y-1 text-sm font-medium sm:col-span-2">Motivo da data (data antiga ou período fechado)<input value={backdate} maxLength={200} onChange={(e) => setBackdate(e.target.value)} className={inputClass} /></label> : null}
       </div>
     </ConfirmDialog>
   )
 }
 
 /** "Baixar título" (CA 7): a baixa da FIN-01 com a data e a conta da linha; a diferença vira juros, multa ou desconto, editáveis. */
-export function LineSettleDialog({ accountId, item, onDone }: { accountId: string; item: ReconUnpairedLine; onDone: () => Promise<void> }) {
+export function LineSettleDialog({ accountId, item, onDone, needsDateReason = true }: { accountId: string; item: ReconUnpairedLine; onDone: () => Promise<void>; needsDateReason?: boolean }) {
   const line = item.line
   const action = item.action!
   const balance = action.receivableBalance ?? line.amount
@@ -211,7 +211,7 @@ export function LineSettleDialog({ accountId, item, onDone }: { accountId: strin
         <label className="space-y-1 text-sm font-medium">Juros<MoneyInput value={interest} onChange={setInterest} /></label>
         <label className="space-y-1 text-sm font-medium">Multa<MoneyInput value={fine} onChange={setFine} /></label>
         <label className="space-y-1 text-sm font-medium">Desconto<MoneyInput value={discount} onChange={setDiscount} /></label>
-        <label className="space-y-1 text-sm font-medium sm:col-span-2">Motivo da data (data antiga ou período fechado)<input value={backdate} maxLength={200} onChange={(e) => setBackdate(e.target.value)} className={inputClass} /></label>
+        {needsDateReason ? <label className="space-y-1 text-sm font-medium sm:col-span-2">Motivo da data (data antiga ou período fechado)<input value={backdate} maxLength={200} onChange={(e) => setBackdate(e.target.value)} className={inputClass} /></label> : null}
       </div>
     </ConfirmDialog>
   )
@@ -253,14 +253,18 @@ export function RuleDialog({ line, onDone }: { line: ReconLine; onDone: () => Pr
 /** "Desfazer conciliação" (CA 10): com motivo, sem estornar nada; no período fechado, só quem aprova (o servidor confere). */
 export function UndoDialog({ accountId, done, canApprove, onDone }: { accountId: string; done: ReconDone; canApprove: boolean; onDone: () => Promise<void> }) {
   const [reason, setReason] = useState('')
+  const [reverse, setReverse] = useState(canApprove)
+  const launched = done.kind === 'Launch'
   return (
-    <ConfirmDialog destructive verb="Desfazer conciliação" done="Conciliação desfeita" title="Desfazer esta conciliação?" onOpen={() => setReason('')}
-      description={done.kind === 'Redemption' ? REDEMPTION_UNDO : "A linha volta a pendente e as transações a não conciliadas. Nada é estornado: um lançamento ou uma baixa feitos pela conciliação só saem pelo estorno."}
+    <ConfirmDialog destructive verb="Desfazer conciliação" done="Conciliação desfeita" title="Desfazer esta conciliação?" onOpen={() => { setReason(''); setReverse(canApprove) }}
+      description={launched ? LAUNCH_UNDO : done.kind === 'Redemption' ? REDEMPTION_UNDO : done.kind === 'Application' ? APPLICATION_UNDO : "A linha volta a pendente e as transações a não conciliadas. Nada é estornado: um lançamento ou uma baixa feitos pela conciliação só saem pelo estorno."}
       impact={<ul className="list-disc space-y-1 pl-5">{done.lines.map((l) => <li key={l.id}>{formatDate(l.date)} · {l.description} · <Money value={l.amount} /></li>)}</ul>}
       preconditions={[{ ok: !done.inClosedPeriod || canApprove, text: 'Período fechado: só quem aprova em Caixa e pagamentos desfaz.' }, { ok: reason.trim().length > 0, text: 'Motivo escrito.' }]}
-      onConfirm={async () => { await undoReconciliation(accountId, done.id, { reason: reason.trim(), version: done.version }); await onDone() }}
+      onConfirm={async () => { await undoReconciliation(accountId, done.id, { reason: reason.trim(), version: done.version, reverseLaunch: launched && canApprove && reverse }); await onDone() }}
       trigger={<button type="button" className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-crit-ink hover:underline">Desfazer conciliação</button>}>
       <label className="mt-3 block space-y-1 text-sm font-medium">Motivo<input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} className={inputClass} /></label>
+      {launched && canApprove ? <label className="mt-2 flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" className="size-5 accent-primary" checked={reverse} onChange={(e) => setReverse(e.target.checked)} />Estornar também o título e a transação</label> : null}
+      {launched && !canApprove ? <p className="mt-2 text-xs text-muted-foreground">Estornar o título e a transação exige quem aprova em Caixa e pagamentos (e o código do 2FA). Sem a aprovação, só se desfaz a conciliação.</p> : null}
     </ConfirmDialog>
   )
 }

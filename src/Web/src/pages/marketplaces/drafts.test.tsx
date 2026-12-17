@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '@/api/generated/bemaqui'
-import type { ChannelAccountSummary, DraftPictureDto, ListingPublishPreviewDto, ListingDraftDto, ListingDraftMediaDto, ListingDraftIssueDto, ListingDraftSpecsDto, SpecFieldDto } from '@/api/generated/model'
+import type { ChannelAccountSummary, DraftPictureDto, DraftVariationDto, ListingDraftVariationsDto, ListingPublishPreviewDto, ListingDraftDto, ListingDraftMediaDto, ListingDraftIssueDto, ListingDraftSpecsDto, SpecFieldDto } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { buildNavigation, type PermissionModule } from '@/navigation/modules'
 import { NavigationContext, type NavigationValue } from '@/navigation/navigation-context'
@@ -12,12 +12,13 @@ import { ThemeProvider } from '@/theme/ThemeProvider'
 import { DraftsView } from './DraftsView'
 import {
   descriptionCounter, DRAFT_DICAS, draftStripe, feeLabel, publishPollDelay, twoFactorNeed, EMPTY_DRAFTS_TITLE, issuesBySection, issuesLabel, issueTarget, MEDIA_EMPTY_TITLE, pictureChipTone, pictureCounter, picturesInOrder, readConflict,
-  requiredLabel, specOriginTone, togglePicture,
+  requiredLabel, specOriginTone, togglePicture, commonPrice, draftSections, keepPrice, variationChipTone, VARIATIONS_EMPTY_TITLE,
 } from './drafts'
 import { DraftMediaSection } from './ListingDraftMedia'
 import { DraftPublishSection } from './ListingDraftPublish'
 import { ListingDraftNewPage } from './ListingDraftNewPage'
 import { ListingDraftPage } from './ListingDraftPage'
+import { DraftVariationsSection } from './ListingDraftVariations'
 import { ProductChannelHint } from './ProductChannelHint'
 
 const search = vi.hoisted(() => ({ value: {} as Record<string, string> }))
@@ -49,6 +50,10 @@ vi.mock('@/api/generated/bemaqui', async (original) => ({
   publishChannelListingDraft: vi.fn(),
   retryChannelListingDraft: vi.fn(),
   copyChannelListingDraft: vi.fn(),
+  useGetChannelListingDraftVariations: vi.fn(),
+  selectChannelListingDraftVariations: vi.fn(),
+  linkChannelListingDraftVariations: vi.fn(),
+  retryChannelListingDraftVariations: vi.fn(),
   useGetTenantPublicContext: () => ({ data: { name: 'Empresa A' } }),
 }))
 vi.mock('@tanstack/react-router', async (original) => ({
@@ -500,5 +505,73 @@ describe('publicar e acompanhar (MKT-06d)', () => {
     vi.mocked(api.useGetChannelListingDraftPreview).mockReturnValue(query(undefined, { isError: true }))
     await render(() => <DraftPublishSection accountId="acc-1" draftId="d-1" title="Mesa" />)
     expect(screen.getByText('Não foi possível montar a prévia.')).toBeTruthy()
+  })
+})
+
+describe('variações da ficha (MKT-06e)', () => {
+  const variation = (over: Partial<DraftVariationDto> = {}): DraftVariationDto => ({
+    productId: 'v-1', code: 'CAM-AZ', label: 'Azul', active: true, selected: true, price: 89.9, minimum: 50, publishedStock: 5, pictures: 2, status: 'Selected',
+    statusLabel: 'A publicar', reason: null, note: null, suggestion: null, suggestionAction: null,
+    values: [{ name: 'Cor', value: 'Azul', attributeId: 'COLOR', valueId: '52049', channelValue: 'Azul', problem: null }], ...over,
+  })
+  const section = (over: Partial<ListingDraftVariationsDto> = {}): ListingDraftVariationsDto => ({
+    draftId: 'd-1', version: 3, editable: true, shape: 'InListing', samePriceRequired: true, maxVariations: 100, checkLinks: true,
+    channelAttributes: [{ id: 'COLOR', name: 'Cor' }],
+    attributes: [{ name: 'Cor', attributeId: 'COLOR', attributeName: 'Cor', acceptsText: false, values: [{ id: '52049', name: 'Azul' }, { id: '52055', name: 'Preto' }] }],
+    variations: [variation(), variation({ productId: 'v-2', code: 'CAM-GR', label: 'Grafite', price: 99.9,
+      values: [{ name: 'Cor', value: 'Grafite', attributeId: 'COLOR', valueId: null, channelValue: null, problem: '"Grafite" não está na lista de "Cor" do canal: escolha um valor.' }] }),
+    variation({ productId: 'v-3', code: 'CAM-VD', label: 'Verde', selected: false, publishedStock: 0, statusLabel: 'Fora do anúncio', status: 'NotSelected', reason: 'Sem estoque para publicar.' })],
+    progress: null, nextStep: 'Escolher as variações', ...over,
+  })
+
+  it('regras: seção só com grade, ação leva às variações, preço mais comum e chips', () => {
+    expect(draftSections(false).map((s) => s.key)).not.toContain('variations')
+    expect(draftSections(true).map((s) => s.key)).toContain('variations')
+    expect(issueTarget(issue({ action: 'keep_price', field: 'variations' }), 'p-1', 'acc-1')).toEqual({ kind: 'field', field: 'variations' })
+    expect(commonPrice([99.9, 89.9, 89.9])).toBe(89.9)
+    expect(commonPrice([99.9, 89.9])).toBe(89.9)
+    expect(keepPrice([{ productId: 'a', selected: true, price: 89.9 }, { productId: 'b', selected: true, price: 99.9 }], 89.9)).toEqual(['a'])
+    expect(variationChipTone('Published')).toBe('ok')
+    expect(variationChipTone('Failed')).toBe('crit')
+  })
+
+  it('mostra a tabela e o cartão, o motivo, o valor sem par e publica só as do mesmo preço', async () => {
+    vi.mocked(api.useGetChannelListingDraftVariations).mockReturnValue(query(section()))
+    vi.mocked(api.selectChannelListingDraftVariations).mockResolvedValue(section())
+    vi.mocked(api.linkChannelListingDraftVariations).mockResolvedValue(section())
+    await render(() => <DraftVariationsSection accountId="acc-1" draftId="d-1" productId="p-1" editable />)
+    expect(screen.getAllByText('Sem estoque para publicar.').length).toBe(2)
+    expect(screen.getAllByText('"Grafite" não está na lista de "Cor" do canal: escolha um valor.').length).toBe(2)
+    expect(screen.getByText('Mesmo preço para todas')).toBeTruthy()
+
+    fireEvent.change(screen.getAllByLabelText('Valor do canal para Grafite')[0], { target: { value: '52055' } })
+    await waitFor(() => expect(api.linkChannelListingDraftVariations).toHaveBeenCalledWith('acc-1', 'd-1',
+      { attributes: [], values: [{ name: 'Cor', value: 'Grafite', valueId: '52055', text: null }], version: 3 }))
+
+    fireEvent.click(screen.getByRole('button', { name: /^Publicar só as de R\$\s89,90$/ }))
+    await waitFor(() => expect(api.selectChannelListingDraftVariations).toHaveBeenCalledWith('acc-1', 'd-1', { productIds: ['v-1'], version: 3 }))
+  })
+
+  it('família publicada em parte oferece tentar só as que faltam; vazio e erro', async () => {
+    vi.mocked(api.useGetChannelListingDraftVariations).mockReturnValue(query(section({
+      editable: false, shape: 'ListingPerVariation', samePriceRequired: false, progress: '1 de 2 publicadas', nextStep: 'Ver as variações no canal',
+      variations: [variation({ status: 'Published', statusLabel: 'Publicada' }), variation({ productId: 'v-2', label: 'Preto', status: 'Failed', statusLabel: 'Não publicada', note: 'Recusada pelo canal: foto' })],
+    })))
+    vi.mocked(api.retryChannelListingDraftVariations).mockResolvedValue({} as never)
+    const view = await render(() => <DraftVariationsSection accountId="acc-1" draftId="d-1" productId="p-1" editable />, ['view', 'edit', 'publish'])
+    expect(screen.getByText('1 de 2 publicadas')).toBeTruthy()
+    expect(screen.getByText('Próximo passo: Ver as variações no canal')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo só as que faltam' }))
+    await waitFor(() => expect(api.retryChannelListingDraftVariations).toHaveBeenCalledWith('acc-1', 'd-1', { version: 3 }))
+    view.unmount()
+
+    vi.mocked(api.useGetChannelListingDraftVariations).mockReturnValue(query(section({ variations: [variation({ active: false })] })))
+    const empty = await render(() => <DraftVariationsSection accountId="acc-1" draftId="d-1" productId="p-1" editable />)
+    expect(screen.getByText(VARIATIONS_EMPTY_TITLE)).toBeTruthy()
+    empty.unmount()
+
+    vi.mocked(api.useGetChannelListingDraftVariations).mockReturnValue(query(undefined, { isError: true }))
+    await render(() => <DraftVariationsSection accountId="acc-1" draftId="d-1" productId="p-1" editable />)
+    expect(screen.getByText('Não foi possível carregar as variações')).toBeTruthy()
   })
 })

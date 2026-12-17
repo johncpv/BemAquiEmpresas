@@ -108,7 +108,16 @@ const VERIFIER_KEY_ID = 'verifier-key'
  * OFF-03 CA 1: chave AES-GCM não extraível que cifra os verificadores do PIN e do código sem internet neste aparelho. É própria (separada da
  * chave ECDSA, que só assina, e da chave do documento do consumidor), nasce no primeiro uso e some com a chave do aparelho (`forgetDeviceKey`).
  */
-export async function loadVerifierKey(): Promise<CryptoKey> {
+export function loadVerifierKey(): Promise<CryptoKey> {
+  // Uma criação por vez: dois chamadores juntos (a descida e a tela de entrada) geravam duas chaves, a última gravada vencia e os verificadores
+  // cifrados com a outra não abriam mais (a lista de quem entra sem rede aparecia vazia, de forma intermitente).
+  verifierKeyLoading ??= readOrCreateVerifierKey().finally(() => { verifierKeyLoading = null })
+  return verifierKeyLoading
+}
+
+let verifierKeyLoading: Promise<CryptoKey> | null = null
+
+async function readOrCreateVerifierKey(): Promise<CryptoKey> {
   const saved = await withStore<CryptoKey | undefined>('readonly', (s) => s.get(VERIFIER_KEY_ID))
   if (saved) return saved
   const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'])

@@ -270,9 +270,9 @@ public sealed class ListingSpecService(
             return Changed();
         }
 
-        if (!draft.IsEditable)
+        if (!draft.CanEditContent)
         {
-            return Error.Conflict(ListingDraft.InvalidTransitionCode, "A ficha só pode ser alterada em Rascunho ou Pronta para publicar.");
+            return Error.Conflict(ListingDraft.InvalidTransitionCode, "A ficha só pode ser alterada em Rascunho, Pronta para publicar ou publicada.");
         }
 
         var rules = connectors.SpecRulesOf(account.Channel);
@@ -535,7 +535,7 @@ public sealed class ListingSpecService(
         var nextStep = draft.CategoryId is null || state.Category is not { DetailLoaded: true } ? NextStepCategory
             : sheet is not null && sheet.RequiredFilled == sheet.RequiredCount ? NextStepPictures : NextStepAttributes;
         var warnings = state.Causes.Where(x => !x.Blocking).Select(x => new SpecWarningDto(x.AttributeId, x.Message)).ToList();
-        return new ListingDraftSpecsDto(draft.Id, draft.Version, draft.IsEditable, rules.UsesCategories, channelName, category, options,
+        return new ListingDraftSpecsDto(draft.Id, draft.Version, draft.CanEditContent, rules.UsesCategories, channelName, category, options,
             pendingKinds.Contains(ListingSpecSyncKinds.Predict), fields, sheet?.RequiredCount ?? 0, sheet?.RequiredFilled ?? 0,
             state.ListingTypes?.Select(t => new ListingTypeOptionDto(t.Id, t.Name, t.Note)).ToList(), pendingKinds.Contains(ListingSpecSyncKinds.ListingTypes),
             draft.ListingType, conditions, draft.Condition.ToString(), draft.WarrantyMonths, draft.ManufacturingDays,

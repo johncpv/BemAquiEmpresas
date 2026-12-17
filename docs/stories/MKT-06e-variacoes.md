@@ -6,7 +6,7 @@
 | Título | Produto com grade (cor, tamanho) é publicado com as variações escolhidas, no **formato que a conta aceita**: um anúncio com variações (modelo antigo) ou **um anúncio por variação agrupado em família** (modelo novo), cada variação com SKU, código de barras, fotos e estoque próprios, **vinculada** ao seu produto |
 | Tamanho | M |
 | Entrega | M6 — Publicar anúncio |
-| Status | Draft (revisada em 12/12/2026) |
+| Status | Done (15/12/2026) |
 | Requisitos | [M6](../integracoes/marketplaces/09-publicar-anuncio.md) §2, §5 e §7 (R-18, R-19) · [achados de publicação](../integracoes/marketplaces/08-achados-publicacao-mercado-livre.md) §3 e §8 · [achados do Mercado Livre](../integracoes/marketplaces/07-achados-mercado-livre.md) §3 (teto de variações) · CAT-01 (grade), CAT-10b (foto da variação), MKT-00e2 (vínculo por variação), MKT-01c (variações importadas) |
 | Dependências | MKT-06d |
 | Bloqueia | MKT-06g (grade no lote), MKT-06h2 |
@@ -85,3 +85,4 @@ Como **dono de uma loja de roupa ou de ferragem com medidas**, quero **publicar 
 |---|---|---|---|
 | 12/12/2026 | 0.1 | História escrita a partir do épico MKT-06, do plano do M6 e da leitura pública de publicação do Mercado Livre, com o contexto conferido no código. | Claude |
 | 12/12/2026 | 0.2 | Revisão adversarial do M6 (09 §7): formato relido antes de criar (R-19); tetos do canal fora do núcleo (R-18); ERP nunca escolhe preço para caber na regra do canal nem publica abaixo do mínimo de alguma variação (R-11); "não publicar duas vezes" por variação (R-05); IDOR (R-06). | Claude |
+| 15/12/2026 | 1.0 | Implementada: pai de grade aceito na ficha (contrato `IProductGrades` do Catálogo), seção "Variações" (escolha, ligação ao canal com memória por categoria, tetos, mesmo preço), publicação nos dois formatos com o formato relido antes de criar (R-19), família com "não publicar duas vezes" por variação, parcial e "Tentar de novo só as que faltam". Sem capability nova: `Variations` + `VariationPublishRules` no conector. | Claude |

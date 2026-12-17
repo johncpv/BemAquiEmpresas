@@ -10,6 +10,9 @@
     <ProjectReference Include="..\..\Modules\Identity\BemAqui.Identity.Application\BemAqui.Identity.Application.csproj" />
     <ProjectReference Include="..\..\Modules\Parties\BemAqui.Parties.Application\BemAqui.Parties.Application.csproj" />
     <ProjectReference Include="..\..\Modules\Inventory\BemAqui.Inventory.Application\BemAqui.Inventory.Application.csproj" />
+    <ProjectReference Include="..\..\Modules\Catalog\BemAqui.Catalog.Application\BemAqui.Catalog.Application.csproj" />
+    <ProjectReference Include="..\..\Modules\Pos\BemAqui.Pos.Application\BemAqui.Pos.Application.csproj" />
+    <ProjectReference Include="..\..\Modules\Sales\BemAqui.Sales.Application\BemAqui.Sales.Application.csproj" />
     <ProjectReference Include="..\..\Modules\Engineering\BemAqui.Engineering.Application\BemAqui.Engineering.Application.csproj" />
     <ProjectReference Include="..\..\Modules\Configurator\BemAqui.Configurator.Application\BemAqui.Configurator.Application.csproj" />
     <ProjectReference Include="..\..\Modules\Commercial\BemAqui.Commercial.Application\BemAqui.Commercial.Application.csproj" />

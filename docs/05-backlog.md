@@ -823,8 +823,8 @@ Decisões do PO de 26/11/2026 ([ADR 0052](adr/0052-integracoes-conecta-e-marketp
     - **MKT-06b [x] Categoria e atributos obrigatórios do canal (M)** — [story](stories/MKT-06b-categoria-e-atributos-do-canal.md) — cache na plataforma escrito só por job de plataforma; sugestão, memória, ficha técnica preenchida pelo produto, tipos de anúncio por conta, validação
     - **MKT-06c [x] Fotos e descrição enviadas (M)** — [story](stories/MKT-06c-fotos-e-descricao-enviadas.md) — só foto limpa, por bytes (nunca URL), memória por hash e conta; descrição em texto simples
     - **MKT-06d [x] Publicar e acompanhar a moderação (M)** — [story](stories/MKT-06d-publicar-e-acompanhar-a-moderacao.md) — prévia com quanto sobra por tipo de anúncio (P6-06); nunca abaixo do mínimo; criação nunca repetida às cegas ("Conferindo no canal"); vínculo nascido; "Em revisão no canal" e "Reprovado pelo canal"
-    - **MKT-06e [ ] Variações (M)** — [story](stories/MKT-06e-variacoes.md) — anúncio com variações ou família de anúncios, conforme a conta
-    - **MKT-06f [ ] Editar, pausar, reativar e encerrar (M)** — [story](stories/MKT-06f-editar-pausar-e-encerrar.md) — "Alterado no canal" sem sobrescrever calado; encerrar com 2FA (P6-12)
+    - **MKT-06e [x] Variações (M)** — [story](stories/MKT-06e-variacoes.md) — anúncio com variações ou família de anúncios, conforme a conta (relido antes de criar); vínculo por variação; mesmo preço só pela pessoa; "Publicado em parte" com "Tentar de novo só as que faltam"
+    - **MKT-06f [x] Editar, pausar, reativar e encerrar (M)** — [story](stories/MKT-06f-editar-pausar-e-encerrar.md) — "Alterado no canal" sem sobrescrever calado; encerrar com 2FA (P6-12)
     - **MKT-06g [ ] Publicar em lote (M)** — [story](stories/MKT-06g-publicar-em-lote.md) — tetos por envio e por dia, retenção para `approve`, resumo diário aos Proprietários (P6-07)
     - **MKT-06h1 [x] Mercado Livre: categorias, atributos, tipos de anúncio, fotos e descrição (M)** — [story](stories/MKT-06h1-mercado-livre-categorias-atributos-fotos.md)
     - **MKT-06h2 [ ] Mercado Livre: validar, criar, conferir sem duplicar, moderação, custo de vender, editar e encerrar (M)** — [story](stories/MKT-06h2-mercado-livre-publicar-moderar-editar.md)
@@ -1517,7 +1517,7 @@ Pedido do PO de 14/12/2026 ([plano](demo/README.md), [lacunas por ramo](demo/01-
 - **DEMO-03 [ ] Motor de roteiros de dados, tenant-modelo e volta diária da vitrine (G)** — depende de DEMO-02; começa por um spike do relógio — [story](stories/DEMO-03-motor-de-roteiros-modelo-e-volta-diaria.md)
 - **DEMO-04 [ ] Provisionar os 12 tenants: endereços, certificado, nginx e usuários (P)** — depende de DEMO-02, DEMO-03 e da D1 — [story](stories/DEMO-04-provisionamento-dos-12-tenants.md)
 - **DEMO-10 [ ] Roteiro de dados: indústria sob encomenda (G)** — primeiro ramo; aposenta a montagem manual do tenant `demo` — [story](stories/DEMO-10-roteiro-industria.md)
-- **DEMO-07 [ ] Roteiro de dados: supermercado, com a base comum do varejo (M)** — [story](stories/DEMO-07-roteiro-supermercado.md)
+- **DEMO-07 [x] Roteiro de dados: supermercado, com a base comum do varejo (M)** — [story](stories/DEMO-07-roteiro-supermercado.md)
 - **DEMO-09 [ ] Roteiro de dados: loja com balcão e Mercado Livre (G)** — depende de DEMO-07 — [story](stories/DEMO-09-roteiro-loja.md)
 - **DEMO-05 [ ] Roteiro de dados: lanchonete (M)** — depende de DEMO-07 — [story](stories/DEMO-05-roteiro-lanchonete.md)
 - **DEMO-08 [ ] Roteiro de dados: oficina mecânica (M)** — [story](stories/DEMO-08-roteiro-oficina.md)
@@ -1643,6 +1643,10 @@ Na conta Inter de uma empresa, "Sem par no banco" mostrou resgates de CDB oferec
 - Revisão de segurança do #482 (15/12/2026): M1 (conta nova com "quanto estava aplicado" como saldo inicial; aviso de saldo negativo com "Ajustar saldo"; aplicações fora do caixa disponível, numa linha à parte na lista de contas e no fluxo de caixa), M2 (conta com integração não muda de ou para gateway ou aplicação), M3 (testes), B1, B3, B5 e B6 entregues no mesmo PR.
 - Pendências registradas da revisão, para uma story futura: **B2**, o estorno da transferência ou do lançamento sem OP não confere se a transação está conciliada (vinha de antes da BNK-05b, vale para todo lançamento a partir da linha); **B4**, item B4 da revisão de segurança do #482, registrado para triagem com o revisor.
 
+**BNK-05c [ ] Aplicação financeira na conciliação: a saída "APLICACAO CDB" vira transferência para a conta de aplicação (P)** — `In Review` — [story](stories/BNK-05c-aplicacao-financeira-na-conciliacao.md) — pedido do PO de 15/12/2026, espelho do resgate da BNK-05b
+- Requisitos: R-FIN-8, R-FIN-2, R-PRP-1, objetivo central (visibilidade financeira).
+- CA: a linha de saída com CDB, LCI, LCA, poupança ou aplicação/fundo com contexto financeiro mostra o aviso "Aplicação financeira não é despesa" e a ação **Aplicação financeira**, que concilia a linha com a transferência da conta do extrato para uma conta `Investment` (escolhida ou criada no diálogo, com saldo inicial zero), valor e data da linha, sem receita nem despesa e sem efeito na DRE, na mesma transação (falhou, nada fica); `investmentSignal` ganha `application` (entrada nunca oferece Aplicação e saída nunca oferece Resgate); desfazer avisa para estornar a transferência; 422 para origem fora da rota, destino que não é Investment ativo, igual à origem ou de outra empresa, valor diferente da linha ou com casas a mais, e 409 se a linha não está pendente; `finance.pay` e sem 2FA de novo, como o resgate.
+
 **PERF-01 [x] Reduzir o chunk principal do front: telas sob demanda e trava de tamanho no build (M)** — `Done` — [story](stories/PERF-01-chunk-principal-do-front.md)
 - Requisitos: desempenho do front, PWA do operador e PDV offline (precache de 4 MiB). Principal de 4.147 kB para 451 kB; `check-bundle-size.mjs` no `pnpm build` falha acima de 3 MB.
 
@@ -1650,7 +1654,7 @@ Na conta Inter de uma empresa, "Sem par no banco" mostrou resgates de CDB oferec
 
 Registradas para não se perderem; **não implementar** sem a revisão (arquitetura, UX, cyber) e a ordem do PO.
 
-- **BNK-05a [ ] Registrar pagamento já feito a partir da linha de saída do extrato (M)** — **Dívida de produto** — `Draft` — [story](stories/BNK-05a-registrar-pagamento-ja-feito.md)
+- **BNK-05a [ ] Lançar despesa e receita direto da linha do extrato, sem OP (M)** — `In Review` — [story](stories/BNK-05a-lancar-despesa-e-receita-do-extrato.md) · [ADR 0064](adr/0064-lancar-do-extrato-sem-op.md) — decisão do PO de 15/12/2026: título já pago (ou recebido), transação e conciliação numa transação só; acima da alçada de quem lançou, "a revisar" para o aprovador; categoria "Retirada de sócios" fora da DRE; regra "Lembrar"; desfazer pode estornar tudo junto
   - CA: na linha de saída sem par, um diálogo cria título, OP e pagamento com a data, o valor e o recebedor (nome e documento) do extrato, forma "Já pago no banco" sem chave Pix, e concilia a linha de uma vez; aprovação e 2FA continuam como confirmação, respeitando a autoaprovação da FIN-10a e a segregação de função; sem autoaprovação, a OP aguarda e a linha fica reservada; tudo auditado.
 
 ---

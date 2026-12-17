@@ -34,7 +34,7 @@ Cada ambiente é um **tenant do SaaS** (VPS 2.25.82.127, um banco por tenant), c
 | Lanchonete | `retail` / `snack_bar` | `lanchonete.demo.bemaquiapp.com.br` | `lanchonete.lab.bemaquiapp.com.br` | Lanches Faz de Conta (DEMO) |
 | Restaurante | `retail` / `restaurant` | `restaurante.demo.bemaquiapp.com.br` | `restaurante.lab.bemaquiapp.com.br` | Restaurante Sabor Inventado (DEMO) |
 | Supermercado | `retail` / `supermarket` | `supermercado.demo.bemaquiapp.com.br` | `supermercado.lab.bemaquiapp.com.br` | Mercado Bairro Modelo (DEMO) |
-| Oficina mecânica | `services` / `workshop` | `oficina.demo.bemaquiapp.com.br` | `oficina.lab.bemaquiapp.com.br` | Oficina Roda Fictícia (DEMO) |
+| Oficina mecânica (serviço e balcão de peças) | `services` / `workshop` + `retail` / `counter` | `oficina.demo.bemaquiapp.com.br` | `oficina.lab.bemaquiapp.com.br` | Oficina Roda Fictícia (DEMO) |
 | Loja (balcão, e-commerce e marketplaces) | `retail` / `counter` + `ecommerce` | `loja.demo.bemaquiapp.com.br` | `loja.lab.bemaquiapp.com.br` | Casa Exemplo Utilidades (DEMO) |
 | Indústria sob encomenda | `factory` | `industria.demo.bemaquiapp.com.br` | `industria.lab.bemaquiapp.com.br` | Amostra Plataformas e Estruturas (DEMO) |
 
@@ -68,9 +68,9 @@ Decisão do PO (15/12/2026), válida para a vitrine e o laboratório.
 | `vendas@` | Comercial (`commercial`) | Comercial | Gerente de loja (`store_manager`) | Gerente de loja | Gerente de loja | Gerente de loja |
 | `compras@` | Compras\* | Compras\* | Compras\* | Compras\* | Compras\* | Compras\* |
 | `estoque@` | Almoxarifado (`warehouse`) | Almoxarifado | Estoquista (`stock_clerk`) | Estoquista | Estoquista | Estoquista |
-| `caixa@` | | | Operador de caixa (`cashier`) | Operador de caixa | Operador de caixa | Operador de caixa |
+| `caixa@` | | Operador de caixa (`cashier`, DEMO-08b) | Operador de caixa (`cashier`) | Operador de caixa | Operador de caixa | Operador de caixa |
 | `atendente@` | | | | | Atendimento\* | Atendimento\* |
-| `mecanico@` | | Operadores (`operators`) | | | | |
+| `mecanico@` | | Operadores (`operators`) e Mecânica\* | | | | |
 | `producao@` | Supervisão de produção (`production_supervision`) | | | | | |
 
 O roteiro de apresentação de cada ramo mostra a mesma operação vista por cada perfil. Exemplo, na loja: o caixa vende no PDV e fecha o caixa; o estoque vê a baixa do item; o financeiro vê a venda entrar no caixa e na conciliação; o dono vê a margem do dia no painel.

@@ -46,6 +46,17 @@ tenant provision --key konebras --resume
 
 A retomada pula as etapas já concluídas e continua a partir da que falhou. Rodar a retomada de novo, com tudo concluído, não refaz nada.
 
+## Dados iniciais do perfil que faltaram
+
+Até 16/12 a CLI não compunha os módulos Commercial e Pos, e o tenant provisionado por ela ficou sem os dados iniciais desses perfis (a loja e o caixa 01 do Comércio; os modelos de etapas do perfil Serviços). Para aplicar o que falta num tenant Active:
+
+```bash
+docker compose run -T --rm migrator migrate                       # antes, se a imagem é nova
+docker compose run -T --rm migrator tenant seed --key <chave>
+```
+
+A saída diz, por pacote, `APLICADO` ou `JÁ EXISTIA`. Os pacotes são idempotentes: criam só o que falta, não recriam o que o tenant excluiu e nunca alteram nem apagam dado. O `migrate` do deploy também os roda em todos os tenants. Detalhes em [ambientes de demonstração, §6c](ambientes-de-demonstracao.md#6c-tenant-sem-os-dados-iniciais-do-perfil-caso-de-1612).
+
 ## Link do convite do proprietário sem e-mail
 
 Use quando o SMTP ainda não existe ou quando o e-mail do convite se perdeu:

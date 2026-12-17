@@ -12,7 +12,7 @@ namespace BemAqui.Marketplaces.Application.Listings;
 /// custo): a conferência de hora em hora do preço recalcula as fichas abertas. Sem o módulo <c>marketplaces</c> liberado, nada.
 /// </summary>
 public sealed class ListingDraftConsumers(
-    IMarketplacesDb db, ListingDraftIssueCalculator calculator, ListingMediaService media, TenantContextHolder tenant)
+    IMarketplacesDb db, ListingDraftIssueCalculator calculator, ListingMediaService media, ListingProductWatcher productWatcher, TenantContextHolder tenant)
     : IIntegrationEventConsumer<ProductChanged>, IIntegrationEventConsumer<PriceChanged>, IIntegrationEventConsumer<PriceListRepriced>
 {
     private bool Released => tenant.Resolved?.IsReleased(ConnectorResolver.BaseModule) == true;
@@ -25,6 +25,8 @@ public sealed class ListingDraftConsumers(
             // MKT-06c CA 3: a foto escolhida que saiu ou foi trocada na galeria sai da ficha (com o aviso) antes do recálculo.
             await media.ReconcileGalleryAsync(integrationEvent.ProductId, cancellationToken);
             await calculator.RecalculateForProductsAsync([integrationEvent.ProductId], cancellationToken);
+            // MKT-06f CA 6: a ficha publicada daquele produto ganha "O produto mudou" (nada vai ao canal).
+            await productWatcher.CheckAsync(integrationEvent.ProductId, cancellationToken);
         }
     }
 
