@@ -1,6 +1,7 @@
 using BemAqui.DemoScripts.Retail;
 using BemAqui.Inventory.Contracts;
 using BemAqui.Purchasing.Application;
+using BemAqui.Purchasing.Contracts;
 
 namespace BemAqui.DemoScripts.Supermercado;
 
@@ -82,6 +83,12 @@ internal sealed partial class SupermercadoRun
                 }
 
                 approved = corrected.Value;
+                if (approved.Status == PurchaseOrderStatus.PendingApproval)
+                {
+                    // Acima da tolerância do recebimento o pedido volta para aprovação (o total aprovado ficou para trás): o dono reaprova com o preço da nota antes de receber.
+                    approved = Ok(await orders.ApproveAsync(approved.Id, new PurchaseOrderDecisionInput("Reaprovado com o preço da nota.", approved.Version), ct),
+                        "reaprovação do pedido " + approved.Number);
+                }
             }
         }
 
