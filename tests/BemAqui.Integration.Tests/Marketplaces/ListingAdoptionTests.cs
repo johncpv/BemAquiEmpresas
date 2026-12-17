@@ -531,6 +531,7 @@ public class ListingAdoptionTests(TenancyFixture tenancy) : IClassFixture<Tenanc
             .Should().Be(0);
 
         _h.Clock.Advance(ListingAdoptionBatch.ExpiresAfter + TimeSpan.FromDays(1));
+        owner = await _h.ClientAsync(A);
         (await JsonAsync(await owner.PostAsJsonAsync($"{Listings(account)}/adopt-batch/preview", new { listingIds = listings }))).GetProperty("eligible").GetInt32()
             .Should().Be(2);
         (await _h.WithDbAsync(A, db => db.ListingAdoptions.AsNoTracking().Where(a => a.BatchId == batch).Select(a => a.State).ToListAsync()))
