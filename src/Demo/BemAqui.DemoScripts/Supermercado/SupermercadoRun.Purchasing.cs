@@ -41,18 +41,31 @@ internal sealed partial class SupermercadoRun
         var terms = await orders.PaymentTermOptionsAsync(ct);
         foreach (var s in due)
         {
-            await OrderAsync(s, at, store.StockLocationId, orders, terms);
+            await OrderAsync(s, Divergent(at, s), store.StockLocationId, orders, terms);
         }
     }
 
-    private async Task OrderAsync(int supplierIndex, int at, Guid location, PurchaseOrderService orders, IReadOnlyList<PurchasePaymentTermOption> terms)
+    /// <summary>No segundo mês da história (dias 30 a 59), a nota de dois fornecedores (bebidas e higiene) vem mais cara que o pedido.</summary>
+    internal static bool Divergent(int at, int supplierIndex) => at / 30 == 1 && supplierIndex is 4 or 11;
+
+    /// <summary>
+    /// O pedido de um fornecedor com a nota divergente, da criação ao recebimento, fora do calendário: o teste curto alcança o caminho do segundo mês (correção
+    /// de preço, reaprovação pelo dono e recebimento) sem rodar 30 dias.
+    /// </summary>
+    internal async Task<PurchaseOrderDetail> DivergentOrderAsync(int supplierIndex)
+    {
+        var store = await StoreAsync();
+        var orders = Get<PurchaseOrderService>();
+        return await OrderAsync(supplierIndex, true, store.StockLocationId, orders, await orders.PaymentTermOptionsAsync(ct));
+    }
+
+    private async Task<PurchaseOrderDetail> OrderAsync(int supplierIndex, bool divergent, Guid location, PurchaseOrderService orders, IReadOnlyList<PurchasePaymentTermOption> terms)
     {
         var supplier = SupermercadoData.Suppliers[supplierIndex];
         var products = SupermercadoData.Products.Where(p => p.Supplier == supplierIndex).ToList();
         var itemMap = await ItemsAsync();
         var cover = supplier.Weekly ? 8 : 35;
         var term = terms.FirstOrDefault(t => t.Installments.Count == 1 && t.Installments[0].Days == supplier.TermDays) ?? terms[0];
-        var divergent = at / 30 == 1 && supplierIndex is 4 or 11;
 
         var lines = products.Select(p =>
         {
@@ -72,20 +85,17 @@ internal sealed partial class SupermercadoRun
         if (divergent)
         {
             // A nota veio mais cara que o pedido em alguns itens: o preço é corrigido antes do recebimento (a divergência fica no histórico do pedido).
-            foreach (var line in approved.Lines.Take(5))
+            // Acima da tolerância do recebimento (0% no supermercado), cada correção devolve o pedido para aprovação, e Compras só corrige pedido aprovado: o dono
+            // reaprova com o preço da nota antes da linha seguinte, como faria na tela. Correção recusada para o roteiro (Ok): antes ela virava nota e o roteiro
+            // seguia para o recebimento com o pedido em reaprovação ("purchase_order_in_reapproval", longe da causa; produção, dia 21/10 da história).
+            foreach (var lineId in approved.Lines.Take(5).Select(l => l.Id).ToList())
             {
+                var line = approved.Lines.First(l => l.Id == lineId);
                 var fixedPrice = Math.Round(line.UnitPrice * 1.07m, 4);
-                var corrected = await orders.CorrectPriceAsync(approved.Id, line.Id, new PurchaseOrderPriceInput(fixedPrice, "Preço da nota diferente do pedido.", approved.Version), ct);
-                if (corrected.IsFailure)
-                {
-                    Note("correção de preço do pedido " + approved.Number, corrected.Error);
-                    break;
-                }
-
-                approved = corrected.Value;
+                approved = Ok(await orders.CorrectPriceAsync(approved.Id, line.Id, new PurchaseOrderPriceInput(fixedPrice, "Preço da nota diferente do pedido.", approved.Version), ct),
+                    "correção de preço do pedido " + approved.Number);
                 if (approved.Status == PurchaseOrderStatus.PendingApproval)
                 {
-                    // Acima da tolerância do recebimento o pedido volta para aprovação (o total aprovado ficou para trás): o dono reaprova com o preço da nota antes de receber.
                     approved = Ok(await orders.ApproveAsync(approved.Id, new PurchaseOrderDecisionInput("Reaprovado com o preço da nota.", approved.Version), ct),
                         "reaprovação do pedido " + approved.Number);
                 }
@@ -102,6 +112,7 @@ internal sealed partial class SupermercadoRun
         }).ToList();
         Ok(await Get<GoodsReceiptService>().RegisterAsync(approved.Id, new GoodsReceiptInput(day.Date, null, null, "Entrada da mercadoria do pedido.", receiptLines, approved.Version), ct),
             "recebimento do pedido " + approved.Number);
+        return approved;
     }
 
 }

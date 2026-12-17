@@ -158,7 +158,7 @@ uma "semana de campanha" em D-25 a D-19: +30%
 - Vendas: 300 cupons por dia, média de 9 itens, cerca de 27.000 vendas e 240.000 itens no período. **É o roteiro de maior volume**: o motor precisa gerar isso em tempo aceitável (critério na DEMO-07).
 - Três caixas por dia, com sangrias a cada R$ 800 em dinheiro e fechamento cego. Cinco quebras no período; um operador concentra três delas.
 - Uma manhã com o caixa 02 vendendo **offline** por 40 minutos e sincronizando depois.
-- Compras: pedido semanal por fornecedor, com 40 notas de entrada importadas por XML. Duas com divergência de preço em relação ao pedido.
+- Compras: pedido semanal por fornecedor, com 40 notas de entrada importadas por XML. Duas com divergência de preço em relação ao pedido (no segundo mês): o preço é corrigido linha a linha e, acima da tolerância do recebimento, o pedido volta para aprovação e o dono reaprova antes de o estoque receber (versão 2 do roteiro, 17/12/2026).
 - Promoção semanal pela tabela "Promoção".
 - Lote e validade em frios e laticínios; ajustes de perda semanais em hortifrúti e açougue (2,1% das vendas dessas seções).
 - Inventário cego de mercearia em D-20, com a folha de contagem e o resultado em PDF.

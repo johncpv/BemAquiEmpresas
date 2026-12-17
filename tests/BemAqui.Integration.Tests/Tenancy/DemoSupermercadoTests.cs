@@ -6,12 +6,16 @@ using BemAqui.Identity.Application;
 using BemAqui.Platform.Application.Demo;
 using BemAqui.Platform.Application.Provisioning;
 using BemAqui.Platform.Domain;
+using BemAqui.Platform.Infrastructure.Catalog;
+using BemAqui.Purchasing.Application;
+using BemAqui.Purchasing.Contracts;
 using BemAqui.SharedKernel;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -81,6 +85,40 @@ public sealed class DemoSupermercadoTests(TenancyFixture tenancy) : IClassFixtur
         metrics.Employees.Should().Be(SupermercadoData.Employees.Count);
         metrics.Coupons30.Should().BeGreaterThan(300, "três dias de venda, cerca de 300 cupons por dia");
         metrics.Revenue30.Should().BeGreaterThan(20_000m);
+        SupermercadoScript.NotesOf(tenantId).Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// Produção, 17/12 (modelo a partir de 18/09): no dia 22/10 da história (dia 34), o pedido PC-2026-0057 da Bebidas Amostra veio com a nota mais cara. Com a
+    /// tolerância de 0%, a primeira correção de preço devolve o pedido para aprovação; a segunda era recusada (Compras só corrige pedido aprovado) e o
+    /// recebimento falhava com <c>purchase_order_in_reapproval</c>. Aqui o mesmo caminho do segundo mês roda fora do calendário, sem os 30 dias: cada correção
+    /// é reaprovada pelo dono e o estoque recebe tudo.
+    /// </summary>
+    [Fact]
+    public async Task Nota_mais_cara_do_segundo_mes_e_reaprovada_pelo_dono_e_recebida()
+    {
+        SupermercadoRun.Divergent(34, 4).Should().BeTrue("o pedido do dia 22/10 em produção");
+        SupermercadoRun.Divergent(29, 4).Should().BeFalse();
+        SupermercadoRun.Divergent(34, 10).Should().BeFalse();
+        var (tenantId, _, _) = await BuildAsync(Motor, rebuild: false);
+        await using var scope = Motor.Services.CreateAsyncScope();
+        var engine = scope.ServiceProvider.GetRequiredService<DemoEngine>();
+        var key = DemoTenants.KeyFor(DemoRole.Model, SupermercadoScript.BranchKey);
+        var tenant = await scope.ServiceProvider.GetRequiredService<CatalogDbContext>().Tenants.AsNoTracking().SingleAsync(t => t.Key == key);
+        var script = new SupermercadoScript();
+        var today = engine.Today();
+
+        var order = await engine.InFrameAsync(tenant, DemoEngine.StartOf(today), async services =>
+        {
+            var users = await services.GetRequiredService<DemoUsers>().MapAsync(script.Users.Select(u => u.Email.ToLowerInvariant()));
+            var run = new SupermercadoRun(DemoEngine.NewDay(services, tenant, script, today, false, users), CancellationToken.None);
+            var placed = await run.DivergentOrderAsync(4);
+            return (await services.GetRequiredService<PurchaseOrderService>().DetailAsync(placed.Id)).Value;
+        }, CancellationToken.None);
+
+        order.Status.Should().Be(PurchaseOrderStatus.Received);
+        order.Attempt.Should().Be(6, "aprovação do pedido e uma reaprovação por correção de preço (5 linhas, tolerância de 0%)");
+        order.ApprovedTotal.Should().Be(order.Total, "o total reaprovado é o da nota");
         SupermercadoScript.NotesOf(tenantId).Should().BeEmpty();
     }
 
