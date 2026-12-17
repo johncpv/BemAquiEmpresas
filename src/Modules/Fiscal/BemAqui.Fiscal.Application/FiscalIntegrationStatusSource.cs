@@ -26,7 +26,7 @@ public sealed class FiscalIntegrationStatusSource(IFiscalDb db, ITenantContext t
     public const string Link = "/app/configuracoes/integracoes/emissor-fiscal";
     public const string CertificateLink = "/app/configuracoes/fiscal/certificado";
 
-    public IReadOnlyList<string> Keys { get; } = [IntegrationCatalog.Fiscal];
+    public IReadOnlyList<string> Keys => [IntegrationCatalog.Fiscal];
 
     public async Task<IReadOnlyList<IntegrationStatus>> StatusAsync(IntegrationStatusRequest request, CancellationToken cancellationToken = default)
     {

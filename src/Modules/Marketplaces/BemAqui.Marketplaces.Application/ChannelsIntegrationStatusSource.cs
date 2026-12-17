@@ -11,7 +11,7 @@ public sealed class ChannelsIntegrationStatusSource(ChannelAccountService accoun
 {
     public const string AccountsLink = "/app/canais/contas";
 
-    public IReadOnlyList<string> Keys { get; } = [IntegrationCatalog.Channels];
+    public IReadOnlyList<string> Keys => [IntegrationCatalog.Channels];
 
     public async Task<IReadOnlyList<IntegrationStatus>> StatusAsync(IntegrationStatusRequest request, CancellationToken cancellationToken = default)
     {

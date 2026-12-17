@@ -10,7 +10,7 @@ public sealed class WhatsAppIntegrationStatusSource(WhatsAppSettingsService sett
 {
     private const string Link = "/app/configuracoes/integracoes/whatsapp";
 
-    public IReadOnlyList<string> Keys { get; } = [IntegrationCatalog.WhatsApp];
+    public IReadOnlyList<string> Keys => [IntegrationCatalog.WhatsApp];
 
     public async Task<IReadOnlyList<IntegrationStatus>> StatusAsync(IntegrationStatusRequest request, CancellationToken cancellationToken = default)
     {

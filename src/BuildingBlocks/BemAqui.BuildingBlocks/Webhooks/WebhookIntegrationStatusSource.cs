@@ -15,7 +15,7 @@ public sealed class WebhookIntegrationStatusSource(BemAquiDbContext db, TimeProv
 
     private const string Link = "/app/configuracoes/integracoes/eventos";
 
-    public IReadOnlyList<string> Keys { get; } = [IntegrationCatalog.Events];
+    public IReadOnlyList<string> Keys => [IntegrationCatalog.Events];
 
     public async Task<IReadOnlyList<IntegrationStatus>> StatusAsync(IntegrationStatusRequest request, CancellationToken cancellationToken = default)
     {

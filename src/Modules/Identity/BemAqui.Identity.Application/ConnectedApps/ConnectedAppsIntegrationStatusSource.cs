@@ -12,7 +12,7 @@ public sealed class ConnectedAppsIntegrationStatusSource(AppConnectService apps,
     private const string ConectaLink = "/app/configuracoes/integracoes/conecta";
     private const string AppsLink = "/app/configuracoes/integracoes/aplicativos";
 
-    public IReadOnlyList<string> Keys { get; } = [IntegrationCatalog.Conecta, IntegrationCatalog.PartnerApps];
+    public IReadOnlyList<string> Keys => [IntegrationCatalog.Conecta, IntegrationCatalog.PartnerApps];
 
     public async Task<IReadOnlyList<IntegrationStatus>> StatusAsync(IntegrationStatusRequest request, CancellationToken cancellationToken = default)
     {

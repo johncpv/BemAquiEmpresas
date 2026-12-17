@@ -31,7 +31,7 @@ public sealed class InterIntegrationStatusSource(IFinanceDb db, BemAquiDbContext
 {
     public const string Base = "/app/configuracoes/integracoes/inter";
 
-    public IReadOnlyList<string> Keys { get; } = [IntegrationCatalog.Inter];
+    public IReadOnlyList<string> Keys => [IntegrationCatalog.Inter];
 
     public async Task<IReadOnlyList<IntegrationStatus>> StatusAsync(IntegrationStatusRequest request, CancellationToken cancellationToken = default)
     {
