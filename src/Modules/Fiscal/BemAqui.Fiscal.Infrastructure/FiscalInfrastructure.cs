@@ -93,6 +93,7 @@ public static class FiscalInfrastructure
         services.TryAddScoped<FiscalCertificateExpiryChecker>();
         services.TryAddTransient<FiscalCertificateExpiryJob>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, FiscalAgendaSource>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Integration.Overview.IIntegrationStatusSource, BemAqui.Fiscal.Application.FiscalIntegrationStatusSource>()); // ITG-02
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Tenancy.ITenantSeeder, FiscalSettingsSeeder>());
         services.AddAuditableEntity<FiscalSettings>("settings");
         services.AddAuditableEntity<SettingConfirmation>("settings");

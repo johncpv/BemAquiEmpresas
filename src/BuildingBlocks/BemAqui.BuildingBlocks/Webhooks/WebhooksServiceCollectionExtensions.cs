@@ -20,6 +20,7 @@ public static class WebhooksServiceCollectionExtensions
         services.TryAddSingleton<WebhookRejectionMonitor>();
         services.TryAddScoped<WebhookReceiver>();
         services.TryAddScoped<WebhookEventsAdmin>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Integration.Overview.IIntegrationStatusSource, WebhookIntegrationStatusSource>()); // ITG-02
         services.TryAddScoped<ScopedWebhookEvents>();
         services.TryAddScoped<WebhookCredentialService>();
         services.TryAddScoped<IStepUpTwoFactor, DenyStepUpTwoFactor>();

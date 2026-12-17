@@ -110,6 +110,7 @@ public static class WhatsAppServiceCollectionExtensions
         services.TryAddSingleton<PhoneAuditHash>();
         services.AddScoped<WhatsAppOptOutService>();
         services.AddScoped<WhatsAppSettingsService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Integration.Overview.IIntegrationStatusSource, WhatsAppIntegrationStatusSource>()); // ITG-02
         services.AddAuditableEntity<WhatsAppSettings>("settings");
         services.TryAddEnumerable(ServiceDescriptor.Scoped<Privacy.IPersonalDataProvider, WhatsAppPersonalDataProvider>());
         return services;

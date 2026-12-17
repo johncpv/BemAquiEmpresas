@@ -116,6 +116,7 @@ public static class FinanceInfrastructure
         services.TryAddScoped<BemAqui.Finance.Application.Exports.RegistryExportService>();
         // Minha pauta (DSH-04): OP aguardando, OP para pagar, recebíveis vencidos e títulos a pagar vencendo sem OP.
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, FinanceAgendaSource>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Integration.Overview.IIntegrationStatusSource, BemAqui.Finance.Application.Inter.InterIntegrationStatusSource>()); // ITG-02
         // Extrato, transferências e lançamentos sem OP (FIN-04).
         services.TryAddScoped<BankStatementService>();
         services.TryAddScoped<BankMovementService>();

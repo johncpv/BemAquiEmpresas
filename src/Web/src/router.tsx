@@ -18,6 +18,7 @@ import {
   AiSettingsPage,
   ImportRunPage,
   IntegrationEventsPage,
+  IntegrationsOverviewPage,
   InterAccountPage,
   InterAccountsPage,
   ConectaPage,
@@ -332,7 +333,8 @@ const securityRoute = createRoute({ getParentRoute: () => appRoute, staticData: 
 const aiSettingsRoute = createRoute({ getParentRoute: () => appRoute, staticData: FORM, path: 'configuracoes/ia', component: gated('settings', AiSettingsPage) })
 // Importação do Dolibarr (MIG-01a): só leitura; a carga é pela CLI.
 // Integrações (FND-16): Eventos recebidos; Banco Inter (BNK-01a) e WhatsApp (WPP-01) entram como sub-telas.
-const integrationsRoute = createRoute({ getParentRoute: () => appRoute, path: 'configuracoes/integracoes', beforeLoad: () => { throw redirect({ to: '/app/configuracoes/integracoes/eventos' }) } })
+// ITG-02: Configurações → Integrações abre na Central (Visão geral); as abas e as rotas de cada integração continuam.
+const integrationsRoute = createRoute({ getParentRoute: () => appRoute, path: 'configuracoes/integracoes', component: gated('settings', IntegrationsOverviewPage) })
 const integrationEventsRoute = createRoute({ getParentRoute: () => appRoute, path: 'configuracoes/integracoes/eventos', component: gated('settings', IntegrationEventsPage) })
 // Banco Inter (BNK-01a): contas 077 e o detalhe da integração; ?acao=trocar abre direto em "Trocar credenciais" (alerta de vencimento).
 // INT-01: Conecta e Aplicativos conectados (módulo conecta, fora do menu).

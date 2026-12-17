@@ -15,6 +15,9 @@ Ver, num lugar só, os aplicativos que podem usar o ERP em nome da empresa: o Co
 - Quando o aplicativo tem acessos novos para você autorizar, o cartão avisa "Há acessos novos para autorizar".
 - No celular, os cartões ficam um embaixo do outro.
 
+## Passos na Central
+- Aplicativo parceiro conectado e autorizado.
+
 ## Perguntas frequentes
 **Quem vê esta lista?** Quem tem acesso às Configurações ou aos aplicativos da empresa. Conectar e desconectar um aplicativo parceiro é só do Proprietário.
 

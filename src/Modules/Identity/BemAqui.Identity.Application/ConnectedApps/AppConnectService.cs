@@ -37,14 +37,19 @@ public sealed class AppConnectService(
     /// filtro é do servidor: parceiro fora do módulo, sem <c>partner_apps.view</c>, não liberado ou Rascunho, Em teste, Em homologação ou Suspenso sem conexão viva
     /// nem chega à resposta. A linha do parceiro não nasce numa listagem (INT-06a-2 CA 8).
     /// </summary>
-    public async Task<IReadOnlyList<ConnectedAppListItem>> ListAsync(Guid userId, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<ConnectedAppListItem>> ListAsync(Guid userId, CancellationToken cancellationToken = default) => ListCoreAsync(userId, false, cancellationToken);
+
+    /// <summary>A mesma lista, só leitura (a Central de integrações, ITG-02): GET nunca grava, então o Conecta sem linha vem sem conexão em vez de nascer.</summary>
+    public Task<IReadOnlyList<ConnectedAppListItem>> ListForReadAsync(Guid userId, CancellationToken cancellationToken = default) => ListCoreAsync(userId, true, cancellationToken);
+
+    private async Task<IReadOnlyList<ConnectedAppListItem>> ListCoreAsync(Guid userId, bool readOnly, CancellationToken cancellationToken)
     {
         var held = await permissions.GetAsync(userId, cancellationToken);
         var list = new List<ConnectedAppListItem>();
         var conecta = apps.Conecta;
         if (tenant.Resolved?.IsReleased(conecta.RequiredModule) == true && (held.Has("conecta.view") || held.Has("settings.view")))
         {
-            list.Add(await ItemAsync(conecta, ConnectedAppListItem.FirstParty, cancellationToken));
+            list.Add(await ItemAsync(conecta, ConnectedAppListItem.FirstParty, readOnly, cancellationToken));
         }
 
         if (tenant.Resolved?.IsReleased(ModuleCatalog.PartnerAppsCode) == true && held.Has("partner_apps.view"))
@@ -53,7 +58,7 @@ public sealed class AppConnectService(
             {
                 if (await access.IsVisibleAsync(partner, cancellationToken))
                 {
-                    list.Add(await ItemAsync(partner, ConnectedAppListItem.Partner, cancellationToken));
+                    list.Add(await ItemAsync(partner, ConnectedAppListItem.Partner, readOnly, cancellationToken));
                 }
             }
         }
@@ -61,9 +66,9 @@ public sealed class AppConnectService(
         return list;
     }
 
-    private async Task<ConnectedAppListItem> ItemAsync(AppDefinition definition, string kind, CancellationToken cancellationToken)
+    private async Task<ConnectedAppListItem> ItemAsync(AppDefinition definition, string kind, bool readOnly, CancellationToken cancellationToken)
     {
-        var app = await authorize.FindAppAsync(definition, cancellationToken);
+        var app = readOnly ? await authorize.PeekAppAsync(definition, cancellationToken) : await authorize.FindAppAsync(definition, cancellationToken);
         var connection = app is null ? null : await LatestAsync(app, definition, cancellationToken);
         return new ConnectedAppListItem(definition.ClientId, definition.Name, connection, kind, definition.Description, definition.HasLogo, definition.Status.ToString(), definition.SettingsPath);
     }

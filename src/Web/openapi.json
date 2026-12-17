@@ -88,6 +88,26 @@
         }
       }
     },
+    "/api/v1/settings/integrations/overview": {
+      "get": {
+        "tags": [
+          "Configura\u00E7\u00F5es"
+        ],
+        "operationId": "GetIntegrationOverview",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationOverview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/modules": {
       "get": {
         "tags": [
@@ -105317,6 +105337,29 @@
           }
         }
       },
+      "IntegrationAction": {
+        "required": [
+          "label",
+          "link"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          },
+          "ownerOnly": {
+            "type": "boolean",
+            "default": false
+          },
+          "requestsRelease": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
       "IntegrationAddressInput": {
         "required": [
           "zipCode",
@@ -105354,6 +105397,95 @@
             "type": "string"
           }
         }
+      },
+      "IntegrationCard": {
+        "required": [
+          "key",
+          "module",
+          "name",
+          "detailsLink",
+          "helpKey",
+          "state",
+          "tone",
+          "label",
+          "nextStep",
+          "summary",
+          "action",
+          "steps",
+          "items",
+          "stalls"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "module": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "detailsLink": {
+            "type": "string"
+          },
+          "helpKey": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/IntegrationCardState"
+          },
+          "tone": {
+            "$ref": "#/components/schemas/IntegrationTone"
+          },
+          "label": {
+            "type": "string"
+          },
+          "nextStep": {
+            "type": "string"
+          },
+          "summary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "action": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IntegrationAction"
+              }
+            ]
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntegrationStepState"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntegrationItem"
+            }
+          },
+          "stalls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntegrationStall"
+            }
+          }
+        }
+      },
+      "IntegrationCardState": {
+        "enum": [
+          "Ready",
+          "Locked",
+          "Failed"
+        ]
       },
       "IntegrationCharge": {
         "required": [
@@ -105850,6 +105982,46 @@
           }
         }
       },
+      "IntegrationItem": {
+        "required": [
+          "name",
+          "tone",
+          "label",
+          "detail",
+          "link",
+          "steps"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "tone": {
+            "$ref": "#/components/schemas/IntegrationTone"
+          },
+          "label": {
+            "type": "string"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "link": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntegrationStepState"
+            }
+          }
+        }
+      },
       "IntegrationOrder": {
         "required": [
           "id",
@@ -106288,6 +106460,28 @@
           }
         }
       },
+      "IntegrationOverview": {
+        "required": [
+          "simulated",
+          "canAct",
+          "cards"
+        ],
+        "type": "object",
+        "properties": {
+          "simulated": {
+            "type": "boolean"
+          },
+          "canAct": {
+            "type": "boolean"
+          },
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntegrationCard"
+            }
+          }
+        }
+      },
       "IntegrationProduct": {
         "required": [
           "id",
@@ -106502,6 +106696,66 @@
             "format": "double"
           }
         }
+      },
+      "IntegrationStall": {
+        "required": [
+          "code",
+          "title",
+          "why",
+          "link"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          }
+        }
+      },
+      "IntegrationStepOrigin": {
+        "enum": [
+          "Data",
+          "Outside"
+        ]
+      },
+      "IntegrationStepState": {
+        "required": [
+          "code",
+          "origin",
+          "done"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/IntegrationStepOrigin"
+          },
+          "done": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
+      "IntegrationTone": {
+        "enum": [
+          "Critical",
+          "Warning",
+          "Info",
+          "Ok",
+          "NotStarted"
+        ]
       },
       "IntegrationWebhookSubscriptionView": {
         "required": [
@@ -186404,6 +186658,9 @@
       "name": "Minha pauta"
     },
     {
+      "name": "Configura\u00E7\u00F5es"
+    },
+    {
       "name": "M\u00F3dulos"
     },
     {
@@ -186417,9 +186674,6 @@
     },
     {
       "name": "Notifica\u00E7\u00F5es"
-    },
-    {
-      "name": "Configura\u00E7\u00F5es"
     },
     {
       "name": "Avisos de sa\u00EDda"
