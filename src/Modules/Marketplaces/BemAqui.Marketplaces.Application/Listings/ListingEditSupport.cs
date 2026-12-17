@@ -83,8 +83,37 @@ public static class ListingContentStore
         var pictures = draft.PicturesFromChannel && published is not null
             ? published.Content.PictureIds
             : [.. plan.Data.PictureIds, .. plan.MissingPictures.Select(ChannelPictureIds.Pending)];
-        return new ListingContent(plan.Data.Title ?? plan.Data.GroupName, plan.Description, pictures, plan.Data.CategoryId,
-            plan.Data.Attributes.Select(a => new ListingContentFeature(a.AttributeId, a.ValueId, a.Value)).ToList(), plan.Data.ListingType);
+        return new ListingContent(plan.Data.Title ?? plan.Data.GroupName, plan.Description, pictures, plan.Data.CategoryId, Attributes(plan, draft, published),
+            plan.Data.ListingType);
+    }
+
+    /// <summary>
+    /// A ficha técnica de agora (CA 1). MKT-06i CA 6: na ficha adotada, o atributo lido do canal que a ficha técnica do sistema não mostra (o cache não conhece,
+    /// o canal infere ou a categoria ainda não chegou) fica como lido: continua no conteúdo e nunca é apagado do canal por omissão. Só sai o que a pessoa limpou.
+    /// </summary>
+    public static List<ListingContentFeature> Attributes(PublishPlan plan, ListingDraft draft, PublishedContentData? published)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(draft);
+        var attributes = plan.Data.Attributes.Select(a => new ListingContentFeature(a.AttributeId, a.ValueId, a.Value)).ToList();
+        if (draft.AdoptedAt is null || published is null)
+        {
+            return attributes;
+        }
+
+        var fields = plan.Specs.Sheet?.Fields.GroupBy(f => f.Attribute.Id, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        var current = attributes.Select(a => a.AttributeId).ToHashSet(StringComparer.Ordinal);
+        foreach (var kept in published.Content.Attributes.Where(a => !current.Contains(a.AttributeId)))
+        {
+            if (fields is not null && fields.TryGetValue(kept.AttributeId, out var field) && !field.Locked && !field.Filled)
+            {
+                continue;
+            }
+
+            attributes.Add(kept);
+        }
+
+        return attributes;
     }
 
     /// <summary>Os hashes das fotos da ficha de agora (para comparar a galeria escolhida com a publicada).</summary>
@@ -188,7 +217,8 @@ public sealed class ListingContentWatcher(IMarketplacesDb db, ListingPublishNoti
         }
 
         var ids = read.Keys.ToArray();
-        var listings = await db.Listings.Where(l => l.AccountId == accountId && ids.Contains(l.ExternalId) && l.Origin == ListingOrigin.PublishedBySystem && l.DraftId != null
+        var listings = await db.Listings.Where(l => l.AccountId == accountId && ids.Contains(l.ExternalId)
+            && (l.Origin == ListingOrigin.PublishedBySystem || l.Origin == ListingOrigin.Adopted) && l.DraftId != null
             && l.RemovedAt == null).ToListAsync(cancellationToken);
         foreach (var listing in listings)
         {

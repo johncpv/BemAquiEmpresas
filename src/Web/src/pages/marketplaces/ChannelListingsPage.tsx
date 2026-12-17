@@ -13,6 +13,8 @@ import { MOBILE, useMediaQuery } from '@/hooks/useMediaQuery'
 import { formatDateTime, formatMoney } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
+import { AdoptionBatchBar, AdoptionBatches } from './AdoptionBatchActions'
+import { ADOPTABLE_FILTER, ADOPTED, ADOPTION_DICAS } from './adoption'
 import { accountTitle } from './channels'
 import { DRAFTS_TAB } from './drafts'
 import { DraftsView } from './DraftsView'
@@ -37,7 +39,7 @@ const primary = 'inline-flex min-h-11 items-center rounded-md bg-primary px-3 py
 const input = 'min-h-11 rounded-md border border-input bg-card px-3 py-2 text-sm'
 const linkButton = 'inline-flex min-h-11 items-center text-sm font-semibold text-primary disabled:opacity-60'
 
-export interface ListingFilters { q: string; novos: boolean; status: string; page: number; tab?: string }
+export interface ListingFilters { q: string; novos: boolean; status: string; page: number; tab?: string; adotaveis?: boolean }
 
 /**
  * Canais de venda → Anúncios (MKT-00e1 CA 15 e 16; MKT-00e2 CA 17, 20 e 21): o seletor de conta, as quatro abas de vínculo com contagem e a lista de anúncios
@@ -45,7 +47,7 @@ export interface ListingFilters { q: string; novos: boolean; status: string; pag
  * conectar.
  */
 export function ChannelListingsPage() {
-  const search = useSearch({ strict: false }) as { conta?: string; q?: string; novos?: string; situacao?: string; pagina?: number; vinculo?: string }
+  const search = useSearch({ strict: false }) as { conta?: string; q?: string; novos?: string; situacao?: string; pagina?: number; vinculo?: string; adotaveis?: string }
   const navigate = useNavigate()
   const accounts = useListChannelAccounts()
   const go = (next: { conta?: string } & Partial<ListingFilters>) => void navigate({
@@ -57,6 +59,7 @@ export function ChannelListingsPage() {
       situacao: (next.status ?? search.situacao) || undefined,
       pagina: (next.page ?? search.pagina ?? 1) > 1 ? (next.page ?? search.pagina) : undefined,
       vinculo: (next.tab ?? search.vinculo) || undefined,
+      adotaveis: (next.adotaveis ?? search.adotaveis === '1') ? '1' : undefined,
     },
   } as never)
 
@@ -73,7 +76,7 @@ export function ChannelListingsPage() {
   }
 
   const chosen = accounts.data.find((a) => a.id === search.conta) ?? accounts.data.find((a) => a.status === 'Connected') ?? accounts.data[0]
-  const filters: ListingFilters = { q: search.q ?? '', novos: search.novos === '1', status: search.situacao ?? '', page: search.pagina ?? 1, tab: search.vinculo === DRAFTS_TAB && !chosen.canPublish ? '' : (search.vinculo ?? '') }
+  const filters: ListingFilters = { q: search.q ?? '', novos: search.novos === '1', status: search.situacao ?? '', page: search.pagina ?? 1, tab: search.vinculo === DRAFTS_TAB && !chosen.canPublish ? '' : (search.vinculo ?? ''), adotaveis: search.adotaveis === '1' }
   return (
     <>
       <PageHeading title="Anúncios"
@@ -82,7 +85,7 @@ export function ChannelListingsPage() {
       {chosen.canPublish ? <PublishSwitch drafts={filters.tab === DRAFTS_TAB} onChoose={(drafts) => go({ conta: chosen.id, q: '', novos: false, status: '', page: 1, tab: drafts ? DRAFTS_TAB : '' })} /> : null}
       {chosen.canPublish && filters.tab === DRAFTS_TAB ? <DraftsView key={chosen.id} accountId={chosen.id} /> : (
         <ListingsView key={chosen.id} accountId={chosen.id} filters={filters}
-          onFilters={(f) => go({ conta: chosen.id, q: f.q, novos: f.novos, status: f.status, page: f.page, tab: f.tab ?? '' })} />
+          onFilters={(f) => go({ conta: chosen.id, q: f.q, novos: f.novos, status: f.status, page: f.page, tab: f.tab ?? '', adotaveis: f.adotaveis ?? false })} />
       )}
     </>
   )
@@ -119,10 +122,10 @@ type Panel = { kind: 'link'; target: LinkTarget } | { kind: 'batch' } | { kind: 
  * não está conectada. Sem aba na URL (e sem filtro), abre na primeira aba com contagem maior que zero.
  */
 export function ListingsView({ accountId, filters, onFilters }: { accountId: string; filters: ListingFilters; onFilters: (next: ListingFilters) => void }) {
-  const filtered = !!filters.q || filters.novos || !!filters.status
+  const filtered = !!filters.q || filters.novos || !!filters.status || !!filters.adotaveis
   const [auto, setAuto] = useState<LinkTab | null>(null)
   const tab = (filters.tab || auto || undefined) as LinkTab | undefined
-  const params = { q: filters.q || undefined, new: filters.novos || undefined, status: filters.status || undefined, tab, page: filters.page, pageSize: PAGE_SIZE }
+  const params = { q: filters.q || undefined, new: filters.novos || undefined, status: filters.status || undefined, adoptable: filters.adotaveis || undefined, tab, page: filters.page, pageSize: PAGE_SIZE }
   const query = useListChannelListings(accountId, params, { query: { refetchInterval: (q) => (q.state.data?.header.importing ? 5000 : false) } })
   const client = useQueryClient()
   const canEdit = useCan('marketplaces.edit')
@@ -226,6 +229,9 @@ export function ListingsView({ accountId, filters, onFilters }: { accountId: str
       ) : null}
       <HeldListingRequests accountId={accountId} />
       <ListingBatchStatusBar accountId={accountId} selected={selected} onDone={() => setSelected([])} />
+      {/* MKT-06i CA 14 a 16: adotar os marcados e o resultado dos lotes de adoção. */}
+      <AdoptionBatchBar accountId={accountId} selected={selected} onDone={() => setSelected([])} />
+      <AdoptionBatches accountId={accountId} />
       <Filters filters={filters} onFilters={onFilters} newCount={header.newCount} />
       {items.length === 0 ? (
         <EmptyList filters={filters} filtered={filtered} tab={tab} total={total} counts={header.linkCounts} onFilters={onFilters} onChooseTab={chooseTab}
@@ -265,7 +271,7 @@ function EmptyList({ filters, filtered, tab, total, counts, onFilters, onChooseT
 }) {
   if (filtered) {
     return <EmptyState title="Nenhum anúncio com esses filtros." description="Limpe os filtros para ver todos os anúncios."
-      action={<button type="button" className={secondary} onClick={() => onFilters({ ...filters, q: '', novos: false, status: '', page: 1 })}>Limpar filtros</button>} />
+      action={<button type="button" className={secondary} onClick={() => onFilters({ ...filters, q: '', novos: false, status: '', adotaveis: false, page: 1 })}>Limpar filtros</button>} />
   }
   if (total > 0 && tab) {
     const current = LINK_TABS.find((t) => t.value === tab)!
@@ -305,6 +311,10 @@ function Filters({ filters, onFilters, newCount }: { filters: ListingFilters; on
       <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
         <input type="checkbox" checked={filters.novos} onChange={(e) => onFilters({ ...filters, novos: e.target.checked, page: 1 })} />
         Só os novos<span className="tabular-nums text-muted-foreground">({newCount})</span><Dica nome="Anúncio novo" texto={LISTING_DICAS.novo} />
+      </label>
+      <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
+        <input type="checkbox" checked={!!filters.adotaveis} onChange={(e) => onFilters({ ...filters, adotaveis: e.target.checked, tab: e.target.checked ? 'linked' : filters.tab, page: 1 })} />
+        {ADOPTABLE_FILTER}<Dica nome={ADOPTABLE_FILTER} texto={ADOPTION_DICAS.adotar} />
       </label>
       <button type="submit" className={secondary}>Buscar</button>
     </form>
@@ -355,7 +365,7 @@ function Situation({ listing, accountId }: { listing: ListingDto; accountId: str
 }
 
 function SelectBox({ listing, selected, onToggle }: { listing: ListingDto; selected: string[]; onToggle: (listingId: string) => void }) {
-  if (!listing.actions || listing.actions.length === 0) return null
+  if ((!listing.actions || listing.actions.length === 0) && !listing.adoptable) return null
   return <input type="checkbox" className="size-5" aria-label={`Marcar ${listing.title}`} checked={selected.includes(listing.id)} onChange={() => onToggle(listing.id)} />
 }
 
@@ -368,9 +378,11 @@ function OpenInChannel({ url, channelName }: { url: string | null | undefined; c
 
 /** Chips do anúncio (MKT-01c CA 12 a 14): "Catálogo" e "Enviado pelo canal", sempre com texto e ícone, e o aviso de estoque por origem. */
 function ListingMarks({ listing }: { listing: ListingDto }) {
-  if (!listing.isCatalog && listing.fulfillment !== 'Channel' && !listing.stockByOrigin) return null
+  const adopted = listing.origin === 'Adopted'
+  if (!listing.isCatalog && listing.fulfillment !== 'Channel' && !listing.stockByOrigin && !adopted) return null
   return (
     <div className="flex flex-wrap items-center gap-1">
+      {adopted ? <StatusChip tone="info">{ADOPTED}</StatusChip> : null}
       {listing.isCatalog ? <span className="inline-flex items-center"><StatusChip tone="info"><BookOpen aria-hidden="true" className="size-3.5" />{CATALOG_LABEL}</StatusChip><Dica nome={CATALOG_LABEL} texto={LINK_DICAS.catalogo} /></span> : null}
       {listing.fulfillment === 'Channel' ? <span className="inline-flex items-center"><StatusChip tone="info"><Truck aria-hidden="true" className="size-3.5" />{CHANNEL_FULFILLMENT}</StatusChip><Dica nome={CHANNEL_FULFILLMENT} texto={LINK_DICAS.canal} /></span> : null}
       {listing.stockByOrigin ? <span className="inline-flex items-center text-xs text-muted-foreground"><Warehouse aria-hidden="true" className="mr-1 size-3.5" />{STOCK_BY_ORIGIN}<Dica nome={STOCK_BY_ORIGIN} texto={LINK_DICAS.origem} /></span> : null}

@@ -607,6 +607,26 @@ public interface IMarketplaceConnector
     Task<ConnectorResult<ListingData>> GetListingAsync(ChannelCall call, string listingId, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<ListingData>.Fail(ConnectorError.Rejected("listings_not_supported", "Este canal ainda não importa anúncios.")));
 
+    /// <summary>
+    /// MKT-06i CA 3: lê o conteúdo do anúncio para a adoção (<b>só leitura</b>, nunca escrita), com a capability <see cref="ConnectorCapabilities.ListingEdit"/>:
+    /// o anúncio no tipo neutro (com <see cref="ListingData.Content"/>), a descrição, a condição, se o título é do canal (vira "Nome do grupo") e os trechos
+    /// secundários que o canal não deixou ler. 403 no anúncio (o recurso principal) volta como <c>NotFound</c>, igual ao de inexistente ou de outro vendedor; 403
+    /// num trecho secundário vai em <see cref="ListingContentRead.Unreadable"/>. Cada chamada que sai conta em <paramref name="meter"/>. Padrão: a leitura do
+    /// anúncio, sem descrição.
+    /// </summary>
+    async Task<ConnectorResult<ListingContentRead>> ReadListingContentAsync(ChannelCall call, string listingId, ChannelCallMeter meter, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(meter);
+        meter.Count();
+        var read = await GetListingAsync(call, listingId, cancellationToken);
+        return read.IsSuccess
+            ? ConnectorResult<ListingContentRead>.Ok(new ListingContentRead(read.Value, null, null, false, []))
+            : ConnectorResult<ListingContentRead>.Fail(read.Error!);
+    }
+
+    /// <summary>Quantas chamadas a leitura da adoção faz, no máximo (o anúncio e a descrição). A fila desconta antes e devolve o que não usou.</summary>
+    int ReadListingContentCalls => 1;
+
     // -- pedidos (MKT-00j1)
 
     /// <summary>
@@ -1102,6 +1122,16 @@ public interface IMarketplaceConnector
 public sealed record ListingEditRules(string? TitleLockedReason, string? CategoryLockedReason, string? ListingTypeLockedReason, IReadOnlyList<string> ListingTypes)
 {
     public static ListingEditRules None { get; } = new(null, null, null, []);
+}
+
+/// <summary>
+/// A leitura do anúncio para a adoção (MKT-06i CA 3): o anúncio no tipo neutro (o conteúdo em <see cref="ListingData.Content"/>), a descrição em texto, a condição
+/// do produto, se o título é montado pelo canal (vira "Nome do grupo") e os trechos secundários que o canal não deixou ler (<see cref="AdoptionParts"/>). Texto do
+/// canal: entrada não confiável, limpa pelo núcleo. Nunca vai a log.
+/// </summary>
+public sealed record ListingContentRead(ListingData Listing, string? Description, ListingCondition? Condition, bool GroupTitle, IReadOnlyList<string> Unreadable)
+{
+    public override string ToString() => "ListingContentRead";
 }
 
 /// <summary>

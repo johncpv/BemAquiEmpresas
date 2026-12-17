@@ -732,6 +732,44 @@ internal sealed class ListingStatusRequestConfiguration : IEntityTypeConfigurati
     }
 }
 
+/// <summary><c>marketplaces.listing_adoptions</c> (MKT-06i): a adoção de um anúncio importado (a leitura saneada, o resultado e a ficha criada).</summary>
+internal sealed class ListingAdoptionConfiguration : IEntityTypeConfiguration<ListingAdoption>
+{
+    public void Configure(EntityTypeBuilder<ListingAdoption> b)
+    {
+        b.ToTable("listing_adoptions", MarketplacesSchema.Name);
+        b.Property(e => e.State).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Reason).HasMaxLength(ListingAdoptionRules.ReasonMax);
+        b.Property(e => e.Content).HasColumnType("jsonb");
+        b.Property(e => e.ContentHash).HasMaxLength(64);
+        b.Property(e => e.Version).IsRowVersion();
+        b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Listing>().WithMany().HasForeignKey(e => e.ListingId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<ListingAdoptionBatch>().WithMany().HasForeignKey(e => e.BatchId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.AccountId, e.ListingId, e.CreatedAt }).HasDatabaseName("ix_listing_adoptions_account_listing");
+        // Revisão M2: o teto do dia conta pela entrada na fila.
+        b.HasIndex(e => new { e.AccountId, e.QueuedAt }).HasFilter("queued_at IS NOT NULL").HasDatabaseName("ix_listing_adoptions_account_window");
+        // Revisão M4: uma adoção aberta por anúncio da conta (duplo clique e lotes simultâneos viram 409).
+        b.HasIndex(e => new { e.AccountId, e.ListingId }).IsUnique().HasFilter("state IN ('Waiting', 'Reading', 'Ready')")
+            .HasDatabaseName(ListingAdoption.OpenIndex);
+        b.HasIndex(e => e.BatchId).HasFilter("batch_id IS NOT NULL").HasDatabaseName("ix_listing_adoptions_batch");
+    }
+}
+
+/// <summary><c>marketplaces.adoption_batches</c> (MKT-06i CA 14): o lote de adoção, com a prévia vista, quem criou, quem aprovou e a retenção.</summary>
+internal sealed class ListingAdoptionBatchConfiguration : IEntityTypeConfiguration<ListingAdoptionBatch>
+{
+    public void Configure(EntityTypeBuilder<ListingAdoptionBatch> b)
+    {
+        b.ToTable("adoption_batches", MarketplacesSchema.Name);
+        b.Property(e => e.State).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Preview).HasMaxLength(ListingAdoptionBatch.PreviewMax);
+        b.Property(e => e.Version).IsRowVersion();
+        b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.AccountId, e.State, e.RequestedAt }).HasDatabaseName("ix_adoption_batches_account_state");
+    }
+}
+
 /// <summary><c>marketplaces.listing_batches</c> (MKT-06g): o lote de publicação (a seleção que virou fichas).</summary>
 internal sealed class ListingBatchConfiguration : IEntityTypeConfiguration<ListingBatch>
 {

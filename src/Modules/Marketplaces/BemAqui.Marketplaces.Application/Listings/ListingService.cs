@@ -41,6 +41,14 @@ public sealed class ListingService(
             query = query.Where(l => l.IsNew && l.RemovedAt == null);
         }
 
+        if (filter.OnlyAdoptable)
+        {
+            var adoptLinks = db.ListingLinks;
+            query = query.Where(l => l.Origin == ListingOrigin.Imported && l.DraftId == null && l.RemovedAt == null && l.Status != ListingStatus.Closed && !l.IsCatalog
+                && !l.HasVariations && adoptLinks.Any(k => k.ListingId == l.Id && k.AccountId == accountId && k.VariationId == null && !k.IsDeleted
+                    && k.Status == ListingLinkStatus.Confirmed));
+        }
+
         if (!string.IsNullOrWhiteSpace(filter.Status) && Enum.TryParse<ListingStatus>(filter.Status, ignoreCase: true, out var status) && Enum.IsDefined(status))
         {
             query = query.Where(l => l.Status == status);
@@ -217,6 +225,7 @@ public sealed class ListingService(
         RequestedStatus = l.RequestedStatus?.ToString(),
         StatusNote = l.StatusNote,
         ChangedInChannel = l.ChangedInChannelAt is not null,
+        Adoptable = ListingAdoptionRules.Refusal(l, links.GetValueOrDefault((l.Id, null)) is { Status: nameof(ListingLinkStatus.Confirmed) }) is null,
     };
 
 

@@ -41,6 +41,9 @@ public sealed record ListingDto(
 
     /// <summary>CA 4: o anúncio publicado pelo sistema foi alterado direto no canal (a escolha fica na ficha).</summary>
     public bool ChangedInChannel { get; init; }
+
+    /// <summary>MKT-06i: o importado pode ser adotado agora (vinculado a produto confirmado, sem ficha, nem encerrado). A confirmação confere de novo.</summary>
+    public bool Adoptable { get; init; }
 }
 
 /// <summary>
@@ -54,7 +57,11 @@ public sealed record ListingsHeader(
 public sealed record ListingsPageDto(IReadOnlyList<ListingDto> Items, int Page, int PageSize, int Total, ListingsHeader Header);
 
 /// <summary>Filtros da lista (feitos no servidor): busca por título ou SKU do anúncio, situação no canal, só os novos e, opcionalmente, os que sumiram do canal.</summary>
-public sealed record ListingFilter(string? Search, string? Status, bool OnlyNew, bool IncludeRemoved, string? Tab = null);
+public sealed record ListingFilter(string? Search, string? Status, bool OnlyNew, bool IncludeRemoved, string? Tab = null)
+{
+    /// <summary>MKT-06i CA 14: só os "Sem ficha e vinculados" (os que dá para adotar).</summary>
+    public bool OnlyAdoptable { get; init; }
+}
 
 /// <summary>"Importar anúncios": <c>Created</c> = pedido novo; <c>Merged</c> = já havia um esperando (um por conta).</summary>
 public sealed record ImportRequestedDto(string Outcome);

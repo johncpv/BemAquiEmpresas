@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import {
   bringChannelListingToDraft, getGetChannelListingEditQueryKey, readChannelListingContent, resendChannelListingDraft, sendChannelListingChanges,
-  takeChannelListingFromProduct, useGetChannelListingEdit,
+  takeChannelListingFromProduct, undoChannelAdoptionBatch, useGetChannelListingEdit,
 } from '@/api/generated/bemaqui'
 import type { ListingEditDto, ListingEditFieldDto } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
@@ -10,7 +10,8 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
-import { formatDateTime } from '@/lib/format'
+import { formatDateTime, formatMoney } from '@/lib/format'
+import { ADOPTED, ADOPTION_DICAS, BELOW_MINIMUM, UNDO_ADOPTION, channelPictureLabel, pricePhrase } from './adoption'
 import { CHANGED_IN_CHANNEL, PRODUCT_CHANGED, RESEND_CONFIRM, STATUS_DICAS } from './listingStatus'
 
 const primary = 'inline-flex min-h-11 items-center rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60'
@@ -57,6 +58,7 @@ export function ListingEditPanel({ accountId, listingId, channelName }: { accoun
   return (
     <section aria-label="O que muda no canal" className="space-y-3 rounded-md border border-border bg-card p-3 text-sm">
       <h2 className="font-semibold">O que muda no canal</h2>
+      {edit.adopted ? <AdoptedNotes accountId={accountId} edit={edit} onUndo={refresh} /> : null}
       {edit.changedInChannel ? (
         <div className="space-y-2 rounded-md border border-l-4 border-border border-l-warn p-3">
           <p className="inline-flex items-center font-semibold"><StatusChip tone="warn">{CHANGED_IN_CHANNEL}</StatusChip><Dica nome={CHANGED_IN_CHANNEL} texto={STATUS_DICAS.alteradoNoCanal} /></p>
@@ -100,6 +102,33 @@ export function ListingEditPanel({ accountId, listingId, channelName }: { accoun
       </div>
       <p role="status" aria-live="polite">{message}</p>
     </section>
+  )
+}
+
+/** MKT-06i: o anúncio adotado — o chip, o preço no canal e pelo sistema, o mínimo que bloqueia o envio, as fotos do canal e "Desfazer adoção". */
+function AdoptedNotes({ accountId, edit, onUndo }: { accountId: string; edit: ListingEditDto; onUndo: () => Promise<unknown> }) {
+  const price = pricePhrase(edit.channelPrice, edit.systemPrice, formatMoney)
+  const pictures = edit.channelPictures ?? 0
+  return (
+    <div className="space-y-1">
+      <p className="flex flex-wrap items-center gap-2">
+        <StatusChip tone="info">{ADOPTED}</StatusChip>
+        {edit.belowMinimum ? <span className="inline-flex items-center"><StatusChip tone="warn">{BELOW_MINIMUM}</StatusChip><Dica nome={BELOW_MINIMUM} texto={ADOPTION_DICAS.abaixoDoMinimo} /></span> : null}
+        {price ? <span className="tabular-nums text-muted-foreground">{price}</span> : null}
+      </p>
+      {pictures > 0 ? (
+        <div className="text-muted-foreground">
+          <ul className="flex flex-wrap gap-x-3">{Array.from({ length: pictures }, (_, i) => <li key={i} className="tabular-nums">{channelPictureLabel(i, pictures)}</li>)}</ul>
+          <p>As fotos ficam no canal; nenhuma imagem é baixada. Para trocar, use Escolher fotos do produto na ficha.</p>
+        </div>
+      ) : null}
+      {edit.canEdit && edit.canUndoAdoption && edit.adoptionBatchId ? (
+        <ConfirmDialog verb={UNDO_ADOPTION} done="Adoção desfeita" title="Desfazer a adoção?"
+          description="A ficha criada pela adoção é apagada e o anúncio volta a ser editado só no canal. Nada muda no canal."
+          onConfirm={async () => { await undoChannelAdoptionBatch(accountId, edit.adoptionBatchId!); await onUndo() }}
+          trigger={<button type="button" className={secondary}>{UNDO_ADOPTION}</button>} />
+      ) : null}
+    </div>
   )
 }
 

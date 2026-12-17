@@ -52,7 +52,8 @@ public sealed class ListingUpdateExecutor(IMarketplacesDb db, IServiceProvider s
 
         var account = await db.ChannelAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId && a.Status == ChannelAccountStatus.Connected, cancellationToken);
         var listing = account is null ? null
-            : await db.Listings.AsNoTracking().FirstOrDefaultAsync(l => l.Id == listingId && l.AccountId == accountId && l.Origin == ListingOrigin.PublishedBySystem
+            : await db.Listings.AsNoTracking().FirstOrDefaultAsync(l => l.Id == listingId && l.AccountId == accountId
+                && (l.Origin == ListingOrigin.PublishedBySystem || l.Origin == ListingOrigin.Adopted)
                 && l.RemovedAt == null, cancellationToken);
         var draft = listing?.DraftId is { } draftId
             ? await db.ListingDrafts.FirstOrDefaultAsync(d => d.Id == draftId && d.AccountId == accountId && !d.IsDeleted, cancellationToken)
@@ -66,6 +67,14 @@ public sealed class ListingUpdateExecutor(IMarketplacesDb db, IServiceProvider s
         if (listing.Status is not (ListingStatus.Active or ListingStatus.Paused))
         {
             await RejectAsync(account, draft, "o anúncio não está ativo nem pausado no canal.", cancellationToken);
+            return SyncExecution.NoCall;
+        }
+
+        // MKT-06i CA 12: o anúncio adotado abaixo do mínimo (ou sem mínimo) não recebe alterações; o preço do canal não muda por isso.
+        if (listing.Origin == ListingOrigin.Adopted
+            && (await ListingStatusService.PriceRefusalsAsync(db, account.Id, [listing.Id], cancellationToken)).GetValueOrDefault(listing.Id) is { } belowMinimum)
+        {
+            await RejectAsync(account, draft, belowMinimum, cancellationToken);
             return SyncExecution.NoCall;
         }
 
@@ -109,7 +118,9 @@ public sealed class ListingUpdateExecutor(IMarketplacesDb db, IServiceProvider s
             diff.Contains(ListingContentFields.Title) ? current.Title : null,
             diff.Contains(ListingContentFields.Description) ? current.Description ?? string.Empty : null,
             diff.Contains(ListingContentFields.Pictures) && !draft.PicturesFromChannel ? current.PictureIds : null,
-            diff.Contains(ListingContentFields.Attributes) ? plan.Data.Attributes : null,
+            diff.Contains(ListingContentFields.Attributes)
+                ? draft.AdoptedAt is null ? plan.Data.Attributes : current.Attributes.Select(a => new ListingDraftFeature(a.AttributeId, a.ValueId, a.Value)).ToList()
+                : null,
             diff.Contains(ListingContentFields.ListingType) ? current.ListingType : null);
         if (changes.IsEmpty)
         {

@@ -62353,6 +62353,13 @@
             }
           },
           {
+            "name": "adoptable",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "schema": {
@@ -65190,6 +65197,472 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ListingStatusResultDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/listings/{listingId}/adoption": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelListingAdoption",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "listingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingAdoptionDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/listings/{listingId}/adoption/read": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ReadChannelListingForAdoption",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "listingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingAdoptionDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/listings/{listingId}/adopt": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "AdoptChannelListing",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "listingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListingAdoptRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingAdoptionDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/listings/adopt-batch/preview": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "PreviewChannelListingAdoptionBatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListingAdoptBatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionBatchPreviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/listings/adopt-batch": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "AdoptChannelListingBatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListingAdoptBatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionBatchDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/adoption-batches": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ListChannelAdoptionBatches",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdoptionBatchDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/adoption-batches/{batchId}": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelAdoptionBatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "batchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionBatchDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/adoption-batches/{batchId}/undo": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "UndoChannelAdoptionBatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "batchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionBatchDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/adoption-batches/{batchId}/retry": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "RetryChannelAdoptionBatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "batchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionBatchDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/adoption-batches/{batchId}/approve": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ApproveChannelAdoptionBatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "batchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdoptionBatchDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionBatchDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/adoption-batches/{batchId}/refuse": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "RefuseChannelAdoptionBatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "batchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdoptionBatchDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionBatchDto"
                 }
               }
             }
@@ -71868,6 +72341,355 @@
           "Dismissed",
           "Overdue"
         ]
+      },
+      "AdoptionBatchDecisionRequest": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdoptionBatchDto": {
+        "required": [
+          "id",
+          "state",
+          "oneListing",
+          "preview",
+          "summary",
+          "adopted",
+          "notEligible",
+          "failed",
+          "pending",
+          "items",
+          "requestedBy",
+          "requestedAt",
+          "version",
+          "canUndo",
+          "canRetry",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string"
+          },
+          "oneListing": {
+            "type": "boolean"
+          },
+          "preview": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "adopted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notEligible": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdoptionBatchItemDto"
+            }
+          },
+          "requestedBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "canUndo": {
+            "type": "boolean"
+          },
+          "canRetry": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AdoptionBatchItemDto": {
+        "required": [
+          "listingId",
+          "title",
+          "state",
+          "reason",
+          "draftId",
+          "canUndo"
+        ],
+        "type": "object",
+        "properties": {
+          "listingId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "draftId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "canUndo": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AdoptionBatchPreviewDto": {
+        "required": [
+          "selected",
+          "eligible",
+          "notEligible",
+          "belowMinimum",
+          "held",
+          "perBatchMax",
+          "perDayMax",
+          "usedToday",
+          "summary",
+          "blocker"
+        ],
+        "type": "object",
+        "properties": {
+          "selected": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "eligible": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notEligible": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdoptionSkipDto"
+            }
+          },
+          "belowMinimum": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "held": {
+            "type": "boolean"
+          },
+          "perBatchMax": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "perDayMax": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "usedToday": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "blocker": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AdoptionFeatureDto": {
+        "required": [
+          "attributeId",
+          "name",
+          "value",
+          "origin"
+        ],
+        "type": "object",
+        "properties": {
+          "attributeId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string"
+          }
+        }
+      },
+      "AdoptionPreviewDto": {
+        "required": [
+          "title",
+          "groupTitle",
+          "categoryId",
+          "categoryName",
+          "listingType",
+          "condition",
+          "pictures",
+          "attributes",
+          "description",
+          "notes"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "groupTitle": {
+            "type": "boolean"
+          },
+          "categoryId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "categoryName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "listingType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "condition": {
+            "type": "string"
+          },
+          "pictures": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdoptionFeatureDto"
+            }
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AdoptionPriceDto": {
+        "required": [
+          "channelPrice",
+          "systemPrice",
+          "minimum",
+          "belowMinimum"
+        ],
+        "type": "object",
+        "properties": {
+          "channelPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "systemPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "minimum": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "belowMinimum": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AdoptionSkipDto": {
+        "required": [
+          "listingId",
+          "title",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "listingId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
       },
       "AgendaEntry": {
         "required": [
@@ -112111,6 +112933,147 @@
           }
         }
       },
+      "ListingAdoptBatchRequest": {
+        "required": [
+          "listingIds"
+        ],
+        "type": "object",
+        "properties": {
+          "listingIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ListingAdoptionDto": {
+        "required": [
+          "listingId",
+          "supported",
+          "eligible",
+          "refusal",
+          "needsLink",
+          "state",
+          "adoptionId",
+          "version",
+          "reason",
+          "preview",
+          "price",
+          "draftId",
+          "batchId",
+          "canEdit",
+          "confirm"
+        ],
+        "type": "object",
+        "properties": {
+          "listingId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "supported": {
+            "type": "boolean"
+          },
+          "eligible": {
+            "type": "boolean"
+          },
+          "refusal": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "needsLink": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string"
+          },
+          "adoptionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "version": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "uint32"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "preview": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AdoptionPreviewDto"
+              }
+            ]
+          },
+          "price": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AdoptionPriceDto"
+              }
+            ]
+          },
+          "draftId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "batchId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "canEdit": {
+            "type": "boolean"
+          },
+          "confirm": {
+            "type": "string"
+          }
+        }
+      },
+      "ListingAdoptRequest": {
+        "required": [
+          "adoptionId",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "adoptionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
+      },
       "ListingAttributeDto": {
         "required": [
           "name",
@@ -113982,6 +114945,9 @@
           },
           "changedInChannel": {
             "type": "boolean"
+          },
+          "adoptable": {
+            "type": "boolean"
           }
         }
       },
@@ -114128,6 +115094,43 @@
           },
           "canPublish": {
             "type": "boolean"
+          },
+          "adopted": {
+            "type": "boolean"
+          },
+          "adoptionBatchId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "canUndoAdoption": {
+            "type": "boolean"
+          },
+          "belowMinimum": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "channelPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "systemPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "channelPictures": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

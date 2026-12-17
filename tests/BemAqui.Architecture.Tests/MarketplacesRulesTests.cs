@@ -49,6 +49,20 @@ public class MarketplacesRulesTests
             .Select(f => f.File).Should().BeEmpty("a foto é lida só pelo IProductPhotos (limpa, do produto da ficha) e nada é baixado de endereço");
     }
 
+    /// <summary>
+    /// MKT-06i (P6-13): a adoção guarda as fotos só por referência (ids no canal). Nenhum arquivo da adoção baixa imagem, lê foto do produto, sobe foto ao canal
+    /// ou lê endereço de imagem da resposta.
+    /// </summary>
+    [Fact]
+    public void Adocao_nao_baixa_nem_envia_imagem()
+    {
+        var files = Sources(Root, f => f.Contains("/ListingAdopt", StringComparison.Ordinal) || f.EndsWith("/MarketplacesAdoptionEndpoints.cs", StringComparison.Ordinal)
+            || f.EndsWith(".Adoption.cs", StringComparison.Ordinal)).ToList();
+        files.Should().HaveCountGreaterThanOrEqualTo(5);
+        string[] forbidden = ["HttpClient", "IProductPhotos", "UploadPictureAsync", "secure_url", "\"url\"", "GetByteArrayAsync", "IFileStorage"];
+        files.Where(f => forbidden.Any(w => f.Source.Contains(w, StringComparison.Ordinal))).Select(f => f.File).Should().BeEmpty("a adoção não baixa nem envia imagem");
+    }
+
     [Fact]
     public void Regra_do_contrato_acusa_token_em_texto_e_chamada_sem_autenticador()
     {

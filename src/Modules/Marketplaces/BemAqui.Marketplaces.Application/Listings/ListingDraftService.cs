@@ -460,7 +460,8 @@ public sealed class ListingDraftService(
 
     private async Task<Guid?> PublishedListingAsync(Guid accountId, Guid draftId, CancellationToken cancellationToken)
     {
-        var ids = await db.Listings.AsNoTracking().Where(l => l.AccountId == accountId && l.DraftId == draftId && l.Origin == ListingOrigin.PublishedBySystem)
+        var ids = await db.Listings.AsNoTracking()
+            .Where(l => l.AccountId == accountId && l.DraftId == draftId && (l.Origin == ListingOrigin.PublishedBySystem || l.Origin == ListingOrigin.Adopted))
             .Select(l => l.Id).Take(2).ToListAsync(cancellationToken);
         return ids.Count == 1 ? ids[0] : null;
     }

@@ -258,6 +258,39 @@ public static partial class MercadoLivreListings
     }
 
     /// <summary>
+    /// MKT-06i: o que a adoção precisa além do anúncio neutro: a condição (<c>condition</c>: <c>new</c>, <c>used</c>; outro valor fica nulo) e se o título é do
+    /// canal (formato família: o editável é o nome do grupo).
+    /// </summary>
+    public static (ListingCondition? Condition, bool GroupTitle) AdoptionFacts(byte[] body)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body, new JsonDocumentOptions { MaxDepth = MercadoLivreLimits.ListingJsonDepth });
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return (null, false);
+            }
+
+            ListingCondition? condition = Text(root, "condition") switch
+            {
+                "new" => ListingCondition.New,
+                "used" => ListingCondition.Used,
+                _ => null,
+            };
+            return (condition, IsFamilyItem(root));
+        }
+        catch (JsonException)
+        {
+            return (null, false);
+        }
+    }
+
+    /// <summary>MKT-06i: a descrição em texto simples (<c>plain_text</c> de <c>GET /items/{id}/description</c>); ausente ou fora do tipo, nula.</summary>
+    public static string? ReadDescription(JsonElement root) =>
+        root.ValueKind == JsonValueKind.Object && root.TryGetProperty("plain_text", out var text) && text.ValueKind == JsonValueKind.String ? text.GetString() : null;
+
+    /// <summary>
     /// O item recusado: id vazio, que a base nunca aceita (conta como "dados fora do esperado" e deixa a importação incompleta, sem marcar nada como removido).
     /// </summary>
     public static ListingData Refused { get; } = new(string.Empty, string.Empty, string.Empty, null, null, ListingStatus.UnderReview, ListingFulfillment.Seller, false, null, null, null, []);

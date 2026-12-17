@@ -8,6 +8,7 @@ import { listingLook } from './listings'
 import { needsOriginChoice, STOCK_ORIGIN } from './origin'
 import { PublishedPriceBlock } from './PublishedPrice'
 import { PublishedStockBlock, StockHistory } from './PublishedStock'
+import { ListingAdoptionPanel } from './ListingAdoptionPanel'
 import { ListingEditPanel } from './ListingEditPanel'
 import { ListingSituationNotes, ListingStatusActions } from './ListingStatusActions'
 
@@ -48,6 +49,8 @@ export function ChannelListingPage() {
       <div className="space-y-6">
         {/* MKT-06f: pausar, reativar e encerrar; o publicado pelo sistema mostra o que muda no canal, o importado diz onde editar. */}
         <div className="space-y-1"><ListingSituationNotes listing={listing} /><ListingStatusActions accountId={conta} listing={listing} /></div>
+        {/* MKT-06i: o importado vinculado pode ser adotado (a ficha nasce do que o canal mostra; nada muda no canal). */}
+        <ListingAdoptionPanel accountId={conta} listingId={listing.id} />
         <ListingEditPanel accountId={conta} listingId={listing.id} channelName={channelName} />
         {needsOrigin && channelName ? (
           <p className="flex flex-wrap items-center gap-2 text-sm">

@@ -105,6 +105,8 @@ internal sealed class ListingDraftHarness(TenancyFixture tenancy)
         s.AddSingleton<IMarketplaceConnector>(new VariationTestConnector(VariationTestConnector.ChannelCode));
         // MKT-06f: o conector de teste de editar e mudar a situação (publicar como o "pub", conteúdo e travas montados por teste).
         s.AddSingleton<IMarketplaceConnector>(new EditTestConnector(EditTestConnector.ChannelCode));
+        // MKT-06i: o conector de teste da adoção (leitura montada pelo teste, toda escrita registrada).
+        s.AddSingleton<IMarketplaceConnector>(new AdoptTestConnector(AdoptTestConnector.ChannelCode));
         s.Configure<BemAqui.BuildingBlocks.Attachments.FileStorageOptions>(o => o.Root = PictureTestConnector.Storage);
         s.AddSingleton<TimeProvider>(Clock);
         s.AddScoped<IChannelTokens, QueueTokens>();

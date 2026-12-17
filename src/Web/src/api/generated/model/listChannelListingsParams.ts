@@ -11,6 +11,7 @@ status?: string;
 new?: boolean;
 removed?: boolean;
 tab?: string;
+adoptable?: boolean;
 page?: number;
 pageSize?: number;
 };
