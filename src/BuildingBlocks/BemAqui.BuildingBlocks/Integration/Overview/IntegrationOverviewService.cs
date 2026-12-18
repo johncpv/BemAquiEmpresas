@@ -332,6 +332,7 @@ public static class IntegrationOverviewServiceCollectionExtensions
         services.TryAddSingleton<IntegrationOverviewCache>();
         services.TryAddSingleton<IIntegrationOverviewCache>(sp => sp.GetRequiredService<IntegrationOverviewCache>());
         services.TryAddScoped<IIntegrationOverviewService, IntegrationOverviewService>();
+        services.TryAddScoped<IntegrationRoadmapService>(); // ITG-06: "Baixar roteiro" (PDF a partir do cartão da Central)
         return services;
     }
 }

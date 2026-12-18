@@ -55,6 +55,8 @@ Em **Configurações → Integrações**, o cartão do Conecta abre **Passos** c
 
 O passo de autorizar mostra a situação da conexão: "Autorizada até 05/12/2027", "A autorização vence em 12 dias" (a partir de 30 dias antes, com o cartão em alerta e o botão **Autorizar de novo**) ou "Suspensa", com o motivo, e o cartão em vermelho. Desconectada, os três passos voltam a ficar pendentes: é preciso um código novo. A suspensão não entra na Minha pauta, porque os Proprietários já recebem o aviso no sino quando ela acontece e antes de a autorização vencer.
 
+**Baixar roteiro** gera o PDF dos passos com a situação de hoje. Ele não traz quem autorizou, a conta do Conecta nem o código de pareamento.
+
 ## Perguntas frequentes
 **Quem pode conectar e desconectar?** Só os membros do Proprietário, com a verificação em duas etapas ativa. Quem vê as Configurações enxerga a situação.
 

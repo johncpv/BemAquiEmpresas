@@ -217,6 +217,10 @@ public static class AuthRateLimiting
             o.AddPolicy(BemAqui.Commercial.Application.RecurringRevenueService.ExportRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
                 "revenue-export|" + TenantKey(http) + "|" + (http.RequestServices.GetService<ICurrentUser>()?.UserId?.ToString() ?? http.Connection.RemoteIpAddress?.ToString() ?? "-"),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = BemAqui.Commercial.Application.RecurringRevenueService.ExportPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            // Roteiro de integração em PDF (ITG-06): cada geração calcula a Central e roda o QuestPDF, então 10 por minuto por usuário e tenant.
+            o.AddPolicy(BemAqui.BuildingBlocks.Integration.Overview.IntegrationRoadmapService.RateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
+                "integration-roadmap|" + TenantKey(http) + "|" + (http.RequestServices.GetService<ICurrentUser>()?.UserId?.ToString() ?? http.Connection.RemoteIpAddress?.ToString() ?? "-"),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = BemAqui.BuildingBlocks.Integration.Overview.IntegrationRoadmapService.PerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
             // Prova de domínio do registro no Conecta (INT-05 CA 15): rota anônima, por IP real.
             o.AddPolicy(BemAqui.Platform.Application.Conecta.ConectaRegistrationService.ProofRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
                 "conecta-proof|" + (http.Connection.RemoteIpAddress?.ToString() ?? "-"),

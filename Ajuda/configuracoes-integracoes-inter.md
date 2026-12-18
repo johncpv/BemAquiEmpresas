@@ -70,6 +70,7 @@ Na Central de integrações, o cartão do Banco Inter tem o checklist em **Passo
 - Com o pedido anotado, o passo da aprovação mostra "há N dias úteis; o Inter informa até 30" (de segunda a sexta; feriado não é descontado). Com 15 dias úteis aparece o texto pronto para cobrar o gerente, com a data do pedido já preenchida: use **Copiar texto** e mande pelo canal do seu gerente. O sistema não envia nada. Passados 30 dias úteis, o cartão fica em alerta e o pedido entra na **Minha pauta**.
 - Depois que a credencial é salva, os passos de fora aparecem como feitos.
 - Com a conta funcionando, a linha da conta mostra a validade do certificado, o último aviso de pagamento e a última conferência do extrato.
+- **Baixar roteiro** gera o PDF do checklist da conta (os passos, Marque e Não marque no Inter, a situação de hoje com as datas anotadas e, quando já vale cobrar, o texto pronto para o gerente). Mande ao gerente do Inter ou ao financeiro: o arquivo não tem client id, client secret, certificado nem dado de contato.
 
 ## Perguntas frequentes
 **Quem pode configurar?** Só os membros do Proprietário, com a confirmação do código da verificação em duas etapas. Quem vê o Financeiro ou as Configurações enxerga a situação, sem nenhum segredo.

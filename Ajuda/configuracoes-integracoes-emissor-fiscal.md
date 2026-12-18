@@ -57,6 +57,7 @@ Na Central de integrações, o cartão do Emissor fiscal tem o checklist em **Pa
 - O passo da contadora tem **Baixar para a contadora** (o mesmo PDF de Configurações → Fiscal) e mostra quantos campos ainda faltam conferir. O passo dos campos conferidos fica feito quando não falta nenhum.
 - O passo da chave do Emissor diz quem faz (o suporte do BemAqui) e se a chave já chegou e foi salva.
 - O passo da liberação mostra o pedido de liberação da emissão com valor fiscal: pedido, recusado (com o motivo) ou suspenso.
+- **Baixar roteiro** gera o PDF do checklist (os passos, quem faz cada um e a situação de hoje com as datas anotadas), para mandar à contadora. Ele não tem a chave do Emissor nem o certificado; a conferência campo a campo continua em **Baixar para a contadora**.
 - Alguns passos de fora aparecem feitos sem anotação, quando o sistema já tem a prova: o certificado A1 enviado prova que ele foi comprado; nenhum campo a conferir prova as respostas da contadora; a NFS-e e o CNAE conferidos provam os dados da prefeitura e o CNAE.
 - O passo da prefeitura aparece para toda empresa. Se a empresa não emite NFS-e, ignore-o.
 - O botão do cartão antes da liberação segue os campos críticos da NF-e: com algum deles a conferir, é **Conferir campos**; sem nenhum crítico pendente, é **Pedir liberação**, mesmo que ainda faltem outros campos (a contagem continua no texto).
