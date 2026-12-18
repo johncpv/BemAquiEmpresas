@@ -36,13 +36,57 @@ public sealed class ConnectedAppsIntegrationStatusSource(AppConnectService apps,
         return result;
     }
 
-    /// <summary>Conexão do Conecta: sem conexão, ativa (com o prazo de autorizar de novo), suspensa ou desconectada.</summary>
+    /// <summary>
+    /// Conexão do Conecta: sem conexão, ativa (com o prazo de autorizar de novo), suspensa ou desconectada. Checklist (ITG-05 CA 1), todo derivado da
+    /// conexão (decisão 1 do PO): o código de pareamento e o conectar ficam feitos com a conexão não revogada (ativa ou suspensa); o autorizar, só com a
+    /// ativa. O passo de autorizar diz a situação: "Suspensa" com o motivo (texto fixo da plataforma, <see cref="AppConnectService.Texts"/>), o prazo
+    /// quando faltam 30 dias ou menos (ITG-02) e, antes disso, até quando vale. Suspensa é crítico (decisão 2 do PO). Nunca leva o nome de quem autorizou
+    /// nem a conta do Conecta (o motivo da conexão ativa tem os dois e não entra).
+    /// </summary>
     public static IntegrationStatus Conecta(AppConnectionView? connection, DateTimeOffset now)
     {
         var key = IntegrationCatalog.Conecta;
-        var steps = IntegrationCatalog.Steps(key, new Dictionary<string, bool?> { ["connected"] = connection?.Status == "Active" });
+        var linked = connection?.Status is "Active" or "Suspended";
+        var done = new Dictionary<string, bool?>
+        {
+            [IntegrationCatalog.ConectaPairingCode] = linked,
+            [IntegrationCatalog.ConectaConnected] = linked,
+            [IntegrationCatalog.ConectaAuthorized] = connection?.Status == "Active",
+        };
+        var notes = new Dictionary<string, string>();
+        if (AuthorizationNote(connection, now) is { } note)
+        {
+            notes[IntegrationCatalog.ConectaAuthorized] = note;
+        }
+
+        var steps = IntegrationCatalog.Steps(key, done, notes: notes);
         var (tone, label, next, action) = Connection(connection, now, ConectaLink);
+        if (connection?.Status == "Suspended")
+        {
+            // Decisão 2 do PO: o Conecta suspenso é crítico (o atendimento e os avisos pelo WhatsApp param). Os parceiros seguem como na ITG-02.
+            tone = IntegrationTone.Critical;
+        }
+
         return new IntegrationStatus(key, tone, label, next, null, action, steps, [], []);
+    }
+
+    /// <summary>Situação da autorização no passo (ITG-05 CA 1): "Suspensa" com o motivo, "vence em N dias" (30 ou menos) ou "Autorizada até dd/mm/aaaa".</summary>
+    public static string? AuthorizationNote(AppConnectionView? connection, DateTimeOffset now)
+    {
+        if (connection?.Status == "Suspended")
+        {
+            return "Suspensa: " + connection.ReasonText;
+        }
+
+        if (connection?.Status != "Active")
+        {
+            return null;
+        }
+
+        var days = IntegrationOverviewRules.DaysLeft(connection.ReconsentDueAt, now);
+        return days <= IntegrationCatalog.ExpiringDays
+            ? "A autorização " + IntegrationOverviewRules.ExpiryText(days) + ". Autorize de novo para não parar."
+            : "Autorizada até " + BuildingBlocks.Time.BusinessTime.ToBusiness(connection.ReconsentDueAt).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) + ".";
     }
 
     /// <summary>Aplicativos parceiros visíveis a quem pede: uma linha por aplicativo; o cartão fica com o tom mais grave.</summary>
@@ -81,7 +125,7 @@ public sealed class ConnectedAppsIntegrationStatusSource(AppConnectService apps,
         {
             case "Active":
             {
-                var days = (int)Math.Floor((connection.ReconsentDueAt - now).TotalDays);
+                var days = IntegrationOverviewRules.DaysLeft(connection.ReconsentDueAt, now);
                 return days <= IntegrationCatalog.ExpiringDays
                     ? (IntegrationTone.Warning, "Autorizar de novo: " + IntegrationOverviewRules.ExpiryText(days), "A autorização " + IntegrationOverviewRules.ExpiryText(days) + ". Autorize de novo para não parar.",
                         new IntegrationAction("Autorizar de novo", link))

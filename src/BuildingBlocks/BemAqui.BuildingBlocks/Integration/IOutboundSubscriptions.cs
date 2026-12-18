@@ -65,8 +65,11 @@ public interface IConnectedAppAccess
     Task<string?> ClientIdOfAsync(Guid appId, CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
 }
 
-/// <summary>Conexão do Conecta vista pelo ERP: id, aplicativo e se está ativa.</summary>
-public sealed record ConectaConnectionInfo(Guid ConnectionId, Guid AppId, bool Active);
+/// <summary>
+/// Conexão do Conecta vista pelo ERP: id, aplicativo, se está ativa e quando a autorização vence (ITG-05: o cartão do WhatsApp avisa 30 dias antes).
+/// Só a data, sem quem autorizou nem a conta do Conecta.
+/// </summary>
+public sealed record ConectaConnectionInfo(Guid ConnectionId, Guid AppId, bool Active, DateTimeOffset? ReconsentDueAt = null);
 
 /// <summary>Aplicativo conectado para os seletores (CAT-03a): id e nome.</summary>
 public sealed record ConnectedAppInfo(Guid AppId, string Name);

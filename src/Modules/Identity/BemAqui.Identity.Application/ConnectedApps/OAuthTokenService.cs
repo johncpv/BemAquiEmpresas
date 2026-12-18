@@ -190,6 +190,7 @@ public sealed class OAuthTokenService(
             lifecycle.AfterSave(previous);
         }
 
+        lifecycle.CentralChanged(); // ITG-05: o checklist do Conecta e do WhatsApp mostra a conexão nova já no próximo GET
         return Response(access, refresh, connection, secret);
     }
 

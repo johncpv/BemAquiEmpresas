@@ -143,6 +143,9 @@ public static class IntegrationOverviewRules
         return new IntegrationStepWait(days, limit, days >= chaseAfter, days > limit);
     }
 
+    /// <summary>Dias inteiros até <paramref name="due"/> (arredondado para baixo, como o certificado e a autorização do Conecta da ITG-02); negativo é vencido.</summary>
+    public static int DaysLeft(DateTimeOffset due, DateTimeOffset now) => (int)Math.Floor((due - now).TotalDays);
+
     /// <summary>"vence hoje", "vence amanhã", "vence em N dias", "venceu".</summary>
     public static string ExpiryText(int days) => days switch
     {

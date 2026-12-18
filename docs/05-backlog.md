@@ -1612,7 +1612,7 @@ Ordem sugerida: ITG-00 → ITG-01 → LIB-01 → LIB-02 → ITG-02 → ITG-03 �
 - CA 4: o passo "Liberação" usa a LIB-02.
 - Dependências: ITG-02. Melhor com a LIB-02.
 
-**ITG-05 [ ] Checklist do Conecta e do WhatsApp (P)**
+**ITG-05 [x] Checklist do Conecta e do WhatsApp (P)** — [story](stories/ITG-05-checklist-do-conecta-e-whatsapp.md)
 - CA 1: código de pareamento, conectar, autorizar, ativar o número no Conecta, ligar os avisos; com a situação da conexão (Suspensa, vence em N dias).
 - CA 2: só aparece com o módulo `conecta` visível.
 - Dependências: ITG-02.

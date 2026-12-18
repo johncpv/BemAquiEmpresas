@@ -46,8 +46,14 @@ As buscas de cliente por CPF, CNPJ ou telefone têm limite por minuto e um teto 
 - **Desconectada**: alguém desconectou aqui, ou o Conecta desconectou do lado dele.
 
 ## Passos na Central
-- Código de pareamento gerado no Conecta (fora do sistema).
-- Conecta conectado e autorizado aqui, com o código da verificação em duas etapas.
+- Código de pareamento gerado pelo administrador do Conecta, em Configurações → Integrações → BemAqui Empresas.
+- Código digitado nesta página e **Conectar**: o Conecta confirma do lado dele e a conexão aparece aqui.
+- Conecta autorizado na tela **Autorizar o Conecta**, com o código da verificação em duas etapas. Vale 12 meses.
+
+## Checklist na Central
+Em **Configurações → Integrações**, o cartão do Conecta abre **Passos** com os três passos acima, marcados sozinhos pela conexão: ninguém precisa anotar nada. O código de pareamento e o conectar ficam feitos assim que existe a conexão (ativa ou suspensa); o autorizar, só com a conexão ativa.
+
+O passo de autorizar mostra a situação da conexão: "Autorizada até 05/12/2027", "A autorização vence em 12 dias" (a partir de 30 dias antes, com o cartão em alerta e o botão **Autorizar de novo**) ou "Suspensa", com o motivo, e o cartão em vermelho. Desconectada, os três passos voltam a ficar pendentes: é preciso um código novo. A suspensão não entra na Minha pauta, porque os Proprietários já recebem o aviso no sino quando ela acontece e antes de a autorização vencer.
 
 ## Perguntas frequentes
 **Quem pode conectar e desconectar?** Só os membros do Proprietário, com a verificação em duas etapas ativa. Quem vê as Configurações enxerga a situação.
