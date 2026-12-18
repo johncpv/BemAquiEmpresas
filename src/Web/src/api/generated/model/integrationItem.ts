@@ -4,6 +4,7 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { IntegrationFact } from './integrationFact';
 import type { IntegrationStepState } from './integrationStepState';
 import type { IntegrationTone } from './integrationTone';
 
@@ -16,4 +17,8 @@ export interface IntegrationItem {
   /** @nullable */
   link: string | null;
   steps: IntegrationStepState[];
+  /** @nullable */
+  subjectId?: string | null;
+  /** @nullable */
+  facts?: IntegrationFact[] | null;
 }

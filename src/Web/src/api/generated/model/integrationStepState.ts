@@ -5,10 +5,14 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { IntegrationStepOrigin } from './integrationStepOrigin';
+import type { IntegrationStepWait } from './integrationStepWait';
 
 export interface IntegrationStepState {
   code: string;
   origin: IntegrationStepOrigin;
   /** @nullable */
   done: boolean | null;
+  /** @nullable */
+  doneOn?: string | null;
+  wait?: null | IntegrationStepWait;
 }

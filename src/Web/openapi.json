@@ -46233,6 +46233,75 @@
         }
       }
     },
+    "/api/v1/settings/integrations/inter/outside-steps/{stepKey}": {
+      "put": {
+        "tags": [
+          "Configura\u00E7\u00F5es"
+        ],
+        "operationId": "MarkInterOutsideStep",
+        "parameters": [
+          {
+            "name": "stepKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InterOutsideStepInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InterOutsideStepView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Configura\u00E7\u00F5es"
+        ],
+        "operationId": "UndoInterOutsideStep",
+        "parameters": [
+          {
+            "name": "stepKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bankAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/settings/integrations/inter/{bankAccountId}/payment-notice": {
       "get": {
         "tags": [
@@ -106671,6 +106740,26 @@
           }
         }
       },
+      "IntegrationFact": {
+        "required": [
+          "code",
+          "label",
+          "at"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "IntegrationIdentityChallenge": {
         "required": [
           "challengeId",
@@ -106840,6 +106929,22 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/IntegrationStepState"
+            }
+          },
+          "subjectId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "facts": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/IntegrationFact"
             }
           }
         }
@@ -107567,6 +107672,48 @@
               "null",
               "boolean"
             ]
+          },
+          "doneOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "wait": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IntegrationStepWait"
+              }
+            ]
+          }
+        }
+      },
+      "IntegrationStepWait": {
+        "required": [
+          "businessDays",
+          "limit",
+          "chase",
+          "overdue"
+        ],
+        "type": "object",
+        "properties": {
+          "businessDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "chase": {
+            "type": "boolean"
+          },
+          "overdue": {
+            "type": "boolean"
           }
         }
       },
@@ -107891,6 +108038,53 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "InterOutsideStepInput": {
+        "required": [
+          "bankAccountId",
+          "doneOn"
+        ],
+        "type": "object",
+        "properties": {
+          "bankAccountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "doneOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "InterOutsideStepView": {
+        "required": [
+          "stepKey",
+          "bankAccountId",
+          "doneOn"
+        ],
+        "type": "object",
+        "properties": {
+          "stepKey": {
+            "type": "string"
+          },
+          "bankAccountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "doneOn": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
