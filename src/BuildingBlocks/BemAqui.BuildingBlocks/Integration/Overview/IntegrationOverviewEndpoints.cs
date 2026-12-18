@@ -37,7 +37,9 @@ public static class IntegrationOverviewEndpoints
                 return Results.File(result.Value.Content, "application/pdf", result.Value.FileName);
             })
             .RequireModule("settings").RequirePermission("settings.view").RequireRateLimiting(IntegrationRoadmapService.RateLimitPolicy).WithTags("Configurações")
-            .WithName("DownloadIntegrationRoadmapPdf").Produces(StatusCodes.Status200OK, contentType: "application/pdf").ProducesProblem(StatusCodes.Status404NotFound);
+            .WithName("DownloadIntegrationRoadmapPdf").Produces(StatusCodes.Status200OK, contentType: "application/pdf").ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status422UnprocessableEntity).ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         return api;
     }
 }

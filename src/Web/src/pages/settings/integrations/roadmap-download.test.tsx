@@ -26,8 +26,10 @@ describe('Baixar roteiro (ITG-06)', () => {
 
     const busy = await screen.findByRole('button', { name: 'Gerando o roteiro…' })
     expect((busy as HTMLButtonElement).disabled).toBe(true)
-    const [url, fileName] = vi.mocked(http.apiDownload).mock.calls[0]
+    const [url, fileName, options] = vi.mocked(http.apiDownload).mock.calls[0]
     expect(url).toBe('/api/v1/settings/integrations/inter/roadmap-pdf?subjectId=conta-1')
+    // B3: o nome vem do Content-Disposition (com o apelido da conta); este é só o de reserva.
+    expect(options).toEqual({ serverFileName: true })
     expect(fileName).toMatch(/^roteiro-inter-\d{4}-\d{2}-\d{2}\.pdf$/)
     finish()
     expect(((await screen.findByRole('button', { name: 'Baixar roteiro' })) as HTMLButtonElement).disabled).toBe(false)

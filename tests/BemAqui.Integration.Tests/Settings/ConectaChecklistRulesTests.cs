@@ -54,6 +54,24 @@ public class ConectaChecklistRulesTests
         status.Steps.Select(s => s.Note).Should().NotContain(n => n != null && (n.Contains("Ana", StringComparison.Ordinal) || n.Contains("Loja", StringComparison.Ordinal)));
     }
 
+    /// <summary>Revisão de segurança da ITG-06 (B2): o PDF repassado só usa o cartão; nem quem autorizou nem a conta do Conecta aparecem em texto nenhum dele.</summary>
+    [Fact]
+    public void Conecta_ativo_nao_leva_quem_autorizou_nem_a_conta_a_nenhum_texto_do_cartao()
+    {
+        const string grantor = "Joana Autorizadora";
+        const string account = "Conta Reservada Loja Centro";
+        var connection = Connection("Active", reasonText: "Conectado em 01/12 por " + grantor + " · conta " + account) with { GrantorName = grantor, AccountLabel = account };
+
+        var status = ConnectedAppsIntegrationStatusSource.Conecta(connection, Now);
+
+        var texts = new[] { status.Label, status.NextStep, status.Summary, status.FileNextStep }
+            .Concat(status.Steps.SelectMany(s => new[] { s.Code, s.Who, s.Note, s.FileNote }))
+            .Concat(status.Items.SelectMany(i => new[] { i.Name, i.Label, i.Detail, i.FileDetail }))
+            .Where(t => t is not null).ToList();
+        texts.Should().NotBeEmpty();
+        texts.Should().NotContain(t => t!.Contains("Joana", StringComparison.Ordinal) || t.Contains("Reservada", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData(30, "A autorização vence em 30 dias. Autorize de novo para não parar.")]
     [InlineData(1, "A autorização vence amanhã. Autorize de novo para não parar.")]

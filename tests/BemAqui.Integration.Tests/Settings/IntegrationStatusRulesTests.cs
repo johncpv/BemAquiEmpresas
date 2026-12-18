@@ -71,6 +71,36 @@ public class IntegrationStatusRulesTests
         status.Stalls.Should().ContainSingle(s => s.Code == "bank_release_refused");
     }
 
+    /// <summary>
+    /// Revisão de segurança da ITG-06 (M1): o motivo livre da recusa ou da suspensão continua na tela, e o texto do PDF repassado (<c>File*</c>) é fixo,
+    /// sem o motivo (que pode trazer nome, telefone ou e-mail).
+    /// </summary>
+    [Fact]
+    public void Motivo_livre_da_liberacao_fica_na_tela_e_o_arquivo_usa_o_texto_fixo()
+    {
+        const string reason = "Ligue para Ana no (11) 98765-4321 ou escreva para analista@bemaqui.com.br.";
+        var refused = new ProductionReleaseSnapshot("bank", ProductionReleaseStateCodes.Refused, reason, Now);
+        var suspended = refused with { State = ProductionReleaseStateCodes.Suspended };
+
+        var one = InterIntegrationStatusSource.Status([Account()], refused, Now, false, Window);
+        one.NextStep.Should().Contain(reason);
+        one.FileNextStep.Should().Be(IntegrationFileText.Refused);
+        one.Items.Single().Detail.Should().Contain(reason);
+        one.Items.Single().FileDetail.Should().Be(IntegrationFileText.Refused);
+        InterIntegrationStatusSource.Status([Account("Matriz"), Account("Filial")], suspended, Now, false, Window).FileNextStep.Should()
+            .Be("Matriz: " + IntegrationFileText.Suspended);
+        InterIntegrationStatusSource.Status([Account()], Released, Now, false, Window).FileNextStep.Should().BeNull("sem texto livre, o arquivo usa o da tela");
+
+        var homologation = Fiscal(allowance: FiscalEnvironmentAllowance.Homologation, env: FiscalEnvironment.Homologation, company: FiscalEnvironment.Homologation);
+        var fiscal = FiscalIntegrationStatusSource.Status(homologation, refused with { Kind = "fiscal" }, Now, false);
+        fiscal.NextStep.Should().Contain(reason);
+        fiscal.FileNextStep.Should().Be(IntegrationFileText.Refused);
+        FiscalStep(fiscal, "release").Should().Match<IntegrationStepState>(s => s.Note!.Contains(reason) && s.FileNote == IntegrationFileText.Refused);
+        var fiscalSuspended = FiscalIntegrationStatusSource.Status(homologation, suspended with { Kind = "fiscal" }, Now, false);
+        fiscalSuspended.FileNextStep.Should().Be(IntegrationFileText.Suspended);
+        FiscalStep(fiscalSuspended, "release").FileNote.Should().Be(IntegrationFileText.Suspended);
+    }
+
     [Fact]
     public void Sem_conta_do_inter_nao_comecou_e_leva_ao_cadastro()
     {

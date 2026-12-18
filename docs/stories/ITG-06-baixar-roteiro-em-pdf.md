@@ -70,3 +70,23 @@ marcar, sem dar acesso ao sistema.
   `subjectId` no fiscal (404).
 - Front (Vitest, `roadmap-download.test.tsx`): só os checklists têm o botão; baixa com a URL da conta e o estado de carregando; sem conta, sem `subjectId`;
   erro com a mensagem.
+
+## Revisão de segurança (PR #515)
+- **M1 (corrigido): motivo livre da recusa ou da suspensão no PDF.** O motivo (`release.Reason`, até 300 caracteres, escrito por quem analisa na
+  plataforma) entrava no `Detail` da conta do Inter, no `NextStep` do fiscal e na `Note` do passo `release` do fiscal, e o PDF lia esses campos; o motivo pode
+  trazer nome, telefone ou e-mail (decisão 2). Agora o contrato da Central tem o texto do arquivo separado: `IntegrationItem.FileDetail`,
+  `IntegrationStatus/IntegrationCard.FileNextStep` e `IntegrationStepState.FileNote` (`[JsonIgnore]`: ficam fora do JSON e do OpenAPI; o cache da Central é
+  em memória, então chegam ao PDF). As fontes do Inter e do fiscal preenchem com os textos fixos de `IntegrationFileText` ("Recusada pelo BemAqui: veja o
+  motivo na Central." e "Suspensa pelo BemAqui: veja o motivo na Central."), e o PDF usa o `File*` quando existe. A Central continua mostrando o motivo.
+  Sem regex nem filtro de texto: o motivo simplesmente não chega ao arquivo.
+- **B1 (sem mudar o código):** o apelido da conta do Inter vai no PDF e no nome do arquivo (decisão 3, como a tela). A ajuda da Central avisa isso e sugere
+  trocar o apelido antes de baixar se ele tiver algo que não deve sair da empresa.
+- **B2 (testes):** integração com o perfil da empresa com telefone e e-mail e a liberação recusada com motivo que tem telefone e e-mail: o texto extraído
+  (PdfPig) não tem nenhum dos quatro, tem o texto fixo, e o `Author` e o `Title` do PDF não trazem quem baixou. Unidade do cartão do Conecta com a conexão
+  `Active` com `GrantorName` e `AccountLabel`: nenhum dos dois em Label, NextStep, Summary, passos (código, quem faz, nota) nem itens.
+- **B3 (corrigido):** o botão usa o nome do `Content-Disposition` da resposta (com o apelido da conta, sanitizado no servidor); sem o cabeçalho, o nome
+  montado na tela. `apiDownload(url, nome, { serverFileName: true })` e `dispositionFileName` (`filename*` antes de `filename`), com Vitest.
+- **B4 (corrigido):** o endpoint declara `ProducesProblem` para 403, 404, 422, 429 e 503; o `openapi.json` e o cliente do Orval vêm do workflow `openapi.yml`.
+- Testes: `IntegrationStatusRulesTests.Motivo_livre_da_liberacao_fica_na_tela_e_o_arquivo_usa_o_texto_fixo`,
+  `ConectaChecklistRulesTests.Conecta_ativo_nao_leva_quem_autorizou_nem_a_conta_a_nenhum_texto_do_cartao`,
+  `IntegrationRoadmapTests.Motivo_livre_da_recusa_e_contato_da_empresa_nao_vao_ao_PDF`, `http.test.ts` e `roadmap-download.test.tsx`.

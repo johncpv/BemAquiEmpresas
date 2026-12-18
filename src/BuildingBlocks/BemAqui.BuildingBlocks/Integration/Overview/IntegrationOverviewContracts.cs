@@ -67,9 +67,10 @@ public sealed record IntegrationStepWait(int BusinessDays, int Limit, bool Chase
 /// deduziu do dado, ex.: credencial já salva). <see cref="Wait"/> só no passo que espera o banco.
 /// ITG-04: <see cref="Who"/> (quem faz, do catálogo), <see cref="Pending"/> (quantos itens faltam, ex.: campos a conferir com a contadora) e
 /// <see cref="Note"/> (a situação do passo dita pela fonte, ex.: "Aguardando a chave do suporte do BemAqui"). Todos opcionais e sem segredo.
+/// ITG-06: <see cref="FileNote"/> é o texto do PDF repassado quando <see cref="Note"/> traz texto livre de pessoa (ver <see cref="IntegrationFileText"/>).
 /// </summary>
 public sealed record IntegrationStepState(string Code, IntegrationStepOrigin Origin, bool? Done, DateOnly? DoneOn = null, IntegrationStepWait? Wait = null,
-    string? Who = null, int? Pending = null, string? Note = null);
+    string? Who = null, int? Pending = null, string? Note = null, [property: JsonIgnore] string? FileNote = null);
 
 /// <summary>Um dado da parte já funcionando (ITG-03 CA 7): validade do certificado, último aviso, última conferência. Só a data, sem segredo.</summary>
 public sealed record IntegrationFact(string Code, string Label, DateTimeOffset At);
@@ -82,7 +83,8 @@ public sealed record IntegrationAction(string Label, string Link, bool OwnerOnly
 
 /// <summary>
 /// Uma parte da integração mostrada no expansor do cartão (decisão 6: uma linha por conta do Inter; por aplicativo ou conta de canal). Sem segredo, sem
-/// fim de client id, sem titular de certificado e sem URL de aviso: só nome, situação, datas e contagens.
+/// fim de client id, sem titular de certificado e sem URL de aviso: só nome, situação, datas e contagens. <see cref="FileDetail"/>: o texto do PDF quando
+/// <see cref="Detail"/> traz texto livre de pessoa (ITG-06, <see cref="IntegrationFileText"/>).
 /// </summary>
 public sealed record IntegrationItem(
     string Name,
@@ -92,12 +94,16 @@ public sealed record IntegrationItem(
     string? Link,
     IReadOnlyList<IntegrationStepState> Steps,
     Guid? SubjectId = null,
-    IReadOnlyList<IntegrationFact>? Facts = null);
+    IReadOnlyList<IntegrationFact>? Facts = null,
+    [property: JsonIgnore] string? FileDetail = null);
 
 /// <summary>Motivo de uma integração parada (CA 7): certificado vencendo, liberação recusada ou suspensa, aviso de pagamento sem chegar.</summary>
 public sealed record IntegrationStall(string Code, string Title, string Why, string Link);
 
-/// <summary>O que a fonte calcula para uma chave do catálogo: o chip, o próximo passo numa linha, o resumo, o botão, os passos, as partes e as paradas.</summary>
+/// <summary>
+/// O que a fonte calcula para uma chave do catálogo: o chip, o próximo passo numa linha, o resumo, o botão, os passos, as partes e as paradas.
+/// <see cref="FileNextStep"/>: o texto do PDF quando <see cref="NextStep"/> traz texto livre de pessoa (ITG-06, <see cref="IntegrationFileText"/>).
+/// </summary>
 public sealed record IntegrationStatus(
     string Key,
     IntegrationTone Tone,
@@ -107,7 +113,8 @@ public sealed record IntegrationStatus(
     IntegrationAction? Action,
     IReadOnlyList<IntegrationStepState> Steps,
     IReadOnlyList<IntegrationItem> Items,
-    IReadOnlyList<IntegrationStall> Stalls);
+    IReadOnlyList<IntegrationStall> Stalls,
+    string? FileNextStep = null);
 
 /// <summary>Um cartão da Central (resposta de <c>GET /api/v1/settings/integrations/overview</c>).</summary>
 public sealed record IntegrationCard(
@@ -124,7 +131,28 @@ public sealed record IntegrationCard(
     IntegrationAction? Action,
     IReadOnlyList<IntegrationStepState> Steps,
     IReadOnlyList<IntegrationItem> Items,
-    IReadOnlyList<IntegrationStall> Stalls);
+    IReadOnlyList<IntegrationStall> Stalls,
+    [property: JsonIgnore] string? FileNextStep = null);
+
+/// <summary>
+/// Textos fixos do PDF repassado (ITG-06, revisão de segurança M1). O motivo da recusa ou da suspensão da liberação é texto livre do analista da plataforma
+/// (até 300 caracteres) e pode trazer nome, telefone ou e-mail, que o arquivo não leva (decisão 2 do PO). A tela continua mostrando o motivo; a fonte põe
+/// estes textos nos campos <c>File*</c> do contrato (fora do JSON da Central), e o PDF usa o <c>File*</c> quando existe.
+/// </summary>
+public static class IntegrationFileText
+{
+    public const string Refused = "Recusada pelo BemAqui: veja o motivo na Central.";
+
+    public const string Suspended = "Suspensa pelo BemAqui: veja o motivo na Central.";
+
+    /// <summary>O texto fixo da liberação recusada ou suspensa; nulo nas outras situações (o texto da tela não leva texto livre).</summary>
+    public static string? ForRelease(ProductionReleaseSnapshot? release) => release?.State switch
+    {
+        ProductionReleaseStateCodes.Refused => Refused,
+        ProductionReleaseStateCodes.Suspended => Suspended,
+        _ => null,
+    };
+}
 
 /// <summary>
 /// A Central de integrações: os cartões já ordenados, se a empresa é de teste (chip "Simulado" em todos, sem pedir liberação; decisão 7) e se quem vê pode

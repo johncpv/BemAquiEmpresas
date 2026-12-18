@@ -17,7 +17,10 @@ export function RoadmapDownload({ integration, accountId }: { integration: strin
   const download = async () => {
     setState('loading')
     try {
-      await apiDownload(getDownloadIntegrationRoadmapPdfUrl(integration, accountId ? { subjectId: accountId } : undefined), `roteiro-${integration}-${businessToday()}.pdf`)
+      // Revisão de segurança da ITG-06 (B3): o nome do servidor (com o apelido da conta, sanitizado); o daqui só se o cabeçalho não vier.
+      await apiDownload(getDownloadIntegrationRoadmapPdfUrl(integration, accountId ? { subjectId: accountId } : undefined), `roteiro-${integration}-${businessToday()}.pdf`, {
+        serverFileName: true,
+      })
       setState('idle')
     } catch (error) {
       setMessage(error instanceof ApiError && error.message ? error.message : 'O roteiro não foi gerado. Verifique a conexão e tente de novo.')

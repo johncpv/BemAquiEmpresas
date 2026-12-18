@@ -99,7 +99,8 @@ public static partial class IntegrationRoadmapRules
             lines.Add(pending == 1 ? "Falta 1 item." : "Faltam " + pending.ToString(CultureInfo.InvariantCulture) + " itens.");
         }
 
-        if (step.Note is { Length: > 0 } note)
+        // Revisão de segurança M1: o texto da tela pode trazer o motivo livre da recusa; o arquivo usa o texto fixo da fonte.
+        if ((step.FileNote ?? step.Note) is { Length: > 0 } note)
         {
             lines.Add(note);
         }
@@ -155,7 +156,9 @@ public static partial class IntegrationRoadmapRules
         ArgumentNullException.ThrowIfNull(card);
         var steps = item?.Steps ?? card.Steps;
         var facts = (item?.Facts ?? []).Select(f => (f.Label, f.Code == "certificate_not_after" ? PdfTheme.Date(DateOnly.FromDateTime(BusinessTime.ToBusiness(f.At).DateTime)) : PdfTheme.DateTime(f.At))).ToList();
-        return new IntegrationRoadmapModel(card.Name, item?.Name, item?.Label ?? card.Label, item?.Detail ?? card.NextStep, simulated,
+        // Revisão de segurança M1: o texto da tela pode trazer o motivo livre da recusa ou da suspensão; o arquivo usa o texto fixo (File*) da fonte.
+        var next = item is { Detail: not null } ? item.FileDetail ?? item.Detail : card.FileNextStep ?? card.NextStep;
+        return new IntegrationRoadmapModel(card.Name, item?.Name, item?.Label ?? card.Label, next, simulated,
             now, Steps(steps, help), Items(Section(help, MarkPrefix)), Items(Section(help, DontMarkPrefix)), Chase(steps, help), facts);
     }
 

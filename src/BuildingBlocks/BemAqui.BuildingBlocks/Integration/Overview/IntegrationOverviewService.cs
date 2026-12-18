@@ -259,7 +259,7 @@ public sealed partial class IntegrationOverviewService(
         }
 
         return new IntegrationCard(definition.Key, definition.Module, definition.Name, definition.DetailsLink, definition.HelpKey, IntegrationCardState.Ready, status.Tone, status.Label,
-            status.NextStep, status.Summary, action, status.Steps, status.Items, simulated ? [] : status.Stalls);
+            status.NextStep, status.Summary, action, status.Steps, status.Items, simulated ? [] : status.Stalls, status.FileNextStep);
     }
 
     private static IntegrationCard Locked(IntegrationDefinition definition) =>

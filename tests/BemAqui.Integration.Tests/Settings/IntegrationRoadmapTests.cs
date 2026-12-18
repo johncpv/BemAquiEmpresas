@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.RegularExpressions;
 using BemAqui.BuildingBlocks.Identity;
+using BemAqui.BuildingBlocks.Integration;
 using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.Finance.Contracts;
 using BemAqui.Finance.Domain;
@@ -10,6 +11,7 @@ using BemAqui.Identity.Application;
 using BemAqui.Identity.Domain;
 using BemAqui.Integration.Tests.Tenancy;
 using BemAqui.Platform.Domain;
+using BemAqui.Platform.Infrastructure.Catalog;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -156,6 +158,59 @@ public partial class IntegrationRoadmapTests(TenancyFixture tenancy) : IClassFix
         (await owner.GetAsync(Url("inter", foreign))).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await owner.GetAsync(Url("inter", Guid.NewGuid()))).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await owner.GetAsync(Url("fiscal", foreign))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    /// <summary>
+    /// Revisão de segurança da ITG-06 (M1 e B2): a liberação recusada com motivo livre (telefone e e-mail de quem analisou) e o perfil da empresa com
+    /// telefone e e-mail; o PDF não leva nenhum dos dois, usa o texto fixo da recusa, e os metadados (autor e título) não trazem quem baixou.
+    /// </summary>
+    [Fact]
+    public async Task Motivo_livre_da_recusa_e_contato_da_empresa_nao_vao_ao_PDF()
+    {
+        const string reasonPhone = "98765-4321";
+        const string reasonEmail = "analista.plataforma@bemaqui.com.br";
+        const string companyPhone = "11955554444";
+        const string companyEmail = "contato@empresa-roteiro.com.br";
+        var space = await SpaceAsync();
+        var (owner, _) = await ActorAsync(space, owner: true);
+        var account = await AccountAsync(space);
+        await using (var scope = await ScopeAsync(space))
+        {
+            var identity = scope.ServiceProvider.GetRequiredService<IIdentityDb>();
+            var profile = await identity.CompanyProfiles.FirstOrDefaultAsync();
+            if (profile is null)
+            {
+                profile = new CompanyProfile { LegalName = "Empresa do Roteiro Ltda" };
+                identity.CompanyProfiles.Add(profile);
+            }
+
+            profile.Phone = companyPhone;
+            profile.Email = companyEmail;
+            await identity.SaveChangesAsync();
+        }
+
+        await using (var scope = tenancy.Factory.Services.CreateAsyncScope())
+        {
+            var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+            var request = new ProductionReleaseRequest { TenantId = space.Tenant.Id, Kind = ProductionReleaseKinds.Bank, RequestedAt = DateTimeOffset.UtcNow.AddHours(-2) };
+            request.Refuse(DateTimeOffset.UtcNow.AddHours(-1), Guid.NewGuid(), "Fale com a analista no (11) " + reasonPhone + " ou em " + reasonEmail + ".");
+            catalog.ProductionReleaseRequests.Add(request);
+            await catalog.SaveChangesAsync();
+        }
+
+        (await owner.GetStringAsync("/api/v1/settings/integrations/overview")).Should().Contain(reasonEmail, "a Central continua mostrando o motivo da recusa");
+
+        var response = await owner.GetAsync(Url("inter", account));
+        var text = await PdfTextAsync(response);
+        text.Should().Contain("RecusadapeloBemAqui:vejaomotivonaCentral.");
+        text.Should().NotContain(reasonPhone).And.NotContain("98765").And.NotContain(reasonEmail).And.NotContain("analista.plataforma");
+        text.Should().NotContain(companyPhone).And.NotContain("95555").And.NotContain(companyEmail).And.NotContain("contato@");
+
+        using var document = PdfDocument.Open(await response.Content.ReadAsByteArrayAsync());
+        foreach (var meta in new[] { document.Information.Author, document.Information.Title })
+        {
+            (meta ?? string.Empty).Should().NotContain("Usuário de teste").And.NotContain("@teste.com").And.NotContain(companyEmail);
+        }
     }
 
     [GeneratedRegex(@"\s+")]

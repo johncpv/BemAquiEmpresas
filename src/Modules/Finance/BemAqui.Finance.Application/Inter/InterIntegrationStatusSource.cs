@@ -138,8 +138,9 @@ public sealed class InterIntegrationStatusSource(IFinanceDb db, BemAquiDbContext
         var tone = IntegrationOverviewRules.Worst(evaluated.Select(e => e.Item.Tone));
         var multiple = accounts.Count > 1;
         var nextStep = multiple ? worst.Item.Name + ": " + worst.Next : worst.Next;
+        var fileNextStep = worst.FileNext is { } fixedText ? (multiple ? worst.Item.Name + ": " + fixedText : fixedText) : null;
         return new IntegrationStatus(IntegrationCatalog.Inter, tone, worst.Item.Label, nextStep, Summary(evaluated.Select(e => e.Kind).ToList()), worst.Action,
-            multiple ? [] : worst.Item.Steps, [.. evaluated.Select(e => e.Item)], [.. evaluated.SelectMany(e => e.Stalls)]);
+            multiple ? [] : worst.Item.Steps, [.. evaluated.Select(e => e.Item)], [.. evaluated.SelectMany(e => e.Stalls)], fileNextStep);
     }
 
     /// <summary>"Pedido ao Inter há N dias úteis; o Inter informa até 30." (ITG-03 CA 3), com o prazo vencido dito com todas as letras.</summary>
@@ -187,7 +188,7 @@ public sealed class InterIntegrationStatusSource(IFinanceDb db, BemAquiDbContext
         public const string Waiting = "waiting";
     }
 
-    private sealed record Evaluation(IntegrationItem Item, string Next, IntegrationAction? Action, IReadOnlyList<IntegrationStall> Stalls, string Kind);
+    private sealed record Evaluation(IntegrationItem Item, string Next, IntegrationAction? Action, IReadOnlyList<IntegrationStall> Stalls, string Kind, string? FileNext = null);
 
     /// <summary>
     /// Dados da conta funcionando (ITG-03 CA 7): validade do certificado, último aviso do Inter e último extrato buscado no banco (a conferência diária). Só
@@ -237,8 +238,9 @@ public sealed class InterIntegrationStatusSource(IFinanceDb db, BemAquiDbContext
         };
         var steps = IntegrationCatalog.Steps(IntegrationCatalog.Inter, done, outside.DoneOn, outside.Waits);
         var facts = Facts(a);
-        Evaluation Make(IntegrationTone tone, string label, string next, IntegrationAction? action, string kind, IntegrationStall? stall = null) =>
-            new(new IntegrationItem(a.Name, tone, label, next, link, steps, a.AccountId, facts), next, action, stall is null ? [] : [stall], kind);
+        // Revisão de segurança da ITG-06 (M1): fileNext é o texto fixo do PDF quando next traz o motivo livre da recusa ou da suspensão.
+        Evaluation Make(IntegrationTone tone, string label, string next, IntegrationAction? action, string kind, IntegrationStall? stall = null, string? fileNext = null) =>
+            new(new IntegrationItem(a.Name, tone, label, next, link, steps, a.AccountId, facts, fileNext), next, action, stall is null ? [] : [stall], kind, fileNext);
 
         if (!a.Connected)
         {
@@ -306,14 +308,14 @@ public sealed class InterIntegrationStatusSource(IFinanceDb db, BemAquiDbContext
             {
                 var why = "O BemAqui recusou a liberação da cobrança real" + (release.Reason is { Length: > 0 } r ? ": " + r : ".") + " Corrija e peça de novo.";
                 return Make(IntegrationTone.Critical, "Liberação recusada", why, new IntegrationAction("Pedir de novo", link, OwnerOnly: true, RequestsRelease: true), Kinds.Blocked,
-                    new IntegrationStall("bank_release_refused", "Liberação da cobrança real recusada", why, link));
+                    new IntegrationStall("bank_release_refused", "Liberação da cobrança real recusada", why, link), IntegrationFileText.Refused);
             }
 
             case ProductionReleaseStateCodes.Suspended:
             {
                 var why = "O BemAqui suspendeu a cobrança real" + (release.Reason is { Length: > 0 } r ? ": " + r : ".") + " Boleto, aviso e extrato estão parados.";
                 return Make(IntegrationTone.Critical, "Liberação suspensa", why, new IntegrationAction("Ver a liberação", link), Kinds.Blocked,
-                    new IntegrationStall("bank_release_suspended", "Cobrança real suspensa", why, link));
+                    new IntegrationStall("bank_release_suspended", "Cobrança real suspensa", why, link), IntegrationFileText.Suspended);
             }
 
             case ProductionReleaseStateCodes.Pending:
