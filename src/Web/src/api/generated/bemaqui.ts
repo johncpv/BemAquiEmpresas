@@ -383,6 +383,7 @@ import type {
   DownloadBankStatementPdfParams,
   DownloadCashSessionReportParams,
   DownloadDrePdfParams,
+  DownloadIntegrationRoadmapPdfParams,
   DownloadPrivacyExportParams,
   DownloadQualityInspectionPdfParams,
   DownloadReconciliationPdfParams,
@@ -2256,6 +2257,116 @@ export function useGetIntegrationOverview<TData = Awaited<ReturnType<typeof getI
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetIntegrationOverviewQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDownloadIntegrationRoadmapPdfUrl = (key: string,
+    params?: DownloadIntegrationRoadmapPdfParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/settings/integrations/${key}/roadmap-pdf?${stringifiedParams}` : `/api/v1/settings/integrations/${key}/roadmap-pdf`
+}
+
+export const downloadIntegrationRoadmapPdf = async (key: string,
+    params?: DownloadIntegrationRoadmapPdfParams, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getDownloadIntegrationRoadmapPdfUrl(key,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadIntegrationRoadmapPdfQueryKey = (key: string,
+    params?: DownloadIntegrationRoadmapPdfParams,) => {
+    return [
+    `/api/v1/settings/integrations/${key}/roadmap-pdf`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getDownloadIntegrationRoadmapPdfQueryOptions = <TData = Awaited<ReturnType<typeof downloadIntegrationRoadmapPdf>>, TError = ProblemDetails>(key: string,
+    params?: DownloadIntegrationRoadmapPdfParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadIntegrationRoadmapPdf>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDownloadIntegrationRoadmapPdfQueryKey(key,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadIntegrationRoadmapPdf>>> = ({ signal }) => downloadIntegrationRoadmapPdf(key,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: key !== null && key !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadIntegrationRoadmapPdf>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type DownloadIntegrationRoadmapPdfQueryResult = NonNullable<Awaited<ReturnType<typeof downloadIntegrationRoadmapPdf>>>
+export type DownloadIntegrationRoadmapPdfQueryError = ProblemDetails
+
+
+export function useDownloadIntegrationRoadmapPdf<TData = Awaited<ReturnType<typeof downloadIntegrationRoadmapPdf>>, TError = ProblemDetails>(
+ key: string,
+    params: undefined |  DownloadIntegrationRoadmapPdfParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadIntegrationRoadmapPdf>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof downloadIntegrationRoadmapPdf>>,
+          TError,
+          Awaited<ReturnType<typeof downloadIntegrationRoadmapPdf>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useDownloadIntegrationRoadmapPdf<TData = Awaited<ReturnType<typeof downloadIntegrationRoadmapPdf>>, TError = ProblemDetails>(
+ key: string,
+    params?: DownloadIntegrationRoadmapPdfParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadIntegrationRoadmapPdf>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof downloadIntegrationRoadmapPdf>>,
+          TError,
+          Awaited<ReturnType<typeof downloadIntegrationRoadmapPdf>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useDownloadIntegrationRoadmapPdf<TData = Awaited<ReturnType<typeof downloadIntegrationRoadmapPdf>>, TError = ProblemDetails>(
+ key: string,
+    params?: DownloadIntegrationRoadmapPdfParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadIntegrationRoadmapPdf>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useDownloadIntegrationRoadmapPdf<TData = Awaited<ReturnType<typeof downloadIntegrationRoadmapPdf>>, TError = ProblemDetails>(
+ key: string,
+    params?: DownloadIntegrationRoadmapPdfParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadIntegrationRoadmapPdf>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getDownloadIntegrationRoadmapPdfQueryOptions(key,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

@@ -36,6 +36,8 @@ Em **Configurações → Integrações**, o cartão do WhatsApp abre **Passos** 
 
 O primeiro passo mostra a situação da conexão do Conecta: "Conexão do Conecta suspensa" (com os avisos ligados, o cartão fica em vermelho, porque as mensagens não saem) ou "A autorização do Conecta vence em 12 dias" (a partir de 30 dias antes, com o cartão em alerta e o botão **Autorizar de novo**, que leva à página do Conecta).
 
+**Baixar roteiro** gera o PDF dos passos com a situação de hoje, sem o número, telefone ou e-mail de ninguém.
+
 ## Perguntas frequentes
 **Quanto custa?** As mensagens são cobradas pela Meta na conta do WhatsApp que a empresa usa no Conecta.
 

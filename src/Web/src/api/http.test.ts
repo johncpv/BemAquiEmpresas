@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ensureSession } from '@/auth/session-guard'
-import { apiDownload, apiFetch, ApiError, renewSession } from './http'
+import { apiDownload, apiFetch, ApiError, dispositionFileName, renewSession } from './http'
 import { setStepUpHandler } from './step-up'
 import { getAccessToken, setAccessToken } from './session'
 
@@ -85,6 +85,40 @@ describe('mutator do Orval (FND-09c CA 3)', () => {
       expect(fetchMock).toHaveBeenCalledTimes(2)
     } finally {
       setStepUpHandler(null)
+    }
+  })
+
+  it('nome do arquivo do Content-Disposition, com filename* antes de filename (ITG-06 B3)', () => {
+    expect(dispositionFileName(`attachment; filename=roteiro-inter-2026-12-18.pdf; filename*=UTF-8''roteiro-inter-conta-principal-2026-12-18.pdf`)).toBe(
+      'roteiro-inter-conta-principal-2026-12-18.pdf',
+    )
+    expect(dispositionFileName('attachment; filename="roteiro-fiscal-2026-12-18.pdf"')).toBe('roteiro-fiscal-2026-12-18.pdf')
+    expect(dispositionFileName('attachment')).toBeNull()
+    expect(dispositionFileName(null)).toBeNull()
+  })
+
+  it('download com serverFileName usa o nome do servidor e, sem o cabeçalho, o nome dado', async () => {
+    const names: string[] = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      names.push(this.download)
+    })
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined }))
+    const pdf = (headers: Record<string, string>) => new Response('pdf', { status: 200, headers })
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(pdf({ 'Content-Disposition': 'attachment; filename=roteiro-inter-conta-principal-2026-12-18.pdf' }))
+        .mockResolvedValueOnce(pdf({}))
+        .mockResolvedValueOnce(pdf({ 'Content-Disposition': 'attachment; filename=do-servidor.pdf' })),
+    )
+    try {
+      await apiDownload('/api/v1/x.pdf', 'roteiro-inter-2026-12-18.pdf', { serverFileName: true })
+      await apiDownload('/api/v1/x.pdf', 'roteiro-inter-2026-12-18.pdf', { serverFileName: true })
+      await apiDownload('/api/v1/x.pdf', 'local.pdf')
+      expect(names).toEqual(['roteiro-inter-conta-principal-2026-12-18.pdf', 'roteiro-inter-2026-12-18.pdf', 'local.pdf'])
+    } finally {
+      click.mockRestore()
     }
   })
 

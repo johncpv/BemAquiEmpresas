@@ -170,7 +170,12 @@ public sealed class FiscalIntegrationStatusSource(IFiscalDb db, ITenantContext t
             texts["release"] = releaseNote;
         }
 
-        return IntegrationCatalog.Steps(IntegrationCatalog.Fiscal, done, notes, pending: pending, notes: texts);
+        var steps = IntegrationCatalog.Steps(IntegrationCatalog.Fiscal, done, notes, pending: pending, notes: texts);
+
+        // Revisão de segurança da ITG-06 (M1): a nota do passo traz o motivo livre da recusa ou da suspensão; o PDF repassado usa o texto fixo.
+        return !released && IntegrationFileText.ForRelease(release) is { } fileNote
+            ? [.. steps.Select(s => s.Code == "release" ? s with { FileNote = fileNote } : s)]
+            : steps;
     }
 
     /// <summary>Emitente em produção e Configurações → Fiscal em homologação (crítico, para).</summary>
@@ -202,8 +207,9 @@ public sealed class FiscalIntegrationStatusSource(IFiscalDb db, ITenantContext t
         var certificateOk = days is >= 0;
         var released = f.Allowance == FiscalEnvironmentAllowance.Production;
         var steps = Checklist(f, release, certificateOk);
-        IntegrationStatus Make(IntegrationTone tone, string label, string next, IntegrationAction? action, IntegrationStall? stall = null) =>
-            new(key, tone, label, next, days is { } d ? "Certificado A1 " + IntegrationOverviewRules.ExpiryText(d) : null, action, steps, [], stall is null ? [] : [stall]);
+        // Revisão de segurança da ITG-06 (M1): fileNext é o texto fixo do PDF quando next traz o motivo livre da recusa ou da suspensão.
+        IntegrationStatus Make(IntegrationTone tone, string label, string next, IntegrationAction? action, IntegrationStall? stall = null, string? fileNext = null) =>
+            new(key, tone, label, next, days is { } d ? "Certificado A1 " + IntegrationOverviewRules.ExpiryText(d) : null, action, steps, [], stall is null ? [] : [stall], fileNext);
 
         if (!f.Configured)
         {
@@ -252,14 +258,14 @@ public sealed class FiscalIntegrationStatusSource(IFiscalDb db, ITenantContext t
             {
                 var why = "O BemAqui recusou a liberação da emissão com valor fiscal" + (release.Reason is { Length: > 0 } r ? ": " + r : ".") + " Corrija e peça de novo.";
                 return Make(IntegrationTone.Critical, "Liberação recusada", why, new IntegrationAction("Pedir de novo", Link, OwnerOnly: true, RequestsRelease: true),
-                    new IntegrationStall("fiscal_release_refused", "Liberação da emissão fiscal recusada", why, Link));
+                    new IntegrationStall("fiscal_release_refused", "Liberação da emissão fiscal recusada", why, Link), IntegrationFileText.Refused);
             }
 
             case ProductionReleaseStateCodes.Suspended:
             {
                 var why = "O BemAqui suspendeu a emissão com valor fiscal" + (release.Reason is { Length: > 0 } r ? ": " + r : ".");
                 return Make(IntegrationTone.Critical, "Liberação suspensa", why, new IntegrationAction("Ver a liberação", Link),
-                    new IntegrationStall("fiscal_release_suspended", "Emissão fiscal suspensa", why, Link));
+                    new IntegrationStall("fiscal_release_suspended", "Emissão fiscal suspensa", why, Link), IntegrationFileText.Suspended);
             }
 
             case ProductionReleaseStateCodes.Pending:

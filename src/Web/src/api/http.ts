@@ -153,11 +153,34 @@ export async function apiFetch<T>(url: string, options: RequestInit = {}): Promi
 
 export default apiFetch
 
+/** Nome do arquivo no Content-Disposition (`filename*=UTF-8''...` antes de `filename=`); nulo sem o cabeçalho ou sem o nome. */
+export function dispositionFileName(header: string | null): string | null {
+  if (!header) return null
+  const parts = header.split(';').map((part) => part.trim())
+  const unquote = (value: string) => (value.length > 1 && value.startsWith('"') && value.endsWith('"') ? value.slice(1, -1) : value)
+  const extended = parts.find((part) => part.toLowerCase().startsWith('filename*='))
+  if (extended) {
+    const value = unquote(extended.slice('filename*='.length))
+    const marker = value.indexOf("''")
+    try {
+      const decoded = decodeURIComponent(marker >= 0 ? value.slice(marker + 2) : value).trim()
+      if (decoded) return decoded
+    } catch {
+      // codificação inválida: segue para o filename simples
+    }
+  }
+
+  const plain = parts.find((part) => part.toLowerCase().startsWith('filename='))
+  const name = plain ? unquote(plain.slice('filename='.length)).trim() : ''
+  return name || null
+}
+
 /**
  * Baixa um arquivo autenticado (ex.: comprovante da OP) e oferece para salvar com o nome dado. No 403 two_factor_required (ex.: exportar o arquivo
- * do configurador, CFG-02e), abre o passo "Confirme o código" e, confirmado, repete o download uma vez.
+ * do configurador, CFG-02e), abre o passo "Confirme o código" e, confirmado, repete o download uma vez. Com `serverFileName`, o nome vem do
+ * Content-Disposition da resposta (ex.: o roteiro da ITG-06 com o apelido da conta) e o nome dado fica só para quando o cabeçalho não vier.
  */
-export async function apiDownload(url: string, fileName: string): Promise<void> {
+export async function apiDownload(url: string, fileName: string, options: { serverFileName?: boolean } = {}): Promise<void> {
   let response = await send(url, {})
   if (response.status === 401 && (await renewSession())) response = await send(url, {})
   if (response.status === 403) {
@@ -173,7 +196,7 @@ export async function apiDownload(url: string, fileName: string): Promise<void> 
   const href = URL.createObjectURL(await response.blob())
   const link = document.createElement('a')
   link.href = href
-  link.download = fileName
+  link.download = (options.serverFileName ? dispositionFileName(response.headers.get('Content-Disposition')) : null) ?? fileName
   link.click()
   URL.revokeObjectURL(href)
 }

@@ -1617,7 +1617,7 @@ Ordem sugerida: ITG-00 → ITG-01 → LIB-01 → LIB-02 → ITG-02 → ITG-03 �
 - CA 2: só aparece com o módulo `conecta` visível.
 - Dependências: ITG-02.
 
-**ITG-06 [ ] Baixar roteiro em PDF (P)**
+**ITG-06 [x] Baixar roteiro em PDF (P)** — [story](stories/ITG-06-baixar-roteiro-em-pdf.md)
 - CA 1: "Baixar roteiro" em cada checklist gera PDF (QuestPDF) com os passos, o que marcar e não marcar, a situação de hoje e a data. Sem nenhum segredo.
 - CA 2: serve sem login a quem recebe (é um arquivo): gerente do banco, contadora, financeiro.
 - Dependências: ITG-03.

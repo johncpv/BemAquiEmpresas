@@ -83,6 +83,11 @@ export type ChecklistKey = 'inter' | 'fiscal'
 
 export const isChecklistKey = (key: string): key is ChecklistKey => key === 'inter' || key === 'fiscal'
 
+/** Cartões com "Baixar roteiro" em PDF (ITG-06): Inter (um por conta), fiscal, Conecta e WhatsApp. */
+export const ROADMAP_KEYS = ['inter', 'fiscal', 'conecta', 'whatsapp'] as const
+
+export const hasRoadmap = (key: string) => (ROADMAP_KEYS as readonly string[]).includes(key)
+
 /** "Falta 1 campo a conferir" ou "Faltam N campos a conferir" (ITG-04 CA 2). */
 export const pendingFieldsText = (count: number) => (count === 1 ? 'Falta 1 campo a conferir' : `Faltam ${count} campos a conferir`)
 
