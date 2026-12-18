@@ -1627,9 +1627,11 @@ Ordem sugerida: ITG-00 → ITG-01 → LIB-01 → LIB-02 → ITG-02 → ITG-03 �
 - CA 2: se não exigir, fica como está e registra-se a confirmação no runbook.
 - Dependências: resposta do Inter (a confirmar com o Inter).
 
-**ITG-99 [ ] Fechamento: E2E do Inter ponta a ponta com liberação e rodada completa (P)**
+**ITG-99 [x] Fechamento: E2E do Inter ponta a ponta com liberação e rodada completa (P)** — [story](stories/ITG-99-fechamento-e2e.md)
 - CA 1: um E2E por fluxo principal: pedir, aprovar e ativar o aviso; checklist marcando sozinho.
 - Dependências: todas acima.
+
+**Fechamento do guia de integrações (18/12/2026).** Entraram a liberação da cobrança real e da emissão fiscal pela tela, com a aprovação humana na fila da plataforma (LIB-01 e LIB-02); a Central de integrações com cartões e situação calculada do dado (ITG-02); os checklists do Inter, do fiscal e do Conecta/WhatsApp, com os passos de fora anotáveis e o prazo do banco (ITG-03 a 05); e o roteiro em PDF sem segredo (ITG-06). O E2E do fechamento (`e2e/integration-hub.spec.ts`) cobre pedir, aprovar e ativar o aviso, e o checklist marcando sozinho com anotar, desfazer e baixar o roteiro. Ficam em aberto a LIB-03 (decisão do PO) e a ITG-07 (resposta do Inter). Pendências baixas registradas nas stories: feriado fora dos dias úteis e o envio do A1 sem invalidar o cache da Central (ITG-03 e 04); a nota "Suspensa" montada do texto pronto e o "número ativo" contando mensagens de conexão antiga (ITG-05); o vocabulário ainda sem marca nas seções de passos e o retrato de até 30 s no PDF (ITG-06).
 
 ---
 

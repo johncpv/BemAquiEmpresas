@@ -44,7 +44,8 @@ test.describe('Configurações → Integrações → Eventos recebidos (FND-16)'
   test('com aviso parado abre em "Parados" e Reprocessar devolve o aviso para a fila', async ({ page }) => {
     const { api, calls } = eventsApi()
     await mockApi(page, api)
-    await page.goto('/app/configuracoes/integracoes')
+    // Desde a ITG-02, Configurações → Integrações abre na Central; a aba Eventos é que abre em "Parados" quando há aviso parado.
+    await page.goto('/app/configuracoes/integracoes/eventos')
     await expect(page).toHaveURL(/\/app\/configuracoes\/integracoes\/eventos\?situacao=DeadLettered$/)
     await expect(page.getByRole('heading', { level: 1, name: 'Avisos de sistemas externos' })).toBeVisible()
     await expect(page.getByRole('navigation', { name: 'Telas de Configurações' }).getByRole('link', { name: 'Integrações' })).toHaveAttribute('aria-current', 'page')
