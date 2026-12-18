@@ -52,11 +52,11 @@ public partial class IntegrationRoadmapTests(TenancyFixture tenancy) : IClassFix
             Guid groupId;
             if (owner)
             {
-                groupId = await db.Groups.Where(g => g.SeedKey == Group.OwnerSeedKey).Select(g => g.Id).SingleAsync();
+                groupId = await db.Groups.Where(g => g.SeedKey == BemAqui.Identity.Domain.Group.OwnerSeedKey).Select(g => g.Id).SingleAsync();
             }
             else
             {
-                var custom = new Group { Name = "Leitura " + Guid.NewGuid().ToString("N")[..6], Description = "Teste" };
+                var custom = new BemAqui.Identity.Domain.Group { Name = "Leitura " + Guid.NewGuid().ToString("N")[..6], Description = "Teste" };
                 db.Groups.Add(custom);
                 foreach (var module in viewModules)
                 {
