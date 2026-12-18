@@ -606,6 +606,7 @@ export * from './downloadAccountantExportParams';
 export * from './downloadBankStatementPdfParams';
 export * from './downloadCashSessionReportParams';
 export * from './downloadDrePdfParams';
+export * from './downloadIntegrationRoadmapPdfParams';
 export * from './downloadPrivacyExportParams';
 export * from './downloadQualityInspectionPdfParams';
 export * from './downloadReconciliationPdfParams';
