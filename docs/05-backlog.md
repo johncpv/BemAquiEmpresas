@@ -1595,7 +1595,7 @@ Ordem sugerida: ITG-00 → ITG-01 → LIB-01 → LIB-02 → ITG-02 → ITG-03 �
 - CA 7: item na pauta do Proprietário quando uma integração está parada (certificado vencendo, pedido recusado, aviso sem chegar).
 - Dependências: revisão de UX com o protótipo. Não depende da LIB-01, mas fica melhor depois dela.
 
-**ITG-03 [ ] Checklist guiado do Banco Inter (M)**
+**ITG-03 [x] Checklist guiado do Banco Inter (M)** — [story](stories/ITG-03-checklist-guiado-do-inter.md)
 - CA 1: passos de fora (pedir a integração, aguardar a aprovação, baixar certificado e chaves) e de dentro (conta 077, credencial, teste, liberação, aviso de pagamento, cobrança conferida, primeiro boleto), na ordem.
 - CA 2: passo de dentro marca sozinho; passo de fora é marcado pelo Proprietário com a data ("Pedi ao Inter em…"), só anotação, com auditoria.
 - CA 3: com o pedido anotado, a tela mostra "há N dias úteis; o Inter informa até 30" e, passado o prazo, sugere o texto pronto para cobrar o banco.

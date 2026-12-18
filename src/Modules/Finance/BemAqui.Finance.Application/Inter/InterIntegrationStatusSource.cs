@@ -2,13 +2,17 @@ using System.Globalization;
 using BemAqui.BuildingBlocks.Integration;
 using BemAqui.BuildingBlocks.Integration.Overview;
 using BemAqui.BuildingBlocks.Persistence;
+using BemAqui.BuildingBlocks.Time;
 using BemAqui.Finance.Contracts;
 using BemAqui.Finance.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace BemAqui.Finance.Application.Inter;
 
-/// <summary>O que a Central precisa saber de uma conta 077 (sem segredo, sem client id, sem titular nem URL do aviso).</summary>
+/// <summary>
+/// O que a Central precisa saber de uma conta 077 (sem segredo, sem client id, sem titular nem URL do aviso). ITG-03: as anotações dos passos de fora
+/// (<see cref="Notes"/>, já com a adoção da "sem conta"), a cobrança conferida (multa e juros, da empresa), o primeiro boleto emitido e o último extrato do banco.
+/// </summary>
 public sealed record InterAccountFacts(
     Guid AccountId,
     string Name,
@@ -19,17 +23,28 @@ public sealed record InterAccountFacts(
     bool NoticeActive,
     DateTimeOffset? NoticeSince,
     DateTimeOffset? LastNoticeAt,
-    bool SlipIssuedInWindow);
+    bool SlipIssuedInWindow,
+    IReadOnlyDictionary<string, DateOnly>? Notes = null,
+    bool BillingReviewed = false,
+    bool FirstSlipIssued = false,
+    DateTimeOffset? LastStatementAt = null);
 
 /// <summary>
 /// Cartão "Banco Inter" da Central (ITG-02, decisão 6 do PO): um cartão para todas as contas 077 ("2 contas · 1 vencendo") e uma linha por conta no expansor.
 /// Situação só do dado: integração, certificado (30 dias, decisão 3), teste, ambiente, liberação da cobrança real (LIB-01) e aviso de pagamento. "Aviso sem
 /// chegar" (decisão 2): conta em Produção com a cobrança liberada e o aviso ativo há mais de 3 dias úteis, boleto emitido nesse período e nenhum aviso do Inter
 /// na janela (feriado não conta como dia não útil: a janela é de segunda a sexta).
+/// Checklist guiado (ITG-03): os passos de fora vêm das anotações por conta (a "sem conta" vai para a primeira conta do Inter), com a espera do Inter em dias
+/// úteis (15 sugere cobrar o gerente; passados 30, alerta e pauta); depois de funcionando, a validade do certificado, o último aviso e o último extrato.
 /// </summary>
 public sealed class InterIntegrationStatusSource(IFinanceDb db, BemAquiDbContext shared, IProductionReleaseSnapshots releases, TimeProvider clock) : IIntegrationStatusSource
 {
     public const string Base = "/app/configuracoes/integracoes/inter";
+
+    /// <summary>Onde fica o checklist (expansor Passos da Central): o motivo da pauta "Inter sem resposta" leva para lá.</summary>
+    public const string CentralLink = "/app/configuracoes/integracoes";
+
+    public const string BankWaitingStall = "inter_bank_request_overdue";
 
     public IReadOnlyList<string> Keys => [IntegrationCatalog.Inter];
 
@@ -45,10 +60,14 @@ public sealed class InterIntegrationStatusSource(IFinanceDb db, BemAquiDbContext
         var window = IntegrationOverviewRules.BusinessWindowStart(request.Today, IntegrationCatalog.SilentBusinessDays);
         var accounts = await db.BankAccounts.AsNoTracking()
             .Where(a => a.Kind == BankAccountKind.Bank && a.IsActive && a.BankCode == BankIntegrationService.InterBankCode)
-            .OrderBy(a => a.Name).Select(a => new { a.Id, a.Name }).ToListAsync(cancellationToken);
+            .OrderBy(a => a.Name).Select(a => new { a.Id, a.Name, a.CreatedAt }).ToListAsync(cancellationToken);
+        var notes = await db.IntegrationOutsideSteps.AsNoTracking().Where(s => s.IntegrationKey == IntegrationCatalog.Inter)
+            .Select(s => new InterOutsideNote(s.StepKey, s.BankAccountId, s.DoneOn)).ToListAsync(cancellationToken);
+        var first = accounts.OrderBy(a => a.CreatedAt).ThenBy(a => a.Id).Select(a => (Guid?)a.Id).FirstOrDefault();
+        var notesByAccount = InterOutsideSteps.Resolve(notes, first);
         if (accounts.Count == 0)
         {
-            return [Status([], null, now, request.Simulated)];
+            return [Status([], null, now, request.Simulated, today: request.Today, orphanNotes: notesByAccount.GetValueOrDefault(Guid.Empty))];
         }
 
         var ids = accounts.Select(a => a.Id).ToList();
@@ -62,6 +81,12 @@ public sealed class InterIntegrationStatusSource(IFinanceDb db, BemAquiDbContext
         var issued = noticeAccounts.Count == 0
             ? []
             : await db.BillingSlips.AsNoTracking().Where(s => noticeAccounts.Contains(s.BankAccountId) && s.IssuedAt >= window).Select(s => s.BankAccountId).Distinct().ToListAsync(cancellationToken);
+        var everIssued = await db.BillingSlips.AsNoTracking().Where(s => ids.Contains(s.BankAccountId) && s.IssuedAt != null).Select(s => s.BankAccountId).Distinct().ToListAsync(cancellationToken);
+        var statements = await db.BankStatementBatches.AsNoTracking().Where(b => ids.Contains(b.BankAccountId) && b.Source == StatementSource.Api && b.UndoneAt == null)
+            .GroupBy(b => b.BankAccountId).Select(g => new { AccountId = g.Key, At = g.Max(b => b.ImportedAt) }).ToDictionaryAsync(x => x.AccountId, x => (DateTimeOffset?)x.At, cancellationToken);
+        var reviewKeys = BillingSettingsService.Reviewable.Select(r => r.Key).ToArray();
+        var reviewed = await db.FinanceParameters.AsNoTracking().CountAsync(p => reviewKeys.Contains(p.Key) && p.ReviewState == ParameterReviewState.Confirmed, cancellationToken)
+            >= reviewKeys.Length;
 
         var facts = accounts.Select(a =>
         {
@@ -69,14 +94,15 @@ public sealed class InterIntegrationStatusSource(IFinanceDb db, BemAquiDbContext
             var active = integration is { IsActive: true };
             return new InterAccountFacts(a.Id, a.Name, active, active ? integration!.Environment : null, active ? integration!.CertificateNotAfter : null,
                 active ? integration!.LastTestOutcome : null, integration?.WebhookActive == true, integration?.WebhookRegisteredAt,
-                integration is null ? null : lastNotices.GetValueOrDefault(integration.Id), issued.Contains(a.Id));
+                integration is null ? null : lastNotices.GetValueOrDefault(integration.Id), issued.Contains(a.Id),
+                notesByAccount.GetValueOrDefault(a.Id), reviewed, everIssued.Contains(a.Id), statements.GetValueOrDefault(a.Id));
         }).ToList();
 
         // A liberação é do tenant (ADR 0064); só vale ler o catálogo com alguma conta em Produção.
         var release = facts.Any(f => f.Connected && f.Environment == BankEnvironment.Production) && !request.Simulated
             ? await releases.CurrentAsync(ProductionReleaseKinds.Bank, cancellationToken)
             : null;
-        return [Status(facts, release, now, request.Simulated, window)];
+        return [Status(facts, release, now, request.Simulated, window, request.Today)];
     }
 
     /// <summary>Empresa de teste: o cartão mostra o banco simulado, sem passo de liberação.</summary>
@@ -84,26 +110,51 @@ public sealed class InterIntegrationStatusSource(IFinanceDb db, BemAquiDbContext
         new(IntegrationCatalog.Inter, IntegrationTone.Ok, "Simulado", "Banco simulado da empresa de teste: boleto, pagamento e extrato sem banco de verdade.", null, null,
             IntegrationCatalog.Steps(IntegrationCatalog.Inter, new Dictionary<string, bool?>()), [], []);
 
-    /// <summary>Cartão agregado: o tom mais grave das contas, o próximo passo e o botão da conta mais grave e o resumo por contagem.</summary>
+    /// <summary>
+    /// Cartão agregado: o tom mais grave das contas, o próximo passo e o botão da conta mais grave e o resumo por contagem. Sem conta, o checklist do cartão
+    /// leva as anotações "sem conta" (<paramref name="orphanNotes"/>).
+    /// </summary>
     public static IntegrationStatus Status(IReadOnlyList<InterAccountFacts> accounts, ProductionReleaseSnapshot? release, DateTimeOffset now, bool simulated,
-        DateTimeOffset? window = null)
+        DateTimeOffset? window = null, DateOnly? today = null, IReadOnlyDictionary<string, DateOnly>? orphanNotes = null)
     {
         ArgumentNullException.ThrowIfNull(accounts);
+        var day = today ?? DateOnly.FromDateTime(BusinessTime.ToBusiness(now).DateTime);
         if (accounts.Count == 0)
         {
-            var steps = IntegrationCatalog.Steps(IntegrationCatalog.Inter, new Dictionary<string, bool?> { ["account"] = false });
-            return new IntegrationStatus(IntegrationCatalog.Inter, IntegrationTone.NotStarted, "Sem conta do Inter", "Cadastre a conta do Banco Inter (banco 077) em Financeiro → Contas.", null,
-                new IntegrationAction("Cadastrar conta", "/app/financeiro/contas"), steps, [], []);
+            var outside = InterOutsideSteps.Evaluate(orphanNotes ?? new Dictionary<string, DateOnly>(), connected: false, day);
+            var done = new Dictionary<string, bool?>(outside.Done) { ["account"] = false };
+            var steps = IntegrationCatalog.Steps(IntegrationCatalog.Inter, done, outside.DoneOn, outside.Waits);
+            var wait = outside.Waits.GetValueOrDefault(IntegrationCatalog.InterBankApproval);
+            var next = wait is null
+                ? "Cadastre a conta do Banco Inter (banco 077) em Financeiro → Contas."
+                : WaitText(wait) + " Enquanto espera, cadastre a conta do Banco Inter (banco 077) em Financeiro → Contas.";
+            IReadOnlyList<IntegrationStall> stalls = wait is { Overdue: true } ? [WaitStall(wait, "Banco Inter")] : [];
+            return new IntegrationStatus(IntegrationCatalog.Inter, wait is { Overdue: true } ? IntegrationTone.Warning : IntegrationTone.NotStarted, "Sem conta do Inter", next, null,
+                new IntegrationAction("Cadastrar conta", "/app/financeiro/contas"), steps, [], stalls);
         }
 
-        var evaluated = accounts.Select(a => Evaluate(a, release, now, simulated, window ?? now)).ToList();
+        var evaluated = accounts.Select(a => Evaluate(a, release, now, simulated, window ?? now, day)).ToList();
         var worst = evaluated.OrderBy(e => (int)e.Item.Tone).First();
         var tone = IntegrationOverviewRules.Worst(evaluated.Select(e => e.Item.Tone));
         var multiple = accounts.Count > 1;
-        var next = multiple ? worst.Item.Name + ": " + worst.Next : worst.Next;
-        return new IntegrationStatus(IntegrationCatalog.Inter, tone, worst.Item.Label, next, Summary(evaluated.Select(e => e.Kind).ToList()), worst.Action,
+        var nextStep = multiple ? worst.Item.Name + ": " + worst.Next : worst.Next;
+        return new IntegrationStatus(IntegrationCatalog.Inter, tone, worst.Item.Label, nextStep, Summary(evaluated.Select(e => e.Kind).ToList()), worst.Action,
             multiple ? [] : worst.Item.Steps, [.. evaluated.Select(e => e.Item)], [.. evaluated.SelectMany(e => e.Stalls)]);
     }
+
+    /// <summary>"Pedido ao Inter há N dias úteis; o Inter informa até 30." (ITG-03 CA 3), com o prazo vencido dito com todas as letras.</summary>
+    public static string WaitText(IntegrationStepWait wait)
+    {
+        ArgumentNullException.ThrowIfNull(wait);
+        var days = wait.BusinessDays == 1 ? "1 dia útil" : wait.BusinessDays.ToString(CultureInfo.InvariantCulture) + " dias úteis";
+        var limit = wait.Limit.ToString(CultureInfo.InvariantCulture);
+        return wait.Overdue
+            ? "Pedido ao Inter há " + days + ", e o Inter informa até " + limit + ". Cobre o gerente do Inter com o texto pronto dos Passos."
+            : "Pedido ao Inter há " + days + "; o Inter informa até " + limit + "." + (wait.Chase ? " Já vale cobrar o gerente: o texto pronto está nos Passos." : string.Empty);
+    }
+
+    private static IntegrationStall WaitStall(IntegrationStepWait wait, string name) =>
+        new(BankWaitingStall, "Pedido ao Inter sem resposta: " + name, WaitText(wait), CentralLink);
 
     /// <summary>"2 contas · 1 vencendo · 1 sem conexão" (decisão 6).</summary>
     public static string Summary(IReadOnlyList<string> kinds)
@@ -138,26 +189,75 @@ public sealed class InterIntegrationStatusSource(IFinanceDb db, BemAquiDbContext
 
     private sealed record Evaluation(IntegrationItem Item, string Next, IntegrationAction? Action, IReadOnlyList<IntegrationStall> Stalls, string Kind);
 
-    private static Evaluation Evaluate(InterAccountFacts a, ProductionReleaseSnapshot? release, DateTimeOffset now, bool simulated, DateTimeOffset window)
+    /// <summary>
+    /// Dados da conta funcionando (ITG-03 CA 7): validade do certificado, último aviso do Inter e último extrato buscado no banco (a conferência diária). Só
+    /// com a conta ligada em Produção; o que ainda não aconteceu não aparece.
+    /// </summary>
+    private static List<IntegrationFact> Facts(InterAccountFacts a)
+    {
+        var facts = new List<IntegrationFact>();
+        if (!a.Connected || a.Environment != BankEnvironment.Production)
+        {
+            return facts;
+        }
+
+        if (a.CertificateNotAfter is { } notAfter)
+        {
+            facts.Add(new IntegrationFact("certificate_not_after", "Certificado válido até", notAfter));
+        }
+
+        if (a.LastNoticeAt is { } notice)
+        {
+            facts.Add(new IntegrationFact("last_notice", "Último aviso de pagamento", notice));
+        }
+
+        if (a.LastStatementAt is { } statement)
+        {
+            facts.Add(new IntegrationFact("last_statement", "Última conferência do extrato", statement));
+        }
+
+        return facts;
+    }
+
+    private static Evaluation Evaluate(InterAccountFacts a, ProductionReleaseSnapshot? release, DateTimeOffset now, bool simulated, DateTimeOffset window, DateOnly today)
     {
         var link = Base + "/" + a.AccountId.ToString();
         var production = a.Environment == BankEnvironment.Production;
         var released = simulated ? (bool?)null : release is not null && ProductionReleaseStateCodes.IsReleased(release.State);
-        var steps = IntegrationCatalog.Steps(IntegrationCatalog.Inter, new Dictionary<string, bool?>
+        var outside = InterOutsideSteps.Evaluate(a.Notes ?? new Dictionary<string, DateOnly>(), a.Connected, today);
+        var done = new Dictionary<string, bool?>(outside.Done)
         {
             ["account"] = true,
             ["credentials"] = a.Connected,
             ["test"] = a.Connected && a.LastTest == BankTestOutcome.Ok,
             ["release"] = a.Environment == BankEnvironment.Simulated ? null : released,
             ["payment_notice"] = a.NoticeActive,
-        });
+            ["billing_reviewed"] = a.BillingReviewed,
+            ["first_slip"] = a.FirstSlipIssued && production,
+        };
+        var steps = IntegrationCatalog.Steps(IntegrationCatalog.Inter, done, outside.DoneOn, outside.Waits);
+        var facts = Facts(a);
         Evaluation Make(IntegrationTone tone, string label, string next, IntegrationAction? action, string kind, IntegrationStall? stall = null) =>
-            new(new IntegrationItem(a.Name, tone, label, next, link, steps), next, action, stall is null ? [] : [stall], kind);
+            new(new IntegrationItem(a.Name, tone, label, next, link, steps, a.AccountId, facts), next, action, stall is null ? [] : [stall], kind);
 
         if (!a.Connected)
         {
+            var configure = new IntegrationAction("Configurar", link);
+            if (done[IntegrationCatalog.InterBankApproval] == true)
+            {
+                return Make(IntegrationTone.NotStarted, "Aprovada no Inter", "Baixe o certificado e as chaves no Internet Banking e salve a credencial nesta conta.",
+                    configure, Kinds.NotConnected);
+            }
+
+            if (outside.Waits.GetValueOrDefault(IntegrationCatalog.InterBankApproval) is { } wait)
+            {
+                return wait.Overdue
+                    ? Make(IntegrationTone.Warning, "Inter sem resposta", WaitText(wait), null, Kinds.Blocked, WaitStall(wait, a.Name))
+                    : Make(IntegrationTone.Info, "Aguardando o Inter", WaitText(wait), null, Kinds.Waiting);
+            }
+
             return Make(IntegrationTone.NotStarted, "Não conectada", "Peça a integração no Internet Banking do Inter e salve a credencial e o certificado.",
-                new IntegrationAction("Configurar", link), Kinds.NotConnected);
+                configure, Kinds.NotConnected);
         }
 
         if (a.Environment == BankEnvironment.Simulated)

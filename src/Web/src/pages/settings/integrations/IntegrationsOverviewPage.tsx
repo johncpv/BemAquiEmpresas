@@ -2,15 +2,17 @@ import { Link } from '@tanstack/react-router'
 import { AppWindow, Check, Circle, FileText, Inbox, Landmark, Lock, type LucideIcon, MessageCircle, Minus, Plug, Store, Waypoints } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useGetIntegrationOverview, useListHelp } from '@/api/generated/bemaqui'
-import type { HelpDocument, IntegrationCard, IntegrationItem } from '@/api/generated/model'
+import type { HelpDocument, IntegrationCard, IntegrationFact, IntegrationItem, IntegrationStepState } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
+import { formatDateTime, formatInstantDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { splitLink } from '@/pages/inicio/agenda'
 import { PageHeading } from '@/shell/PageHeading'
 import { IntegrationsNav } from './IntegrationsNav'
-import { EMPTY_DESCRIPTION, EMPTY_TITLE, STEP_MARK_LABEL, type StepMark, chipTone, stepsWithText, stripeClass } from './overview'
+import { OutsideStepActions } from './OutsideStep'
+import { EMPTY_DESCRIPTION, EMPTY_TITLE, STEP_MARK_LABEL, type StepMark, annotatable, chipTone, stepsWithText, stripeClass } from './overview'
 
 const ICONS: Record<string, LucideIcon> = { inter: Landmark, fiscal: FileText, conecta: Plug, whatsapp: MessageCircle, partner_apps: AppWindow, marketplaces: Store, events: Inbox }
 
@@ -28,18 +30,25 @@ function AppLink({ link, className, children }: { link: string; className?: stri
   )
 }
 
-function Steps({ card, help }: { card: Pick<IntegrationCard, 'steps'>; help?: HelpDocument }) {
-  const steps = stepsWithText(card.steps, help)
+/**
+ * Checklist da integração (ITG-02 e, no Inter, ITG-03): o passo de dentro marca sozinho; o de fora anotável ganha "Marcar como feito" com a data, a espera do
+ * banco e o texto para cobrar. Uma conta por checklist (CA 6): <paramref name="accountId"/> é a conta da linha (nula antes de existir conta do Inter).
+ */
+function Steps({ steps: raw, help, accountId, canAct }: { steps: IntegrationStepState[]; help?: HelpDocument; accountId?: string | null; canAct: boolean }) {
+  const steps = stepsWithText(raw, help)
   if (steps.length === 0) return null
   return (
     <ol className="space-y-1.5 text-sm">
       {steps.map((s) => {
-        const Icon = MARK_ICON[s.mark]
+        const Icon = s.origin === 'Outside' && s.mark !== 'done' ? Waypoints : MARK_ICON[s.mark]
         return (
           <li key={s.code} className="flex items-start gap-2">
             <Icon aria-hidden="true" className={cn('mt-0.5 size-4 shrink-0', s.mark === 'done' ? 'text-ok' : 'text-muted-foreground')} />
-            <span className="min-w-0 flex-1">{s.text}</span>
-            <span className="shrink-0 text-xs text-muted-foreground">{STEP_MARK_LABEL[s.mark]}</span>
+            <div className="min-w-0 flex-1">
+              <span>{s.text}</span>
+              {annotatable(s) ? <OutsideStepActions step={s} steps={raw} accountId={accountId} canAct={canAct} help={help} /> : null}
+            </div>
+            <span className="shrink-0 text-xs text-muted-foreground">{s.origin === 'Outside' && s.mark === 'pending' ? 'Fora do sistema' : STEP_MARK_LABEL[s.mark]}</span>
           </li>
         )
       })}
@@ -47,7 +56,22 @@ function Steps({ card, help }: { card: Pick<IntegrationCard, 'steps'>; help?: He
   )
 }
 
-function Items({ items, help }: { items: IntegrationItem[]; help?: HelpDocument }) {
+/** Dados da conta funcionando (ITG-03 CA 7): validade do certificado, último aviso e última conferência do extrato. */
+function Facts({ facts }: { facts?: IntegrationFact[] | null }) {
+  if (!facts || facts.length === 0) return null
+  return (
+    <dl className="grid grid-cols-1 gap-x-3 gap-y-0.5 text-xs sm:grid-cols-2">
+      {facts.map((f) => (
+        <div key={f.code} className="flex flex-wrap gap-1">
+          <dt className="text-muted-foreground">{f.label}:</dt>
+          <dd className="tabular-nums">{f.code === 'certificate_not_after' ? formatInstantDate(f.at) : formatDateTime(f.at)}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+function Items({ items, help, canAct }: { items: IntegrationItem[]; help?: HelpDocument; canAct: boolean }) {
   return (
     <ul className="space-y-2" aria-label="Partes da integração">
       {items.map((item, index) => (
@@ -63,7 +87,8 @@ function Items({ items, help }: { items: IntegrationItem[]; help?: HelpDocument 
             <StatusChip tone={chipTone(item.tone)}>{item.label}</StatusChip>
           </div>
           {item.detail ? <p className="text-sm text-muted-foreground">{item.detail}</p> : null}
-          <Steps card={item} help={help} />
+          <Facts facts={item.facts} />
+          <Steps steps={item.steps} help={help} accountId={item.subjectId} canAct={canAct} />
         </li>
       ))}
     </ul>
@@ -71,7 +96,7 @@ function Items({ items, help }: { items: IntegrationItem[]; help?: HelpDocument 
 }
 
 /** Um cartão (parecer de UX): ícone, nome, chip, próximo passo, botão com verbo que leva à tela e "Ver detalhes"; expansor dos passos e das partes. */
-function Card({ card, simulated, help, onRetry }: { card: IntegrationCard; simulated: boolean; help?: HelpDocument; onRetry: () => void }) {
+function Card({ card, simulated, canAct, help, onRetry }: { card: IntegrationCard; simulated: boolean; canAct: boolean; help?: HelpDocument; onRetry: () => void }) {
   const Icon = card.state === 'Locked' ? Lock : (ICONS[card.key] ?? Plug)
   const hasSteps = card.state === 'Ready' && card.steps.length > 0
   const hasItems = card.state === 'Ready' && card.items.length > 0
@@ -114,13 +139,13 @@ function Card({ card, simulated, help, onRetry }: { card: IntegrationCard; simul
       {hasItems ? (
         <details className="group">
           <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold text-primary">{card.key === 'inter' ? 'Ver contas' : 'Ver partes'}</summary>
-          <Items items={card.items} help={help} />
+          <Items items={card.items} help={help} canAct={canAct} />
         </details>
       ) : null}
       {hasSteps ? (
         <details className="group">
           <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold text-primary">Passos</summary>
-          <Steps card={card} help={help} />
+          <Steps steps={card.steps} help={help} accountId={card.items.length === 1 ? card.items[0].subjectId : null} canAct={canAct} />
         </details>
       ) : null}
     </article>
@@ -158,7 +183,7 @@ export function IntegrationsOverviewPage() {
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {cards.map((card) => (
-            <Card key={card.key} card={card} simulated={query.data?.simulated ?? false} help={helpFor(card.helpKey)} onRetry={() => void query.refetch()} />
+            <Card key={card.key} card={card} simulated={query.data?.simulated ?? false} canAct={query.data?.canAct ?? false} help={helpFor(card.helpKey)} onRetry={() => void query.refetch()} />
           ))}
         </div>
       )}

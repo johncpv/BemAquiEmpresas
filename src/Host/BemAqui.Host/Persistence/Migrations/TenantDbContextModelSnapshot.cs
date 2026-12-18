@@ -9500,6 +9500,64 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.ToTable("financial_transactions", "finance");
                 });
 
+            modelBuilder.Entity("BemAqui.Finance.Domain.IntegrationOutsideStep", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("BankAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bank_account_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateOnly>("DoneOn")
+                        .HasColumnType("date")
+                        .HasColumnName("done_on");
+
+                    b.Property<string>("IntegrationKey")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("integration_key");
+
+                    b.Property<string>("StepKey")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("step_key");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_integration_outside_steps");
+
+                    b.HasIndex("BankAccountId")
+                        .HasDatabaseName("ix_integration_outside_steps_bank_account_id");
+
+                    b.HasIndex("IntegrationKey", "StepKey", "BankAccountId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_integration_outside_steps_key_step_account");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("IntegrationKey", "StepKey", "BankAccountId"), false);
+
+                    b.ToTable("integration_outside_steps", "finance");
+                });
+
             modelBuilder.Entity("BemAqui.Finance.Domain.OpeningBatch", b =>
                 {
                     b.Property<Guid>("Id")
@@ -33360,6 +33418,15 @@ namespace BemAqui.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_financial_transactions_bank_accounts_bank_account_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Finance.Domain.IntegrationOutsideStep", b =>
+                {
+                    b.HasOne("BemAqui.Finance.Domain.BankAccount", null)
+                        .WithMany()
+                        .HasForeignKey("BankAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_integration_outside_steps_bank_accounts_bank_account_id");
                 });
 
             modelBuilder.Entity("BemAqui.Finance.Domain.PartnerClosingEntry", b =>

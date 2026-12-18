@@ -699,6 +699,8 @@ import type {
   IntegrationWhatsAppOptOutResult,
   IntegrationWhatsAppStatusInput,
   IntegrationWhatsAppStatusResult,
+  InterOutsideStepInput,
+  InterOutsideStepView,
   InvalidateNumbersRequest,
   InvalidationResultView,
   InventoryCountDetail,
@@ -1869,6 +1871,7 @@ import type {
   TwoFactorStatus,
   UncheckWithoutStatementInput,
   UndoCancelInput,
+  UndoInterOutsideStepParams,
   UndoOutsideInvoiceRequest,
   UndoReconciliationInput,
   UndoStatementBatchInput,
@@ -115764,6 +115767,166 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getTestBankIntegrationMutationOptions(options), queryClient);
+    }
+
+export const getMarkInterOutsideStepUrl = (stepKey: string,) => {
+
+
+
+
+  return `/api/v1/settings/integrations/inter/outside-steps/${stepKey}`
+}
+
+export const markInterOutsideStep = async (stepKey: string,
+    interOutsideStepInput: InterOutsideStepInput, options?: Parameters<typeof apiFetch>[1]): Promise<InterOutsideStepView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<InterOutsideStepView>(getMarkInterOutsideStepUrl(stepKey),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(interOutsideStepInput)
+  }
+);}
+
+
+
+
+
+export const getMarkInterOutsideStepMutationKey = () => ['markInterOutsideStep'] as const;
+
+export const getMarkInterOutsideStepMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markInterOutsideStep>>, TError,MarkInterOutsideStepMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof markInterOutsideStep>>, TError,MarkInterOutsideStepMutationVariables, TContext> => {
+
+const mutationKey = getMarkInterOutsideStepMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markInterOutsideStep>>, MarkInterOutsideStepMutationVariables> = (props) => {
+          const {stepKey,data} = props ?? {};
+
+          return  markInterOutsideStep(stepKey,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MarkInterOutsideStepMutationResult = NonNullable<Awaited<ReturnType<typeof markInterOutsideStep>>>
+    export type MarkInterOutsideStepMutationBody = InterOutsideStepInput
+    export type MarkInterOutsideStepMutationError = unknown
+    export type MarkInterOutsideStepMutationVariables = {stepKey: string;data: InterOutsideStepInput}
+
+    export const useMarkInterOutsideStep = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markInterOutsideStep>>, TError,MarkInterOutsideStepMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof markInterOutsideStep>>,
+        TError,
+        MarkInterOutsideStepMutationVariables,
+        TContext
+      > => {
+      return useMutation(getMarkInterOutsideStepMutationOptions(options), queryClient);
+    }
+
+export const getUndoInterOutsideStepUrl = (stepKey: string,
+    params?: UndoInterOutsideStepParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/settings/integrations/inter/outside-steps/${stepKey}?${stringifiedParams}` : `/api/v1/settings/integrations/inter/outside-steps/${stepKey}`
+}
+
+export const undoInterOutsideStep = async (stepKey: string,
+    params?: UndoInterOutsideStepParams, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getUndoInterOutsideStepUrl(stepKey,params),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getUndoInterOutsideStepMutationKey = () => ['undoInterOutsideStep'] as const;
+
+export const getUndoInterOutsideStepMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof undoInterOutsideStep>>, TError,UndoInterOutsideStepMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof undoInterOutsideStep>>, TError,UndoInterOutsideStepMutationVariables, TContext> => {
+
+const mutationKey = getUndoInterOutsideStepMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof undoInterOutsideStep>>, UndoInterOutsideStepMutationVariables> = (props) => {
+          const {stepKey,params} = props ?? {};
+
+          return  undoInterOutsideStep(stepKey,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UndoInterOutsideStepMutationResult = NonNullable<Awaited<ReturnType<typeof undoInterOutsideStep>>>
+
+    export type UndoInterOutsideStepMutationError = unknown
+    export type UndoInterOutsideStepMutationVariables = {stepKey: string;params?: UndoInterOutsideStepParams}
+
+    export const useUndoInterOutsideStep = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof undoInterOutsideStep>>, TError,UndoInterOutsideStepMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof undoInterOutsideStep>>,
+        TError,
+        UndoInterOutsideStepMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUndoInterOutsideStepMutationOptions(options), queryClient);
     }
 
 export const getGetPaymentNoticeUrl = (bankAccountId: string,) => {

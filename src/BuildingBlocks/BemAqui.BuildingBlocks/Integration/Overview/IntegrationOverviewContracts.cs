@@ -26,7 +26,7 @@ public enum IntegrationCardState
     Failed = 3,
 }
 
-/// <summary>De onde vem a situação de um passo (ITG-02 CA 3): do dado do sistema ou de fora (pedido ao banco, contadora). O de fora não é marcado aqui (ITG-03).</summary>
+/// <summary>De onde vem a situação de um passo (ITG-02 CA 3): do dado do sistema ou de fora (pedido ao banco, contadora). O de fora é anotado por quem edita (ITG-03).</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<IntegrationStepOrigin>))]
 public enum IntegrationStepOrigin
 {
@@ -52,8 +52,21 @@ public sealed record IntegrationDefinition(
     IReadOnlyList<IntegrationStepDefinition> Steps,
     bool CanStall = false);
 
-/// <summary>Situação de um passo agora: <see cref="Done"/> nulo para o passo de fora ou o que não se aplica (empresa de teste).</summary>
-public sealed record IntegrationStepState(string Code, IntegrationStepOrigin Origin, bool? Done);
+/// <summary>
+/// Espera de um passo de fora (ITG-03 CA 3): há quantos dias úteis o pedido foi anotado, o prazo que o banco informa, se já vale cobrar o banco (texto
+/// pronto da ajuda) e se o prazo passou (alerta e pauta). Dias úteis de segunda a sexta, sem feriado.
+/// </summary>
+public sealed record IntegrationStepWait(int BusinessDays, int Limit, bool Chase, bool Overdue);
+
+/// <summary>
+/// Situação de um passo agora: <see cref="Done"/> nulo para o que não se aplica (empresa de teste) e para o passo de fora que a integração ainda não anota.
+/// No passo de fora anotável (ITG-03), falso é "a anotar" e verdadeiro traz <see cref="DoneOn"/> (a data informada por quem anotou; nula quando o sistema
+/// deduziu do dado, ex.: credencial já salva). <see cref="Wait"/> só no passo que espera o banco.
+/// </summary>
+public sealed record IntegrationStepState(string Code, IntegrationStepOrigin Origin, bool? Done, DateOnly? DoneOn = null, IntegrationStepWait? Wait = null);
+
+/// <summary>Um dado da parte já funcionando (ITG-03 CA 7): validade do certificado, último aviso, última conferência. Só a data, sem segredo.</summary>
+public sealed record IntegrationFact(string Code, string Label, DateTimeOffset At);
 
 /// <summary>
 /// Botão do cartão (parecer de UX): o verbo e a tela onde a ação acontece. Nunca é a ação em si (2FA e confirmação ficam na tela de destino).
@@ -71,7 +84,9 @@ public sealed record IntegrationItem(
     string Label,
     string? Detail,
     string? Link,
-    IReadOnlyList<IntegrationStepState> Steps);
+    IReadOnlyList<IntegrationStepState> Steps,
+    Guid? SubjectId = null,
+    IReadOnlyList<IntegrationFact>? Facts = null);
 
 /// <summary>Motivo de uma integração parada (CA 7): certificado vencendo, liberação recusada ou suspensa, aviso de pagamento sem chegar.</summary>
 public sealed record IntegrationStall(string Code, string Title, string Why, string Link);

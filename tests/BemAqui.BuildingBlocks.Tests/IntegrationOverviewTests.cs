@@ -47,10 +47,50 @@ public class IntegrationOverviewTests
     }
 
     [Fact]
-    public void Passo_de_fora_nunca_vem_marcado()
+    public void Passo_de_fora_sem_valor_fica_nulo_e_o_anotado_traz_a_data_e_a_espera()
     {
-        var steps = IntegrationCatalog.Steps(IntegrationCatalog.Inter, new Dictionary<string, bool?> { ["bank_request"] = true, ["account"] = true });
-        steps.Single(s => s.Code == "bank_request").Done.Should().BeNull("passo de fora é anotação da ITG-03, não estado derivado");
+        var on = new DateOnly(2026, 12, 1);
+        var wait = new IntegrationStepWait(5, 30, false, false);
+        var steps = IntegrationCatalog.Steps(IntegrationCatalog.Inter, new Dictionary<string, bool?> { ["bank_request"] = true, ["bank_approval"] = false, ["account"] = true },
+            new Dictionary<string, DateOnly> { ["bank_request"] = on }, new Dictionary<string, IntegrationStepWait> { ["bank_approval"] = wait });
+        steps.Single(s => s.Code == "bank_request").Should().Be(new IntegrationStepState("bank_request", IntegrationStepOrigin.Outside, true, on));
+        steps.Single(s => s.Code == "bank_approval").Wait.Should().Be(wait);
+        steps.Single(s => s.Code == "bank_files").Done.Should().BeNull("sem valor, o passo de fora não é anotável");
         steps.Single(s => s.Code == "account").Done.Should().BeTrue();
+        IntegrationCatalog.Steps(IntegrationCatalog.Fiscal, new Dictionary<string, bool?>()).Single(s => s.Code == "accountant").Done.Should().BeNull();
+    }
+
+    /// <summary>ITG-03 CA 3: dias úteis de segunda a sexta (sem feriado) desde o pedido, e os limiares de 15 (cobrar o gerente) e 30 (prazo do Inter vencido).</summary>
+    [Theory]
+    [InlineData("2026-12-14", "2026-12-21", 5)] // segunda → segunda seguinte
+    [InlineData("2026-12-18", "2026-12-21", 1)] // sexta → segunda: o fim de semana não conta
+    [InlineData("2026-12-19", "2026-12-20", 0)] // sábado → domingo
+    [InlineData("2026-12-16", "2026-12-16", 0)] // o mesmo dia
+    [InlineData("2026-12-21", "2026-12-14", 0)] // data futura
+    [InlineData("2026-11-02", "2026-12-14", 30)]
+    public void Dias_uteis_desde_o_pedido(string from, string to, int days) =>
+        IntegrationOverviewRules.BusinessDaysBetween(DateOnly.Parse(from, System.Globalization.CultureInfo.InvariantCulture), DateOnly.Parse(to, System.Globalization.CultureInfo.InvariantCulture))
+            .Should().Be(days);
+
+    [Theory]
+    [InlineData(14, false, false)]
+    [InlineData(15, true, false)]
+    [InlineData(30, true, false)]
+    [InlineData(31, true, true)]
+    public void Espera_do_banco_cobra_com_15_e_vence_depois_de_30(int businessDays, bool chase, bool overdue)
+    {
+        var requested = new DateOnly(2026, 11, 2); // segunda
+        var today = requested;
+        for (var counted = 0; counted < businessDays;)
+        {
+            today = today.AddDays(1);
+            if (today.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))
+            {
+                counted++;
+            }
+        }
+
+        IntegrationOverviewRules.Wait(requested, today, IntegrationCatalog.InterChaseBusinessDays, IntegrationCatalog.InterApprovalBusinessDays)
+            .Should().Be(new IntegrationStepWait(businessDays, 30, chase, overdue));
     }
 }

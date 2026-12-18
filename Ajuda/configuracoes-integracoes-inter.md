@@ -33,12 +33,43 @@ Este passo é feito **no Internet Banking do Inter**, não no BemAqui, e o banco
 - **Certificado vencido**: a emissão de boletos para até as credenciais serem trocadas.
 
 ## Passos na Central
+- Integração pedida no Internet Banking do Inter, só com as permissões de "Marque no Inter" (fora do sistema).
+- Aprovação do Inter: a integração aparece na lista do Internet Banking com a situação **Novo** (fora do sistema; o Inter informa até 30 dias úteis).
+- Certificado (`.crt` e `.key`), client id e client secret baixados do Inter (fora do sistema).
 - Conta do Banco Inter (banco 077) cadastrada em Financeiro → Contas e caixas.
-- Integração pedida e aprovada no Internet Banking do Inter (fora do sistema; veja "Antes de começar").
 - Credencial e certificado salvos na conta, em **Produção**.
 - Conexão testada com **Testar conexão**.
 - Cobrança real liberada pelo BemAqui (pedido pelo Proprietário na conta).
 - Aviso de pagamento ativo, para a baixa do boleto pago ser automática.
+- Multa e juros conferidos com a contadora em Configurações → Cobrança (**Marcar como conferido**).
+- Primeiro boleto real emitido por esta conta, com acompanhamento.
+
+## Marque no Inter
+- **Cobrança** (boleto com Pix): Emitir, Cancelar, Consultar.
+- **Extrato e Saldo**: Consultar.
+- **Pix**: só **Webhooks** (Cadastrar, Consultar).
+
+## Não marque no Inter
+- **Pagamentos** (pagar boleto, pagar por Pix, pagamento em lote, DARF): o sistema não paga, e a integração com pagamento é recusada.
+- **Pix cobrança** (imediata ou com vencimento).
+- **Devolução de Pix**.
+- **Pix automático**.
+- Qualquer outra opção fora de "Marque no Inter": se sobrar permissão, a integração é recusada.
+
+## Internet Banking do Inter
+Peça a integração no [Internet Banking do Inter](https://contadigital.inter.co/), pelo computador, com acesso de administrador da conta PJ: **Soluções para sua empresa → Nova integração** (em algumas contas, **Integrar → Nova Integração**).
+
+## Texto para cobrar o Inter
+Olá. Em __/__/____ pedimos pelo Internet Banking a integração "________" (Cobrança, Extrato e Saldo, Webhooks do Pix) para a conta ________. Ela ainda aguarda aprovação. Pode verificar o andamento, por favor? Obrigado.
+
+## Checklist na Central
+Na Central de integrações, o cartão do Banco Inter tem o checklist em **Passos** (com mais de uma conta, um por conta em **Ver contas**).
+- Os passos de dentro marcam sozinhos, pelo que está gravado no sistema.
+- Os três passos de fora (pedir, aprovação e baixar os arquivos) quem edita as Configurações marca com **Marcar como feito**, informando a data (por exemplo, "Pedi ao Inter em 02/12/2026"). É só uma anotação: o sistema não fala com o banco. A data não pode ser futura nem de mais de um ano atrás, e **Desfazer** apaga a anotação. Tudo fica na auditoria.
+- Ainda sem conta do Inter cadastrada? A anotação fica "sem conta" e passa sozinha para a primeira conta do Inter que for cadastrada.
+- Com o pedido anotado, o passo da aprovação mostra "há N dias úteis; o Inter informa até 30" (de segunda a sexta; feriado não é descontado). Com 15 dias úteis aparece o texto pronto para cobrar o gerente, com a data do pedido já preenchida: use **Copiar texto** e mande pelo canal do seu gerente. O sistema não envia nada. Passados 30 dias úteis, o cartão fica em alerta e o pedido entra na **Minha pauta**.
+- Depois que a credencial é salva, os passos de fora aparecem como feitos.
+- Com a conta funcionando, a linha da conta mostra a validade do certificado, o último aviso de pagamento e a última conferência do extrato.
 
 ## Perguntas frequentes
 **Quem pode configurar?** Só os membros do Proprietário, com a confirmação do código da verificação em duas etapas. Quem vê o Financeiro ou as Configurações enxerga a situação, sem nenhum segredo.

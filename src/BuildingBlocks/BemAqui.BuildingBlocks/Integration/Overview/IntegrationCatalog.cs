@@ -26,6 +26,19 @@ public static class IntegrationCatalog
     /// <summary>Aviso de pagamento "sem chegar" (decisão 2 do PO): nenhum aviso em 3 dias úteis com boleto emitido no período.</summary>
     public const int SilentBusinessDays = 3;
 
+    /// <summary>Pedido ao Inter (ITG-03, decisão 3 do PO): com 15 dias úteis sem aprovação, a tela sugere o texto pronto para cobrar o gerente (como no roteiro).</summary>
+    public const int InterChaseBusinessDays = 15;
+
+    /// <summary>Prazo que o Inter informa (até 30 dias úteis): passado, o passo vira alerta e entra na pauta de integrações paradas (decisão 5 do PO).</summary>
+    public const int InterApprovalBusinessDays = 30;
+
+    /// <summary>Passos de fora do Inter (ITG-03 CA 1), na ordem: pedir a integração, aguardar a aprovação, baixar certificado e chaves.</summary>
+    public const string InterBankRequest = "bank_request";
+
+    public const string InterBankApproval = "bank_approval";
+
+    public const string InterBankFiles = "bank_files";
+
     private static IntegrationStepDefinition Data(string code) => new(code, IntegrationStepOrigin.Data);
 
     private static IntegrationStepDefinition Outside(string code) => new(code, IntegrationStepOrigin.Outside);
@@ -33,7 +46,8 @@ public static class IntegrationCatalog
     public static IReadOnlyList<IntegrationDefinition> All { get; } =
     [
         new(Inter, "finance", "Banco Inter", "/app/configuracoes/integracoes/inter", "configuracoes-integracoes-inter", ["settings.view", "finance.view"],
-            [Data("account"), Outside("bank_request"), Data("credentials"), Data("test"), Data("release"), Data("payment_notice")], CanStall: true),
+            [Outside(InterBankRequest), Outside(InterBankApproval), Outside(InterBankFiles), Data("account"), Data("credentials"), Data("test"), Data("release"),
+                Data("payment_notice"), Data("billing_reviewed"), Data("first_slip")], CanStall: true),
         new(Fiscal, "fiscal", "Emissor fiscal e certificado A1", "/app/configuracoes/integracoes/emissor-fiscal", "configuracoes-integracoes-emissor-fiscal", ["settings.view"],
             [Outside("accountant"), Data("emitter_key"), Data("connection"), Data("certificate"), Data("release")], CanStall: true),
         new(Conecta, ModuleCatalog.ConectaCode, "Conecta", "/app/configuracoes/integracoes/conecta", "configuracoes-integracoes-conecta", ["settings.view", "conecta.view"],
@@ -49,11 +63,24 @@ public static class IntegrationCatalog
 
     public static IntegrationDefinition? Find(string key) => All.FirstOrDefault(d => d.Key == key);
 
-    /// <summary>Passos declarados com a situação de agora; o código fora do catálogo é erro da fonte.</summary>
-    public static IReadOnlyList<IntegrationStepState> Steps(string key, IReadOnlyDictionary<string, bool?> done)
+    /// <summary>Passo de fora declarado na integração (o que a ITG-03 deixa anotar).</summary>
+    public static bool IsOutside(string key, string step) =>
+        Find(key)?.Steps.Any(s => s.Origin == IntegrationStepOrigin.Outside && string.Equals(s.Code, step, StringComparison.Ordinal)) == true;
+
+    /// <summary>
+    /// Passos declarados com a situação de agora; o código fora do catálogo é erro da fonte. O passo de fora sem valor no dicionário fica nulo (a integração
+    /// ainda não o anota); com valor, vem com a data anotada (<paramref name="doneOn"/>) e a espera do banco (<paramref name="waits"/>), se houver (ITG-03).
+    /// </summary>
+    public static IReadOnlyList<IntegrationStepState> Steps(string key, IReadOnlyDictionary<string, bool?> done, IReadOnlyDictionary<string, DateOnly>? doneOn = null,
+        IReadOnlyDictionary<string, IntegrationStepWait>? waits = null)
     {
         ArgumentNullException.ThrowIfNull(done);
         var definition = Find(key) ?? throw new ArgumentException("Integração fora do catálogo: " + key, nameof(key));
-        return [.. definition.Steps.Select(s => new IntegrationStepState(s.Code, s.Origin, s.Origin == IntegrationStepOrigin.Outside ? null : done.GetValueOrDefault(s.Code)))];
+        return [.. definition.Steps.Select(s =>
+        {
+            var value = done.GetValueOrDefault(s.Code);
+            return new IntegrationStepState(s.Code, s.Origin, value, value == true && doneOn?.TryGetValue(s.Code, out var on) == true ? on : null,
+                value == false && waits?.TryGetValue(s.Code, out var wait) == true ? wait : null);
+        })];
     }
 }

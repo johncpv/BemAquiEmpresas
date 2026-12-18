@@ -7,7 +7,7 @@ modulo: settings
 ---
 
 ## Para que serve
-Ver num lugar só as integrações da empresa (banco, nota fiscal, aplicativos e canais de venda), o que falta em cada uma e o que está parado. Cada cartão mostra a situação, o próximo passo numa linha e o botão que leva à tela onde a ação acontece. A situação é calculada do que está gravado no sistema: ninguém precisa marcar nada aqui.
+Ver num lugar só as integrações da empresa (banco, nota fiscal, aplicativos e canais de venda), o que falta em cada uma e o que está parado. Cada cartão mostra a situação, o próximo passo numa linha e o botão que leva à tela onde a ação acontece. A situação é calculada do que está gravado no sistema; só os passos feitos fora do sistema (como o pedido ao banco) são anotados à mão, no checklist.
 
 ## Antes de começar (fora do sistema)
 Algumas integrações começam **fora do BemAqui** e demoram: comece por elas.
@@ -21,8 +21,9 @@ Algumas integrações começam **fora do BemAqui** e demoram: comece por elas.
 - **Ver detalhes** abre a tela completa da integração. As abas de cima continuam: **Eventos recebidos**, **Banco Inter**, **Emissor fiscal** e as outras.
 - No Banco Inter, um cartão vale para todas as contas 077 (por exemplo "2 contas · 1 vencendo"). Toque em **Ver contas** para ver a situação de cada conta.
 - **Passos** mostra os passos da integração: os que o sistema confere aparecem marcados sozinhos; os de fora (pedir ao banco, falar com a contadora) aparecem como **Fora do sistema**.
+- No Banco Inter, **Passos** é o checklist guiado de cada conta: quem edita as Configurações marca os passos de fora com **Marcar como feito** e a data ("Pedi ao Inter em…"), e pode **Desfazer**. Com o pedido anotado, aparece há quantos dias úteis o Inter está com ele (o banco informa até 30) e, com 15 dias úteis, o texto pronto para cobrar o gerente, com **Copiar texto**. O passo do pedido traz o que marcar e o que **não** marcar no Inter e o link do Internet Banking. Detalhes na ajuda do Banco Inter, em "Checklist na Central".
 - Integração com cadeado é de um módulo que não está no plano: o cartão leva à tela "Funcionalidade não liberada nessa versão do sistema.".
-- Integração parada (certificado do Inter vencendo, liberação recusada ou suspensa, aviso de pagamento sem chegar) entra também na **Minha pauta** do Proprietário.
+- Integração parada (certificado do Inter vencendo, liberação recusada ou suspensa, aviso de pagamento sem chegar, pedido ao Inter sem resposta depois de 30 dias úteis) entra também na **Minha pauta** do Proprietário.
 
 ## Situações
 - **Crítico**: algo parou (certificado vencido, liberação recusada, teste recusado). Resolva primeiro.
