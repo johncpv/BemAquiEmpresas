@@ -59,6 +59,10 @@ Na Central de integrações, o cartão do Emissor fiscal tem o checklist em **Pa
 - O passo da liberação mostra o pedido de liberação da emissão com valor fiscal: pedido, recusado (com o motivo) ou suspenso.
 - Alguns passos de fora aparecem feitos sem anotação, quando o sistema já tem a prova: o certificado A1 enviado prova que ele foi comprado; nenhum campo a conferir prova as respostas da contadora; a NFS-e e o CNAE conferidos provam os dados da prefeitura e o CNAE.
 - O passo da prefeitura aparece para toda empresa. Se a empresa não emite NFS-e, ignore-o.
+- O botão do cartão antes da liberação segue os campos críticos da NF-e: com algum deles a conferir, é **Conferir campos**; sem nenhum crítico pendente, é **Pedir liberação**, mesmo que ainda faltem outros campos (a contagem continua no texto).
+- A emissão só fica ligada em produção com os dois ambientes em produção: o do emitente no Emissor (o que vale na SEFAZ) e o de Configurações → Fiscal (o que gera o financeiro e o estoque da nota). Se eles divergem, o cartão avisa:
+  - **Ambientes divergentes** (crítico, entra na **Minha pauta**): "O Emissor está em produção, mas Configurações → Fiscal está em homologação: as notas saem com valor fiscal e não geram financeiro." O botão leva a Configurações → Fiscal.
+  - **Emitente em homologação** (alerta): "O emitente ainda está em homologação no Emissor: as notas não têm valor fiscal." Quem faz: o suporte do BemAqui.
 
 ## Perguntas frequentes
 **Apareceu "Use uma chave sem o escopo admin."** A chave tem poder de administrador no Emissor. Peça ao suporte do BemAqui uma chave nova só com emitir, eventos e consultar e troque aqui.

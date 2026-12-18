@@ -14,12 +14,14 @@ namespace BemAqui.Fiscal.Application;
 /// ITG-04: as anotações dos passos de fora (<see cref="Notes"/>), quantos campos de Configurações → Fiscal faltam conferir com a contadora (a mesma conta da
 /// tela, "N de M campos conferidos"), se a NFS-e e o CNAE principal já foram conferidos, as regras fiscais ativas e as que faltam conferir, a emissão ligada
 /// em produção (Configurações → Fiscal) e a primeira nota autorizada em produção.
+/// Os dois ambientes (revisão de segurança da ITG-04): <see cref="IssuerEnvironment"/> é o do emitente no Emissor (o real na SEFAZ, gravado no teste da conexão);
+/// <see cref="CompanyEnvironment"/> é o de Configurações → Fiscal, que marca a nota e dispara os efeitos financeiros e de estoque. Só há produção com os dois.
 /// </summary>
 public sealed record FiscalIntegrationFacts(
     bool Configured,
     bool Active,
     string? LastTestResult,
-    FiscalEnvironment? Environment,
+    FiscalEnvironment? IssuerEnvironment,
     DateTimeOffset? CertificateNotAfter,
     FiscalEnvironmentAllowance Allowance,
     IReadOnlyDictionary<string, DateOnly>? Notes = null,
@@ -28,8 +30,19 @@ public sealed record FiscalIntegrationFacts(
     bool CnaeConfirmed = true,
     int ActiveRules = 1,
     int PendingRules = 0,
-    bool ProductionOn = false,
-    bool FirstInvoice = false);
+    FiscalEnvironment CompanyEnvironment = FiscalEnvironment.Homologation,
+    bool FirstInvoice = false,
+    int PendingCriticalFields = 0)
+{
+    /// <summary>Emissão ligada em produção: o emitente no Emissor e Configurações → Fiscal em produção.</summary>
+    public bool ProductionOn => IssuerEnvironment == FiscalEnvironment.Production && CompanyEnvironment == FiscalEnvironment.Production;
+
+    /// <summary>O Emissor emite com valor fiscal, mas a empresa marca a nota como homologação: nota real sem financeiro nem estoque (crítico, para).</summary>
+    public bool IssuerAheadOfCompany => IssuerEnvironment == FiscalEnvironment.Production && CompanyEnvironment == FiscalEnvironment.Homologation;
+
+    /// <summary>A empresa ligou a produção, mas o emitente ainda está em homologação no Emissor: as notas saem sem valor fiscal (alerta).</summary>
+    public bool CompanyAheadOfIssuer => CompanyEnvironment == FiscalEnvironment.Production && IssuerEnvironment == FiscalEnvironment.Homologation;
+}
 
 /// <summary>
 /// Cartão "Emissor fiscal e certificado A1" da Central (ITG-02): integração salva e testada, o A1 (o valor guardado no envio, nunca o "atualizar" que chama o
@@ -65,6 +78,8 @@ public sealed class FiscalIntegrationStatusSource(IFiscalDb db, ITenantContext t
         var confirmations = await db.SettingConfirmations.AsNoTracking().ToDictionaryAsync(c => c.SettingKey, c => c.ValueHash, StringComparer.Ordinal, cancellationToken);
         bool Confirmed(FiscalSettingKey key) => confirmations.TryGetValue(key.Key, out var hash) && string.Equals(hash, key.HashOf(fiscal), StringComparison.Ordinal);
         var pendingFields = FiscalSettingKeys.All.Count(k => !Confirmed(k));
+        // Os críticos de NF-e: os mesmos que a LIB-02 e o diálogo "Ligar a emissão com valor fiscal" cobram (FiscalProductionEvidence).
+        var pendingCritical = FiscalSettingKeys.CriticalFor(FiscalDocumentType.Nfe).Count(k => !Confirmed(k));
         var nfseConfirmed = FiscalSettingKeys.All.Where(k => k.Section == "nfse").All(Confirmed);
         var cnaeConfirmed = FiscalSettingKeys.Find("cnaeMain") is { } cnae && Confirmed(cnae);
         var activeRules = await db.TaxRules.AsNoTracking().CountAsync(r => r.Status == TaxRuleStatus.Active, cancellationToken);
@@ -72,7 +87,7 @@ public sealed class FiscalIntegrationStatusSource(IFiscalDb db, ITenantContext t
         var firstInvoice = await db.OutgoingInvoices.AsNoTracking().AnyAsync(i => i.Environment == FiscalEnvironment.Production && i.AuthorizedAt != null, cancellationToken);
         var facts = new FiscalIntegrationFacts(settings?.ApiKeyCipher is not null, settings?.Active ?? false, settings?.LastTestResult, settings?.Environment,
             fiscal.CertificateNotAfter, allowance, notes, pendingFields, nfseConfirmed, cnaeConfirmed, activeRules, pendingRules,
-            fiscal.Environment == FiscalEnvironment.Production, firstInvoice);
+            fiscal.Environment, firstInvoice, pendingCritical);
         // A liberação só importa com a integração ativa (antes disso não há o que pedir).
         var release = facts.Active ? await releases.CurrentAsync(ProductionReleaseKinds.Fiscal, cancellationToken) : null;
         return [Status(facts, release, clock.GetUtcNow(), simulated: false)];
@@ -141,6 +156,15 @@ public sealed class FiscalIntegrationStatusSource(IFiscalDb db, ITenantContext t
                 + " em Fiscal → Regras fiscais.";
         }
 
+        if (f.IssuerAheadOfCompany)
+        {
+            texts["production_on"] = IssuerAheadText;
+        }
+        else if (f.CompanyAheadOfIssuer)
+        {
+            texts["production_on"] = CompanyAheadText;
+        }
+
         if (!released && ReleaseNote(release) is { } releaseNote)
         {
             texts["release"] = releaseNote;
@@ -148,6 +172,12 @@ public sealed class FiscalIntegrationStatusSource(IFiscalDb db, ITenantContext t
 
         return IntegrationCatalog.Steps(IntegrationCatalog.Fiscal, done, notes, pending: pending, notes: texts);
     }
+
+    /// <summary>Emitente em produção e Configurações → Fiscal em homologação (crítico, para).</summary>
+    public const string IssuerAheadText = "O Emissor está em produção, mas Configurações → Fiscal está em homologação: as notas saem com valor fiscal e não geram financeiro.";
+
+    /// <summary>Configurações → Fiscal em produção e o emitente em homologação no Emissor (alerta).</summary>
+    public const string CompanyAheadText = "O emitente ainda está em homologação no Emissor: as notas não têm valor fiscal.";
 
     /// <summary>A situação do pedido de liberação (LIB-02, ITG-04 CA 4), dita no passo.</summary>
     private static string? ReleaseNote(ProductionReleaseSnapshot? release) => release?.State switch
@@ -201,6 +231,14 @@ public sealed class FiscalIntegrationStatusSource(IFiscalDb db, ITenantContext t
                 new IntegrationStall("fiscal_certificate", "Certificado digital A1 vencido", why, CertificateLink));
         }
 
+        // Revisão de segurança da ITG-04: nota real (Emissor em produção) marcada como homologação não gera financeiro nem estoque. Vem antes do A1 vencendo
+        // e da liberação, porque as notas já estão saindo assim.
+        if (f.IssuerAheadOfCompany)
+        {
+            return Make(IntegrationTone.Critical, "Ambientes divergentes", IssuerAheadText, new IntegrationAction("Abrir Configurações → Fiscal", SettingsLink),
+                new IntegrationStall("fiscal_environment_mismatch", "Emissor em produção e Configurações → Fiscal em homologação", IssuerAheadText, SettingsLink));
+        }
+
         if (days <= IntegrationCatalog.ExpiringDays)
         {
             var why = "O certificado digital A1 " + IntegrationOverviewRules.ExpiryText(days.Value) + ". Envie o novo antes de vencer.";
@@ -231,14 +269,22 @@ public sealed class FiscalIntegrationStatusSource(IFiscalDb db, ITenantContext t
         if (!released)
         {
             // ITG-04 (propositivo): antes de pedir a liberação, o que falta conferir com a contadora leva direto a Configurações → Fiscal.
-            return f.PendingFields > 0
+            // A ação segue a LIB-02 (só os críticos de NF-e travam o pedido); o texto diz o total que falta.
+            return f.PendingCriticalFields > 0
                 ? Make(IntegrationTone.Info, "Homologação", PendingFieldsText(f.PendingFields) + ". Confira em Configurações → Fiscal e depois peça a liberação da emissão com valor fiscal.",
                     new IntegrationAction("Conferir campos", SettingsLink))
-                : Make(IntegrationTone.Info, "Homologação", "As notas saem sem valor fiscal. Confira com a contadora e peça a liberação da emissão com valor fiscal.",
+                : Make(IntegrationTone.Info, "Homologação", f.PendingFields > 0
+                        ? PendingFieldsText(f.PendingFields) + " (nenhum crítico para a NF-e): já dá para pedir a liberação da emissão com valor fiscal."
+                        : "As notas saem sem valor fiscal. Confira com a contadora e peça a liberação da emissão com valor fiscal.",
                     new IntegrationAction("Pedir liberação", Link, OwnerOnly: true, RequestsRelease: true));
         }
 
-        // "Ligar a emissão com valor fiscal" é o diálogo de Configurações → Fiscal (LIB-02 CA 2): o ambiente da empresa, não o do emitente no Emissor.
+        if (f.CompanyAheadOfIssuer)
+        {
+            return Make(IntegrationTone.Warning, "Emitente em homologação", CompanyAheadText + " Quem faz: o suporte do BemAqui.", null);
+        }
+
+        // "Ligar a emissão com valor fiscal" é o diálogo de Configurações → Fiscal (LIB-02 CA 2): o ambiente da empresa (o do emitente já foi conferido acima).
         if (!f.ProductionOn)
         {
             return Make(IntegrationTone.Info, "Liberada", "A emissão com valor fiscal foi liberada: ligue a emissão em produção.", new IntegrationAction("Ligar a emissão", SettingsLink));

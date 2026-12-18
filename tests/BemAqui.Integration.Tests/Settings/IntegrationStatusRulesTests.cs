@@ -150,9 +150,10 @@ public class IntegrationStatusRulesTests
 
     private static FiscalIntegrationFacts Fiscal(bool configured = true, bool active = true, int? certDays = 200, FiscalEnvironmentAllowance allowance = FiscalEnvironmentAllowance.Production,
         FiscalEnvironment? env = FiscalEnvironment.Production, string? test = "ok", int pendingFields = 0, IReadOnlyDictionary<string, DateOnly>? notes = null,
-        int pendingRules = 0, bool firstInvoice = true) =>
+        int pendingRules = 0, bool firstInvoice = true, FiscalEnvironment company = FiscalEnvironment.Production, int? pendingCritical = null) =>
         new(configured, active, test, env, certDays is { } d ? Now.AddDays(d).AddHours(1) : null, allowance, notes, pendingFields, NfseConfirmed: pendingFields == 0,
-            CnaeConfirmed: pendingFields == 0, PendingRules: pendingRules, ProductionOn: env == FiscalEnvironment.Production, FirstInvoice: firstInvoice);
+            CnaeConfirmed: pendingFields == 0, PendingRules: pendingRules, CompanyEnvironment: company, FirstInvoice: firstInvoice,
+            PendingCriticalFields: pendingCritical ?? pendingFields);
 
     [Fact]
     public void Fiscal_do_nao_configurado_ao_emitindo()
@@ -161,11 +162,48 @@ public class IntegrationStatusRulesTests
         FiscalIntegrationStatusSource.Status(Fiscal(active: false, test: "refused"), null, Now, false).Tone.Should().Be(IntegrationTone.Critical);
         FiscalIntegrationStatusSource.Status(Fiscal(certDays: null), null, Now, false).Label.Should().Be("Falta o certificado A1");
         FiscalIntegrationStatusSource.Status(Fiscal(certDays: 20), null, Now, false).Label.Should().Be("Certificado A1 vence em 20 dias");
-        FiscalIntegrationStatusSource.Status(Fiscal(allowance: FiscalEnvironmentAllowance.Homologation, env: FiscalEnvironment.Homologation), null, Now, false).Action!.RequestsRelease
+        FiscalIntegrationStatusSource.Status(Fiscal(allowance: FiscalEnvironmentAllowance.Homologation, env: FiscalEnvironment.Homologation, company: FiscalEnvironment.Homologation), null, Now, false)
+            .Action!.RequestsRelease
             .Should().BeTrue();
-        FiscalIntegrationStatusSource.Status(Fiscal(env: FiscalEnvironment.Homologation), null, Now, false).Label.Should().Be("Liberada");
+        FiscalIntegrationStatusSource.Status(Fiscal(env: FiscalEnvironment.Homologation, company: FiscalEnvironment.Homologation), null, Now, false).Label.Should().Be("Liberada");
         FiscalIntegrationStatusSource.Status(Fiscal(), null, Now, false).Tone.Should().Be(IntegrationTone.Ok);
         FiscalIntegrationStatusSource.Status(Fiscal(), null, Now, simulated: true).Label.Should().Be("Simulado");
+    }
+
+    /// <summary>Revisão de segurança da ITG-04 (M1): Emissor em produção e Configurações → Fiscal em homologação = nota real sem financeiro; crítico e para.</summary>
+    [Fact]
+    public void Fiscal_emissor_em_producao_e_empresa_em_homologacao_e_critico_e_para()
+    {
+        var status = FiscalIntegrationStatusSource.Status(Fiscal(company: FiscalEnvironment.Homologation, certDays: 20), null, Now, false);
+
+        status.Tone.Should().Be(IntegrationTone.Critical, "vem antes do A1 vencendo");
+        status.NextStep.Should().Be(FiscalIntegrationStatusSource.IssuerAheadText);
+        status.Action!.Link.Should().Be(FiscalIntegrationStatusSource.SettingsLink);
+        status.Stalls.Should().ContainSingle(s => s.Code == "fiscal_environment_mismatch" && s.Link == FiscalIntegrationStatusSource.SettingsLink);
+        FiscalStep(status, "production_on").Should().Match<IntegrationStepState>(s => s.Done == false && s.Note == FiscalIntegrationStatusSource.IssuerAheadText);
+    }
+
+    /// <summary>M1, a direção inversa: a empresa ligou a produção, o emitente segue em homologação no Emissor; alerta, sem parar, com quem faz.</summary>
+    [Fact]
+    public void Fiscal_empresa_em_producao_e_emissor_em_homologacao_e_alerta()
+    {
+        var status = FiscalIntegrationStatusSource.Status(Fiscal(env: FiscalEnvironment.Homologation), null, Now, false);
+
+        status.Tone.Should().Be(IntegrationTone.Warning);
+        status.NextStep.Should().Be(FiscalIntegrationStatusSource.CompanyAheadText + " Quem faz: o suporte do BemAqui.");
+        status.Stalls.Should().BeEmpty();
+        FiscalStep(status, "production_on").Done.Should().BeFalse();
+    }
+
+    /// <summary>B2: a ação segue os críticos de NF-e da LIB-02; o texto mantém o total que falta.</summary>
+    [Fact]
+    public void Fiscal_sem_critico_pendente_pede_liberacao_mesmo_com_campos_a_conferir()
+    {
+        var status = FiscalIntegrationStatusSource.Status(Fiscal(allowance: FiscalEnvironmentAllowance.Homologation, env: FiscalEnvironment.Homologation,
+            company: FiscalEnvironment.Homologation, pendingFields: 2, pendingCritical: 0), null, Now, false);
+
+        status.Action!.RequestsRelease.Should().BeTrue();
+        status.NextStep.Should().StartWith("Faltam 2 campos a conferir com a contadora");
     }
 
     private static IntegrationStepState FiscalStep(IntegrationStatus status, string code) => status.Steps.Single(s => s.Code == code);
@@ -175,7 +213,7 @@ public class IntegrationStatusRulesTests
     public void Checklist_do_fiscal_na_ordem_com_os_campos_que_faltam()
     {
         var status = FiscalIntegrationStatusSource.Status(Fiscal(allowance: FiscalEnvironmentAllowance.Homologation, env: FiscalEnvironment.Homologation, pendingFields: 3,
-            pendingRules: 2, firstInvoice: false), null, Now, false);
+            pendingRules: 2, firstInvoice: false, company: FiscalEnvironment.Homologation), null, Now, false);
 
         status.Steps.Select(s => s.Code).Should().Equal(IntegrationCatalog.FiscalCertificateBought, IntegrationCatalog.FiscalAccountant, IntegrationCatalog.FiscalCityHall,
             IntegrationCatalog.FiscalCnae, "emitter_key", "connection", "settings_confirmed", "certificate", "tax_rules", "release", "production_on", "first_invoice");

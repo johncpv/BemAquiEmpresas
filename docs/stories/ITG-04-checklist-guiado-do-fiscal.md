@@ -68,15 +68,27 @@ no meio.
   NFS-e" no texto da ajuda. Quando existir um "emite serviço" na configuração fiscal, o passo pode virar "não se aplica".
 - **Contagem dos campos:** segue a tela ("N de M campos conferidos", todos os campos). Mudar um valor conferido (inclusive o ambiente ao ligar a produção)
   volta o campo para "A confirmar com a contadora", e o passo volta a contar.
-- **Cache da Central:** conferir campos em Configurações → Fiscal não invalida o cache da Central; a contagem atualiza em até 30 segundos (o tempo do cache).
 - **Primeira nota:** vale qualquer nota autorizada em produção (NF-e ou NFS-e).
 - **409 no teste de integração:** o teste dispara anotações simultâneas e confere que nenhuma vira 500 e que fica uma linha só; o 409 em si depende da
   corrida acontecer.
 - **E2E:** fica para a ITG-99, como no backlog.
 
+## Revisão de segurança
+- **M1 (corrigido): produção pelos dois ambientes.** O cartão calculava "emissão ligada em produção" só por Configurações → Fiscal, ignorando o ambiente do
+  emitente no Emissor (o real na SEFAZ, gravado no teste da conexão). `FiscalIntegrationFacts` leva os dois (`IssuerEnvironment` e `CompanyEnvironment`);
+  o passo `production_on` só fica feito com a liberação e os dois em produção. Emitente em produção e empresa em homologação (nota com valor fiscal sem
+  financeiro nem estoque): **crítico** "Ambientes divergentes", antes do A1 vencendo e da liberação, com a ação para Configurações → Fiscal e o motivo
+  `fiscal_environment_mismatch` na pauta `settings.integrations_stalled` (sem categoria nova). Empresa em produção e emitente em homologação: **alerta**
+  "Emitente em homologação", com "Quem faz: o suporte do BemAqui".
+- **B1 (corrigido): cache da Central.** `FiscalSettingsService` (salvar, conferir e desfazer conferência) e `TaxRuleService` (criar, editar, ativar,
+  desativar e conferir) invalidam o cache da Central, como o `FiscalIntegrationService`. O envio do certificado A1 continua dependendo dos 30 s do cache.
+- **B2 (corrigido): ação pelos críticos.** "Conferir campos" no lugar de "Pedir liberação" só quando falta algum campo crítico de NF-e (os mesmos da LIB-02,
+  `FiscalProductionEvidence`); o total segue no texto ("Faltam N campos…").
+- **B3 (não corrigido, cosmético):** registrado aqui, sem mudança de código.
+
 ## Testes
 - Unidade: `IntegrationStatusRulesTests` (ordem dos 12 passos; contadora e campos conferidos com a contagem; regras a conferir; A1 enviado prova o A1
-  comprado; chave do Emissor com quem faz e a situação; pedido de liberação da LIB-02 no passo; próximo passo "Conferir campos" e "primeira nota real").
+  comprado; chave do Emissor com quem faz e a situação; pedido de liberação da LIB-02 no passo; próximo passo "Conferir campos" e "primeira nota real"; as duas divergências de ambiente; "Pedir liberação" sem crítico pendente).
 - Integração (Testcontainers): `Settings.FiscalChecklistTests` (anotar, corrigir e desfazer com auditoria, histórico e reflexo na Central; passo de dentro,
   desconhecido e data futura, antiga ou ausente 422; anotações simultâneas sem 500 e sem duplicar; quantos campos faltam antes e depois de conferir).
 - Front (Vitest): `outside-step.test.tsx` (contadora com a contagem e "Baixar para a contadora"; anotar só com a data; desfazer sem conta; quem só vê).
