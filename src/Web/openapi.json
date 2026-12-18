@@ -52077,6 +52077,67 @@
         }
       }
     },
+    "/api/v1/settings/integrations/fiscal/outside-steps/{stepKey}": {
+      "put": {
+        "tags": [
+          "Configura\u00E7\u00F5es"
+        ],
+        "operationId": "MarkFiscalOutsideStep",
+        "parameters": [
+          {
+            "name": "stepKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FiscalOutsideStepInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalOutsideStepView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Configura\u00E7\u00F5es"
+        ],
+        "operationId": "UndoFiscalOutsideStep",
+        "parameters": [
+          {
+            "name": "stepKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/fiscal/settings": {
       "get": {
         "tags": [
@@ -99624,6 +99685,37 @@
           }
         }
       },
+      "FiscalOutsideStepInput": {
+        "required": [
+          "doneOn"
+        ],
+        "type": "object",
+        "properties": {
+          "doneOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "FiscalOutsideStepView": {
+        "required": [
+          "stepKey",
+          "doneOn"
+        ],
+        "type": "object",
+        "properties": {
+          "stepKey": {
+            "type": "string"
+          },
+          "doneOn": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
       "FiscalPrecondition": {
         "required": [
           "key",
@@ -107688,6 +107780,25 @@
               {
                 "$ref": "#/components/schemas/IntegrationStepWait"
               }
+            ]
+          },
+          "who": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pending": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }
