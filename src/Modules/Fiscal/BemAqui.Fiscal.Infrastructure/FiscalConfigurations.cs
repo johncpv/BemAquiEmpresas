@@ -508,3 +508,15 @@ internal sealed class IncomingInvoiceItemConfiguration : IEntityTypeConfiguratio
         b.HasIndex(e => new { e.InvoiceId, e.Sequence }).IsUnique().HasDatabaseName("ux_incoming_invoice_items_invoice_sequence");
     }
 }
+
+/// <summary>Anotações dos passos de fora do checklist do fiscal (ITG-04): uma por integração e passo (o fiscal é um por empresa, sem conta).</summary>
+internal sealed class FiscalOutsideStepConfiguration : IEntityTypeConfiguration<FiscalOutsideStep>
+{
+    public void Configure(EntityTypeBuilder<FiscalOutsideStep> b)
+    {
+        b.ToTable("fiscal_outside_steps", FiscalSchema.Name);
+        b.Property(e => e.IntegrationKey).HasMaxLength(40);
+        b.Property(e => e.StepKey).HasMaxLength(40);
+        b.HasIndex(e => new { e.IntegrationKey, e.StepKey }).IsUnique().HasDatabaseName("ix_fiscal_outside_steps_key_step");
+    }
+}

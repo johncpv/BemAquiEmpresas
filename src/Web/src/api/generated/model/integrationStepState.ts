@@ -15,4 +15,10 @@ export interface IntegrationStepState {
   /** @nullable */
   doneOn?: string | null;
   wait?: null | IntegrationStepWait;
+  /** @nullable */
+  who?: string | null;
+  /** @nullable */
+  pending?: number | null;
+  /** @nullable */
+  note?: string | null;
 }

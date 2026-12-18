@@ -16,6 +16,9 @@ public interface IFiscalDb
 
     DbSet<SettingConfirmation> SettingConfirmations { get; }
 
+    /// <summary>Anotações dos passos de fora do checklist do fiscal (ITG-04).</summary>
+    DbSet<FiscalOutsideStep> FiscalOutsideSteps { get; }
+
     DbSet<CertificateUpload> CertificateUploads { get; }
 
     /// <summary>Regras fiscais por operação, uma linha por versão (FIS-02b).</summary>

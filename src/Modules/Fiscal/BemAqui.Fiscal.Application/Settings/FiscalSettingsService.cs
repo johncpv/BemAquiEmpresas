@@ -1,6 +1,7 @@
 using System.Globalization;
 using BemAqui.BuildingBlocks.Authorization;
 using BemAqui.BuildingBlocks.Identity;
+using BemAqui.BuildingBlocks.Integration.Overview;
 using BemAqui.BuildingBlocks.Messaging;
 using BemAqui.BuildingBlocks.Time;
 using BemAqui.BuildingBlocks.Tenancy;
@@ -30,6 +31,7 @@ public sealed class FiscalSettingsService(
     IUserDirectory users,
     IStepUpTwoFactor stepUp,
     IEventPublisher events,
+    IIntegrationOverviewCache overviewCache,
     TimeProvider clock) : IFiscalSettings
 {
     public const string ScreenLink = "/app/configuracoes/fiscal";
@@ -318,6 +320,7 @@ public sealed class FiscalSettingsService(
             }
 
             await db.SaveChangesAsync(cancellationToken);
+            overviewCache.Invalidate(tenant.Tenant?.Id); // Central de integrações (revisão da ITG-04): o cartão fiscal recalcula no próximo GET
         }
 
         // FIS-02b CA 6: as regras que usam um valor que mudou (o aviso "A revisar" chega pelo FiscalSettingsChanged).
@@ -369,6 +372,7 @@ public sealed class FiscalSettingsService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        overviewCache.Invalidate(tenant.Tenant?.Id); // Central de integrações (revisão da ITG-04): o cartão fiscal recalcula no próximo GET
         return await GetAsync(cancellationToken);
     }
 
@@ -384,6 +388,7 @@ public sealed class FiscalSettingsService(
         {
             db.SettingConfirmations.Remove(confirmation);
             await db.SaveChangesAsync(cancellationToken);
+            overviewCache.Invalidate(tenant.Tenant?.Id); // Central de integrações (revisão da ITG-04): o cartão fiscal recalcula no próximo GET
         }
 
         return await GetAsync(cancellationToken);

@@ -1,6 +1,8 @@
 using BemAqui.BuildingBlocks.Authorization;
 using BemAqui.BuildingBlocks.Identity;
+using BemAqui.BuildingBlocks.Integration.Overview;
 using BemAqui.BuildingBlocks.Notifications;
+using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.Fiscal.Application.Settings;
 using BemAqui.Fiscal.Domain;
 using BemAqui.SharedKernel;
@@ -20,6 +22,8 @@ public sealed class TaxRuleService(
     ICurrentUser currentUser,
     IUserDirectory users,
     INotificationService notifications,
+    ITenantContext tenant,
+    IIntegrationOverviewCache overviewCache,
     TimeProvider clock)
 {
     public const string Link = "/app/fiscal/regras/";
@@ -91,6 +95,7 @@ public sealed class TaxRuleService(
 
         db.TaxRules.Add(rule);
         await db.SaveChangesAsync(cancellationToken);
+        overviewCache.Invalidate(tenant.Tenant?.Id); // Central de integrações: as regras ativas e a conferir recalculam no próximo GET
         return await GetVersionAsync(rule.RuleId, rule.Id, cancellationToken);
     }
 
@@ -128,6 +133,7 @@ public sealed class TaxRuleService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        overviewCache.Invalidate(tenant.Tenant?.Id); // Central de integrações: as regras ativas e a conferir recalculam no próximo GET
         return await GetVersionAsync(ruleId, draft.Id, cancellationToken);
     }
 
@@ -189,6 +195,7 @@ public sealed class TaxRuleService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        overviewCache.Invalidate(tenant.Tenant?.Id); // Central de integrações: as regras ativas e a conferir recalculam no próximo GET
         return await GetVersionAsync(ruleId, version.Id, cancellationToken);
     }
 
@@ -214,6 +221,7 @@ public sealed class TaxRuleService(
 
         version.Deactivate(currentUser.UserId ?? Guid.Empty, clock.GetUtcNow(), request.Reason.Trim());
         await db.SaveChangesAsync(cancellationToken);
+        overviewCache.Invalidate(tenant.Tenant?.Id); // Central de integrações: as regras ativas e a conferir recalculam no próximo GET
         return await GetVersionAsync(ruleId, versionId, cancellationToken);
     }
 
@@ -230,6 +238,7 @@ public sealed class TaxRuleService(
         {
             version.Confirm(currentUser.UserId ?? Guid.Empty, clock.GetUtcNow());
             await db.SaveChangesAsync(cancellationToken);
+            overviewCache.Invalidate(tenant.Tenant?.Id); // Central de integrações: as regras ativas e a conferir recalculam no próximo GET
         }
 
         return await GetVersionAsync(ruleId, versionId, cancellationToken);

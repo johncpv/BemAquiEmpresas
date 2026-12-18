@@ -67,7 +67,24 @@ export function waitText(wait: IntegrationStepWait): string {
 }
 
 /** Como a anotação se lê depois de feita ("Pedi ao Inter em 02/12/2026"). */
-export const DONE_PREFIX: Record<string, string> = { bank_request: 'Pedi ao Inter em', bank_approval: 'Aprovada em', bank_files: 'Baixei em' }
+export const DONE_PREFIX: Record<string, string> = {
+  bank_request: 'Pedi ao Inter em',
+  bank_approval: 'Aprovada em',
+  bank_files: 'Baixei em',
+  // ITG-04: passos de fora do fiscal (sem prazo de espera).
+  certificate_a1: 'Comprei o A1 em',
+  accountant: 'Recebi as respostas da contadora em',
+  city_hall: 'Recebi os dados da prefeitura em',
+  cnae: 'Conferi o CNAE em',
+}
+
+/** Integrações com checklist anotável (ITG-03 no Inter, ITG-04 no fiscal): cada uma tem o próprio par de rotas de anotar e desfazer. */
+export type ChecklistKey = 'inter' | 'fiscal'
+
+export const isChecklistKey = (key: string): key is ChecklistKey => key === 'inter' || key === 'fiscal'
+
+/** "Falta 1 campo a conferir" ou "Faltam N campos a conferir" (ITG-04 CA 2). */
+export const pendingFieldsText = (count: number) => (count === 1 ? 'Falta 1 campo a conferir' : `Faltam ${count} campos a conferir`)
 
 /** Hoje em America/Sao_Paulo (yyyy-mm-dd), o padrão e o máximo do seletor de data. */
 export function businessToday(now: Date = new Date()): string {

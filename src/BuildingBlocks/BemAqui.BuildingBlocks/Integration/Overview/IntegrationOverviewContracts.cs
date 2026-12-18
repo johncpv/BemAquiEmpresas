@@ -34,8 +34,11 @@ public enum IntegrationStepOrigin
     Outside = 2,
 }
 
-/// <summary>Um passo declarado no catálogo: código estável e a origem da situação. O texto do passo vem da ajuda (seção "Passos na Central", CA 4).</summary>
-public sealed record IntegrationStepDefinition(string Code, IntegrationStepOrigin Origin);
+/// <summary>
+/// Um passo declarado no catálogo: código estável e a origem da situação. O texto do passo vem da ajuda (seção "Passos na Central", CA 4). <see cref="Who"/>
+/// diz quem faz o passo quando não é a empresa (ITG-04 CA 3: a chave do Emissor é gerada pelo suporte do BemAqui).
+/// </summary>
+public sealed record IntegrationStepDefinition(string Code, IntegrationStepOrigin Origin, string? Who = null);
 
 /// <summary>
 /// Uma integração do catálogo (ITG-02 CA 3, como o <c>ModuleCatalog</c>): chave, módulo dono (camada 1 e ADR 0046), nome, a tela de detalhe, a chave da
@@ -62,8 +65,11 @@ public sealed record IntegrationStepWait(int BusinessDays, int Limit, bool Chase
 /// Situação de um passo agora: <see cref="Done"/> nulo para o que não se aplica (empresa de teste) e para o passo de fora que a integração ainda não anota.
 /// No passo de fora anotável (ITG-03), falso é "a anotar" e verdadeiro traz <see cref="DoneOn"/> (a data informada por quem anotou; nula quando o sistema
 /// deduziu do dado, ex.: credencial já salva). <see cref="Wait"/> só no passo que espera o banco.
+/// ITG-04: <see cref="Who"/> (quem faz, do catálogo), <see cref="Pending"/> (quantos itens faltam, ex.: campos a conferir com a contadora) e
+/// <see cref="Note"/> (a situação do passo dita pela fonte, ex.: "Aguardando a chave do suporte do BemAqui"). Todos opcionais e sem segredo.
 /// </summary>
-public sealed record IntegrationStepState(string Code, IntegrationStepOrigin Origin, bool? Done, DateOnly? DoneOn = null, IntegrationStepWait? Wait = null);
+public sealed record IntegrationStepState(string Code, IntegrationStepOrigin Origin, bool? Done, DateOnly? DoneOn = null, IntegrationStepWait? Wait = null,
+    string? Who = null, int? Pending = null, string? Note = null);
 
 /// <summary>Um dado da parte já funcionando (ITG-03 CA 7): validade do certificado, último aviso, última conferência. Só a data, sem segredo.</summary>
 public sealed record IntegrationFact(string Code, string Label, DateTimeOffset At);

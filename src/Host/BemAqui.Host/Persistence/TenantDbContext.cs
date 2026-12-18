@@ -567,6 +567,8 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<BemAqui.Fiscal.Domain.SettingConfirmation> SettingConfirmations => Set<BemAqui.Fiscal.Domain.SettingConfirmation>();
 
+    public DbSet<BemAqui.Fiscal.Domain.FiscalOutsideStep> FiscalOutsideSteps => Set<BemAqui.Fiscal.Domain.FiscalOutsideStep>();
+
     public DbSet<BemAqui.Fiscal.Domain.CertificateUpload> CertificateUploads => Set<BemAqui.Fiscal.Domain.CertificateUpload>();
 
     public DbSet<BemAqui.Fiscal.Domain.TaxRule> TaxRules => Set<BemAqui.Fiscal.Domain.TaxRule>();

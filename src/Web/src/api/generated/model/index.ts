@@ -777,6 +777,8 @@ export * from './fiscalEventStatus';
 export * from './fiscalEventType';
 export * from './fiscalEventView';
 export * from './fiscalIntegrationView';
+export * from './fiscalOutsideStepInput';
+export * from './fiscalOutsideStepView';
 export * from './fiscalPrecondition';
 export * from './fiscalProductionReleaseInput';
 export * from './fiscalReviewState';

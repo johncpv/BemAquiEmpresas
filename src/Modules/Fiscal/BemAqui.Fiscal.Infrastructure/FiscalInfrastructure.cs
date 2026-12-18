@@ -94,6 +94,8 @@ public static class FiscalInfrastructure
         services.TryAddTransient<FiscalCertificateExpiryJob>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, FiscalAgendaSource>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Integration.Overview.IIntegrationStatusSource, BemAqui.Fiscal.Application.FiscalIntegrationStatusSource>()); // ITG-02
+        services.TryAddScoped<BemAqui.Fiscal.Application.FiscalOutsideStepService>(); // ITG-04: anotação dos passos de fora do checklist do fiscal
+        services.AddAuditableEntity<FiscalOutsideStep>("settings"); // ITG-04: histórico das anotações do checklist do fiscal
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Tenancy.ITenantSeeder, FiscalSettingsSeeder>());
         services.AddAuditableEntity<FiscalSettings>("settings");
         services.AddAuditableEntity<SettingConfirmation>("settings");
