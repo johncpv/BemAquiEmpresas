@@ -19,7 +19,8 @@ namespace BemAqui.Platform.Application.Releases;
 /// resolvedor aqui e NOTIFY do catálogo nas outras instâncias).
 /// </summary>
 public sealed partial class ProductionReleaseAdmin(
-    IProductionReleasesDb db, PlatformAuthService auth, ITenantResolver resolver, ITenantScopeFactory scopes, TimeProvider clock, ILogger<ProductionReleaseAdmin> logger)
+    IProductionReleasesDb db, PlatformAuthService auth, ITenantResolver resolver, ITenantScopeFactory scopes, TimeProvider clock, ILogger<ProductionReleaseAdmin> logger,
+    BemAqui.BuildingBlocks.Integration.Overview.IIntegrationOverviewCache overviewCache)
 {
     public const string ApproveAction = "production_release.approve";
     public const string RefuseAction = "production_release.refuse";
@@ -155,6 +156,7 @@ public sealed partial class ProductionReleaseAdmin(
         }
 
         resolver.Invalidate(); // nesta instância já no próximo request; nas outras, pelo NOTIFY do catálogo
+        overviewCache.Invalidate(tenant.Id); // Central de integrações (ITG-02): nesta instância; nas outras, o cache de 30 s
         await NotifyAsync(tenant, request.Kind, request.SubjectId, request.Number, ProductionReleaseDecision.Approved, null, cancellationToken);
         return await RowAsync(request.Id, cancellationToken);
     }
@@ -191,6 +193,7 @@ public sealed partial class ProductionReleaseAdmin(
             Audit(request.Id, "ProductionReleaseRefused", adminId, ip, new { tenant = tenant.Key, kind = request.Kind, number = request.Number, reason = text });
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+            overviewCache.Invalidate(tenant.Id);
         }
 
         await NotifyAsync(tenant, request.Kind, request.SubjectId, request.Number, ProductionReleaseDecision.Refused, text, cancellationToken);
@@ -269,6 +272,7 @@ public sealed partial class ProductionReleaseAdmin(
             Audit(row.Id, "ProductionReleaseSuspended", adminId, ip, new { tenant = tenant.Key, kind, number = row.Number, manual = approved is null, reason = text });
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+            overviewCache.Invalidate(tenant.Id);
         }
 
         resolver.Invalidate();

@@ -27,6 +27,7 @@ public sealed partial class BankIntegrationService(
     ICurrentUser currentUser,
     INotificationService notifications,
     IOptions<InterOptions> options,
+    BemAqui.BuildingBlocks.Integration.Overview.IIntegrationOverviewCache overviewCache,
     TimeProvider clock)
 {
     public const string InterBankCode = "077";
