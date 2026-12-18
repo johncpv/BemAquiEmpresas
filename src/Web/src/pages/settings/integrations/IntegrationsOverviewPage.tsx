@@ -12,7 +12,7 @@ import { splitLink } from '@/pages/inicio/agenda'
 import { PageHeading } from '@/shell/PageHeading'
 import { IntegrationsNav } from './IntegrationsNav'
 import { OutsideStepActions } from './OutsideStep'
-import { EMPTY_DESCRIPTION, EMPTY_TITLE, STEP_MARK_LABEL, type StepMark, annotatable, chipTone, stepsWithText, stripeClass } from './overview'
+import { EMPTY_DESCRIPTION, EMPTY_TITLE, STEP_MARK_LABEL, type StepMark, annotatable, chipTone, isChecklistKey, stepsWithText, stripeClass } from './overview'
 
 const ICONS: Record<string, LucideIcon> = { inter: Landmark, fiscal: FileText, conecta: Plug, whatsapp: MessageCircle, partner_apps: AppWindow, marketplaces: Store, events: Inbox }
 
@@ -33,8 +33,16 @@ function AppLink({ link, className, children }: { link: string; className?: stri
 /**
  * Checklist da integração (ITG-02 e, no Inter, ITG-03): o passo de dentro marca sozinho; o de fora anotável ganha "Marcar como feito" com a data, a espera do
  * banco e o texto para cobrar. Uma conta por checklist (CA 6): <paramref name="accountId"/> é a conta da linha (nula antes de existir conta do Inter).
+ * No fiscal (ITG-04), sem conta: o passo diz quem faz (a chave do Emissor é do suporte do BemAqui), a situação dita pelo backend e, no da contadora,
+ * quantos campos faltam e "Baixar para a contadora".
  */
-function Steps({ steps: raw, help, accountId, canAct }: { steps: IntegrationStepState[]; help?: HelpDocument; accountId?: string | null; canAct: boolean }) {
+function Steps({ integration, steps: raw, help, accountId, canAct }: {
+  integration: string
+  steps: IntegrationStepState[]
+  help?: HelpDocument
+  accountId?: string | null
+  canAct: boolean
+}) {
   const steps = stepsWithText(raw, help)
   if (steps.length === 0) return null
   return (
@@ -46,7 +54,11 @@ function Steps({ steps: raw, help, accountId, canAct }: { steps: IntegrationStep
             <Icon aria-hidden="true" className={cn('mt-0.5 size-4 shrink-0', s.mark === 'done' ? 'text-ok' : 'text-muted-foreground')} />
             <div className="min-w-0 flex-1">
               <span>{s.text}</span>
-              {annotatable(s) ? <OutsideStepActions step={s} steps={raw} accountId={accountId} canAct={canAct} help={help} /> : null}
+              {s.who ? <p className="text-xs text-muted-foreground">Quem faz: {s.who}</p> : null}
+              {s.note ? <p className={cn('text-xs', s.mark === 'done' ? 'text-muted-foreground' : 'font-semibold')}>{s.note}</p> : null}
+              {annotatable(s) && isChecklistKey(integration) ? (
+                <OutsideStepActions integration={integration} step={s} steps={raw} accountId={accountId} canAct={canAct} help={help} />
+              ) : null}
             </div>
             <span className="shrink-0 text-xs text-muted-foreground">{s.origin === 'Outside' && s.mark === 'pending' ? 'Fora do sistema' : STEP_MARK_LABEL[s.mark]}</span>
           </li>
@@ -71,7 +83,7 @@ function Facts({ facts }: { facts?: IntegrationFact[] | null }) {
   )
 }
 
-function Items({ items, help, canAct }: { items: IntegrationItem[]; help?: HelpDocument; canAct: boolean }) {
+function Items({ integration, items, help, canAct }: { integration: string; items: IntegrationItem[]; help?: HelpDocument; canAct: boolean }) {
   return (
     <ul className="space-y-2" aria-label="Partes da integração">
       {items.map((item, index) => (
@@ -88,7 +100,7 @@ function Items({ items, help, canAct }: { items: IntegrationItem[]; help?: HelpD
           </div>
           {item.detail ? <p className="text-sm text-muted-foreground">{item.detail}</p> : null}
           <Facts facts={item.facts} />
-          <Steps steps={item.steps} help={help} accountId={item.subjectId} canAct={canAct} />
+          <Steps integration={integration} steps={item.steps} help={help} accountId={item.subjectId} canAct={canAct} />
         </li>
       ))}
     </ul>
@@ -139,13 +151,13 @@ function Card({ card, simulated, canAct, help, onRetry }: { card: IntegrationCar
       {hasItems ? (
         <details className="group">
           <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold text-primary">{card.key === 'inter' ? 'Ver contas' : 'Ver partes'}</summary>
-          <Items items={card.items} help={help} canAct={canAct} />
+          <Items integration={card.key} items={card.items} help={help} canAct={canAct} />
         </details>
       ) : null}
       {hasSteps ? (
         <details className="group">
           <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold text-primary">Passos</summary>
-          <Steps steps={card.steps} help={help} accountId={card.items.length === 1 ? card.items[0].subjectId : null} canAct={canAct} />
+          <Steps integration={card.key} steps={card.steps} help={help} accountId={card.items.length === 1 ? card.items[0].subjectId : null} canAct={canAct} />
         </details>
       ) : null}
     </article>

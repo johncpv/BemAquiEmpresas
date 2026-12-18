@@ -1605,7 +1605,7 @@ Ordem sugerida: ITG-00 → ITG-01 → LIB-01 → LIB-02 → ITG-02 → ITG-03 �
 - CA 7: depois de funcionando, mostra validade do certificado, último aviso e última conferência.
 - Dependências: ITG-02. Melhor com a LIB-01.
 
-**ITG-04 [ ] Checklist guiado do fiscal: Emissor, certificado A1 e contadora (M)**
+**ITG-04 [x] Checklist guiado do fiscal: Emissor, certificado A1 e contadora (M)** — [story](stories/ITG-04-checklist-guiado-do-fiscal.md)
 - CA 1: passos de fora (A1, respostas da contadora, dados da prefeitura para NFS-e, CNAE) e de dentro (integração ativa, campos conferidos, A1 enviado, regras ativas, liberação, ligar a emissão, primeira nota).
 - CA 2: o passo da contadora oferece "Baixar para a contadora" e mostra quantos campos faltam conferir.
 - CA 3: o passo "chave do Emissor" diz quem faz (o BemAqui) e a situação.

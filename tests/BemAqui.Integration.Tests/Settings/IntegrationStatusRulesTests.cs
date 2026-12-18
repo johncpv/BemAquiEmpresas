@@ -149,8 +149,10 @@ public class IntegrationStatusRulesTests
     }
 
     private static FiscalIntegrationFacts Fiscal(bool configured = true, bool active = true, int? certDays = 200, FiscalEnvironmentAllowance allowance = FiscalEnvironmentAllowance.Production,
-        FiscalEnvironment? env = FiscalEnvironment.Production, string? test = "ok") =>
-        new(configured, active, test, env, certDays is { } d ? Now.AddDays(d).AddHours(1) : null, allowance);
+        FiscalEnvironment? env = FiscalEnvironment.Production, string? test = "ok", int pendingFields = 0, IReadOnlyDictionary<string, DateOnly>? notes = null,
+        int pendingRules = 0, bool firstInvoice = true) =>
+        new(configured, active, test, env, certDays is { } d ? Now.AddDays(d).AddHours(1) : null, allowance, notes, pendingFields, NfseConfirmed: pendingFields == 0,
+            CnaeConfirmed: pendingFields == 0, PendingRules: pendingRules, ProductionOn: env == FiscalEnvironment.Production, FirstInvoice: firstInvoice);
 
     [Fact]
     public void Fiscal_do_nao_configurado_ao_emitindo()
@@ -164,5 +166,46 @@ public class IntegrationStatusRulesTests
         FiscalIntegrationStatusSource.Status(Fiscal(env: FiscalEnvironment.Homologation), null, Now, false).Label.Should().Be("Liberada");
         FiscalIntegrationStatusSource.Status(Fiscal(), null, Now, false).Tone.Should().Be(IntegrationTone.Ok);
         FiscalIntegrationStatusSource.Status(Fiscal(), null, Now, simulated: true).Label.Should().Be("Simulado");
+    }
+
+    private static IntegrationStepState FiscalStep(IntegrationStatus status, string code) => status.Steps.Single(s => s.Code == code);
+
+    /// <summary>ITG-04 CA 1 a 4: os passos de fora e de dentro, na ordem, com o que falta conferir, quem faz a chave e a liberação da LIB-02.</summary>
+    [Fact]
+    public void Checklist_do_fiscal_na_ordem_com_os_campos_que_faltam()
+    {
+        var status = FiscalIntegrationStatusSource.Status(Fiscal(allowance: FiscalEnvironmentAllowance.Homologation, env: FiscalEnvironment.Homologation, pendingFields: 3,
+            pendingRules: 2, firstInvoice: false), null, Now, false);
+
+        status.Steps.Select(s => s.Code).Should().Equal(IntegrationCatalog.FiscalCertificateBought, IntegrationCatalog.FiscalAccountant, IntegrationCatalog.FiscalCityHall,
+            IntegrationCatalog.FiscalCnae, "emitter_key", "connection", "settings_confirmed", "certificate", "tax_rules", "release", "production_on", "first_invoice");
+        FiscalStep(status, IntegrationCatalog.FiscalAccountant).Should().Match<IntegrationStepState>(s => s.Done == false && s.Pending == 3);
+        FiscalStep(status, "settings_confirmed").Should().Match<IntegrationStepState>(s => s.Done == false && s.Pending == 3 && s.Note!.StartsWith("Faltam 3 campos", StringComparison.Ordinal));
+        FiscalStep(status, "tax_rules").Should().Match<IntegrationStepState>(s => s.Done == false && s.Pending == 2);
+        FiscalStep(status, IntegrationCatalog.FiscalCertificateBought).Done.Should().BeTrue("o A1 enviado prova o A1 comprado");
+        FiscalStep(status, "emitter_key").Should().Match<IntegrationStepState>(s => s.Who == IntegrationCatalog.BemAquiSupport && s.Done == true && s.Note!.Contains("salva", StringComparison.Ordinal));
+        status.Label.Should().Be("Homologação");
+        status.NextStep.Should().StartWith("Faltam 3 campos a conferir com a contadora");
+        status.Action!.Link.Should().Be(FiscalIntegrationStatusSource.SettingsLink, "o próximo passo leva direto a Configurações → Fiscal");
+    }
+
+    [Fact]
+    public void Checklist_do_fiscal_sem_chave_anotacoes_e_liberacao()
+    {
+        var notes = new Dictionary<string, DateOnly> { [IntegrationCatalog.FiscalAccountant] = new(2026, 12, 10) };
+        var pending = new ProductionReleaseSnapshot("fiscal", ProductionReleaseStateCodes.Pending, null, Now.AddDays(-1));
+
+        var empty = FiscalIntegrationStatusSource.Status(Fiscal(configured: false, active: false, certDays: null, pendingFields: 1, notes: notes), null, Now, false);
+        var asked = FiscalIntegrationStatusSource.Checklist(Fiscal(allowance: FiscalEnvironmentAllowance.Homologation), pending, certificateOk: true);
+        var on = FiscalIntegrationStatusSource.Status(Fiscal(firstInvoice: false), null, Now, false);
+
+        FiscalStep(empty, "emitter_key").Should().Match<IntegrationStepState>(s => s.Done == false && s.Note!.StartsWith("Aguardando a chave do suporte do BemAqui", StringComparison.Ordinal));
+        FiscalStep(empty, IntegrationCatalog.FiscalAccountant).Should().Match<IntegrationStepState>(s => s.Done == true && s.DoneOn == new DateOnly(2026, 12, 10) && s.Pending == 1);
+        FiscalStep(empty, IntegrationCatalog.FiscalCertificateBought).Done.Should().BeFalse("sem anotação e sem A1 enviado");
+        asked.Single(s => s.Code == "release").Note.Should().Be("Pedido enviado: aguardando o BemAqui conferir.");
+        FiscalStep(on, "production_on").Done.Should().BeTrue();
+        FiscalStep(on, "first_invoice").Done.Should().BeFalse();
+        on.NextStep.Should().Contain("primeira nota real");
+        FiscalIntegrationStatusSource.PendingFieldsText(1).Should().Be("Falta 1 campo a conferir com a contadora");
     }
 }

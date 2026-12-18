@@ -37,11 +37,28 @@ Só o Proprietário salva e testa. Quem só vê as Configurações enxerga a tel
 - **Ativa**: a chave foi conferida e as notas podem ser emitidas.
 
 ## Passos na Central
-- Certificado A1 e respostas da contadora em mãos (fora do sistema; veja "O que trazer antes de começar").
-- Chave do Emissor salva (quem gera a chave é o suporte do BemAqui).
+- Certificado digital e-CNPJ A1 comprado numa certificadora, do CNPJ da própria empresa (fora do sistema).
+- Respostas da contadora aos campos fiscais: use **Baixar para a contadora** e leve o PDF (fora do sistema).
+- Dados da prefeitura para a NFS-e: usuário, códigos de contribuinte, item da LC 116 e código municipal do serviço (fora do sistema; só se a empresa emite NFS-e).
+- CNAE de fabricação conferido no cartão CNPJ (fora do sistema).
+- Chave do Emissor salva. Quem faz a chave é o suporte do BemAqui.
 - Conexão com o Emissor testada e ativa.
+- Campos de Configurações → Fiscal conferidos com a contadora (**Marcar como conferido**).
 - Certificado digital A1 enviado e dentro da validade.
+- Regras fiscais ativas e conferidas em Fiscal → Regras fiscais.
 - Emissão com valor fiscal liberada pelo BemAqui (pedido pelo Proprietário).
+- Emissão ligada em produção (**Ligar a emissão com valor fiscal**, em Configurações → Fiscal).
+- Primeira nota real autorizada em produção, com acompanhamento.
+
+## Checklist na Central
+Na Central de integrações, o cartão do Emissor fiscal tem o checklist em **Passos**, na ordem do roteiro.
+- Os passos de dentro marcam sozinhos, pelo que está gravado no sistema.
+- Os quatro passos de fora (certificado A1 comprado, respostas da contadora, dados da prefeitura e CNAE) quem edita as Configurações marca com **Marcar como feito**, informando a data (por exemplo, "Comprei o A1 em 02/12/2026"). É só uma anotação: o sistema não fala com o Emissor nem com a certificadora. A data não pode ser futura nem de mais de um ano atrás, e **Desfazer** apaga a anotação. Tudo fica na auditoria. Não há prazo de espera: nenhum desses passos depende de aprovação de terceiro.
+- O passo da contadora tem **Baixar para a contadora** (o mesmo PDF de Configurações → Fiscal) e mostra quantos campos ainda faltam conferir. O passo dos campos conferidos fica feito quando não falta nenhum.
+- O passo da chave do Emissor diz quem faz (o suporte do BemAqui) e se a chave já chegou e foi salva.
+- O passo da liberação mostra o pedido de liberação da emissão com valor fiscal: pedido, recusado (com o motivo) ou suspenso.
+- Alguns passos de fora aparecem feitos sem anotação, quando o sistema já tem a prova: o certificado A1 enviado prova que ele foi comprado; nenhum campo a conferir prova as respostas da contadora; a NFS-e e o CNAE conferidos provam os dados da prefeitura e o CNAE.
+- O passo da prefeitura aparece para toda empresa. Se a empresa não emite NFS-e, ignore-o.
 
 ## Perguntas frequentes
 **Apareceu "Use uma chave sem o escopo admin."** A chave tem poder de administrador no Emissor. Peça ao suporte do BemAqui uma chave nova só com emitir, eventos e consultar e troque aqui.

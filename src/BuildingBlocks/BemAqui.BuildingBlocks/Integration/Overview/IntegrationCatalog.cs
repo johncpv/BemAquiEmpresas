@@ -39,7 +39,22 @@ public static class IntegrationCatalog
 
     public const string InterBankFiles = "bank_files";
 
-    private static IntegrationStepDefinition Data(string code) => new(code, IntegrationStepOrigin.Data);
+    /// <summary>
+    /// Passos de fora do fiscal (ITG-04 CA 1), na ordem: certificado A1 comprado, respostas da contadora, dados da prefeitura para a NFS-e e CNAE do cartão
+    /// CNPJ. Anotados com a data, sem prazo de espera (decisão 1 do PO: não há aprovação de terceiro com prazo).
+    /// </summary>
+    public const string FiscalCertificateBought = "certificate_a1";
+
+    public const string FiscalAccountant = "accountant";
+
+    public const string FiscalCityHall = "city_hall";
+
+    public const string FiscalCnae = "cnae";
+
+    /// <summary>Quem gera a chave do Emissor (ITG-04 CA 3, decisão 4 do PO).</summary>
+    public const string BemAquiSupport = "o suporte do BemAqui";
+
+    private static IntegrationStepDefinition Data(string code, string? who = null) => new(code, IntegrationStepOrigin.Data, who);
 
     private static IntegrationStepDefinition Outside(string code) => new(code, IntegrationStepOrigin.Outside);
 
@@ -49,7 +64,9 @@ public static class IntegrationCatalog
             [Outside(InterBankRequest), Outside(InterBankApproval), Outside(InterBankFiles), Data("account"), Data("credentials"), Data("test"), Data("release"),
                 Data("payment_notice"), Data("billing_reviewed"), Data("first_slip")], CanStall: true),
         new(Fiscal, "fiscal", "Emissor fiscal e certificado A1", "/app/configuracoes/integracoes/emissor-fiscal", "configuracoes-integracoes-emissor-fiscal", ["settings.view"],
-            [Outside("accountant"), Data("emitter_key"), Data("connection"), Data("certificate"), Data("release")], CanStall: true),
+            [Outside(FiscalCertificateBought), Outside(FiscalAccountant), Outside(FiscalCityHall), Outside(FiscalCnae), Data("emitter_key", BemAquiSupport),
+                Data("connection"), Data("settings_confirmed"), Data("certificate"), Data("tax_rules"), Data("release"), Data("production_on"), Data("first_invoice")],
+            CanStall: true),
         new(Conecta, ModuleCatalog.ConectaCode, "Conecta", "/app/configuracoes/integracoes/conecta", "configuracoes-integracoes-conecta", ["settings.view", "conecta.view"],
             [Outside("pairing_code"), Data("connected")]),
         new(WhatsApp, ModuleCatalog.ConectaCode, "WhatsApp", "/app/configuracoes/integracoes/whatsapp", "configuracoes-integracoes-whatsapp", ["settings.view"],
@@ -70,9 +87,10 @@ public static class IntegrationCatalog
     /// <summary>
     /// Passos declarados com a situação de agora; o código fora do catálogo é erro da fonte. O passo de fora sem valor no dicionário fica nulo (a integração
     /// ainda não o anota); com valor, vem com a data anotada (<paramref name="doneOn"/>) e a espera do banco (<paramref name="waits"/>), se houver (ITG-03).
+    /// ITG-04: quem faz vem do catálogo; quantos itens faltam (<paramref name="pending"/>) e a situação dita pela fonte (<paramref name="notes"/>), se houver.
     /// </summary>
     public static IReadOnlyList<IntegrationStepState> Steps(string key, IReadOnlyDictionary<string, bool?> done, IReadOnlyDictionary<string, DateOnly>? doneOn = null,
-        IReadOnlyDictionary<string, IntegrationStepWait>? waits = null)
+        IReadOnlyDictionary<string, IntegrationStepWait>? waits = null, IReadOnlyDictionary<string, int>? pending = null, IReadOnlyDictionary<string, string>? notes = null)
     {
         ArgumentNullException.ThrowIfNull(done);
         var definition = Find(key) ?? throw new ArgumentException("Integração fora do catálogo: " + key, nameof(key));
@@ -80,7 +98,8 @@ public static class IntegrationCatalog
         {
             var value = done.GetValueOrDefault(s.Code);
             return new IntegrationStepState(s.Code, s.Origin, value, value == true && doneOn?.TryGetValue(s.Code, out var on) == true ? on : null,
-                value == false && waits?.TryGetValue(s.Code, out var wait) == true ? wait : null);
+                value == false && waits?.TryGetValue(s.Code, out var wait) == true ? wait : null,
+                s.Who, pending?.TryGetValue(s.Code, out var count) == true ? count : null, notes?.GetValueOrDefault(s.Code));
         })];
     }
 }

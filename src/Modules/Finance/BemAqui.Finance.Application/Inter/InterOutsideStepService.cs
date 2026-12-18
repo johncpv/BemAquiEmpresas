@@ -24,15 +24,15 @@ public sealed record InterOutsideStepView(string StepKey, Guid? BankAccountId, D
 /// </summary>
 public sealed class InterOutsideStepService(IFinanceDb db, ICurrentUser currentUser, TenantContextHolder tenant, IIntegrationOverviewCache overviewCache, TimeProvider clock)
 {
-    /// <summary>Anotação mais antiga aceita (bom senso: o pedido ao banco não fica um ano esperando).</summary>
-    public const int MaxPastDays = 366;
+    /// <summary>Anotação mais antiga aceita (regra comum dos checklists, <see cref="IntegrationOutsideStepRules"/>).</summary>
+    public const int MaxPastDays = IntegrationOutsideStepRules.MaxPastDays;
 
-    public const string StepNotOutsideMessage = "Este passo não é anotado: ele marca sozinho quando o dado chega ao sistema.";
-    public const string FutureMessage = "A data não pode ser futura.";
-    public const string TooOldMessage = "A data não pode ser de mais de um ano atrás.";
-    public const string DateRequiredMessage = "Informe a data.";
+    public const string StepNotOutsideMessage = IntegrationOutsideStepRules.StepNotOutsideMessage;
+    public const string FutureMessage = IntegrationOutsideStepRules.FutureMessage;
+    public const string TooOldMessage = IntegrationOutsideStepRules.TooOldMessage;
+    public const string DateRequiredMessage = IntegrationOutsideStepRules.DateRequiredMessage;
     public const string AccountRequiredMessage = "Escolha a conta do Inter: o checklist é por conta.";
-    public const string ConcurrentMessage = "Este passo acabou de ser anotado ou desfeito em outra tela. Atualize a página e tente de novo.";
+    public const string ConcurrentMessage = IntegrationOutsideStepRules.ConcurrentMessage;
 
     public async Task<Result<InterOutsideStepView>> MarkAsync(string stepKey, InterOutsideStepInput input, CancellationToken cancellationToken = default)
     {
@@ -110,23 +110,10 @@ public sealed class InterOutsideStepService(IFinanceDb db, ICurrentUser currentU
     }
 
     /// <summary>Só os passos de fora do Inter no catálogo (o de dentro marca sozinho).</summary>
-    public static Error? StepRefusal(string stepKey) =>
-        IntegrationCatalog.IsOutside(IntegrationCatalog.Inter, stepKey)
-            ? null
-            : Error.Validation("integration_step_not_outside", StepNotOutsideMessage, new Dictionary<string, string[]> { ["stepKey"] = [StepNotOutsideMessage] });
+    public static Error? StepRefusal(string stepKey) => IntegrationOutsideStepRules.StepRefusal(IntegrationCatalog.Inter, stepKey);
 
-    /// <summary>Data obrigatória, não futura e de até um ano atrás (decisão 2 do PO).</summary>
-    public static Error? DateRefusal(DateOnly? doneOn, DateOnly today)
-    {
-        var message = doneOn switch
-        {
-            null => DateRequiredMessage,
-            { } d when d > today => FutureMessage,
-            { } d when d < today.AddDays(-MaxPastDays) => TooOldMessage,
-            _ => null,
-        };
-        return message is null ? null : Error.Validation("integration_step_date_invalid", message, new Dictionary<string, string[]> { ["doneOn"] = [message] });
-    }
+    /// <summary>Data obrigatória, não futura e de até um ano atrás (decisão 2 do PO; regra comum dos checklists).</summary>
+    public static Error? DateRefusal(DateOnly? doneOn, DateOnly today) => IntegrationOutsideStepRules.DateRefusal(doneOn, today);
 
     /// <summary>
     /// A conta tem de ser uma conta 077 ativa deste tenant (o banco é do tenant; outra conta ou id de outro tenant: 404). Sem conta, só enquanto não existe

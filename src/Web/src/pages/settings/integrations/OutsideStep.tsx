@@ -1,11 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { getGetIntegrationOverviewQueryKey, useMarkInterOutsideStep, useUndoInterOutsideStep } from '@/api/generated/bemaqui'
+import {
+  getExportFiscalSettingsPdfUrl,
+  getGetIntegrationOverviewQueryKey,
+  useMarkFiscalOutsideStep,
+  useMarkInterOutsideStep,
+  useUndoFiscalOutsideStep,
+  useUndoInterOutsideStep,
+} from '@/api/generated/bemaqui'
 import type { HelpDocument, IntegrationStepState } from '@/api/generated/model'
-import { ApiError } from '@/api/http'
+import { ApiError, apiDownload } from '@/api/http'
 import { formatDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { DONE_PREFIX, INTER_SECTIONS, businessToday, chaseText, firstLink, plain, sectionBody, sectionItems, waitText } from './overview'
+import { type ChecklistKey, DONE_PREFIX, INTER_SECTIONS, businessToday, chaseText, firstLink, pendingFieldsText, plain, sectionBody, sectionItems, waitText } from './overview'
 
 const small = 'inline-flex min-h-11 items-center justify-center rounded-md border border-border bg-card px-3 py-1.5 text-sm font-semibold'
 const primary = 'inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground'
@@ -79,10 +86,37 @@ function ChaseText({ help, requestedOn }: { help?: HelpDocument; requestedOn?: s
 }
 
 /**
- * Passo de fora anotável do checklist do Inter (ITG-03 CA 2 a 4): "Marcar como feito" com a data (não futura), "Desfazer", a espera do banco em dias úteis
+ * O passo da contadora no checklist do fiscal (ITG-04 CA 2): quantos campos faltam conferir e "Baixar para a contadora" (o mesmo PDF de Configurações →
+ * Fiscal; só quem edita as Configurações baixa, como lá).
+ */
+function AccountantGuide({ pending, canAct }: { pending?: number | null; canAct: boolean }) {
+  const [failed, setFailed] = useState(false)
+  return (
+    <div className="space-y-1">
+      {pending ? <p className="text-xs font-semibold tabular-nums text-warn">{pendingFieldsText(pending)} com a contadora.</p> : null}
+      {canAct ? (
+        <button
+          type="button"
+          className={small}
+          onClick={() => {
+            setFailed(false)
+            apiDownload(getExportFiscalSettingsPdfUrl(), 'configuracao-fiscal-para-a-contadora.pdf').catch(() => setFailed(true))
+          }}
+        >
+          Baixar para a contadora
+        </button>
+      ) : null}
+      {failed ? <p role="alert" className="text-xs text-crit">O PDF não foi gerado. Verifique a conexão e tente de novo.</p> : null}
+    </div>
+  )
+}
+
+/**
+ * Passo de fora anotável do checklist do Inter (ITG-03 CA 2 a 4) e do fiscal (ITG-04, sem prazo de espera): "Marcar como feito" com a data (não futura), "Desfazer", a espera do banco em dias úteis
  * e, com 15 dias úteis, o texto para cobrar o gerente. Só quem edita as Configurações anota; quem só vê enxerga a anotação.
  */
-export function OutsideStepActions({ step, steps, accountId, canAct, help }: {
+export function OutsideStepActions({ integration = 'inter', step, steps, accountId, canAct, help }: {
+  integration?: ChecklistKey
   step: IntegrationStepState
   steps: readonly IntegrationStepState[]
   accountId?: string | null
@@ -94,9 +128,20 @@ export function OutsideStepActions({ step, steps, accountId, canAct, help }: {
   const [doneOn, setDoneOn] = useState(businessToday())
   const [message, setMessage] = useState<string | null>(null)
   const refresh = () => client.invalidateQueries({ queryKey: getGetIntegrationOverviewQueryKey() })
-  const mark = useMarkInterOutsideStep({ mutation: { onSuccess: () => { setEditing(false); setMessage('Anotado'); void refresh() } } })
-  const undo = useUndoInterOutsideStep({ mutation: { onSuccess: () => { setMessage('Desfeito'); void refresh() } } })
-  const error = mark.error ?? undo.error
+  const onMarked = () => { setEditing(false); setMessage('Anotado'); void refresh() }
+  const onUndone = () => { setMessage('Desfeito'); void refresh() }
+  const markInter = useMarkInterOutsideStep({ mutation: { onSuccess: onMarked } })
+  const undoInter = useUndoInterOutsideStep({ mutation: { onSuccess: onUndone } })
+  const markFiscal = useMarkFiscalOutsideStep({ mutation: { onSuccess: onMarked } })
+  const undoFiscal = useUndoFiscalOutsideStep({ mutation: { onSuccess: onUndone } })
+  const fiscal = integration === 'fiscal'
+  const markPending = fiscal ? markFiscal.isPending : markInter.isPending
+  const undoPending = fiscal ? undoFiscal.isPending : undoInter.isPending
+  const error = fiscal ? (markFiscal.error ?? undoFiscal.error) : (markInter.error ?? undoInter.error)
+  const doMark = () =>
+    fiscal ? markFiscal.mutate({ stepKey: step.code, data: { doneOn } }) : markInter.mutate({ stepKey: step.code, data: { bankAccountId: accountId ?? null, doneOn } })
+  const doUndo = () =>
+    fiscal ? undoFiscal.mutate({ stepKey: step.code }) : undoInter.mutate({ stepKey: step.code, params: accountId ? { bankAccountId: accountId } : undefined })
   const today = businessToday()
   const requestedOn = steps.find((s) => s.code === 'bank_request')?.doneOn
 
@@ -113,7 +158,8 @@ export function OutsideStepActions({ step, steps, accountId, canAct, help }: {
         </p>
       ) : null}
       {step.wait?.chase ? <ChaseText help={help} requestedOn={requestedOn} /> : null}
-      {step.code === 'bank_request' && !step.done ? <InterRequestGuide help={help} /> : null}
+      {!fiscal && step.code === 'bank_request' && !step.done ? <InterRequestGuide help={help} /> : null}
+      {fiscal && step.code === 'accountant' ? <AccountantGuide pending={step.pending} canAct={canAct} /> : null}
       {canAct && !editing ? (
         <div className="flex flex-wrap gap-2">
           {!step.done ? (
@@ -125,8 +171,8 @@ export function OutsideStepActions({ step, steps, accountId, canAct, help }: {
             <button
               type="button"
               className={small}
-              disabled={undo.isPending}
-              onClick={() => { setMessage(null); undo.mutate({ stepKey: step.code, params: accountId ? { bankAccountId: accountId } : undefined }) }}
+              disabled={undoPending}
+              onClick={() => { setMessage(null); doUndo() }}
             >
               Desfazer
             </button>
@@ -138,7 +184,7 @@ export function OutsideStepActions({ step, steps, accountId, canAct, help }: {
           className="flex flex-wrap items-end gap-2"
           onSubmit={(e) => {
             e.preventDefault()
-            mark.mutate({ stepKey: step.code, data: { bankAccountId: accountId ?? null, doneOn } })
+            doMark()
           }}
         >
           <label className="flex flex-col gap-1 text-xs">
@@ -152,7 +198,7 @@ export function OutsideStepActions({ step, steps, accountId, canAct, help }: {
               className="min-h-11 rounded-md border border-border bg-background px-2 text-sm tabular-nums"
             />
           </label>
-          <button type="submit" className={primary} disabled={mark.isPending}>
+          <button type="submit" className={primary} disabled={markPending}>
             Salvar anotação
           </button>
           <button type="button" className={small} onClick={() => setEditing(false)}>

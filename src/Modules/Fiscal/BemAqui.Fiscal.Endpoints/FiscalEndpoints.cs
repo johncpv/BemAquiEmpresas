@@ -42,6 +42,22 @@ internal static class FiscalEndpoints
             .RequirePermission("settings.edit").RequireRateLimiting(FiscalIntegrationService.TestRateLimitPolicy)
             .WithName("TestFiscalIntegration").Produces<FiscalConnectionTest>();
 
+        // ITG-04: checklist guiado do fiscal, anotação dos passos de fora (só anotação, sem efeito no Emissor): settings.edit, como as ações da Central e
+        // como no Inter (ITG-03), sem 2FA de novo. Módulos settings e fiscal liberados.
+        var checklist = api.MapGroup("/settings/integrations/fiscal").RequireModule("settings").WithTags("Configurações")
+            .AddEndpointFilter(async (context, next) =>
+            {
+                context.HttpContext.Response.Headers.CacheControl = "no-store";
+                return await next(context);
+            })
+            .MapGroup(string.Empty).RequireModule("fiscal");
+        checklist.MapPut("/outside-steps/{stepKey}", async (string stepKey, FiscalOutsideStepInput input, FiscalOutsideStepService service, CancellationToken ct) =>
+                (await service.MarkAsync(stepKey, input, ct)).ToHttpResult())
+            .RequirePermission("settings.edit").WithName("MarkFiscalOutsideStep").Produces<FiscalOutsideStepView>();
+        checklist.MapDelete("/outside-steps/{stepKey}", async (string stepKey, FiscalOutsideStepService service, CancellationToken ct) =>
+                (await service.UndoAsync(stepKey, ct)).ToHttpResult())
+            .RequirePermission("settings.edit").WithName("UndoFiscalOutsideStep");
+
         api.MapFiscalSettingsEndpoints();
         api.MapFiscalTaxRuleEndpoints();
         api.MapFiscalOutgoingInvoiceEndpoints();
