@@ -102,8 +102,13 @@ public class InterChecklistTests(TenancyFixture tenancy) : IClassFixture<Tenancy
 
         await using var scope = await ScopeAsync(space);
         var audit = await scope.ServiceProvider.GetRequiredService<TenantDbContext>().AuditEntries.AsNoTracking()
-            .Where(a => a.Entity == nameof(IntegrationOutsideStep)).Select(a => a.Action).ToListAsync();
+            .Where(a => a.Entity == nameof(IntegrationOutsideStep)).Select(a => new { a.Action, a.EntityId }).ToListAsync();
         audit.Should().HaveCount(2, "anotar e desfazer ficam na auditoria");
+
+        // O histórico da anotação responde (entidade registrada no módulo Configurações), com anotar e desfazer.
+        var history = await owner.GetAsync($"/api/v1/audit/{nameof(IntegrationOutsideStep)}/{audit[0].EntityId}");
+        history.StatusCode.Should().Be(HttpStatusCode.OK, await history.Content.ReadAsStringAsync());
+        (await history.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("items").GetArrayLength().Should().Be(2);
     }
 
     [Fact]

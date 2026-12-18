@@ -78,6 +78,17 @@ no meio.
 - **Ordem entre os passos de fora:** a data da aprovação não é conferida contra a do pedido (só não futura e até um ano).
 - **E2E:** fica para a ITG-99, como no backlog.
 
+## Revisão de segurança (PR #512)
+- **M1 (histórico):** `IntegrationOutsideStep` passou a ser registrada no `AuditableEntityRegistry` (módulo `settings`, como a `BankIntegration`); antes o
+  histórico (`GET /api/v1/audit/IntegrationOutsideStep/{id}`) respondia 404. O teste de anotar e desfazer confere que o histórico traz as duas entradas.
+- **B1 (concorrência):** duas telas anotando o mesmo passo e conta ao mesmo tempo (ou concorrendo com a adoção da "sem conta") batiam no índice único
+  `ix_integration_outside_steps_key_step_account` e viravam 500; desfazer a mesma anotação duas vezes dava erro de concorrência. Agora as duas respondem 409
+  (`integration_step_concurrent`, "Este passo acabou de ser anotado ou desfeito em outra tela. Atualize a página e tente de novo."), sem gravar nada.
+- **B2 (gravação única):** a adoção das anotações "sem conta" deixou de gravar sozinha; ela só marca as mudanças, e a anotação (ou o desfazer) grava tudo
+  num único `SaveChanges`. A anotação adotada nesta mesma requisição é achada na lista das adotadas (ainda não gravadas) antes de ir ao banco.
+- **B3 (desfazer em conta inativa):** o desfazer aceita conta 077 inativa do próprio tenant (anotar continua exigindo conta ativa; conta de outro banco ou
+  de outro tenant segue 404).
+
 ## Testes
 - Unidade: `IntegrationOverviewTests` (BuildingBlocks: dias úteis desde o pedido, limiares 15 e 30, passo de fora com data e espera) e
   `IntegrationStatusRulesTests` (pedido anotado com 10, 16 e 31 dias úteis; credencial salva prova os passos de fora; dados da conta funcionando; adoção da

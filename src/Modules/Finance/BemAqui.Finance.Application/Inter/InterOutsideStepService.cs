@@ -1,5 +1,6 @@
 using BemAqui.BuildingBlocks.Identity;
 using BemAqui.BuildingBlocks.Integration.Overview;
+using BemAqui.BuildingBlocks.Persistence;
 using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.BuildingBlocks.Time;
 using BemAqui.Finance.Contracts;
@@ -31,6 +32,7 @@ public sealed class InterOutsideStepService(IFinanceDb db, ICurrentUser currentU
     public const string TooOldMessage = "A data não pode ser de mais de um ano atrás.";
     public const string DateRequiredMessage = "Informe a data.";
     public const string AccountRequiredMessage = "Escolha a conta do Inter: o checklist é por conta.";
+    public const string ConcurrentMessage = "Este passo acabou de ser anotado ou desfeito em outra tela. Atualize a página e tente de novo.";
 
     public async Task<Result<InterOutsideStepView>> MarkAsync(string stepKey, InterOutsideStepInput input, CancellationToken cancellationToken = default)
     {
@@ -51,10 +53,10 @@ public sealed class InterOutsideStepService(IFinanceDb db, ICurrentUser currentU
             return error;
         }
 
-        await AdoptAsync(cancellationToken);
+        var adopted = await AdoptAsync(cancellationToken);
         var now = clock.GetUtcNow();
         var user = currentUser.UserId ?? Guid.Empty;
-        var row = await db.IntegrationOutsideSteps.FirstOrDefaultAsync(s => s.IntegrationKey == IntegrationCatalog.Inter && s.StepKey == stepKey && s.BankAccountId == input.BankAccountId, cancellationToken);
+        var row = await FindAsync(adopted, stepKey, input.BankAccountId, cancellationToken);
         if (row is null)
         {
             row = new IntegrationOutsideStep { IntegrationKey = IntegrationCatalog.Inter, StepKey = stepKey, BankAccountId = input.BankAccountId, DoneOn = input.DoneOn!.Value, CreatedBy = user, CreatedAt = now };
@@ -67,7 +69,11 @@ public sealed class InterOutsideStepService(IFinanceDb db, ICurrentUser currentU
             row.UpdatedAt = now;
         }
 
-        await db.SaveChangesAsync(cancellationToken);
+        if (await SaveAsync(cancellationToken) is { } conflict)
+        {
+            return conflict;
+        }
+
         overviewCache.Invalidate(tenant.Tenant?.Id); // Central de integrações: o checklist recalcula no próximo GET
         return new InterOutsideStepView(row.StepKey, row.BankAccountId, row.DoneOn);
     }
@@ -80,21 +86,25 @@ public sealed class InterOutsideStepService(IFinanceDb db, ICurrentUser currentU
             return refused;
         }
 
-        var account = await AccountAsync(bankAccountId, cancellationToken);
+        var account = await AccountAsync(bankAccountId, cancellationToken, includeInactive: true); // desfazer vale também na conta já desativada
         if (account.Error is { } error)
         {
             return error;
         }
 
-        await AdoptAsync(cancellationToken);
-        var row = await db.IntegrationOutsideSteps.FirstOrDefaultAsync(s => s.IntegrationKey == IntegrationCatalog.Inter && s.StepKey == stepKey && s.BankAccountId == bankAccountId, cancellationToken);
+        var adopted = await AdoptAsync(cancellationToken);
+        var row = await FindAsync(adopted, stepKey, bankAccountId, cancellationToken);
         if (row is null)
         {
             return Error.NotFound("integration_step_not_marked", "Este passo não está anotado.");
         }
 
         db.IntegrationOutsideSteps.Remove(row);
-        await db.SaveChangesAsync(cancellationToken);
+        if (await SaveAsync(cancellationToken) is { } conflict)
+        {
+            return conflict;
+        }
+
         overviewCache.Invalidate(tenant.Tenant?.Id);
         return Result.Success();
     }
@@ -122,11 +132,11 @@ public sealed class InterOutsideStepService(IFinanceDb db, ICurrentUser currentU
     /// A conta tem de ser uma conta 077 ativa deste tenant (o banco é do tenant; outra conta ou id de outro tenant: 404). Sem conta, só enquanto não existe
     /// nenhuma conta do Inter (depois, o checklist é por conta).
     /// </summary>
-    private async Task<(bool Ok, Error? Error)> AccountAsync(Guid? bankAccountId, CancellationToken cancellationToken)
+    private async Task<(bool Ok, Error? Error)> AccountAsync(Guid? bankAccountId, CancellationToken cancellationToken, bool includeInactive = false)
     {
         if (bankAccountId is { } id)
         {
-            var exists = await InterAccounts().AnyAsync(a => a.Id == id, cancellationToken);
+            var exists = await InterAccounts(includeInactive).AnyAsync(a => a.Id == id, cancellationToken);
             return exists ? (true, null) : (false, Error.NotFound("bank_account_not_found", BankIntegrationService.NotFoundMessage));
         }
 
@@ -135,25 +145,53 @@ public sealed class InterOutsideStepService(IFinanceDb db, ICurrentUser currentU
             : (true, null);
     }
 
-    private IQueryable<BankAccount> InterAccounts() =>
-        db.BankAccounts.Where(a => a.Kind == BankAccountKind.Bank && a.IsActive && a.BankCode == BankIntegrationService.InterBankCode);
+    private IQueryable<BankAccount> InterAccounts(bool includeInactive = false) =>
+        db.BankAccounts.Where(a => a.Kind == BankAccountKind.Bank && (includeInactive || a.IsActive) && a.BankCode == BankIntegrationService.InterBankCode);
+
+    /// <summary>A anotação do passo e da conta: primeiro entre as adotadas agora (ainda não gravadas), depois no banco.</summary>
+    private async Task<IntegrationOutsideStep?> FindAsync(List<IntegrationOutsideStep> adopted, string stepKey, Guid? bankAccountId, CancellationToken cancellationToken) =>
+        adopted.Find(s => s.StepKey == stepKey && s.BankAccountId == bankAccountId)
+        ?? await db.IntegrationOutsideSteps.FirstOrDefaultAsync(s => s.IntegrationKey == IntegrationCatalog.Inter && s.StepKey == stepKey && s.BankAccountId == bankAccountId, cancellationToken);
+
+    /// <summary>
+    /// Grava a adoção e a anotação juntas. Duas telas anotando o mesmo passo e conta ao mesmo tempo (índice único) ou desfazendo a mesma anotação (linha já
+    /// apagada): a segunda recebe 409 em vez de 500, e nada dela fica gravado.
+    /// </summary>
+    private async Task<Error?> SaveAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return null;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Error.Conflict("integration_step_concurrent", ConcurrentMessage);
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, "ix_integration_outside_steps_key_step_account"))
+        {
+            return Error.Conflict("integration_step_concurrent", ConcurrentMessage);
+        }
+    }
 
     /// <summary>
     /// Adoção (decisão 1 do PO): com a primeira conta do Inter já cadastrada, as anotações "sem conta" passam para ela; se ela já tem a anotação do passo, a
     /// "sem conta" sai (vale a da conta). A leitura da Central faz a mesma conta sem gravar (<see cref="InterOutsideSteps.Resolve"/>).
+    /// Só marca as mudanças: a gravação é a mesma da anotação (<see cref="SaveAsync"/>), para não ficar adoção gravada sem a anotação. Devolve as adotadas.
     /// </summary>
-    private async Task AdoptAsync(CancellationToken cancellationToken)
+    private async Task<List<IntegrationOutsideStep>> AdoptAsync(CancellationToken cancellationToken)
     {
+        var adopted = new List<IntegrationOutsideStep>();
         var orphans = await db.IntegrationOutsideSteps.Where(s => s.IntegrationKey == IntegrationCatalog.Inter && s.BankAccountId == null).ToListAsync(cancellationToken);
         if (orphans.Count == 0)
         {
-            return;
+            return adopted;
         }
 
         var first = await InterAccounts().OrderBy(a => a.CreatedAt).ThenBy(a => a.Id).Select(a => (Guid?)a.Id).FirstOrDefaultAsync(cancellationToken);
         if (first is not { } accountId)
         {
-            return;
+            return adopted;
         }
 
         var owned = await db.IntegrationOutsideSteps.Where(s => s.IntegrationKey == IntegrationCatalog.Inter && s.BankAccountId == accountId).Select(s => s.StepKey).ToListAsync(cancellationToken);
@@ -166,10 +204,11 @@ public sealed class InterOutsideStepService(IFinanceDb db, ICurrentUser currentU
             else
             {
                 orphan.BankAccountId = accountId;
+                adopted.Add(orphan);
             }
         }
 
-        await db.SaveChangesAsync(cancellationToken);
+        return adopted;
     }
 }
 
