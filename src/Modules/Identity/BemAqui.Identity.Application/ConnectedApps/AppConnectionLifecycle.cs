@@ -27,7 +27,9 @@ public sealed class AppConnectionLifecycle(
     IAppDefinitions apps,
     AppConnectionCache cache,
     TimeProvider clock,
-    ILogger<AppConnectionLifecycle> logger)
+    ILogger<AppConnectionLifecycle> logger,
+    BemAqui.BuildingBlocks.Integration.Overview.IIntegrationOverviewCache overviewCache,
+    ITenantContext tenant)
 {
     // Textos do Conecta com o nome padrão (referência dos testes e da ajuda); quem grava a revogação usa os da definição do aplicativo da conexão.
     public static readonly string ReuseText = AppNotificationTexts.For(ConfiguredAppDefinitions.NotificationType, "Conecta").ReuseText;
@@ -109,7 +111,11 @@ public sealed class AppConnectionLifecycle(
     {
         ArgumentNullException.ThrowIfNull(connection);
         cache.Invalidate(connection.Id);
+        CentralChanged();
     }
+
+    /// <summary>Central de integrações (ITG-05): a conexão mudou (nova, suspensa ou revogada); os cartões do Conecta e do WhatsApp recalculam no próximo GET.</summary>
+    public void CentralChanged() => overviewCache.Invalidate(tenant.Tenant?.Id);
 
     /// <summary>Autorizador desativado ou desligado (USR-01): as conexões dele ficam suspensas e os Proprietários recebem "Autorizar de novo" (CA 17).</summary>
     public async Task SuspendForGrantorAsync(Guid userId, CancellationToken cancellationToken = default)

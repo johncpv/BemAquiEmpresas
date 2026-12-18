@@ -27,8 +27,14 @@ Se o cliente mudar de ideia, use **Marcar que pediu para voltar** e escreva o mo
 - A mensagem que o Conecta não confirma em 15 minutos é avisada de novo uma vez. Passado o prazo dela, fica como "O Conecta não confirmou o envio".
 
 ## Passos na Central
-- Conecta conectado e autorizado a mandar WhatsApp.
+- Conecta conectado e autorizado a mandar WhatsApp (em Integrações → Conecta, **Autorizar de novo** se a página pedir).
+- Número do WhatsApp oficial ativado no Conecta, no cadastro do número. Quem faz: a empresa, no Conecta.
 - Avisos pelo WhatsApp ligados nesta tela.
+
+## Checklist na Central
+Em **Configurações → Integrações**, o cartão do WhatsApp abre **Passos** com os três passos acima, marcados sozinhos. O número ativado no Conecta fica feito quando a primeira mensagem sai pelo Conecta (enviada, entregue ou lida): até lá, o passo diz "O BemAqui confirma quando a primeira mensagem sair pelo Conecta."
+
+O primeiro passo mostra a situação da conexão do Conecta: "Conexão do Conecta suspensa" (com os avisos ligados, o cartão fica em vermelho, porque as mensagens não saem) ou "A autorização do Conecta vence em 12 dias" (a partir de 30 dias antes, com o cartão em alerta e o botão **Autorizar de novo**, que leva à página do Conecta).
 
 ## Perguntas frequentes
 **Quanto custa?** As mensagens são cobradas pela Meta na conta do WhatsApp que a empresa usa no Conecta.

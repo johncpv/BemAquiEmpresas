@@ -54,6 +54,29 @@ public static class IntegrationCatalog
     /// <summary>Quem gera a chave do Emissor (ITG-04 CA 3, decisão 4 do PO).</summary>
     public const string BemAquiSupport = "o suporte do BemAqui";
 
+    /// <summary>
+    /// Passos do Conecta (ITG-05 CA 1), na ordem do roteiro: código de pareamento, conectar e autorizar. Todos de dentro, derivados da conexão (decisão 1
+    /// do PO: sem anotação e sem tabela). O código é gerado fora, mas só a conexão prova que foi usado.
+    /// </summary>
+    public const string ConectaPairingCode = "pairing_code";
+
+    public const string ConectaConnected = "connected";
+
+    public const string ConectaAuthorized = "authorized";
+
+    /// <summary>Passos do WhatsApp (ITG-05 CA 1): Conecta autorizado a mandar WhatsApp, número ativado no Conecta e avisos ligados.</summary>
+    public const string WhatsAppConectaReady = "conecta_ready";
+
+    public const string WhatsAppNumberActive = "number_active";
+
+    public const string WhatsAppEnabled = "enabled";
+
+    /// <summary>Quem gera o código de pareamento (ITG-05).</summary>
+    public const string ConectaAdmin = "o administrador do Conecta";
+
+    /// <summary>Quem ativa o número do WhatsApp oficial (ITG-05): a empresa, no cadastro do número no Conecta.</summary>
+    public const string CompanyOnConecta = "a empresa, no Conecta";
+
     private static IntegrationStepDefinition Data(string code, string? who = null) => new(code, IntegrationStepOrigin.Data, who);
 
     private static IntegrationStepDefinition Outside(string code) => new(code, IntegrationStepOrigin.Outside);
@@ -68,9 +91,9 @@ public static class IntegrationCatalog
                 Data("connection"), Data("settings_confirmed"), Data("certificate"), Data("tax_rules"), Data("release"), Data("production_on"), Data("first_invoice")],
             CanStall: true),
         new(Conecta, ModuleCatalog.ConectaCode, "Conecta", "/app/configuracoes/integracoes/conecta", "configuracoes-integracoes-conecta", ["settings.view", "conecta.view"],
-            [Outside("pairing_code"), Data("connected")]),
+            [Data(ConectaPairingCode, ConectaAdmin), Data(ConectaConnected), Data(ConectaAuthorized)]),
         new(WhatsApp, ModuleCatalog.ConectaCode, "WhatsApp", "/app/configuracoes/integracoes/whatsapp", "configuracoes-integracoes-whatsapp", ["settings.view"],
-            [Data("conecta_ready"), Data("enabled")]),
+            [Data(WhatsAppConectaReady), Data(WhatsAppNumberActive, CompanyOnConecta), Data(WhatsAppEnabled)]),
         new(PartnerApps, "partner_apps", "Aplicativos parceiros", "/app/configuracoes/integracoes/aplicativos", "configuracoes-integracoes-aplicativos", ["partner_apps.view"],
             [Data("connected")]),
         new(Channels, "marketplaces", "Canais de venda", "/app/configuracoes/integracoes/canais", "integracoes-canais", ["marketplaces.view"],

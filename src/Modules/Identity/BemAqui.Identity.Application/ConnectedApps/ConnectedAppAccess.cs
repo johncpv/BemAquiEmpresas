@@ -20,8 +20,8 @@ public sealed class ConnectedAppAccess(IIdentityDb db, IPermissionService permis
         var clientId = apps.Conecta.ClientId;
         var connection = await db.AppConnections.AsNoTracking()
             .Where(c => c.Status != AppConnectionStatus.Revoked && db.ConnectedApps.Any(a => a.Id == c.AppId && a.ClientId == clientId))
-            .OrderByDescending(c => c.ConnectedAt).Select(c => new { c.Id, c.AppId, c.Status }).FirstOrDefaultAsync(cancellationToken);
-        return connection is null ? null : new ConectaConnectionInfo(connection.Id, connection.AppId, connection.Status == AppConnectionStatus.Active);
+            .OrderByDescending(c => c.ConnectedAt).Select(c => new { c.Id, c.AppId, c.Status, c.ReconsentDueAt }).FirstOrDefaultAsync(cancellationToken);
+        return connection is null ? null : new ConectaConnectionInfo(connection.Id, connection.AppId, connection.Status == AppConnectionStatus.Active, connection.ReconsentDueAt);
     }
 
     /// <summary>Aplicativos com alguma conexão não revogada, por nome (CAT-03a: a tabela de preço do aplicativo).</summary>
