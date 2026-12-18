@@ -110,6 +110,9 @@ public interface IFinanceDb
 
     DbSet<BankIntegration> BankIntegrations { get; }
 
+    /// <summary>Anotações dos passos de fora do checklist do Inter (ITG-03).</summary>
+    DbSet<IntegrationOutsideStep> IntegrationOutsideSteps { get; }
+
     /// <summary>Banco simulado da empresa de teste (INT-12b CA 2): vazia em empresa real.</summary>
     DbSet<SimulatedBankSlip> SimulatedBankSlips { get; }
 

@@ -17,7 +17,7 @@ public class IntegrationStatusRulesTests
 
     private static InterAccountFacts Account(string name = "Inter", int certDays = 200, BankEnvironment env = BankEnvironment.Production, bool notice = true,
         DateTimeOffset? lastNotice = null, bool issued = false, BankTestOutcome? test = BankTestOutcome.Ok) =>
-        new(Guid.NewGuid(), name, true, env, Now.AddDays(certDays).AddHours(1), test, notice, Now.AddDays(-60), lastNotice, issued);
+        new(Guid.NewGuid(), name, true, env, Now.AddDays(certDays).AddHours(1), test, notice, Now.AddDays(-60), lastNotice, issued, BillingReviewed: true, FirstSlipIssued: true);
 
     [Fact]
     public void Inter_funcionando_sem_acao()
@@ -77,6 +77,75 @@ public class IntegrationStatusRulesTests
         var status = InterIntegrationStatusSource.Status([], null, Now, false);
         status.Tone.Should().Be(IntegrationTone.NotStarted);
         status.Action!.Link.Should().Be("/app/financeiro/contas");
+    }
+
+    /// <summary>ITG-03: conta sem conexão com o pedido anotado espera o Inter; com 15 dias úteis sugere cobrar; passados 30, alerta com motivo na pauta.</summary>
+    [Theory]
+    [InlineData(10, IntegrationTone.Info, "Aguardando o Inter", false)]
+    [InlineData(16, IntegrationTone.Info, "Aguardando o Inter", false)]
+    [InlineData(31, IntegrationTone.Warning, "Inter sem resposta", true)]
+    public void Pedido_ao_Inter_anotado_conta_os_dias_uteis(int businessDays, IntegrationTone tone, string label, bool stall)
+    {
+        var today = new DateOnly(2026, 12, 16);
+        var requested = today;
+        for (var counted = 0; counted < businessDays;)
+        {
+            requested = requested.AddDays(-1);
+            if (requested.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))
+            {
+                counted++;
+            }
+        }
+
+        var account = new InterAccountFacts(Guid.NewGuid(), "Inter", false, null, null, null, false, null, null, false,
+            new Dictionary<string, DateOnly> { [IntegrationCatalog.InterBankRequest] = requested });
+        var status = InterIntegrationStatusSource.Status([account], null, Now, false, Window, today);
+
+        status.Tone.Should().Be(tone);
+        status.Label.Should().Be(label);
+        status.NextStep.Should().Contain("há " + businessDays + " dias úteis").And.Contain("até 30");
+        status.Stalls.Any(s => s.Code == InterIntegrationStatusSource.BankWaitingStall).Should().Be(stall);
+        var approval = status.Steps.Single(s => s.Code == IntegrationCatalog.InterBankApproval);
+        approval.Done.Should().BeFalse();
+        approval.Wait!.Chase.Should().Be(businessDays >= 15);
+        status.Steps.Single(s => s.Code == IntegrationCatalog.InterBankRequest).DoneOn.Should().Be(requested);
+        status.Items.Single().SubjectId.Should().Be(account.AccountId, "o checklist é por conta (CA 6)");
+    }
+
+    [Fact]
+    public void Credencial_salva_prova_os_passos_de_fora_e_funcionando_mostra_os_dados()
+    {
+        var notice = Now.AddDays(-1);
+        var status = InterIntegrationStatusSource.Status([Account(lastNotice: notice, issued: true) with { LastStatementAt = Now.AddHours(-3) }], Released, Now, false, Window);
+
+        status.Steps.Where(s => s.Origin == IntegrationStepOrigin.Outside).Should().OnlyContain(s => s.Done == true && s.DoneOn == null && s.Wait == null);
+        status.Items.Single().Facts!.Select(f => f.Code).Should().Equal("certificate_not_after", "last_notice", "last_statement");
+    }
+
+    [Fact]
+    public void Anotacao_sem_conta_vai_para_a_primeira_conta_do_Inter()
+    {
+        var first = Guid.NewGuid();
+        var on = new DateOnly(2026, 12, 1);
+        var notes = new[] { new InterOutsideNote(IntegrationCatalog.InterBankRequest, null, on), new InterOutsideNote(IntegrationCatalog.InterBankFiles, null, on),
+            new InterOutsideNote(IntegrationCatalog.InterBankFiles, first, on.AddDays(3)) };
+
+        var resolved = InterOutsideSteps.Resolve(notes, first);
+
+        resolved[first].Should().Equal(new Dictionary<string, DateOnly> { [IntegrationCatalog.InterBankRequest] = on, [IntegrationCatalog.InterBankFiles] = on.AddDays(3) },
+            "a da conta vale sobre a sem conta");
+        InterOutsideSteps.Resolve(notes.Take(1), null)[Guid.Empty].Should().ContainKey(IntegrationCatalog.InterBankRequest, "sem conta do Inter, fica no cartão");
+    }
+
+    [Theory]
+    [InlineData(0, null)]
+    [InlineData(1, InterOutsideStepService.FutureMessage)]
+    [InlineData(-366, null)]
+    [InlineData(-367, InterOutsideStepService.TooOldMessage)]
+    public void Data_do_passo_de_fora_nao_futura_nem_de_mais_de_um_ano(int offset, string? message)
+    {
+        var today = new DateOnly(2026, 12, 16);
+        (InterOutsideStepService.DateRefusal(today.AddDays(offset), today)?.Message).Should().Be(message);
     }
 
     private static FiscalIntegrationFacts Fiscal(bool configured = true, bool active = true, int? certDays = 200, FiscalEnvironmentAllowance allowance = FiscalEnvironmentAllowance.Production,

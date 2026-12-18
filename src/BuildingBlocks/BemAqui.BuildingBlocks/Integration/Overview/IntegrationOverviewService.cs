@@ -108,6 +108,41 @@ public static class IntegrationOverviewRules
         return BusinessTime.StartOfDayUtc(day);
     }
 
+    /// <summary>
+    /// Dias úteis depois de <paramref name="from"/> até <paramref name="to"/>, inclusive: de segunda a sexta, sem feriado (mesma lacuna da janela do aviso).
+    /// Pedido numa segunda e hoje é a segunda seguinte: 5. Data futura ou o mesmo dia: 0.
+    /// </summary>
+    public static int BusinessDaysBetween(DateOnly from, DateOnly to)
+    {
+        if (to <= from)
+        {
+            return 0;
+        }
+
+        var total = to.DayNumber - from.DayNumber;
+        var weeks = total / 7;
+        var count = weeks * 5;
+        for (var day = from.AddDays((weeks * 7) + 1); day <= to; day = day.AddDays(1))
+        {
+            if (day.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// Espera do banco desde <paramref name="requestedOn"/> (ITG-03 CA 3): com <paramref name="chaseAfter"/> dias úteis sugere cobrar o banco; passado
+    /// <paramref name="limit"/>, o prazo informado venceu.
+    /// </summary>
+    public static IntegrationStepWait Wait(DateOnly requestedOn, DateOnly today, int chaseAfter, int limit)
+    {
+        var days = BusinessDaysBetween(requestedOn, today);
+        return new IntegrationStepWait(days, limit, days >= chaseAfter, days > limit);
+    }
+
     /// <summary>"vence hoje", "vence amanhã", "vence em N dias", "venceu".</summary>
     public static string ExpiryText(int days) => days switch
     {

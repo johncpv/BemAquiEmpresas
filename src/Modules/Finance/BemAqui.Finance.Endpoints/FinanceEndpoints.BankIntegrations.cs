@@ -88,6 +88,14 @@ internal static partial class FinanceEndpoints
             .RequirePermission("settings.edit").RequireRateLimiting(BankIntegrationService.TestRateLimitPolicy).WithName("TestBankIntegration").Produces<BankConnectionTest>();
         inter.MapDelete("/{bankAccountId:guid}", async (Guid bankAccountId, uint? version, BankIntegrationService service, CancellationToken ct) => (await service.DisableAsync(bankAccountId, version, ct)).ToHttpResult())
             .RequirePermission("settings.edit").RequireRecentTwoFactor().WithName("DisableBankIntegration");
+
+        // ITG-03: checklist guiado, anotação dos passos de fora (só anotação, sem efeito no banco): settings.edit, como as ações da Central, sem 2FA de novo.
+        inter.MapPut("/outside-steps/{stepKey}", async (string stepKey, InterOutsideStepInput input, InterOutsideStepService service, CancellationToken ct) =>
+                (await service.MarkAsync(stepKey, input, ct)).ToHttpResult())
+            .RequirePermission("settings.edit").WithName("MarkInterOutsideStep").Produces<InterOutsideStepView>();
+        inter.MapDelete("/outside-steps/{stepKey}", async (string stepKey, Guid? bankAccountId, InterOutsideStepService service, CancellationToken ct) =>
+                (await service.UndoAsync(stepKey, bankAccountId, ct)).ToHttpResult())
+            .RequirePermission("settings.edit").WithName("UndoInterOutsideStep");
         return api;
     }
 

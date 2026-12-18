@@ -1,5 +1,6 @@
-import type { HelpDocument, IntegrationCard, IntegrationStepState } from '@/api/generated/model'
+import type { HelpDocument, IntegrationCard, IntegrationStepState, IntegrationStepWait } from '@/api/generated/model'
 import type { StatusTone } from '@/components/ui/status-chip'
+import { formatDate } from '@/lib/format'
 
 /** Seção da ajuda de cada integração com o texto dos passos (ITG-02 CA 4); o catálogo do backend tem um passo por item, na ordem. */
 export const STEPS_SECTION = 'Passos na Central'
@@ -23,22 +24,66 @@ export function stripeClass(card: Pick<IntegrationCard, 'state' | 'tone'>): stri
   return ''
 }
 
-/** Itens da seção "Passos na Central" da ajuda (lista com "- "), já com os termos do perfil resolvidos pelo backend. */
-export function stepTexts(doc: Pick<HelpDocument, 'sections'> | undefined): string[] {
-  const body = doc?.sections.find((s) => s.title === STEPS_SECTION)?.body ?? ''
-  return body
+/** Corpo de uma seção da ajuda pelo título. */
+export function sectionBody(doc: Pick<HelpDocument, 'sections'> | undefined, title: string): string {
+  return doc?.sections.find((s) => s.title === title)?.body ?? ''
+}
+
+/** Texto sem a marcação de Markdown (negrito e código), para mostrar como texto simples. */
+export const plain = (text: string) => text.replace(/\*\*/g, '').replace(/`/g, '')
+
+/** Itens de lista ("- ") de uma seção da ajuda, já com os termos do perfil resolvidos pelo backend. */
+export function sectionItems(doc: Pick<HelpDocument, 'sections'> | undefined, title: string): string[] {
+  return sectionBody(doc, title)
     .split('\n')
     .map((l) => /^[-*] (.*)$/.exec(l.trim())?.[1])
     .filter((t): t is string => !!t)
 }
 
+/** Itens da seção "Passos na Central" da ajuda (um por passo, na ordem do catálogo). */
+export const stepTexts = (doc: Pick<HelpDocument, 'sections'> | undefined): string[] => sectionItems(doc, STEPS_SECTION)
+
+/** Seções da ajuda do Inter usadas no checklist guiado (ITG-03, decisão 4 do PO: o texto vem da ajuda, sem tabela). */
+export const INTER_SECTIONS = { mark: 'Marque no Inter', dontMark: 'Não marque no Inter', bank: 'Internet Banking do Inter', chase: 'Texto para cobrar o Inter' } as const
+
+/** Primeiro link https da seção (o do Internet Banking). */
+export function firstLink(body: string): { label: string; href: string } | null {
+  const m = /\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/.exec(body)
+  return m ? { label: m[1], href: m[2] } : null
+}
+
+/** Texto pronto para cobrar o banco, com a data do pedido no lugar de "__/__/____" (o resto o cliente completa). */
+export function chaseText(template: string, requestedOn: string | null | undefined): string {
+  const text = plain(template.trim())
+  return requestedOn ? text.replace('__/__/____', formatDate(requestedOn)) : text
+}
+
+/** "Pedido ao Inter há N dias úteis; o Inter informa até 30." (CA 3). */
+export function waitText(wait: IntegrationStepWait): string {
+  const days = wait.businessDays === 1 ? '1 dia útil' : `${wait.businessDays} dias úteis`
+  return wait.overdue
+    ? `Pedido ao Inter há ${days}, e o Inter informa até ${wait.limit}. Passou do prazo: cobre o gerente.`
+    : `Pedido ao Inter há ${days}; o Inter informa até ${wait.limit}.`
+}
+
+/** Como a anotação se lê depois de feita ("Pedi ao Inter em 02/12/2026"). */
+export const DONE_PREFIX: Record<string, string> = { bank_request: 'Pedi ao Inter em', bank_approval: 'Aprovada em', bank_files: 'Baixei em' }
+
+/** Hoje em America/Sao_Paulo (yyyy-mm-dd), o padrão e o máximo do seletor de data. */
+export function businessToday(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+}
+
+/** Passo de fora que a integração deixa anotar (ITG-03): tem valor (feito ou a anotar). */
+export const annotatable = (step: IntegrationStepState) => step.origin === 'Outside' && (step.done === true || step.done === false)
+
 export type StepMark = 'done' | 'pending' | 'outside' | 'na'
 
-/** Situação do passo: feito, a fazer, de fora (anotação na ITG-03) ou não se aplica (empresa de teste). */
+/** Situação do passo: feito, a fazer, de fora sem anotação nesta integração ou não se aplica (empresa de teste). */
 export function stepMark(step: IntegrationStepState): StepMark {
-  if (step.origin === 'Outside') return 'outside'
   if (step.done === true) return 'done'
   if (step.done === false) return 'pending'
+  if (step.origin === 'Outside') return 'outside'
   return 'na'
 }
 
@@ -47,5 +92,5 @@ export const STEP_MARK_LABEL: Record<StepMark, string> = { done: 'Feito', pendin
 /** Passos com o texto da ajuda; sem a ajuda carregada, o código do passo fica no lugar (nunca some o passo). */
 export function stepsWithText(steps: readonly IntegrationStepState[], doc: Pick<HelpDocument, 'sections'> | undefined) {
   const texts = stepTexts(doc)
-  return steps.map((s, i) => ({ ...s, text: texts[i] ?? s.code, mark: stepMark(s) }))
+  return steps.map((s, i) => ({ ...s, text: plain(texts[i] ?? s.code), mark: stepMark(s) }))
 }

@@ -140,6 +140,7 @@ public static class FinanceInfrastructure
         services.TryAddSingleton<Inter.InterTokenCache>();
         services.TryAddSingleton<BemAqui.Finance.Application.Inter.IInterApiClient, Inter.InterApiClient>();
         services.TryAddScoped<BankIntegrationService>();
+        services.TryAddScoped<BemAqui.Finance.Application.Inter.InterOutsideStepService>(); // ITG-03: anotação dos passos de fora do checklist do Inter
         services.TryAddScoped<InterCertificateExpiryNotifier>();
         services.AddAuditableEntity<BankIntegration>("settings");
         // Extrato do banco (BNK-03a): API do Inter e OFX (dono de anexo só com o OFX, ADR 0009 adendo), lote, linha, contingência e o job diário.
