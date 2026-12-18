@@ -14,7 +14,7 @@ describe('Baixar roteiro (ITG-06)', () => {
     expect(['inter', 'fiscal', 'conecta', 'whatsapp'].every(hasRoadmap)).toBe(true)
     expect(hasRoadmap('events')).toBe(false)
     const { container } = render(<RoadmapDownload integration="events" />)
-    expect(container).toBeEmptyDOMElement()
+    expect(container.innerHTML).toBe('')
   })
 
   it('baixa o PDF da conta do Inter, com o estado de carregando', async () => {
@@ -25,12 +25,12 @@ describe('Baixar roteiro (ITG-06)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Baixar roteiro' }))
 
     const busy = await screen.findByRole('button', { name: 'Gerando o roteiro…' })
-    expect(busy).toBeDisabled()
+    expect((busy as HTMLButtonElement).disabled).toBe(true)
     const [url, fileName] = vi.mocked(http.apiDownload).mock.calls[0]
     expect(url).toBe('/api/v1/settings/integrations/inter/roadmap-pdf?subjectId=conta-1')
     expect(fileName).toMatch(/^roteiro-inter-\d{4}-\d{2}-\d{2}\.pdf$/)
     finish()
-    expect(await screen.findByRole('button', { name: 'Baixar roteiro' })).toBeEnabled()
+    expect(((await screen.findByRole('button', { name: 'Baixar roteiro' })) as HTMLButtonElement).disabled).toBe(false)
   })
 
   it('sem conta, a URL vai sem o subjectId; o erro aparece com o que fazer', async () => {
