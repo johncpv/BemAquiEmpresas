@@ -24,6 +24,10 @@ internal sealed partial class OficinaRun
         await FleetInvoicesAsync(at);
         if (day.Date.DayOfWeek == DayOfWeek.Sunday)
         {
+            // O que o cliente pagou no ato no sábado (o título do serviço entregue e o Pix do balcão nascem dos eventos do fim do dia, depois da baixa das 17h30)
+            // entra na conta no domingo. Antes (até 19/12/2026) ficava vencido até segunda e, com a história terminando num domingo, somava cerca de R$ 2 mil
+            // ao vencido da frota.
+            await ReceiveDueAsync(first);
             return;
         }
 
@@ -85,59 +89,35 @@ internal sealed partial class OficinaRun
 
     // ----- Orçamentos -----
 
-    private static WorkshopService PickService(DemoRandom random, IReadOnlyList<WorkshopService> list)
-    {
-        var roll = random.Between(0, list.Sum(s => s.Weight) - 1);
-        foreach (var service in list)
-        {
-            if (roll < service.Weight)
-            {
-                return service;
-            }
-
-            roll -= service.Weight;
-        }
-
-        return list[^1];
-    }
-
+    /// <summary>Os orçamentos do dia pelo plano (<see cref="OficinaPlan"/>): a quantidade pelo dia da história e cada um pelo número dele na história.</summary>
     private async Task QuotesDayAsync(int at)
     {
-        var count = day.Date.DayOfWeek == DayOfWeek.Saturday ? day.Random.Between(2, 4) : day.Random.Between(4, 8);
+        var count = OficinaPlan.QuotesOn(OficinaScript.ScriptVersion, at, day.Date.DayOfWeek);
+        var number = OficinaPlan.QuotesBefore(OficinaScript.ScriptVersion, await FirstDayAsync(), at);
         for (var i = 0; i < count; i++)
         {
             day.At(8 + i, (i * 11) % 50);
-            await OneQuoteAsync(at, ((8 + i) * 60) + ((i * 11) % 50));
+            await OneQuoteAsync(at, OficinaPlan.Quote(number + i), ((8 + i) * 60) + ((i * 11) % 50));
         }
     }
 
     /// <summary>Um orçamento do dia, às <paramref name="minute"/> (minutos do dia): a troca de óleo do cliente pessoa pode ter o óleo comprado no balcão.</summary>
-    private async Task OneQuoteAsync(int at, int minute)
+    private async Task OneQuoteAsync(int at, PlannedQuote plan, int minute)
     {
-        var random = day.Random;
-        var vehicle = OficinaData.Vehicles[random.Between(0, OficinaData.Vehicles.Count - 1)];
-        var fleet = vehicle.Owner < 0;
+        var vehicle = plan.Vehicle;
+        var fleet = plan.Fleet;
         var customer = fleet ? OficinaData.Fleets[-vehicle.Owner - 1].Name : OficinaData.People[vehicle.Owner];
-        var services = new List<WorkshopService> { PickService(random, OficinaData.Services) };
-        if (random.Chance(0.25))
-        {
-            var extra = PickService(random, OficinaData.Services.Where(s => s.Template == 'T').ToList());
-            if (extra != services[0])
-            {
-                services.Add(extra);
-            }
-        }
-
-        var approved = random.Chance(OficinaData.ApprovedRate);
-        var lost = !approved && random.Chance(OficinaData.LostRate / (1 - OficinaData.ApprovedRate));
+        var services = plan.Services;
+        var approved = plan.Outcome == PlannedOutcome.Approved;
+        var lost = plan.Outcome == PlannedOutcome.Lost;
         var title = vehicle.Label + TitleSeparator + string.Join(" + ", services.Select(s => s.Name));
         // DEMO-08b: na troca de óleo do cliente pessoa aprovada, às vezes o cliente compra o óleo no balcão; o orçamento leva só a mão de obra e o filtro.
-        var oilAtCounter = at > 0 && approved && !fleet && services.Any(s => s.Code == OficinaData.OilChangeCode) && OficinaData.OilAtCounter(vehicle.Plate, day.Date);
+        var oilAtCounter = at > 0 && OficinaPlan.OilAtCounter(plan);
 
         As(OficinaData.Sales);
         var quotes = Get<QuoteService>();
         var quote = Ok(await quotes.CreateAsync(new QuoteCreateInput(await PartyAsync(customer), null, null), ct), "novo orçamento " + vehicle.Plate);
-        quote = Ok(await quotes.UpdateHeaderAsync(quote.Id, new QuoteHeaderInput(null, null, random.Between(1, 3), title, quote.Version), ct), "cabeçalho do orçamento " + vehicle.Plate);
+        quote = Ok(await quotes.UpdateHeaderAsync(quote.Id, new QuoteHeaderInput(null, null, plan.ValidityDays, title, quote.Version), ct), "cabeçalho do orçamento " + vehicle.Plate);
         var planned = new List<(QuoteCostLineInput Line, bool Service)>();
         foreach (var service in services)
         {
@@ -186,7 +166,7 @@ internal sealed partial class OficinaRun
         if (lost)
         {
             var reasons = new[] { QuoteLostReason.Price, QuoteLostReason.Competitor, QuoteLostReason.Deadline, QuoteLostReason.CustomerGaveUp };
-            Ok(await quotes.LoseAsync(quote.Id, new QuoteLoseInput(reasons[random.Between(0, reasons.Length - 1)], "Cliente respondeu pelo telefone.", quote.Version), ct), "recusa do orçamento " + vehicle.Plate);
+            Ok(await quotes.LoseAsync(quote.Id, new QuoteLoseInput(reasons[plan.Number % reasons.Length], "Cliente respondeu pelo telefone.", quote.Version), ct), "recusa do orçamento " + vehicle.Plate);
             return;
         }
 
@@ -444,18 +424,19 @@ internal sealed partial class OficinaRun
             return;
         }
 
+        var random = day.Stream(at, "reposicao");
         var stocked = OficinaData.Parts.Where(p => !p.OnDemand).ToList();
         var chosen = new Dictionary<string, (WorkshopPart Part, decimal Qty, decimal Price)>(StringComparer.Ordinal);
         var total = 0m;
         while (total < OficinaData.WeeklyReplenishment)
         {
-            var part = stocked[day.Random.Between(0, stocked.Count - 1)];
+            var part = stocked[random.Between(0, stocked.Count - 1)];
             if (chosen.ContainsKey(part.Code))
             {
                 continue;
             }
 
-            var qty = part.Unit == "L" ? 20m : day.Random.Between(3, 8);
+            var qty = part.Unit == "L" ? 20m : random.Between(3, 8);
             chosen[part.Code] = (part, qty, part.Cost);
             total += qty * part.Cost;
         }

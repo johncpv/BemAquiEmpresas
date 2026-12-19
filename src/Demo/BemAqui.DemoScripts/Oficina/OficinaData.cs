@@ -65,25 +65,19 @@ internal static class OficinaData
     /// <summary>As 48 peças do balcão (família × classe).</summary>
     public static IReadOnlyList<WorkshopPart> CounterParts => [.. CounterFamilies.SelectMany(f => Enumerable.Range(0, Classes.Count).Select(c => PartOf(f, c))).Distinct()];
 
-    /// <summary>
-    /// Na troca de óleo do cliente pessoa aprovada, 1 em 3 compra o óleo no balcão (o orçamento leva a mão de obra e o filtro; o óleo sai pelo caixa). A decisão sai
-    /// da placa e do dia, sem mexer no sorteio do roteiro.
-    /// </summary>
-    public static bool OilAtCounter(string plate, DateOnly date) => Hash(plate, date.DayNumber) % 3 == 0;
     public const decimal PartsMarginPct = 32m;
     public const decimal MechanicHourlyCost = 62m;
 
-    /// <summary>Ajustes de escala do catálogo para os números-alvo (mão de obra 45% e peças 55% do faturamento; ticket perto de R$ 685).</summary>
-    public const decimal LaborScale = 1.55m;
+    /// <summary>
+    /// Ajustes de escala do catálogo para os números-alvo (mão de obra 45% e peças 55% do faturamento; ticket perto de R$ 685). Recalibrados em 19/12/2026 com o
+    /// plano de orçamentos (<see cref="OficinaPlan"/>): eram 1,55 e 0,80 com o sorteio pela data.
+    /// </summary>
+    public const decimal LaborScale = 1.66m;
 
-    public const decimal PartScale = 0.80m;
+    public const decimal PartScale = 0.86m;
     public const string RevisionTemplate = "Revisão";
     public const string RepairTemplate = "Reparo";
     public const string QuickTemplate = "Troca rápida";
-
-    /// <summary>Taxas de desfecho do orçamento (docs/demo/02 §4): 78% aprovados, 14% recusados, 8% sem resposta.</summary>
-    public const double ApprovedRate = 0.78;
-    public const double LostRate = 0.14;
 
     /// <summary>Fração dos serviços que geram pedido de compra de peça (os 35% do plano): os de peça sob encomenda e mais uma parte dos demais.</summary>
     public const int ExtraOnDemandPct = 27;

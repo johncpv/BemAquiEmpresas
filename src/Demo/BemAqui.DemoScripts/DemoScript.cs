@@ -43,11 +43,18 @@ public sealed class DemoDay
 {
     private readonly IServiceProvider services;
     private readonly IReadOnlyDictionary<string, Guid> users;
+    private readonly string branch;
+    private readonly int version;
+    private readonly Func<Task>? deliverEvents;
 
-    internal DemoDay(IServiceProvider services, Guid tenantId, string branch, int version, DateOnly date, bool isFirstDay, IReadOnlyDictionary<string, Guid> users)
+    internal DemoDay(IServiceProvider services, Guid tenantId, string branch, int version, DateOnly date, bool isFirstDay, IReadOnlyDictionary<string, Guid> users,
+        Func<Task>? deliverEvents = null)
     {
         this.services = services;
+        this.deliverEvents = deliverEvents;
         this.users = users;
+        this.branch = branch;
+        this.version = version;
         TenantId = tenantId;
         Date = date;
         IsFirstDay = isFirstDay;
@@ -60,10 +67,23 @@ public sealed class DemoDay
 
     public bool IsFirstDay { get; }
 
+    /// <summary>Sorteio pela data do dia (os roteiros do varejo). A história muda com a data em que o modelo é gerado: o roteiro que mira número da apresentação usa o <see cref="Stream"/>.</summary>
     public DemoRandom Random { get; }
+
+    /// <summary>
+    /// Sorteio de um fluxo do roteiro (orçamentos, balcão, reposição) pelo dia da história, 0 = o primeiro dia, e não pela data (19/12/2026): o modelo refeito
+    /// em qualquer dia tem o mesmo sorteio no mesmo ponto da história, e um fluxo não desloca o outro (a reposição de segunda não muda os orçamentos do dia).
+    /// </summary>
+    public DemoRandom Stream(int dayIndex, string name) => DemoRandom.For(branch, version, dayIndex, name);
 
     public T Get<T>()
         where T : notnull => services.GetRequiredService<T>();
+
+    /// <summary>
+    /// Entrega agora os eventos do dia (o outbox do modelo), como o motor faz no fim do dia: para os números do fim do dia verem o que os eventos criam (o
+    /// título do orçamento aprovado hoje nasce do evento do contrato). Fora do motor, não faz nada.
+    /// </summary>
+    public Task DeliverEventsAsync() => deliverEvents?.Invoke() ?? Task.CompletedTask;
 
     /// <summary>Hora de São Paulo no dia (o relógio só anda para a frente).</summary>
     public void At(int hour, int minute = 0) => ScriptScope.At(Date, hour, minute);
@@ -100,6 +120,23 @@ public sealed class DemoRandom
             }
 
             return new DemoRandom((hash * 397) ^ (version * 7919) ^ date.DayNumber);
+        }
+    }
+
+    /// <summary>Semente pelo ramo, pela versão, pelo dia da história e pelo nome do fluxo (<see cref="DemoDay.Stream"/>).</summary>
+    public static DemoRandom For(string branch, int version, int dayIndex, string stream)
+    {
+        ArgumentNullException.ThrowIfNull(branch);
+        ArgumentNullException.ThrowIfNull(stream);
+        unchecked
+        {
+            var hash = 17;
+            foreach (var c in branch + "/" + stream)
+            {
+                hash = (hash * 31) + c;
+            }
+
+            return new DemoRandom((hash * 397) ^ (version * 7919) ^ (dayIndex * 104729));
         }
     }
 

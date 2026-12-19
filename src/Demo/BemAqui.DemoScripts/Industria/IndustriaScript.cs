@@ -24,7 +24,8 @@ public sealed class IndustriaScript : IDemoScript
 
     public string Branch => BranchKey;
 
-    public int Version => 1;
+    /// <summary>2 desde a calibragem de 19/12/2026 (contas fixas pelo dia da apresentação, compra do aço do MZ-2 no dia 71 e saldo inicial de R$ 106 mil).</summary>
+    public int Version => 2;
 
     public string CompanyName => "Amostra Plataformas e Estruturas (DEMO)";
 

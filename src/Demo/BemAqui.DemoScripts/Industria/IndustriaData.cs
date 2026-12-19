@@ -343,13 +343,24 @@ internal static class IndustriaData
 
     public static IEnumerable<DemoParty> AllParties => Customers.Concat(Suppliers).Concat(Installers);
 
-    /// <summary>Despesas fixas do mês (contas a pagar recorrentes), com o dia do vencimento.</summary>
-    public static readonly IReadOnlyList<(string Party, string Description, decimal Amount, int DueDay, string Account)> MonthlyBills =
+    /// <summary>
+    /// Despesas fixas do mês (contas a pagar recorrentes). O dia do vencimento não é fixo no calendário: sai do dia da apresentação (o dia seguinte ao último da
+    /// história) mais <c>Offset</c> dias (<see cref="BillDueDay"/>). Com o dia fixo (10, 15 e 20), o vale do caixa mudava de R$ −43 mil a R$ −104 mil conforme o
+    /// dia do mês em que a vitrine era refeita (calibragem de 19/12/2026).
+    /// </summary>
+    public static readonly IReadOnlyList<(string Party, string Description, decimal Amount, int Offset, string Account)> MonthlyBills =
     [
-        (Landlord, "Aluguel do galpão", 18_000m, 10, "3.2"),
-        (Energy, "Energia elétrica da fábrica", 7_400m, 15, "3.2"),
-        ("Contabilidade Exemplo Ltda", "Honorários da contabilidade", 2_900m, 20, "3.3"),
+        (Landlord, "Aluguel do galpão", 18_000m, 36, "3.2"),
+        (Energy, "Energia elétrica da fábrica", 7_400m, 38, "3.2"),
+        ("Contabilidade Exemplo Ltda", "Honorários da contabilidade", 2_900m, 40, "3.3"),
     ];
+
+    /// <summary>
+    /// Dia do mês do vencimento da conta fixa: o dia de (apresentação + <paramref name="offset"/>), limitado a 28 (fevereiro). Com o deslocamento de 34 a 41 dias,
+    /// cada conta vence duas vezes antes da segunda parcela do aço do MZ-2 (apresentação + 43), nenhuma no vale e a terceira depois da parcela do MZ-2
+    /// (apresentação + 52), qualquer que seja o dia da apresentação.
+    /// </summary>
+    public static int BillDueDay(DateOnly presentation, int offset) => Math.Min(presentation.AddDays(offset).Day, 28);
 
     private static Dictionary<string, string> Pc(int kg, int curso, int paradas, string acabamento = "Pintura") => new()
     {
@@ -408,7 +419,7 @@ internal static class IndustriaData
         new("R-3", Customers[7].Name, "PC", Pc(1000, 5, 3), PcCompact, 56, 58, QuoteOutcome.Refused, 72),
         new("N-1", Customers[8].Name, "PC", Pc(1500, 4, 2), PcCompact, 61, 62, QuoteOutcome.Negotiation, 0),
         new("MZ-2", Customers[4].Name, "MZ", Mz(60, 4m, 500), MzCompact, 65, 67, QuoteOutcome.Contract, 70, DeliveryDays: 70, ProjectName: "MZ-2 Gráfica Exemplo Paulista",
-            PurchaseDay: 76, FabricationFrom: 999, Installer: InstallerB, InstallationValue: 11_000m, SecondParcelDay: 142),
+            PurchaseDay: 71, FabricationFrom: 999, Installer: InstallerB, InstallationValue: 11_000m, SecondParcelDay: 142),
         new("N-2", Customers[9].Name, "MZ", Mz(100, 5m, 750), MzFull, 64, 66, QuoteOutcome.Negotiation, 0, RevisionDay: 76),
         new("N-3", Customers[10].Name, "MZ", Mz(50, 3.5m, 500), MzCompact, 73, 74, QuoteOutcome.Negotiation, 0),
         new("N-4", Customers[11].Name, "PC", Pc(3000, 8, 3), PcFull, 78, 79, QuoteOutcome.Negotiation, 0),
@@ -435,8 +446,12 @@ internal static class IndustriaData
     /// <summary>Horas produtivas por posto por dia no roteiro (o resto do turno é preparação, limpeza e espera).</summary>
     public const decimal ProductiveHoursPerCenter = 6m;
 
-    /// <summary>Saldo da conta na implantação financeira (dia 0).</summary>
-    public const decimal OpeningCash = 40_000m;
+    /// <summary>
+    /// Saldo da conta na implantação financeira (dia 0). Era R$ 40 mil. Com a compra do aço do MZ-2 no dia 71 (era o 76), a segunda parcela abre o vale sempre 43 dias depois
+    /// da apresentação, 9 dias antes da parcela do MZ-2; com as contas fixas pelo dia da apresentação, o vale fica em saldo inicial − R$ 143.775, e os R$ 106 mil o
+    /// levam aos R$ −37.775 do roteiro em qualquer data (calibragem de 19/12/2026; antes ia de R$ −43 mil a R$ −104 mil).
+    /// </summary>
+    public const decimal OpeningCash = 106_000m;
 
     /// <summary>O investimento do trimestre: a dobradeira usada, em duas parcelas (dias 55 e 75).</summary>
     public const int InvestmentDay = 50;

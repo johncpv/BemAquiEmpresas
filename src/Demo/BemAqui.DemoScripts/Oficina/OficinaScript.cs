@@ -24,7 +24,10 @@ public sealed class OficinaScript : IDemoScript
 
     public string Branch => BranchKey;
 
-    public int Version => 2;
+    /// <summary>3 (19/12/2026): o plano de orçamentos pelo dia da história (<see cref="OficinaPlan"/>), no lugar do sorteio pela data.</summary>
+    public const int ScriptVersion = 3;
+
+    public int Version => ScriptVersion;
 
     public string CompanyName => "Oficina Roda Fictícia (DEMO)";
 
@@ -55,6 +58,9 @@ public sealed class OficinaScript : IDemoScript
         ArgumentNullException.ThrowIfNull(day);
         var run = new OficinaRun(day, cancellationToken);
         await run.RunDayAsync();
+        // Os números do fim do dia com os eventos do dia entregues: sem isso, o título dos orçamentos aprovados no último dia ficava fora do faturamento de
+        // 30 dias (de 3 a 7 orçamentos, conforme o dia da semana; calibragem de 19/12/2026).
+        await day.DeliverEventsAsync();
         Metrics[day.TenantId] = await run.MetricsAsync();
     }
 
