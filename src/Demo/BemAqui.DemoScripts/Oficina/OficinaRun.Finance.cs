@@ -227,24 +227,29 @@ internal sealed partial class OficinaRun
         var orderRevenue = 0m;
         var count = 0;
         var windowStart = day.Date.AddDays(-29);
-        for (var pageNumber = 1; ; pageNumber++)
+        // O faturamento da oficina é o dos serviços e das faturas das frotas emitidos nos 30 dias (o título do serviço nasce na aprovação: o da entrega e o
+        // que ainda espera a entrega, sem vencimento); o recebível das vendas do balcão (Pix e cartão) fica no número do balcão. Até 19/12/2026 a conta pedia
+        // vencimento até D+10, o que deixava de fora o serviço da frota (paga 30 dias depois da entrega) e o que estava em andamento: uns 15 de cerca de 110.
+        foreach (var query in new[] { new ReceivableListQuery(null, null, null, windowStart, null), new ReceivableListQuery(null, "previsto", null, null, null) })
         {
-            var page = await receivables.ListAsync(new ReceivableListQuery(null, null, null, windowStart, day.Date.AddDays(10)), new PageRequest(pageNumber, PageRequest.MaxPageSize), ct);
-            // O faturamento da oficina é o dos serviços e das faturas das frotas; o recebível das vendas do balcão (Pix e cartão) fica no número do balcão.
-            foreach (var r in page.Page.Items.Where(r => r.Status != ReceivableStatus.Cancelled && r.IssueDate >= windowStart && r.IssueDate <= day.Date
-                && r.Origin is not (DocumentOrigin.Sale or DocumentOrigin.CardSettlement)))
+            for (var pageNumber = 1; ; pageNumber++)
             {
-                revenue += r.Amount;
-                if (!r.Description.StartsWith(FleetInvoice, StringComparison.Ordinal))
+                var page = await receivables.ListAsync(query, new PageRequest(pageNumber, PageRequest.MaxPageSize), ct);
+                foreach (var r in page.Page.Items.Where(r => r.Status != ReceivableStatus.Cancelled && r.IssueDate >= windowStart && r.IssueDate <= day.Date
+                    && r.Origin is not (DocumentOrigin.Sale or DocumentOrigin.CardSettlement) && (query.Situation is not null || r.Status != ReceivableStatus.Planned)))
                 {
-                    orderRevenue += r.Amount;
-                    count++;
+                    revenue += r.Amount;
+                    if (!r.Description.StartsWith(FleetInvoice, StringComparison.Ordinal))
+                    {
+                        orderRevenue += r.Amount;
+                        count++;
+                    }
                 }
-            }
 
-            if (pageNumber * PageRequest.MaxPageSize >= page.Page.Total)
-            {
-                break;
+                if (pageNumber * PageRequest.MaxPageSize >= page.Page.Total)
+                {
+                    break;
+                }
             }
         }
 

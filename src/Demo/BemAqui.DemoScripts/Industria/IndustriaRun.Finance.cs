@@ -43,9 +43,9 @@ internal sealed partial class IndustriaRun
         foreach (var offset in months)
         {
             var competence = month.AddMonths(offset);
-            foreach (var (party, description, amount, dueDay, account) in IndustriaData.MonthlyBills)
+            foreach (var (party, description, amount, dueOffset, account) in IndustriaData.MonthlyBills)
             {
-                var due = competence.AddDays(dueDay - 1);
+                var due = competence.AddDays(IndustriaData.BillDueDay(first.AddDays(IndustriaData.HistoryDays), dueOffset) - 1);
                 if (due < day.Date)
                 {
                     continue;

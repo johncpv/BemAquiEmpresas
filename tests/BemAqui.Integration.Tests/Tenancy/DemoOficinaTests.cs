@@ -36,6 +36,7 @@ public sealed class DemoOficinaTests(TenancyFixture tenancy) : IClassFixture<Ten
         .UseSetting("Platform:Demo:LabHostSuffix", "lab.localhost")
         .ConfigureTestServices(s =>
         {
+            DemoTestClock.Pin(s);
             // O motor entrega o outbox de cada dia dentro do quadro do roteiro (com o relógio do dia); o despachante em segundo plano do host web disputaria as mesmas linhas
             // e entregaria eventos com o relógio de verdade. Como na CLI do motor, sem o despachante.
             foreach (var hosted in s.Where(d => d.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService) && d.ImplementationType == typeof(BemAqui.BuildingBlocks.Messaging.OutboxDispatcher)).ToList())

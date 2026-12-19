@@ -269,8 +269,9 @@ public sealed partial class DemoEngine(
     [LoggerMessage(Level = LogLevel.Warning, Message = "Outbox do modelo {Tenant} não drenou (limite: {Limit}); {Due} mensagem(ns) vencida(s) pendente(s). O roteiro segue, mas pode correr junto com a entrega.")]
     private static partial void LogDrainGaveUp(ILogger logger, string tenant, string limit, int due);
 
-    internal static DemoDay NewDay(IServiceProvider scope, Tenant tenant, IDemoScript script, DateOnly date, bool first, IReadOnlyDictionary<string, Guid> users) =>
-        new(scope, tenant.Id, script.Branch, script.Version, date, first, users);
+    internal static DemoDay NewDay(IServiceProvider scope, Tenant tenant, IDemoScript script, DateOnly date, bool first, IReadOnlyDictionary<string, Guid> users,
+        Func<Task>? deliverEvents = null) =>
+        new(scope, tenant.Id, script.Branch, script.Version, date, first, users, deliverEvents);
 
     private async Task<Result<DemoModel>> RunDaysAsync(Tenant tenant, DemoModel model, IDemoScript script, string? passwordHash, DemoRunKind kind, string requestedBy,
         CancellationToken cancellationToken)
@@ -300,7 +301,9 @@ public sealed partial class DemoEngine(
                         }
                     }
 
-                    var day = NewDay(scope, tenant, script, date, first, await users.MapAsync(emails, cancellationToken));
+                    var info = new TenantInfo(tenant.Id, tenant.Key, TenantStatus.Active);
+                    var day = NewDay(scope, tenant, script, date, first, await users.MapAsync(emails, cancellationToken),
+                        () => DrainAsync(scope.GetRequiredService<OutboxProcessor>(), info, cancellationToken));
                     if (first)
                     {
                         await script.SeedAsync(day, cancellationToken);

@@ -77,7 +77,7 @@ internal sealed partial class IndustriaRun
         var quotes = Get<QuoteService>();
         As(IndustriaData.Sales);
         var quote = Ok(await quotes.CreateAsync(new QuoteCreateInput(await PartyAsync(deal.Customer), null, null), ct), "novo orçamento " + deal.Key);
-        var delivery = deal.DeliveryDays > 0 ? deal.DeliveryDays : 45 + day.Random.Between(0, 4) * 5;
+        var delivery = deal.DeliveryDays > 0 ? deal.DeliveryDays : 45 + day.Stream(deal.CreatedDay, "prazo-" + deal.Key).Between(0, 4) * 5;
         quote = Ok(await quotes.UpdateHeaderAsync(quote.Id, new QuoteHeaderInput(null, null, delivery, $"Proposta {deal.Key}: fabricação, entrega e instalação.", quote.Version), ct),
             "cabeçalho do orçamento " + deal.Key);
 

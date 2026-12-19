@@ -347,7 +347,7 @@ A história é parecida com a da [operação demo](../apresentacao/operacao-demo
 | Margem orçada | 28% |
 | Margem projetada do projeto "PC-2 Logística Exemplo" | 17% a 18% (aço 12% mais caro, retrabalho da pintura e solda dos conjuntos acima do padrão); o roteiro chega a 17,95% |
 | Ocupação da fábrica | A solda como o posto mais carregado (o plano é finito: nenhum posto passa de 100%); não conferido pelo teste |
-| Caixa projetado | Vale de R$ −38.000 na sétima semana à frente (o roteiro chega a R$ −37.485), entre as compras de aço e a parcela combinada do MZ-2 |
+| Caixa projetado | Vale de R$ −38.000 na sétima semana à frente (o roteiro chega a R$ −37.775 em qualquer data), entre as compras de aço e a parcela combinada do MZ-2 |
 | A receber vencido | R$ 66.788 (parcela da fabricação do PC-2) |
 
 **Usuários:** dono, comercial, engenharia, PCP, operador (PIN no app do operador), compras, financeiro.

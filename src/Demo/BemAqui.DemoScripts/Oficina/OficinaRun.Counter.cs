@@ -111,7 +111,7 @@ internal sealed partial class OficinaRun
 
         var till = await TillAsync();
         var catalog = await RetailCounter.CatalogAsync(Get<PosCatalogSyncService>(), till, ct);
-        var rng = day.Random;
+        var rng = day.Stream(at, "balcao");
         var close = OficinaData.CounterCloseMinute(day.Date);
         var walkIns = day.Date.DayOfWeek == DayOfWeek.Saturday ? rng.Between(5, 8) : rng.Between(8, 16);
         var coupons = new List<(int Minute, int Second, IReadOnlyList<TillLine> Lines, Guid? Customer)>();
@@ -280,6 +280,7 @@ internal sealed partial class OficinaRun
 
     private async Task OpenCounterNowAsync()
     {
+        var rng = day.Stream(await IndexAsync(), "balcao-hoje");
         var till = await TillAsync();
         var cashier = day.UserId(OficinaData.Cashier);
         Ok(await Get<PosPinService>().LoginAsync(till.Identity, new PosPinLoginInput(cashier, RetailDemo.OperatorPin), RetailCounter.DemoHost, null, ct), "entrada no caixa do balcão");
@@ -289,8 +290,8 @@ internal sealed partial class OficinaRun
         var events = new List<TillEvent> { RetailTill.Seal(till, PosEventIngestion.CashKind, RetailTill.Open(till, session, now, cashier, OficinaData.CounterFloatCents), now) };
         for (var k = 0; k < 3; k++)
         {
-            var lines = WalkInLines(catalog, day.Random);
-            var tender = CounterTender(catalog, day.Random, lines.Sum(RetailTill.LineCents), false);
+            var lines = WalkInLines(catalog, rng);
+            var tender = CounterTender(catalog, rng, lines.Sum(RetailTill.LineCents), false);
             var (_, payload) = RetailTill.Sale(till, session, now, cashier, lines, tender, null);
             events.Add(RetailTill.Seal(till, PosEventIngestion.SaleKind, payload, now));
         }
