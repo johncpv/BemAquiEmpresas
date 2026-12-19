@@ -1,6 +1,6 @@
 # ITG-99 — Fechamento: E2E do Inter ponta a ponta com liberação e rodada completa (P)
 
-- Situação: implementada (18/12/2026), aguardando revisão e merge. A rodada completa do CI está registrada em **Rodada completa**, abaixo.
+- Situação: implementada (18/12/2026), aguardando revisão e merge. E2E da rodada completa verde; duas falhas de carga da demo, de fora do épico e já presentes na `main` (ver **Rodada completa**).
 - Dependências: LIB-01, LIB-02, ITG-02 a ITG-06 (todas na `main`).
 - Regra do `CLAUDE.md`: E2E é por feature. No fechamento do marco, um E2E por fluxo principal e a rodada completa do CI (`workflow_dispatch`: E2E e
   carga) verde antes do deploy de homologação do marco.
@@ -54,4 +54,13 @@
 - Nenhum teste de unidade ou integração novo: os fluxos já estão cobertos nas stories do épico.
 
 ## Rodada completa
-- (preenchido depois da rodada do `workflow_dispatch` no branch do PR)
+- PR #516, commit `4cfb7719`: os 18 checks verdes (o job "plataforma" passou do limite de 40 min na primeira vez, como já se conhece, e passou no rerun).
+- `workflow_dispatch` no branch (run 50399744863, 18/12/2026):
+  - **E2E (Frontend): verde.** 689 passaram, 68 pulados e nenhuma falha, incluindo os 4 do `integration-hub.spec.ts` e o `integrations.spec.ts` corrigido.
+    Vitest: 1738 testes verdes.
+  - **Carga:** 16 dos 18 jobs verdes na primeira rodada. No "resto", `CatalogTests.Consulta_com_20_mil_produtos_fica_abaixo_de_50_ms_no_p95` ficou em
+    53 ms (o limite é 50) e passou no rerun: oscilação do runner.
+  - **Falha real de fora do épico, já presente na `main`:** no job "plataforma", `DemoOficinaLoadTests` (ticket de 30 dias R$ 727,05; a faixa é de
+    R$ 650 a R$ 720) e `DemoIndustriaLoadTests` (menor saldo R$ -78.375,42; o esperado é cerca de R$ -38.000 ± 12.000) falharam nas duas tentativas,
+    com os mesmos números da rodada noturna de 18/12 na `main` (e já falhavam na de 17/12). Os números dependem da data da história de 90 dias da demo,
+    então é a calibração dos roteiros DEMO-08 e DEMO-10, não a ITG. Fica como follow-up da frente DEMO; esta story não mexe nos roteiros.
