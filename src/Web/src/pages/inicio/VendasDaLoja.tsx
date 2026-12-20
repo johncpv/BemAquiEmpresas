@@ -57,8 +57,8 @@ export function VendasDaLojaCards({ card }: { card: StoreSalesCard }) {
             <ul className="mt-1 space-y-1">
               {card.openRegisters.map((r) => (
                 <li key={r.sessionId} className="flex flex-wrap items-center gap-x-2">
-                  <span>{r.storeName} · Caixa {String(r.registerNumber).padStart(2, '0')}</span>
-                  <span className="text-muted-foreground tabular-nums">{openFor(r.openMinutes)}</span>
+                  <span>{r.storeName} · Caixa {String(r.registerNumber).padStart(2, '0')}{r.operatorName ? ` · ${r.operatorName}` : ''}</span>
+                  <span className="text-muted-foreground tabular-nums">{openFor(r.openMinutes)} · {r.sales} {r.sales === 1 ? 'venda' : 'vendas'}</span>
                   {r.cancelAlert ? (
                     <span className="inline-flex items-center">
                       <StatusChip tone="crit">Cancelamentos acima de {Number(r.cancelAlertPercent).toLocaleString('pt-BR')}%</StatusChip>

@@ -18,4 +18,6 @@ export interface OpenRegisterItem {
   cancelledPercent: number;
   cancelAlertPercent: number;
   cancelAlert: boolean;
+  /** @nullable */
+  operatorName?: string | null;
 }

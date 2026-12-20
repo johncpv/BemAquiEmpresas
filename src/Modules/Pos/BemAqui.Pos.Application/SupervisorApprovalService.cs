@@ -27,7 +27,8 @@ public sealed record SupervisorApprovalFilter(DateOnly From, DateOnly To, Guid? 
 
 public sealed record SupervisorApprovalRow(
     Guid Id, DateTimeOffset ApprovedAt, Guid StoreId, string StoreName, int RegisterNumber, SupervisorAction Action, string ActionLabel, Guid OperatorId, string OperatorName,
-    Guid SupervisorId, string SupervisorName, string Reason, Guid SaleId, decimal BeforeAmount, decimal AfterAmount, bool Used, string? RefundReference);
+    Guid SupervisorId, string SupervisorName, string Reason, Guid SaleId, decimal BeforeAmount, decimal AfterAmount, bool Used, string? RefundReference,
+    string? SaleNumber = null);
 
 /// <summary>Contagem e valor (a diferença entre antes e depois) por pessoa ou por tipo.</summary>
 public sealed record SupervisorApprovalGroup(string Key, string Label, int Count, decimal Amount);
@@ -48,7 +49,7 @@ public sealed class SupervisorApprovalService(IPosDb db, IPosSupervisorPins pins
     public const int MaxDays = 366;
     private const decimal MaxAmount = 9_999_999.99m;
 
-    private static readonly string[] CsvHeader = ["Data", "Loja", "Caixa", "Tipo", "Operador", "Supervisor", "Motivo", "Antes", "Depois", "Usada", "NSU do estorno"];
+    private static readonly string[] CsvHeader = ["Data", "Loja", "Caixa", "Tipo", "Operador", "Supervisor", "Motivo", "Antes", "Depois", "Usada", "NSU do estorno", "Venda"];
 
     public Task<IReadOnlyList<PosSupervisorOption>> SupervisorsAsync(string? posCookie, Guid operatorId, CancellationToken cancellationToken = default) =>
         pins.SupervisorsAsync(posCookie, operatorId, cancellationToken);
@@ -168,7 +169,7 @@ public sealed class SupervisorApprovalService(IPosDb db, IPosSupervisorPins pins
         var lines = report.Value.Rows.Select(r => (IReadOnlyList<string?>)[
             PosEventIngestion.Local(r.ApprovedAt), r.StoreName, r.RegisterNumber.ToString("00", CultureInfo.InvariantCulture), r.ActionLabel, r.OperatorName, r.SupervisorName,
             r.Reason, r.BeforeAmount.ToString("0.00", CultureInfo.GetCultureInfo("pt-BR")), r.AfterAmount.ToString("0.00", CultureInfo.GetCultureInfo("pt-BR")),
-            r.Used ? "Sim" : "Não", r.RefundReference]);
+            r.Used ? "Sim" : "Não", r.RefundReference, r.SaleNumber]);
         return new SyncExportFile(SafeCsv.Bytes(SafeCsv.Text(CsvHeader, lines)), $"aprovacoes-de-supervisor-{filter.From:yyyy-MM-dd}-a-{filter.To:yyyy-MM-dd}.csv");
     }
 
@@ -212,9 +213,12 @@ public sealed class SupervisorApprovalService(IPosDb db, IPosSupervisorPins pins
             names[id] = await users.DisplayNameAsync(id, cancellationToken) ?? "Usuário removido";
         }
 
+        // CX-04: o número da venda (a que ainda não chegou do caixa, ou foi descartada antes de concluir, fica sem número).
+        var numbers = await sales.NumbersAsync(approvals.Select(a => a.SaleId).Distinct().ToList(), cancellationToken);
         return approvals.Select(a => new SupervisorApprovalRow(
             a.Id, a.ApprovedAt, a.StoreId, stores.GetValueOrDefault(a.StoreId, "Loja removida"), registers.GetValueOrDefault(a.RegisterId), a.Action, SupervisorActions.Label(a.Action),
-            a.OperatorId, names[a.OperatorId], a.SupervisorId, names[a.SupervisorId], a.Reason, a.SaleId, a.BeforeAmount, a.AfterAmount, a.UsedAt is not null, a.RefundReference)).ToList();
+            a.OperatorId, names[a.OperatorId], a.SupervisorId, names[a.SupervisorId], a.Reason, a.SaleId, a.BeforeAmount, a.AfterAmount, a.UsedAt is not null, a.RefundReference,
+            numbers.GetValueOrDefault(a.SaleId))).ToList();
     }
 
     private static List<SupervisorApprovalGroup> Group(IEnumerable<SupervisorApprovalRow> rows, Func<SupervisorApprovalRow, string> key, Func<SupervisorApprovalRow, string> label) =>

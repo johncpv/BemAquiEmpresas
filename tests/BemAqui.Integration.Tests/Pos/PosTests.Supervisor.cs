@@ -94,6 +94,80 @@ public partial class PosTests
         var report = await OkAsync(await owner.GetAsync($"{ApprovalsPath}?from={today.AddDays(-1):yyyy-MM-dd}&to={today.AddDays(1):yyyy-MM-dd}&storeId={till.Store}"));
         report.GetProperty("rows").EnumerateArray().Should().ContainSingle(r => r.GetProperty("id").GetGuid() == approvalId && r.GetProperty("used").GetBoolean());
         report.GetProperty("byAction").EnumerateArray().Should().Contain(g => g.GetProperty("key").GetString() == "CancelItem");
+
+        // CX-04: a aprovação traz o número da venda (para o link) e a trilha da venda diz quem autorizou a remoção.
+        var approvedRow = report.GetProperty("rows").EnumerateArray().Single(r => r.GetProperty("id").GetGuid() == approvalId);
+        var saleNumber = approvedRow.GetProperty("saleNumber").GetString();
+        saleNumber.Should().NotBeNullOrEmpty();
+        var detail = await OkAsync(await owner.GetAsync($"/api/v1/sales/sales/{saleId}"));
+        detail.GetProperty("number").GetString().Should().Be(saleNumber);
+        detail.GetProperty("trail").EnumerateArray().Should().Contain(t => t.GetProperty("title").GetString() == "Item removido"
+            && t.GetProperty("detail").GetString()!.Contains("autorizado por Sofia", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// CX-04: o que o operador sem a permissão não faz sozinho, conferido no servidor (o aparelho pode ter sido adulterado). Sangria sem
+    /// <c>pos.cash_out</c>, suprimento sem <c>pos.cash_in</c> e remoção de item "autorizada por ele mesmo" sem <c>pos.cancel_item</c> vão para a quarentena;
+    /// o pedido de cancelamento de venda sem <c>pos.cancel_sale</c> é recusado antes de o PIN do supervisor ser conferido; e outro operador não fecha o
+    /// caixa de quem abriu.
+    /// </summary>
+    [Fact]
+    public async Task Sem_a_permissao_o_operador_nao_faz_sangria_suprimento_remocao_cancelamento_nem_fecha_o_caixa_de_outro()
+    {
+        var (owner, till) = await TillAsync();
+        using var device = till.Device;
+        var supervisor = await CreateOperationUserAsync(owner, await CashierGroupAsync("pos.cancel_sale"), till.Store, "Sara Supervisora");
+        await OkAsync(await PinLoginAsync(device, supervisor, InitialPin, OwnPin));
+        // Só vende: pos.view e pos.create.
+        var bare = await CreateOperationUserAsync(owner, await CashierGroupAsync(), till.Store, "Beto Sovende");
+        await OkAsync(await PinLoginAsync(device, bare, InitialPin, OwnPin));
+        var bareClient = Operator(await PinTokenAsync(device, bare, OwnPin), device);
+
+        var now = DateTimeOffset.UtcNow;
+        var session = Guid.CreateVersion7();
+        var open = Seal(till, PosEventIngestion.CashKind, new
+        {
+            type = "CashSessionOpened", sessionId = session, registerId = till.Register, deviceEpoch = till.Epoch, operatorId = bare, openingCents = 10000L,
+            openingMovementId = Guid.CreateVersion7(), at = now.AddMinutes(-1),
+        }, now.AddMinutes(-1));
+        var drop = Seal(till, PosEventIngestion.CashKind, new
+        {
+            type = "CashOutRecorded", sessionId = session, movementId = Guid.CreateVersion7(), amountCents = 2000L, reason = "Cofre", operatorId = bare, aboveExpected = false, at = now,
+        }, now);
+        var supply = Seal(till, PosEventIngestion.CashKind, new
+        {
+            type = "CashInRecorded", sessionId = session, movementId = Guid.CreateVersion7(), amountCents = 1000L, reason = "Troco", operatorId = bare, aboveExpected = false, at = now,
+        }, now);
+        // Remoção de um item que não era o último lançado, "autorizada" pelo próprio operador, que não tem pos.cancel_item.
+        var (_, removal) = SaleOf(till, session, now, quantity: 1, operatorId: bare, extra: (sale, firstLine) =>
+        [
+            Ev(sale, "LineAdded", now, new { line = new { lineId = Guid.CreateVersion7(), itemId = till.ProductId, name = "Arroz", unit = "UN", fractional = false, quantity = "1", unitCents = till.PriceCents, priceTableVersion = till.PriceVersion, code = (string?)null, note = (string?)null } }),
+            Ev(sale, "LineRemoved", now, new { lineId = firstLine, reason = "authorized", operatorId = bare, authorizedBy = bare, motive = "Cliente desistiu" }),
+        ]);
+        var removed = Seal(till, PosEventIngestion.SaleKind, removal, now);
+        var outcomes = Outcomes(await OkAsync(await PostEventsAsync(device, new { events = new[] { open, drop, supply, removed } })));
+        outcomes[IdOf(open)].Should().Be("Accepted", "abrir o caixa só pede pos.create");
+        outcomes[IdOf(drop)].Should().Be("Quarantined");
+        (await DivergencesAsync(IdOf(drop))).Single().Summary.Should().Contain("não tinha a permissão pos.cash_out");
+        outcomes[IdOf(supply)].Should().Be("Quarantined");
+        (await DivergencesAsync(IdOf(supply))).Single().Summary.Should().Contain("não tinha a permissão pos.cash_in");
+        outcomes[IdOf(removed)].Should().Be("Quarantined");
+        (await DivergencesAsync(IdOf(removed))).Should().Contain(d => d.Summary.Contains("não tinha a permissão pos.cancel_item"));
+        (await WithDbAsync(db => db.CashMovements.AsNoTracking().CountAsync(m => m.SessionId == session && (m.Kind == CashMovementKind.CashOut || m.Kind == CashMovementKind.CashIn))))
+            .Should().Be(0, "nenhum dinheiro saiu nem entrou na sessão");
+
+        // Cancelar venda: sem pos.cancel_sale o pedido de aprovação nem chega ao PIN do supervisor.
+        var refused = await bareClient.PostAsJsonAsync(ApprovalsPath, ApprovalBody("CancelSale", supervisor, OwnPin, Guid.CreateVersion7(), 20m, 0m));
+        refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await WithDbAsync(db => db.SupervisorApprovals.AsNoTracking().CountAsync(a => a.OperatorId == bare))).Should().Be(0);
+
+        // Fechar o caixa de outro: quem não abriu (e não é supervisor com sales.approve) não conta a gaveta.
+        await OkAsync(await PinLoginAsync(device, till.OperatorId, OwnPin));
+        var later = DateTimeOffset.UtcNow;
+        var count = Seal(till, PosEventIngestion.CashKind, new { type = "CashCountStarted", sessionId = session, operatorId = till.OperatorId, at = later }, later);
+        Outcomes(await OkAsync(await PostEventsAsync(device, new { events = new[] { count } })))[IdOf(count)].Should().Be("Quarantined");
+        (await DivergencesAsync(IdOf(count))).Single().Summary.Should().Contain("Quem fechou não é o operador da sessão nem supervisor");
+        (await WithDbAsync(db => db.CashSessions.AsNoTracking().SingleAsync(s => s.Id == session))).Status.Should().Be(CashSessionStatus.Open);
     }
 
     [Fact]

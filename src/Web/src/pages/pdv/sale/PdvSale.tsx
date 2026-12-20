@@ -513,6 +513,21 @@ function SaleScreen({ store, register, operator, online, settings, onSettings, s
     }, 'Item removido.')
   }
 
+  // CX-04: diminuir a quantidade de um item que não é o último lançado segue a remoção (PDV-04 CA 5): motivo e PIN do supervisor, com os valores
+  // da linha antes e depois (o servidor confere a aprovação ao centavo na subida). Mudar a quantidade tira o desconto da linha.
+  const reduceWithSupervisor = (line: SaleLine, quantity: string, motive: string) => {
+    if (!sale) return
+    const after = lineGross({ ...line, quantity })
+    callSupervisor({
+      action: 'CancelItem', title: 'Diminuir a quantidade',
+      summary: `${line.name}: de ${formatQuantity(line.quantity, line.fractional)} para ${formatQuantity(quantity, line.fractional)} ${line.unit.toLowerCase()} (${formatCents(lineTotal(line))} para ${formatCents(after)})`,
+      saleId: sale.id, lineId: line.lineId, beforeCents: lineTotal(line), afterCents: after, reason: motive,
+    }, async (a) => {
+      const result = await guard(() => register.setQuantity(line.lineId, quantity, authOf(a)))
+      return result === undefined ? 'Não foi possível mudar a quantidade.' : result.ok ? null : result.message
+    }, 'Quantidade alterada.')
+  }
+
   // CA 6 a 8: só a venda desta sessão; a de antes vai para a devolução (PDV-06).
   const cancelTarget = sheet?.kind === 'cancel-sale' ? sheet.receipt : null
   const cancelOtherSession = !!cancelTarget && Date.parse(cancelTarget.completedAt) < Date.parse(cash.openedAt)
@@ -708,10 +723,11 @@ function SaleScreen({ store, register, operator, online, settings, onSettings, s
 
           if (sheet?.kind !== 'quantity') return null
           const result = await guard(() => register.setQuantity(sheet.lineId, value, operator.canCancelItem))
-          if (result && !result.ok) return result.message
+          if (result && !result.ok) return result.needsAuthorization ? { needsSupervisor: result.message } : result.message
           closeSheet()
           return null
-        }} /> : null}
+        }}
+        onCallSupervisor={sheet?.kind === 'quantity' && sheetLine ? (value, motive) => reduceWithSupervisor(sheetLine, value, motive) : undefined} /> : null}
       {sheet?.kind === 'note' ? <NoteSheet open line={sheetLine} onCancel={closeSheet}
         onSave={async (note) => { if (sheet?.kind === 'note') await guard(() => register.setNote(sheet.lineId, note)); closeSheet() }} /> : null}
       {sheet?.kind === 'remove' ? <RemoveSheet open line={sheetLine} free={!!sheetLine && register.isFreeRemoval(sheetLine.lineId)} canCancelItem={operator.canCancelItem}

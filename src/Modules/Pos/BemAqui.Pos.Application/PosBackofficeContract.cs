@@ -80,7 +80,29 @@ public sealed class PosBackofficeContract(IPosDb db, IRegisterDevices devices) :
         }).ToList();
     }
 
-    /// <summary>Confere que o evento é da venda e, no <c>pos.sale</c>, junta os eventos internos (tipo, instante e operador).</summary>
+    /// <summary>
+    /// CX-04: o motivo que o operador escolheu ou digitou, só nos eventos em que ele é texto para gente (na remoção, <c>motive</c>; no desconto, na
+    /// troca de preço e no descarte, <c>reason</c>). No <c>LineChanged</c> o <c>reason</c> é um código do aparelho e não entra. Cortado em 140
+    /// caracteres; texto com cara de número de cartão não sai.
+    /// </summary>
+    private static string? TrailReason(string type, JsonElement data)
+    {
+        var text = type switch
+        {
+            "LineRemoved" => PosSaleReplay.StringOf(data, "motive"),
+            "DiscountApplied" or "PriceOverridden" or "SaleDiscarded" => PosSaleReplay.StringOf(data, "reason"),
+            _ => null,
+        };
+        text = text?.Trim();
+        if (string.IsNullOrEmpty(text) || PosText.LooksLikeCardNumber(text))
+        {
+            return null;
+        }
+
+        return text.Length > 140 ? text[..140] : text;
+    }
+
+    /// <summary>Confere que o evento é da venda e, no <c>pos.sale</c>, junta os eventos internos (tipo, instante, operador, quem autorizou e motivo).</summary>
     private static bool Read(string payload, Guid saleId, List<PosTrailEvent>? into)
     {
         try
@@ -103,7 +125,9 @@ public sealed class PosBackofficeContract(IPosDb db, IRegisterDevices devices) :
 
                     var data = item.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Object ? d : default;
                     var type = PosSaleReplay.StringOf(item, "type") ?? "?";
-                    into.Add(new PosTrailEvent(at, type.Length > 40 ? type[..40] : type, data.ValueKind == JsonValueKind.Object ? PosSaleReplay.GuidOf(data, "operatorId") : null));
+                    var known = data.ValueKind == JsonValueKind.Object;
+                    into.Add(new PosTrailEvent(at, type.Length > 40 ? type[..40] : type, known ? PosSaleReplay.GuidOf(data, "operatorId") : null,
+                        known ? PosSaleReplay.GuidOf(data, "authorizedBy") : null, known ? TrailReason(type, data) : null));
                 }
             }
 

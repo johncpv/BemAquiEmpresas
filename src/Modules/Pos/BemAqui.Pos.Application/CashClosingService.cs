@@ -96,7 +96,7 @@ public sealed class CashClosingService(
 
         if (session.Status is not (CashSessionStatus.Open or CashSessionStatus.Counting))
         {
-            return Error.Conflict("cash_count_repeated", "Este caixa já foi contado. Recontar exige o supervisor, com motivo.");
+            return Error.Conflict("cash_count_repeated", "Este caixa já foi contado. Para recontar, o supervisor reabre o caixa na retaguarda (Loja → Caixas), com motivo.");
         }
 
         if (TimeError(input.CountedAt, session.OpenedAt) is { } time)

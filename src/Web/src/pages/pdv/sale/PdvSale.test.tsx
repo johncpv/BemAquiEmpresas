@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { PosHandshake } from '@/api/generated/model'
 import { emptyCatalog } from '@/pdv/local-store/catalog-types'
 import { DexieLocalStore } from '@/pdv/local-store/dexie-local-store'
@@ -15,6 +15,9 @@ async function openStore() {
   data.items.push({ id: 'cafe', name: 'Café Pilão 500g', unit: 'UN', sku: null, fractional: false })
   data.barcodes.push({ id: 'b1', code: '7896005800017', itemId: 'cafe' })
   data.prices.push({ id: 'p1', itemId: 'cafe', priceCents: 1_899, tableVersion: 1 })
+  data.items.push({ id: 'acucar', name: 'Açúcar União 1kg', unit: 'UN', sku: null, fractional: false })
+  data.barcodes.push({ id: 'b2', code: '7891910000197', itemId: 'acucar' })
+  data.prices.push({ id: 'p2', itemId: 'acucar', priceCents: 499, tableVersion: 1 })
   await store.replaceCatalog({ schemaVersion: 1, cursor: '1', storeId: 'loja', storeName: 'Loja' }, data, '2026-11-18T10:00:00Z')
   return store
 }
@@ -65,5 +68,43 @@ describe('tela de venda (PDV-02)', () => {
     expect(await screen.findByText('Café Pilão 500g')).toBeTruthy()
     expect(other.value).toBe('abc')
     await waitFor(() => expect(screen.getByLabelText('Total a pagar: R$ 18,99')).toBeTruthy())
+  })
+
+  it('diminuir a quantidade de um item que não é o último pede motivo e o PIN do supervisor, com os valores antes e depois (CX-04)', async () => {
+    const store = await openStore()
+    await store.setMeta('cash.session', { id: 's1', registerId: 'r1', deviceEpoch: 1, openedAt: '2026-11-18T10:00:00Z', operatorId: 'op', operatorName: 'Diego', openingCents: 10_000, salesCount: 0, cashSalesCents: 0, movements: [] })
+    const approve = vi.fn(async () => ({ approvalId: 'a1', supervisorId: 'sup', supervisorName: 'Sofia' }))
+    const supervisor = { list: async () => [{ userId: 'sup', displayName: 'Sofia', actions: ['cancel_item'] }], approve }
+    render(<PdvSale store={store} handshake={handshake} online supervisor={supervisor} operator={{ id: 'op', name: 'Diego', canCancelItem: false, canCashOut: true, canCashIn: true }} searchCustomers={null} onLeave={() => {}} />)
+    await screen.findByText('Bipe ou busque um produto para começar.')
+    const code = screen.getByLabelText('Código, quantidade (3*código) ou nome')
+    fireEvent.change(code, { target: { value: '2*7896005800017' } })
+    fireEvent.keyDown(code, { key: 'Enter' })
+    await screen.findByText('Café Pilão 500g')
+    fireEvent.change(code, { target: { value: '7891910000197' } })
+    fireEvent.keyDown(code, { key: 'Enter' })
+    await screen.findByText('Açúcar União 1kg')
+    await waitFor(() => expect(screen.getByLabelText('Total a pagar: R$ 42,97')).toBeTruthy())
+
+    // O café não é mais o último lançamento: diminuir de 2 para 1 pede autorização.
+    fireEvent.click(screen.getByText('Café Pilão 500g'))
+    fireEvent.keyDown(window, { key: 'F3' })
+    const quantity = await screen.findByLabelText('Quantidade')
+    fireEvent.change(quantity, { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
+    expect(await screen.findByText(/Diminuir um item que não é o último lançado pede autorização/)).toBeTruthy()
+    expect(approve).not.toHaveBeenCalled()
+    // Sem motivo não chama ninguém.
+    fireEvent.click(screen.getByRole('button', { name: 'Chamar supervisor' }))
+    expect(await screen.findByText('Escolha o motivo.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Cliente desistiu' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Chamar supervisor' }))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Sofia' }))
+    for (const d of '730284') fireEvent.click(screen.getByRole('button', { name: d }))
+    fireEvent.click(screen.getByRole('button', { name: 'Aprovar' }))
+    await waitFor(() => expect(screen.getByLabelText('Total a pagar: R$ 23,98')).toBeTruthy())
+    expect(approve).toHaveBeenCalledWith(expect.objectContaining({ action: 'CancelItem', supervisorId: 'sup', reason: 'Cliente desistiu', beforeAmount: 37.98, afterAmount: 18.99 }))
+    expect(await screen.findByText('Quantidade alterada. Aprovado por Sofia.')).toBeTruthy()
   })
 })

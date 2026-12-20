@@ -26,7 +26,7 @@ Lançar os itens da venda tão rápido quanto você bipa ou toca. A tela trabalh
 
 ## Atalhos do modo Teclado
 - **F2:** buscar (volta ao campo de código).
-- **F3:** quantidade da linha escolhida.
+- **F3:** quantidade da linha escolhida. Aumentar é livre; diminuir um item que não é o último lançado pede o motivo e o PIN do supervisor (ou a sua permissão de cancelar item).
 - **F4:** observação da linha.
 - **F5:** desconto no item ou no total (em % ou R$, com motivo; acima do limite da loja, chama o supervisor).
 - **F6:** remover item.

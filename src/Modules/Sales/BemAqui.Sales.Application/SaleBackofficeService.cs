@@ -164,7 +164,7 @@ public sealed class SaleBackofficeService(
         var names = await NamesAsync(
             new[] { sale.SellerUserId ?? sale.CreatedBy, sale.CancelledBy }.Concat(payments.Select(p => p.ConfirmedBy))
                 .Concat(trail.Approvals.SelectMany(a => new Guid?[] { a.OperatorId, a.SupervisorId })).Concat(trail.Prints.Select(p => (Guid?)p.OperatorId))
-                .Concat(trail.DeviceEvents.Select(e => e.OperatorId)),
+                .Concat(trail.DeviceEvents.SelectMany(e => new[] { e.OperatorId, e.AuthorizedBy })),
             cancellationToken);
         var register = sale.RegisterId is { } r ? await registers.FindAsync(r, cancellationToken) : null;
         var storeName = sale.StoreId is { } st ? (await registers.ListStoresAsync(cancellationToken)).FirstOrDefault(s => s.Id == st)?.Name ?? "Loja removida" : null;
@@ -301,7 +301,7 @@ public sealed class SaleBackofficeService(
         var entries = new List<SaleTrailEntry>();
         foreach (var e in trail.DeviceEvents)
         {
-            entries.Add(new SaleTrailEntry(e.At, "device", DeviceLabel(e.Type), e.OperatorId is { } o ? Name(names, o) : null, "info"));
+            entries.Add(new SaleTrailEntry(e.At, "device", DeviceLabel(e.Type), DeviceDetail(e, names), "info"));
         }
 
         foreach (var a in trail.Approvals)
@@ -372,6 +372,31 @@ public sealed class SaleBackofficeService(
     }
 
     private static bool IsOffline(Sale sale) => sale.CompletedAtDevice is { } d && d + CashSessionSalesSummary.OfflineAfter < sale.ReceivedAt;
+
+    /// <summary>
+    /// CX-04: quem fez e, nas exceções, quem autorizou e o motivo. "Autorizado por" só aparece quando é outra pessoa (o supervisor); quando o
+    /// próprio operador tinha a permissão, sai "com a própria permissão".
+    /// </summary>
+    private static string? DeviceDetail(PosTrailEvent e, Dictionary<Guid, string> names)
+    {
+        var parts = new List<string>();
+        if (e.OperatorId is { } o)
+        {
+            parts.Add(names.GetValueOrDefault(o, "Usuário removido"));
+        }
+
+        if (e.AuthorizedBy is { } a)
+        {
+            parts.Add(a == e.OperatorId ? "com a própria permissão" : $"autorizado por {names.GetValueOrDefault(a, "Usuário removido")}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(e.Reason))
+        {
+            parts.Add($"motivo: {e.Reason}");
+        }
+
+        return parts.Count == 0 ? null : string.Join(" · ", parts);
+    }
 
     private static string DeviceLabel(string type) => type switch
     {

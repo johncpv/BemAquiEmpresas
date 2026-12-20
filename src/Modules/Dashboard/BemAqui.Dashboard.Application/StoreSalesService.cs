@@ -10,7 +10,7 @@ namespace BemAqui.Dashboard.Application;
 /// </summary>
 public sealed record OpenRegisterItem(
     Guid SessionId, Guid StoreId, string StoreName, Guid RegisterId, int RegisterNumber, DateTimeOffset OpenedAt, int OpenMinutes, int Sales, int Cancelled,
-    decimal CancelledPercent, decimal CancelAlertPercent, bool CancelAlert);
+    decimal CancelledPercent, decimal CancelAlertPercent, bool CancelAlert, string? OperatorName = null);
 
 /// <summary>
 /// Cards da loja no Início (PDV-07 CA 8 a 10): "Vendas de hoje" (valor e quantidade, com o mesmo dia da semana anterior), "Caixas abertos" e "Ticket
@@ -26,7 +26,8 @@ public sealed record StoreSalesCard(
 /// pelo <see cref="IPosBackoffice"/> e as vendas e cancelamentos de cada sessão pelo <see cref="ICashSessionSales"/>. Nenhuma tabela do <c>Sales</c>
 /// nem do <c>Pos</c> é lida aqui. Cache de 60 s por usuário (ADR 0028 §3).
 /// </summary>
-public sealed class StoreSalesService(DashboardAccess access, ISalesRevenue revenue, IPosBackoffice pos, ICashSessionSales sessions, TimeProvider clock)
+public sealed class StoreSalesService(
+    DashboardAccess access, ISalesRevenue revenue, IPosBackoffice pos, ICashSessionSales sessions, TimeProvider clock, BemAqui.BuildingBlocks.Identity.IUserDirectory users)
 {
     public const string Card = "store-sales";
 
@@ -55,7 +56,9 @@ public sealed class StoreSalesService(DashboardAccess access, ISalesRevenue reve
             var summary = await sessions.SummaryAsync(s.SessionId, [], cancellationToken);
             var pct = StoreSalesRules.CancelledPercent(summary.CancelledTotal, summary.Total);
             registers.Add(new OpenRegisterItem(s.SessionId, s.StoreId, s.StoreName, s.RegisterId, s.RegisterNumber, s.OpenedAt, (int)Math.Max(0, (now - s.OpenedAt).TotalMinutes),
-                summary.Sales, summary.Cancelled, pct, s.CancelAlertPercent, StoreSalesRules.CancelAlert(pct, s.CancelAlertPercent)));
+                summary.Sales, summary.Cancelled, pct, s.CancelAlertPercent, StoreSalesRules.CancelAlert(pct, s.CancelAlertPercent),
+                // CX-04: quem abriu o turno (o mesmo nome que a lista de Loja → Caixas já mostra a quem tem sales.view). Nunca valor: o fechamento é cego.
+                await users.DisplayNameAsync(s.OperatorId, cancellationToken)));
         }
 
         var unsent = open.Any(s => s.LastContactAt is not { } last || now - last > UnsentAfter);

@@ -7,7 +7,7 @@ modulo: pos
 ---
 
 ## Para que serve
-Algumas ações do caixa pedem a senha de um supervisor para ninguém fazer sozinho: **desconto acima do limite da loja** (F5), **troca de preço** (F11), **remoção de um item que não é o último lançado** (F6) e **cancelamento de uma venda já concluída** (Reimprimir cupom → Cancelar venda).
+Algumas ações do caixa pedem a senha de um supervisor para ninguém fazer sozinho: **desconto acima do limite da loja** (F5), **troca de preço** (F11), **remoção de um item que não é o último lançado** (F6), **diminuir a quantidade de um item que não é o último lançado** (F3) e **cancelamento de uma venda já concluída** (Reimprimir cupom → Cancelar venda).
 
 ## Como usar
 - Escolha o motivo na lista (ou "Outro" e escreva). O motivo é obrigatório.
@@ -28,7 +28,7 @@ Algumas ações do caixa pedem a senha de um supervisor para ninguém fazer sozi
 
 **O desconto no total pediu supervisor, mesmo dentro do limite.** O limite da loja vale para a venda inteira: o desconto no total somado aos descontos dos itens não pode passar dele.
 
-**Sem internet.** A aprovação do supervisor precisa de rede nesta versão. Remova o último item lançado (sai sem supervisor) ou espere a conexão.
+**Sem internet.** O supervisor aprova com o **código sem internet** dele (veja "Sem internet" em Como usar): vale para desconto, cancelamento de item e cancelamento de venda paga toda em dinheiro, dentro dos limites da loja. A troca de preço espera a conexão.
 
 **O supervisor não aparece na lista.** Ele precisa ter o PIN do caixa (Meu perfil → Segurança) e a permissão da ação no grupo dele.
 
