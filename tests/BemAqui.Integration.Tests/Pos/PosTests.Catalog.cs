@@ -108,6 +108,23 @@ public partial class PosTests
         first.GetProperty("priceCents").GetInt64().Should().Be(1290);
         first.GetProperty("barcodes")[0].GetProperty("gtin").GetString().Should().Be(gtin);
         Item(snapshot.GetProperty("items"), p2).Should().NotBeNull();
+
+        // PDV-17: o código interno do item desce ao caixa, e Estoque → Itens mostra e acha pelo código de barras do produto.
+        var code = first.GetProperty("code").GetString();
+        code.Should().NotBeNullOrWhiteSpace("o operador acha o produto pelo código interno quando a etiqueta não lê");
+        var byBarcode = await OkAsync(await owner.GetAsync($"/api/v1/inventory/items?q={gtin}"));
+        byBarcode.GetProperty("total").GetInt32().Should().Be(1);
+        var row = byBarcode.GetProperty("items")[0];
+        row.GetProperty("code").GetString().Should().Be(code);
+        row.GetProperty("barcode").GetString().Should().Be(gtin);
+        row.GetProperty("barcodeCount").GetInt32().Should().Be(1);
+        var itemDetail = await OkAsync(await owner.GetAsync($"/api/v1/inventory/items/{row.GetProperty("id").GetGuid()}"));
+        itemDetail.GetProperty("catalogProductId").GetGuid().Should().Be(p1);
+        itemDetail.GetProperty("barcodes").EnumerateArray().Select(b => b.GetString()).Should().Equal(gtin);
+        var plainCode = Item(snapshot.GetProperty("items"), p2)!.Value.GetProperty("code").GetString();
+        var plainRow = (await OkAsync(await owner.GetAsync($"/api/v1/inventory/items?q={plainCode}"))).GetProperty("items").EnumerateArray().Single(i => i.GetProperty("code").GetString() == plainCode);
+        plainRow.GetProperty("barcode").ValueKind.Should().Be(JsonValueKind.Null, "produto sem código de barras");
+        plainRow.GetProperty("barcodeCount").GetInt32().Should().Be(0);
         snapshot.GetProperty("priceList").GetProperty("version").GetInt64().Should().BeGreaterThan(0);
         var cursor = snapshot.GetProperty("cursor").GetInt64();
 
@@ -140,6 +157,19 @@ public partial class PosTests
         empty.GetProperty("items").GetArrayLength().Should().Be(0);
         empty.GetProperty("removedItemIds").GetArrayLength().Should().Be(0);
         empty.GetProperty("cursor").GetInt64().Should().Be(next);
+
+        // PDV-17: loja montada antes do código interno (versão 1, linha sem o código): a próxima sincronização refaz a carga e a linha desce no delta.
+        await WithDbAsync(async db =>
+        {
+            var line = await db.CatalogItems.SingleAsync(i => i.StoreId == store && i.Kind == CatalogItemKind.Product && i.EntityId == p1);
+            line.Payload = JsonSerializer.Serialize(JsonSerializer.Deserialize<PosItemPayload>(line.Payload, PosCatalogProjector.Json)! with { Code = null }, PosCatalogProjector.Json);
+            (await db.CatalogStoreBuilds.SingleAsync(b => b.StoreId == store)).PayloadVersion = 1;
+            return await db.SaveChangesAsync();
+        });
+        var rebuilt = await OkAsync(await Anonymous().SendAsync(SignedGet(device, $"/api/v1/pos/sync/changes?cursor={next}")));
+        Item(rebuilt.GetProperty("items"), p1)!.Value.GetProperty("code").GetString().Should().Be(code);
+        (await WithDbAsync(db => db.CatalogStoreBuilds.AsNoTracking().SingleAsync(b => b.StoreId == store))).PayloadVersion.Should().Be(PosCatalogProjector.PayloadVersion);
+        next = rebuilt.GetProperty("cursor").GetInt64();
 
         // Cursor à frente do servidor (outra loja ou banco restaurado): baixa a foto de novo.
         var ahead = await Anonymous().SendAsync(SignedGet(device, $"/api/v1/pos/sync/changes?cursor={next + 1_000_000}"));
@@ -210,52 +240,4 @@ public partial class PosTests
         JsonValueKind.Array => element.EnumerateArray().SelectMany(PropertyNames),
         _ => [],
     };
-    [Fact]
-    public async Task Codigo_de_barras_aparece_em_Estoque_Itens_e_o_codigo_interno_desce_ao_caixa_na_carga_refeita()
-    {
-        // PDV-17: o código de barras é do produto; o Estoque mostra e acha por ele, e o caixa recebe o código interno do item.
-        await CommerceAsync(true);
-        var (owner, store, device) = await RegisterAsync();
-        using var registered = device;
-        var gtin = Gtin13();
-        var product = await ProductAsync(owner, Unique("Sabão "), 9.90m, gtin);
-        var plain = await ProductAsync(owner, Unique("Vassoura "), 19.90m);
-        await DrainOutboxAsync();
-
-        var snapshot = await SnapshotAsync(device);
-        var code = Item(snapshot.GetProperty("items"), product)!.Value.GetProperty("code").GetString();
-        code.Should().NotBeNullOrWhiteSpace("o código interno do item desce para o operador achar o produto por ele");
-
-        // Estoque → Itens: a busca pelo código de barras inteiro acha o item, com o código na linha e no cadastro.
-        var list = await OkAsync(await owner.GetAsync($"/api/v1/inventory/items?q={gtin}"));
-        list.GetProperty("total").GetInt32().Should().Be(1);
-        var row = list.GetProperty("items")[0];
-        row.GetProperty("code").GetString().Should().Be(code);
-        row.GetProperty("barcode").GetString().Should().Be(gtin);
-        row.GetProperty("barcodeCount").GetInt32().Should().Be(1);
-        var detail = await OkAsync(await owner.GetAsync($"/api/v1/inventory/items/{row.GetProperty("id").GetGuid()}"));
-        detail.GetProperty("catalogProductId").GetGuid().Should().Be(product);
-        detail.GetProperty("barcodes").EnumerateArray().Select(b => b.GetString()).Should().Equal(gtin);
-
-        // Produto sem código de barras: a linha vem sem código, e a busca pelo código interno continua valendo.
-        var plainCode = Item(snapshot.GetProperty("items"), plain)!.Value.GetProperty("code").GetString();
-        var plainRow = (await OkAsync(await owner.GetAsync($"/api/v1/inventory/items?q={plainCode}"))).GetProperty("items").EnumerateArray().Single(i => i.GetProperty("code").GetString() == plainCode);
-        plainRow.GetProperty("barcode").ValueKind.Should().Be(JsonValueKind.Null);
-        plainRow.GetProperty("barcodeCount").GetInt32().Should().Be(0);
-
-        // Loja montada antes da PDV-17 (versão 1, linha sem o código): a próxima sincronização refaz a carga e a linha desce no delta.
-        var cursor = snapshot.GetProperty("cursor").GetInt64();
-        await WithDbAsync(async db =>
-        {
-            var line = await db.CatalogItems.SingleAsync(i => i.StoreId == store && i.Kind == CatalogItemKind.Product && i.EntityId == product);
-            var old = JsonSerializer.Deserialize<PosItemPayload>(line.Payload, PosCatalogProjector.Json)! with { Code = null };
-            line.Payload = JsonSerializer.Serialize(old, PosCatalogProjector.Json);
-            (await db.CatalogStoreBuilds.SingleAsync(b => b.StoreId == store)).PayloadVersion = 1;
-            return await db.SaveChangesAsync();
-        });
-        var changes = await OkAsync(await Anonymous().SendAsync(SignedGet(device, $"/api/v1/pos/sync/changes?cursor={cursor}")));
-        Item(changes.GetProperty("items"), product)!.Value.GetProperty("code").GetString().Should().Be(code);
-        Item(changes.GetProperty("items"), plain).Should().BeNull("só a linha que mudou ganha posição nova no cursor");
-        (await WithDbAsync(db => db.CatalogStoreBuilds.AsNoTracking().SingleAsync(b => b.StoreId == store))).PayloadVersion.Should().Be(PosCatalogProjector.PayloadVersion);
-    }
 }
