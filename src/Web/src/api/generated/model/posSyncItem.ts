@@ -23,4 +23,6 @@ export interface PosSyncItem {
   changeSeq: number;
   /** @nullable */
   minimumCents?: number | null;
+  /** @nullable */
+  code?: string | null;
 }

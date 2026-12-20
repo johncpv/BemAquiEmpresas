@@ -22,4 +22,7 @@ export interface ItemListItem {
   minStock: number;
   isActive: boolean;
   supplyMode?: SupplyMode;
+  /** @nullable */
+  barcode?: string | null;
+  barcodeCount?: number;
 }

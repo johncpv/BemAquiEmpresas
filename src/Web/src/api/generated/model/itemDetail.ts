@@ -37,4 +37,8 @@ export interface ItemDetail {
   supplyMode?: SupplyMode;
   /** @nullable */
   notice?: string | null;
+  /** @nullable */
+  catalogProductId?: string | null;
+  /** @nullable */
+  barcodes?: string[] | null;
 }
