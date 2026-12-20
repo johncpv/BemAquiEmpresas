@@ -249,3 +249,49 @@ public sealed class CatalogItemUsage(ICatalogDb db) : IItemUsageProvider
     public Task<bool> IsKitComponentAsync(Guid itemId, CancellationToken cancellationToken = default) =>
         db.KitComponents.AnyAsync(k => k.ItemId == itemId && db.Products.Any(p => p.Id == k.ProductId && p.IsKit), cancellationToken);
 }
+
+/// <summary>
+/// <see cref="IItemBarcodeProvider"/> (PDV-17): os códigos de barras do produto de cada item, para a lista e o cadastro de Estoque → Itens. Inclui
+/// produto inativo (o item continua na lista); excluído e pai de grade ficam fora. Só leitura, sem preço.
+/// </summary>
+public sealed class CatalogItemBarcodes(ICatalogDb db) : IItemBarcodeProvider
+{
+    public async Task<IReadOnlyList<ItemBarcodes>> ForItemsAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(itemIds);
+        if (itemIds.Count == 0)
+        {
+            return [];
+        }
+
+        var ids = itemIds.Distinct().ToList();
+        var products = await db.Products.AsNoTracking().Where(p => !p.HasVariants && ids.Contains(p.ItemId))
+            .OrderBy(p => p.Id).Select(p => new { p.Id, p.ItemId }).ToListAsync(cancellationToken);
+        if (products.Count == 0)
+        {
+            return [];
+        }
+
+        var productIds = products.Select(p => p.Id).ToList();
+        var gtins = (await db.ProductBarcodes.AsNoTracking().Where(b => productIds.Contains(b.ProductId))
+                .Select(b => new { b.ProductId, b.Gtin, b.PackQuantity }).ToListAsync(cancellationToken))
+            .ToLookup(b => b.ProductId);
+        // Um produto por item (CAT-01 CA 4); se houver mais de um, vale o primeiro pelo id.
+        return products.GroupBy(p => p.ItemId).Select(g => g.First())
+            .Select(p => new ItemBarcodes(p.ItemId, p.Id,
+                gtins[p.Id].OrderBy(b => b.PackQuantity == 1m ? 0 : 1).ThenBy(b => b.PackQuantity).ThenBy(b => b.Gtin, StringComparer.Ordinal).Select(b => b.Gtin).ToList()))
+            .ToList();
+    }
+
+    public async Task<IReadOnlyList<Guid>> ItemIdsByGtinAsync(string gtin, CancellationToken cancellationToken = default)
+    {
+        var code = GtinRules.Normalize(gtin);
+        if (!GtinRules.Lengths.Contains(code.Length) || !code.All(char.IsAsciiDigit))
+        {
+            return [];
+        }
+
+        var productIds = db.ProductBarcodes.AsNoTracking().Where(b => b.Gtin == code).Select(b => b.ProductId);
+        return await db.Products.AsNoTracking().Where(p => !p.HasVariants && productIds.Contains(p.Id)).Select(p => p.ItemId).Distinct().Take(20).ToListAsync(cancellationToken);
+    }
+}

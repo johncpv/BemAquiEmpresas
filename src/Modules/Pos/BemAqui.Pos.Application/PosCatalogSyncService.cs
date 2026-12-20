@@ -57,7 +57,8 @@ public sealed record PosSyncItem(
     long? PriceCents,
     long? PriceListVersion,
     long ChangeSeq,
-    long? MinimumCents = null);
+    long? MinimumCents = null,
+    string? Code = null);
 
 /// <summary>
 /// Forma de pagamento ativa (CA 10): sem taxa da adquirente. <c>CardBrands</c> e <c>MaxInstallments</c> (PDV-03 CA 4): as bandeiras que o caixa
@@ -226,7 +227,7 @@ public sealed class PosCatalogSyncService(
     private static PosSyncItem ToItem(CatalogItem row)
     {
         var p = JsonSerializer.Deserialize<PosItemPayload>(row.Payload, PosCatalogProjector.Json)!;
-        return new PosSyncItem(p.ProductId, p.ParentProductId, p.Description, p.UnitCode, p.IsWeighable, p.Plu, p.Barcodes, p.PriceCents, p.PriceListVersion, row.ChangeSeq, p.MinimumCents);
+        return new PosSyncItem(p.ProductId, p.ParentProductId, p.Description, p.UnitCode, p.IsWeighable, p.Plu, p.Barcodes, p.PriceCents, p.PriceListVersion, row.ChangeSeq, p.MinimumCents, p.Code);
     }
 
     private static PosSyncPaymentMethod ToPaymentMethod(CatalogItem row)

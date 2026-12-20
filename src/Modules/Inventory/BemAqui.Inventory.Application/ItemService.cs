@@ -14,7 +14,8 @@ namespace BemAqui.Inventory.Application;
 /// de lote e série travados com movimento, inativar e excluir conforme os <see cref="IItemUsageProvider"/> (D10).
 /// </summary>
 public sealed partial class ItemService(
-    IInventoryDb db, IEnumerable<IItemUsageProvider> usages, TimeProvider clock, IEventPublisher events, ICurrentUser currentUser, IEnumerable<IItemSupplyImpactProvider> impacts)
+    IInventoryDb db, IEnumerable<IItemUsageProvider> usages, TimeProvider clock, IEventPublisher events, ICurrentUser currentUser, IEnumerable<IItemSupplyImpactProvider> impacts,
+    IEnumerable<IItemBarcodeProvider> barcodes)
 {
     public const string CodeIndex = "ix_items_code";
 
@@ -22,7 +23,9 @@ public sealed partial class ItemService(
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(page);
-        var items = Filter(db.Items.AsNoTracking(), query.Q);
+        // PDV-17: a busca acha também pelo código de barras do produto (o que o caixa bipa), além do código e do nome.
+        var byBarcode = await ItemIdsByBarcodeAsync(query.Q, cancellationToken);
+        var items = Filter(db.Items.AsNoTracking(), query.Q, byBarcode);
         if (!query.IncludeInactive)
         {
             items = items.Where(i => i.IsActive);
@@ -57,7 +60,12 @@ public sealed partial class ItemService(
                 db.Units.IgnoreQueryFilters().Where(u => u.Id == i.UnitId).Select(u => u.Code).FirstOrDefault() ?? string.Empty,
                 i.Ncm, i.TracksLot, i.TracksSerial, i.MinStock, i.IsActive, i.SupplyMode))
             .ToPagedListAsync(page, cancellationToken);
-        return paged;
+        var codes = await BarcodesOfAsync(paged.Items.Select(i => i.Id).ToList(), cancellationToken);
+        return codes.Count == 0
+            ? paged
+            : new PagedList<ItemListItem>(
+                paged.Items.Select(i => codes.TryGetValue(i.Id, out var c) && c.Gtins.Count > 0 ? i with { Barcode = c.Gtins[0], BarcodeCount = c.Gtins.Count } : i).ToList(),
+                paged.Page, paged.PageSize, paged.Total);
     }
 
     /// <summary>Busca da topbar (CA 20): a partir de 2 caracteres, até 5 ativos.</summary>

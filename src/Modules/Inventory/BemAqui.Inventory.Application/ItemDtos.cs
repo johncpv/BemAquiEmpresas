@@ -58,14 +58,16 @@ public sealed record ItemDetail(
     DateTimeOffset CreatedAt,
     bool IsRecurring = false,
     SupplyMode SupplyMode = SupplyMode.Buy,
-    string? Notice = null);
+    string? Notice = null,
+    Guid? CatalogProductId = null,
+    IReadOnlyList<string>? Barcodes = null);
 
 /// <summary>"Cobrança recorrente (assinatura)" do item de Serviço (REC-01a CA 1).</summary>
 public sealed record ItemRecurringInput(bool IsRecurring);
 
 public sealed record ItemListItem(
     Guid Id, string Code, string Name, ItemType Type, string? CategoryName, string UnitCode, string? Ncm, bool TracksLot, bool TracksSerial, decimal MinStock, bool IsActive,
-    SupplyMode SupplyMode = SupplyMode.Buy);
+    SupplyMode SupplyMode = SupplyMode.Buy, string? Barcode = null, int BarcodeCount = 0);
 
 public sealed record ItemListQuery(string? Q, ItemType? Type, Guid? CategoryId, bool IncludeInactive, SupplyMode? SupplyMode = null);
 

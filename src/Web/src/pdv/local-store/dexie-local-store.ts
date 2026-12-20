@@ -221,6 +221,7 @@ export class DexieLocalStore implements LocalStore {
   get<K extends CatalogCollection>(collection: K, id: string) { return this.memory.get(collection, id) }
   findByBarcode(code: string) { return this.memory.findByBarcode(code) }
   lookupBarcode(code: string) { return this.memory.lookupBarcode(code) }
+  lookupCode(text: string) { return this.memory.lookupCode(text) }
   priceOf(itemId: string) { return this.memory.priceOf(itemId) }
   searchItems(term: string, limit?: number) { return this.memory.searchItems(term, limit) }
 

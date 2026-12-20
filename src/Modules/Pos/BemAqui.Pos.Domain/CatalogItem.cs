@@ -49,4 +49,7 @@ public sealed class CatalogStoreBuild
     public Guid PriceListId { get; set; }
 
     public DateTimeOffset BuiltAt { get; set; }
+
+    /// <summary>Versão do conteúdo das linhas quando a loja foi montada (PDV-17); menor que a atual, a carga é refeita.</summary>
+    public int PayloadVersion { get; set; } = 1;
 }

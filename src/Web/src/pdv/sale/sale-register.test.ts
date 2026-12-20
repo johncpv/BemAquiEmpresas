@@ -20,6 +20,9 @@ function catalog(extra = 0): CatalogData {
   data.barcodes.push({ id: 'bc-cx', code: '17891000100100', itemId: 'arroz', packQuantity: 12 })
   add('queijo', 'Queijo minas', 4_990, '2000003', true)
   add('cafe', 'Café Pilão 500g', 1_899, '7896005800017')
+  // PDV-17: produto com PLU e código interno do item (a etiqueta não lê: o operador digita o código).
+  data.items.push({ id: 'sabao', name: 'Sabão em pó 1kg', unit: 'UN', sku: '4511', code: 'MB00611', fractional: false })
+  data.prices.push({ id: 'pr-sabao', itemId: 'sabao', priceCents: 1_250, tableVersion: 3 })
   for (let i = 0; i < extra; i++) add(`item-${i}`, `Produto ${i} granel`, 100 + i, String(7_800_000_000_000 + i))
   return data
 }
@@ -236,4 +239,30 @@ describe('queda e desempenho (CA 1, 8 e 18)', () => {
     expect(p95(scans)).toBeLessThan(100)
     expect(p95(searches)).toBeLessThan(100)
   }, 60_000)
+})
+
+describe('achar pelo código interno e pelo PLU (PDV-17)', () => {
+  it('código interno exato lança o item, sem diferenciar maiúsculas, e aceita a quantidade na frente', async () => {
+    const { register } = await device()
+    expect(await register.addFromInput('MB00611')).toMatchObject({ kind: 'added', line: { itemId: 'sabao', quantity: '1', unitCents: 1_250 } })
+    expect(await register.addFromInput('3*mb00611')).toMatchObject({ kind: 'added', merged: true })
+    expect(register.current()?.lines[0].quantity).toBe('4')
+  })
+
+  it('PLU exato lança o item; o código de barras continua valendo primeiro', async () => {
+    const { register, store } = await device()
+    expect(await register.addFromInput('4511')).toMatchObject({ kind: 'added', line: { itemId: 'sabao' } })
+    expect(store.lookupCode('7891000100103')).toMatchObject({ item: { id: 'arroz' }, barcode: { code: '7891000100103' } })
+    expect(store.lookupCode('4511')).toMatchObject({ item: { id: 'sabao' }, barcode: null })
+  })
+
+  it('pedaço do código nunca lança: dígitos dão "não encontrado" e texto vai para a busca, que acha pelo código', async () => {
+    const { register, store } = await device()
+    expect(await register.addFromInput('00611')).toEqual({ kind: 'not-found', code: '00611' })
+    expect(await register.addFromInput('MB006')).toEqual({ kind: 'search', text: 'MB006' })
+    expect(register.current()).toBeNull()
+    expect(store.lookupCode('00611')).toBeNull()
+    expect(store.searchItems('00611').map((i) => i.id)).toEqual(['sabao'])
+    expect(store.searchItems('mb006').map((i) => i.id)).toEqual(['sabao'])
+  })
 })

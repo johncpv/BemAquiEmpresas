@@ -136,3 +136,22 @@ public interface IItemSupplyImpactProvider
 {
     Task<IReadOnlyList<SupplyModeImpactLine>> ImpactOfMakeAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// Códigos de barras de um item (PDV-17): o produto do Catálogo ligado a ele e os GTINs, o da unidade primeiro (embalagem 1) e depois os das
+/// embalagens. Lista vazia: o produto existe e ainda não tem código.
+/// </summary>
+public sealed record ItemBarcodes(Guid ItemId, Guid ProductId, IReadOnlyList<string> Gtins);
+
+/// <summary>
+/// Quem sabe o código de barras de um item (PDV-17): o Catálogo, dono dos códigos (o código é do produto). O Estoque mostra o código na lista e no
+/// cadastro do item e acha o item por ele na busca. Sem provedor (tenant sem Catálogo), não há código a mostrar.
+/// </summary>
+public interface IItemBarcodeProvider
+{
+    /// <summary>Os códigos dos itens pedidos, numa consulta só; item sem produto no Catálogo fica fora da lista.</summary>
+    Task<IReadOnlyList<ItemBarcodes>> ForItemsAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default);
+
+    /// <summary>Itens dos produtos com este código de barras exato (inclusive o da embalagem); código que não existe devolve lista vazia.</summary>
+    Task<IReadOnlyList<Guid>> ItemIdsByGtinAsync(string gtin, CancellationToken cancellationToken = default);
+}

@@ -53,3 +53,10 @@ export const DICAS = {
   comoESuprido: 'Comprado: a falta do item vira solicitação de compra. Fabricado: a falta não vai para Compras; aparece em Produção, Fabricados em falta, para o PCP mandar fabricar. Mudar não altera o custo nem o tipo.',
   garantia: 'Meses de garantia dados ao cliente. Vem do padrão do tipo e pode ser trocado no item. Vazio = sem garantia.',
 }
+
+/** PDV-17: o código de barras do item na lista e no cadastro: o da unidade e quantos mais há ("7891000100103 e mais 1"); sem código, null. */
+export function barcodeSummary(first: string | null | undefined, count: number | null | undefined): string | null {
+  if (!first) return null
+  const extra = (count ?? 1) - 1
+  return extra > 0 ? `${first} e mais ${extra}` : first
+}

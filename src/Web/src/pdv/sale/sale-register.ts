@@ -189,10 +189,11 @@ export class SaleRegister {
   /** O texto do campo de código (CA 1, 2, 3 e 6): `3*789…`, código puro ou texto de busca. */
   addFromInput(raw: string): Promise<AddResult> {
     const input = parseCodeInput(raw)
-    if (!input.isCode) return Promise.resolve({ kind: 'search', text: input.text })
-    const found = this.options.store.lookupBarcode(input.text)
-    if (!found) return Promise.resolve({ kind: 'not-found', code: input.text })
-    const quantity = input.quantity ?? (found.item.fractional && found.barcode.packQuantity === undefined ? null : packQuantityText(found.barcode.packQuantity, found.item.fractional))
+    // PDV-17: código exato nesta ordem: código de barras, PLU, código interno (este pode ter letras: MB00611). Nunca por pedaço do código.
+    const found = this.options.store.lookupCode(input.text)
+    if (!found) return Promise.resolve(input.isCode ? { kind: 'not-found', code: input.text } : { kind: 'search', text: input.text })
+    const pack = found.barcode?.packQuantity
+    const quantity = input.quantity ?? (found.item.fractional && pack === undefined ? null : packQuantityText(pack, found.item.fractional))
     return this.addItem(found.item, quantity, input.text)
   }
 
