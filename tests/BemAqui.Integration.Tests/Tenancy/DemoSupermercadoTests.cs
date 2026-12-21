@@ -34,7 +34,7 @@ public sealed class DemoSupermercadoTests(TenancyFixture tenancy) : IClassFixtur
 
     private WebApplicationFactory<Program> Motor => tenancy.Shared("demo-supermercado-4", b => Configure(b, 4));
 
-    internal static void Configure(IWebHostBuilder builder, int? days) => builder
+    internal static void Configure(IWebHostBuilder builder, int? days, TimeProvider? clock = null) => builder
         .UseSetting("Platform:Demo:Enabled", "true")
         .UseSetting("Platform:Demo:ShowcaseHostSuffix", "demo.localhost")
         .UseSetting("Platform:Demo:LabHostSuffix", "lab.localhost")
@@ -44,6 +44,11 @@ public sealed class DemoSupermercadoTests(TenancyFixture tenancy) : IClassFixtur
             foreach (var hosted in s.Where(d => d.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService) && d.ImplementationType == typeof(BemAqui.BuildingBlocks.Messaging.OutboxDispatcher)).ToList())
             {
                 s.Remove(hosted);
+            }
+
+            if (clock is not null)
+            {
+                s.AddSingleton(clock);
             }
 
             if (days is { } history)
@@ -192,7 +197,7 @@ public sealed class DemoSupermercadoTests(TenancyFixture tenancy) : IClassFixtur
     }
 
     /// <summary>O roteiro do supermercado com menos dias de história (o teste curto); o resto é o roteiro de verdade.</summary>
-    private sealed class ShortSupermercado(int days) : IDemoScript
+    internal sealed class ShortSupermercado(int days) : IDemoScript
     {
         private readonly SupermercadoScript inner = new();
 
@@ -246,5 +251,45 @@ public sealed class DemoSupermercadoLoadTests(TenancyFixture tenancy) : IClassFi
         var restored = await read.ServiceProvider.GetRequiredService<DemoRestore>().RestoreShowcaseAsync(showcase.Id, "teste");
         restored.IsSuccess.Should().BeTrue($"{restored.Error?.Message} {string.Join(" | ", SupermercadoScript.NotesOf(showcase.Id))}");
         _ = tenantId;
+    }
+}
+
+/// <summary>
+/// Produção, 18/12 a 20/12: o avanço diário do supermercado falhou em todas as madrugadas depois do build de 17/12. A loja nasce no provisionamento com a hora
+/// real (auditoria "Created" às 08:07 de 17/12, modo NFC-e) e o roteiro liga o modo "só cupom não fiscal" com a hora simulada de 18/09; no histórico da
+/// auditoria a criação vinha depois do aceite e, para as vendas depois do build, a loja parecia sem o aceite: tudo ia para a quarentena. Aqui o modelo é
+/// gerado com o relógio dois dias atrás e avança até ontem.
+/// </summary>
+public sealed class DemoSupermercadoAdvanceTests(TenancyFixture tenancy) : IClassFixture<TenancyFixture>
+{
+    private readonly MovableClock clock = tenancy.State<MovableClock>();
+
+    private WebApplicationFactory<Program> Motor => tenancy.Shared("demo-supermercado-avanco", b => DemoSupermercadoTests.Configure(b, 1, clock));
+
+    [Fact]
+    public async Task Avanco_dos_dias_depois_do_build_vende_sem_quarentena()
+    {
+        clock.Offset = TimeSpan.FromDays(-2);
+        var (tenantId, _, _) = await DemoSupermercadoTests.BuildAsync(Motor, rebuild: false);
+        var before = SupermercadoScript.Metrics[tenantId].Coupons30;
+
+        clock.Offset = TimeSpan.Zero;
+        await using var scope = Motor.Services.CreateAsyncScope();
+        var advanced = await scope.ServiceProvider.GetRequiredService<DemoEngine>().AdvanceModelAsync(tenantId, "teste");
+
+        advanced.IsSuccess.Should().BeTrue($"{advanced.Error?.Message}{Environment.NewLine}{string.Join(Environment.NewLine, SupermercadoScript.NotesOf(tenantId))}");
+        advanced.Value.LastDay.Should().Be(scope.ServiceProvider.GetRequiredService<DemoEngine>().Today().AddDays(-1));
+        SupermercadoScript.Metrics[tenantId].Coupons30.Should().BeGreaterThan(before + 500, "dois dias de venda nos três caixas depois do build");
+        SupermercadoScript.NotesOf(tenantId).Should().BeEmpty();
+    }
+
+    /// <summary>Relógio do motor deslocado (fora do quadro); dentro do quadro vale a hora do roteiro, como no Host.</summary>
+    public sealed class MovableClock : TimeProvider
+    {
+        public TimeSpan Offset { get; set; }
+
+        public override DateTimeOffset GetUtcNow() => BemAqui.BuildingBlocks.Demo.ScriptScope.Current?.Now ?? System.GetUtcNow() + Offset;
+
+        public override TimeZoneInfo LocalTimeZone => System.LocalTimeZone;
     }
 }

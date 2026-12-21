@@ -24,7 +24,9 @@ public interface IAuditReader
 
     /// <summary>
     /// Criações e edições de um registro, da mais antiga à mais recente, até <paramref name="until"/> (OFF-02: o modo fiscal que a loja tinha no
-    /// instante da venda). A permissão é conferida pelo módulo dono.
+    /// instante da venda). A permissão é conferida pelo módulo dono. A criação vem sempre primeiro, mesmo com a hora depois de uma edição: o registro
+    /// criado pelo provisionamento leva a hora real e o roteiro da demonstração o edita com a hora simulada, meses antes (20/12/2026: a criação da loja
+    /// às 08:07 de 17/12 desfazia o modo "só cupom não fiscal" aceito em 18/09, e as vendas do avanço diário iam para a quarentena).
     /// </summary>
     Task<IReadOnlyList<AuditChange>> HistoryAsync(string entity, string entityId, DateTimeOffset until, CancellationToken cancellationToken = default);
 }
@@ -61,6 +63,6 @@ public sealed class AuditReader(BemAquiDbContext db) : IAuditReader
     public async Task<IReadOnlyList<AuditChange>> HistoryAsync(string entity, string entityId, DateTimeOffset until, CancellationToken cancellationToken = default) =>
         await db.AuditEntries.AsNoTracking()
             .Where(a => a.Entity == entity && a.EntityId == entityId && (a.Action == AuditActions.Created || a.Action == AuditActions.Updated) && a.At <= until)
-            .OrderBy(a => a.At).ThenBy(a => a.Id).Take(1000)
+            .OrderBy(a => a.Action == AuditActions.Created ? 0 : 1).ThenBy(a => a.At).ThenBy(a => a.Id).Take(1000)
             .Select(a => new AuditChange(a.Id, a.Entity, a.EntityId, a.Action, a.UserId, a.At, a.Changes, a.Origin)).ToListAsync(cancellationToken);
 }
