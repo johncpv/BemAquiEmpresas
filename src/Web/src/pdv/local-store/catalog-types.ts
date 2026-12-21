@@ -17,7 +17,13 @@ export interface CatalogItem {
   name: string
   /** Unidade de venda (UN, KG, L...). */
   unit: string
+  /** PLU da balança (o número curto que o operador digita no pesável). */
   sku: string | null
+  /**
+   * Código interno do item na retaguarda (PDV-17, ex.: MB00611): o operador acha o produto por ele quando a etiqueta não lê. Ausente nos catálogos
+   * baixados antes da PDV-17; o servidor refaz a carga da loja e o delta traz o campo.
+   */
+  code?: string | null
   /** Pode vender fração (balança, metro)? */
   fractional: boolean
 }

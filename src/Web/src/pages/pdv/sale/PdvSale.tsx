@@ -19,7 +19,7 @@ import {
 import { CashArea } from '@/pages/pdv/cash/CashArea'
 import { CashClosedScreen, CashCountScreen } from '@/pages/pdv/cash/CashCountScreen'
 import { CashBusyScreen, CashOpenScreen } from '@/pages/pdv/cash/CashScreens'
-import { parseCodeInput } from '@/pdv/sale/code-input'
+import { parseCodeInput, searchTermOf } from '@/pdv/sale/code-input'
 import { aesDocumentCipher, formatDocument } from '@/pdv/sale/customer-document'
 import { formatQuantity } from '@/pdv/sale/quantity'
 import { currentSale, lineGross, lineTotal, parkedSales, type SaleLine, saleSubtotal, saleTotal } from '@/pdv/sale/sale-model'
@@ -361,7 +361,10 @@ function SaleScreen({ store, register, operator, online, settings, onSettings, s
   }, [focusCode, guard, handleAdd, register])
 
   const parsedCode = parseCodeInput(code)
-  const suggestions = useMemo(() => (!parsedCode.isCode && parsedCode.text.length >= 3 ? store.searchItems(parsedCode.text, 8) : []), [store, parsedCode.isCode, parsedCode.text])
+  // PDV-17: com o código exato no campo (código de barras, PLU ou código interno), o Enter lança esse produto e não há sugestão; sem ele, a
+  // busca por trecho sugere pelo nome, PLU ou código interno (ex.: "00611" sugere MB00611) e o operador escolhe.
+  const searchTerm = searchTermOf(parsedCode)
+  const suggestions = useMemo(() => (searchTerm && !store.lookupCode(searchTerm) ? store.searchItems(searchTerm, 8) : []), [store, searchTerm])
 
   const runKey = useCallback((key: FunctionKey) => {
     setNotice(null)
@@ -423,7 +426,11 @@ function SaleScreen({ store, register, operator, online, settings, onSettings, s
   // Modo Teclado: o foco volta sempre para o campo de código.
   useEffect(() => { if (keyboard && !sheet) focusCode() }, [keyboard, sheet, focusCode])
 
+  // PDV-17: a leitura do leitor no próprio campo de código (rajada de teclas fechada por Enter) nunca escolhe uma sugestão: ou é o código exato, ou
+  // é "Produto não encontrado". Quem escolhe sugestão é a pessoa, que não dá Enter a menos de 50 ms da última tecla.
+  const lastCharAt = useRef(Number.NEGATIVE_INFINITY)
   const onCodeKey = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (e.key.length === 1) lastCharAt.current = e.timeStamp
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       const step = e.key === 'ArrowDown' ? 1 : -1
@@ -436,7 +443,8 @@ function SaleScreen({ store, register, operator, online, settings, onSettings, s
 
     if (e.key !== 'Enter') return
     e.preventDefault()
-    if (suggestions.length) {
+    const fromReader = e.timeStamp - lastCharAt.current <= 50
+    if (suggestions.length && !fromReader) {
       const item = suggestions[Math.min(suggestion, suggestions.length - 1)]
       setCode('')
       void pick(item, parsedCode.quantity)
@@ -648,7 +656,7 @@ function SaleScreen({ store, register, operator, online, settings, onSettings, s
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex min-w-0 flex-col gap-3 lg:h-[calc(100dvh-220px)]">
           <div className="relative">
-            <label htmlFor="pdv-code" className="mb-1 block font-semibold">{keyboard ? 'Código, quantidade (3*código) ou nome' : 'Buscar produto pelo nome'}</label>
+            <label htmlFor="pdv-code" className="mb-1 block font-semibold">{keyboard ? 'Código, quantidade (3*código) ou nome' : 'Buscar produto pelo nome ou código'}</label>
             <input id="pdv-code" ref={codeRef} value={code} autoComplete="off" spellCheck={false} inputMode={keyboard ? 'text' : 'search'}
               onChange={(e) => { setCode(e.target.value); setSuggestion(0); setNotice(null) }} onKeyDown={onCodeKey}
               onBlur={() => { if (keyboard && !handlers.current.sheetOpen) setTimeout(() => { if (!handlers.current.sheetOpen && document.activeElement === document.body) codeRef.current?.focus() }, 0) }}
@@ -674,7 +682,7 @@ function SaleScreen({ store, register, operator, online, settings, onSettings, s
               {notice?.text ?? ''}
             </p>
           </div>
-          {keyboard ? linesList : <ProductGrid store={store} term={parsedCode.isCode ? '' : parsedCode.text} onPick={(item) => { setCode(''); void pick(item, null) }} />}
+          {keyboard ? linesList : <ProductGrid store={store} term={searchTerm} onPick={(item) => { setCode(''); void pick(item, null) }} />}
         </div>
 
         <aside aria-label="Total e funções" className="flex min-w-0 flex-col gap-3 lg:h-[calc(100dvh-220px)]">

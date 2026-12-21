@@ -11,16 +11,20 @@ import { StatusChip } from '@/components/ui/status-chip'
 import { Can } from '@/pages/ModuleGate'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
-import { formatNcm, SUPPLY_LABELS, TYPE_LABELS, useTypeOptions } from './item-labels'
+import { barcodeSummary, formatNcm, SUPPLY_LABELS, TYPE_LABELS, useTypeOptions } from './item-labels'
 import { SupplyModeBatch } from './SupplyModeBatch'
 
 const quantity = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 4 })
 
-/** Estoque → Itens (CAD-02a CA 19): lista server-side com busca por código ou nome e filtros por tipo, categoria e situação na URL. */
+/**
+ * Estoque → Itens (CAD-02a CA 19): lista server-side com busca por código ou nome e filtros por tipo, categoria e situação na URL. PDV-17: com o
+ * Catálogo de produtos, mostra o código de barras do produto (o que o caixa bipa) e a busca acha por ele.
+ */
 export function ItemsPage() {
   const [search] = useTableSearch()
   const { tipo, categoria, suprimento, inativos } = useTableFilters(['tipo', 'categoria', 'suprimento'])
   const canEdit = useCan('inventory.edit')
+  const hasCatalog = useCan('catalog.view')
   const [selected, setSelected] = useState<string[]>([])
   const categories = useListItemCategories()
   const typeOptions = useTypeOptions()
@@ -32,6 +36,10 @@ export function ItemsPage() {
   const columns: ColumnDef<ItemListItem>[] = [
     { id: 'code', header: 'Código', meta: { sortField: 'code' }, cell: ({ row: { original: i } }) => <span className="font-mono">{i.code}</span> },
     { id: 'name', header: 'Nome', meta: { sortField: 'name' }, cell: ({ row: { original: i } }) => i.name },
+    ...(hasCatalog ? [{
+      id: 'barcode', header: 'Código de barras',
+      cell: ({ row: { original: i } }) => <span className="tabular-nums">{barcodeSummary(i.barcode, i.barcodeCount) ?? '—'}</span>,
+    } satisfies ColumnDef<ItemListItem>] : []),
     { id: 'type', header: 'Tipo', cell: ({ row: { original: i } }) => TYPE_LABELS[i.type] },
     { id: 'supply', header: 'Como é suprido', meta: { secondary: true }, cell: ({ row: { original: i } }) => (i.type === 'Service' ? '—' : SUPPLY_LABELS[i.supplyMode ?? 'Buy']) },
     { id: 'category', header: 'Categoria', meta: { secondary: true }, cell: ({ row: { original: i } }) => i.categoryName ?? '—' },
@@ -72,7 +80,7 @@ export function ItemsPage() {
         query={query}
         getRowId={(i) => i.id}
         rowHref={(i) => `/app/estoque/itens/${i.id}`}
-        searchPlaceholder="Buscar pelo código ou nome"
+        searchPlaceholder={hasCatalog ? 'Buscar pelo código, nome ou código de barras' : 'Buscar pelo código ou nome'}
         toolbar={<ExportMenu formats={['xlsx']} fileBase="itens" empty={query.data?.total === 0} url={(format) => getExportItemsUrl({ ...filters, format })} />}
         filters={[
           { key: 'tipo', label: 'Tipo', options: typeOptions },

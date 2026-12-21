@@ -58,7 +58,7 @@ public sealed partial class ItemService
         return Result.Success();
     }
 
-    private static IQueryable<Item> Filter(IQueryable<Item> items, string? q)
+    private static IQueryable<Item> Filter(IQueryable<Item> items, string? q, IReadOnlyList<Guid>? byBarcode = null)
     {
         if (string.IsNullOrWhiteSpace(q))
         {
@@ -66,7 +66,47 @@ public sealed partial class ItemService
         }
 
         var text = SearchText.Normalize(q);
-        return items.Where(i => i.SearchText.Contains(text));
+        return byBarcode is { Count: > 0 }
+            ? items.Where(i => i.SearchText.Contains(text) || byBarcode.Contains(i.Id))
+            : items.Where(i => i.SearchText.Contains(text));
+    }
+
+    /// <summary>PDV-17: itens cujo produto tem o código de barras digitado (só dígitos, 8 a 14); outro texto não consulta o Catálogo.</summary>
+    private async Task<IReadOnlyList<Guid>> ItemIdsByBarcodeAsync(string? q, CancellationToken cancellationToken)
+    {
+        var code = (q ?? string.Empty).Trim();
+        if (code.Length is < 8 or > 14 || !code.All(char.IsAsciiDigit))
+        {
+            return [];
+        }
+
+        var ids = new List<Guid>();
+        foreach (var provider in barcodes)
+        {
+            ids.AddRange(await provider.ItemIdsByGtinAsync(code, cancellationToken));
+        }
+
+        return ids;
+    }
+
+    /// <summary>PDV-17: os códigos de barras dos itens da página, numa consulta por provedor (sem Catálogo: vazio).</summary>
+    private async Task<Dictionary<Guid, ItemBarcodes>> BarcodesOfAsync(List<Guid> itemIds, CancellationToken cancellationToken)
+    {
+        var found = new Dictionary<Guid, ItemBarcodes>();
+        if (itemIds.Count == 0)
+        {
+            return found;
+        }
+
+        foreach (var provider in barcodes)
+        {
+            foreach (var entry in await provider.ForItemsAsync(itemIds, cancellationToken))
+            {
+                found.TryAdd(entry.ItemId, entry);
+            }
+        }
+
+        return found;
     }
 
     /// <summary>Unidade e categoria precisam existir e estar ativas, a não ser que o item já as use (inativadas depois).</summary>
@@ -190,8 +230,10 @@ public sealed partial class ItemService
     {
         var unit = await db.Units.IgnoreQueryFilters().Where(u => u.Id == i.UnitId).Select(u => u.Code).FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
         var category = i.CategoryId is { } c ? await db.ItemCategories.IgnoreQueryFilters().Where(x => x.Id == c).Select(x => x.Name).FirstOrDefaultAsync(cancellationToken) : null;
+        var codes = (await BarcodesOfAsync([i.Id], cancellationToken)).GetValueOrDefault(i.Id);
         return new ItemDetail(i.Id, i.Type, i.Code, i.Name, i.UnitId, unit, i.CategoryId, category, i.Ncm, i.Cest, i.Origin, i.MinStock, i.TracksLot, i.TracksSerial,
-            i.WarrantyMonths, i.AverageCost, i.IsActive, i.ImportSource, i.CreatedAt, i.IsRecurring, i.SupplyMode);
+            i.WarrantyMonths, i.AverageCost, i.IsActive, i.ImportSource, i.CreatedAt, i.IsRecurring, i.SupplyMode,
+            CatalogProductId: codes?.ProductId, Barcodes: codes?.Gtins);
     }
 
     private static Error Duplicate(string code) => Error.Conflict("item_code_taken", $"Já existe o item {code}.");

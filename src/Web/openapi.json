@@ -110288,6 +110288,22 @@
               "null",
               "string"
             ]
+          },
+          "catalogProductId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "barcodes": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -110457,6 +110473,17 @@
           },
           "supplyMode": {
             "$ref": "#/components/schemas/SupplyMode"
+          },
+          "barcode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "barcodeCount": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -143497,6 +143524,12 @@
               "integer"
             ],
             "format": "int64"
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

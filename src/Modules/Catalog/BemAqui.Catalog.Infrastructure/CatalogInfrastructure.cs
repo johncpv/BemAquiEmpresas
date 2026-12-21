@@ -53,6 +53,7 @@ public static class CatalogInfrastructure
         services.TryAddScoped<IPosCatalogFeed, PosCatalogFeed>(); // OFF-01: fonte do modelo de leitura do caixa
         services.TryAddScoped<IProductSelection, ProductSelectionContract>(); // MKT-06g: seleção de produtos para publicar em lote
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IItemUsageProvider, CatalogItemUsage>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IItemBarcodeProvider, CatalogItemBarcodes>()); // PDV-17: código de barras em Estoque → Itens
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IProfileSeedPackage, CatalogRetailSeedPackage>()); // PERF-04
         services.AddAuditableEntity<Product>(ProductService.Module);
         services.AddAuditableEntity<ProductCategory>(ProductService.Module);

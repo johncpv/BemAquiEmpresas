@@ -15,6 +15,9 @@ async function openStore() {
   data.items.push({ id: 'cafe', name: 'Café Pilão 500g', unit: 'UN', sku: null, fractional: false })
   data.barcodes.push({ id: 'b1', code: '7896005800017', itemId: 'cafe' })
   data.prices.push({ id: 'p1', itemId: 'cafe', priceCents: 1_899, tableVersion: 1 })
+  // PDV-17: produto sem código de barras, achado pelo código interno do item.
+  data.items.push({ id: 'sabao', name: 'Sabão em pó 1kg', unit: 'UN', sku: null, code: 'MB00611', fractional: false })
+  data.prices.push({ id: 'p2', itemId: 'sabao', priceCents: 1_250, tableVersion: 1 })
   await store.replaceCatalog({ schemaVersion: 1, cursor: '1', storeId: 'loja', storeName: 'Loja' }, data, '2026-11-18T10:00:00Z')
   return store
 }
@@ -65,5 +68,41 @@ describe('tela de venda (PDV-02)', () => {
     expect(await screen.findByText('Café Pilão 500g')).toBeTruthy()
     expect(other.value).toBe('abc')
     await waitFor(() => expect(screen.getByLabelText('Total a pagar: R$ 18,99')).toBeTruthy())
+  })
+
+  it('código interno: exato lança direto; pedaço sugere e só entra quando o operador escolhe; a leitura do leitor nunca escolhe sugestão (PDV-17)', async () => {
+    const store = await openStore()
+    await store.setMeta('cash.session', { id: 's1', registerId: 'r1', deviceEpoch: 1, openedAt: '2026-11-18T10:00:00Z', operatorId: 'op', operatorName: 'Diego', openingCents: 10_000, salesCount: 0, cashSalesCents: 0, movements: [] })
+    render(<PdvSale store={store} handshake={handshake} online operator={{ id: 'op', name: 'Diego', canCancelItem: false, canCashOut: true, canCashIn: true }} searchCustomers={null} onLeave={() => {}} />)
+    await screen.findByText('Bipe ou busque um produto para começar.')
+    const code = screen.getByLabelText('Código, quantidade (3*código) ou nome')
+
+    // Exato (minúsculas): sem lista de sugestões, o Enter lança o produto.
+    fireEvent.change(code, { target: { value: 'mb00611' } })
+    expect(screen.queryByRole('listbox')).toBeNull()
+    fireEvent.keyDown(code, { key: 'Enter' })
+    await waitFor(() => expect(screen.getByLabelText('Total a pagar: R$ 12,50')).toBeTruthy())
+
+    // Leitor no próprio campo com um pedaço do código: rajada fechada por Enter não escolhe a sugestão.
+    fireEvent.change(code, { target: { value: '00611' } })
+    expect(screen.getByRole('option', { name: /Sabão em pó 1kg/ })).toBeTruthy()
+    const burst = (key: string, timeStamp: number) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'timeStamp', { value: timeStamp })
+      fireEvent(code, event)
+    }
+    burst('1', 1_000)
+    burst('Enter', 1_010)
+    expect((await screen.findByRole('alert')).textContent).toBe('Produto não encontrado: 00611')
+    expect(screen.getByLabelText('Total a pagar: R$ 12,50')).toBeTruthy()
+
+    // A pessoa digita o pedaço, vê a sugestão e confirma com Enter (bem depois da última tecla).
+    fireEvent.change(code, { target: { value: '00611' } })
+    burst('Enter', 5_000)
+    await waitFor(() => expect(screen.getByLabelText('Total a pagar: R$ 25,00')).toBeTruthy())
+
+    // Código de barras que não existe (13 dígitos): sem sugestão.
+    fireEvent.change(code, { target: { value: '7899999999999' } })
+    expect(screen.queryByRole('listbox')).toBeNull()
   })
 })

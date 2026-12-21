@@ -48,19 +48,20 @@ public sealed class PosCatalogFeed(ICatalogDb db, IItems items, PriceListPrices 
             .SelectMany(x => found.Where(p => effective.ContainsKey((x.Source.Id, p))).Select(p => (Key: (ListId: x.List.Id, ProductId: p), Value: effective[(x.Source.Id, p)])))
             .ToList();
         var byProduct = prices.Select(p => (PriceListId: p.Key.ListId, ProductId: p.Key.ProductId, Price: p.Value)).ToLookup(i => i.ProductId);
-        var units = (await items.FindAsync(products.Select(p => p.ItemId).Distinct().ToList(), cancellationToken)).ToDictionary(i => i.Id, i => i.UnitCode);
+        var units = (await items.FindAsync(products.Select(p => p.ItemId).Distinct().ToList(), cancellationToken)).ToDictionary(i => i.Id);
         return products.Select(p => new PosFeedProduct(
             p.Id,
             p.VariantOfProductId,
             p.SaleName,
-            units.GetValueOrDefault(p.ItemId, string.Empty),
+            units.GetValueOrDefault(p.ItemId)?.UnitCode ?? string.Empty,
             p.ItemId,
             p.IsWeighable,
             p.Plu,
             p.IsActive && !p.IsDeleted && p.SellablePos && !p.HasVariants,
             barcodes[p.Id].Select(b => new PosFeedBarcode(b.Gtin, b.PackQuantity)).ToList(),
             byProduct[p.Id].Where(i => versions.ContainsKey(i.PriceListId)).OrderBy(i => i.PriceListId)
-                .Select(i => new PosFeedPrice(i.PriceListId, i.Price, versions[i.PriceListId])).ToList())).ToList();
+                .Select(i => new PosFeedPrice(i.PriceListId, i.Price, versions[i.PriceListId])).ToList(),
+            units.GetValueOrDefault(p.ItemId)?.Code)).ToList();
     }
 
     public async Task<IReadOnlyList<Guid>> SellableIdsAsync(Guid? after, int take, CancellationToken cancellationToken = default)
