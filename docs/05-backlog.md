@@ -1519,7 +1519,7 @@ Pedido do PO de 14/12/2026 ([plano](demo/README.md), [lacunas por ramo](demo/01-
 - **DEMO-10 [ ] Roteiro de dados: indústria sob encomenda (G)** — primeiro ramo; aposenta a montagem manual do tenant `demo` — [story](stories/DEMO-10-roteiro-industria.md)
 - **DEMO-07 [x] Roteiro de dados: supermercado, com a base comum do varejo (M)** — [story](stories/DEMO-07-roteiro-supermercado.md)
 - **DEMO-09 [ ] Roteiro de dados: loja com balcão e Mercado Livre (G)** — depende de DEMO-07 — [story](stories/DEMO-09-roteiro-loja.md)
-- **DEMO-05 [ ] Roteiro de dados: lanchonete (M)** — depende de DEMO-07 — [story](stories/DEMO-05-roteiro-lanchonete.md)
+- **DEMO-05 [x] Roteiro de dados: lanchonete (M)** — depende de DEMO-07 — [story](stories/DEMO-05-roteiro-lanchonete.md) · pendentes: as duas notas de entrada por XML (CA 3) e a garantia dos 3 dias negativos no fluxo projetado (CA 6)
 - **DEMO-08 [ ] Roteiro de dados: oficina mecânica (M)** — [story](stories/DEMO-08-roteiro-oficina.md)
 - **DEMO-06 [ ] Roteiro de dados: restaurante, só retaguarda (M)** — depende de DEMO-05 e da D8 — [story](stories/DEMO-06-roteiro-restaurante.md)
 - **DEMO-0z [ ] Fechamento: E2E da vitrine, roteiros cronometrados e apresentação ao time (M)** — [story](stories/DEMO-0z-fechamento-e2e-e-apresentacao.md)

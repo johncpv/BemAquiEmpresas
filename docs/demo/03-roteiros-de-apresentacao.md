@@ -26,13 +26,13 @@ Formato de cada passo: **quem** (usuário) · **onde** (tela) · **o que faz** �
 | 1 | Dono | Painel | Abre o painel | "O Zeca abre o celular às 11h e vê: hoje, até agora, contra a quinta passada." |
 | 2 | Caixa | PDV | Vende um combo com "sem cebola", recebe em Pix | "Três toques. O combo já baixa o pão, o hambúrguer e a bebida do estoque de produto." |
 | 3 | Caixa | PDV | Desliga o Wi-Fi e vende de novo | "Caiu a internet na sexta à noite. O caixa não para." |
-| 4 | Caixa | Fechamento | Mostra o fechamento cego de ontem | "Quem fecha não vê o esperado. Ontem faltaram R$ 38. O Zeca fica sabendo sem estar lá." |
+| 4 | Caixa | Fechamento | Mostra o fechamento cego com a quebra de R$ 38 (o último dia da história gerada; depois que o modelo avança, ele fica alguns dias atrás na lista) | "Quem fecha não vê o esperado. Nesse dia faltaram R$ 38. O Zeca fica sabendo sem estar lá." |
 | 6 | Dono | Estoque | Abre o bacon | "Bacon abaixo do mínimo. E olha o preço da última compra." |
 | 7 | Financeiro | Contas a pagar | Abre a semana que vem | "Folha e aluguel na mesma semana." |
 | 8 | Dono | Fluxo de caixa | Mostra a projeção | **Momento uau (parte 1)** |
 | 9 | Dono | DRE | Abre o mês passado e o anterior | **Momento uau (parte 2)** |
 
-**Momento uau.** "O movimento não caiu: o faturamento é o mesmo. O que mudou foi o bacon, que subiu 18% há 40 dias. O custo da mercadoria foi de 33% para 38% e levou metade do lucro. E daqui a duas semanas o caixa fica negativo por três dias. O Zeca descobriria isso no dia, pelo saldo do banco. Aqui ele sabe hoje, com tempo de subir o preço do X-bacon ou trocar de fornecedor." Mostre também a linha de taxas de cartão: R$ 1.490 no mês.
+**Momento uau.** "O movimento não caiu: o faturamento é o mesmo. O que mudou foi a tabela de frios, puxada pelo bacon, que subiu 18% há 40 dias. O custo da mercadoria foi de 34% para 37%: são quase R$ 1.900 por mês, um quarto do lucro. E daqui a duas semanas o caixa fica negativo por três dias. O Zeca descobriria isso no dia, pelo saldo do banco. Aqui ele sabe hoje, com tempo de subir o preço do X-bacon ou trocar de fornecedor." Mostre também a linha de taxas de cartão: R$ 1.490 no mês.
 
 **Perguntas comuns**
 

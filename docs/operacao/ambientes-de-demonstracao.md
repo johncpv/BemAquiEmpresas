@@ -232,6 +232,28 @@ COMMIT;
 
 Se o passo 1 trouxer uma linha, há uma operação viva: espere ela terminar. Se o processo dela estiver travado, reinicie a API (a trava cai com a conexão) em vez de usar `pg_terminate_backend` às cegas.
 
+### 6e. Avanço diário que falha toda madrugada (caso de 17 a 20/12)
+
+O caso aconteceu no ramo supermercado. O build de 17/12 terminou bem, mas o `ModelAdvance` falhou em todas as madrugadas seguintes. Com isso, o modelo ficou parado em 16/12, e a vitrine passou a ser restaurada a partir desse modelo velho.
+
+- **18/12:** a falha foi *"A loja não tinha o modo 'só cupom não fiscal' aceito na versão vigente"*.
+- **19/12 e 20/12:** a falha virou *"Venda sem sessão de caixa conhecida"*.
+
+**Causa:** o registro criado pelo provisionamento (a loja) leva a **hora real** do build. O roteiro edita esse registro com a **hora simulada**, meses antes. No histórico da auditoria, a criação aparecia depois do aceite e o desfazia, mas só para as vendas posteriores ao build, ou seja, só no avanço. O `AuditReader.HistoryAsync` agora põe a criação sempre primeiro.
+
+**O que aprender:**
+- **A primeira mensagem é a que importa.** O dia que falha fica pela metade, e a tentativa da noite seguinte repete o mesmo dia. Essa repetição falha por outro motivo (a abertura do caixa repetida), que esconde a causa original.
+- **Um modelo com dia pela metade não se retoma.** Suba a versão do roteiro, para a execução noturna refazer o modelo do zero, ou rode `demo model build --branch <ramo> --rebuild`.
+- **Toda validação por histórico que o roteiro atravessa precisa de teste.** O build sozinho não pega esse defeito; o teste tem de gerar o modelo e avançar dias depois do build (`DemoSupermercadoAdvanceTests`).
+
+Para ver o erro real:
+
+```sql
+SELECT r.kind, r.status, r.started_at, left(r.error, 500)
+FROM catalog.demo_runs r JOIN catalog.tenants t ON t.id = r.tenant_id
+WHERE t.key = 'modelo-<ramo>' ORDER BY r.started_at DESC LIMIT 5;
+```
+
 ## 7. Antes de qualquer rollback de imagem
 
 Suspenda os tenants demo antes de voltar a imagem para uma versão anterior à DEMO-02 (revisão de segurança do #483, M2). O Down da migration `DemoTenants` recusa enquanto houver tenant `Demo` no catálogo, porque, sem as travas, a vitrine viraria empresa real.

@@ -13,7 +13,7 @@ using BemAqui.SharedKernel;
 namespace BemAqui.DemoScripts.Retail;
 
 /// <summary>Uma linha do cupom: o produto como o caixa o vende (preço e versão da tabela da loja).</summary>
-internal sealed record TillLine(Guid ProductId, string Name, string Unit, bool Fractional, double Quantity, long UnitCents, long PriceVersion, string? Plu);
+internal sealed record TillLine(Guid ProductId, string Name, string Unit, bool Fractional, double Quantity, long UnitCents, long PriceVersion, string? Plu, string? Note = null);
 
 /// <summary>Como o cupom foi pago (uma forma só; o roteiro não divide pagamento).</summary>
 internal sealed record TillTender(Guid MethodId, string MethodName, string MethodType, long AmountCents, long? ReceivedCents, string? CardBrand, int? Installments, string? Nsu);
@@ -104,21 +104,34 @@ internal static class RetailTill
 
     public static long LineCents(TillLine line) => (long)Math.Round(line.Quantity * line.UnitCents, 0, MidpointRounding.AwayFromZero);
 
-    /// <summary>Venda concluída (com o cliente, se houver, para o fiado), no formato que o aparelho sobe.</summary>
-    public static (Guid SaleId, object Payload) Sale(TillState till, Guid session, DateTimeOffset at, Guid operatorId, IReadOnlyList<TillLine> lines, TillTender tender, Guid? customerId, bool offline = false)
+    /// <summary>
+    /// Venda concluída (com o cliente, se houver, para o fiado), no formato que o aparelho sobe. Com <paramref name="voided"/>, o operador lança esse item por último e o
+    /// cancela antes do pagamento (a remoção livre do último item, que fica no histórico da venda).
+    /// </summary>
+    public static (Guid SaleId, object Payload) Sale(
+        TillState till, Guid session, DateTimeOffset at, Guid operatorId, IReadOnlyList<TillLine> lines, TillTender tender, Guid? customerId, bool offline = false, TillLine? voided = null)
     {
         var saleId = Guid.CreateVersion7();
         var events = new List<object> { Ev(saleId, "SaleStarted", at, new { operatorId }) };
+        object Added(TillLine line, Guid lineId) => Ev(saleId, "LineAdded", at, new
+        {
+            line = new
+            {
+                lineId, itemId = line.ProductId, name = line.Name, unit = line.Unit, fractional = line.Fractional,
+                quantity = line.Quantity.ToString("0.###", CultureInfo.InvariantCulture), unitCents = line.UnitCents, priceTableVersion = line.PriceVersion, code = line.Plu, note = line.Note,
+            },
+        });
+
         foreach (var line in lines)
         {
-            events.Add(Ev(saleId, "LineAdded", at, new
-            {
-                line = new
-                {
-                    lineId = Guid.CreateVersion7(), itemId = line.ProductId, name = line.Name, unit = line.Unit, fractional = line.Fractional,
-                    quantity = line.Quantity.ToString("0.###", CultureInfo.InvariantCulture), unitCents = line.UnitCents, priceTableVersion = line.PriceVersion, code = line.Plu, note = (string?)null,
-                },
-            }));
+            events.Add(Added(line, Guid.CreateVersion7()));
+        }
+
+        if (voided is not null)
+        {
+            var lineId = Guid.CreateVersion7();
+            events.Add(Added(voided, lineId));
+            events.Add(Ev(saleId, "LineRemoved", at, new { lineId, reason = "last-item", operatorId }));
         }
 
         if (customerId is { } customer)
