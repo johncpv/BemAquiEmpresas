@@ -95,10 +95,20 @@ jobs:
               --filter-namespace "BemAqui.Integration.Tests.Fiscal*"
               --filter-namespace "BemAqui.Integration.Tests.Assets*"
           # Identity, Tenancy e Pos saíram do "resto" (cerca de 290 testes de integração de 630); o resto segue com unidade, arquitetura e o que sobrar.
-          # "plataforma" passava de 33 a 39 min (limite de 40) e foi dividida em dois blocos de namespaces, sem tirar teste (as simulações das demonstrações, Tenancy.Demo*, são o bloco lento e ficam sozinhas no plataforma-1).
+          # "plataforma" passava de 33 a 39 min (limite de 40). Medido na divisão: as simulações das demonstrações (Tenancy.Demo*) sozinhas levam 35 min e o
+          # resto (Identity, Tenancy e Pos) 17 min; por isso são três blocos, sem tirar teste. "plataforma-3" pega o que os outros dois deixam.
           - name: plataforma-1
-            filter: --filter-class "BemAqui.Integration.Tests.Tenancy.Demo*"
+            filter: >-
+              --filter-class "BemAqui.Integration.Tests.Tenancy.DemoSupermercado*"
+              --filter-class "BemAqui.Integration.Tests.Tenancy.DemoEngineTests"
+              --filter-class "BemAqui.Integration.Tests.Tenancy.DemoCalibrationTests"
           - name: plataforma-2
+            filter: >-
+              --filter-class "BemAqui.Integration.Tests.Tenancy.DemoOficina*"
+              --filter-class "BemAqui.Integration.Tests.Tenancy.DemoIndustria*"
+              --filter-class "BemAqui.Integration.Tests.Tenancy.DemoLanchonete*"
+              --filter-class "BemAqui.Integration.Tests.Tenancy.DemoTenantEffects*"
+          - name: plataforma-3
             filter: >-
               --filter-namespace "BemAqui.Integration.Tests.Identity*"
               --filter-namespace "BemAqui.Integration.Tests.Tenancy*"
