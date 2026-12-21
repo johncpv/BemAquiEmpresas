@@ -375,7 +375,7 @@ public sealed class SaleBackofficeService(
 
     /// <summary>
     /// CX-04: quem fez e, nas exceções, quem autorizou e o motivo. "Autorizado por" só aparece quando é outra pessoa (o supervisor); quando o
-    /// próprio operador tinha a permissão, sai "com a própria permissão".
+    /// próprio operador tinha a permissão, sai "com a própria permissão". O PDV só devolve <c>AuthorizedBy</c> conferido pelo servidor.
     /// </summary>
     private static string? DeviceDetail(PosTrailEvent e, Dictionary<Guid, string> names)
     {

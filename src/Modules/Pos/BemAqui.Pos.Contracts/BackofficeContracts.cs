@@ -2,8 +2,9 @@ namespace BemAqui.Pos.Contracts;
 
 /// <summary>
 /// Um evento do aparelho dentro da venda (PDV-07 CA 4), em ordem: o tipo (<c>SaleStarted</c>, <c>LineAdded</c>…), o instante no aparelho e quem.
-/// CX-04: nas exceções (item removido, quantidade reduzida, desconto, troca de preço, descarte), também quem autorizou (o próprio operador com a
-/// permissão ou o supervisor) e o motivo digitado no caixa, já sem texto com cara de número de cartão.
+/// CX-04: nas exceções (item removido, quantidade reduzida, desconto, troca de preço, descarte), também quem autorizou e o motivo digitado no caixa,
+/// já sem texto com cara de número de cartão e com CPF/CNPJ mascarado. <c>AuthorizedBy</c> só vem preenchido quando o servidor conferiu (aprovação
+/// por PIN do supervisor usada pelo evento, ou permissão do próprio operador conferida na subida); o que o aparelho só declarou não sai.
 /// </summary>
 public sealed record PosTrailEvent(DateTimeOffset At, string Type, Guid? OperatorId, Guid? AuthorizedBy = null, string? Reason = null);
 

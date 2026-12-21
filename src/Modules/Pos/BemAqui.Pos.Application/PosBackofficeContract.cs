@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using BemAqui.Identity.Contracts;
 using BemAqui.Pos.Contracts;
 using BemAqui.Pos.Domain;
@@ -9,8 +10,12 @@ namespace BemAqui.Pos.Application;
 /// <summary>
 /// Leituras do PDV para a retaguarda de vendas (PDV-07, <see cref="IPosBackoffice"/>). A trilha procura os eventos da venda só no caixa dela (índice
 /// por caixa) e confere o id da venda no conteúdo; os eventos internos da venda saem do próprio evento <c>pos.sale</c>.
+/// <para>CX-04 (revisão de segurança): o conteúdo do evento é o que o aparelho mandou, e o aparelho pode ter sido adulterado. Por isso os eventos
+/// internos saem só do <c>pos.sale</c> que o servidor aceitou (o de quarentena só entra quando a venda não tem outro, e sem dizer quem autorizou), e
+/// "quem autorizou" só sai quando o servidor conferiu: o supervisor, pela aprovação por PIN usada por aquele mesmo evento; o próprio operador, só nas
+/// ações em que a conferência da permissão é obrigatória (remoção que não é a do último lançamento e troca de preço).</para>
 /// </summary>
-public sealed class PosBackofficeContract(IPosDb db, IRegisterDevices devices) : IPosBackoffice
+public sealed partial class PosBackofficeContract(IPosDb db, IRegisterDevices devices) : IPosBackoffice
 {
     private static readonly string[] TrailKinds = [PosEventIngestion.SaleKind, PosEventIngestion.CancelKind, PosEventIngestion.PrintKind];
 
@@ -36,11 +41,17 @@ public sealed class PosBackofficeContract(IPosDb db, IRegisterDevices devices) :
             .OrderBy(e => e.DeviceEpoch).ThenBy(e => e.Seq)
             .Select(e => new { e.EventId, e.Kind, e.OccurredAt, e.ReceivedAt, e.Outcome, e.ChainOk, e.Payload })
             .Take(50).ToListAsync(cancellationToken);
+        // Aprovação conferida na subida: fica presa ao evento que a usou.
+        var used = (await db.SupervisorApprovals.AsNoTracking().Where(a => a.SaleId == saleId && a.UsedByEventId != null)
+            .Select(a => new { a.Id, a.SupervisorId, a.UsedByEventId }).ToListAsync(cancellationToken))
+            .Select(a => (a.Id, a.SupervisorId, EventId: a.UsedByEventId!.Value)).ToHashSet();
         var syncs = new List<PosTrailSync>();
-        var deviceEvents = new List<PosTrailEvent>();
+        var accepted = new List<PosTrailEvent>();
+        var quarantined = new List<PosTrailEvent>();
         foreach (var e in events)
         {
-            if (!Read(e.Payload, saleId, e.Kind == PosEventIngestion.SaleKind ? deviceEvents : null))
+            var trusted = e.Outcome != DeviceEventOutcome.Quarantined;
+            if (!Read(e.Payload, saleId, e.Kind == PosEventIngestion.SaleKind ? (trusted ? accepted : quarantined) : null, trusted, e.EventId, used))
             {
                 continue;
             }
@@ -48,6 +59,7 @@ public sealed class PosBackofficeContract(IPosDb db, IRegisterDevices devices) :
             syncs.Add(new PosTrailSync(e.EventId, e.Kind, e.OccurredAt, e.ReceivedAt, e.Outcome.ToString(), e.ChainOk));
         }
 
+        var deviceEvents = accepted.Count > 0 ? accepted : quarantined;
         return new PosSaleTrail(deviceEvents.OrderBy(d => d.At).ToList(), syncs, approvals, prints, divergences);
     }
 
@@ -83,7 +95,8 @@ public sealed class PosBackofficeContract(IPosDb db, IRegisterDevices devices) :
     /// <summary>
     /// CX-04: o motivo que o operador escolheu ou digitou, só nos eventos em que ele é texto para gente (na remoção, <c>motive</c>; no desconto, na
     /// troca de preço e no descarte, <c>reason</c>). No <c>LineChanged</c> o <c>reason</c> é um código do aparelho e não entra. Cortado em 140
-    /// caracteres; texto com cara de número de cartão não sai.
+    /// caracteres; texto com cara de número de cartão não sai, e sequência com cara de CPF ou CNPJ sai mascarada (o motivo da remoção não é validado
+    /// na subida, para não mandar para a quarentena o que os caixas em uso já enviam).
     /// </summary>
     private static string? TrailReason(string type, JsonElement data)
     {
@@ -99,11 +112,36 @@ public sealed class PosBackofficeContract(IPosDb db, IRegisterDevices devices) :
             return null;
         }
 
+        text = DocumentLike().Replace(text, "***");
         return text.Length > 140 ? text[..140] : text;
     }
 
-    /// <summary>Confere que o evento é da venda e, no <c>pos.sale</c>, junta os eventos internos (tipo, instante, operador, quem autorizou e motivo).</summary>
-    private static bool Read(string payload, Guid saleId, List<PosTrailEvent>? into)
+    [GeneratedRegex(@"(?<!\d)(\d{3}\.?\d{3}\.?\d{3}[-.\s]?\d{2}|\d{2}\.?\d{3}\.?\d{3}[/.\s]?\d{4}[-.\s]?\d{2})(?!\d)")]
+    private static partial Regex DocumentLike();
+
+    /// <summary>
+    /// Quem autorizou, só quando o servidor conferiu. Supervisor: a aprovação por PIN daquela venda, daquele supervisor, usada por este evento.
+    /// O próprio operador: só no evento aceito e nas ações em que o replay sempre confere a permissão (<c>LineRemoved</c> fora do "último item" e
+    /// <c>PriceOverridden</c>); no resto (remoção ou redução livre, desconto dentro do limite) o campo do aparelho não foi conferido e não sai.
+    /// </summary>
+    private static Guid? CheckedAuthorizer(string type, JsonElement data, bool trusted, Guid eventId, HashSet<(Guid Id, Guid SupervisorId, Guid EventId)> used)
+    {
+        if (!trusted || PosSaleReplay.GuidOf(data, "authorizedBy") is not { } by)
+        {
+            return null;
+        }
+
+        if (by != PosSaleReplay.GuidOf(data, "operatorId"))
+        {
+            return PosSaleReplay.GuidOf(data, "approvalId") is { } approval && used.Contains((approval, by, eventId)) ? by : null;
+        }
+
+        var alwaysChecked = type == "PriceOverridden" || (type == "LineRemoved" && PosSaleReplay.StringOf(data, "reason") != "last-item");
+        return alwaysChecked && PosSaleReplay.GuidOf(data, "approvalId") is null ? by : null;
+    }
+
+    /// <summary>Confere que o evento é da venda e, no <c>pos.sale</c>, junta os eventos internos (tipo, instante, operador, quem autorizou conferido e motivo).</summary>
+    private static bool Read(string payload, Guid saleId, List<PosTrailEvent>? into, bool trusted, Guid eventId, HashSet<(Guid Id, Guid SupervisorId, Guid EventId)> used)
     {
         try
         {
@@ -127,7 +165,7 @@ public sealed class PosBackofficeContract(IPosDb db, IRegisterDevices devices) :
                     var type = PosSaleReplay.StringOf(item, "type") ?? "?";
                     var known = data.ValueKind == JsonValueKind.Object;
                     into.Add(new PosTrailEvent(at, type.Length > 40 ? type[..40] : type, known ? PosSaleReplay.GuidOf(data, "operatorId") : null,
-                        known ? PosSaleReplay.GuidOf(data, "authorizedBy") : null, known ? TrailReason(type, data) : null));
+                        known ? CheckedAuthorizer(type, data, trusted, eventId, used) : null, known ? TrailReason(type, data) : null));
                 }
             }
 
