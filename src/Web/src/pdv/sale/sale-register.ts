@@ -24,6 +24,8 @@ export interface SaleSettings {
   mergeSameItem: boolean
   /** O último item lançado sai sem supervisor (CA 10). A loja pode desligar. */
   freeRemoveLast: boolean
+  /** PDV-16 CA 2: bip a cada item lançado e som de erro, por aparelho. Ausente = ligado. */
+  sound?: boolean
   /** PDV-04 (PP-38): desconto máximo da loja, em %, sem `pos.discount` nem supervisor. Vem da loja, nunca do aparelho; ausente = 0. */
   discountLimitPercent?: number
 }

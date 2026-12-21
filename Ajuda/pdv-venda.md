@@ -12,8 +12,9 @@ Lançar os itens da venda tão rápido quanto você bipa ou toca. A tela trabalh
 ## Como usar
 - **Abrir o caixa:** depois de entrar com o seu PIN, toque em **Abrir caixa**. Sem isso a tela mostra "Abra o caixa para começar a vender.".
 - **Bipar:** passe o produto no leitor. Ele entra com quantidade 1 e o preço da tabela da loja. O código da caixa fechada (ex.: caixa com 12) já entra com a quantidade da embalagem. O leitor funciona mesmo com o cursor em outro campo.
+- **Som do caixa:** cada item que entra na venda toca um bip curto. Se o item não entra (código que não existe, sem preço, sem estoque), o som é outro: dois toques graves. Assim dá para bipar sem olhar a tela. Em **Ajustes do caixa** dá para desligar o som deste aparelho.
 - **A etiqueta não lê?** Digite o **código interno** do produto (o código do item na retaguarda, ex.: `MB00611`) ou o **PLU** e dê Enter: o produto entra como se tivesse sido bipado. Maiúscula ou minúscula, tanto faz. Se lembrar só de um pedaço (ex.: `00611`), o caixa mostra os produtos que têm esse pedaço no código ou no nome e você escolhe com as setas e Enter.
-- **Produto não encontrado:** o caixa apita e mostra "Produto não encontrado: 789…". A venda não muda; confira o código ou busque pelo nome. Um código de barras que não existe nunca lança outro produto parecido.
+- **Produto não encontrado:** o caixa toca o som de erro e mostra "Produto não encontrado: 789…". A venda não muda; confira o código ou busque pelo nome. Um código de barras que não existe nunca lança outro produto parecido.
 - **Quantidade antes do código:** digite `3*` e bipe (ou digite o código): entram 3. Em produto pesável, use vírgula: `0,350*código`.
 - **Buscar pelo nome:** digite 3 letras do nome (ex.: "arr" acha "Arroz"), do PLU ou do código interno. No modo Teclado, escolha com as setas e Enter; no modo Toque, toque no produto.
 - **Produto pesável:** pede a quantidade (até 3 casas, ex.: 1,250). Produto por unidade só aceita número inteiro.
@@ -40,6 +41,12 @@ Lançar os itens da venda tão rápido quanto você bipa ou toca. A tela trabalh
 - **`3*código`:** lançar 3 do código (código de barras, PLU ou código interno).
 
 ## Perguntas frequentes
+**Como deixo o caixa em tela cheia?** Toque em **Tela cheia**, no alto da tela, ao lado de Ajuda. Para sair, toque no mesmo botão (**Sair da tela cheia**) ou segure a tecla Esc. O aparelho lembra: se estava em tela cheia, volta a ela no primeiro toque ou tecla depois de abrir o caixa (o navegador só entra em tela cheia depois de um gesto seu).
+
+**Dá para abrir o caixa por um ícone, como um programa?** Sim. Em **Ajustes do caixa**, toque em **Instalar como aplicativo** (aparece quando o navegador permite). O caixa ganha um ícone na área de trabalho e abre em janela própria, sem a barra de endereço. Instalado, o navegador também deixa de apagar as vendas guardadas neste aparelho. Não é obrigatório: o caixa funciona igual pelo navegador.
+
+**Não ouço o bip.** Confira o volume do aparelho e, em **Ajustes do caixa**, se o **Som do caixa** está ligado.
+
 **Modo Toque ou Teclado?** O padrão vem do cadastro do caixa (Loja → Lojas e caixas). No caixa, **Ajustes do caixa** troca o modo deste aparelho.
 
 **O CPF do cliente fica guardado?** Só neste aparelho, cifrado, fora do registro da venda, para a nota e para achar a compra numa troca. Ele nunca aparece em log nem no endereço da página e pode ser apagado (**Tirar cliente**).
