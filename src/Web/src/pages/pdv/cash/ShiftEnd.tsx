@@ -9,14 +9,14 @@ import { CashCountScreen } from './CashCountScreen'
 
 export const END_SHIFT = 'Encerrar turno com o supervisor'
 export const END_NEEDS_NETWORK = 'Encerrar o turno de outro operador precisa de internet: o PIN do supervisor é conferido no servidor.'
-export const endedNotice = (operatorName: string) => `Turno de ${operatorName} encerrado. Abra o seu caixa.`
 
 type Step = 'reason' | 'count' | 'pin'
+const countedTotal = (lines: readonly CashCountLine[]): Cents => lines.reduce((sum, l) => sum + l.countedCents, 0)
 
 /**
  * "Encerrar turno com o supervisor" (PDV-18, ADR 0065): quem abriu o caixa foi embora sem fechar, ou o turno ficou num aparelho que foi trocado.
  * Três passos: o motivo; a contagem cega da gaveta, feita pelo supervisor (a tela não mostra esperado nem total de vendas); e o PIN do supervisor,
- * que assina a contagem. O servidor confere a aprovação (só este turno, uma vez), calcula a quebra e fecha o turno (ou manda para a conferência, acima da tolerância).
+ * que assina a contagem. O servidor confere a aprovação (só este turno, uma vez), calcula a quebra e manda o fechamento para a conferência de outra pessoa.
  */
 export function SupervisorShiftEnd({ store, shift, operator, methods, supervisor, online, onDone, onCancel }: {
   store: LocalStore
@@ -72,8 +72,9 @@ export function SupervisorShiftEnd({ store, shift, operator, methods, supervisor
       <SupervisorDialog api={supervisor} online={online} onApproved={approved} onCancel={() => setStep('count')}
         request={step === 'pin' && count ? {
           action: 'CloseShift', title: `Encerrar o turno de ${shift.operatorName}`,
-          summary: `${abandonedMessage(shift)} Dinheiro contado e comprovantes informados; fundo que fica: ${formatCents(count.keptCents)}.`,
-          saleId: shift.id, lineId: null, beforeCents: 0, afterCents: 0, reason,
+          summary: `${abandonedMessage(shift)} Total contado (dinheiro e comprovantes): ${formatCents(countedTotal(count.lines))}; fundo que fica: ${formatCents(count.keptCents)}.`,
+          // A aprovação leva o total contado e o fundo que fica: o servidor só aceita a contagem que o supervisor confirmou.
+          saleId: shift.id, lineId: null, beforeCents: countedTotal(count.lines), afterCents: count.keptCents, reason,
         } : null} />
     </>
   )

@@ -13,10 +13,10 @@ import { beepError, beepOk, setSoundEnabled } from '@/pdv/sale/beep'
 import { canInstall, onInstallChange, promptInstall } from '@/pdv/install-prompt'
 import { applyPendingUpdate, markCashSessionOpen } from '@/pdv/app-update'
 import {
-  type AbandonedShift, abandonedMessage, adoptReopenedSession, type CashCountResult, cashAlert, cashBlocked, confirmCashCount, foreignOpenSession, lastOpeningCents, loadCashSession,
+  type AbandonedShift, abandonedMessage, adoptReopenedSession, endedNotice, type CashCountResult, cashAlert, cashBlocked, confirmCashCount, foreignOpenSession, lastOpeningCents, loadCashSession,
   type LocalCashSession, openCashSession, openedByOtherMessage, recordSaleInSession, startCashCount,
 } from '@/pdv/cash/cash-session'
-import { endedNotice, SupervisorShiftEnd } from '@/pages/pdv/cash/ShiftEnd'
+import { SupervisorShiftEnd } from '@/pages/pdv/cash/ShiftEnd'
 import { CashArea } from '@/pages/pdv/cash/CashArea'
 import { CashClosedScreen, CashCountScreen } from '@/pages/pdv/cash/CashCountScreen'
 import { CashBusyScreen, CashOpenScreen } from '@/pages/pdv/cash/CashScreens'

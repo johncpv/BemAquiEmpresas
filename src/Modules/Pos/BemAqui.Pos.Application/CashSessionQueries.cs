@@ -87,6 +87,7 @@ public sealed class CashSessionQueries(
     public const int MaxRows = 500;
     public const int MaxReasonLength = 300;
     public const string OwnSessionMessage = "Quem operou o caixa não pode aprovar o próprio fechamento.";
+    public const string OwnEndApprovalMessage = "Quem encerrou o turno não aprova o próprio encerramento: outra pessoa que aprova vendas confere.";
     public const string OwnReopenMessage = "Quem operou o caixa não pode reabrir o próprio fechamento.";
     public const string ReopenNotificationType = "pos.cash_reopened";
 
@@ -144,6 +145,11 @@ public sealed class CashSessionQueries(
             list.Add("Aprovações sem rede acima do limite da loja");
         }
 
+        if (reasons.HasFlag(CashReviewReasons.EndedByOther))
+        {
+            list.Add("Turno encerrado por outra pessoa (supervisor ou retaguarda)");
+        }
+
         if (reasons.HasFlag(CashReviewReasons.EndedWithoutCount))
         {
             list.Add("Turno encerrado sem contagem (o contado entrou zerado)");
@@ -153,6 +159,9 @@ public sealed class CashSessionQueries(
     }
 
     /// <summary>Quem pode ver o esperado e a diferença (CA 3): <c>sales.approve</c> ou o Proprietário.</summary>
+    private async Task<bool> IsOwnerAsync(CancellationToken cancellationToken) =>
+        currentUser.UserId is { } user && (await permissions.GetAsync(user, cancellationToken)).IsOwner;
+
     public async Task<bool> ExpectedVisibleAsync(CancellationToken cancellationToken = default)
     {
         if (currentUser.UserId is not { } user)
@@ -223,6 +232,12 @@ public sealed class CashSessionQueries(
             return Error.Forbidden("own_cash_session", OwnSessionMessage);
         }
 
+        // PDV-18: quem encerrou o turno de outro não aprova o fechamento que ele mesmo criou; a exceção é o Proprietário (ADR 0065 §7).
+        if (user == session.EndedBy && !await IsOwnerAsync(cancellationToken))
+        {
+            return Error.Forbidden("own_cash_session", OwnEndApprovalMessage);
+        }
+
         if (session.Version != input.Version)
         {
             return Error.Conflict("concurrency_conflict", "O caixa mudou desde que você abriu. Recarregue.");
@@ -267,7 +282,8 @@ public sealed class CashSessionQueries(
             return Error.NotFound(Error.Codes.NotFound, "Sessão de caixa não encontrada.");
         }
 
-        if (currentUser.UserId is not { } user || user == session.OperatorId || user == session.CountedBy)
+        if (currentUser.UserId is not { } user || user == session.OperatorId || user == session.CountedBy
+            || (user == session.EndedBy && !await IsOwnerAsync(cancellationToken)))
         {
             return Error.Forbidden("own_cash_session", OwnReopenMessage);
         }
@@ -368,11 +384,6 @@ public sealed class CashSessionQueries(
             return Error.Forbidden("own_cash_session", CashClosingService.OwnEndMessage);
         }
 
-        if (seen.Version != input.Version)
-        {
-            return ConcurrencyError;
-        }
-
         CashSessionEndCount? count = null;
         if (!input.WithoutCount)
         {
@@ -394,6 +405,12 @@ public sealed class CashSessionQueries(
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var key = PosEventIngestion.RegisterLockKey(seen.RegisterId);
         await db.Database.SqlQuery<int>($"SELECT 1 AS \"Value\" FROM (SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))) AS l").ToListAsync(cancellationToken);
+        // A versão é conferida com a trava do caixa na mão: o que o aparelho mandou até aqui já entrou.
+        if (await db.CashSessions.AsNoTracking().Where(s => s.Id == id).Select(s => s.Version).FirstAsync(cancellationToken) != input.Version)
+        {
+            return ConcurrencyError;
+        }
+
         Result ended;
         try
         {
@@ -536,6 +553,7 @@ public sealed class CashSessionQueries(
         var arrived = await ArrivedAsync([session.Id], cancellationToken);
         var user = currentUser.UserId;
         var own = user is null || user == session.OperatorId || user == session.CountedBy;
+        var ownEnd = user is not null && user == session.EndedBy && !await IsOwnerAsync(cancellationToken);
         var last = !await db.CashSessions.AnyAsync(s => s.RegisterId == session.RegisterId && s.Id != session.Id && s.OpenedAt >= session.OpenedAt, cancellationToken);
         var shown = Shown(session.Status, visible);
         // PDV-18: encerrar o turno aberto (ou em contagem) de outro operador; as formas ativas da loja vão junto, para a contagem.
@@ -560,8 +578,8 @@ public sealed class CashSessionQueries(
             // A aprovação revela que houve conferência: só para quem aprova (M3).
             visible ? NameOf(session.ApprovedBy) : null, visible ? session.ApprovedAt : null, visible ? session.ApprovalReason : null, session.ReopenCount, NameOf(session.ReopenedBy), session.ReopenedAt, session.ReopenReason,
             visible,
-            visible && !own && session.Status is CashSessionStatus.PendingReview or CashSessionStatus.Counted,
-            visible && !own && session.Status == CashSessionStatus.Closed && last,
+            visible && !own && !ownEnd && session.Status is CashSessionStatus.PendingReview or CashSessionStatus.Counted,
+            visible && !own && !ownEnd && session.Status == CashSessionStatus.Closed && last,
             session.Version,
             await OfflineAsync(session, cancellationToken),
             NameOf(session.EndedBy), session.EndedAt, session.EndReason, canEnd, countMethods);

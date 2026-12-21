@@ -16,7 +16,7 @@ import { openBlockedMessage, windowState } from '@/pdv/offline/offline-window'
 import { usePdv } from '@/pdv/pdv-context'
 import { isPinComplete, PIN_LENGTH } from '@/pages/shopfloor/device'
 import { PdvSale, type SaleOperator } from './sale/PdvSale'
-import type { SupervisorAction, SupervisorApi } from './sale/supervisor'
+import type { SupervisorApi } from './sale/supervisor'
 
 const CHECK_EVERY_MS = 60_000
 
@@ -188,11 +188,11 @@ function OfflineSale({ store, handshake, session, verifiers, onLeave }: {
       .map((v) => ({ userId: v.userId, displayName: v.displayName, actions: v.actions })),
     approve: async (input) => {
       // PDV-06: a devolução só existe com rede; sem rede o supervisor não aprova devolução.
-      if (input.action === 'Return') throw new OfflineAccessError(NEEDS_NETWORK)
+      if (input.action === 'Return' || input.action === 'CloseShift') throw new OfflineAccessError(NEEDS_NETWORK)
       const cash = await loadCashSession(store)
       const result = await offlineApprove(store, {
         verifier: verifiers.find((v) => v.kind === 'supervisor' && v.userId === input.supervisorId) ?? null, code: input.pin, deviceId: handshake.deviceId,
-        operatorId: session.userId, cashSessionId: cash?.id ?? null, limits: store.catalogState()?.storeSettings?.offlineLimits ?? null, action: input.action as Exclude<SupervisorAction, 'Return'>,
+        operatorId: session.userId, cashSessionId: cash?.id ?? null, limits: store.catalogState()?.storeSettings?.offlineLimits ?? null, action: input.action,
         reason: input.reason, saleId: input.saleId, lineId: input.lineId, beforeCents: Math.round(input.beforeAmount * 100), afterCents: Math.round(input.afterAmount * 100),
       })
       if (!result.ok) throw new OfflineAccessError(result.message)

@@ -197,7 +197,7 @@ function SessionPanel({ id, onClose }: { id: string; onClose: () => void }) {
     try {
       const next = await endCashSession(id, body)
       await refresh(next)
-      notifySuccess(next.status === 'Closed' ? 'Turno encerrado' : 'Turno encerrado e enviado para conferência')
+      notifySuccess('Turno encerrado e enviado para conferência')
       setEnding(false)
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Não foi possível encerrar o turno. Tente de novo.')

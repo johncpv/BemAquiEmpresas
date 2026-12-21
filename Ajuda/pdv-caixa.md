@@ -21,7 +21,7 @@ Abrir o turno com o troco contado e registrar toda retirada (**sangria**) e todo
 
 ## Regras
 - **Um caixa, uma sessão aberta.** Se outra pessoa abriu o caixa, aparece "Este caixa já está aberto por Fulano desde 08:02.": peça para quem abriu fechar o caixa. Se ele não está mais na loja, o supervisor encerra o turno.
-- **Encerrar o turno de outro só com supervisor, motivo e internet.** O supervisor é quem pode aprovar cancelamento de venda. Quem abriu o turno não o encerra por aqui: fecha pelo **Fechar caixa**. O Proprietário é avisado, e o encerramento fica no histórico do caixa com o nome do supervisor e o motivo.
+- **Encerrar o turno de outro só com supervisor, motivo e internet.** O supervisor é quem pode aprovar cancelamento de venda. Quem abriu o turno não o encerra por aqui: fecha pelo **Fechar caixa**. O fechamento vai para a conferência na retaguarda, o Proprietário é avisado, e o encerramento fica no histórico do caixa com o nome do supervisor e o motivo.
 - **Sem caixa aberto não se vende.**
 - **Sangria e suprimento sempre com motivo** e com o seu nome. Precisam das permissões **Sangria** e **Suprimento** do seu grupo; sem elas aparece "Você não tem permissão para esta ação.".
 - **O caixa não mostra quanto dinheiro deveria haver na gaveta**, nem recusa uma sangria por ser maior que esse valor. É a conferência cega: no fechamento você conta a gaveta antes de ver o esperado. Uma sangria acima do calculado é aceita e fica marcada para o supervisor revisar no fechamento.

@@ -16,6 +16,7 @@ public sealed partial class PosEventIngestion
 
     /// <summary>PDV-18: o supervisor encerra o turno de outro operador (ou de um aparelho anterior do caixa), com a contagem dele.</summary>
     public const string EndedBySupervisorType = "CashSessionEndedBySupervisor";
+    public const string EndNotReleasableMessage = "Encerramento de turno não é liberado por aqui: use \"Encerrar turno\" em Loja → Caixas.";
 
     /// <summary>Fechamento da CX-01, sem contagem: vai para a quarentena (o caixa fecha só pelo "Fechar caixa").</summary>
     public const string LegacyClosedType = "CashSessionClosed";
@@ -121,8 +122,14 @@ public sealed partial class PosEventIngestion
             return Hold(projection, SyncDivergenceKind.Validation, badLine);
         }
 
+        // O encerramento não se libera da quarentena: sem a aprovação conferida, o caminho é o "Encerrar turno" da retaguarda (com o nome de quem encerra).
+        if (context.Trusted)
+        {
+            return Hold(projection, SyncDivergenceKind.Validation, EndNotReleasableMessage);
+        }
+
         var approvals = new List<SupervisorApproval>();
-        if (!context.Trusted)
+        var countedCents = lines.Sum(l => l.CountedCents);
         {
             var problems = new List<string>();
             if (supervisorId == operatorId)
@@ -130,8 +137,20 @@ public sealed partial class PosEventIngestion
                 problems.Add("Outra pessoa precisa aprovar.");
             }
 
+            // Quem abriu o turno não pede o encerramento dele: fecha pelo "Fechar caixa", com a própria contagem.
+            if (operatorId == session.OperatorId || supervisorId == session.OperatorId)
+            {
+                problems.Add(CashClosingService.OwnEndMessage);
+            }
+
             await CheckApprovalsAsync(context, eventId, session.Id,
-                [new ReplayApproval(approvalId.Value, SupervisorAction.CloseShift, operatorId, supervisorId, null, at, BeforeCents: 0, AfterCents: 0)], problems, approvals, ct);
+                [new ReplayApproval(approvalId.Value, SupervisorAction.CloseShift, operatorId, supervisorId, null, at, BeforeCents: countedCents, AfterCents: kept)], problems, approvals, ct);
+            // Só com rede: o servidor também confere o prazo pelo relógio dele (o horário do evento é do aparelho).
+            if (approvals.Any(a => clock.GetUtcNow() > a.ApprovedAt + SupervisorApproval.MaxUseDelay + ClockTolerance))
+            {
+                problems.Add("A aprovação do supervisor venceu antes de o encerramento chegar ao servidor.");
+            }
+
             // Sem rede não se encerra o turno de outro operador (a aprovação sem rede não vale para esta ação).
             if (approvals.Any(a => !a.Online))
             {

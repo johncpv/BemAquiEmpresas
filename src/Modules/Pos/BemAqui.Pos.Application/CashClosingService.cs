@@ -312,10 +312,15 @@ public sealed class CashClosingService(
             reasons |= CashReviewReasons.OfflineApprovals;
         }
 
-        // PDV-18: encerrado por outra pessoa sem contagem: o contado entrou zerado e alguém confere antes de lançar a quebra.
-        if (session.EndedBy is not null && session.CountedBy is null)
+        // PDV-18: encerrado por outra pessoa: sempre passa pela conferência de um terceiro (quem encerrou contou a gaveta de outro, e na retaguarda vê o
+        // esperado). Sem contagem, o contado entrou zerado.
+        if (session.EndedBy is not null)
         {
-            reasons |= CashReviewReasons.EndedWithoutCount;
+            reasons |= CashReviewReasons.EndedByOther;
+            if (session.CountedBy is null)
+            {
+                reasons |= CashReviewReasons.EndedWithoutCount;
+            }
         }
 
         session.ReviewReasons = reasons;

@@ -20,6 +20,9 @@ public enum CashReviewReasons
 
     /// <summary>PDV-18: turno encerrado na retaguarda sem contagem (o contado entra zerado e alguém confere).</summary>
     EndedWithoutCount = 8,
+
+    /// <summary>PDV-18: turno encerrado por outra pessoa (supervisor no caixa ou retaguarda): sempre passa pela conferência de um terceiro.</summary>
+    EndedByOther = 16,
 }
 
 /// <summary>

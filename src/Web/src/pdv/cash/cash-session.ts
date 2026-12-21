@@ -104,6 +104,9 @@ export interface AbandonedShift {
 export const abandonedMessage = (shift: Pick<AbandonedShift, 'operatorName' | 'openedAt'>, now = new Date()) =>
   `Este caixa já está aberto por ${shift.operatorName} desde ${since(shift.openedAt, now)}.`
 
+/** O aviso na tela de abrir o caixa, depois do encerramento com o supervisor. */
+export const endedNotice = (operatorName: string) => `Turno de ${operatorName} encerrado e enviado para conferência. Abra o seu caixa.`
+
 /** Turnos de aparelhos anteriores que este aparelho já retomou (reabertura) ou encerrou com o supervisor: não bloqueiam de novo. */
 export const KNOWN_SESSIONS_META = 'cash.knownSessions'
 const MAX_KNOWN = 30

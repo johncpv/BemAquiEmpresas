@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countLines, endRequest } from './EndShiftForm'
+import { countLines, endRequest } from './end-shift'
 
 const detail = { version: 7, countMethods: [{ id: 'cash', name: 'Dinheiro', type: 'Cash' }, { id: 'pix', name: 'Pix', type: 'Pix' }] }
 

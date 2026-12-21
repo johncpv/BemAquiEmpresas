@@ -62,7 +62,11 @@ public partial class PosTests
         var own = await op.PostAsJsonAsync(ApprovalsPath, ApprovalBody("CloseShift", old.OperatorId, OwnPin, first, 0m, 0m));
         own.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         Code(await JsonAsync(own)).Should().Be("own_cash_session");
-        (await op.PostAsJsonAsync(ApprovalsPath, ApprovalBody("CloseShift", supervisor, OwnPin, first, 20m, 0m))).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await op.PostAsJsonAsync(ApprovalsPath, ApprovalBody("CloseShift", supervisor, OwnPin, first, 20m, 30m))).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        // Nem pede o encerramento do próprio turno a um supervisor.
+        var ownOp = Operator(await PinTokenAsync(device, old.OperatorId, OwnPin), device);
+        Code(await JsonAsync(await ownOp.PostAsJsonAsync(ApprovalsPath, ApprovalBody("CloseShift", supervisor, OwnPin, first, 0m, 0m)))).Should().Be("own_cash_session");
+        op = Operator(await PinTokenAsync(device, next, OwnPin), device);
 
         // Sem aprovação, ou com a aprovação de outra ação (cancelar venda) para o mesmo id, o encerramento não entra.
         var cancel = (await OkAsync(await op.PostAsJsonAsync(ApprovalsPath, ApprovalBody("CancelSale", supervisor, OwnPin, first, 20m, 0m)))).GetProperty("approvalId").GetGuid();
@@ -76,8 +80,16 @@ public partial class PosTests
         (await WithDbAsync(db => db.CashSessions.AsNoTracking().SingleAsync(s => s.Id == first))).Status.Should().Be(CashSessionStatus.Open);
 
         // Com o PIN do supervisor para ESTE turno: encerra, recolhe ao Cofre, avisa o Proprietário e o próximo operador abre.
-        var approvalId = (await OkAsync(await op.PostAsJsonAsync(ApprovalsPath, ApprovalBody("CloseShift", supervisor, OwnPin, first, 0m, 0m)))).GetProperty("approvalId").GetGuid();
+        // A aprovação leva o total contado e o fundo que fica: contagem diferente da que o supervisor confirmou não entra.
+        var approvalId = (await OkAsync(await op.PostAsJsonAsync(ApprovalsPath, ApprovalBody("CloseShift", supervisor, OwnPin, first, counted / 100m, 100m)))).GetProperty("approvalId").GetGuid();
         now = DateTimeOffset.UtcNow;
+        var forged = Seal(till, PosEventIngestion.CashKind, EndedBySupervisor(till, first, now, supervisor, approvalId, counted - 5000, 10000), now);
+        Outcomes(await OkAsync(await PostEventsAsync(device, new { events = new[] { forged } })))[IdOf(forged)].Should().Be("Quarantined");
+        // E o encerramento não se libera da quarentena.
+        var forgedDivergence = (await DivergencesAsync(IdOf(forged))).Single();
+        var release = await owner.PostAsJsonAsync($"/api/v1/pos/divergences/{forgedDivergence.Id}/resolve", new { resolution = "ReleaseQuarantine", reason = "Liberar mesmo assim", version = forgedDivergence.Version });
+        release.IsSuccessStatusCode.Should().BeFalse();
+        (await WithDbAsync(db => db.CashSessions.AsNoTracking().SingleAsync(s => s.Id == first))).Status.Should().Be(CashSessionStatus.Open);
         var end = Seal(till, PosEventIngestion.CashKind, EndedBySupervisor(till, first, now, supervisor, approvalId, counted, 10000), now);
         var second = Guid.CreateVersion7();
         var reopen = Seal(till, PosEventIngestion.CashKind, OpenCash(till, second, now.AddSeconds(1)), now.AddSeconds(1));
@@ -86,12 +98,13 @@ public partial class PosTests
         (Outcomes(result)[IdOf(end)], Outcomes(result)[IdOf(reopen)]).Should().Be(("Accepted", "Accepted"), string.Join(" | ", held));
 
         var closed = await WithDbAsync(db => db.CashSessions.AsNoTracking().SingleAsync(s => s.Id == first));
-        (closed.Status, closed.EndedBy, closed.EndReason, closed.DepositAmount).Should().Be((CashSessionStatus.Closed, (Guid?)supervisor, "Cliente desistiu", (total + 200) / 100m),
-            "fecha como o fechamento normal, com quem encerrou e o motivo que o supervisor aprovou");
+        (closed.Status, closed.EndedBy, closed.EndReason, closed.DepositAmount).Should().Be((CashSessionStatus.PendingReview, (Guid?)supervisor, "Cliente desistiu", (total + 200) / 100m),
+            "vai para a conferência de outra pessoa, com quem encerrou e o motivo que o supervisor aprovou");
+        closed.ReviewReasons.Should().HaveFlag(CashReviewReasons.EndedByOther);
         var count = await WithDbAsync(db => db.CashCounts.AsNoTracking().SingleAsync(c => c.SessionId == first));
         (count.Expected, count.Difference).Should().Be(((10000 + total) / 100m, 2m), "o esperado é do servidor");
         (await WithDbAsync(db => db.CashMovements.AsNoTracking().CountAsync(m => m.SessionId == first && m.Kind == CashMovementKind.Deposit))).Should().Be(1);
-        (await OutboxAsync("CashSessionClosed")).Count(p => p.Contains(first.ToString(), StringComparison.Ordinal)).Should().Be(1, "os lançamentos financeiros são os do fechamento normal");
+        (await OutboxAsync("CashSessionClosed")).Count(p => p.Contains(first.ToString(), StringComparison.Ordinal)).Should().Be(0, "os lançamentos saem quando a conferência aprova");
         (await WithDbAsync(db => db.SupervisorApprovals.AsNoTracking().SingleAsync(a => a.Id == approvalId))).UsedByEventId.Should().Be(IdOf(end));
         (await WithDbAsync(db => db.Notifications.AnyAsync(n => n.Type == CashClosingService.EndedNotificationType))).Should().BeTrue("o Proprietário é avisado");
         (await WithDbAsync(db => db.CashSessions.AsNoTracking().SingleAsync(s => s.Id == second))).Status.Should().Be(CashSessionStatus.Open);
@@ -104,6 +117,11 @@ public partial class PosTests
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var report = await OkAsync(await owner.GetAsync($"{ApprovalsPath}?from={today.AddDays(-1):yyyy-MM-dd}&to={today.AddDays(1):yyyy-MM-dd}&storeId={till.Store}&action=CloseShift"));
         report.GetProperty("rows").EnumerateArray().Should().ContainSingle(r => r.GetProperty("id").GetGuid() == approvalId && r.GetProperty("used").GetBoolean());
+
+        // O Proprietário (outra pessoa) aprova a conferência: aí saem os lançamentos do fechamento normal, uma vez.
+        var approved = await OkAsync(await owner.PostAsJsonAsync($"/api/v1/pos/cash-sessions/{first}/approve", new { reason = "Conferido com o cofre", version = detail.GetProperty("version").GetUInt32() }));
+        approved.GetProperty("status").GetString().Should().Be("Closed");
+        (await OutboxAsync("CashSessionClosed")).Count(p => p.Contains(first.ToString(), StringComparison.Ordinal)).Should().Be(1);
     }
 
     [Fact]
@@ -132,13 +150,21 @@ public partial class PosTests
         Code(await JsonAsync(own)).Should().Be("own_cash_session");
         (await manager.PostAsJsonAsync(path + "/end", new { reason = " ", version, withoutCount = true })).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
 
-        // Com contagem dentro da tolerância: fecha, com o recolhimento do que passa do fundo que fica.
+        // Com contagem: vai para a conferência de outra pessoa (quem encerra vê o esperado), com o recolhimento do que passa do fundo que fica.
         var ended = await OkAsync(await manager.PostAsJsonAsync(path + "/end", new
         {
             reason = "Operador foi embora sem fechar", version, withoutCount = false, keptAmount = 60m,
             lines = new[] { new { paymentMethodId = (Guid?)null, counted = 101m } },
         }));
-        (ended.GetProperty("status").GetString(), ended.GetProperty("endReason").GetString()).Should().Be(("Closed", "Operador foi embora sem fechar"));
+        (ended.GetProperty("status").GetString(), ended.GetProperty("endReason").GetString(), ended.GetProperty("canApprove").GetBoolean())
+            .Should().Be(("PendingReview", "Operador foi embora sem fechar", false));
+        // Quem encerrou não aprova o próprio encerramento; outra pessoa que aprova vendas aprova, e aí sai o fechamento.
+        var endedVersion = ended.GetProperty("version").GetUInt32();
+        var selfApproval = await manager.PostAsJsonAsync(path + "/approve", new { reason = "Eu mesmo", version = endedVersion });
+        selfApproval.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var (_, second2) = await StaffAsync("sales.view", "sales.approve");
+        ended = await OkAsync(await second2.PostAsJsonAsync(path + "/approve", new { reason = "Conferido", version = endedVersion }));
+        ended.GetProperty("status").GetString().Should().Be("Closed");
         var row = await WithDbAsync(db => db.CashSessions.AsNoTracking().SingleAsync(s => s.Id == first));
         (row.EndedBy, row.DepositAmount, row.KeptAmount).Should().Be(((Guid?)managerId, 41m, 60m));
         (await OutboxAsync("CashSessionClosed")).Count(p => p.Contains(first.ToString(), StringComparison.Ordinal)).Should().Be(1);
