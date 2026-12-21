@@ -13,7 +13,7 @@ O caixa já é maduro: leitor reconhecido em qualquer campo, `3*código`, pesáv
 | 1 | Código de barras não aparece em Estoque → Itens | O código é do produto do catálogo; a lista de itens do estoque não o mostra nem busca por ele | Coluna "Código de barras" na lista, busca pelo código, e os códigos no cadastro do item com atalho para editar | PDV-17 |
 | 2 | Caixa não achou "00611" (código MB00611) | O caixa só procura pelo código de barras; o código interno nem desce ao aparelho | Enter procura código de barras, depois PLU, depois código interno; trecho do código entra nas sugestões | PDV-17 |
 | 3 | Só apita quando não acha | Só existia o som de erro | Bip curto e agudo a cada item lançado; som grave e duplo no erro; liga e desliga por aparelho | PDV-16 |
-| 4 | Sem tela cheia | Não havia o botão | Botão "Tela cheia" na barra do caixa (e Esc para sair); a preferência fica no aparelho | PDV-16 |
+| 4 | Sem tela cheia | Não havia o botão | Botão "Tela cheia" na barra do caixa (sai pelo botão ou segurando o Esc); a preferência fica no aparelho | PDV-16 |
 | 5 | "Pede para baixar um aplicativo" | É o aviso "O navegador pode apagar dados deste caixa. Instale o aplicativo.", fixo no topo, sem botão e sem explicar | Aviso vira uma linha discreta com "Instalar" (um clique) e "Agora não"; a instalação também fica em Ajustes | PDV-16 |
 | 6 | Gestão do caixa (abrir, fechar, sangria, cancelamento com supervisor, ver caixas abertos) | Funciona, com buracos de operação e de visibilidade (seção 4) | Ajustes finos e testes que faltavam | CX-04 |
 
@@ -44,7 +44,7 @@ O aviso que o PO viu não é propaganda: sem instalar, o Chrome pode apagar os d
 Decisão:
 - **Instalar é recomendado, nunca obrigatório.** O aviso deixa de ser uma faixa fixa e passa a ser uma linha com o motivo em linguagem simples, o botão **Instalar** (abre a instalação do próprio navegador, um clique) e **Agora não** (some até o próximo dia). O convite automático do navegador é suprimido: instalar só sob demanda.
 - **Ajustes do caixa** ganha "Instalar como aplicativo" (quando o navegador permite) e o liga-desliga do som.
-- **Tela cheia** é um botão na barra do caixa, ao lado de Ajustes. Sai pelo mesmo botão ou por Esc. O navegador só entra em tela cheia depois de um clique, por regra dele; por isso, se o aparelho ficou em tela cheia da última vez, o primeiro toque na tela volta a ela.
+- **Tela cheia** é um botão na barra do caixa, ao lado de Ajustes. Sai pelo mesmo botão ou segurando o Esc. O navegador só entra em tela cheia depois de um clique, por regra dele; por isso, se o aparelho ficou em tela cheia da última vez, o primeiro toque na tela volta a ela.
 - F11 continua sendo "Trocar preço" (já está na ajuda e no treino dos operadores); não reaproveitamos a tecla.
 
 ## 4. Gestão do caixa
@@ -56,7 +56,7 @@ Auditoria do código e dos testes em 20/12. O servidor **não confia no aparelho
 | Abrir o caixa com fundo de troco | Funciona | Loja → Caixas | `PosTests.Cash` (uma sessão por caixa, fundo zero), `cash-session.test` | — |
 | Fechamento cego, contagem e quebra | Funciona | Loja → Caixas (esperado e quebra só para quem aprova) | `PosTests.Closing`, `CashClosingUnitTests`, `CashCountScreen.test`, E2E `pdv-caixa` | — |
 | Reabrir pela retaguarda | Funciona | Loja → Caixas → Reabrir | `PosTests.Closing`, `cash-session.test` | — |
-| Turno abandonado (operador foi embora sem fechar) | **Faltava**: ninguém fechava, nem no caixa nem na retaguarda | — | — | CX-04: quem pode aprovar caixas fecha o caixa do colega no próprio aparelho, com contagem cega |
+| Turno abandonado (operador foi embora sem fechar) | **Faltava**: ninguém fechava, nem no caixa nem na retaguarda | — | — | **Não resolvido na CX-04; continua pendente**, aguardando decisão do PO e ADR |
 | Sangria e suprimento | Funciona | Detalhe do turno em Loja → Caixas | `PosTests.Cash`, `PosTests.Sync`, `CashArea.test` | CX-04: teste do servidor recusando quem não tem a permissão |
 | Aviso de sangria e teto de dinheiro | Funciona no aparelho | Loja → Lojas e caixas | `cash-session.test`, `CashArea.test` | Teto conferido também no servidor: para depois |
 | Remover item (último livre, os outros com permissão ou supervisor) | Funciona | Trilha da venda | `PosSyncUnitTests`, `PosTests.Sync`, `sale-register.test` | CX-04: teste de integração do operador sem permissão; quem autorizou e o motivo na trilha |
@@ -79,7 +79,7 @@ Uma story por PR, registradas em `docs/PDV/05-backlog.md`:
 
 - **PDV-16 — Som, tela cheia e instalação sob demanda no caixa.** Só front do caixa.
 - **PDV-17 — Achar o produto: código de barras na retaguarda e código interno no caixa.**
-- **CX-04 — Gestão do caixa: turno abandonado, supervisor na quantidade, auditoria na retaguarda e testes de permissão.** Com revisão de segurança independente.
+- **CX-04 — Gestão do caixa: supervisor na quantidade, auditoria na retaguarda e testes de permissão.** Com revisão de segurança independente.
 
 ## 6. Para depois (não entra agora)
 
@@ -105,14 +105,25 @@ Ordenado pelo que mais pesa na operação de um mercado:
 
 ## 8. Resultado
 
-Preenchido no fechamento da revisão.
+Entregue e em produção no SaaS desde 21/12/2026 (deploy b4d8972e):
+
+| PR | Story | O que entrou | Commit |
+|---|---|---|---|
+| #525 | — | Este documento | — |
+| #527 | PDV-16 | Bip, tela cheia e aviso de instalação | 8feb0cf0 |
+| #523 | PDV-17 | Código de barras e código interno no caixa | 0c2d70c8 |
+| #524 | CX-04 | Gestão do caixa e autorização conferida na trilha | b4d8972e |
+
+**Pendentes, aguardando decisão do PO:**
+- **Turno abandonado** (operador foi embora sem fechar): não foi resolvido na CX-04; precisa de decisão do PO e ADR.
+- **Descartar a venda inteira com supervisor** (seção 7, premissa 6).
 
 ## 9. Roteiro manual de conferência (laboratório, nunca a vitrine nem a Konebras)
 
 1. Entrar no caixa com o PIN de um operador e **abrir o caixa** com R$ 100,00 de fundo.
 2. Bipar três produtos: ouvir o bip a cada um. Digitar um código que não existe: ouvir o som de erro.
 3. Digitar o código interno de um produto e Enter: o item entra. Digitar só o final do código: aparece a sugestão.
-4. Tocar em **Tela cheia**; sair com Esc.
+4. Tocar em **Tela cheia**; sair pelo botão ou segurando o Esc.
 5. Remover o primeiro item lançado: pede motivo e PIN do supervisor. Diminuir a quantidade de uma linha antiga: idem.
 6. Fazer uma **sangria** de R$ 50,00 com motivo e um **suprimento** de R$ 20,00.
 7. Concluir a venda em dinheiro e **cancelar a venda** (Reimprimir → Cancelar venda): pede PIN do supervisor.

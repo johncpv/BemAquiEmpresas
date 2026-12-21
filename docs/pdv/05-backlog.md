@@ -279,18 +279,18 @@ O MVP entrega **balcão com cupom não fiscal**: é um piloto com lojista parcei
 
 Levantamento, benchmark, tabela "Gestão do caixa" e premissas em [revisao-pdv-varejo-2026-12-20.md](revisao-pdv-varejo-2026-12-20.md). Só ajuste no que já existe: sem tela, fluxo ou módulo novo.
 
-**PDV-16 [ ] Som, tela cheia e instalação sob demanda no caixa (P)**
+**PDV-16 [x] Som, tela cheia e instalação sob demanda no caixa (P)**
 - Depende de: PDV-02, OFF-01.
 - CA:
   1. Dado um item lançado com sucesso (leitor, código, busca, grade ou quantidade), quando ele entra na venda, então o caixa toca um bip curto; em erro (não encontrado, sem preço, sem estoque, quantidade inválida, leitura durante o pagamento) toca um som diferente, grave e duplo.
   2. Dado Ajustes do caixa, quando desligo "Som do caixa", então nenhum som toca neste aparelho, e a escolha continua valendo ao reabrir.
-  3. Dado a tela de venda num navegador que permite, quando toco em "Tela cheia", então o caixa ocupa a tela toda; o mesmo botão ou Esc saem; o foco volta ao campo de código.
+  3. Dado a tela de venda num navegador que permite, quando toco em "Tela cheia", então o caixa ocupa a tela toda; o mesmo botão ou segurar o Esc saem; o foco volta ao campo de código.
   4. Dado um aparelho que ficou em tela cheia, quando reabro o caixa, então o primeiro toque ou tecla volta à tela cheia (o navegador exige um gesto).
   5. Dado o armazenamento não garantido pelo navegador, quando o caixa abre, então aparece uma linha com o motivo, "Instalar" (quando o navegador oferece a instalação) e "Agora não" (some até o dia seguinte); o convite automático do navegador não aparece.
   6. Dado Ajustes do caixa, quando o navegador oferece a instalação, então "Instalar como aplicativo" instala sob demanda; já instalado, a opção não aparece.
   7. Ajuda `pdv-venda` atualizada; Vitest do som, da preferência, da tela cheia e do aviso.
 
-**PDV-17 [ ] Achar o produto: código de barras na retaguarda e código interno no caixa (M)**
+**PDV-17 [x] Achar o produto: código de barras na retaguarda e código interno no caixa (M)**
 - Depende de: CAT-01, PDV-02, OFF-01.
 - CA:
   1. Dado Estoque → Itens, quando abro a lista, então há a coluna "Código de barras" (o primeiro código do produto ligado e "e mais N"), e a busca acha o item pelo código de barras.
@@ -300,15 +300,15 @@ Levantamento, benchmark, tabela "Gestão do caixa" e premissas em [revisao-pdv-v
   5. Dado uma leitura do leitor com código exato, quando há sugestões abertas, então entra o produto do código lido, nunca a sugestão.
   6. Ajudas da lista de itens e da venda atualizadas; testes de integração (lista e busca por código de barras; feed do caixa com o código) e Vitest.
 
-**CX-04 [ ] Gestão do caixa: turno abandonado, supervisor na quantidade, auditoria e provas (M)**
+**CX-04 [x] Gestão do caixa: supervisor na quantidade, auditoria e provas (M)**
 - Depende de: CX-01, CX-02, PDV-04, PDV-07.
 - CA:
-  1. Dado um caixa aberto por outro operador, quando entra quem tem `sales.approve`, então a tela oferece "Fechar o caixa de \<nome\>" e leva à contagem cega; o servidor grava quem abriu e quem contou; sem a permissão, a tela continua "Peça para quem abriu fechar o caixa".
+  1. **Pendente (turno abandonado):** não foi resolvido nesta story; continua aguardando decisão do PO e ADR. Hoje a tela segue "Peça para quem abriu fechar o caixa".
   2. Dado a redução de quantidade de uma linha que pede autorização, quando salvo, então abre "Chamar supervisor" e a aprovação vale só para aquela mudança, conferida no servidor ao centavo.
   3. Dado a trilha da venda na retaguarda, quando houve remoção de item ou mudança autorizada, então aparecem o motivo e quem autorizou, inclusive o próprio operador com a permissão.
   4. Dado Loja → Aprovações, quando abro, então cada linha mostra o número da venda com link, e o filtro "Tipo" cobre todas as ações.
   5. Dado o card "Caixas abertos", quando há turno aberto, então mostra o operador e desde quando; Loja → Caixas filtra por período.
-  6. Testes de integração: contagem por terceiro com e sem `sales.approve`; sangria sem `pos.cash_out` e suprimento sem `pos.cash_in` vão para a quarentena; remoção autorizada pelo próprio operador sem `pos.cancel_item` vai para a quarentena; aprovação de cancelamento sem `pos.cancel_sale` é recusada.
+  6. Testes de integração: sangria sem `pos.cash_out` e suprimento sem `pos.cash_in` vão para a quarentena; remoção autorizada pelo próprio operador sem `pos.cancel_item` vai para a quarentena; aprovação de cancelamento sem `pos.cancel_sale` é recusada.
   7. Ajudas `pdv-supervisor`, `pdv-fechar-caixa` e `loja-aprovacoes` corrigidas; revisão de segurança independente antes do merge.
 
 ---
