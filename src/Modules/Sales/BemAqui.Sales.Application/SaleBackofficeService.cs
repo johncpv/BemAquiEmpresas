@@ -301,7 +301,10 @@ public sealed class SaleBackofficeService(
         var entries = new List<SaleTrailEntry>();
         foreach (var e in trail.DeviceEvents)
         {
-            entries.Add(new SaleTrailEntry(e.At, "device", DeviceLabel(e.Type), DeviceDetail(e, names), "info"));
+            // CX-04: passo de um pos.sale em quarentena é o que o aparelho declarou; aparece destacado, nunca como informação comum.
+            entries.Add(e.Quarantined
+                ? new SaleTrailEntry(e.At, "device", DeviceLabel(e.Type) + " (da quarentena, não conferido)", DeviceDetail(e, names), "warn")
+                : new SaleTrailEntry(e.At, "device", DeviceLabel(e.Type), DeviceDetail(e, names), "info"));
         }
 
         foreach (var a in trail.Approvals)

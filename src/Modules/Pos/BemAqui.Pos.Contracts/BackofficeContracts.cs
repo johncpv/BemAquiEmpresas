@@ -5,8 +5,9 @@ namespace BemAqui.Pos.Contracts;
 /// CX-04: nas exceções (item removido, quantidade reduzida, desconto, troca de preço, descarte), também quem autorizou e o motivo digitado no caixa,
 /// já sem texto com cara de número de cartão e com CPF/CNPJ mascarado. <c>AuthorizedBy</c> só vem preenchido quando o servidor conferiu (aprovação
 /// por PIN do supervisor usada pelo evento, ou permissão do próprio operador conferida na subida); o que o aparelho só declarou não sai.
+/// <c>Quarantined</c>: o passo veio de um <c>pos.sale</c> em quarentena (a venda não tem outro); operador e motivo não foram conferidos.
 /// </summary>
-public sealed record PosTrailEvent(DateTimeOffset At, string Type, Guid? OperatorId, Guid? AuthorizedBy = null, string? Reason = null);
+public sealed record PosTrailEvent(DateTimeOffset At, string Type, Guid? OperatorId, Guid? AuthorizedBy = null, string? Reason = null, bool Quarantined = false);
 
 /// <summary>Subida de um evento da venda (venda, cancelamento, impressão): quando foi feito no aparelho e quando chegou ao servidor, e como entrou.</summary>
 public sealed record PosTrailSync(Guid EventId, string Kind, DateTimeOffset OccurredAt, DateTimeOffset ReceivedAt, string Outcome, bool ChainOk);

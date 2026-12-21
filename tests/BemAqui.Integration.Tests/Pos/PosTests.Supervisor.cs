@@ -173,7 +173,8 @@ public partial class PosTests
     /// <summary>
     /// CX-04 (revisão de segurança): a redução de quantidade aprovada pelo supervisor (<c>LineChanged</c> com <c>approvalId</c>) entra, e com valores
     /// diferentes dos aprovados vai para a quarentena. E a trilha da venda não repete o que o aparelho só declarou: a remoção livre do último
-    /// lançamento com um <c>authorizedBy</c> forjado não mostra o nome do supervisor, e CPF digitado no motivo sai mascarado.
+    /// lançamento com um <c>authorizedBy</c> forjado não mostra o nome do supervisor, e CPF digitado no motivo sai mascarado. A aprovação real de uma
+    /// linha, repetida pelo aparelho numa remoção livre de outra linha, marca só o passo da linha aprovada.
     /// </summary>
     [Fact]
     public async Task Reducao_aprovada_entra_valores_divergentes_vao_para_a_quarentena_e_a_trilha_nao_mostra_autorizacao_forjada()
@@ -212,11 +213,31 @@ public partial class PosTests
             Ev(sale, "LineRemoved", now, new { lineId = forgedLine, reason = "last-item", operatorId = till.OperatorId, authorizedBy = supervisor, motive = "Cliente 529.982.247-25 desistiu" }),
         ]);
 
+        // Carimbo repetido: a aprovação real da remoção da primeira linha vai também numa remoção livre (último lançamento) de outra linha, antes dela.
+        var (stampSale, stampLine, strayLine) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+        var stampApproval = (await OkAsync(await op.PostAsJsonAsync(ApprovalsPath, ApprovalBody("CancelItem", supervisor, OwnPin, stampSale, unit, 0m, stampLine)))).GetProperty("approvalId").GetGuid();
+        var stampPayload = SaleOf(till, session, now, quantity: 1, fixedSaleId: stampSale, fixedLineId: stampLine, extra: (sale, line) =>
+        [
+            Ev(sale, "LineAdded", now, NewLine("1")),
+            Ev(sale, "LineAdded", now, NewLine("2", strayLine)),
+            Ev(sale, "LineRemoved", now, new { lineId = strayLine, reason = "last-item", operatorId = till.OperatorId, authorizedBy = supervisor, approvalId = stampApproval }),
+            Ev(sale, "LineRemoved", now, new { lineId = line, reason = "authorized", operatorId = till.OperatorId, authorizedBy = supervisor, approvalId = stampApproval }),
+        ]).Payload;
+
+        // Selados e enviados na ordem em que as vendas foram numeradas (a cadeia e a numeração do aparelho seguem a ordem).
         var open = Seal(till, PosEventIngestion.CashKind, OpenCash(till, session, now.AddMinutes(-1)), now.AddMinutes(-1));
+        var forged = Seal(till, PosEventIngestion.SaleKind, forgedPayload, now);
+        var stamped = Seal(till, PosEventIngestion.SaleKind, stampPayload, now);
         var reduced = Seal(till, PosEventIngestion.SaleKind, ReducedSale(okSale, okLine, okApproval), now);
         var divergent = Seal(till, PosEventIngestion.SaleKind, ReducedSale(badSale, badLine, badApproval), now);
-        var forged = Seal(till, PosEventIngestion.SaleKind, forgedPayload, now);
-        var outcomes = Outcomes(await OkAsync(await PostEventsAsync(device, new { events = new[] { open, reduced, divergent, forged } })));
+        var outcomes = Outcomes(await OkAsync(await PostEventsAsync(device, new { events = new[] { open, forged, stamped, reduced, divergent } })));
+
+        // Das duas remoções com a mesma aprovação, só a da linha aprovada diz quem autorizou.
+        outcomes[IdOf(stamped)].Should().Be("Accepted");
+        var removals = (await OkAsync(await owner.GetAsync($"/api/v1/sales/sales/{stampSale}"))).GetProperty("trail").EnumerateArray()
+            .Where(t => t.GetProperty("title").GetString() == "Item removido").Select(t => t.GetProperty("detail").GetString() ?? string.Empty).ToList();
+        removals.Should().HaveCount(2);
+        removals.Count(d => d.Contains("autorizado por Sofia", StringComparison.Ordinal)).Should().Be(1);
 
         outcomes[IdOf(reduced)].Should().Be("Accepted");
         (await WithDbAsync(db => db.SupervisorApprovals.AsNoTracking().SingleAsync(a => a.Id == okApproval))).UsedByEventId.Should().Be(IdOf(reduced));
