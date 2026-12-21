@@ -53,6 +53,9 @@ internal static class LanchoneteData
     public const int OpenMinute = 11 * 60;
     public const int CloseMinute = 23 * 60;
 
+    /// <summary>Troca de turno (nova entrada por PIN, porque a sessão vale 12 horas).</summary>
+    public const int ShiftMinute = 17 * 60;
+
     public const long FloatCents = 15_000;
 
     /// <summary>NCM dos itens do cardápio (o item acabado exige NCM): 2106.90.90, preparações alimentícias.</summary>

@@ -25,14 +25,24 @@ internal sealed partial class LanchoneteRun
             return;
         }
 
+        // A sessão por PIN vale 12 horas e a loja fica aberta das 10h50 às 23h10: o operador entra na abertura e de novo na troca de turno das 17h.
         var till = await TillAsync();
         var email = OperatorOf();
+        day.At(10, 45);
         var operatorId = await LoginAsync(till, email);
         var catalog = await RetailCounter.CatalogAsync(Get<PosCatalogSyncService>(), till, ct);
         var rng = day.Stream(at, "caixa");
         var coupons = Plan(catalog, rng, await FiadoAsync(), LanchoneteData.CloseMinute, at % 7 == 3);
         var events = DayEvents(till, operatorId, coupons, catalog, email == LanchoneteData.Cashier, LanchoneteData.CashBreaks.GetValueOrDefault(at));
-        await RetailTill.FlushAsync(Get<PosEventIngestion>(), Get<SyncDivergenceService>(), till, events, t => RetailCounter.AdvanceTo(day, t), ct);
+        // O corte é na cadeia (seq seguidos): o primeiro evento selado a partir das 17h e todos os depois dele vão no segundo turno.
+        var shift = RetailCounter.AtMinute(day.Date, LanchoneteData.ShiftMinute);
+        var chain = events.OrderBy(e => e.Input.Seq).ToList();
+        var cut = chain.FindIndex(e => e.At >= shift);
+        cut = cut < 0 ? chain.Count : cut;
+        await RetailTill.FlushAsync(Get<PosEventIngestion>(), Get<SyncDivergenceService>(), till, chain[..cut], t => RetailCounter.AdvanceTo(day, t), ct);
+        day.At(LanchoneteData.ShiftMinute / 60, LanchoneteData.ShiftMinute % 60);
+        await LoginAsync(till, email);
+        await RetailTill.FlushAsync(Get<PosEventIngestion>(), Get<SyncDivergenceService>(), till, chain[cut..], t => RetailCounter.AdvanceTo(day, t), ct);
     }
 
     private async Task<Guid[]> FiadoAsync()
