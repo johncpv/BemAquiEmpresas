@@ -61,3 +61,4 @@ Nenhuma ação nova no catálogo. O roteiro cria usuários e grupos pelos casos 
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 15/12/2026 | 0.1 | História escrita a partir da especificação de dados e do roteiro de apresentação. | Claude |
+| 20/12/2026 | 1.0 | Roteiro implementado (`src/Demo/BemAqui.DemoScripts/Lanchonete`). Decisões: os pratos e os combos são kits dos insumos, porque não há ficha técnica (CAT-06); o reajuste de 18% em D-40 vale para a tabela de frios toda, com o bacon à frente, e o custo vai de cerca de 34% para 37%; com o mês de R$ 62 mil e ticket de R$ 27, são cerca de 88 vendas por dia aberto, e não 76. Pendentes: as duas notas por XML (CA 3) e a garantia dos 3 dias negativos no fluxo projetado (CA 6). | Claude |

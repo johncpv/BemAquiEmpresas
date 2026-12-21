@@ -55,7 +55,7 @@ internal static class RetailCounter
     }
 
     /// <summary>Taxas da maquininha (a adquirente real fica fora da demonstração): débito D+1, crédito à vista D+30, parcelado D+30, vigentes desde <paramref name="from"/>.</summary>
-    public static async Task AddAcquirerFeesAsync(PaymentMethodService methods, DateOnly from, CancellationToken ct)
+    public static async Task AddAcquirerFeesAsync(PaymentMethodService methods, DateOnly from, CancellationToken ct, decimal debit = 1.39m, decimal credit = 2.49m, decimal installments = 3.99m)
     {
         ArgumentNullException.ThrowIfNull(methods);
         var all = (await methods.ListAsync(true, new PageRequest(1, PageRequest.MaxPageSize), ct)).Items;
@@ -63,9 +63,9 @@ internal static class RetailCounter
         {
             var fee = method.Type switch
             {
-                PaymentMethodType.Debit => (1.39m, 1),
-                PaymentMethodType.Credit => (2.49m, 30),
-                PaymentMethodType.CreditInstallments => (3.99m, 30),
+                PaymentMethodType.Debit => (debit, 1),
+                PaymentMethodType.Credit => (credit, 30),
+                PaymentMethodType.CreditInstallments => (installments, 30),
                 _ => (0m, 0),
             };
             if (fee.Item1 <= 0)
