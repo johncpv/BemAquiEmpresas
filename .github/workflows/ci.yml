@@ -95,13 +95,13 @@ jobs:
               --filter-namespace "BemAqui.Integration.Tests.Fiscal*"
               --filter-namespace "BemAqui.Integration.Tests.Assets*"
           # Identity, Tenancy e Pos saíram do "resto" (cerca de 290 testes de integração de 630); o resto segue com unidade, arquitetura e o que sobrar.
-          # "plataforma" passava de 33 a 39 min (limite de 40) e foi dividida em dois blocos de namespaces, sem tirar teste.
+          # "plataforma" passava de 33 a 39 min (limite de 40) e foi dividida em dois blocos de namespaces, sem tirar teste (medido: Tenancy sozinho leva cerca de 25 min de teste; Identity e Pos juntos, cerca de 7).
           - name: plataforma-1
+            filter: --filter-namespace "BemAqui.Integration.Tests.Tenancy*"
+          - name: plataforma-2
             filter: >-
               --filter-namespace "BemAqui.Integration.Tests.Identity*"
-              --filter-namespace "BemAqui.Integration.Tests.Tenancy*"
-          - name: plataforma-2
-            filter: --filter-namespace "BemAqui.Integration.Tests.Pos*"
+              --filter-namespace "BemAqui.Integration.Tests.Pos*"
           # MKT-00a: Canais de venda (marketplaces). A varredura única "módulo desligado, nada muda" e a de dado real da MKT-000 rodam aqui.
           - name: canais
             filter: --filter-namespace "BemAqui.Integration.Tests.Marketplaces*"
