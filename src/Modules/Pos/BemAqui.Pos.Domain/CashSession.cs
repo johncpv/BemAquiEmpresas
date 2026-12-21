@@ -89,6 +89,16 @@ public sealed class CashSession : Entity, IAuditable, IConcurrencyVersioned
 
     public string? ReopenReason { get; set; }
 
+    /// <summary>
+    /// PDV-18 (ADR 0065): o turno foi encerrado por outra pessoa (o supervisor no aparelho, com PIN, ou quem tem <c>sales.approve</c> na retaguarda),
+    /// quando e por quê. Nulo no fechamento normal. A reabertura limpa (o histórico fica na auditoria).
+    /// </summary>
+    public Guid? EndedBy { get; set; }
+
+    public DateTimeOffset? EndedAt { get; set; }
+
+    public string? EndReason { get; set; }
+
     /// <summary>Quando o servidor recebeu a abertura.</summary>
     public DateTimeOffset CreatedAt { get; init; }
 

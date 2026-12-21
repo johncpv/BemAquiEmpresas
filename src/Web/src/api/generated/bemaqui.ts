@@ -206,6 +206,7 @@ import type {
   CashPixCheckRequest,
   CashSessionDecisionRequest,
   CashSessionDetail,
+  CashSessionEndRequest,
   CashSessionFinanceView,
   CashSessionList,
   CategoryDetail,
@@ -128021,6 +128022,89 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getReopenCashSessionMutationOptions(options), queryClient);
+    }
+
+export const getEndCashSessionUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/pos/cash-sessions/${id}/end`
+}
+
+export const endCashSession = async (id: string,
+    cashSessionEndRequest: CashSessionEndRequest, options?: Parameters<typeof apiFetch>[1]): Promise<CashSessionDetail> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<CashSessionDetail>(getEndCashSessionUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(cashSessionEndRequest)
+  }
+);}
+
+
+
+
+
+export const getEndCashSessionMutationKey = () => ['endCashSession'] as const;
+
+export const getEndCashSessionMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof endCashSession>>, TError,EndCashSessionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof endCashSession>>, TError,EndCashSessionMutationVariables, TContext> => {
+
+const mutationKey = getEndCashSessionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof endCashSession>>, EndCashSessionMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  endCashSession(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EndCashSessionMutationResult = NonNullable<Awaited<ReturnType<typeof endCashSession>>>
+    export type EndCashSessionMutationBody = CashSessionEndRequest
+    export type EndCashSessionMutationError = unknown
+    export type EndCashSessionMutationVariables = {id: string;data: CashSessionEndRequest}
+
+    export const useEndCashSession = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof endCashSession>>, TError,EndCashSessionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof endCashSession>>,
+        TError,
+        EndCashSessionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEndCashSessionMutationOptions(options), queryClient);
     }
 
 export const getCheckCashSessionPixUrl = (id: string,) => {

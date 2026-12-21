@@ -28,4 +28,6 @@ export const REASONS: Record<SupervisorAction, readonly string[]> = {
   CancelSale: ['Cliente desistiu', 'Erro no lançamento', 'Pagamento errado'],
   // PDV-06: motivo do item devolvido (e do supervisor na devolução em dinheiro ou fora do prazo).
   Return: ['Tamanho errado', 'Defeito', 'Não gostou', 'Presente'],
+  // PDV-18: por que o supervisor encerra o turno de outro operador.
+  CloseShift: ['Operador foi embora sem fechar', 'Aparelho do caixa foi trocado', 'Operador não pôde voltar'],
 }

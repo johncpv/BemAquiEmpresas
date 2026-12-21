@@ -148,6 +148,7 @@ internal sealed class CashSessionConfiguration : IEntityTypeConfiguration<CashSe
         b.Property(e => e.ReviewReasons).HasDefaultValue(CashReviewReasons.None).HasSentinel(CashReviewReasons.None);
         b.Property(e => e.ApprovalReason).HasMaxLength(CashSessionQueries.MaxReasonLength);
         b.Property(e => e.ReopenReason).HasMaxLength(CashSessionQueries.MaxReasonLength);
+        b.Property(e => e.EndReason).HasMaxLength(CashSessionQueries.MaxReasonLength);
         b.Property(e => e.ReopenCount).HasDefaultValue(0);
         b.HasOne<Register>().WithMany().HasForeignKey(e => e.RegisterId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => new { e.RegisterId, e.OpenedAt });

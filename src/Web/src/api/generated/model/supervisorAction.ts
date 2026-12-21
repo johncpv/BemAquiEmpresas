@@ -15,4 +15,5 @@ export const SupervisorAction = {
   CancelSale: 'CancelSale',
   Return: 'Return',
   CreditReissue: 'CreditReissue',
+  CloseShift: 'CloseShift',
 } as const;

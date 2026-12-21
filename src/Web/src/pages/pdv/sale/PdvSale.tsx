@@ -13,9 +13,10 @@ import { beepError, beepOk, setSoundEnabled } from '@/pdv/sale/beep'
 import { canInstall, onInstallChange, promptInstall } from '@/pdv/install-prompt'
 import { applyPendingUpdate, markCashSessionOpen } from '@/pdv/app-update'
 import {
-  adoptReopenedSession, type CashCountResult, cashAlert, cashBlocked, confirmCashCount, lastOpeningCents, loadCashSession, type LocalCashSession, openCashSession,
-  openedByOtherMessage, recordSaleInSession, startCashCount,
+  type AbandonedShift, abandonedMessage, adoptReopenedSession, endedNotice, type CashCountResult, cashAlert, cashBlocked, confirmCashCount, foreignOpenSession, lastOpeningCents, loadCashSession,
+  type LocalCashSession, openCashSession, openedByOtherMessage, recordSaleInSession, startCashCount,
 } from '@/pdv/cash/cash-session'
+import { SupervisorShiftEnd } from '@/pages/pdv/cash/ShiftEnd'
 import { CashArea } from '@/pages/pdv/cash/CashArea'
 import { CashClosedScreen, CashCountScreen } from '@/pages/pdv/cash/CashCountScreen'
 import { CashBusyScreen, CashOpenScreen } from '@/pages/pdv/cash/CashScreens'
@@ -141,6 +142,12 @@ export function PdvSale({ store, handshake, operator, online, searchCustomers, o
   const [failure, setFailure] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [closed, setClosed] = useState<CashCountResult | null>(null)
+  // PDV-18: o turno que o servidor tem em aberto de um aparelho anterior do caixa (do aperto de mão), o encerramento com o supervisor e o aviso depois dele.
+  const [foreign, setForeign] = useState<AbandonedShift | null>(null)
+  const [ending, setEnding] = useState(false)
+  const [endedNote, setEndedNote] = useState<string | null>(null)
+  const serverOpenRef = useRef(handshake.openCashSession)
+  useEffect(() => { serverOpenRef.current = handshake.openCashSession }, [handshake.openCashSession])
   // CX-02 CA 10: a sessão reaberta na retaguarda (chega no aperto de mão); a chave muda só numa reabertura nova.
   const reopenedRef = useRef(handshake.reopenedCashSession)
   useEffect(() => { reopenedRef.current = handshake.reopenedCashSession }, [handshake.reopenedCashSession])
@@ -172,7 +179,9 @@ export function PdvSale({ store, handshake, operator, online, searchCustomers, o
           session = await adoptReopenedSession(store, reopened, name)
         }
         for (const done of loaded ? opened.recovered : []) session = await recordSaleInSession(store, done.tenders) ?? session
+        const unknown = session ? null : await foreignOpenSession(store, serverOpenRef.current, handshake.epoch)
         if (!alive) return
+        setForeign(unknown)
         setCash(session)
         setRegister(opened)
       } catch {
@@ -180,7 +189,7 @@ export function PdvSale({ store, handshake, operator, online, searchCustomers, o
       }
     })()
     return () => { alive = false }
-  }, [store, operator.id, handshake.salePrefix, reopenKey, attempt])
+  }, [store, operator.id, handshake.salePrefix, handshake.epoch, handshake.openCashSession?.id, reopenKey, attempt])
 
   const saveSettings = async (next: SaleSettings) => {
     setSettings(next)
@@ -200,21 +209,42 @@ export function PdvSale({ store, handshake, operator, online, searchCustomers, o
   // CX-02 CA 6, 9 e 12: depois da contagem, só "Fechamento enviado para conferência." e o comprovante; "Concluir" leva à abertura (CA 11).
   if (closed) return <CashClosedScreen result={closed} place={place} methodName={methodName} onDone={() => setClosed(null)} />
 
+  // CX-01 CA 2: uma sessão por caixa; outro operador não vende no turno de quem abriu. PDV-18: o turno pode estar neste aparelho (de outro
+  // operador) ou só no servidor (aberto por um aparelho anterior do caixa); nos dois casos o supervisor encerra aqui, com a contagem e o PIN.
+  const abandoned: AbandonedShift | null = cash
+    ? (openedByOtherMessage(cash, operator.id) ? { id: cash.id, operatorName: cash.operatorName, openedAt: cash.openedAt, local: true } : null)
+    : foreign
+  if (abandoned) {
+    if (ending) {
+      return (
+        <SupervisorShiftEnd store={store} shift={abandoned} operator={operator} methods={methods} supervisor={supervisor ?? null} online={online && !offlineMode}
+          onCancel={() => setEnding(false)}
+          onDone={(keptCents) => {
+            setEnding(false)
+            setForeign(null)
+            setLastOpening(keptCents)
+            setEndedNote(endedNotice(abandoned.operatorName))
+            setCash(null)
+            applyPendingUpdate()
+          }} />
+      )
+    }
+
+    return <CashBusyScreen message={abandonedMessage(abandoned)} onLeave={onLeave} onEnd={() => setEnding(true)} />
+  }
+
   // CX-01 CA 1: sem turno aberto, o operador abre com o fundo de troco (padrão: o da última abertura); sem turno não se vende (PDV-02 CA 17).
   if (!cash) {
     return (
-      <CashOpenScreen operatorName={operator.name} defaultCents={lastOpening} onLeave={onLeave} blocked={openBlocked}
+      <CashOpenScreen operatorName={operator.name} defaultCents={lastOpening} onLeave={onLeave} blocked={openBlocked} notice={endedNote}
         onOpen={async (openingCents) => {
           const opened = await openCashSession(store, { operator, openingCents, registerId: handshake.registerId, deviceEpoch: handshake.epoch, offline: offlineMode || !navigator.onLine })
           setLastOpening(openingCents)
+          setEndedNote(null)
           setCash(opened)
         }} />
     )
   }
-
-  // CX-01 CA 2: uma sessão por caixa; outro operador não vende no turno de quem abriu.
-  const busy = openedByOtherMessage(cash, operator.id)
-  if (busy) return <CashBusyScreen message={busy} onLeave={onLeave} />
 
   // CX-02 CA 1 a 4: "Fechar caixa" acionado: só a contagem cega; o turno não volta a vender.
   if (cash.counting) {

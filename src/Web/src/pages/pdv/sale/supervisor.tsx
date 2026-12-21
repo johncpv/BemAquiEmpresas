@@ -9,9 +9,12 @@ import { OfflineAccessError, PRICE_NEEDS_NETWORK } from '@/pdv/offline/offline-a
 import { REASONS } from './discount-input'
 
 /** Ação do caixa que pede supervisor (PDV-04); o código da ação no catálogo é `pos.{código}`. */
-export type SupervisorAction = 'Discount' | 'ChangePrice' | 'CancelItem' | 'CancelSale' | 'Return'
+export type SupervisorAction = 'Discount' | 'ChangePrice' | 'CancelItem' | 'CancelSale' | 'Return' | 'CloseShift'
 
-const ACTION_CODE: Record<SupervisorAction, string> = { Discount: 'discount', ChangePrice: 'change_price', CancelItem: 'cancel_item', CancelSale: 'cancel_sale', Return: 'return' }
+/** PDV-18: encerrar o turno de outro operador pede o mesmo perfil do cancelamento de venda (`pos.cancel_sale`). */
+const ACTION_CODE: Record<SupervisorAction, string> = {
+  Discount: 'discount', ChangePrice: 'change_price', CancelItem: 'cancel_item', CancelSale: 'cancel_sale', Return: 'return', CloseShift: 'cancel_sale',
+}
 
 export interface SupervisorOption {
   userId: string

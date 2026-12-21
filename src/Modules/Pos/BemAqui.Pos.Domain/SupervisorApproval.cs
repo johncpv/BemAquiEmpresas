@@ -17,6 +17,12 @@ public enum SupervisorAction
 
     /// <summary>PDV-06, revisão de segurança (achado 5): reemissão do código do vale-troca perdido (<c>pos.return</c> do supervisor); <c>SaleId</c> é o id da devolução que emitiu o vale.</summary>
     CreditReissue,
+
+    /// <summary>
+    /// PDV-18 (ADR 0065): encerrar o turno aberto por outro operador (ou por outro aparelho). O supervisor aprova com o mesmo perfil do cancelamento de
+    /// venda (<c>pos.cancel_sale</c>); <c>SaleId</c> é o id da sessão de caixa e os valores são zero (a contagem é cega).
+    /// </summary>
+    CloseShift,
 }
 
 public static class SupervisorActions
@@ -27,7 +33,7 @@ public static class SupervisorActions
         SupervisorAction.Discount => "pos.discount",
         SupervisorAction.ChangePrice => "pos.change_price",
         SupervisorAction.CancelItem => "pos.cancel_item",
-        SupervisorAction.CancelSale => "pos.cancel_sale",
+        SupervisorAction.CancelSale or SupervisorAction.CloseShift => "pos.cancel_sale",
         SupervisorAction.Return or SupervisorAction.CreditReissue => "pos.return",
         _ => throw new ArgumentOutOfRangeException(nameof(action)),
     };
@@ -40,6 +46,7 @@ public static class SupervisorActions
         SupervisorAction.CancelSale => "Cancelamento de venda",
         SupervisorAction.Return => "Devolução (dinheiro ou fora do prazo)",
         SupervisorAction.CreditReissue => "Reemissão do código do vale-troca",
+        SupervisorAction.CloseShift => "Encerramento de turno de outro operador",
         _ => action.ToString(),
     };
 

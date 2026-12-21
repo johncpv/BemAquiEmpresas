@@ -36,11 +36,13 @@ export function MoneyPad({ cents, onChange, label }: { cents: Cents; onChange: (
 }
 
 /** Abrir caixa (CA 1): o fundo de troco (padrão: o da última abertura) e "Abrir caixa"; fundo zero pede confirmação. */
-export function CashOpenScreen({ operatorName, defaultCents, onOpen, onLeave, blocked = null }: {
+export function CashOpenScreen({ operatorName, defaultCents, onOpen, onLeave, blocked = null, notice = null }: {
   operatorName: string
   defaultCents: Cents
   onOpen: (openingCents: Cents) => Promise<void>
   onLeave: () => void
+  /** PDV-18: o que acabou de acontecer antes desta abertura (o turno anterior foi encerrado com o supervisor). */
+  notice?: string | null
   /** OFF-03 CA 9 e 14: por que o turno não abre agora (janela sem internet vencida, relógio atrasado); null: abre. */
   blocked?: string | null
 }) {
@@ -60,6 +62,7 @@ export function CashOpenScreen({ operatorName, defaultCents, onOpen, onLeave, bl
         <p className="text-[18px] font-semibold">Abra o caixa para começar a vender.</p>
         <p className="text-[18px] text-muted-foreground">{operatorName}, conte o dinheiro da gaveta e informe o fundo de troco. As vendas deste aparelho ficam no seu nome até você fechar o caixa.</p>
       </div>
+      {notice ? <p role="status" className="rounded-md border border-border bg-card p-4 text-[18px] font-semibold">{notice}</p> : null}
       {blocked ? <p role="alert" className="rounded-md border border-crit-soft bg-crit-soft p-4 text-[18px] font-semibold text-crit-ink">{blocked}</p> : null}
       <MoneyPad label="Fundo de troco" cents={cents} onChange={setCents} />
       {error ? <p role="alert" className="rounded-md border border-crit-soft bg-crit-soft p-4 text-[18px] font-semibold text-crit-ink">{error}</p> : null}
@@ -73,11 +76,27 @@ export function CashOpenScreen({ operatorName, defaultCents, onOpen, onLeave, bl
   )
 }
 
-/** CA 2: o caixa está aberto por outro operador neste aparelho. */
-export function CashBusyScreen({ message, onLeave }: { message: string; onLeave: () => void }) {
+/**
+ * CA 2: o caixa está aberto por outro operador (neste aparelho, ou num aparelho anterior do caixa). PDV-18: se quem abriu não pode fechar, o
+ * supervisor encerra o turno aqui mesmo (`onEnd`), com a contagem e o PIN dele.
+ */
+export function CashBusyScreen({ message, onLeave, onEnd = null, endLabel = 'Encerrar turno com o supervisor' }: {
+  message: string
+  onLeave: () => void
+  onEnd?: (() => void) | null
+  endLabel?: string
+}) {
   return (
-    <FloorState title={message} message="Peça para quem abriu fechar o caixa antes de você começar o seu turno."
-      action={<FloorButton tone="secondary" onClick={onLeave}><LogOut aria-hidden="true" className="size-5" />Sair</FloorButton>} />
+    <FloorState title={message}
+      message={onEnd
+        ? 'Peça para quem abriu fechar o caixa. Se a pessoa foi embora ou o aparelho foi trocado, chame o supervisor: ele conta a gaveta, encerra o turno e você abre o seu.'
+        : 'Peça para quem abriu fechar o caixa antes de você começar o seu turno.'}
+      action={(
+        <div className="flex flex-wrap justify-center gap-[16px]">
+          <FloorButton tone="secondary" onClick={onLeave}><LogOut aria-hidden="true" className="size-5" />Sair</FloorButton>
+          {onEnd ? <FloorButton onClick={onEnd}>{endLabel}</FloorButton> : null}
+        </div>
+      )} />
   )
 }
 
