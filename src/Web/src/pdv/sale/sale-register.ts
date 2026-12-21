@@ -455,12 +455,14 @@ export class SaleRegister {
   }
 
   /**
-   * PDV-19: descartar a venda inteira pede o supervisor, com o critério da remoção de item: a venda vazia, ou só com o último lançamento, sai sem
-   * supervisor (é desfazer o que acabou de lançar); com mais que isso, outra pessoa aprova por PIN. O servidor refaz a mesma conta na subida.
+   * PDV-19: descartar a venda inteira pede o supervisor, com o critério da remoção de item: a venda que só teve um lançamento (na tela, ou já desfeito) sai
+   * sem supervisor (é desfazer o que acabou de lançar); a que teve mais de um, mesmo com os itens já removidos, pede outra pessoa por PIN. O servidor refaz a mesma conta na subida.
    */
   discardNeedsSupervisor(saleId?: string): boolean {
     const sale = saleId ? this.book.sales.find((s) => s.id === saleId) : this.current()
-    if (!sale || sale.lines.length === 0) return false
+    if (!sale) return false
+    if ((sale.launches ?? 0) > 1) return true
+    if (sale.lines.length === 0) return false
     const only = sale.lines.length === 1 ? sale.lines[0] : null
     const last = only && this.options.settings().freeRemoveLast && sale.lastAdd?.lineId === only.lineId && toMilli(sale.lastAdd.quantity) === toMilli(only.quantity)
     return !last

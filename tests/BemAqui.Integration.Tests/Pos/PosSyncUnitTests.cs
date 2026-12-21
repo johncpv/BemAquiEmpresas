@@ -402,6 +402,13 @@ public class PosSyncUnitTests
         // Dois itens, um item com a quantidade mudada depois, ou a loja sem a remoção livre: pede o supervisor.
         Run([Line(a, "2"), Line(b, "1"), Discard()]).Violations.Should().Contain(PosSaleReplay.DiscardNeedsSupervisorMessage);
         Run([Line(a, "2"), Discard()], freeRemoveLast: false).Violations.Should().Contain(PosSaleReplay.DiscardNeedsSupervisorMessage);
+        // Remover tudo antes (com a própria permissão) não contorna: a venda que teve dois lançamentos pede o supervisor mesmo vazia.
+        Run([Line(a, "2"), Line(b, "1"), Ev("LineRemoved", new { lineId = b, reason = "last-item", operatorId = Operator }),
+            Ev("LineRemoved", new { lineId = a, reason = "authorized", operatorId = Operator, authorizedBy = Operator }), Discard()])
+            .Violations.Should().Contain(PosSaleReplay.DiscardNeedsSupervisorMessage);
+        // Um lançamento só, desfeito, e depois o descarte: livre.
+        Run([Line(a, "2"), Ev("LineRemoved", new { lineId = a, reason = "last-item", operatorId = Operator }), Discard()])
+            .Violations.Should().NotContain(PosSaleReplay.DiscardNeedsSupervisorMessage);
         // Só o nome do supervisor, sem a aprovação por PIN, não vale; nem o próprio operador.
         Run([Line(a, "2"), Line(b, "1"), Discard(Supervisor)]).Violations.Should().Contain(PosSaleReplay.DiscardNeedsSupervisorMessage);
         Run([Line(a, "2"), Line(b, "1"), Discard(Operator, approval)]).Violations.Should().ContainSingle(v => v.Contains("próprio operador", StringComparison.Ordinal));

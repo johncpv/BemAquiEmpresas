@@ -193,6 +193,10 @@ describe('descarte da venda inteira com supervisor (PDV-19)', () => {
     expect(register.discardNeedsSupervisor()).toBe(false)
     await register.addFromInput('7896005800017')
     expect(register.discardNeedsSupervisor()).toBe(true)
+    // Tirar o último item não devolve o descarte livre: a venda já teve dois lançamentos.
+    await register.removeLine(register.current()!.lines.at(-1)!.lineId, null)
+    expect(register.current()!.lines).toHaveLength(1)
+    expect(register.discardNeedsSupervisor()).toBe(true)
     await expect(register.discard('Cliente desistiu')).rejects.toThrow('Descartar a venda inteira pede o supervisor.')
     await expect(register.discard('Cliente desistiu', undefined, { authorizedBy: 'sara' })).rejects.toThrow('pede o supervisor')
     expect(register.current()).not.toBeNull()
