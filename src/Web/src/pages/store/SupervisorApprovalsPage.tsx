@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import { Download } from 'lucide-react'
 import { useState } from 'react'
 import { getExportSupervisorApprovalsUrl, useGetBelowCostSalesReport, useGetSupervisorApprovals, useListStores } from '@/api/generated/bemaqui'
@@ -22,6 +23,7 @@ function defaultPeriod(now = new Date()): { from: string; to: string } {
 
 const ACTIONS = [
   ['', 'Todos os tipos'], ['Discount', 'Desconto acima do limite'], ['ChangePrice', 'Troca de preço'], ['CancelItem', 'Cancelamento de item'], ['CancelSale', 'Cancelamento de venda'],
+  ['Return', 'Devolução'], ['CreditReissue', 'Reemissão do vale-troca'],
 ] as const
 
 const dateTime = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -123,7 +125,7 @@ export function SupervisorApprovalsPage() {
                   <caption className="sr-only">Aprovações de supervisor de {formatDate(period.from)} a {formatDate(period.to)}</caption>
                   <thead className="bg-muted text-left">
                     <tr>
-                      <th className="p-2">Quando</th><th className="p-2">Loja e caixa</th><th className="p-2">Tipo</th><th className="p-2">Operador</th><th className="p-2">Supervisor</th>
+                      <th className="p-2">Quando</th><th className="p-2">Loja e caixa</th><th className="p-2">Tipo</th><th className="p-2">Venda</th><th className="p-2">Operador</th><th className="p-2">Supervisor</th>
                       <th className="p-2">Motivo</th><th className="p-2 text-right">Antes</th><th className="p-2 text-right">Depois</th>
                       <th className="p-2">Usada<Dica nome="Usada" texto="Sim: a venda com a ação aprovada chegou ao servidor. Não: o caixa ainda não sincronizou, ou a ação não foi feita." /></th>
                     </tr>
@@ -134,6 +136,11 @@ export function SupervisorApprovalsPage() {
                         <td className="p-2 tabular-nums">{dateTime(r.approvedAt)}</td>
                         <td className="p-2">{r.storeName} · {String(r.registerNumber).padStart(2, '0')}</td>
                         <td className="p-2">{r.actionLabel}</td>
+                        <td className="p-2">
+                          {r.saleNumber
+                            ? <Link to="/app/loja/vendas/$id" params={{ id: r.saleId }} className="font-semibold tabular-nums text-primary hover:underline">{r.saleNumber}</Link>
+                            : <span className="text-muted-foreground" title="A venda ainda não chegou do caixa, ou foi descartada antes de concluir.">—</span>}
+                        </td>
                         <td className="p-2">{r.operatorName}</td>
                         <td className="p-2">{r.supervisorName}</td>
                         <td className="p-2">{r.reason}{r.refundReference ? ` · NSU do estorno ${r.refundReference}` : ''}</td>

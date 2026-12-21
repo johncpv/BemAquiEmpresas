@@ -25,4 +25,6 @@ export interface SupervisorApprovalRow {
   used: boolean;
   /** @nullable */
   refundReference: string | null;
+  /** @nullable */
+  saleNumber?: string | null;
 }

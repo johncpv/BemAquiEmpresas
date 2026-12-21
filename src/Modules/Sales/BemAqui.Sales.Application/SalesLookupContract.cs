@@ -14,6 +14,17 @@ public sealed class SalesLookupContract(ISalesDb db, SaleService sales) : ISaleL
 {
     public Task<SaleView?> FindAsync(Guid saleId, CancellationToken cancellationToken = default) => sales.ViewAsync(saleId, cancellationToken);
 
+    public async Task<IReadOnlyDictionary<Guid, string>> NumbersAsync(IReadOnlyCollection<Guid> saleIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(saleIds);
+        if (saleIds.Count == 0)
+        {
+            return new Dictionary<Guid, string>();
+        }
+
+        return await db.Sales.AsNoTracking().Where(s => saleIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Number, cancellationToken);
+    }
+
     public async Task<IReadOnlyList<SalePaymentFact>> CapturedPaymentsAsync(DateOnly businessDate, SaleChannel channel, Guid? cashSessionId, CancellationToken cancellationToken = default)
     {
         var salesOfDay = db.Sales.AsNoTracking().Where(s => s.BusinessDate == businessDate && s.Channel == channel && ReturnRules.Done.Contains(s.Status));

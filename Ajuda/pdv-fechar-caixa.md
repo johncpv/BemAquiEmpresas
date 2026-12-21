@@ -19,7 +19,7 @@ Encerrar o turno contando o dinheiro da gaveta e os comprovantes de cada forma d
 
 ## Regras
 - **A tela de contagem não mostra o esperado, a diferença nem o total de vendas**, e o caixa nem guarda esses números depois do "Fechar caixa".
-- **Uma contagem por fechamento.** Depois de confirmar, você não refaz a contagem: recontar é com o supervisor, com motivo, e fica registrado.
+- **Uma contagem por fechamento.** Depois de confirmar, você não refaz a contagem neste aparelho. Para recontar, o supervisor **reabre o caixa na retaguarda** (Loja → Caixas), com motivo, e a reabertura fica registrada.
 - O sistema calcula a **quebra** (sobra ou falta) de cada forma quando todas as vendas do turno chegam. Até a tolerância da loja (padrão R$ 5,00 por forma), o caixa fecha sozinho; acima dela, ou com sangria acima do dinheiro calculado, o fechamento vai para a conferência do gerente. Sobra numa forma não compensa falta em outra.
 - Funciona sem internet: a contagem fica gravada neste aparelho e sobe quando a conexão voltar.
 

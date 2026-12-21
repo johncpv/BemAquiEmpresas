@@ -10,7 +10,7 @@ modulo: sales
 Acompanhar os turnos dos caixas das lojas: quem abriu, quando fechou, a contagem cega do operador e a **quebra de caixa** (sobra ou falta) de cada forma de pagamento. Aqui o gerente aprova os fechamentos que passaram da tolerância, confere os Pix contra o extrato e reabre o último caixa quando é preciso.
 
 ## Como usar
-- Filtre por loja, caixa e situação. O chip **Em conferência** mostra quantos fechamentos esperam o gerente; toque nele para ver só esses.
+- Filtre por loja, caixa, situação e período (**Aberto de** e **Até**, pela data em que o caixa foi aberto; vazio mostra todos). O chip **Em conferência** mostra quantos fechamentos esperam o gerente; toque nele para ver só esses.
 - Toque em **Abrir** num turno para ver o quadro: o contado por forma e, para quem aprova vendas, o **esperado** e a **diferença**; as vendas, as canceladas e as feitas sem rede; o fundo de troco, as sangrias, os suprimentos e o recolhimento ao cofre.
 - **Aprovar fechamento:** no fechamento em conferência, informe o motivo e aprove. Quem operou o caixa não aprova o próprio fechamento.
 - **Pix conferido pelo operador:** confira cada Pix (hora, valor, operador) no extrato do banco e marque **Conferido** ou **Não localizado**. O não localizado vira quebra da forma Pix. Confira antes de aprovar: no caixa já fechado, reabra para mudar a conferência. Quem operou ou contou o caixa, ou atestou o Pix, não o confere.

@@ -271,6 +271,9 @@ public interface ISaleLookup
 {
     Task<SaleView?> FindAsync(Guid saleId, CancellationToken cancellationToken = default);
 
+    /// <summary>CX-04: o número legível de cada venda (inclusive cancelada), numa consulta só; a que não existe (ou ainda não chegou do caixa) fica fora.</summary>
+    Task<IReadOnlyDictionary<Guid, string>> NumbersAsync(IReadOnlyCollection<Guid> saleIds, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Pagamentos capturados das vendas concluídas (não canceladas) de um dia de negócio e canal; <paramref name="cashSessionId"/> nulo = só as
     /// vendas sem sessão de caixa.

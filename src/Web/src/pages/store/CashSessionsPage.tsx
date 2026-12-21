@@ -37,8 +37,11 @@ export function CashSessionsPage() {
   const [open, setOpen] = useState<string | null>(search.sessionId ?? null)
   const [downloading, setDownloading] = useState(false)
   const stores = useListStores()
-  const params = { storeId: storeId || undefined, registerId: registerId || undefined, status: status || undefined }
-  const list = useListCashSessions(params)
+  // CX-04: período pela data de abertura do turno (a API já filtrava; faltava o campo na tela).
+  const [period, setPeriod] = useState({ from: '', to: '' })
+  const validPeriod = !period.from || !period.to || period.from <= period.to
+  const params = { storeId: storeId || undefined, registerId: registerId || undefined, status: status || undefined, from: period.from || undefined, to: period.to || undefined }
+  const list = useListCashSessions(params, { query: { enabled: validPeriod } })
   const items = list.data?.items ?? []
   const registers = (stores.data ?? []).filter((s) => !storeId || s.id === storeId).flatMap((s) => s.registers.map((r) => ({ id: r.id, label: `${s.name} · Caixa ${registerLabel(r.number)}` })))
 
@@ -93,9 +96,16 @@ export function CashSessionsPage() {
             </select>
           )}
         </Field>
+        <Field label="Aberto de" size="sm" dica="Data em que o caixa foi aberto, no horário de Brasília. Vazio: todos os turnos.">
+          {(p) => <input {...p} type="date" value={period.from} onChange={(e) => setPeriod({ ...period, from: e.target.value })} className={inputClass} />}
+        </Field>
+        <Field label="Até" size="sm">
+          {(p) => <input {...p} type="date" value={period.to} onChange={(e) => setPeriod({ ...period, to: e.target.value })} className={inputClass} />}
+        </Field>
       </FormGrid>
       <div className="mt-4">
-        {list.isPending ? <Skeleton className="h-48" />
+        {!validPeriod ? <p role="alert" className="text-sm text-crit-ink">A data final tem de ser igual ou depois da inicial.</p>
+          : list.isPending ? <Skeleton className="h-48" />
           : list.isError ? <ErrorState title="Não foi possível carregar os caixas." message={list.error instanceof ApiError ? list.error.message : undefined} onRetry={() => list.refetch()} />
           : items.length === 0 ? <EmptyState title={EMPTY} description="Os turnos aparecem aqui quando os caixas sincronizam a abertura. Mude os filtros para ver outros períodos." />
           : (

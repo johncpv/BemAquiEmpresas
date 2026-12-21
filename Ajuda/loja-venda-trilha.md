@@ -11,7 +11,7 @@ Contar a história completa da venda, do primeiro item lançado no caixa até o 
 
 ## Como usar
 Cada passo tem a hora (horário de Brasília), o grupo e o que houve:
-- **Caixa:** os passos no aparelho, em ordem: a venda começou, itens lançados, alterados ou removidos, desconto, troca de preço, venda em espera, pagamento e conclusão, com quem fez.
+- **Caixa:** os passos no aparelho, em ordem: a venda começou, itens lançados, alterados ou removidos, desconto, troca de preço, venda em espera, pagamento e conclusão, com quem fez. Item removido, desconto, troca de preço e venda descartada mostram também o **motivo** e quem autorizou: "com a própria permissão" (o operador tinha a permissão) ou "autorizado por" o supervisor. Quem autorizou só aparece quando o sistema conferiu (o PIN do supervisor ou a permissão do operador); quando a ação era livre, como tirar o último item lançado, aparece só quem fez e o motivo. CPF ou CNPJ digitado no motivo sai mascarado. Passo marcado **"(da quarentena, não conferido)"**, em destaque de alerta, veio de uma venda que ficou em quarentena: é o que o caixa informou, e o sistema não conferiu quem fez nem o motivo.
 - **Supervisor:** cada aprovação (desconto, troca de preço, cancelamento), quem aprovou para quem, o antes e o depois e o motivo. Aprovação feita sem rede fica destacada.
 - **Sincronização:** quando a venda foi feita no caixa e quando chegou ao servidor. Mais de 5 minutos entre um e outro quer dizer que o caixa estava sem internet.
 - **Estoque:** a baixa de cada item ou a falta de saldo (a venda nunca é recusada por falta de estoque; a falta fica para alguém resolver).

@@ -12,7 +12,8 @@ Acompanhar tudo o que precisou do **PIN de um supervisor** no caixa: desconto ac
 ## Como usar
 - Escolha o período e, se quiser, a loja e o tipo.
 - Os quadros mostram a quantidade e o valor (a diferença entre antes e depois) **por operador**, **por supervisor** e **por tipo**. Operador com muitos cancelamentos ou supervisor que aprova quase tudo merecem uma conversa.
-- A tabela mostra cada aprovação. "Usada" diz se a venda com a ação aprovada já chegou ao servidor.
+- A tabela mostra cada aprovação. Toque no **número da venda** para abrir a venda com a trilha completa; o traço no lugar do número quer dizer que a venda ainda não chegou do caixa, ou foi descartada antes de concluir. "Usada" diz se a venda com a ação aprovada já chegou ao servidor.
+- O filtro **Tipo** separa desconto, troca de preço, cancelamento de item (inclui diminuir a quantidade), cancelamento de venda, devolução e reemissão do vale-troca.
 - Toque em **Exportar** para baixar a planilha (CSV, abre no Excel).
 - Quem vê o custo das vendas encontra no fim a lista **Vendas abaixo do custo**: linhas vendidas, já com o desconto, por menos que o custo da baixa do estoque.
 
@@ -23,4 +24,4 @@ Acompanhar tudo o que precisou do **PIN de um supervisor** no caixa: desconto ac
 
 **Onde mudo o limite de desconto?** Em Loja → Lojas e caixas, no campo "Limite de desconto sem supervisor (%)". Até esse limite o operador dá o desconto sozinho (sempre com motivo).
 
-**Por que o alerta de cancelamentos por caixa não aparece?** O percentual que dispara o alerta ainda não foi definido (pendência PP-22). Por enquanto, use o quadro "Por tipo" e o filtro por loja.
+**Onde vejo o alerta de cancelamentos por caixa?** No Início, no card **Caixas abertos**: o caixa ganha o aviso "Cancelamentos acima de X%" quando o valor das vendas canceladas no turno passa do percentual da loja (padrão 3%, em Loja → Lojas e caixas). Aqui, use o quadro "Por tipo" e o filtro por loja para ver quem aprovou.

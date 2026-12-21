@@ -123789,6 +123789,12 @@
           },
           "cancelAlert": {
             "type": "boolean"
+          },
+          "operatorName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -179463,6 +179469,12 @@
             "type": "boolean"
           },
           "refundReference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "saleNumber": {
             "type": [
               "null",
               "string"

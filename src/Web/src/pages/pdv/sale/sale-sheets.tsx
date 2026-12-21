@@ -24,32 +24,53 @@ function Problem({ message }: { message: string | null }) {
 }
 
 /** CA 9: quantidade da linha (ou do pesável que vai entrar). */
-export function QuantitySheet({ open, title, fractional, initial, onCancel, onSave }: {
+export function QuantitySheet({ open, title, fractional, initial, onCancel, onSave, onCallSupervisor }: {
   open: boolean
   title: string
   fractional: boolean
   initial: string
   onCancel: () => void
-  onSave: (value: string) => Promise<string | null>
+  /** Texto: o problema. `needsSupervisor` (CX-04): a redução pede autorização; a folha pede o motivo e oferece "Chamar supervisor". */
+  onSave: (value: string) => Promise<string | null | { needsSupervisor: string }>
+  onCallSupervisor?: (value: string, motive: string) => void
 }) {
   const [value, setValue] = useState(initial)
   const [error, setError] = useState<string | null>(null)
+  // CX-04: diminuir um item que não é o último lançado pede o supervisor, com motivo (a mesma regra da remoção, PDV-04 CA 5).
+  const [asking, setAsking] = useState<string | null>(null)
+  const [motive, setMotive] = useState('')
   const save = async () => {
     const parsed = parseQuantity(value, fractional)
     if (!parsed.ok) { setError(parsed.message); return }
+    if (asking) {
+      if (!motive) { setError('Escolha o motivo.'); return }
+      onCallSupervisor?.(parsed.value, motive)
+      return
+    }
+
     const problem = await onSave(parsed.value)
-    if (problem) setError(problem)
+    if (problem && typeof problem === 'object') {
+      if (onCallSupervisor) setAsking(problem.needsSupervisor)
+      else setError(problem.needsSupervisor)
+    } else if (problem) setError(problem)
   }
 
   return (
     <FloorSheet open={open} onOpenChange={(o) => { if (!o) onCancel() }} title={title}
       description={fractional ? 'Produto vendido por peso ou medida: até 3 casas depois da vírgula (ex.: 0,350).' : 'Produto vendido por unidade: só número inteiro.'}
-      actions={<Actions><FloorButton tone="secondary" className="flex-1" onClick={onCancel}>Voltar</FloorButton><FloorButton className="flex-1" onClick={() => void save()}>Confirmar</FloorButton></Actions>}>
+      actions={<Actions><FloorButton tone="secondary" className="flex-1" onClick={onCancel}>Voltar</FloorButton><FloorButton className="flex-1" onClick={() => void save()}>{asking ? 'Chamar supervisor' : 'Confirmar'}</FloorButton></Actions>}>
       <label className="block space-y-2">
         <span className="font-semibold">Quantidade</span>
-        <input autoFocus inputMode={fractional ? 'decimal' : 'numeric'} value={value} onChange={(e) => { setValue(e.target.value); setError(null) }}
+        <input autoFocus inputMode={fractional ? 'decimal' : 'numeric'} value={value} onChange={(e) => { setValue(e.target.value); setError(null); setAsking(null) }}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void save() } }} className={field} aria-invalid={!!error} />
       </label>
+      {asking ? (
+        <>
+          <p role="status" className="font-semibold">{asking}</p>
+          <ReasonPicker action="CancelItem" value={motive} onChange={(m) => { setMotive(m); setError(null) }} />
+          <p className="text-muted-foreground">Um supervisor da loja digita o PIN dele aqui. A mudança fica registrada com o motivo.</p>
+        </>
+      ) : null}
       <Problem message={error} />
     </FloorSheet>
   )
