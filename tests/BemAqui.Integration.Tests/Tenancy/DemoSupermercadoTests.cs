@@ -7,6 +7,8 @@ using BemAqui.Platform.Application.Demo;
 using BemAqui.Platform.Application.Provisioning;
 using BemAqui.Platform.Domain;
 using BemAqui.Platform.Infrastructure.Catalog;
+using BemAqui.Pos.Application;
+using BemAqui.Pos.Domain;
 using BemAqui.Purchasing.Application;
 using BemAqui.Purchasing.Contracts;
 using BemAqui.SharedKernel;
@@ -242,7 +244,7 @@ public sealed class DemoSupermercadoLoadTests(TenancyFixture tenancy) : IClassFi
         m.FiadoOver30.Should().BeInRange(1_250m * 0.95m, 1_250m * 1.05m);
         elapsed.Should().BeLessThan(TimeSpan.FromMinutes(45), "cabe na janela da madrugada");
 
-        // A vitrine nasce do modelo e abre o dia de hoje (3 caixas abertos com as primeiras vendas).
+        // A vitrine nasce do modelo e abre o dia de hoje (caixas 02 e 03 abertos com as primeiras vendas; o 01 fechado para o visitante).
         await using var read = Motor.Services.CreateAsyncScope();
         var created = await read.ServiceProvider.GetRequiredService<ProvisioningService>().ProvisionAsync(
             new ProvisionRequest(string.Empty, "Mercado Bairro Modelo (DEMO)", null, string.Empty, string.Empty, null, DemoRole: DemoRole.Showcase, DemoBranch: SupermercadoScript.BranchKey));
@@ -281,6 +283,22 @@ public sealed class DemoSupermercadoAdvanceTests(TenancyFixture tenancy) : IClas
         advanced.Value.LastDay.Should().Be(scope.ServiceProvider.GetRequiredService<DemoEngine>().Today().AddDays(-1));
         SupermercadoScript.Metrics[tenantId].Coupons30.Should().BeGreaterThan(before + 500, "dois dias de venda nos três caixas depois do build");
         SupermercadoScript.NotesOf(tenantId).Should().BeEmpty();
+
+        // 21/12: a manhã da vitrine (o passo "dia de hoje" da restauração) deixa o caixa 01 fechado para o visitante abrir no aparelho dele.
+        var engine = scope.ServiceProvider.GetRequiredService<DemoEngine>();
+        var tenant = await scope.ServiceProvider.GetRequiredService<CatalogDbContext>().Tenants.AsNoTracking().SingleAsync(t => t.Id == tenantId);
+        var script = new SupermercadoScript();
+        var open = await engine.InFrameAsync(tenant, clock.GetUtcNow(), async services =>
+        {
+            var users = await services.GetRequiredService<DemoUsers>().MapAsync(script.Users.Select(u => u.Email.ToLowerInvariant()));
+            await script.OpenTodayAsync(DemoEngine.NewDay(services, tenant, script, engine.Today(), false, users), CancellationToken.None);
+            var db = services.GetRequiredService<IPosDb>();
+            return await db.CashSessions.AsNoTracking().Where(s => s.Status == CashSessionStatus.Open)
+                .Join(db.Registers.AsNoTracking(), s => s.RegisterId, r => r.Id, (s, r) => r.Number).ToListAsync();
+        }, CancellationToken.None);
+
+        SupermercadoScript.NotesOf(tenantId).Should().BeEmpty();
+        open.Should().BeEquivalentTo([2, 3], "o caixa 01 fica fechado; os outros dois abrem ao vivo");
     }
 
     /// <summary>Relógio do motor deslocado (fora do quadro); dentro do quadro vale a hora do roteiro, como no Host.</summary>

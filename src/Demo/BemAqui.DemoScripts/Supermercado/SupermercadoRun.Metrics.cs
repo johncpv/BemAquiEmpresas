@@ -76,9 +76,13 @@ internal sealed partial class SupermercadoRun
     }
 
     /// <summary>
-    /// A manhã da vitrine: os três caixas abertos, com as primeiras vendas, e a cadeia de eventos do caixa no aparelho de agora (o modelo restaurado ou outro
-    /// processo registra o aparelho de novo).
+    /// A manhã da vitrine: os caixas 02 e 03 abertos, com as primeiras vendas, e a cadeia de eventos do caixa no aparelho de agora (o modelo restaurado ou outro
+    /// processo registra o aparelho de novo). O caixa 01 fica fechado (o último turno, de ontem, fechado e contado): é o caixa que o visitante registra no
+    /// aparelho dele e abre do zero. Aberto pelo aparelho do roteiro, o turno ficava preso ao aparelho anterior e o caixa novo não abria (21/12/2026).
     /// </summary>
+    /// <summary>Quantos caixas, a partir do 01, ficam fechados na manhã da vitrine para o visitante abrir.</summary>
+    internal const int VisitorTills = 1;
+
     private async Task OpenTillsNowAsync()
     {
         var tills = await TillsAsync();
@@ -87,7 +91,7 @@ internal sealed partial class SupermercadoRun
         var catalog = await PdvCatalogAsync(tills[0]);
         var ingestion = Get<PosEventIngestion>();
         var now = Get<TimeProvider>().GetUtcNow();
-        for (var r = 0; r < tills.Count; r++)
+        for (var r = VisitorTills; r < tills.Count; r++)
         {
             var session = Guid.CreateVersion7();
             var events = new List<TillEvent> { RetailTill.Seal(tills[r], PosEventIngestion.CashKind, RetailTill.Open(tills[r], session, now, operators[r], FloatCents), now) };

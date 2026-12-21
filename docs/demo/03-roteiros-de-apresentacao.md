@@ -85,9 +85,9 @@ Formato de cada passo: **quem** (usuário) · **onde** (tela) · **o que faz** �
 
 | # | Quem | Onde | O que faz | O que fala |
 |---|---|---|---|---|
-| 1 | Caixa 1 | PDV | Passa 8 itens pelo leitor, um por peso, recebe em dinheiro | "É teclado e leitor. A fila anda." |
+| 1 | Caixa 1 | PDV | No aparelho da apresentação, registra o caixa 01 e abre o turno com o fundo de troco (a vitrine deixa o caixa 01 fechado; os caixas 02 e 03 já estão abertos, ao vivo, pelos aparelhos do roteiro). Passa 8 itens pelo leitor, um por peso, recebe em dinheiro | "É teclado e leitor. A fila anda." |
 | 2 | Caixa 1 | PDV | Vende no fiado para um cliente | "O fiado fica no nome do cliente, não no caderno." |
-| 3 | Caixa 2 | PDV | Desliga a rede, vende, religa | "Quarenta minutos sem internet, e nenhuma venda perdida." |
+| 3 | Caixa 1 | PDV | Desliga a rede, vende, religa (no mesmo caixa 01: os caixas 02 e 03 estão com o turno aberto em outro aparelho e não abrem no da apresentação) | "Quarenta minutos sem internet, e nenhuma venda perdida." |
 | 4 | Gerente | Fechamento | Os três caixas de ontem | "Fechamento cego. Das cinco quebras do trimestre, três são do mesmo operador." |
 | 5 | Estoquista | Notas de entrada | Importa um XML | "A nota do fornecedor entra pronta. E avisa: este item veio mais caro que o pedido." |
 | 6 | Estoquista | Estoque | Lotes vencendo; resultado do inventário | "Sete dias para vencer: dá tempo de fazer promoção." |

@@ -28,8 +28,10 @@ public sealed class SupermercadoScript : IDemoScript
     /// <summary>2 (17/12): a correção de preço da nota acima da tolerância é reaprovada pelo dono antes do recebimento; o modelo da versão 1 parou no meio do dia
     /// 21/10 da história (pedido em reaprovação) e só se refaz do zero (o dia não é atômico: retomar repetiria o que já foi gravado).
     /// 3 (20/12): o avanço diário de 17/12 mandou as vendas para a quarentena (a criação da loja, com a hora real do build, apagava o modo não fiscal no
-    /// histórico da auditoria) e deixou o dia pela metade; as tentativas seguintes repetiam a abertura do caixa. O modelo só se refaz do zero.</summary>
-    public int Version => 3;
+    /// histórico da auditoria) e deixou o dia pela metade; as tentativas seguintes repetiam a abertura do caixa. O modelo só se refaz do zero.
+    /// 4 (21/12): a manhã da vitrine deixa o caixa 01 fechado (o turno aberto pelo aparelho do roteiro travava o caixa no aparelho do visitante); o build do zero
+    /// garante que o modelo e as cópias saiam da versão nova.</summary>
+    public int Version => 4;
 
     public string CompanyName => SupermercadoData.StoreName;
 
