@@ -121,7 +121,7 @@ internal sealed partial class SupermercadoRun(DemoDay day, CancellationToken ct)
         await FinanceDayAsync(at, first);
     }
 
-    /// <summary>A manhã da vitrine: os três caixas abertos com as primeiras vendas do dia e o que vence esta semana nos lotes.</summary>
+    /// <summary>A manhã da vitrine: os caixas 02 e 03 abertos com as primeiras vendas do dia (o 01 fechado para o visitante) e o que vence esta semana nos lotes.</summary>
     public async Task OpenTodayAsync()
     {
         try
