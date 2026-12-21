@@ -1,5 +1,5 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { CircleHelp, CloudOff } from 'lucide-react'
+import { CircleHelp, CloudOff, Maximize, Minimize } from 'lucide-react'
 import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { posHandshake, registerPosDevice, useListStores } from '@/api/generated/bemaqui'
 import type { PosHandshake } from '@/api/generated/model'
@@ -16,6 +16,7 @@ import type { LocalStore } from '@/pdv/local-store/local-store'
 import { usePdv } from '@/pdv/pdv-context'
 import { SUPPORTED_BROWSERS, UNSUPPORTED_TITLE } from '@/pdv/platform'
 import { useCatalogSync } from '@/pdv/use-catalog-sync'
+import { usePdvFullscreen } from '@/pdv/use-fullscreen'
 import { useOnline } from '@/pdv/use-online'
 import { registerLabel } from '@/pages/store/stores'
 import { loadOfflineSession } from '@/pdv/offline/offline-access'
@@ -80,6 +81,7 @@ export function PdvPage() {
   const pdv = usePdv()
   const store = pdv?.store ?? null
   const online = useOnline()
+  const fullscreen = usePdvFullscreen()
   const [state, setState] = useState<State>({ kind: 'checking' })
   const [registering, setRegistering] = useState(false)
   // Operador no caixa (sessão por PIN): a tela de venda ocupa a largura toda.
@@ -140,6 +142,15 @@ export function PdvPage() {
           <p className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Caixa (PDV)</p>
           <h1 className="font-display text-2xl font-bold">{state.kind === 'registered' ? `Caixa ${registerLabel(state.register.registerNumber)} · ${state.register.storeName}` : 'Este aparelho'}</h1>
         </div>
+        {fullscreen.supported ? (
+          // PDV-16 CA 3: tela cheia em qualquer tela do caixa; o foco volta ao campo de código quando ele existe.
+          <FloorButton tone="secondary" aria-pressed={fullscreen.full} className="px-3"
+            aria-label={fullscreen.full ? 'Sair da tela cheia' : 'Tela cheia'} title={fullscreen.full ? 'Sair da tela cheia' : 'Tela cheia'}
+            onClick={() => { fullscreen.toggle(); document.getElementById('pdv-code')?.focus() }}>
+            {fullscreen.full ? <Minimize aria-hidden="true" className="size-6" /> : <Maximize aria-hidden="true" className="size-6" />}
+            <span className="max-lg:sr-only">{fullscreen.full ? 'Sair da tela cheia' : 'Tela cheia'}</span>
+          </FloorButton>
+        ) : null}
         {pdv ? (
           <FloorButton tone="secondary" onClick={pdv.openHelp} aria-label="Ajuda do caixa" className="px-3">
             <CircleHelp aria-hidden="true" className="size-6" />

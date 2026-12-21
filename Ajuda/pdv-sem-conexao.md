@@ -21,7 +21,7 @@ Explicar o que o caixa faz quando a internet cai e o que quer dizer a faixa colo
 - **"Conecte à internet até amanhã às 14h.":** já passou 80% do prazo. Reconecte o aparelho antes disso.
 - **"Este caixa está há N dias sem enviar as vendas. Conecte à internet para abrir o caixa.":** o prazo venceu. O turno aberto pode ser fechado, mas um turno novo só abre depois de conectar.
 - **"O relógio deste aparelho está atrasado…":** o relógio voltou para antes do último horário conhecido. Acerte a data e a hora e conecte; até lá, nenhum turno novo abre, e o servidor registra a divergência.
-- **"O navegador pode apagar dados deste caixa. Instale o aplicativo.":** o navegador não garantiu guardar os dados. Instale o caixa como aplicativo (no Chrome ou no Edge, menu ⋮ → **Instalar aplicativo**) e abra por ele.
+- **"Este navegador pode apagar as vendas guardadas neste caixa se o disco encher. Instale o caixa como aplicativo para proteger os dados.":** o navegador não garantiu guardar os dados. Toque em **Instalar** na própria faixa (ou em **Ajustes do caixa** → **Instalar como aplicativo**; se o botão não aparecer, no Chrome ou no Edge, menu ⋮ → **Instalar**) e abra o caixa pelo ícone. **Agora não** esconde o aviso até o dia seguinte; o caixa continua funcionando, só sem essa garantia.
 - **"O caixa já está aberto em outra janela.":** só uma janela do caixa vende por vez. Use a outra; se fechar a outra, esta assume sozinha.
 - **"Atualização disponível. Será aplicada na troca de turno.":** chegou uma versão nova do caixa. Ela não entra no meio do turno; é aplicada quando o turno for fechado.
 
