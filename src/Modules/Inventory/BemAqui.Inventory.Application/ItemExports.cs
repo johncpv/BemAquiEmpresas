@@ -21,6 +21,7 @@ public static class ItemExports
     public static readonly ExportSpec<ItemListItem> Spec = new ExportSpec<ItemListItem>("Item", "itens", "Itens")
         .Text("Código", i => i.Code)
         .Text("Descrição", i => i.Name)
+        .Text("Código de barras", i => i.Barcode).NotInPdf()
         .Text("Tipo", i => TypeLabels.GetValueOrDefault(i.Type, i.Type.ToString()))
         .Text("Categoria", i => i.CategoryName)
         .Text("Unidade", i => i.UnitCode)

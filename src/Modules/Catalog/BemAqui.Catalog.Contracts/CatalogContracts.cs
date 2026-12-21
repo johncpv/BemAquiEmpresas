@@ -199,7 +199,8 @@ public sealed record PosFeedPrice(Guid PriceListId, decimal Price, long PriceLis
 /// <summary>
 /// Produto como desce para o caixa (OFF-01 CA 10): o que o aparelho precisa para vender e nada mais. <b>Sem custo e sem margem</b> (CA 12): o
 /// contrato não os tem, então não há como descerem. <c>SellableAtPos</c> é falso para produto desativado, excluído, fora do canal do caixa ou pai
-/// de grade (o aparelho recebe como removido). <c>Prices</c> traz só as tabelas pedidas que têm preço para o produto.
+/// de grade (o aparelho recebe como removido). <c>Prices</c> traz só as tabelas pedidas que têm preço para o produto. <c>Code</c> (PDV-17) é o código
+/// interno do item de estoque, para o operador achar o produto por ele quando a etiqueta não lê.
 /// </summary>
 public sealed record PosFeedProduct(
     Guid ProductId,
@@ -211,7 +212,8 @@ public sealed record PosFeedProduct(
     string? Plu,
     bool SellableAtPos,
     IReadOnlyList<PosFeedBarcode> Barcodes,
-    IReadOnlyList<PosFeedPrice> Prices);
+    IReadOnlyList<PosFeedPrice> Prices,
+    string? Code = null);
 
 /// <summary>
 /// Fonte do modelo de leitura do caixa (<c>pos.catalog_items</c>, OFF-01): o Catálogo é o dono; o <c>Pos</c> lê por aqui ao consumir

@@ -21,7 +21,7 @@ import { ItemStageTemplate } from '@/pages/projects/templates/ItemStageTemplate'
 import { ItemCostSheet } from '@/pages/pricing/ItemCostSheet'
 import { usePricingState } from '@/pages/pricing/pricing'
 import { PageHeading } from '@/shell/PageHeading'
-import { TYPE_LABELS } from './item-labels'
+import { barcodeSummary, TYPE_LABELS } from './item-labels'
 import { ItemConversions } from './ItemConversions'
 import { ItemDataForm } from './ItemDataForm'
 import { ItemRecurringToggle } from './ItemRecurringToggle'
@@ -42,6 +42,7 @@ export function ItemPage() {
   const client = useQueryClient()
   const query = useGetItem(id)
   const canEdit = useCan('inventory.edit')
+  const hasCatalog = useCan('catalog.view')
   const pricing = usePricingState()
   const [steps, setSteps] = useState(search.novo === '1')
   const [, setTab] = useUrlTab('dados')
@@ -68,6 +69,7 @@ export function ItemPage() {
             <Tag>{TYPE_LABELS[item.type]}</Tag>
             <ImportedTag source={item.importSource} />
             <span className="text-sm text-muted-foreground">Custo médio: <Money value={item.averageCost} /></span>
+            {hasCatalog ? <ItemBarcodeLine item={item} /> : null}
             <ItemStageTemplate itemId={item.id} type={item.type} />
             <ItemRecurringToggle item={item} onSaved={setItem} />
             <Link to="/app/estoque/itens" className="ml-2 text-sm font-semibold text-primary">Voltar à lista</Link>
@@ -121,5 +123,29 @@ export function ItemPage() {
         { id: 'historico', label: 'Histórico de alterações', content: <RecordHistory entity="Item" id={item.id} /> },
       ]} />
     </>
+  )
+}
+
+/**
+ * PDV-17: o código de barras é do produto do Catálogo ligado ao item (é o que o caixa bipa). Aqui ele aparece para consulta, com o atalho para
+ * editar no produto; item de venda ainda sem produto ganha o atalho para cadastrar.
+ */
+function ItemBarcodeLine({ item }: { item: ItemDetail }) {
+  const codes = item.barcodes ?? []
+  if (item.catalogProductId) {
+    return (
+      <span className="text-sm text-muted-foreground">
+        Código de barras: <span className="tabular-nums text-foreground" title={codes.length > 1 ? codes.join(', ') : undefined}>{barcodeSummary(codes[0], codes.length) ?? 'sem código'}</span>{' '}
+        <Link to="/app/catalogo/produtos/$id" params={{ id: item.catalogProductId }} className="font-semibold text-primary">{codes.length ? 'Editar no produto' : 'Cadastrar no produto'}</Link>
+      </span>
+    )
+  }
+
+  if (item.type !== 'Merchandise' && item.type !== 'Finished') return null
+  return (
+    <span className="text-sm text-muted-foreground">
+      Sem produto no Catálogo: o código de barras e o preço de venda ficam no produto.{' '}
+      <Link to="/app/catalogo/produtos/novo" className="font-semibold text-primary">Cadastrar produto</Link>
+    </span>
   )
 }

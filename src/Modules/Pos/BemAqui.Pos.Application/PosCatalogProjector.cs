@@ -12,7 +12,8 @@ public sealed record PosSyncBarcode(string Gtin, decimal PackQuantity);
 
 /// <summary>
 /// Conteúdo da linha de produto em <c>pos.catalog_items.payload</c> (OFF-01): já com o preço da tabela da loja, em centavos. PRC-04: <c>MinimumCents</c> é o
-/// preço mínimo da Precificação por unidade (nulo = sem mínimo); nunca o custo.
+/// preço mínimo da Precificação por unidade (nulo = sem mínimo); nunca o custo. PDV-17: <c>Code</c> é o código interno do item (ausente nas linhas gravadas
+/// antes; a <see cref="PosCatalogProjector.PayloadVersion"/> refaz a carga da loja).
 /// </summary>
 public sealed record PosItemPayload(
     Guid ProductId,
@@ -25,7 +26,8 @@ public sealed record PosItemPayload(
     long? PriceCents,
     Guid PriceListId,
     long? PriceListVersion,
-    long? MinimumCents = null);
+    long? MinimumCents = null,
+    string? Code = null);
 
 /// <summary>
 /// Conteúdo da linha de forma de pagamento em <c>pos.catalog_items.payload</c> (OFF-01). Sem taxa da adquirente (é custo). <c>CardBrands</c> e
@@ -73,6 +75,12 @@ public sealed class PosCatalogProjector(
       IIntegrationEventConsumer<PaymentMethodChanged>
 {
     public const string LockKey = "pos.catalog";
+
+    /// <summary>
+    /// Versão do conteúdo de <c>pos.catalog_items.payload</c>. Campo novo no produto sobe o número: a loja montada numa versão anterior refaz a carga
+    /// na próxima sincronização (idempotente; só a linha que mudou ganha <c>change_seq</c> novo e desce no delta). 2 = código interno do item (PDV-17).
+    /// </summary>
+    public const int PayloadVersion = 2;
     private const int Page = 1000;
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -182,12 +190,13 @@ public sealed class PosCatalogProjector(
             var build = await db.CatalogStoreBuilds.FirstOrDefaultAsync(b => b.StoreId == store.Id, cancellationToken);
             if (build is null)
             {
-                db.CatalogStoreBuilds.Add(new CatalogStoreBuild { StoreId = store.Id, PriceListId = store.DefaultPriceListId, BuiltAt = clock.GetUtcNow() });
+                db.CatalogStoreBuilds.Add(new CatalogStoreBuild { StoreId = store.Id, PriceListId = store.DefaultPriceListId, BuiltAt = clock.GetUtcNow(), PayloadVersion = PayloadVersion });
             }
             else
             {
                 build.PriceListId = store.DefaultPriceListId;
                 build.BuiltAt = clock.GetUtcNow();
+                build.PayloadVersion = PayloadVersion;
             }
 
             await db.SaveChangesAsync(cancellationToken);
@@ -195,7 +204,7 @@ public sealed class PosCatalogProjector(
     }
 
     private Task<bool> IsBuiltAsync(Store store, CancellationToken cancellationToken) =>
-        db.CatalogStoreBuilds.AsNoTracking().AnyAsync(b => b.StoreId == store.Id && b.PriceListId == store.DefaultPriceListId, cancellationToken);
+        db.CatalogStoreBuilds.AsNoTracking().AnyAsync(b => b.StoreId == store.Id && b.PriceListId == store.DefaultPriceListId && b.PayloadVersion >= PayloadVersion, cancellationToken);
 
     private async Task<List<(Guid StoreId, Guid PriceListId)>> StoresAsync(Guid? priceListId, CancellationToken cancellationToken)
     {
@@ -236,7 +245,8 @@ public sealed class PosCatalogProjector(
                     product.ProductId, product.ParentProductId, product.Description, product.UnitCode, product.IsWeighable, product.Plu,
                     product.Barcodes.Select(b => new PosSyncBarcode(b.Gtin, b.PackQuantity)).ToList(),
                     price is null ? null : ToCents(price.Price), priceListId, price?.PriceListVersion,
-                    floors.TryGetValue(product.ItemId, out var floor) ? ToCents(floor) : null);
+                    floors.TryGetValue(product.ItemId, out var floor) ? ToCents(floor) : null,
+                    string.IsNullOrWhiteSpace(product.Code) ? null : product.Code.Trim());
                 upserts.Add(new Row(storeId, CatalogItemKind.Product, id, JsonSerializer.Serialize(payload, Json), price?.PriceListVersion));
             }
         }

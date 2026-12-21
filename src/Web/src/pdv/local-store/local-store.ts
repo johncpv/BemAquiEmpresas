@@ -35,8 +35,10 @@ export interface LocalStore {
   findByBarcode(code: string): CatalogItem | null
   /** O item e o código lido, com a quantidade da embalagem (PDV-02 CA 2). */
   lookupBarcode(code: string): { item: CatalogItem; barcode: CatalogBarcode } | null
+  /** PDV-17: o produto pelo código exato: código de barras, depois PLU, depois código interno (`barcode` nulo nos dois últimos). */
+  lookupCode(text: string): { item: CatalogItem; barcode: CatalogBarcode | null } | null
   priceOf(itemId: string): CatalogPrice | null
-  /** Busca pelo nome, por pedaços de palavra, sem acento e sem diferença de maiúscula ("arro cami" acha "Arroz Camil"). */
+  /** Busca pelo nome, PLU ou código interno, por pedaços de palavra, sem acento e sem diferença de maiúscula ("arro cami" acha "Arroz Camil"). */
   searchItems(term: string, limit?: number): CatalogItem[]
 
   /** Põe um evento na fila de saída (a subida e o protocolo são da OFF-02). */
