@@ -36,10 +36,10 @@ public partial class PosTests
         // O turno do aparelho antigo: aberto com R$ 100,00 e uma venda em dinheiro.
         var start = DateTimeOffset.UtcNow.AddMinutes(-1);
         var first = Guid.CreateVersion7();
-        var (_, sale) = SaleOf(old, first, start.AddSeconds(20));
+        var (_, sale) = SaleOf(old, first, start.AddMinutes(1));
         var total = old.PriceCents * 2;
         var opening = Seal(old, PosEventIngestion.CashKind, OpenCash(old, first, start), start);
-        var oldSale = Seal(old, PosEventIngestion.SaleKind, sale, start.AddSeconds(20));
+        var oldSale = Seal(old, PosEventIngestion.SaleKind, sale, start.AddMinutes(1));
         var sent = Outcomes(await OkAsync(await PostEventsAsync(oldDevice, new { events = new[] { opening, oldSale } })));
         var heldOld = await WithDbAsync(db => db.SyncDivergences.AsNoTracking().Where(d => d.RegisterId == old.Register).Select(d => d.Seq + ":" + d.Summary).ToListAsync());
         (sent[IdOf(opening)], sent[IdOf(oldSale)]).Should().Be(("Accepted", "Accepted"), string.Join(" | ", heldOld));
