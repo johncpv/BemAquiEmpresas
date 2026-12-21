@@ -328,6 +328,19 @@ Levantamento, benchmark, tabela "Gestão do caixa" e premissas em [revisao-pdv-v
   9. Venda do aparelho antigo que chega depois do encerramento vai para as Pendências do PDV (regra atual).
   10. Testes de integração (encerramento pelo aparelho novo e abertura em seguida; recusas; retaguarda com e sem contagem) e Vitest; ajudas `pdv-caixa`, `pdv-supervisor`, `loja-caixas` e `loja-aprovacoes`; revisão de segurança independente antes do merge.
 
+**PDV-19 [x] Descartar a venda inteira exige supervisor (P)** — P0 · correção · decisão do PO de 21/12/2026
+- Depende de: PDV-04, CX-04.
+- Como **dono da loja**, quero que descartar a venda inteira peça a senha do supervisor, como o cancelamento do cupom nas frentes de caixa de mercado, para o operador não zerar uma venda sozinho.
+- Exemplo: a operadora lançou 14 itens (R$ 212,40) e o cliente desistiu. Ela aperta F9, escolhe "Cliente desistiu" e toca em "Chamar supervisor". A Sara digita o PIN e a venda é descartada com o nome das duas.
+- CA:
+  1. Dado uma venda vazia ou só com o último item lançado (com a remoção livre do último item ligada na loja), quando descarto, então sai só com o motivo, como antes: é o mesmo critério do "último item" da remoção.
+  2. Dado uma venda com mais que o último lançamento (na tela ou em espera), quando descarto, então o caixa pede o motivo e o PIN de um supervisor com `pos.cancel_sale`; quem pede não aprova, mesmo tendo a permissão.
+  3. Dado o evento de descarte, quando sobe sem a aprovação, com a aprovação de outra ação ou de outra venda, com total diferente do aprovado, ou com aprovação já usada, então vai para a quarentena (Loja → Pendências).
+  4. Dado o descarte aprovado, então aparece em Loja → Aprovações com o tipo "Descarte de venda", o operador, o supervisor, o motivo e o total; e conta em Exceções por operador com quem autorizou.
+  5. Dado o caixa sem internet, quando o supervisor usa o código sem internet, então vale dentro dos limites da loja e é reconferido na subida.
+  6. Testes de integração e de unidade do servidor, Vitest do caixa; ajudas `pdv-venda`, `pdv-supervisor`, `loja-aprovacoes` e `loja-pendencias-pdv`; revisão de segurança independente antes do merge.
+- Fora: a venda descartada continua sem tela própria na retaguarda (não vira venda); o rastro fica em Aprovações e em Pendências.
+
 ---
 
 ## Fase 12 — CPD (retaguarda), multiloja e Pix no caixa

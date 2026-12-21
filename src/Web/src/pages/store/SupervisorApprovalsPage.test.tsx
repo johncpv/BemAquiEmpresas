@@ -33,6 +33,6 @@ describe('Loja → Aprovações de supervisor (CX-04)', () => {
     expect(screen.getAllByRole('link')).toHaveLength(1)
     expect(screen.getByTitle('A venda ainda não chegou do caixa, ou foi descartada antes de concluir.').textContent).toBe('—')
     const types = [...screen.getByLabelText('Tipo').querySelectorAll('option')].map((o) => o.textContent)
-    expect(types).toEqual(['Todos os tipos', 'Desconto acima do limite', 'Troca de preço', 'Cancelamento de item', 'Cancelamento de venda', 'Devolução', 'Reemissão do vale-troca', 'Encerramento de turno'])
+    expect(types).toEqual(['Todos os tipos', 'Desconto acima do limite', 'Troca de preço', 'Cancelamento de item', 'Cancelamento de venda', 'Devolução', 'Reemissão do vale-troca', 'Descarte de venda', 'Encerramento de turno'])
   })
 })

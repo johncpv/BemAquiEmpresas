@@ -792,9 +792,28 @@ function SaleScreen({ store, register, operator, online, settings, onSettings, s
       <ParkedSheet open={sheet?.kind === 'parked'} sales={parked} onClose={closeSheet}
         onResume={async (id) => { await guard(() => register.resume(id)); setSelectedId(null); closeSheet() }}
         onDiscard={(id) => setSheet({ kind: 'discard', saleId: id })} />
-      {sheet?.kind === 'discard' ? <DiscardSheet open sale={discardTarget} onCancel={closeSheet}
+      {sheet?.kind === 'discard' ? <DiscardSheet open sale={discardTarget} onCancel={closeSheet} needsSupervisor={!!discardTarget && register.discardNeedsSupervisor(discardTarget.id)}
         onConfirm={async (reason) => {
           if (sheet?.kind !== 'discard') return null
+          // PDV-19: com mais que o último lançamento, o descarte pede o PIN do supervisor; a aprovação vale para esta venda e este total.
+          if (discardTarget && register.discardNeedsSupervisor(discardTarget.id)) {
+            const target = discardTarget
+            callSupervisor({
+              action: 'DiscardSale', title: 'Descartar a venda',
+              summary: `${target.lines.length} ${target.lines.length === 1 ? 'item' : 'itens'}: ${formatCents(saleTotal(target))} deixam de ser vendidos`,
+              saleId: target.id, lineId: null, beforeCents: saleTotal(target), afterCents: 0, reason,
+            }, async (a) => {
+              try {
+                const done = await guard(() => register.discard(reason, target.id, authOf(a)))
+                setSelectedId(null)
+                return done ? null : 'Não foi possível descartar.'
+              } catch (e) {
+                return e instanceof Error ? e.message : 'Não foi possível descartar.'
+              }
+            }, 'Venda descartada.')
+            return null
+          }
+
           try {
             const done = await guard(() => register.discard(reason, sheet.saleId ?? undefined))
             if (done) setNotice({ tone: 'ok', text: `Venda ${done.number} descartada.` })

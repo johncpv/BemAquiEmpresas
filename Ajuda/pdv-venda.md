@@ -22,7 +22,7 @@ Lançar os itens da venda tão rápido quanto você bipa ou toca. A tela trabalh
 - **Remover:** o último item lançado sai direto (bipou errado). Outra linha pede o motivo e a permissão de remover itens no caixa ou o PIN de um supervisor (veja "Chamar supervisor"). Toda remoção fica registrada.
 - **Observação:** escolha a linha e use **Observação** (F4): ela sai no cupom.
 - **Deixar em espera:** o cliente esqueceu algo? Use **Deixar em espera** (F7) e atenda o próximo. Em **Em espera** aparecem as vendas guardadas, com a hora, os itens e o total; **Retomar** traz a venda de volta.
-- **Descartar a venda:** pede o motivo e fica registrado. A venda descartada ganha o número dela na hora.
+- **Descartar a venda:** pede o motivo e fica registrado. A venda só com o último item lançado sai direto (bipou errado). Com mais itens, descartar a venda inteira pede o **PIN de um supervisor** (quem aprova cancelamento de venda): escolha o motivo, toque em **Chamar supervisor** e ele confirma neste caixa. A venda descartada ganha o número dela na hora. Se o supervisor não está por perto, use **Deixar em espera** e atenda o próximo.
 - **Cliente:** opcional. Digite o CPF ou o CNPJ na nota; o caixa confere o dígito na hora. Com internet, também dá para buscar o cliente cadastrado pelo nome (o CPF vai no campo de documento da venda, não na busca); sem internet, aparece "Disponível com internet." e o CPF avulso continua funcionando.
 - **Fechar o caixa:** se houver venda na tela ou em espera, o caixa pede para retomar ou descartar antes.
 

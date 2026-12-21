@@ -65,6 +65,7 @@ export type AddResult =
 export type RemoveResult = { kind: 'removed' } | { kind: 'needs-authorization' } | { kind: 'locked' }
 
 /** Na tela de pagamento a venda não muda de itens (PDV-03): volta aos itens primeiro (só sem pagamento capturado). */
+export const DISCARD_NEEDS_SUPERVISOR = 'Descartar a venda inteira pede o supervisor.'
 export const LOCKED_MESSAGE = 'A venda está no pagamento. Volte aos itens para mudar a venda.'
 
 /** Resultado de um pagamento (PDV-03): capturado com saldo, venda concluída, ou recusado com o motivo. */
@@ -453,20 +454,36 @@ export class SaleRegister {
     })
   }
 
-  /** CA 13: descarta com o motivo; a venda ganha o número e sobe registrada. Sem `saleId`, a venda da tela. */
-  discard(reason: string, saleId?: string): Promise<{ number: string } | null> {
+  /**
+   * PDV-19: descartar a venda inteira pede o supervisor, com o critério da remoção de item: a venda vazia, ou só com o último lançamento, sai sem
+   * supervisor (é desfazer o que acabou de lançar); com mais que isso, outra pessoa aprova por PIN. O servidor refaz a mesma conta na subida.
+   */
+  discardNeedsSupervisor(saleId?: string): boolean {
+    const sale = saleId ? this.book.sales.find((s) => s.id === saleId) : this.current()
+    if (!sale || sale.lines.length === 0) return false
+    const only = sale.lines.length === 1 ? sale.lines[0] : null
+    const last = only && this.options.settings().freeRemoveLast && sale.lastAdd?.lineId === only.lineId && toMilli(sale.lastAdd.quantity) === toMilli(only.quantity)
+    return !last
+  }
+
+  /** CA 13: descarta com o motivo; a venda ganha o número e sobe registrada. Sem `saleId`, a venda da tela. PDV-19: com a aprovação, quando pede. */
+  discard(reason: string, saleId?: string, approval: SaleAuthorization | null = null): Promise<{ number: string } | null> {
     return this.run(async () => {
       const sale = saleId ? this.book.sales.find((s) => s.id === saleId) : this.current()
       if (!sale) return null
       if (paidCents(sale.tenders) > 0) throw new SaleRuleError('A venda tem pagamento recebido: o descarte pede o estorno com supervisor.')
-      return { number: await this.close(sale, reason) }
+      const needs = this.discardNeedsSupervisor(sale.id)
+      if (needs && !(approval?.authorizedBy && approval.approvalId)) throw new SaleRuleError(DISCARD_NEEDS_SUPERVISOR)
+      return { number: await this.close(sale, reason, needs ? approval : null) }
     })
   }
 
-  private async close(sale: Sale, reason: string): Promise<string> {
+  private async close(sale: Sale, reason: string, approval: SaleAuthorization | null = null): Promise<string> {
     const text = reason.trim()
     if (!text) throw new SaleRuleError('Informe o motivo do descarte.')
-    const discarded = this.event('SaleDiscarded', sale.id, { reason: text, operatorId: this.options.operatorId })
+    const discarded = this.event('SaleDiscarded', sale.id, {
+      reason: text, operatorId: this.options.operatorId, ...(approval ? { authorizedBy: approval.authorizedBy, approvalId: approval.approvalId ?? null } : {}),
+    })
     const prefix = this.options.salePrefix
     const { number } = await this.options.store.closeSale(sale.id, (seq, events) => ({
       kind: SALE_OUTBOX_KIND,

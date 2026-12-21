@@ -7,7 +7,7 @@ modulo: pos
 ---
 
 ## Para que serve
-Algumas ações do caixa pedem a senha de um supervisor para ninguém fazer sozinho: **desconto acima do limite da loja** (F5), **troca de preço** (F11), **remoção de um item que não é o último lançado** (F6), **diminuir a quantidade de um item que não é o último lançado** (F3) **cancelamento de uma venda já concluída** (Reimprimir cupom → Cancelar venda) e **encerrar o turno que outro operador deixou aberto** (na tela "Este caixa já está aberto por…").
+Algumas ações do caixa pedem a senha de um supervisor para ninguém fazer sozinho: **desconto acima do limite da loja** (F5), **troca de preço** (F11), **remoção de um item que não é o último lançado** (F6), **diminuir a quantidade de um item que não é o último lançado** (F3) **descartar a venda inteira** quando ela tem mais que o último item lançado (F9), **cancelamento de uma venda já concluída** (Reimprimir cupom → Cancelar venda) e **encerrar o turno que outro operador deixou aberto** (na tela "Este caixa já está aberto por…").
 
 ## Como usar
 - Escolha o motivo na lista (ou "Outro" e escreva). O motivo é obrigatório.
@@ -21,6 +21,8 @@ Algumas ações do caixa pedem a senha de um supervisor para ninguém fazer sozi
 **"Outra pessoa precisa aprovar."** O supervisor não aprova a própria ação. Chame outra pessoa.
 
 **Encerrar o turno de outro operador.** Quem aprova é quem pode aprovar cancelamento de venda, e nunca quem abriu o turno. O supervisor escolhe o motivo, conta a gaveta sem ver o esperado e digita o PIN. Só funciona com internet: o código sem internet não vale para esta ação.
+
+**Descartar a venda pediu supervisor.** A venda só com o último item lançado sai sem supervisor. Com mais itens, quem aprova é outra pessoa com a permissão de cancelar venda, sempre, mesmo que você tenha essa permissão. A aprovação vale para aquela venda com aquele total: se você mudar os itens depois, chame o supervisor de novo. Sem internet, vale o código sem internet do supervisor, dentro dos limites da loja; acima deles, deixe a venda em espera.
 
 **PIN errado.** A tela mostra quantas tentativas faltam. Com 5 erros seguidos, o PIN daquele supervisor bloqueia por 15 minutos.
 

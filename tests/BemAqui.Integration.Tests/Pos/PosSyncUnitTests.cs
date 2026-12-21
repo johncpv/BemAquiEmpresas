@@ -273,6 +273,10 @@ public class PosSyncUnitTests
     [InlineData(SupervisorAction.CancelItem, 10.0, 11.0, false)]
     [InlineData(SupervisorAction.CancelSale, 10.0, 0.0, true)]
     [InlineData(SupervisorAction.CancelSale, 10.0, 1.0, false)]
+    [InlineData(SupervisorAction.DiscardSale, 40.0, 0.0, true)]
+    [InlineData(SupervisorAction.DiscardSale, 40.0, 1.0, false)]
+    [InlineData(SupervisorAction.CloseShift, 312.0, 100.0, true)]
+    [InlineData(SupervisorAction.CloseShift, 100.0, 312.0, false)]
     public void Valores_da_aprovacao_combinam_com_a_acao(SupervisorAction action, double before, double after, bool ok) =>
         (SupervisorApprovalService.DirectionProblem(action, (decimal)before, (decimal)after) is null).Should().Be(ok);
 
@@ -378,6 +382,35 @@ public class PosSyncUnitTests
             Ev("DiscountApplied", new { lineId = (Guid?)null, discountCents = 100L, reason = "Negociação", operatorId = Operator, authorizedBy = Supervisor, approvalId = Guid.CreateVersion7() }),
             .. Pay(1900)], limit: 100m);
         PosSaleReplay.BelowMinimumUnapproved(supervised, minimum).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Descarte_da_venda_e_livre_so_vazia_ou_com_o_ultimo_lancamento_e_fora_disso_pede_o_supervisor()
+    {
+        var a = Guid.CreateVersion7();
+        var b = Guid.CreateVersion7();
+        var approval = Guid.CreateVersion7();
+        object Discard(Guid? authorizedBy = null, Guid? approvalId = null) => Ev("SaleDiscarded", new { reason = "Cliente desistiu", operatorId = Operator, authorizedBy, approvalId });
+
+        // Vazia, ou só com o último lançamento: sem supervisor.
+        Run([Discard()]).Violations.Should().NotContain(PosSaleReplay.DiscardNeedsSupervisorMessage);
+        var last = Run([Line(a, "2"), Discard()]);
+        last.Violations.Should().NotContain(PosSaleReplay.DiscardNeedsSupervisorMessage);
+        last.Approvals.Should().BeEmpty();
+        last.Discarded.Should().BeTrue();
+
+        // Dois itens, um item com a quantidade mudada depois, ou a loja sem a remoção livre: pede o supervisor.
+        Run([Line(a, "2"), Line(b, "1"), Discard()]).Violations.Should().Contain(PosSaleReplay.DiscardNeedsSupervisorMessage);
+        Run([Line(a, "2"), Discard()], freeRemoveLast: false).Violations.Should().Contain(PosSaleReplay.DiscardNeedsSupervisorMessage);
+        // Só o nome do supervisor, sem a aprovação por PIN, não vale; nem o próprio operador.
+        Run([Line(a, "2"), Line(b, "1"), Discard(Supervisor)]).Violations.Should().Contain(PosSaleReplay.DiscardNeedsSupervisorMessage);
+        Run([Line(a, "2"), Line(b, "1"), Discard(Operator, approval)]).Violations.Should().ContainSingle(v => v.Contains("próprio operador", StringComparison.Ordinal));
+
+        // Com a aprovação: vai para a conferência com a ação, a venda inteira (sem linha) e o total refeito no servidor.
+        var approved = Run([Line(a, "2"), Line(b, "1"), Discard(Supervisor, approval)]);
+        approved.Violations.Should().NotContain(PosSaleReplay.DiscardNeedsSupervisorMessage);
+        approved.Approvals.Should().ContainSingle().Which.Should().Be(new ReplayApproval(approval, SupervisorAction.DiscardSale, Operator, Supervisor, null, At, 3000, 0));
+        approved.Exceptions.Should().ContainSingle(e => e.Kind == OperatorIncidentKind.SaleDiscarded && e.AuthorizedBy == Supervisor);
     }
 
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);

@@ -144,6 +144,7 @@ public sealed class SupervisorApprovalService(IPosDb db, IPosSupervisorPins pins
         SupervisorAction.CancelSale when after != 0 => "No cancelamento de venda, o valor depois tem de ser zero.",
         SupervisorAction.Return when after != 0 || before <= 0 => "Na devolução, o valor antes é o da devolução e o valor depois é zero.",
         SupervisorAction.CreditReissue when after != 0 || before <= 0 => "Na reemissão do vale, o valor antes é o saldo do vale e o valor depois é zero.",
+        SupervisorAction.DiscardSale when after != 0 => "No descarte, o valor depois é zero.",
         // PDV-18: a aprovação leva o total contado (antes) e o fundo que fica (depois): a contagem que sobe tem de ser a que o supervisor confirmou.
         SupervisorAction.CloseShift when after > before => "No encerramento de turno, o fundo que fica não passa do total contado.",
         _ => null,

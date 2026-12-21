@@ -114,7 +114,7 @@ export interface SaleEventData {
   PriceOverridden: { lineId: string; unitCents: Cents; reason: string; operatorId: string | null; authorizedBy: string; approvalId?: string | null }
   SaleParked: Record<string, never>
   SaleResumed: Record<string, never>
-  SaleDiscarded: { reason: string; operatorId: string | null }
+  SaleDiscarded: { reason: string; operatorId: string | null; authorizedBy?: string | null; approvalId?: string | null }
   CustomerSet: { customer: SaleCustomer | null }
   PaymentStarted: { operatorId: string | null; totalCents: Cents }
   PaymentCancelled: { operatorId: string | null }
