@@ -34,14 +34,15 @@ public partial class PosTests
         var next = await CreateOperationUserAsync(owner, await CashierGroupAsync("pos.cancel_sale"), old.Store, "Nina Nova");
 
         // O turno do aparelho antigo: aberto com R$ 100,00 e uma venda em dinheiro.
-        var start = DateTimeOffset.UtcNow.AddMinutes(-30);
+        var start = DateTimeOffset.UtcNow.AddMinutes(-1);
         var first = Guid.CreateVersion7();
-        var (_, sale) = SaleOf(old, first, start.AddMinutes(1));
+        var (_, sale) = SaleOf(old, first, start.AddSeconds(20));
         var total = old.PriceCents * 2;
-        await OkAsync(await PostEventsAsync(oldDevice, new
-        {
-            events = new[] { Seal(old, PosEventIngestion.CashKind, OpenCash(old, first, start), start), Seal(old, PosEventIngestion.SaleKind, sale, start.AddMinutes(1)) },
-        }));
+        var opening = Seal(old, PosEventIngestion.CashKind, OpenCash(old, first, start), start);
+        var oldSale = Seal(old, PosEventIngestion.SaleKind, sale, start.AddSeconds(20));
+        var sent = Outcomes(await OkAsync(await PostEventsAsync(oldDevice, new { events = new[] { opening, oldSale } })));
+        var heldOld = await WithDbAsync(db => db.SyncDivergences.AsNoTracking().Where(d => d.RegisterId == old.Register).Select(d => d.Seq + ":" + d.Summary).ToListAsync());
+        (sent[IdOf(opening)], sent[IdOf(oldSale)]).Should().Be(("Accepted", "Accepted"), string.Join(" | ", heldOld));
 
         // O aparelho é trocado (época nova): o aperto de mão diz que o caixa tem um turno aberto, de quem e desde quando.
         using var device = new Device();
@@ -168,7 +169,8 @@ public partial class PosTests
         var row = await WithDbAsync(db => db.CashSessions.AsNoTracking().SingleAsync(s => s.Id == first));
         (row.EndedBy, row.DepositAmount, row.KeptAmount).Should().Be(((Guid?)managerId, 41m, 60m));
         (await OutboxAsync("CashSessionClosed")).Count(p => p.Contains(first.ToString(), StringComparison.Ordinal)).Should().Be(1);
-        (await WithDbAsync(db => db.AuditEntries.AnyAsync(a => a.EntityId == first.ToString() && a.Changes.Contains("Operador foi embora sem fechar")))).Should().BeTrue("fica na auditoria");
+        (await WithDbAsync(db => db.AuditEntries.Where(a => a.EntityId == first.ToString()).Select(a => a.Changes).ToListAsync()))
+            .Should().Contain(c => c.Contains("Operador foi embora sem fechar"), "fica na auditoria");
         // Já encerrado: a segunda tentativa não fecha de novo.
         (await manager.PostAsJsonAsync(path + "/end", new { reason = "De novo", version = ended.GetProperty("version").GetUInt32(), withoutCount = true }))
             .StatusCode.Should().BeOneOf(HttpStatusCode.Conflict, HttpStatusCode.UnprocessableEntity);
