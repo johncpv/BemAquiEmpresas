@@ -78,6 +78,8 @@ export interface Sale {
   lines: SaleLine[]
   /** O último lançamento (linha e quanto entrou), para o "tirar o último item" sem supervisor (CA 10). */
   lastAdd: { lineId: string; quantity: string } | null
+  /** PDV-19: quantos lançamentos a venda já teve (linha nova ou o mesmo item de novo); com mais de um, descartar pede o supervisor. */
+  launches?: number
   customer: SaleCustomer | null
   /** Na tela de pagamento (PDV-03): `InPayment` ou, com algo capturado, `PartiallyPaid`. A venda não muda de itens enquanto isso. */
   inPayment: boolean
@@ -114,7 +116,7 @@ export interface SaleEventData {
   PriceOverridden: { lineId: string; unitCents: Cents; reason: string; operatorId: string | null; authorizedBy: string; approvalId?: string | null }
   SaleParked: Record<string, never>
   SaleResumed: Record<string, never>
-  SaleDiscarded: { reason: string; operatorId: string | null }
+  SaleDiscarded: { reason: string; operatorId: string | null; authorizedBy?: string | null; approvalId?: string | null }
   CustomerSet: { customer: SaleCustomer | null }
   PaymentStarted: { operatorId: string | null; totalCents: Cents }
   PaymentCancelled: { operatorId: string | null }
@@ -145,7 +147,7 @@ export function applySaleEvent(book: SaleBook, event: SaleEvent): SaleBook {
   if (!sale) return book
   switch (event.type) {
     case 'LineAdded':
-      return { ...book, sales: replace(book, { ...sale, ...NO_SALE_DISCOUNT, lines: [...sale.lines, event.data.line], lastAdd: { lineId: event.data.line.lineId, quantity: event.data.line.quantity } }) }
+      return { ...book, sales: replace(book, { ...sale, ...NO_SALE_DISCOUNT, lines: [...sale.lines, event.data.line], lastAdd: { lineId: event.data.line.lineId, quantity: event.data.line.quantity }, launches: (sale.launches ?? 0) + 1 }) }
     case 'LineChanged': {
       const { lineId, quantity, note, reason } = event.data
       // PDV-04: mudar a quantidade tira o desconto da linha e o do total.
@@ -155,7 +157,8 @@ export function applySaleEvent(book: SaleBook, event: SaleEvent): SaleBook {
       const lastAdd = reason === 'same-item' && quantity !== undefined
         ? { lineId, quantity: subtractQuantities(quantity, sale.lines.find((l) => l.lineId === lineId)?.quantity ?? '0') }
         : reason === 'remove-last' || (reason === 'quantity' && sale.lastAdd?.lineId === lineId) ? null : sale.lastAdd
-      return { ...book, sales: replace(book, { ...sale, ...(quantity !== undefined ? NO_SALE_DISCOUNT : {}), lines, lastAdd }) }
+      const launches = (sale.launches ?? 0) + (reason === 'same-item' && quantity !== undefined ? 1 : 0)
+      return { ...book, sales: replace(book, { ...sale, ...(quantity !== undefined ? NO_SALE_DISCOUNT : {}), lines, lastAdd, launches }) }
     }
     case 'LineRemoved':
       return { ...book, sales: replace(book, { ...sale, ...NO_SALE_DISCOUNT, lines: sale.lines.filter((l) => l.lineId !== event.data.lineId), lastAdd: null }) }

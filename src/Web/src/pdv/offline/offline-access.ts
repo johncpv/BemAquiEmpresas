@@ -141,7 +141,7 @@ export async function offlineLogin(store: Store, input: { verifier: OfflineVerif
 export const loadOfflineSession = async (store: Pick<LocalStore, 'getMeta'>) => (await store.getMeta<OfflineSession | null>(SESSION_META)) ?? null
 export const endOfflineSession = (store: Pick<LocalStore, 'setMeta'>) => store.setMeta(SESSION_META, null)
 
-export type OfflineAction = 'Discount' | 'ChangePrice' | 'CancelItem' | 'CancelSale'
+export type OfflineAction = 'Discount' | 'ChangePrice' | 'CancelItem' | 'CancelSale' | 'DiscardSale'
 
 /** CA 13: os limites da loja (os mesmos que o servidor reconfere). Null: cabe. */
 export function offlineLimitProblem(limits: OfflineLimits | null | undefined, action: OfflineAction, impactCents: number, used: { count: number; cents: number }): string | null {

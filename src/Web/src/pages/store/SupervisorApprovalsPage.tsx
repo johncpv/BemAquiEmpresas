@@ -23,7 +23,7 @@ function defaultPeriod(now = new Date()): { from: string; to: string } {
 
 const ACTIONS = [
   ['', 'Todos os tipos'], ['Discount', 'Desconto acima do limite'], ['ChangePrice', 'Troca de preço'], ['CancelItem', 'Cancelamento de item'], ['CancelSale', 'Cancelamento de venda'],
-  ['Return', 'Devolução'], ['CreditReissue', 'Reemissão do vale-troca'], ['CloseShift', 'Encerramento de turno'],
+  ['Return', 'Devolução'], ['CreditReissue', 'Reemissão do vale-troca'], ['DiscardSale', 'Descarte de venda'], ['CloseShift', 'Encerramento de turno'],
 ] as const
 
 const dateTime = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -141,7 +141,9 @@ export function SupervisorApprovalsPage() {
                             ? <Link to="/app/loja/vendas/$id" params={{ id: r.saleId }} className="font-semibold tabular-nums text-primary hover:underline">{r.saleNumber}</Link>
                             : r.action === 'CloseShift'
                               ? <Link to="/app/loja/caixas" search={{ sessionId: r.saleId }} className="font-semibold text-primary hover:underline">Turno do caixa</Link>
-                              : <span className="text-muted-foreground" title="A venda ainda não chegou do caixa, ou foi descartada antes de concluir.">—</span>}
+                              : r.action === 'DiscardSale'
+                                ? <span className="text-muted-foreground" title="A venda foi descartada antes de pagar: não virou venda.">Descartada</span>
+                                : <span className="text-muted-foreground" title="A venda ainda não chegou do caixa, ou foi descartada antes de concluir.">—</span>}
                         </td>
                         <td className="p-2">{r.operatorName}</td>
                         <td className="p-2">{r.supervisorName}</td>

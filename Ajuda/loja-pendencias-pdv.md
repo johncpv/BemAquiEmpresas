@@ -21,7 +21,7 @@ Há dois jeitos de uma pendência nascer:
   - **Liberar da quarentena:** o evento passa a ter efeito (a venda entra nas vendas, a sangria é lançada). O sistema confere de novo; se ainda achar problema, o evento entra assim mesmo e o que foi achado fica como pendência nova ("Liberado da quarentena apesar de…"). Quem é o operador do evento não pode liberar. No aparelho substituído, liberar libera todos os eventos dele de uma vez.
   - **Manter fora:** o evento continua guardado, sem efeito.
 - **Exportar** baixa a planilha (CSV) com as pendências do filtro.
-- Embaixo, **Exceções por operador** conta, por período, os itens removidos, as quantidades reduzidas, as vendas descartadas e os eventos recusados na conferência.
+- Embaixo, **Exceções por operador** conta, por período, os itens removidos, as quantidades reduzidas, as vendas descartadas e os eventos recusados na conferência. Descarte de venda com mais que o último item sem a aprovação do supervisor (por exemplo, de um caixa que ainda não atualizou) aparece aqui como pendência para você conferir.
 
 ## Cada tipo de pendência e o que fazer
 - **Preço desatualizado:** o caixa vendeu com uma tabela de preço mais antiga que a vigente (ele estava sem internet quando o preço mudou). Vale o preço que o cliente pagou; a linha mostra o vendido e o vigente. Confira e aceite.

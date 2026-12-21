@@ -67,7 +67,7 @@ Auditoria do código e dos testes em 20/12. O servidor **não confia no aparelho
 | Histórico de turnos com diferença | Funciona | Loja → Caixas, CSV e PDF | `PosTests.Closing` | — |
 | Lista única de sangrias de todos os turnos | Falta | Só dentro de cada turno | — | Para depois (tela nova) |
 | Lista de descontos dados dentro do limite | Falta | Só por venda | — | Para depois (tela nova) |
-| Descartar a venda inteira antes de pagar | Funciona, **sem pedir permissão** (pede só o motivo) | Loja → Pendências (contagem por operador) | `sale-register.test` | Decisão do PO (seção 7) |
+| Descartar a venda inteira antes de pagar | Funcionava **sem pedir permissão**. **Resolvido na PDV-19** (decisão do PO de 21/12): com mais que o último item lançado, pede o PIN do supervisor | Loja → Aprovações (tipo "Descarte de venda") e Loja → Pendências (contagem por operador e descartes sem aprovação) | `PosTests.Discard`, `PosSyncUnitTests`, `sale-register.test` | PDV-19: aprovação presa à venda e ao total, um evento só |
 
 A situação final de cada linha, com o número do PR, está na seção 8.
 
@@ -101,7 +101,7 @@ Ordenado pelo que mais pesa na operação de um mercado:
 3. **Instalar o aplicativo é recomendado, não obrigatório** (seção 3). "Agora não" esconde o aviso até o dia seguinte, porque o risco de perder venda sem internet continua existindo.
 4. **F11 continua "Trocar preço".** Tela cheia é por botão.
 5. **Quem fecha o caixa do colega é quem já pode aprovar caixas** (`sales.approve`), a mesma regra que o servidor já aplicava. Não criamos permissão nova.
-6. **Descartar a venda inteira continua sem pedir supervisor**, como está. Nas frentes de caixa de mercado, cancelar o cupom costuma pedir a senha do fiscal. Recomendo exigir, mas isso muda regra no caixa e no servidor ao mesmo tempo, e o caixa só troca de versão na virada de turno: uma versão antiga mandaria descartes para a quarentena. **Decisão do PO.**
+6. **Descartar a venda inteira passou a pedir supervisor** (decisão do PO de 21/12/2026, PDV-19), com o critério do "último item": a venda só com o último lançamento sai sem supervisor. O caixa só troca de versão na virada de turno: enquanto um caixa estiver na versão antiga, o descarte de venda com mais de um item vai para Loja → Pendências para o dono conferir (não há efeito em estoque nem em dinheiro).
 
 ## 8. Resultado
 
@@ -113,12 +113,15 @@ Entregue e em produção no SaaS desde 21/12/2026 (deploy b4d8972e):
 | #527 | PDV-16 | Bip, tela cheia e aviso de instalação | 8feb0cf0 |
 | #523 | PDV-17 | Código de barras e código interno no caixa | 0c2d70c8 |
 | #524 | CX-04 | Gestão do caixa e autorização conferida na trilha | b4d8972e |
+| #532 | PDV-18 | Turno abandonado: o supervisor encerra o turno de outro operador (ADR 0065) | bd713660 |
+| #533 | PDV-19 | Descartar a venda inteira exige supervisor | — |
 
 **Decididos pelo PO em 21/12/2026:**
 - **Turno abandonado:** entregue na PDV-18 (ADR 0065). No caixa, o supervisor encerra o turno de outro operador com o PIN, a contagem cega e o motivo; na retaguarda, quem aprova vendas encerra em Loja → Caixas, com contagem ou sem (sem contagem vai para a conferência).
 
-**Pendentes:**
-- **Descartar a venda inteira com supervisor** (seção 7, premissa 6).
+- **Descartar a venda inteira com supervisor:** entregue na PDV-19 (seção 7, premissa 6).
+
+**Pendentes:** nenhum item desta revisão.
 
 ## 9. Roteiro manual de conferência (laboratório, nunca a vitrine nem a Konebras)
 

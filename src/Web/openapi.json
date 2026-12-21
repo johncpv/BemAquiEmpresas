@@ -179437,7 +179437,8 @@
           "CancelSale",
           "Return",
           "CreditReissue",
-          "CloseShift"
+          "CloseShift",
+          "DiscardSale"
         ]
       },
       "SupervisorApprovalGranted": {

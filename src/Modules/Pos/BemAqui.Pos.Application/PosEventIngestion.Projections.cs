@@ -52,6 +52,13 @@ public sealed partial class PosEventIngestion
 
         if (replay.Discarded)
         {
+            // PDV-19: a aprovação citada (do descarte e das ações de linha) fica usada por este evento: não serve para outro.
+            var usedAt = clock.GetUtcNow();
+            foreach (var approval in approvals)
+            {
+                approval.Use(eventId, usedAt);
+            }
+
             projection.Exceptions.AddRange(replay.Exceptions);
             events.Publish(new PosSaleDiscarded(replay.SaleId, Cut(replay.Number, 40), context.Store.Id, context.Register.Id, replay.CashSessionId,
                 replay.Exceptions.LastOrDefault(e => e.Kind == OperatorIncidentKind.SaleDiscarded)?.OperatorId, occurredAt));

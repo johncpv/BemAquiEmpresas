@@ -108,6 +108,7 @@ public static class PosSaleReplay
     public const int MaxNsuLength = 12;
     public const int MaxAuthorizationLength = 12;
     public const int MaxDiscardReasonLength = 200;
+    public const string DiscardNeedsSupervisorMessage = "Descarte da venda sem a aprovação do supervisor (a venda teve mais que o último lançamento).";
 
     /// <summary>Limites de sanidade (B2): R$ 9.999.999,99 por preço ou pagamento e 99.999 unidades por linha.</summary>
     public const long MaxCents = 999_999_999;
@@ -290,6 +291,9 @@ public static class PosSaleReplay
     private sealed class State(SaleReplayResult result, bool freeRemoveLast, decimal discountLimitPercent)
     {
         private (Guid LineId, decimal Quantity)? _lastAdd;
+
+        /// <summary>PDV-19: quantos lançamentos a venda já teve (linha nova ou o mesmo item de novo). Com mais de um, o descarte pede o supervisor mesmo que os itens tenham sido removidos antes.</summary>
+        private int _launches;
         private bool _inPayment;
 
         public void Apply(string type, DateTimeOffset at, JsonElement data)
@@ -381,6 +385,7 @@ public static class PosSaleReplay
 
             result.Lines.Add(new ReplayLine(lineId.Value, productId.Value, StringOf(line, "name") ?? string.Empty, quantity.Value, unit.Value, LongOf(line, "priceTableVersion"), note));
             _lastAdd = (lineId.Value, quantity.Value);
+            _launches++;
             ClearSaleDiscount();
             _ = at;
         }
@@ -436,6 +441,7 @@ public static class PosSaleReplay
             {
                 // Aumentar é livre; o mesmo item lançado de novo vira o último lançamento.
                 _lastAdd = reason == "same-item" ? (line.LineId, quantity.Value - line.Quantity) : _lastAdd?.LineId == line.LineId ? null : _lastAdd;
+                _launches += reason == "same-item" ? 1 : 0;
             }
             else if (quantity.Value < line.Quantity)
             {
@@ -518,8 +524,30 @@ public static class PosSaleReplay
                 result.Violations.Add("Venda descartada com pagamento capturado.");
             }
 
+            // PDV-19: descartar a venda inteira pede o supervisor, com o mesmo critério da remoção de item: a venda que só teve um lançamento (ainda
+            // na tela, ou já desfeito) é livre: é desfazer o que acabou de lançar. Fora disso, outra pessoa aprova por PIN, e a aprovação vale para esta
+            // venda e este total. A venda que teve mais de um lançamento pede o supervisor mesmo vazia: remover tudo antes não contorna a regra.
+            var authorizedBy = GuidOf(data, "authorizedBy");
+            var free = _launches <= 1 && (result.Lines.Count == 0
+                || (freeRemoveLast && result.Lines.Count == 1 && _lastAdd is { } last && last.LineId == result.Lines[0].LineId && last.Quantity == result.Lines[0].Quantity));
+            if (!free)
+            {
+                if (authorizedBy is null || GuidOf(data, "approvalId") is not { } approvalId)
+                {
+                    result.Violations.Add(DiscardNeedsSupervisorMessage);
+                }
+                else if (operatorId is null || authorizedBy == operatorId)
+                {
+                    result.Violations.Add("Descarte da venda: aprovação de supervisor com o próprio operador ou sem o operador.");
+                }
+                else
+                {
+                    result.Approvals.Add(new ReplayApproval(approvalId, SupervisorAction.DiscardSale, operatorId, authorizedBy, null, at, result.TotalCents, 0));
+                }
+            }
+
             result.Discarded = true;
-            result.Exceptions.Add(new ReplayIncident(OperatorIncidentKind.SaleDiscarded, operatorId, null, at));
+            result.Exceptions.Add(new ReplayIncident(OperatorIncidentKind.SaleDiscarded, operatorId, free ? null : authorizedBy, at));
         }
 
         private void Customer(JsonElement data)

@@ -170,7 +170,14 @@ export function ParkedSheet({ open, sales, onClose, onResume, onDiscard }: {
 const REASONS = ['Cliente desistiu', 'Cliente sem dinheiro suficiente', 'Venda lançada errada', 'Produto com defeito']
 
 /** CA 13: descartar a venda pede o motivo (fica registrado). */
-export function DiscardSheet({ open, sale, onCancel, onConfirm }: { open: boolean; sale: Sale | null; onCancel: () => void; onConfirm: (reason: string) => Promise<string | null> }) {
+export function DiscardSheet({ open, sale, onCancel, onConfirm, needsSupervisor = false }: {
+  open: boolean
+  sale: Sale | null
+  onCancel: () => void
+  onConfirm: (reason: string) => Promise<string | null>
+  /** PDV-19: a venda tem mais que o último lançamento; o supervisor confirma com o PIN. */
+  needsSupervisor?: boolean
+}) {
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | null>(null)
   const confirm = async () => {
@@ -181,8 +188,8 @@ export function DiscardSheet({ open, sale, onCancel, onConfirm }: { open: boolea
 
   return (
     <FloorSheet role="alertdialog" open={open} onOpenChange={(o) => { if (!o) onCancel() }} title="Descartar a venda?"
-      description={sale ? `${sale.lines.length} ${sale.lines.length === 1 ? 'item' : 'itens'} · ${formatCents(saleTotal(sale))}. O descarte fica registrado com o motivo e o seu nome.` : undefined}
-      actions={<Actions><FloorButton tone="secondary" className="flex-1" onClick={onCancel}>Voltar</FloorButton><FloorButton tone="danger" className="flex-1" onClick={() => void confirm()}>Descartar venda</FloorButton></Actions>}>
+      description={sale ? `${sale.lines.length} ${sale.lines.length === 1 ? 'item' : 'itens'} · ${formatCents(saleTotal(sale))}. ${needsSupervisor ? 'Descartar a venda inteira pede o supervisor: escolha o motivo e chame quem aprova.' : 'O descarte fica registrado com o motivo e o seu nome.'}` : undefined}
+      actions={<Actions><FloorButton tone="secondary" className="flex-1" onClick={onCancel}>Voltar</FloorButton><FloorButton tone="danger" className="flex-1" onClick={() => void confirm()}>{needsSupervisor ? 'Chamar supervisor' : 'Descartar venda'}</FloorButton></Actions>}>
       <div role="group" aria-label="Motivos comuns" className="flex flex-wrap gap-2">
         {REASONS.map((r) => <FloorButton key={r} tone="secondary" aria-pressed={reason === r} className={reason === r ? 'border-primary' : ''} onClick={() => { setReason(r); setError(null) }}>{r}</FloorButton>)}
       </div>
