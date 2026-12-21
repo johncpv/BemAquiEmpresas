@@ -7,6 +7,7 @@ import { AppProviders } from '@/api/AppProviders'
 import { PublicDemoBanner } from '@/components/ui/demo-banner'
 import { PublicSandboxBanner } from '@/components/ui/sandbox-banner'
 import { registerPdvServiceWorker } from '@/pdv/app-update'
+import { initInstallPrompt } from '@/pdv/install-prompt'
 import { bootPdv } from './boot'
 import { PdvApp } from './PdvApp'
 
@@ -16,6 +17,8 @@ import { PdvApp } from './PdvApp'
  */
 const boot = bootPdv()
 registerPdvServiceWorker()
+// PDV-16 CA 5: o convite de instalação do navegador fica guardado; só aparece quando alguém toca em "Instalar".
+initInstallPrompt()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

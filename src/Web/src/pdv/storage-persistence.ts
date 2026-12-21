@@ -5,7 +5,9 @@ import type { LocalStore } from '@/pdv/local-store/local-store'
  * do site sob pressão de disco (no Chrome, não por tempo; SPK-03), e com eles as vendas que ainda não subiram. Negado: a tela avisa e o fato fica
  * no `LocalStore` (chave `storage.persist`) para subir com a sincronização (OFF-02 manda junto no próximo lote).
  */
-export const PERSIST_DENIED_MESSAGE = 'O navegador pode apagar dados deste caixa. Instale o aplicativo.'
+export const PERSIST_DENIED_MESSAGE = 'Este navegador pode apagar as vendas guardadas neste caixa se o disco encher. Instale o caixa como aplicativo para proteger os dados.'
+/** Quando o navegador ainda não ofereceu a instalação (PDV-16 CA 5): o caminho pelo menu. */
+export const INSTALL_BY_MENU_HINT = 'Para instalar: menu do navegador (⋮) → Instalar.'
 
 export type PersistStatus = 'granted' | 'denied' | 'unavailable'
 
