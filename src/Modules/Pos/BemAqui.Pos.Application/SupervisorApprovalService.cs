@@ -104,6 +104,26 @@ public sealed class SupervisorApprovalService(IPosDb db, IPosSupervisorPins pins
             return Error.Validation("sale_other_register", PosEventIngestion.OtherRegisterMessage);
         }
 
+        // PDV-18: o turno a encerrar (SaleId é a sessão). Se a abertura ainda não subiu (local-first), a subida confere depois.
+        if (input.Action == SupervisorAction.CloseShift
+            && await db.CashSessions.AsNoTracking().FirstOrDefaultAsync(s => s.Id == input.SaleId, cancellationToken) is { } shift)
+        {
+            if (shift.RegisterId != check.Value.RegisterId)
+            {
+                return Error.Validation("cash_session_other_register", "Este turno é de outro caixa.");
+            }
+
+            if (shift.Status is not (CashSessionStatus.Open or CashSessionStatus.Counting))
+            {
+                return Error.Conflict("cash_session_closed", CashClosingService.AlreadyEndedMessage);
+            }
+
+            if (shift.OperatorId == input.SupervisorId)
+            {
+                return Error.Forbidden("own_cash_session", CashClosingService.OwnEndMessage);
+            }
+        }
+
         var approval = SupervisorApproval.Create(check.Value.StoreId, check.Value.RegisterId, check.Value.DeviceId, input.Action, operatorId, input.SupervisorId, reason,
             input.SaleId, input.LineId, input.BeforeAmount, input.AfterAmount, now);
         db.SupervisorApprovals.Add(approval);
@@ -124,6 +144,7 @@ public sealed class SupervisorApprovalService(IPosDb db, IPosSupervisorPins pins
         SupervisorAction.CancelSale when after != 0 => "No cancelamento de venda, o valor depois tem de ser zero.",
         SupervisorAction.Return when after != 0 || before <= 0 => "Na devolução, o valor antes é o da devolução e o valor depois é zero.",
         SupervisorAction.CreditReissue when after != 0 || before <= 0 => "Na reemissão do vale, o valor antes é o saldo do vale e o valor depois é zero.",
+        SupervisorAction.CloseShift when after != 0 || before != 0 => "No encerramento de turno, os valores são zero (a contagem é cega).",
         _ => null,
     };
 

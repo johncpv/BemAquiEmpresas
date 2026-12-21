@@ -443,7 +443,7 @@ public sealed partial class PosEventIngestion(
         return kind switch
         {
             SaleKind => ProjectSaleAsync(context, eventId, root, occurredAt, cancellationToken),
-            CashKind => ProjectCashAsync(context, root, occurredAt, cancellationToken),
+            CashKind => ProjectCashAsync(context, eventId, root, occurredAt, cancellationToken),
             PrintKind => ProjectPrintAsync(context, root, occurredAt, cancellationToken),
             CancelKind => ProjectCancelAsync(context, eventId, root, occurredAt, cancellationToken),
             AuthKind => ProjectAuthAsync(context, eventId, root, occurredAt, cancellationToken),

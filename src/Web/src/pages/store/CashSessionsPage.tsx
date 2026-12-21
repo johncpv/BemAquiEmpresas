@@ -3,10 +3,10 @@ import { useSearch } from '@tanstack/react-router'
 import { Download, FileText } from 'lucide-react'
 import { useState } from 'react'
 import {
-  approveCashSession, checkCashSessionPix, getExportCashSessionsUrl, getGetCashSessionQueryKey, getListCashSessionsQueryKey, reopenCashSession, useGetCashSession,
+  approveCashSession, checkCashSessionPix, endCashSession, getExportCashSessionsUrl, getGetCashSessionQueryKey, getListCashSessionsQueryKey, reopenCashSession, useGetCashSession,
   useListCashSessions, useListStores,
 } from '@/api/generated/bemaqui'
-import type { CashSessionDetail, CashSessionStatus, PixCheckStatus } from '@/api/generated/model'
+import type { CashSessionDetail, CashSessionEndRequest, CashSessionStatus, PixCheckStatus } from '@/api/generated/model'
 import { ApiError, apiDownload } from '@/api/http'
 import { Field, FormError, FormGrid } from '@/components/form/form'
 import { inputClass } from '@/components/form/form-utils'
@@ -20,6 +20,7 @@ import { PageHeading } from '@/shell/PageHeading'
 import { BREAK_DICA, BLIND_DICA, differenceText, EMPTY, reportUrl, STATUS_TONE, statusOptions } from './cash-sessions'
 import { useCan } from '@/pages/use-can'
 import { CashSessionFinance } from './CashSessionFinance'
+import { EndShiftForm } from './EndShiftForm'
 import { registerLabel } from './stores'
 import { todayInBrazil } from './pos-pending'
 
@@ -160,6 +161,8 @@ function SessionPanel({ id, onClose }: { id: string; onClose: () => void }) {
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // PDV-18: "Encerrar turno" de outro operador (quem abriu não vê a ação; o servidor confere de novo).
+  const [ending, setEnding] = useState(false)
   const s = query.data
   const canSeeFinance = useCan('finance.view')
 
@@ -183,6 +186,21 @@ function SessionPanel({ id, onClose }: { id: string; onClose: () => void }) {
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Não foi possível salvar. Tente de novo.')
       return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const end = async (body: CashSessionEndRequest) => {
+    setBusy(true)
+    setError(null)
+    try {
+      const next = await endCashSession(id, body)
+      await refresh(next)
+      notifySuccess(next.status === 'Closed' ? 'Turno encerrado' : 'Turno encerrado e enviado para conferência')
+      setEnding(false)
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Não foi possível encerrar o turno. Tente de novo.')
     } finally {
       setBusy(false)
     }
@@ -217,6 +235,7 @@ function SessionPanel({ id, onClose }: { id: string; onClose: () => void }) {
       ) : null}
       {s.canApprove ? <button type="button" onClick={() => { setDecision('approve'); setError(null) }} className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Aprovar fechamento</button> : null}
       {s.canReopen ? <button type="button" onClick={() => { setDecision('reopen'); setError(null) }} className="rounded-md border border-border px-3 py-2 text-sm font-semibold">Reabrir caixa</button> : null}
+      {s.canEnd ? <button type="button" onClick={() => { setEnding(true); setDecision(null); setError(null) }} className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Encerrar turno</button> : null}
     </div>
   ) : null
 
@@ -324,6 +343,8 @@ function SessionPanel({ id, onClose }: { id: string; onClose: () => void }) {
             {canSeeFinance && (s.status === 'Closed' || s.reopenCount > 0) ? <CashSessionFinance sessionId={id} /> : null}
             {s.approvalReason ? <p className="text-sm">Aprovado por {s.approvedByName}{s.approvedAt ? ` em ${formatDateTime(s.approvedAt)}` : ''}: {s.approvalReason}</p> : null}
             {s.reopenCount > 0 && s.reopenReason ? <p className="text-sm">Reaberto por {s.reopenedByName}{s.reopenedAt ? ` em ${formatDateTime(s.reopenedAt)}` : ''}: {s.reopenReason}</p> : null}
+            {s.endReason ? <p className="text-sm">Turno encerrado por {s.endedByName}{s.endedAt ? ` em ${formatDateTime(s.endedAt)}` : ''}: {s.endReason}</p> : null}
+            {ending && s.canEnd ? <EndShiftForm detail={s} busy={busy} error={error} onCancel={() => setEnding(false)} onSubmit={(body) => void end(body)} /> : null}
             {decision ? (
               <div className="space-y-2 rounded-md border border-border p-3">
                 <p className="text-sm font-semibold">{decision === 'approve' ? 'Aprovar o fechamento com a quebra como está?' : 'Reabrir o caixa? O operador volta a vender e conta de novo; o Proprietário é avisado.'}</p>

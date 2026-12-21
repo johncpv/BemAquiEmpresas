@@ -16,7 +16,10 @@ export const CASH_SESSION_META = 'cash.session'
 /** O fundo de troco da última abertura, padrão da próxima (CA 1). */
 export const LAST_OPENING_META = 'cash.lastOpening'
 
-/** Tipo da entrada da fila de saída; o evento vai em `payload.type` (`CashSessionOpened`, `CashOutRecorded`, `CashInRecorded`, `CashCountStarted`, `CashCounted`). */
+/**
+ * Tipo da entrada da fila de saída; o evento vai em `payload.type` (`CashSessionOpened`, `CashOutRecorded`, `CashInRecorded`, `CashCountStarted`,
+ * `CashCounted` e, PDV-18, `CashSessionEndedBySupervisor`).
+ */
 export const CASH_OUTBOX_KIND = 'pos.cash'
 
 export const MAX_REASON_LENGTH = 200
@@ -74,12 +77,63 @@ export async function lastOpeningCents(store: Pick<LocalStore, 'getMeta'>): Prom
 }
 
 /** "Este caixa já está aberto por Ana desde 08:02." (CA 2), quando a sessão é de outro operador. */
-export function openedByOtherMessage(session: LocalCashSession, operatorId: string): string | null {
+export function openedByOtherMessage(session: LocalCashSession, operatorId: string, now = new Date()): string | null {
   if (session.operatorId === operatorId) return null
-  return `Este caixa já está aberto por ${session.operatorName} desde ${clock(session.openedAt)}.`
+  return abandonedMessage({ operatorName: session.operatorName, openedAt: session.openedAt }, now)
 }
 
 export const clock = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+
+/** "08:02" no mesmo dia; "20/12 às 08:02" quando o turno ficou aberto de um dia para o outro. */
+export function since(iso: string, now = new Date()): string {
+  const at = new Date(iso)
+  return at.toDateString() === now.toDateString() ? clock(iso) : `${at.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${clock(iso)}`
+}
+
+/**
+ * PDV-18 (ADR 0065): o turno que impede este operador de abrir o caixa. `local`: está neste aparelho, aberto por outro operador; senão, é o que o
+ * servidor tem em aberto, de um aparelho anterior do caixa (veio no aperto de mão).
+ */
+export interface AbandonedShift {
+  id: string
+  operatorName: string
+  openedAt: string
+  local: boolean
+}
+
+export const abandonedMessage = (shift: Pick<AbandonedShift, 'operatorName' | 'openedAt'>, now = new Date()) =>
+  `Este caixa já está aberto por ${shift.operatorName} desde ${since(shift.openedAt, now)}.`
+
+/** Turnos de aparelhos anteriores que este aparelho já retomou (reabertura) ou encerrou com o supervisor: não bloqueiam de novo. */
+export const KNOWN_SESSIONS_META = 'cash.knownSessions'
+const MAX_KNOWN = 30
+
+async function rememberSession(store: Pick<LocalStore, 'getMeta' | 'setMeta'>, id: string): Promise<void> {
+  const known = (await store.getMeta<string[]>(KNOWN_SESSIONS_META)) ?? []
+  if (!known.includes(id)) await store.setMeta(KNOWN_SESSIONS_META, [...known, id].slice(-MAX_KNOWN))
+}
+
+/** O turno aberto no servidor, como vem no aperto de mão (`openCashSession`). */
+export interface ServerOpenSession {
+  id: string
+  operatorId: string
+  operatorName: string
+  openedAt: string
+  deviceEpoch: number
+}
+
+/**
+ * O turno que o servidor tem em aberto e que este aparelho não conhece: foi aberto por um aparelho anterior do caixa (outra época). Abrir outro
+ * por cima mandaria a abertura e as vendas para as Pendências; por isso o caixa mostra quem abriu e oferece "Encerrar turno com o supervisor". O
+ * turno desta época é deste aparelho; o que ele já retomou, fechou ou encerrou não bloqueia (o aperto de mão guardado pode estar velho).
+ */
+export async function foreignOpenSession(store: Pick<LocalStore, 'getMeta'>, open: ServerOpenSession | null | undefined, epoch: number): Promise<AbandonedShift | null> {
+  if (!open || open.deviceEpoch === epoch) return null
+  const known = (await store.getMeta<string[]>(KNOWN_SESSIONS_META)) ?? []
+  const last = await store.getMeta<{ id: string }>(LAST_CLOSED_META)
+  if (known.includes(open.id) || last?.id === open.id) return null
+  return { id: open.id, operatorName: open.operatorName, openedAt: open.openedAt, local: false }
+}
 
 /** Dinheiro calculado na gaveta (só para o alerta e o teto). */
 export function drawerCents(session: LocalCashSession): Cents {
@@ -272,6 +326,46 @@ export async function confirmCashCount(store: LocalStore, input: { operator: Cas
   return result!
 }
 
+/**
+ * "Encerrar turno com o supervisor" (PDV-18, ADR 0065): o supervisor aprovou com o PIN (a aprovação vale só para este turno e para um evento) e
+ * contou a gaveta às cegas. Grava o evento `CashSessionEndedBySupervisor` e, se o turno estava neste aparelho, tira-o daqui, na mesma transação. O
+ * servidor confere a aprovação, calcula a quebra e põe o fechamento na conferência; o operador abre o turno dele em seguida.
+ */
+export async function endShiftBySupervisor(store: LocalStore, input: {
+  shift: Pick<AbandonedShift, 'id'>
+  operator: CashOperator
+  supervisorId: string
+  approvalId: string
+  reason: string
+  lines: CashCountLine[]
+  keptCents: Cents
+  cashMethodIds: ReadonlySet<string>
+}, now = new Date()): Promise<{ depositCents: Cents; keptCents: Cents }> {
+  const lines = input.lines.map((l) => ({ methodId: l.methodId, countedCents: l.countedCents, denominations: l.denominations?.length ? l.denominations : null }))
+  if (lines.some((l) => !Number.isSafeInteger(l.countedCents) || l.countedCents < 0 || l.countedCents > MAX_AMOUNT_CENTS)) throw new CashSessionError('Valor contado inválido.')
+  const cash = countedCashCents(lines, input.cashMethodIds)
+  if (!Number.isSafeInteger(input.keptCents) || input.keptCents < 0 || input.keptCents > cash) throw new CashSessionError('O fundo que fica não pode passar do dinheiro contado.')
+  const at = now.toISOString()
+  // Antes do evento: se a gravação seguinte falhar, o pior caso é o turno não bloquear de novo (a abertura iria para as Pendências, como antes).
+  await rememberSession(store, input.shift.id)
+  let reopenCount = 0
+  await store.updateMeta(CASH_SESSION_META, (current) => {
+    const session = current as LocalCashSession | undefined
+    if (session?.id && session.id !== input.shift.id) throw new CashSessionError('Este aparelho tem outro turno aberto.')
+    reopenCount = session?.reopenCount ?? 0
+    return null
+  }, () => ({
+    kind: CASH_OUTBOX_KIND, at,
+    payload: {
+      type: 'CashSessionEndedBySupervisor', sessionId: input.shift.id, operatorId: input.operator.id, authorizedBy: input.supervisorId, approvalId: input.approvalId,
+      reason: input.reason, countId: uuidv7(now.getTime()), depositMovementId: uuidv7(now.getTime()), keptCents: input.keptCents, lines, at,
+    },
+  }))
+  await store.setMeta(LAST_OPENING_META, input.keptCents)
+  await store.setMeta(LAST_CLOSED_META, { id: input.shift.id, reopenCount })
+  return { depositCents: depositCents(cash, input.keptCents), keptCents: input.keptCents }
+}
+
 /** A sessão reaberta na retaguarda (CX-02 CA 10), como chega no aperto de mão. */
 export interface ReopenedCashSession {
   id: string
@@ -297,5 +391,6 @@ export async function adoptReopenedSession(store: LocalStore, reopened: Reopened
     }
     return adopted
   })
+  if (adopted) await rememberSession(store, reopened.id)
   return adopted
 }

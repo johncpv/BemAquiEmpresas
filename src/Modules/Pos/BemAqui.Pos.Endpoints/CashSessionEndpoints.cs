@@ -14,13 +14,24 @@ namespace BemAqui.Pos.Endpoints;
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CashSessionDecisionRequest(string Reason, uint Version);
 
+/// <summary>PDV-18: o contado de uma forma, em reais (forma nula = dinheiro sem forma cadastrada).</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record CashSessionEndLine(Guid? PaymentMethodId, decimal Counted);
+
+/// <summary>
+/// PDV-18 (ADR 0065): "Encerrar turno" de outro operador. Com contagem (<c>Lines</c> e <c>KeptAmount</c>) ou <c>WithoutCount</c>, que leva à
+/// conferência; <c>Version</c> é a da sessão lida.
+/// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record CashSessionEndRequest(string Reason, uint Version, bool WithoutCount = false, decimal? KeptAmount = null, IReadOnlyList<CashSessionEndLine>? Lines = null);
+
 /// <summary>CX-02 CA 13: "Conferido" (<c>Found</c>) ou "Não localizado" (<c>NotFound</c>) num Pix atestado pelo operador.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CashPixCheckRequest(Guid PaymentId, PixCheckStatus Status);
 
 /// <summary>
 /// Loja → Caixas (CX-02): as sessões de caixa são do <c>Pos</c>; as rotas de retaguarda são autorizadas com <c>sales.*</c> (02, seção 4.1). Ver:
-/// <c>sales.view</c> (o esperado e a diferença só saem para <c>sales.approve</c>, conferido no serviço); aprovar, reabrir e conferir Pix:
+/// <c>sales.view</c> (o esperado e a diferença só saem para <c>sales.approve</c>, conferido no serviço); aprovar, reabrir, encerrar o turno de outro operador (PDV-18) e conferir Pix:
 /// <c>sales.approve</c>. A contagem vem do aparelho pela subida de eventos (<c>/pos/sync/events</c>), nunca por aqui.
 /// </summary>
 internal static class CashSessionEndpoints
@@ -47,6 +58,11 @@ internal static class CashSessionEndpoints
         sessions.MapPost("/{id:guid}/reopen", async (Guid id, CashSessionDecisionRequest input, CashSessionQueries service, CancellationToken ct) =>
                 (await service.ReopenAsync(id, new CashSessionDecisionInput(input.Reason, input.Version), ct)).ToHttpResult())
             .RequirePermission("sales.approve").WithName("ReopenCashSession").Produces<CashSessionDetail>();
+        // PDV-18 (ADR 0065): encerrar o turno aberto de outro operador (quem abriu recebe 403, conferido no serviço).
+        sessions.MapPost("/{id:guid}/end", async (Guid id, CashSessionEndRequest input, CashSessionQueries service, CancellationToken ct) =>
+                (await service.EndAsync(id, new CashSessionEndRequestInput(input.Reason, input.Version, input.WithoutCount, input.KeptAmount,
+                    input.Lines?.Select(l => new CashSessionEndLineInput(l.PaymentMethodId, l.Counted)).ToList()), ct)).ToHttpResult())
+            .RequirePermission("sales.approve").WithName("EndCashSession").Produces<CashSessionDetail>();
         sessions.MapPost("/{id:guid}/pix-check", async (Guid id, CashPixCheckRequest input, CashSessionQueries service, CancellationToken ct) =>
                 (await service.CheckPixAsync(id, new CashPixCheckInput(input.PaymentId, input.Status), ct)).ToHttpResult())
             .RequirePermission("sales.approve").WithName("CheckCashSessionPix").Produces<CashSessionDetail>();

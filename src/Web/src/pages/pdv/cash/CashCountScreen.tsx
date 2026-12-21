@@ -1,5 +1,5 @@
 import { Printer } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { type ReactNode, useMemo, useState } from 'react'
 import { FloorButton, FloorConfirm, FloorDica } from '@/components/shopfloor/kit'
 import { type CashCountLine, type CashCountResult, countedCashCents, depositCents } from '@/pdv/cash/cash-session'
 import { buildClosingReceipt } from '@/pdv/cash/closing-receipt'
@@ -24,11 +24,14 @@ type Step = 'count' | 'kept'
  * cada forma de cartão e de Pix; depois, o fundo de troco que fica. **A tela não mostra esperado, diferença nem total de vendas** (o aparelho nem
  * tem esses números). "Confirmar contagem" é definitivo: recontar é do supervisor.
  */
-export function CashCountScreen({ methods, operatorName, defaultKeptCents, onConfirm }: {
+export function CashCountScreen({ methods, operatorName, defaultKeptCents, onConfirm, confirmVerb = 'Confirmar contagem', confirmImpact }: {
   methods: readonly CatalogPaymentMethod[]
   operatorName: string
   defaultKeptCents: Cents
   onConfirm: (lines: CashCountLine[], keptCents: Cents) => Promise<void>
+  /** PDV-18: na contagem do supervisor (turno de outro operador), o verbo e o aviso da confirmação são outros. */
+  confirmVerb?: string
+  confirmImpact?: ReactNode
 }) {
   const cashMethod = methods.find((m) => m.kind === 'Cash') ?? null
   const others = useMemo(() => methods.filter((m) => m.kind !== 'Cash').sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')), [methods])
@@ -71,10 +74,10 @@ export function CashCountScreen({ methods, operatorName, defaultKeptCents, onCon
         {error ? <p role="alert" className="rounded-md border border-crit-soft bg-crit-soft p-4 text-[18px] font-semibold text-crit-ink">{error}</p> : null}
         <div className="flex gap-[16px]">
           <FloorButton tone="secondary" className="flex-1" onClick={() => setStep('count')}>Voltar à contagem</FloorButton>
-          <FloorButton className="flex-1" onClick={() => setConfirming(true)}>Confirmar contagem</FloorButton>
+          <FloorButton className="flex-1" onClick={() => setConfirming(true)}>{confirmVerb}</FloorButton>
         </div>
-        <FloorConfirm open={confirming} onOpenChange={setConfirming} title="Confirmar a contagem?" verb="Confirmar contagem"
-          impact={<p>Depois de confirmar, você não pode refazer a contagem: recontar é com o supervisor. Sai o comprovante do recolhimento para o cofre.</p>}
+        <FloorConfirm open={confirming} onOpenChange={setConfirming} title="Confirmar a contagem?" verb={confirmVerb}
+          impact={confirmImpact ?? <p>Depois de confirmar, você não pode refazer a contagem: recontar é com o supervisor. Sai o comprovante do recolhimento para o cofre.</p>}
           onConfirm={confirm} />
       </section>
     )

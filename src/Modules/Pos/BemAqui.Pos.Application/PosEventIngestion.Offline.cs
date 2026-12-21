@@ -175,6 +175,11 @@ public sealed partial class PosEventIngestion
             problems.Add("A troca de preço só é aprovada com internet.");
         }
 
+        if (action == SupervisorAction.CloseShift)
+        {
+            problems.Add("O encerramento do turno de outro operador só é aprovado com internet.");
+        }
+
         if (SupervisorApprovalService.DirectionProblem(action, before.Value / 100m, after.Value / 100m) is { } direction)
         {
             problems.Add(direction);

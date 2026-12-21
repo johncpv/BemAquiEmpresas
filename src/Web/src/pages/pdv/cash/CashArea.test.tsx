@@ -6,6 +6,7 @@ import { emptyCatalog } from '@/pdv/local-store/catalog-types'
 import { DexieLocalStore } from '@/pdv/local-store/dexie-local-store'
 import { acquireWriterLock, InMemoryLockManager, writerLockName } from '@/pdv/local-store/writer-lock'
 import { PdvSale } from '@/pages/pdv/sale/PdvSale'
+import { since } from '@/pdv/cash/cash-session'
 
 /** CX-01 na tela: painel sem o esperado (CA 10), permissão (CA 6), sangria com comprovante (CA 4), outro operador (CA 2) e teto (CA 8). */
 async function openStore(cashSalesCents = 0) {
@@ -71,9 +72,38 @@ describe('caixa: painel, sangria e suprimento (CX-01)', () => {
   it('outro operador não vende no turno de quem abriu (CA 2)', async () => {
     const store = await openStore()
     render(<PdvSale store={store} handshake={handshake} online operator={operator(true, 'rui', 'Rui')} searchCustomers={null} onLeave={() => {}} />)
-    const opened = new Date('2026-11-18T11:02:00Z').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-    expect(await screen.findByText(`Este caixa já está aberto por Diego desde ${opened}.`)).toBeTruthy()
+    expect(await screen.findByText(`Este caixa já está aberto por Diego desde ${since('2026-11-18T11:02:00Z')}.`)).toBeTruthy()
     expect(screen.queryByLabelText('Código, quantidade (3*código) ou nome')).toBeNull()
+  })
+
+  it('PDV-18: turno aberto por outro operador oferece "Encerrar turno com o supervisor"; sem internet, avisa que precisa de rede', async () => {
+    const store = await openStore()
+    const supervisor = { list: async () => [{ userId: 'sara', displayName: 'Sara', actions: ['cancel_sale'] }], approve: async () => ({ approvalId: 'ap1', supervisorId: 'sara', supervisorName: 'Sara' }) }
+    const view = render(<PdvSale store={store} handshake={handshake} online supervisor={supervisor} operator={operator(true, 'rui', 'Rui')} searchCustomers={null} onLeave={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Encerrar turno com o supervisor' }))
+    expect(screen.getByRole('heading', { name: 'Encerrar o turno de Diego' })).toBeTruthy()
+    // O motivo é obrigatório antes da contagem.
+    expect((screen.getByRole('button', { name: 'Continuar para a contagem' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Operador foi embora sem fechar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar para a contagem' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Continuar' }))
+    expect(await screen.findByRole('button', { name: /Conferir com o PIN do supervisor/ })).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/esperado/i)
+    view.unmount()
+
+    render(<PdvSale store={store} handshake={handshake} online={false} supervisor={supervisor} operator={operator(true, 'rui', 'Rui')} searchCustomers={null} onLeave={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Encerrar turno com o supervisor' }))
+    expect(screen.getByText(/precisa de internet/)).toBeTruthy()
+  })
+
+  it('PDV-18: aparelho novo com turno aberto no servidor por um aparelho anterior não abre outro turno por cima', async () => {
+    const store = await openStore()
+    await store.setMeta('cash.session', null)
+    const foreign = { ...handshake, epoch: 2, openCashSession: { id: 's-antigo', operatorId: 'caio', operatorName: 'Caio', openedAt: '2026-11-18T11:47:00Z', deviceEpoch: 1 } }
+    render(<PdvSale store={store} handshake={foreign} online operator={operator(true, 'rui', 'Rui')} searchCustomers={null} onLeave={() => {}} />)
+    expect(await screen.findByText(`Este caixa já está aberto por Caio desde ${since('2026-11-18T11:47:00Z')}.`)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Encerrar turno com o supervisor' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Abrir caixa' })).toBeNull()
   })
 
   it('acima do teto da loja, a forma Dinheiro fica bloqueada e o Pix continua (CA 8)', async () => {

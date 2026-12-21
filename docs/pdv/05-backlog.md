@@ -304,13 +304,29 @@ Levantamento, benchmark, tabela "Gestão do caixa" e premissas em [revisao-pdv-v
 **CX-04 [x] Gestão do caixa: supervisor na quantidade, auditoria e provas (M)**
 - Depende de: CX-01, CX-02, PDV-04, PDV-07.
 - CA:
-  1. **Pendente (turno abandonado):** não foi resolvido nesta story; continua aguardando decisão do PO e ADR. Hoje a tela segue "Peça para quem abriu fechar o caixa".
+  1. **Turno abandonado:** não foi resolvido nesta story; foi entregue na PDV-18 (ADR 0065).
   2. Dado a redução de quantidade de uma linha que pede autorização, quando salvo, então abre "Chamar supervisor" e a aprovação vale só para aquela mudança, conferida no servidor ao centavo.
   3. Dado a trilha da venda na retaguarda, quando houve remoção de item ou mudança autorizada, então aparecem o motivo e quem autorizou, inclusive o próprio operador com a permissão.
   4. Dado Loja → Aprovações, quando abro, então cada linha mostra o número da venda com link, e o filtro "Tipo" cobre todas as ações.
   5. Dado o card "Caixas abertos", quando há turno aberto, então mostra o operador e desde quando; Loja → Caixas filtra por período.
   6. Testes de integração: sangria sem `pos.cash_out` e suprimento sem `pos.cash_in` vão para a quarentena; remoção autorizada pelo próprio operador sem `pos.cancel_item` vai para a quarentena; aprovação de cancelamento sem `pos.cancel_sale` é recusada.
   7. Ajudas `pdv-supervisor`, `pdv-fechar-caixa` e `loja-aprovacoes` corrigidas; revisão de segurança independente antes do merge.
+
+**PDV-18 [x] Turno abandonado: o supervisor encerra o turno de outro operador (M)** — P0 · correção · decisão do PO de 21/12/2026 · ADR 0065
+- Depende de: CX-02, CX-04, PDV-04.
+- Como **dono da loja**, quero que o supervisor encerre o turno que outro operador deixou aberto, para o caixa não ficar parado quando quem abriu não está mais lá.
+- Exemplo: o Caixa 01 foi aberto às 11:47 pelo Caio. O aparelho foi trocado e o Caio foi embora. A Nina entra com o PIN e lê "Este caixa já está aberto por Caio desde 11:47." A supervisora Sara toca em "Encerrar turno com o supervisor", escolhe o motivo, conta R$ 312,00 na gaveta, deixa R$ 100,00 de fundo, digita o PIN, e a Nina abre o turno dela.
+- CA:
+  1. Dado um caixa com turno aberto por outro operador (neste aparelho ou num aparelho anterior), quando outro operador entra com o PIN, então lê "Este caixa já está aberto por X desde HH:MM." e vê o botão **Encerrar turno com o supervisor**; o aparelho de época nova não abre outro turno por cima.
+  2. Dado o encerramento no aparelho, quando o supervisor informa o motivo, faz a contagem cega e digita o PIN de supervisor (permissão `pos.cancel_sale`), então o turno é encerrado e a tela seguinte é a de abrir o caixa, com o aviso "Turno de X encerrado."
+  3. Dado o evento de encerramento, quando sobe sem aprovação, com a aprovação de outra ação ou de outro turno, ou com aprovação já usada, então vai para a quarentena e o turno continua aberto.
+  4. Dado quem abriu o turno, quando tenta encerrá-lo como supervisor (no aparelho) ou pela retaguarda, então é recusado: "Quem abriu o turno fecha pelo Fechar caixa; outra pessoa encerra."
+  5. Dado Loja → Caixas e um turno aberto, quando quem tem `sales.approve` toca em **Encerrar turno**, então informa o motivo e a contagem por forma com o fundo que fica, ou marca **Sem contagem**; sem contagem, o contado entra zerado e o turno vai sempre para a conferência com o motivo "Turno encerrado sem contagem".
+  6. Dado o turno encerrado, quando a quebra fica dentro da tolerância, então fecha com o recolhimento ao Cofre e os lançamentos do fechamento normal; acima dela, vai para a conferência. O esperado nunca aparece para quem conta.
+  7. Dado o encerramento, então o turno guarda quem encerrou, quando e o motivo; o Proprietário recebe um aviso; a auditoria registra; a aprovação aparece em Loja → Aprovações com o tipo "Encerramento de turno".
+  8. Dado o caixa sem internet, quando alguém tenta encerrar o turno de outro, então lê que precisa de internet (o código sem internet não vale para esta ação).
+  9. Venda do aparelho antigo que chega depois do encerramento vai para as Pendências do PDV (regra atual).
+  10. Testes de integração (encerramento pelo aparelho novo e abertura em seguida; recusas; retaguarda com e sem contagem) e Vitest; ajudas `pdv-caixa`, `pdv-supervisor`, `loja-caixas` e `loja-aprovacoes`; revisão de segurança independente antes do merge.
 
 ---
 

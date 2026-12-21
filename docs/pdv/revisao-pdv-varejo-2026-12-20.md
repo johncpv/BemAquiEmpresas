@@ -56,7 +56,7 @@ Auditoria do código e dos testes em 20/12. O servidor **não confia no aparelho
 | Abrir o caixa com fundo de troco | Funciona | Loja → Caixas | `PosTests.Cash` (uma sessão por caixa, fundo zero), `cash-session.test` | — |
 | Fechamento cego, contagem e quebra | Funciona | Loja → Caixas (esperado e quebra só para quem aprova) | `PosTests.Closing`, `CashClosingUnitTests`, `CashCountScreen.test`, E2E `pdv-caixa` | — |
 | Reabrir pela retaguarda | Funciona | Loja → Caixas → Reabrir | `PosTests.Closing`, `cash-session.test` | — |
-| Turno abandonado (operador foi embora sem fechar) | **Faltava**: ninguém fechava, nem no caixa nem na retaguarda | — | — | **Não resolvido na CX-04; continua pendente**, aguardando decisão do PO e ADR |
+| Turno abandonado (operador foi embora sem fechar, ou aparelho trocado) | **Faltava**: ninguém fechava, nem no caixa nem na retaguarda. **Resolvido na PDV-18** (decisão do PO de 21/12, ADR 0065) | Loja → Caixas → **Encerrar turno** (quem aprova vendas); no caixa, **Encerrar turno com o supervisor** (PIN, contagem cega e motivo); a aprovação em Loja → Aprovações | `PosTests.EndShift`, `cash-session.test`, `CashArea.test`, `EndShiftForm.test` | PDV-18: aprovação presa ao turno e a um evento; quem abriu não encerra; sem contagem vai sempre à conferência; o aparelho novo não abre turno por cima do aberto |
 | Sangria e suprimento | Funciona | Detalhe do turno em Loja → Caixas | `PosTests.Cash`, `PosTests.Sync`, `CashArea.test` | CX-04: teste do servidor recusando quem não tem a permissão |
 | Aviso de sangria e teto de dinheiro | Funciona no aparelho | Loja → Lojas e caixas | `cash-session.test`, `CashArea.test` | Teto conferido também no servidor: para depois |
 | Remover item (último livre, os outros com permissão ou supervisor) | Funciona | Trilha da venda | `PosSyncUnitTests`, `PosTests.Sync`, `sale-register.test` | CX-04: teste de integração do operador sem permissão; quem autorizou e o motivo na trilha |
@@ -114,8 +114,10 @@ Entregue e em produção no SaaS desde 21/12/2026 (deploy b4d8972e):
 | #523 | PDV-17 | Código de barras e código interno no caixa | 0c2d70c8 |
 | #524 | CX-04 | Gestão do caixa e autorização conferida na trilha | b4d8972e |
 
-**Pendentes, aguardando decisão do PO:**
-- **Turno abandonado** (operador foi embora sem fechar): não foi resolvido na CX-04; precisa de decisão do PO e ADR.
+**Decididos pelo PO em 21/12/2026:**
+- **Turno abandonado:** entregue na PDV-18 (ADR 0065). No caixa, o supervisor encerra o turno de outro operador com o PIN, a contagem cega e o motivo; na retaguarda, quem aprova vendas encerra em Loja → Caixas, com contagem ou sem (sem contagem vai para a conferência).
+
+**Pendentes:**
 - **Descartar a venda inteira com supervisor** (seção 7, premissa 6).
 
 ## 9. Roteiro manual de conferência (laboratório, nunca a vitrine nem a Konebras)

@@ -239,7 +239,7 @@ public sealed partial class PosEventIngestion
         return projection;
     }
 
-    private async Task<Projection> ProjectCashAsync(SyncContext context, JsonElement root, DateTimeOffset occurredAt, CancellationToken ct)
+    private async Task<Projection> ProjectCashAsync(SyncContext context, Guid eventId, JsonElement root, DateTimeOffset occurredAt, CancellationToken ct)
     {
         var type = PosSaleReplay.StringOf(root, "type");
         var operatorId = PosSaleReplay.GuidOf(root, "operatorId");
@@ -273,7 +273,7 @@ public sealed partial class PosEventIngestion
             "CashSessionOpened" => "pos.create",
             "CashOutRecorded" => "pos.cash_out",
             "CashInRecorded" => "pos.cash_in",
-            CountStartedType or CountedType => "pos.create",
+            CountStartedType or CountedType or EndedBySupervisorType => "pos.create",
             _ => null,
         };
         if (permission is null)
@@ -318,6 +318,11 @@ public sealed partial class PosEventIngestion
         if (session.RegisterId != context.Register.Id)
         {
             return Hold(projection, SyncDivergenceKind.CashSession, "Movimento de uma sessão de outro caixa.");
+        }
+
+        if (type == EndedBySupervisorType)
+        {
+            return await ProjectEndAsync(context, eventId, root, session, operatorId!.Value, at!.Value, projection, ct);
         }
 
         if (type is CountStartedType or CountedType)

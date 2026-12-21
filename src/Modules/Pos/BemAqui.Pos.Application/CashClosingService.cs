@@ -28,6 +28,15 @@ public sealed record CashCountLineInput(Guid? MethodId, long CountedCents, IRead
 public sealed record CashCountInput(Guid SessionId, Guid CountId, Guid OperatorId, DateTimeOffset CountedAt, long KeptCents, Guid DepositMovementId, int SalesCount, IReadOnlyList<CashCountLineInput> Lines,
     bool Offline = false);
 
+/// <summary>PDV-18: a contagem de quem encerra o turno de outro operador (o fundo que fica, o recolhimento e o contado por forma).</summary>
+public sealed record CashSessionEndCount(Guid CountId, Guid DepositMovementId, long KeptCents, IReadOnlyList<CashCountLineInput> Lines);
+
+/// <summary>
+/// PDV-18 (ADR 0065): encerrar o turno aberto por outro operador. <c>EndedBy</c> é o supervisor (PIN no aparelho) ou quem tem <c>sales.approve</c>
+/// (retaguarda); <c>Count</c> nulo é o encerramento sem contagem, só da retaguarda, que sempre vai para a conferência.
+/// </summary>
+public sealed record CashSessionEndInput(Guid SessionId, Guid EndedBy, string Reason, DateTimeOffset At, CashSessionEndCount? Count);
+
 /// <summary>
 /// Fechamento do caixa com conferência cega (CX-02), no servidor.
 /// - <b>Do aparelho</b> (a subida da OFF-02 chama, na transação do evento): "Fechar caixa" (<c>Open → Counting</c>) e a contagem
@@ -45,6 +54,9 @@ public sealed class CashClosingService(
     public const string NotificationType = "pos.cash_review";
     public const string Link = "/app/loja/caixas";
     public const string DepositReason = "Recolhimento do fechamento";
+    public const string EndedNotificationType = "pos.cash_ended";
+    public const string OwnEndMessage = "Quem abriu o turno não encerra o próprio turno por aqui: feche o caixa no aparelho, com a contagem.";
+    public const string AlreadyEndedMessage = "Este turno já foi encerrado.";
 
     /// <summary>"Fechar caixa" no aparelho (CA 1): a sessão para de receber venda e movimento. Idempotente.</summary>
     public async Task<Result> StartCountAsync(Guid sessionId, DateTimeOffset at, CancellationToken cancellationToken = default)
@@ -104,6 +116,101 @@ public sealed class CashClosingService(
             return time;
         }
 
+        if (await ApplyCountAsync(session, input, cancellationToken) is { } invalidCount)
+        {
+            return invalidCount;
+        }
+
+        session.ClosedOffline = input.Offline;
+        session.DeviceSalesCount = input.SalesCount;
+        await db.SaveChangesAsync(cancellationToken);
+        await EvaluateAsync(session, cancellationToken);
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// PDV-18 (ADR 0065): encerra o turno <c>Open</c> ou <c>Counting</c> de outro operador. Com contagem, é um fechamento como o do operador (quebra
+    /// calculada aqui, recolhimento ao Cofre, <see cref="CashSessionClosed"/> quando fecha); sem contagem, o contado entra zerado e a sessão vai para a
+    /// conferência. Não espera venda do aparelho: o que chegar depois cai nas Pendências do PDV ("sessão já fechada"). Quem abriu o turno não o encerra
+    /// por aqui. Avisa o Proprietário; a sessão é auditada (quem encerrou e o motivo ficam nela).
+    /// </summary>
+    public async Task<Result> EndBySupervisorAsync(CashSessionEndInput input, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var reason = input.Reason?.Trim() ?? string.Empty;
+        if (reason.Length is < 3 or > CashSessionQueries.MaxReasonLength || PosText.LooksLikeCardNumber(reason))
+        {
+            return Field("reason", $"Informe o motivo, de 3 a {CashSessionQueries.MaxReasonLength} caracteres, sem número de cartão.");
+        }
+
+        var session = await db.CashSessions.FirstOrDefaultAsync(s => s.Id == input.SessionId, cancellationToken);
+        if (session is null)
+        {
+            return Error.NotFound("cash_session_not_found", "Sessão de caixa não encontrada.");
+        }
+
+        if (session.Status is not (CashSessionStatus.Open or CashSessionStatus.Counting))
+        {
+            return Error.Conflict("cash_session_closed", AlreadyEndedMessage);
+        }
+
+        if (input.EndedBy == Guid.Empty || input.EndedBy == session.OperatorId)
+        {
+            return Error.Forbidden("own_cash_session", OwnEndMessage);
+        }
+
+        if (TimeError(input.At, session.OpenedAt) is { } time)
+        {
+            return time;
+        }
+
+        if (input.Count is { } count)
+        {
+            var counted = new CashCountInput(session.Id, count.CountId, input.EndedBy, input.At, count.KeptCents, count.DepositMovementId, 0, count.Lines);
+            if (await ApplyCountAsync(session, counted, cancellationToken) is { } invalidCount)
+            {
+                return invalidCount;
+            }
+        }
+        else
+        {
+            session.Status = CashSessionStatus.Counted;
+            session.CountStartedAt ??= input.At;
+            session.CountId = Guid.CreateVersion7();
+            session.CountedBy = null;
+            session.CountedAt = input.At;
+            session.KeptAmount = 0m;
+            session.DepositAmount = 0m;
+            session.DepositMovementId = null;
+        }
+
+        session.EndedBy = input.EndedBy;
+        session.EndedAt = input.At;
+        session.EndReason = reason;
+        // Não espera o aparelho de quem foi embora: vale o que já chegou. A venda que chegar depois vai para as Pendências do PDV.
+        session.DeviceSalesCount = await ArrivedSales(db, [session.Id]).CountAsync(cancellationToken);
+        var register = await db.Registers.AsNoTracking().FirstAsync(r => r.Id == session.RegisterId, cancellationToken);
+        var store = await db.Stores.AsNoTracking().FirstAsync(s => s.Id == session.StoreId, cancellationToken);
+        var who = await users.DisplayNameAsync(input.EndedBy, cancellationToken) ?? "Usuário";
+        var opened = await users.DisplayNameAsync(session.OperatorId, cancellationToken) ?? "outro operador";
+        var title = string.Create(CultureInfo.InvariantCulture,
+            $"Turno do caixa {register.Number:00} da loja {store.Name}, aberto por {opened}, encerrado por {who}{(input.Count is null ? " sem contagem" : string.Empty)}. Motivo: {reason}");
+        foreach (var owner in await users.OwnerIdsAsync(cancellationToken))
+        {
+            notifications.Notify(owner, EndedNotificationType, title, Link + "?sessionId=" + session.Id);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        await EvaluateAsync(session, cancellationToken);
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Grava a contagem na sessão (CA 2, 4 e 12): as linhas por forma, o recolhimento ao Cofre (movimento <c>Deposit</c>) e a sessão em <c>Counted</c>.
+    /// Devolve o erro de validação, ou null. Não grava no banco nem calcula a quebra: quem chama faz.
+    /// </summary>
+    private async Task<Error?> ApplyCountAsync(CashSession session, CashCountInput input, CancellationToken cancellationToken)
+    {
         var methods = await MethodTypesAsync(session.StoreId, cancellationToken);
         if (Validate(input, methods) is { } invalid)
         {
@@ -150,13 +257,9 @@ public sealed class CashClosingService(
         session.CountId = input.CountId;
         session.CountedBy = input.OperatorId;
         session.CountedAt = input.CountedAt;
-        session.ClosedOffline = input.Offline;
         session.KeptAmount = input.KeptCents / 100m;
         session.DepositAmount = deposit;
-        session.DeviceSalesCount = input.SalesCount;
-        await db.SaveChangesAsync(cancellationToken);
-        await EvaluateAsync(session, cancellationToken);
-        return Result.Success();
+        return null;
     }
 
     /// <summary>Uma venda da sessão chegou (ou saiu da quarentena): se a sessão estava esperando as vendas para fechar, tenta de novo.</summary>
@@ -209,6 +312,12 @@ public sealed class CashClosingService(
             reasons |= CashReviewReasons.OfflineApprovals;
         }
 
+        // PDV-18: encerrado por outra pessoa sem contagem: o contado entrou zerado e alguém confere antes de lançar a quebra.
+        if (session.EndedBy is not null && session.CountedBy is null)
+        {
+            reasons |= CashReviewReasons.EndedWithoutCount;
+        }
+
         session.ReviewReasons = reasons;
         var register = await db.Registers.AsNoTracking().FirstAsync(r => r.Id == session.RegisterId, cancellationToken);
         if (reasons == CashReviewReasons.None)
@@ -221,7 +330,7 @@ public sealed class CashClosingService(
             var title = string.Create(CultureInfo.InvariantCulture, $"Fechamento do caixa {register.Number:00} da loja {store.Name} em conferência.");
             foreach (var user in await users.UsersWithPermissionAsync("sales.approve", cancellationToken))
             {
-                if (user != session.OperatorId && user != session.CountedBy)
+                if (user != session.OperatorId && user != session.CountedBy && user != session.EndedBy)
                 {
                     notifications.Notify(user, NotificationType, title, Link + "?sessionId=" + session.Id);
                 }

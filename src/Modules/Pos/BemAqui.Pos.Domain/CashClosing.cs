@@ -17,6 +17,9 @@ public enum CashReviewReasons
 
     /// <summary>Aprovações sem rede da sessão acima do limite de alerta da loja (OFF-03 CA 13).</summary>
     OfflineApprovals = 4,
+
+    /// <summary>PDV-18: turno encerrado na retaguarda sem contagem (o contado entra zerado e alguém confere).</summary>
+    EndedWithoutCount = 8,
 }
 
 /// <summary>

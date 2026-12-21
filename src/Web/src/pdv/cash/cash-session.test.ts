@@ -5,7 +5,7 @@ import { DexieLocalStore } from '@/pdv/local-store/dexie-local-store'
 import { acquireWriterLock, InMemoryLockManager, writerLockName } from '@/pdv/local-store/writer-lock'
 import {
   adoptReopenedSession, cashAlert, cashBlocked, cashKeptCents, checkMovement, confirmCashCount, drawerCents, lastOpeningCents, loadCashSession, openCashSession,
-  openedByOtherMessage, startCashCount,
+  endShiftBySupervisor, foreignOpenSession, openedByOtherMessage, since, startCashCount,
   recordMovement, recordSaleInSession,
 } from './cash-session'
 
@@ -43,8 +43,45 @@ describe('sessão de caixa no aparelho (CX-01)', () => {
     await store.setMeta('cash.session', { openedAt: '2026-11-18T10:00:00Z', operatorId: 'ana' })
     expect(await loadCashSession(store)).toBeNull()
     const session = await openCashSession(store, { operator: ana, openingCents: 0, registerId: 'r1', deviceEpoch: 1 }, at('08:02'))
-    expect(openedByOtherMessage(session, 'rui')).toBe('Este caixa já está aberto por Ana desde 08:02.')
+    expect(openedByOtherMessage(session, 'rui', at('17:30'))).toBe('Este caixa já está aberto por Ana desde 08:02.')
+    // PDV-18: turno que ficou aberto de um dia para o outro mostra também o dia.
+    expect(since(at('08:02').toISOString(), new Date(2026, 10, 19, 7, 0))).toBe('18/11 às 08:02')
     expect(openedByOtherMessage(session, 'ana')).toBeNull()
+  })
+
+  it('PDV-18: o supervisor encerra o turno de outro operador; o evento leva a aprovação e a contagem, e o caixa fica livre para abrir', async () => {
+    const store = await openStore()
+    const session = await openCashSession(store, { operator: ana, openingCents: 10_000, registerId: 'r1', deviceEpoch: 2 }, at('08:02'))
+    const cash = new Set(['cash'])
+    const input = {
+      shift: { id: session.id }, operator: { id: 'rui', name: 'Rui' }, supervisorId: 'sara', approvalId: 'ap1', reason: 'Operador foi embora sem fechar',
+      lines: [{ methodId: 'cash', countedCents: 31_200, denominations: null }], keptCents: 10_000, cashMethodIds: cash,
+    }
+    await expect(endShiftBySupervisor(store, { ...input, keptCents: 40_000 })).rejects.toThrow('O fundo que fica não pode passar do dinheiro contado.')
+    expect((await loadCashSession(store))?.id).toBe(session.id)
+
+    expect(await endShiftBySupervisor(store, input, at('17:30'))).toEqual({ depositCents: 21_200, keptCents: 10_000 })
+    expect(await loadCashSession(store)).toBeNull()
+    expect(await lastOpeningCents(store)).toBe(10_000)
+    const sent = (await store.outbox()).map((e) => e.payload as Record<string, unknown>).find((p) => p.type === 'CashSessionEndedBySupervisor')
+    expect(sent).toMatchObject({ sessionId: session.id, operatorId: 'rui', authorizedBy: 'sara', approvalId: 'ap1', reason: 'Operador foi embora sem fechar', keptCents: 10_000 })
+    expect(sent?.lines).toEqual([{ methodId: 'cash', countedCents: 31_200, denominations: null }])
+    // O operador seguinte abre o turno dele.
+    expect((await openCashSession(store, { operator: { id: 'rui', name: 'Rui' }, openingCents: 10_000, registerId: 'r1', deviceEpoch: 2 })).operatorId).toBe('rui')
+  })
+
+  it('PDV-18: o turno aberto no servidor por um aparelho anterior bloqueia; o desta época, o já encerrado e o já retomado não', async () => {
+    const store = await openStore()
+    const open = { id: 's-antigo', operatorId: 'caio', operatorName: 'Caio', openedAt: '2026-11-18T11:47:00Z', deviceEpoch: 3 }
+    expect(await foreignOpenSession(store, null, 4)).toBeNull()
+    expect(await foreignOpenSession(store, open, 3)).toBeNull()
+    expect(await foreignOpenSession(store, open, 4)).toEqual({ id: 's-antigo', operatorName: 'Caio', openedAt: open.openedAt, local: false })
+    await endShiftBySupervisor(store, {
+      shift: { id: 's-antigo' }, operator: ana, supervisorId: 'sara', approvalId: 'ap1', reason: 'Aparelho do caixa foi trocado', lines: [{ methodId: null, countedCents: 0, denominations: null }],
+      keptCents: 0, cashMethodIds: new Set(),
+    })
+    // O aperto de mão guardado ainda diz que o turno está aberto: não bloqueia de novo.
+    expect(await foreignOpenSession(store, open, 4)).toBeNull()
   })
 
   it('sangria e suprimento exigem valor e motivo, e nunca recusam por passar do dinheiro calculado (CA 4 e 5)', async () => {

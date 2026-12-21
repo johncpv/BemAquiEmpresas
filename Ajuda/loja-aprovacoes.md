@@ -13,7 +13,7 @@ Acompanhar tudo o que precisou do **PIN de um supervisor** no caixa: desconto ac
 - Escolha o período e, se quiser, a loja e o tipo.
 - Os quadros mostram a quantidade e o valor (a diferença entre antes e depois) **por operador**, **por supervisor** e **por tipo**. Operador com muitos cancelamentos ou supervisor que aprova quase tudo merecem uma conversa.
 - A tabela mostra cada aprovação. Toque no **número da venda** para abrir a venda com a trilha completa; o traço no lugar do número quer dizer que a venda ainda não chegou do caixa, ou foi descartada antes de concluir. "Usada" diz se a venda com a ação aprovada já chegou ao servidor.
-- O filtro **Tipo** separa desconto, troca de preço, cancelamento de item (inclui diminuir a quantidade), cancelamento de venda, devolução e reemissão do vale-troca.
+- O filtro **Tipo** separa desconto, troca de preço, cancelamento de item (inclui diminuir a quantidade), cancelamento de venda, devolução, reemissão do vale-troca e encerramento de turno (o supervisor encerrou no caixa o turno que outro operador deixou aberto; o link leva ao turno em Loja → Caixas).
 - Toque em **Exportar** para baixar a planilha (CSV, abre no Excel).
 - Quem vê o custo das vendas encontra no fim a lista **Vendas abaixo do custo**: linhas vendidas, já com o desconto, por menos que o custo da baixa do estoque.
 
