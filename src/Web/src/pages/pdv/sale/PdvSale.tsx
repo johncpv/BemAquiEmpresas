@@ -1,4 +1,4 @@
-import { CloudOff, Keyboard, LogOut, Pointer, Printer, Settings2 } from 'lucide-react'
+import { CloudOff, Download, Keyboard, LogOut, Pointer, Printer, Settings2, Volume2, VolumeX } from 'lucide-react'
 import { localStockGuard } from '@/pdv/stock/stock-guard'
 import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { PosHandshake } from '@/api/generated/model'
@@ -9,7 +9,8 @@ import type { CatalogItem } from '@/pdv/local-store/catalog-types'
 import type { LocalStore } from '@/pdv/local-store/local-store'
 import { formatCents } from '@/pdv/money'
 import { ManualTerminal, type PaymentTerminal } from '@/pdv/payment/payment-terminal'
-import { beep } from '@/pdv/sale/beep'
+import { beepError, beepOk, setSoundEnabled } from '@/pdv/sale/beep'
+import { canInstall, onInstallChange, promptInstall } from '@/pdv/install-prompt'
 import { applyPendingUpdate, markCashSessionOpen } from '@/pdv/app-update'
 import {
   adoptReopenedSession, type CashCountResult, cashAlert, cashBlocked, confirmCashCount, lastOpeningCents, loadCashSession, type LocalCashSession, openCashSession,
@@ -134,6 +135,8 @@ export function PdvSale({ store, handshake, operator, online, searchCustomers, o
   const offlineRef = useRef(offlineMode)
   useEffect(() => { offlineRef.current = offlineMode }, [offlineMode])
   useEffect(() => { settingsRef.current = settings }, [settings])
+  // PDV-16 CA 2: o som é deste aparelho; ausente nos ajustes guardados = ligado.
+  useEffect(() => { setSoundEnabled(settings.sound !== false) }, [settings.sound])
   const [register, setRegister] = useState<SaleRegister | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -317,17 +320,18 @@ function SaleScreen({ store, register, operator, online, settings, onSettings, s
     if (!result) return
     switch (result.kind) {
       case 'added':
+        beepOk()
         setCode('')
         setSelectedId(result.line.lineId)
         setNotice(null)
         break
       case 'not-found':
-        beep()
+        beepError()
         setNotice({ tone: 'error', text: `Produto não encontrado: ${result.code}` })
         requestAnimationFrame(() => codeRef.current?.select())
         break
       case 'no-price':
-        beep()
+        beepError()
         setNotice({ tone: 'error', text: `${result.item.name} está sem preço na tabela da loja.` })
         break
       case 'needs-quantity':
@@ -335,15 +339,16 @@ function SaleScreen({ store, register, operator, online, settings, onSettings, s
         setSheet({ kind: 'new-quantity', item: result.item, code: result.code })
         break
       case 'invalid-quantity':
-        beep()
+        beepError()
         setNotice({ tone: 'error', text: result.message })
         break
       case 'search':
+        beepError()
         setNotice({ tone: 'error', text: `Nenhum produto com “${result.text}”.` })
         break
       case 'no-stock':
       case 'locked':
-        beep()
+        beepError()
         setNotice({ tone: 'error', text: result.message })
         break
     }
@@ -400,7 +405,7 @@ function SaleScreen({ store, register, operator, online, settings, onSettings, s
           if (snapshot) restoreField(snapshot.el, snapshot.value)
           snapshot = null
           // No pagamento (PDV-03) a venda não muda de itens: a leitura só avisa.
-          if (handlers.current.blocked) { beep(); return }
+          if (handlers.current.blocked) { beepError(); return }
           void handlers.current.scan(step.code)
           return
         }
@@ -812,9 +817,14 @@ function ProductGrid({ store, term, onPick }: { store: LocalStore; term: string;
   )
 }
 
-/** Ajustes deste caixa: modo da tela (CA 6 e 7) e o mesmo item em uma linha ou em linhas separadas (CA 5). */
+/**
+ * Ajustes deste caixa: modo da tela (CA 6 e 7), o mesmo item em uma linha ou em linhas separadas (CA 5), o som (PDV-16 CA 2) e, quando o
+ * navegador oferece, instalar o caixa como aplicativo (PDV-16 CA 6).
+ */
 function SettingsSheet({ open, settings, onClose, onChange }: { open: boolean; settings: SaleSettings; onClose: () => void; onChange: (next: SaleSettings) => void }) {
   const option = (active: boolean) => cn('flex-1 justify-start', active && 'border-primary')
+  const sound = settings.sound !== false
+  const installable = useSyncExternalStore(onInstallChange, canInstall, () => false)
   return (
     <FloorSheet open={open} onOpenChange={(o) => { if (!o) onClose() }} title="Ajustes deste caixa"
       actions={<FloorButton className="w-full" onClick={onClose}>Pronto</FloorButton>}>
@@ -836,6 +846,27 @@ function SettingsSheet({ open, settings, onClose, onChange }: { open: boolean; s
           <FloorButton tone="secondary" aria-pressed={!settings.mergeSameItem} className={option(!settings.mergeSameItem)} onClick={() => onChange({ ...settings, mergeSameItem: false })}>Uma linha por lançamento</FloorButton>
         </div>
       </fieldset>
+      <fieldset className="space-y-2">
+        <legend className="font-semibold">Som do caixa</legend>
+        <p className="text-muted-foreground">Um bip a cada item lançado e um som diferente quando o item não entra.</p>
+        <div className="flex flex-wrap gap-2">
+          <FloorButton tone="secondary" aria-pressed={sound} className={option(sound)} onClick={() => { setSoundEnabled(true); beepOk(); onChange({ ...settings, sound: true }) }}>
+            <Volume2 aria-hidden="true" className="size-6" />Ligado
+          </FloorButton>
+          <FloorButton tone="secondary" aria-pressed={!sound} className={option(!sound)} onClick={() => onChange({ ...settings, sound: false })}>
+            <VolumeX aria-hidden="true" className="size-6" />Desligado
+          </FloorButton>
+        </div>
+      </fieldset>
+      {installable ? (
+        <fieldset className="space-y-2">
+          <legend className="font-semibold">Aplicativo do caixa</legend>
+          <p className="text-muted-foreground">Instalado, o caixa abre por um ícone na área de trabalho, em janela própria, e o navegador não apaga as vendas guardadas neste aparelho.</p>
+          <FloorButton tone="secondary" className="w-full justify-start" onClick={() => void promptInstall()}>
+            <Download aria-hidden="true" className="size-6" />Instalar como aplicativo
+          </FloorButton>
+        </fieldset>
+      ) : null}
     </FloorSheet>
   )
 }
