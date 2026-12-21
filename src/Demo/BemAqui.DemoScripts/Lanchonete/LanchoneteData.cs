@@ -55,6 +55,9 @@ internal static class LanchoneteData
 
     public const long FloatCents = 15_000;
 
+    /// <summary>NCM dos itens do cardápio (o item acabado exige NCM): 2106.90.90, preparações alimentícias.</summary>
+    public const string MenuNcm = "21069090";
+
     /// <summary>O bacon (o insumo do reajuste, com mínimo alto) e o saldo do banco na implantação.</summary>
     public const string BaconCode = "IN010";
 

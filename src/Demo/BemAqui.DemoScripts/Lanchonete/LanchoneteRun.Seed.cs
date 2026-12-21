@@ -129,7 +129,7 @@ internal sealed partial class LanchoneteRun
             }
             else
             {
-                itemId = Ok(await itemService.CreateAsync(new ItemInput(ItemType.Finished, p.Code, p.Name, units["UN"], inventoryIds["Cardápio"], null, null, 0, 0m, false, false, null), ct),
+                itemId = Ok(await itemService.CreateAsync(new ItemInput(ItemType.Finished, p.Code, p.Name, units["UN"], inventoryIds["Cardápio"], LanchoneteData.MenuNcm, null, 0, 0m, false, false, null), ct),
                     "item do produto " + p.Code).Id;
             }
 
