@@ -51505,6 +51505,47 @@
         }
       }
     },
+    "/api/v1/pos/cash-sessions/{id}/end": {
+      "post": {
+        "tags": [
+          "Loja: caixas"
+        ],
+        "operationId": "EndCashSession",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashSessionEndRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashSessionDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/pos/cash-sessions/{id}/pix-check": {
       "post": {
         "tags": [
@@ -82916,6 +82957,26 @@
           }
         }
       },
+      "CashSessionCountMethod": {
+        "required": [
+          "id",
+          "name",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      },
       "CashSessionDecisionRequest": {
         "required": [
           "reason",
@@ -83152,8 +83213,98 @@
                 "$ref": "#/components/schemas/CashSessionOfflineView"
               }
             ]
+          },
+          "endedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "endedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "endReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "canEnd": {
+            "type": "boolean",
+            "default": false
+          },
+          "countMethods": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CashSessionCountMethod"
+            }
           }
         }
+      },
+      "CashSessionEndLine": {
+        "required": [
+          "paymentMethodId",
+          "counted"
+        ],
+        "type": "object",
+        "properties": {
+          "paymentMethodId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "counted": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CashSessionEndRequest": {
+        "required": [
+          "reason",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "withoutCount": {
+            "type": "boolean",
+            "default": false
+          },
+          "keptAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "lines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CashSessionEndLine"
+            }
+          }
+        },
+        "additionalProperties": false
       },
       "CashSessionFinanceView": {
         "required": [
@@ -142699,6 +142850,16 @@
                 "$ref": "#/components/schemas/PosReopenedCashSession"
               }
             ]
+          },
+          "openCashSession": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PosOpenCashSession"
+              }
+            ]
           }
         }
       },
@@ -143002,6 +143163,37 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "PosOpenCashSession": {
+        "required": [
+          "id",
+          "operatorId",
+          "operatorName",
+          "openedAt",
+          "deviceEpoch"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "operatorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "operatorName": {
+            "type": "string"
+          },
+          "openedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deviceEpoch": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -179244,7 +179436,8 @@
           "CancelItem",
           "CancelSale",
           "Return",
-          "CreditReissue"
+          "CreditReissue",
+          "CloseShift"
         ]
       },
       "SupervisorApprovalGranted": {

@@ -4,6 +4,7 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { CashSessionCountMethod } from './cashSessionCountMethod';
 import type { CashSessionLineView } from './cashSessionLineView';
 import type { CashSessionMovementView } from './cashSessionMovementView';
 import type { CashSessionOfflineView } from './cashSessionOfflineView';
@@ -60,4 +61,13 @@ export interface CashSessionDetail {
   canReopen: boolean;
   version: number;
   offline?: null | CashSessionOfflineView;
+  /** @nullable */
+  endedByName?: string | null;
+  /** @nullable */
+  endedAt?: string | null;
+  /** @nullable */
+  endReason?: string | null;
+  canEnd?: boolean;
+  /** @nullable */
+  countMethods?: CashSessionCountMethod[] | null;
 }
