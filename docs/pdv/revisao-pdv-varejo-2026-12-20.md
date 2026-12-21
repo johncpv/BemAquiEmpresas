@@ -113,12 +113,15 @@ Entregue e em produção no SaaS desde 21/12/2026 (deploy b4d8972e):
 | #527 | PDV-16 | Bip, tela cheia e aviso de instalação | 8feb0cf0 |
 | #523 | PDV-17 | Código de barras e código interno no caixa | 0c2d70c8 |
 | #524 | CX-04 | Gestão do caixa e autorização conferida na trilha | b4d8972e |
+| #532 | PDV-18 | Turno abandonado: o supervisor encerra o turno de outro operador (ADR 0065) | bd713660 |
+| #533 | PDV-19 | Descartar a venda inteira exige supervisor | — |
 
 **Decididos pelo PO em 21/12/2026:**
 - **Turno abandonado:** entregue na PDV-18 (ADR 0065). No caixa, o supervisor encerra o turno de outro operador com o PIN, a contagem cega e o motivo; na retaguarda, quem aprova vendas encerra em Loja → Caixas, com contagem ou sem (sem contagem vai para a conferência).
 
-**Pendentes:**
 - **Descartar a venda inteira com supervisor:** entregue na PDV-19 (seção 7, premissa 6).
+
+**Pendentes:** nenhum item desta revisão.
 
 ## 9. Roteiro manual de conferência (laboratório, nunca a vitrine nem a Konebras)
 
