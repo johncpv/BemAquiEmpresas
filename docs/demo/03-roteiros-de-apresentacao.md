@@ -12,6 +12,7 @@ Os dados e os números citados são os de [02-dados-por-ramo.md](02-dados-por-ra
 4. **Não prometa o que não existe.** Para lacuna, a resposta padrão é: "Hoje não faz. Está no plano, e eu anoto que é importante para você." E anote, no registro do ramo.
 5. **Pode mexer.** A vitrine volta ao estado inicial de madrugada. Se algo sair do roteiro, siga: o dado de amanhã está igual.
 6. **Antes de começar:** abra a vitrine dez minutos antes, confira se o dia de hoje tem caixa aberto e se o painel carrega.
+7. **PINs do caixa (varejo: lanchonete, supermercado e o balcão da oficina).** O operador entra com **739204**. Quando o caixa pede o supervisor (desconto acima do limite, cancelar ou descartar a venda, encerrar o turno de outro operador), escolha o gerente, `vendas@` (na oficina, a atendente Fabiana), e digite **615283**. Sem internet, o código de aprovação dele é **274961**. O dono (`dono@`) não aparece na lista: o Proprietário não usa PIN do caixa e resolve pela retaguarda. Detalhes no [runbook](../operacao/ambientes-de-demonstracao.md#5a-pin-do-caixa-nas-demonstrações-de-varejo).
 
 Formato de cada passo: **quem** (usuário) · **onde** (tela) · **o que faz** · **o que fala**.
 
@@ -88,6 +89,7 @@ Formato de cada passo: **quem** (usuário) · **onde** (tela) · **o que faz** �
 | 1 | Caixa 1 | PDV | No aparelho da apresentação, registra o caixa 01 e abre o turno com o fundo de troco (a vitrine deixa o caixa 01 fechado; os caixas 02 e 03 já estão abertos, ao vivo, pelos aparelhos do roteiro). Passa 8 itens pelo leitor, um por peso, recebe em dinheiro | "É teclado e leitor. A fila anda." |
 | 2 | Caixa 1 | PDV | Vende no fiado para um cliente | "O fiado fica no nome do cliente, não no caderno." |
 | 3 | Caixa 1 | PDV | Desliga a rede, vende, religa (no mesmo caixa 01: os caixas 02 e 03 estão com o turno aberto em outro aparelho e não abrem no da apresentação) | "Quarenta minutos sem internet, e nenhuma venda perdida." |
+| 3a | Gerente (`vendas@`, PIN de supervisor 615283) | PDV | No caixa 01, começa uma venda, toca em **Descartar** (F9), escolhe o motivo e **Chamar supervisor**; o gerente escolhe o nome dele e digita o PIN | "Cancelar a venda inteira pede o gerente, com o motivo. Fica no histórico." |
 | 4 | Gerente | Fechamento | Os três caixas de ontem | "Fechamento cego. Das cinco quebras do trimestre, três são do mesmo operador." |
 | 5 | Estoquista | Notas de entrada | Importa um XML | "A nota do fornecedor entra pronta. E avisa: este item veio mais caro que o pedido." |
 | 6 | Estoquista | Estoque | Lotes vencendo; resultado do inventário | "Sete dias para vencer: dá tempo de fazer promoção." |

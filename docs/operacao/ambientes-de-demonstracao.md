@@ -134,6 +134,20 @@ chown 1654:1654 secrets/demo-password && chmod 0600 secrets/demo-password
 
 Os usuários nascem ativos, já com a senha, sem convite e sem link. A lista por ramo está em [docs/demo/README.md](../demo/README.md#usuários).
 
+### 5a. PIN do caixa nas demonstrações de varejo
+
+Os PINs do caixa (`RetailDemo` no roteiro) só valem no caixa da demonstração e nascem no modelo; na vitrine ninguém troca PIN. Diferente da senha, ficam no repositório.
+
+| Para quê | Quem usa | PIN |
+|---|---|---|
+| Entrar no caixa (operador) | `caixa@` e os operadores sem e-mail (supermercado: Marta, Bruna e Caio; lanchonete: também `atendente@`) | `739204` |
+| Aprovar como supervisor: desconto acima do limite, cancelamento e descarte da venda, encerramento do turno de outro operador | Supermercado e lanchonete: o gerente, `vendas@` (Gerente de loja). Oficina: a atendente, `vendas@` (Comercial e Fiscal de caixa) | `615283` |
+| Aprovar sem internet (código sem internet do supervisor, só sem rede) | O mesmo supervisor | `274961` |
+
+- O **Proprietário (`dono@`) não aparece** na lista de supervisores do caixa: o perfil dele tem ações reservadas (pagar, dados sensíveis, usuários, configurações), e quem as tem não usa PIN (PP-11, ADR 0048 §5). Ele resolve pela retaguarda, em Loja → Caixas.
+- O operador também não aparece: a lista tira quem está no caixa, porque o supervisor não pode ser o próprio operador.
+- Os PINs entraram nos roteiros em 22/12 (supermercado 5, lanchonete 2, oficina 4). Modelo de versão anterior não tem supervisor: rode `demo model build --branch <ramo> --rebuild`, a restauração da vitrine e, por último, a recarga do laboratório.
+
 ## 6. Criar os ambientes
 
 ```bash

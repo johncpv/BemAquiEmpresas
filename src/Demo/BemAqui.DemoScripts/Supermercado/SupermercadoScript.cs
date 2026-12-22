@@ -30,8 +30,9 @@ public sealed class SupermercadoScript : IDemoScript
     /// 3 (20/12): o avanço diário de 17/12 mandou as vendas para a quarentena (a criação da loja, com a hora real do build, apagava o modo não fiscal no
     /// histórico da auditoria) e deixou o dia pela metade; as tentativas seguintes repetiam a abertura do caixa. O modelo só se refaz do zero.
     /// 4 (21/12): a manhã da vitrine deixa o caixa 01 fechado (o turno aberto pelo aparelho do roteiro travava o caixa no aparelho do visitante); o build do zero
-    /// garante que o modelo e as cópias saiam da versão nova.</summary>
-    public int Version => 4;
+    /// garante que o modelo e as cópias saiam da versão nova.
+    /// 5 (22/12): o gerente (vendas@) nasce com o PIN de supervisor e o código sem internet (PDV-18 e PDV-19 pediam um supervisor que a demo não tinha).</summary>
+    public int Version => 5;
 
     public string CompanyName => SupermercadoData.StoreName;
 
