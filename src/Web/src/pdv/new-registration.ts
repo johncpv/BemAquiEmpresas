@@ -1,5 +1,5 @@
 import { retireStaleSession } from '@/pdv/cash/cash-session'
-import { CHAIN_META, type LocalStore } from '@/pdv/local-store/local-store'
+import { CHAIN_META, type ChainHead, type LocalStore } from '@/pdv/local-store/local-store'
 
 /**
  * O aperto de mão de agora é de outro registro deste aparelho (o id do aparelho mudou: ele foi registrado de novo depois de bloqueado, trocado ou
@@ -12,6 +12,7 @@ import { CHAIN_META, type LocalStore } from '@/pdv/local-store/local-store'
 export async function startNewRegistration(store: Pick<LocalStore, 'getMeta' | 'setMeta' | 'updateMeta'>, previousDeviceId: string | null | undefined, deviceId: string): Promise<boolean> {
   if (!previousDeviceId || previousDeviceId === deviceId) return false
   await retireStaleSession(store, null)
-  await store.setMeta(CHAIN_META, null)
+  // Só a cabeça do registro anterior: se a subida já selou com o registro novo entre as duas gravações, a cabeça dele fica (senão o seq 1 repetia).
+  await store.updateMeta(CHAIN_META, (head) => ((head as ChainHead | null | undefined)?.deviceId === deviceId ? head : null))
   return true
 }

@@ -31,7 +31,7 @@ const HANDSHAKE = '/api/v1/pos/sync/handshake'
 type State =
   | { kind: 'checking' }
   | { kind: 'unsupported' }
-  | { kind: 'unregistered' }
+  | { kind: 'unregistered'; gone?: true }
   | { kind: 'blocked'; message: string }
   | { kind: 'error'; message: string }
   | { kind: 'clock'; message: string; serverTime: string | null }
@@ -75,7 +75,7 @@ async function check(store: LocalStore | null): Promise<State> {
     // foi caixa aqui: "ainda não é um caixa".
     const saved = deviceGoneOf(e) === 'unregistered' ? await store?.getMeta<SavedRegister>('register').catch(() => undefined) : undefined
     const refusal = handshakeRefusal(e, !!saved)
-    if (refusal) return refusal === 'blocked' ? { kind: 'blocked', message: e instanceof ApiError ? e.message : DEVICE_GONE_TITLE } : { kind: 'unregistered' }
+    if (refusal) return refusal === 'blocked' ? { kind: 'blocked', message: e instanceof ApiError ? e.message : DEVICE_GONE_TITLE } : { kind: 'unregistered', gone: true }
 
     if (e instanceof ApiError && e.status === 401) return { kind: 'unregistered' }
 
@@ -133,7 +133,7 @@ export function PdvPage() {
   // Confere em silêncio: a venda em andamento só sai da tela se o servidor confirmar que o aparelho não é mais o caixa (um 401 passageiro não a derruba).
   useEffect(() => onDeviceGone(() => {
     if (!registeredRef.current) return
-    void check(store).then((next) => { if (registeredRef.current && (next.kind === 'blocked' || next.kind === 'unregistered')) setState(next) })
+    void check(store).then((next) => { if (registeredRef.current && (next.kind === 'blocked' || (next.kind === 'unregistered' && next.gone))) setState(next) })
   }), [store])
 
   // Na abertura: confere o aparelho; voltando do login com ?registrar=1, abre o registro direto.
