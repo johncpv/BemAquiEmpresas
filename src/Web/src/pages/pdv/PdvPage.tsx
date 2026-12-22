@@ -52,10 +52,11 @@ async function check(store: LocalStore | null): Promise<State> {
   try {
     const register = await posHandshake({ headers: await signRequest(keys, 'POST', HANDSHAKE) })
     if (store?.writable) {
-      // Registro novo deste aparelho (o id mudou): o turno e a cadeia do registro anterior saem antes de guardar o aperto de mão; a fila fica.
+      // Registro novo deste aparelho (o id mudou): depois de guardar o aperto de mão novo, o turno e a cadeia do registro anterior saem; a fila fica.
+      // Se a gravação falhar, nada sai (a próxima conferência tenta de novo, sem tirar o turno do registro de agora).
       const previous = await store.getMeta<SavedRegister>('register').catch(() => undefined)
-      await startNewRegistration(store, previous?.register.deviceId, register.deviceId).catch(() => { /* a tela segue; o caixa confere de novo na venda */ })
-      await store.setMeta('register', { register, at: new Date().toISOString() } satisfies SavedRegister).catch(() => { /* a tela segue com rede */ })
+      const saved = await store.setMeta('register', { register, at: new Date().toISOString() } satisfies SavedRegister).then(() => true, () => false)
+      if (saved) await startNewRegistration(store, previous?.register.deviceId, register.deviceId).catch(() => { /* a tela segue; o caixa confere de novo na venda */ })
     }
     return { kind: 'registered', register, keys, offline: false }
   } catch (e) {
@@ -129,7 +130,11 @@ export function PdvPage() {
   // trocado ou o caixa refeito), a tela confere de novo e pede o registro, em vez de seguir vendendo num turno que o servidor não tem.
   const registeredRef = useRef(false)
   useEffect(() => { registeredRef.current = state.kind === 'registered' }, [state.kind])
-  useEffect(() => onDeviceGone(() => { if (registeredRef.current) refresh() }), [refresh])
+  // Confere em silêncio: a venda em andamento só sai da tela se o servidor confirmar que o aparelho não é mais o caixa (um 401 passageiro não a derruba).
+  useEffect(() => onDeviceGone(() => {
+    if (!registeredRef.current) return
+    void check(store).then((next) => { if (registeredRef.current && (next.kind === 'blocked' || next.kind === 'unregistered')) setState(next) })
+  }), [store])
 
   // Na abertura: confere o aparelho; voltando do login com ?registrar=1, abre o registro direto.
   const wantsRegister = search.registrar === '1'

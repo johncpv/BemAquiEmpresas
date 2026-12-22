@@ -13,7 +13,8 @@ export const DEVICE_GONE_HINT =
 
 export function deviceGoneOf(error: unknown): DeviceGone | null {
   if (!(error instanceof ApiError)) return null
-  if (error.status === 401 && error.code === 'device_revoked') return 'revoked'
+  // Bloqueado ou vencido: 401 no filtro do aparelho e 403 no aperto de mão (PosSyncService).
+  if ((error.status === 401 || error.status === 403) && error.code === 'device_revoked') return 'revoked'
   if (error.status === 401 && error.code === 'device_not_registered') return 'unregistered'
   if (error.status === 403 && error.code === 'device_replaced') return 'replaced'
   return null

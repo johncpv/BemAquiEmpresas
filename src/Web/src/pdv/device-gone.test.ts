@@ -11,6 +11,8 @@ const refused = (status: number, code: string) => new ApiError(status, { detail:
 describe('aparelho que não é mais o caixa ativo', () => {
   it('reconhece bloqueado, trocado e desconhecido do servidor; o resto não', () => {
     expect(deviceGoneOf(refused(401, 'device_revoked'))).toBe('revoked')
+    // O aperto de mão responde 403 ao aparelho bloqueado ou vencido (PosSyncService).
+    expect(deviceGoneOf(refused(403, 'device_revoked'))).toBe('revoked')
     expect(deviceGoneOf(refused(403, 'device_replaced'))).toBe('replaced')
     expect(deviceGoneOf(refused(401, 'device_not_registered'))).toBe('unregistered')
     expect(deviceGoneOf(refused(401, 'device_clock_skew'))).toBeNull()
@@ -25,7 +27,7 @@ describe('aparelho que não é mais o caixa ativo', () => {
     expect(handshakeRefusal(refused(401, 'device_not_registered'), false)).toBe('unregistered')
     // Trocado por outro aparelho no mesmo caixa: antes caía no erro genérico "Não foi possível conferir o aparelho.".
     expect(handshakeRefusal(refused(403, 'device_replaced'), false)).toBe('blocked')
-    expect(handshakeRefusal(refused(401, 'device_revoked'), false)).toBe('blocked')
+    expect(handshakeRefusal(refused(403, 'device_revoked'), false)).toBe('blocked')
     expect(handshakeRefusal(refused(500, 'internal'), true)).toBeNull()
   })
 

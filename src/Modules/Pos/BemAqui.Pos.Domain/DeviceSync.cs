@@ -55,6 +55,13 @@ public sealed class DeviceEvent
     /// <summary>A sequência e o hash fecham com o evento anterior (falso: quarentena "Sequência quebrada", CA 11).</summary>
     public bool ChainOk { get; init; }
 
+    /// <summary>
+    /// O evento diz ser deste aparelho, caixa e época (falso: quarentena "O evento diz ser de outro aparelho"). O evento de outro aparelho fica gravado na
+    /// época do aparelho que o enviou, mas fora da sequência dela: senão a fila antiga de um aparelho registrado de novo ocupava os números do registro
+    /// novo, e as vendas novas iam para "Sequência quebrada".
+    /// </summary>
+    public bool ClaimOk { get; init; } = true;
+
     /// <summary>O conteúdo como o aparelho mandou (texto exato, o hash confere), sem dado de cartão.</summary>
     public string Payload { get; init; } = "{}";
 

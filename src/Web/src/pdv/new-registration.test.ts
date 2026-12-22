@@ -45,4 +45,16 @@ describe('registro novo do aparelho', () => {
     await sealPending(store, { deviceId: 'd-novo', registerId: 'r1', deviceEpoch: 3 })
     expect((await store.outbox())[1].seal).toMatchObject({ deviceId: 'd-novo', seq: 1, prevHash: null })
   })
+
+  it('a cadeia recomeça pelo id do aparelho, mesmo se a subida do registro anterior selar depois da troca (corrida com o PdvShell)', async () => {
+    const store = await openStore()
+    await openCashSession(store, { operator: caio, openingCents: 10_000, registerId: 'r1', deviceEpoch: 3 })
+    await startNewRegistration(store, 'd-antigo', 'd-novo')
+    // Uma rodada de subida que já tinha lido o aperto de mão antigo sela depois do reset, com o aparelho antigo.
+    await sealPending(store, { deviceId: 'd-antigo', registerId: 'r1', deviceEpoch: 3 })
+    expect(await store.getMeta(CHAIN_META)).toMatchObject({ deviceId: 'd-antigo', seq: 1 })
+    await openCashSession(store, { operator: { id: 'marta', name: 'Marta Exemplo' }, openingCents: 5_000, registerId: 'r1', deviceEpoch: 3 })
+    await sealPending(store, { deviceId: 'd-novo', registerId: 'r1', deviceEpoch: 3 })
+    expect((await store.outbox()).at(-1)!.seal).toMatchObject({ deviceId: 'd-novo', seq: 1, prevHash: null })
+  })
 })

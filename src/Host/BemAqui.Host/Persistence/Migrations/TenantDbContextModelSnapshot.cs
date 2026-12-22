@@ -26524,6 +26524,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("chain_ok");
 
+                    b.Property<bool>("ClaimOk")
+                        .HasColumnType("boolean")
+                        .HasColumnName("claim_ok");
+
                     b.Property<long>("ClockSkewMs")
                         .HasColumnType("bigint")
                         .HasColumnName("clock_skew_ms");
