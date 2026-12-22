@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CatalogSchemaError, syncCatalog } from './catalog-sync'
 import { type CatalogScreen, catalogScreen } from './catalog-screen'
+import { reportDeviceError } from './device-gone'
 import { loadVerifierKey } from './device-signing'
 import { saveVerifiers } from './offline/offline-access'
 import { usePdv } from './pdv-context'
@@ -35,8 +36,10 @@ export function useCatalogSync(keys: CryptoKeyPair | null, online: boolean): { s
         onAccess: async (access) => saveVerifiers(pdv.store, access.verifiers, access.serverAt, await loadVerifierKey()),
       })
       // O saldo é orientação: falhar aqui não impede a venda (o caixa segue com o último saldo recebido).
-      await syncStock(pdv.store, createStockSource(keys)).catch(() => undefined)
+      await syncStock(pdv.store, createStockSource(keys)).catch(reportDeviceError)
     } catch (e) {
+      // Aparelho que não é mais o caixa ativo: a tela pede o novo registro (o catálogo guardado fica).
+      if (reportDeviceError(e)) return
       setError(e instanceof CatalogSchemaError || e instanceof Error ? e.message : 'Não foi possível baixar os produtos.')
     } finally {
       running.current = false
@@ -52,7 +55,7 @@ export function useCatalogSync(keys: CryptoKeyPair | null, online: boolean): { s
     const first = setTimeout(() => void run(), 0)
     const timer = setInterval(() => void run(), DELTA_EVERY_MS)
     const stock = setInterval(() => {
-      if (pdv?.store.writable && keys && pdv.store.catalogState()) void syncStock(pdv.store, createStockSource(keys)).catch(() => undefined)
+      if (pdv?.store.writable && keys && pdv.store.catalogState()) void syncStock(pdv.store, createStockSource(keys)).catch(reportDeviceError)
     }, STOCK_EVERY_MS)
     return () => {
       clearTimeout(first)

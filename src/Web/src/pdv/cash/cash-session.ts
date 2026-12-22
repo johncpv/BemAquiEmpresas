@@ -116,6 +116,39 @@ async function rememberSession(store: Pick<LocalStore, 'getMeta' | 'setMeta'>, i
   if (!known.includes(id)) await store.setMeta(KNOWN_SESSIONS_META, [...known, id].slice(-MAX_KNOWN))
 }
 
+/** Turnos tirados deste aparelho porque eram de um registro anterior dele (os últimos 30, para conferência). */
+export const RETIRED_SESSIONS_META = 'cash.retiredSessions'
+
+/**
+ * O turno guardado é de um registro anterior deste aparelho: outro caixa ou outra época (o aparelho foi registrado de novo depois de bloqueado,
+ * trocado ou do caixa refeito no servidor). O turno retomado da retaguarda (CX-02 CA 10) não tem caixa nem época e é sempre deste registro.
+ */
+export function fromOtherRegistration(session: Pick<LocalCashSession, 'registerId' | 'deviceEpoch'>, current: { registerId: string; epoch: number }): boolean {
+  return (session.registerId !== null && session.registerId !== current.registerId) || (session.deviceEpoch !== null && session.deviceEpoch !== current.epoch)
+}
+
+/**
+ * Tira deste aparelho o turno de um registro anterior (`fromOtherRegistration`), para ele não travar o caixa com "Este caixa já está aberto por
+ * Fulano" de um turno que o caixa de agora não tem. Só o turno sai: a abertura, as vendas e os movimentos dele já estão na fila de saída e sobem
+ * do mesmo jeito (o servidor guarda o que não for deste aparelho em quarentena, para conferência). Se o servidor ainda tem o turno aberto, ele volta
+ * pelo aperto de mão e o supervisor o encerra (PDV-18). Com `current` null (o aparelho acabou de ser registrado de novo: o id dele mudou), sai
+ * qualquer turno guardado, mesmo com o mesmo caixa e o mesmo número de época (a vitrine restaurada volta à época de antes). Devolve o turno tirado.
+ */
+export async function retireStaleSession(store: Pick<LocalStore, 'getMeta' | 'setMeta' | 'updateMeta'>, current: { registerId: string; epoch: number } | null, now = new Date()): Promise<LocalCashSession | null> {
+  let retired: LocalCashSession | null = null
+  await store.updateMeta(CASH_SESSION_META, (value) => {
+    const session = value as Partial<LocalCashSession> | undefined
+    if (!session || typeof session.id !== 'string' || typeof session.operatorId !== 'string') return value
+    if (current && !fromOtherRegistration({ registerId: session.registerId ?? null, deviceEpoch: session.deviceEpoch ?? null }, current)) return value
+    retired = session as LocalCashSession
+    return null
+  })
+  if (!retired) return null
+  const list = (await store.getMeta<unknown[]>(RETIRED_SESSIONS_META)) ?? []
+  await store.setMeta(RETIRED_SESSIONS_META, [...list, { ...(retired as LocalCashSession), retiredAt: now.toISOString() }].slice(-MAX_KNOWN))
+  return retired
+}
+
 /** O turno aberto no servidor, como vem no aperto de mão (`openCashSession`). */
 export interface ServerOpenSession {
   id: string

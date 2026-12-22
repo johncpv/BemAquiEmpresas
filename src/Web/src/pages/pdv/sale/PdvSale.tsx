@@ -14,7 +14,7 @@ import { canInstall, onInstallChange, promptInstall } from '@/pdv/install-prompt
 import { applyPendingUpdate, markCashSessionOpen } from '@/pdv/app-update'
 import {
   type AbandonedShift, abandonedMessage, adoptReopenedSession, endedNotice, type CashCountResult, cashAlert, cashBlocked, confirmCashCount, foreignOpenSession, lastOpeningCents, loadCashSession,
-  type LocalCashSession, openCashSession, openedByOtherMessage, recordSaleInSession, startCashCount,
+  type LocalCashSession, openCashSession, openedByOtherMessage, recordSaleInSession, retireStaleSession, startCashCount,
 } from '@/pdv/cash/cash-session'
 import { SupervisorShiftEnd } from '@/pages/pdv/cash/ShiftEnd'
 import { CashArea } from '@/pages/pdv/cash/CashArea'
@@ -157,6 +157,8 @@ export function PdvSale({ store, handshake, operator, online, searchCustomers, o
     let alive = true
     void (async () => {
       try {
+        // O turno de um registro anterior deste aparelho (outro caixa ou outra época) não trava o caixa de agora: sai do aparelho antes de carregar.
+        await retireStaleSession(store, { registerId: handshake.registerId, epoch: handshake.epoch })
         const [saved, loaded, opening] = await Promise.all([store.getMeta<Partial<SaleSettings>>(SETTINGS_META), loadCashSession(store), lastOpeningCents(store)])
         if (!alive) return
         if (saved) setSettings((s) => ({ ...s, ...saved }))
@@ -189,7 +191,7 @@ export function PdvSale({ store, handshake, operator, online, searchCustomers, o
       }
     })()
     return () => { alive = false }
-  }, [store, operator.id, handshake.salePrefix, handshake.epoch, handshake.openCashSession?.id, reopenKey, attempt])
+  }, [store, operator.id, handshake.salePrefix, handshake.registerId, handshake.epoch, handshake.openCashSession?.id, reopenKey, attempt])
 
   const saveSettings = async (next: SaleSettings) => {
     setSettings(next)

@@ -6,7 +6,7 @@ import { acquireWriterLock, InMemoryLockManager, writerLockName } from '@/pdv/lo
 import {
   adoptReopenedSession, cashAlert, cashBlocked, cashKeptCents, checkMovement, confirmCashCount, drawerCents, lastOpeningCents, loadCashSession, openCashSession,
   endShiftBySupervisor, foreignOpenSession, openedByOtherMessage, since, startCashCount,
-  recordMovement, recordSaleInSession,
+  recordMovement, recordSaleInSession, RETIRED_SESSIONS_META, retireStaleSession,
 } from './cash-session'
 
 /** CX-01 no aparelho: abertura, sangria e suprimento gravados com o evento na fila; alerta e teto (CA 7 e 8); a validação nunca revela o saldo (CA 4). */
@@ -173,5 +173,34 @@ describe('sessão de caixa no aparelho (CX-01)', () => {
     const back = await adoptReopenedSession(store, { ...reopened, reopenCount: 1 }, 'Ana')
     expect(back?.id).toBe(opened.id)
     expect((await loadCashSession(store))?.reopenCount).toBe(1)
+  })
+
+  it('o turno de um registro anterior do aparelho sai do caixa sem perder a fila: o caixa refeito abre normal (vitrine restaurada, 22/12)', async () => {
+    const store = await openStore()
+    // 20/12: o Caio abriu o turno com o aparelho na época 3 do caixa r1; a vitrine foi restaurada e o aparelho, registrado de novo, está na época 4.
+    const old = await openCashSession(store, { operator: { id: 'caio', name: 'Caio Amostra' }, openingCents: 10_000, registerId: 'r1', deviceEpoch: 3 })
+    await recordMovement(store, { kind: 'CashOut', amountCents: 2_000, reason: 'Depósito', operator: { id: 'caio', name: 'Caio Amostra' } })
+    expect(await retireStaleSession(store, { registerId: 'r1', epoch: 3 })).toBeNull()
+    expect((await loadCashSession(store))?.id).toBe(old.id)
+
+    const retired = await retireStaleSession(store, { registerId: 'r1', epoch: 4 })
+    expect(retired?.id).toBe(old.id)
+    expect(await loadCashSession(store)).toBeNull()
+    // A abertura e a sangria continuam na fila de saída e sobem (o servidor guarda o que não for deste aparelho em quarentena).
+    expect((await store.pendingSummary()).count).toBe(2)
+    expect(await store.getMeta<{ id: string }[]>(RETIRED_SESSIONS_META)).toEqual([expect.objectContaining({ id: old.id, operatorName: 'Caio Amostra' })])
+    // O operador de agora abre o turno dele.
+    expect((await openCashSession(store, { operator: ana, openingCents: 5_000, registerId: 'r1', deviceEpoch: 4 })).operatorId).toBe('ana')
+    expect(await retireStaleSession(store, { registerId: 'r1', epoch: 4 })).toBeNull()
+    // Outro caixa também é outro registro.
+    expect((await retireStaleSession(store, { registerId: 'r2', epoch: 4 }))?.operatorId).toBe('ana')
+  })
+
+  it('o turno retomado da retaguarda (sem caixa nem época) é deste registro e fica', async () => {
+    const store = await openStore()
+    const reopened = { id: 's-reaberto', operatorId: 'ana', openedAt: '2026-11-18T10:00:00Z', openingCents: 10_000, reopenCount: 1 }
+    expect((await adoptReopenedSession(store, reopened, 'Ana'))?.id).toBe('s-reaberto')
+    expect(await retireStaleSession(store, { registerId: 'r1', epoch: 9 })).toBeNull()
+    expect((await loadCashSession(store))?.id).toBe('s-reaberto')
   })
 })

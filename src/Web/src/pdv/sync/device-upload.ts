@@ -44,7 +44,7 @@ export function uploadIssue(error: unknown): string | null {
   if (error instanceof ApiError) {
     if (error.status === 0 && error.code === OFFLINE_CODE) return null
     if (error.code === 'device_clock_skew') return 'as vendas não sobem: acerte o relógio do aparelho'
-    if (error.code === 'device_not_registered') return 'as vendas não sobem: registre o aparelho de novo'
+    if (error.code === 'device_not_registered' || error.code === 'device_revoked' || error.code === 'device_replaced') return 'as vendas não sobem: registre o aparelho de novo'
     return `as vendas não subiram: ${error.message}`
   }
 
