@@ -305,6 +305,12 @@ public partial class PosTests
         var group = await CashierGroupAsync();
         var operatorId = await CreateOperationUserAsync(owner, group, till.Store, "Rita Nova");
         await OkAsync(await PinLoginAsync(fresh, operatorId, InitialPin, OwnPin));
+
+        // O navegador registrado de novo ainda tinha a fila do registro anterior (seq 1, com o id antigo): quarentena, sem ocupar o seq 1 da época nova.
+        var leftover = Seal(till, PosEventIngestion.PrintKind, new { type = "ReceiptPrinted", id = Guid.CreateVersion7(), registerId = till.Register, kind = "Test", copy = 1, operatorId = till.OperatorId, printedAt = now }, now, seq: 1, prevHash: null, chain: false);
+        Outcomes(await OkAsync(await PostEventsAsync(fresh, new { events = new[] { leftover } })))[IdOf(leftover)].Should().Be("Quarantined");
+        (await DivergencesAsync(IdOf(leftover))).Should().Contain(d => d.Summary.Contains("outro aparelho"));
+
         var newOpen = Seal(epoch2, PosEventIngestion.CashKind, new
         {
             type = "CashSessionOpened", sessionId = Guid.CreateVersion7(), registerId = till.Register, deviceEpoch = epoch2.Epoch, operatorId, openingCents = 0L,

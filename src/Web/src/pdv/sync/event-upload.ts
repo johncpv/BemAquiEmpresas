@@ -64,8 +64,10 @@ export async function sealPending(store: Pick<LocalStore, 'outbox' | 'getMeta' |
     const rows = (await store.outbox()).filter((r) => !r.seal)
     if (rows.length === 0) return 0
     const stored = (await store.getMeta<ChainHead>(CHAIN_META)) ?? null
-    // Época nova (aparelho registrado de novo no caixa): a sequência recomeça em 1.
-    let head: ChainHead = stored && stored.deviceEpoch === device.deviceEpoch ? stored : { deviceEpoch: device.deviceEpoch, seq: 0, hash: null }
+    // Outro registro (época, aparelho ou caixa diferente): a sequência recomeça em 1. Na vitrine restaurada o registro novo repete o número da época;
+    // só o id do aparelho muda.
+    const same = !!stored && stored.deviceEpoch === device.deviceEpoch && (stored.deviceId ?? device.deviceId) === device.deviceId && (stored.registerId ?? device.registerId) === device.registerId
+    let head: ChainHead = same ? stored! : { deviceEpoch: device.deviceEpoch, deviceId: device.deviceId, registerId: device.registerId, seq: 0, hash: null }
     const seals: { seq: number; seal: OutboxSeal }[] = []
     for (const row of rows) {
       const payload = JSON.stringify(uploadPayload(row.kind, row.payload) ?? null)
@@ -75,7 +77,7 @@ export async function sealPending(store: Pick<LocalStore, 'outbox' | 'getMeta' |
       }
       const hash = await eventHash({ ...seal, eventId: row.id, kind: row.kind })
       seals.push({ seq: row.seq, seal: { ...seal, hash } })
-      head = { deviceEpoch: device.deviceEpoch, seq: seal.seq, hash }
+      head = { deviceEpoch: device.deviceEpoch, deviceId: device.deviceId, registerId: device.registerId, seq: seal.seq, hash }
     }
 
     if (await store.sealOutbox(seals, stored, head)) return seals.length

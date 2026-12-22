@@ -297,9 +297,9 @@ public sealed partial class PosEventIngestion(
             : DeviceEventOutcome.Accepted;
         var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO pos.device_events (event_id, device_id, store_id, register_id, device_epoch, seq, schema_version, kind, occurred_at, received_at, clock_skew_ms,
-                prev_hash, hash, chain_ok, payload, outcome, device_revoked)
+                prev_hash, hash, chain_ok, claim_ok, payload, outcome, device_revoked)
             VALUES ({input.EventId}, {context.Device.DeviceId}, {context.Store.Id}, {context.Register.Id}, {epoch}, {input.Seq}, {input.SchemaVersion}, {Cut(input.Kind, 40)},
-                {occurredAt}, {now}, {(long)context.ClockSkew.TotalMilliseconds}, {input.PrevHash}, {input.Hash}, {chainOk}, {payload}, {outcome.ToString()}, {context.Replaced})
+                {occurredAt}, {now}, {(long)context.ClockSkew.TotalMilliseconds}, {input.PrevHash}, {input.Hash}, {chainOk}, {claimOk}, {payload}, {outcome.ToString()}, {context.Replaced})
             ON CONFLICT (event_id) DO NOTHING
             """, cancellationToken);
         if (inserted == 0)
@@ -360,7 +360,7 @@ public sealed partial class PosEventIngestion(
     private async Task<Finding?> TimeOrderAsync(Guid registerId, int epoch, long seq, DateTimeOffset occurredAt, CancellationToken cancellationToken)
     {
         var previous = await db.DeviceEvents.AsNoTracking()
-            .Where(e => e.RegisterId == registerId && e.DeviceEpoch == epoch && e.Seq < seq && e.Outcome != DeviceEventOutcome.Quarantined)
+            .Where(e => e.RegisterId == registerId && e.DeviceEpoch == epoch && e.ClaimOk && e.Seq < seq && e.Outcome != DeviceEventOutcome.Quarantined)
             .OrderByDescending(e => e.Seq).Select(e => (DateTimeOffset?)e.OccurredAt).FirstOrDefaultAsync(cancellationToken);
         return previous is { } at && occurredAt < at - ClockTolerance
             ? new Finding(SyncDivergenceKind.DeviceClock, $"O evento diz {Local(occurredAt)}, antes do evento aceito anterior ({Local(at)}): o relógio do aparelho voltou no tempo.")
@@ -375,11 +375,12 @@ public sealed partial class PosEventIngestion(
 
     /// <summary>
     /// A sequência fecha (CA 11): o primeiro da época vem sem anterior; os outros têm o anterior gravado (seq − 1), com o mesmo hash, e ele não está
-    /// numa quarentena de sequência ainda aberta (a quarentena vale "a partir dali" até alguém resolver). Nenhum outro evento com o mesmo seq.
+    /// numa quarentena de sequência ainda aberta (a quarentena vale "a partir dali" até alguém resolver). Nenhum outro evento com o mesmo seq. O evento de
+    /// outro aparelho (<see cref="DeviceEvent.ClaimOk"/> falso) não conta: ele é da cadeia do aparelho que o selou, não desta.
     /// </summary>
     private async Task<bool> ChainAsync(Guid registerId, int epoch, PosSyncEventInput input, CancellationToken cancellationToken)
     {
-        if (await db.DeviceEvents.AnyAsync(e => e.RegisterId == registerId && e.DeviceEpoch == epoch && e.Seq == input.Seq, cancellationToken))
+        if (await db.DeviceEvents.AnyAsync(e => e.RegisterId == registerId && e.DeviceEpoch == epoch && e.ClaimOk && e.Seq == input.Seq, cancellationToken))
         {
             return false;
         }
@@ -389,7 +390,7 @@ public sealed partial class PosEventIngestion(
             return string.IsNullOrEmpty(input.PrevHash);
         }
 
-        var previous = await db.DeviceEvents.AsNoTracking().Where(e => e.RegisterId == registerId && e.DeviceEpoch == epoch && e.Seq == input.Seq - 1)
+        var previous = await db.DeviceEvents.AsNoTracking().Where(e => e.RegisterId == registerId && e.DeviceEpoch == epoch && e.ClaimOk && e.Seq == input.Seq - 1)
             .Select(e => new { e.EventId, e.Hash, e.ChainOk }).FirstOrDefaultAsync(cancellationToken);
         if (previous is null || !string.Equals(previous.Hash, input.PrevHash, StringComparison.Ordinal))
         {
@@ -403,7 +404,7 @@ public sealed partial class PosEventIngestion(
     /// <summary>Maior seq da época sem lacuna desde o 1 (CA 5 e 6).</summary>
     private async Task<long> ContiguousSeqAsync(Guid registerId, int epoch, CancellationToken cancellationToken)
     {
-        var seqs = await db.DeviceEvents.AsNoTracking().Where(e => e.RegisterId == registerId && e.DeviceEpoch == epoch).OrderBy(e => e.Seq).Select(e => e.Seq).ToListAsync(cancellationToken);
+        var seqs = await db.DeviceEvents.AsNoTracking().Where(e => e.RegisterId == registerId && e.DeviceEpoch == epoch && e.ClaimOk).OrderBy(e => e.Seq).Select(e => e.Seq).ToListAsync(cancellationToken);
         long expected = 1;
         foreach (var seq in seqs)
         {

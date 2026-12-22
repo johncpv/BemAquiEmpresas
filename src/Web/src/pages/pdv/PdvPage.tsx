@@ -11,12 +11,14 @@ import { inputClass } from '@/components/form/form-utils'
 import { FloorButton } from '@/components/shopfloor/kit'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { CATALOG_EMPTY_HINT, CATALOG_EMPTY_TITLE, CATALOG_LOADING_TITLE, FIRST_OPEN_OFFLINE_HINT, FIRST_OPEN_OFFLINE_TITLE } from '@/pdv/catalog-screen'
+import { DEVICE_GONE_HINT, DEVICE_GONE_TITLE, deviceGoneOf, handshakeRefusal, onDeviceGone } from '@/pdv/device-gone'
 import { createDeviceKey, deviceSupported, forgetDeviceKey, loadDeviceKey, signRequest } from '@/pdv/device-signing'
 import type { LocalStore } from '@/pdv/local-store/local-store'
 import { usePdv } from '@/pdv/pdv-context'
 import { SUPPORTED_BROWSERS, UNSUPPORTED_TITLE } from '@/pdv/platform'
 import { useCatalogSync } from '@/pdv/use-catalog-sync'
 import { usePdvFullscreen } from '@/pdv/use-fullscreen'
+import { startNewRegistration } from '@/pdv/new-registration'
 import { useOnline } from '@/pdv/use-online'
 import { registerLabel } from '@/pages/store/stores'
 import { loadOfflineSession } from '@/pdv/offline/offline-access'
@@ -29,7 +31,7 @@ const HANDSHAKE = '/api/v1/pos/sync/handshake'
 type State =
   | { kind: 'checking' }
   | { kind: 'unsupported' }
-  | { kind: 'unregistered' }
+  | { kind: 'unregistered'; gone?: true }
   | { kind: 'blocked'; message: string }
   | { kind: 'error'; message: string }
   | { kind: 'clock'; message: string; serverTime: string | null }
@@ -49,7 +51,13 @@ async function check(store: LocalStore | null): Promise<State> {
   if (!keys) return { kind: 'unregistered' }
   try {
     const register = await posHandshake({ headers: await signRequest(keys, 'POST', HANDSHAKE) })
-    if (store?.writable) await store.setMeta('register', { register, at: new Date().toISOString() } satisfies SavedRegister).catch(() => { /* a tela segue com rede */ })
+    if (store?.writable) {
+      // Registro novo deste aparelho (o id mudou): depois de guardar o aperto de mão novo, o turno e a cadeia do registro anterior saem; a fila fica.
+      // Se a gravação falhar, nada sai (a próxima conferência tenta de novo, sem tirar o turno do registro de agora).
+      const previous = await store.getMeta<SavedRegister>('register').catch(() => undefined)
+      const saved = await store.setMeta('register', { register, at: new Date().toISOString() } satisfies SavedRegister).then(() => true, () => false)
+      if (saved) await startNewRegistration(store, previous?.register.deviceId, register.deviceId).catch(() => { /* a tela segue; o caixa confere de novo na venda */ })
+    }
     return { kind: 'registered', register, keys, offline: false }
   } catch (e) {
     if (e instanceof ApiError && e.status === 0 && e.code === OFFLINE_CODE) {
@@ -60,8 +68,16 @@ async function check(store: LocalStore | null): Promise<State> {
     if (e instanceof ApiError && e.status === 401) {
       // Relógio do aparelho fora da tolerância (revisão do PR 227, B5): acertar o relógio, não registrar de novo.
       if (e.code === 'device_clock_skew') return { kind: 'clock', message: e.message, serverTime: typeof e.data.serverTime === 'string' ? e.data.serverTime : null }
-      return e.code === 'device_revoked' ? { kind: 'blocked', message: e.message } : { kind: 'unregistered' }
     }
+
+    // Bloqueado, trocado por outro aparelho (403 device_replaced) ou desconhecido do servidor depois de já ter sido caixa aqui (o banco foi
+    // restaurado ou o aparelho apagado): "Este aparelho não está mais ligado a este caixa." e o novo registro. Sem o aperto de mão guardado, ele nunca
+    // foi caixa aqui: "ainda não é um caixa".
+    const saved = deviceGoneOf(e) === 'unregistered' ? await store?.getMeta<SavedRegister>('register').catch(() => undefined) : undefined
+    const refusal = handshakeRefusal(e, !!saved)
+    if (refusal) return refusal === 'blocked' ? { kind: 'blocked', message: e instanceof ApiError ? e.message : DEVICE_GONE_TITLE } : { kind: 'unregistered', gone: true }
+
+    if (e instanceof ApiError && e.status === 401) return { kind: 'unregistered' }
 
     return { kind: 'error', message: e instanceof ApiError ? e.message : 'Não foi possível falar com o servidor.' }
   }
@@ -109,6 +125,16 @@ export function PdvPage() {
     setState({ kind: 'checking' })
     void check(store).then(setState)
   }, [store])
+
+  // A subida das vendas e a descida do catálogo rodam por trás: quando o servidor diz que este aparelho não é mais o caixa ativo (bloqueado,
+  // trocado ou o caixa refeito), a tela confere de novo e pede o registro, em vez de seguir vendendo num turno que o servidor não tem.
+  const registeredRef = useRef(false)
+  useEffect(() => { registeredRef.current = state.kind === 'registered' }, [state.kind])
+  // Confere em silêncio: a venda em andamento só sai da tela se o servidor confirmar que o aparelho não é mais o caixa (um 401 passageiro não a derruba).
+  useEffect(() => onDeviceGone(() => {
+    if (!registeredRef.current) return
+    void check(store).then((next) => { if (registeredRef.current && (next.kind === 'blocked' || (next.kind === 'unregistered' && next.gone))) setState(next) })
+  }), [store])
 
   // Na abertura: confere o aparelho; voltando do login com ?registrar=1, abre o registro direto.
   const wantsRegister = search.registrar === '1'
@@ -188,8 +214,8 @@ export function PdvPage() {
           )}
         </CatalogGate>
       ) : (
-        <Card title={state.kind === 'blocked' ? 'Este aparelho foi bloqueado ou trocado por outro.' : 'Este aparelho ainda não é um caixa.'}
-          text={state.kind === 'blocked' ? 'Para voltar a vender nele, registre o aparelho de novo.' : 'Registre o aparelho para ele vender por um caixa da loja. É preciso entrar com e-mail e senha de quem pode registrar aparelhos.'}
+        <Card title={state.kind === 'blocked' ? DEVICE_GONE_TITLE : 'Este aparelho ainda não é um caixa.'}
+          text={state.kind === 'blocked' ? DEVICE_GONE_HINT : 'Registre o aparelho para ele vender por um caixa da loja. É preciso entrar com e-mail e senha de quem pode registrar aparelhos.'}
           action={<button type="button" onClick={() => void startRegister()} className="min-h-14 rounded-md bg-primary px-5 text-base font-semibold text-primary-foreground">Registrar este aparelho</button>} />
       )}
     </main>

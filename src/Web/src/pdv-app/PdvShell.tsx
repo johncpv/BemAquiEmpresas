@@ -4,6 +4,7 @@ import { createCatalogSource } from '@/pdv/catalog-source'
 import type { LocalStore, PendingSummary } from '@/pdv/local-store/local-store'
 import { PdvContext, type PdvContextValue } from '@/pdv/pdv-context'
 import { statusView } from '@/pdv/status-bar'
+import { reportDeviceError } from '@/pdv/device-gone'
 import { uploadDeviceEvents, uploadIssue as issueOf } from '@/pdv/sync/device-upload'
 import { ensurePersistence, INSTALL_BY_MENU_HINT, PERSIST_DENIED_MESSAGE } from '@/pdv/storage-persistence'
 import { canInstall, dismissInstallNotice, installNoticeDismissed, onInstallChange, promptInstall } from '@/pdv/install-prompt'
@@ -72,6 +73,8 @@ export function PdvShell({ store, children }: { store: LocalStore; children: Rea
         if (result && result.sent > 0) refreshStatus()
       } catch (e) {
         setUploadIssue(issueOf(e))
+        // Aparelho bloqueado, trocado ou desconhecido do servidor: a tela do caixa pede o novo registro (a fila continua guardada).
+        reportDeviceError(e)
       } finally {
         running = false
       }

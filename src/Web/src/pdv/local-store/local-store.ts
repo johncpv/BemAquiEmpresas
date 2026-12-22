@@ -114,6 +114,9 @@ export const CHAIN_META = 'sync.chain'
 /** Último evento selado da época (a cadeia continua dele). */
 export interface ChainHead {
   deviceEpoch: number
+  /** O aparelho e o caixa que selaram (ausentes nas cabeças gravadas antes de 22/12): outro registro recomeça a sequência, mesmo com a mesma época. */
+  deviceId?: string
+  registerId?: string
   seq: number
   hash: string | null
 }

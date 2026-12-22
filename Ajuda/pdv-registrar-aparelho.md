@@ -26,7 +26,9 @@ Transformar o computador ou o tablet da loja num caixa. O aparelho registrado fi
 ## Perguntas frequentes
 **O aparelho guarda a minha senha?** Não. Ele guarda só uma chave própria, que não sai dele, e um código do aparelho. A sua entrada termina ao registrar.
 
-**"Este aparelho foi bloqueado ou trocado por outro."** O aparelho foi bloqueado na retaguarda ou outro aparelho foi registrado no mesmo caixa. Registre de novo, se for o caso.
+**"Este aparelho não está mais ligado a este caixa."** O aparelho foi bloqueado na retaguarda, outro aparelho foi registrado no mesmo caixa, ou o servidor não conhece mais o aparelho (por exemplo, o ambiente de demonstração voltou ao estado inicial de madrugada). O caixa percebe sozinho, na sincronização, e pede o registro. Registre de novo, se for o caso. As vendas que ainda não subiram continuam guardadas no aparelho e sobem depois do novo registro; o que for do registro anterior vai para a conferência em Loja → Pendências do PDV.
+
+**E o turno que estava aberto no aparelho?** No novo registro, o turno guardado do registro anterior sai do aparelho; as vendas e os movimentos dele continuam na fila e sobem. Se o servidor ainda tem aquele turno aberto, aparece "Este caixa já está aberto por Fulano" e o supervisor o encerra (veja "Caixa (PDV) — abertura, sangria e suprimento").
 
 **"PIN incorreto" ou "PIN bloqueado".** Com 5 erros seguidos, o PIN fica bloqueado por 15 minutos; no 10º erro em 24 horas, é apagado. O gerente dá um PIN novo em Usuários e acessos (usuário de operação); quem tem e-mail cria outro em Meu perfil → Segurança. Muitos erros no mesmo caixa bloqueiam a entrada por PIN nele por 15 minutos.
 
